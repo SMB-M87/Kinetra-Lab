@@ -763,3 +763,29 @@ TEST_CASE("leaving a floor that another window changed chooses your version, not
         CHECK_MESSAGE(shows(*screen.session, "i4sim.editor.problems"), "the Viper is gone in yours alone");
     }
 }
+
+TEST_CASE("a floor that finds room while you leave it is still the lit card") {
+    const auto store = std::make_shared<FailingStore>();
+    store->fault = FailingStore::Fault::full;
+    Screen screen(desktop, store);
+    for (int floor = 0; floor < 2; ++floor) {
+        screen.open("i4sim.screen.new_floor");
+        screen.click("i4sim.editor.viper");
+        screen.click("i4sim.editor.delete");
+        screen.leave_editor();
+    }
+    screen.open("i4sim.screen.own", 1);
+    screen.click("i4sim.floor.edit");
+    REQUIRE(screen.editing());
+    store->fault = FailingStore::Fault::none;
+    screen.leave_editor();
+    CHECK(kept_in(store).size() == 2);
+    screen.input.move_to({2, 2});
+    screen.frames();
+    screen.input.tap(Key::enter);
+    screen.frames();
+    REQUIRE(shows(*screen.session, "i4sim.floor.panel"));
+    CHECK(shows(*screen.session, "i4sim.floor.rename"));
+    screen.click("i4sim.floor.run");
+    CHECK(screen.session->status() == "MY FLOOR 1 | RUNNING");
+}
