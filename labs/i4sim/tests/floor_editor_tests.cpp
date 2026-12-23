@@ -943,6 +943,29 @@ TEST_CASE("a finger that lands while another lifts is followed") {
     CHECK(desk.floor().zones.size() == 1);
 }
 
+TEST_CASE("a finger that lands on the floor while another presses RUN draws nothing, also after the run") {
+    Desk desk{phone, true};
+    const auto tool = desk.control(EditorButton::tool, std::size_t(FloorTool::wall));
+    const auto run_button = desk.control(EditorButton::run);
+    REQUIRE((tool && run_button));
+    desk.input.touch_tap(1, tool->rect.center());
+    desk.frame(2);
+    REQUIRE(desk.editor.draft().tool() == FloorTool::wall);
+    desk.input.touch_down(2, run_button->rect.center());
+    desk.frame();
+    desk.input.touch_up(2);
+    desk.input.touch_down(3, desk.at(cell(6, 2)));
+    desk.frame();
+    CHECK(desk.ran);
+    CHECK(desk.floor().zones.empty());
+    desk.input.touch_up(3);
+    desk.input.next_frame();
+    desk.input.move_to(desk.at(cell(2, 2)));
+    desk.frame(2);
+    CHECK(desk.floor().zones.empty());
+    CHECK_FALSE(desk.editor.draft().can_undo());
+}
+
 TEST_CASE("the editor and its run have their own EXIT card, and only the run has DEBUG") {
     Screen screen(desktop);
     screen.open_editor();
