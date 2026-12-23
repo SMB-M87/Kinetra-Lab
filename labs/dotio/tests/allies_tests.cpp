@@ -16,9 +16,11 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <random>
 #include <set>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -317,6 +319,8 @@ TEST_CASE("an ally walks faster than the player, so it catches up in a long corr
         if (tick % 3 == 0)
             ally.tick();
         ally.update(1);
+        if (tick == 200)
+            CHECK(ally.body.velocity.x / player.body.velocity.x == doctest::Approx(1.15).epsilon(0.005));
     }
     REQUIRE(player.body.position.x > cell_center(150, 136).x);
     CHECK(behind() > 0);
@@ -424,6 +428,18 @@ TEST_CASE("an ally shoots at the nearest enemy it sees, once in three seconds (#
     CHECK(shots == std::vector{3, 183, 363, 543});
     CHECK(ally.facing().x > 0.99f);
     CHECK(bolts_in(world->get_bolts()) == 0);
+}
+
+TEST_CASE("an ally shoots at where a passing enemy is, not at where it will be (#480)") {
+    auto world = open_field();
+    auto &ally = world->ally();
+    ally.free(cell_center(20, 20));
+    auto &enemy = target(*world, 0, cell_center(20, 23));
+    enemy.body.velocity = {0, 3};
+    ally.tick();
+    ally.tick();
+    REQUIRE(bolts_in(world->get_ally_bolts()) == 1);
+    CHECK(world->get_ally_bolts()[0].body.velocity == Vec2{Ally::shot_speed, 0});
 }
 
 TEST_CASE("an ally sees no enemy more than eight cells away (#480)") {
@@ -596,12 +612,14 @@ TEST_CASE("enemies of every kind aim at the player, not at an ally, and pass thr
                 enemy.set_elite(elite);
                 testing::enter(enemy, state);
                 if (with_ally)
-                    world->ally().free(cell_center(20, 25));
-                for (int tick = 0; tick < 30; ++tick) {
+                    world->ally().free(cell_center(20, 25) + Vec2{-15, 20});
+                const auto flies = [&] { return world->get_arrows()[0].is_active; };
+                for (int tick = 0; tick < (state == AiState::attack ? 600 : 30) && !flies(); ++tick) {
                     if (tick % 3 == 0)
                         testing::decision_tick(*world);
                     testing::enemy_update(*world);
                 }
+                REQUIRE(flies() == (state == AiState::attack));
                 CHECK(world->ally().hits_left() == Ally::full_hits);
                 CHECK(enemy.is_active);
                 return std::pair{enemy.body.position, world->get_arrows()[0].body.velocity};
@@ -636,8 +654,8 @@ TEST_CASE("an ally that follows leaves a gift at most once in 45 seconds, half o
         CHECK_FALSE(gift.large);
         health += gift.kind == GiftKind::health;
     }
-    CHECK(double(dropped) / turns == doctest::Approx(0.5).epsilon(0.15));
-    CHECK(double(health) / dropped == doctest::Approx(1.0 / 3).epsilon(0.25));
+    CHECK(std::abs(double(dropped) / turns - 0.5) < 0.05);
+    CHECK(std::abs(double(health) / dropped - 1.0 / 3) < 0.06);
 }
 
 TEST_CASE("an ally leaves no gift while it fights, nor after the player's death (#480)") {
@@ -701,6 +719,49 @@ TEST_CASE("the draws of an ally take no number that spawns, enemies or other gif
         return result;
     };
     CHECK(drawn(true) == drawn(false));
+}
+
+TEST_CASE("an ally draws from its own random stream only (#480)") {
+    auto world = open_field();
+    const auto streams = [&] {
+        std::ostringstream stored;
+        world->store(stored);
+        std::istringstream lines(stored.str());
+        std::map<std::string, std::string> found;
+        for (std::string line; std::getline(lines, line);)
+            if (line.starts_with("random."))
+                found.emplace(line.substr(0, line.find(' ')), line);
+        return found;
+    };
+    auto &enemy = target(*world, 0, cell_center(20, 23));
+    enemy.is_active = false;
+    auto before = streams();
+    REQUIRE(before.size() == 8);
+    auto &ally = world->ally();
+    ally.free(cell_center(20, 24));
+    std::size_t gifts = 0;
+    for (int tick = 0; tick < 12 * Ally::ticks_per_gift; ++tick) {
+        if (tick % 3 == 0)
+            ally.tick();
+        ally.update(1);
+        gifts = std::max(gifts, world->gifts().size());
+    }
+    REQUIRE(gifts > 0);
+    enemy.is_active = true;
+    for (int tick = 0; tick < 6; ++tick)
+        ally.tick();
+    REQUIRE(ally.is<Fight>());
+    world->update_bolts(1);
+    for (int hit = 0; hit < Ally::full_hits; ++hit)
+        ally.hit();
+    for (int tick = 0; tick < Fall::ticks; ++tick)
+        ally.update(1);
+    REQUIRE(ally.is<Held>());
+    auto after = streams();
+    CHECK(before.at("random.allies") != after.at("random.allies"));
+    before.erase("random.allies");
+    after.erase("random.allies");
+    CHECK(before == after);
 }
 
 TEST_CASE("an enemy that hides and shows itself again draws no earlier shot from an ally (#480)") {
