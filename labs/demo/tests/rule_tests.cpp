@@ -1,3 +1,4 @@
+#include "demo/debug/trails.h"
 #include "demo/simulation.h"
 #include "demo/testing/scenes.h"
 #include "demo/world/rule_runner.h"
@@ -7,9 +8,14 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
+#include <map>
+#include <optional>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -347,4 +353,257 @@ TEST_CASE("a layout refuses rules that cannot run (#911)") {
     auto layout = layout_with({wave(2)});
     layout.radius = 0;
     CHECK_THROWS_AS(scene_of(layout), std::invalid_argument);
+}
+
+namespace {
+
+using BodyKey = std::pair<std::uint32_t, std::uint32_t>;
+
+BodyKey key(kinetra::BodyHandle body) {
+    return {body.slot, body.generation};
+}
+
+int ticks_until_gone(Simulation scene, int most) {
+    run(scene, 1);
+    REQUIRE(count(scene) == 1);
+    for (int i = 1; i < most; ++i) {
+        run(scene, 1);
+        if (count(scene) == 0)
+            return i;
+    }
+    FAIL("the agent never left");
+    return most;
+}
+
+void check_script_undisturbed(SceneLayout layout, bool slots, bool passing) {
+    const auto prepared = [&] {
+        auto scene = scene_of(layout);
+        scene.tuning().paths.slot_assignment = slots;
+        scene.set_passing(passing);
+        return scene;
+    };
+    auto without = prepared();
+    auto rule = wave(4, {{-21, -12}, {-17, -6}}, {{-12, -10}});
+    rule.enter.leave = false;
+    layout.rules = {rule};
+    auto with = prepared();
+    for (int i = 0; i < 120 * 12; ++i) {
+        CAPTURE(i);
+        run(without, 1);
+        run(with, 1);
+        for (std::size_t agent = 0; agent < layout.homes.size(); ++agent) {
+            REQUIRE(position(with, agent) == position(without, agent));
+            REQUIRE(with.population().agents()[agent].goal() == without.population().agents()[agent].goal());
+        }
+    }
+    CHECK(count(with) == layout.homes.size() + 4);
+}
+
+}
+
+TEST_CASE("a rule whose first moment is the start lets its group in on the first tick, once (#911)") {
+    for (const std::uint64_t times : {0u, 1u}) {
+        CAPTURE(times);
+        auto rule = wave(2, west, {{20, 0}});
+        rule.at = 0;
+        rule.times = times;
+        auto scene = scene_of(layout_with({rule}));
+        CHECK(count(scene) == 0);
+        run(scene, 1);
+        CHECK(count(scene) == 2);
+        run(scene, 120 * 4);
+        CHECK(count(scene) == 2);
+    }
+}
+
+TEST_CASE("a change of the tick rate neither repeats nor skips a wave, nor moves its second (#911)") {
+    auto rule = wave(1, west, {{20, 0}});
+    rule.at = 1;
+    rule.every = 1;
+    rule.times = 5;
+    auto scene = scene_of(layout_with({rule}));
+    std::size_t entered = 0;
+    run(scene, 60, 1.f / 60);
+    for (const int rate : {60, 240, 120, 60, 240}) {
+        CAPTURE(rate);
+        CHECK(count(scene) == entered);
+        run(scene, 1, 1.f / float(rate));
+        CHECK(count(scene) == ++entered);
+        run(scene, rate - 1, 1.f / float(rate));
+    }
+    run(scene, 120);
+    CHECK(count(scene) == 5);
+}
+
+TEST_CASE("a wave keeps its second after many intervals, at any tick rate (#911)") {
+    constexpr int waves = 40;
+    for (const int rate : {60, 120, 240}) {
+        CAPTURE(rate);
+        const kinetra::Aabb area{{-21, -13}, {-13, 13}};
+        auto rule = wave(1, area, {{20, 0}});
+        rule.at = 0;
+        rule.every = 1.01f;
+        auto scene = scene_of(layout_with({rule}));
+        scene.set_reciprocal_avoidance(false);
+        std::set<BodyKey> seen;
+        int ticks = 0;
+        while (seen.size() < waves + 1 && ticks < rate * 60) {
+            run(scene, 1, 1.f / float(rate));
+            ++ticks;
+            for (const auto &traveller : scene.rules().travellers())
+                seen.insert(key(traveller.body));
+        }
+        REQUIRE(seen.size() == waves + 1);
+        const double second = double(ticks - 1) / rate;
+        CHECK(std::abs(second - waves * 1.01) < 1.5 / rate);
+    }
+}
+
+TEST_CASE("an agent stands at each of its stops, in their order, before it leaves (#911)") {
+    const std::vector<Vec2> stops{{-10, 0}, {-10, 8}, {-10, 0}, {-2, 0}};
+    auto scene = scene_of(layout_with({wave(3, west, stops)}));
+    scene.set_passing(true);
+    std::map<BodyKey, std::size_t> reached;
+    for (int i = 0; i < 120 * 60; ++i) {
+        run(scene, 1);
+        for (const auto &agent : scene.population().agents()) {
+            auto &next = reached[key(agent.body())];
+            if (agent.holding() && next < stops.size() &&
+                kinetra::distance(scene.bodies().body(agent.body()).position, stops[next]) < 2)
+                ++next;
+        }
+        if (reached.size() == 3 && count(scene) == 0)
+            break;
+    }
+    CHECK(count(scene) == 0);
+    REQUIRE(reached.size() == 3);
+    for (const auto &[body, stood] : reached)
+        CHECK(stood == stops.size());
+}
+
+TEST_CASE("an agent that enters on the tick another leaves starts a trail of its own (#911)") {
+    const Vec2 spot{-19, 0};
+    auto first = wave(1, {spot, spot}, {{-8, 0}});
+    first.at = 0;
+    const int left = ticks_until_gone(scene_of(layout_with({first})), 120 * 20);
+    auto second = first;
+    second.at = float(double(left) / 120);
+    auto scene = scene_of(layout_with({first, second}));
+    AidTrails trails(3);
+    const auto drawn = [&](kinetra::BodyHandle body) { return scene.bodies().body(body).position; };
+    const auto follow = [&](int i) {
+        trails.update(kinetra::AidedBodies::all, scene, double(i) / 120, drawn);
+    };
+    for (int i = 0; i < left; ++i) {
+        run(scene, 1);
+        follow(i);
+    }
+    REQUIRE(count(scene) == 1);
+    const auto before = scene.population().agents()[0].body();
+    run(scene, 1);
+    follow(left);
+    REQUIRE(count(scene) == 1);
+    const auto after = scene.population().agents()[0].body();
+    REQUIRE(after != before);
+    REQUIRE(trails.find(after) != nullptr);
+    CHECK(trails.find(after)->points().size() == 1);
+}
+
+TEST_CASE("a script that keeps slots or roams does not notice a wave that stays away from it (#911)") {
+    auto follow = layout_with({});
+    follow.homes = {{12, 8}, {14, 8}, {12, 6}, {14, 6}};
+    follow.script =
+        ShuttlePlan{.stops = {{{18, 8}, {12, 8}}, {{20, 8}, {14, 8}}, {{18, 6}, {12, 6}}, {{20, 6}, {14, 6}}},
+                    .turn = Turn::together,
+                    .pause = 0.25f};
+    auto roam = follow;
+    roam.script = RoamPlan{.area = {{8, 2}, {20, 12}}, .pause = 0.25f};
+    for (const auto &layout : {follow, roam})
+        for (const bool on : {false, true}) {
+            CAPTURE(on);
+            check_script_undisturbed(layout, on, on);
+        }
+}
+
+TEST_CASE("opposing waves lose nobody, stay sound and repeat bit for bit under clicks and passing (#911)" *
+          doctest::test_suite("long")) {
+    const kinetra::Aabb east{{18.5f, -1}, {21, 1}};
+    auto right = wave(6, west, {{0, 1}, {19, 0}}), left = wave(5, east, {{0, -1}, {-19, 0}});
+    auto same = wave(4, west, {{-10, 8}});
+    right.every = 2;
+    right.times = 3;
+    left.every = 3;
+    left.times = 2;
+    auto layout = layout_with({right, left, same});
+    layout.homes = {{-4, 11}, {4, 12}};
+    layout.script = ShuttlePlan{.stops = {{{4, 11}, {-4, 11}}, {{-4, 12}, {4, 12}}}, .turn = Turn::together};
+    layout.walls = {Wall::box({0, 7}, {3, 0.4f}), Wall::circle({4, 0}, 1)};
+    for (const bool fields : {false, true}) {
+        CAPTURE(fields);
+        auto scene = scene_of(layout);
+        scene.set_passing(true);
+        scene.tuning().paths.flow_fields = fields;
+        std::optional<Simulation> again;
+        std::set<BodyKey> seen[3];
+        int i = 0;
+        const auto act = [&i](Simulation &world) {
+            if (i == 400)
+                world.command_agent(world.population().agents().size() - 1, {10, -10});
+            if (i == 700)
+                world.select(world.population().agents()[2].body());
+            if (i == 900)
+                world.target_agents({0, -8});
+        };
+        for (; i < 120 * 90; ++i) {
+            CAPTURE(i);
+            if (i == 300) {
+                std::stringstream text;
+                scene.store(text);
+                again.emplace(Simulation::restored(text));
+            }
+            act(scene);
+            run(scene, 1);
+            if (again) {
+                act(*again);
+                run(*again, 1);
+                if (i % 30 == 0)
+                    REQUIRE(again->fingerprint() == scene.fingerprint());
+                if (i == 1100)
+                    again.reset();
+            }
+            if (i % 10 == 0)
+                require_sound(scene);
+            const auto agents = scene.population().agents();
+            const auto travellers = scene.rules().travellers();
+            REQUIRE(agents.size() == travellers.size() + 2);
+            REQUIRE(scene.bodies().moving_count() == agents.size() + 1);
+            for (std::size_t at = 0; at < travellers.size(); ++at) {
+                REQUIRE(agents[at + 2].body() == travellers[at].body);
+                seen[travellers[at].rule].insert(key(travellers[at].body));
+            }
+            if (i > 1200 && travellers.empty())
+                break;
+        }
+        CHECK(count(scene) == 2);
+        CHECK(seen[0].size() == 18);
+        CHECK(seen[1].size() == 10);
+        CHECK(seen[2].size() == 4);
+    }
+}
+
+TEST_CASE("a scene that is full of its own agents lets nobody in (#911)" * doctest::test_suite("long")) {
+    auto layout = layout_with({});
+    for (int row = 0; row < 20; ++row)
+        for (int column = 0; column < 10; ++column)
+            layout.homes.push_back({-2.f + 1.2f * float(column), -12.f + 1.2f * float(row)});
+    auto rule = wave(1);
+    rule.at = 0;
+    layout.rules = {rule};
+    auto full = scene_of(layout);
+    run(full, 120);
+    CHECK(count(full) == 200);
+    layout.homes.pop_back();
+    auto room = scene_of(layout);
+    run(room, 1);
+    CHECK(count(room) == 200);
 }
