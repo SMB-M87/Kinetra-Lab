@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <span>
 #include <stdexcept>
 #include <tuple>
 
@@ -311,6 +312,13 @@ void validate(const WorldSettings &s) {
         throw std::invalid_argument("Unknown ecology");
     if (s.ecology == Ecology::flow)
         validate_flow(s);
+    if (s.ground.mode != GroundMode::off) {
+        validate(s.ground);
+        if (s.ecology == Ecology::flow)
+            throw std::invalid_argument("--ecology flow has a soil of its own: leave --ground out");
+        if (ticks_per_second(s) == 0)
+            throw std::invalid_argument("The ground needs a whole number of ticks in a second");
+    }
     if (s.night.on &&
         !(positive(s.night.day_seconds) && positive(s.night.night_seconds) && s.night.pack >= 0 &&
           positive(s.night.pack_share) && s.night.pack_share <= 1 && s.night.pack_limit >= 1 &&
@@ -421,13 +429,13 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
                         settings_.food_radius, seed + plants_stream,
                         [this](kinetra::Vec2 center) { return clear(center, 0) && !in_gate(center, 0); });
     }
+    if (settings_.ground.mode != GroundMode::off)
+        ground_.emplace(settings_.ground, settings_.food_per_second, half, seed);
     if (plants_) {
         const auto fits = [this](kinetra::Vec2 point) { return fruit_fits(point); };
         for (int piece = 0; piece < settings_.food_at_start; ++piece)
-            if (const auto point = plants_->bear_anywhere(fits)) {
-                food_.push_back(*point);
-                food_by_hand_.push_back(0);
-            }
+            if (const auto point = plants_->bear_anywhere(fits))
+                lay_food(*point, FoodSource::grown);
     } else {
         for (int piece = 0; piece < std::min(settings_.food_at_start, settings_.food_limit); ++piece)
             grow_piece();
@@ -483,11 +491,9 @@ void World::open_region_rift(kinetra::Aabb gate) {
     const auto limit = static_cast<std::size_t>(settings_.food_limit);
     const auto store = std::min(static_cast<std::size_t>(rift_store), limit);
     food_.resize(std::min(food_.size(), limit - store));
-    food_by_hand_.resize(food_.size());
-    for (std::size_t piece = 0; piece < store; ++piece) {
-        food_.push_back(free_point(settings_.food_radius, *beyond_rift_));
-        food_by_hand_.push_back(0);
-    }
+    food_sources_.resize(food_.size());
+    for (std::size_t piece = 0; piece < store; ++piece)
+        lay_food(free_point(settings_.food_radius, *beyond_rift_), FoodSource::steady);
 }
 
 void World::open_rift(kinetra::Aabb gate) {
@@ -510,11 +516,9 @@ void World::open_rift(kinetra::Aabb gate) {
     const auto limit = static_cast<std::size_t>(settings_.food_limit);
     const auto cache = std::min(static_cast<std::size_t>(settings_.food_at_start / rift_food_share), limit);
     food_.resize(std::min(food_.size(), limit - cache));
-    food_by_hand_.resize(food_.size());
-    for (std::size_t piece = 0; piece < cache; ++piece) {
-        food_.push_back(free_point(settings_.food_radius, *beyond_rift_));
-        food_by_hand_.push_back(0);
-    }
+    food_sources_.resize(food_.size());
+    for (std::size_t piece = 0; piece < cache; ++piece)
+        lay_food(free_point(settings_.food_radius, *beyond_rift_), FoodSource::steady);
 }
 
 std::optional<kinetra::Aabb> World::hand_square(kinetra::Vec2 center, float radius, float margin) const {
@@ -555,6 +559,11 @@ bool World::hand_reaches(kinetra::Vec2 point) const {
     return hand_square(point, settings_.hand_radius, settings_.food_radius).has_value();
 }
 
+void World::lay_food(kinetra::Vec2 point, FoodSource source) {
+    food_.push_back(point);
+    food_sources_.push_back(source);
+}
+
 int World::scatter_food(kinetra::Vec2 center) {
     const float margin = settings_.food_radius, radius = settings_.hand_radius;
     const auto square = hand_square(center, radius, margin);
@@ -565,8 +574,7 @@ int World::scatter_food(kinetra::Vec2 center) {
         const auto point = hand_point(center, *square, radius, margin);
         if (!point)
             continue;
-        food_.push_back(*point);
-        food_by_hand_.push_back(1);
+        lay_food(*point, FoodSource::hand);
         if (plants_)
             plants_->import_fruit(*point);
         ++scattered;
@@ -620,10 +628,14 @@ kinetra::Vec2 World::free_point(float margin) {
 }
 
 kinetra::Vec2 World::free_point(float margin, kinetra::Aabb region) {
+    return free_point(margin, region, placement_);
+}
+
+kinetra::Vec2 World::free_point(float margin, kinetra::Aabb region, std::mt19937 &random) {
     kinetra::Vec2 point;
     for (int attempt = 0; attempt < placement_tries; ++attempt) {
-        point = {kinetra::uniform_between(placement_, region.min.x + margin, region.max.x - margin),
-                 kinetra::uniform_between(placement_, region.min.y + margin, region.max.y - margin)};
+        point = {kinetra::uniform_between(random, region.min.x + margin, region.max.x - margin),
+                 kinetra::uniform_between(random, region.min.y + margin, region.max.y - margin)};
         if (open_)
             explore(kinetra::Aabb{point, point}.expanded({margin, margin}));
         if (clear(point, margin))
@@ -648,10 +660,10 @@ void World::cover_revealed(bool at_start) {
         plants_->add_square(square, ground, at_start);
 }
 
-kinetra::Aabb World::resource_box() {
+kinetra::Aabb World::resource_box(std::mt19937 &random) {
     if (!open_ || creatures_.empty())
         return bounds_;
-    const auto index = kinetra::uniform_index(placement_, static_cast<int>(creatures_.size()));
+    const auto index = kinetra::uniform_index(random, static_cast<int>(creatures_.size()));
     return box_round(creatures_[static_cast<std::size_t>(index)].position);
 }
 
@@ -674,9 +686,9 @@ kinetra::Aabb World::first_ground() const {
     return ground;
 }
 
-kinetra::Aabb World::region_resource_box(float home_share) {
+kinetra::Aabb World::region_resource_box(float home_share, std::mt19937 &random) {
     if (!settings_.settling)
-        return resource_box();
+        return resource_box(random);
     if (tally_.fires_lit == 0)
         return first_ground();
     auto lived_in = homes();
@@ -686,16 +698,17 @@ kinetra::Aabb World::region_resource_box(float home_share) {
             return creature.role == Role::grazer && box.overlaps({creature.position, creature.position});
         });
     });
-    const bool at_home = kinetra::uniform_unit(placement_) < home_share;
+    const bool at_home = kinetra::uniform_unit(random) < home_share;
     if (!at_home || lived_in.empty())
-        return resource_box();
-    const auto index = kinetra::uniform_index(placement_, static_cast<int>(lived_in.size()));
+        return resource_box(random);
+    const auto index = kinetra::uniform_index(random, static_cast<int>(lived_in.size()));
     return box_round(lived_in[static_cast<std::size_t>(index)]);
 }
 
-kinetra::Vec2 World::resource_point(float margin) {
+kinetra::Vec2 World::resource_point(float margin, std::mt19937 &random) {
     constexpr float food_home_share = 0.7f;
-    return free_point(margin, has_regions() ? region_resource_box(food_home_share) : resource_box());
+    return free_point(
+        margin, has_regions() ? region_resource_box(food_home_share, random) : resource_box(random), random);
 }
 
 bool World::far_from_creatures(kinetra::Vec2 point) const {
@@ -1290,13 +1303,15 @@ void World::eat(Creature &creature) {
             plants_->book_body(before, creature.energy, static_cast<double>(settings_.food_energy), false,
                                level_of(creature.role));
         }
+        if (ground_ && food_sources_[piece] != FoodSource::hand)
+            ground_->graze(food_[piece], food_sources_[piece] == FoodSource::grown ? rules_.food_share : 1.f);
         ++creature.eaten;
         ++tally_.eaten;
         const auto last = food_.size() - 1;
         food_now_[food_first_[piece]] = gone;
         if (piece != last) {
             food_[piece] = food_.back();
-            food_by_hand_[piece] = food_by_hand_.back();
+            food_sources_[piece] = food_sources_.back();
             food_first_[piece] = food_first_[last];
             food_now_[food_first_[piece]] = piece;
             if (const auto moved = std::ranges::find(touching, last); moved != touching.end()) {
@@ -1305,7 +1320,7 @@ void World::eat(Creature &creature) {
             }
         }
         food_.pop_back();
-        food_by_hand_.pop_back();
+        food_sources_.pop_back();
         food_first_.pop_back();
     }
 }
@@ -1455,9 +1470,9 @@ void World::grow_food() {
         const auto limit = static_cast<std::size_t>(settings_.food_limit);
         if (open_ && !creatures_.empty() && food_.size() >= limit) {
             for (std::size_t piece = 0; piece < food_.size(); ++piece)
-                if (food_by_hand_[piece] == 0 && far_from_creatures(food_[piece])) {
+                if (food_sources_[piece] != FoodSource::hand && far_from_creatures(food_[piece])) {
                     food_.erase(food_.begin() + static_cast<std::ptrdiff_t>(piece));
-                    food_by_hand_.erase(food_by_hand_.begin() + static_cast<std::ptrdiff_t>(piece));
+                    food_sources_.erase(food_sources_.begin() + static_cast<std::ptrdiff_t>(piece));
                     break;
                 }
         }
@@ -1491,17 +1506,17 @@ void World::rest_squares() {
     std::size_t kept = 0;
     for (std::size_t piece = 0; piece < food_.size(); ++piece) {
         const auto square = kinetra::grid_cell(food_[piece], OpenTerrain::tile_size);
-        if (food_by_hand_[piece] == 0 &&
+        if (food_sources_[piece] != FoodSource::hand &&
             std::binary_search(asleep.begin(), asleep.end(), std::pair{square.column, square.row})) {
             plants_->return_fruit(food_[piece]);
             continue;
         }
         food_[kept] = food_[piece];
-        food_by_hand_[kept] = food_by_hand_[piece];
+        food_sources_[kept] = food_sources_[piece];
         ++kept;
     }
     food_.resize(kept);
-    food_by_hand_.resize(kept);
+    food_sources_.resize(kept);
 }
 
 void World::grow_plants() {
@@ -1512,10 +1527,8 @@ void World::grow_plants() {
     plants_->set_wild_growth(static_cast<double>(rules_.food_share) *
                              (drought_ticks_ > 0 ? static_cast<double>(settings_.drought_factor) : 1.0));
     for (const auto point :
-         plants_->update(ticks_, [this](kinetra::Vec2 point) { return fruit_fits(point); })) {
-        food_.push_back(point);
-        food_by_hand_.push_back(0);
-    }
+         plants_->update(ticks_, [this](kinetra::Vec2 point) { return fruit_fits(point); }))
+        lay_food(point, FoodSource::grown);
 }
 
 bool World::in_gate(kinetra::Vec2 point, float margin) const {
@@ -1528,37 +1541,48 @@ bool World::fruit_fits(kinetra::Vec2 point) const {
 }
 
 void World::grow_piece() {
-    const auto grow = [&](kinetra::Vec2 point) {
-        if (has_regions() && !clear(point, settings_.food_radius))
-            return;
-        if (smoky(point)) {
-            ++tally_.smothered;
-        } else {
-            food_.push_back(point);
-            food_by_hand_.push_back(0);
+    const bool chosen = settings_.ground.mode == GroundMode::on;
+    const auto grow = [&](auto draw_place) {
+        std::array<kinetra::Vec2, ground_choices> places;
+        std::size_t drawn = 0;
+        for (std::size_t attempt = 0; attempt < (chosen ? ground_choices : 1); ++attempt) {
+            const auto place = draw_place(attempt == 0 ? placement_ : ground_->random());
+            if (!has_regions() || clear(place, settings_.food_radius))
+                places[drawn++] = place;
         }
+        if (drawn == 0)
+            return;
+        const auto choice =
+            chosen ? ground_->choose(std::span(places).first(drawn)) : std::optional<std::size_t>{0};
+        if (!choice)
+            return;
+        const auto point = places[*choice];
+        if (smoky(point))
+            ++tally_.smothered;
+        else
+            lay_food(point, FoodSource::grown);
     };
     if (patches_.empty()) {
-        grow(resource_point(settings_.food_radius));
+        grow([this](std::mt19937 &random) { return resource_point(settings_.food_radius, random); });
         return;
     }
     auto &patch = patches_[next_patch_];
     next_patch_ = (next_patch_ + 1) % patches_.size();
-    grow(patch_point(patch));
+    grow([&](std::mt19937 &random) { return patch_point(patch, random); });
     if (++patch.grown >= settings_.patch_pieces)
-        patch = {resource_point(settings_.patch_radius)};
+        patch = {resource_point(settings_.patch_radius, placement_)};
 }
 
-kinetra::Vec2 World::patch_point(const Patch &patch) {
-    return disc_point(patch.center, settings_.patch_radius);
+kinetra::Vec2 World::patch_point(const Patch &patch, std::mt19937 &random) {
+    return disc_point(patch.center, settings_.patch_radius, random);
 }
 
-kinetra::Vec2 World::disc_point(kinetra::Vec2 center, float radius) {
+kinetra::Vec2 World::disc_point(kinetra::Vec2 center, float radius, std::mt19937 &random) {
     const kinetra::Vec2 reach{radius, radius};
     const kinetra::Aabb square{center - reach, center + reach};
     auto point = center;
     for (int attempt = 0; attempt < placement_tries; ++attempt) {
-        point = free_point(settings_.food_radius, square);
+        point = free_point(settings_.food_radius, square, random);
         if (kinetra::distance(point, center) <= radius - settings_.food_radius)
             break;
     }
@@ -1698,6 +1722,12 @@ void World::WorkCamps::run(World &world) const {
     world.run_engines();
     world.ripen_fields();
     world.leave_camps();
+}
+
+void World::WearGround::run(World &world) const {
+    if (world.ground_ &&
+        (world.ticks_ + 1) % static_cast<std::uint64_t>(ticks_per_second(world.settings_)) == 0)
+        world.wear_ground();
 }
 
 void World::GrowMaterials::run(World &world) const {

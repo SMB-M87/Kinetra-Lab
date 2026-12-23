@@ -21,7 +21,7 @@ namespace {
 constexpr std::string_view magic = "evo-world", kind = "world";
 constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4, genes_version = 5,
               mind_version = 6, body_version = 7, flow_version = 8, hand_version = 9, rules_version = 10,
-              regions_version = 11;
+              regions_version = 11, layers_version = 12;
 constexpr std::uint64_t most_items = 1'000'000;
 constexpr std::uint64_t most32 = 0xffffffffu, most64 = ~std::uint64_t{0};
 constexpr std::int64_t most_cell = 1'000'000;
@@ -629,6 +629,94 @@ void put_plants(std::ostream &out, const PlantsState &state) {
     }
 }
 
+constexpr std::string_view ground_key = "ground", barren_key = "barren";
+
+template <class Settings, class Visit> void each_ground_number(Settings &ground, Visit visit) {
+    visit("cell", ground.cell);
+    visit("balance", ground.balance);
+    visit("recovery", ground.recovery_seconds);
+    visit("richest", ground.richest);
+    visit("feet", ground.feet);
+    visit("ash", ground.ash);
+    visit("smoke", ground.smoke);
+}
+
+void put_layers(std::ostream &out, const GroundSettings &settings, const GroundState &ground) {
+    Row row(out, "layers");
+    row.word(ground_key).word(ground_mode_name(settings.mode));
+    each_ground_number(settings, [&](std::string_view key, float value) { row.word(key).real(value); });
+    row.word(barren_key).whole(ground.barren);
+}
+
+struct Layers {
+    GroundSettings ground;
+    std::uint64_t barren{};
+};
+
+Layers layers_of(std::istream &in) {
+    Layers layers;
+    Line line(in, "layers");
+    std::vector<std::string> seen;
+    for (auto key = line.word(); !key.empty(); key = line.word()) {
+        if (std::ranges::find(seen, key) != seen.end())
+            line.refuse("names '" + key + "' twice");
+        bool known = key == ground_key || key == barren_key;
+        if (key == ground_key) {
+            const auto mode = ground_mode_named(line.word());
+            if (!mode || *mode == GroundMode::off)
+                line.refuse("is neither watch nor on");
+            layers.ground.mode = *mode;
+        } else if (key == barren_key) {
+            layers.barren = line.whole(most64);
+        }
+        each_ground_number(layers.ground, [&](std::string_view name, float &value) {
+            if (name != key)
+                return;
+            known = true;
+            value = line.real();
+        });
+        if (!known)
+            line.refuse("names no number of a layer: '" + key + "'");
+        seen.push_back(std::move(key));
+    }
+    const auto needed = [&](std::string_view name) {
+        if (std::ranges::find(seen, name) == seen.end())
+            line.refuse("is missing: the line names no '" + std::string(name) + "'");
+    };
+    needed(ground_key);
+    needed(barren_key);
+    each_ground_number(layers.ground, [&](std::string_view name, float) { needed(name); });
+    try {
+        validate(layers.ground);
+    } catch (const std::invalid_argument &error) {
+        record::refuse(kind, error.what());
+    }
+    return layers;
+}
+
+void put_ground(std::ostream &out, const GroundState &ground) {
+    Row(out, "ground").whole(ground.cells.size());
+    for (const auto &[cell, richness] : ground.cells)
+        Row(out, "g").signed_whole(cell.first).signed_whole(cell.second).real(richness);
+}
+
+GroundState ground_of(std::istream &in, const Layers &layers) {
+    GroundState ground;
+    ground.barren = layers.barren;
+    const auto cells = count_of(in, "ground");
+    for (std::size_t cell = 0; cell < cells; ++cell) {
+        Line line(in, "g");
+        const auto column = static_cast<int>(line.signed_whole(most_cell));
+        const auto row = static_cast<int>(line.signed_whole(most_cell));
+        const float richness = line.real();
+        if (!(richness >= 0 && richness <= layers.ground.richest))
+            line.refuse("is no richness from 0 to the ground's richest");
+        if (!ground.cells.try_emplace({column, row}, richness).second)
+            line.refuse("is of a cell the ground names twice");
+    }
+    return ground;
+}
+
 PlantsState plants_of(std::istream &in, float square_size, float cell_size) {
     PlantsState state;
     const auto blocks = count_of(in, "plants");
@@ -688,8 +776,7 @@ PlantsState plants_of(std::istream &in, float square_size, float cell_size) {
 
 void World::store(std::ostream &out) const {
     const bool flow = plants_.has_value();
-    const bool with_hand_food =
-        std::ranges::any_of(food_by_hand_, [](std::uint8_t by_hand) { return by_hand != 0; });
+    const bool with_hand_food = std::ranges::find(food_sources_, FoodSource::hand) != food_sources_.end();
     const bool with_hand_fires = tally_.hand_fires > 0;
     const auto plain = [](const auto &holder) {
         return holder.body == Body{} && usual(holder.temperament) && usual(holder.mutation);
@@ -698,14 +785,15 @@ void World::store(std::ostream &out) const {
     const bool bodies = settings_.movement == Movement::body;
     const auto own = own_rules(settings_);
     const bool pack_by_day = night_pack_ > 0 && !night();
-    const bool with_rules = has_regions() || rules_ != own || !tick_.all_enabled() || pack_by_day;
+    const bool with_rules = ground_ || has_regions() || rules_ != own || !tick_.all_enabled() || pack_by_day;
     const bool with_hand = with_rules || with_hand_counts(tally_) || drought_ticks_ > 0;
     const bool with_pack = with_hand && (night() || pack_by_day);
     const bool with_genes = with_hand || flow || minds || bodies || !std::ranges::all_of(founders_, plain) ||
                             !std::ranges::all_of(creatures_, plain) ||
                             genome_ != std::mt19937(seed_ + genome_stream);
     Row(out, magic)
-        .whole(has_regions()     ? regions_version
+        .whole(ground_           ? layers_version
+               : has_regions()   ? regions_version
                : with_rules      ? rules_version
                : with_hand       ? hand_version
                : flow            ? flow_version
@@ -783,6 +871,8 @@ void World::store(std::ostream &out) const {
             if (!tick_.enabled(system.index))
                 row.word(off_key).word(kinetra::system_name(system));
     }
+    if (ground_)
+        put_layers(out, settings_.ground, ground_->state());
     const auto cells = open_ && !has_regions() ? open_->revealed() : std::vector<kinetra::GridCell>{};
     Row(out, "squares").whole(cells.size());
     for (const auto &cell : cells)
@@ -804,7 +894,9 @@ void World::store(std::ostream &out) const {
         Row row(out, "p");
         row.point(food_[piece]);
         if (with_hand_food || with_genes)
-            row.whole(food_by_hand_[piece]);
+            row.whole(static_cast<unsigned>(ground_ || food_sources_[piece] == FoodSource::hand
+                                                ? food_sources_[piece]
+                                                : FoodSource::grown));
     }
     Row(out, "patches").whole(patches_.size());
     for (const auto &patch : patches_) {
@@ -832,12 +924,16 @@ void World::store(std::ostream &out) const {
     }
     if (flow)
         put_plants(out, plants_->state());
+    if (ground_)
+        put_ground(out, ground_->state());
     for (const auto *stream : {&placement_, &mutation_, &exploration_, &tool_choice_, &discovery_, &trait_})
         out << "stream " << random_state::text_of(*stream) << '\n';
     if (with_genes)
         out << "stream " << random_state::text_of(genome_) << '\n';
     if (flow)
         out << "stream " << random_state::text_of(plants_->state().random) << '\n';
+    if (ground_)
+        out << "stream " << random_state::text_of(ground_->state().random) << '\n';
     out << "end\n";
 }
 
@@ -851,9 +947,9 @@ std::uint64_t World::fingerprint() const {
 
 World World::restored(std::istream &in, const WorldSettings &rules) {
     const auto version = Line(in, magic).whole();
-    if (version < original_version || version > regions_version)
+    if (version < original_version || version > layers_version)
         record::refuse(kind, "this program reads versions " + std::to_string(original_version) + " to " +
-                                 std::to_string(regions_version));
+                                 std::to_string(layers_version));
     const bool with_genes = version >= genes_version;
     Held held;
     held.bodies = version == body_version;
@@ -892,7 +988,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         settings.habitat = *named;
     }
     const bool with_regions = settings.habitat == Habitat::regions;
-    if (with_regions != (version == regions_version))
+    if (version < layers_version && with_regions != (version == regions_version))
         record::refuse(kind, "a world of version " + std::to_string(version) +
                                  (with_regions ? " cannot be" : " must be") + " the large world");
     settings.start = Region::meadow;
@@ -1015,6 +1111,13 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
             }
         }
     }
+    std::optional<Layers> layers;
+    if (version >= layers_version) {
+        layers = layers_of(in);
+        if (settings.ecology == Ecology::flow)
+            record::refuse(kind, "a world of the ecology flow has no ground of its own to store");
+        settings.ground = layers->ground;
+    }
     std::vector<kinetra::GridCell> cells(count_of(in, "squares"));
     for (auto &cell : cells) {
         Line line(in, "q");
@@ -1037,12 +1140,13 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     for (auto &creature : creatures)
         creature = creature_of(in, with_genes, held, has_river(settings.habitat));
     std::vector<kinetra::Vec2> food(count_of(in, "food"));
-    std::vector<std::uint8_t> food_by_hand(food.size());
+    std::vector<FoodSource> food_sources(food.size());
+    const auto last_source = version >= layers_version ? FoodSource::steady : FoodSource::hand;
     for (std::size_t piece = 0; piece < food.size(); ++piece) {
         Line line(in, "p");
         food[piece] = line.point();
         if (version >= hand_food_version)
-            food_by_hand[piece] = line.flag() ? 1 : 0;
+            food_sources[piece] = line.as<FoodSource>(static_cast<std::uint64_t>(last_source));
     }
     std::vector<Patch> patches(count_of(in, "patches"));
     for (auto &patch : patches) {
@@ -1079,6 +1183,9 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     std::optional<PlantsState> plants;
     if (settings.ecology == Ecology::flow)
         plants = plants_of(in, open ? OpenTerrain::tile_size : 0.f, rules.flow.cell_size);
+    std::optional<GroundState> ground;
+    if (layers)
+        ground = ground_of(in, *layers);
     if (next_patch >= std::max<std::size_t>(patches.size(), 1))
         record::refuse(kind, "the patch that grows next is not one of its patches");
     settings.food_patches = static_cast<int>(patches.size());
@@ -1116,6 +1223,8 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         streams.push_back(&world.genome_);
     if (plants)
         streams.push_back(&plants->random);
+    if (ground)
+        streams.push_back(&ground->random);
     for (auto *stream : streams) {
         std::string line;
         std::getline(in, line);
@@ -1163,11 +1272,18 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
             if (event.kind == EventKind::reached)
                 world.reached_[static_cast<std::size_t>(event.region)] = true;
     }
+    if (settings.ground.mode != GroundMode::off) {
+        const auto half = settings.half_extents;
+        if (ground)
+            world.ground_.emplace(settings.ground, settings.food_per_second, half, std::move(*ground));
+        else
+            world.ground_.emplace(settings.ground, settings.food_per_second, half, seed);
+    }
     world.rebuild_obstacles();
     world.founders_ = std::move(founders);
     world.creatures_ = std::move(creatures);
     world.food_ = std::move(food);
-    world.food_by_hand_ = std::move(food_by_hand);
+    world.food_sources_ = std::move(food_sources);
     world.patches_ = std::move(patches);
     world.stones_ = std::move(stones);
     world.materials_ = std::move(materials);

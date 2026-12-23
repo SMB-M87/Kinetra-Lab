@@ -4,6 +4,7 @@
 #include "evo/crafting.h"
 #include "evo/ecology.h"
 #include "evo/genes.h"
+#include "evo/ground.h"
 #include "evo/open_terrain.h"
 #include "evo/regions.h"
 #include "evo/river.h"
@@ -123,6 +124,7 @@ struct WorldSettings {
     Movement movement{Movement::glide};
     Ecology ecology{Ecology::pieces};
     FlowSettings flow{};
+    GroundSettings ground{};
     float imitation_rate{0};
     float experience_rate{0};
     float reward_rate{0};
@@ -270,6 +272,9 @@ class World {
     struct WorkCamps {
         void run(World &world) const;
     };
+    struct WearGround {
+        void run(World &world) const;
+    };
     struct GrowMaterials {
         void run(World &world) const;
     };
@@ -287,9 +292,9 @@ class World {
     };
 
   public:
-    using TickPipeline =
-        kinetra::Pipeline<World, Decide, PrepareTick, MoveAndEat, PartBodies, OpenRift, BreedAndDie, GrowFood,
-                          WorkCamps, GrowMaterials, Rescue, CountDrought, AdvanceClock, TurnNight>;
+    using TickPipeline = kinetra::Pipeline<World, Decide, PrepareTick, MoveAndEat, PartBodies, OpenRift,
+                                           BreedAndDie, GrowFood, WorkCamps, WearGround, GrowMaterials,
+                                           Rescue, CountDrought, AdvanceClock, TurnNight>;
 
     World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders);
 
@@ -332,6 +337,7 @@ class World {
     std::span<const kinetra::ConvexShape> obstacles() const { return obstacles_; }
     kinetra::Aabb bounds() const { return bounds_; }
     const Plants *plants() const { return plants_ ? &*plants_ : nullptr; }
+    const Ground *ground() const { return ground_ ? &*ground_ : nullptr; }
     const OpenTerrain *open_terrain() const { return open_ ? &*open_ : nullptr; }
     void explore(kinetra::Aabb view);
     std::optional<kinetra::Aabb> rift_gate() const { return rift_gate_; }
@@ -372,6 +378,8 @@ class World {
     World(const WorldSettings &settings, Restored);
     void rebuild_obstacles();
 
+    enum class FoodSource : std::uint8_t { grown, hand, steady };
+
     TickPipeline tick_;
     WorldSettings settings_;
     WorldRules rules_;
@@ -379,7 +387,7 @@ class World {
     std::vector<Founder> founders_;
     std::vector<Creature> creatures_;
     std::vector<kinetra::Vec2> food_;
-    std::vector<std::uint8_t> food_by_hand_;
+    std::vector<FoodSource> food_sources_;
     std::vector<Patch> patches_;
     std::size_t next_patch_{};
     std::vector<kinetra::Vec2> stones_;
@@ -393,6 +401,7 @@ class World {
     kinetra::Aabb bounds_;
     std::optional<OpenTerrain> open_;
     std::optional<Plants> plants_;
+    std::optional<Ground> ground_;
     std::optional<kinetra::Aabb> rift_gate_, beyond_rift_;
     std::array<bool, region_count> reached_{};
     std::optional<River> river_;
@@ -416,12 +425,13 @@ class World {
 
     kinetra::Vec2 free_point(float margin);
     kinetra::Vec2 free_point(float margin, kinetra::Aabb region);
+    kinetra::Vec2 free_point(float margin, kinetra::Aabb region, std::mt19937 &random);
     kinetra::Aabb box_round(kinetra::Vec2 center) const;
     std::vector<kinetra::Vec2> homes() const;
-    kinetra::Aabb region_resource_box(float home_share);
+    kinetra::Aabb region_resource_box(float home_share, std::mt19937 &random);
     kinetra::Aabb first_ground() const;
-    kinetra::Aabb resource_box();
-    kinetra::Vec2 resource_point(float margin);
+    kinetra::Aabb resource_box(std::mt19937 &random);
+    kinetra::Vec2 resource_point(float margin, std::mt19937 &random);
     void grow_wood_near_bank();
     void grow_stone_across();
     bool on_stone_ground(const Loose &piece) const;
@@ -479,7 +489,7 @@ class World {
     bool can_settle(const Creature &creature) const;
     std::optional<kinetra::Vec2> settle_target(const Creature &creature, float reach) const;
     std::optional<std::size_t> home_of(const Creature &creature) const;
-    kinetra::Vec2 disc_point(kinetra::Vec2 center, float radius);
+    kinetra::Vec2 disc_point(kinetra::Vec2 center, float radius, std::mt19937 &random);
     bool takes(const Camp &camp, std::size_t kind) const;
     std::array<int, material_kinds> demand_of(std::uint8_t tribe) const;
     void count_carried();
@@ -505,7 +515,10 @@ class World {
     std::vector<PlantMark> plant_marks() const;
     bool in_gate(kinetra::Vec2 point, float margin) const;
     void grow_piece();
-    kinetra::Vec2 patch_point(const Patch &patch);
+    void lay_food(kinetra::Vec2 point, FoodSource source);
+    void wear_ground();
+    float field_pace(kinetra::Vec2 field) const;
+    kinetra::Vec2 patch_point(const Patch &patch, std::mt19937 &random);
     void rescue();
     struct Places {
         kinetra::PointIndex creatures{creatures_cell}, food{creatures_cell};
