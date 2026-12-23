@@ -56,6 +56,12 @@ if(BUILD_TESTING)
         "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/bench-smoke"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_smoke.cmake")
     set_tests_properties(kinetra_evo_bench_smoke PROPERTIES LABELS "unit;long" TIMEOUT 300)
+    add_test(NAME kinetra_evo_bench_standard
+        COMMAND kinetra_bench run "${CMAKE_CURRENT_SOURCE_DIR}/experiments/standard.json"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/bench-standard" --events
+            --recorded "${CMAKE_CURRENT_SOURCE_DIR}/experiments/standard.recording.csv")
+    set_tests_properties(kinetra_evo_bench_standard PROPERTIES LABELS soak TIMEOUT 600
+        PASS_REGULAR_EXPRESSION "Every run equals the recording")
 endif()
 add_executable(kinetra_evo_world_check tests/world_check.cpp)
 target_include_directories(kinetra_evo_world_check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
