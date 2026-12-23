@@ -294,7 +294,45 @@ class CommandTests(unittest.TestCase):
         rows = [row for row in plan.lab_rows() if row.preset == "dev"]
         dotio, menu = (row.regex for row in rows)
         self.assertEqual(menu, "^kinetra_menu:")
-        self.assertEqual(vi.joined_regex(rows), f"({dotio})|({menu})")
+        self.assertEqual(vi.joined_regexes(rows), [f"{dotio}|{menu}"])
+
+    def test_regexes_past_the_group_limit_take_several_commands(self):
+        regexes = [f"^kinetra_area{i}(_a|_b)$" for i in range(2 * vi.CTEST_GROUP_LIMIT + 1)]
+        rows = [vi.Row(f"area{i}", ("x",), (), "Targeted", "dev", (), regex, "") for i, regex in enumerate(regexes)]
+        commands = [c for c in vi.build_and_test(rows, ".", "dev", False) if c.label == "test dev"]
+        parts = [c.argv[c.argv.index("-R") + 1] for c in commands]
+        self.assertEqual([re.compile(part).groups for part in parts], [vi.CTEST_GROUP_LIMIT] * 2 + [1])
+        self.assertEqual("|".join(parts), "|".join(regexes))
+        self.assert_ctest_compiles(parts)
+
+    def test_every_row_together_stays_under_the_group_limit(self):
+        tables = {"Lab": LAB_ROWS}
+        kinetra = ROOT / vi.KINETRA / vi.KINETRA_TABLE
+        if kinetra.exists():
+            tables["Kinetra"] = vi.parse_table(kinetra.read_text(encoding="utf-8"), str(kinetra))
+        for name, rows in tables.items():
+            with self.subTest(table=name):
+                commands = vi.build_and_test(rows, ".", "dev", True, True)
+                tests = [c.argv for c in commands if c.argv[0] == "ctest"]
+                self.assertTrue(tests)
+                parts = [argv[argv.index("-R") + 1] for argv in tests]
+                for part in parts:
+                    self.assertLessEqual(re.compile(part).groups, vi.CTEST_GROUP_LIMIT)
+                self.assertEqual(
+                    {r for part in parts for r in part.split("|")},
+                    {r for row in rows if row.regex and row.level != "Docs" for r in row.regex.split("|")},
+                )
+                self.assert_ctest_compiles(parts)
+
+    def assert_ctest_compiles(self, regexes):
+        ctest = os.environ.get("KINETRA_VERIFY_CTEST") or shutil.which("ctest")
+        if not ctest:
+            return
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "CTestTestfile.cmake").write_text("add_test(sample sample)\n", encoding="utf-8")
+            for regex in regexes:
+                listing = subprocess.run([ctest, "-N", "-R", regex], cwd=directory, capture_output=True, text=True)
+                self.assertNotIn("RegularExpression", listing.stdout + listing.stderr)
 
 
 @unittest.skipUnless(shutil.which("git"), "needs git")
