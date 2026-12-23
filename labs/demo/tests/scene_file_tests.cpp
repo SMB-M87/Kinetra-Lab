@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -539,4 +540,232 @@ TEST_CASE("what reads without a problem also runs, at the limits of the file too
                 demo::Simulation simulation(file.layout, seed, "Test");
                 CHECK_NOTHROW(simulation.update(demo::testing::tick, {}));
             }
+}
+
+namespace {
+
+demo::SceneFile file_of(const json &data) {
+    return demo::read_scene(
+        kinetra_lab::encode_scene(demo::scene_format, demo::scene_version, "Test", "", data));
+}
+
+std::size_t entered_on_the_first_tick(const demo::SceneLayout &layout) {
+    demo::Simulation simulation(layout, seed, "Test");
+    simulation.update(demo::testing::tick, {});
+    return simulation.rules().travellers().size();
+}
+
+std::vector<json::json_pointer> places_in(const json &data, const json::json_pointer &from) {
+    std::vector<json::json_pointer> places{from};
+    const auto &value = data.at(from);
+    if (value.is_structured())
+        for (const auto &[name, part] : value.items()) {
+            const auto inner =
+                places_in(data, value.is_array() ? from / std::size_t(std::stoul(name)) : from / name);
+            places.insert(places.end(), inner.begin(), inner.end());
+        }
+    return places;
+}
+
+bool is_point(const json &value) {
+    return value.is_array() && value.size() == 2 && value[0].is_number() && value[1].is_number();
+}
+
+}
+
+TEST_CASE("an entrance is a problem exactly where the world lets nobody in (#911)") {
+    std::mt19937 random(911);
+    const auto between = [&](int low, int high) {
+        return double(low + int(random() % unsigned(high - low + 1))) / 8;
+    };
+    int filled = 0, open = 0;
+    for (int layout = 0; layout < 400; ++layout) {
+        CAPTURE(layout);
+        const double x = between(-176, 120), y = between(-112, 16);
+        json data{{"player", {21, 13}},
+                  {"props", layout % 2 == 0},
+                  {"radius", between(2, 12)},
+                  {"rules",
+                   {{{"enter",
+                      {{"agents", 1},
+                       {"area", {{x, y}, {x + between(1, 16), y + between(1, 16)}}},
+                       {"stops", {{0, 0}}}}}}}}};
+        data["walls"] = json::array();
+        for (int wall = 0; wall < 6; ++wall) {
+            const double at_x = x + between(-16, 32), at_y = y + between(-16, 32);
+            if (at_x < -22 || at_x > 22 || at_y < -14 || at_y > 14)
+                continue;
+            data["walls"].push_back(
+                wall % 2 == 0 ? json{{"box", {at_x, at_y}}, {"half", {between(1, 12), between(1, 12)}}}
+                              : json{{"circle", {at_x, at_y}}, {"radius", between(1, 12)}});
+        }
+        CAPTURE(data.dump());
+        const auto file = file_of(data);
+        INFO(listed(file));
+        const auto entered = entered_on_the_first_tick(file.layout);
+        if (file.playable()) {
+            ++open;
+            CHECK(entered == 1);
+        } else {
+            ++filled;
+            REQUIRE(file.problems.size() == 1);
+            CHECK(file.problems[0].where == "/data/rules/0/enter/area");
+            CHECK(entered == 0);
+        }
+    }
+    CHECK(filled > 50);
+    CHECK(open > 50);
+}
+
+TEST_CASE("a wall that only touches the one place of an entrance leaves it free (#911)") {
+    auto data = one_wave();
+    data["radius"] = 0.5;
+    data["rules"][0]["enter"]["area"] = {{-0.125, -0.125}, {0.125, 0.125}};
+    const auto with = [&](const json &wall) {
+        data["walls"] = json::array({wall});
+        return problems_of(data).size();
+    };
+    CHECK(with({{"circle", {3, 0}}, {"radius", 2.5}}) == 0);
+    CHECK(with({{"circle", {3, 0}}, {"radius", 2.75}}) == 1);
+    CHECK(with({{"box", {3, 0}}, {"half", {2.5, 1}}}) == 0);
+    CHECK(with({{"box", {3, 0}}, {"half", {2.75, 1}}}) == 1);
+    CHECK(with({{"circle", {0, 0}}, {"radius", 0.25}}) == 1);
+    CHECK(with({{"box", {0, 0}}, {"half", {0.25, 0.25}}}) == 1);
+}
+
+TEST_CASE("a rule of a file repeats as often as it says, also once it is written again (#911)") {
+    const auto entered = [](const json &times) {
+        json rule{{"enter",
+                   {{"agents", 1}, {"area", {{-21, -1}, {-19, 1}}}, {"stops", {{15, 0}}}, {"leave", false}}}};
+        rule.update(times);
+        const auto file = file_of({{"rules", json::array({rule})}});
+        INFO(listed(file));
+        REQUIRE(file.playable());
+        const auto again = demo::read_scene(demo::scene_json(file.layout, "Again", ""));
+        std::vector<std::size_t> counts;
+        for (const auto &layout : {file.layout, again.layout}) {
+            demo::Simulation simulation(layout, seed, "Test");
+            for (double seconds = 0; seconds < 9; seconds += demo::testing::frame_seconds)
+                simulation.update(demo::testing::tick, {});
+            counts.push_back(simulation.rules().travellers().size());
+        }
+        CHECK(counts[0] == counts[1]);
+        return counts[0];
+    };
+    CHECK(entered(json::object()) == 1);
+    CHECK(entered({{"every", 2}, {"times", 1}}) == 1);
+    CHECK(entered({{"every", 2}, {"times", 3}}) == 3);
+    CHECK(entered({{"every", 2}}) == 5);
+    CHECK(entered({{"at", 3}, {"every", 2}}) == 3);
+}
+
+TEST_CASE(
+    "a file with walls, props, a script and rules is written as it was read, and runs the same (#911)") {
+    const auto data = json::parse(R"({
+        "agents": [[-8, 9.1], [8, 11.3]],
+        "player": [20.7, -12.9],
+        "props": true,
+        "radius": 0.35,
+        "rules": [
+            {"at": 0.1, "every": 1.7, "times": 2,
+             "enter": {"agents": 3, "area": [[-20.3, -6.1], [-17.9, 0.7]], "stops": [[-10.6, -9.3], [18.3, -9.7]],
+                       "leave": true}},
+            {"at": 1.3, "enter": {"agents": 50, "area": [[12.7, -6.1], [20.9, 0.3]], "stops": [[0.1, -11.2]],
+                                  "leave": false}}],
+        "script": {"shuttle": {"pause": 0.3, "stops": [[[-8, 9.1], [8, 9.1]], [[8, 11.3], [-8, 11.3]]],
+                               "turn": "alone"}},
+        "walls": [{"box": [0.1, -6.3], "half": [0.3, 2.1]}, {"circle": [6.7, 2.9], "radius": 1.1}]})");
+    const auto file = file_of(data);
+    INFO(listed(file));
+    REQUIRE(file.playable());
+    const auto text = demo::scene_json(file.layout, "Test", "");
+    CHECK(json::parse(text)["data"] == data);
+    CHECK(json::parse(text)["version"] == 2);
+    const auto again = demo::read_scene(text);
+    REQUIRE(again.playable());
+    Application first(seed, file.layout, "Test"), second(seed, again.layout, "Test");
+    CHECK(run(first) == run(second));
+    CHECK(first.simulation().population().agents().size() == 2 + 2 * 3 + 50);
+    CHECK(first.simulation().rules().travellers().size() == 2 * 3 + 50);
+}
+
+TEST_CASE("a corner outside the field is one problem, in the area of a script as in that of a rule (#911)") {
+    using Problems = std::vector<std::string>;
+    const auto roam = [](const json &area) {
+        return problems_of({{"agents", {{0, 0}}}, {"script", {{"roam", {{"area", area}}}}}});
+    };
+    const auto enter = [](const json &area) {
+        auto data = one_wave();
+        data["rules"][0]["enter"]["area"] = area;
+        return problems_of(data);
+    };
+    const std::string outside = " is outside [-22, -14] to [22, 14]";
+    const std::string order = ": needs its lower left corner first, then its upper right one";
+    const auto check = [&](const auto &problems, const std::string &where) {
+        CHECK(problems({{-5, -5}, {5, 5}}) == Problems{});
+        CHECK(problems({{23, -5}, {5, 5}}) == Problems{where + "/0: [23,-5]" + outside});
+        CHECK(problems({{-5, -5}, {5, -15}}) == Problems{where + "/1: [5,-15]" + outside});
+        CHECK(problems({{23, 0}, {-23, 0}}) ==
+              Problems{where + "/0: [23,0]" + outside, where + "/1: [-23,0]" + outside});
+        CHECK(problems({{5, 5}, {-5, -5}}) == Problems{where + order});
+        CHECK(problems({{-5, -5}, {5, 5}, {6, 6}}) == Problems{where + ": has 3 elements, at most 2"});
+    };
+    check(roam, "/data/script/roam/area");
+    check(enter, "/data/rules/0/enter/area");
+}
+
+TEST_CASE("any value of a scene with waves can be wrong without a crash, and is named at its place (#911)") {
+    const auto whole = json::parse(read_text(std::string(KINETRA_DEMO_TEST_DATA) + "/waves.json"))["data"];
+    REQUIRE(problems_of(whole).empty());
+    const std::vector<json> values{-1,
+                                   0,
+                                   1,
+                                   2.5,
+                                   1e300,
+                                   true,
+                                   "x",
+                                   json::array(),
+                                   json::object(),
+                                   json::array({0, 0}),
+                                   json::array({json::array({0, 0}), json::array({1, 1})})};
+    for (const auto &place : places_in(whole, json::json_pointer{})) {
+        if (place.empty())
+            continue;
+        CAPTURE(place.to_string());
+        auto data = whole;
+        if (place.to_string().starts_with("/rules")) {
+            data[place] = nullptr;
+            const auto file = file_of(data);
+            INFO(listed(file));
+            const bool coordinate = is_point(whole.at(place.parent_pointer()));
+            REQUIRE(file.problems.size() == 1);
+            CHECK(file.problems[0].where ==
+                  "/data" + (coordinate ? place.parent_pointer() : place).to_string());
+        }
+        for (const auto &value : values) {
+            CAPTURE(value.dump());
+            data[place] = value;
+            const auto file = file_of(data);
+            if (!file.playable())
+                continue;
+            INFO(listed(file));
+            demo::Simulation simulation(file.layout, seed, "Test");
+            for (int i = 0; i < 3; ++i)
+                CHECK_NOTHROW(simulation.update(demo::testing::tick, {}));
+        }
+    }
+}
+
+TEST_CASE("a version 1 scene file that holds rules runs them as a version 2 one does (#911)") {
+    auto document = json::parse(read_text(std::string(KINETRA_DEMO_TEST_DATA) + "/waves.json"));
+    const auto current = demo::read_scene(document.dump());
+    document["version"] = 1;
+    const auto old = demo::read_scene(document.dump());
+    INFO(listed(old));
+    REQUIRE(old.playable());
+    CHECK(old.layout.rules.size() == 3);
+    CHECK(demo::scene_json(old.layout, "Same", "") == demo::scene_json(current.layout, "Same", ""));
+    document["data"]["rules"][1]["enter"]["agents"] = 51;
+    CHECK(demo::read_scene(document.dump()).problems ==
+          std::vector<kinetra_lab::SceneProblem>{{"/data/rules/1/enter/agents", "51 is above 50"}});
 }
