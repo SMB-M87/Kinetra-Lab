@@ -285,7 +285,7 @@ TEST_CASE("two at one carcass share it, and never take more than it holds (#637)
     CHECK(eaten(1.5f) == doctest::Approx(1.5));
 }
 
-TEST_CASE("a hunter of the night eats from a carcass (#637)") {
+TEST_CASE("a hunter of the night does not eat from a carcass (#637)") {
     auto settings = with_carcasses(bare(1, 0));
     settings.half_extents = {16, 14};
     settings.night.on = true;
@@ -296,15 +296,54 @@ TEST_CASE("a hunter of the night eats from a carcass (#637)") {
     while (world.creatures().size() < 2)
         world.tick();
     world.tick();
-    const auto &hunter = world.creatures()[1];
+    const auto hunter = world.creatures()[1];
     REQUIRE(world.night_hunter(hunter));
+    REQUIRE(hunter.energy < evo::most_energy(hunter, settings));
     std::vector<kinetra::Vec2> round;
     for (int x = -6; x <= 6; ++x)
         for (int y = -6; y <= 6; ++y)
             round.push_back(hunter.position + kinetra::Vec2{static_cast<float>(x), static_cast<float>(y)});
     auto fed = with_bodies(world, round, 3);
     run(fed, per_second);
-    CHECK(fed.carcasses()->account().eaten_by_hunters > 0);
+    REQUIRE(fed.creatures().size() == 2);
+    REQUIRE(fed.night_hunter(fed.creatures()[1]));
+    CHECK(fed.tally().caught == 0);
+    CHECK(fed.creatures()[1].energy == hunter.energy);
+    CHECK(fed.carcasses()->account().eaten_by_hunters == 0);
+}
+
+TEST_CASE("a catch in the night gives a hunter the same with carcasses as without (#637)") {
+    auto settings = resting(40, 0);
+    settings.half_extents = {16, 14};
+    settings.night.on = true;
+    settings.night.day_seconds = 1;
+    settings.night.night_seconds = 60;
+    settings.night.pack = 4;
+    settings.population_limit = 44;
+    auto plain = settings;
+    plain.carcasses.on = false;
+    evo::World world(settings, 3, still()), twin(plain, 3, still());
+    for (int tick = 0; tick < 40 * per_second; ++tick) {
+        world.tick();
+        twin.tick();
+        REQUIRE(evo::testing::pulse(world) == evo::testing::pulse(twin));
+    }
+    REQUIRE(world.night());
+    const auto caught = world.tally().caught;
+    REQUIRE(caught >= 4);
+    CHECK(caught == twin.tally().caught);
+    double gained = 0;
+    for (const auto &creature : world.creatures())
+        if (world.night_hunter(creature))
+            gained += static_cast<double>(creature.energy) - static_cast<double>(settings.birth_energy);
+    CHECK(gained > 0);
+    const auto &account = world.carcasses()->account();
+    CHECK(account.eaten_by_hunters == 0);
+    CHECK(account.eaten_by_grazers == 0);
+    CHECK(account.laid + gained ==
+          doctest::Approx(static_cast<double>(caught) *
+                          static_cast<double>(settings.birth_energy + settings.prey_energy)));
+    CHECK(account.laid == doctest::Approx(account.returned + lying_energy(world)));
 }
 
 TEST_CASE(

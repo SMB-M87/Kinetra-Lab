@@ -1508,7 +1508,8 @@ void World::feed_on_carcasses() {
         const float width = settings_.creature_radius * carcass.body.size * carcass.grown;
         for (std::size_t index = 0; index < creatures_.size() && carcass.left > 0; ++index) {
             auto &eater = creatures_[index];
-            if (fed[index] || kinetra::distance(eater.position, carcass.position) >= radius_of(eater) + width)
+            if (fed[index] || night_hunter(eater) ||
+                kinetra::distance(eater.position, carcass.position) >= radius_of(eater) + width)
                 continue;
             const float limit = most_energy(eater, settings_);
             const float enough = eater.role == Role::hunter
