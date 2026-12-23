@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace evo::testing {
 
@@ -51,6 +52,31 @@ inline WorldSettings bare(int grazers, int hunters) {
 inline void run(World &world, int ticks) {
     for (int tick = 0; tick < ticks; ++tick)
         world.tick();
+}
+
+inline World industry() {
+    auto settings = bare(3, 0);
+    settings.settling = true;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 1000;
+    settings.population_limit = 3;
+    settings.sense.radii = 64;
+    settings.material_per_second = 4;
+    settings.fire_wood_seconds = 1e6f;
+    std::uint8_t all = 0;
+    for (const auto craft : ladder)
+        all |= static_cast<std::uint8_t>(craft);
+    World world(settings, 5, std::vector<Founder>{{chaser(), 2, Role::grazer, Handicap::none, all}});
+    const auto complete = [&] {
+        if (world.camps().empty())
+            return false;
+        const auto &camp = world.camps()[0];
+        return camp.fire && camp.hut_count > 0 && camp.field && camp.carts > 0 && camp.kiln &&
+               camp.kiln->working && camp.engine && camp.metal > 0 && camp.mine;
+    };
+    for (int tick = 0; tick < 60 * 600 && !complete(); ++tick)
+        world.tick();
+    return world;
 }
 
 inline std::string stored(const World &world) {

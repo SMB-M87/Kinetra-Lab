@@ -8,7 +8,6 @@
 
 #include <cstddef>
 #include <functional>
-#include <optional>
 #include <vector>
 
 namespace demo {
@@ -24,7 +23,6 @@ class AidTrails {
 
   private:
     struct Kept {
-        std::optional<kinetra::Vec2> home;
         kinetra::BodyHandle body{};
         kinetra::Trail trail;
     };

@@ -145,6 +145,27 @@ const ui::EndTable &ladder_of(const ui::EndScreen &screen) {
 }
 }
 
+TEST_CASE("TAB changes the view behind the card at the end of a run, and presses nothing on it") {
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    Play play({1280, 800}, guide);
+    play.to_open_card();
+    const auto camera = play.camera;
+    const auto ticks = play.session->application().world().ticks();
+    for (const auto mode :
+         {kinetra::ViewMode::angled, kinetra::ViewMode::perspective, kinetra::ViewMode::flat}) {
+        play.input.tap(Key::tab);
+        play.frames(60);
+        CHECK(guide->chosen_view->mode == mode);
+        CHECK(guide->view.mode == mode);
+        CHECK(play.session->end_screen());
+        CHECK_FALSE(play.session->application().lab());
+        CHECK(play.session->application().world().ticks() == ticks);
+        CHECK(play.camera.position == camera.position);
+        CHECK(play.camera.pixels_per_unit == camera.pixels_per_unit);
+    }
+    CHECK(play.session->request() == kinetra::SessionRequest::none);
+}
+
 TEST_CASE("the card of a win names what was won, by whom, when and at which generation (#1206)") {
     const auto settings = evo::regions_settings();
     const auto field = evo::end_screen_of(ended_run(Ending::field, 6), "SAMI", settings);
