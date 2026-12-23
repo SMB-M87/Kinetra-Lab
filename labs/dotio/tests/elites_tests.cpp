@@ -1,3 +1,4 @@
+#include "dotio/application.h"
 #include "dotio/entities/crates.h"
 #include "dotio/entities/pickups.h"
 #include "dotio/moments.h"
@@ -7,6 +8,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -373,4 +375,134 @@ TEST_CASE("an elite and an ordinary enemy get past each other in a corridor one 
     }
     CHECK(kinetra::length(elite.body.position - right) < 30);
     CHECK(kinetra::length(other.body.position - left) < 30);
+}
+
+TEST_CASE("which spawns of a round are elites depends on the seed, not on the screen or the player (#479)") {
+    const auto drawn = [](std::uint32_t seed, Vec2 half, Vec2 moved) {
+        auto world = spawning_world(seed, Difficulty::hard, 0.5f, 0.5f);
+        world->get_player().body.position += moved;
+        std::vector<bool> elites;
+        for (int i = 0; i < 60; ++i)
+            elites.push_back(next_spawn(*world, 1, half).elite());
+        return elites;
+    };
+    const auto desktop = drawn(42, screen, {});
+    CHECK(drawn(42, {195, 422}, {}) == desktop);
+    CHECK(drawn(42, screen, {372, -280}) == desktop);
+    CHECK(drawn(43, screen, {}) != desktop);
+}
+
+TEST_CASE(
+    "a bolt hits an elite at the edge of its larger body, where it flies past an ordinary enemy (#479)") {
+    for (const bool elite : {false, true})
+        for (const float off : {-1.f, 1.f}) {
+            CAPTURE(elite);
+            CAPTURE(off);
+            auto world = testing::fixture();
+            const auto &enemy = place(*world, elite, {1250, 1150});
+            const int hits = enemy.hits_remaining;
+            const float reach = (elite ? 28.f : 20.f) + Bolt::radius;
+            world->add_bolt(enemy.body.position + Vec2{-60, reach + off}, {120, 0});
+            world->update_bolts(1);
+            CHECK((hits - enemy.hits_remaining) == (off < 0 ? 1 : 0));
+        }
+}
+
+TEST_CASE("an elite that runs into the player is not beaten: no gift and no kill (#479)") {
+    for (const auto state : {AiState::pursue, AiState::recover, AiState::kamikaze}) {
+        CAPTURE(testing::name(state));
+        auto world = testing::fixture();
+        world->settings().kill_gift_chance = 1;
+        auto &enemy = place(*world, true, world->get_player().body.position + Vec2{40, 0}, state);
+        enemy.tick();
+        CHECK_FALSE(enemy.is_active);
+        CHECK(world->gifts().empty());
+        CHECK(world->round_kills() == 0);
+    }
+}
+
+TEST_CASE("a large gift fills a bar to its most and not past it, and leaves the other bar alone (#479)") {
+    for (const auto kind : gift_kinds)
+        for (const float missing : {0.5f, 40.f}) {
+            CAPTURE(static_cast<int>(kind));
+            CAPTURE(missing);
+            auto world = testing::fixture();
+            auto &player = world->get_player();
+            player.health = player.max_health - 70;
+            player.mana = player.max_mana - 70;
+            const auto &given = traits_of(kind);
+            player.*given.value = player.*given.most - missing;
+            const float health = player.health, mana = player.mana;
+            world->add_gift({.kind = kind, .position = player.body.position, .large = true});
+            world->take_gifts();
+            CHECK(world->gifts().empty());
+            CHECK(player.health == (kind == GiftKind::health ? player.max_health : health));
+            CHECK(player.mana == (kind == GiftKind::mana ? player.max_mana : mana));
+        }
+}
+
+TEST_CASE("the next round starts without the elites and the large gifts of the last one (#479)") {
+    auto world = spawning_world(42, Difficulty::hard, 0, 1);
+    stream(*world, 300);
+    const auto &enemy = next_spawn(*world);
+    REQUIRE(enemy.elite());
+    testing::open_map(world->grid());
+    beat(*world, world->get_player().body.position + Vec2{300, 0});
+    next_spawn(*world);
+    REQUIRE(std::ranges::any_of(world->gifts(), &Gift::large));
+    world->reset();
+    CHECK(std::ranges::none_of(world->gifts(), &Gift::large));
+    CHECK(standing(*world) == nullptr);
+    for (int i = 0; i < 20; ++i)
+        CHECK_FALSE(next_spawn(*world, 0.001f).elite());
+}
+
+TEST_CASE(
+    "in a played round of only elites no body sinks into a wall and no elite has more hits than it came "
+    "with (#479)") {
+    Application application(42, Balance(Difficulty::hard));
+    auto &world = application.simulation();
+    world.settings().first_elite_share = world.settings().later_elite_share = 1;
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    float deepest = 0;
+    int seen = 0, hurt = 0;
+    for (int frame = 0; frame < 1800; ++frame) {
+        auto &player = world.get_player();
+        player.health = player.max_health;
+        player.mana = player.max_mana;
+        Commands commands;
+        constexpr std::array<Vec2, 4> ways{{{1, 0}, {0, 1}, {-1, 0}, {0, -1}}};
+        commands.direction = ways[std::size_t(frame / 90) % ways.size()];
+        for (const auto &enemy : world.get_enemies())
+            if (enemy.is_active && !enemy.frozen && enemy.line_of_sight) {
+                commands.shoot = true;
+                commands.aim = to_world(enemy.body.position);
+                break;
+            }
+        application.advance(1.0 / 60, commands, camera);
+        for (const auto &enemy : world.get_enemies()) {
+            if (!enemy.is_active || enemy.frozen)
+                continue;
+            ++seen;
+            hurt += enemy.hits_remaining < 9;
+            REQUIRE(enemy.elite());
+            REQUIRE(enemy.hits_remaining >= 1);
+            REQUIRE(enemy.hits_remaining <= 9);
+            const auto cell = Grid::cell_of(enemy.body.position);
+            for (int row = cell.row - 1; row <= cell.row + 1; ++row)
+                for (int column = cell.column - 1; column <= cell.column + 1; ++column) {
+                    if (!world.grid().cell(row, column))
+                        continue;
+                    const Vec2 at = testing::cell_center(row, column), half{50, 50};
+                    const Vec2 nearest{std::clamp(enemy.body.position.x, at.x - half.x, at.x + half.x),
+                                       std::clamp(enemy.body.position.y, at.y - half.y, at.y + half.y)};
+                    deepest = std::max(deepest,
+                                       Enemy::elite_radius - kinetra::length(enemy.body.position - nearest));
+                }
+        }
+    }
+    CHECK(seen > 1000);
+    CHECK(hurt > 100);
+    CHECK(deepest < 4);
 }

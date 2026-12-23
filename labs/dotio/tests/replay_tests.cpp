@@ -547,6 +547,32 @@ TEST_CASE(
     CHECK(opened(*text).marks.hits == std::vector{hit, death});
 }
 
+TEST_CASE(
+    "a replay marks an elite's charge once, also when a gift in the same frame gives back more (#479)") {
+    Live live(42, Difficulty::easy);
+    live.fixed_seconds = 1.0 / 10;
+    live.step();
+    auto &world = live.application.simulation();
+    auto &player = world.get_player();
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = false;
+    auto &elite = world.get_enemies()[0];
+    elite.set_elite(true);
+    elite.reset();
+    elite.frozen = false;
+    elite.body.position = player.body.position + kinetra::Vec2{30, 0};
+    elite.enter<Kamikaze>();
+    player.health = 50;
+    world.add_gift({.kind = GiftKind::health, .position = player.body.position, .large = true});
+    live.step();
+    REQUIRE_FALSE(elite.is_active);
+    CHECK(player.health > 50);
+    const auto charged = live.application.ticks_total();
+    const auto text = live.recorder.finish(live.application, "2026-12-23");
+    REQUIRE(text);
+    CHECK(opened(*text).marks.hits == std::vector{charged});
+}
+
 TEST_CASE("a run in which an elite falls and leaves its gift replays to its end (#479)") {
     Live live(7, Difficulty::easy);
     live.camera.viewport = {1280, 720};
