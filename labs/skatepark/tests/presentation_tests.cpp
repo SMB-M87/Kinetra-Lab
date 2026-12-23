@@ -1188,7 +1188,8 @@ TEST_CASE("The player's parks are drawn over the builder, and the park is seen a
     const auto differing = [&](const std::vector<std::uint8_t> &one, const std::vector<std::uint8_t> &other) {
         std::size_t count = 0;
         for (std::size_t at = 0; at < one.size(); at += 4)
-            count += std::abs(one[at] - other[at]) > 8 ? 1 : 0;
+            if (std::abs(one[at] - other[at]) > 8)
+                ++count;
         return count;
     };
     const auto list = tapped(Key::p);

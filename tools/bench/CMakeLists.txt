@@ -44,7 +44,7 @@ add_test(NAME kinetra_bench_tune_smoke COMMAND ${CMAKE_COMMAND}
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/tune_smoke.cmake")
 set_tests_properties(kinetra_bench_tune_smoke PROPERTIES LABELS "unit;long" TIMEOUT 300)
 
-foreach(check IN ITEMS "i4sim|steering_contact_s" "demo|agent_contact_episodes")
+foreach(check IN ITEMS "i4sim|steering_contact_s" "demo|clearance_shortfall")
     string(REPLACE "|" ";" parts "${check}")
     list(GET parts 0 lab)
     list(GET parts 1 metric)
