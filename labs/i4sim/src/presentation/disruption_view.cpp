@@ -7,6 +7,7 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/draw.h>
+#include <kinetra/simulation/math3.h>
 #include <kinetra/view/ui/touch_target.h>
 
 #include <algorithm>
@@ -128,12 +129,13 @@ std::vector<DisruptionChip> place_disruption_chips(const Simulation &simulation,
                                                    std::span<const Disruption> all,
                                                    const kinetra::Camera2D &camera, kinetra::Device device,
                                                    float density, float text_width,
-                                                   std::optional<ui::Rect> avoid) {
+                                                   std::optional<ui::Rect> avoid, kinetra::SceneView view) {
     if (all.empty())
         return {};
     const auto next = all.front();
     const Vec2 viewport = camera.viewport;
-    const auto box = target_screen_box(simulation, camera, next.kind, next.target);
+    const kinetra::SceneCamera eye{camera, view};
+    const auto box = target_screen_box(simulation, eye, next.kind, next.target);
     const float chip_height = std::max(toolbar_bottom, ui::touch_minimum(device, density));
     const float height = float(all.size()) * chip_height + float(all.size() - 1) * gap;
     const float width = text_width + 2 * padding;
@@ -156,7 +158,7 @@ std::vector<DisruptionChip> place_disruption_chips(const Simulation &simulation,
         const auto add = [&](DisruptionKind kind, std::size_t total) {
             for (std::size_t i = 0; i < total; ++i)
                 if ((kind != next.kind || i != next.target) &&
-                    overlapping(rect, target_screen_box(simulation, camera, kind, i)))
+                    overlapping(rect, target_screen_box(simulation, eye, kind, i)))
                     ++count;
         };
         add(DisruptionKind::mover_failure, movers.size());
@@ -166,7 +168,10 @@ std::vector<DisruptionChip> place_disruption_chips(const Simulation &simulation,
             const Vec2 center = box.center(), half = box.size / 2;
             const float reach = reach_boxes * std::max(box.size.x, box.size.y);
             const auto heading = [&](Vec2 world_toward) {
-                const Vec2 toward = camera.world_to_screen(kinetra::flip_y(world_toward)) - center;
+                const auto shown = eye.screen(kinetra::at_height(kinetra::flip_y(world_toward), 0));
+                if (!shown)
+                    return;
+                const Vec2 toward = *shown - center;
                 const float length = kinetra::length(toward);
                 if (!(length > 0))
                     return;
@@ -202,9 +207,9 @@ std::vector<DisruptionChip> place_disruption_chips(const Simulation &simulation,
 std::optional<DisruptionChip> place_disruption_chip(const Simulation &simulation, Disruption next,
                                                     const kinetra::Camera2D &camera, kinetra::Device device,
                                                     float density, float text_width,
-                                                    std::optional<ui::Rect> avoid) {
+                                                    std::optional<ui::Rect> avoid, kinetra::SceneView view) {
     const std::array one{next};
-    auto chips = place_disruption_chips(simulation, one, camera, device, density, text_width, avoid);
+    auto chips = place_disruption_chips(simulation, one, camera, device, density, text_width, avoid, view);
     if (chips.empty())
         return std::nullopt;
     return chips.front();
@@ -229,23 +234,24 @@ std::optional<RecoveryPanel> recovery_panel(const ui::Theme &theme, Vec2 viewpor
 std::optional<DisruptionChip> disruption_chip(const ui::Theme &theme, const Simulation &simulation,
                                               std::optional<Disruption> next, const kinetra::Camera2D &camera,
                                               kinetra::Device device, float density,
-                                              std::optional<ui::Rect> avoid) {
+                                              std::optional<ui::Rect> avoid, kinetra::SceneView view) {
     if (!next)
         return std::nullopt;
     return place_disruption_chip(
         simulation, *next, camera, device, density,
-        ui::text_width(theme, ui::TextRole::body, disruption_chip_label(*next, device)), avoid);
+        ui::text_width(theme, ui::TextRole::body, disruption_chip_label(*next, device)), avoid, view);
 }
 
 std::vector<DisruptionChip> disruption_chips(const ui::Theme &theme, const Simulation &simulation,
                                              std::span<const Disruption> next,
                                              const kinetra::Camera2D &camera, kinetra::Device device,
-                                             float density, std::optional<ui::Rect> avoid) {
+                                             float density, std::optional<ui::Rect> avoid,
+                                             kinetra::SceneView view) {
     float widest = 0;
     for (const auto &disruption : next)
         widest = std::max(
             widest, ui::text_width(theme, ui::TextRole::body, disruption_chip_label(disruption, device)));
-    return place_disruption_chips(simulation, next, camera, device, density, widest, avoid);
+    return place_disruption_chips(simulation, next, camera, device, density, widest, avoid, view);
 }
 
 void draw_disruption_chip(kinetra::Runtime &runtime, const DisruptionChip &chip, bool lit) {

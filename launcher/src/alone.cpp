@@ -13,6 +13,7 @@ std::vector<kinetra::ApplicationRegistration> alone(Variant variant, const Optio
     if (!first)
         throw std::invalid_argument("A lab started alone needs its first session");
     attach_log(first.get(), options.log);
+    first = with_gif(std::move(first), variant, options);
     auto registrations = applications(options);
     auto own = std::move(registrations.at(static_cast<std::size_t>(variant)));
     auto pending = std::make_shared<std::unique_ptr<kinetra::Session>>(std::move(first));

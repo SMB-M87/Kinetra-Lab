@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -40,7 +41,7 @@ struct Listener {
         }
     }
     bool heard(const RideCue &cue) const { return times(cue) > 0; }
-    long times(const RideCue &cue) const {
+    std::ptrdiff_t times(const RideCue &cue) const {
         return std::ranges::count_if(cues.pending(), [&](const auto &each) {
             return each.effect.count == cue.effect.count &&
                    each.effect.tones[0].cutoff_hz == cue.effect.tones[0].cutoff_hz &&
