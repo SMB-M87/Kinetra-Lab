@@ -112,8 +112,9 @@ struct Viewer {
 };
 
 struct Player {
-    explicit Player(kinetra::Vec2 viewport = desktop)
-        : session(create_session(watched_park(), {.place = {-9, 0}})), touch{*session, {}} {
+    explicit Player(kinetra::Vec2 viewport = desktop,
+                    const std::shared_ptr<kinetra_lab::GuideMemory> &guide = {})
+        : session(create_session(watched_park(), {.place = {-9, 0}}, guide)), touch{*session, {}} {
         touch.camera.viewport = viewport;
         touch.frames();
     }

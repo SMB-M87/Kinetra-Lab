@@ -1021,7 +1021,8 @@ TEST_CASE("The buttons of the ride keep off each other and the settings on every
         CAPTURE(width);
         const Vec2 viewport{width, 640};
         std::vector<kinetra::ui::Rect> all{
-            kinetra::SettingsOverlay::toolbar_cell(0, kinetra::SettingsOverlay::help_button_right)};
+            kinetra::SettingsOverlay::toolbar_cell(0, kinetra::SettingsOverlay::help_button_right),
+            kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown)};
         for (const auto action : skatepark::screen_actions)
             all.push_back(skatepark::button_rect(action, viewport));
         for (std::size_t one = 0; one < all.size(); ++one)

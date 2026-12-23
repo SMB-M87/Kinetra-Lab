@@ -1,5 +1,7 @@
 #include "watch_helpers.h"
 
+#include "kinetra_lab/gif_button.h"
+
 #include "skatepark/presentation/ride_screen.h"
 #include "skatepark/presentation/rider_model.h"
 #include "skatepark/watch_look.h"
@@ -37,6 +39,13 @@ using skatepark::testing::Viewer;
 namespace {
 
 constexpr std::int64_t thumb = 1, other_finger = 2;
+
+std::shared_ptr<kinetra_lab::GuideMemory> with_gif_button() {
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->gif = std::make_shared<kinetra_lab::GifPress>();
+    return guide;
+}
+
 constexpr Vec2 stick_place{90, 740};
 
 struct Flyer : Viewer {
@@ -273,6 +282,116 @@ TEST_CASE("CAMERA stays behind the rider while the thumb that flew still moves, 
     viewer.touch.input.touch_move(thumb, stick_place + Vec2{60, 0});
     viewer.touch.frames(2);
     CHECK(viewer.session->view() == WatchView::drone);
+}
+
+TEST_CASE("GIF in WATCH saves one GIF and changes nothing else, by mouse and by finger") {
+    const auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown);
+    enum class Way { none, mouse, finger };
+    for (const Vec2 viewport : {desktop, phone, Vec2{320, 568}})
+        for (const auto view : {WatchView::drone, WatchView::free, WatchView::behind}) {
+            CAPTURE(viewport.x);
+            CAPTURE(static_cast<int>(view));
+            const auto played = [&](Way way) {
+                const auto guide = with_gif_button();
+                auto player = std::make_unique<Player>(viewport, guide);
+                player->tap(Key::v);
+                REQUIRE(player->watching());
+                while (player->session->watch()->view() != view)
+                    player->tap(Key::c);
+                auto &input = player->touch.input;
+                for (const Vec2 at : {gif.center(), Vec2{gif.center().x, gif.bottom() - 1}}) {
+                    if (way == Way::mouse)
+                        input.move_to(at).press_button(kinetra::MouseButton::left);
+                    if (way == Way::finger)
+                        input.touch_down(3, at);
+                    player->touch.frames(3);
+                    if (way == Way::mouse)
+                        input.release_button(kinetra::MouseButton::left);
+                    if (way == Way::finger)
+                        input.touch_up(3);
+                    player->touch.frames(3);
+                    CHECK(guide->gif->take() == (way != Way::none));
+                    CHECK_FALSE(guide->gif->take());
+                }
+                return player;
+            };
+            const auto quiet = played(Way::none);
+            for (const auto way : {Way::mouse, Way::finger}) {
+                CAPTURE(static_cast<int>(way));
+                const auto pressed = played(way);
+                const auto *watch = pressed->session->watch();
+                REQUIRE(watch);
+                CHECK(watch->view() == view);
+                CHECK(watch->chosen() == quiet->session->watch()->chosen());
+                CHECK_FALSE(watch->paused());
+                CHECK(kinetra::length(watch->eye().place - quiet->session->watch()->eye().place) < 0.001f);
+                CHECK(watch->eye().turn == doctest::Approx(quiet->session->watch()->eye().turn));
+                CHECK(kinetra::ui::unexplained(watch->explained(), watch->cards()).empty());
+            }
+        }
+}
+
+TEST_CASE("In WATCH on a narrow phone a finger between GIF and RIDE presses one of the two, never both") {
+    const auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown);
+    const auto guide = with_gif_button();
+    Player player({320, 568}, guide);
+    const auto ride = skatepark::watch_button_rect(WatchAction::ride, player.touch.camera.viewport);
+    CHECK(ride.center().y == doctest::Approx(gif.center().y));
+    int gifs = 0, rides = 0;
+    for (float x = gif.left() + 1; x < ride.right(); x += 2) {
+        CAPTURE(x);
+        if (!player.watching())
+            player.tap(Key::v);
+        REQUIRE(player.watching());
+        player.press({x, gif.center().y}, true);
+        const bool saved = guide->gif->take();
+        CHECK(saved == player.watching());
+        gifs += saved;
+        rides += !saved;
+    }
+    CHECK(gifs > 10);
+    CHECK(rides > 10);
+}
+
+TEST_CASE("A press dragged from GIF turns no camera and chooses nobody") {
+    for (const bool by_finger : {false, true}) {
+        CAPTURE(by_finger);
+        const auto played = [by_finger](bool dragged) {
+            auto player = std::make_unique<Player>(phone, with_gif_button());
+            player->tap(Key::v);
+            player->tap(Key::p);
+            REQUIRE(player->watching());
+            const Vec2 from = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).center();
+            auto &input = player->touch.input;
+            if (dragged) {
+                if (by_finger)
+                    input.touch_down(3, from);
+                else
+                    input.move_to(from).press_button(kinetra::MouseButton::left);
+            }
+            player->touch.frames(1);
+            for (int step = 1; step <= 10; ++step) {
+                const Vec2 at = from + Vec2{8.f * static_cast<float>(step), 30.f * static_cast<float>(step)};
+                if (dragged && by_finger)
+                    input.touch_move(3, at);
+                else if (dragged)
+                    input.move_to(at);
+                player->touch.frames(1);
+            }
+            if (dragged) {
+                if (by_finger)
+                    input.touch_up(3);
+                else
+                    input.release_button(kinetra::MouseButton::left);
+            }
+            player->touch.frames(3);
+            return player;
+        };
+        const auto quiet = played(false), pressed = played(true);
+        CHECK(pressed->session->watch()->eye().turn == doctest::Approx(quiet->session->watch()->eye().turn));
+        CHECK(pressed->session->watch()->eye().tilt == doctest::Approx(quiet->session->watch()->eye().tilt));
+        CHECK(pressed->session->watch()->chosen() == quiet->session->watch()->chosen());
+    }
 }
 
 TEST_CASE("Every button of WATCH clicks, RIDE too") {

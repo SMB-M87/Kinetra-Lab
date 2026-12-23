@@ -1,6 +1,7 @@
 #include "skatepark/presentation/watch_session.h"
 
 #include "../cards.h"
+#include "kinetra_lab/gif_button.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/sound.h"
 #include "skatepark/feel.h"
@@ -66,6 +67,7 @@ class ParkWatch final : public WatchSession {
           crowd_(std::in_place, watched.park, room_.riders, start.seed), camera_(watched.park, watched.place),
           accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{skatepark_cards()}, guide, "skatepark.hud.help") {
         scene_.murals = watched.murals;
         dress(scene_, watched_.appearance);
@@ -79,10 +81,12 @@ class ParkWatch final : public WatchSession {
 
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         log_time(riders().ticks());
-        const kinetra::Input input = begun_.only(guide_.world_input(pointer, settings_.visible()));
-        if (my_data_.renewed(settings_, input))
+        const kinetra::Input panels = begun_.only(guide_.world_input(pointer, settings_.visible()));
+        if (my_data_.renewed(settings_, panels))
             settings_ = settings_panel();
-        const bool modal = settings_.update(input, camera);
+        const bool modal = settings_.update(panels, camera);
+        gif_.follow(settings_);
+        const kinetra::Input input = gif_.left_for_game(settings_, panels);
         const bool live = !modal && !guide_.explaining();
         auto controls = read(live ? input : nothing_pressed(input), camera.viewport);
         const auto pressed = screen_frame(pointer, camera, elapsed, nullptr);
@@ -198,7 +202,7 @@ class ParkWatch final : public WatchSession {
     bool on_screen(kinetra::Vec2 at, const kinetra::Input &input, kinetra::Vec2 viewport) const {
         const auto rects = button_rects(watch_screen_buttons(paused()), viewport);
         return strip_.contains(at) ||
-               kinetra::SettingsOverlay::toolbar_at(at, device(), input.density, kinetra::GifButton::hidden,
+               kinetra::SettingsOverlay::toolbar_at(at, device(), input.density, gif_.button(),
                                                     kinetra::DebugButton::hidden) ||
                ui::touch_hit(rects, at, ui::touch_minimum(device(), input.density));
     }
@@ -345,7 +349,7 @@ class ParkWatch final : public WatchSession {
              "C  NEXT CAMERA", "W A S D  FLY", "P  PAUSE", "PAD STICK  TURN OR FLY",
              "PAD A  NEXT RIDER, B  CAMERA", "PAD B + STICK  ZOOM OR LOOK", "PAD B + A  PAUSE", "V  RIDE",
              "PAD  UP WITH A AND B  RIDE", "CTRL  SETTINGS"}});
-        return kinetra::SettingsOverlay(kinetra_lab::with_cards(std::move(rows), "skatepark"));
+        return gif_.on(kinetra::SettingsOverlay(kinetra_lab::with_cards(std::move(rows), "skatepark")));
     }
 
     std::optional<WatchAction> screen_frame(const kinetra::Input &input, const kinetra::Camera2D &camera,
@@ -370,11 +374,12 @@ class ParkWatch final : public WatchSession {
             settings_.explain(frame, camera.viewport,
                               {.panel = "skatepark.settings.panel",
                                .settings_button = "skatepark.settings.settings_button",
+                               .gif_button = "skatepark.settings.gif_button",
                                .leave = "skatepark.settings.launcher",
                                .resume = "skatepark.settings.resume",
                                .exit = "skatepark.settings.exit"});
         });
-        return pressed;
+        return settings_.pointer_taken() ? std::nullopt : pressed;
     }
 
     void explain_world(ui::Frame &frame, const kinetra::EyeCamera &eye,
@@ -415,6 +420,7 @@ class ParkWatch final : public WatchSession {
     std::shared_ptr<kinetra::Accessibility> accessibility_;
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
+    kinetra_lab::GifToolbar gif_;
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra_lab::Guide guide_;
 };
