@@ -462,6 +462,27 @@ TEST_CASE("observe names the gifts near the player, in the frame of its position
     CHECK(seen[before + 1].at("kind").text() == "health");
 }
 
+TEST_CASE("observe says which enemies are elites, and the reach of a large gift (#479)") {
+    dotio::ControlledRun run(7, dotio::Difficulty::hard);
+    kinetra::ControlInterpreter control(run.target());
+    auto &world = run.application().simulation();
+    for (const std::size_t slot : {0u, 1u}) {
+        auto &enemy = world.get_enemies()[slot];
+        enemy.set_elite(slot == 1);
+        enemy.reset();
+    }
+    world.add_gift(
+        {.kind = dotio::GiftKind::mana, .position = world.get_player().body.position, .large = true});
+    const auto seen = kinetra::parse_json(*control.execute("observe")).at("data");
+    const auto &enemies = seen.at("enemies").array();
+    REQUIRE(enemies.size() == 2);
+    CHECK_FALSE(enemies[0].at("elite").boolean());
+    CHECK(enemies[0].at("radius").number() == doctest::Approx(0.8));
+    CHECK(enemies[1].at("elite").boolean());
+    CHECK(enemies[1].at("radius").number() == doctest::Approx(1.12));
+    CHECK(seen.at("gifts").array().back().at("radius").number() == doctest::Approx(1.4 * 0.92));
+}
+
 TEST_CASE("observe and a held shoot stay in one frame when the world recenters under the player") {
     dotio::ControlledRun run(7, dotio::Difficulty::easy);
     run.application().debug = true;
@@ -810,12 +831,14 @@ TEST_CASE("a branch keeps the settings a program changed in the run") {
     }
 }
 
-TEST_CASE("a branch keeps the gifts, the crates, the wait for aid and the dice, and plays on as the run") {
+TEST_CASE("a branch keeps the gifts, the crates, the elites, the wait for aid and the dice, and plays on as "
+          "the run") {
     dotio::ControlledRun run(42, dotio::Difficulty::hard);
     kinetra::ControlInterpreter control(run.target());
     control.execute("view 1280 720");
     auto &world = run.application().simulation();
     world.settings().kill_gift_chance = 0.5f;
+    world.settings().first_elite_share = world.settings().later_elite_share = 0.5f;
     const auto home = world.get_player().body.position;
     const auto laid = std::ranges::find_if(
         world.gifts(), [](const dotio::Gift &gift) { return gift.kind == dotio::GiftKind::health; });
@@ -852,7 +875,12 @@ TEST_CASE("a branch keeps the gifts, the crates, the wait for aid and the dice, 
     world.add_gift({.kind = dotio::GiftKind::mana,
                     .position = home + kinetra::Vec2{100, 0},
                     .lasts = 900,
-                    .ticks_left = 600});
+                    .ticks_left = 600,
+                    .large = true});
+    auto &elite = world.get_enemies()[0];
+    elite.set_elite(true);
+    elite.reset();
+    elite.hits_remaining = 2;
 
     const auto branch = run.branch(77);
     kinetra::ControlInterpreter branch_control(branch->target());
@@ -863,6 +891,11 @@ TEST_CASE("a branch keeps the gifts, the crates, the wait for aid and the dice, 
     CHECK(copied.get_objects()[cracked].hits == 1);
     CHECK(copied.pickups().aid_pause() == world.pickups().aid_pause());
     CHECK(copied.pickups().low_mana_ticks() == world.pickups().low_mana_ticks());
+    CHECK(copied.gifts().back().large);
+    CHECK(copied.get_enemies()[0].elite());
+    CHECK(copied.get_enemies()[0].body.radius == elite.body.radius);
+    CHECK(copied.get_enemies()[0].full_hits() == elite.full_hits());
+    CHECK(copied.get_enemies()[0].hits_remaining == 2);
     world.roll_anew(77);
     const auto state = [](dotio::ControlledRun &each) {
         std::ostringstream out;

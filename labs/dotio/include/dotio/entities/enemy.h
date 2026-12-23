@@ -38,12 +38,17 @@ class Enemy final : public PhysicsObject {
     kinetra::Vec2 wanted_{};
     std::optional<kinetra::Aabb> searched_;
     std::vector<Contact> contacts_;
+    bool elite_{};
+    int full_hits_{1};
 
     void player_bumped_into_enemy();
     void separate_from_neighbors(const float delta);
     void steer_passing(float delta);
+    void restore_hits();
 
   public:
+    static constexpr float radius = 20, elite_radius = 28;
+    static constexpr int elite_hits = 3;
     static constexpr float spawn_fear_min = 2.0f, spawn_fear_max = 10.0f;
     static constexpr float reloaded_fear_max = 6.0f;
 
@@ -68,6 +73,9 @@ class Enemy final : public PhysicsObject {
                    float fear);
 
     std::uint64_t generation() const { return generation_; }
+    bool elite() const { return elite_; }
+    void set_elite(bool elite);
+    int full_hits() const { return full_hits_; }
     kinetra::Vec2 steering() const { return steering_; }
     bool steered_passing() const { return steered_passing_; }
     kinetra::Vec2 separation() const { return separation_; }

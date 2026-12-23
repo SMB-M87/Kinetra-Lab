@@ -52,14 +52,18 @@ struct Gift {
     std::optional<math::GridEntry> dead_end{};
     int lasts{};
     int ticks_left{};
+    bool large{};
 
     bool runs_out() const { return lasts > 0; }
     float share_left() const { return runs_out() ? float(ticks_left) / float(lasts) : 1; }
+    int portions() const;
+    float radius() const;
 };
 
 class Pickups {
   public:
-    static constexpr float radius = 23;
+    static constexpr float radius = 23, large_radius = 1.4f * radius;
+    static constexpr int large_portions = 2;
     static constexpr int ticks_per_second = 60;
     static constexpr int dropped_ticks = 15 * ticks_per_second;
     static constexpr int aid_wait_ticks = 8 * ticks_per_second;
@@ -71,8 +75,9 @@ class Pickups {
     const std::vector<math::GridEntry> &taken() const { return taken_; }
     void clear();
     void add(const Gift &gift) { gifts_.push_back(gift); }
-    void drop(GiftKind kind, kinetra::Vec2 at);
+    void drop(GiftKind kind, kinetra::Vec2 at, bool large = false);
     void drop_from_kill(kinetra::Vec2 at, float chance, std::mt19937 &random);
+    void drop_from_elite(kinetra::Vec2 at, std::mt19937 &random);
     void populate(const Grid &grid, std::uint32_t seed, math::GridEntry corner);
     void shift(kinetra::Vec2 shift);
     void take(Player &player, Moments &moments);

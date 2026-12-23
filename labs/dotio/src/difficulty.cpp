@@ -43,6 +43,8 @@ void validate(const DifficultySettings &settings) {
     require_at_least(settings.pursuit_cycles, 1, "pursuit cycles");
     require_at_least(settings.enemy_hits, 1, "enemy hits");
     require_range(settings.kill_gift_chance, 0, 1, "kill gift chance");
+    require_range(settings.first_elite_share, 0, 1, "first elite share");
+    require_range(settings.later_elite_share, 0, 1, "later elite share");
 }
 
 void validate(const EnemyTuning &tuning) {

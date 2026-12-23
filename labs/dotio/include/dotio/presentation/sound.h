@@ -14,8 +14,7 @@ namespace dotio {
 
 class SoundMoments {
   public:
-    static constexpr float health_regeneration = 0.01f, mana_regeneration = 0.1f;
-    static constexpr float hit_loss = 1.0f;
+    static constexpr float mana_regeneration = 0.1f;
     static constexpr float catch_gain = 5.0f;
     static constexpr double warning_gap = 2.0;
 
@@ -32,12 +31,13 @@ class SoundMoments {
             if (!over_ && (over || resets != resets_)) {
                 cues.play(kinetra::sounds::death());
             } else if (!over && resets == resets_) {
-                const auto regenerated = [ticks](float before, float rate, float most) {
-                    return std::min(before + rate * static_cast<float>(ticks), most);
-                };
-                if (player.health < regenerated(health_, health_regeneration, player.max_health) - hit_loss)
+                if (std::ranges::any_of(simulation.moments(), [](const Moment &moment) {
+                        return moment.kind == MomentKind::player_hit;
+                    }))
                     cues.play(kinetra::sounds::hit());
-                if (player.mana > regenerated(mana_, mana_regeneration, player.max_mana) + catch_gain)
+                const float regenerated =
+                    std::min(mana_ + mana_regeneration * static_cast<float>(ticks), player.max_mana);
+                if (player.mana > regenerated + catch_gain)
                     cues.play(kinetra::sounds::pickup(), 0.8f);
             }
             if (kamikazes > kamikazes_ && since_warning_ >= warning_gap) {
@@ -46,7 +46,6 @@ class SoundMoments {
             }
         }
         seen_ = true;
-        health_ = player.health;
         mana_ = player.mana;
         resets_ = resets;
         over_ = over;
@@ -55,7 +54,6 @@ class SoundMoments {
 
   private:
     bool seen_{};
-    float health_{};
     float mana_{};
     std::uint64_t resets_{};
     bool over_{};

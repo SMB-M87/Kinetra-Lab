@@ -433,7 +433,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.menu.hits",
             "Hits",
-            "How many hits an enemy takes to die, for enemies spawned from now on.",
+            "How many hits a new enemy takes to die; an elite takes three times as many.",
             "An enemy at one hit left may turn kamikaze.",
             "Set it to 2 and watch more kamikazes.",
             "labs/dotio/docs/cards.md#the-debug-menu",
@@ -713,7 +713,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
         kinetra::ui::ExplainCard{
             "dotio.object.bolt",
             "Bolt",
-            "Your shot: it flies where you aim and kills the first enemy it hits.",
+            "Your shot: it flies where you aim and hits the first enemy it meets.",
             "Each shot costs mana; kills raise its speed up to the cap of 100 kills.",
             "Watch BULLET SPEED fill as you kill.",
             "labs/dotio/docs/cards.md#the-objects",
@@ -735,6 +735,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "labs/dotio/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
+            "dotio.object.elite",
+            "Elite",
+            "A tougher enemy: larger, with a gold ring and a dot for each hit it can still take.",
+            "It takes three times the hits. A spent hit is a small gray dot. More come as you last longer.",
+            "Keep your distance, count the dots, and collect the large gift it leaves.",
+            "labs/dotio/docs/cards.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
             "dotio.object.gift_health",
             "Health gift",
             "Walk over it for 25 health; with a full health bar it waits for you.",
@@ -748,6 +756,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "Walk over it for 30 mana; with a full mana bar it waits for you.",
             "Dead ends hold gifts; enemies and cracked crates drop them, until their ring has run out.",
             "Spend some mana, then look for a blue ring at the end of a corridor.",
+            "labs/dotio/docs/cards.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
+            "dotio.object.large_gift",
+            "Large gift",
+            "What an elite leaves: twice a gift, so 60 mana for a diamond or 50 health for a cross.",
+            "It is larger, so you reach it sooner. It lies 15 seconds; the ring shows how much is left.",
+            "Beat an elite near you and walk over its gift before the ring runs out.",
             "labs/dotio/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{

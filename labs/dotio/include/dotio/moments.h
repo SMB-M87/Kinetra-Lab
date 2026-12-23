@@ -32,6 +32,8 @@ struct Moment {
     std::uint64_t generation{};
     std::size_t hunters_left{};
     GiftKind gift{};
+    int portions{1};
+    float size{1};
 };
 
 [[nodiscard]] bool hunting(const Enemy &enemy);

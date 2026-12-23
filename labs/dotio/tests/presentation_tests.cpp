@@ -1654,10 +1654,17 @@ TEST_CASE("Dotio's sound moments: a hit, a catch, a death and a new kamikaze eac
     CHECK_MESSAGE(moments_of(moments, world).empty(), "the first frame only looks");
     CHECK(moments_of(moments, world).empty());
 
-    player.health -= 10.0f;
+    const auto arrow = [&world, &player] {
+        world.clear_moments();
+        world.add_arrow(player.body.position - Vec2{40, 0}, {60, 0});
+        world.update_arrows(1, false);
+    };
+    arrow();
     auto cues = moments_of(moments, world);
     REQUIRE(cues.size() == 1);
     CHECK(same_effect(cues[0].effect, kinetra::sounds::hit()));
+    world.clear_moments();
+    CHECK(moments_of(moments, world).empty());
 
     player.mana = 50.0f;
     CHECK_MESSAGE(moments_of(moments, world).empty(), "spent mana plays nothing");
@@ -1696,6 +1703,23 @@ TEST_CASE("Dotio's sound moments: a hit, a catch, a death and a new kamikaze eac
     CHECK_MESSAGE(moments_of(moments, world, 3.0).empty(), "an unfrozen kamikaze beeps not");
 }
 
+TEST_CASE("Dotio's hit sounds also when a health gift gives back more than the hit took (#479)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto &player = world.get_player();
+    dotio::SoundMoments moments;
+    player.health = 50;
+    CHECK(moments_of(moments, world).empty());
+    world.add_arrow(player.body.position - Vec2{40, 0}, {60, 0});
+    world.update_arrows(1, false);
+    world.add_gift({.kind = dotio::GiftKind::health, .position = player.body.position});
+    world.take_gifts();
+    REQUIRE(player.health == 65);
+    const auto cues = moments_of(moments, world);
+    REQUIRE(cues.size() == 1);
+    CHECK(same_effect(cues[0].effect, kinetra::sounds::hit()));
+}
+
 TEST_CASE("Dotio's death sound plays at the death in AfterDeath::wait, and the continue is silent (#476)") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto &world = session->application().simulation();
@@ -1726,9 +1750,13 @@ TEST_CASE("Dotio's sound moments expect a frame's regeneration at a high UPS") {
     CHECK_MESSAGE(moments_of(moments, world, 1.0 / 60.0, ticks).empty(), "regeneration alone is no catch");
     player.mana = 30.0f;
     CHECK(moments_of(moments, world).empty());
+    world.add_arrow(player.body.position - Vec2{40, 0}, {60, 0});
+    world.update_arrows(1, false);
+    player.health += 0.01f * 1000;
     auto cues = moments_of(moments, world, 1.0 / 60.0, 1000);
     REQUIRE_MESSAGE(cues.size() == 1, "an arrow that regeneration made up for is still a hit");
     CHECK(same_effect(cues[0].effect, kinetra::sounds::hit()));
+    world.clear_moments();
     player.health = player.max_health;
     player.mana = player.max_mana;
     moments_of(moments, world);
@@ -5378,6 +5406,104 @@ TEST_CASE("two kinds of Dotio gifts taken at once are both named, one above the 
             CHECK(std::abs(health.center().x - mana.center().x) < 4);
             CHECK(health.left() >= 4);
             CHECK(health.right() <= size.x - 4);
+        }
+}
+
+TEST_CASE(
+    "a Dotio elite is larger, with a gold ring and a dot per hit, spent ones smaller, in every view and "
+    "on a phone (#479)") {
+    struct Shown {
+        Vec2 size;
+        SceneView view;
+    };
+    std::vector<Shown> all{{{390, 844}, {}}};
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views)
+        all.push_back({{1280, 720}, view});
+    for (const auto &[size, view] : all) {
+        CAPTURE(size.x);
+        CAPTURE(static_cast<int>(view.mode));
+        FeedbackScene scene(size, false);
+        scene.view = view;
+        const auto before = scene.pixels();
+        const Vec2 at = scene.player() + Vec2{0, 110};
+        auto &enemy = dotio::testing::wake(scene.world(), 0, at);
+        const auto show = [&](bool elite, int spent) {
+            scene.world().settings().enemy_hits = 4;
+            enemy.set_elite(elite);
+            enemy.reset();
+            enemy.frozen = false;
+            enter(enemy, AiState::attack);
+            enemy.hits_remaining = enemy.full_hits() - spent;
+            auto drawn = scene.pixels();
+            const auto wide = static_cast<std::size_t>(size.x), high = static_cast<std::size_t>(size.y);
+            for (std::size_t i = 0; i < drawn.size(); ++i)
+                if (i / wide < high / 2 || i % wide < wide / 2 - 120 || i % wide > wide / 2 + 120)
+                    drawn[i] = before[i];
+            return scene.changed(before, drawn);
+        };
+        const auto gold = [&] { return pixels_of(scene.runtime, dotio::elite_color::left); };
+        const auto ordinary = show(false, 0);
+        CHECK(gold() == 0);
+        const auto fresh = show(true, 0);
+        const int all_left = gold();
+        CHECK(fresh.size.x > 1.9f * ordinary.size.x);
+        CHECK(fresh.size.y > 1.5f * ordinary.size.y);
+        scene.world().add_gift(
+            {.kind = dotio::GiftKind::mana, .position = scene.player() - Vec2{0, 110}, .large = true});
+        scene.pixels();
+        CHECK_MESSAGE(gold() == all_left, "a gift's see-through disc takes the elite's marks away");
+        CHECK(pixels_of(scene.runtime, dotio::gift_color::mana) > 200);
+        const auto hit = show(true, 6);
+        const int half_left = gold();
+        const auto last = show(true, 11);
+        const int one_left = gold();
+        CHECK(half_left < all_left * 0.8);
+        CHECK(one_left < half_left * 0.8);
+        CHECK(one_left > 100);
+        CHECK(last.size.x <= hit.size.x);
+        if (view.mode != ViewMode::flat)
+            continue;
+        const float unit = scene.runtime.camera.pixels_per_unit;
+        const Vec2 center = scene.runtime.camera.world_to_screen(dotio::to_world(at));
+        scene.pixels();
+        const auto &frame = scene.runtime.reader().frame();
+        for (int hits = 0; hits < 12; ++hits) {
+            const float turn = static_cast<float>(hits) / 12 * 2 * std::numbers::pi_v<float>;
+            const auto lit = [&](float out) {
+                const Vec2 place = center + Vec2{std::sin(turn), -std::cos(turn)} * (1.76f + out) * unit;
+                const auto pixel = frame.pixel(static_cast<int>(place.x), static_cast<int>(place.y));
+                return int(pixel[0]) + int(pixel[1]) + int(pixel[2]);
+            };
+            CAPTURE(hits);
+            CHECK(lit(0) > 150);
+            CHECK((lit(0.17f) > 300) == (hits == 0));
+        }
+    }
+}
+
+TEST_CASE("a large Dotio gift is drawn 1.4 times as large, with its ring and mark (#479)") {
+    for (const Vec2 size : {Vec2{1280, 720}, Vec2{390, 844}})
+        for (const auto kind : dotio::gift_kinds) {
+            CAPTURE(size.x);
+            CAPTURE(static_cast<int>(kind));
+            FeedbackScene scene(size, false);
+            const auto before = scene.pixels();
+            const auto lit = [&](bool large) {
+                scene.world().add_gift({.kind = kind,
+                                        .position = scene.player() - Vec2{0, 100},
+                                        .lasts = 900,
+                                        .ticks_left = 900,
+                                        .large = large});
+                const auto place = scene.changed(before, scene.pixels());
+                const int pixels = pixels_of(scene.runtime, dotio::traits_of(kind).color);
+                for (int tick = 0; tick < 900; ++tick)
+                    scene.world().take_gifts();
+                return std::pair{place.size.x, pixels};
+            };
+            const auto small = lit(false), large = lit(true);
+            CHECK(large.first == doctest::Approx(1.4 * double(small.first)).epsilon(0.06));
+            CHECK(large.second > 1.7 * small.second);
+            CHECK(scene.pixels() == before);
         }
 }
 

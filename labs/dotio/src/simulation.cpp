@@ -28,6 +28,7 @@ constexpr std::uint32_t behavior_stream = 0x42485652;
 constexpr std::uint32_t placement_stream = 0x504C4345;
 constexpr std::uint32_t search_stream = 0x53524348;
 constexpr std::uint32_t drop_stream = 0x44524F50;
+constexpr std::uint32_t elite_stream = 0x454C4954;
 constexpr int spawn_attempts = 8;
 
 }
@@ -44,6 +45,8 @@ void RandomStreams::seed(std::uint32_t seed) {
     search.seed(search_seed);
     std::seed_seq gift_seed{seed, drop_stream};
     gifts.seed(gift_seed);
+    std::seed_seq elite_seed{seed, elite_stream};
+    elites.seed(elite_seed);
 }
 
 std::unique_ptr<Simulation> Simulation::copy() const {
@@ -241,14 +244,15 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
                 });
             const auto delta = spawn - player_.body.position;
             const auto excluded_half = normal_half * 1.1f;
-            const bool offscreen = std::abs(delta.x) - enemy.body.radius > excluded_half.x ||
-                                   std::abs(delta.y) - enemy.body.radius > excluded_half.y;
+            const bool offscreen = std::abs(delta.x) - Enemy::radius > excluded_half.x ||
+                                   std::abs(delta.y) - Enemy::radius > excluded_half.y;
             if (!occupied && !outside(spawn, placement_half) && !outside(spawn, active_half) && offscreen) {
                 spawn_due = false;
                 enemy.body.position = spawn;
                 enemy.target = player_.body.position;
                 enemy.body.velocity = {};
                 enemy.is_active = true;
+                enemy.set_elite(kinetra::uniform_unit(random_.elites) < elite_share());
                 enemy.reset();
             }
         }
@@ -440,8 +444,11 @@ void Simulation::update_bolts(const float delta) {
     const auto hits =
         projectiles_.update_bolts(delta, waiting_, get_enemies(), player_, grid_, crates_, moments_);
     round_kills_ += int(hits.fallen.size());
-    for (const auto &at : hits.fallen)
-        pickups_.drop_from_kill(at, balance_.settings.kill_gift_chance, random_.gifts);
+    for (const auto &enemy : hits.fallen)
+        if (enemy.elite)
+            pickups_.drop_from_elite(enemy.at, random_.gifts);
+        else
+            pickups_.drop_from_kill(enemy.at, balance_.settings.kill_gift_chance, random_.gifts);
     for (const auto &crate : hits.broken)
         pickups_.drop(crate.gift, crate.at);
 }

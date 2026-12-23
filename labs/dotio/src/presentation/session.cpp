@@ -758,7 +758,7 @@ std::vector<std::string> difficulty_summaries() {
     for (std::size_t index = 0; index < dotio::difficulty_presets.size(); ++index) {
         const auto &preset = dotio::difficulty_presets[index];
         summaries.push_back("Up to " + std::to_string(preset.active_spawn_limit) +
-                            " enemies at once, each down in " + std::to_string(preset.enemy_hits) +
+                            " enemies at once, most down in " + std::to_string(preset.enemy_hits) +
                             (preset.enemy_hits == 1 ? " hit" : " hits") + "; " + std::string(manner[index]));
     }
     return summaries;

@@ -22,8 +22,8 @@ Enemy::Enemy() : PhysicsObject() {
 
 Enemy::Enemy(Simulation *world, kinetra::Vec2 start, kinetra::Vec2 first_target, const float start_direction,
              const float start_fear)
-    : PhysicsObject(60.0f, dotio::Grid::cell_size * 0.2, 0.2f, 0.2f, start, start_direction, true),
-      simulation_(world), target(first_target), fear(start_fear) {
+    : PhysicsObject(60.0f, radius, 0.2f, 0.2f, start, start_direction, true), simulation_(world),
+      target(first_target), fear(start_fear) {
 }
 
 void Enemy::update(const float delta) {
@@ -84,7 +84,8 @@ void Enemy::tick() {
 void Enemy::player_bumped_into_enemy() {
     if (!simulation_->round_over() &&
         sqrt(pow(body.position.x - simulation_->get_player().body.position.x, 2) +
-             pow(body.position.y - simulation_->get_player().body.position.y, 2)) < (body.radius * 2)) {
+             pow(body.position.y - simulation_->get_player().body.position.y, 2)) <
+            (body.radius + simulation_->get_player().body.radius)) {
         if (is<Kamikaze>()) {
             if (!invulnerable)
                 simulation_->get_player().health -= 30.0f;
@@ -157,8 +158,18 @@ std::vector<dotio::math::GridEntry> Enemy::sensed_cells() const {
     return cells;
 }
 
+void Enemy::set_elite(bool elite) {
+    elite_ = elite;
+    body.radius = elite ? elite_radius : radius;
+}
+
+void Enemy::restore_hits() {
+    full_hits_ = simulation_->difficulty_settings().enemy_hits * (elite_ ? elite_hits : 1);
+    hits_remaining = full_hits_;
+}
+
 void Enemy::initialize() {
-    hits_remaining = simulation_->difficulty_settings().enemy_hits;
+    restore_hits();
     randomize_wander(*this);
 }
 
@@ -199,7 +210,7 @@ void Enemy::reset() {
     searched_.reset();
     contacts_.clear();
     steered_passing_ = false;
-    hits_remaining = simulation_->difficulty_settings().enemy_hits;
+    restore_hits();
     fear = kinetra::uniform_between(simulation_->behavior_random(), spawn_fear_min, spawn_fear_max);
     enter<Wander>();
     randomize_wander(*this);

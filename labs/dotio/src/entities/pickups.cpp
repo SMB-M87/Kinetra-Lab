@@ -39,6 +39,14 @@ const GiftTraits &traits_of(GiftKind kind) {
     return traits.at(static_cast<std::size_t>(kind));
 }
 
+int Gift::portions() const {
+    return large ? Pickups::large_portions : 1;
+}
+
+float Gift::radius() const {
+    return large ? Pickups::large_radius : Pickups::radius;
+}
+
 std::string taken_text(GiftKind kind, int gifts) {
     const auto &traits = traits_of(kind);
     return "+" + std::to_string(static_cast<int>(traits.amount) * gifts) + " " + std::string(traits.given);
@@ -62,14 +70,18 @@ void Pickups::clear() {
     aid_pause_ = 0;
 }
 
-void Pickups::drop(GiftKind kind, kinetra::Vec2 at) {
-    add({.kind = kind, .position = at, .lasts = dropped_ticks, .ticks_left = dropped_ticks});
+void Pickups::drop(GiftKind kind, kinetra::Vec2 at, bool large) {
+    add({.kind = kind, .position = at, .lasts = dropped_ticks, .ticks_left = dropped_ticks, .large = large});
 }
 
 void Pickups::drop_from_kill(kinetra::Vec2 at, float chance, std::mt19937 &random) {
     if (kinetra::uniform_unit(random) >= chance)
         return;
     drop(draw_gift_kind(random), at);
+}
+
+void Pickups::drop_from_elite(kinetra::Vec2 at, std::mt19937 &random) {
+    drop(draw_gift_kind(random), at, true);
 }
 
 void Pickups::populate(const Grid &grid, std::uint32_t seed, math::GridEntry corner) {
@@ -95,12 +107,18 @@ void Pickups::take(Player &player, Moments &moments) {
     std::erase_if(gifts_, [&](const Gift &gift) {
         const auto &given = traits_of(gift.kind);
         if (player.*given.value >= player.*given.most ||
-            kinetra::length(gift.position - player.body.position) > radius + player.body.radius)
+            kinetra::length(gift.position - player.body.position) > gift.radius() + player.body.radius)
             return false;
-        player.*given.value = std::min(player.*given.most, player.*given.value + given.amount);
+        player.*given.value =
+            std::min(player.*given.most, player.*given.value + given.amount * float(gift.portions()));
         if (gift.dead_end)
             taken_.push_back(*gift.dead_end);
-        moments.add({.kind = MomentKind::gift, .at = gift.position, .color = given.color, .gift = gift.kind});
+        moments.add({.kind = MomentKind::gift,
+                     .at = gift.position,
+                     .color = given.color,
+                     .gift = gift.kind,
+                     .portions = gift.portions(),
+                     .size = gift.radius() / radius});
         return true;
     });
 }
@@ -133,8 +151,8 @@ void Pickups::aid(const Player &player, const Grid &grid, const Crates &crates, 
                                  [&](const Crates::Crate &crate) {
                                      return lies_on(place, crate.body.position, crate.body.radius);
                                  }) &&
-            std::ranges::none_of(gifts_,
-                                 [&](const Gift &gift) { return lies_on(place, gift.position, radius); }))
+            std::ranges::none_of(
+                gifts_, [&](const Gift &gift) { return lies_on(place, gift.position, gift.radius()); }))
             places.push_back(place);
     }
     if (places.empty())

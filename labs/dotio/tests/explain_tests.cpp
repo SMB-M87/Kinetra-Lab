@@ -151,6 +151,40 @@ TEST_CASE("every crate has its card: a cracked one its own, a whole one that of 
     CHECK(unexplained(*session) == 0);
 }
 
+TEST_CASE("an elite has its card around the card of its state, and a large gift its own (#479)") {
+    auto session = dotio::create_session(42, 0, std::make_shared<kinetra_lab::GuideMemory>());
+    auto &world = session->application().simulation();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera, 1);
+    session->application().time().set_paused(true);
+    const auto cards = [&] {
+        run(*session, input, camera, 1);
+        CHECK(unexplained(*session) == 0);
+        std::vector<std::string_view> shown;
+        for (const auto &entry : session->explained().entries())
+            if (entry.world &&
+                (entry.card == "dotio.object.elite" || entry.card == "dotio.object.large_gift" ||
+                 entry.card.starts_with("dotio.state")))
+                shown.push_back(entry.card);
+        return shown;
+    };
+    const auto player = world.get_player().body.position;
+    for (auto &other : world.get_enemies())
+        other.is_active = false;
+    auto &enemy = world.get_enemies()[0];
+    enemy.reset();
+    enemy.body.position = player + Vec2{100, 0};
+    const std::string_view state = "dotio.state.wander", elite = "dotio.object.elite";
+    CHECK(cards() == std::vector{state});
+    enemy.set_elite(true);
+    enemy.reset();
+    CHECK(cards() == std::vector{elite, state});
+    world.add_gift({.kind = dotio::GiftKind::mana, .position = player - Vec2{100, 0}, .large = true});
+    CHECK(cards() == std::vector{std::string_view("dotio.object.large_gift"), elite, state});
+}
+
 TEST_CASE("a first start shows neither a tour nor a hint strip, and the world runs (#938)") {
     auto session =
         dotio::create_session(42, dotio::default_difficulty, std::make_shared<kinetra_lab::GuideMemory>());

@@ -20,6 +20,10 @@ inline constexpr kinetra::Color floor{0, 0, 0};
 inline constexpr std::array all{wander, pursue, attack, recover, kamikaze};
 }
 
+namespace elite_color {
+inline constexpr kinetra::Color left{1, 0.78f, 0.2f}, spent{0.45f, 0.45f, 0.45f};
+}
+
 enum class StateGlyph {
     wave,
     chevron,

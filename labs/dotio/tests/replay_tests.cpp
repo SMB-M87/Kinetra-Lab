@@ -517,6 +517,96 @@ TEST_CASE("a kill or hit mark is a tick of the run, in order, and kills are mark
     }
 }
 
+TEST_CASE(
+    "a replay marks a hit whose loss a health gift gives back in the same frame, and the death (#479)") {
+    Live live(42, Difficulty::easy);
+    live.step();
+    live.step();
+    auto &world = live.application.simulation();
+    auto &player = world.get_player();
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = false;
+    const auto arrow = [&] {
+        const auto ticks = live.application.ticks_total();
+        world.add_arrow(player.body.position - kinetra::Vec2{25, 0}, {15, 0});
+        while (live.application.ticks_total() == ticks || world.moments().empty())
+            live.step();
+        return live.application.ticks_total();
+    };
+    player.health = 50;
+    world.add_gift({.kind = GiftKind::health, .position = player.body.position, .large = true});
+    const auto hit = arrow();
+    CHECK(player.health > 50);
+    player.health = 5;
+    const auto death = arrow();
+    REQUIRE(world.round_over());
+    const auto text = live.recorder.finish(live.application, "2026-12-23");
+    REQUIRE(text);
+    CHECK(opened(*text).marks.hits == std::vector{hit, death});
+}
+
+TEST_CASE(
+    "a replay marks an elite's charge once, also when a gift in the same frame gives back more (#479)") {
+    Live live(42, Difficulty::easy);
+    live.fixed_seconds = 1.0 / 10;
+    live.step();
+    auto &world = live.application.simulation();
+    auto &player = world.get_player();
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = false;
+    auto &elite = world.get_enemies()[0];
+    elite.set_elite(true);
+    elite.reset();
+    elite.frozen = false;
+    elite.body.position = player.body.position + kinetra::Vec2{30, 0};
+    elite.enter<Kamikaze>();
+    player.health = 50;
+    world.add_gift({.kind = GiftKind::health, .position = player.body.position, .large = true});
+    live.step();
+    REQUIRE_FALSE(elite.is_active);
+    CHECK(player.health > 50);
+    const auto charged = live.application.ticks_total();
+    const auto text = live.recorder.finish(live.application, "2026-12-23");
+    REQUIRE(text);
+    CHECK(opened(*text).marks.hits == std::vector{charged});
+}
+
+TEST_CASE("a run in which an elite falls and leaves its gift replays to its end (#479)") {
+    Live live(7, Difficulty::easy);
+    live.camera.viewport = {1280, 720};
+    auto &world = live.application.simulation();
+    const auto large = [](const Simulation &shown) {
+        return std::ranges::any_of(shown.gifts(), [](const Gift &gift) { return gift.large; });
+    };
+    std::uint64_t left = 0;
+    while (!left && live.application.ticks_total() < 36000) {
+        Commands commands;
+        const auto from = world.get_player().body.position;
+        float nearest = 900;
+        for (const auto &enemy : world.get_enemies())
+            if (const float far = kinetra::length(enemy.body.position - from);
+                enemy.is_active && !enemy.frozen && far < nearest) {
+                nearest = far;
+                commands.shoot = enemy.line_of_sight;
+                commands.aim = to_world(enemy.body.position);
+            }
+        live.recorder.before_frame(live.application, live.seed, live.difficulty);
+        live.application.advance(1.0 / 60, commands, live.camera);
+        live.recorder.after_frame(live.application);
+        REQUIRE_FALSE(world.round_over());
+        if (large(world))
+            left = live.application.ticks_total();
+    }
+    REQUIRE(left > 0);
+    const auto text = live.recorder.finish(live.application, "2026-12-23");
+    REQUIRE(text);
+    ReplayPlayer player(opened(*text));
+    play_to_end(player);
+    CHECK_FALSE(player.divergence());
+    CHECK(player.shown().fingerprint() == live.application.fingerprint());
+    CHECK(large(player.shown().simulation()));
+}
+
 TEST_CASE("a run with gifts from kills and emergency aid replays to its end, also from between them (#478)") {
     Live live(6, Difficulty::easy);
     live.camera.viewport = {1280, 720};

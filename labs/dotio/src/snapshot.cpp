@@ -110,7 +110,8 @@ void store_balance(StateWriter &out, const Balance &balance) {
     out.line("balance") << balance.difficulty << s.active_spawn_limit << s.spawn_rate_multiplier
                         << s.crowd_load_multiplier << s.spawn_spacing << s.movement_multiplier
                         << s.fire_interval_multiplier << s.projectile_speed << s.prediction
-                        << s.pursuit_cycles << s.enemy_hits << s.kill_gift_chance;
+                        << s.pursuit_cycles << s.enemy_hits << s.kill_gift_chance << s.first_elite_share
+                        << s.later_elite_share;
     const auto &t = balance.tuning;
     out.line("tuning") << t.wander << t.wander_force << t.attack_force << t.pursue_force << t.recover_force
                        << t.kamikaze_force << t.paths.smoothing << t.paths.pursuit << t.strength;
@@ -121,7 +122,7 @@ Balance restore_balance(StateReader &in) {
     auto &s = balance.settings;
     in >> s.active_spawn_limit >> s.spawn_rate_multiplier >> s.crowd_load_multiplier >> s.spawn_spacing >>
         s.movement_multiplier >> s.fire_interval_multiplier >> s.projectile_speed >> s.prediction >>
-        s.pursuit_cycles >> s.enemy_hits >> s.kill_gift_chance;
+        s.pursuit_cycles >> s.enemy_hits >> s.kill_gift_chance >> s.first_elite_share >> s.later_elite_share;
     auto &t = balance.tuning;
     in.line("tuning");
     t.wander = in.choice(WanderMode::path);
@@ -178,7 +179,7 @@ void Enemy::store_state(StateWriter &out) const {
     weapon_.store_state(out);
     out.line("enemy") << generation_ << target << target_velocity << pursuit_goal << passing_target << fear
                       << hits_remaining << line_of_sight << invulnerable << frozen << wander_heading
-                      << wander_side;
+                      << wander_side << elite_ << full_hits_;
     write(out, route_via);
     out << states_.index();
     if (const auto *pursue = states_.get_if<Pursue>())
@@ -190,7 +191,8 @@ void Enemy::restore_state(StateReader &in) {
     restore_object(in, *this);
     weapon_.restore_state(in);
     in.line("enemy") >> generation_ >> target >> target_velocity >> pursuit_goal >> passing_target >> fear >>
-        hits_remaining >> line_of_sight >> invulnerable >> frozen >> wander_heading >> wander_side;
+        hits_remaining >> line_of_sight >> invulnerable >> frozen >> wander_heading >> wander_side >>
+        elite_ >> full_hits_;
     route_via = read_optional_cell(in);
     const auto state = in.value<std::size_t>();
     std::optional<int> cycles;
@@ -272,7 +274,7 @@ void Crates::restore_state(StateReader &in) {
 void Pickups::store_state(StateWriter &out) const {
     out.count("gifts", gifts_.size());
     for (const auto &gift : gifts_) {
-        out.line("gift") << gift.kind << gift.position << gift.lasts << gift.ticks_left;
+        out.line("gift") << gift.kind << gift.position << gift.lasts << gift.ticks_left << gift.large;
         write(out, gift.dead_end);
     }
     out.count("gifts.taken", taken_.size());
@@ -285,7 +287,7 @@ void Pickups::restore_state(StateReader &in) {
     for (auto &gift : gifts) {
         in.line("gift");
         gift.kind = in.choice(GiftKind::health);
-        in >> gift.position >> gift.lasts >> gift.ticks_left;
+        in >> gift.position >> gift.lasts >> gift.ticks_left >> gift.large;
         gift.dead_end = read_optional_cell(in);
     }
     std::vector<math::GridEntry> taken(in.count("gifts.taken"));
@@ -435,6 +437,7 @@ void Simulation::store(std::ostream &out) const {
     kinetra::store_state(state, "random.placement", random_.placement);
     kinetra::store_state(state, "random.search", random_.search);
     kinetra::store_state(state, "random.gifts", random_.gifts);
+    kinetra::store_state(state, "random.elites", random_.elites);
     player_.store_state(state);
     ghost_.store_state(state);
     store_pool(state, "enemies", enemies_);
@@ -486,6 +489,7 @@ void Simulation::restore(std::istream &in) {
     kinetra::restore_state(state, "random.placement", random_.placement);
     kinetra::restore_state(state, "random.search", random_.search);
     kinetra::restore_state(state, "random.gifts", random_.gifts);
+    kinetra::restore_state(state, "random.elites", random_.elites);
     player_.restore_state(state);
     ghost_.restore_state(state);
     restore_pool(state, "enemies", enemies_);
@@ -517,6 +521,8 @@ std::uint64_t Simulation::fingerprint() const {
         hash.add(enemy.generation());
         if (enemy.is_active)
             hash.add(enemy.states().index());
+        if (enemy.is_active && enemy.elite())
+            hash.add(enemy.hits_remaining);
     }
     const auto &arrows = projectiles_.arrow_pool();
     for (std::size_t i = 0; i < std::remove_cvref_t<decltype(arrows)>::capacity; ++i)
@@ -528,6 +534,8 @@ std::uint64_t Simulation::fingerprint() const {
         hash.add(static_cast<int>(gift.kind));
         hash.add(gift.position);
         hash.add(gift.ticks_left);
+        if (gift.large)
+            hash.add(gift.large);
     }
     for (const auto &cell : pickups_.taken()) {
         hash.add(cell.row);

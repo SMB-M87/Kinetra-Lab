@@ -101,6 +101,11 @@ constexpr float gift_ring_width = 0.12f, gift_disc_radius = 0.68f, gift_disc_opa
 constexpr float gift_mark_reach = 0.48f, crate_mark_reach = 0.28f;
 constexpr float crack_width = 0.12f;
 constexpr float gift_line_heights = 2;
+constexpr float elite_ring_width = 0.16f, elite_ring_gap = 0.08f;
+constexpr float elite_dot_radius = 0.22f, spent_dot_radius = 0.12f, elite_dot_gap = 0.18f;
+constexpr float elite_mark_height = 0.2f;
+constexpr float elite_ring_reach = elite_ring_gap + elite_ring_width / 2;
+constexpr float elite_dot_reach = elite_ring_gap + elite_ring_width + elite_dot_gap + elite_dot_radius;
 constexpr kinetra::Color crate_color{0.65f, 0.45f, 0.2f, 1};
 constexpr float arrow_width = 0.06f, arrow_length = 30, arrow_height = 0.1f;
 constexpr SolidHeight gift_rise{0, 0.2f};
@@ -177,19 +182,39 @@ class RuntimeRenderer {
             break;
         }
     }
+    void draw_elite_marks(const dotio::Enemy &enemy, float radius, float top) const {
+        const auto at = to_world(enemy.body.position);
+        const float body = world_length(radius), dots = body + elite_dot_reach;
+        if (!visible(at, {dots + elite_dot_radius, dots + elite_dot_radius}))
+            return;
+        const auto solids = runtime_.solids();
+        const SolidHeight rise{std::max(top - elite_mark_height, 0.f), elite_mark_height};
+        solids.ring(at, body + elite_ring_reach, elite_ring_width, {}, rise, elite_color::left);
+        const int hits = enemy.full_hits();
+        for (int hit = 0; hit < hits; ++hit) {
+            const bool left = hit < enemy.hits_remaining;
+            solids.circle(at + kinetra::unit_vector(kinetra::quarter_turn -
+                                                    2 * kinetra::half_turn * float(hit) / float(hits)) *
+                                   dots,
+                          left ? elite_dot_radius : spent_dot_radius, rise,
+                          left ? elite_color::left : elite_color::spent);
+        }
+    }
     void draw_gift(const dotio::Gift &gift) const {
         const auto at = to_world(gift.position);
-        const float outer = world_length(Pickups::radius) + gift_ring_width / 2;
+        const float size = gift.radius() / Pickups::radius;
+        const float outer = world_length(gift.radius()) + gift_ring_width * size / 2;
         if (!visible(at, {outer, outer}))
             return;
         const auto color = traits_of(gift.kind).color;
         auto dim = color;
         dim.a = gift_disc_opacity;
         const auto solids = runtime_.solids();
-        solids.ring(at, world_length(Pickups::radius), gift_ring_width,
+        solids.ring(at, world_length(gift.radius()), gift_ring_width * size,
                     {kinetra::quarter_turn, -gift.share_left()}, gift_rise, color);
-        solids.circle(at, gift_disc_radius, gift_rise, dim);
-        draw_gift_mark(gift.kind, at, gift_mark_reach, {gift_rise.base, gift_rise.height + distinct_step()});
+        solids.circle(at, gift_disc_radius * size, gift_rise, dim);
+        draw_gift_mark(gift.kind, at, gift_mark_reach * size,
+                       {gift_rise.base, gift_rise.height + distinct_step()});
     }
     void draw_cracks(const Crates::Crate &crate) const {
         const auto at = to_world(crate.body.position);
@@ -510,6 +535,8 @@ class WorldDrawing {
                                       own ? enemy.state_traits().color : dotio::state_color::attack);
                 renderer_.draw_glyph(own ? enemy.state_traits().glyph : dotio::Attack::traits.glyph,
                                      enemy.body.position, radius, top);
+                if (enemy.elite())
+                    renderer_.draw_elite_marks(enemy, radius, top);
             }
             if (run.over && shows_path(enemy)) {
                 const float path_width = runtime_.camera.world_length(kinetra_lab::route_line_pixels);
@@ -697,8 +724,8 @@ void draw_moments(Runtime &runtime, Simulation &world, const Feedback &feedback,
     const auto offset = world.world_offset();
     for (const auto &shown : feedback.rings()) {
         const auto on_top = runtime.raised(solid_height::enemy);
-        kinetra::draw_pulse_ring(runtime, to_world(shown.at - offset), world_length(feedback_ring_radius),
-                                 shown.pulse, shown.color);
+        kinetra::draw_pulse_ring(runtime, to_world(shown.at - offset),
+                                 world_length(feedback_ring_radius) * shown.size, shown.pulse, shown.color);
     }
     if (feedback.shake().highlighted(runtime.theme().motion)) {
         const auto &player = world.get_player();
@@ -1003,17 +1030,24 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
             frame.explain_world(core, 0, {0, solid_height::wall}, "dotio.object.wall");
         });
         for (const auto &gift : world.gifts())
-            circle(gift.position, Pickups::radius, gift_rise,
-                   gift.kind == GiftKind::mana ? "dotio.object.gift_mana" : "dotio.object.gift_health");
+            circle(gift.position, gift.radius(), gift_rise,
+                   gift.large                    ? "dotio.object.large_gift"
+                   : gift.kind == GiftKind::mana ? "dotio.object.gift_mana"
+                                                 : "dotio.object.gift_health");
         for (const auto &prop : world.get_objects())
             circle(prop.body.position, prop.body.radius, {0, solid_height::crate},
                    prop.gift ? "dotio.object.cracked_crate" : "dotio.object.crate");
         if (ghost)
             explain_ghost(frame, *ghost, world.world_offset());
         for (auto &enemy : world.get_enemies())
-            if (enemy.is_active)
-                circle(enemy.body.position, enemy.body.radius, {0, standing_height(enemy)},
-                       state_card(enemy));
+            if (enemy.is_active) {
+                const float top = standing_height(enemy);
+                if (enemy.elite())
+                    circle(enemy.body.position,
+                           enemy.body.radius + from_world({elite_dot_reach + elite_dot_radius, 0}).x,
+                           {top - elite_mark_height, elite_mark_height}, "dotio.object.elite");
+                circle(enemy.body.position, enemy.body.radius, {0, top}, state_card(enemy));
+            }
         for (auto &arrow : world.get_arrows())
             if (arrow.is_active) {
                 const std::array core{

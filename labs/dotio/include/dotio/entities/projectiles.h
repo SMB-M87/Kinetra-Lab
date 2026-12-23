@@ -18,8 +18,13 @@ namespace dotio {
 class Grid;
 class Moments;
 
+struct Fallen {
+    kinetra::Vec2 at{};
+    bool elite{};
+};
+
 struct BoltHits {
-    std::vector<kinetra::Vec2> fallen;
+    std::vector<Fallen> fallen;
     std::vector<Crates::Broken> broken;
 };
 
