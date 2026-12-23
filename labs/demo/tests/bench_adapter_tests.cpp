@@ -857,7 +857,7 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
                             json.at("baseline").get<std::string>()) != experiment.variants.end());
         ++files;
     }
-    CHECK(files == 19);
+    CHECK(files == 20);
     for (const char *name : {"convergence.json", "convergence-smoke.json"}) {
         CAPTURE(name);
         std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / name);
@@ -923,16 +923,19 @@ TEST_CASE("the motion verdicts judge the tuned paths, without flow fields, on se
     CHECK(paths == nlohmann::json::parse(R"({"pathSmoothing": "funnel_catmull_rom",
         "pathFollowing": "pursuit", "slotAssignment": true})"));
     const auto held_out = nlohmann::json::parse(R"({"from": 101, "count": 30})");
+    const auto rally_held_out = nlohmann::json::parse(R"({"from": 101, "count": 120})");
     for (const char *key : {"seeds", "validationSeeds"}) {
         CAPTURE(key);
         const auto from = tuning.at(key).at("from").get<int>(), count = tuning.at(key).at("count").get<int>();
-        CHECK((from + count <= 101 || from > 130));
+        CHECK((from + count <= 101 || from > 220));
     }
     const auto motion = read("verdict-motion.json").at("variants").at("tuned").at("motion");
-    for (const char *name : {"verdict-motion.json", "verdict-motion-paths.json"}) {
+    for (const char *name :
+         {"verdict-motion.json", "verdict-motion-paths.json", "verdict-motion-rally.json"}) {
         CAPTURE(name);
         const auto verdict = read(name);
-        CHECK(verdict.at("seeds") == held_out);
+        CHECK(verdict.at("seeds") ==
+              (std::string_view{name} == "verdict-motion-rally.json" ? rally_held_out : held_out));
         CHECK(verdict.at("baseline") == "today");
         CHECK(verdict.at("variants").size() == 2);
         CHECK(verdict.at("variants").at("today") == nlohmann::json::object());

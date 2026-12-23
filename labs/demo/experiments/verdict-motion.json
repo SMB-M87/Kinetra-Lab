@@ -1,6 +1,6 @@
 {
   "lab": "demo",
-  "description": "Verdict on Demo's motion tuned again on the new paths (#248, step 4), on the held-out seeds 101 to 130, which its tuning never saw: today's game against smoothed routes, assigned slots and tuned motion together, every showcase and Terrain with the default 48 agents. It passes when no run has a deep overlap or an exhausted sweep, contact episodes are better beyond 5 % over all scenarios together, and in each scenario by itself legs per minute are not worse than 5 %, the limit the user set on 2026-12-05; Fleet and Swarm, whose agents get no legs with assigned slots, are judged by the distance to the slot instead (slot_error), not worse than 5 %. Terrain has no legs and counts for contacts and deep overlaps. An inconclusive gate is a miss. verdict-motion-paths.json judges how the routes look on the same seeds; both must pass. Not run yet: until tuning/motion-paths.json has run, the variant tuned holds today's MotionTuning",
+  "description": "Verdict on Demo's motion tuned again on the new paths (#248, step 4), on the held-out seeds 101 to 130, which its tuning never saw: today's game against smoothed routes, assigned slots and tuned motion together, every showcase and Terrain with the default 48 agents. It passes when no run has a deep overlap or an exhausted sweep, contact episodes are better beyond 5 % over all scenarios together, and in each scenario but Rally by itself legs per minute are not worse than 5 %, the limit the user set on 2026-12-05; Fleet and Swarm, whose agents get no legs with assigned slots, are judged by the distance to the slot instead (slot_error), not worse than 5 %. Terrain has no legs and counts for contacts and deep overlaps. Rally's legs vary too much for 30 seeds and are judged by verdict-motion-rally.json on 120. An inconclusive gate is a miss. verdict-motion-paths.json judges how the routes look on the same seeds; all three must pass. Not run yet: until tuning/motion-paths.json has run, the variant tuned holds today's MotionTuning",
   "seconds": 60,
   "budgetSeconds": 300,
   "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "rally", "terrain-48"],
@@ -9,7 +9,7 @@
   "gates": [
     {"metric": "deep_overlaps_and_exhausted_sweeps", "rule": "at_most", "limit": 0},
     {"metric": "contact_episodes", "rule": "better", "margin": 0.05},
-    {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.05, "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "rally"]},
+    {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.05, "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos"]},
     {"metric": "slot_error", "rule": "not_worse", "floor": 0, "relative": 0.05, "scenarios": ["fleet", "swarm"]}
   ],
   "variants": {
