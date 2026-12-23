@@ -278,6 +278,28 @@ TEST_CASE(
     CHECK(away <= Ally::beside);
 }
 
+TEST_CASE("an ally walks on to a player who takes one more step round a corner and stops there (#480)") {
+    for (const float across : {-20.f, 0.f, 20.f}) {
+        CAPTURE(across);
+        auto world = testing::walled_world();
+        testing::carve(world->grid(), 147, 140, 147, 146);
+        testing::carve(world->grid(), 140, 146, 147, 146);
+        quiet(*world);
+        auto &player = world->get_player();
+        auto &ally = world->ally();
+        player.body.position = cell_center(146, 146) + Vec2{-20, 45};
+        ally.free(cell_center(147, 142) + Vec2{0, across});
+        live(*world, 3);
+        REQUIRE(ally.route().following());
+        player.body.position = cell_center(146, 146) - Vec2{0, 43};
+        live(*world, 3);
+        REQUIRE(ally.route().following());
+        live(*world, 600);
+        CHECK_FALSE(ally.route().following());
+        CHECK(kinetra::length(ally.body.position - player.body.position) <= Ally::beside);
+    }
+}
+
 TEST_CASE("an ally walks faster than the player, so it catches up in a long corridor (#480)") {
     auto world = testing::walled_world();
     testing::carve(world->grid(), 150, 100, 150, 150);
