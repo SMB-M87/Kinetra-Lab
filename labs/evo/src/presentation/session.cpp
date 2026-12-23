@@ -401,7 +401,7 @@ class EvoSession final : public Session {
     }
     void advance(double elapsed, const kinetra::Input &raw, kinetra::Camera2D &camera) override {
         census_state_.advance(elapsed);
-        const kinetra::Input pointer = kinetra_lab::pointer_only(raw);
+        const kinetra::Input pointer = settings_.visible() ? raw : kinetra_lab::pointer_only(raw);
         const kinetra::Input world = guide_.world_input(pointer, settings_.visible());
         kinetra::Input input = world;
         std::erase_if(spent_touches_, [&](std::uint64_t touch) {

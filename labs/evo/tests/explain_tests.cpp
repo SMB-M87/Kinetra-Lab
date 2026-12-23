@@ -1498,7 +1498,8 @@ TEST_CASE("a drag pans by mouse and by touch, no key or gamepad does, and a held
 }
 
 TEST_CASE(
-    "no arrow key or gamepad button walks Evo's settings to a row and sets it, but a click does (#1075)") {
+    "the arrow keys and a gamepad walk Evo's open settings to a row and set it, as a click does, and move "
+    "nothing in the world (#1075, #481)") {
     auto guide = std::make_shared<kinetra_lab::GuideMemory>();
     auto session = session_of(evo::Configuration::meadow, guide);
     auto &application = session->application();
@@ -1515,16 +1516,30 @@ TEST_CASE(
     const std::array<std::pair<kinetra::Key, kinetra::Key>, 2> walks{
         std::pair{kinetra::Key::down, kinetra::Key::enter},
         std::pair{kinetra::Key::pad_down, kinetra::Key::pad_a}};
+    const auto start = camera;
     for (const auto &[next, confirm] : walks) {
+        input.tap(kinetra::Key::control);
+        run(*session, input, camera, 1);
+        REQUIRE_FALSE(rect_of(*session, "evo.settings.resume").has_value());
+        input.tap(next);
+        run(*session, input, camera, 1);
+        input.tap(kinetra::Key::control);
+        run(*session, input, camera, 1);
+        const auto before = application.world().fingerprint();
+        const bool was = application.debug;
         for (std::size_t step = 0; step <= debug_row; ++step) {
             input.tap(next);
             run(*session, input, camera, 1);
         }
         input.tap(confirm);
         run(*session, input, camera, 1);
+        CHECK_MESSAGE(application.debug != was,
+                      "the key pressed while the panel was closed counts for nothing");
+        CHECK(application.world().fingerprint() == before);
     }
-    CHECK_FALSE_MESSAGE(application.debug,
-                        "no arrow or pad focuses DEBUG MODE, so neither Enter nor A sets it");
+    CHECK(camera.position == start.position);
+    CHECK(camera.pixels_per_unit == start.pixels_per_unit);
+    CHECK_FALSE(application.debug);
     REQUIRE(rect_of(*session, "evo.settings.resume").has_value());
 
     kinetra::Accessibility accessibility;
