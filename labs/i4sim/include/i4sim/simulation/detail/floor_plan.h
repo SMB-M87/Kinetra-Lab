@@ -69,6 +69,7 @@ class FloorPlan {
     void update_heatmap(std::span<const Mover> movers, bool enabled, kinetra::RouteTies ties);
     void count_presence(std::span<const Mover> movers);
     std::span<const std::uint64_t> presence() const { return presence_; }
+    void carry_over(const FloorPlan &before);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in);

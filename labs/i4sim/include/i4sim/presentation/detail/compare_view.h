@@ -1,6 +1,7 @@
 #pragma once
 #include "i4sim/control/blueprint_session.h"
 #include "i4sim/control/compare.h"
+#include "i4sim/presentation/end_report.h"
 #include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/simulation.h"
 #include "kinetra_lab/side_by_side.h"
@@ -21,15 +22,16 @@
 
 namespace i4sim {
 
-inline constexpr float compare_button_width = 76, compare_panel_width = 320, compare_panel_margin = 8,
-                       compare_row_pitch = 38, compare_row_pitch_least = 26, compare_row_gap = 4,
-                       compare_panel_title = 46, compare_start_height = 36;
+inline constexpr float compare_panel_width = 320, compare_panel_margin = 8, compare_row_pitch = 38,
+                       compare_row_pitch_least = 26, compare_row_gap = 4, compare_panel_title = 46,
+                       compare_start_height = 36;
 inline constexpr double compare_refresh_seconds = 0.5;
 inline constexpr std::string_view compare_button_card = "i4sim.compare.button",
                                   compare_chooser_card = "i4sim.compare.chooser",
                                   compare_view_card = "i4sim.compare.view";
 
-kinetra::ui::Rect compare_button_rect(kinetra::GifButton gif = kinetra::GifButton::hidden);
+kinetra::ui::Rect compare_button_rect(kinetra::GifButton gif = kinetra::GifButton::hidden,
+                                      float window_width = roomy_window);
 void draw_compare_button(kinetra::Runtime &runtime, bool comparing, bool lit,
                          kinetra::GifButton gif = kinetra::GifButton::hidden);
 
