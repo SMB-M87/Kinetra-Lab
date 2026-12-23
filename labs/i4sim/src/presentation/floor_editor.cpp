@@ -179,7 +179,7 @@ std::optional<ProblemList> problem_list(const FloorEditorLayout &layout, const F
     return list;
 }
 
-FloorEditor::FloorEditor(Blueprint floor) : draft_(std::move(floor)) {
+FloorEditor::FloorEditor(Blueprint floor) : draft_(std::move(floor)), label_{.name = draft_.recorded().name} {
 }
 
 std::string FloorEditor::counts() const {

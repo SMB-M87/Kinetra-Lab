@@ -1,0 +1,299 @@
+#include "i4sim/blueprint/floor_edit.h"
+#include "i4sim/presentation/detail/floor_panel.h"
+#include "i4sim/presentation/floor_files.h"
+#include "i4sim/presentation/session.h"
+#include "i4sim/presentation/start_cards.h"
+#include "i4sim/testing/floor_screen.h"
+#include "kinetra_lab/testing/explain_session.h"
+#include "kinetra_lab/testing/page_storage.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+using namespace i4sim;
+using i4sim::testing::desktop;
+using i4sim::testing::phone;
+using i4sim::testing::Screen;
+using kinetra::Key;
+using kinetra_lab::testing::count_shown;
+using kinetra_lab::testing::rect_of;
+using kinetra_lab::testing::shows;
+using kinetra_lab::testing::unexplained;
+
+namespace {
+struct Hand {
+    Vec2 viewport;
+    bool touch{};
+};
+constexpr std::array hands{Hand{desktop, false}, Hand{desktop, true}, Hand{phone, false}, Hand{phone, true}};
+
+std::shared_ptr<kinetra_lab::Store> memory_store() {
+    return std::make_shared<kinetra_lab::MemoryStore>();
+}
+
+void keep_floor(const std::shared_ptr<kinetra_lab::Store> &store) {
+    FloorFiles files(store);
+    auto file = files.fresh(starting_floor("ANY"));
+    REQUIRE(files.save(file, std::get<Edit>(delete_piece(*file.floor, {PieceKind::mover, 0})).floor));
+}
+
+std::vector<FloorFile> kept_in(const std::shared_ptr<kinetra_lab::Store> &store) {
+    return FloorFiles(store).list().floors;
+}
+}
+
+TEST_CASE("a changed floor is saved at once, listed after NEW FLOOR and opened again the same") {
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        const auto store = memory_store();
+        Screen screen(hand.viewport, store);
+        screen.touch = hand.touch;
+        screen.open_editor();
+        CHECK(kept_in(store).empty());
+        screen.click("i4sim.editor.viper");
+        screen.click("i4sim.editor.delete");
+        auto kept = kept_in(store);
+        REQUIRE(kept.size() == 1);
+        CHECK(kept[0].floor->producers.size() == 3);
+        screen.click("i4sim.editor.undo");
+        CHECK(kept_in(store).at(0).floor->producers.size() == 4);
+        screen.click("i4sim.editor.redo");
+        kept = kept_in(store);
+        CHECK(kept.at(0).floor->producers.size() == 3);
+        screen.leave_editor();
+        CHECK(screen.session->status() == "Loadscreen");
+        CHECK(shows(*screen.session, "i4sim.screen.own"));
+        CHECK(unexplained(*screen.session) == 0);
+        screen.open("i4sim.screen.own");
+        CHECK(shows(*screen.session, "i4sim.floor.panel"));
+        CHECK(unexplained(*screen.session) == 0);
+        screen.click("i4sim.floor.edit");
+        CHECK(screen.editing());
+        CHECK(shows(*screen.session, "i4sim.editor.problems"));
+        CHECK(kept_in(store).at(0).text == kept[0].text);
+    }
+}
+
+TEST_CASE("a floor nobody changed leaves nothing behind") {
+    const auto store = memory_store();
+    Screen screen(desktop, store);
+    screen.open_editor();
+    screen.leave_editor();
+    CHECK_FALSE(shows(*screen.session, "i4sim.screen.own"));
+    CHECK(store->entries().empty());
+}
+
+TEST_CASE("RUN runs your floor from the start screen, and BLUEPRINTS goes back to it") {
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        const auto store = memory_store();
+        keep_floor(store);
+        Screen screen(hand.viewport, store);
+        screen.touch = hand.touch;
+        screen.open("i4sim.screen.own");
+        screen.click("i4sim.floor.run");
+        CHECK(screen.session->status() == "MY FLOOR 1 | RUNNING");
+        screen.input.tap(Key::control);
+        screen.frames();
+        screen.click("i4sim.settings.blueprints");
+        CHECK(screen.session->status() == "Loadscreen");
+        CHECK_FALSE(shows(*screen.session, "i4sim.floor.panel"));
+        CHECK(shows(*screen.session, "i4sim.screen.own"));
+    }
+}
+
+TEST_CASE("EDIT A COPY makes a floor of yours and leaves the shipped one alone") {
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        const auto store = memory_store();
+        Screen screen(hand.viewport, store);
+        screen.touch = hand.touch;
+        const auto scenes = catalog_cards(KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR);
+        REQUIRE(scenes[0].showcase);
+        const auto shipped = load_blueprint(scenes[0].path);
+        screen.open("i4sim.screen.scene");
+        CHECK(unexplained(*screen.session) == 0);
+        CHECK_FALSE(shows(*screen.session, "i4sim.floor.rename"));
+        screen.click("i4sim.floor.copy");
+        REQUIRE(screen.editing());
+        CHECK(kept_in(store).empty());
+        screen.click("i4sim.editor.mover");
+        screen.click("i4sim.editor.delete");
+        const auto kept = kept_in(store);
+        REQUIRE(kept.size() == 1);
+        CHECK(kept[0].name == "MY FLOOR 1");
+        CHECK(kept[0].floor->movers.size() + 1 == shipped.movers.size());
+        CHECK(load_blueprint(scenes[0].path) == shipped);
+    }
+}
+
+TEST_CASE("the keys move through the rows, open one and close the panel") {
+    const auto store = memory_store();
+    keep_floor(store);
+    for (const Vec2 viewport : {desktop, phone}) {
+        CAPTURE(viewport.x);
+        Screen screen(viewport, store);
+        const auto tap = [&screen](Key key) {
+            screen.input.tap(key);
+            screen.frames();
+        };
+        screen.open("i4sim.screen.own");
+        screen.input.move_to({2, 2});
+        tap(Key::escape);
+        CHECK_FALSE(shows(*screen.session, "i4sim.floor.panel"));
+        CHECK(screen.session->request() == kinetra::SessionRequest::none);
+        screen.open("i4sim.screen.own");
+        screen.input.move_to({2, 2});
+        tap(Key::down);
+        tap(Key::enter);
+        CHECK(screen.editing());
+        screen.leave_editor();
+        screen.open("i4sim.screen.own");
+        screen.input.move_to({2, 2});
+        tap(Key::enter);
+        CHECK(screen.session->status() == "MY FLOOR 1 | RUNNING");
+    }
+}
+
+TEST_CASE("RENAME takes the keyboard: Enter keeps the name, Esc does not, a taken one says why") {
+    const auto store = memory_store();
+    keep_floor(store);
+    keep_floor(store);
+    Screen screen(desktop, store);
+    const auto type = [&screen](std::string_view text) {
+        for (int i = 0; i < 40; ++i) {
+            screen.input.tap(Key::backspace);
+            screen.frames(1);
+        }
+        screen.input.type(text);
+        screen.frames(1);
+    };
+    const auto names = [&store] {
+        std::vector<std::string> result;
+        for (const auto &floor : kept_in(store))
+            result.push_back(floor.name);
+        std::ranges::sort(result);
+        return result;
+    };
+    screen.open("i4sim.screen.own", 1);
+    screen.click("i4sim.floor.rename");
+    CHECK(shows(*screen.session, "i4sim.floor.name"));
+    CHECK(unexplained(*screen.session) == 0);
+    type("LINE A");
+    screen.input.tap(Key::escape);
+    screen.frames();
+    CHECK(shows(*screen.session, "i4sim.floor.panel"));
+    CHECK_FALSE(shows(*screen.session, "i4sim.floor.name"));
+    CHECK(names() == std::vector<std::string>{"MY FLOOR 1", "MY FLOOR 2"});
+    screen.click("i4sim.floor.rename");
+    type("my floor 2");
+    screen.input.tap(Key::enter);
+    screen.frames();
+    CHECK_MESSAGE(shows(*screen.session, "i4sim.floor.name"), "the refused name stays to be changed");
+    CHECK(names() == std::vector<std::string>{"MY FLOOR 1", "MY FLOOR 2"});
+    type("LINE A");
+    screen.input.tap(Key::enter);
+    screen.frames();
+    CHECK_FALSE(shows(*screen.session, "i4sim.floor.name"));
+    CHECK(names().front() == "LINE A");
+    screen.click("i4sim.floor.run");
+    CHECK(screen.session->status() == "LINE A | RUNNING");
+}
+
+TEST_CASE("a finger cannot rename, because a phone opens no keyboard, and reads why") {
+    const auto store = memory_store();
+    keep_floor(store);
+    for (const Vec2 viewport : {desktop, phone}) {
+        Screen screen(viewport, store);
+        screen.touch = true;
+        screen.open("i4sim.screen.own");
+        screen.click("i4sim.floor.rename");
+        CHECK(shows(*screen.session, "i4sim.floor.panel"));
+        CHECK_FALSE(shows(*screen.session, "i4sim.floor.name"));
+    }
+}
+
+TEST_CASE("the editor says saved after the store confirmed it, and the reason when it did not") {
+    const auto page = std::make_shared<kinetra_lab::testing::FakePageStorage::Keys>();
+    const auto store = std::make_shared<kinetra_lab::WebStore>(
+        std::make_unique<kinetra_lab::testing::FakePageStorage>(page, 40));
+    Screen screen(desktop, store);
+    screen.open_editor();
+    screen.click("i4sim.editor.viper");
+    screen.click("i4sim.editor.delete");
+    CHECK(page->empty());
+    screen.leave_editor();
+    REQUIRE(shows(*screen.session, "i4sim.screen.own"));
+    screen.open("i4sim.screen.own");
+    CHECK_FALSE(shows(*screen.session, "i4sim.floor.rename"));
+    screen.click("i4sim.floor.edit");
+    CHECK(screen.editing());
+    CHECK(shows(*screen.session, "i4sim.editor.problems"));
+}
+
+TEST_CASE("a floor that cannot be opened stands on the start screen and does nothing") {
+    const auto store = memory_store();
+    REQUIRE(store->write("i4sim/floors/my-floor-1.json", "{ broken"));
+    for (const Hand hand : hands) {
+        Screen screen(hand.viewport, store);
+        screen.touch = hand.touch;
+        CHECK(count_shown(*screen.session, "i4sim.screen.broken") == 1);
+        CHECK(unexplained(*screen.session) == 0);
+        screen.click("i4sim.screen.broken");
+        screen.click("i4sim.screen.broken");
+        CHECK(screen.session->status() == "Loadscreen");
+        CHECK_FALSE(shows(*screen.session, "i4sim.floor.panel"));
+        CHECK(store->read("i4sim/floors/my-floor-1.json") == "{ broken");
+    }
+}
+
+TEST_CASE("the panel's rows stay in the window, apart and large enough for a finger") {
+    for (const Vec2 viewport :
+         {desktop, phone, Vec2{844, 390}, Vec2{568, 320}, Vec2{320, 568}, Vec2{2560, 1440}})
+        for (const std::size_t rows : {std::size_t{2}, std::size_t{3}, std::size_t{4}}) {
+            CAPTURE(viewport.x);
+            CAPTURE(viewport.y);
+            CAPTURE(rows);
+            const FloorPanelLayout layout(viewport, rows);
+            CHECK(layout.panel.top() >= 0);
+            CHECK(layout.panel.left() >= 0);
+            CHECK(layout.panel.right() <= viewport.x);
+            CHECK(layout.panel.bottom() <= viewport.y);
+            CHECK(layout.close.right() <= layout.panel.right() + 0.01f);
+            REQUIRE(layout.rows.size() == rows);
+            for (std::size_t i = 0; i < rows; ++i) {
+                CHECK(layout.rows[i].bottom() <= layout.panel.bottom());
+                CHECK(layout.rows[i].size.y >= 40);
+                CHECK(layout.rows[i].top() >= (i ? layout.rows[i - 1] : layout.picture).bottom());
+            }
+        }
+}
+
+TEST_CASE("the launcher's ways in open the editor, the panel of one floor, or a run") {
+    const auto store = memory_store();
+    keep_floor(store);
+    const auto start = [&](FloorStart how) {
+        Screen screen(desktop, store);
+        screen.session =
+            create_floor_session(how, 42, KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR, 200, screen.memory);
+        screen.frames();
+        return std::pair{screen.session->status(), shows(*screen.session, "i4sim.floor.panel")};
+    };
+    CHECK(start({}) == std::pair{std::string("Editing | MY FLOOR 2"), false});
+    CHECK(start({.entry = "i4sim/floors/my-floor-1.json"}) == std::pair{std::string("Loadscreen"), true});
+    CHECK(start({.entry = "i4sim/floors/gone.json"}).first.starts_with("Loadscreen | This floor is gone"));
+    CHECK(start({.run = starting_floor("MINE")}).first == "MINE | RUNNING");
+}

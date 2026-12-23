@@ -6,6 +6,7 @@
 #include "i4sim/presentation/detail/compare_view.h"
 #include "i4sim/presentation/detail/disruption_view.h"
 #include "i4sim/presentation/detail/feedback.h"
+#include "i4sim/presentation/detail/floor_desk.h"
 #include "i4sim/presentation/detail/floor_editor.h"
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/detail/world_view.h"
@@ -80,7 +81,7 @@ class FactorySession final : public kinetra_lab::Session {
     FactorySession(std::uint32_t seed, const std::filesystem::path &directory,
                    const std::optional<std::filesystem::path> &initial, bool running, unsigned ups,
                    std::shared_ptr<kinetra_lab::GuideMemory> guide)
-        : controller_(seed, running, ups), screen_(directory),
+        : controller_(seed, running, ups), screen_(directory), desk_(kinetra_lab::store_of(guide)),
           accessibility_(kinetra_lab::accessibility_of(guide)),
           chosen_view_(kinetra_lab::chosen_view_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
@@ -91,11 +92,20 @@ class FactorySession final : public kinetra_lab::Session {
         if (initial)
             controller_.load(*initial);
     }
+    void start(const FloorStart &start) {
+        if (start.run)
+            controller_.run(*start.run);
+        else if (start.entry.empty())
+            desk_.open_new(editor_);
+        else if (!screen_.open_floor(start.entry))
+            controller_.report_error("This floor is gone or cannot be opened: " + start.entry);
+    }
     FactorySession(const FactorySession &) = delete;
     FactorySession &operator=(const FactorySession &) = delete;
 
     void advance(double elapsed, const Input &raw, Camera2D &camera) override {
-        const Input pointer = settings_.visible() ? raw : kinetra_lab::pointer_only(raw);
+        const bool all_keys = settings_.visible() || (!editor_ && screen_.panel_open());
+        const Input pointer = all_keys ? raw : kinetra_lab::pointer_only(raw);
         const bool on_blueprint_screen = !controller_.loaded();
         const bool running = controller_.begin_frame(elapsed);
         renew_settings();
@@ -329,7 +339,7 @@ class FactorySession final : public kinetra_lab::Session {
 
     std::string status() override {
         if (!controller_.loaded() && editor_)
-            return "Editing | " + editor_->draft().recorded().name;
+            return "Editing | " + editor_->label().name;
         if (!controller_.loaded())
             return controller_.message().empty() ? "Loadscreen" : "Loadscreen | " + controller_.message();
         const auto &simulation = controller_.simulation();
@@ -371,7 +381,9 @@ class FactorySession final : public kinetra_lab::Session {
         const bool modal = settings_.update(editor_->for_settings(world), camera);
         gif_.follow(settings_);
         if (settings_.request() == SessionRequest::configurations) {
+            desk_.put_away(*editor_);
             editor_.reset();
+            screen_.renew(desk_.cards());
             renew_settings();
             explain_blueprint_screen(pointer, camera.viewport);
             return;
@@ -379,7 +391,8 @@ class FactorySession final : public kinetra_lab::Session {
         const auto event = editor_->update(gif_.left_for_game(settings_, world), camera.viewport,
                                            gif_.button(), elapsed, modal || guide_.explaining());
         sound_.click_if(event.clicked);
-        if (event.run && !controller_.run(editor_->draft().recorded())) {
+        desk_.follow(*editor_);
+        if (event.run && !controller_.run(desk_.named(editor_->draft().recorded()))) {
             editor_->say(controller_.message());
             controller_.clear_message();
         }
@@ -731,15 +744,30 @@ class FactorySession final : public kinetra_lab::Session {
     }
     void refresh_catalog() {
         try {
-            screen_.refresh();
+            screen_.refresh(desk_.cards());
             controller_.clear_message();
         } catch (const std::exception &e) {
             controller_.report_error(e.what());
         }
     }
 
+    void open_copy(const std::filesystem::path &shipped) {
+        try {
+            if (const auto refusal = desk_.open_copy(editor_, shipped))
+                controller_.report_error(*refusal);
+        } catch (const std::exception &e) {
+            controller_.report_error(e.what());
+        }
+    }
+    void rename(FloorFile floor, std::string_view name) {
+        if (auto refusal = desk_.files().rename(floor, name))
+            screen_.refuse(std::move(*refusal));
+        else
+            screen_.renamed(desk_.cards(), floor);
+    }
     void advance_screen(const Input &input, Vec2 viewport) {
         const auto event = screen_.update(input, viewport, controller_.message());
+        sound_.click_if(event.clicked);
         switch (event.action) {
         case ScreenAction::leave:
             leave_ = true;
@@ -752,7 +780,19 @@ class FactorySession final : public kinetra_lab::Session {
             break;
         case ScreenAction::new_floor:
             controller_.clear_message();
-            editor_.emplace(starting_floor("MY FLOOR 1"));
+            desk_.open_new(editor_);
+            break;
+        case ScreenAction::run_own:
+            controller_.run(*event.floor->floor);
+            break;
+        case ScreenAction::edit_own:
+            desk_.open_own(editor_, *event.floor);
+            break;
+        case ScreenAction::edit_copy:
+            open_copy(event.blueprint);
+            break;
+        case ScreenAction::rename:
+            rename(*event.floor, event.name);
             break;
         case ScreenAction::rediscover:
             refresh_catalog();
@@ -781,6 +821,7 @@ class FactorySession final : public kinetra_lab::Session {
     float density_{1};
     enum class Place { factory, editor, trial };
     BlueprintScreen screen_;
+    FloorDesk desk_;
     std::optional<FloorEditor> editor_;
     Place place_{Place::factory};
     bool leave_{}, exit_{};
@@ -814,5 +855,15 @@ std::unique_ptr<kinetra_lab::Session> create_session(std::uint32_t seed,
                                                      bool running, unsigned ups,
                                                      std::shared_ptr<kinetra_lab::GuideMemory> guide) {
     return std::make_unique<FactorySession>(seed, directory, initial, running, ups, std::move(guide));
+}
+
+std::unique_ptr<kinetra_lab::Session> create_floor_session(const FloorStart &start, std::uint32_t seed,
+                                                           const std::filesystem::path &directory,
+                                                           unsigned ups,
+                                                           std::shared_ptr<kinetra_lab::GuideMemory> guide) {
+    auto session =
+        std::make_unique<FactorySession>(seed, directory, std::nullopt, false, ups, std::move(guide));
+    session->start(start);
+    return session;
 }
 }

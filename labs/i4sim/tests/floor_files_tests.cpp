@@ -1,0 +1,283 @@
+#include "i4sim/blueprint/floor_edit.h"
+#include "i4sim/presentation/floor_files.h"
+#include "i4sim/presentation/start_cards.h"
+#include "kinetra_lab/testing/page_storage.h"
+
+#include <doctest/doctest.h>
+#include <nlohmann/json.hpp>
+
+#include <chrono>
+#include <cstddef>
+#include <map>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+using namespace i4sim;
+using kinetra_lab::MemoryStore;
+using kinetra_lab::testing::FakePageStorage;
+
+namespace {
+constexpr FloorTime noon = std::chrono::sys_days{std::chrono::year{2026} / 12 / 23} + std::chrono::hours{12};
+
+Blueprint changed_floor(int cell) {
+    auto edit = place_wall(starting_floor("ANY"), cell);
+    return std::get<Edit>(std::move(edit)).floor;
+}
+
+class FailingStore final : public kinetra_lab::Store {
+  public:
+    enum class Fault { none, full, throws, lost, unlisted };
+    Fault fault{Fault::none};
+    std::map<std::string, std::string> kept;
+
+  private:
+    std::optional<std::string> load(const std::string &name) const override {
+        const auto found = kept.find(name);
+        return found == kept.end() ? std::nullopt : std::optional{found->second};
+    }
+    bool save(const std::string &name, std::string_view text) override {
+        if (fault == Fault::throws)
+            throw std::runtime_error("the disk is read-only");
+        if (fault == Fault::full)
+            return false;
+        if (fault != Fault::lost)
+            kept[name] = std::string(text);
+        return true;
+    }
+    void erase(const std::string &name) override {
+        if (fault == Fault::throws)
+            throw std::runtime_error("the disk is read-only");
+        if (fault != Fault::lost)
+            kept.erase(name);
+    }
+    std::vector<kinetra_lab::StoreEntry> list() const override {
+        if (fault == Fault::unlisted)
+            throw std::runtime_error("no access");
+        std::vector<kinetra_lab::StoreEntry> entries;
+        for (const auto &[name, text] : kept)
+            entries.push_back({name, text.size()});
+        return entries;
+    }
+};
+
+struct Shelf {
+    std::shared_ptr<FailingStore> store = std::make_shared<FailingStore>();
+    FloorTime now{noon};
+    FloorFiles files{store, [this] { return now; }};
+
+    FloorFile keep() {
+        auto file = files.fresh(starting_floor("ANY"));
+        REQUIRE(files.save(file, changed_floor(0)));
+        return file;
+    }
+};
+}
+
+TEST_CASE("a saved floor comes back the same, from a page's storage too") {
+    const auto page = std::make_shared<FakePageStorage::Keys>();
+    for (const bool web : {false, true}) {
+        CAPTURE(web);
+        std::shared_ptr<kinetra_lab::Store> store = std::make_shared<MemoryStore>();
+        if (web)
+            store = std::make_shared<kinetra_lab::WebStore>(std::make_unique<FakePageStorage>(page));
+        FloorFiles files(store, [] { return noon; });
+        CHECK(files.lasting() == web);
+        auto file = files.fresh(starting_floor("ANY"));
+        CHECK(file.name == "MY FLOOR 1");
+        CHECK(files.list().floors.empty());
+        const auto floor = changed_floor(0);
+        REQUIRE(files.save(file, floor));
+        CHECK(file.state == FloorState::saved);
+        if (web)
+            store = std::make_shared<kinetra_lab::WebStore>(std::make_unique<FakePageStorage>(page));
+        const auto listed = FloorFiles(store).list().floors;
+        REQUIRE(listed.size() == 1);
+        auto expected = floor;
+        expected.name = "MY FLOOR 1";
+        CHECK(listed[0].floor == expected);
+        CHECK(listed[0].changed == noon);
+        CHECK(listed[0].entry == "i4sim/floors/my-floor-1.json");
+        CHECK(FloorFiles(store).open(listed[0].entry) == expected);
+    }
+}
+
+TEST_CASE("the floor changed last comes first, with the day it changed") {
+    Shelf shelf;
+    const auto first = shelf.keep(), second = shelf.keep(), third = shelf.keep();
+    CHECK(second.name == "MY FLOOR 2");
+    shelf.now = noon + std::chrono::hours{48};
+    auto again = second;
+    REQUIRE(shelf.files.save(again, changed_floor(6)));
+    const auto listed = shelf.files.list().floors;
+    REQUIRE(listed.size() == 3);
+    CHECK(listed[0].name == second.name);
+    CHECK(changed_text(noon, noon) == "Yours, changed today.");
+    CHECK(changed_text(noon, noon + std::chrono::hours{24}) == "Yours, changed yesterday.");
+    CHECK(changed_text(noon, noon + std::chrono::hours{72}) == "Yours, changed on 2026-12-23.");
+    CHECK(changed_text(std::nullopt, noon) == "Yours.");
+}
+
+TEST_CASE("a freed name never takes a file that is there") {
+    Shelf shelf;
+    auto first = shelf.keep();
+    const auto second = shelf.keep();
+    REQUIRE_FALSE(shelf.files.rename(first, "LINE A"));
+    CHECK(first.entry == "i4sim/floors/my-floor-1.json");
+    const auto line = shelf.store->kept.at(first.entry);
+    const auto third = shelf.keep();
+    CHECK(third.name == "MY FLOOR 3");
+    CHECK(third.entry != first.entry);
+    CHECK(shelf.store->kept.at(first.entry) == line);
+    REQUIRE_FALSE(shelf.files.remove(second));
+    CHECK(shelf.keep().name == "MY FLOOR 2");
+    CHECK(shelf.store->kept.size() == 3);
+}
+
+TEST_CASE("a rename keeps the file and the day, and a refused one changes nothing") {
+    Shelf shelf;
+    auto file = shelf.keep();
+    const auto other = shelf.keep();
+    shelf.now = noon + std::chrono::hours{48};
+    REQUIRE_FALSE(shelf.files.rename(file, "  Line A "));
+    CHECK(file.name == "Line A");
+    CHECK(file.changed == noon);
+    auto listed = shelf.files.open(file.entry);
+    REQUIRE(listed);
+    CHECK(listed->name == "Line A");
+    const auto before = shelf.store->kept;
+    CHECK(shelf.files.rename(file, "   ") == "A floor needs a name");
+    CHECK(shelf.files.rename(file, "my floor 2") == "Another floor has that name");
+    for (const auto fault : {FailingStore::Fault::full, FailingStore::Fault::throws}) {
+        shelf.store->fault = fault;
+        CHECK(shelf.files.rename(file, "LINE B").has_value());
+        CHECK(file.name == "Line A");
+    }
+    shelf.store->fault = FailingStore::Fault::none;
+    CHECK(shelf.store->kept == before);
+    CHECK_FALSE(shelf.files.rename(file, "LINE A"));
+    CHECK(file.name == "LINE A");
+}
+
+TEST_CASE("a floor is saved only after the store confirmed it, and is kept when it is not") {
+    for (const auto &[fault, reason] : {std::pair{FailingStore::Fault::full, "there is no room left"},
+                                        std::pair{FailingStore::Fault::throws, "the file cannot be written"},
+                                        std::pair{FailingStore::Fault::lost, "there is no room left"}}) {
+        CAPTURE(reason);
+        Shelf shelf;
+        auto file = shelf.keep();
+        const auto before = shelf.store->kept;
+        shelf.store->fault = fault;
+        CHECK_FALSE(shelf.files.save(file, changed_floor(6)));
+        CHECK(file.state == FloorState::unsaved);
+        CHECK(file.trouble == reason);
+        CHECK(shelf.store->kept == before);
+        shelf.files.keep_unsaved(file);
+        auto listed = shelf.files.list().floors;
+        REQUIRE(listed.size() == 1);
+        CHECK(listed[0].state == FloorState::unsaved);
+        CHECK(listed[0].floor->zones.size() == changed_floor(6).zones.size());
+        CHECK(floor_card_text(listed[0], noon) ==
+              "Not saved, gone when you leave i4sim: " + std::string(reason) + ".");
+        shelf.store->fault = FailingStore::Fault::none;
+        listed = shelf.files.list().floors;
+        REQUIRE(listed.size() == 1);
+        CHECK(listed[0].state == FloorState::saved);
+        CHECK(listed[0].name == "MY FLOOR 1");
+        CHECK(shelf.store->kept.size() == 1);
+    }
+}
+
+TEST_CASE("the hundred and first floor is not saved, and none makes room for it") {
+    Shelf shelf;
+    for (std::size_t i = 0; i < most_kept_floors; ++i)
+        shelf.store->kept["i4sim/floors/kept-" + std::to_string(i) + ".json"] = "not a floor";
+    const auto before = shelf.store->kept;
+    CHECK(shelf.files.full());
+    auto file = shelf.files.fresh(starting_floor("ANY"));
+    CHECK_FALSE(shelf.files.save(file, changed_floor(0)));
+    CHECK(file.trouble == "100 floors is the most");
+    CHECK(shelf.store->kept == before);
+    shelf.files.keep_unsaved(file);
+    CHECK(shelf.files.list().floors.size() == most_kept_floors + 1);
+    FloorFile victim;
+    victim.entry = "i4sim/floors/kept-7.json";
+    victim.text = "not a floor";
+    REQUIRE_FALSE(shelf.files.remove(victim));
+    shelf.files.list();
+    CHECK(shelf.store->kept.contains("i4sim/floors/my-floor-1.json"));
+}
+
+TEST_CASE("an unreadable and a newer floor are listed with the reason and never changed") {
+    Shelf shelf;
+    auto good = shelf.keep();
+    const std::string entry = "i4sim/floors/my-floor-2.json", late = "i4sim/floors/my-floor-3.json";
+    auto newer = nlohmann::json::parse(shelf.store->kept.at(good.entry));
+    newer["version"] = 99;
+    shelf.store->kept[entry] = "{ broken";
+    shelf.store->kept[late] = newer.dump();
+    shelf.store->kept["i4sim/floors/notes.txt"] = "mine";
+    const auto before = shelf.store->kept;
+    const auto cards = own_cards(shelf.files);
+    REQUIRE(cards.size() == 4);
+    CHECK(cards[0].kind == StartCardKind::new_floor);
+    CHECK(cards[1].kind == StartCardKind::own);
+    for (std::size_t i = 2; i < 4; ++i) {
+        CHECK(cards[i].kind == StartCardKind::broken);
+        CHECK(cards[i].text.find(cards[i].floor->entry) != std::string::npos);
+        const bool is_late = cards[i].floor->entry == late;
+        CHECK((cards[i].floor->state == FloorState::newer) == is_late);
+        CHECK((cards[i].text.find("newer Kinetra-Lab") != std::string::npos) == is_late);
+    }
+    CHECK(shelf.store->kept == before);
+    CHECK(shelf.keep().name == "MY FLOOR 4");
+    CHECK(shelf.store->kept.at(entry) == before.at(entry));
+    CHECK(shelf.store->kept.at(late) == before.at(late));
+}
+
+TEST_CASE("a floor that changed in another window is not written over") {
+    Shelf shelf;
+    auto mine = shelf.keep();
+    FloorFiles other(shelf.store, [] { return noon; });
+    auto theirs = other.list().floors.at(0);
+    REQUIRE(other.save(theirs, changed_floor(28)));
+    const auto text = shelf.store->kept.at(theirs.entry);
+    CHECK(shelf.files.rename(mine, "LINE A") == "It changed in another window");
+    CHECK(shelf.files.remove(mine) == "It changed in another window");
+    REQUIRE(shelf.files.save(mine, changed_floor(6)));
+    CHECK(mine.name == "MY FLOOR 2");
+    CHECK(shelf.store->kept.at(theirs.entry) == text);
+    CHECK(shelf.store->kept.size() == 2);
+}
+
+TEST_CASE("a delete takes one floor, and says so when it could not") {
+    Shelf shelf;
+    const auto first = shelf.keep(), second = shelf.keep();
+    for (const auto fault : {FailingStore::Fault::throws, FailingStore::Fault::lost}) {
+        shelf.store->fault = fault;
+        CHECK(shelf.files.remove(first) == "It could not be deleted");
+    }
+    shelf.store->fault = FailingStore::Fault::none;
+    REQUIRE_FALSE(shelf.files.remove(first));
+    const auto listed = shelf.files.list().floors;
+    REQUIRE(listed.size() == 1);
+    CHECK(listed[0].name == second.name);
+}
+
+TEST_CASE("a folder that cannot be listed is said on a card, and nothing is written") {
+    Shelf shelf;
+    shelf.keep();
+    const auto before = shelf.store->kept;
+    shelf.store->fault = FailingStore::Fault::unlisted;
+    const auto cards = own_cards(shelf.files);
+    REQUIRE(cards.size() == 2);
+    CHECK(cards[1].kind == StartCardKind::broken);
+    CHECK(cards[1].text == "Your floors cannot be listed: no access");
+    auto file = shelf.files.fresh(starting_floor("ANY"));
+    CHECK_FALSE(shelf.files.save(file, changed_floor(0)));
+    CHECK(shelf.store->kept == before);
+}

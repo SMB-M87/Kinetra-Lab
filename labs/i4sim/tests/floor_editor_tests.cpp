@@ -1,6 +1,5 @@
 #include "i4sim/presentation/detail/floor_editor.h"
-#include "i4sim/presentation/session.h"
-#include "kinetra_lab/guide.h"
+#include "i4sim/testing/floor_screen.h"
 #include "kinetra_lab/testing/explain_session.h"
 
 #include <kinetra/runtime/settings_view.h>
@@ -11,14 +10,15 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <filesystem>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 using namespace i4sim;
+using i4sim::testing::desktop;
+using i4sim::testing::phone;
+using i4sim::testing::Screen;
 using kinetra::GifButton;
 using kinetra::Key;
 using kinetra::MouseButton;
@@ -26,13 +26,10 @@ using kinetra::SyntheticInput;
 using kinetra::ui::Rect;
 using kinetra_lab::testing::overlap;
 using kinetra_lab::testing::rect_of;
-using kinetra_lab::testing::run;
 using kinetra_lab::testing::shows;
 using kinetra_lab::testing::unexplained;
 
 namespace {
-constexpr Vec2 desktop{1280, 720}, phone{390, 844};
-const std::filesystem::path catalog{KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR};
 
 Vec2 cell(int column, int row) {
     return {float(column) * 240 + 120, float(row) * 240 + 120};
@@ -139,39 +136,6 @@ void check_controls(const FloorEditor &editor, Vec2 viewport) {
             CHECK(card->panel.bottom() <= layout.side.bottom() + 0.01f);
     }
 }
-
-std::shared_ptr<kinetra_lab::GuideMemory> window_memory() {
-    auto memory = std::make_shared<kinetra_lab::GuideMemory>();
-    memory->gif = std::make_shared<kinetra_lab::GifPress>();
-    return memory;
-}
-
-struct Screen {
-    kinetra::Camera2D camera{};
-    std::unique_ptr<kinetra_lab::Session> session{
-        create_session(42, catalog, std::nullopt, false, 200, window_memory())};
-    SyntheticInput input{};
-
-    explicit Screen(Vec2 viewport) {
-        camera.viewport = viewport;
-        frames(2);
-    }
-    void frames(int count = 3) { run(*session, input, camera, count); }
-    void click(std::string_view card, std::size_t nth = 0) {
-        CAPTURE(card);
-        const auto rect = rect_of(*session, card, nth);
-        REQUIRE(rect.has_value());
-        input.move_to(rect->center()).click();
-        frames();
-    }
-    void open_editor() {
-        click("i4sim.screen.new_floor");
-        if (!editing())
-            click("i4sim.screen.new_floor");
-        REQUIRE(editing());
-    }
-    bool editing() const { return session->status() == "Editing | MY FLOOR 1"; }
-};
 }
 
 TEST_CASE("the controls stay in the window and apart at every size") {
@@ -482,21 +446,6 @@ TEST_CASE("a run comes back to the same floor, history and selection") {
         screen.click("i4sim.editor.undo");
         CHECK_FALSE(shows(*screen.session, "i4sim.editor.problems"));
     }
-}
-
-TEST_CASE("BLUEPRINTS in the editor goes back to the list and forgets the floor") {
-    Screen screen(desktop);
-    screen.open_editor();
-    screen.click("i4sim.editor.viper");
-    screen.click("i4sim.editor.delete");
-    CHECK(shows(*screen.session, "i4sim.editor.problems"));
-    screen.input.tap(Key::control);
-    screen.frames();
-    screen.click("i4sim.editor.leave");
-    CHECK(screen.session->status() == "Loadscreen");
-    CHECK(shows(*screen.session, "i4sim.screen.new_floor"));
-    screen.open_editor();
-    CHECK_FALSE(shows(*screen.session, "i4sim.editor.problems"));
 }
 
 TEST_CASE("Ctrl with a key edits, and Ctrl alone still opens the settings") {
