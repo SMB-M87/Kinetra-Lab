@@ -17,6 +17,7 @@ constexpr float entrance_gap = 0.25f;
 constexpr float stop_reach = 2;
 constexpr float retry_seconds = 1;
 constexpr float beside_radii = 3;
+constexpr float same_stop = 0.5f;
 constexpr float home_step = 1.f / 64;
 
 std::uint64_t ticks_from_start(double seconds, double ticks_per_second) {
@@ -101,24 +102,24 @@ bool RuleRunner::send_on(float dt, const RuleWorld &world) {
         if (traveller.arrived)
             continue;
         const auto &plan = rules_[traveller.rule].enter;
-        const bool last = traveller.next + 1 == plan.stops.size();
         const Vec2 position = world.bodies.body(traveller.body).position;
-        if (distance(position, plan.stops[traveller.next]) < stop_reach) {
-            if (!last)
-                send(agents[i], plan.stops[++traveller.next], world);
-            else if (plan.leave)
+        const Vec2 stop = plan.stops[traveller.next];
+        const bool reached =
+            distance(position, stop) < stop_reach || beside_settled(position, stop, world.bodies);
+        if (reached && traveller.next + 1 == plan.stops.size()) {
+            if (plan.leave)
                 leaving.push_back(traveller.body);
             else
                 traveller.arrived = true;
-        } else if (last && !plan.leave && beside_arrived(traveller, world.bodies)) {
-            traveller.arrived = true;
-        } else {
-            traveller.waited += dt;
-            if (traveller.waited >= retry_seconds) {
-                traveller.waited = 0;
-                send(agents[i], plan.stops[traveller.next], world);
-            }
+            continue;
         }
+        traveller.waited += dt;
+        if (reached)
+            ++traveller.next;
+        else if (traveller.waited < retry_seconds)
+            continue;
+        traveller.waited = 0;
+        send(agents[i], plan.stops[traveller.next], world);
     }
     if (leaving.empty())
         return false;
@@ -130,10 +131,9 @@ bool RuleRunner::send_on(float dt, const RuleWorld &world) {
     return true;
 }
 
-bool RuleRunner::beside_arrived(const Traveller &traveller, const BodyStore &bodies) const {
-    const Vec2 position = bodies.body(traveller.body).position;
+bool RuleRunner::beside_settled(Vec2 position, Vec2 stop, const BodyStore &bodies) const {
     return std::ranges::any_of(travellers_, [&](const Traveller &other) {
-        return other.arrived && other.rule == traveller.rule &&
+        return other.arrived && distance(rules_[other.rule].enter.stops.back(), stop) < same_stop &&
                distance(bodies.body(other.body).position, position) < beside_radii * radius_;
     });
 }

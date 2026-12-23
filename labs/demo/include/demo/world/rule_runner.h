@@ -64,6 +64,6 @@ class RuleRunner {
     std::optional<std::size_t> longest_waiting(double ticks_per_second, const std::vector<bool> &full) const;
     std::optional<kinetra::Vec2> free_place(std::size_t rule, const RuleWorld &world) const;
     void enter(std::size_t rule, kinetra::Vec2 place, const RuleWorld &world);
-    bool beside_arrived(const Traveller &traveller, const BodyStore &bodies) const;
+    bool beside_settled(kinetra::Vec2 position, kinetra::Vec2 stop, const BodyStore &bodies) const;
 };
 }

@@ -763,3 +763,74 @@ TEST_CASE("an entrance that overlaps a wall lets agents in only at its free plac
             CHECK(position(scene, i).y > top + 0.44f);
     }
 }
+
+TEST_CASE("an agent beside a group that has settled at its stop has reached it, whatever its rule (#911)") {
+    const Vec2 end{10, 0};
+    auto settled = wave(5, west, {end});
+    settled.enter.leave = false;
+    auto leaves = wave(1, west, {end}), passes = wave(1, west, {end, {-19, 12}});
+    auto stays = wave(1, west, {end + Vec2{0.25f, 0}});
+    stays.enter.leave = false;
+    leaves.at = passes.at = stays.at = 30;
+    auto layout = layout_with({});
+    layout.walls = {Wall::box({7, 1.5f}, {4, 0.5f}), Wall::box({7, -1.5f}, {4, 0.5f}),
+                    Wall::box({11, 0}, {0.4f, 2})};
+    for (const auto &rule : {leaves, passes, stays}) {
+        CAPTURE(rule.enter.stops.size());
+        CAPTURE(rule.enter.leave);
+        layout.rules = {settled, rule};
+        auto scene = scene_of(layout);
+        scene.set_reciprocal_avoidance(false);
+        run(scene, 120 * 30 + 1);
+        REQUIRE(count(scene) == 6);
+        const auto waits = [&] {
+            const auto travellers = scene.rules().travellers();
+            return travellers.size() == 6 && travellers[5].next == 0 && !travellers[5].arrived;
+        };
+        float nearest = 100;
+        for (int i = 0; i < 120 * 40 && waits(); ++i) {
+            nearest = std::min(nearest, kinetra::distance(position(scene, 5), end));
+            run(scene, 1);
+        }
+        CHECK_FALSE(waits());
+        CHECK(nearest > 2);
+        for (int i = 0; i < 120 * 20 && rule.enter.leave && count(scene) == 6; ++i)
+            run(scene, 1);
+        CHECK(count(scene) == (rule.enter.leave ? 5 : 6));
+    }
+}
+
+TEST_CASE("an agent beside a group that has settled at another stop has not reached its own (#911)") {
+    auto settled = wave(1, west, {{-1.5f, 0}});
+    settled.enter.leave = false;
+    auto other = wave(1, west, {{2.5f, 0}});
+    other.at = 8;
+    auto layout = layout_with({settled, other});
+    layout.walls = {Wall::box({4, 0}, {4, 4})};
+    auto scene = scene_of(layout);
+    run(scene, 120 * 20);
+    REQUIRE(count(scene) == 2);
+    CHECK(scene.rules().travellers()[0].arrived);
+    CHECK_FALSE(scene.rules().travellers()[1].arrived);
+    CHECK(kinetra::distance(position(scene, 0), position(scene, 1)) < 3 * 0.45f);
+}
+
+TEST_CASE("waves that leave at a stop where another group has settled do not pile up (#911)" *
+          doctest::test_suite("long")) {
+    constexpr int rate = 60;
+    auto settled = wave(20, {{-21, -5}, {-15, 5}}, {{0, 0}}), waves = wave(4, west, {{0, 0}});
+    settled.enter.leave = false;
+    waves.every = 4;
+    auto scene = scene_of(layout_with({settled, waves}));
+    std::map<BodyKey, int> entered;
+    int longest = 0;
+    for (int i = 0; i < rate * 100; ++i) {
+        run(scene, 1, 1.f / rate);
+        REQUIRE(count(scene) <= 60);
+        for (const auto &traveller : scene.rules().travellers())
+            if (traveller.rule == 1)
+                longest = std::max(longest, i - entered.try_emplace(key(traveller.body), i).first->second);
+    }
+    CHECK(entered.size() == 100);
+    CHECK(longest < rate * 60);
+}
