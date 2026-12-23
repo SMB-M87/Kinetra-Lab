@@ -68,6 +68,7 @@ class FactoryController {
     FactoryController &operator=(const FactoryController &) = delete;
 
     bool load(const std::filesystem::path &path);
+    bool run(const Blueprint &blueprint);
     bool loaded() const { return blueprint_.loaded(); }
     const Simulation &simulation() const { return blueprint_.simulation(); }
     const BlueprintSession &blueprint() const { return blueprint_; }
@@ -117,6 +118,7 @@ class FactoryController {
   private:
     friend struct test::SessionAccess;
 
+    bool show_from_the_start(bool loaded);
     float tallest_solid() const;
     void handle_keys(const FactoryActions &actions, kinetra::Camera2D &camera, kinetra::SceneView settled);
     void handle_pointer(const FactoryActions &actions, const kinetra::SceneCamera &eye, bool start_shown);

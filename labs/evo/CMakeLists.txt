@@ -18,8 +18,9 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.world
 file(READ worlds/open.hunter EVO_STORED_OPEN_HUNTER)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.hunter)
 configure_file(src/stored_open_world_text.cpp.in stored_open_world_text.cpp @ONLY)
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/clusters.cpp src/hand.cpp src/brain.cpp src/ladder.cpp src/river.cpp src/rules.cpp src/run_end.cpp src/wayfaring.cpp src/code.cpp src/configuration.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/inspection.cpp src/lessons.cpp src/lineage.cpp src/newcomer.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/overlays.cpp src/random_state.cpp src/regions.cpp src/senses.cpp src/settling.cpp src/snapshot.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/clusters.cpp src/hand.cpp src/brain.cpp src/climate.cpp src/ladder.cpp src/river.cpp src/rules.cpp src/run_end.cpp src/wayfaring.cpp src/code.cpp src/configuration.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/ground.cpp src/inspection.cpp src/lessons.cpp src/lineage.cpp src/newcomer.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/overlays.cpp src/random_state.cpp src/regions.cpp src/senses.cpp src/settling.cpp src/snapshot.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/stored_open_world_text.cpp ${CMAKE_CURRENT_BINARY_DIR}/stored_school_texts.cpp)
+target_sources(kinetra_evo_logic PRIVATE src/picking.cpp)
 target_include_directories(kinetra_evo_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(kinetra_evo_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -33,9 +34,10 @@ add_library(kinetra_evo_saves src/saves.cpp)
 target_link_libraries(kinetra_evo_saves PUBLIC kinetra_evo_logic kinetra_lab_storage)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
-        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/graduates_tests.cpp tests/inspection_tests.cpp tests/ladder_tests.cpp tests/run_end_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/newcomer_tests.cpp tests/night_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/regions_tests.cpp tests/river_tests.cpp tests/rules_tests.cpp tests/saves_tests.cpp tests/school_run_tests.cpp tests/school_tests.cpp tests/systems_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
+        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/climate_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/graduates_tests.cpp tests/ground_tests.cpp tests/inspection_tests.cpp tests/ladder_tests.cpp tests/run_end_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/newcomer_tests.cpp tests/night_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/regions_tests.cpp tests/river_tests.cpp tests/rules_tests.cpp tests/saves_tests.cpp tests/school_run_tests.cpp tests/school_tests.cpp tests/systems_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
         LIBRARIES kinetra_evo_school kinetra_evo_saves kinetra_lab_testing Kinetra::TestArtifacts)
-    kinetra_lab_label_long(kinetra_evo_tests kinetra_evo --source-file=*/application_tests.cpp,*/graduates_tests.cpp,*/night_tests.cpp,*/observatory_tests.cpp,*/overlays_tests.cpp,*/plants_tests.cpp,*/river_tests.cpp,*/school_tests.cpp,*/school_run_tests.cpp,*/settling_tests.cpp,*/trials_tests.cpp,*/world_state_tests.cpp)
+    target_sources(kinetra_evo_tests PRIVATE tests/open_terrain_tests.cpp tests/picking_tests.cpp)
+    kinetra_lab_label_long(kinetra_evo_tests kinetra_evo --source-file=*/application_tests.cpp,*/climate_tests.cpp,*/graduates_tests.cpp,*/ground_tests.cpp,*/night_tests.cpp,*/observatory_tests.cpp,*/overlays_tests.cpp,*/plants_tests.cpp,*/river_tests.cpp,*/school_tests.cpp,*/school_run_tests.cpp,*/settling_tests.cpp,*/trials_tests.cpp,*/world_state_tests.cpp)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
     kinetra_add_doctest(kinetra_evo_record_tests PREFIX kinetra_evo_record
         SOURCES tests/record_tests.cpp LIBRARIES kinetra_evo_logic Kinetra::Control LABELS long)
@@ -56,6 +58,12 @@ if(BUILD_TESTING)
         "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/bench-smoke"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_smoke.cmake")
     set_tests_properties(kinetra_evo_bench_smoke PROPERTIES LABELS "unit;long" TIMEOUT 300)
+    add_test(NAME kinetra_evo_bench_standard
+        COMMAND kinetra_bench run "${CMAKE_CURRENT_SOURCE_DIR}/experiments/standard.json"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/bench-standard" --events
+            --recorded "${CMAKE_CURRENT_SOURCE_DIR}/experiments/standard.recording.csv")
+    set_tests_properties(kinetra_evo_bench_standard PROPERTIES LABELS soak TIMEOUT 600
+        PASS_REGULAR_EXPRESSION "Every run equals the recording")
 endif()
 add_executable(kinetra_evo_world_check tests/world_check.cpp)
 target_include_directories(kinetra_evo_world_check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -89,8 +97,8 @@ add_custom_target(kinetra_evo_advance_open_world
     USES_TERMINAL VERBATIM)
 kinetra_executable_icon(kinetra_evo)
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_evo_presentation src/presentation/end_screen.cpp src/presentation/hand_controls.cpp src/presentation/lab_view.cpp src/presentation/map.cpp src/presentation/presentation.cpp src/presentation/recording.cpp
-        src/presentation/rule_panel.cpp src/presentation/session.cpp src/presentation/statistics.cpp)
+    add_library(kinetra_evo_presentation src/presentation/end_screen.cpp src/presentation/hand_controls.cpp src/presentation/lab_view.cpp src/presentation/map.cpp src/presentation/presentation.cpp src/presentation/recording.cpp src/presentation/solid_cards.cpp
+        src/presentation/rule_panel.cpp src/presentation/session.cpp src/presentation/statistics.cpp src/presentation/world_drawing.cpp)
     target_link_libraries(kinetra_evo_presentation
         PUBLIC kinetra_evo_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime PRIVATE Kinetra::Film)
     target_compile_definitions(kinetra_evo PRIVATE EVO_RUNTIME)
@@ -128,14 +136,16 @@ if(KINETRA_BUILD_RUNTIME)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_evo_explain_tests PREFIX kinetra_evo_explain
-        SOURCES tests/end_screen_tests.cpp tests/explain_tests.cpp tests/places_tests.cpp LIBRARIES kinetra_evo_presentation kinetra_lab_testing)
+        SOURCES tests/end_screen_tests.cpp tests/explain_tests.cpp tests/places_tests.cpp tests/pointing_tests.cpp LIBRARIES kinetra_evo_presentation kinetra_lab_testing)
+    kinetra_lab_label_long(kinetra_evo_explain_tests kinetra_evo_explain --test-suite=long)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     find_package(SDL2 REQUIRED)
     kinetra_add_doctest(kinetra_evo_presentation_tests PREFIX kinetra_evo_graphics
-        SOURCES tests/presentation_tests.cpp
+        SOURCES tests/presentation_tests.cpp tests/scene_view_tests.cpp
         LIBRARIES kinetra_evo_presentation kinetra_lab_testing Kinetra::Film SDL2::SDL2
         LABELS graphics)
+    kinetra_lab_label_long(kinetra_evo_presentation_tests kinetra_evo_graphics --test-suite=long)
     set(evo_cursor_lock "${CMAKE_CURRENT_BINARY_DIR}/kinetra_evo_presentation_tests_cursor.cmake")
     file(WRITE "${evo_cursor_lock}"
         "if(DEFINED kinetra_evo_presentation_tests_TESTS)\n"
@@ -461,6 +471,18 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-school kinetra_evo
     "^--hold-school only takes" --hold-school x.school --ecology flow)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-tournament kinetra_evo
     "^--tournament only takes" --tournament a b c --seconds 5 --ecology flow)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:ground-unknown kinetra_evo
+    "^Invalid ground" --unschooled --ground sand --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:ground-flow kinetra_evo
+    "\n--ecology flow has a soil of its own: leave --ground out" --unschooled --ecology flow --ground on --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:ground-tournament kinetra_evo
+    "^--tournament only takes" --tournament a b c --seconds 5 --ground on)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:seasons-unknown kinetra_evo
+    "^Invalid seasons" --unschooled --seasons summer --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:seasons-flow kinetra_evo
+    "\n--ecology flow has a day of its own: leave --seasons out" --unschooled --ecology flow --seasons on --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:seasons-tournament kinetra_evo
+    "^--tournament only takes" --tournament a b c --seconds 5 --seasons on)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:reward-reflex kinetra_evo
     "^--reward needs --brain-kind mind" --unschooled --reward 0.05 --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:reward-invalid kinetra_evo

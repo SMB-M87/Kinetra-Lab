@@ -48,6 +48,7 @@ class ParkShelf {
     Shelved rename(std::string_view entry, std::string_view name);
     Shelved copy(std::string_view entry);
     Shelved copy(KeptPark kept);
+    Shelved bring(KeptPark kept);
     Shelved remove(std::string_view entry);
     [[nodiscard]] ParkFile open(std::string_view entry);
 
@@ -62,5 +63,6 @@ class ParkShelf {
 };
 
 [[nodiscard]] std::string trimmed(std::string_view name);
+[[nodiscard]] std::string copied_name(std::string_view name);
 
 }
