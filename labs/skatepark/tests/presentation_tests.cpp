@@ -51,6 +51,18 @@ int brightness(const Pixel &pixel) {
     return pixel[0] + pixel[1] + pixel[2];
 }
 
+constexpr skatepark::Spot on_the_bank{.place = {-10, 0}};
+
+skatepark::Park bank_down_to_a_wall() {
+    using skatepark::Size;
+    return {skatepark::testing::ground(),
+            {.kind = skatepark::PartKind::bank,
+             .place = {-8, 0},
+             .sizes = {{Size::length, 4}, {Size::width, 10}, {Size::height, 2}, {Size::deck, 2}}},
+            {.kind = skatepark::PartKind::platform,
+             .sizes = {{Size::length, 2}, {Size::width, 10}, {Size::height, 2}}}};
+}
+
 }
 
 TEST_CASE("The park is seen from above, whole, with each surface in its place") {
@@ -196,13 +208,7 @@ TEST_CASE("The rider is drawn on the board, and a restart does not smear the rid
 
 TEST_CASE("A rider who gets up is drawn beside the board at once, not on the way from where the rider lay") {
     Runtime runtime("Skatepark getting up", 640, 400);
-    const auto session = skatepark::create_session({skatepark::testing::ground(),
-                                                    {.kind = skatepark::PartKind::platform,
-                                                     .place = {4, 0},
-                                                     .sizes = {{skatepark::Size::length, 2},
-                                                               {skatepark::Size::width, 10},
-                                                               {skatepark::Size::height, 2}}}},
-                                                   {.place = {-9, 0}});
+    const auto session = skatepark::create_session(bank_down_to_a_wall(), on_the_bank);
     const auto stance = [&] { return session->rider().state().stance; };
     const auto board = [&] { return session->rider().state().board.pose().position; };
     SyntheticInput input;
@@ -483,13 +489,7 @@ TEST_CASE("Two fingers ride and pop at once, and lifting both lets go of everyth
 TEST_CASE("On the map the rider is drawn where the rider is, riding and fallen in another color") {
     Runtime runtime("Skatepark rider", 1280, 800);
     runtime.reader().read_back(true);
-    const skatepark::Park park{skatepark::testing::ground(),
-                               {.kind = skatepark::PartKind::platform,
-                                .place = {6, 0},
-                                .sizes = {{skatepark::Size::length, 2},
-                                          {skatepark::Size::width, 10},
-                                          {skatepark::Size::height, 2}}}};
-    const auto session = skatepark::create_session(park, {});
+    const auto session = skatepark::create_session(bank_down_to_a_wall(), on_the_bank);
     const auto &state = session->rider().state();
     SyntheticInput input;
     const auto marker = [&] {
