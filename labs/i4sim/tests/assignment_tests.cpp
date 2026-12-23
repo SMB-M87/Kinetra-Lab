@@ -27,7 +27,6 @@ using namespace i4sim;
 namespace {
 struct Cell {
     int column{}, row{};
-    friend bool operator==(const Cell &, const Cell &) = default;
 };
 constexpr float cell_mm = 200;
 
