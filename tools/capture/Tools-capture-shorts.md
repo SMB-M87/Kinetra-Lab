@@ -1,6 +1,6 @@
 # Shorts: upright videos of one idea
 
-A short is an upright video of 20 to 60 seconds with one idea, made for a phone. It is meant for people who have never heard of the project: it shows one surprising thing and leads them to the repository. The program tells it itself, in the first person. Like all pictures here, shorts are rendered from a script and not recorded by hand.
+A short is an upright video of 20 to 60 seconds with one idea, made for a phone. It is meant for people who have never heard of the project: it shows one surprising thing and leads them to the repository. The program tells it itself, in the first person: [Kinetra is the narrator](Tools-capture-script-narrator). Like all pictures here, shorts are rendered from a script and not recorded by hand.
 
 ## Table of contents
 
@@ -57,4 +57,4 @@ The user downloads the files on a phone and posts them by hand. When you run the
 
 ## Change it
 
-[Writing a short](Tools-capture-shorts-script) explains the script: how lines and pictures are tied together, how a claim names its source, and how two runs are made comparable. It also has a table of what to change for what.
+Start with [writing a script for the ear](Tools-capture-script) and [the benchmark script](Tools-capture-script-benchmark): they tell what a good script sounds like. [Writing a short](Tools-capture-shorts-script) explains its parts: how lines and pictures are tied together, how a claim names its source, and how two runs are made comparable. It also has a table of what to change for what.

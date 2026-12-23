@@ -1,6 +1,6 @@
 # Writing a short
 
-A short is one script: what to film, what the voice says over it, and where each claim can be checked. The film, the voice and the captions are made from that script, and nothing is rendered until every claim holds. This page explains the parts of such a script and how to add one.
+A short is one script: what to film, what the voice says over it, and where each claim can be checked. The film, the voice and the captions are made from that script, and nothing is rendered until every claim holds. This page explains the parts of such a script and how to add one. How the lines themselves should sound is in [writing a script for the ear](Tools-capture-script); read that first.
 
 ## Table of contents
 
@@ -76,7 +76,7 @@ Evo normally films in wide format and lets you steer the camera. For shorts it h
 
 | To | Change |
 | --- | --- |
-| Change what a short says or shows | Its `shortNN.py`; only changed lines are spoken again. A new number needs a claim |
+| Change what a short says or shows | Its `shortNN.py`; only changed lines are spoken again. Write the lines by [the script guide](Tools-capture-script). A new number needs a claim |
 | Add a short | A `shortNN.py` and its row in `catalog.py` |
 | Compare another scene | A pair of clips in `shorts.cpp`, and a look at both before you write a word |
 | Film another lab | An entry in `CAPTURES`: the scene's name and which part of the picture to use |
