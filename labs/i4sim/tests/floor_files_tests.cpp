@@ -376,7 +376,7 @@ TEST_CASE("a floor too small to draw has a card without a picture, and the floor
     floor["producers"] = floor["movers"] = floor["forbiddenZones"] = nlohmann::json::array();
     shelf.store->kept["i4sim/floors/speck.json"] = speck.dump();
     const auto cards = own_cards(shelf.files);
-    REQUIRE(cards.size() == 3);
+    REQUIRE(cards.size() == 4);
     for (const auto &card : cards) {
         CAPTURE(card.text);
         CHECK(card.kind != StartCardKind::broken);

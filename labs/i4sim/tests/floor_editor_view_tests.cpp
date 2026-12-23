@@ -330,11 +330,11 @@ TEST_CASE("a floor's panel stays in view under an error, and both go when there 
         FloorFiles files(std::make_shared<kinetra_lab::MemoryStore>());
         auto file = files.fresh(starting_floor("ANY"));
         REQUIRE(files.save(file, starting_floor("ANY")));
-        return std::pair{std::move(files), file.entry};
+        return std::pair{std::move(files), std::move(file)};
     };
     for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
         CAPTURE(size.x);
-        auto [files, entry] = files_with();
+        auto [files, file] = files_with();
         Runtime runtime("i4sim panel under an error", int(size.x), int(size.y));
         runtime.reader().read_back(true);
         runtime.set_theme(i4sim::theme());
@@ -352,7 +352,7 @@ TEST_CASE("a floor's panel stays in view under an error, and both go when there 
             return std::pair{pixels_in(runtime, panel.rows.back()), pixels_in(runtime, {{0, 0}, size})};
         };
         const auto plain = drawn("");
-        REQUIRE(screen.open_floor(entry));
+        REQUIRE(screen.open_floor(file));
         const auto open = drawn("");
         const auto under = drawn(error);
         CHECK(open.first != plain.first);
