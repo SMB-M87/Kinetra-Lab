@@ -63,5 +63,6 @@ class ParkShelf {
 };
 
 [[nodiscard]] std::string trimmed(std::string_view name);
+[[nodiscard]] std::string copied_name(std::string_view name);
 
 }

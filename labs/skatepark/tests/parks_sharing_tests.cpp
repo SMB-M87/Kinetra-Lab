@@ -441,6 +441,35 @@ TEST_CASE("Saving first keeps both the changes and the park from the file, also 
     }
 }
 
+TEST_CASE("The question over the same file says under which name the changes are kept, and only then") {
+    auto player = on_a_page();
+    const auto given = text_of(kept_field("Given", 3));
+    open_file(player, given);
+    player.build_something();
+    const auto changed = player.session->park();
+    open_file(player, given);
+    REQUIRE(player.parks().page() == ParksPage::question);
+    CHECK(player.parks().told().find("\"Given 2\"") != std::string::npos);
+    player.press(ParksButton::no);
+    CHECK(player.session->park() == changed);
+    CHECK(player.store->entries().size() == 1);
+
+    open_file(player, given);
+    player.press(ParksButton::other);
+    CHECK(player.session->park() == field(3));
+    CHECK(player.store->entries().size() == 1);
+
+    player.build_something();
+    const auto again = player.session->park();
+    open_file(player, text_of(kept_field("Other", 2)));
+    REQUIRE(player.parks().page() == ParksPage::question);
+    CHECK(player.parks().told().find("\"Given 2\"") == std::string::npos);
+    player.press(ParksButton::yes);
+    CHECK(player.session->park() == field(2));
+    CHECK(player.store->entries().size() == 2);
+    CHECK(skatepark::load_park(*player.store, "skatepark/scenes/given.json").kept.park == again);
+}
+
 TEST_CASE("Of files dropped one after another while a question waits, none disappears without a word") {
     const Folder folder;
     Player player;
@@ -462,7 +491,8 @@ TEST_CASE("Of files dropped one after another while a question waits, none disap
         refused |= std::ranges::any_of(player.picture().words, &skatepark::ParksWords::refused);
     }
     CHECK(player.session->park() == built);
-    CHECK((refused || player.store->entries().size() == 3));
+    CHECK_FALSE(refused);
+    CHECK(player.store->entries().size() == 3);
 }
 
 TEST_CASE("SHARE gives the chosen park as its file is now, and changes nothing") {

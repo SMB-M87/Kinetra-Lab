@@ -3,6 +3,7 @@
 #include "kinetra_lab/scene_file.h"
 
 #include <algorithm>
+#include <charconv>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -10,7 +11,7 @@
 namespace skatepark {
 namespace {
 
-constexpr std::string_view file_end = ".json";
+constexpr std::string_view file_end = ".json", nameless = "Park";
 
 std::string_view folder() {
     static const std::string first = park_entry("a");
@@ -56,6 +57,20 @@ bool stands_before(std::string_view one, std::string_view other) {
         }
     }
     return left.empty() != right.empty() ? left.empty() : one < other;
+}
+
+std::string with_number(std::string_view name, int number) {
+    const auto end = ' ' + std::to_string(number);
+    return kinetra_lab::shortened(name, kinetra_lab::scene_name_longest - end.size()) + end;
+}
+
+bool stands_for(std::string_view kept, std::string_view name) {
+    if (kept == name)
+        return true;
+    const auto digits = kept.substr(kept.find_last_not_of("0123456789") + 1);
+    int number = 0;
+    std::from_chars(digits.data(), digits.data() + digits.size(), number);
+    return number > 0 && kept == with_number(name, number);
 }
 
 Shelved refused(std::string message) {
@@ -121,16 +136,14 @@ bool ParkShelf::has(std::string_view name) {
 
 std::string ParkShelf::new_name() {
     for (int number = 1;; ++number)
-        if (auto name = "Park " + std::to_string(number); !has(name))
+        if (auto name = with_number(nameless, number); !has(name))
             return name;
 }
 
 std::string ParkShelf::free_name(std::string_view name) {
     std::string free(name);
-    for (int number = 2; has(free); ++number) {
-        const auto end = ' ' + std::to_string(number);
-        free = kinetra_lab::shortened(name, kinetra_lab::scene_name_longest - end.size()) + end;
-    }
+    for (int number = 2; has(free); ++number)
+        free = with_number(name, number);
     return free;
 }
 
@@ -187,22 +200,22 @@ Shelved ParkShelf::copy(std::string_view entry) {
 }
 
 Shelved ParkShelf::copy(KeptPark kept) {
-    constexpr std::string_view end = " copy";
-    kept.name = free_name(kinetra_lab::shortened(kept.name, kinetra_lab::scene_name_longest - end.size()) +
-                          std::string(end));
+    kept.name = free_name(copied_name(kept.name));
     return keep(kept);
 }
 
 Shelved ParkShelf::bring(KeptPark kept) {
+    read_all();
     kept.name = trimmed(kept.name);
-    if (kept.name.empty())
-        kept.name = new_name();
-    if (const auto *same = named(kept.name)) {
-        const auto file = load_park(*store_, same->entry);
+    const auto name = kept.name.empty() ? std::string(nameless) : kept.name;
+    for (const auto &park : parks_) {
+        if (!park.opens() || park.parts != kept.park.size() || !stands_for(park.name, name))
+            continue;
+        const auto file = load_park(*store_, park.entry);
         if (file.ridable() && file.kept.park == kept.park && file.kept.start == kept.start)
-            return {same->entry, same->name};
+            return {park.entry, park.name};
     }
-    kept.name = free_name(kept.name);
+    kept.name = kept.name.empty() ? new_name() : free_name(name);
     return keep(kept);
 }
 
@@ -219,6 +232,11 @@ Shelved ParkShelf::remove(std::string_view entry) {
     if (listed != parks_.end())
         parks_.erase(listed);
     return {std::string(entry), name};
+}
+
+std::string copied_name(std::string_view name) {
+    constexpr std::string_view end = " copy";
+    return kinetra_lab::shortened(name, kinetra_lab::scene_name_longest - end.size()) + std::string(end);
 }
 
 std::string trimmed(std::string_view name) {

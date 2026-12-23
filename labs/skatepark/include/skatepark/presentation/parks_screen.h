@@ -162,7 +162,7 @@ class ParksScreen {
     std::string why_not(ParksButton button) const;
     void hand_out();
     void bring(const kinetra_lab::TakenIn &taken, ParksStep &done);
-    void ask_to_open(std::string entry, ParksStep &done);
+    void ask_to_open(std::string entry, std::string apart, ParksStep &done);
     void go_on(ParksStep &done);
     void open(std::string_view entry, ParksStep &done);
     void answer(ParksButton button, const ParkNow &now, ParksStep &done);
@@ -177,7 +177,7 @@ class ParksScreen {
     ParksPage page_{};
     Question question_{};
     Then then_{};
-    std::string selected_, wanted_, replaced_;
+    std::string selected_, wanted_, apart_, replaced_;
     std::string offered_;
     kinetra::ui::TextFieldState field_{}, edited_{};
     kinetra::ui::FrameState field_frame_{};

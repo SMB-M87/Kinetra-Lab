@@ -7,8 +7,8 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/view/input.h>
 
+#include <deque>
 #include <memory>
-#include <optional>
 
 namespace skatepark {
 
@@ -17,7 +17,7 @@ class ParkFiles {
     explicit ParkFiles(std::shared_ptr<kinetra_lab::PageFiles> page);
 
     void hear(const kinetra::Input &input);
-    [[nodiscard]] bool brought() const { return brought_.has_value(); }
+    [[nodiscard]] bool brought() const { return !brought_.empty(); }
     [[nodiscard]] kinetra_lab::TakenIn take();
 
     [[nodiscard]] bool can_ask() const { return picker_.can_ask(); }
@@ -29,7 +29,7 @@ class ParkFiles {
   private:
     std::shared_ptr<kinetra_lab::PageFiles> page_;
     kinetra_lab::FilePicker picker_;
-    std::optional<kinetra_lab::TakenIn> brought_;
+    std::deque<kinetra_lab::TakenIn> brought_;
 };
 
 }

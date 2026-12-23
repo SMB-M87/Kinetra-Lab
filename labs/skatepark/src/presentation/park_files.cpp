@@ -23,15 +23,17 @@ ParkFiles::ParkFiles(std::shared_ptr<kinetra_lab::PageFiles> page)
 void ParkFiles::hear(const kinetra::Input &input) {
     auto taken = picker_.take(input);
     if (taken.state != State::waiting && taken.state != State::cancelled)
-        brought_ = std::move(taken);
+        brought_.push_back(std::move(taken));
     if (input.dropped.size() == 1)
-        brought_ = picker_.take_dropped(input.dropped.front());
+        brought_.push_back(picker_.take_dropped(input.dropped.front()));
     else if (!input.dropped.empty())
-        brought_ = kinetra_lab::TakenIn{State::failed, {}, {}, "Drop one park at a time."};
+        brought_.push_back({State::failed, {}, {}, "Drop one park at a time."});
 }
 
 kinetra_lab::TakenIn ParkFiles::take() {
-    return std::exchange(brought_, std::nullopt).value_or(kinetra_lab::TakenIn{});
+    auto first = std::move(brought_.front());
+    brought_.pop_front();
+    return first;
 }
 
 kinetra_lab::HandedOut ParkFiles::hand_out(const KeptPark &kept) const {

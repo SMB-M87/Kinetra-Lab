@@ -352,6 +352,14 @@ TEST_CASE("A name from outside has no line ends or other letters that cannot be 
     auto kept = every_part();
     kept.name = "One\nTwo\tThree\x7F";
     CHECK(read_park_from_outside(text_of(kept)).kept.name == "One Two Three ");
+    kept.name = "One\xC2\x85Two\xC2\x9F\xC2\xA0\xC3\x85";
+    CHECK(read_park_from_outside(text_of(kept)).kept.name == "One Two \xC2\xA0\xC3\x85");
+    auto unknown = json::parse(text_of(every_part()));
+    unknown["data"]["a\nb\xC2\x85"] = 1;
+    const auto refused = read_park_from_outside(unknown.dump());
+    INFO(refused.message);
+    REQUIRE_FALSE(refused.ridable());
+    CHECK(refused.message.find("a b ") != std::string::npos);
     CHECK(handed_out_name("My Line!") == "skatepark-my-line.json");
     CHECK(handed_out_name("../../etc") == "skatepark-etc.json");
 }

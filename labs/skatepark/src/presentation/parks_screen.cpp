@@ -152,6 +152,10 @@ std::string ParksScreen::told() const {
         case Question::remove:
             return "Remove " + in_quotes(name_of(selected_)) + "? It cannot be brought back.";
         case Question::open:
+            if (!apart_.empty())
+                return "The park in the builder is this file with changes. SAVE FIRST keeps them as " +
+                       in_quotes(apart_) + '.';
+            [[fallthrough]];
         case Question::leave:
             return "The park in the builder has changes that are not saved. Save them first?";
         }
@@ -536,7 +540,7 @@ void ParksScreen::press(const ParksPress &on, const ParkNow &now, ParksStep &don
         save_new(now, done);
         break;
     case ParksButton::open:
-        ask_to_open(selected_, done);
+        ask_to_open(selected_, {}, done);
         break;
     case ParksButton::rename:
         ask_name(name_of(selected_), true);
@@ -755,19 +759,22 @@ void ParksScreen::bring(const kinetra_lab::TakenIn &taken, ParksStep &done) {
         return;
     }
     file.kept.name = trimmed(file.kept.name);
-    const auto shelved = file.kept.name == standard_name ? shelf_.copy(std::move(file.kept))
-                                                         : shelf_.bring(std::move(file.kept));
+    if (file.kept.name == standard_name)
+        file.kept.name = copied_name(standard_name);
+    const auto shelved = shelf_.bring(std::move(file.kept));
     if (!shelved.done()) {
         tell(shelved.message + '.', true);
         return;
     }
     selected_ = shelved.entry;
     note_ = {};
-    ask_to_open(shelved.entry, done);
+    const bool changed = unsaved_ && shelved.entry == entry_;
+    ask_to_open(shelved.entry, changed ? shelf_.free_name(shelved.name) : std::string{}, done);
 }
 
-void ParksScreen::ask_to_open(std::string entry, ParksStep &done) {
+void ParksScreen::ask_to_open(std::string entry, std::string apart, ParksStep &done) {
     wanted_ = std::move(entry);
+    apart_ = std::move(apart);
     then_ = Then::open;
     if (unsaved_)
         ask(Question::open);
@@ -823,6 +830,8 @@ void ParksScreen::answer(ParksButton button, const ParkNow &now, ParksStep &done
         removed(shelf_.remove(selected_));
     } else if (button == ParksButton::other) {
         go_on(done);
+    } else if (then_ == Then::open && !apart_.empty()) {
+        kept(shelf_.keep({apart_, now.park, now.start}), now, done);
     } else {
         save(now, done);
     }
