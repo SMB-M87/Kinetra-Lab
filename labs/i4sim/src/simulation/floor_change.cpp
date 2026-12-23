@@ -600,8 +600,6 @@ Simulation Simulation::changed(const Simulation &before, Blueprint floor, Purpos
     };
     each_carried([&](Mover &mover, std::size_t i) {
         carry_mover(mover, before.fleet_.movers[i], pieces.movers.moved[i]);
-        if (purpose == Purpose::trial)
-            after.fleet_.enclosed[after.fleet_.index(mover)] = before.fleet_.enclosed[i];
     });
     after.floor_.update_heatmap(after.fleet_.movers, after.motion_.heatmap, route_ties(after.motion_));
     auto goals = after.goals();
