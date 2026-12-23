@@ -8,6 +8,7 @@
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/frame.h>
+#include <kinetra/view/gestures.h>
 #include <limits>
 #include <optional>
 #include <string>
@@ -22,7 +23,7 @@ namespace {
 namespace ui = kinetra::ui;
 
 constexpr float report_button_width = 50, compare_button_width = 70, edit_button_width = 46;
-constexpr float tight_report_width = 42, tight_compare_width = 49;
+constexpr float tight_report_width = 44, tight_compare_width = 54, tight_gap = 2;
 
 std::string number(double value) {
     char text[32];
@@ -227,20 +228,20 @@ ui::EndScreen fitted_report_screen(const ui::Frame &frame, ui::Rect area, const 
 RunToolbar run_toolbar(kinetra::GifButton gif, float window_width) {
     using Overlay = kinetra::SettingsOverlay;
     constexpr float inset = Overlay::toolbar_inset;
-    const auto row = [gif](float report, float compare, float gap) {
+    const auto row = [gif](float lead, float gap, float report, float compare, float edit) {
         const auto button = [](float left, float width) {
             return ui::Rect{{left, inset}, {width, Overlay::toolbar_height - 2 * inset}};
         };
         RunToolbar toolbar;
-        toolbar.report = button(Overlay::debug_cell(gif).right() + inset, report);
+        toolbar.report = button(Overlay::debug_cell(gif).right() + lead, report);
         toolbar.compare = button(toolbar.report.right() + gap, compare);
-        toolbar.edit = button(toolbar.compare.right() + gap, edit_button_width);
+        toolbar.edit = button(toolbar.compare.right() + gap, edit);
         return toolbar;
     };
-    const auto roomy = row(report_button_width, compare_button_width, 2 * inset);
+    const auto roomy = row(inset, 2 * inset, report_button_width, compare_button_width, edit_button_width);
     if (roomy.edit.right() + inset <= window_width)
         return roomy;
-    return row(tight_report_width, tight_compare_width, inset);
+    return row(tight_gap, tight_gap, tight_report_width, tight_compare_width, kinetra::min_touch_target);
 }
 
 ui::Rect report_button_rect(kinetra::GifButton gif, float window_width) {

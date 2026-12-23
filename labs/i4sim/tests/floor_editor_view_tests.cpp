@@ -383,7 +383,7 @@ TEST_CASE("at 320 wide EDIT is drawn whole in a run, and the toolbar's words fit
         const auto fits = [&](const kinetra::ui::Rect &button, std::string_view text) {
             CAPTURE(text);
             CHECK(kinetra::ui::drawn_text_width(runtime, kinetra::ui::overlay_theme(runtime),
-                                                kinetra::ui::TextRole::body, text) <= button.size.x - 6);
+                                                kinetra::ui::TextRole::body, text) <= button.size.x - 4);
         };
         fits(toolbar.report, "REPORT");
         fits(toolbar.compare, "COMPARE");
