@@ -151,8 +151,9 @@ TEST_CASE(
     "no more than 200 agents are in the scene at once, and the longest waiting group goes first (#911)" *
     doctest::test_suite("long")) {
     auto layout = layout_with({});
-    for (int i = 0; i < 196; ++i)
-        layout.homes.push_back({-2.f + 1.2f * float(i % 14), -12.f + 1.2f * float(i / 14)});
+    for (int row = 0; row < 14; ++row)
+        for (int column = 0; column < 14; ++column)
+            layout.homes.push_back({-2.f + 1.2f * float(column), -12.f + 1.2f * float(row)});
     auto early = wave(5, west, {{-16, 0}}), late = wave(5, {{-21, 5}, {-17, 11}}, {{-16, 8}});
     early.every = 1;
     late.at = 1;
