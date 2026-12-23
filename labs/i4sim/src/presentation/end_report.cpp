@@ -105,7 +105,26 @@ ui::EndNotes movers(const RunReport &report) {
     return notes;
 }
 
-ui::EndNotes stalls(const RunReport &report) {
+std::string cause(const RunReport &report, const ReportStall &stall) {
+    const bool known = stall.blocker && *stall.blocker < report.movers.size();
+    const std::string blocker = known ? report.movers[*stall.blocker].id : std::string{};
+    const std::string when = stall.ongoing ? "first " : "";
+    switch (stall.reason) {
+    case StallReason::stationary_blocker:
+        return when + (known ? "blocked by " + blocker : "blocked");
+    case StallReason::opposing_mover:
+        return when + (known ? "head-on with " + blocker : "head-on");
+    case StallReason::pushed_back:
+        return when + (known ? "pushed back by " + blocker : "pushed back");
+    case StallReason::oscillating:
+        return "back and forth";
+    case StallReason::unknown:
+        break;
+    }
+    return {};
+}
+
+ui::EndNotes stalls(const RunReport &report, bool causes) {
     ui::EndNotes notes{{"STALLS · " + std::to_string(report.stall_count) + ", LONGEST FIRST"}};
     if (report.stalls.empty())
         notes.lines.emplace_back("No stall so far.");
@@ -117,6 +136,8 @@ ui::EndNotes stalls(const RunReport &report) {
         line += " · " + seconds_text(stall.seconds);
         if (stall.ongoing)
             line += ", still on";
+        if (const auto why = causes ? cause(report, stall) : std::string{}; !why.empty())
+            line += " · " + why;
         notes.lines.push_back(std::move(line));
     }
     return notes;
@@ -175,12 +196,12 @@ std::string clock_text(double seconds) {
     return text;
 }
 
-ui::EndScreen end_report_screen(const RunReport &report) {
+ui::EndScreen end_report_screen(const RunReport &report, bool stall_causes) {
     ui::EndScreen screen;
     screen.title = report.finished ? "RUN COMPLETE" : "REPORT SO FAR";
     screen.badge = report.finished ? "TIME CAP" : "PAUSED";
     screen.subtitle = subtitle(report);
-    screen.sections = {figures(report), throughput(report), movers(report), stalls(report)};
+    screen.sections = {figures(report), throughput(report), movers(report), stalls(report, stall_causes)};
     if (!report.disruptions.empty())
         screen.sections.emplace_back(disruptions(report));
     screen.action = report.finished ? "CLOSE" : "CONTINUE";
@@ -189,6 +210,17 @@ ui::EndScreen end_report_screen(const RunReport &report) {
     screen.card = std::string(report_screen_card);
     screen.max_width = 640;
     return screen;
+}
+
+ui::EndScreen fitted_report_screen(const ui::Frame &frame, ui::Rect area, const RunReport &report) {
+    auto full = end_report_screen(report);
+    auto brief = end_report_screen(report, false);
+    const auto shown = ui::end_screen_layout(frame, area, full).sections;
+    const auto possible = ui::end_screen_layout(frame, area, brief).sections;
+    for (std::size_t i = 0; i < shown.size() && i < possible.size(); ++i)
+        if (shown[i].size.y <= 0 && possible[i].size.y > 0)
+            return brief;
+    return full;
 }
 
 ui::Rect report_button_rect(kinetra::GifButton gif) {
