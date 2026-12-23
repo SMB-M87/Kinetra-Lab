@@ -59,6 +59,7 @@ std::vector<Scene> scenes() {
     auto &terrain = all.back().simulation;
     terrain.set_passing(true);
     terrain.tuning().paths.flow_fields = true;
+    terrain.tuning().paths.flow_field_walk = 1.5f;
     terrain.tuning().paths.pursuit = true;
     terrain.tuning().paths.smoothing = kinetra::PathSmoothing::funnel;
     for (const auto scenario :
@@ -173,6 +174,31 @@ TEST_CASE("a demo snapshot refuses a path smoothing that does not exist (#1273)"
         const auto reason = "Unknown choice " + std::to_string(value) + " on state line 'tuning.paths'";
         CHECK_THROWS_WITH_AS(restored(text), doctest::Contains(reason.c_str()), std::runtime_error);
     }
+}
+
+TEST_CASE("a demo snapshot keeps every setting of the flow fields (#247)") {
+    Simulation simulation(0, 5, Scenario::rally);
+    auto &paths = simulation.tuning().paths;
+    paths.flow_fields = true;
+    paths.flow_field_agents = 4;
+    paths.flow_field_radius = 2.5f;
+    paths.flow_field_walk = 1.5f;
+    paths.slot_assignment = true;
+    for (int at = 0; at < 60; ++at)
+        frame(simulation, {});
+    auto again = restored(snapshot_of(simulation, 60));
+    const auto &kept = again.tuning().paths;
+    CHECK(kept.flow_fields);
+    CHECK(kept.flow_field_agents == 4);
+    CHECK(kept.flow_field_radius == 2.5f);
+    CHECK(kept.flow_field_walk == 1.5f);
+    CHECK(kept.slot_assignment);
+    for (int at = 60; at < 180; ++at) {
+        frame(simulation, {});
+        frame(again, {});
+    }
+    CHECK(again.fingerprint() == simulation.fingerprint());
+    CHECK(state_of(again) == state_of(simulation));
 }
 
 TEST_CASE("the demo fingerprint changes with what decides how the simulation goes on") {

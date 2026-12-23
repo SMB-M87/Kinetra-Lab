@@ -1,16 +1,19 @@
 #include "demo/input/commands.h"
 #include "demo/simulation.h"
+#include "demo/world/agent.h"
 #include "demo/world/body_store.h"
 #include "demo/world/flow_fields.h"
 #include "demo/world/motion_aids.h"
 #include "demo/world/passing_adapter.h"
 #include "demo/world/player_walker.h"
 #include "demo/world/population.h"
+#include "demo/world/route.h"
 #include "demo/world/selection.h"
 #include "demo/world/showcase.h"
 #include "demo/world/showcase_runner.h"
 #include "demo/world/terrain_streamer.h"
 #include "demo/world/tick.h"
+#include "demo/world/tuning.h"
 
 #include <kinetra/simulation/path_smoothing.h>
 
@@ -254,6 +257,124 @@ TEST_CASE("flow fields group goals around anchors, march from every goal and las
     CHECK(exact.update(navigation, grid, area, 1, same, 2, 0, guides) == 1);
     CHECK_THROWS_AS(exact.update(navigation, grid, area, 1, same, 1, 0, guides), std::invalid_argument);
     CHECK_THROWS_AS(exact.update(navigation, grid, area, 1, same, 2, -1, guides), std::invalid_argument);
+}
+
+namespace {
+
+demo::Agent agent_for(Vec2 position, Vec2 goal) {
+    Body body;
+    body.position = position;
+    demo::Agent agent({}, 0, position);
+    agent.update_visibility({{-20, -20}, {20, 20}}, body);
+    agent.retarget(goal);
+    return agent;
+}
+
+Vec2 aim_of(demo::Agent &agent, Vec2 position, const kinetra::Navigation &navigation,
+            const demo::Tuning &tuning, const demo::FlowGuide &guide) {
+    Body body;
+    body.position = position;
+    const demo::RoutePlanning planning{.navigation = navigation};
+    return agent.advance_navigation(1.f / 120, body, planning, tuning, &guide) - position;
+}
+
+}
+
+TEST_CASE("an agent on a flow field aims at the farthest point it sees of a walk down the field (#247)") {
+    const kinetra::Aabb area{{-10, -10}, {10, 10}};
+    kinetra::Navigation navigation;
+    navigation.rebuild(area, {kinetra::box_body({0, -2}, {1, 6}, kinetra::Motion::fixed)});
+    const kinetra::CorridorGrid grid{area.min - Vec2{0.5f, 0.5f}, {1, 1}};
+    demo::FlowFields fields;
+    std::vector<std::optional<demo::FlowGuide>> guides;
+    const Vec2 goal{6, 0};
+    const std::vector<demo::FlowTraveller> travellers{{{-6, 0}, goal}, {{-6, 2}, {7, 1}}};
+    REQUIRE(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 1);
+    REQUIRE(guides[0]);
+    int whole = 0, cut = 0, bent = 0;
+    for (const Vec2 from : {Vec2{-6, 0}, Vec2{-5, 2}, Vec2{-3, 0}, Vec2{-2.5f, 3}, Vec2{-2.2f, 4}}) {
+        CAPTURE(from.x);
+        CAPTURE(from.y);
+        REQUIRE(navigation.clear(from, from));
+        REQUIRE_FALSE(navigation.clear(from, goal));
+        for (const float length : {1.f, 3.f, 6.f}) {
+            CAPTURE(length);
+            demo::Tuning tuning;
+            tuning.paths.flow_field_walk = length;
+            std::vector<Vec2> ahead;
+            guides[0]->walk(from, length, ahead);
+            REQUIRE_FALSE(ahead.empty());
+            std::size_t seen = 0;
+            while (seen + 1 < ahead.size() && navigation.clear(from, ahead[seen + 1]))
+                ++seen;
+            (seen + 1 == ahead.size() ? whole : cut) += 1;
+            auto agent = agent_for(from, goal);
+            const Vec2 aim = aim_of(agent, from, navigation, tuning, *guides[0]);
+            CHECK(agent.on_field());
+            CHECK(agent.steers_without_route());
+            CHECK(agent.route().empty());
+            CHECK(kinetra::length(aim) == doctest::Approx(2));
+            const Vec2 expected = kinetra::normalized(ahead[seen] - from);
+            CHECK(kinetra::length(aim / 2 - expected) < 1e-4f);
+            bent += kinetra::length(expected - guides[0]->direction(from)) > 0.05f;
+        }
+    }
+    CHECK(whole > 0);
+    CHECK(cut > 0);
+    CHECK(bent > 0);
+}
+
+TEST_CASE("an agent leaves its flow field for a route once it sees its own goal, not another's (#247)") {
+    const kinetra::Aabb area{{-10, -10}, {10, 10}};
+    kinetra::Navigation navigation;
+    navigation.rebuild(area, {kinetra::box_body({3.5f, 2}, {0.3f, 0.3f}, kinetra::Motion::fixed)});
+    const kinetra::CorridorGrid grid{area.min - Vec2{0.5f, 0.5f}, {1, 1}};
+    demo::FlowFields fields;
+    std::vector<std::optional<demo::FlowGuide>> guides;
+    const Vec2 from{-8, 0}, open{6, 0}, hidden{6, 1.9f};
+    const std::vector<demo::FlowTraveller> travellers{{from, open}, {from, hidden}};
+    REQUIRE(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 1);
+    REQUIRE(guides[0]);
+    REQUIRE(guides[1]);
+    REQUIRE(guides[0]->field == guides[1]->field);
+    REQUIRE(navigation.clear(from, open));
+    REQUIRE_FALSE(navigation.clear(from, hidden));
+    const demo::Tuning tuning;
+
+    auto sees = agent_for(from, open);
+    const Vec2 straight = aim_of(sees, from, navigation, tuning, *guides[0]);
+    CHECK_FALSE(sees.on_field());
+    CHECK_FALSE(sees.steers_without_route());
+    REQUIRE_FALSE(sees.route().empty());
+    CHECK(sees.route().back() == open);
+    CHECK(straight.y == doctest::Approx(0));
+    CHECK(straight.x > 0);
+
+    auto waits = agent_for(from, hidden);
+    aim_of(waits, from, navigation, tuning, *guides[1]);
+    CHECK(waits.on_field());
+    CHECK(waits.route().empty());
+    const Vec2 past{-8, -8};
+    REQUIRE(navigation.clear(past, hidden));
+    REQUIRE_FALSE(guides[1]->reached(past));
+    aim_of(waits, past, navigation, tuning, *guides[1]);
+    CHECK_FALSE(waits.on_field());
+    REQUIRE_FALSE(waits.route().empty());
+    CHECK(waits.route().back() == hidden);
+}
+
+TEST_CASE("the tuning refuses a walk down a flow field that is not finite or not above zero (#247)") {
+    demo::Tuning tuning;
+    CHECK_NOTHROW(demo::validate(tuning));
+    tuning.paths.flow_field_walk = 0.5f;
+    CHECK_NOTHROW(demo::validate(tuning));
+    for (const float walk :
+         {0.f, -1.f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        CAPTURE(walk);
+        tuning.paths.flow_field_walk = walk;
+        CHECK_THROWS_WITH_AS(demo::validate(tuning), doctest::Contains("a finite walk above zero"),
+                             std::invalid_argument);
+    }
 }
 
 TEST_CASE("the player's walk ends on input and at its goal, and refuses a point that is not finite") {

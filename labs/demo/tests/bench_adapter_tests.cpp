@@ -289,12 +289,19 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
           "variants.a.paths.flowFieldAgents must be a whole number from 2 to 1000");
     CHECK(fault({"maze"}, {{"a", R"({"paths": {"flowFieldRadius": -1}})"}}) ==
           "variants.a.paths.flowFieldRadius must be a number of zero or more");
-    const auto fields =
-        adapter({"rally"},
-                {{"a", R"({"paths": {"flowFields": true, "flowFieldAgents": 3, "flowFieldRadius": 2.5}})"}});
+    for (const char *walk : {"0", "-1", "1e300", "1e-300", "true"}) {
+        CAPTURE(walk);
+        CHECK(fault({"maze"}, {{"a", R"({"paths": {"flowFieldWalk": )" + std::string(walk) + "}}"}}) ==
+              "variants.a.paths.flowFieldWalk must be a number above zero");
+    }
+    const auto fields = adapter(
+        {"rally"},
+        {{"a",
+          R"({"paths": {"flowFields": true, "flowFieldAgents": 3, "flowFieldRadius": 2.5, "flowFieldWalk": 1.5}})"}});
     CHECK(fields.variants()[0].paths.flow_fields);
     CHECK(fields.variants()[0].paths.flow_field_agents == 3);
     CHECK(fields.variants()[0].paths.flow_field_radius == 2.5f);
+    CHECK(fields.variants()[0].paths.flow_field_walk == 1.5f);
     CHECK(fault({"fleet"}, {{"a", R"({"paths": {"slotAssignment": "on"}})"}}) ==
           "variants.a.paths.slotAssignment must be true or false");
     CHECK_FALSE(adapter({"fleet"}, {{"a", "{}"}}).variants()[0].paths.slot_assignment);
@@ -770,7 +777,7 @@ TEST_CASE("flow fields off play as before, and on serve Rally's crowd with fewer
           doctest::test_suite("long")) {
     const auto bench = adapter({"rally"},
                                {{"plain", "{}"},
-                                {"off", R"({"paths": {"flowFields": false}})"},
+                                {"off", R"({"paths": {"flowFields": false, "flowFieldWalk": 5}})"},
                                 {"fields", R"({"paths": {"flowFields": true}})"}},
                                10);
     const auto plain = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
