@@ -40,7 +40,7 @@ try: Roll down one of the banks beside it without pushing.
 title: Bowl
 what: A pool with round walls and a metal edge, the coping.
 why: The walls turn speed into height and back, so a ride can go on without a push.
-try: Drop in and hold up: the rider pumps the walls to keep the height.
+try: Drop in and hold up: the rider pumps the walls and gains height each time, up to the edge.
 ```
 
 ```card id=skatepark.park.bank
@@ -190,7 +190,7 @@ try: Hold it on the way to a ledge and let go just before the edge.
 ```card id=skatepark.hud.trick
 title: TRICK
 what: In the air, hold it with left, right or down for a flip, or with up for a grab.
-why: The board turns under your feet; the trick counts once it is round before the wheels land.
+why: The board turns under your feet; the trick counts if the turn is done before the wheels land.
 try: Pop at speed, then hold TRICK and left; land too early and you fall.
 ```
 

@@ -162,7 +162,7 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "skatepark.hud.trick",
             "TRICK",
             "In the air, hold it with left, right or down for a flip, or with up for a grab.",
-            "The board turns under your feet; the trick counts once it is round before the wheels land.",
+            "The board turns under your feet; the trick counts if the turn is done before the wheels land.",
             "Pop at speed, then hold TRICK and left; land too early and you fall.",
             "labs/skatepark/docs/cards.md#the-screen",
         },
@@ -179,7 +179,7 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "Bowl",
             "A pool with round walls and a metal edge, the coping.",
             "The walls turn speed into height and back, so a ride can go on without a push.",
-            "Drop in and hold up: the rider pumps the walls to keep the height.",
+            "Drop in and hold up: the rider pumps the walls and gains height each time, up to the edge.",
             "labs/skatepark/docs/cards.md#the-park",
         },
         kinetra::ui::ExplainCard{
