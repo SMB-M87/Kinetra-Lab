@@ -375,9 +375,11 @@ class FactorySession final : public kinetra_lab::Session {
             explain_blueprint_screen(pointer, camera.viewport);
             return;
         }
-        const auto event = editor_->update(gif_.left_for_game(settings_, world), camera.viewport,
-                                           gif_.button(), elapsed, modal || guide_.explaining());
-        sound_.click_if(event.clicked);
+        const Input input = gif_.left_for_game(settings_, world);
+        const auto event =
+            editor_->update(input, camera.viewport, gif_.button(), elapsed, modal || guide_.explaining());
+        sound_.click_if(event.clicked || (kinetra_lab::pointer_pressed(pointer) &&
+                                          (modal || !kinetra_lab::pointer_pressed(input))));
         if (event.run && !controller_.run(editor_->draft().recorded())) {
             editor_->say(controller_.message());
             controller_.clear_message();
