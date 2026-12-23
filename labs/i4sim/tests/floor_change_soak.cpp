@@ -18,6 +18,7 @@ using namespace i4sim;
 
 TEST_CASE("hundreds of seeds of random edits at random ticks keep every rule") {
     std::size_t runs = 0, changes = 0;
+    std::size_t moved = 0, removed = 0, smaller = 0, with_failed = 0, with_closed = 0;
     std::uint64_t steps = 0;
     for (const auto &floor : test::shipped_floors()) {
         const auto name = floor.stem().string();
@@ -37,12 +38,19 @@ TEST_CASE("hundreds of seeds of random edits at random ticks keep every rule") {
             ++runs;
             changes += outcome.changes;
             steps += outcome.steps;
+            moved += outcome.moved;
+            removed += outcome.removed;
+            smaller += outcome.smaller;
+            with_failed += outcome.with_failed;
+            with_closed += outcome.with_closed;
             CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
         }
     }
     CHECK(runs >= 300);
     CHECK(changes >= 2000);
     CHECK(steps >= 500);
+    for (const auto count : {moved, removed, smaller, with_failed, with_closed})
+        CHECK(count >= 200);
 }
 
 TEST_CASE("every order open when movers and a station go completes, with a failed mover beside them") {
