@@ -469,7 +469,7 @@ try: Take the first answer when you are not sure.
 
 ```card id=skatepark.parks.unsaved
 title: A park you did not save
-what: Skatepark kept what you built last time and did not save: go on with it, throw it away, or choose later.
+what: Skatepark kept what you built and did not save last time: go on, throw it away or choose later.
 why: A park you saved under the same name stays as it was until you save again.
 try: Close Skatepark in the middle of building and start it again.
 ```
