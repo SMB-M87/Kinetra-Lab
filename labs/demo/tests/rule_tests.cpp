@@ -707,3 +707,20 @@ TEST_CASE("an entrance is refused outside the field and lets agents in across al
     run(scene, 61);
     CHECK(count(scene) == 50);
 }
+
+TEST_CASE("an agent whose stop lies deep in a wall plans a route at most once a second (#911)") {
+    auto layout = layout_with({wave(1, west, {{4, 0}})});
+    layout.walls = {Wall::box({4, 0}, {4, 4})};
+    auto scene = scene_of(layout);
+    run(scene, 120 * 10);
+    REQUIRE(count(scene) == 1);
+    REQUIRE(position(scene, 0).x > -2);
+    for (int second = 0; second < 5; ++second) {
+        CAPTURE(second);
+        const auto planned = scene.route_plans();
+        run(scene, 120);
+        CHECK(scene.route_plans() - planned <= 1);
+    }
+    CHECK(scene.route_plans() > 5);
+    CHECK(count(scene) == 1);
+}

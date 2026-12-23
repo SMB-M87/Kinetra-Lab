@@ -114,8 +114,10 @@ bool RuleRunner::send_on(float dt, const RuleWorld &world) {
             traveller.arrived = true;
         } else {
             traveller.waited += dt;
-            if (traveller.waited >= retry_seconds)
+            if (traveller.waited >= retry_seconds) {
+                traveller.waited = 0;
                 send(agents[i], plan.stops[traveller.next], world);
+            }
         }
     }
     if (leaving.empty())
