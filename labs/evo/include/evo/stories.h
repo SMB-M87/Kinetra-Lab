@@ -31,8 +31,9 @@ enum class StoryKind : std::uint8_t {
     old_age,
     newcomer,
     birth,
+    count
 };
-inline constexpr std::size_t story_kinds = 16;
+inline constexpr auto story_kinds = static_cast<std::size_t>(StoryKind::count);
 
 inline constexpr double story_memory_seconds = 300, story_fade_seconds = 10;
 inline constexpr std::uint32_t many_children = 5;

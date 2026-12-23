@@ -1213,3 +1213,34 @@ TEST_CASE("a hut, a field, a kiln, an engine and a mine are each told where they
     for (const auto site : {camp.huts[0], camp.field->center, camp.kiln->center, camp.mine->center})
         CHECK_FALSE(site == camp.center);
 }
+
+TEST_CASE("two huts raised at one camp in one tick are each told at their own place (#647)") {
+    constexpr auto building = static_cast<std::uint8_t>(Craft::building);
+    auto settings = settlers(8);
+    settings.crafts = 2;
+    settings.fire_wood_seconds = 1e6f;
+    evo::World world(
+        settings, 1,
+        std::vector<evo::Founder>{{chaser(), 0, evo::Role::grazer, evo::Handicap::none, fire | building}});
+    evo::testing::run(world, 624);
+    REQUIRE(world.camps().size() == 1);
+    REQUIRE(world.camps()[0].fire);
+    const auto standing = world.camps()[0].hut_count;
+    for (int gift = 0; gift < 4; ++gift) {
+        REQUIRE(world.give_wood(world.camps()[0].center));
+        REQUIRE(world.give_stone(world.camps()[0].center));
+    }
+    evo::Stories stories;
+    stories.observe(world);
+    Told told;
+    watch_tick(world, stories, told);
+    const auto &camp = world.camps()[0];
+    REQUIRE(camp.hut_count == standing + 2);
+    REQUIRE(told.count(StoryKind::built) == 2);
+    std::vector<kinetra::Vec2> places;
+    for (const auto &story : told.stories)
+        if (story.kind == StoryKind::built)
+            places.push_back(story.place);
+    CHECK(places[0] == camp.huts[standing]);
+    CHECK(places[1] == camp.huts[standing + 1]);
+}

@@ -88,10 +88,10 @@ struct Site {
     std::size_t count{};
 };
 
-Site site_of(const Camp &camp, Craft craft) {
+Site site_of(const Camp &camp, Craft craft, std::size_t hut = 0) {
     switch (craft) {
     case Craft::building:
-        return {camp.hut_count > 0 ? camp.huts.at(camp.hut_count - 1) : camp.center, camp.hut_count};
+        return {hut < camp.hut_count ? camp.huts.at(hut) : camp.center, camp.hut_count};
     case Craft::farming:
         return {camp.field ? camp.field->center : camp.center, camp.field ? 1u : 0u};
     case Craft::smelting:
@@ -281,9 +281,9 @@ class Moment {
             if (camp.tribe != tribe)
                 continue;
             const auto *earlier = before(camp);
-            const auto site = site_of(camp, craft);
-            for (auto count = earlier ? site_of(*earlier, craft).count : 0; count < site.count; ++count)
-                scenes.push_back({.place = site.place});
+            const auto count = site_of(camp, craft).count;
+            for (auto next = earlier ? site_of(*earlier, craft).count : 0; next < count; ++next)
+                scenes.push_back({.place = site_of(camp, craft, next).place});
         }
         return scenes;
     }
