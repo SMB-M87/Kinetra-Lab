@@ -398,23 +398,16 @@ skatepark_registration(const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     kinetra::LaunchChoice choice{
         "SKATEPARK",
         "Ride a skateboard through a park in 3D: push, lean, pump the bowl and jump.",
-        {"THE PARK", "WATCH RIDERS"},
+        {"THE PARK"},
         0};
     choice.entries.push_back({.configuration = 0,
                               .text = "A bowl, ramps, stairs, ledges and rails. W pushes, A and D lean, "
                                       "SPACE jumps when you let go; on a phone a stick and two buttons."});
-    choice.entries.push_back({.configuration = 1,
-                              .text =
-                                  "Riders find their own lines through the park. Follow one with a drone, "
-                                  "click another, or fly around; RIDE takes you into the park yourself."});
     attach_stills(choice, "skatepark", choice.configurations.front());
     return {std::move(choice),
-            [guide](kinetra::Camera2D &, std::size_t configuration) -> std::unique_ptr<kinetra::Session> {
-                auto session = skatepark::create_session(skatepark::reference_park(),
-                                                         skatepark::reference_start(), guide);
-                if (configuration == 1)
-                    session->open_watch();
-                return session;
+            [guide](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> {
+                return skatepark::create_session(skatepark::reference_park(), skatepark::reference_start(),
+                                                 guide);
             },
             skatepark::theme(),
             [](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> { return nullptr; }};
