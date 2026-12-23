@@ -16,10 +16,10 @@ namespace {
 using kinetra::Vec2;
 
 constexpr std::uint64_t second = feel::ticks_per_second;
-constexpr int thinks = 110, thinks_when_held_up = 40, thinks_at_most = 165, thinks_for_each = 21,
+constexpr int thinks = 100, thinks_when_held_up = 40, thinks_at_most = 165, thinks_for_each = 21,
               thinks_after_a_search = 40, rolling_steps = 2;
-constexpr int price_of_a_step = 2, price_of_terrain = 2, solids_for_a_price = 2, many_solids = 8,
-              most_solids = 16, price_of_an_edge = 4;
+constexpr int price_of_a_step = 3, price_of_terrain = 1, price_in_the_air = 2, solids_for_a_price = 4,
+              most_solids = 16, price_of_an_edge = 3;
 constexpr std::uint64_t rolls_on_before = 60, first_ticks = 90, next_ticks = 30, last_ticks = 390;
 constexpr std::uint64_t segment_ticks = 12, lead_ticks = 90, quick_ticks = 50, wait_ticks = 15,
                         setback_ticks = 60, most_setbacks = 3;
@@ -32,7 +32,8 @@ constexpr std::size_t longest = 18 * second;
 constexpr std::size_t longest_stop = 4 * second;
 constexpr int most_tries = 5, most_looks = 8, settling_ticks = 60, rolls_off_ticks = 72, warming_rounds = 80,
               stops_ticks = 240;
-constexpr float far_enough = 5, last_stretch = 0.6f, escape_reach = 8, near_enough = 20, off_too_long = 0.3f;
+constexpr float far_enough = 5, last_stretch = 0.6f, on_the_run_up = 2, escape_reach = 8, near_enough = 20,
+                off_too_long = 0.3f;
 constexpr float at_rest = 0.05f, rest_long_enough = 0.3f, flat_enough = 0.97f, slow = 0.3f;
 constexpr float nearest_start = 0.8f, beyond_start = 1, widest_start = 0.35f, straight_enough = 0.8f;
 constexpr float miss_weight = 0.03f, metres_like_a_ride = 25;
@@ -230,7 +231,8 @@ std::optional<Plan> Riders::plan_line(Planned &rider, Vec2 place) {
         rider.wish.reset();
         return std::nullopt;
     }
-    plan.route.push_back(last);
+    if (kinetra::distance(place, last) > on_the_run_up)
+        plan.route.push_back(last);
     return plan;
 }
 
@@ -497,9 +499,9 @@ int Riders::price(const Rider &rider) const {
             solids += part.solids;
     const auto wheels = rider.state().board.wheels_touching();
     const bool scrapes = wheels > 0 && wheels < kinetra::RollingState::wheel_count;
-    const bool hangs = solids >= many_solids && rider.speed() < slow;
-    return (step_price_ + std::min(solids, most_solids) / solids_for_a_price) *
-           (scrapes || hangs ? price_of_an_edge : 1);
+    return (step_price_ + std::min(solids, most_solids) / solids_for_a_price +
+            (rider.airborne() ? price_in_the_air : 0)) *
+           (scrapes ? price_of_an_edge : 1);
 }
 
 void Riders::think() {
