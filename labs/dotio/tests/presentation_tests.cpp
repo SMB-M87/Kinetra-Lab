@@ -5206,6 +5206,11 @@ TEST_CASE(
         const int all_left = gold();
         CHECK(fresh.size.x > 1.9f * ordinary.size.x);
         CHECK(fresh.size.y > 1.5f * ordinary.size.y);
+        scene.world().add_gift(
+            {.kind = dotio::GiftKind::mana, .position = scene.player() - Vec2{0, 110}, .large = true});
+        scene.pixels();
+        CHECK_MESSAGE(gold() == all_left, "a gift's see-through disc takes the elite's marks away");
+        CHECK(pixels_of(scene.runtime, dotio::gift_color::mana) > 200);
         const auto hit = show(true, 6);
         const int half_left = gold();
         const auto last = show(true, 11);

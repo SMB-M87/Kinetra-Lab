@@ -962,8 +962,8 @@ TEST_CASE("a seeded run with deaths reproduces its recorded characterization in 
           doctest::test_suite("long")) {
     Coverage coverage;
     const auto hash = scripted_run(42, 180, &coverage, dotio::Difficulty::hard);
-    CHECK(coverage.resets == 16);
-    CHECK(hash == 0xb4cfe9d66b94bfddull);
+    CHECK(coverage.resets == 17);
+    CHECK(hash == 0xb5535532ddd43c73ull);
 }
 
 TEST_CASE("a seeded game reproduces its recorded fingerprint" * doctest::test_suite("long")) {
@@ -990,8 +990,8 @@ TEST_CASE("a seeded game with passing and path wander reproduces its recorded ch
     CHECK_MESSAGE((coverage.waypoints > 0 && coverage.passing_targets > 0 && coverage.passing_events > 0 &&
                    coverage.arrows > 0 && coverage.bolts > 0 && coverage.props > 0),
                   "The run must exercise every part its hash mixes");
-    CHECK(first == 0x6ba8cd83429dc836ull);
-    CHECK(second == 0x8e16f4c83013cf2aull);
+    CHECK(first == 0x6bff49f92dc53b1full);
+    CHECK(second == 0x93578d31953923full);
 }
 
 TEST_CASE("passing off and the passing system off give the same run" * doctest::test_suite("long")) {
@@ -1013,8 +1013,20 @@ TEST_CASE("passing off and the passing system off give the same run" * doctest::
     CHECK(setting_off.second == 0);
     CHECK(system_off == setting_off);
     CHECK(both_off == setting_off);
-    CHECK(run({}).first == 0x6ba8cd83429dc836ull);
-    CHECK(setting_off.first != 0x6ba8cd83429dc836ull);
+    CHECK(run({}).first == 0x6bff49f92dc53b1full);
+    CHECK(setting_off.first != 0x6bff49f92dc53b1full);
+}
+
+TEST_CASE("without elites the seeded runs are those of before there were any (#479)" *
+          doctest::test_suite("long")) {
+    const auto no_elites = [](dotio::Application &application) {
+        auto &settings = application.simulation().settings();
+        settings.first_elite_share = settings.later_elite_share = 0;
+    };
+    Coverage coverage;
+    CHECK(scripted_run(42, 180, &coverage, dotio::Difficulty::hard, no_elites) == 0xb4cfe9d66b94bfddull);
+    CHECK(scripted_run(7, 30, &coverage, dotio::Difficulty::hard, no_elites) == 0x6ba8cd83429dc836ull);
+    CHECK(scripted_run(8, 30, &coverage, dotio::Difficulty::hard, no_elites) == 0x8e16f4c83013cf2aull);
 }
 
 TEST_CASE("two worlds keep their own grids") {
