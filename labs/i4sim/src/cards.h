@@ -203,7 +203,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Run",
             "Starts your floor. It reads RUN ANYWAY while the list shows problems.",
             "A floor without a problem in the list can still get stuck: the list does not find everything.",
-            "Run it for a minute, then come back with SETTINGS, EDITOR.",
+            "Run it for a minute, then come back with EDIT in the top bar.",
             "labs/i4sim/docs/cards.md#the-floor-editor",
         },
         kinetra::ui::ExplainCard{
@@ -244,6 +244,14 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The square where a mover stands while its station works.",
             "No other piece can stand here, and a mover must be able to reach it.",
             "Select a station and press TURN: its stop moves to another side.",
+            "labs/i4sim/docs/cards.md#the-floor-editor",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.editor.stopped",
+            "The run stopped",
+            "When you stopped the run. Every mover is back at its start, and nothing of that run is kept.",
+            "A changed floor is another floor, so its run starts at the beginning.",
+            "Change one thing and press RUN FROM 0:00.",
             "labs/i4sim/docs/cards.md#the-floor-editor",
         },
         kinetra::ui::ExplainCard{
@@ -396,6 +404,14 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "How long movers were in contact, summed over every contact, in seconds.",
             "A long contact is a jam; a short one a graze.",
             "Compare it with CONTACTS after switching SAFETY STOP off.",
+            "labs/i4sim/docs/cards.md#the-hud",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.hud.edit",
+            "Edit button",
+            "Stops this run and opens its floor in the editor. RUN there starts it again from 0:00.",
+            "A shipped floor becomes a copy of yours at your first change, so the original stays as it is.",
+            "Add a mover to a floor that runs, then press RUN.",
             "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{

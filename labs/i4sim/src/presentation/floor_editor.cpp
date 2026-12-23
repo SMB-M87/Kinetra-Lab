@@ -1,8 +1,10 @@
 #include "i4sim/presentation/detail/floor_editor.h"
 
 #include "i4sim/presentation/detail/floor_editor_style.h"
+#include "i4sim/presentation/end_report.h"
 #include "i4sim/presentation/theme.h"
 
+#include <kinetra/runtime/font.h>
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/view/actions.h>
@@ -31,6 +33,14 @@ Rect scaled(Vec2 from, float unit, Rect rect) {
 
 std::string counted(std::size_t count, std::string_view one, std::string_view more) {
     return std::to_string(count) + " " + std::string(count == 1 ? one : more);
+}
+
+std::string short_clock(double seconds) {
+    std::string text = clock_text(seconds);
+    if (!text.starts_with("0:"))
+        return text;
+    text.erase(0, 2);
+    return text.starts_with('0') ? text.substr(1) : text;
 }
 
 std::vector<std::string> wrapped(std::string_view text, float width, float scale) {
@@ -123,6 +133,20 @@ void FloorEditorLayout::place_narrow(Vec2 viewport) {
     floor = at(0, floor_top, across, room - side_height - 8);
 }
 
+void FloorEditorLayout::make_room_for_stopped(float label_width) {
+    if (!wide) {
+        const float height = 60 * unit;
+        stopped = {{8 * unit, name.bottom() + 6 * unit}, {name.size.x + 4 * unit, 53 * unit}};
+        floor.corner.y += height;
+        floor.size.y -= height;
+        return;
+    }
+    const float beside = std::max(178 * unit, label_width) + 16 * unit;
+    const float left = std::min(name.left() + beside, floor.right() - 200 * unit);
+    stopped = {{left, name.center().y - 17 * unit}, {floor.right() - left, 34 * unit}};
+    name.size.x = left - 8 * unit - name.left();
+}
+
 std::optional<PieceCard> piece_card(const FloorEditorLayout &layout, const FloorDraft &draft) {
     if (!draft.selected())
         return std::nullopt;
@@ -184,6 +208,25 @@ std::optional<ProblemList> problem_list(const FloorEditorLayout &layout, const F
 }
 
 FloorEditor::FloorEditor(Blueprint floor) : draft_(std::move(floor)), label_{.name = draft_.recorded().name} {
+}
+
+std::string FloorEditor::stopped_text() const {
+    return stopped_at_ ? "The run stopped at " + short_clock(*stopped_at_) + "." : std::string();
+}
+
+std::string_view FloorEditor::run_label() const {
+    if (!draft_.problems().empty())
+        return "RUN ANYWAY";
+    return stopped_at_ ? "RUN FROM 0:00" : "RUN";
+}
+
+FloorEditorLayout FloorEditor::layout(Vec2 viewport, GifButton gif) const {
+    FloorEditorLayout layout(viewport, gif);
+    if (stopped_at_)
+        layout.make_room_for_stopped((text_width(label_.name) * editor_style::heading + 10 +
+                                      text_width(label_.note) * editor_style::small) *
+                                     layout.unit);
+    return layout;
 }
 
 std::string FloorEditor::counts() const {
@@ -252,7 +295,7 @@ void FloorEditor::pan(Vec2 pixels, const FloorEditorLayout &layout) {
 }
 
 std::vector<EditorControl> FloorEditor::controls(Vec2 viewport, GifButton gif) const {
-    return controls(FloorEditorLayout(viewport, gif));
+    return controls(layout(viewport, gif));
 }
 
 std::vector<EditorControl> FloorEditor::controls(const FloorEditorLayout &layout) const {
@@ -305,7 +348,7 @@ EditorEvent FloorEditor::update(const Input &input, Vec2 viewport, GifButton gif
         let_go();
         return {};
     }
-    const FloorEditorLayout layout(viewport, gif);
+    const auto layout = this->layout(viewport, gif);
     read_keys(input);
     return input.fingers.empty() ? read_mouse(input, layout) : read_fingers(input, layout);
 }

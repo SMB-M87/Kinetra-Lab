@@ -36,6 +36,7 @@ class BlueprintSession {
     kinetra::TimeControl &time() { return time_; }
     const kinetra::TimeControl &time() const { return time_; }
     std::string_view description() const;
+    bool plays_scenario() const { return scenario_.has_value(); }
     bool awaiting_start() const {
         return awaiting_start_ && time_.paused() && simulation_->state() == RunState::paused;
     }
