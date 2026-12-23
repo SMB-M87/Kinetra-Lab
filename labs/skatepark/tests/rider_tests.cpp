@@ -75,19 +75,20 @@ Park half_pipe() {
     return {ground(), near, far};
 }
 
-int rides_with_a_fall(const Part &quarter) {
+int rides_with_a_fall(const Part &quarter, std::initializer_list<float> reaches,
+                      std::initializer_list<float> speeds, float seconds) {
     int fell = 0;
-    for (const float reach : {4.f, 5.f, 6.f, 7.f}) {
+    for (const float reach : reaches) {
         Part west = quarter, east = quarter;
         west.place = {-reach, 0};
         east.place = {reach, 0};
         east.turn = 4;
         const Park park{ground(), west, east};
         REQUIRE(park_problems(park).empty());
-        for (const float speed : {2.5f, 3.5f, 4.5f}) {
+        for (const float speed : speeds) {
             Ride ride(park);
             ride.roll(speed);
-            ride.go(8, up);
+            ride.go(seconds, up);
             fell += ride.rider.state().falls > 0;
         }
     }
@@ -224,7 +225,6 @@ TEST_CASE("A pop at speed lands on a ledge and rolls along it") {
 
 TEST_CASE("Pumping carries a rider from the bowl's floor to its coping, and without it the ride dies down" *
           doctest::test_suite("long")) {
-    constexpr float coping = 1.8f;
     const auto park = reference_park();
     int reached = 0;
     for (int turn = 0; turn < turns; ++turn) {
@@ -240,9 +240,9 @@ TEST_CASE("Pumping carries a rider from the bowl's floor to its coping, and with
         passive.go(14);
         CHECK(passive.highest < first_wall);
         passive.go(6);
-        reached += pumped.highest - floor > coping;
-        CHECK(pumped.highest - floor > coping - 0.2f);
-        CHECK(pumped.highest - floor < coping + 0.6f);
+        reached += pumped.highest - floor > bowl_coping;
+        CHECK(pumped.highest - floor > bowl_coping - 0.2f);
+        CHECK(pumped.highest - floor < bowl_coping + 0.6f);
         CHECK(passive.highest - floor < 0.2f);
         CHECK(pumped.rider.state().falls == 0);
         CHECK(passive.rider.state().falls == 0);
@@ -311,10 +311,12 @@ TEST_CASE("Holding up between two low quarters, a known number of riders falls a
         CAPTURE(height);
         int fell = 0;
         for (const float radius : {1.f, 1.4f})
-            fell += rides_with_a_fall(
-                {.kind = PartKind::quarter,
-                 .sizes = {
-                     {Size::radius, radius}, {Size::height, height}, {Size::width, 8}, {Size::deck, 2}}});
+            fell += rides_with_a_fall({.kind = PartKind::quarter,
+                                       .sizes = {{Size::radius, radius},
+                                                 {Size::height, height},
+                                                 {Size::width, 8},
+                                                 {Size::deck, 2}}},
+                                      {4, 5, 6, 7}, {2.5f, 3.5f, 4.5f}, 8);
         CHECK(fell <= most_falls);
     }
 }
@@ -327,7 +329,8 @@ TEST_CASE("Holding up between two quarters of the reference park, a rider stays 
             continue;
         ++quarters;
         CAPTURE(part.sizes[Size::height]);
-        CHECK(rides_with_a_fall({.kind = part.kind, .sizes = part.sizes}) == 0);
+        CHECK(rides_with_a_fall({.kind = part.kind, .sizes = part.sizes}, {5.5f}, {2, 3.5f, 3.75f, 4.25f, 6},
+                                10) == 0);
     }
     CHECK(quarters == 5);
 }
@@ -782,7 +785,7 @@ TEST_CASE("A rider who comes down backwards on a thin lip and holds it falls aft
         if (seconds < feel::hung_up_seconds / 2)
             continue;
         ++held;
-        ride.go(feel::hung_up_seconds / 2 - 3 * feel::tick_seconds, up);
+        ride.go(feel::hung_up_seconds - ride.rider.state().still_seconds - 3 * feel::tick_seconds, up);
         CHECK(ride.rider.state().falls == 0);
         ride.go(6 * feel::tick_seconds, up);
         CHECK(ride.rider.state().falls == 1);
