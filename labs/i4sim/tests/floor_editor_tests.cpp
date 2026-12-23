@@ -4,6 +4,7 @@
 #include "kinetra_lab/testing/explain_session.h"
 
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/simulation/random.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
@@ -11,9 +12,11 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -24,6 +27,7 @@ using kinetra::Key;
 using kinetra::MouseButton;
 using kinetra::SyntheticInput;
 using kinetra::ui::Rect;
+using kinetra_lab::testing::count_shown;
 using kinetra_lab::testing::overlap;
 using kinetra_lab::testing::rect_of;
 using kinetra_lab::testing::run;
@@ -55,10 +59,14 @@ struct Desk {
     FloorEditor editor{starting_floor("MY FLOOR 1")};
     SyntheticInput input{};
     bool ran{};
+    float density{1};
 
     void frame(int count = 1) {
-        for (int i = 0; i < count; ++i)
-            ran = editor.update(input.next_frame(), viewport, GifButton::shown, 1.0 / 60).run || ran;
+        for (int i = 0; i < count; ++i) {
+            auto next = input.next_frame();
+            next.density = density;
+            ran = editor.update(next, viewport, GifButton::shown, 1.0 / 60).run || ran;
+        }
     }
     FloorEditorLayout layout() const { return {viewport, GifButton::shown}; }
     Vec2 at(Vec2 place) const { return editor.screen_point(layout(), place); }
@@ -542,4 +550,349 @@ TEST_CASE("explain mode reads the editor and changes nothing") {
     CHECK_FALSE(screen.session->explaining());
     screen.click("i4sim.editor.run");
     CHECK(screen.session->status() == "MY FLOOR 1 | RUNNING");
+}
+
+namespace {
+constexpr std::array screens{desktop,        phone,           Vec2{844, 390}, Vec2{1920, 1080},
+                             Vec2{320, 568}, Vec2{768, 1024}, Vec2{1024, 768}};
+
+bool same_state(const Desk &a, const Desk &b) {
+    const auto &first = a.editor.draft(), &second = b.editor.draft();
+    return a.ran == b.ran && first.recorded() == second.recorded() && first.tool() == second.tool() &&
+           first.selected() == second.selected() && first.message() == second.message() &&
+           a.editor.controls(a.viewport, GifButton::shown).size() ==
+               b.editor.controls(b.viewport, GifButton::shown).size();
+}
+
+void check_editor(const Desk &desk) {
+    const auto &draft = desk.editor.draft();
+    CHECK_NOTHROW(check_blueprint(draft.recorded()));
+    CHECK(draft.problems() == floor_problems(draft.recorded()));
+    const auto layout = desk.layout();
+    const Vec2 size = draft.shown().dimension, corner = desk.at({0, 0}), far = desk.at(size);
+    const Vec2 middle = layout.floor.center();
+    const bool whole = layout.floor.contains(corner) && layout.floor.contains(far);
+    const bool over = corner.x <= middle.x + 0.5f && corner.y <= middle.y + 0.5f &&
+                      far.x >= middle.x - 0.5f && far.y >= middle.y - 0.5f;
+    CHECK_MESSAGE((whole || over), "the floor is out of sight");
+}
+}
+
+TEST_CASE("a finger presses every button that the mouse does, on small and dense screens too") {
+    for (const Vec2 viewport : screens)
+        for (const float density : {1.f, 2.f, 3.f}) {
+            CAPTURE(viewport.x);
+            CAPTURE(viewport.y);
+            CAPTURE(density);
+            Desk start{viewport};
+            start.tap(start.at(cell(1, 0)));
+            start.push(EditorButton::turn);
+            start.push(EditorButton::turn);
+            start.push(EditorButton::undo);
+            if (!start.layout().wide)
+                start.push(EditorButton::size);
+            const auto all = start.editor.controls(viewport, GifButton::shown);
+            REQUIRE(all.size() == floor_tools.size() + (start.layout().wide ? 11 : 12));
+            for (const auto &control : all) {
+                CAPTURE(int(control.button));
+                CAPTURE(control.index);
+                Desk mouse = start, finger = start;
+                mouse.tap(control.rect.center());
+                finger.touch = true;
+                finger.density = density;
+                finger.tap(control.rect.center());
+                CHECK(same_state(mouse, finger));
+                CHECK_FALSE(same_state(finger, start));
+            }
+        }
+}
+
+TEST_CASE("a press belongs to where it began") {
+    for (Desk desk : desks) {
+        CAPTURE(desk.viewport.x);
+        CAPTURE(desk.touch);
+        const auto before = desk.floor();
+        const auto hold = [&](Vec2 from, Vec2 to) {
+            if (desk.touch)
+                desk.input.touch_down(1, from);
+            else
+                desk.input.move_to(from).press_button(MouseButton::left);
+            desk.frame();
+            if (desk.touch)
+                desk.input.touch_move(1, to);
+            else
+                desk.input.move_to(to);
+            desk.frame();
+            if (desk.touch)
+                desk.input.touch_up(1);
+            else
+                desk.input.release_button(MouseButton::left);
+            desk.frame(3);
+        };
+        const Vec2 run = desk.control(EditorButton::run)->rect.center();
+        hold(desk.at(cell(1, 0)), run);
+        CHECK_FALSE_MESSAGE(desk.ran, "a piece let go over RUN does not run");
+        CHECK(desk.floor() == before);
+        CHECK(desk.editor.draft().message() == refusal_message(EditRefusal::outside_floor));
+        desk.choose(FloorTool::wall);
+        hold(desk.control(EditorButton::tool, std::size_t(FloorTool::kuka))->rect.center(),
+             desk.at(cell(6, 2)));
+        CHECK_MESSAGE(desk.floor() == before, "a press on the list draws nothing on the floor");
+        desk.tap(desk.layout().name.center());
+        CHECK(desk.floor() == before);
+        CHECK_FALSE(desk.editor.draft().can_undo());
+    }
+}
+
+TEST_CASE("after a zoom at any size the pointer edits the cell under it") {
+    for (const Vec2 viewport : screens) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        Desk desk{viewport};
+        desk.choose(FloorTool::wall);
+        desk.input.move_to(desk.at(cell(6, 2))).scroll(4);
+        desk.frame();
+        desk.tap(desk.at(cell(6, 2)));
+        REQUIRE(desk.floor().zones.size() == 1);
+        const auto &wall = desk.floor().zones.front();
+        CHECK(wall.position + wall.dimension / 2 == cell(6, 2));
+        desk.push(EditorButton::undo);
+        CHECK(desk.floor() == starting_floor("MY FLOOR 1"));
+    }
+}
+
+TEST_CASE("any row of clicks, fingers, keys and window sizes leaves a floor that runs and stays in sight") {
+    enum class Hand { mouse, finger, both };
+    for (const auto hand : {Hand::mouse, Hand::finger, Hand::both})
+        for (const std::uint32_t seed : {1u, 2u}) {
+            CAPTURE(int(hand));
+            CAPTURE(seed);
+            std::mt19937 random(seed);
+            const auto below = [&random](int bound) { return kinetra::uniform_index(random, bound); };
+            Desk desk{desktop};
+            const auto anywhere = [&] {
+                const int choice = below(20);
+                if (choice < 13) {
+                    const auto size = floor_size(desk.floor());
+                    const int column = below(size.columns);
+                    return desk.at(cell(column, below(size.rows)));
+                }
+                const auto all = desk.editor.controls(desk.viewport, GifButton::shown);
+                if (choice < 19)
+                    return all[std::size_t(below(int(all.size())))].rect.center();
+                const float x = kinetra::uniform_between(random, -20, desk.viewport.x + 20);
+                return Vec2{x, kinetra::uniform_between(random, -20, desk.viewport.y + 20)};
+            };
+            constexpr std::array keys{Key::z,         Key::y,      Key::z,     Key::del,
+                                      Key::backspace, Key::escape, Key::shift, Key::f};
+            bool pressed = false, right = false, control = false;
+            std::array<bool, 2> fingers{};
+            std::size_t edits = 0;
+            for (int turn = 0; turn < 1200; ++turn) {
+                CAPTURE(turn);
+                const auto before = desk.floor();
+                const int action = below(24);
+                if (action < 16) {
+                    if (hand == Hand::mouse || (hand == Hand::both && below(2) == 0)) {
+                        desk.input.move_to(anywhere());
+                        if (action < 12) {
+                            if (pressed)
+                                desk.input.release_button(MouseButton::left);
+                            else
+                                desk.input.press_button(MouseButton::left);
+                            pressed = !pressed;
+                        }
+                    } else {
+                        const auto finger = std::size_t(below(6) == 0);
+                        const auto id = std::int64_t(finger) + 1;
+                        if (!fingers[finger])
+                            desk.input.touch_down(id, anywhere());
+                        else if (action < 6)
+                            desk.input.touch_move(id, anywhere());
+                        else
+                            desk.input.touch_up(id);
+                        fingers[finger] = !fingers[finger] || action < 6;
+                    }
+                } else if (action == 16)
+                    desk.input.scroll(kinetra::uniform_between(random, -3, 3));
+                else if (action == 17) {
+                    if (right)
+                        desk.input.release_button(MouseButton::right);
+                    else
+                        desk.input.press_button(MouseButton::right);
+                    right = !right;
+                } else if (action == 18) {
+                    if (control)
+                        desk.input.release(Key::control);
+                    else
+                        desk.input.press(Key::control);
+                    control = !control;
+                } else if (action == 19)
+                    desk.input.tap(keys[std::size_t(below(int(keys.size())))]);
+                else if (action == 20)
+                    desk.viewport = screens[std::size_t(below(int(screens.size())))];
+                desk.frame();
+                edits += desk.floor() != before ? std::size_t{1} : std::size_t{0};
+                check_editor(desk);
+            }
+            CHECK(edits > 10);
+        }
+}
+
+TEST_CASE("every card beside NEW FLOOR loads the floor that it names") {
+    const auto cards = catalog_cards(catalog);
+    const std::size_t scenes = count_shown(*Screen(desktop).session, "i4sim.screen.scene");
+    REQUIRE(scenes > 1);
+    for (std::size_t nth = 0; nth < scenes; ++nth) {
+        CAPTURE(nth);
+        Screen screen(desktop);
+        screen.click("i4sim.screen.scene", nth);
+        if (screen.session->status() == "Loadscreen")
+            screen.click("i4sim.screen.scene", nth);
+        CHECK(screen.session->status().starts_with(load_blueprint(cards[nth].path).name));
+    }
+}
+
+TEST_CASE("the editor has a card for everything on small and large screens, with a problem and a selection") {
+    for (const Vec2 viewport : screens) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        Screen screen(viewport);
+        screen.open_editor();
+        screen.click("i4sim.editor.viper");
+        screen.click("i4sim.editor.delete");
+        CHECK(shows(*screen.session, "i4sim.editor.problems"));
+        CHECK(unexplained(*screen.session) == 0);
+        screen.click("i4sim.editor.kuka");
+        CHECK(unexplained(*screen.session) == 0);
+        screen.click("i4sim.editor.run");
+        CHECK(screen.session->status() == "MY FLOOR 1 | RUNNING");
+    }
+}
+
+TEST_CASE("the editing keys change nothing while the floor runs") {
+    Screen screen(desktop);
+    screen.open_editor();
+    screen.click("i4sim.editor.viper");
+    screen.click("i4sim.editor.delete");
+    screen.click("i4sim.editor.kuka");
+    screen.click("i4sim.editor.run");
+    REQUIRE(screen.session->status() == "MY FLOOR 1 | RUNNING");
+    screen.input.tap(Key::del);
+    screen.frames();
+    screen.input.press(Key::control).tap(Key::z);
+    screen.frames();
+    screen.input.release(Key::control);
+    screen.frames();
+    if (!shows(*screen.session, "i4sim.editor.back")) {
+        screen.input.tap(Key::control);
+        screen.frames();
+    }
+    screen.click("i4sim.editor.back");
+    REQUIRE(screen.editing());
+    CHECK_MESSAGE(shows(*screen.session, "i4sim.editor.turn"), "the Kuka is still there and selected");
+    screen.click("i4sim.editor.close");
+    CHECK_MESSAGE(shows(*screen.session, "i4sim.editor.problems"), "the Viper is still gone");
+}
+
+TEST_CASE("a shipped blueprint after a floor of your own goes back to the blueprints, not to the editor") {
+    Screen screen(desktop);
+    screen.open_editor();
+    screen.click("i4sim.editor.run");
+    screen.input.tap(Key::control);
+    screen.frames();
+    screen.click("i4sim.editor.back");
+    REQUIRE(screen.editing());
+    screen.input.tap(Key::control);
+    screen.frames();
+    screen.click("i4sim.editor.leave");
+    REQUIRE(screen.session->status() == "Loadscreen");
+    screen.click("i4sim.screen.scene");
+    if (screen.session->status() == "Loadscreen")
+        screen.click("i4sim.screen.scene");
+    REQUIRE(screen.session->status() != "Loadscreen");
+    CHECK(screen.session->status().find("MY FLOOR 1") == std::string::npos);
+    screen.input.tap(Key::control);
+    screen.frames();
+    CHECK(shows(*screen.session, "i4sim.settings.blueprints"));
+    CHECK_FALSE(shows(*screen.session, "i4sim.editor.back"));
+    screen.click("i4sim.settings.blueprints");
+    CHECK(screen.session->status() == "Loadscreen");
+}
+
+TEST_CASE("Delete, Backspace and Escape reach the editor through the session") {
+    for (const Key key : {Key::del, Key::backspace}) {
+        CAPTURE(int(key));
+        Screen screen(desktop);
+        screen.open_editor();
+        screen.click("i4sim.editor.viper");
+        screen.input.tap(key);
+        screen.frames();
+        CHECK(shows(*screen.session, "i4sim.editor.problems"));
+        CHECK_FALSE(shows(*screen.session, "i4sim.editor.turn"));
+    }
+    Screen screen(desktop);
+    screen.open_editor();
+    screen.click("i4sim.editor.viper");
+    REQUIRE(shows(*screen.session, "i4sim.editor.turn"));
+    screen.input.tap(Key::escape);
+    screen.frames();
+    CHECK(screen.editing());
+    CHECK_FALSE(shows(*screen.session, "i4sim.editor.turn"));
+    CHECK_FALSE(shows(*screen.session, "i4sim.editor.problems"));
+}
+
+TEST_CASE("each RUN starts the floor as it is now, from the beginning") {
+    Screen screen(desktop);
+    screen.open_editor();
+    for (const std::string_view piece : {"i4sim.editor.viper", "i4sim.editor.kuka"}) {
+        CAPTURE(piece);
+        const auto stations = [&] { return count_shown(*screen.session, "i4sim.editor.stop"); };
+        const auto before = stations();
+        screen.click(piece);
+        screen.click("i4sim.editor.delete");
+        CHECK(stations() == before - 1);
+        screen.click("i4sim.editor.run");
+        CHECK(screen.session->status() == "MY FLOOR 1 | RUNNING");
+        const auto running =
+            std::ranges::count_if(screen.session->explained().entries(),
+                                  [](const auto &entry) { return entry.card == "i4sim.object.producer"; });
+        CHECK(std::size_t(running) == before - 1);
+        screen.input.tap(Key::control);
+        screen.frames();
+        screen.click("i4sim.editor.back");
+        REQUIRE(screen.editing());
+        CHECK(stations() == before - 1);
+        screen.click("i4sim.editor.floor");
+    }
+}
+
+TEST_CASE("SETTINGS, its panel and ? click in the editor as they do in a run") {
+    for (const bool running : {true, false})
+        for (const std::string_view press :
+             {"i4sim.settings.settings_button", "i4sim.settings.resume", "i4sim.hud.help"}) {
+            CAPTURE(running);
+            CAPTURE(press);
+            Screen screen(desktop);
+            screen.open_editor();
+            if (running)
+                screen.click("i4sim.editor.run");
+            if (press == "i4sim.settings.resume") {
+                screen.input.tap(Key::control);
+                screen.frames();
+            }
+            const auto before = screen.session->sounds().size();
+            screen.click(press);
+            CHECK(screen.session->sounds().size() == before + 1);
+        }
+}
+
+TEST_CASE("a button of the editor clicks once, and a press on the floor is silent") {
+    Screen screen(desktop);
+    screen.open_editor();
+    const auto before = screen.session->sounds().size();
+    screen.click("i4sim.editor.floor");
+    CHECK(screen.session->sounds().size() == before);
+    screen.click("i4sim.editor.columns");
+    CHECK(screen.session->sounds().size() == before + 1);
 }

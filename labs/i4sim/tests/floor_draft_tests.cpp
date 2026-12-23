@@ -1,14 +1,23 @@
 #include "i4sim/control/floor_draft.h"
 #include "i4sim/controller.h"
 #include "i4sim/simulation/run_report.h"
+#include "i4sim/testing/showcase.h"
+
+#include <kinetra/simulation/random.h>
+#include <kinetra/view/camera.h>
+#include <kinetra/view/input.h>
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <initializer_list>
 #include <optional>
+#include <random>
 #include <set>
 #include <string>
 #include <string_view>
@@ -364,4 +373,263 @@ TEST_CASE("a walled-in stop is a problem of its station") {
     REQUIRE(draft.problems().size() == 1);
     CHECK(problem_text(draft.recorded(), draft.problems().front()).title == "No mover can reach Kuka_1.");
     CHECK(draft.problems().front().cell == floor_cell(draft.recorded(), kuka_stop));
+}
+
+namespace {
+struct Steps {
+    std::vector<Blueprint> floors;
+    std::size_t at{};
+
+    explicit Steps(const Blueprint &first) : floors{first} {}
+    const Blueprint &now() const { return floors[at]; }
+    void add(const Blueprint &floor) {
+        floors.resize(at + 1);
+        floors.push_back(floor);
+        if (at == FloorDraft::undo_steps)
+            floors.erase(floors.begin());
+        else
+            ++at;
+    }
+};
+
+std::size_t count_of(const Blueprint &floor, PieceKind kind) {
+    return kind == PieceKind::station ? floor.producers.size()
+           : kind == PieceKind::mover ? floor.movers.size()
+                                      : floor.zones.size();
+}
+
+void check_draft(const FloorDraft &draft, const Steps &steps) {
+    REQUIRE(draft.recorded() == steps.now());
+    CHECK(draft.can_undo() == (steps.at > 0));
+    CHECK(draft.can_redo() == (steps.at + 1 < steps.floors.size()));
+    CHECK(draft.problems() == floor_problems(draft.recorded()));
+    CHECK_NOTHROW(check_blueprint(draft.shown()));
+    for (const auto *floor : {&draft.recorded(), &draft.shown()})
+        if (const auto piece = draft.selected())
+            REQUIRE(piece->index < count_of(*floor, piece->kind));
+}
+
+float gap_to(Vec2 from, Vec2 to, Vec2 point) {
+    const Vec2 along = to - from, reach = point - from;
+    const float length = along.x * along.x + along.y * along.y;
+    const float part =
+        length > 0 ? std::clamp((reach.x * along.x + reach.y * along.y) / length, 0.f, 1.f) : 0.f;
+    return kinetra::distance(from + along * part, point);
+}
+}
+
+TEST_CASE("any row of edits undoes and redoes floor by floor, with the problems of the floor shown") {
+    for (const std::uint32_t seed : {1u, 2u, 3u, 4u}) {
+        CAPTURE(seed);
+        std::mt19937 random(seed);
+        const auto below = [&random](int bound) { return kinetra::uniform_index(random, bound); };
+        auto draft = fresh();
+        Steps steps(draft.recorded());
+        const auto place = [&] {
+            const auto size = floor_size(draft.recorded());
+            const int column = below(size.columns + 2) - 1;
+            return cell(column, below(size.rows + 2) - 1);
+        };
+        std::size_t most = 0;
+        for (int turn = 0; turn < 500; ++turn) {
+            CAPTURE(turn);
+            const int action = below(20);
+            CAPTURE(action);
+            const auto before = draft.recorded();
+            if (action < 2) {
+                draft.undo();
+                if (steps.at > 0)
+                    --steps.at;
+                check_draft(draft, steps);
+                continue;
+            }
+            if (action == 2) {
+                draft.redo();
+                if (steps.at + 1 < steps.floors.size())
+                    ++steps.at;
+                check_draft(draft, steps);
+                continue;
+            }
+            if (action < 6)
+                draft.choose(floor_tools[std::size_t(below(int(floor_tools.size())))]);
+            else if (action < 11)
+                tap(draft, place());
+            else if (action < 16) {
+                draft.press(place());
+                for (int move = below(5); move >= 0; --move) {
+                    draft.drag(place());
+                    check_draft(draft, steps);
+                }
+                if (below(4) == 0)
+                    draft.cancel();
+                if (below(4) == 0)
+                    draft.turn();
+                else
+                    draft.release();
+            } else if (action == 16)
+                draft.turn();
+            else if (action == 17)
+                draft.copy();
+            else if (action == 18)
+                draft.remove();
+            else {
+                const auto size = floor_size(draft.recorded());
+                const int columns = size.columns + below(3) - 1;
+                draft.resize({columns, size.rows + below(3) - 1});
+            }
+            if (draft.recorded() != before)
+                steps.add(draft.recorded());
+            CHECK_FALSE(draft.dragging());
+            check_draft(draft, steps);
+            most = std::max(most, steps.at);
+        }
+        CHECK(most > 20);
+    }
+}
+
+TEST_CASE("undo stops a hundred edits back, at the floor of that moment") {
+    auto draft = fresh();
+    std::vector<Blueprint> floors{draft.recorded()};
+    for (int i = 0; i < 103; ++i) {
+        draft.resize({8 + i, 5});
+        floors.push_back(draft.recorded());
+    }
+    for (int i = 0; i < 110; ++i)
+        draft.undo();
+    CHECK(draft.recorded() == floors[3]);
+    for (int i = 0; i < 110; ++i)
+        draft.redo();
+    CHECK(draft.recorded() == floors.back());
+}
+
+TEST_CASE("an edit that is refused or changes nothing keeps what redo brings back") {
+    auto draft = fresh();
+    draft.resize({9, 6});
+    const auto larger = draft.recorded();
+    draft.undo();
+    draft.resize({0, 5});
+    CHECK(draft.message() == refusal_message(EditRefusal::floor_size));
+    draft.choose(FloorTool::viper);
+    tap(draft, kuka_stop);
+    drag(draft, {mover, kuka});
+    drag(draft, {kuka, cell(3, 0), kuka});
+    draft.press(viper);
+    draft.drag(cell(6, 2));
+    draft.cancel();
+    draft.select(Piece{PieceKind::mover, 0});
+    draft.turn();
+    CHECK_FALSE(draft.can_undo());
+    REQUIRE(draft.can_redo());
+    draft.redo();
+    CHECK(draft.recorded() == larger);
+}
+
+TEST_CASE("a new edit after undo leaves nothing to redo") {
+    auto draft = fresh();
+    draft.resize({9, 6});
+    draft.undo();
+    draft.choose(FloorTool::wall);
+    tap(draft, cell(6, 2));
+    const auto walled = draft.recorded();
+    CHECK_FALSE(draft.can_redo());
+    draft.redo();
+    CHECK(draft.recorded() == walled);
+}
+
+TEST_CASE("a quick stroke of wall leaves no gap and closes no cell beside its line") {
+    std::mt19937 random(7);
+    const auto place = [&random] {
+        const float x = kinetra::uniform_between(random, 0, 7199);
+        return Vec2{x, kinetra::uniform_between(random, 0, 4799)};
+    };
+    for (int stroke = 0; stroke < 60; ++stroke) {
+        CAPTURE(stroke);
+        FloorDraft draft(empty_floor(30, 20));
+        draft.choose(FloorTool::wall);
+        const std::vector<Vec2> path{place(), place(), place()};
+        const auto &floor = draft.recorded();
+        if (floor_cell(floor, path[0]) == floor_cell(floor, path[1]))
+            continue;
+        drag(draft, {path[0], path[1], path[2]});
+        std::set<int> walls;
+        for (const auto &zone : draft.recorded().zones) {
+            const Vec2 center = zone.position + zone.dimension / 2;
+            walls.insert(floor_cell(draft.recorded(), center).value());
+            CHECK(std::min(gap_to(path[0], path[1], center), gap_to(path[1], path[2], center)) <=
+                  240 * 0.7072f);
+        }
+        CHECK(walls.size() == draft.recorded().zones.size());
+        for (std::size_t part = 0; part + 1 < path.size(); ++part) {
+            const int samples = 1 + int(kinetra::distance(path[part], path[part + 1]) / 2);
+            int cell_now = -1, inside = 0;
+            for (int i = 0; i <= samples; ++i) {
+                const int crossed = floor_cell(draft.recorded(), kinetra::lerp(path[part], path[part + 1],
+                                                                               float(i) / float(samples)))
+                                        .value();
+                inside = crossed == cell_now ? inside + 1 : 1;
+                cell_now = crossed;
+                if (inside * 2 >= 120)
+                    CHECK_MESSAGE(walls.contains(crossed), "open cell " << crossed);
+            }
+        }
+        draft.undo();
+        CHECK(draft.recorded().zones.empty());
+    }
+}
+
+TEST_CASE("a floor with a station and a wall added finishes orders after RUN") {
+    auto draft = fresh();
+    draft.choose(FloorTool::kuka);
+    tap(draft, cell(3, 0));
+    draft.choose(FloorTool::wall);
+    drag(draft, {cell(0, 2), cell(1, 2)});
+    REQUIRE(draft.recorded().producers.size() == 5);
+    REQUIRE(draft.recorded().zones.size() == 2);
+    CHECK(draft.problems().empty());
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.run(draft.recorded()));
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    for (int i = 0; i < 2400; ++i)
+        controller.run_frame(0.1, kinetra::Input{}, camera, {});
+    CHECK(controller.simulation().time() > 200);
+    CHECK(run_report(controller.simulation()).completed > 0);
+}
+
+TEST_CASE("a floor from memory runs as the same floor from a file does") {
+    const auto floor = starting_floor("mine");
+    const auto file = std::filesystem::temp_directory_path() / "kinetra-i4sim-floor-from-memory.json";
+    std::ofstream(file) << format_blueprint(floor);
+    FactoryController memory(42, true, 200), loaded(42, true, 200);
+    REQUIRE(memory.run(floor));
+    REQUIRE(loaded.load(file));
+    std::filesystem::remove(file);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    auto other = camera;
+    for (int i = 0; i < 120; ++i) {
+        memory.run_frame(1.0 / 60, kinetra::Input{}, camera, {});
+        loaded.run_frame(1.0 / 60, kinetra::Input{}, other, {});
+    }
+    CHECK(memory.simulation().ticks() > 0);
+    CHECK(memory.simulation().ticks() == loaded.simulation().ticks());
+    CHECK(memory.simulation().fingerprint() == loaded.simulation().fingerprint());
+}
+
+TEST_CASE("a floor from memory takes nothing from the scenario that ran before it, and restarts as itself") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(test::showcase_blueprint("corridor-passing")));
+    REQUIRE_FALSE(controller.description().empty());
+    const auto floor = starting_floor("mine");
+    REQUIRE(controller.run(floor));
+    CHECK(controller.description().empty());
+    CHECK(controller.simulation().blueprint() == floor);
+    CHECK(controller.simulation().ticks() == 0);
+    FactoryController fresh_one(42, false, 200);
+    REQUIRE(fresh_one.run(floor));
+    CHECK(controller.simulation().fingerprint() == fresh_one.simulation().fingerprint());
+    controller.restart();
+    REQUIRE(controller.loaded());
+    CHECK(controller.simulation().blueprint() == floor);
+    CHECK(controller.description().empty());
 }
