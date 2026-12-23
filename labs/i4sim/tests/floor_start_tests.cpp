@@ -1,4 +1,6 @@
 #include "i4sim/blueprint/floor_edit.h"
+#include "i4sim/presentation/detail/floor_desk.h"
+#include "i4sim/presentation/detail/floor_editor.h"
 #include "i4sim/presentation/detail/floor_panel.h"
 #include "i4sim/presentation/floor_files.h"
 #include "i4sim/presentation/session.h"
@@ -492,4 +494,171 @@ TEST_CASE("the launcher's ways in open the editor, the panel of one floor, or a 
     CHECK(start({.entry = "i4sim/floors/my-floor-1.json"}) == std::pair{std::string("Loadscreen"), true});
     CHECK(start({.entry = "i4sim/floors/gone.json"}).first.starts_with("Loadscreen | This floor is gone"));
     CHECK(start({.run = starting_floor("MINE")}).first == "MINE | RUNNING");
+}
+
+TEST_CASE("a drag is saved when it ends, not for each cell that it passes") {
+    const auto store = std::make_shared<FailingStore>();
+    FloorDesk desk(store);
+    std::optional<FloorEditor> editor;
+    desk.open_new(editor);
+    kinetra::SyntheticInput input;
+    const auto frame = [&] {
+        editor->update(input.next_frame(), desktop, kinetra::GifButton::shown, 1.0 / 60);
+        desk.follow(*editor);
+    };
+    const auto at = [&](int column, int row) {
+        const FloorEditorLayout layout(desktop, kinetra::GifButton::shown);
+        const Vec2 cell = editor->draft().recorded().cell_size;
+        return editor->screen_point(layout, {(float(column) + 0.5f) * cell.x, (float(row) + 0.5f) * cell.y});
+    };
+    const auto tool = [&](FloorTool wanted) {
+        for (const auto &control : editor->controls(desktop, kinetra::GifButton::shown))
+            if (control.button == EditorButton::tool && control.index == std::size_t(wanted)) {
+                input.move_to(control.rect.center()).click();
+                break;
+            }
+        for (int i = 0; i < 3; ++i)
+            frame();
+    };
+    tool(FloorTool::wall);
+    REQUIRE(editor->draft().tool() == FloorTool::wall);
+    const auto untouched = editor->draft().recorded();
+    input.move_to(at(0, 0)).press_button(kinetra::MouseButton::left);
+    frame();
+    for (int row = 0; row < 4; ++row) {
+        input.move_to(at(0, row));
+        frame();
+        CHECK(store->kept.empty());
+    }
+    CHECK(editor->draft().shown().zones.size() > untouched.zones.size());
+    CHECK(editor->label().kept == FloorKept::untouched);
+    input.release_button(kinetra::MouseButton::left);
+    frame();
+    frame();
+    CHECK(editor->label().kept == FloorKept::saved);
+    auto kept = kept_in(store);
+    REQUIRE(kept.size() == 1);
+    CHECK(kept[0].floor->zones == editor->draft().recorded().zones);
+    CHECK(kept[0].floor->zones.size() > untouched.zones.size());
+    input.press(Key::control);
+    input.tap(Key::z);
+    frame();
+    input.release(Key::control);
+    frame();
+    kept = kept_in(store);
+    REQUIRE(kept.size() == 1);
+    CHECK(kept[0].floor->zones == untouched.zones);
+}
+
+TEST_CASE("two windows that edit one floor both keep their work") {
+    const auto store = memory_store();
+    keep_floor(store);
+    Screen one(desktop, store), two(desktop, store);
+    for (auto *screen : {&one, &two}) {
+        screen->open("i4sim.screen.own");
+        screen->click("i4sim.floor.edit");
+        REQUIRE(screen->editing());
+    }
+    one.click("i4sim.editor.viper");
+    one.click("i4sim.editor.delete");
+    two.click("i4sim.editor.kuka");
+    two.click("i4sim.editor.delete");
+    CHECK(one.session->status() == "Editing | MY FLOOR 1");
+    CHECK(two.session->status() == "Editing | MY FLOOR 2");
+    one.click("i4sim.editor.undo");
+    two.click("i4sim.editor.undo");
+    two.click("i4sim.editor.redo");
+    auto kept = kept_in(store);
+    REQUIRE(kept.size() == 2);
+    std::ranges::sort(kept, {}, &FloorFile::name);
+    const auto has = [](const FloorFile &file, Model model) {
+        return std::ranges::count(file.floor->producers, model, &ProducerDefinition::model) == 1;
+    };
+    CHECK(has(kept[0], Model::viper));
+    CHECK(has(kept[0], Model::kuka));
+    CHECK(has(kept[1], Model::viper));
+    CHECK_FALSE(has(kept[1], Model::kuka));
+}
+
+TEST_CASE("a run from the editor goes back to the same file") {
+    const auto store = memory_store();
+    keep_floor(store);
+    Screen screen(desktop, store);
+    screen.open("i4sim.screen.own");
+    screen.click("i4sim.floor.edit");
+    screen.click("i4sim.editor.viper");
+    screen.click("i4sim.editor.delete");
+    screen.click("i4sim.editor.run");
+    REQUIRE(screen.session->status() == "MY FLOOR 1 | RUNNING");
+    screen.frames(20);
+    screen.input.tap(Key::control);
+    screen.frames();
+    screen.click("i4sim.editor.back");
+    screen.click("i4sim.editor.kuka");
+    screen.click("i4sim.editor.delete");
+    const auto kept = kept_in(store);
+    REQUIRE(kept.size() == 1);
+    CHECK(kept[0].name == "MY FLOOR 1");
+    CHECK(kept[0].floor->producers.size() + 2 == starting_floor("ANY").producers.size());
+}
+
+TEST_CASE("a name that is typed stops at thirty characters, also with accents") {
+    for (const std::string_view letter : {"A", "É"}) {
+        CAPTURE(letter);
+        const auto store = memory_store();
+        keep_floor(store);
+        Screen screen(desktop, store);
+        screen.open("i4sim.screen.own");
+        screen.click("i4sim.floor.rename");
+        for (int i = 0; i < 12; ++i) {
+            screen.input.tap(Key::backspace);
+            screen.frames(1);
+        }
+        std::string expected;
+        for (std::size_t i = 0; i < longest_floor_name + 5; ++i) {
+            screen.input.type(letter);
+            screen.frames(1);
+            if (i < longest_floor_name)
+                expected += letter;
+        }
+        screen.input.tap(Key::enter);
+        screen.frames();
+        CHECK(kept_in(store).at(0).name == expected);
+    }
+}
+
+TEST_CASE("leaving an unsaved floor chooses its own card, not another unsaved one") {
+    const auto store = std::make_shared<FailingStore>();
+    store->fault = FailingStore::Fault::full;
+    Screen screen(desktop, store);
+    const auto edit = [&screen] {
+        screen.click("i4sim.editor.viper");
+        screen.click("i4sim.editor.delete");
+        screen.leave_editor();
+        screen.input.move_to({2, 2});
+        screen.frames();
+    };
+    for (int floor = 0; floor < 2; ++floor) {
+        screen.open("i4sim.screen.new_floor");
+        edit();
+    }
+    for (std::size_t card = 0; card < 2; ++card) {
+        CAPTURE(card);
+        screen.open("i4sim.screen.own", card);
+        screen.click("i4sim.floor.edit");
+        const auto name = screen.session->status().substr(std::string_view("Editing | ").size());
+        screen.leave_editor();
+        screen.input.move_to({2, 2});
+        screen.frames();
+        screen.input.tap(Key::enter);
+        screen.frames();
+        REQUIRE(shows(*screen.session, "i4sim.floor.panel"));
+        screen.click("i4sim.floor.run");
+        CHECK(screen.session->status() == name + " | RUNNING");
+        screen.input.tap(Key::control);
+        screen.frames();
+        screen.click("i4sim.settings.blueprints");
+        screen.input.move_to({2, 2});
+        screen.frames();
+    }
 }
