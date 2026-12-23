@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <cstddef>
+#include <cstdint>
 
 using namespace skatepark;
 using namespace skatepark::testing;
@@ -28,6 +29,14 @@ void ride_there(std::size_t which) {
     CHECK(watch.falls() == 0);
     CHECK(watch.nearest >= 2 * Riders::room);
     CHECK(watch.on_the_grass == 0);
+    for (std::size_t rider = 0; rider < wanted; ++rider) {
+        CAPTURE(rider);
+        std::uint32_t over_parts = 0;
+        for (std::size_t part = 0; part < kept.park.size(); ++part)
+            if (kept.park[part].kind != PartKind::ground)
+                over_parts += watch.riders.rides(rider)[part];
+        CHECK(over_parts > 0);
+    }
 }
 
 }
