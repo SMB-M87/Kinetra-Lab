@@ -15,7 +15,7 @@ The explain cards of everything Dotio draws, as `card` blocks: Kinetra's [make_c
 
 ## The objects
 
-The maze holds the player, the enemies, the crates, the gifts and the projectiles. An enemy's card is that of its AI state.
+The maze holds the player, the ally, the enemies, the crates, the gifts, the cages and the projectiles. An enemy's card is that of its AI state.
 
 ```card id=dotio.object.player
 title: Player
@@ -54,7 +54,7 @@ try: Remember where one lies and come back for it when you are hurt.
 
 ```card id=dotio.object.cracked_crate
 title: Cracked crate
-what: A crate with a gift inside: two of your bolts break it, and the gift lies 15 seconds.
+what: A crate with a gift inside: two of your bolts break it, and the gift lies there for 15 seconds.
 why: Its mark tells the gift: a diamond is mana, a cross is health. Other crates never break.
 try: Shoot it twice and walk over the gift.
 ```
@@ -69,8 +69,29 @@ try: Keep your distance, count the dots, and collect the large gift it leaves.
 ```card id=dotio.object.large_gift
 title: Large gift
 what: What an elite leaves: twice a gift, so 60 mana for a diamond or 50 health for a cross.
-why: It is larger, so you reach it sooner. It lies 15 seconds; the ring shows how much is left.
+why: It is larger, so you reach it sooner. It lies there for 15 seconds, as its ring shows.
 try: Beat an elite near you and walk over its gift before the ring runs out.
+```
+
+```card id=dotio.object.cage
+title: Cage
+what: A creature held in a dead end: walk up to the cage and it becomes your ally.
+why: You have one ally at a time; until it falls, every other cage stays closed.
+try: Look for a round gray cage in dead ends without a gift. An empty one was opened this round.
+```
+
+```card id=dotio.object.ally
+title: Ally
+what: Follows you and shoots at the nearest enemy it sees, once in three seconds.
+why: Its ring shows its health: the fifth arrow fells it. Enemies aim at you, not at it.
+try: Keep it beside you: it stops arrows, and now and then it leaves a gift.
+```
+
+```card id=dotio.object.ally_bolt
+title: Ally's bolt
+what: Your ally's shot: one hit on the first enemy it meets. It never hurts you.
+why: Its kills count for you, but give no health or mana back, and it breaks no crates.
+try: Let your ally start on an enemy and finish it yourself for the health.
 ```
 
 ```card id=dotio.object.bolt

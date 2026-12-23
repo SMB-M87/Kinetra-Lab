@@ -108,6 +108,31 @@ inline kinetra::ControlArray observed_gifts(const Simulation &world, kinetra::Ve
     return gifts;
 }
 
+inline kinetra::ControlArray observed_cages(const Simulation &world, kinetra::Vec2 from,
+                                            kinetra::Vec2 offset) {
+    kinetra::ControlArray cages;
+    for (const auto &cage : world.cages().all()) {
+        if (kinetra::length(cage.position - from) > observed_gift_reach * world_units)
+            continue;
+        const auto position = to_world(cage.position + offset);
+        cages.emplace_back(kinetra::ControlObject{{"x", position.x},
+                                                  {"y", position.y},
+                                                  {"radius", world_length(Cages::radius)},
+                                                  {"empty", cage.opened}});
+    }
+    return cages;
+}
+
+inline kinetra::ControlValue observed_ally(const Ally &ally, kinetra::Vec2 offset) {
+    if (!ally.is_active)
+        return nullptr;
+    auto seen = observed_body(ally.body, offset);
+    seen.push_back({"state", ally.label()});
+    seen.push_back({"health", ally.hits_left()});
+    seen.push_back({"max_health", Ally::full_hits});
+    return seen;
+}
+
 inline kinetra::ControlValue observation(Application &application, bool over) {
     auto &world = application.simulation();
     const auto offset = world.world_offset();
@@ -138,6 +163,8 @@ inline kinetra::ControlValue observation(Application &application, bool over) {
                                   {"arrows", std::move(arrows)},
                                   {"walls", observed_walls(world, offset)},
                                   {"gifts", observed_gifts(world, player.body.position, offset)},
+                                  {"cages", observed_cages(world, player.body.position, offset)},
+                                  {"ally", observed_ally(world.ally(), offset)},
                                   {"round", kinetra::ControlObject{{"seconds", world.survival_seconds()},
                                                                    {"kills", world.round_kills()},
                                                                    {"over", over}}}};

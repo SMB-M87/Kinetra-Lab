@@ -4,8 +4,10 @@
 #include "dotio/ai/pursuit_search.h"
 #include "dotio/ai/tracker.h"
 #include "dotio/difficulty.h"
+#include "dotio/entities/ally.h"
 #include "dotio/entities/arrow.h"
 #include "dotio/entities/bolt.h"
+#include "dotio/entities/cages.h"
 #include "dotio/entities/crates.h"
 #include "dotio/entities/enemy.h"
 #include "dotio/entities/neighbors.h"
@@ -39,6 +41,7 @@ struct RandomStreams {
     std::mt19937 search{0};
     std::mt19937 gifts{0};
     std::mt19937 elites{0};
+    std::mt19937 allies{0};
     void seed(std::uint32_t seed);
 };
 
@@ -60,6 +63,8 @@ class Simulation {
     std::array<int, 4> resident_cells_{-1, -1, -1, -1};
     Crates crates_;
     Pickups pickups_;
+    Cages cages_;
+    Ally ally_{this};
     Projectiles projectiles_;
     Moments moments_;
     EnemyPassing passing_;
@@ -80,6 +85,7 @@ class Simulation {
     bool balance_changed_{};
 
     void start_round();
+    void lay_dead_ends();
     void make_room_for_spawn(kinetra::Vec2 center, kinetra::Vec2 active_half);
     bool balance_off_preset() const;
 
@@ -159,6 +165,12 @@ class Simulation {
     const Crates &crates() const { return crates_; }
     void add_gift(const Gift &gift) { pickups_.add(gift); }
     void take_gifts();
+    const Cages &cages() const { return cages_; }
+    Ally &ally() { return ally_; }
+    const Ally &ally() const { return ally_; }
+    void free_ally(const Cage &cage);
+    void add_ally_bolt(kinetra::Vec2 position, kinetra::Vec2 velocity);
+    void drop_ally_gift(kinetra::Vec2 at, float chance);
 
     float get_tick_rate() const;
 
@@ -197,6 +209,8 @@ class Simulation {
     [[nodiscard]] Tracker<Arrow> &get_arrows();
 
     [[nodiscard]] Tracker<Bolt> &get_bolts();
+
+    [[nodiscard]] Tracker<Bolt> &get_ally_bolts();
 
     dotio::Grid &grid() { return grid_; }
     const dotio::Grid &grid() const { return grid_; }

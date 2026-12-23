@@ -1,5 +1,6 @@
 #include "dotio/entities/projectiles.h"
 
+#include "dotio/entities/ally.h"
 #include "dotio/moments.h"
 #include "dotio/navigation/grid.h"
 
@@ -17,6 +18,10 @@ void Projectiles::add_bolt(kinetra::Vec2 position, kinetra::Vec2 velocity) {
     bolts_ += Bolt(position, velocity);
 }
 
+void Projectiles::add_ally_bolt(kinetra::Vec2 position, kinetra::Vec2 velocity) {
+    ally_bolts_ += Bolt(position, velocity);
+}
+
 void Projectiles::record_enemies(Tracker<Enemy> &enemies) {
     enemies_moved_ = true;
     std::size_t index = 0;
@@ -29,6 +34,8 @@ void Projectiles::shift(kinetra::Vec2 shift) {
         arrow.body.position -= shift;
     for (auto &bolt : bolts())
         bolt.body.position -= shift;
+    for (auto &bolt : ally_bolts())
+        bolt.body.position -= shift;
     enemies_moved_ = false;
 }
 
@@ -38,11 +45,13 @@ void Projectiles::clear() {
         arrow.is_active = false;
     for (auto &bolt : bolts())
         bolt.is_active = false;
+    for (auto &bolt : ally_bolts())
+        bolt.is_active = false;
 }
 
 std::optional<kinetra::Vec2> Projectiles::update_arrows(const float delta, const bool invulnerable,
-                                                        const bool inert, Player &player, const Grid &grid,
-                                                        Crates &crates, Moments &moments) {
+                                                        const bool inert, Player &player, Ally &ally,
+                                                        const Grid &grid, Crates &crates, Moments &moments) {
     for (auto &arrow : arrows()) {
         if (!arrow.is_active)
             continue;
@@ -53,8 +62,23 @@ std::optional<kinetra::Vec2> Projectiles::update_arrows(const float delta, const
         const bool hits_player =
             Grid::segment_circle_intersection(segment, player.body.position, player.body.radius, hit) & 1;
         const auto object = crates.first_hit(segment, 0);
-        const float object_distance = object ? object->second * kinetra::length(segment.end - segment.start)
-                                             : std::numeric_limits<float>::infinity();
+        constexpr float never = std::numeric_limits<float>::infinity();
+        const float object_distance =
+            object ? object->second * kinetra::length(segment.end - segment.start) : never;
+        const auto ally_fraction =
+            ally.standing()
+                ? kinetra::segment_circle(segment.start, segment.end, ally.body.position, ally.body.radius)
+                : std::nullopt;
+        const float ally_distance =
+            ally_fraction ? *ally_fraction * kinetra::length(segment.end - segment.start) : never;
+        if (ally_distance <
+            std::min({object_distance, blocked ? kinetra::length(wall - segment.start) : never,
+                      hits_player ? kinetra::length(hit - segment.start) : never})) {
+            arrow.is_active = false;
+            if (!inert)
+                ally.hit();
+            continue;
+        }
         if (object && (!blocked || object_distance < kinetra::length(wall - segment.start)) &&
             (!hits_player || object_distance < kinetra::length(hit - segment.start))) {
             const auto point = segment.start + (segment.end - segment.start) * object->second;
@@ -83,9 +107,9 @@ std::optional<kinetra::Vec2> Projectiles::update_arrows(const float delta, const
 BoltHits Projectiles::update_bolts(const float delta, const bool inert, Tracker<Enemy> &enemies,
                                    Player &player, const Grid &grid, Crates &crates, Moments &moments) {
     BoltHits hits;
-    for (auto &bolt : bolts()) {
+    const auto fly = [&](Bolt &bolt, const bool own) {
         if (!bolt.is_active)
-            continue;
+            return;
         const kinetra::Segment segment{bolt.body.position, bolt.body.position + bolt.body.velocity * delta};
         kinetra::Vec2 wall{};
         const bool blocked = grid.is_intersecting_any_cell(segment, wall);
@@ -114,7 +138,7 @@ BoltHits Projectiles::update_bolts(const float delta, const bool inert, Tracker<
             const auto point = segment.start + (segment.end - segment.start) * object->second;
             const auto impulse = bolt.body.velocity * 0.5f;
             bolt.is_active = false;
-            if (inert)
+            if (inert || !own)
                 crates.push(object->first, impulse, point);
             else if (const auto broken = crates.strike(object->first, impulse, point))
                 hits.broken.push_back(*broken);
@@ -123,24 +147,30 @@ BoltHits Projectiles::update_bolts(const float delta, const bool inert, Tracker<
             if (--victim->hits_remaining > 0) {
                 if (!inert)
                     moments.add(moment_of(MomentKind::enemy_hit, *victim, enemies));
-                continue;
+                return;
             }
             victim->is_active = false;
             if (inert)
-                continue;
+                return;
             moments.add(moment_of(MomentKind::kill, *victim, enemies));
             hits.fallen.push_back({victim->body.position, victim->elite()});
+            player.kills = std::min(int(player.max_bullet_kills) + 1, player.kills + 1);
+            if (!own)
+                return;
             const float health = victim->is<Recover>() ? 40.f : victim->is<Kamikaze>() ? 20.f : 10.f;
             player.health = std::min(player.max_health, player.health + health);
             if (victim->is<Recover>() || victim->is<Kamikaze>())
                 player.mana = std::min(player.max_mana, player.mana + health);
-            player.kills = std::min(int(player.max_bullet_kills) + 1, player.kills + 1);
         } else if (blocked) {
             bolt.is_active = false;
         } else {
             bolt.update(delta);
         }
-    }
+    };
+    for (auto &bolt : bolts())
+        fly(bolt, true);
+    for (auto &bolt : ally_bolts())
+        fly(bolt, false);
     enemies_moved_ = false;
     return hits;
 }

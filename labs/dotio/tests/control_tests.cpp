@@ -482,6 +482,45 @@ TEST_CASE("observe says which enemies are elites, and the reach of a large gift 
     CHECK(seen.at("gifts").array().back().at("radius").number() == doctest::Approx(1.4 * 0.92));
 }
 
+TEST_CASE("observe names the ally with its state and health, and the cages near the player (#480)") {
+    dotio::ControlledRun run(7, dotio::Difficulty::hard);
+    kinetra::ControlInterpreter control(run.target());
+    auto &world = run.application().simulation();
+    const auto seen = [&] { return kinetra::parse_json(*control.execute("observe")).at("data"); };
+    CHECK(seen().at("ally").is_null());
+    world.get_player().body.position.x += 4000;
+    REQUIRE(world.stream_around_player().x != 0);
+    const auto cage = world.cages().all().front();
+    const auto at = dotio::to_world(cage.position + world.world_offset());
+    for (const float away : {799.f, 801.f}) {
+        world.get_player().body.position = cage.position + kinetra::Vec2{0, away};
+        const auto cages = seen().at("cages").array();
+        CHECK(cages.size() ==
+              std::size_t(std::ranges::count_if(world.cages().all(), [&](const dotio::Cage &each) {
+                  return kinetra::length(each.position - world.get_player().body.position) <= 800;
+              })));
+        const auto found = std::ranges::find_if(
+            cages, [&](const auto &each) { return each.at("x").number() == doctest::Approx(at.x); });
+        REQUIRE((found != cages.end()) == (away < 800));
+        if (away > 800)
+            continue;
+        CHECK(found->at("y").number() == doctest::Approx(at.y));
+        CHECK(found->at("radius").number() == doctest::Approx(1.52));
+        CHECK_FALSE(found->at("empty").boolean());
+    }
+    world.get_player().body.position = cage.position;
+    world.free_ally(cage);
+    world.ally().hit();
+    const auto after = seen();
+    const auto &ally = after.at("ally");
+    CHECK(ally.at("x").number() == doctest::Approx(at.x));
+    CHECK(ally.at("y").number() == doctest::Approx(at.y));
+    CHECK(ally.at("state").text() == "FOLLOW");
+    CHECK(ally.at("health").integer() == 4);
+    CHECK(ally.at("max_health").integer() == 5);
+    CHECK(after.at("cages").array().front().at("empty").boolean());
+}
+
 TEST_CASE("observe and a held shoot stay in one frame when the world recenters under the player") {
     dotio::ControlledRun run(7, dotio::Difficulty::easy);
     run.application().debug = true;

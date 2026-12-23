@@ -20,6 +20,9 @@ enum class MomentKind {
     kill,
     touch,
     gift,
+    ally_freed,
+    ally_fallen,
+    cage_closed,
     death,
 };
 

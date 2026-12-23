@@ -5293,6 +5293,177 @@ TEST_CASE("a Dotio gift and the text of its pickup show in every view (#478)") {
 }
 
 namespace {
+int brightness(const Pixels &pixels, Vec2 at, Vec2 size) {
+    const auto &pixel = pixels[static_cast<std::size_t>(at.y) * static_cast<std::size_t>(size.x) +
+                               static_cast<std::size_t>(at.x)];
+    return pixel[0] + pixel[1] + pixel[2];
+}
+
+struct CageScene : FeedbackScene {
+    CageScene(Vec2 size, SceneView shown) : FeedbackScene(size, false) {
+        view = shown;
+        world().get_player().body.position = world().cages().all()[0].position;
+        world().stream_around_player();
+        world().get_player().body.position += Vec2{-90, 0};
+        for (auto &enemy : world().get_enemies())
+            enemy.is_active = false;
+        application.advance(0, {}, runtime.camera);
+        world().clear_moments();
+    }
+    dotio::Cage cage() {
+        return std::ranges::min(world().cages().all(), {}, [this](const dotio::Cage &each) {
+            return kinetra::length(each.position - player());
+        });
+    }
+    Vec2 in_corridor() { return player() + Vec2{-100, 0}; }
+};
+
+struct CageView {
+    Vec2 size;
+    SceneView view;
+};
+std::vector<CageView> cage_views() {
+    std::vector<CageView> all{{{390, 844}, {}}};
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views)
+        all.push_back({{1280, 720}, view});
+    return all;
+}
+}
+
+TEST_CASE("a Dotio cage shows the creature behind its bars, an opened one is empty, in every view and on a "
+          "phone (#480)") {
+    for (const auto &[size, view] : cage_views()) {
+        CAPTURE(size.x);
+        CAPTURE(static_cast<int>(view.mode));
+        CageScene scene(size, view);
+        scene.pixels();
+        const int bars = pixels_of(scene.runtime, dotio::ally_color::cage);
+        const int held = pixels_of(scene.runtime, dotio::ally_color::held);
+        CHECK(bars > 500);
+        CHECK(held > 150);
+        auto &enemy = dotio::testing::wake(scene.world(), 0, scene.cage().position - Vec2{0, 30});
+        enter(enemy, AiState::attack);
+        scene.pixels();
+        CHECK_MESSAGE(pixels_of(scene.runtime, dotio::state_color::attack) > 150,
+                      "a body behind the cage does not show");
+        enemy.is_active = false;
+        scene.world().free_ally(scene.cage());
+        scene.world().ally().leave();
+        scene.world().clear_moments();
+        REQUIRE(scene.cage().opened);
+        scene.pixels();
+        const int left = pixels_of(scene.runtime, dotio::ally_color::cage);
+        CHECK(pixels_of(scene.runtime, dotio::ally_color::held) == 0);
+        CHECK(left > 100);
+        CHECK(left < 0.7 * bars);
+    }
+}
+
+TEST_CASE("a Dotio ally is drawn with its direction and a ring that shrinks with its health, and shrinks as "
+          "it falls (#480)") {
+    for (const auto &[size, view] : cage_views()) {
+        CAPTURE(size.x);
+        CAPTURE(static_cast<int>(view.mode));
+        CageScene scene(size, view);
+        auto &ally = scene.world().ally();
+        const auto lit = [&] {
+            scene.pixels();
+            return pixels_of(scene.runtime, dotio::ally_color::ally);
+        };
+        const auto empty = scene.pixels();
+        REQUIRE(lit() == 0);
+        ally.free(scene.in_corridor());
+        auto drawn = scene.pixels();
+        const auto wide = static_cast<std::size_t>(size.x);
+        for (std::size_t i = 0; i < drawn.size(); ++i)
+            if (i % wide > wide / 2)
+                drawn[i] = empty[i];
+        const auto place = scene.changed(empty, drawn);
+        const float ring = 2 * dotio::world_length(24) * scene.runtime.camera.pixels_per_unit;
+        CHECK(place.size.x > 0.85f * ring);
+        CHECK(place.size.x < 1.4f * ring);
+        std::vector<int> shown{lit()};
+        for (int hit = 0; hit < 4; ++hit) {
+            ally.hit();
+            shown.push_back(lit());
+            CHECK(shown[shown.size() - 1] < shown[shown.size() - 2]);
+        }
+        CHECK(shown.back() < 0.85 * shown.front());
+        CHECK(shown.back() > 300);
+        scene.world().add_gift(
+            {.kind = dotio::GiftKind::mana, .position = scene.in_corridor() + Vec2{0, 45}});
+        CHECK_MESSAGE(lit() > 0.6 * shown.back(), "a gift's see-through disc takes the ally away");
+        ally.hit();
+        const int falling = lit();
+        for (int tick = 0; tick < 20; ++tick)
+            ally.update(1);
+        REQUIRE(ally.is_active);
+        CHECK(lit() < 0.5 * falling);
+    }
+}
+
+TEST_CASE("the mark on a Dotio ally points where it goes or shoots (#480)") {
+    CageScene scene({1280, 720}, {});
+    auto &ally = scene.world().ally();
+    ally.free(scene.in_corridor());
+    const Vec2 center = scene.runtime.camera.world_to_screen(dotio::to_world(scene.in_corridor()));
+    const auto dark = [&](Vec2 off) {
+        const auto drawn = scene.pixels();
+        const Vec2 at = center + off;
+        return brightness(drawn, {std::round(at.x), std::round(at.y)}, {1280, 720}) < 150;
+    };
+    CHECK(dark(Vec2{6, 0}));
+    CHECK_FALSE(dark(Vec2{-8, 0}));
+    auto &enemy = dotio::testing::wake(scene.world(), 0, scene.in_corridor() + Vec2{0, 200});
+    enter(enemy, AiState::attack);
+    enemy.hits_remaining = 9;
+    for (int tick = 0; tick < 2 * dotio::Ally::ticks_per_shot && ally.facing().y < 0.99f; ++tick)
+        ally.tick();
+    REQUIRE(ally.facing().y > 0.99f);
+    CHECK(dark(Vec2{0, 6}));
+    CHECK_FALSE(dark(Vec2{0, -8}));
+}
+
+TEST_CASE("the bolts of a Dotio ally are light green, the player's are not (#480)") {
+    for (const auto &[size, view] : cage_views()) {
+        CageScene scene(size, view);
+        scene.world().add_bolt(scene.in_corridor(), {1, 0});
+        scene.pixels();
+        CHECK(pixels_of(scene.runtime, dotio::ally_color::ally) == 0);
+        scene.world().add_ally_bolt(scene.in_corridor() + Vec2{0, 40}, {1, 0});
+        scene.pixels();
+        CHECK(pixels_of(scene.runtime, dotio::ally_color::ally) > 15);
+    }
+}
+
+TEST_CASE("a closed Dotio cage says above it that there is one ally at a time, inside the window, in every "
+          "view (#480)") {
+    for (const auto &[size, view] : cage_views()) {
+        CAPTURE(size.x);
+        CAPTURE(static_cast<int>(view.mode));
+        CageScene scene(size, view);
+        const auto empty = scene.pixels();
+        scene.world().get_player().body.position = scene.cage().position;
+        scene.world().ally().free(scene.cage().position);
+        scene.world().ally().tick();
+        REQUIRE(scene.world().moments().size() == 1);
+        scene.advance(1.0 / 60);
+        scene.advance(kinetra::feedback_playful.pulse_seconds);
+        scene.world().ally().leave();
+        scene.world().get_player().body.position += Vec2{-90, 0};
+        const auto text = scene.changed(empty, scene.pixels());
+        const auto cage = dotio::to_world(scene.cage().position);
+        const auto on_screen =
+            kinetra::SceneCamera{scene.runtime.camera, view}.screen(kinetra::at_height(cage, 0));
+        REQUIRE(on_screen);
+        CHECK(text.size.x > 120);
+        CHECK(text.left() >= 2);
+        CHECK(text.right() <= size.x - 2);
+        CHECK(text.bottom() < on_screen->y - 20);
+    }
+}
+
+namespace {
 dotio::OpenedReplay walked_to_the_right() {
     dotio::Application application(42);
     application.simulation().set_after_death(dotio::AfterDeath::wait);
@@ -5353,11 +5524,6 @@ struct GhostScene : FeedbackScene {
     }
 };
 
-int brightness(const Pixels &pixels, Vec2 at, Vec2 size) {
-    const auto &pixel = pixels[static_cast<std::size_t>(at.y) * static_cast<std::size_t>(size.x) +
-                               static_cast<std::size_t>(at.x)];
-    return pixel[0] + pixel[1] + pixel[2];
-}
 }
 
 TEST_CASE(

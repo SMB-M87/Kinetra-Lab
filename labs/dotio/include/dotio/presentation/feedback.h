@@ -29,8 +29,9 @@ inline constexpr std::array rings{state_color::wander,
 
 inline constexpr float feedback_ring_radius = 0.2f * Grid::cell_size;
 inline constexpr std::size_t wave_enemies = 3;
-inline constexpr double wave_text_seconds = 1.5, gift_text_seconds = 1;
-inline constexpr std::string_view wave_text = "WAVE CLEARED", round_text = "ROUND OVER";
+inline constexpr double wave_text_seconds = 1.5, gift_text_seconds = 1, cage_text_seconds = 1;
+inline constexpr std::string_view wave_text = "WAVE CLEARED", round_text = "ROUND OVER",
+                                  ally_down_text = "ALLY DOWN", one_ally_text = "ONE ALLY AT A TIME";
 
 struct FeedbackRing {
     kinetra::Pulse pulse{kinetra::feedback_playful.pulse_seconds, kinetra::feedback_playful.pulse_growth,
@@ -44,6 +45,12 @@ struct GiftLabel {
     kinetra::TextPop pop{kinetra::feedback_playful.text_seconds, kinetra::feedback_playful.text_from_scale};
     kinetra::Vec2 at{};
     std::array<int, gift_kinds.size()> taken{};
+    double left{};
+};
+
+struct CageLabel {
+    kinetra::TextPop pop{kinetra::feedback_playful.text_seconds, kinetra::feedback_playful.text_from_scale};
+    kinetra::Vec2 at{};
     double left{};
 };
 
@@ -63,6 +70,7 @@ class Feedback {
     std::string_view text() const { return text_; }
     const std::array<FeedbackRing, ring_count> &rings() const { return rings_; }
     const GiftLabel &gift() const { return gift_; }
+    const CageLabel &cage() const { return cage_; }
 
   private:
     using Hunter = std::pair<std::size_t, std::uint64_t>;
@@ -78,6 +86,7 @@ class Feedback {
     std::array<FeedbackRing, ring_count> rings_{};
     std::size_t next_ring_{};
     GiftLabel gift_;
+    CageLabel cage_;
     std::vector<Hunter> wave_;
     std::uint64_t resets_{};
 

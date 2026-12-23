@@ -216,6 +216,69 @@ TEST_CASE("gifts taken together are all named, equal ones added up, until the te
     CHECK(label.taken == std::array{1, 0});
 }
 
+TEST_CASE("a freed ally rings where its cage stands, and a fallen one says ALLY DOWN for a moment (#480)") {
+    Arena arena;
+    const Vec2 at = arena.player() + Vec2{200, 0};
+    arena.world->free_ally({.cell = {1, 1}, .position = at});
+    REQUIRE(arena.kinds() == Kinds{MomentKind::ally_freed});
+    arena.frame();
+    CHECK(arena.rings() == 1);
+    CHECK(arena.feedback.rings()[0].at == at);
+    CHECK(arena.feedback.rings()[0].size == doctest::Approx(1.9));
+    check_color(arena.feedback.rings()[0].color, ally_color::ally);
+    CHECK_FALSE(arena.feedback.pop().started());
+    for (int hit = 0; hit < 5; ++hit)
+        arena.world->ally().hit();
+    REQUIRE(arena.kinds() == Kinds{MomentKind::ally_fallen});
+    arena.frame();
+    CHECK(arena.rings() == 2);
+    CHECK(arena.feedback.text() == ally_down_text);
+    CHECK(arena.feedback.pop().started());
+    arena.frame(full, wave_text_seconds - 2 * frame_seconds);
+    CHECK(arena.feedback.pop().started());
+    arena.frame(full, 3 * frame_seconds);
+    CHECK_FALSE(arena.feedback.pop().started());
+}
+
+TEST_CASE("ALLY DOWN does not take the place of ROUND OVER (#480)") {
+    Arena arena;
+    arena.world->free_ally({.cell = {1, 1}, .position = arena.player() + Vec2{200, 0}});
+    for (int hit = 0; hit < 5; ++hit)
+        arena.world->ally().hit();
+    arena.world->get_player().health = 5;
+    arena.arrow();
+    arena.world->add_moment({.kind = MomentKind::ally_fallen, .at = arena.player()});
+    REQUIRE(arena.world->round_over());
+    arena.frame();
+    CHECK(arena.feedback.text() == round_text);
+}
+
+TEST_CASE("a cage that stays closed says why above it while the player touches it, and a second longer "
+          "(#480)") {
+    Arena arena;
+    const Vec2 at = arena.player() + Vec2{30, 0};
+    const auto &label = arena.feedback.cage();
+    const auto touch = [&] {
+        arena.world->add_moment({.kind = MomentKind::cage_closed, .at = at});
+        arena.frame();
+    };
+    CHECK_FALSE(label.pop.started());
+    touch();
+    REQUIRE(label.pop.started());
+    CHECK(label.at == at);
+    CHECK(arena.rings() == 0);
+    CHECK_FALSE(arena.feedback.pop().started());
+    CHECK(label.pop.scale(full) > 1);
+    for (int frame = 0; frame < 90; ++frame)
+        touch();
+    CHECK(label.pop.started());
+    CHECK_MESSAGE(label.pop.scale(full) == 1, "the text starts again on every touch");
+    arena.frame(full, cage_text_seconds - 2 * frame_seconds);
+    CHECK(label.pop.started());
+    arena.frame(full, 3 * frame_seconds);
+    CHECK_FALSE(label.pop.started());
+}
+
 TEST_CASE("the ring of a hit or a kill is as large as its enemy, and a large gift counts for two (#479)") {
     for (const bool elite : {false, true}) {
         CAPTURE(elite);
