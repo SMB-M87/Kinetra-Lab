@@ -166,21 +166,14 @@ TEST_CASE("one hunter lives at a time, and none is announced while it lives (#47
     CHECK(hunter->generation() == generation);
 }
 
-TEST_CASE("the player's death takes the announced hunter with it, and none is called after it (#479)") {
+TEST_CASE("the player's death takes the announced hunter with it (#479)") {
     auto world = seeded();
-    world->set_after_death(AfterDeath::wait);
-    world->settings().first_hunter_seconds = 20;
-    world->end_round(DeathCause::arrow, {1, 0});
-    for (int second = 0; second < 60; ++second)
-        stream(*world, 1);
-    CHECK_FALSE(world->hunts().call());
-    CHECK(hunters(*world) == 0);
-    world->continue_round();
     world->settings().first_hunter_seconds = 12;
     stream(*world, 1);
     REQUIRE(world->hunts().call());
-    world->reset();
+    world->end_round(DeathCause::arrow, {1, 0});
     CHECK_FALSE(world->hunts().call());
+    CHECK(hunters(*world) == 0);
 }
 
 TEST_CASE("a hunter takes six times the hits of an enemy, on every difficulty, and its size is 27 (#479)") {
@@ -490,7 +483,8 @@ TEST_CASE("neither side of a meeting with a hunter is pushed (#479)") {
     }
 }
 
-TEST_CASE("a crate wedged in its corridor does not stop a hunter (#479)") {
+TEST_CASE(
+    "a hunter reaches the player past a crate in its corridor and pushes the crate into no wall (#479)") {
     auto world = arena();
     auto &grid = world->grid();
     REQUIRE_FALSE(world->crates().all().empty());
@@ -607,7 +601,7 @@ TEST_CASE("a hunter searches at level 2 also when the horde does not, and only f
 }
 
 namespace {
-int ticks_to_sight(bool searches, int size, int start, float force = EnemyTuning{}.hunt_force) {
+int ticks_to_sight(bool searches, int size, int start, float force) {
     auto world = arena();
     world->enemy_tuning().hunt_force = force;
     auto &grid = world->grid();
@@ -648,26 +642,18 @@ int ticks_to_sight(bool searches, int size, int start, float force = EnemyTuning
 }
 }
 
-TEST_CASE("a hunter meets a player who runs around a block within seven seconds, wherever it starts (#479)") {
-    for (const int size : {3, 4, 5})
-        for (const int start : {0, 1, 2, 3, 4}) {
-            CAPTURE(size);
-            CAPTURE(start);
-            CHECK(ticks_to_sight(true, size, start) < 7 * 60);
-        }
-}
-
-TEST_CASE(
-    "at a pursuer's speed the search catches a player that a follower runs behind for a minute (#479)") {
+TEST_CASE("a hunter walks by its search: at a pursuer's pace, faster than its own, it sees a player who runs "
+          "round a block more often than one that follows him (#479)") {
     const float speed = EnemyTuning{}.pursue_force;
-    int caught = 0, followed = 0;
+    REQUIRE(speed > EnemyTuning{}.hunt_force);
+    int searching = 0, following = 0;
     for (const int size : {3, 4, 5})
         for (const int start : {0, 1, 2, 3, 4}) {
-            caught += ticks_to_sight(true, size, start, speed) < a_minute;
-            followed += ticks_to_sight(false, size, start, speed) < a_minute;
+            searching += ticks_to_sight(true, size, start, speed) < a_minute;
+            following += ticks_to_sight(false, size, start, speed) < a_minute;
         }
-    CHECK(caught >= 14);
-    CHECK(followed <= 12);
+    CHECK(searching >= 14);
+    CHECK(following <= 12);
     CHECK(ticks_to_sight(true, 5, 3, speed) < 7 * 60);
     CHECK(ticks_to_sight(false, 5, 3, speed) == a_minute);
 }

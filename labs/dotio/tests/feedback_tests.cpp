@@ -240,7 +240,7 @@ TEST_CASE("a freed ally rings where its cage stands, and a fallen one says ALLY 
     CHECK_FALSE(arena.feedback.pop().started());
 }
 
-TEST_CASE("an announced hunter gives no ring where it waits, and a fallen one its kill ring (#479)") {
+TEST_CASE("an announced hunter gives no ring where it waits (#479)") {
     Arena arena;
     dotio::testing::call_hunter(*arena.world);
     REQUIRE(arena.kinds() == Kinds{MomentKind::hunter_called});
