@@ -37,6 +37,7 @@ inline constexpr std::array<Configuration, 11> configurations{Configuration::mea
                                                               Configuration::river};
 
 Configuration configuration_of(const WorldSettings &settings);
+bool tells_one_line(const WorldSettings &settings);
 std::string_view configuration_label(Configuration configuration);
 std::string_view configuration_card(Configuration configuration);
 std::string_view world_card(const WorldSettings &settings);
