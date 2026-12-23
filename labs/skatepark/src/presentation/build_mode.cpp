@@ -121,7 +121,7 @@ BuildStep BuildMode::advance(const kinetra::Input &input, const BarPress &presse
     }
     for (const auto action :
          {BuildAction::place, BuildAction::turn, BuildAction::remove, BuildAction::undo, BuildAction::view,
-          BuildAction::zoom, BuildAction::ride, BuildAction::previous, BuildAction::next})
+          BuildAction::zoom, BuildAction::parks, BuildAction::ride, BuildAction::previous, BuildAction::next})
         if (actions_[action].started) {
             if (action == BuildAction::place && focus_)
                 press(BarPlace{*focus_}, built, done);
@@ -314,6 +314,9 @@ void BuildMode::act(BuildAction action, BuiltPark &built, BuildStep &done) {
     case BuildAction::zoom:
         camera_.next_distance();
         camera_.look_at(marker_);
+        break;
+    case BuildAction::parks:
+        done.parks = true;
         break;
     case BuildAction::ride:
         done.ride = true;
