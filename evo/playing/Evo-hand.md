@@ -50,7 +50,7 @@ The hunters you release are not replaced when they die. They live as long as the
 
 ## Before you click
 
-The pointer shows what a right click would do. FOOD and HUNTERS draw a ring where things will land. WOOD, STONE and FIRE draw a ring around the camp that would get it, with a line of text such as RIGHT CLICK: GIVE WOOD. When a click would do nothing you see a small dim ring and the reason: NO CAMP HERE, or NO CHARGE LEFT: IT REFILLS.
+The pointer shows what a right click would do. FOOD and HUNTERS draw a ring where things will land: on the floor under the pointer, also when the [view is tilted](Shared-views). WOOD, STONE and FIRE draw a ring around the camp that would get it, with a line of text such as RIGHT CLICK: GIVE WOOD. When a click would do nothing you see a small dim ring and the reason: NO CAMP HERE, or NO CHARGE LEFT: IT REFILLS.
 
 DROUGHT has no place, so it has no ring. While one runs, a countdown stands at the top right and a band of its color lies along the edges of the window.
 

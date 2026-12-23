@@ -36,7 +36,7 @@ Start ONE LINE and press LAB. In the panel WORLD RULES, FOOD GROWS says `2 A SEC
 
 The button RULES stands beside STATS in LAB; PLAY does not have it. On a computer the panel is open from the start, at the top left, and in the open world beside or under the map. On a phone it is a sheet from the bottom, and opening it is up to you.
 
-The small mark on each track is the value the world began with. Drag a knob, press the track to jump there, or turn the wheel over a slider for one step at a time. With two fingers you can move two sliders. On a keyboard TAB picks a slider and Q and E move it. RESET is dim while nothing has changed.
+The small mark on each track is the value the world began with. Drag a knob, press the track to jump there, or turn the wheel over a slider for one step at a time. With two fingers you can move two sliders. On a keyboard R picks the next slider and Q and E move it. RESET is dim while nothing has changed.
 
 The rules, the statistics and the panel of a creature sometimes want the same place. Then the one you ask for last wins: RULES closes what is in its way, and opening the statistics or choosing a creature hides the rules.
 

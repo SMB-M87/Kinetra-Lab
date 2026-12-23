@@ -1,6 +1,6 @@
 # Reading what you see in Evo's world
 
-The window shows Evo's world from above. Everything in it means something: a rim says which tribe a creature belongs to, a spark on its back that it knows how to make fire. This page tells you how to read what you see. If you forget, the button with the question mark explains anything you point at.
+The window shows Evo's world from above, or [at an angle](#at-an-angle) if you like. Everything in it means something: a rim says which tribe a creature belongs to, a spark on its back that it knows how to make fire. This page tells you how to read what you see. If you forget, the button with the question mark explains anything you point at.
 
 ## Table of contents
 
@@ -9,6 +9,7 @@ The window shows Evo's world from above. Everything in it means something: a rim
 - [The ground](#the-ground)
 - [Camps](#camps)
 - [Night](#night)
+- [At an angle](#at-an-angle)
 - [A brain at work](#a-brain-at-work)
 - [The whole brain](#the-whole-brain)
 - [Asking what something is](#asking-what-something-is)
@@ -59,6 +60,14 @@ A camp is a round of trodden ground inside a ring in its tribe's color. Its pile
 
 In a world with [nights](Evo-habitats-night#night-and-day) the ground dims, and creatures and food lose color wherever no fire shines. Moonlit nights are silvery, the others darker. Fires burn a little brighter. What lies outside the light is where the hunters are.
 
+## At an angle
+
+Press TAB and the world tips over to [2.5D, then 3D](Shared-views). Now things have a height. Walls, huts and kilns stand up, smoke rises, and a creature is a low body with an eye. Its rings lie at its top, a little above its feet.
+
+Some things look different from 2D. A hut may hide a creature behind it, or one that shelters inside. And you see rocks, walls and camps on ground that your creatures have not reached yet, which the [map](Evo-panels#the-map) does not show.
+
+The creatures live the same run whichever view you choose.
+
 ## A brain at work
 
 Why does she turn left there? Switch to [LAB](Evo-playing#two-views-play-and-lab) and click her. In the world you now see how far she senses and a line to what she is after. The panel at the right answers in three steps, from the top down:
@@ -89,4 +98,4 @@ Press `?` beside SETTINGS and rest the pointer on anything. A card tells what it
 
 A test requires that nothing on the screen lacks a card, in every world and with every debug layer on. The texts of all cards are on the [cards page](Evo-docs-cards); [Labs](Labs#explain-cards) tells how cards work.
 
-The drawing itself is in [presentation.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/presentation/presentation.cpp), and LAB's part in [lab_view.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/presentation/lab_view.cpp). What the panel says, such as the goal in words, is worked out without a window in [inspection.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/inspection.h). It only reads the world: no rule depends on a lean, a trail or a leg.
+The world is drawn in [world_drawing.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/presentation/world_drawing.cpp), the panels in [presentation.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/presentation/presentation.cpp), and LAB's part in [lab_view.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/presentation/lab_view.cpp). What the panel says, such as the goal in words, is worked out without a window in [inspection.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/inspection.h). It only reads the world: no rule depends on a lean, a trail or a leg.
