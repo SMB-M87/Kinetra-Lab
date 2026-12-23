@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kinetra_lab/gif_button.h"
 #include "kinetra_lab/testing/touch_session.h"
 #include "parks_helpers.h"
 
@@ -70,6 +71,7 @@ struct ParksPlayer {
         auto guide = std::make_shared<kinetra_lab::GuideMemory>();
         guide->store = store;
         guide->files = files;
+        guide->gif = std::make_shared<kinetra_lab::GifPress>();
         return guide;
     }
 
