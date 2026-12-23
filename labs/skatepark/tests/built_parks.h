@@ -143,7 +143,7 @@ inline std::vector<KeptPark> built_parks() {
     parks.push_back(Site()
                         .floor(6, 6)
                         .fill({quarter, pad, ledge, square_rail}, 27, 3.5f, most_parts)
-                        .named("As big as it gets", {-29, -29}));
+                        .named("As big as it gets", {-29.5f, -29}));
     return parks;
 }
 
