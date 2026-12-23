@@ -50,7 +50,7 @@ A preview gets `kinetra_lab::preview_memory()`: calm mode and sound as they are,
 
 A lab's own program, such as `kinetra_dotio`, makes its first session from its own command line and gives it to `launcher::run_alone()`. That runs the same loop with only that lab's registration. So its DIFFICULTY button opens the page of difficulties, and a pick there starts a new round with the same seed.
 
-The program must make one memory for the whole run (`kinetra_lab::guide_memory()`), build its first session with it and pass it on in `Options::guide`. Otherwise calm mode and sound would jump back at the second start.
+The program must make one memory for the whole run (`kinetra_lab::window_guide_memory()`, which also gives the lab its [GIF button](Launcher-overlays-gif#giving-a-lab-the-button)), build its first session with it and pass it on in `Options::guide`. Otherwise calm mode and sound would jump back at the second start.
 
 In Evo a world you pick from that page takes the seed of the command line, also when the first world was loaded from a file with another.
 
@@ -62,6 +62,7 @@ All of it is in [launcher/](https://github.com/SMB-M87/Kinetra-Lab/tree/main/lau
 - `alone`: a lab started on its own;
 - `attract`: the [scenes that play over an untouched menu](Launcher#when-nobody-is-there);
 - `my_data` and `notice`: the rows for your data and the panel that reports on them ([scenes and data](Launcher-files));
+- `gif`: [saving the last ten seconds](Launcher-overlays-gif);
 - `stills` and `png_reader`: the pictures on the cards;
 - `main.cpp`: the options.
 
@@ -74,7 +75,8 @@ Everything except `main.cpp` and the pictures is the library `kinetra_sessions`,
 3. Let its session derive from `kinetra_lab::Session`, return the request of its settings panel, set the title of the window to the lab's name, and describe itself in `status()`.
 4. If it has a page of choices, pass `kinetra::LeaveAction` with a label and `SessionRequest::configurations` to its settings panel, as Demo does with SCENARIOS. The first button then leads to that page.
 5. Give it a [scene for the untouched menu](#a-scene-for-the-untouched-menu).
-6. Extend `kinetra_menu` with the new name, and add its scenes to the [capture tool](Tools-capture).
+6. Give its session the [GIF button](Launcher-overlays-gif#giving-a-lab-the-button), and add the lab to the two lists in `applications.cpp` that wrap it and name its files.
+7. Extend `kinetra_menu` with the new name, and add its scenes to the [capture tool](Tools-capture).
 
 ## A scene for the untouched menu
 

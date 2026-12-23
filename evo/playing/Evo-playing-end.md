@@ -47,7 +47,7 @@ The picture has room for 12 generations of 9 creatures. In a larger family the l
 | LOOK IN LAB | Opens this run in [LAB](Evo-playing#two-views-play-and-lab), where the world goes on. PLAY brings the card back, with the ending it had |
 | LAUNCHER | Back to the start menu |
 
-Space, Enter, the A button of a gamepad, or a press anywhere beside the buttons does the same as the first button. For half a second after the card appears nothing reacts, so a click meant for the world does not start a new run. SETTINGS and `?` keep working, and `?` explains every part of the card.
+Space, Enter, the A button of a gamepad, or a press anywhere beside the buttons does the same as the first button. For half a second after the card appears nothing reacts, so a click meant for the world does not start a new run. SETTINGS, [GIF](Launcher-overlays-gif) and `?` keep working, and `?` explains every part of the card.
 
 The rules you changed in LAB stay, as they do with RESTART. TRY AGAIN with other [rules](Evo-rules) is therefore a fair way to find out what a rule does.
 

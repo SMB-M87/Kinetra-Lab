@@ -28,6 +28,7 @@ The same script then uses the page as a person would. Each check guards somethin
 - **Cards.** Every card in the start menu shows its picture, and the card under the pointer plays its scene.
 - **Leaving a lab.** A page cannot close itself. EXIT must therefore lead back to the start menu, and the menu itself must not offer EXIT.
 - **A phone.** i4sim opens at the size of a phone, upright and on its side, with touch. The script taps COMPARE, chooses, starts and ends the comparison. Every button must lie within the visible part of the screen.
+- **Saving a GIF.** In Demo, a tap on GIF and then F9 must each [download a whole GIF](Launcher-overlays-gif).
 
 These checks look at fixed places in the picture, measured from the layout. If you move something in the menu or a toolbar, a check may fail although the page works. Its message names the place it tried. The settings panel lets a little of the scene shine through, so a check there has to accept small differences in color.
 

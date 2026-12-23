@@ -37,6 +37,7 @@ A lab's rules thus *cannot* open a file by accident. [Lab boundaries](Work-agent
 - **[debug.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/debug.h)**: the rows every debug menu has, such as RUNNING, UPS and ZOOM, and the names that rows get in the log ([debug menu](Launcher-overlays-debug)).
 - **[status.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/status.h)**: the items that every lab's strip of statistics has, UPS with its bar and Running or Paused, and names in sentence case ([what the bar tells](Launcher-overlays-time#when-the-computer-cannot-keep-up)).
 - **[guide.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/guide.h)**: the `?` button, what a lab remembers during a run ([explain cards](Shared-cards)), and the view it is seen in ([the three views](Shared-views)).
+- **[gif_button.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/gif_button.h)**: the GIF button in a lab's toolbar, and which presses it takes from the game ([saving a GIF](Launcher-overlays-gif#giving-a-lab-the-button)).
 - **[sound.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/sound.h)**: the queue of sounds to play ([look and sound](Shared-look)).
 
 The list of settings rows and the rows of the debug menu need no window to be built, so tests can read and press them directly.

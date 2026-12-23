@@ -70,7 +70,7 @@ The layers in the debug menu draw the same things in the world, for everybody. A
 
 ![The AIDS layer in Demo](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/demo-aids.png)
 
-The `?` button at the right of the toolbar explains anything on screen that you point at. How that works is the same [in every lab](Labs#explain-cards); Demo's texts are on its [cards page](Demo-docs-cards).
+The `?` button in the toolbar explains anything on screen that you point at. How that works is the same [in every lab](Labs#explain-cards); Demo's texts are on its [cards page](Demo-docs-cards).
 
 The debug menu also has rows for the values behind the movement, such as the top speed and how far ahead an agent looks. Change one and you see the effect at once. RESET PARAMETERS puts them back.
 

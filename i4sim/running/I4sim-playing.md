@@ -86,7 +86,7 @@ Two tools answer the question "why does it do that?".
 
 Neither tool changes the run. They compute only what you asked to see, and the factory comes out the same with and without them.
 
-For anything on screen that you do not recognize there is the `?` button at the right of the toolbar. While it is on, pointing at a thing shows a card that explains it. The factory keeps running. The texts are on i4sim's [cards page](I4sim-docs-cards), and [explain cards](Labs#explain-cards) tells how they work in every lab. On the blueprint screen the cards do not show yet.
+For anything on screen that you do not recognize there is the `?` button in the toolbar. While it is on, pointing at a thing shows a card that explains it. The factory keeps running. The texts are on i4sim's [cards page](I4sim-docs-cards), and [explain cards](Labs#explain-cards) tells how they work in every lab. On the blueprint screen the cards do not show yet.
 
 ## The status strip
 
