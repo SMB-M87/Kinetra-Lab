@@ -14,6 +14,7 @@
 #include "launcher/alone.h"
 #include "launcher/applications.h"
 #include "launcher/attract.h"
+#include "launcher/gif.h"
 #include "launcher/my_data.h"
 #include "launcher/notice.h"
 #include <SDL2/SDL.h>
@@ -31,14 +32,17 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -118,20 +122,27 @@ std::size_t actions_of(Variant variant) {
     return variant == Variant::dotio ? dotio::settings_action_rows : 0;
 }
 
+bool has_view(Variant variant) {
+    return variant == Variant::demo || variant == Variant::dotio || variant == Variant::i4sim;
+}
+
 struct PanelLayout {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
+    kinetra::ViewSettings view;
+    std::size_t actions;
+    bool with_view;
     SettingsOverlay overlay;
     Camera2D camera;
     SyntheticInput mirror_input;
-    std::size_t actions;
-    explicit PanelLayout(std::size_t sim_lines, Vec2 viewport, std::size_t action_rows = 0)
-        : overlay(
+    PanelLayout(std::size_t sim_lines, Vec2 viewport, Variant variant)
+        : actions(actions_of(variant)), with_view(has_view(variant)),
+          overlay(
               kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound,
                                          std::vector<std::string>(sim_lines, "LINE"), {"LINE"},
-                                         std::vector<kinetra::ActionRow>(action_rows, {"ACTION", [] {}}))),
-          actions(action_rows) {
+                                         std::vector<kinetra::ActionRow>(actions, {"ACTION", [] {}}),
+                                         with_view ? std::optional(kinetra::view_row(view)) : std::nullopt)) {
         camera.viewport = viewport;
         overlay.update(mirror_input.tap(Key::control).next_frame(), camera);
     }
@@ -142,7 +153,8 @@ struct PanelLayout {
         return click_at(input, point);
     }
     Input click_row(SyntheticInput &input, std::string_view label) {
-        return click(input, overlay.row_point(camera.viewport, kinetra_lab::settings_row(label, actions)));
+        return click(
+            input, overlay.row_point(camera.viewport, kinetra_lab::settings_row(label, actions, with_view)));
     }
     Input click_action(SyntheticInput &input, float x) {
         return click(input, overlay.screen_point(camera.viewport, {x, overlay.actions_y() + 3}));
@@ -299,7 +311,7 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         session->advance(0, settings_key(input), runtime.camera);
         CHECK_MESSAGE(paused(*session), "settings did not pause");
         session->render(runtime);
-        PanelLayout layout(variant == Variant::dotio ? 4 : 5, runtime.camera.viewport, actions_of(variant));
+        PanelLayout layout(variant == Variant::dotio ? 4 : 5, runtime.camera.viewport, variant);
         const float zoom_in_panel = runtime.camera.pixels_per_unit;
         session->advance(0, input.scroll(2).next_frame(), runtime.camera);
         CHECK_MESSAGE(runtime.camera.pixels_per_unit == zoom_in_panel, "the wheel zoomed behind the panel");
@@ -322,7 +334,7 @@ TEST_CASE("settings pause toggle and navigate in demo and dotio") {
         session->advance(0, input.tap(Key::m).next_frame(), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::none, "M returns to the menu");
         session->advance(0, settings_key(input), runtime.camera);
-        PanelLayout reopened(variant == Variant::dotio ? 4 : 5, runtime.camera.viewport, actions_of(variant));
+        PanelLayout reopened(variant == Variant::dotio ? 4 : 5, runtime.camera.viewport, variant);
         session->advance(0, reopened.click_action(input, SettingsOverlay::exit_x), runtime.camera);
         CHECK_MESSAGE(session->request() == SessionRequest::exit, "settings EXIT did not ask for exit");
         session->advance(0, reopened.click_action(input, SettingsOverlay::leave_x), runtime.camera);
@@ -671,7 +683,7 @@ TEST_CASE("SCENARIOS in demo, DIFFICULTY in dotio and HABITATS in evo ask for th
         CHECK_MESSAGE(std::ranges::find(rows, label, &kinetra::DebugRowLabel::label) == rows.end(),
                       "the button is still a row of the debug menu");
         session->advance(0, settings_key(input), runtime.camera);
-        PanelLayout layout(sim_lines, runtime.camera.viewport, actions_of(variant));
+        PanelLayout layout(sim_lines, runtime.camera.viewport, variant);
         if (variant == Variant::demo)
             session->advance(0, layout.click_row(input, "DEBUG MODE"), runtime.camera);
         session->render(runtime);
@@ -969,8 +981,7 @@ class OpensItsMenu final : public Session {
   public:
     OpensItsMenu(std::unique_ptr<Session> lab, Variant variant, std::size_t sim_lines, Vec2 viewport,
                  bool &asked)
-        : lab_(std::move(lab)), variant_(variant), asked_(asked),
-          layout_(sim_lines, viewport, actions_of(variant)) {}
+        : lab_(std::move(lab)), variant_(variant), asked_(asked), layout_(sim_lines, viewport, variant) {}
     OpensItsMenu(const OpensItsMenu &) = delete;
     OpensItsMenu &operator=(const OpensItsMenu &) = delete;
     void advance(double, const Input &, Camera2D &camera) override {
@@ -1071,7 +1082,7 @@ TEST_CASE("on a page that cannot end the program, a lab's settings EXIT lands in
          {Lab{Variant::demo, 4}, Lab{Variant::dotio, 3}, Lab{Variant::evo, 8}}) {
         CAPTURE(static_cast<int>(variant));
         LeftLab lab(variant, runtime.camera, false);
-        PanelLayout layout(sim_lines, runtime.camera.viewport, actions_of(variant));
+        PanelLayout layout(sim_lines, runtime.camera.viewport, variant);
         CHECK(lab.step(lab.input.next_frame(), runtime.camera) == SessionStep::running);
         CHECK(lab.step(settings_key(lab.input), runtime.camera) == SessionStep::running);
         auto step = SessionStep::running;
@@ -1170,7 +1181,7 @@ TEST_CASE(
          {Lab{Variant::demo, 4}, Lab{Variant::dotio, 3}, Lab{Variant::evo, 8}}) {
         CAPTURE(static_cast<int>(variant));
         LeftLab lab(variant, runtime.camera, false);
-        PanelLayout layout(sim_lines, runtime.camera.viewport, actions_of(variant));
+        PanelLayout layout(sim_lines, runtime.camera.viewport, variant);
         CHECK(lab.step(lab.input.next_frame(), runtime.camera) == SessionStep::running);
         CHECK(lab.step(settings_key(lab.input), runtime.camera) == SessionStep::running);
         const auto exit = layout.overlay.screen_point(
@@ -1202,7 +1213,7 @@ TEST_CASE("on a page that cannot end the program, a lab left through EXIT starts
             if (round > 0)
                 lab.host.start({0, selection.configuration}, runtime.camera);
             REQUIRE(lab.host.session());
-            PanelLayout layout(sim_lines, runtime.camera.viewport, actions_of(variant));
+            PanelLayout layout(sim_lines, runtime.camera.viewport, variant);
             CHECK(lab.step(lab.input.next_frame(), runtime.camera) == SessionStep::running);
             CHECK(lab.step(settings_key(lab.input), runtime.camera) == SessionStep::running);
             auto step = SessionStep::running;
@@ -1417,4 +1428,220 @@ TEST_CASE("the Enter that stops an attract scene starts no lab, and the menu is 
     CHECK(run_launcher(runtime, std::move(registrations), std::nullopt, 12, std::move(bindings)) == 12);
     CHECK(scenes >= 2);
     CHECK_MESSAGE(labs == 0, "the press that stops a scene does not reach the menu");
+}
+
+namespace {
+struct GifFolder {
+    std::filesystem::path path =
+        std::filesystem::temp_directory_path() /
+        ("kinetra-lab-gif-window-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    GifFolder() { std::filesystem::create_directories(path); }
+    GifFolder(const GifFolder &) = delete;
+    GifFolder &operator=(const GifFolder &) = delete;
+    ~GifFolder() {
+        std::error_code ignored;
+        std::filesystem::remove_all(path, ignored);
+    }
+    [[nodiscard]] std::vector<std::string> gifs() const {
+        std::vector<std::string> names;
+        if (std::filesystem::is_directory(path / "gifs"))
+            for (const auto &entry : std::filesystem::directory_iterator(path / "gifs"))
+                names.push_back(entry.path().filename().string());
+        std::ranges::sort(names);
+        return names;
+    }
+};
+
+struct GifRun {
+    static constexpr double tick = 0.04;
+    Runtime &runtime;
+    launcher::Options options;
+    std::unique_ptr<Session> session;
+    SyntheticInput device{};
+
+    GifRun(Runtime &window, const GifFolder &folder, Variant variant)
+        : GifRun(window, std::make_shared<kinetra_lab::FolderStore>(folder.path), variant) {}
+    GifRun(Runtime &window, std::shared_ptr<kinetra_lab::Store> store, Variant variant)
+        : runtime(window), options{.seed = 42,
+                                   .dotio_difficulty = dotio::default_difficulty,
+                                   .store = std::move(store),
+                                   .gif = std::make_shared<kinetra_lab::GifPress>()} {
+        const auto selection = launcher::selection(variant, options);
+        session = launcher::applications(options)
+                      .at(selection.application)
+                      .create(runtime.camera, selection.configuration);
+    }
+    void step(const Input &input) {
+        session->advance(tick, input, runtime.camera);
+        session->render(runtime);
+        glFinish();
+    }
+    void steps(int count) {
+        for (int frame = 0; frame < count; ++frame)
+            step(device.next_frame());
+    }
+    void open_blueprint(Variant variant) {
+        if (variant != Variant::i4sim)
+            return;
+        step(first_blueprint(*session, device, runtime.camera));
+        step(device.tap(Key::enter).next_frame());
+    }
+    [[nodiscard]] launcher::WithGif &wrapper() const { return dynamic_cast<launcher::WithGif &>(*session); }
+    [[nodiscard]] std::optional<launcher::GifNote::Kind> note() const {
+        const auto &shown = wrapper().note();
+        return shown ? std::optional(shown->kind) : std::nullopt;
+    }
+};
+
+constexpr std::array gif_labs{std::pair{Variant::demo, std::string_view("-demo.gif")},
+                              std::pair{Variant::dotio, std::string_view("-dotio.gif")},
+                              std::pair{Variant::i4sim, std::string_view("-i4sim.gif")},
+                              std::pair{Variant::evo, std::string_view("-evo.gif")},
+                              std::pair{Variant::reversi, std::string_view("-reversi.gif")}};
+const Vec2 gif_place = SettingsOverlay::gif_cell(GifButton::shown).center();
+}
+
+TEST_CASE("the GIF button in every lab saves one GIF and leaves the run and the kept frames as they were "
+          "(#498)") {
+    using Kind = launcher::GifNote::Kind;
+    Runtime runtime("GIF button", 640, 480);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    for (int frame = 0; frame < 2; ++frame) {
+        runtime.begin({0, 0, 0, 1});
+        runtime.end();
+    }
+    for (const auto &[variant, ending] : gif_labs) {
+        CAPTURE(ending);
+        const auto play = [&](bool pressed, const GifFolder &folder) {
+            const Camera2D before = runtime.camera;
+            GifRun run(runtime, folder, variant);
+            run.open_blueprint(variant);
+            if (variant != Variant::i4sim && variant != Variant::reversi)
+                run.step(run.device.tap(Key::space).next_frame());
+            run.device.move_to(gif_place);
+            run.steps(12);
+            if (pressed)
+                run.device.click();
+            run.steps(1);
+            CHECK(run.note() == (pressed ? std::optional(Kind::saving) : std::nullopt));
+            run.steps(23);
+            CHECK(run.note() == (pressed ? std::optional(Kind::saved) : std::nullopt));
+            auto kept = runtime.history().frames();
+            CHECK(runtime.history().keeping());
+            run.session.reset();
+            CHECK_FALSE_MESSAGE(runtime.history().keeping(), "a lab that was left still keeps its frames");
+            runtime.camera = before;
+            return kept;
+        };
+        const GifFolder pressed_folder, quiet_folder;
+        const auto pressed = play(true, pressed_folder), quiet = play(false, quiet_folder);
+        const auto gifs = pressed_folder.gifs();
+        REQUIRE(gifs.size() == 1);
+        CHECK(gifs.front().ends_with(ending));
+        CHECK(quiet_folder.gifs().empty());
+        REQUIRE_FALSE(pressed.empty());
+        REQUIRE(pressed.size() == quiet.size());
+        for (std::size_t frame = 0; frame < pressed.size(); ++frame) {
+            CAPTURE(frame);
+            CHECK_MESSAGE(pressed[frame]->rgba() == quiet[frame]->rgba(),
+                          "the note is in a kept frame, or the press changed the run");
+        }
+    }
+}
+
+TEST_CASE("F9 saves a GIF in every lab, also with the settings panel open, and a lab that is left finishes "
+          "its GIF (#498)") {
+    Runtime runtime("GIF key", 640, 480);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    for (const auto &[variant, ending] : gif_labs) {
+        CAPTURE(ending);
+        const GifFolder folder;
+        GifRun run(runtime, folder, variant);
+        run.steps(12);
+        run.step(click_at(run.device, SettingsOverlay::toolbar_cell(0, 64).center()));
+        run.steps(1);
+        run.device.tap(Key::f9);
+        run.steps(1);
+        CHECK(run.note() == launcher::GifNote::Kind::saving);
+        CHECK(folder.gifs().empty());
+        run.session.reset();
+        REQUIRE(folder.gifs().size() == 1);
+        CHECK(folder.gifs().front().ends_with(ending));
+    }
+}
+
+TEST_CASE("the GIF note is drawn over the lab and goes away by itself (#498)") {
+    Runtime runtime("GIF note", 640, 480);
+    runtime.reader().read_back(true);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    const GifFolder folder;
+    GifRun run(runtime, folder, Variant::reversi);
+    run.steps(12);
+    run.device.tap(Key::f9);
+    run.steps(20);
+    REQUIRE(run.wrapper().note());
+    const auto note = launcher::gif_note_layout(kinetra::ui::overlay_theme(runtime), runtime.camera.viewport,
+                                                *run.wrapper().note());
+    const Aabb mark{note.mark.corner, note.mark.corner + note.mark.size};
+    const auto green = kinetra::ui::overlay_theme(runtime).colors.on;
+    CHECK(inked(runtime, mark, green) > 20);
+    run.steps(int(launcher::WithGif::note_seconds / GifRun::tick) + 2);
+    CHECK_FALSE(run.wrapper().note());
+    CHECK(inked(runtime, mark, green) == 0);
+}
+
+TEST_CASE("a run that keeps nothing keeps no frames either, and F9 says so in every lab (#498)") {
+    Runtime runtime("GIF without data", 640, 480);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    for (const auto &[variant, ending] : gif_labs) {
+        CAPTURE(ending);
+        GifRun run(runtime, std::make_shared<kinetra_lab::MemoryStore>(), variant);
+        run.steps(6);
+        CHECK_FALSE(runtime.history().keeping());
+        CHECK_FALSE(run.note());
+        run.device.tap(Key::f9);
+        run.steps(1);
+        CHECK(run.note() == launcher::GifNote::Kind::refused);
+        run.steps(6);
+        CHECK(run.note() == launcher::GifNote::Kind::refused);
+        CHECK_FALSE(runtime.history().keeping());
+    }
+}
+
+TEST_CASE("two GIFs after each other are two whole files, and the second has the later frames (#498)") {
+    Runtime runtime("Two GIFs", 640, 480);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    const GifFolder folder;
+    GifRun run(runtime, folder, Variant::demo);
+    const auto save = [&] {
+        run.steps(12);
+        run.device.tap(Key::f9);
+        run.steps(1);
+        CHECK(run.note() == launcher::GifNote::Kind::saving);
+        run.steps(40);
+        CHECK(run.note() == launcher::GifNote::Kind::saved);
+        return folder.gifs();
+    };
+    const auto size = [&](const std::string &name) {
+        return std::filesystem::file_size(folder.path / "gifs" / name);
+    };
+    const auto first = save();
+    REQUIRE(first.size() == 1);
+    const auto first_size = size(first.front());
+    const auto both = save();
+    REQUIRE(both.size() == 2);
+    const auto second = both.front() == first.front() ? both.back() : both.front();
+    CHECK(size(first.front()) == first_size);
+    CHECK_MESSAGE(size(second) > first_size, "the second GIF has no more frames than the first");
 }

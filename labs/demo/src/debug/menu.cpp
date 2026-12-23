@@ -15,52 +15,6 @@ using kinetra::DebugEntry;
 using kinetra::DebugEntryKind;
 
 using kinetra_lab::name_cards;
-using kinetra_lab::RowCard;
-
-constexpr RowCard simulation_cards[]{
-    {"RUNNING", "demo.menu.running"}, {"SINGLE TICK", "demo.menu.single_tick"},
-    {"UPS", "demo.menu.ups"},         {"FPS", "demo.menu.fps"},
-    {"ZOOM", "demo.menu.zoom"},       {"GHOST CAMERA", "demo.menu.ghost_camera"}};
-
-constexpr RowCard layer_cards[]{
-    {"VELOCITY", "demo.layer.velocity"},
-    {"FORCES", "demo.layer.forces"},
-    {"SEEK", "demo.layer.seek"},
-    {"AVOIDANCE", "demo.layer.avoidance"},
-    {"SEPARATION", "demo.layer.separation"},
-    {"RESULT", "demo.layer.result"},
-    {"AIDS", "demo.layer.aids"},
-    {"ENCOUNTER", "demo.layer.encounter"},
-    {"WANTED", "demo.layer.wanted"},
-    {"TRAIL", "demo.layer.trail"},
-    {"SENSING", "demo.layer.sensing"},
-    {"ALL BODIES", "demo.layer.all_bodies"},
-    {"PATHS", "demo.layer.paths"},
-    {"COLLISION SHAPES", "demo.layer.collision_shapes"},
-    {"ACTIVE AGENTS", "demo.layer.active_agents"},
-    {"HOME RANGE", "demo.layer.home_range"},
-    {"SHOWCASE", "demo.layer.showcase"},
-};
-
-constexpr RowCard motion_cards[]{
-    {"MAX SPEED", "demo.menu.max_speed"},  {"ACCELERATION", "demo.menu.acceleration"},
-    {"RESPONSE", "demo.menu.response"},    {"CLEARANCE", "demo.menu.clearance"},
-    {"HORIZON", "demo.menu.horizon"},      {"PASSING BIAS", "demo.menu.passing_bias"},
-    {"LOOKAHEAD", "demo.menu.lookahead"},  {"SEPARATION", "demo.menu.separation"},
-    {"SEP WEIGHT", "demo.menu.sep_weight"}};
-
-constexpr RowCard agent_cards[]{{"HOME RANGE", "demo.menu.home_range"},
-                                {"WANDER REACH", "demo.menu.wander_reach"},
-                                {"WANDER JITTER", "demo.menu.wander_jitter"},
-                                {"CLICK SETS GOAL", "demo.menu.click_sets_goal"},
-                                {"PASSING", "demo.menu.passing"}};
-
-constexpr RowCard system_cards[]{{"SHOWCASE RUNNER", "demo.menu.showcase_runner"},
-                                 {"STEER AGENTS", "demo.menu.steer_agents"},
-                                 {"STEER PLAYER", "demo.menu.steer_player"},
-                                 {"STEP WORLD", "demo.menu.step_world"}};
-
-constexpr RowCard bottom_cards[]{{"RESET PARAMETERS", "demo.menu.reset_parameters"}};
 
 const char *avoidance_name(bool reciprocal) {
     return reciprocal ? "RECIPROCAL" : "LEGACY";
@@ -105,7 +59,7 @@ void add_simulation_entries(Application &application, DebugChoices &choices,
                        .card = "demo.menu.gravity"});
     entries.push_back(kinetra_lab::zoom_entry(choices.zoom));
     entries.push_back(kinetra::debug_check("GHOST CAMERA", choices.ghost));
-    name_cards(entries, first, simulation_cards);
+    name_cards(entries, first, "demo.menu");
 }
 
 void add_layer_entries(DebugChoices &choices, std::vector<DebugEntry> &entries) {
@@ -115,7 +69,7 @@ void add_layer_entries(DebugChoices &choices, std::vector<DebugEntry> &entries) 
         if (row.layer != Layer::separation || !choices.reciprocal_avoidance)
             rows.push_back(row);
     kinetra::add_layer_rows(entries, choices.layers, rows);
-    name_cards(entries, first, layer_cards);
+    name_cards(entries, first, "demo.layer");
 }
 
 void add_motion_entries(Application &application, DebugChoices &choices, std::vector<DebugEntry> &entries) {
@@ -144,7 +98,7 @@ void add_motion_entries(Application &application, DebugChoices &choices, std::ve
         entries.push_back(
             kinetra::debug_number("SEP WEIGHT", motion.separation_weight, tuning_step::separation_weight));
     }
-    name_cards(entries, first, motion_cards);
+    name_cards(entries, first, "demo.menu");
 }
 
 void add_agent_entries(Application &application, DebugChoices &choices, std::vector<DebugEntry> &entries) {
@@ -163,7 +117,7 @@ void add_agent_entries(Application &application, DebugChoices &choices, std::vec
     }
     entries.push_back(kinetra::debug_check("CLICK SETS GOAL", choices.click_sets_goal));
     entries.push_back(kinetra::debug_check("PASSING", choices.passing));
-    name_cards(entries, first, agent_cards);
+    name_cards(entries, first, "demo.menu");
 }
 
 void reset_parameters(Application &application, DebugChoices &choices) {
@@ -189,14 +143,14 @@ std::vector<DebugEntry> debug_menu(Application &application, DebugChoices &choic
           [&application](auto &rows) {
               const auto first = rows.size();
               kinetra::add_system_rows(rows, application.tick_pipeline(), tick_systems, "demo.systems");
-              name_cards(rows, first, system_cards);
+              name_cards(rows, first, "demo.menu");
           },
           "demo.menu.systems"}});
     const auto first = entries.size();
     entries.push_back({.label = "RESET PARAMETERS",
                        .action = [&application, &choices] { reset_parameters(application, choices); },
                        .rule_above = true});
-    name_cards(entries, first, bottom_cards);
+    name_cards(entries, first, "demo.menu");
     kinetra_lab::name_rows(entries, "demo");
     return entries;
 }

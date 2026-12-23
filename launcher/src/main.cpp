@@ -128,8 +128,9 @@ int main(int argc, char **argv) {
             else
                 throw std::invalid_argument(
                     "Usage: kinetra [--variant demo|dotio|i4sim|evo|reversi] [--difficulty "
-                    "easy|medium|hard|legendary] [--scenario terrain|gravity|maze|doorway|corridor|"
-                    "crossing|circle|bottleneck|chaos|fleet|swarm] [--habitat NAME] [--start "
+                    "easy|medium|hard|legendary] [--scenario " +
+                    demo::scenario_choices() +
+                    "] [--habitat NAME] [--start "
                     "meadow|maze|rift|river] [--after 1..3600] [--opponent NAME] "
                     "[--color black|white] [--agents 0..300] "
                     "[--seed 0..4294967295] [--frames 1..100000] [--data DIR|memory] [--scene FILE] " +
@@ -196,6 +197,7 @@ int main(int argc, char **argv) {
         options.page_files = kinetra_lab::page_files();
 #endif
         options.my_data = true;
+        options.gif = std::make_shared<kinetra_lab::GifPress>();
         options.evo_started = [](evo::Region start) {
             std::cout << "Start: " << evo::region_name(start) << '\n';
         };

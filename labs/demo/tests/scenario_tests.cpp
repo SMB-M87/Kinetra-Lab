@@ -30,6 +30,8 @@ TEST_CASE("the catalog lists twelve scenarios in launcher order with their CLI n
         std::ranges::transform(upper, upper.begin(), [](unsigned char c) { return char(std::toupper(c)); });
         CHECK(labels[index] == upper);
     }
+    CHECK(demo::scenario_choices() ==
+          "terrain|gravity|maze|doorway|corridor|crossing|circle|bottleneck|chaos|fleet|swarm|rally");
     CHECK_THROWS_AS(demo::scenario_at(names.size()), std::out_of_range);
     CHECK_THROWS_AS(demo::parse_scenario("MAZE"), std::invalid_argument);
 }

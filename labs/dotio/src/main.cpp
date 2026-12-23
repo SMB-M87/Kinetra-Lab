@@ -181,7 +181,7 @@ int main(int argc, char **argv) {
         std::cout << "Simulation seed: " << chosen << '\n';
         const launcher::Options options{.seed = chosen,
                                         .dotio_difficulty = difficulty,
-                                        .guide = kinetra_lab::guide_memory(store, "dotio"),
+                                        .guide = kinetra_lab::window_guide_memory(store, "dotio"),
                                         .store = store,
                                         .log = &run_log.log()};
         run_log.log().info(
