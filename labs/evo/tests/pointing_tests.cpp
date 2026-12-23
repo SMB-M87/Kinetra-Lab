@@ -798,3 +798,364 @@ TEST_CASE("switching with TAB leaves Evo's run as it was, tick for tick") {
     }
     CHECK(stays.world().ticks() > 0);
 }
+
+namespace {
+bool stands_or_floats(std::string_view card) {
+    constexpr std::array<std::string_view, 23> cards{
+        "evo.object.rock",     "evo.object.wall",    "evo.object.rift_gate", "evo.object.food",
+        "evo.object.stone",    "evo.object.wood",    "evo.object.cobble",    "evo.object.grazer",
+        "evo.object.hunter",   "evo.object.spark",   "evo.object.carried",   "evo.object.load",
+        "evo.camp.pile",       "evo.camp.hearth",    "evo.camp.fire",        "evo.camp.hut",
+        "evo.camp.kiln",       "evo.camp.mine",      "evo.camp.engine",      "evo.camp.cart",
+        "evo.object.listener", "evo.layer.velocity", "evo.object.call"};
+    return std::ranges::find(cards, card) != cards.end();
+}
+
+evo::World camps_together() {
+    evo::WorldSettings settings;
+    settings.settling = true;
+    return evo::stored_open_world(settings);
+}
+}
+
+TEST_CASE("bare floor and what lies flat on it have the same card in 2.5D and 3D as in 2D" *
+          doctest::test_suite("long")) {
+    const std::vector<evo::World (*)()> worlds{
+        [] { return laden_industry(); }, [] { return camps_together(); },
+        [] { return region(evo::Region::river); }, [] { return region(evo::Region::maze); }};
+    constexpr std::size_t river_aside = 2;
+    std::set<std::string, std::less<>> found;
+    for (const auto &[name, view] : tilted_views)
+        for (std::size_t place = 0; place < worlds.size(); ++place)
+            for (const bool layers : {false, true}) {
+                CAPTURE(name);
+                CAPTURE(place);
+                CAPTURE(layers);
+                Desk flat(worlds[place](), {}), tilted(worlds[place](), view);
+                for (auto *desk : {&flat, &tilted}) {
+                    auto &application = desk->application();
+                    application.debug = layers;
+                    application.layers.senses = layers;
+                    application.layers.goals = false;
+                    const auto &world = desk->world();
+                    const Vec2 middle = !world.camps().empty() ? world.camps()[0].center
+                                        : place == river_aside ? Vec2{evo::region_river().near_x - 36, 0}
+                                                               : world.creatures().front().position;
+                    desk->look_at(middle, desk == &flat ? 5.f : 20.f);
+                }
+                REQUIRE(flat.camera.position == tilted.camera.position);
+                const auto solids = drawn_in(tilted);
+                const auto window = evo::camera_view(tilted.camera);
+                int asked = 0, beyond = 0;
+                for (float y = 40; y < desktop.y; y += 16)
+                    for (float x = 2; x < desktop.x; x += 16) {
+                        const Vec2 pixel{x, y}, floor = tilted.eye().ground(pixel);
+                        const Vec2 there = flat.camera.world_to_screen(floor);
+                        if (!tilted.open(pixel) || !flat.open(there, 3) ||
+                            solids.picker.nearest(tilted.eye(), pixel))
+                            continue;
+                        const std::string wanted(flat.card_at(there)), shown(tilted.card_at(pixel));
+                        if (stands_or_floats(wanted) || stands_or_floats(shown))
+                            continue;
+                        ++asked;
+                        beyond += !window.overlaps({floor, floor});
+                        found.insert(wanted);
+                        if (shown == wanted)
+                            continue;
+                        const bool on_an_edge = std::ranges::any_of(
+                            std::array{Vec2{1, 0}, Vec2{-1, 0}, Vec2{0, 1}, Vec2{0, -1}},
+                            [&](Vec2 aside) { return flat.card_at(there + aside) != wanted; });
+                        if (!on_an_edge) {
+                            CAPTURE(floor.x);
+                            CAPTURE(floor.y);
+                            CHECK(shown == wanted);
+                        }
+                    }
+                CHECK(asked > 250);
+                CHECK(beyond > 50);
+            }
+    for (const std::string_view card :
+         {"evo.object.square", "evo.object.river", "evo.camp.ground", "evo.camp.glow", "evo.camp.shelter",
+          "evo.camp.field", "evo.camp.smoke", "evo.layer.senses"}) {
+        CAPTURE(card);
+        CHECK(found.contains(card));
+    }
+}
+
+TEST_CASE("the card of a camp's thing and of a creature tells its own live values in every view") {
+    for (const auto &[name, view] : scene_views) {
+        CAPTURE(name);
+        Desk desk(camps_together(), view);
+        const auto &application = desk.application();
+        const auto &world = desk.world();
+        REQUIRE(world.camps().size() > 1);
+        const auto help = kinetra_lab::testing::rect_of(*desk.session, "evo.hud.help");
+        REQUIRE(help);
+        desk.input.move_to(help->center()).click();
+        desk.run(2);
+        REQUIRE(desk.session->explaining());
+        const auto told = [&](Vec2 pixel) {
+            desk.input.move_to(pixel);
+            desk.run(40);
+            REQUIRE(desk.session->shown_card());
+            return desk.session->shown_card()->what;
+        };
+        std::set<std::string> camps, creatures;
+        for (std::size_t index = 0; index < world.camps().size() && camps.size() < 3; ++index) {
+            const auto &camp = world.camps()[index];
+            const auto parts = evo::camp_parts(world, evo::CampLook::standing);
+            const auto part = std::ranges::find(parts, index, &evo::CampPart::camp);
+            REQUIRE(part != parts.end());
+            desk.look_at(camp.center, 50);
+            const auto top = desk.eye().screen(kinetra::at_height(part->center, part->rise.top() - 1e-3f));
+            REQUIRE(top);
+            if (!desk.open(*top, 4) || !desk.card_at(*top).starts_with("evo.camp."))
+                continue;
+            const auto wanted = evo::live_values(application, {0, true, static_cast<std::uint32_t>(index)});
+            REQUIRE(wanted.starts_with("Camp of "));
+            CHECK(told(*top).starts_with(wanted));
+            camps.insert(wanted);
+        }
+        CHECK(camps.size() > 1);
+        for (const auto &creature : world.creatures()) {
+            if (creatures.size() == 3)
+                break;
+            const auto shape = evo::creature_shape(application, creature);
+            desk.look_at(creature.position, 50);
+            const auto top = desk.eye().screen(kinetra::at_height(shape.eye(), shape.rise.eye.top() - 1e-3f));
+            REQUIRE(top);
+            const auto card = desk.card_at(*top);
+            if (!desk.open(*top, 4) || (card != "evo.object.grazer" && card != "evo.object.hunter") ||
+                std::ranges::any_of(world.creatures(), [&](const evo::Creature &other) {
+                    return other.id != creature.id &&
+                           kinetra::distance(other.position, creature.position) < 3;
+                }))
+                continue;
+            const auto wanted = evo::live_values(application, {0, false, creature.id});
+            CHECK(told(*top).starts_with(wanted));
+            creatures.insert(wanted);
+        }
+        CHECK(creatures.size() > 1);
+    }
+}
+
+TEST_CASE("the wheel, a pinch, a press on the map and the next group move the camera alike in every view") {
+    std::vector<std::vector<Camera2D>> stops;
+    for (const auto &[name, view] : scene_views) {
+        CAPTURE(name);
+        auto &passed = stops.emplace_back();
+        {
+            Desk desk(region(evo::Region::meadow), view);
+            const auto stop = [&] { passed.push_back(desk.camera); };
+            desk.application().clear_selection();
+            stop();
+            desk.input.move_to({900, 250}).scroll(2);
+            desk.run(1);
+            stop();
+            desk.input.scroll(-3);
+            desk.run(1);
+            stop();
+            const auto map = evo::map_layout(desk.application(), evo::theme(), desktop);
+            REQUIRE(map);
+            REQUIRE_FALSE(map->folded);
+            for (const Vec2 share : {Vec2{.2f, .3f}, Vec2{.8f, .6f}}) {
+                desk.input
+                    .move_to(map->map.corner + Vec2{map->map.size.x * share.x, map->map.size.y * share.y})
+                    .click();
+                desk.run(2);
+                CHECK(desk.camera.position != passed.back().position);
+                CHECK_FALSE(desk.chosen());
+                stop();
+            }
+            desk.input.tap(Key::g);
+            desk.run(2);
+            stop();
+        }
+        {
+            Desk desk(region(evo::Region::meadow), view, phone);
+            desk.application().clear_selection();
+            desk.input.touch_down(1, {150, 300}).touch_down(2, {250, 400});
+            desk.run(1);
+            desk.input.touch_move(1, {110, 260}).touch_move(2, {290, 440});
+            desk.run(1);
+            passed.push_back(desk.camera);
+            desk.input.touch_up(1).touch_up(2);
+            desk.run(2);
+            passed.push_back(desk.camera);
+            CHECK(desk.hand.empty());
+            CHECK_FALSE(desk.chosen());
+        }
+    }
+    for (std::size_t view = 1; view < stops.size(); ++view) {
+        REQUIRE(stops[view].size() == stops[0].size());
+        for (std::size_t stop = 0; stop < stops[0].size(); ++stop) {
+            CAPTURE(view);
+            CAPTURE(stop);
+            CHECK(stops[view][stop].position == stops[0][stop].position);
+            CHECK(stops[view][stop].pixels_per_unit == stops[0][stop].pixels_per_unit);
+        }
+    }
+    CHECK(stops[0][1].pixels_per_unit > stops[0][0].pixels_per_unit);
+    CHECK(stops[0][2].pixels_per_unit < stops[0][1].pixels_per_unit);
+}
+
+TEST_CASE(
+    "a click on bare floor or on a rock or wall lets the chosen creature go, and a drag keeps it chosen") {
+    for (const auto &[name, view] : scene_views) {
+        CAPTURE(name);
+        const bool flat = view.mode == kinetra::ViewMode::flat;
+        for (const bool stone : {false, true}) {
+            if (stone && flat)
+                continue;
+            CAPTURE(stone);
+            Desk desk(stone ? crowded_maze() : meadow(), view);
+            const auto &world = desk.world();
+            const auto id = world.creatures().front().id;
+            std::optional<Vec2> pixel;
+            desk.look_at(stone ? Vec2{} : world.creatures().front().position, stone ? 20.f : 24.f);
+            const auto camera = desk.camera;
+            desk.application().follow(id);
+            desk.run(1);
+            desk.camera = camera;
+            const auto drawn = drawn_in(desk);
+            for (float y = 100; y < desktop.y - 160 && !pixel; y += 9)
+                for (float x = 60; x < desktop.x - 60 && !pixel; x += 9) {
+                    const auto nearest = drawn.picker.nearest(desk.eye(), {x, y});
+                    const bool creature_beside =
+                        desk.application().creature_near(desk.eye().ground({x, y})).has_value();
+                    const bool wanted = stone ? nearest && creature_beside &&
+                                                    (drawn.cards[*nearest] == "evo.object.rock" ||
+                                                     drawn.cards[*nearest] == "evo.object.wall")
+                                              : !nearest && !creature_beside;
+                    if (wanted && desk.open({x, y}, 10))
+                        pixel = Vec2{x, y};
+                }
+            REQUIRE(pixel);
+            REQUIRE(desk.chosen() == id);
+            desk.input.move_to(*pixel).click();
+            desk.run(1);
+            CHECK_FALSE(desk.chosen());
+        }
+        Desk desk(meadow(), view);
+        const auto id = desk.world().creatures().front().id;
+        desk.look_at(desk.world().creatures().front().position, 24);
+        desk.application().follow(id);
+        desk.run(1);
+        const Vec2 start{640, 560}, end{700, 480};
+        desk.input.move_to(start).press_button(kinetra::MouseButton::left);
+        desk.run(1);
+        const Vec2 grabbed = desk.eye().ground(start);
+        desk.input.move_to(end);
+        desk.run(1);
+        desk.input.release_button(kinetra::MouseButton::left);
+        desk.run(3);
+        CHECK(desk.chosen() == id);
+        CHECK(kinetra::distance(desk.eye().ground(end), grabbed) < .1f);
+    }
+}
+
+TEST_CASE(
+    "halfway a switch a click still chooses the creature that is drawn under it, and the hand its floor") {
+    Switched desk(meadow(), {});
+    const auto creatures = desk.world().creatures();
+    int asked = 0;
+    for (const auto mode :
+         {kinetra::ViewMode::angled, kinetra::ViewMode::perspective, kinetra::ViewMode::flat}) {
+        desk.tab();
+        REQUIRE(desk.mode() == mode);
+        for (std::size_t turn = 0; !desk.memory->view_switch.settled(); ++turn) {
+            const auto &creature = creatures[turn % creatures.size()];
+            desk.look_at(creature.position + Vec2{0, -5}, 30);
+            if (desk.memory->view_switch.settled())
+                break;
+            const auto shape = evo::creature_shape(desk.application(), creature);
+            const auto top = desk.eye().screen(kinetra::at_height(shape.eye(), shape.rise.eye.top() - 1e-3f));
+            REQUIRE(top);
+            const auto drawn = drawn_in(desk);
+            const auto nearest = drawn.picker.nearest(desk.eye(), *top);
+            if (!desk.open(*top, 10) || !nearest || drawn.creatures[*nearest] != creature.id)
+                continue;
+            desk.hand.clear();
+            desk.input.move_to(*top).click();
+            desk.run(1);
+            CHECK(desk.chosen() == creature.id);
+            desk.application().clear_selection();
+            ++asked;
+            if (desk.application().charges().left(evo::HandTool::food) == 0)
+                continue;
+            const Camera2D camera = desk.camera;
+            const Vec2 floor = desk.eye().ground(*top);
+            desk.input.click(kinetra::MouseButton::right);
+            desk.run(1);
+            CHECK(camera.position == desk.camera.position);
+            REQUIRE(desk.hand.size() == 1);
+            CHECK(kinetra::distance(landed(desk.hand.front()), floor) < .01f);
+        }
+        desk.settle();
+    }
+    CHECK(asked > 6);
+}
+
+TEST_CASE("in LAB on a phone the statistics make room for a creature that is chosen by its drawn top") {
+    for (const auto &[name, view] : scene_views) {
+        CAPTURE(name);
+        Desk desk(meadow(), view, phone);
+        auto &application = desk.application();
+        application.set_view(evo::View::lab);
+        desk.input.touch_tap(8, {4, 420});
+        desk.run(3);
+        application.clear_selection();
+        application.statistics = true;
+        desk.run(2);
+        REQUIRE(application.statistics);
+        bool chosen = false;
+        for (const auto &creature : desk.world().creatures()) {
+            desk.look_at(creature.position + Vec2{0, -2}, 40);
+            const auto shape = evo::creature_shape(application, creature);
+            const auto top = desk.eye().screen(kinetra::at_height(shape.eye(), shape.rise.eye.top() - 1e-3f));
+            REQUIRE(top);
+            if (!desk.open(*top, 20))
+                continue;
+            desk.input.touch_down(1, *top);
+            desk.run(2);
+            desk.input.touch_up(1);
+            desk.run(2);
+            CHECK(desk.chosen() == creature.id);
+            chosen = true;
+            break;
+        }
+        REQUIRE(chosen);
+        CHECK_FALSE(application.statistics);
+    }
+}
+
+TEST_CASE("VIEW is still in the settings panel after MY DATA got new rows, and still sets the view") {
+    auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+    std::string info = "MAY CLEAR";
+    memory->data_rows = [&] { return std::vector<kinetra::ActionRow>{{"THIS BROWSER", [] {}, info}}; };
+    auto session = evo::create_session(meadow(), memory, evo::stored_open_world_hunter());
+    session->application().time().set_paused(true);
+    Camera2D camera;
+    camera.viewport = desktop;
+    SyntheticInput input;
+    const auto run = [&](int frames) {
+        for (int frame = 0; frame < frames; ++frame)
+            session->advance(frame_seconds, input.next_frame(), camera);
+    };
+    run(2);
+    info = "KEEPS IT";
+    input.tap(Key::control);
+    run(2);
+    REQUIRE(kinetra_lab::testing::rect_of(*session, "evo.settings.view"));
+    input.tap(Key::down);
+    run(1);
+    input.tap(Key::right);
+    run(1);
+    CHECK(memory->chosen_view->mode == kinetra::ViewMode::angled);
+    input.tap(Key::pad_right);
+    run(1);
+    CHECK(memory->chosen_view->mode == kinetra::ViewMode::perspective);
+    input.tap(Key::tab);
+    run(1);
+    CHECK(memory->chosen_view->mode == kinetra::ViewMode::flat);
+}
