@@ -1,6 +1,6 @@
 {
   "lab": "dotio",
-  "description": "Verdict on smoothed routes as the default (#247, step 8b), on the two hundred seeds from 5001, which nothing used before: today's game at level 0 against the same game with smoothed routes. It passes when, over all six scenarios together, turning per cell on routes is better beyond 5 % and peak curvature beyond 10 %, the path length per pursuit not worse than 1 %, wall overlaps not worse than one enemy-tick per run and stuck episodes not worse than one per run or 10 %; and when on hard and on hard:mixed, each by itself, pursuits are not worse than 5 % longer and pursuit success not worse than 1 %. The gates were fixed on 2026-12-23, before this file was written. verdict-routes-band.json judges Easy and Medium on the same runs; both must pass, and an inconclusive gate is a miss",
+  "description": "Verdict on smoothed routes as the default (#247, step 8b), on the two hundred seeds from 5001, which nothing used before: today's game at level 0 against the same game with smoothed routes. It passes when, over all six scenarios together, turning per cell on routes is better beyond 5 % and peak curvature beyond 10 %, the path length per pursuit not worse than 1 %, wall overlaps not worse than one enemy-tick per run and stuck episodes not worse than one per run or 10 %; and when on hard and on hard:mixed, each by itself, pursuits are not worse than 5 % longer and pursuit success not worse than 1 %. The gates were fixed on 2026-12-23, before this file was written. verdict-routes-band.json judges Easy and Medium on the same runs; both must pass, and an inconclusive gate is a miss. Run once on 2026-12-23 (Bench run 51251620116): every gate passes. Turning per cell is 29.3 % lower with an interval from 28.5 to 30.1 %, peak curvature 42.1 % lower (41.4 to 42.8 %) and the path length per pursuit 0.9 % shorter (0.7 to 1.2 %); wall overlaps are 0.011 against 0.003 enemy-ticks per run and stuck episodes 0.12 against 0.119; pursuits are 3.0 % shorter on hard (from 6.1 % shorter to 0.1 % longer) and 0.8 % on hard:mixed (from 4.6 % shorter to 3.1 % longer), and pursuit success is the same on both. Updates per second are 0.3 % lower. Smoothed routes are therefore the default, at strength 0, and the variant today pins the cell-by-cell routes. Of the 13 enemy-ticks of wall overlap with smoothed routes, 12 are one run, hard:mixed with seed 5060: neighbours in contact push an attacker, which follows no route, into the wall of a corridor",
   "seconds": 180,
   "budgetSeconds": 5400,
   "scenarios": ["easy", "easy:mixed", "medium", "medium:mixed", "hard", "hard:mixed"],
@@ -16,7 +16,7 @@
     {"metric": "pursuit_success", "rule": "not_worse", "floor": 0, "relative": 0.01, "scenarios": ["hard", "hard:mixed"]}
   ],
   "variants": {
-    "today": {"strength": 0},
+    "today": {"strength": 0, "paths": {"pathSmoothing": "none", "pathFollowing": "visible"}},
     "smoothed": {"strength": 0, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}}
   }
 }

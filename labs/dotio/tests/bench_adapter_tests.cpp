@@ -733,9 +733,39 @@ TEST_CASE(
     CHECK(routes.at("baseline") == band.at("baseline"));
     CHECK(routes.at("seeds").at("from") == 5001);
     CHECK(routes.at("seeds").at("count") == 200);
-    auto smoothed = routes.at("variants").at("smoothed");
+    auto smoothed = routes.at("variants").at("smoothed"), today = routes.at("variants").at("today");
     CHECK(smoothed.erase("paths") == 1);
-    CHECK(smoothed == routes.at("variants").at("today"));
+    CHECK(today.erase("paths") == 1);
+    CHECK(smoothed == today);
+}
+
+TEST_CASE("every experiment against the routes of its day names them, so the default cannot move it (#247)") {
+    const auto old = nlohmann::json::parse(R"({"pathSmoothing": "none", "pathFollowing": "visible"})");
+    for (const char *name : {"game-band", "game-hard", "paths", "paths-methods", "presets-sweep",
+                             "strength-hard", "verdict-band", "verdict-hard", "verdict-paths",
+                             "verdict-pursuits", "verdict-routes", "verdict-routes-band"}) {
+        CAPTURE(name);
+        const auto experiment = bundled(name);
+        CHECK(experiment.at("variants").at(experiment.at("baseline").get<std::string>()).at("paths") == old);
+    }
+    for (const auto &entry : std::filesystem::directory_iterator(KINETRA_DOTIO_EXPERIMENT_DIR)) {
+        if (entry.path().extension() != ".json")
+            continue;
+        CAPTURE(entry.path().string());
+        const auto experiment = bundled(entry.path().stem().string());
+        const auto &scenarios = experiment.at("scenarios");
+        const bool plays = std::any_of(scenarios.begin(), scenarios.end(), [](const auto &scenario) {
+            return !scenario.template get<std::string>().starts_with("capture-");
+        });
+        if (!plays || !experiment.contains("gates"))
+            continue;
+        for (const auto &[variant, settings] : experiment.at("variants").items()) {
+            CAPTURE(variant);
+            REQUIRE(settings.contains("paths"));
+            CHECK(settings.at("paths").contains("pathSmoothing"));
+            CHECK(settings.at("paths").contains("pathFollowing"));
+        }
+    }
 }
 
 TEST_CASE("a game run times its slowest decision, and the variant at strength 0 plays as today (#248)" *
