@@ -19,6 +19,7 @@
 #include "kinetra_lab/sound.h"
 #include "kinetra_lab/storage.h"
 #include "kinetra_lab/testing/scene_views.h"
+#include "kinetra_lab/testing/temporary_path.h"
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/effects.h>
 #include <kinetra/runtime/engine.h>
@@ -3742,9 +3743,7 @@ TEST_CASE("a page that refuses a download shows the refusal in the studio's note
 TEST_CASE("on the desktop, DOWNLOAD in Dotio's studio saves the kept replay in the Downloads folder, and a "
           "second one beside it (#475)") {
     namespace fs = std::filesystem;
-    const fs::path folder =
-        fs::temp_directory_path() /
-        ("dotio-downloads-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const fs::path folder = kinetra_lab::testing::unique_temporary_path("dotio-downloads");
     struct Downloads {
         explicit Downloads(const fs::path &path) : folder(path) {
             if (const char *old = std::getenv("XDG_DOWNLOAD_DIR"))
@@ -3859,10 +3858,7 @@ struct TemporaryReplay {
     void write(const std::string &bytes) const { std::ofstream(path, std::ios::binary) << bytes; }
     [[nodiscard]] std::string text() const { return kinetra_lab::utf8_text(path.u8string()); }
 
-    std::filesystem::path path =
-        std::filesystem::temp_directory_path() /
-        ("dotio-replay-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
-         ".txt");
+    std::filesystem::path path = kinetra_lab::testing::unique_temporary_path("dotio-replay", ".txt");
 };
 }
 
@@ -4327,9 +4323,7 @@ namespace {
 class DialogDesktop {
   public:
     explicit DialogDesktop(const std::string &script)
-        : folder_(std::filesystem::temp_directory_path() /
-                  ("dotio-dialog-" +
-                   std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
+        : folder_(kinetra_lab::testing::unique_temporary_path("dotio-dialog")) {
         std::filesystem::create_directory(folder_);
         const auto program = folder_ / "zenity";
         std::ofstream(program) << "#!/bin/sh\nhere='" << folder_.string() << "'\n" << script;
