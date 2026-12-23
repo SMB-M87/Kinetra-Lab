@@ -531,6 +531,42 @@ TEST_CASE(
     CHECK(refused(0.25f, 0.75f, 2) == doctest::Approx(0.5).epsilon(0.02));
 }
 
+TEST_CASE("a piece whose every place lies in a wall is lost, and the ground did not refuse it (#632)") {
+    for (const auto mode : {evo::GroundMode::off, evo::GroundMode::watch, evo::GroundMode::on}) {
+        CAPTURE(evo::ground_mode_name(mode));
+        auto settings = with_ground(evo::with_patches(bare(1, 0)), mode);
+        settings.habitat = evo::Habitat::regions;
+        settings.start = evo::Region::maze;
+        settings.half_extents = {32, 32};
+        settings.food_patches = 1;
+        settings.patch_radius = 1;
+        settings.patch_pieces = 30;
+        settings.food_per_second = 60;
+        const evo::World world(settings, 4, still());
+        REQUIRE(world.patches().size() == 1);
+        REQUIRE(world.food().empty());
+        const auto at = evo::region_place(evo::Region::maze).start;
+        const auto walls = evo::region_stone_walls(kinetra::Aabb{at, at}.expanded({32, 32}));
+        const auto wide = std::ranges::find_if(walls, [&](const kinetra::Aabb &wall) {
+            return std::min(wall.half_extents().x, wall.half_extents().y) > settings.patch_radius;
+        });
+        REQUIRE(wide != walls.end());
+        const auto line = [](kinetra::Vec2 center) {
+            return "\npatches 1\na " + hex(center.x) + ' ' + hex(center.y);
+        };
+        auto walled =
+            restored(changed(stored(world), line(world.patches()[0].center), line(wide->center())), settings);
+        run(walled, 20);
+        REQUIRE(walled.patches()[0].center.x == wide->center().x);
+        CHECK(walled.patches()[0].grown >= 19);
+        CHECK(walled.food().empty());
+        if (walled.ground())
+            CHECK(walled.ground()->state().barren == 0);
+        run(walled, 40);
+        CHECK_FALSE(walled.food().empty());
+    }
+}
+
 TEST_CASE("a patch on bare ground moves on after its pieces, though every one was refused (#632)") {
     auto settings = untouched(with_ground(evo::with_patches(bare(1, 0)), evo::GroundMode::on));
     settings.half_extents = {24, 20};
