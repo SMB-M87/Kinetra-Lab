@@ -44,6 +44,23 @@ std::vector<Body> TerrainStreamer::unloaded(Aabb area) const {
     return found;
 }
 
+bool TerrainStreamer::way_clear(float radius, Vec2 from, Vec2 to, const ContactSettings &contact) const {
+    Body sweep;
+    sweep.shape = Shape::circle;
+    sweep.position = from;
+    sweep.radius = radius;
+    for (const auto index : loaded_near(swept_box_bounds(from, to, {radius, radius})))
+        if (sweep_circle(sweep, to, loaded_[index], contact))
+            return false;
+    return true;
+}
+
+ClearTest TerrainStreamer::body_clear(const Body &body, const ContactSettings &contact) const {
+    return [this, &contact, radius = bounding_radius(body) - contact.penetration_slop](Vec2 from, Vec2 to) {
+        return way_clear(radius, from, to, contact);
+    };
+}
+
 void TerrainStreamer::index_loaded() {
     std::vector<Aabb> terrain_bounds;
     terrain_bounds.reserve(loaded_.size());

@@ -233,6 +233,54 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("pursuit drops a passed waypoint only when the body has a clear way to the next one (#247)") {
+    kinetra::Navigation navigation;
+    navigation.rebuild({{-10, -10}, {10, 10}},
+                       {kinetra::box_body({0, -8.5f}, {0.7f, 5.5f}, kinetra::Motion::fixed)});
+    const Vec2 pressed{-1.25f, -3.6f}, escape{-1.25f, -1.6f}, goal{9, -1.8f};
+    bool clear = false;
+    demo::RoutePlanning planning{.navigation = navigation, .pursuit = true};
+    planning.body_clear = [&](Vec2, Vec2) { return clear; };
+    std::vector<Vec2> route{escape, goal};
+    CHECK(kinetra::distance(demo::route_target(planning)(pressed, route), escape) < 1e-5f);
+    CHECK(route == std::vector<Vec2>{escape, goal});
+    clear = true;
+    CHECK(demo::route_target(planning)(pressed, route).x > pressed.x + 1.9f);
+    CHECK(route == std::vector<Vec2>{goal});
+}
+
+TEST_CASE("a body that touches a wall is clear along and off it, and not through it (#247)") {
+    BodyStore bodies;
+    TerrainStreamer terrain(1);
+    terrain.arrange({kinetra::box_body({0, 0}, {1, 6}, kinetra::Motion::fixed)}, {{-20, -20}, {20, 20}});
+    auto body = at(-1.5f);
+    body.shape = kinetra::Shape::circle;
+    body.radius = 0.5f;
+    const auto clear = terrain.body_clear(body, bodies.world().contact_settings);
+    CHECK(clear(body.position, body.position + Vec2{0, 3}));
+    CHECK(clear(body.position, body.position + Vec2{-3, 1}));
+    CHECK_FALSE(clear(body.position, body.position + Vec2{4, 0}));
+}
+
+TEST_CASE("an agent pressed against a doorway's wall steers off it and arrives at every tick rate (#247)") {
+    for (const int rate : {60, 120, 240}) {
+        CAPTURE(rate);
+        demo::SceneLayout layout;
+        layout.player = {-17, 9};
+        layout.radius = 0.55f;
+        layout.walls = {demo::Wall::box({0, -8.5f}, {0.7f, 5.5f}), demo::Wall::box({0, 8.5f}, {0.7f, 5.5f})};
+        layout.homes = {{-1.25f, -3.6f}};
+        layout.script = demo::ShuttlePlan{{{{-1.25f, -3.6f}, {9, -1.8f}}}, demo::Turn::alone, 0};
+        demo::Simulation scene(layout, 1, "Pressed");
+        const auto &agent = scene.population().agents()[0];
+        int ticks = 0;
+        const auto position = [&] { return scene.bodies().body(agent.body()).position; };
+        for (; ticks < 10 * rate && kinetra::distance(position(), {9, -1.8f}) > 0.7f; ++ticks)
+            scene.update(1.f / float(rate), PlayerControl{});
+        CHECK(double(ticks) / rate < 3.5);
+    }
+}
+
 TEST_CASE("a route counts as searched unless its goal is in sight of its start (#247)") {
     const kinetra::Aabb area{{-10, -10}, {10, 10}};
     kinetra::Navigation navigation;

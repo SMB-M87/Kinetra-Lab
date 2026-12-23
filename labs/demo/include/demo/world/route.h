@@ -21,6 +21,7 @@ struct RoutePlanning {
     int *fallbacks{};
     int *plans{};
     int *searches{};
+    kinetra::ClearTest body_clear{};
 };
 
 inline RoutePlanning route_planning(const kinetra::Navigation &navigation, kinetra::CorridorGrid grid,
@@ -75,10 +76,12 @@ inline auto visible_route_target(const kinetra::Navigation &navigation, float le
 }
 
 inline auto route_target(const RoutePlanning &planning, float length_scale = 1) {
-    return [&navigation = planning.navigation, pursuit = planning.pursuit,
-            lookahead = 2 * length_scale](kinetra::Vec2 position, std::vector<kinetra::Vec2> &route) {
-        return pursuit ? kinetra::pursuit_target(position, route, lookahead)
-                       : kinetra::route_target(position, route, navigation, lookahead);
+    return [&planning, lookahead = 2 * length_scale](kinetra::Vec2 position,
+                                                     std::vector<kinetra::Vec2> &route) {
+        if (!planning.pursuit)
+            return kinetra::route_target(position, route, planning.navigation, lookahead);
+        return planning.body_clear ? kinetra::pursuit_target(position, route, lookahead, planning.body_clear)
+                                   : kinetra::pursuit_target(position, route, lookahead);
     };
 }
 
