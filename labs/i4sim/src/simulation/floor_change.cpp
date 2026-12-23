@@ -282,6 +282,8 @@ std::vector<std::uint64_t> Production::carry_over(const Production &before, cons
     for (std::size_t i = 0; i < products_.size(); ++i) {
         const auto &was = before.products_[i];
         auto &order = products_[i];
+        if (order.state == ProductState::waiting)
+            departure_waits_.erase(order.id);
         if (!order.mover) {
             leave_station(order);
             continue;

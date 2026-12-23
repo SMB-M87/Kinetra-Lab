@@ -36,12 +36,15 @@ class Production {
         std::optional<std::size_t> station;
         bool any_available{};
     };
-    StationChoice station_for(const Product &product, const FloorPlan &floor, const Fleet &fleet) const;
+    StationChoice station_for(const Product &product, const FloorPlan &floor, const Fleet &fleet,
+                              const std::vector<bool> &skipped = {}) const;
     std::vector<std::uint64_t> carry_over(const Production &before, const CarriedPieces &pieces);
     void join_queues_with_a_mover() { joins_with_a_mover_ = true; }
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in, std::size_t movers);
+    void store_reach(kinetra::StateWriter &out) const;
+    void restore_reach(kinetra::StateReader &in);
 
   private:
     static constexpr std::size_t interaction_count = std::size_t(Interaction::remove_assy) + 1;
@@ -55,7 +58,9 @@ class Production {
     std::map<std::uint64_t, std::uint64_t> departure_waits_;
     std::vector<std::pair<float, std::size_t>> candidates_;
     std::vector<Product *> turns_;
-    std::vector<bool> out_of_reach_;
+    std::vector<bool> skipped_;
+    std::size_t failed_searches_{};
+    std::vector<std::optional<std::uint64_t>> out_of_reach_since_;
     std::uint64_t availability_{1};
     bool joins_with_a_mover_{};
     std::array<std::vector<std::uint64_t>, product_kind_count> unavailable_at_;
@@ -75,6 +80,10 @@ class Production {
     void leave_station(Product &product);
 
     void schedule(Product &product, Goals &goals);
+    bool join_in_reach(Product &product, Goals &goals, std::vector<Vec2> &departure);
+    bool in_reach(Product &product, std::size_t station, Goals &goals, std::vector<Vec2> &departure);
+    void look_further(Product &product, Mover &mover, Goals &goals);
+    bool cut_off(const Mover &mover, const Producer &producer, const Goals &goals) const;
     std::vector<Vec2> allocate_mover(Product &product, Vec2 goal, Goals &goals);
     inline void update_product(Product &product, Goals &goals);
     bool approach(Product &product, Mover &mover, Producer &producer, Goals &goals);
