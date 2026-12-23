@@ -80,7 +80,7 @@ std::string outcome(const Recorder &recorder, const Simulation &simulation, cons
 
 Outcome run(const PressureScenario &scenario, SteeringProfile profile, unsigned steps_per_second,
             const NumericsSettings &numerics, const Watch &watch, const GeometrySettings &geometry = {}) {
-    Simulation simulation(load_blueprint(std::filesystem::path(__FILE__).parent_path() /
+    Simulation simulation(load_blueprint(std::filesystem::path(KINETRA_I4SIM_TEST_FIXTURE_DIR) /
                                          (std::string(scenario.fixture) + ".json")));
     REQUIRE(simulation.fleet().movers.size() == scenario.goals.size());
     simulation.set_workload(false);
