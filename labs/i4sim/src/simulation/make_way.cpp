@@ -527,8 +527,10 @@ class CycleWorld : public MakeWayWorld {
             std::stable_sort(found.begin(), found.end(), [&](Vec2 a, Vec2 b) {
                 return distance(a, m.body.position) < distance(b, m.body.position);
             });
-        if (waits_[beneficiary]->round < widest_round)
+        if (waits_[beneficiary]->round < widest_round) {
+            leave_out_where_it_can_be_shut_in(m, found);
             return found;
+        }
         return on_the_whole_floor(beneficiary, index, found);
     }
 
@@ -653,6 +655,19 @@ class CycleWorld : public MakeWayWorld {
     bool is_let_pass(std::size_t index) const {
         return std::ranges::any_of(goals_.fleet.yields,
                                    [&](const auto &yield) { return yield && yield->beneficiary == index; });
+    }
+
+    void leave_out_where_it_can_be_shut_in(const Mover &m, std::vector<Vec2> &places) const {
+        const float widest = goals_.floor.mover_max_extent();
+        const Vec2 extent = m.body.half_extents + goals_.motion.clearance();
+        for (const Vec2 goal : goals_.floor.processing_goals()) {
+            if (distance(goal, m.destination) < goals_.motion.same_point(goal, m.destination))
+                continue;
+            const Body stopped{.position = goal, .half_extents = Vec2{widest, widest} / 2, .vertices = {}};
+            std::erase_if(places, [&](Vec2 place) {
+                return swept_box_overlaps(place, m.body.position, extent, stopped);
+            });
+        }
     }
 
     bool lets_pass(std::size_t beneficiary, std::size_t index, Vec2 place) const {
