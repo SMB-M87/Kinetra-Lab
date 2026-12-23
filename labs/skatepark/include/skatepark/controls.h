@@ -6,7 +6,7 @@
 
 namespace skatepark {
 
-enum class RideAction { pop, trick, camera, restart, pause, count };
+enum class RideAction { pop, trick, camera, restart, pause, build, count };
 
 using Bindings = kinetra::Bindings<RideAction>;
 using Actions = kinetra::Actions<RideAction>;
@@ -32,6 +32,7 @@ inline const Bindings &bindings() {
         result[RideAction::camera] = {{{Key::c}}, {}};
         result[RideAction::restart] = {{{Key::r}}, {}};
         result[RideAction::pause] = {{{Key::p}}, {}};
+        result[RideAction::build] = {{{Key::b}, {Key::pad_down, Key::pad_a, Key::pad_b}}, {}};
         return result;
     }();
     return ride;

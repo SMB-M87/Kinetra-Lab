@@ -85,6 +85,12 @@ Configuration configuration_of(const WorldSettings &settings) {
     return settings.hunters > 0 ? Configuration::meadow_with_hunters : Configuration::meadow;
 }
 
+bool tells_one_line(const WorldSettings &settings) {
+    const auto configuration = configuration_of(settings);
+    return configuration == Configuration::one_line || configuration == Configuration::river ||
+           settings.habitat == Habitat::regions;
+}
+
 void found_one_line(WorldSettings &settings) {
     settings.founders = 1;
     settings.rescue_below = 0;

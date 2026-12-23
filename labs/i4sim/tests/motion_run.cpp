@@ -14,6 +14,12 @@
 #include <utility>
 
 namespace i4sim::test {
+void PlanOnlyRun::add(const detail::PlanCheck &check, std::span<const detail::MoverPlan> plans, double now) {
+    conflicts += check.conflicts;
+    for (std::size_t index = 0; index < plans.size(); ++index)
+        ends_taken += plans[index].planned && plans[index].tried == now && !check.can_wait[index];
+}
+
 namespace {
 PlanningRun planning_run(const PlanningMetrics &metrics, const Simulation &simulation,
                          const detail::RemedyTimers &before, std::size_t first_event,
@@ -65,6 +71,9 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     if (options.check_invariants)
         checker.emplace(settings, floor);
     MotionRun result;
+    detail::Planning planner;
+    const auto plan_settings = detail::per_tick_settings(settings, simulation.blueprint().length_scale);
+    std::chrono::steady_clock::duration check_time{};
     std::uint64_t warm_completed = 0, warm_active = 0;
     double warm_waiting = 0;
     const auto started = std::chrono::steady_clock::now();
@@ -80,6 +89,14 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
             warm_events = simulation.event_log().events().size();
         }
         simulation.tick();
+        if (options.plan_only) {
+            const auto plans_before = planner.counts().plans;
+            planner.update(simulation.floor_plan(), simulation.fleet(), plan_settings, simulation.time());
+            const auto planned = std::chrono::steady_clock::now();
+            if (planner.counts().plans != plans_before)
+                result.plan_only.add(planner.check(simulation.fleet()), planner.plans(), simulation.time());
+            check_time += std::chrono::steady_clock::now() - planned;
+        }
         if (options.log) {
             options.log->set_time({simulation.ticks(), 0});
             const auto events = simulation.event_log().events();
@@ -101,7 +118,8 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
             previous[i] = acceleration;
         }
     }
-    const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started - planning_time;
+    const std::chrono::duration<double> seconds =
+        std::chrono::steady_clock::now() - started - planning_time - check_time;
     result.seconds = seconds.count();
     const double rate = settings.steps_per_second;
     if (result.ticks > options.warmup_ticks) {
@@ -140,6 +158,7 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     result.unguarded_solves = simulation.motion().unguarded_solves();
     if (options.keep_events)
         result.events.assign(events.begin(), events.end());
+    result.plan_only.counts = planner.counts();
     result.disruptions = simulation.disruptions().size();
     return result;
 }

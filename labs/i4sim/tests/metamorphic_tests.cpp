@@ -1,5 +1,7 @@
 #include "i4sim/simulation/detail/goals.h"
 #include "i4sim/simulation/detail/make_way.h"
+#include "i4sim/simulation/detail/per_tick_settings.h"
+#include "i4sim/simulation/detail/planning.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/planning_metrics.h"
@@ -1189,6 +1191,36 @@ MotionSettings factory_motion(SteeringProfile profile) {
     return motion;
 }
 
+struct ScaledPlans {
+    std::vector<Vec2> places;
+    std::vector<double> times;
+    detail::PlanningCounts counts;
+};
+
+ScaledPlans plan_scaled(const Blueprint &blueprint, unsigned seconds, float factor) {
+    Simulation simulation(scaled(blueprint, factor), 7);
+    MotionSettings motion;
+    motion.speed *= factor;
+    motion.acceleration_limit *= factor;
+    simulation.configure_motion(motion);
+    simulation.run();
+    const auto step = detail::per_tick_settings(motion, simulation.blueprint().length_scale);
+    detail::Planning planning;
+    ScaledPlans result;
+    for (std::uint64_t tick = 0; tick < std::uint64_t{seconds} * motion.steps_per_second; ++tick) {
+        simulation.tick();
+        planning.update(simulation.floor_plan(), simulation.fleet(), step, simulation.time());
+        for (const auto &plan : planning.plans())
+            if (plan.planned && plan.tried == simulation.time())
+                for (const auto &segment : plan.segments) {
+                    result.places.push_back(segment.to);
+                    result.times.push_back(segment.start);
+                }
+    }
+    result.counts = planning.counts();
+    return result;
+}
+
 constexpr SteeringProfile every_profile[] = {SteeringProfile::improved, SteeringProfile::original,
                                              SteeringProfile::experimental_rvo, SteeringProfile::reciprocal};
 
@@ -1216,6 +1248,27 @@ TEST_CASE("a factory with its workload and every policy, scaled by a power of tw
     const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
     for (const auto profile : every_profile)
         check_scaling("3840x2400", blueprint, factory_motion(profile), {}, 120);
+}
+
+TEST_CASE("a factory scaled by a power of two gets the same plans, scaled") {
+    const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
+    const auto base = plan_scaled(blueprint, 30, opaque(1));
+    REQUIRE(base.places.size() > 100);
+    for (const float factor : scale_factors()) {
+        CAPTURE(factor);
+        const auto other = plan_scaled(blueprint, 30, factor);
+        CHECK(other.counts.goals == base.counts.goals);
+        CHECK(other.counts.by_cause == base.counts.by_cause);
+        REQUIRE(other.places.size() == base.places.size());
+        float furthest = 0;
+        double latest = 0;
+        for (std::size_t i = 0; i < base.places.size(); ++i) {
+            furthest = std::max(furthest, kinetra::distance(other.places[i] / factor, base.places[i]));
+            latest = std::max(latest, std::abs(other.times[i] - base.times[i]));
+        }
+        CHECK(furthest < 0.01f);
+        CHECK(latest < 0.01);
+    }
 }
 
 TEST_CASE(

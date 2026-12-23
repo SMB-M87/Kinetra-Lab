@@ -31,6 +31,7 @@ struct ParkFile {
     KeptPark kept;
     std::string message;
     std::vector<kinetra_lab::SceneProblem> problems;
+    bool newer{};
 
     [[nodiscard]] bool ridable() const { return message.empty(); }
 };
