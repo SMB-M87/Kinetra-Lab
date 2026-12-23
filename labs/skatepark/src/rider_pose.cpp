@@ -121,11 +121,13 @@ Vec3 push_place(float phase, Vec3 home, float toward) {
                           Key{push_leaves, {0.2f, toward * -0.45f, ground}},
                           Key{0.88f, {0.14f, toward * -0.35f, home.z + 0.05f}},
                           Key{1, home}};
-    const auto *next = std::ranges::find_if(keys, [phase](const Key &key) { return key.phase >= phase; });
-    if (next == keys.begin() || next == keys.end())
+    const auto passed = static_cast<std::size_t>(
+        std::ranges::count_if(keys, [phase](const Key &key) { return key.phase < phase; }));
+    if (passed == 0 || passed == keys.size())
         return home;
-    const auto *last = std::prev(next);
-    return kinetra::lerp(last->place, next->place, share_between(phase, last->phase, next->phase));
+    const Key &last = keys[passed - 1];
+    const Key &next = keys[passed];
+    return kinetra::lerp(last.place, next.place, share_between(phase, last.phase, next.phase));
 }
 
 float flat_on_the_ground(float phase) {
