@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <sstream>
@@ -231,6 +232,75 @@ TEST_CASE("a dotio snapshot keeps the gifts in the world, the taken ones and a g
     REQUIRE(line != std::string::npos);
     unknown.replace(line, 6, "\ngift 1");
     CHECK_THROWS_WITH_AS(restored(unknown), doctest::Contains("on state line 'gift'"), std::runtime_error);
+}
+
+TEST_CASE(
+    "a dotio snapshot keeps struck and broken crates, the chances of gifts and the wait for aid (#478)") {
+    auto run = busy_run(42, 1);
+    auto &world = run->simulation();
+    world.settings().kill_gift_chance = 1;
+    const auto cracked = [&] {
+        const auto &crates = world.get_objects();
+        return std::size_t(
+            std::ranges::find_if(crates, [](const auto &crate) { return crate.gift && crate.hits == 0; }) -
+            crates.begin());
+    };
+    const auto strike = [&](std::size_t index) {
+        world.add_bolt(world.get_objects()[index].body.position - kinetra::Vec2{40, 0}, {30, 0});
+        world.update_bolts(1);
+    };
+    const auto first = cracked();
+    strike(first);
+    strike(first);
+    REQUIRE(world.crates().broken().size() == 1);
+    const auto second = cracked();
+    strike(second);
+    REQUIRE(world.get_objects()[second].hits == 1);
+    for (int i = 0; i < 700; ++i) {
+        world.get_player().mana = 0;
+        world.take_gifts();
+    }
+    REQUIRE(world.pickups().aid_pause() > 0);
+    REQUIRE(world.pickups().low_mana_ticks() > 0);
+    auto again = restored(snapshot_of(*run));
+    auto &kept = again->simulation();
+    CHECK(state_of(*again) == state_of(*run));
+    CHECK(kept.crates().broken() == world.crates().broken());
+    CHECK(kept.get_objects()[second].hits == 1);
+    CHECK(kept.get_objects()[second].gift == world.get_objects()[second].gift);
+    CHECK(kept.pickups().aid_pause() == world.pickups().aid_pause());
+    CHECK(kept.pickups().low_mana_ticks() == world.pickups().low_mana_ticks());
+    const auto end = [&](Simulation &each) {
+        for (int i = 0; i < 40; ++i) {
+            const kinetra::Vec2 at = each.get_player().body.position + kinetra::Vec2{200, 0};
+            auto &enemy = each.get_enemies()[0];
+            enemy.is_active = true;
+            enemy.body.position = at;
+            enemy.hits_remaining = 1;
+            each.settings().kill_gift_chance = 0.5f;
+            each.add_bolt(at - kinetra::Vec2{60, 0}, {60, 0});
+            each.update_bolts(1);
+        }
+        return each.fingerprint();
+    };
+    CHECK(end(kept) == end(world));
+}
+
+TEST_CASE("the dotio fingerprint holds the time a gift has left and the wait for aid (#478)") {
+    const auto of = [](int ticks_left, float mana) {
+        Application run(42);
+        auto &world = run.simulation();
+        world.get_player().mana = mana;
+        world.add_gift({.kind = GiftKind::health,
+                        .position = world.get_player().body.position + kinetra::Vec2{500, 0},
+                        .lasts = 900,
+                        .ticks_left = ticks_left});
+        world.take_gifts();
+        return run.fingerprint();
+    };
+    CHECK(of(600, 50) == of(600, 50));
+    CHECK(of(600, 50) != of(601, 50));
+    CHECK(of(600, 50) != of(600, 5));
 }
 
 namespace {

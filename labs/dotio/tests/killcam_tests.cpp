@@ -7,6 +7,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -215,6 +216,35 @@ TEST_CASE("the killcam shows a gift until the tick the player took it (#478)") {
     }
     CHECK(gone >= taken);
     CHECK(gone <= taken + 2);
+}
+
+TEST_CASE("the killcam runs a dropped gift out again, tick by tick (#478)") {
+    Run run(42, Difficulty::medium);
+    auto &world = run.application.simulation();
+    world.add_gift({.kind = GiftKind::mana,
+                    .position = world.get_player().body.position + kinetra::Vec2{0, -700},
+                    .lasts = 900,
+                    .ticks_left = 200});
+    const auto left = [](const Simulation &shown) {
+        const auto found =
+            std::ranges::find_if(shown.gifts(), [](const Gift &gift) { return gift.runs_out(); });
+        return found == shown.gifts().end() ? 0 : found->ticks_left;
+    };
+    const auto expected = [](const Application &shown) {
+        return 200 - int(std::min<std::uint64_t>(shown.ticks_total(), 200));
+    };
+    while (run.application.ticks_total() < 230) {
+        run.step();
+        REQUIRE(left(world) == expected(run.application));
+    }
+    REQUIRE(run.killcam.start(run.application));
+    CHECK(left(run.killcam.shown()->simulation()) > 0);
+    while (run.killcam.progress() < 1) {
+        run.killcam.advance(1.0 / 60);
+        auto &shown = *run.killcam.shown();
+        REQUIRE(left(shown.simulation()) == expected(shown));
+    }
+    CHECK(left(run.killcam.shown()->simulation()) == 0);
 }
 
 TEST_CASE("starting and playing the killcam leaves the live run as it was at the death (#477)" *

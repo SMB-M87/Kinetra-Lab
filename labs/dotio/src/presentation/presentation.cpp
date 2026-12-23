@@ -21,6 +21,7 @@
 #include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/simulation/math3.h>
 #include <kinetra/view/camera.h>
+#include <kinetra/view/mesh.h>
 #include <kinetra/view/motion.h>
 #include <kinetra/view/scene_camera.h>
 
@@ -97,6 +98,10 @@ constexpr SolidHeight bolt_rise{solid_height::player / 2 - world_length(Bolt::ra
                                 2 * world_length(Bolt::radius)};
 constexpr double arrival_seconds = 0.4;
 constexpr float gift_ring_width = 0.12f, gift_disc_radius = 0.68f, gift_disc_opacity = 0.3f;
+constexpr float gift_mark_reach = 0.48f, crate_mark_reach = 0.28f;
+constexpr float crack_width = 0.12f;
+constexpr float gift_line_heights = 2;
+constexpr kinetra::Color crate_color{0.65f, 0.45f, 0.2f, 1};
 constexpr float arrow_width = 0.06f, arrow_length = 30, arrow_height = 0.1f;
 constexpr SolidHeight gift_rise{0, 0.2f};
 constexpr SolidHeight arrow_rise{(solid_height::enemy - arrow_height) / 2, arrow_height};
@@ -180,25 +185,41 @@ class RuntimeRenderer {
         const auto color = traits_of(gift.kind).color;
         auto dim = color;
         dim.a = gift_disc_opacity;
-        const float step = kinetra::distinct_height_in_view_heights *
-                           runtime_.camera.world_length(runtime_.camera.viewport.y);
-        const auto layer = [step](int over) {
-            return SolidHeight{gift_rise.base, gift_rise.height + static_cast<float>(over) * step};
-        };
         const auto solids = runtime_.solids();
-        solids.circle(at, outer, layer(0), color);
-        solids.circle(at, outer - gift_ring_width, layer(1), dotio::state_color::floor);
-        solids.circle(at, gift_disc_radius, layer(2), dim);
-        switch (gift.kind) {
+        solids.ring(at, world_length(Pickups::radius), gift_ring_width,
+                    {kinetra::quarter_turn, -gift.share_left()}, gift_rise, color);
+        solids.circle(at, gift_disc_radius, gift_rise, dim);
+        draw_gift_mark(gift.kind, at, gift_mark_reach, {gift_rise.base, gift_rise.height + distinct_step()});
+    }
+    void draw_cracks(const Crates::Crate &crate) const {
+        const auto at = to_world(crate.body.position);
+        const float radius = world_length(crate.body.radius);
+        if (!crate.gift || !visible(at, {radius, radius}))
+            return;
+        const float step = distinct_step();
+        const SolidHeight rise{solid_height::crate, step};
+        const Vec2 middle{0.12f, -0.08f};
+        for (const Vec2 end : {Vec2{-0.56f, 0.48f}, Vec2{-0.16f, -0.56f}, Vec2{0.64f, 0.2f}})
+            runtime_.solids().line(at + middle, at + end, crack_width, rise, dotio::state_color::floor);
+        draw_gift_mark(*crate.gift, at, crate_mark_reach, {solid_height::crate, 2 * step});
+    }
+    float distinct_step() const {
+        return kinetra::distinct_height_in_view_heights *
+               runtime_.camera.world_length(runtime_.camera.viewport.y);
+    }
+    void draw_gift_mark(dotio::GiftKind kind, Vec2 at, float reach, SolidHeight rise) const {
+        const auto color = traits_of(kind).color;
+        const auto solids = runtime_.solids();
+        switch (kind) {
         case dotio::GiftKind::mana: {
-            const std::array<Vec2, 4> diamond{at + Vec2{0, -0.48f}, at + Vec2{0.35f, 0}, at + Vec2{0, 0.48f},
-                                              at + Vec2{-0.35f, 0}};
-            solids.polygon(diamond, layer(3), color);
+            const std::array<Vec2, 4> diamond{at + Vec2{0, -reach}, at + Vec2{0.72f * reach, 0},
+                                              at + Vec2{0, reach}, at + Vec2{-0.72f * reach, 0}};
+            solids.polygon(diamond, rise, color);
             break;
         }
         case dotio::GiftKind::health:
-            solids.line(at - Vec2{0.36f, 0}, at + Vec2{0.36f, 0}, 0.25f, layer(3), color);
-            solids.line(at - Vec2{0, 0.36f}, at + Vec2{0, 0.36f}, 0.25f, layer(3), color);
+            solids.line(at - Vec2{0.75f * reach, 0}, at + Vec2{0.75f * reach, 0}, 0.52f * reach, rise, color);
+            solids.line(at - Vec2{0, 0.75f * reach}, at + Vec2{0, 0.75f * reach}, 0.52f * reach, rise, color);
             break;
         }
     }
@@ -447,9 +468,11 @@ class WorldDrawing {
 
     void draw_crates(Run run) const {
         for (const auto &prop : world_.get_objects()) {
-            if (run.solids)
+            if (run.solids) {
                 renderer_.draw_circle(prop.body.position, prop.body.radius, {0, solid_height::crate},
-                                      {0.65f, 0.45f, 0.2f, 1});
+                                      crate_color);
+                renderer_.draw_cracks(prop);
+            }
             if (run.over && debug_ && layers_.selected(Layer::collision_shapes)) {
                 const auto on_top = runtime_.raised(solid_height::crate);
                 draw_debug_circle(runtime_, to_world(prop.body.position), world_length(prop.body.radius),
@@ -689,9 +712,15 @@ void draw_gift_label(Runtime &runtime, const Simulation &world, const Feedback &
     const auto &viewport = runtime.camera.viewport;
     const float scale = std::min({2.f, viewport.x / 270, viewport.y / 240});
     const float above = world_length(2 * Pickups::radius) * eye.pixels_per_unit(at);
-    const auto &gift = traits_of(label.kind);
-    kinetra::draw_text_pop(runtime, gift.taken_text, *on_screen - Vec2{0, above}, scale, gift.color,
-                           label.pop, {.outline = dotio::state_color::floor});
+    Vec2 line = *on_screen - Vec2{0, above};
+    for (const auto kind : dotio::gift_kinds) {
+        const int gifts = label.taken[static_cast<std::size_t>(kind)];
+        if (gifts == 0)
+            continue;
+        kinetra::draw_text_pop(runtime, dotio::taken_text(kind, gifts), line, scale, traits_of(kind).color,
+                               label.pop, {.outline = dotio::state_color::floor});
+        line.y -= gift_line_heights * kinetra::font::cap_height * scale;
+    }
 }
 }
 
@@ -943,7 +972,8 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
             circle(gift.position, Pickups::radius, gift_rise,
                    gift.kind == GiftKind::mana ? "dotio.object.gift_mana" : "dotio.object.gift_health");
         for (const auto &prop : world.get_objects())
-            circle(prop.body.position, prop.body.radius, {0, solid_height::crate}, "dotio.object.crate");
+            circle(prop.body.position, prop.body.radius, {0, solid_height::crate},
+                   prop.gift ? "dotio.object.cracked_crate" : "dotio.object.crate");
         for (auto &enemy : world.get_enemies())
             if (enemy.is_active)
                 circle(enemy.body.position, enemy.body.radius, {0, standing_height(enemy)},

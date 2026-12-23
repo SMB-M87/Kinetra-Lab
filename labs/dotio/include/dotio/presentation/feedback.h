@@ -42,7 +42,7 @@ struct FeedbackRing {
 struct GiftLabel {
     kinetra::TextPop pop{kinetra::feedback_playful.text_seconds, kinetra::feedback_playful.text_from_scale};
     kinetra::Vec2 at{};
-    GiftKind kind{};
+    std::array<int, gift_kinds.size()> taken{};
     double left{};
 };
 

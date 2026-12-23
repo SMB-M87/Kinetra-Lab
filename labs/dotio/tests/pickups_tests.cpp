@@ -1,8 +1,13 @@
+#include "dotio/application.h"
+#include "dotio/entities/crates.h"
 #include "dotio/entities/pickups.h"
 #include "dotio/frame/tick.h"
 #include "dotio/moments.h"
+#include "dotio/navigation/route.h"
 #include "dotio/simulation.h"
 #include "dotio/testing/worlds.h"
+
+#include <kinetra/view/camera.h>
 
 #include <doctest/doctest.h>
 
@@ -60,6 +65,59 @@ void play_tick(Simulation &world, const TickInput &input = {}) {
     TickContext context{world, input, aim};
     tick.run(context);
 }
+
+std::vector<Gift> dropped(const Simulation &world) {
+    std::vector<Gift> result;
+    for (const auto &gift : world.gifts())
+        if (!gift.dead_end)
+            result.push_back(gift);
+    return result;
+}
+
+void kill(Simulation &world, Vec2 at) {
+    testing::wake(world, 0, at).hits_remaining = 1;
+    world.add_bolt(at - Vec2{40, 0}, {40, 0});
+    world.update_bolts(1);
+    REQUIRE_FALSE(world.get_enemies()[0].is_active);
+}
+
+std::size_t crate_with(const Simulation &world, bool gift) {
+    const auto &crates = world.get_objects();
+    const auto found = std::ranges::find_if(
+        crates, [&](const Crates::Crate &crate) { return crate.gift.has_value() == gift; });
+    REQUIRE(found != crates.end());
+    return std::size_t(found - crates.begin());
+}
+
+void strike(Simulation &world, std::size_t crate) {
+    const Vec2 at = world.get_objects()[crate].body.position;
+    world.add_bolt(at - Vec2{40, 0}, {30, 0});
+    world.update_bolts(1);
+    for (const auto &bolt : world.get_bolts())
+        REQUIRE_FALSE(bolt.is_active);
+}
+
+std::unique_ptr<Simulation> crate_world(std::uint32_t seed = 42) {
+    auto world = world_of(seed);
+    for (auto &enemy : world->get_enemies())
+        enemy.is_active = false;
+    return world;
+}
+
+using CrateCell = std::tuple<int, int, bool>;
+std::set<CrateCell> crate_cells(const Simulation &world) {
+    std::set<CrateCell> result;
+    for (const auto &crate : world.get_objects())
+        result.insert({crate.row, crate.column, crate.gift.has_value()});
+    return result;
+}
+
+void wait(Simulation &world, int ticks, float mana) {
+    for (int i = 0; i < ticks; ++i) {
+        world.get_player().mana = mana;
+        world.take_gifts();
+    }
+}
 }
 
 TEST_CASE("touching a gift gives mana or health up to the player's most, once (#478)") {
@@ -116,11 +174,13 @@ TEST_CASE("a gift stays for later while the player's bar is full (#478)") {
 }
 
 TEST_CASE("the text of a gift names what it gives (#478)") {
-    CHECK(traits_of(GiftKind::mana).taken_text == "+30 MANA");
-    CHECK(traits_of(GiftKind::health).taken_text == "+25 HEALTH");
+    CHECK(taken_text(GiftKind::mana) == "+30 MANA");
+    CHECK(taken_text(GiftKind::health) == "+25 HEALTH");
+    CHECK(taken_text(GiftKind::mana, 2) == "+60 MANA");
+    CHECK(taken_text(GiftKind::health, 3) == "+75 HEALTH");
     for (const auto kind : {GiftKind::mana, GiftKind::health})
-        CHECK(traits_of(kind).taken_text.starts_with(
-            "+" + std::to_string(static_cast<int>(traits_of(kind).amount)) + " "));
+        CHECK(taken_text(kind).starts_with("+" + std::to_string(static_cast<int>(traits_of(kind).amount)) +
+                                           " "));
 }
 
 TEST_CASE("a gift the player does not touch, or a dead player touches, stays (#478)") {
@@ -373,4 +433,363 @@ TEST_CASE("every gift of the maze lies on open ground with one way out, wherever
             CHECK(inner > 5);
         }
     }
+}
+
+TEST_CASE("a kill leaves a gift where the enemy fell as often as the difficulty says, on top of its bonus "
+          "(#478)") {
+    for (const auto &preset : difficulty_presets) {
+        CAPTURE(preset.name);
+        CHECK(preset.kill_gift_chance == (preset.name == "EASY" ? 0.3f : 0.25f));
+        auto world = testing::fixture();
+        world->settings() = preset;
+        const Vec2 at{1250, 1150};
+        const int kills = 6000;
+        int given = 0, health = 0;
+        for (int i = 0; i < kills; ++i) {
+            world->get_player().health = 50;
+            const auto before = world->gifts().size();
+            kill(*world, at);
+            CHECK(world->get_player().health == 60);
+            if (world->gifts().size() == before)
+                continue;
+            REQUIRE(world->gifts().size() == before + 1);
+            const auto &gift = world->gifts().back();
+            CHECK(gift.position == at);
+            CHECK(gift.lasts == 900);
+            CHECK(gift.ticks_left == 900);
+            CHECK_FALSE(gift.dead_end);
+            ++given;
+            health += gift.kind == GiftKind::health;
+        }
+        CHECK(double(given) / kills == doctest::Approx(preset.kill_gift_chance).epsilon(0.08));
+        CHECK(double(health) / given == doctest::Approx(1.0 / 3).epsilon(0.12));
+        CHECK(world->round_kills() == kills);
+    }
+}
+
+TEST_CASE("a hit that does not kill, or a bolt after the player's death, leaves no gift (#478)") {
+    auto world = testing::fixture();
+    world->set_after_death(AfterDeath::wait);
+    world->settings().kill_gift_chance = 1;
+    const Vec2 at{1250, 1150};
+    testing::wake(*world, 0, at).hits_remaining = 2;
+    world->add_bolt(at - Vec2{100, 0}, {100, 0});
+    world->update_bolts(1);
+    CHECK(world->gifts().empty());
+    kill(*world, at);
+    CHECK(world->gifts().size() == 1);
+    world->end_round(DeathCause::arrow, {1, 0});
+    kill(*world, at);
+    CHECK(world->gifts().size() == 1);
+}
+
+TEST_CASE(
+    "a dropped gift can be taken for 15 seconds and is gone on its tick, those of the maze stay (#478)") {
+    CHECK(Pickups::ticks_per_second == int(Application::real_time_ups));
+    for (const bool dead : {false, true}) {
+        CAPTURE(dead);
+        auto world = world_of(42);
+        world->set_after_death(AfterDeath::wait);
+        world->settings().kill_gift_chance = 1;
+        const auto laid = placed(*world);
+        const Vec2 at = world->get_player().body.position;
+        kill(*world, at);
+        REQUIRE(dropped(*world).size() == 1);
+        if (dead)
+            world->end_round(DeathCause::arrow, {1, 0});
+        CHECK(dropped(*world)[0].share_left() == 1);
+        for (int tick = 1; tick < 15 * 60; ++tick) {
+            play_tick(*world);
+            REQUIRE(dropped(*world).size() == 1);
+            REQUIRE(dropped(*world)[0].ticks_left == 900 - tick);
+        }
+        CHECK(dropped(*world)[0].share_left() == 1.f / 900);
+        play_tick(*world);
+        CHECK(dropped(*world).empty());
+        CHECK(placed(*world) == laid);
+    }
+}
+
+TEST_CASE("a dropped gift is still there for the player on its last tick (#478)") {
+    auto world = testing::fixture();
+    auto &player = world->get_player();
+    player.mana = 20;
+    world->add_gift(
+        {.kind = GiftKind::mana, .position = player.body.position, .lasts = 900, .ticks_left = 1});
+    world->take_gifts();
+    CHECK(player.mana == 50);
+}
+
+TEST_CASE("a dropped gift outside the loaded window is gone (#478)") {
+    auto world = world_of(42);
+    const Vec2 home = world->get_player().body.position;
+    world->add_gift({.kind = GiftKind::mana, .position = home, .lasts = 900, .ticks_left = 900});
+    go_to(*world, home + Vec2{4000, 0});
+    CHECK(dropped(*world).size() == 1);
+    go_to(*world, home + Vec2{12000, 0});
+    CHECK(dropped(*world).empty());
+    go_to(*world, home);
+    CHECK(dropped(*world).empty());
+}
+
+TEST_CASE("one of three crates is cracked, by the seed and the cell, and one of three of those holds health "
+          "(#478)") {
+    int cracked = 0, health = 0, changed = 0;
+    const int cells = 9000;
+    for (int cell = 0; cell < cells; ++cell) {
+        const math::GridEntry at{18 + 32 * (cell / 100 - 45), 18 + 32 * (cell % 100 - 50)};
+        const auto gift = crate_gift(42, at);
+        CHECK(gift == crate_gift(42, at));
+        cracked += gift.has_value();
+        health += gift == GiftKind::health;
+        changed += gift != crate_gift(43, at);
+    }
+    CHECK(double(cracked) / cells == doctest::Approx(1.0 / 3).epsilon(0.05));
+    CHECK(double(health) / cracked == doctest::Approx(1.0 / 3).epsilon(0.08));
+    CHECK(changed > cells / 4);
+}
+
+TEST_CASE("a cracked crate breaks after two bolts of the player and leaves its gift there (#478)") {
+    auto world = crate_world();
+    const auto index = crate_with(*world, true);
+    const auto crate = world->get_objects()[index];
+    const auto count = world->get_objects().size();
+    CHECK(crate.gift == crate_gift(42, {crate.row, crate.column}));
+    for (int arrow = 0; arrow < 3; ++arrow) {
+        world->add_arrow(crate.body.position - Vec2{40, 0}, {30, 0});
+        world->update_arrows(1, false);
+    }
+    strike(*world, index);
+    CHECK(world->get_objects().size() == count);
+    CHECK(world->get_objects()[index].body.velocity.x > crate.body.velocity.x);
+    CHECK(dropped(*world).empty());
+    strike(*world, index);
+    CHECK(world->get_objects().size() == count - 1);
+    REQUIRE(dropped(*world).size() == 1);
+    const auto gift = dropped(*world)[0];
+    CHECK(gift.kind == crate.gift);
+    CHECK(gift.position == crate.body.position);
+    CHECK(gift.lasts == 900);
+    CHECK(gift.ticks_left == 900);
+}
+
+TEST_CASE("a crate without cracks takes any number of bolts, and a dead player's bolts break none (#478)") {
+    auto world = crate_world();
+    world->set_after_death(AfterDeath::wait);
+    const auto count = world->get_objects().size();
+    const auto whole = crate_with(*world, false), cracked = crate_with(*world, true);
+    for (int i = 0; i < 6; ++i)
+        strike(*world, whole);
+    world->end_round(DeathCause::arrow, {1, 0});
+    for (int i = 0; i < 3; ++i)
+        strike(*world, cracked);
+    CHECK(world->get_objects().size() == count);
+    CHECK(dropped(*world).empty());
+}
+
+TEST_CASE("a broken crate stays away after its part of the maze was unloaded, until the next round (#478)") {
+    auto world = crate_world();
+    const Vec2 home = world->get_player().body.position;
+    const auto corner = world->window_corner();
+    const auto all = crate_cells(*world);
+    const auto index = crate_with(*world, true);
+    const auto crate = world->get_objects()[index];
+    strike(*world, index);
+    strike(*world, index);
+    auto left = all;
+    left.erase({crate.row, crate.column, true});
+    REQUIRE(left.size() + 1 == all.size());
+    CHECK(crate_cells(*world) == left);
+    go_to(*world, home + Vec2{40000, 0});
+    go_to(*world, home);
+    REQUIRE(world->window_corner() == corner);
+    CHECK(crate_cells(*world) == left);
+    const auto next = crate_with(*world, true);
+    strike(*world, next);
+    world->reset();
+    CHECK(crate_cells(*world) == all);
+    CHECK(
+        std::ranges::all_of(world->get_objects(), [](const Crates::Crate &each) { return each.hits == 0; }));
+    CHECK(world->get_objects().back().body.position == crate.body.position);
+}
+
+TEST_CASE("the crates of a seed lie where they lay before gifts: in the middle of each part of the maze "
+          "(#478)") {
+    for (const std::uint32_t seed : {1u, 42u, 9u}) {
+        auto world = world_of(seed);
+        for (const Vec2 away : {Vec2{}, Vec2{4000, -4800}}) {
+            if (away != Vec2{})
+                go_to(*world, world->get_player().body.position + world->world_offset() + away);
+            const auto corner = world->window_corner();
+            std::set<std::pair<int, int>> expected, lying;
+            for (int row = 6; row < Grid::rows - 6; ++row)
+                for (int column = 6; column < Grid::columns - 6; ++column)
+                    if (((row + corner.row) & 31) == 18 && ((column + corner.column) & 31) == 18 &&
+                        world->grid().cell(row, column) == 0)
+                        expected.insert({row + corner.row, column + corner.column});
+            for (const auto &crate : world->get_objects()) {
+                lying.insert({crate.row, crate.column});
+                CHECK(crate.body.position ==
+                      Grid::center_of({crate.row - corner.row, crate.column - corner.column}));
+            }
+            CHECK(expected.size() > 3);
+            CHECK(lying == expected);
+        }
+    }
+}
+
+TEST_CASE("the gifts of kills draw no number that the maze, the spawns or the enemies use (#478)") {
+    const auto after = [](float chance) {
+        auto application = std::make_unique<Application>(42, Difficulty::hard);
+        auto &world = application->simulation();
+        world.settings().kill_gift_chance = chance;
+        application->debug = application->invulnerable = true;
+        kinetra::Camera2D camera;
+        camera.viewport = {1280, 720};
+        camera.pixels_per_unit = initial_zoom;
+        std::vector<Vec2> places;
+        std::size_t most = 0;
+        for (int frame = 0; frame < 2400; ++frame) {
+            const Vec2 from = world.get_player().body.position;
+            const Enemy *nearest = nullptr;
+            for (const auto &enemy : world.get_enemies())
+                if (enemy.is_active && !enemy.frozen &&
+                    (!nearest || kinetra::length(enemy.body.position - from) <
+                                     kinetra::length(nearest->body.position - from)))
+                    nearest = &enemy;
+            Commands commands;
+            commands.shoot = nearest != nullptr;
+            commands.aim = to_world(nearest ? nearest->body.position : from);
+            world.get_player().mana = world.get_player().health = 100;
+            application->advance(1.0 / 60, commands, camera);
+            most = std::max(most, dropped(world).size());
+        }
+        for (const auto &enemy : world.get_enemies())
+            if (enemy.is_active)
+                places.push_back(enemy.body.position);
+        for (const auto &crate : world.get_objects())
+            places.push_back(crate.body.position);
+        return std::tuple{places, world.round_kills(), most};
+    };
+    const auto [with_places, with_kills, with_gifts] = after(1);
+    const auto [without_places, without_kills, without_gifts] = after(0);
+    CHECK(with_kills > 5);
+    CHECK(with_gifts > 0);
+    CHECK(without_gifts == 0);
+    CHECK(with_kills == without_kills);
+    CHECK(with_places == without_places);
+}
+
+TEST_CASE("mana under 10 for 8 seconds brings one mana gift, and nothing sooner (#478)") {
+    auto world = world_of(42);
+    wait(*world, 479, 9.9f);
+    CHECK(dropped(*world).empty());
+    wait(*world, 1, 10);
+    wait(*world, 479, 0);
+    CHECK(dropped(*world).empty());
+    wait(*world, 1, 0);
+    REQUIRE(dropped(*world).size() == 1);
+    const auto gift = dropped(*world)[0];
+    CHECK(gift.kind == GiftKind::mana);
+    CHECK(gift.lasts == 900);
+    CHECK(gift.ticks_left == 900);
+    auto rich = world_of(42);
+    wait(*rich, 2000, 10);
+    CHECK(dropped(*rich).empty());
+}
+
+TEST_CASE("emergency aid comes at most once in 45 seconds, and a new round starts its count again (#478)") {
+    auto world = world_of(42);
+    const auto drops = [&](int ticks) {
+        int count = 0;
+        for (int i = 0; i < ticks; ++i) {
+            wait(*world, 1, 0);
+            count += std::ranges::any_of(world->gifts(), [](const Gift &gift) {
+                return !gift.dead_end && gift.ticks_left == Pickups::dropped_ticks;
+            });
+        }
+        return count;
+    };
+    CHECK(drops(480) == 1);
+    CHECK(drops(45 * 60 - 1) == 0);
+    CHECK(drops(1) == 1);
+    CHECK(drops(300) == 0);
+    world->reset();
+    CHECK(drops(479) == 0);
+    CHECK(drops(1) == 1);
+}
+
+TEST_CASE("emergency aid lies 4 to 6 cells of walking away, on open floor beside every crate (#478)") {
+    std::set<std::pair<float, float>> places;
+    for (std::uint32_t seed = 1; seed <= 40; ++seed) {
+        CAPTURE(seed);
+        auto world = world_of(seed);
+        world->reset();
+        const Vec2 from = world->get_player().body.position;
+        wait(*world, 480, 0);
+        REQUIRE(dropped(*world).size() == 1);
+        const Vec2 at = dropped(*world)[0].position;
+        const auto cell = Grid::cell_of(at);
+        CHECK(world->grid().cell(cell.row, cell.column) == 0);
+        CHECK(Grid::center_of(cell) == at);
+        Vec2 last = from;
+        float walked = 0;
+        for (const auto &point : plan_route(world->grid(), from, at)) {
+            walked += kinetra::length(point - last);
+            last = point;
+        }
+        CHECK(kinetra::length(at - last) < 1);
+        CHECK(walked >= 4 * Grid::cell_size - 1);
+        CHECK(walked <= 8 * Grid::cell_size);
+        CHECK(kinetra::length(at - from) <= 6 * Grid::cell_size + 1);
+        for (const auto &crate : world->get_objects())
+            CHECK(kinetra::length(crate.body.position - at) >= crate.body.radius + Pickups::radius);
+        places.insert({at.x - from.x, at.y - from.y});
+    }
+    CHECK(places.size() > 15);
+}
+
+TEST_CASE("emergency aid lies on no crate and on no other gift, and waits 8 seconds more for a free place "
+          "(#478)") {
+    auto world = testing::walled_world();
+    testing::carve(world->grid(), 150, 145, 150, 150);
+    const auto crate = world->get_objects().front();
+    for (const int column : {145, 146})
+        world->add_gift({.kind = GiftKind::health, .position = testing::cell_center(150, column)});
+    const auto aid = [&] {
+        return std::ranges::count_if(world->gifts(), [](const Gift &gift) { return gift.runs_out(); });
+    };
+    wait(*world, 1000, 0);
+    CHECK(aid() == 0);
+
+    auto beside = testing::walled_world();
+    const auto cell = Grid::cell_of(crate.body.position);
+    testing::carve(beside->grid(), cell.row, cell.column, cell.row, cell.column + 4);
+    beside->get_player().body.position = testing::cell_center(cell.row, cell.column + 4);
+    wait(*beside, 480, 0);
+    CHECK(dropped(*beside).empty());
+    beside->get_player().body.position = testing::cell_center(cell.row, cell.column);
+    wait(*beside, 479, 0);
+    CHECK(dropped(*beside).empty());
+    wait(*beside, 1, 0);
+    CHECK(dropped(*beside).size() == 1);
+}
+
+TEST_CASE("emergency aid never lies behind a wall the player cannot pass, and none comes where no place is "
+          "left (#478)") {
+    auto world = testing::walled_world();
+    auto &grid = world->grid();
+    testing::carve(grid, 142, 150, 147, 150);
+    wait(*world, 480, 0);
+    CHECK(dropped(*world).empty());
+    testing::carve(grid, 150, 146, 150, 150);
+    wait(*world, 480, 0);
+    REQUIRE(dropped(*world).size() == 1);
+    CHECK(dropped(*world)[0].position == testing::cell_center(150, 146));
+    auto dead = testing::walled_world();
+    testing::carve(dead->grid(), 150, 146, 150, 150);
+    dead->set_after_death(AfterDeath::wait);
+    dead->end_round(DeathCause::arrow, {1, 0});
+    wait(*dead, 1000, 0);
+    CHECK(dropped(*dead).empty());
 }

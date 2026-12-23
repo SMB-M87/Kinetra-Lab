@@ -110,7 +110,7 @@ void store_balance(StateWriter &out, const Balance &balance) {
     out.line("balance") << balance.difficulty << s.active_spawn_limit << s.spawn_rate_multiplier
                         << s.crowd_load_multiplier << s.spawn_spacing << s.movement_multiplier
                         << s.fire_interval_multiplier << s.projectile_speed << s.prediction
-                        << s.pursuit_cycles << s.enemy_hits;
+                        << s.pursuit_cycles << s.enemy_hits << s.kill_gift_chance;
     const auto &t = balance.tuning;
     out.line("tuning") << t.wander << t.wander_force << t.attack_force << t.pursue_force << t.recover_force
                        << t.kamikaze_force << t.paths.smoothing << t.paths.pursuit << t.strength;
@@ -121,7 +121,7 @@ Balance restore_balance(StateReader &in) {
     auto &s = balance.settings;
     in >> s.active_spawn_limit >> s.spawn_rate_multiplier >> s.crowd_load_multiplier >> s.spawn_spacing >>
         s.movement_multiplier >> s.fire_interval_multiplier >> s.projectile_speed >> s.prediction >>
-        s.pursuit_cycles >> s.enemy_hits;
+        s.pursuit_cycles >> s.enemy_hits >> s.kill_gift_chance;
     auto &t = balance.tuning;
     in.line("tuning");
     t.wander = in.choice(WanderMode::path);
@@ -245,17 +245,28 @@ void Grid::restore_state(StateReader &in) {
 void Crates::store_state(StateWriter &out) const {
     out.count("crates", crates_.size());
     for (const auto &crate : crates_) {
-        out.line("crate") << crate.row << crate.column;
+        out.line("crate") << crate.row << crate.column << crate.hits << crate.gift.has_value();
+        if (crate.gift)
+            out << *crate.gift;
         kinetra::store_state(out, crate.body);
     }
+    out.count("crates.broken", broken_.size());
+    for (const auto &cell : broken_)
+        write(out.line("broken"), cell);
 }
 void Crates::restore_state(StateReader &in) {
     std::vector<Crate> crates(in.count("crates"));
     for (auto &crate : crates) {
-        in.line("crate") >> crate.row >> crate.column;
+        in.line("crate") >> crate.row >> crate.column >> crate.hits;
+        if (in.value<bool>())
+            crate.gift = in.choice(GiftKind::health);
         kinetra::restore_state(in, crate.body);
     }
+    std::vector<math::GridEntry> broken(in.count("crates.broken"));
+    for (auto &cell : broken)
+        cell = read_cell(in.line("broken"));
     crates_ = std::move(crates);
+    broken_ = std::move(broken);
 }
 
 void Pickups::store_state(StateWriter &out) const {
@@ -267,6 +278,7 @@ void Pickups::store_state(StateWriter &out) const {
     out.count("gifts.taken", taken_.size());
     for (const auto &cell : taken_)
         write(out.line("taken"), cell);
+    out.line("gifts.aid") << low_mana_ticks_ << aid_pause_;
 }
 void Pickups::restore_state(StateReader &in) {
     std::vector<Gift> gifts(in.count("gifts"));
@@ -279,6 +291,7 @@ void Pickups::restore_state(StateReader &in) {
     std::vector<math::GridEntry> taken(in.count("gifts.taken"));
     for (auto &cell : taken)
         cell = read_cell(in.line("taken"));
+    in.line("gifts.aid") >> low_mana_ticks_ >> aid_pause_;
     gifts_ = std::move(gifts);
     taken_ = std::move(taken);
 }
@@ -421,6 +434,7 @@ void Simulation::store(std::ostream &out) const {
     kinetra::store_state(state, "random.behavior", random_.behavior);
     kinetra::store_state(state, "random.placement", random_.placement);
     kinetra::store_state(state, "random.search", random_.search);
+    kinetra::store_state(state, "random.gifts", random_.gifts);
     player_.store_state(state);
     ghost_.store_state(state);
     store_pool(state, "enemies", enemies_);
@@ -471,6 +485,7 @@ void Simulation::restore(std::istream &in) {
     kinetra::restore_state(state, "random.behavior", random_.behavior);
     kinetra::restore_state(state, "random.placement", random_.placement);
     kinetra::restore_state(state, "random.search", random_.search);
+    kinetra::restore_state(state, "random.gifts", random_.gifts);
     player_.restore_state(state);
     ghost_.restore_state(state);
     restore_pool(state, "enemies", enemies_);
@@ -512,11 +527,14 @@ std::uint64_t Simulation::fingerprint() const {
     for (const auto &gift : pickups_.all()) {
         hash.add(static_cast<int>(gift.kind));
         hash.add(gift.position);
+        hash.add(gift.ticks_left);
     }
     for (const auto &cell : pickups_.taken()) {
         hash.add(cell.row);
         hash.add(cell.column);
     }
+    hash.add(pickups_.low_mana_ticks());
+    hash.add(pickups_.aid_pause());
     hash.add(grid_.revision());
     hash.add(offset_row_);
     hash.add(offset_column_);

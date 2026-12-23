@@ -2045,6 +2045,8 @@ TEST_CASE("validation accepts the presets and rejects balance a world cannot run
         {"a shot per decision", [](Settings &s) { s.fire_interval_multiplier = 0; }},
         {"no prediction", [](Settings &s) { s.prediction = 0; }},
         {"one pursuit cycle and one hit", [](Settings &s) { s.pursuit_cycles = s.enemy_hits = 1; }},
+        {"no gifts from kills", [](Settings &s) { s.kill_gift_chance = 0; }},
+        {"a gift from each kill", [](Settings &s) { s.kill_gift_chance = 1; }},
     };
     for (const auto &[what, change] : accepted_settings) {
         auto settings = dotio::settings_for(dotio::Difficulty::medium);
@@ -2074,6 +2076,9 @@ TEST_CASE("validation accepts the presets and rejects balance a world cannot run
         {"nonfinite prediction", [](Settings &s) { s.prediction = std::nanf(""); }},
         {"no pursuit cycle", [](Settings &s) { s.pursuit_cycles = 0; }},
         {"no hit point", [](Settings &s) { s.enemy_hits = 0; }},
+        {"negative gift chance", [](Settings &s) { s.kill_gift_chance = -0.1f; }},
+        {"gift chance past one", [](Settings &s) { s.kill_gift_chance = 1.1f; }},
+        {"nonfinite gift chance", [](Settings &s) { s.kill_gift_chance = std::nanf(""); }},
     };
     for (const auto &[what, change] : rejected_settings) {
         auto settings = dotio::settings_for(dotio::Difficulty::medium);
@@ -2707,6 +2712,7 @@ TEST_CASE("each difficulty is at least as hard as the one before it on every val
         CHECK(harder.projectile_speed > easier.projectile_speed);
         CHECK(harder.prediction >= easier.prediction);
         CHECK(harder.pursuit_cycles > easier.pursuit_cycles);
+        CHECK(harder.kill_gift_chance <= easier.kill_gift_chance);
     }
 }
 

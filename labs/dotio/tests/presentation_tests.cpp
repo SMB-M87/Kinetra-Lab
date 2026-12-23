@@ -4972,6 +4972,173 @@ TEST_CASE(
         }
 }
 
+TEST_CASE("the ring of a Dotio gift runs out clockwise from the top, over the floor, on a desktop and on a "
+          "phone (#478)") {
+    for (const Vec2 size : {Vec2{1280, 720}, Vec2{390, 844}})
+        for (const auto kind : {dotio::GiftKind::mana, dotio::GiftKind::health}) {
+            CAPTURE(size.x);
+            CAPTURE(static_cast<int>(kind));
+            FeedbackScene scene(size, false);
+            const auto before = scene.pixels();
+            const Vec2 at = scene.player() - Vec2{0, 100};
+            const Vec2 center = scene.runtime.camera.world_to_screen(dotio::to_world(at));
+            const float unit = scene.runtime.camera.pixels_per_unit;
+            const float ring = dotio::world_length(dotio::Pickups::radius) * unit;
+            const auto pixel = [&](const Pixels &drawn, float clockwise, float reach) {
+                const float angle = clockwise * 2 * std::numbers::pi_v<float>;
+                const Vec2 place = center + Vec2{std::sin(angle), -std::cos(angle)} * reach;
+                return drawn[static_cast<std::size_t>(place.y) * static_cast<std::size_t>(size.x) +
+                             static_cast<std::size_t>(place.x)];
+            };
+            for (const int left : {900, 540, 225, 0}) {
+                CAPTURE(left);
+                if (left > 0)
+                    scene.world().add_gift({.kind = kind, .position = at, .lasts = 900, .ticks_left = left});
+                else
+                    scene.world().add_gift({.kind = kind, .position = at});
+                const float share = left > 0 ? static_cast<float>(left) / 900 : 1;
+                const auto drawn = scene.pixels();
+                for (int step = 0; step < 24; ++step) {
+                    const float turn = (static_cast<float>(step) + 0.5f) / 24;
+                    CAPTURE(turn);
+                    CHECK(pixel(drawn, turn, (0.68f + 0.86f) / 2 * unit) ==
+                          pixel(before, turn, (0.68f + 0.86f) / 2 * unit));
+                    if (std::abs(turn - share) < 0.03f)
+                        continue;
+                    CHECK((pixel(drawn, turn, ring) != pixel(before, turn, ring)) == (turn < share));
+                }
+                for (int tick = 0; tick < left; ++tick)
+                    scene.world().take_gifts();
+                if (left > 0)
+                    CHECK(scene.pixels() == before);
+            }
+        }
+}
+
+TEST_CASE("a cracked Dotio crate shows its cracks and the mark of its gift, in every view and on a phone "
+          "(#478)") {
+    struct Shown {
+        Vec2 size;
+        SceneView view;
+    };
+    std::vector<Shown> all{{{390, 844}, {}}};
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views)
+        all.push_back({{1280, 720}, view});
+    for (const auto &[size, view] : all) {
+        CAPTURE(size.x);
+        CAPTURE(static_cast<int>(view.mode));
+        FeedbackScene scene(size, false);
+        scene.view = view;
+        int far = 4;
+        const auto shown = [&](std::optional<dotio::GiftKind> gift) {
+            auto &world = scene.world();
+            const auto cell = [&] {
+                for (far += 4;; ++far) {
+                    const dotio::math::GridEntry at{18, 18 + 32 * far};
+                    if (world.grid().terrain_cell(42, at.row, at.column) == 0 &&
+                        dotio::crate_gift(42, at) == gift)
+                        return at;
+                }
+            }();
+            world.get_player().body.position =
+                dotio::Grid::center_of(cell) - world.world_offset() + Vec2{0, 90};
+            scene.application.advance(0, {}, scene.runtime.camera);
+            const auto &crates = world.get_objects();
+            const auto found = std::ranges::find_if(crates, [&](const auto &crate) {
+                return crate.row == cell.row && crate.column == cell.column;
+            });
+            REQUIRE(found != crates.end());
+            scene.pixels();
+            const auto &frame = scene.runtime.reader().frame();
+            const Vec2 middle = scene.runtime.camera.viewport / 2;
+            struct Counts {
+                int mana, health, dark;
+            } counts{};
+            const Vec2 crate =
+                view.mode == ViewMode::flat
+                    ? scene.runtime.camera.world_to_screen(dotio::to_world(found->body.position))
+                    : middle;
+            const int reach = view.mode == ViewMode::flat ? 20 : 120;
+            const int first_x = static_cast<int>(crate.x) - reach,
+                      first_y = static_cast<int>(crate.y) - reach;
+            for (int y = first_y; y < first_y + 2 * reach; ++y)
+                for (int x = first_x; x < first_x + 2 * reach; ++x) {
+                    const auto pixel = frame.pixel(x, y);
+                    const auto like = [&](kinetra::Color color) {
+                        return std::abs(int(pixel[0]) - int(color.r * 255)) < 30 &&
+                               std::abs(int(pixel[1]) - int(color.g * 255)) < 30 &&
+                               std::abs(int(pixel[2]) - int(color.b * 255)) < 30;
+                    };
+                    counts.mana += like(dotio::gift_color::mana);
+                    counts.health += like(dotio::gift_color::health);
+                    counts.dark += length(Vec2{static_cast<float>(x), static_cast<float>(y)} - crate) < 18 &&
+                                   int(pixel[0]) + int(pixel[1]) + int(pixel[2]) < 60;
+                }
+            return counts;
+        };
+        const auto whole = shown(std::nullopt), mana = shown(dotio::GiftKind::mana),
+                   health = shown(dotio::GiftKind::health);
+        CHECK(whole.mana == 0);
+        CHECK(whole.health == 0);
+        CHECK(mana.mana > 15);
+        CHECK(mana.health == 0);
+        CHECK(health.health > 15);
+        CHECK(health.mana == 0);
+        if (view.mode == ViewMode::flat) {
+            CHECK(whole.dark == 0);
+            CHECK(mana.dark > 60);
+            CHECK(health.dark > 60);
+        }
+    }
+}
+
+TEST_CASE("two kinds of Dotio gifts taken at once are both named, one above the other, on a desktop and on a "
+          "phone (#478)") {
+    for (const Vec2 size : {Vec2{1280, 720}, Vec2{390, 844}})
+        for (const bool calm : {false, true}) {
+            CAPTURE(size.x);
+            CAPTURE(calm);
+            FeedbackScene scene(size, calm);
+            auto &player = scene.world().get_player();
+            player.mana = player.health = 10;
+            for (const auto kind : {dotio::GiftKind::health, dotio::GiftKind::mana, dotio::GiftKind::mana})
+                scene.world().add_gift({.kind = kind, .position = player.body.position});
+            scene.world().take_gifts();
+            scene.advance(1.0 / 60);
+            const auto extent = [&](kinetra::Color color) {
+                scene.pixels();
+                const auto &frame = scene.runtime.reader().frame();
+                const auto limit = static_cast<int>(size.y) / 2 - 10;
+                Vec2 low = size, high{};
+                int lit = 0;
+                for (int y = 60; y < limit; ++y)
+                    for (int x = static_cast<int>(size.x) / 2 - 150; x < static_cast<int>(size.x) / 2 + 150;
+                         ++x) {
+                        const auto pixel = frame.pixel(x, y);
+                        if (std::abs(int(pixel[0]) - int(color.r * 255)) > 3 ||
+                            std::abs(int(pixel[1]) - int(color.g * 255)) > 3 ||
+                            std::abs(int(pixel[2]) - int(color.b * 255)) > 3)
+                            continue;
+                        ++lit;
+                        low = {std::min(low.x, static_cast<float>(x)),
+                               std::min(low.y, static_cast<float>(y))};
+                        high = {std::max(high.x, static_cast<float>(x)),
+                                std::max(high.y, static_cast<float>(y))};
+                    }
+                CHECK(lit > 30);
+                return ui::Rect{low, high - low};
+            };
+            scene.advance(kinetra::feedback_playful.pulse_seconds);
+            const auto mana = extent(dotio::gift_color::mana), health = extent(dotio::gift_color::health);
+            CHECK(health.bottom() < mana.top());
+            CHECK(health.size.x > 60);
+            CHECK(mana.size.x > 60);
+            CHECK(std::abs(health.center().x - mana.center().x) < 4);
+            CHECK(health.left() >= 4);
+            CHECK(health.right() <= size.x - 4);
+        }
+}
+
 TEST_CASE("a Dotio gift and the text of its pickup show in every view (#478)") {
     for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
         CAPTURE(name);

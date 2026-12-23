@@ -1,6 +1,5 @@
 #include "dotio/entities/projectiles.h"
 
-#include "dotio/entities/crates.h"
 #include "dotio/moments.h"
 #include "dotio/navigation/grid.h"
 
@@ -81,9 +80,9 @@ std::optional<kinetra::Vec2> Projectiles::update_arrows(const float delta, const
     return std::nullopt;
 }
 
-int Projectiles::update_bolts(const float delta, const bool inert, Tracker<Enemy> &enemies, Player &player,
-                              const Grid &grid, Crates &crates, Moments &moments) {
-    int kills = 0;
+BoltHits Projectiles::update_bolts(const float delta, const bool inert, Tracker<Enemy> &enemies,
+                                   Player &player, const Grid &grid, Crates &crates, Moments &moments) {
+    BoltHits hits;
     for (auto &bolt : bolts()) {
         if (!bolt.is_active)
             continue;
@@ -113,8 +112,12 @@ int Projectiles::update_bolts(const float delta, const bool inert, Tracker<Enemy
         const auto object = crates.first_hit(segment, Bolt::radius);
         if (object && object->second * kinetra::length(segment.end - segment.start) < nearest) {
             const auto point = segment.start + (segment.end - segment.start) * object->second;
-            crates.push(object->first, bolt.body.velocity * 0.5f, point);
+            const auto impulse = bolt.body.velocity * 0.5f;
             bolt.is_active = false;
+            if (inert)
+                crates.push(object->first, impulse, point);
+            else if (const auto broken = crates.strike(object->first, impulse, point))
+                hits.broken.push_back(*broken);
         } else if (victim) {
             bolt.is_active = false;
             if (--victim->hits_remaining > 0) {
@@ -126,7 +129,7 @@ int Projectiles::update_bolts(const float delta, const bool inert, Tracker<Enemy
             if (inert)
                 continue;
             moments.add(moment_of(MomentKind::kill, *victim, enemies));
-            ++kills;
+            hits.fallen.push_back(victim->body.position);
             const float health = victim->is<Recover>() ? 40.f : victim->is<Kamikaze>() ? 20.f : 10.f;
             player.health = std::min(player.max_health, player.health + health);
             if (victim->is<Recover>() || victim->is<Kamikaze>())
@@ -139,6 +142,6 @@ int Projectiles::update_bolts(const float delta, const bool inert, Tracker<Enemy
         }
     }
     enemies_moved_ = false;
-    return kills;
+    return hits;
 }
 }

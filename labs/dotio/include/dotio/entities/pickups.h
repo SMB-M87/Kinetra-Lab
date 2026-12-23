@@ -10,10 +10,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <random>
+#include <string>
 #include <string_view>
 #include <vector>
 
 namespace dotio {
+class Crates;
 class Grid;
 class Moments;
 class Player;
@@ -23,16 +26,19 @@ inline constexpr kinetra::Color mana{0.25f, 0.55f, 1}, health{0.95f, 0.3f, 0.4f}
 }
 
 enum class GiftKind { mana, health };
+inline constexpr std::array gift_kinds{GiftKind::mana, GiftKind::health};
 
 struct GiftTraits {
     std::string_view name;
-    std::string_view taken_text;
+    std::string_view given;
     float amount;
     float Player::*value;
     float Player::*most;
     kinetra::Color color;
 };
 const GiftTraits &traits_of(GiftKind kind);
+std::string taken_text(GiftKind kind, int gifts = 1);
+GiftKind draw_gift_kind(std::mt19937 &random);
 
 struct DeadEnd {
     math::GridEntry cell;
@@ -46,19 +52,34 @@ struct Gift {
     std::optional<math::GridEntry> dead_end{};
     int lasts{};
     int ticks_left{};
+
+    bool runs_out() const { return lasts > 0; }
+    float share_left() const { return runs_out() ? float(ticks_left) / float(lasts) : 1; }
 };
 
 class Pickups {
   public:
     static constexpr float radius = 23;
+    static constexpr int ticks_per_second = 60;
+    static constexpr int dropped_ticks = 15 * ticks_per_second;
+    static constexpr int aid_wait_ticks = 8 * ticks_per_second;
+    static constexpr int aid_pause_ticks = 45 * ticks_per_second;
+    static constexpr float aid_mana = 10;
+    static constexpr float aid_nearest = 4, aid_farthest = 6;
 
     const std::vector<Gift> &all() const { return gifts_; }
     const std::vector<math::GridEntry> &taken() const { return taken_; }
     void clear();
     void add(const Gift &gift) { gifts_.push_back(gift); }
+    void drop(GiftKind kind, kinetra::Vec2 at);
+    void drop_from_kill(kinetra::Vec2 at, float chance, std::mt19937 &random);
     void populate(const Grid &grid, std::uint32_t seed, math::GridEntry corner);
     void shift(kinetra::Vec2 shift);
     void take(Player &player, Moments &moments);
+    void run_out();
+    void aid(const Player &player, const Grid &grid, const Crates &crates, std::mt19937 &random);
+    int low_mana_ticks() const { return low_mana_ticks_; }
+    int aid_pause() const { return aid_pause_; }
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in);
@@ -66,5 +87,7 @@ class Pickups {
   private:
     std::vector<Gift> gifts_;
     std::vector<math::GridEntry> taken_;
+    int low_mana_ticks_{};
+    int aid_pause_{};
 };
 }
