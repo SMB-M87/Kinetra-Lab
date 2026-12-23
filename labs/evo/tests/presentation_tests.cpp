@@ -10,6 +10,7 @@
 #include "evo/presentation/theme.h"
 #include "evo/regions.h"
 #include "kinetra_lab/guide.h"
+#include "kinetra_lab/testing/scene_views.h"
 #include "test_worlds.h"
 
 #include <kinetra/film/gif.h>
@@ -19,6 +20,9 @@
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/sound.h>
 #include <kinetra/runtime/ui/draw.h>
+#include <kinetra/simulation/math.h>
+#include <kinetra/simulation/math3.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <SDL2/SDL.h>
@@ -3144,4 +3148,47 @@ TEST_CASE("the map shows a group that stands under a place's name, over that nam
         for (float y = rect.top() + 1; y < rect.bottom(); ++y)
             named += is_color(pixel({x, y}), theme.colors.bright);
     CHECK(named > 0);
+}
+
+TEST_CASE("the hand's ring lies on the floor around the pointer in every view") {
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(name);
+        kinetra::Runtime runtime("Evo presentation", 960, 600);
+        runtime.reader().read_back(true);
+        runtime.renderer().smooth_edges(false);
+        const auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+        memory->view = view;
+        auto session = evo::create_session(3, wanderers(1), {}, memory);
+        auto &application = session->application();
+        application.time().set_paused(true);
+        application.set_view(evo::View::lab);
+        kinetra::SyntheticInput input;
+        REQUIRE(runtime.poll(false));
+        const Vec2 pointer{560, 330};
+        point_on_desktop(runtime, SDL_GL_GetCurrentWindow(), pointer);
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        const kinetra::SceneCamera eye{runtime.camera, view};
+        const auto preview = application.hand_preview(eye.ground(pointer));
+        REQUIRE(preview.radius > 0);
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        const kinetra::Color ring{0.45f, 0.85f, 0.30f};
+        constexpr int corners = 32;
+        int lit = 0;
+        for (int corner = 0; corner < corners; ++corner) {
+            const Vec2 around =
+                kinetra::rotated(Vec2{preview.radius, 0},
+                                 static_cast<float>(corner) * 2 * std::numbers::pi_v<float> / corners);
+            const Vec2 pixel = eye.screen(kinetra::at_height(preview.center + around, 0)).value() * scale;
+            bool green = false;
+            for (int y = -2; y <= 2; ++y)
+                for (int x = -2; x <= 2; ++x)
+                    green = green || is_color(frame.pixel(static_cast<int>(pixel.x) + x,
+                                                          static_cast<int>(pixel.y) + y),
+                                              ring);
+            lit += green;
+        }
+        CHECK(lit > corners * 3 / 4);
+    }
 }
