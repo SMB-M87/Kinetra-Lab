@@ -2061,9 +2061,11 @@ bool shows_card(const kinetra_lab::Session &session, std::string_view card) {
                                [&](const kinetra::ui::ExplainEntry &entry) { return entry.card == card; });
 }
 
-std::unique_ptr<kinetra_lab::Session> running_factory(const std::string &blueprint, unsigned ups = 200) {
+std::unique_ptr<kinetra_lab::Session>
+running_factory(const std::string &blueprint, unsigned ups = 200,
+                const std::shared_ptr<kinetra_lab::GuideMemory> &guide = nullptr) {
     return i4sim::create_session(42, i4sim::default_blueprint_directory(),
-                                 i4sim::default_blueprint_directory() / blueprint, true, ups);
+                                 i4sim::default_blueprint_directory() / blueprint, true, ups, guide);
 }
 
 }
@@ -2526,6 +2528,42 @@ TEST_CASE("the REPORT button opens the report by mouse and by touch, and the wor
     CHECK_MESSAGE(!shows_card(*touched, i4sim::report_screen_card), "a tap after the lock continues");
 }
 
+TEST_CASE(
+    "a click and a tap on GIF over the end report each save one GIF, and the report stays open (#498)") {
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->gif = std::make_shared<kinetra_lab::GifPress>();
+    auto session =
+        i4sim::create_session(42, i4sim::default_blueprint_directory(),
+                              i4sim::default_blueprint_directory() / "1680x960+.json", true, 200, guide);
+    kinetra::SyntheticInput input;
+    session->advance(0.1, input.next_frame(), camera);
+    session->advance(0.1, input.tap(kinetra::Key::p).next_frame(), camera);
+    session->advance(0.6, input.next_frame(), camera);
+    session->advance(0.1, input.next_frame(), camera);
+    REQUIRE(shows_card(*session, i4sim::report_screen_card));
+    const auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).center();
+    session->advance(0.1, input.move_to(gif).click().next_frame(), camera);
+    CHECK(guide->gif->take());
+    session->advance(0.1, input.next_frame(), camera);
+    CHECK(shows_card(*session, i4sim::report_screen_card));
+    session->advance(0.1, input.touch_tap(1, gif).next_frame(), camera);
+    CHECK(guide->gif->take());
+    session->advance(0.1, input.next_frame(), camera);
+    CHECK(shows_card(*session, i4sim::report_screen_card));
+    session->advance(0.1, input.touch_down(2, gif).next_frame(), camera);
+    session->advance(0.1, input.next_frame(), camera);
+    session->advance(0.1, input.touch_up(2).next_frame(), camera);
+    CHECK(guide->gif->take());
+    session->advance(0.1, input.next_frame(), camera);
+    CHECK(shows_card(*session, i4sim::report_screen_card));
+    session->advance(0.1, input.touch_tap(3, {640, 760}).next_frame(), camera);
+    session->advance(0.1, input.next_frame(), camera);
+    CHECK_FALSE(guide->gif->take());
+    CHECK_FALSE_MESSAGE(shows_card(*session, i4sim::report_screen_card), "a tap elsewhere still continues");
+}
+
 TEST_CASE("a press on `?` above the run report opens explain mode and leaves the report open") {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
@@ -2566,12 +2604,14 @@ TEST_CASE("a press on `?` above the run report opens explain mode and leaves the
 
 namespace {
 struct OpenReport {
-    explicit OpenReport(bool debug = true) {
+    explicit OpenReport(bool debug = true, const std::shared_ptr<kinetra_lab::GuideMemory> &guide = nullptr)
+        : session(running_factory("1680x960+.json", 200, guide)) {
         camera.viewport = {1280, 800};
         frames(1);
         if (!debug)
             kinetra_lab::testing::toggle_debug_mode(*session, input, camera, {640, 760}, true);
-        input.move_to(i4sim::report_button_rect().center()).click();
+        const auto gif = guide ? kinetra_lab::gif_button_for(guide->gif) : kinetra::GifButton::hidden;
+        input.move_to(i4sim::report_button_rect(gif).center()).click();
         frames(2);
         REQUIRE(open());
         frames(6);
@@ -2590,7 +2630,7 @@ struct OpenReport {
     }
     bool open() const { return shows_card(*session, i4sim::report_screen_card); }
 
-    std::unique_ptr<kinetra_lab::Session> session{running_factory("1680x960+.json")};
+    std::unique_ptr<kinetra_lab::Session> session;
     kinetra::Camera2D camera;
     kinetra::SyntheticInput input;
     int finger{};
@@ -2662,6 +2702,58 @@ TEST_CASE("DEBUG above the run report opens no menu behind it, and its place clo
         press(hidden, at);
         CHECK_FALSE(hidden.open());
     }
+}
+
+TEST_CASE("beside GIF, DEBUG above the run report keeps its presses at its moved place, and only while it is "
+          "drawn (#498, #731)") {
+    const auto at = kinetra::SettingsOverlay::debug_cell(kinetra::GifButton::shown).center();
+    for (const bool debug : {false, true})
+        for (const bool touch : {false, true}) {
+            CAPTURE(debug);
+            CAPTURE(touch);
+            auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+            guide->gif = std::make_shared<kinetra_lab::GifPress>();
+            OpenReport report(debug, guide);
+            if (touch) {
+                report.tap(at);
+            } else {
+                report.input.move_to(at).click();
+                report.frames(2);
+            }
+            CHECK(report.open() == debug);
+            CHECK_FALSE(shows_card(*report.session, "i4sim.menu.panel"));
+            CHECK_FALSE(guide->gif->take());
+        }
+}
+
+TEST_CASE("a tap that just misses GIF with a key down and a drag off it leave the run report open "
+          "(#498, #731)") {
+    const auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).center();
+    const kinetra::Vec2 beside{640, 760};
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->gif = std::make_shared<kinetra_lab::GifPress>();
+    OpenReport report(true, guide);
+    report.input.press(kinetra::Key::d);
+    report.tap({gif.x, gif.y + kinetra::min_touch_target / 2 - 2});
+    CHECK(guide->gif->take());
+    CHECK(report.open());
+    report.input.release(kinetra::Key::d);
+    report.input.touch_down(9, gif);
+    report.frames(1);
+    report.input.touch_move(9, beside);
+    report.frames(1);
+    report.input.touch_up(9);
+    report.frames(2);
+    CHECK_FALSE(guide->gif->take());
+    CHECK(report.open());
+    report.input.move_to(gif).press_button(kinetra::MouseButton::left);
+    report.frames(1);
+    report.input.move_to(beside);
+    report.frames(1);
+    report.input.release_button(kinetra::MouseButton::left);
+    report.frames(2);
+    CHECK(guide->gif->take());
+    CHECK(report.open());
 }
 
 TEST_CASE("SHIFT with CTRL opens no debug menu behind the run report (#731)") {

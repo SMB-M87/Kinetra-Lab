@@ -2195,6 +2195,38 @@ TEST_CASE("a click or tap on the dimmed SETTINGS button under Dotio's end screen
     CHECK_FALSE_MESSAGE(world.round_over(), "a click elsewhere still plays again");
 }
 
+TEST_CASE("under Dotio's end screen a click and a tap on GIF each save one GIF and keep the ending (#498)") {
+    for (const bool debug : {false, true}) {
+        CAPTURE(debug);
+        auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+        guide->gif = std::make_shared<kinetra_lab::GifPress>();
+        auto session = dotio::create_session(42, dotio::default_difficulty, guide);
+        session->application().debug = debug;
+        const auto &world = session->application().simulation();
+        auto camera = end_camera();
+        SyntheticInput input;
+        session->advance(end_frame, input.next_frame(), camera);
+        die(*session);
+        REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+        idle(*session, input, camera, 40);
+        CHECK_FALSE(guide->gif->take());
+        const auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).center();
+        session->advance(end_frame, input.move_to(gif).click().next_frame(), camera);
+        CHECK(guide->gif->take());
+        idle(*session, input, camera, 2);
+        session->advance(end_frame, input.touch_tap(3, gif).next_frame(), camera);
+        CHECK(guide->gif->take());
+        idle(*session, input, camera, 2);
+        CHECK_FALSE(guide->gif->take());
+        CHECK_MESSAGE(world.round_over(), "saving the end of a round does not start the next one");
+        CHECK(session->end_screen());
+        CHECK(session->request() == kinetra::SessionRequest::none);
+        session->advance(end_frame, input.move_to({640, 700}).click().next_frame(), camera);
+        CHECK_FALSE(guide->gif->take());
+        CHECK_FALSE_MESSAGE(world.round_over(), "a click elsewhere still plays again");
+    }
+}
+
 namespace {
 kinetra::ui::Rect launcher_on(const dotio::Session &session, const kinetra::Camera2D &camera) {
     SyntheticInput none;
@@ -2415,7 +2447,8 @@ TEST_CASE(
 
 namespace {
 struct EndedRound {
-    explicit EndedRound(bool debug = true) {
+    explicit EndedRound(bool debug = true, const std::shared_ptr<kinetra_lab::GuideMemory> &guide = nullptr)
+        : session(dotio::create_session(42, dotio::default_difficulty, guide)) {
         session->application().debug = debug;
         frames(1);
         die(*session);
@@ -2436,7 +2469,7 @@ struct EndedRound {
     }
     bool over() const { return session->application().simulation().round_over(); }
 
-    std::unique_ptr<dotio::Session> session{dotio::create_session(42, dotio::default_difficulty)};
+    std::unique_ptr<dotio::Session> session;
     kinetra::Camera2D camera{end_camera()};
     SyntheticInput input;
     int finger{};
@@ -2497,6 +2530,65 @@ TEST_CASE("a press right of `?` starts the next round while DEBUG is not drawn t
             }
             CHECK(round.over() == debug);
         }
+}
+
+TEST_CASE(
+    "beside GIF, DEBUG above Dotio's end screen keeps its presses at its moved place, and only while it "
+    "is drawn (#498, #731)") {
+    const auto at = kinetra::SettingsOverlay::debug_cell(kinetra::GifButton::shown).center();
+    for (const bool debug : {false, true})
+        for (const bool touch : {false, true}) {
+            CAPTURE(debug);
+            CAPTURE(touch);
+            auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+            guide->gif = std::make_shared<kinetra_lab::GifPress>();
+            EndedRound round(debug, guide);
+            if (touch) {
+                round.tap(at);
+            } else {
+                round.input.move_to(at).click();
+                round.frames(1);
+            }
+            CHECK(round.over() == debug);
+            CHECK_FALSE(guide->gif->take());
+        }
+}
+
+TEST_CASE("a slow tap on GIF, one that just misses it with a key down and a drag off it start no round "
+          "(#498, #731)") {
+    const auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).center();
+    const kinetra::Vec2 missed{gif.x, gif.y + kinetra::min_touch_target / 2 - 2}, card{640, 700};
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->gif = std::make_shared<kinetra_lab::GifPress>();
+    EndedRound round(true, guide);
+    round.input.touch_down(1, gif);
+    round.frames(30);
+    round.input.touch_up(1);
+    round.frames(3);
+    CHECK(guide->gif->take());
+    CHECK(round.over());
+    round.finger = 1;
+    round.input.press(Key::d);
+    round.tap(missed);
+    CHECK(guide->gif->take());
+    CHECK(round.over());
+    round.input.release(Key::d);
+    round.input.touch_down(3, gif);
+    round.frames(2);
+    round.input.touch_move(3, card);
+    round.frames(2);
+    round.input.touch_up(3);
+    round.frames(3);
+    CHECK_FALSE(guide->gif->take());
+    CHECK(round.over());
+    round.input.move_to(gif).press_button(kinetra::MouseButton::left);
+    round.frames(2);
+    round.input.move_to(card);
+    round.frames(2);
+    round.input.release_button(kinetra::MouseButton::left);
+    round.frames(3);
+    CHECK(guide->gif->take());
+    CHECK(round.over());
 }
 
 TEST_CASE("no key acts on Dotio's end screen while explain mode is open, and each does after it (#731)") {

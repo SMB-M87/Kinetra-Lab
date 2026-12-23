@@ -302,6 +302,13 @@ why: Sound, calm mode and the way back to the launcher are in it.
 try: Open it and turn the sound off.
 ```
 
+```card id=reversi.settings.gif_button
+title: GIF
+what: Saves the last ten seconds on screen as a GIF; F9 does the same.
+why: The lab keeps those frames while you play, so you press after a good move.
+try: Press it and read in the note where the file is.
+```
+
 ```card id=reversi.settings.calm_mode
 title: Calm mode
 what: Shows every lab without flashes, screen shake or quick fades; discs change at once.
