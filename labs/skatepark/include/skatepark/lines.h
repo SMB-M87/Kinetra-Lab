@@ -1,6 +1,7 @@
 #pragma once
 
 #include "skatepark/park.h"
+#include "skatepark/pieces.h"
 
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/solid_scene.h>
@@ -10,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <random>
 #include <span>
@@ -40,7 +42,7 @@ struct Line {
 
 class Lines {
   public:
-    Lines(const Park &park, const kinetra::SolidScene &scene);
+    Lines(const Park &park, const ParkScene &place);
 
     std::span<const Line> lines() const { return lines_; }
     bool open(kinetra::Vec2 place) const { return !grid_.blocked(grid_.cell(on_grid(place))); }
@@ -49,7 +51,8 @@ class Lines {
     std::vector<kinetra::Vec2> route(kinetra::Vec2 from, kinetra::Vec2 to) const;
     kinetra::Vec2 ahead(kinetra::Vec2 place, std::vector<kinetra::Vec2> &route, float sight) const;
     std::optional<kinetra::Vec2> resting_place(kinetra::Vec2 near, float reach, std::mt19937 &random) const;
-    std::vector<Spot> starts(std::size_t count, std::mt19937 &random) const;
+    std::vector<Spot> starts(std::size_t count, std::mt19937 &random,
+                             const std::function<bool(const Spot &)> &stands) const;
 
   private:
     struct LevelPlace {
@@ -58,7 +61,7 @@ class Lines {
         float up{};
     };
     const LevelPlace *nearest_level(kinetra::Vec2 place) const;
-    void find_level_ground(const kinetra::SolidScene &scene);
+    void find_level_ground(const ParkScene &place);
     void find_lines(const Park &park, const kinetra::SolidScene &scene);
     kinetra::Vec2 on_grid(kinetra::Vec2 place) const { return place - origin_; }
 

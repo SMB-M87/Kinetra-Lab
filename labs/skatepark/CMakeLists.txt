@@ -11,11 +11,13 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_skatepark_tests PREFIX kinetra_skatepark
         SOURCES tests/builder_tests.cpp tests/control_tests.cpp tests/grass_tests.cpp tests/park_change_tests.cpp
             tests/parts_tests.cpp tests/park_tests.cpp tests/pieces_tests.cpp tests/reference_park_tests.cpp tests/rider_pose_tests.cpp
-            tests/rider_tests.cpp tests/trick_tests.cpp
+            tests/rider_tests.cpp tests/riders_tests.cpp tests/trick_tests.cpp
         LIBRARIES kinetra_skatepark_logic Kinetra::Control)
     kinetra_lab_label_long(kinetra_skatepark_tests kinetra_skatepark --test-suite=long)
     kinetra_add_doctest(kinetra_skatepark_hole_tests PREFIX kinetra_skatepark_holes
         SOURCES tests/hole_tests.cpp LIBRARIES kinetra_skatepark_logic LABELS slow TIMEOUT 600)
+    kinetra_add_doctest(kinetra_skatepark_riders_tests PREFIX kinetra_skatepark_riders
+        SOURCES tests/riders_soak_tests.cpp LIBRARIES kinetra_skatepark_logic LABELS soak TIMEOUT 2400)
     kinetra_add_doctest(kinetra_skatepark_park_file_tests PREFIX kinetra_skatepark_park_file
         SOURCES tests/park_file_tests.cpp LIBRARIES kinetra_skatepark_saves Kinetra::Control)
     target_compile_definitions(kinetra_skatepark_park_file_tests PRIVATE
@@ -71,6 +73,18 @@ kinetra_lab_add_argument_check(kinetra_skatepark_arguments:parts-frames kinetra_
     "^--parts prints without a window" --parts --frames 3)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:parts-watch kinetra_skatepark
     "^--parts prints without a window" --parts --watch)
+kinetra_lab_add_argument_check(kinetra_skatepark_arguments:parts-riders kinetra_skatepark
+    "^--parts prints without a window" --parts --riders 3)
+kinetra_lab_add_argument_check(kinetra_skatepark_arguments:watch-riders kinetra_skatepark
+    "^--watch brings its own riders" --watch --riders 3)
+kinetra_lab_add_argument_check(kinetra_skatepark_arguments:riders-text kinetra_skatepark
+    "^Invalid number of riders" --riders many)
+kinetra_lab_add_argument_check(kinetra_skatepark_arguments:riders-none kinetra_skatepark
+    "^Invalid number of riders" --riders 0)
+kinetra_lab_add_argument_check(kinetra_skatepark_arguments:riders-crowd kinetra_skatepark
+    "^Invalid number of riders" --riders 17)
+kinetra_lab_add_argument_check(kinetra_skatepark_arguments:riders-replay kinetra_skatepark
+    "^--control-port and --replay run without a window" --riders 3 --replay none)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:parts kinetra_skatepark
     "bowl: concrete.*Parts: 30" --parts)
 kinetra_lab_add_control_session(kinetra_skatepark_control_session kinetra_skatepark)

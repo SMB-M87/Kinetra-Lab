@@ -799,8 +799,9 @@ TEST_CASE("A park changed in BUILD is the park WATCH shows, and its riders ride 
         player.tap(Key::v);
         REQUIRE(player.watching());
         const auto *watch = player.session->watch();
-        const auto &built = player.session->place().scene, &ridden = watch->riders().scene();
-        CHECK(ridden.size() == built.size());
+        const auto &place = player.session->place();
+        const auto &built = place.scene, &ridden = watch->riders().scene();
+        CHECK(ridden.size() + place.around.size() == built.size());
         for (const auto &part : player.session->park()) {
             const kinetra::Ray3 down{{part.place.x, part.place.y, 5}, {0, 0, -1}};
             const auto here = built.cast(down, 10), there = ridden.cast(down, 10);
