@@ -188,8 +188,9 @@ std::string line_report(const NewcomerLine &line, const World &world) {
     if (line.living > 0)
         return line.arrival.name + "'s line: " + std::to_string(line.living) + " live after " +
                duration(seconds_between(world, line.arrival.tick, world.ticks())) + extremes +
-               (line.lasted ? lasted
-                            : ": it has lasted after " + std::to_string(newcomer_line_seconds / 60) + " min");
+               (line.lasted
+                    ? lasted
+                    : ": not yet the " + std::to_string(newcomer_line_seconds / 60) + " min it must last");
     if (!line.ended)
         return line.arrival.name + "'s line had died out before this run began";
     return line.arrival.name + "'s line died out after " +
