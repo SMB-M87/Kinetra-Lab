@@ -275,6 +275,7 @@
 - [Leaving a lab](Launcher-overlays-navigation)
 - [Pausing a lab and changing its speed](Launcher-overlays-time)
 - [Looking inside a lab with the debug menu](Launcher-overlays-debug)
+- [Saving the last ten seconds of a lab as a GIF](Launcher-overlays-gif)
 
 </details>
 

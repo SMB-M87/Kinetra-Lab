@@ -15,7 +15,7 @@ The debug menu opens the hood of a lab while it is running. You can see what eve
 
 ## Opening it
 
-Shift+Ctrl opens and closes the menu at the top left, and switches debug mode on if it was off. With debug mode on there is also a DEBUG button beside `?`.
+Shift+Ctrl opens and closes the menu at the top left, and switches debug mode on if it was off. With debug mode on there is also a DEBUG button beside GIF.
 
 Demo and i4sim start with debug mode on and most of what it draws switched on too: speeds and routes in Demo, and in i4sim everything except the heat map and the contact shapes. Dotio starts with it off, since it is a game first.
 

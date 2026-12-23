@@ -14,11 +14,11 @@ Demo and Evo could hardly be more different, and still you find the same buttons
 
 [Directory guide](Home) · [Project overview](Project-overview) · [Documentation index](Home)
 
-Subpages: [Leaving a lab](Launcher-overlays-navigation) · [Time and speed](Launcher-overlays-time) · [Debug menu](Launcher-overlays-debug)
+Subpages: [Leaving a lab](Launcher-overlays-navigation) · [Time and speed](Launcher-overlays-time) · [Debug menu](Launcher-overlays-debug) · [Saving a GIF](Launcher-overlays-gif)
 
 ## The toolbar
 
-Top left in every lab stand two buttons: SETTINGS, and `?` for [help](Shared-cards). In debug mode a third appears beside them, DEBUG. There are no buttons for pausing: that is done with a key or in the debug menu.
+Top left in every lab stand three buttons: SETTINGS, `?` for [help](Shared-cards), and GIF, which [saves the last ten seconds](Launcher-overlays-gif) as a small film. In debug mode a fourth appears beside them, DEBUG. There are no buttons for pausing: that is done with a key or in the debug menu.
 
 ![Dotio's settings panel](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/dotio-settings.png)
 

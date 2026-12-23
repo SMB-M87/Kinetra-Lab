@@ -64,7 +64,7 @@ Some things deserve more than a fixed text. Point at a creature or a camp in Evo
 
 A press on `?` must not also shoot an arrow or select a mover behind it. The guide therefore decides first which input is left for the world (`Guide::world_input`).
 
-With a mouse that is easy: a press on the button belongs to the guide. A finger is harder. On a phone the button is 18 by 18 and a fingertip covers far more, so it answers within 44 by 44 around it and gives way to SETTINGS and DEBUG beside it. The button does not look larger; only its target is.
+With a mouse that is easy: a press on the button belongs to the guide. A finger is harder. On a phone the button is 18 by 18 and a fingertip covers far more, so it answers within 44 by 44 around it and gives way to the buttons beside it. The button does not look larger; only its target is.
 
 The guide judges a finger where a tap would count: at the finger while it has hardly moved, otherwise where it went down. A drag that merely crosses the top bar stays the world's. Both the target and the distance that still counts as a tap grow with the density of the screen, so toolbar and guide agree about the same tap.
 

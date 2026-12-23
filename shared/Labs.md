@@ -50,6 +50,7 @@ Learn these once and they work everywhere:
 - **Settings.** The SETTINGS button or Ctrl opens a panel, and the lab stands still while it is open. The rows that labs share stand in the same order everywhere; a lab leaves out those it has no use for ([panels in every lab](Launcher-overlays)).
 - **Three views.** In Demo, Dotio and i4sim, TAB shows the running world in 2D, 2.5D or 3D ([the three views](Shared-views)).
 - **Debug mode.** Shift+Ctrl opens a menu that shows what the lab is thinking and lets you change its values while it runs ([debug menu](Launcher-overlays-debug)). In debug mode Space pauses, T takes one step and V slows time down ([time and speed](Launcher-overlays-time)). Reversi has no debug mode: its board waits for you anyway.
+- **The last ten seconds.** The GIF button or F9 saves what just happened as a small film ([saving a GIF](Launcher-overlays-gif)).
 - **Help on request.** The `?` button explains whatever you point at ([below](#explain-cards)).
 - **Touch.** Every lab can be played with fingers. In Demo and Dotio you steer someone; in Evo and i4sim you only move the camera; in Reversi you tap a square ([touch and pointer](Shared-controls)).
 - **A look of its own.** They use one calm style, each with its own accent, and share one switch for flashes and one for sound ([look and sound](Shared-look)).

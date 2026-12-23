@@ -45,7 +45,7 @@ Four buttons stand in a row at the bottom. PLAY AGAIN starts a new round, LAUNCH
 
 The settings and the debug menu do not open over the card. The card has its own ways out, and two layers of buttons on top of each other would only confuse. A press on their buttons in the toolbar does nothing, so it does not start a round either.
 
-`?` does work: it explains the parts of the card. Until you [press it again](Shared-cards#who-gets-the-press), no key, click or tap leaves the card.
+[GIF](Launcher-overlays-gif) does work, although it is dimmed: it saves your last ten seconds, and the card stays. So does `?`: it explains the parts of the card. Until you [press it again](Shared-cards#who-gets-the-press), no key, click or tap leaves the card.
 
 ## The same maze, or another
 
