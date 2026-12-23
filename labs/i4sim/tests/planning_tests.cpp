@@ -11,6 +11,7 @@
 #include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
+#include <kinetra/simulation/box_route.h>
 #include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/math.h>
 
@@ -975,4 +976,47 @@ TEST_CASE("work that waits for a mover leaves a stopped producer, and a mover le
     simulation.tick();
     CHECK(product.mover == movers - 1);
     CHECK(simulation.fleet().movers[movers - 1].product == product.id);
+}
+
+TEST_CASE("a place where a mover stands is no departure, and a search around the movers finds none either") {
+    Simulation simulation(load_blueprint(test::blueprint_directory() / "3840x2400.json"), 4);
+    simulation.configure_motion(on_work(WorkAssignment::together));
+    simulation.run();
+    const auto step =
+        detail::per_tick_settings(simulation.motion_settings(), simulation.blueprint().length_scale);
+    const auto &floor = simulation.floor_plan();
+    const auto &fleet = simulation.fleet();
+    std::size_t taken = 0;
+    for (int tick = 0; tick < 24000; ++tick) {
+        simulation.tick();
+        if (tick % 1200 != 0)
+            continue;
+        for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
+            const auto &m = fleet.movers[i];
+            std::vector<const kinetra::Body *> standing;
+            for (std::size_t j = 0; j < fleet.movers.size(); ++j)
+                if (j != i &&
+                    (!fleet.movers[j].moving() || fleet.progress[j].no_progress >= step.obstruction))
+                    standing.push_back(&fleet.movers[j].body);
+            for (const auto &producer : simulation.production().producers()) {
+                const auto goal = floor.processing_goal(producer.definition.processing_position);
+                if (std::ranges::none_of(standing, [&](const kinetra::Body *other) {
+                        return kinetra::swept_box_overlaps(goal, goal,
+                                                           m.body.half_extents + floor.clearance(), *other);
+                    }))
+                    continue;
+                ++taken;
+                REQUIRE(detail::plan_route(floor, fleet, step, i, goal, true).empty());
+                const auto way = floor.grid().path(m.body.position, goal, m.body.half_extents);
+                REQUIRE_FALSE(way.empty());
+                REQUIRE(kinetra::route_around_boxes(floor.grid(), m.body.position, way, standing,
+                                                    {.half_extents = m.body.half_extents,
+                                                     .clearance = floor.clearance(),
+                                                     .corner_margin = Vec2{3, 3} * floor.length_scale(),
+                                                     .max_nodes = 256})
+                            .empty());
+            }
+        }
+    }
+    CHECK(taken > 100);
 }

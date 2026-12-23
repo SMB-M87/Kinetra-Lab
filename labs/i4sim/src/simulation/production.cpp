@@ -251,6 +251,8 @@ Production::OpenWork Production::open_work(const Goals &goals) {
     };
     OpenWork work;
     work.bound.resize(movers.size());
+    work.products.reserve(products_.size());
+    work.movers.reserve(movers.size());
     for (auto &p : products_) {
         if (!p.producer || p.step != 0 || p.state == ProductState::processing ||
             producers_[*p.producer].blocked)
@@ -272,10 +274,10 @@ Production::OpenWork Production::open_work(const Goals &goals) {
 
 bool Production::work_changed(const OpenWork &work, const Goals &goals) {
     const auto added = [](const auto &current, const auto &before) {
-        return std::ranges::any_of(
-            current, [&](const auto &entry) { return std::ranges::find(before, entry) == before.end(); });
+        return !std::ranges::includes(before, current);
     };
     Matching now{matching_.solved, {}, work.movers};
+    now.products.reserve(work.products.size());
     for (const auto *p : work.products)
         now.products.push_back(p->id);
     const bool left_over = std::ranges::any_of(work.products, [](const Product *p) { return !p->mover; }) &&
