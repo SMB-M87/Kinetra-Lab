@@ -60,6 +60,7 @@ struct Options {
     bool scene_files{};
     std::shared_ptr<kinetra_lab::PageFiles> page_files{};
     bool my_data{};
+    std::shared_ptr<kinetra_lab::GifPress> gif{};
     kinetra::Log *log{};
 };
 
@@ -69,6 +70,9 @@ kinetra::LauncherBindings launcher_bindings(const Options &options);
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options);
 
 void attach_log(kinetra::Session *session, kinetra::Log *log);
+
+std::unique_ptr<kinetra::Session> with_gif(std::unique_ptr<kinetra::Session> lab, Variant variant,
+                                           const Options &options);
 
 std::pair<std::string, std::string> free_scene_entry(const kinetra_lab::Store &store, std::string_view lab,
                                                      const std::string &label);

@@ -22,8 +22,10 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 using kinetra::Key;
 using kinetra::Runtime;
@@ -989,5 +991,55 @@ TEST_CASE("The painting on a quarter is drawn upright: the water at its foot, th
         CAPTURE(across);
         CHECK(warmth({across, 0.05f}) < 0);
         CHECK(warmth({across, 0.9f}) > 40);
+    }
+}
+
+TEST_CASE("In the played ride a flip turns the drawn board over, and one started late stays off the ground") {
+    Runtime runtime("Skatepark flip", 320, 200);
+    std::vector<kinetra::LitPiece> alone;
+    skatepark::SkateboardModel{}.show({}, 1, alone);
+    for (const auto side : {Key::a, Key::d}) {
+        CAPTURE(int(side));
+        int upside_down = 0, turned_low = 0;
+        for (const int late : {0, 26, 28, 30, 32}) {
+            CAPTURE(late);
+            const auto session =
+                skatepark::create_session({skatepark::testing::ground()}, {.place = {-20, 0}});
+            SyntheticInput input;
+            const auto run = [&](int frames) {
+                for (int i = 0; i < frames; ++i)
+                    session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+            };
+            input.press(Key::w);
+            run(90);
+            input.release(Key::w);
+            input.press(Key::space);
+            run(24);
+            input.release(Key::space);
+            for (int i = 0; i < 30 && !session->rider().airborne(); ++i)
+                run(1);
+            REQUIRE(session->rider().airborne());
+            run(late);
+            input.press(Key::f);
+            input.press(side);
+            for (int i = 0; i < 40; ++i) {
+                run(1);
+                if (session->rider().state().stance == skatepark::Stance::fallen)
+                    break;
+                session->render(runtime);
+                const auto &moving = session->scene().moving;
+                REQUIRE(moving.size() >= alone.size());
+                float low = 1;
+                for (const auto &piece : std::span(moving).first(alone.size()))
+                    for (const auto &vertex : piece.mesh->mesh().vertices)
+                        low = std::min(low, kinetra::to_world(piece.pose, vertex.position).z);
+                const float up = kinetra::rotated({0, 0, 1}, moving.front().pose.rotation).z;
+                upside_down += up < -0.9f;
+                turned_low += up < 0.95f && low < 0.05f;
+                CHECK(low > -0.01f);
+            }
+        }
+        CHECK(upside_down > 0);
+        CHECK(turned_low > 0);
     }
 }

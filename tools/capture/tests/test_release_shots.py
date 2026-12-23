@@ -5,6 +5,7 @@ import math
 import os
 import re
 import shlex
+import shutil
 import struct
 import subprocess
 import sys
@@ -16,14 +17,16 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.dont_write_bytecode = True
 RELEASES = ROOT / "tools" / "capture" / "releases"
 DIRECTOR = RELEASES / "v0_2_0" / "director.patch"
+SHORTS = ROOT / "tools" / "capture" / "shorts" / "shorts.patch"
 EVO_MAIN = ROOT / "labs" / "evo" / "src" / "main.cpp"
+COMPILER = shutil.which(os.environ.get("CXX") or "c++")
 
 
 def director_words() -> tuple[set[str], set[str]]:
     text = DIRECTOR.read_text(encoding="utf-8")
     keys = set(re.findall(r'spec_(?:\.count\(|\.at\(|\[)"(\w+)"', text))
     keys |= set(re.findall(r'\bat\("(\w+)", frame\)', text))
-    modes = set(re.findall(r'follow_ == "(\w+)"', text))
+    modes = set(re.findall(r'(?:follow_|role) == "(\w+)"', text))
     return keys, modes
 
 
@@ -45,6 +48,22 @@ def shots(script: Path) -> tuple[list[tuple[str, str, list[str]]], dict[str, tup
         elif len(words) >= 3 and words[0] == "world":
             worlds[words[1]] = (words[2], words[3:])
     return takes, worlds
+
+
+def short_shots(version: str) -> dict[str, dict[str, list]]:
+    code = """
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import shorts_version
+numbers = sorted(path.stem[5:] for path in shorts_version.FOLDER.glob("short[0-9][0-9].py"))
+made = {number: shorts_version.script(number) for number in numbers}
+print(json.dumps({number: {key: getattr(script, key, []) for key in ("SHOTS", "WORLDS")}
+                  for number, script in made.items()}))
+"""
+    done = subprocess.run([sys.executable, "-B", "-c", code, str(SHORTS.parent)], capture_output=True, text=True,
+                          check=True, env=dict(os.environ, KINETRA_SHORTS_VERSION=version))
+    return json.loads(done.stdout)
 
 
 def spec_of(spec: str) -> dict[str, str]:
@@ -78,6 +97,55 @@ class ReleaseShots(unittest.TestCase):
         self.assertIn("point", self.modes)
         self.assertIn("--movement", self.options)
         self.assertGreaterEqual(len(self.scripts), 2)
+
+    @unittest.skipUnless(shutil.which("git"), "git applies the patches")
+    def test_the_director_and_the_shorts_patch_apply_to_the_tree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for name in re.findall(r"^--- a/(\S+)", DIRECTOR.read_text(encoding="utf-8"), re.M):
+                (Path(directory) / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(ROOT / name, Path(directory) / name)
+            for patch in (DIRECTOR, SHORTS):
+                with self.subTest(patch=patch.name):
+                    done = subprocess.run(["git", "apply", str(patch)], cwd=directory, capture_output=True, text=True,
+                                          env=dict(os.environ, GIT_CEILING_DIRECTORIES=str(Path(directory).parent)))
+                    self.assertEqual((done.returncode, done.stderr), (0, ""), "repair it before a video needs it")
+
+    @unittest.skipUnless(shutil.which("git") and COMPILER, "git applies the patches and a compiler reads the result")
+    def test_evo_compiles_with_both_film_patches(self):
+        includes = ["external/Kinetra/include", "launcher/include"]
+        includes += [f"labs/{lab}/include" for lab in ("shared", "demo", "dotio", "i4sim", "reversi")]
+        with tempfile.TemporaryDirectory() as directory:
+            evo = Path(directory) / "labs" / "evo"
+            for part in ("include", "src"):
+                shutil.copytree(ROOT / "labs" / "evo" / part, evo / part)
+            for patch in (DIRECTOR, SHORTS):
+                subprocess.run(["git", "apply", str(patch)], cwd=directory, check=True, capture_output=True,
+                               env=dict(os.environ, GIT_CEILING_DIRECTORIES=str(Path(directory).parent)))
+            for source in ("main.cpp", "presentation/recording.cpp"):
+                with self.subTest(source=source):
+                    done = subprocess.run([COMPILER, "-std=gnu++20", "-fsyntax-only", "-DEVO_RUNTIME",
+                                           f"-I{evo / 'include'}", *(f"-I{ROOT / path}" for path in includes),
+                                           str(evo / "src" / source)], capture_output=True, text=True)
+                    self.assertEqual(done.returncode, 0, done.stderr[:3000])
+
+    def test_every_short_asks_the_patched_evo_for_what_it_reads(self):
+        keys = self.keys | set(re.findall(r'spec_\.count\("(\w+)"', SHORTS.read_text(encoding="utf-8")))
+        shorts = short_shots("v0.2.0")
+        self.assertTrue(any(made["SHOTS"] for made in shorts.values()))
+        for number, made in shorts.items():
+            for name, _, spec, options in made["SHOTS"]:
+                with self.subTest(short=number, shot=name):
+                    words = spec_of(spec)
+                    self.assertLessEqual(set(words) - keys, set(), "keys the patched director does not read")
+                    follow = words.get("follow", "none")
+                    self.assertTrue(follow in self.modes or follow.startswith("camp"), follow)
+                    self.assertGreater(int(words["frames"]), 0)
+                    named = {option for option in options if option.startswith("--")}
+                    self.assertLessEqual(named - self.options, set(), "options kinetra_evo does not know")
+            for name, _, options in made["WORLDS"]:
+                with self.subTest(short=number, world=name):
+                    named = {option for option in options if option.startswith("--")}
+                    self.assertLessEqual(named - self.options, set(), "options kinetra_evo does not know")
 
     def test_every_take_asks_the_director_for_what_it_reads(self):
         for script in self.scripts:
@@ -144,6 +212,11 @@ class ReleaseShots(unittest.TestCase):
         takes, worlds = shots(RELEASES / "v0_3_0" / "shoot.sh")
         spec, options = {name: (spec_of(spec), options) for name, spec, options in takes}["energy"]
         self.assertEqual(spec["stats"], "1", "the panel shows with the statistics")
+        self.assertEqual(spec.get("debug"), "1", "the panel shows in debug mode only")
+        director = DIRECTOR.read_text(encoding="utf-8")
+        for key, member in {"stats": "statistics", "debug": "debug"}.items():
+            self.assertIn(f'app_.{member} = spec_.count("{key}")', director, "the director sets it")
+        self.assertRegex(director, FILM_WINDOW, "the window the layout test of the flows panel looks at")
         seconds, made = worlds[Path(options[options.index("--load-world") + 1]).stem]
         self.assertEqual(made[made.index("--ecology") + 1], "flow")
         self.assertEqual(float(seconds) % 60, 0)
@@ -172,6 +245,7 @@ class ReleaseShots(unittest.TestCase):
         self.assertGreater(line["stocks"]["hunters"], 0, "hunters live")
 
 
+FILM_WINDOW = r'getenv\("EVO_FILM"\) \? 1920 : 1280, std::getenv\("EVO_FILM"\) \? 1080 : 800'
 STREAM_GROUP, STREAM_SPEED, STREAM_REACH = 5, 1.0, 3.0
 
 

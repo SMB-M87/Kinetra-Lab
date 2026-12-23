@@ -1868,13 +1868,15 @@ bool World::start_drought() {
     return true;
 }
 
-Census census(const World &world) {
+Census census(const World &world, Counted counted) {
     Census count;
-    count.population = world.creatures().size();
     count.food = world.food().size();
     double generations = 0, energy = 0, diligence = 0, chance = 0, strength = 0;
     std::size_t grazers = 0;
     for (const auto &creature : world.creatures()) {
+        if (counted == Counted::residents && world.night_hunter(creature))
+            continue;
+        ++count.population;
         generations += creature.generation;
         energy += creature.energy;
         chance += creature.mutation.chance;
