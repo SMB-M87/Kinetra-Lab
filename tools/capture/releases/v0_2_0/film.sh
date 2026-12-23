@@ -3,9 +3,15 @@ set -euo pipefail
 script=$(cd "$(dirname "$0")" && pwd)
 build=$(realpath "$1")
 output=$(realpath -m "$2")
-export KINETRA_FILM_VOICE=$(realpath "$3")
+export KINETRA_FILM_VOICE=$(realpath -m "$3")
 repo=$(git -C "$script" rev-parse --show-toplevel)
-mkdir -p "$(dirname "$output")"
+for file in "$KINETRA_FILM_VOICE/venv/bin/python" "$KINETRA_FILM_VOICE/kokoro-v1.0.onnx" "$KINETRA_FILM_VOICE/voices-v1.0.bin"; do
+    if [[ ! -e $file ]]; then
+        echo "film: $file not found; set the voice up with tools/capture/setup_voice.sh" >&2
+        exit 1
+    fi
+done
+mkdir -p "$output"
 keep=${KINETRA_FILM_WORK:-}
 export KINETRA_FILM_WORK=${keep:-$(mktemp -d)}
 export KINETRA_FILM_OUTPUT="$KINETRA_FILM_WORK/export"
@@ -31,7 +37,4 @@ bash "$script/shoot.sh" "$build/kinetra_evo"
 python="$KINETRA_FILM_VOICE/venv/bin/python"
 "$python" -m pip install --quiet Pillow==11.3.0
 (cd "$script" && "$python" speak.py && "$python" edit.py && "$python" thumbnail.py)
-for file in "$KINETRA_FILM_OUTPUT"/kinetra-lab-tour*; do
-    suffix=${file##*/kinetra-lab-tour}
-    cp "$file" "${output%.mp4}$suffix"
-done
+cp "$KINETRA_FILM_OUTPUT"/kinetra-lab-video* "$output"

@@ -1,7 +1,12 @@
 #include "capture/scenes/scenes.h"
 #include "capture/stage.h"
-#include "capture/tour/canvas.h"
-#include "capture/tour/tour.h"
+#include "capture/walkthrough/canvas.h"
+#include "capture/walkthrough/walkthrough.h"
+
+#include "demo/application.h"
+#include "demo/presentation/session.h"
+#include "demo/scenario.h"
+#include "launcher/applications.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/launcher.h>
@@ -18,7 +23,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,7 +36,7 @@ constexpr std::size_t sample_stride = 31;
 constexpr std::size_t lab_cards = 4, demo_sim_lines = 4, demo_debug_lines = 3;
 
 int frames_in(double seconds) {
-    return static_cast<int>(std::ceil(seconds * capture::tour_frames_per_second));
+    return static_cast<int>(std::ceil(seconds * capture::walkthrough_frames_per_second));
 }
 
 struct Shown {
@@ -41,11 +48,11 @@ struct Shown {
 struct Recording {
     kinetra::Runtime runtime{"Launcher motion check", width, height};
     std::vector<Shown> shown;
-    const capture::Tour *playing{};
-    capture::Tour tour{runtime, [this](const capture::Canvas &canvas) { keep(canvas); }};
+    const capture::Walkthrough *playing{};
+    capture::Walkthrough walk{runtime, [this](const capture::Canvas &canvas) { keep(canvas); }};
 
     explicit Recording(bool calm = false) {
-        playing = &tour;
+        playing = &walk;
         if (calm) {
             auto theme = runtime.theme();
             theme.motion = kinetra::ui::calm_motion;
@@ -59,16 +66,16 @@ struct Recording {
         shown.push_back(std::move(frame));
     }
     void visit_demo() {
-        tour.click_menu_card(0, lab_cards);
-        tour.wait(0.5);
-        tour.click_menu_card(0, lab_cards);
-        tour.wait(1);
-        REQUIRE_FALSE(tour.in_menu());
-        tour.open_settings(demo_sim_lines, demo_debug_lines);
-        tour.wait(0.3);
-        tour.click_settings_action(kinetra::SettingsOverlay::leave_x);
-        tour.wait(1);
-        REQUIRE(tour.in_menu());
+        walk.click_menu_card(0);
+        walk.wait(0.5);
+        walk.click_menu_card(0);
+        walk.wait(1);
+        REQUIRE_FALSE(walk.in_menu());
+        walk.open_settings(demo_sim_lines, demo_debug_lines);
+        walk.wait(0.3);
+        walk.click_settings_action(kinetra::SettingsOverlay::leave_x);
+        walk.wait(1);
+        REQUIRE(walk.in_menu());
     }
 };
 
@@ -95,7 +102,7 @@ long difference(const Shown &a, const Shown &b) {
 }
 }
 
-TEST_CASE("the tour fades in the application after the menu, and the menu after the application") {
+TEST_CASE("the walkthrough fades in the application after the menu, and the menu after the application") {
     const auto shown = demo_visit(false);
     const auto switches = switches_of(shown);
     REQUIRE(switches.size() == 2);
@@ -113,7 +120,7 @@ TEST_CASE("the tour fades in the application after the menu, and the menu after 
     }
 }
 
-TEST_CASE("the tour's fade is gone after its time, and calm motion has none") {
+TEST_CASE("the walkthrough's fade is gone after its time, and calm motion has none") {
     const auto moving = demo_visit(false), calm = demo_visit(true);
     const auto switches = switches_of(moving);
     REQUIRE(switches.size() == 2);
@@ -128,10 +135,10 @@ TEST_CASE("the tour's fade is gone after its time, and calm motion has none") {
     CHECK(missing(fade + 1) == 0);
 }
 
-TEST_CASE("the tour shows a card's overlay grow to full strength") {
+TEST_CASE("the walkthrough shows a card's overlay grow to full strength") {
     Recording recording;
-    recording.tour.move_to(recording.tour.menu_layout(lab_cards).card(0).center());
-    recording.tour.wait(1);
+    recording.walk.move_to(recording.walk.menu_layout().card(0).center());
+    recording.walk.wait(1);
     const auto &shown = recording.shown;
     const auto partial = std::ranges::count_if(
         shown, [](const Shown &frame) { return frame.overlay > 0 && frame.overlay < 1; });
@@ -164,7 +171,7 @@ namespace {
 using Pixels = std::vector<std::uint8_t>;
 
 float expected_opacity(long frames_since_switch) {
-    const double part = static_cast<double>(frames_since_switch) / capture::tour_frames_per_second /
+    const double part = static_cast<double>(frames_since_switch) / capture::walkthrough_frames_per_second /
                         kinetra::screen_fade_seconds;
     const double left = 1 - std::min(part, 1.0);
     return static_cast<float>(1 - left * left * left);
@@ -198,10 +205,10 @@ struct Watch {
     bool fades{true};
     std::vector<Watched> frames;
     std::optional<long> since_switch;
-    const capture::Tour *playing{};
-    capture::Tour tour{runtime, [this](const capture::Canvas &canvas) { keep(canvas); }};
+    const capture::Walkthrough *playing{};
+    capture::Walkthrough walk{runtime, [this](const capture::Canvas &canvas) { keep(canvas); }};
 
-    Watch() { playing = &tour; }
+    Watch() { playing = &walk; }
 
     void keep(const capture::Canvas &canvas) {
         const bool in_menu = playing->in_menu();
@@ -225,17 +232,17 @@ struct Watch {
         frames.push_back(seen);
     }
     void start_demo() {
-        tour.click_menu_card(0, lab_cards);
-        tour.wait(0.5);
-        tour.click_menu_card(0, lab_cards);
-        tour.wait(0.5);
-        REQUIRE_FALSE(tour.in_menu());
+        walk.click_menu_card(0);
+        walk.wait(0.5);
+        walk.click_menu_card(0);
+        walk.wait(0.5);
+        REQUIRE_FALSE(walk.in_menu());
     }
     void leave_demo() {
-        tour.click_settings_action(kinetra::SettingsOverlay::leave_x);
-        for (int frame = 0; frame < capture::tour_frames_per_second && !tour.in_menu(); ++frame)
-            tour.frame();
-        REQUIRE(tour.in_menu());
+        walk.click_settings_action(kinetra::SettingsOverlay::leave_x);
+        for (int frame = 0; frame < capture::walkthrough_frames_per_second && !walk.in_menu(); ++frame)
+            walk.frame();
+        REQUIRE(walk.in_menu());
     }
     int worst_menu_error() const {
         int worst = 0;
@@ -248,11 +255,11 @@ struct Watch {
 
 TEST_CASE("every menu frame of a visit is the menu under the launcher's fade, and only a switch fades") {
     Watch watch;
-    watch.tour.wait(0.1);
+    watch.walk.wait(0.1);
     watch.start_demo();
-    watch.tour.open_settings(demo_sim_lines, demo_debug_lines);
+    watch.walk.open_settings(demo_sim_lines, demo_debug_lines);
     watch.leave_demo();
-    watch.tour.wait(0.5);
+    watch.walk.wait(0.5);
     CHECK(std::ranges::any_of(watch.frames,
                               [](const Watched &seen) { return seen.in_menu && seen.depth > 0; }));
     CHECK(watch.frames.back().since_switch > frames_in(kinetra::screen_fade_seconds));
@@ -266,48 +273,85 @@ TEST_CASE("every menu frame of a visit is the menu under the launcher's fade, an
 TEST_CASE("leaving an application in calm mode shows the menu at once") {
     Watch watch;
     watch.start_demo();
-    watch.tour.open_settings(demo_sim_lines, demo_debug_lines);
-    watch.tour.click_setting("CALM MODE");
-    watch.tour.wait(0.1);
+    watch.walk.open_settings(demo_sim_lines, demo_debug_lines);
+    watch.walk.click_setting("CALM MODE");
+    watch.walk.wait(0.1);
     REQUIRE_FALSE(watch.runtime.theme().motion.flashes);
     watch.fades = false;
     watch.leave_demo();
-    watch.tour.wait(0.3);
+    watch.walk.wait(0.3);
     CHECK(watch.worst_menu_error() <= 1);
 }
 
 TEST_CASE("a switch during a fade starts the fade again") {
     Watch watch;
     watch.start_demo();
-    watch.tour.open_settings(demo_sim_lines, demo_debug_lines);
+    watch.walk.open_settings(demo_sim_lines, demo_debug_lines);
     watch.leave_demo();
-    const double one_frame = 1.0 / capture::tour_frames_per_second;
-    for (int press = 0; press < 3 && watch.tour.in_menu(); ++press) {
-        watch.tour.hold({kinetra::Key::enter}, one_frame);
-        if (watch.tour.in_menu())
-            watch.tour.frame();
+    const double one_frame = 1.0 / capture::walkthrough_frames_per_second;
+    for (int press = 0; press < 3 && watch.walk.in_menu(); ++press) {
+        watch.walk.hold({kinetra::Key::enter}, one_frame);
+        if (watch.walk.in_menu())
+            watch.walk.frame();
     }
-    REQUIRE_FALSE(watch.tour.in_menu());
+    REQUIRE_FALSE(watch.walk.in_menu());
     std::vector<std::size_t> switches;
     for (std::size_t at = 0; at < watch.frames.size(); ++at)
         if (watch.frames[at].since_switch == 0)
             switches.push_back(at);
     REQUIRE(switches.size() == 3);
     REQUIRE(switches[2] - switches[1] < static_cast<std::size_t>(frames_in(kinetra::screen_fade_seconds)));
-    watch.tour.wait(0.5);
+    watch.walk.wait(0.5);
     CHECK(watch.frames[switches[2] - 1].scene_brightest > watch.frames[switches[2]].scene_brightest);
     CHECK(watch.frames[switches[2]].scene_brightest == watch.frames[switches[0]].scene_brightest);
     CHECK(watch.frames.back().scene_brightest > watch.frames[switches[2]].scene_brightest);
 }
 
-TEST_CASE("the tour's own caption and pointer stay at full strength while the screen fades") {
+TEST_CASE("the walkthrough's own pointer stays at full strength while the screen fades") {
     Watch watch;
-    watch.tour.caption("THE CAPTION STAYS");
     watch.start_demo();
     const auto at_switch = std::ranges::find(watch.frames, 0L, &Watched::since_switch);
     REQUIRE(at_switch != watch.frames.end());
     CHECK(at_switch->scene_brightest < 128);
     CHECK(at_switch->canvas_brightest == 255);
+}
+
+TEST_CASE("the walkthrough starts the listed scene it was asked for, on whichever page its card is") {
+    std::vector<std::size_t> pages;
+    for (const auto scenario :
+         {demo::Scenario::terrain, demo::Scenario::doorway, demo::Scenario::bottleneck}) {
+        CAPTURE(demo::scenario_label(scenario));
+        Recording recording;
+        auto &walk = recording.walk;
+        walk.click_menu_card(0);
+        walk.wait(0.2);
+        REQUIRE(walk.menu().configuring());
+        walk.click_listed_card(launcher::demo_card(scenario));
+        walk.wait(0.2);
+        REQUIRE_FALSE(walk.in_menu());
+        const auto *running = dynamic_cast<demo::Session *>(&walk.session());
+        REQUIRE(running);
+        CHECK(running->application().simulation().scenario() == scenario);
+        pages.push_back(launcher::demo_card(scenario) / kinetra::MenuLayout::page_size);
+    }
+    CHECK_MESSAGE(std::ranges::adjacent_find(pages, std::ranges::not_equal_to{}) != pages.end(),
+                  "the scenes are on more than one page");
+}
+
+TEST_CASE("the walkthrough refuses a click on what the screen does not show") {
+    Recording recording;
+    auto &walk = recording.walk;
+    walk.wait(0.1);
+    CHECK_THROWS_AS(walk.session(), std::logic_error);
+    CHECK_THROWS_AS(walk.click_setting("STATISTICS"), std::logic_error);
+    CHECK_THROWS_AS(walk.click_settings_action(kinetra::SettingsOverlay::leave_x), std::logic_error);
+    CHECK_THROWS_AS(walk.click_menu_button(kinetra::FooterButton::launcher), std::runtime_error);
+    walk.click_menu_card(0);
+    walk.wait(0.5);
+    walk.click_menu_card(0);
+    walk.wait(0.5);
+    REQUIRE_FALSE(walk.in_menu());
+    CHECK_THROWS_AS(walk.click_menu_card(0), std::logic_error);
 }
 
 TEST_CASE("the launcher's page stills show their page at full strength") {

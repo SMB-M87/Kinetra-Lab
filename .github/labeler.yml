@@ -71,7 +71,7 @@ area:capture:
   - changed-files:
       - any-glob-to-any-file:
           - tools/capture/**
-          - .github/workflows/tour.yml
+          - .github/workflows/video.yml
           - .github/workflows/shorts.yml
 area:tools:
   - changed-files:
