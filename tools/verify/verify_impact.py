@@ -10,6 +10,7 @@ patterns of tools/release/needs_build.sh and the rows of tools/verify/impact.md,
 the level, the targets and CTest regex per preset, and the commands. A moved external/Kinetra
 pointer is classified by its Kinetra range, with Kinetra's table in the same format at
 external/Kinetra/tools/verify/impact.md when it exists. A path that no row names is Full.
+The tests of one preset take several ctest commands when one regex would pass CTest's group limit.
 
 --run runs the commands: the docs, copies and comments checks, then every build, and the tests of the
 dev rows (graphics tests only with --graphics; the fuzz rows, which need Clang with libFuzzer,
@@ -30,6 +31,7 @@ from pathlib import Path
 
 LEVELS = ("Docs", "Targeted", "Full")
 PRESETS = ("dev", "graphics", "fuzz")
+CTEST_GROUP_LIMIT = 31
 LAB_TABLE = Path("tools/verify/impact.md")
 KINETRA = "external/Kinetra"
 KINETRA_TABLE = Path("tools/verify/impact.md")
@@ -265,9 +267,17 @@ class Command:
         return prefix + " ".join(shlex.quote(a) for a in self.argv) + suffix
 
 
-def joined_regex(rows: list[Row]) -> str:
-    regexes = unique(row.regex for row in rows if row.regex)
-    return regexes[0] if len(regexes) == 1 else "|".join(f"({r})" for r in regexes)
+def joined_regexes(rows: list[Row]) -> list[str]:
+    parts: list[list[str]] = []
+    groups = 0
+    for regex in unique(row.regex for row in rows if row.regex):
+        added = re.compile(regex).groups
+        if not parts or groups + added > CTEST_GROUP_LIMIT:
+            parts.append([])
+            groups = 0
+        parts[-1].append(regex)
+        groups += added
+    return ["|".join(part) for part in parts]
 
 
 def build_and_test(rows: list[Row], cwd: str, dev_preset: str, graphics: bool, fuzz: bool = False) -> list[Command]:
@@ -277,8 +287,8 @@ def build_and_test(rows: list[Row], cwd: str, dev_preset: str, graphics: bool, f
         group = [row for row in rows if row.preset == preset and row.level != "Docs"]
         name = dev_preset if preset == "dev" else preset
         targets = unique(t for row in group for t in row.targets)
-        regex = joined_regex(group)
-        if not targets and not regex:
+        regexes = joined_regexes(group)
+        if not targets and not regexes:
             continue
         if not (Path(cwd) / f"build-{name}" / "CMakeCache.txt").exists():
             commands.append(Command(["cmake", "--preset", name], cwd, f"configure {name}", skipped))
@@ -286,7 +296,7 @@ def build_and_test(rows: list[Row], cwd: str, dev_preset: str, graphics: bool, f
             commands.append(
                 Command(["cmake", "--build", "--preset", name, "--target", *targets], cwd, f"build {name}", skipped)
             )
-        if regex:
+        for regex in regexes:
             argv = ["ctest", "--preset", name, "-R", regex]
             if preset == "graphics":
                 argv[3:3] = ["-L", "graphics"]
