@@ -1,23 +1,33 @@
 #include "kinetra_lab/storage.h"
 #include "kinetra_lab/testing/page_storage.h"
+#include "kinetra_lab/testing/temporary_path.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <latch>
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
+
+#ifndef _WIN32
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -32,8 +42,7 @@ using kinetra_lab::testing::FakePageStorage;
 
 struct TemporaryFolder {
     explicit TemporaryFolder(const std::string &name)
-        : path(fs::temp_directory_path() /
-               (name + "-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
+        : path(kinetra_lab::testing::unique_temporary_path(name)) {
         fs::remove_all(path);
     }
     ~TemporaryFolder() {
@@ -88,6 +97,70 @@ std::vector<std::unique_ptr<Store>> stores(const TemporaryFolder &folder) {
 }
 
 }
+
+TEST_CASE("a temporary path of a test is its own, also when threads ask for one at the same time (#1658)") {
+    constexpr std::size_t threads = 4, paths = 10000;
+    std::array<std::vector<fs::path>, threads> made;
+    std::latch start(threads);
+    std::vector<std::thread> askers;
+    for (auto &own : made)
+        askers.emplace_back([&own, &start] {
+            own.reserve(paths);
+            start.arrive_and_wait();
+            for (std::size_t path = 0; path < paths; ++path)
+                own.push_back(kinetra_lab::testing::unique_temporary_path("kinetra-lab-unique", ".txt"));
+        });
+    for (auto &asker : askers)
+        asker.join();
+    std::set<fs::path> different;
+    for (const auto &own : made)
+        different.insert(own.begin(), own.end());
+    CHECK(different.size() == threads * paths);
+    const auto &path = made.front().front();
+    CHECK(path.parent_path() == (fs::temp_directory_path() / "file").parent_path());
+    CHECK(path.filename().string().starts_with("kinetra-lab-unique-" +
+                                               std::to_string(kinetra_lab::testing::process_id()) + "-"));
+    CHECK(path.extension() == ".txt");
+}
+
+TEST_CASE("a temporary path names nothing that exists, and asking for one creates nothing (#1658)") {
+    const auto path = kinetra_lab::testing::unique_temporary_path("kinetra-lab-untouched");
+    CHECK_FALSE(fs::exists(path));
+    CHECK(fs::is_directory(path.parent_path()));
+    CHECK(path.extension().empty());
+}
+
+#ifndef _WIN32
+TEST_CASE("a second process names its temporary paths by its own process id and by the clock (#1658)") {
+    const std::string name = "kinetra-lab-process";
+    std::array<int, 2> channel{};
+    REQUIRE(pipe(channel.data()) == 0);
+    const auto child = fork();
+    REQUIRE(child >= 0);
+    if (child == 0) {
+        const auto made = kinetra_lab::testing::unique_temporary_path(name).filename().string();
+        const auto sent = write(channel[1], made.data(), made.size());
+        _exit(sent == static_cast<ssize_t>(made.size()) ? 0 : 1);
+    }
+    close(channel[1]);
+    std::array<char, 256> buffer{};
+    const auto received = read(channel[0], buffer.data(), buffer.size());
+    close(channel[0]);
+    int status = -1;
+    REQUIRE(waitpid(child, &status, 0) == child);
+    REQUIRE(status == 0);
+    REQUIRE(received > 0);
+    const std::string theirs(buffer.data(), static_cast<std::size_t>(received));
+    const auto ours = kinetra_lab::testing::unique_temporary_path(name).filename().string();
+    const auto their_start = name + "-" + std::to_string(child) + "-";
+    const auto our_start = name + "-" + std::to_string(getpid()) + "-";
+    REQUIRE(theirs.starts_with(their_start));
+    REQUIRE(ours.starts_with(our_start));
+    CHECK_MESSAGE(
+        theirs.substr(their_start.size()) != ours.substr(our_start.size()),
+        "Only the process id separates the names, so a later process with the same id gets them again");
+}
+#endif
 
 TEST_CASE("entry names are relative paths of lower-case letters, digits, dots, dashes and underscores") {
     CHECK(kinetra_lab::valid_entry_name("dotio/record.json"));
