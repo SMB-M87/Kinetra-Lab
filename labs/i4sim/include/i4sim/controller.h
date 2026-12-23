@@ -22,6 +22,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace i4sim {
@@ -96,6 +97,7 @@ class FactoryController {
     const std::string &message() const { return blueprint_.message(); }
     std::uint64_t message_revision() const { return blueprint_.message_revision(); }
     void report_error(const std::string &message) { blueprint_.report_error(message); }
+    void show_for_a_while(std::string message) { blueprint_.show_for_a_while(std::move(message)); }
     void clear_message() { blueprint_.clear_message(); }
 
     bool begin_frame(double elapsed);
