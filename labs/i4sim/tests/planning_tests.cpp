@@ -628,7 +628,7 @@ TEST_CASE(
     CHECK(simulation.motion().collisions() == 0);
 }
 
-TEST_CASE("a cycle through a mover that is almost at its goal is resolved too, though the metrics see none") {
+TEST_CASE("a cycle through a mover that is almost at its goal is resolved too") {
     auto simulation = corridor(reciprocal(true));
     Observed observed;
     drive_until_head_on(simulation, observed);
@@ -639,7 +639,7 @@ TEST_CASE("a cycle through a mover that is almost at its goal is resolved too, t
     REQUIRE(simulation.fleet().movers[0].moving());
     REQUIRE_FALSE(stands(simulation, 0));
     REQUIRE(stands(simulation, 1));
-    CHECK(simulation.wait_graph().cycles().empty());
+    REQUIRE_FALSE(simulation.wait_graph().cycles().empty());
     simulation.configure_motion(on_graph(simulation.motion_settings()));
     for (int tick = 0; tick < 200 && yielding(simulation) == 0; ++tick)
         simulation.tick();
@@ -708,6 +708,7 @@ TEST_CASE("a detour planned for the mover's box is clear on every leg, one plann
     CHECK(blocked_detours(true) == 0);
     CHECK(blocked_detours(false) > 0);
 }
+
 TEST_CASE("a mover wedged between a wall and a mover waits for that mover, and the pair is a cycle") {
     const kinetra::Vec2 beside_the_corner{562.5f, 625}, past_the_corner{1835, 430};
     const auto wedge = [&](float x, bool with_mover, bool with_wall) {

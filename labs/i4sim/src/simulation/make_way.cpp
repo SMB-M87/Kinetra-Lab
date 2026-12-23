@@ -492,16 +492,9 @@ class CycleWorld : public MakeWayWorld {
 };
 }
 
-void MakeWay::observe(Goals &goals, WaitForGraph graph, std::span<const DirectedEdge> bound_by) {
+void MakeWay::observe(Goals &goals, const WaitForGraph &graph) {
     auto &fleet = goals.fleet;
     const auto &motion = goals.motion;
-    for (const auto &wait : bound_by) {
-        const auto &m = fleet.movers[wait.from];
-        const bool almost_there =
-            m.moving() && distance(m.body.position, m.destination) <= motion.scaled(final_approach_mm);
-        if (almost_there && !m.operator_held && length(m.body.velocity) < motion.stop_speed)
-            graph.add_wait(wait.from, wait.to);
-    }
     fleet.yields.resize(fleet.movers.size());
     waits_.resize(fleet.movers.size());
     for (std::size_t i = 0; i < waits_.size(); ++i) {
