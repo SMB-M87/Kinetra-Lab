@@ -418,3 +418,31 @@ TEST_CASE("The list of parks says that an unread copy keeps this park from being
     last.press(ParksButton::yes);
     CHECK(last.session->park() == closed.built);
 }
+
+TEST_CASE("A copy too large to draw is refused, stays until it is thrown away, and the lab goes on") {
+    skatepark::KeptPark hills{"Hills", {{.kind = skatepark::PartKind::terrain}}, {}};
+    auto &grid = hills.park[0].grid;
+    for (int line = 0; line < 256; ++line)
+        grid.across.push_back(static_cast<float>(line) - 127.5F);
+    grid.along = grid.across;
+    grid.heights.assign(grid.across.size() * grid.along.size(), 0);
+    const auto park = skatepark::write_park(hills);
+    REQUIRE(park.message.empty());
+    auto store = std::make_shared<MoodyStore>();
+    store->write(skatepark::unsaved_entry,
+                 kinetra_lab::encode_scene(skatepark::unsaved_format, skatepark::unsaved_version, "Hills", "",
+                                           {{"entry", ""}, {"park", park.text}}));
+    Player player(Way::keys, desktop, store);
+    REQUIRE(player.parks().page() == ParksPage::question);
+    REQUIRE(player.offers(ParksButton::yes));
+    player.press(ParksButton::yes);
+    REQUIRE(player.parks().visible());
+    CHECK(player.parks().told() ==
+          "\"Hills\" has more shapes than a phone can draw, so it cannot be opened.");
+    CHECK(player.session->park() == field());
+    CHECK(copied(*store));
+    player.press(ParksButton::other);
+    CHECK_FALSE(copied(*store));
+    player.tap(Key::b);
+    CHECK(player.session->build().open());
+}

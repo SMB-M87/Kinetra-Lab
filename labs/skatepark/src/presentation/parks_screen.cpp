@@ -14,6 +14,7 @@
 #include <array>
 #include <limits>
 #include <span>
+#include <stdexcept>
 #include <utility>
 
 namespace skatepark {
@@ -44,6 +45,17 @@ std::string in_quotes(std::string_view name) {
 
 std::string too_many_shapes(std::string_view name) {
     return in_quotes(name) + " has more shapes than a phone can draw, so it cannot be opened.";
+}
+
+std::optional<ParkModel> drawable(const Park &park) {
+    try {
+        ParkModel model(park);
+        if (model.triangles() <= most_park_triangles)
+            return model;
+    } catch (const std::invalid_argument &) {
+        return std::nullopt;
+    }
+    return std::nullopt;
 }
 
 std::string fitting(const ui::Theme &theme, const std::string &text, float width) {
@@ -748,8 +760,8 @@ void ParksScreen::open(std::string_view entry, ParksStep &done) {
         tell(file.message + '.', true);
         return;
     }
-    ParkModel model(file.kept.park);
-    if (model.triangles() > most_park_triangles) {
+    auto model = drawable(file.kept.park);
+    if (!model) {
         tell(too_many_shapes(file.kept.name), true);
         return;
     }
@@ -758,7 +770,7 @@ void ParksScreen::open(std::string_view entry, ParksStep &done) {
     kept_ = file.kept.park;
     unsaved_ = false;
     visible_ = false;
-    done.opened = OpenedPark{std::move(file.kept.park), file.kept.start, std::move(model)};
+    done.opened = OpenedPark{std::move(file.kept.park), file.kept.start, std::move(*model)};
 }
 
 void ParksScreen::answer(ParksButton button, const ParkNow &now, ParksStep &done) {
@@ -837,8 +849,8 @@ void ParksScreen::answer_offer(ParksButton button, ParksStep &done) {
 }
 
 void ParksScreen::resume(ParksStep &done) {
-    ParkModel model(copy_.waiting()->file.kept.park);
-    if (model.triangles() > most_park_triangles) {
+    auto model = drawable(copy_.waiting()->file.kept.park);
+    if (!model) {
         tell(too_many_shapes(copy_.waiting()->file.kept.name), true);
         return;
     }
@@ -853,7 +865,7 @@ void ParksScreen::resume(ParksStep &done) {
         kept_ = standard_.park;
     unsaved_ = true;
     visible_ = false;
-    done.opened = OpenedPark{std::move(found.file.kept.park), found.file.kept.start, std::move(model)};
+    done.opened = OpenedPark{std::move(found.file.kept.park), found.file.kept.start, std::move(*model)};
 }
 
 }
