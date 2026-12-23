@@ -225,7 +225,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.editor.status",
             "What is on the floor",
-            "What stands on the floor: the stations, the movers and, in a wide window, the walls. Problems are counted here too.",
+            "What is on the floor: stations, movers, problems and, in a wide window, walls.",
             "The numbers explain a run: one Viper for six movers is soon a queue.",
             "Copy a mover and watch the number.",
             "labs/i4sim/docs/cards.md#the-floor-editor",
