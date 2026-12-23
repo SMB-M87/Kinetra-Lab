@@ -104,7 +104,7 @@ The meadow and maze clips use the same seed and follow the three tribes for 96 s
 | **Camps, fire and a village**. Grazers carry wood and stone to camps of their tribe and find fire, shown as the lit ground where no hunter catches them. By the fire come huts, a field and the wheel, each step written in the chronicle at the right: eight simulated minutes in twelve seconds. | ![Evo meadow in which camps with fires and huts appear among orange grazers and red-ringed hunters](docs/media/evo-camps-clip.gif) |
 | **Brain inspector**. A circle marks a green creature's sensing range. The amber and blue squares in the panel show how its neural activations change as it steers. | ![Evo brain inspector with a selected green creature on the left and its neural network on the right](docs/media/evo-brain-clip.gif) |
 
-The capture tool renders the Demo, Dotio, i4sim and Reversi captures, the tour and the shared UI GIFs. Evo records its own clips. [Media guide](docs/media/README.md)
+The capture tool renders the Demo, Dotio, i4sim and Reversi captures and the shared UI GIFs, and films the versions' videos. Evo records its own clips. [Media guide](docs/media/README.md)
 
 ### Reversi
 
@@ -154,7 +154,7 @@ Kinetra-Lab/
 │   └── shared/          # shared Lab policy and test helpers (kinetra_lab/)
 ├── tools/
 │   ├── bench/           # kinetra_bench: experiments over seeds, the optimization harness
-│   ├── capture/         # media capture tool, the tour and the versions' videos
+│   ├── capture/         # media capture tool and the versions' videos
 │   ├── coverage/        # the coverage report of the logic
 │   ├── evo_observe/     # Evo observed on many seeds at once
 │   ├── math_check/      # CI's check that keeps mathematics out of the applications

@@ -567,3 +567,256 @@ TEST_CASE("observe answers at most one wall per feeler, east first and then coun
         last = index;
     }
 }
+
+namespace {
+
+kinetra::Vec2 center_of(int row, int column) {
+    return dotio::Grid::origin + kinetra::Vec2{(float(column) + 0.5f) * dotio::Grid::cell_size,
+                                               (float(row) + 0.5f) * dotio::Grid::cell_size};
+}
+
+struct WallBetween {
+    kinetra::Vec2 left{}, right{};
+};
+
+std::optional<WallBetween> wall_between(dotio::Simulation &world) {
+    for (int row = 1; row + 1 < dotio::Grid::rows; ++row)
+        for (int column = 1; column + 2 < dotio::Grid::columns; ++column)
+            if (world.grid().cell(row, column) == 0 && world.grid().cell(row, column + 1) != 0 &&
+                world.grid().cell(row, column + 2) == 0)
+                return WallBetween{center_of(row, column), center_of(row, column + 2)};
+    return std::nullopt;
+}
+
+dotio::Enemy *lone_enemy(dotio::ControlledRun &run) {
+    dotio::Enemy *lone = nullptr;
+    for (int frame = 0; frame < 600 && !lone; ++frame) {
+        run.frame();
+        for (auto &enemy : run.application().simulation().get_enemies())
+            if (enemy.is_active && !lone)
+                lone = &enemy;
+    }
+    for (auto &enemy : run.application().simulation().get_enemies())
+        if (&enemy != lone)
+            enemy.is_active = false;
+    return lone;
+}
+
+}
+
+TEST_CASE("observe answers the player's mana and cooldown, and a shot costs both") {
+    dotio::ControlledRun run(7, dotio::Difficulty::easy);
+    kinetra::ControlInterpreter control(run.target());
+    const auto before = observed(control).at("player");
+    CHECK(before.at("mana").number() == doctest::Approx(100));
+    CHECK(before.at("max_mana").number() == doctest::Approx(100));
+    control.execute("shoot 1000 0");
+    double least = 100;
+    double longest = 0;
+    for (int frame = 0; frame < 60; ++frame) {
+        run.frame();
+        const auto player = observed(control).at("player");
+        least = std::min(least, player.at("mana").number());
+        longest = std::max(longest, player.at("cooldown").number());
+    }
+    CHECK(least < 91);
+    CHECK(longest > 10);
+    CHECK(longest <= 20);
+}
+
+TEST_CASE("observe answers an enemy's hits left, and no sight of it through a wall") {
+    dotio::ControlledRun run(7, dotio::Difficulty::legendary);
+    kinetra::ControlInterpreter control(run.target());
+    auto *enemy = lone_enemy(run);
+    REQUIRE(enemy);
+    auto &world = run.application().simulation();
+    const auto wall = wall_between(world);
+    REQUIRE(wall);
+    world.get_player().body.position = wall->left;
+    enemy->body.position = wall->right;
+    enemy->hits_remaining = 3;
+    const auto hidden = observed(control).at("enemies").array();
+    REQUIRE(hidden.size() == 1);
+    CHECK(hidden[0].at("hits").number() == 3);
+    CHECK_FALSE(hidden[0].at("sight").boolean());
+
+    enemy->body.position = wall->left + kinetra::Vec2{10, 0};
+    CHECK(observed(control).at("enemies").array().at(0).at("sight").boolean());
+}
+
+TEST_CASE("observe answers how many enemies see each open spot around the player, frozen ones left out") {
+    dotio::ControlledRun run(7, dotio::Difficulty::legendary);
+    kinetra::ControlInterpreter control(run.target());
+    auto *enemy = lone_enemy(run);
+    REQUIRE(enemy);
+    auto &world = run.application().simulation();
+    const auto wall = wall_between(world);
+    REQUIRE(wall);
+    world.get_player().body.position = wall->left;
+    enemy->body.position = wall->right;
+    enemy->frozen = false;
+    const auto offset = world.world_offset();
+    const auto spots = observed(control).at("spots").array();
+    REQUIRE(!spots.empty());
+    CHECK(spots.size() <= 8);
+    for (const auto &spot : spots) {
+        const auto place =
+            dotio::from_world({float(spot.at("x").number()), float(spot.at("y").number())}) - offset;
+        CHECK(kinetra::distance(place, wall->left) == doctest::Approx(dotio::Grid::cell_size).epsilon(0.001));
+        kinetra::Vec2 hit{};
+        const bool clear = !world.grid().is_intersecting_any_cell({enemy->body.position, place}, hit);
+        CHECK(spot.at("watchers").number() == (clear ? 1 : 0));
+        CHECK_FALSE(world.grid().is_intersecting_any_cell({wall->left, place}, hit));
+    }
+    enemy->body.position = wall->left + kinetra::Vec2{10, 0};
+    double seen_by_one = 0;
+    const auto open_spots = observed(control).at("spots").array();
+    for (const auto &spot : open_spots)
+        seen_by_one += spot.at("watchers").number();
+    CHECK(seen_by_one > 0);
+    enemy->frozen = true;
+    const auto unwatched = observed(control).at("spots").array();
+    for (const auto &spot : unwatched)
+        CHECK(spot.at("watchers").number() == 0);
+}
+
+TEST_CASE("observe answers the speed the player settles at, along an axis and in the stick's corner") {
+    const std::vector<std::string> sticks{"go 1 0", "go -1 0", "go 1 1", "go -1 -1"};
+    for (const auto &stick : sticks) {
+        CAPTURE(stick);
+        dotio::ControlledRun run(7, dotio::Difficulty::easy);
+        kinetra::ControlInterpreter control(run.target());
+        const auto start = observed(control).at("player");
+        const double top = start.at("top_speed").number();
+        const double settle = start.at("settle_ticks").number();
+        CHECK(top == doctest::Approx(0.16));
+        CHECK(settle == doctest::Approx(4));
+        control.execute(stick);
+        double fastest = 0;
+        for (int frame = 0; frame < 30; ++frame) {
+            run.frame();
+            const auto player = observed(control).at("player");
+            fastest = std::max(fastest, std::hypot(player.at("vx").number(), player.at("vy").number()));
+        }
+        CHECK(fastest == doctest::Approx(top).epsilon(0.02));
+    }
+}
+
+namespace {
+
+struct Told {
+    std::uint64_t ticks{};
+    std::uint64_t fingerprint{};
+    std::string seen;
+    std::string outcome;
+    friend bool operator==(const Told &, const Told &) = default;
+};
+
+Told told(dotio::ControlledRun &run, kinetra::ControlInterpreter &control) {
+    return {run.ticks(), run.fingerprint(), kinetra::to_json(observed(control)),
+            control.execute("outcome").value_or("")};
+}
+
+void circle(kinetra::ControlInterpreter &control, int frame) {
+    if (frame % 20 == 0)
+        control.execute("go " + std::string(frame % 40 == 0 ? "1 0.5" : "-1 0.25"));
+    if (frame % 60 == 30)
+        control.execute(frame % 120 == 30 ? "shoot 40 -40" : "cease");
+}
+
+}
+
+TEST_CASE("a branch with the run's dice sees, plays and ends as the run does, into the next life" *
+          doctest::test_suite("long")) {
+    bool died_after = false, died_before = false;
+    for (const std::uint32_t seed : {3u, 1001u})
+        for (const int at : {0, 131, 900}) {
+            CAPTURE(seed);
+            CAPTURE(at);
+            dotio::ControlledRun run(seed, dotio::Difficulty::legendary);
+            kinetra::ControlInterpreter control(run.target());
+            control.execute("view 1280 720");
+            for (int frame = 0; frame < at; ++frame) {
+                circle(control, frame);
+                run.frame();
+            }
+            const bool ended = run.target().outcome().ended;
+            const auto branch = run.branch(77);
+            run.application().simulation().roll_anew(77);
+            kinetra::ControlInterpreter branch_control(branch->target());
+            REQUIRE(told(*branch, branch_control) == told(run, control));
+            for (int frame = at; frame < at + 900; ++frame) {
+                circle(control, frame);
+                circle(branch_control, frame);
+                run.frame();
+                branch->frame();
+                if (frame % 30 == 0)
+                    REQUIRE(told(*branch, branch_control) == told(run, control));
+            }
+            CHECK(told(*branch, branch_control) == told(run, control));
+            died_before = died_before || ended;
+            died_after = died_after || (!ended && run.target().outcome().ended);
+        }
+    CHECK(died_before);
+    CHECK(died_after);
+}
+
+TEST_CASE("a branch keeps the settings a program changed in the run") {
+    for (const std::string setting : {"dotio.simulation.ups 240", "dotio.simulation.ups 30"}) {
+        CAPTURE(setting);
+        dotio::ControlledRun run(1001, dotio::Difficulty::legendary);
+        kinetra::ControlInterpreter control(run.target());
+        control.execute("view 1280 720");
+        REQUIRE(control.execute("set " + setting).value_or("").starts_with(R"({"ok":true)"));
+        const auto branch = run.branch(5);
+        run.application().simulation().roll_anew(5);
+        kinetra::ControlInterpreter branch_control(branch->target());
+        for (int frame = 0; frame < 120; ++frame) {
+            run.frame();
+            branch->frame();
+        }
+        CHECK(told(*branch, branch_control) == told(run, control));
+    }
+}
+
+TEST_CASE("a branch of a round that cannot be lost cannot be lost either") {
+    dotio::ControlledRun run(1001, dotio::Difficulty::legendary);
+    run.application().debug = true;
+    run.application().invulnerable = true;
+    run.frame();
+    const auto branch = run.branch(5);
+    run.application().simulation().roll_anew(5);
+    for (auto *each : {&run, branch.get()}) {
+        auto &world = each->application().simulation();
+        world.get_player().health = 1;
+        for (int arrow = 0; arrow < 3; ++arrow)
+            world.add_arrow(world.get_player().body.position, {});
+        for (int frame = 0; frame < 5; ++frame)
+            each->frame();
+    }
+    CHECK_FALSE(run.target().outcome().ended);
+    CHECK_FALSE(branch->target().outcome().ended);
+}
+
+TEST_CASE("a new enemy has the hits left its difficulty gives it, and a bolt takes one") {
+    for (const auto difficulty : {dotio::Difficulty::easy, dotio::Difficulty::medium, dotio::Difficulty::hard,
+                                  dotio::Difficulty::legendary}) {
+        CAPTURE(dotio::difficulty_word(difficulty));
+        dotio::ControlledRun run(7, difficulty);
+        kinetra::ControlInterpreter control(run.target());
+        auto *enemy = lone_enemy(run);
+        REQUIRE(enemy);
+        auto &world = run.application().simulation();
+        const int full = world.difficulty_settings().enemy_hits;
+        CHECK(observed(control).at("enemies").array().at(0).at("hits").number() == full);
+        world.add_bolt(enemy->body.position, {});
+        world.update_bolts(1);
+        const auto left = observed(control).at("enemies").array();
+        if (full == 1) {
+            CHECK(left.empty());
+        } else {
+            REQUIRE(left.size() == 1);
+            CHECK(left[0].at("hits").number() == full - 1);
+        }
+    }
+}
