@@ -25,16 +25,17 @@ double median_of(std::vector<double> &times) {
 }
 
 void PictureDetail::frame(double elapsed, const DetailFrame &seen) {
-    if (seen.reads && notice_ != DetailNotice::none) {
+    const double before = std::exchange(previous_, elapsed);
+    const bool was_away = elapsed > gap && before < before_a_gap;
+    if (seen.reads && !was_away && notice_ != DetailNotice::none) {
         notice_left_ -= elapsed;
         if (notice_left_ <= 0)
             notice_ = DetailNotice::none;
     }
-    const double before = std::exchange(previous_, elapsed);
     const bool other_work = std::exchange(shading_, seen.shading) != seen.shading;
     if (rests_)
         return;
-    if (!seen.counts || other_work || !(elapsed > 0) || (elapsed > gap && before < before_a_gap)) {
+    if (!seen.counts || other_work || !(elapsed > 0) || was_away) {
         warm_up();
         return;
     }

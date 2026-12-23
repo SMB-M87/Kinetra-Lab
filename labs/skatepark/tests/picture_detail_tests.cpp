@@ -318,6 +318,19 @@ TEST_CASE("The time a hidden tab was away does not use up what the player is tol
     CHECK(device.detail.notice() == DetailNotice::lowered);
 }
 
+TEST_CASE("After a hidden tab the line of the undo stays for the rest of its six seconds of play") {
+    Device device;
+    while (device.levels.size() < 2)
+        device.frame(0.100);
+    REQUIRE(device.detail.notice() == DetailNotice::put_back);
+    device.run(always(steady), 3);
+    device.frame(60);
+    device.run(always(steady), 2.9);
+    CHECK(device.detail.notice() == DetailNotice::put_back);
+    device.run(always(steady), 0.2);
+    CHECK(device.detail.notice() == DetailNotice::none);
+}
+
 TEST_CASE("Whatever the frames do, the picture goes up once at most, only to take a descent back") {
     std::mt19937 random(1511);
     const auto below = [&random](std::uint32_t limit) {
