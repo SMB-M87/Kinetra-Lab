@@ -46,8 +46,8 @@ void Ghost::sample(std::uint64_t tick, const std::vector<std::optional<kinetra::
     samples_.push_back(std::move(taken));
 }
 
-void Ghost::run_to(std::uint64_t tick) {
-    for (std::size_t ran = 0; ran < most_frames && player_->tick() < tick && !player_->finished(); ++ran) {
+void Ghost::run_to(std::uint64_t tick, std::uint64_t frames) {
+    for (std::uint64_t ran = 0; ran < frames && player_->tick() < tick && !player_->finished(); ++ran) {
         const auto before = player_->tick();
         kills_before_ = player_->shown().simulation().round_kills();
         player_->step();
@@ -90,10 +90,11 @@ void Ghost::follow(Application &live) {
     const auto tick = live.ticks_total();
     if (tick < seen_)
         begin(player_->replay());
+    const auto live_ran = shown_ ? tick - seen_ : 0;
     seen_ = tick;
     if (stopped_)
         return;
-    run_to(tick);
+    run_to(tick, std::max(most_frames, live_ran));
     const bool behind = player_->tick() < tick;
     if (player_->divergence() || (player_->finished() && behind)) {
         stopped_ = true;

@@ -17,7 +17,7 @@ namespace dotio {
 class Ghost {
   public:
     static constexpr double trail_seconds = 1.5;
-    static constexpr std::size_t most_frames = 16;
+    static constexpr std::uint64_t most_frames = 16;
 
     void start(OpenedReplay replay);
     void clear();
@@ -40,7 +40,7 @@ class Ghost {
 
     void begin(OpenedReplay replay);
     void hide();
-    void run_to(std::uint64_t tick);
+    void run_to(std::uint64_t tick, std::uint64_t frames);
     void sample(std::uint64_t tick, const std::vector<std::optional<kinetra::Vec2>> &moving);
     void place_at(double tick);
 

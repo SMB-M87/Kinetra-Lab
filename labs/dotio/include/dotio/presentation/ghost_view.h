@@ -25,6 +25,8 @@ std::string ghost_standing(int kills_ahead);
 
 void draw_ghost_trail(kinetra::Runtime &runtime, const Ghost &ghost, kinetra::Vec2 offset);
 void draw_ghost_body(kinetra::Runtime &runtime, const Ghost &ghost, kinetra::Vec2 offset);
+void draw_ghost_ring(kinetra::Runtime &runtime, const Ghost &ghost, kinetra::Vec2 offset);
+
 struct GhostText {
     kinetra::ui::Rect area{};
     float scale{};

@@ -365,6 +365,25 @@ TEST_CASE("the ghost keeps its place and its trail when the round goes on after 
     }
 }
 
+TEST_CASE("the ghost keeps its trail over a hitch of half a second (#1120)") {
+    Round live(42);
+    Ghost ghost;
+    ghost.start(best().replay);
+    for (int frame = 0; frame < 60; ++frame) {
+        live.idle();
+        ghost.follow(live.application);
+    }
+    const auto trail = ghost.trail().points().size();
+    REQUIRE(trail > 30);
+    live.application.tick_limit = 60;
+    const auto before = live.application.ticks_total();
+    live.idle(0.5);
+    ghost.follow(live.application);
+    REQUIRE(live.application.ticks_total() >= before + 29);
+    CHECK(ghost.shown());
+    CHECK(ghost.trail().points().size() > trail);
+}
+
 TEST_CASE("a kill of the best run counts at its own tick, also in a run of long frames (#1120)") {
     constexpr std::uint32_t seed = 7;
     Round run(seed);

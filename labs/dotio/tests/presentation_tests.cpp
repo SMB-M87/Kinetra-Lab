@@ -3419,7 +3419,7 @@ TEST_CASE("on a page, DOWNLOAD in Dotio's studio and in its list hands out the k
     auto session = dotio::create_session(42, static_cast<std::size_t>(dotio::Difficulty::legendary), memory);
     SyntheticInput input;
     play_to_death(*session, input, runtime.camera);
-    const auto replays = dotio::list_replays(*memory->store);
+    const auto replays = dotio::list_replays(*memory->store, dotio::load_records(*memory->store).book);
     REQUIRE_FALSE(replays.empty());
     const auto kept = memory->store->read(replays.front().entry);
     REQUIRE(kept);
@@ -3536,7 +3536,7 @@ TEST_CASE("on the desktop, DOWNLOAD in Dotio's studio saves the kept replay in t
     auto session = dotio::create_session(42, static_cast<std::size_t>(dotio::Difficulty::legendary), memory);
     SyntheticInput input;
     play_to_death(*session, input, runtime.camera);
-    const auto replays = dotio::list_replays(*memory->store);
+    const auto replays = dotio::list_replays(*memory->store, dotio::load_records(*memory->store).book);
     REQUIRE_FALSE(replays.empty());
     const auto kept = memory->store->read(replays.front().entry);
     REQUIRE(kept);
@@ -3576,7 +3576,7 @@ struct ReplaysRun {
         session = dotio::create_session(42, static_cast<std::size_t>(dotio::Difficulty::legendary), memory);
         play_to_death(*session, input, runtime.camera);
         session->render(runtime);
-        const auto replays = dotio::list_replays(*memory->store);
+        const auto replays = dotio::list_replays(*memory->store, dotio::load_records(*memory->store).book);
         REQUIRE_FALSE(replays.empty());
         kept = memory->store->read(replays.front().entry).value_or("");
         REQUIRE_FALSE(kept.empty());
@@ -5137,6 +5137,29 @@ TEST_CASE("the kills ahead of the best run stand in the upper third, clear of th
             (void)scene.pixels(true, &scene.ghost);
             CHECK(pixels_of(scene.runtime, dotio::ghost_ahead_color) == 0);
         }
+}
+
+TEST_CASE("an enemy behind the best run's ghost shows through it in the tilted views (#1120)") {
+    for (const auto &[name, view] : kinetra_lab::testing::tilted_views) {
+        CAPTURE(name);
+        GhostScene scene({1280, 720}, false);
+        scene.view = view;
+        const auto alone = scene.pixels();
+        const auto ghost = scene.pixels(true, &scene.ghost);
+        dotio::testing::wake(scene.world(), 0,
+                             scene.ghost.position() - scene.world().world_offset() - Vec2{0, 30});
+        const auto enemy = scene.pixels();
+        const auto both = scene.pixels(true, &scene.ghost);
+        int shared = 0, hidden = 0;
+        for (std::size_t at = 0; at < alone.size(); ++at)
+            if (enemy[at] != alone[at] && ghost[at] != alone[at]) {
+                ++shared;
+                hidden += both[at] == ghost[at];
+            }
+        CHECK(shared > 600);
+        CAPTURE(shared);
+        CHECK(hidden * 3 < shared);
+    }
 }
 
 TEST_CASE("the ghost of the best run shows in every view, at its own place (#1120)") {

@@ -59,8 +59,14 @@ void draw_ghost_body(kinetra::Runtime &runtime, const Ghost &ghost, kinetra::Vec
                             faded(ghost_color, ghost_opacity));
     for (const auto &bolt : ghost.bolts())
         runtime.solids().circle(to_world(bolt - offset), world_length(Bolt::radius), shot_rise, shot_color);
+}
+
+void draw_ghost_ring(kinetra::Runtime &runtime, const Ghost &ghost, kinetra::Vec2 offset) {
+    if (!ghost.shown())
+        return;
     const auto on_top = runtime.raised(solid_height::player);
-    kinetra::draw_debug_circle(runtime, at, world_length(ghost.radius() + ring_gap), ring_color);
+    kinetra::draw_debug_circle(runtime, to_world(ghost.position() - offset),
+                               world_length(ghost.radius() + ring_gap), ring_color);
 }
 
 std::optional<GhostText> ghost_label_place(const kinetra::SceneCamera &eye, const Ghost &ghost,

@@ -335,6 +335,8 @@ class WorldDrawing {
                     draw_ghost_trail(runtime_, *ghost_, offset_);
                 if (ghost_ && run.solids)
                     draw_ghost_body(runtime_, *ghost_, offset_);
+                if (ghost_ && run.over)
+                    draw_ghost_ring(runtime_, *ghost_, offset_);
                 draw_bodies(run);
                 if (run.over)
                     draw_over_bodies();

@@ -178,7 +178,7 @@ class DotioSession final : public Session {
         }
         if (!ghost_sought_) {
             ghost_sought_ = true;
-            if (auto best = dotio::best_replay(*record_store_, seed_, balance_.difficulty))
+            if (auto best = dotio::best_replay(*record_store_, records_, seed_, balance_.difficulty))
                 ghost_.start(std::move(*best));
         }
         ghost_.follow(application_);
@@ -236,7 +236,7 @@ class DotioSession final : public Session {
             studio_from_list_ = false;
             leave_studio(camera);
         }
-        list_.emplace(dotio::list_replays(*record_store_), picker_.can_ask(), picker_.dialog());
+        list_.emplace(dotio::list_replays(*record_store_, records_), picker_.can_ask(), picker_.dialog());
     }
     void open_text(std::string_view text, kinetra::Camera2D &camera) {
         constexpr std::string_view byte_order_mark = "\xEF\xBB\xBF";

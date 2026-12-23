@@ -2,9 +2,11 @@
 #include "dotio/difficulty.h"
 #include "dotio/ghost.h"
 #include "dotio/presentation/ghost_view.h"
+#include "dotio/presentation/record_file.h"
 #include "dotio/presentation/replay_file.h"
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/settings_file.h"
+#include "dotio/record.h"
 #include "dotio/zoom.h"
 
 #include "kinetra_lab/guide.h"
@@ -41,10 +43,25 @@ std::string kept_run() {
     return text.str();
 }
 
+dotio::Record record_of_kept_run() {
+    const auto opening = dotio::open_replay(kept_run());
+    REQUIRE(opening.replay);
+    return {.seconds_survived = float(opening.replay->last_tick - opening.replay->first_tick) / 60.f,
+            .kills = opening.replay->kills,
+            .date = "2026-12-20"};
+}
+
+void keep_record(kinetra_lab::Store &store, Difficulty difficulty, const dotio::Record &record) {
+    dotio::RecordBook book;
+    book.set(difficulty, record);
+    REQUIRE(dotio::save_records(store, book));
+}
+
 std::shared_ptr<kinetra_lab::MemoryStore> store_with(const std::string &text,
                                                      Difficulty difficulty = Difficulty::hard) {
     auto store = std::make_shared<kinetra_lab::MemoryStore>();
     REQUIRE(store->write(dotio::best_replay_entry(difficulty), text));
+    keep_record(*store, difficulty, record_of_kept_run());
     return store;
 }
 
@@ -67,6 +84,25 @@ struct Played {
             session->advance(1.0 / 60, input.next_frame(), camera);
     }
     bool shown() const { return session->best_run_ghost().shown(); }
+    void outlive_the_kept_run() {
+        const auto longer = record_of_kept_run().seconds_survived + 2;
+        auto &world = session->application().simulation();
+        for (int frame = 0; frame < 60 * 180 && !session->end_screen(); ++frame) {
+            if (world.survival_seconds() < double(longer))
+                world.get_player().health = world.get_player().max_health;
+            run(1);
+        }
+        REQUIRE(session->end_screen());
+    }
+    void play_again() {
+        for (int frame = 0; frame < 600 && session->end_screen(); ++frame) {
+            if (frame % 60 == 59)
+                input.tap(Key::enter);
+            run(1);
+        }
+        REQUIRE_FALSE(session->end_screen());
+        CHECK(session->seed() == seed);
+    }
     void press_switch() {
         input.tap(Key::control);
         run(2);
@@ -182,20 +218,12 @@ TEST_CASE("a new best is saved while the ghost plays the old one, and is the nex
     played.run(30);
     REQUIRE(played.shown());
     const auto before = played.session->best_run_ghost().best_seconds();
-    for (int frame = 0; frame < 60 * 180 && !played.session->end_screen(); ++frame)
-        played.run(1);
-    REQUIRE(played.session->end_screen());
+    played.outlive_the_kept_run();
     CHECK_FALSE(played.shown());
     const auto saved = store->read(dotio::best_replay_entry(Difficulty::hard));
     REQUIRE(saved);
     CHECK(*saved != old);
-    for (int frame = 0; frame < 600 && played.session->end_screen(); ++frame) {
-        if (frame % 60 == 59)
-            played.input.tap(Key::enter);
-        played.run(1);
-    }
-    REQUIRE_FALSE(played.session->end_screen());
-    CHECK(played.session->seed() == seed);
+    played.play_again();
     played.run(5);
     CHECK(played.shown());
     const auto opened = dotio::open_replay(*saved);
@@ -203,6 +231,39 @@ TEST_CASE("a new best is saved while the ghost plays the old one, and is the nex
     CHECK(played.session->best_run_ghost().best_seconds() ==
           doctest::Approx(double(opened.replay->last_tick) / 60));
     CHECK(played.session->best_run_ghost().best_seconds() != before);
+}
+
+TEST_CASE("an older run that is not the current record shows no ghost, and its file stays (#1120)") {
+    auto longer = record_of_kept_run(), killer = longer;
+    longer.seconds_survived = 300;
+    killer.kills += 1;
+    for (const auto &record : {longer, killer}) {
+        const auto store = store_with(kept_run());
+        keep_record(*store, Difficulty::hard, record);
+        Played played(store);
+        played.run(20);
+        CHECK_FALSE(played.session->best_run_ghost().running());
+        CHECK(store->read(dotio::best_replay_entry(Difficulty::hard)) == kept_run());
+    }
+}
+
+TEST_CASE("a new record without a replay gives the next round no ghost (#1120)" *
+          doctest::test_suite("long")) {
+    const auto store = store_with(kept_run());
+    Played played(store);
+    played.run(30);
+    REQUIRE(played.shown());
+    played.session->application().debug = true;
+    played.run(5);
+    played.session->application().debug = false;
+    played.outlive_the_kept_run();
+    const auto record = dotio::load_records(*store).book.best(Difficulty::hard);
+    REQUIRE(record);
+    REQUIRE(record->seconds_survived > record_of_kept_run().seconds_survived);
+    CHECK(store->read(dotio::best_replay_entry(Difficulty::hard)) == kept_run());
+    played.play_again();
+    played.run(20);
+    CHECK_FALSE(played.session->best_run_ghost().running());
 }
 
 TEST_CASE("the line over the round counts the kills ahead of or behind the best run (#1120)") {

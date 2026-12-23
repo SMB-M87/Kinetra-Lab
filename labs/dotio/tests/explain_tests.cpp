@@ -4,6 +4,7 @@
 #include "dotio/difficulty.h"
 #include "dotio/ghost.h"
 #include "dotio/presentation/presentation.h"
+#include "dotio/presentation/record_file.h"
 #include "dotio/presentation/replay_file.h"
 #include "dotio/presentation/session.h"
 #include "kinetra_lab/session.h"
@@ -489,6 +490,15 @@ TEST_CASE("the best run's ghost, its trail, its shots and the kills ahead answer
         CAPTURE(viewport.x);
         const auto store = std::make_shared<kinetra_lab::MemoryStore>();
         REQUIRE(store->write(dotio::best_replay_entry(dotio::Difficulty::hard), text.str()));
+        const auto kept = dotio::open_replay(text.str());
+        REQUIRE(kept.replay);
+        dotio::RecordBook records;
+        records.set(
+            dotio::Difficulty::hard,
+            dotio::Record{.seconds_survived = float(kept.replay->last_tick - kept.replay->first_tick) / 60.f,
+                          .kills = kept.replay->kills,
+                          .date = "2026-12-20"});
+        REQUIRE(dotio::save_records(*store, records));
         auto session = dotio::create_session(42, static_cast<std::size_t>(dotio::Difficulty::hard),
                                              kinetra_lab::guide_memory(store, "dotio"));
         auto &application = session->application();
