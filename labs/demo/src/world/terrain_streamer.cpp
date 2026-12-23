@@ -55,10 +55,12 @@ bool TerrainStreamer::way_clear(float radius, Vec2 from, Vec2 to, const ContactS
     return true;
 }
 
-ClearTest TerrainStreamer::body_clear(const Body &body, const ContactSettings &contact) const {
-    return [this, &contact, radius = bounding_radius(body) - contact.penetration_slop](Vec2 from, Vec2 to) {
-        return way_clear(radius, from, to, contact);
-    };
+BodySweep TerrainStreamer::body_clear(const Body &body, const ContactSettings &contact) const {
+    return {this, &contact, bounding_radius(body) - contact.penetration_slop};
+}
+
+bool BodySweep::operator()(Vec2 from, Vec2 to) const {
+    return terrain->way_clear(radius, from, to, *contact);
 }
 
 void TerrainStreamer::index_loaded() {

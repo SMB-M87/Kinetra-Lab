@@ -42,22 +42,21 @@ inline RoutePlanning route_planning(const kinetra::Navigation &navigation, kinet
 }
 
 inline auto route_planner(const RoutePlanning &planning) {
-    return [planning](kinetra::Vec2 from, kinetra::Vec2 to) {
-        const auto &navigation = planning.navigation;
+    return [&navigation = planning.navigation, smoothing = planning.smoothing, fallbacks = planning.fallbacks,
+            plans = planning.plans, searches = planning.searches](kinetra::Vec2 from, kinetra::Vec2 to) {
         auto route = navigation.path(from, to);
-        if (planning.plans)
-            ++*planning.plans;
-        if (planning.searches && (route.empty() || !navigation.clear(from, to)))
-            ++*planning.searches;
-        if (planning.smoothing.method == kinetra::PathSmoothing::none)
+        if (plans)
+            ++*plans;
+        if (searches && (route.empty() || !navigation.clear(from, to)))
+            ++*searches;
+        if (smoothing.method == kinetra::PathSmoothing::none)
             return route;
         const auto clear = [&navigation](kinetra::Vec2 a, kinetra::Vec2 b) { return navigation.clear(a, b); };
         const bool departs = route.size() > 1 && !navigation.clear(from, from);
         const kinetra::Vec2 start = departs ? route.front() : from;
-        auto path =
-            kinetra::smooth_path(start, std::span(route).subspan(departs ? 1 : 0), clear, planning.smoothing);
-        if (planning.fallbacks)
-            *planning.fallbacks += path.fallbacks;
+        auto path = kinetra::smooth_path(start, std::span(route).subspan(departs ? 1 : 0), clear, smoothing);
+        if (fallbacks)
+            *fallbacks += path.fallbacks;
         if (departs)
             path.waypoints.insert(path.waypoints.begin(), route.front());
         return std::move(path.waypoints);

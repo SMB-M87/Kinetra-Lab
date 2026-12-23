@@ -22,9 +22,12 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
+#include <new>
 #include <optional>
 #include <random>
 #include <set>
@@ -32,6 +35,23 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+
+namespace {
+std::atomic<std::size_t> allocations{};
+}
+
+[[gnu::noinline]] void *operator new(std::size_t size) {
+    ++allocations;
+    if (void *memory = std::malloc(size > 0 ? size : 1))
+        return memory;
+    throw std::bad_alloc{};
+}
+[[gnu::noinline]] void operator delete(void *memory) noexcept {
+    std::free(memory);
+}
+[[gnu::noinline]] void operator delete(void *memory, std::size_t) noexcept {
+    std::free(memory);
+}
 
 namespace {
 using demo::BodyStore;
@@ -390,6 +410,38 @@ TEST_CASE("an agent pressed against a doorway's wall steers off it and arrives a
             scene.update(1.f / float(rate), PlayerControl{});
         CHECK(double(ticks) / rate < 3.5);
     }
+}
+
+TEST_CASE("pursuit's clear test costs an agent no allocation per tick (#247)") {
+    constexpr std::size_t agent_count = 4, ticks = 240;
+    const auto allocations_with = [&](bool pursuit) {
+        demo::SceneLayout layout;
+        layout.player = {-17, 12};
+        layout.radius = 0.55f;
+        demo::ShuttlePlan plan;
+        for (std::size_t i = 0; i < agent_count; ++i) {
+            const float y = -10 + 6 * float(i);
+            layout.homes.push_back({-9, y});
+            plan.stops.push_back({{-9, y}, {9, y}});
+        }
+        plan.turn = demo::Turn::alone;
+        layout.script = plan;
+        demo::Simulation scene(layout, 1, "Open");
+        scene.tuning().paths.pursuit = pursuit;
+        const std::size_t before = allocations;
+        for (std::size_t tick = 0; tick < ticks; ++tick)
+            scene.update(1.f / 120, PlayerControl{});
+        const std::size_t during = allocations - before;
+        for (const auto &agent : scene.population().agents()) {
+            CHECK(agent.active());
+            CHECK_FALSE(agent.route().empty());
+        }
+        return during;
+    };
+    const std::size_t without = allocations_with(false), with = allocations_with(true);
+    CAPTURE(without);
+    CAPTURE(with);
+    CHECK(with < without + agent_count * ticks / 2);
 }
 
 TEST_CASE("a route counts as searched unless its goal is in sight of its start (#247)") {

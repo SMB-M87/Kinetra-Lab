@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <kinetra/simulation/math.h>
 #include <optional>
 
@@ -238,17 +239,15 @@ RoutePlanning planning_of(TickContext &tick) {
                           tick.tuning.motion, tick.length_scale, &tick.smoothing_fallbacks, &tick.route_plans,
                           &tick.route_searches);
 }
-
-RoutePlanning planning_of(TickContext &tick, const Body &body) {
-    RoutePlanning planning = planning_of(tick);
-    if (planning.pursuit)
-        planning.body_clear = tick.terrain.body_clear(body, tick.bodies.world().contact_settings);
-    return planning;
-}
 }
 
 void NavigateAgents::run(TickContext &tick) {
     tick.targets.assign(tick.agents.size(), Vec2{});
+    const ContactSettings &contact = tick.bodies.world().contact_settings;
+    BodySweep sweep;
+    RoutePlanning planning = planning_of(tick);
+    if (planning.pursuit)
+        planning.body_clear = std::cref(sweep);
     const PathSettings &paths = tick.tuning.paths;
     std::vector<std::optional<FlowGuide>> guides;
     std::vector<std::size_t> traveller_of(tick.agents.size(), tick.agents.size());
@@ -276,12 +275,13 @@ void NavigateAgents::run(TickContext &tick) {
         const auto &body = tick.bodies.body(agent.body());
         if (!agent.route().empty() &&
             !tick.terrain.way_clear(bounding_radius(body) + tick.tuning.motion.clearance, body.position,
-                                    agent.route().front(), tick.bodies.world().contact_settings))
+                                    agent.route().front(), contact))
             agent.replan_off_route();
+        if (planning.pursuit)
+            sweep = tick.terrain.body_clear(body, contact);
         const FlowGuide *guide =
             traveller_of[i] < guides.size() && guides[traveller_of[i]] ? &*guides[traveller_of[i]] : nullptr;
-        tick.targets[i] =
-            agent.advance_navigation(tick.dt, body, planning_of(tick, body), tick.tuning, guide);
+        tick.targets[i] = agent.advance_navigation(tick.dt, body, planning, tick.tuning, guide);
     }
 }
 
@@ -312,7 +312,10 @@ void SteerPlayer::run(TickContext &tick) {
     auto &p = tick.bodies.body(tick.bodies.player());
     tick.walker.yield_to(control);
     if (tick.walker.walking()) {
-        const Vec2 target = tick.walker.advance(p.position, tick.dt, planning_of(tick, p));
+        RoutePlanning planning = planning_of(tick);
+        if (planning.pursuit)
+            planning.body_clear = tick.terrain.body_clear(p, tick.bodies.world().contact_settings);
+        const Vec2 target = tick.walker.advance(p.position, tick.dt, planning);
         const auto &steered = tick.steered.emplace_back(
             SteeredBody{tick.bodies.mover_index(tick.bodies.player()), target, false});
         p.acceleration = local_acceleration(tick, steered).acceleration;

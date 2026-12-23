@@ -17,6 +17,15 @@
 
 namespace demo {
 
+class TerrainStreamer;
+
+struct BodySweep {
+    const TerrainStreamer *terrain{};
+    const kinetra::ContactSettings *contact{};
+    float radius{};
+    bool operator()(kinetra::Vec2 from, kinetra::Vec2 to) const;
+};
+
 class TerrainStreamer {
   public:
     explicit TerrainStreamer(std::uint32_t seed, float length_scale = 1)
@@ -42,7 +51,7 @@ class TerrainStreamer {
     std::vector<kinetra::Body> unloaded(kinetra::Aabb area) const;
     bool way_clear(float radius, kinetra::Vec2 from, kinetra::Vec2 to,
                    const kinetra::ContactSettings &contact) const;
-    kinetra::ClearTest body_clear(const kinetra::Body &body, const kinetra::ContactSettings &contact) const;
+    BodySweep body_clear(const kinetra::Body &body, const kinetra::ContactSettings &contact) const;
     std::vector<std::size_t> loaded_near(kinetra::Aabb area) const { return index_.query(area); }
 
     void sample_preview(kinetra::Aabb view) { preview_.update(world(view), 0); }
