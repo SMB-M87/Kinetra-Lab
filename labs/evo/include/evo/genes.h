@@ -27,8 +27,22 @@ struct BodyScale {
     float speed{1}, forward{1}, sideways{1};
     float forward_drag{1}, side_drag{1}, turn_time{1}, turn_rate{1};
     float length{1}, width{1};
+    float grown{1};
 };
 BodyScale scale_of(const Body &body);
+
+struct GrowthSettings {
+    bool on{false};
+    float youth{0.2f};
+    float smallest{0.5f};
+    float slowest{0.7f};
+
+    bool operator==(const GrowthSettings &) const = default;
+};
+
+void validate(const GrowthSettings &settings);
+
+BodyScale young(BodyScale scale, const GrowthSettings &settings, float life_share);
 
 struct Temperament {
     float diligence{};

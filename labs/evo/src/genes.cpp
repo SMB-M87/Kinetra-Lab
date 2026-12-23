@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
 namespace evo {
 
@@ -85,6 +86,25 @@ BodyScale scale_of(const Body &body) {
             .turn_rate = 1 / body.elongation,
             .length = stretch,
             .width = 1 / stretch};
+}
+
+void validate(const GrowthSettings &settings) {
+    const auto share = [](float value) { return value > 0 && value <= 1; };
+    if (!share(settings.youth) || !share(settings.smallest) || !share(settings.slowest))
+        throw std::invalid_argument("Invalid settings of the growth");
+}
+
+BodyScale young(BodyScale scale, const GrowthSettings &settings, float life_share) {
+    const float along = std::clamp(life_share / settings.youth, 0.f, 1.f);
+    if (along >= 1)
+        return scale;
+    const auto from = [along](float least) { return least + (1 - least) * along; };
+    const float pace = from(settings.slowest);
+    scale.grown = from(settings.smallest);
+    scale.speed *= pace;
+    scale.forward *= pace;
+    scale.sideways *= pace;
+    return scale;
 }
 
 Body drifted(const Body &body, std::mt19937 &random, float drift) {

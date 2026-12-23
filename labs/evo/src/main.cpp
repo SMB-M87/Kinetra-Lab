@@ -57,7 +57,8 @@ constexpr const char *usage =
     "[--patches] [--no-bodies] [--body-drift X] "
     "[--temperament-drift X] "
     "[--evolve-mutation] [--brain-kind reflex|mind [--reward X]] [--movement glide|body] [--ecology "
-    "pieces|flow] [--ground on|watch|off] [--seasons on|off] [--one-founder] "
+    "pieces|flow] [--ground on|watch|off] [--seasons on|off] "
+    "[--carcasses on|off] [--growth on|off] [--one-founder] "
     "[--night on|unsheltered|off [--night-pack N]] "
     "[--settle [--crafts "
     "N] "
@@ -86,7 +87,7 @@ constexpr const char *usage =
     "[--body-drift X] "
     "[--temperament-drift X] [--evolve-mutation] [--brain-kind reflex|mind] [--reward X] "
     "[--movement glide|body] [--ecology pieces|flow] [--ground on|watch|off] "
-    "[--seasons on|off]\n"
+    "[--seasons on|off] [--carcasses on|off] [--growth on|off]\n"
     "       kinetra_evo --open-world --seconds N --save-world [FILE] --admit-graduates\n"
     "       kinetra_evo --load-world FILE | --open-world --send FILE [the options above]\n"
     "       kinetra_evo --control-port N [--record FILE] [--observe DIR] [the options that found a world, "
@@ -125,6 +126,8 @@ constexpr auto founding_options = std::to_array<std::string_view>({
     "--ecology",
     "--ground",
     "--seasons",
+    "--carcasses",
+    "--growth",
     "--one-founder",
     "--night",
     "--night-pack",
@@ -177,6 +180,8 @@ constexpr auto stored_world_options = std::to_array<std::string_view>({
     "--ecology",
     "--ground",
     "--seasons",
+    "--carcasses",
+    "--growth",
     "--data",
     "--log",
     "--log-level",
@@ -254,6 +259,15 @@ void print_seasons(const evo::ClimateSettings &climate) {
     if (climate.seasons)
         std::cout << "Seasons: on, a year of " << climate.year_seconds << " s, half a year apart over "
                   << climate.half_year_distance << " units from south to north\n";
+}
+
+void print_bodies(const evo::WorldSettings &settings) {
+    if (settings.carcasses.on)
+        std::cout << "Carcasses: on, the dead lie for " << settings.carcasses.seconds
+                  << " s, are eaten from and return to the ground\n";
+    if (settings.growth.on)
+        std::cout << "Growth: on, a child is born at " << settings.growth.smallest
+                  << " of its size and is grown after " << settings.growth.youth << " of its life\n";
 }
 
 void print_ladder(const evo::Ladder &ladder, float tick_seconds) {
@@ -1087,7 +1101,7 @@ int main(int argc, char **argv) {
         std::optional<evo::Movement> movement;
         std::optional<evo::Ecology> ecology;
         std::optional<evo::GroundMode> ground;
-        std::optional<bool> seasons;
+        std::optional<bool> seasons, carcasses, growth;
         std::optional<std::array<std::string, 2>> duel;
         std::optional<std::vector<std::string>> tournament;
         std::optional<Schools> schools;
@@ -1258,6 +1272,11 @@ int main(int argc, char **argv) {
                 if (given_seasons != "on" && given_seasons != "off")
                     throw std::invalid_argument("Invalid seasons: pass on or off");
                 seasons = given_seasons == "on";
+            } else if ((option == "--carcasses" || option == "--growth") && i + 1 < arguments.size()) {
+                const auto &switched = arguments[++i];
+                if (switched != "on" && switched != "off")
+                    throw std::invalid_argument("Invalid " + option.substr(2) + ": pass on or off");
+                (option == "--growth" ? growth : carcasses) = switched == "on";
             } else if (option == "--handicap" && i + 1 < arguments.size())
                 handicap = handicap_of(arguments[++i]);
             else if (i + 1 < arguments.size() &&
@@ -1381,15 +1400,16 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("--send FILE sends a creature into a stored world: pass "
                                         "--open-world or --load-world FILE");
         if (from_world || open_world)
-            refuse_others(given, stored_world_options,
-                          "--load-world and --open-world go on with a stored world, which has "
-                          "its own seed, habitat, founders and shape: they only take "
-                          "--seconds, --report, "
-                          "--save, --save-every, --save-world, --admit-graduates, --observe, --code, "
-                          "--frames, --record, --speed, --brain, --imitation, --experience, "
-                          "--no-bodies, --body-drift, --temperament-drift, "
-                          "--evolve-mutation, --brain-kind, --reward, --movement, --ecology, --ground, "
-                          "--seasons, --data, --log, --log-level, --control-port and --send");
+            refuse_others(
+                given, stored_world_options,
+                "--load-world and --open-world go on with a stored world, which has "
+                "its own seed, habitat, founders and shape: they only take "
+                "--seconds, --report, "
+                "--save, --save-every, --save-world, --admit-graduates, --observe, --code, "
+                "--frames, --record, --speed, --brain, --imitation, --experience, "
+                "--no-bodies, --body-drift, --temperament-drift, "
+                "--evolve-mutation, --brain-kind, --reward, --movement, --ecology, --ground, "
+                "--seasons, --carcasses, --growth, --data, --log, --log-level, --control-port and --send");
         if (!record && (speed || brain))
             throw std::invalid_argument("--speed and --brain are for --record FILE.gif");
         if (record && (frames || report))
@@ -1441,6 +1461,10 @@ int main(int argc, char **argv) {
                 rules.ground.mode = *ground;
             if (seasons)
                 rules.climate.seasons = *seasons;
+            if (carcasses)
+                rules.carcasses.on = *carcasses;
+            if (growth)
+                rules.growth.on = *growth;
         };
         const auto live_kind = brain_kind.value_or(evo::BrainKind::reflex);
         std::optional<evo::World> stored;
@@ -1471,6 +1495,12 @@ int main(int argc, char **argv) {
             if (seasons == false && stored->settings().climate.seasons)
                 throw std::invalid_argument("This world has --seasons on, which it keeps: leave --seasons "
                                             "out, or pass --seasons on");
+            if (carcasses == false && stored->settings().carcasses.on)
+                throw std::invalid_argument("This world has --carcasses on, which it keeps: leave "
+                                            "--carcasses out, or pass --carcasses on");
+            if (growth == false && stored->settings().growth.on)
+                throw std::invalid_argument("This world has --growth on, which it keeps: leave --growth "
+                                            "out, or pass --growth on");
             std::cout << "Loaded the " << evo::habitat_name(stored->settings().habitat)
                       << (stored->settings().habitat == evo::Habitat::open ? " world" : "") << " of seed "
                       << stored->seed() << " at tick " << stored->ticks() << " with "
@@ -1482,6 +1512,7 @@ int main(int argc, char **argv) {
                 std::cout << "Ecology: flow, a star and plants that bear the food\n";
             print_ground(stored->settings().ground.mode);
             print_seasons(stored->settings().climate);
+            print_bodies(stored->settings());
             if (send)
                 send_newcomer(*stored, *send);
         } else {
@@ -1537,6 +1568,7 @@ int main(int argc, char **argv) {
                 std::cout << "Ecology: flow, a star and plants that bear the food\n";
             print_ground(start.settings.ground.mode);
             print_seasons(start.settings.climate);
+            print_bodies(start.settings);
             start.settings.crafts = crafts.value_or(start.settings.crafts);
             if (start.settings.night.on && !night &&
                 (start.settings.hunters > 0 || start.settings.ecology == evo::Ecology::flow)) {

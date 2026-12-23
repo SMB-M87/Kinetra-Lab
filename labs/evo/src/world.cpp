@@ -326,6 +326,19 @@ void validate(const WorldSettings &s) {
         if (ticks_per_second(s) == 0)
             throw std::invalid_argument("The seasons need a whole number of ticks in a second");
     }
+    if (s.carcasses.on) {
+        validate(s.carcasses);
+        if (s.ecology == Ecology::flow)
+            throw std::invalid_argument(
+                "--ecology flow returns the dead to its own soil: leave --carcasses out");
+        if (ticks_per_second(s) == 0)
+            throw std::invalid_argument("The carcasses need a whole number of ticks in a second");
+    }
+    if (s.growth.on) {
+        validate(s.growth);
+        if (s.ecology == Ecology::flow)
+            throw std::invalid_argument("--ecology flow knows no youth: leave --growth out");
+    }
     if (s.night.on &&
         !(positive(s.night.day_seconds) && positive(s.night.night_seconds) && s.night.pack >= 0 &&
           positive(s.night.pack_share) && s.night.pack_share <= 1 && s.night.pack_limit >= 1 &&
@@ -351,6 +364,34 @@ WorldSettings with_patches(WorldSettings settings) {
     settings.smell_ranges = regime_smell_ranges;
     settings.sense.hearing_radii = regime_hearing_radii;
     return settings;
+}
+
+namespace {
+bool grows(const Creature &creature, const WorldSettings &settings) {
+    return settings.growth.on && creature.parent != creature.id;
+}
+}
+
+BodyScale scale_of(const Creature &creature, const WorldSettings &settings) {
+    const auto scale = scale_of(creature.body);
+    if (!grows(creature, settings))
+        return scale;
+    return young(scale, settings.growth, creature.age / (settings.lifespan * scale.lifetime));
+}
+
+float body_radius(const Creature &creature, const WorldSettings &settings) {
+    const float radius = settings.creature_radius * creature.body.size;
+    return grows(creature, settings) ? radius * scale_of(creature, settings).grown : radius;
+}
+
+float most_energy(const Creature &creature, const WorldSettings &settings) {
+    const auto scale = scale_of(creature, settings);
+    return settings.energy_limit * scale.mass * scale.grown;
+}
+
+float flesh_of(const Creature &creature, const WorldSettings &settings) {
+    const auto scale = scale_of(creature, settings);
+    return settings.prey_energy * scale.mass * scale.grown * scale.grown;
 }
 
 World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders)
@@ -440,6 +481,8 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
         ground_.emplace(settings_.ground, settings_.food_per_second, half, seed, has_regions());
     if (settings_.climate.seasons)
         climate_.emplace(settings_.climate, ticks_per_second(settings_));
+    if (settings_.carcasses.on)
+        carcasses_.emplace(settings_.carcasses, ticks_per_second(settings_));
     if (plants_) {
         const auto fits = [this](kinetra::Vec2 point) { return fruit_fits(point); };
         for (int piece = 0; piece < settings_.food_at_start; ++piece)
@@ -865,10 +908,10 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
     sensor.position = creature.position;
     sensor.velocity = creature.velocity;
     sensor.facing = creature.facing;
-    const auto scale = scale_of(creature.body);
+    const auto scale = scale_of(creature, settings_);
     sensor.radius = radius_of(creature);
     sensor.max_speed = settings_.max_speed * scale.speed;
-    sensor.hunger = std::clamp(1 - creature.energy / (settings_.energy_limit * scale.mass), 0.f, 1.f);
+    sensor.hunger = std::clamp(1 - creature.energy / most_energy(creature, settings_), 0.f, 1.f);
     sensor.attractor = attractor_near(creature, places);
     std::vector<kinetra::ConvexShape> own_obstacles;
     auto &local_obstacles = places ? places->obstacles_near : own_obstacles;
@@ -991,13 +1034,13 @@ void World::decide() {
 }
 
 float World::radius_of(const Creature &creature) const {
-    return settings_.creature_radius * creature.body.size;
+    return body_radius(creature, settings_);
 }
 
 float World::largest_radius() const {
     float largest = settings_.creature_radius;
     for (const auto &creature : creatures_)
-        largest = std::max(largest, radius_of(creature));
+        largest = std::max(largest, settings_.creature_radius * creature.body.size);
     return largest;
 }
 
@@ -1096,7 +1139,7 @@ void World::touch_region_gate(Creature &creature, float wanted, float radius) {
 
 void World::move(Creature &creature) {
     const float dt = settings_.tick_seconds;
-    const auto scale = scale_of(creature.body);
+    const auto scale = scale_of(creature, settings_);
     if (settings_.movement == Movement::body) {
         move_body(creature, scale);
         return;
@@ -1222,7 +1265,7 @@ void World::part_pass(Parting &parting) {
 
 void World::travel(Creature &creature, kinetra::Vec2 step) {
     const float radius = radius_of(creature);
-    const float top_speed = settings_.max_speed * scale_of(creature.body).speed;
+    const float top_speed = settings_.max_speed * scale_of(creature, settings_).speed;
     const auto walls = walls_at(creature.position);
     if (rift_gate_ && has_regions())
         touch_region_gate(creature, step.x, radius);
@@ -1288,7 +1331,7 @@ void World::travel(Creature &creature, kinetra::Vec2 step) {
 
 void World::eat(Creature &creature) {
     const float touch = radius_of(creature) + settings_.food_radius;
-    const float limit = settings_.energy_limit * scale_of(creature.body).mass;
+    const float limit = most_energy(creature, settings_);
     if (creature.energy >= limit)
         return;
     std::vector<std::size_t> touching;
@@ -1336,7 +1379,7 @@ void World::eat(Creature &creature) {
 
 void World::hunt(Creature &hunter) {
     const float radius = radius_of(hunter);
-    const float limit = settings_.energy_limit * scale_of(hunter.body).mass;
+    const float limit = most_energy(hunter, settings_);
     each_near(&creatures_at_tick_, found_at_tick_, creatures_.size(), hunter.position,
               radius + largest_at_tick_ + moved_most_, [&](std::size_t index) {
                   const auto &prey = creatures_[index];
@@ -1345,11 +1388,12 @@ void World::hunt(Creature &hunter) {
                       sheltered(prey.position))
                       return;
                   caught_[index] = true;
+                  const float before = hunter.energy;
                   if (plants_)
                       take_share(hunter, creatures_[index]);
                   else
-                      hunter.energy =
-                          std::min(limit, hunter.energy + settings_.prey_energy * scale_of(prey.body).mass);
+                      hunter.energy = std::min(limit, hunter.energy + flesh_of(prey, settings_));
+                  swallowed_[index] = hunter.energy - before;
                   ++hunter.eaten;
                   ++tally_.caught;
               });
@@ -1357,7 +1401,7 @@ void World::hunt(Creature &hunter) {
 
 void World::take_share(Creature &hunter, Creature &prey) {
     const auto &flow = settings_.flow;
-    const float limit = settings_.energy_limit * scale_of(hunter.body).mass;
+    const float limit = most_energy(hunter, settings_);
     const float held = prey.energy, gain = flow.catch_share * std::max(0.f, prey.energy);
     prey.energy -= gain;
     plants_->book_body(held, prey.energy, -static_cast<double>(gain), false, level_of(prey.role));
@@ -1385,6 +1429,57 @@ void World::record_death(const Creature &creature, Cause cause) {
                        .eaten = creature.eaten,
                        .children = creature.children,
                        .know_how = creature.know_how});
+}
+
+void World::lay_carcass(const Creature &creature, Cause cause, float swallowed) {
+    if (!carcasses_)
+        return;
+    const float energy =
+        std::max(0.f, flesh_of(creature, settings_) - swallowed) + std::max(0.f, creature.energy);
+    carcasses_->lay({.id = creature.id,
+                     .tribe = creature.tribe,
+                     .role = creature.role,
+                     .cause = cause,
+                     .position = creature.position,
+                     .facing = creature.facing,
+                     .body = creature.body,
+                     .grown = scale_of(creature, settings_).grown,
+                     .tick = ticks_,
+                     .laid = energy,
+                     .left = energy});
+}
+
+void World::feed_on_carcasses() {
+    std::vector<bool> fed(creatures_.size(), false);
+    const auto lying = carcasses_->lying();
+    for (std::size_t body = 0; body < lying.size(); ++body) {
+        const auto &carcass = lying[body];
+        if (carcass.tick == ticks_)
+            continue;
+        const float width = settings_.creature_radius * carcass.body.size * carcass.grown;
+        for (std::size_t index = 0; index < creatures_.size() && carcass.left > 0; ++index) {
+            auto &eater = creatures_[index];
+            if (fed[index] || kinetra::distance(eater.position, carcass.position) >= radius_of(eater) + width)
+                continue;
+            const float limit = most_energy(eater, settings_);
+            const float enough = eater.role == Role::hunter
+                                     ? limit
+                                     : std::min(limit, settings_.birth_energy * scale_of(eater.body).mass);
+            if (eater.energy >= enough)
+                continue;
+            const float eaten =
+                carcasses_->eat(body, std::min(settings_.food_energy, limit - eater.energy), eater.role);
+            eater.energy = std::min(limit, eater.energy + eaten);
+            fed[index] = true;
+        }
+    }
+}
+
+void World::decay_carcasses() {
+    for (const auto &[position, energy] : carcasses_->decay(ticks_))
+        if (ground_)
+            ground_->enrich(position, ground_->meal(rules_.food_share) * settings_.carcasses.fertility *
+                                          energy / settings_.food_energy);
 }
 
 void World::breed_and_die() {
@@ -1448,6 +1543,7 @@ void World::breed_and_die() {
             ++kept;
         } else {
             record_death(creatures_[index], Cause::caught);
+            lay_carcass(creatures_[index], Cause::caught, swallowed_[index]);
             if (plants_)
                 plants_->book_death(creatures_[index].energy, creatures_[index].grains,
                                     creatures_[index].position, level_of(creatures_[index].role));
@@ -1462,6 +1558,7 @@ void World::breed_and_die() {
             return false;
         ++(starved ? tally_.starved : tally_.aged);
         record_death(creature, starved ? Cause::starved : Cause::aged);
+        lay_carcass(creature, starved ? Cause::starved : Cause::aged);
         if (plants_)
             plants_->book_death(creature.energy, creature.grains, creature.position, level_of(creature.role));
         drop_materials(creature);
@@ -1682,6 +1779,7 @@ void World::Decide::run(World &world) const {
 void World::PrepareTick::run(World &world) const {
     world.index_tick();
     world.caught_.assign(world.creatures_.size(), false);
+    world.swallowed_.assign(world.creatures_.size(), 0.f);
     world.deaths_.clear();
 }
 
@@ -1715,7 +1813,7 @@ void World::live(Creature &creature) {
         if (lit(creature.position))
             creature.mind.reward += rewards::warmth_per_second * dt;
     }
-    const auto scale = scale_of(creature.body);
+    const auto scale = scale_of(creature, settings_);
     const float share = kinetra::length(creature.velocity) / (settings_.max_speed * scale.speed);
     const float call = std::max(0.f, creature.action.call);
     const float rest =
@@ -1765,6 +1863,14 @@ void World::WorkCamps::run(World &world) const {
     world.run_engines();
     world.ripen_fields();
     world.leave_camps();
+}
+
+void World::DecayCarcasses::run(World &world) const {
+    if (!world.carcasses_)
+        return;
+    if ((world.ticks_ + 1) % static_cast<std::uint64_t>(ticks_per_second(world.settings_)) == 0)
+        world.feed_on_carcasses();
+    world.decay_carcasses();
 }
 
 void World::WearGround::run(World &world) const {

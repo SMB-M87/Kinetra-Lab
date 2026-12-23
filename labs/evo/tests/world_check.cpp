@@ -22,7 +22,8 @@ constexpr std::array<Recorded, 2> native_open_world{
     {{36060, 13966168700396375879U}, {36600, 14056167553921737635U}}};
 
 constexpr std::uint64_t native_layered_world = 18098372406199639121U,
-                        native_turning_world = 4292678029309211415U, native_large_world = 491955238074850076U;
+                        native_turning_world = 4292678029309211415U, native_large_world = 491955238074850076U,
+                        native_mortal_world = 6575374792530867553U;
 
 std::string stored(const evo::World &world) {
     std::ostringstream out;
@@ -79,6 +80,11 @@ bool layered_world_goes_on_as_native(evo::World world, std::uint64_t native, con
 evo::WorldSettings with_layers(evo::WorldSettings settings, bool seasons) {
     settings.ground.mode = evo::GroundMode::on;
     settings.climate.seasons = seasons;
+    return settings;
+}
+
+evo::WorldSettings with_births_and_deaths(evo::WorldSettings settings) {
+    settings.carcasses.on = settings.growth.on = true;
     return settings;
 }
 
@@ -193,6 +199,10 @@ int main() {
             holds;
         holds = layered_world_goes_on_as_native(large_world_with_layers(), native_large_world,
                                                 "large world with a ground and seasons") &&
+                holds;
+        holds = layered_world_goes_on_as_native(
+                    evo::stored_open_world(with_births_and_deaths(with_layers({}, true))),
+                    native_mortal_world, "open world with carcasses and growth") &&
                 holds;
         for (const int before : {0, 50, 900})
             holds = meadow_goes_on(before) && holds;
