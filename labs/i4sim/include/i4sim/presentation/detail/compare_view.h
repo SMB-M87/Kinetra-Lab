@@ -6,6 +6,7 @@
 #include "kinetra_lab/side_by_side.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/input.h>
 #include <kinetra/view/scene_camera.h>
@@ -28,20 +29,22 @@ inline constexpr std::string_view compare_button_card = "i4sim.compare.button",
                                   compare_chooser_card = "i4sim.compare.chooser",
                                   compare_view_card = "i4sim.compare.view";
 
-kinetra::ui::Rect compare_button_rect();
-void draw_compare_button(kinetra::Runtime &runtime, bool comparing, bool lit);
+kinetra::ui::Rect compare_button_rect(kinetra::GifButton gif = kinetra::GifButton::hidden);
+void draw_compare_button(kinetra::Runtime &runtime, bool comparing, bool lit,
+                         kinetra::GifButton gif = kinetra::GifButton::hidden);
 
 struct ChooserLayout {
     kinetra::ui::Rect panel;
     std::vector<kinetra::ui::Rect> rows;
     kinetra::ui::Rect start;
 };
-ChooserLayout chooser_layout(kinetra::Vec2 viewport);
+ChooserLayout chooser_layout(kinetra::Vec2 viewport, kinetra::GifButton gif = kinetra::GifButton::hidden);
 
 class CompareChooser {
   public:
     bool shown() const { return shown_; }
     void show(bool shown);
+    void place_beside(kinetra::GifButton gif) { gif_ = gif; }
     std::size_t selected() const { return selected_; }
     CompareChoice choice() const { return compare_choices.at(selected_); }
     std::optional<CompareChoice> update(const kinetra::Input &input, kinetra::Vec2 viewport);
@@ -49,6 +52,7 @@ class CompareChooser {
     void draw(kinetra::Runtime &runtime, const MotionSettings &leader) const;
 
   private:
+    kinetra::GifButton gif_{kinetra::GifButton::hidden};
     bool shown_{};
     std::size_t selected_{};
     std::optional<std::size_t> lit_;

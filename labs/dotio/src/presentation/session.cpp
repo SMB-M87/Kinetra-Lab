@@ -127,6 +127,7 @@ class DotioSession final : public Session {
     kinetra_lab::SoundCues sound_;
     dotio::SoundMoments moments_;
     dotio::Feedback feedback_{seed_};
+    kinetra_lab::GifToolbar gif_;
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra::ModalPause pause_;
     kinetra::DebugMenu menu_;
@@ -392,13 +393,7 @@ class DotioSession final : public Session {
     kinetra::Input end_screen_input(const kinetra::Input &pointer, bool modal, bool captured) const {
         if (modal || captured)
             return idle_input(pointer);
-        constexpr ui::Rect settings_button{
-            {0, 0},
-            {kinetra::SettingsOverlay::settings_button_right, kinetra::SettingsOverlay::toolbar_height}};
-        kinetra::Input input = menu_.keys_captured() ? kinetra::without_keys(pointer) : pointer;
-        std::erase_if(input.fingers,
-                      [&](const kinetra::Finger &finger) { return settings_button.contains(finger.start); });
-        return settings_button.contains(input.mouse) ? kinetra_lab::without_presses(input) : input;
+        return menu_.keys_captured() ? kinetra::without_keys(pointer) : pointer;
     }
     void take(EndChoice choice) {
         if (choice == EndChoice::none)
@@ -475,8 +470,10 @@ class DotioSession final : public Session {
                     : launcher.contains(pointer)          ? launcher
                     : watch.contains(pointer)             ? watch
                     : replays.list.contains(pointer)      ? replays.list
-                                                          : kinetra_lab::Guide::help_rect());
-        const bool go_on = ui::end_screen(frame, area, *end_screen_, end_state_);
+                                                          : ui::Rect{});
+        const auto toolbar = kinetra::SettingsOverlay::toolbar_targets(
+            gif_.button(), application_.debug ? kinetra::DebugButton::shown : kinetra::DebugButton::hidden);
+        const bool go_on = ui::end_screen(frame, area, *end_screen_, end_state_, toolbar);
         if (drawn_only && killcam_.ready() && frame.runtime())
             if (const auto view = dotio::killcam_view(frame, area, *end_screen_)) {
                 kinetra::ScopedOpacity fade(frame.runtime()->renderer(),
@@ -503,8 +500,7 @@ class DotioSession final : public Session {
             }
             fresh = ui::button(frame, rects->fresh, "NEW", dotio::end_screen_card);
         }
-        frame.cover(kinetra_lab::Guide::help_rect());
-        if (drawn_only || !end_state_.unlocked())
+        if (drawn_only || guide_.explaining() || !end_state_.unlocked())
             return EndChoice::none;
         if (watched || listed) {
             open_studio_ = watched;
@@ -547,7 +543,7 @@ class DotioSession final : public Session {
         return dotio::shown_places(grips_, places_, viewport);
     }
     kinetra::SettingsOverlay settings_panel() {
-        return kinetra::SettingsOverlay(
+        return gif_.on(kinetra::SettingsOverlay(
             kinetra_lab::with_cards(
                 with_hud_rows(kinetra_lab::settings_rows(
                                   application_.statistics, application_.debug, application_.frame_times,
@@ -556,7 +552,7 @@ class DotioSession final : public Session {
                                   kinetra::view_row(*chosen_view_)),
                               ghost_wanted_, [this] { reset_hud(); }),
                 "dotio"),
-            &application_.debug, {"DIFFICULTY", kinetra::SessionRequest::configurations});
+            &application_.debug, {"DIFFICULTY", kinetra::SessionRequest::configurations}));
     }
     void reset_hud() {
         places_ = {};
@@ -574,6 +570,7 @@ class DotioSession final : public Session {
           accessibility_(kinetra_lab::accessibility_of(guide)),
           chosen_view_(kinetra_lab::chosen_view_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{dotio_cards()}, std::move(guide), "dotio.hud.help") {}
     DotioSession(const DotioSession &) = delete;
     DotioSession &operator=(const DotioSession &) = delete;
@@ -583,18 +580,22 @@ class DotioSession final : public Session {
             replay_advance(elapsed, pointer, camera);
             return;
         }
-        const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
+        const kinetra::Input on_screen = guide_.world_input(pointer, settings_.visible());
         log_time(ticks_);
         const bool was_ghost = application_.ghost;
-        const kinetra::Input panels = end_screen_ ? idle_input(input) : input;
+        const kinetra::Input panels =
+            end_screen_ ? kinetra_lab::GifToolbar::only_on_button(settings_, on_screen) : on_screen;
         if (my_data_.renewed(settings_, panels))
             settings_ = settings_panel();
         const bool modal = settings_.update(panels, camera);
+        gif_.follow(settings_);
+        const kinetra::Input input = gif_.left_for_game(settings_, on_screen);
         if (end_screen_)
             guide_.take_next_view_key(input);
         const auto entries =
             logged(kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); }));
-        const bool captured = settings_.update_debug(panels, camera.viewport, menu_, entries);
+        const bool captured =
+            settings_.update_debug(gif_.left_for_game(settings_, panels), camera.viewport, menu_, entries);
         const auto *before = application_.selected_enemy();
         const auto generation = before ? before->generation() : 0;
         kinetra::InspectorInput examination;
@@ -694,10 +695,11 @@ class DotioSession final : public Session {
             inspector_.reset();
         kinetra::Camera2D drawn = camera;
         drawn.position = drawn.position + drawn_camera_shift(application_);
-        const EndChoice choice = ui_frame(end_screen_         ? end_screen_input(pointer, modal, captured)
-                                          : modal || captured ? kinetra_lab::without_presses(pointer)
-                                                              : pointer,
-                                          drawn, elapsed, nullptr);
+        const EndChoice choice =
+            ui_frame(end_screen_ ? end_screen_input(gif_.left_for_game(settings_, pointer), modal, captured)
+                     : modal || captured ? kinetra_lab::without_presses(pointer)
+                                         : pointer,
+                     drawn, elapsed, nullptr);
         if (end_screen_)
             actions_.device = guide_.device();
         guide_.remember_shown(pointer);

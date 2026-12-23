@@ -81,11 +81,6 @@ float scene_zoom(kinetra::Vec2 viewport, kinetra::Vec2 recorded, kinetra::SceneV
     return std::min(camera.pixels_per_unit, debug_zoom_limits.maximum);
 }
 
-constexpr kinetra_lab::RowCard view_cards[]{{"DEBUG VIEW", "dotio.replay.debug_view"},
-                                            {"ZOOM", "dotio.replay.zoom"},
-                                            {"GHOST CAMERA", "dotio.replay.ghost_camera"},
-                                            {"FRAME SCENE", "dotio.replay.frame_scene"}};
-
 Layers replay_layers() {
     Layers layers = starting_layers;
     for (const auto layer : {Layer::ai_states, Layer::paths, Layer::pursue_paths, Layer::kamikaze_paths,
@@ -315,7 +310,7 @@ std::vector<kinetra::DebugEntry> ReplayStudio::debug_entries() {
                         .active = [this] { return ghost_; },
                         .depth = 1});
         rows.push_back({.label = "FRAME SCENE", .action = [this] { frame_scene_ = true; }, .depth = 1});
-        kinetra_lab::name_cards(rows, first, view_cards);
+        kinetra_lab::name_cards(rows, first, "dotio.replay");
     };
     folds_.sections(
         entries,

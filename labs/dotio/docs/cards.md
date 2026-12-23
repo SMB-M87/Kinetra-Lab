@@ -613,6 +613,13 @@ why: The panel takes the whole screen, so the game pauses behind it.
 try: Open it, turn STATISTICS on and close it again.
 ```
 
+```card id=dotio.settings.gif_button
+title: GIF
+what: Saves the last ten seconds on screen as a GIF; F9 does the same.
+why: The lab keeps those frames while you play, so you press after a good shot, not before it.
+try: Press it and read in the note where the file is.
+```
+
 ```card id=dotio.settings.debug_button
 title: Debug
 what: Shows or hides the debug menu; Shift+Ctrl does the same.
