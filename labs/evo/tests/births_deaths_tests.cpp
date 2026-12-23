@@ -2,6 +2,7 @@
 #include "evo/graduates.h"
 #include "evo/observatory.h"
 #include "evo/open_world.h"
+#include "evo/regions.h"
 #include "evo/world.h"
 
 #include "test_worlds.h"
@@ -368,20 +369,35 @@ TEST_CASE("a child that rests against a wall, a rock or the edge of the world gr
 }
 
 namespace {
+std::vector<kinetra::Aabb> walls_around(const evo::World &world, kinetra::Aabb area) {
+    if (world.settings().habitat != evo::Habitat::regions)
+        return {world.walls().begin(), world.walls().end()};
+    auto walls = evo::region_walls(area);
+    if (const auto gate = world.rift_gate())
+        walls.push_back(*gate);
+    return walls;
+}
+
 float deepest_in_a_wall(const evo::World &world) {
     float deepest = 0;
     for (const auto &creature : world.creatures()) {
-        const auto body = kinetra::circle_body(
-            creature.position, evo::body_radius(creature, world.settings()), kinetra::Motion::dynamic);
-        for (const auto &wall : world.walls())
+        const float radius = evo::body_radius(creature, world.settings());
+        const auto body = kinetra::circle_body(creature.position, radius, kinetra::Motion::dynamic);
+        const auto area = kinetra::Aabb{creature.position, creature.position}.expanded({radius, radius});
+        for (const auto &wall : walls_around(world, area)) {
+            if (!wall.overlaps(area))
+                continue;
             if (const auto contact = kinetra::collide(body, kinetra::box_body(wall)))
                 deepest = std::max(deepest, contact->penetration);
+        }
     }
     return deepest;
 }
 
 bool passes_a_wall(const evo::World &world, kinetra::Vec2 from, kinetra::Vec2 to) {
-    return std::ranges::any_of(world.walls(), [&](const kinetra::Aabb &wall) {
+    const kinetra::Aabb way{{std::min(from.x, to.x), std::min(from.y, to.y)},
+                            {std::max(from.x, to.x), std::max(from.y, to.y)}};
+    return std::ranges::any_of(walls_around(world, way), [&](const kinetra::Aabb &wall) {
         return kinetra::swept_box_overlaps(from, to, {}, kinetra::box_body(wall));
     });
 }
@@ -398,11 +414,17 @@ evo::WorldSettings narrow_maze() {
 }
 
 TEST_CASE("growing bodies that move never sink into a wall and never pass one (#637)") {
-    for (const auto habitat : {evo::Habitat::maze, evo::Habitat::river})
-        for (const std::uint32_t seed : {4U, 5U, 6U}) {
+    using evo::Region;
+    for (const auto habitat : {evo::Habitat::maze, evo::Habitat::river, evo::Habitat::regions})
+        for (const auto &[seed, start] :
+             {std::pair{4U, Region::maze}, {5U, Region::rift}, {6U, Region::river}}) {
+            CAPTURE(evo::habitat_name(habitat));
+            CAPTURE(evo::region_name(start));
             CAPTURE(seed);
             evo::WorldSettings settings;
             settings.habitat = habitat;
+            if (habitat == evo::Habitat::regions)
+                settings.start = start;
             settings.growth.on = true;
             settings.food_per_second = 40;
             settings.bodies = false;
@@ -424,6 +446,31 @@ TEST_CASE("growing bodies that move never sink into a wall and never pass one (#
             CHECK(deepest < 0.001f);
             CHECK(passed == 0);
         }
+}
+
+TEST_CASE("a child that rests against the closed gate of the large world grows out of it (#637)") {
+    auto settings = idle(1, 0);
+    settings.habitat = evo::Habitat::regions;
+    settings.start = evo::Region::rift;
+    settings.lifespan = 90;
+    constexpr float newborn = 0.25f, grown = 0.5f, slack = 0.001f;
+    const auto gate = evo::region_rift_gate();
+    const kinetra::Vec2 place{gate.max.x + newborn, gate.center().y};
+    auto world = placed(settings, {{place, 1, 0, true}});
+    REQUIRE(world.walls().empty());
+    REQUIRE(world.rift_gate().has_value());
+    REQUIRE(evo::body_radius(world.creatures()[0], settings) == newborn);
+    float deepest = 0;
+    for (int tick = 0; tick < 19 * per_second; ++tick) {
+        world.tick();
+        deepest = std::max(deepest, deepest_in_a_wall(world));
+    }
+    REQUIRE(world.creatures().size() == 1);
+    REQUIRE(evo::body_radius(world.creatures()[0], settings) == grown);
+    REQUIRE(world.rift_gate().has_value());
+    CHECK(deepest < slack);
+    CHECK(world.creatures()[0].position.x >= gate.max.x + grown - slack);
+    CHECK(world.creatures()[0].position.y == place.y);
 }
 
 TEST_CASE("a child without room to grow stays between the walls, or a wall and the edge (#637)") {
