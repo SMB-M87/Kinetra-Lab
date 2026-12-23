@@ -652,6 +652,8 @@ Simulation Simulation::restored(std::istream &in) {
     for (const auto handle : s.streamer_.handles())
         if (handle != kinetra::BodyHandle{} && !world.contains(handle))
             invalid("a loaded body names no body");
+    if (scenario == Scenario::terrain && !s.rules_.rules().empty())
+        invalid("Terrain's streaming changes its agents, so it cannot run rules");
     const auto agents = std::as_const(s.population_).agents();
     const auto travellers = s.rules_.travellers();
     if (travellers.size() > agents.size() ||

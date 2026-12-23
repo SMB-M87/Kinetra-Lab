@@ -411,3 +411,25 @@ TEST_CASE("a demo snapshot refuses an entrance outside the field at once (#911)"
                              std::runtime_error);
     }
 }
+
+TEST_CASE(
+    "a demo snapshot of Terrain refuses rules, whose agents its streaming would mix with its own (#911)") {
+    auto simulation = waves();
+    for (int at = 0; at < 200; ++at)
+        frame(simulation, {});
+    const auto line_of = [](const Simulation &scene) {
+        const auto state = state_of(scene);
+        return state.substr(0, state.find('\n'));
+    };
+    const auto placed_in = [&](std::string snapshot, Scenario scenario) {
+        const auto own = line_of(simulation);
+        const auto start = snapshot.find(own);
+        REQUIRE(start != std::string::npos);
+        return snapshot.replace(start, own.size(), line_of(Simulation(0, 11, scenario)));
+    };
+    const auto snapshot = snapshot_of(simulation);
+    CHECK_NOTHROW(restored(placed_in(snapshot, Scenario::maze)));
+    CHECK_THROWS_WITH_AS(restored(placed_in(snapshot, Scenario::terrain)),
+                         "Invalid demo state: Terrain's streaming changes its agents, so it cannot run rules",
+                         std::runtime_error);
+}
