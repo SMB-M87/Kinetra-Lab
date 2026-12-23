@@ -1219,6 +1219,27 @@ TEST_CASE("a factory with its workload and every policy, scaled by a power of tw
 }
 
 TEST_CASE(
+    "a factory on the wait-for graph with detours for the box, scaled by a power of two, runs bit for bit "
+    "scaled") {
+    const auto blueprint = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
+    auto motion = factory_motion(SteeringProfile::reciprocal);
+    motion.geometry.guaranteed_avoidance = true;
+    motion.heatmap = false;
+    motion.planning.wait_for_graph = motion.planning.detour_clearance = true;
+    check_scaling("test-environment on the wait-for graph", blueprint, motion, {}, 60);
+}
+
+TEST_CASE("movers that yield to each other in a corridor, scaled by a power of two, run bit for bit scaled") {
+    MotionSettings motion;
+    motion.profile = SteeringProfile::reciprocal;
+    motion.geometry.guaranteed_avoidance = true;
+    motion.planning.wait_for_graph = true;
+    const std::vector<Vec2> goals{{1900, 700}, {300, 700}};
+    check_scaling("corridor-passing on the wait-for graph",
+                  load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")), motion, goals, 20);
+}
+
+TEST_CASE(
     "finding: with ties by travel a half or three quarter turns change how lane intrusion under Improved "
     "ends (#546)" *
     doctest::should_fail()) {
