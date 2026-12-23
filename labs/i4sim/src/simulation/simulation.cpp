@@ -286,7 +286,7 @@ void Simulation::tick() {
     stalls_.observe(fleet_, step_, ticks_, log_);
     floor_.count_presence(fleet_.movers);
     if (motion_.planning.wait_for_graph)
-        make_way_.observe(goals_now, wait_graph(), motion_step_);
+        make_way_.observe(goals_now, wait_graph(), motion_step_.bound_by());
     make_way_.update(goals_now, production_.products(), shuttle_, stalls_);
     const float final_approach = FlowLimits{}.arrival_distance * blueprint_.length_scale;
     waiting_samples_.resize(fleet_.movers.size());

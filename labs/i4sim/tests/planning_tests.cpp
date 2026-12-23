@@ -2,6 +2,7 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/detail/routing.h"
+#include "i4sim/simulation/detail/stall_detector.h"
 #include "i4sim/simulation/detail/wait_graph.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/planning_metrics.h"
@@ -623,6 +624,28 @@ TEST_CASE(
     CHECK(simulation.motion().collisions() == 0);
 }
 
+TEST_CASE("a cycle through a mover that is almost at its goal is resolved too, though the metrics see none") {
+    auto simulation = corridor(reciprocal(true));
+    Observed observed;
+    drive_until_head_on(simulation, observed);
+    const Vec2 near = simulation.fleet().movers[0].body.position + Vec2{5, 0};
+    REQUIRE(simulation.move_to(0, near));
+    for (int tick = 0; tick < 600; ++tick)
+        simulation.tick();
+    REQUIRE(simulation.fleet().movers[0].moving());
+    REQUIRE_FALSE(stands(simulation, 0));
+    REQUIRE(stands(simulation, 1));
+    CHECK(simulation.wait_graph().cycles().empty());
+    simulation.configure_motion(on_graph(simulation.motion_settings()));
+    for (int tick = 0; tick < 200 && yielding(simulation) == 0; ++tick)
+        simulation.tick();
+    CHECK(yielding(simulation) == 1);
+    CHECK(simulation.fleet().movers[0].destination == near);
+    for (int tick = 0; tick < 2000; ++tick)
+        simulation.tick();
+    CHECK(simulation.motion().collisions() == 0);
+}
+
 TEST_CASE("the wait-for graph moves no mover that the operator holds") {
     auto simulation = corridor(on_graph(reciprocal(true)));
     simulation.toggle_mover(0);
@@ -680,4 +703,94 @@ TEST_CASE("in the factory a yielding mover keeps its goal and its product, and n
 TEST_CASE("a detour planned for the mover's box is clear on every leg, one planned with a radius is not") {
     CHECK(blocked_detours(true) == 0);
     CHECK(blocked_detours(false) > 0);
+}
+TEST_CASE("a mover wedged between a wall and a mover waits for that mover, and the pair is a cycle") {
+    auto blueprint = load_blueprint(test::fixture_blueprint("test-environment"));
+    blueprint.movers = {blueprint.movers[4], blueprint.movers[6]};
+    blueprint.movers[0].position = {506.9f, 490};
+    blueprint.movers[1].position = {604, 605};
+    for (const bool policies : {false, true}) {
+        CAPTURE(policies);
+        Simulation simulation(blueprint);
+        simulation.set_workload(false);
+        simulation.configure_motion(policies ? every_policy() : reciprocal(true));
+        REQUIRE(simulation.move_to(0, {562.5f, 625}));
+        REQUIRE(simulation.move_to(1, {1835, 430}));
+        simulation.run();
+        Observed observed;
+        std::size_t both_stand = 0;
+        for (int tick = 0; tick < 2000; ++tick) {
+            observed.tick(simulation);
+            if (!stands(simulation, 0) || !stands(simulation, 1))
+                continue;
+            ++both_stand;
+            REQUIRE(simulation.wait_graph().cycles() == Cycles{{0, 1}});
+        }
+        CHECK(both_stand > 1900);
+        CHECK(observed.planning.cycles().longest_seconds > 9.5);
+        CHECK(observed.planning.waiting_seconds(WaitCause::cycle) ==
+              doctest::Approx(observed.flow.waiting_by_displacement()));
+    }
+}
+
+TEST_CASE("a mover holds another on its route within the look-ahead, not at a corner past it") {
+    const auto simulation = corridor(reciprocal(true));
+    const auto motion =
+        detail::per_tick_settings(simulation.motion_settings(), simulation.blueprint().length_scale);
+    const float reach = detail::stall_observation(motion).lookahead;
+    auto fleet = simulation.fleet();
+    const kinetra::Vec2 half = fleet.movers[1].body.half_extents;
+    const float touching = 2 * half.x + motion.clearance().x;
+    const auto holder = [&](kinetra::Vec2 from, kinetra::Vec2 corner, kinetra::Vec2 end,
+                            kinetra::Vec2 other) {
+        fleet.movers[1].body.position = from;
+        fleet.movers[1].route.follow({corner, end});
+        fleet.movers[0].body.position = other;
+        return detail::nearest_on_route(fleet, motion, 1);
+    };
+    for (int step = 0; step < 200; ++step) {
+        CAPTURE(step);
+        const kinetra::Vec2 from{300 + 1.37f * float(step), 400 + 0.73f * float(step)};
+        const kinetra::Vec2 past{from.x + reach + touching + 1, from.y};
+        CHECK_FALSE(holder(from, past, {past.x, past.y + 400}, past));
+        CHECK(holder(from, past, {past.x, past.y + 400}, {past.x - 2, past.y}) == 0);
+        const kinetra::Vec2 within{from.x + reach / 2, from.y};
+        const kinetra::Vec2 beside{within.x, within.y + touching + reach / 2 - 1};
+        CHECK(holder(from, within, {within.x, within.y + 400}, beside) == 0);
+        CHECK_FALSE(holder(from, within, {within.x, within.y + 400}, {beside.x, beside.y + 2}));
+    }
+}
+
+TEST_CASE("a wait behind a mover that waits for its turn is a turn, and a seal once the operator holds it") {
+    auto simulation = factory(reciprocal(true), 5);
+    const auto &movers = simulation.fleet().movers;
+    std::optional<std::size_t> processed, queued;
+    while (!processed || !queued) {
+        REQUIRE(simulation.ticks() < 40000);
+        simulation.tick();
+        processed = queued = std::nullopt;
+        for (const auto &product : simulation.production().products()) {
+            if (!product.mover || movers[*product.mover].moving())
+                continue;
+            (product.state == ProductState::processing ? processed : queued) = product.mover;
+        }
+    }
+    std::vector<std::size_t> waiters;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        if (i != *processed && i != *queued)
+            waiters.push_back(i);
+    REQUIRE(waiters.size() >= 2);
+    kinetra::WaitForGraph graph(movers.size());
+    graph.add_wait(waiters[1], waiters[0]);
+    graph.add_wait(waiters[0], *processed);
+    CHECK(wait_causes(simulation, graph, {})[waiters[1]] == WaitCause::processing);
+    graph.add_wait(waiters[0], *queued);
+    for (std::size_t i = 0; i < 2; ++i)
+        CHECK(wait_causes(simulation, graph, {})[waiters[i]] == WaitCause::turn);
+    for (const auto held : {*processed, *queued}) {
+        auto stopped = simulation;
+        stopped.toggle_mover(held);
+        REQUIRE(stopped.fleet().movers[held].operator_held);
+        CHECK(wait_causes(stopped, graph, {})[waiters[1]] == WaitCause::seal);
+    }
 }

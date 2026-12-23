@@ -236,11 +236,12 @@ void BenchAdapter::write_values(std::ostream &out, const MotionRun &result) cons
     for (const auto &standstills : {planning.cycles, planning.seals})
         out << ',' << standstills.found << ',' << standstills.late << ',' << standstills.longest_seconds;
     out << ',' << waiting(WaitCause::cycle) << ',' << waiting(WaitCause::seal) << ','
-        << waiting(WaitCause::processing) << ',' << waiting(WaitCause::congestion) << ','
-        << waiting(WaitCause::unnamed) << ',' << planning.replans << ',' << planning.route_recoveries << ','
-        << planning.corridor_recoveries << ',' << planning.right_of_ways << ',' << planning.make_ways << ','
-        << planning.stranded << ',' << planning.passing_timeouts << ',' << planning.departures << ','
-        << planning.empty_travel_per_product << std::setprecision(6);
+        << waiting(WaitCause::turn) << ',' << waiting(WaitCause::processing) << ','
+        << waiting(WaitCause::congestion) << ',' << waiting(WaitCause::unnamed) << ',' << planning.replans
+        << ',' << planning.route_recoveries << ',' << planning.corridor_recoveries << ','
+        << planning.right_of_ways << ',' << planning.make_ways << ',' << planning.stranded << ','
+        << planning.passing_timeouts << ',' << planning.departures << ',' << planning.products << ','
+        << planning.empty_travel << std::setprecision(6);
 }
 
 std::optional<std::string> BenchAdapter::violation(const MotionRun &result) const {
@@ -297,6 +298,7 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
     const double goal_hours = field("active_goal_mover_s") / 3600;
     const double steering_contact_ticks =
         field("safety_cuts") - field("negligible_cuts") + field("contact_ticks");
+    const double empty_kilometers = field("empty_travel_m") / 1000;
     double timers = 0;
     for (const auto name :
          {"replan_timers", "route_recovery_timers", "corridor_recovery_timers", "right_of_way_timers",
@@ -332,11 +334,12 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("longest_seal_s"),
         field("cycle_wait_mover_s"),
         field("seal_wait_mover_s"),
+        field("turn_wait_mover_s"),
         field("processing_wait_mover_s"),
         field("congestion_wait_mover_s"),
         field("unnamed_wait_mover_s"),
         timers,
-        field("empty_travel_m_per_product"),
+        empty_kilometers > 0 ? field("measured_products") / empty_kilometers : 0,
     };
     return {values.begin(), values.end()};
 }

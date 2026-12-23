@@ -11,13 +11,17 @@ constexpr ProgressSample always_waiting{.position = {}, .destination = {}, .expe
 
 WaitCause end_of_chain(const Simulation &simulation, std::size_t mover) {
     const auto &m = simulation.fleet().movers[mover];
-    if (m.moving() && !m.operator_held)
+    if (m.operator_held)
+        return WaitCause::seal;
+    if (m.moving())
         return WaitCause::congestion;
+    if (!m.product || m.lifecycle == MoverLifecycle::unreachable)
+        return WaitCause::seal;
     const auto &products = simulation.production().products();
-    const bool processing = m.product && std::ranges::any_of(products, [&](const Product &product) {
-                                return product.id == *m.product && product.state == ProductState::processing;
-                            });
-    return processing ? WaitCause::processing : WaitCause::seal;
+    const bool processing = std::ranges::any_of(products, [&](const Product &product) {
+        return product.id == *m.product && product.state == ProductState::processing;
+    });
+    return processing ? WaitCause::processing : WaitCause::turn;
 }
 }
 

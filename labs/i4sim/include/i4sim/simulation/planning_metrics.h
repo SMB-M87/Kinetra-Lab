@@ -16,6 +16,7 @@ enum class WaitCause {
     unnamed,
     congestion,
     processing,
+    turn,
     seal,
     cycle,
 };

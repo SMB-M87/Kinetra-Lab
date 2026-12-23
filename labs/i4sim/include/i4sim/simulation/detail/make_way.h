@@ -14,7 +14,6 @@
 #include <vector>
 
 namespace i4sim::detail {
-class MotionStep;
 struct Wait {
     std::uint64_t since;
     Vec2 position, destination;
@@ -28,7 +27,7 @@ struct Wait {
 
 class MakeWay {
   public:
-    void observe(Goals &goals, kinetra::WaitForGraph graph, const MotionStep &motion_step);
+    void observe(Goals &goals, kinetra::WaitForGraph graph, std::span<const kinetra::DirectedEdge> bound_by);
     void resolve_cycles(Goals &goals);
     void forget_waits(Goals &goals);
     static void steer_yields(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion);

@@ -444,6 +444,7 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                                        "longest_seal_s",
                                        "cycle_wait_mover_s",
                                        "seal_wait_mover_s",
+                                       "turn_wait_mover_s",
                                        "processing_wait_mover_s",
                                        "congestion_wait_mover_s",
                                        "unnamed_wait_mover_s",
@@ -455,7 +456,8 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                                        "stranded_timers",
                                        "passing_timers",
                                        "departure_timers",
-                                       "empty_travel_m_per_product"});
+                                       "measured_products",
+                                       "empty_travel_m"});
         CHECK_NOTHROW(bench::compare_recordings(
             i4sim::test::BenchAdapter::columns, line + '\n',
             bench::recording_header(i4sim::test::BenchAdapter::columns) + '\n', true));

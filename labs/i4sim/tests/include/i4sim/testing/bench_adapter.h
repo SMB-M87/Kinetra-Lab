@@ -49,9 +49,10 @@ class BenchAdapter {
         "first_violation_tick,border_stop_ticks,infeasible_stop_ticks,border_contact_ticks,"
         "infeasible_solves,unguarded_solves,longest_standstill_s,wait_cycles,late_wait_cycles,"
         "longest_wait_cycle_s,seals,late_seals,longest_seal_s,cycle_wait_mover_s,seal_wait_mover_s,"
-        "processing_wait_mover_s,congestion_wait_mover_s,unnamed_wait_mover_s,replan_timers,"
+        "turn_wait_mover_s,processing_wait_mover_s,congestion_wait_mover_s,unnamed_wait_mover_s,replan_"
+        "timers,"
         "route_recovery_timers,corridor_recovery_timers,right_of_way_timers,make_way_timers,"
-        "stranded_timers,passing_timers,departure_timers,empty_travel_m_per_product";
+        "stranded_timers,passing_timers,departure_timers,measured_products,empty_travel_m";
 
     BenchAdapter(const kinetra::Experiment &experiment, std::span<const std::string> variant_settings,
                  double seconds, const std::filesystem::path &base, double warmup_seconds = 0);
@@ -130,19 +131,24 @@ class BenchMetrics {
         Metric{"wait_cycles", "wait-for cycles that closed", true, false, false},
         Metric{"longest_wait_cycle_s", "longest time from a wait-for cycle closing to progress, in seconds",
                true, false, false},
-        Metric{"seals", "waits that ended at a standing mover without a plan to leave", true, false, false},
+        Metric{"seals", "waits that ended at a free, held or broken mover that stands", true, false, false},
         Metric{"longest_seal_s", "longest time from a seal closing to progress, in seconds", true, false,
                false},
         Metric{"cycle_wait_mover_s", "mover-seconds waiting in or behind a wait-for cycle", true, false,
                false},
-        Metric{"seal_wait_mover_s", "mover-seconds waiting behind a seal", true, false, false},
+        Metric{"seal_wait_mover_s", "mover-seconds waiting behind a free, held or broken mover that stands",
+               true, false, false},
+        Metric{"turn_wait_mover_s",
+               "mover-seconds waiting behind a mover with a product that waits for its turn or for a free "
+               "producer",
+               true, false, false},
         Metric{"processing_wait_mover_s", "mover-seconds waiting behind a mover being processed", true, false,
                false},
         Metric{"congestion_wait_mover_s", "mover-seconds waiting behind a mover on its way", true, false,
                false},
         Metric{"unnamed_wait_mover_s", "mover-seconds waiting for no other mover", true, false, false},
         Metric{"remedy_timers", "timers that fired a remedy", true, false, false},
-        Metric{"empty_travel_m_per_product", "meters driven without a product, per finished product", true,
+        Metric{"products_per_empty_km", "finished products per kilometer driven without a product", false,
                false, false},
     };
     static constexpr std::array objective{

@@ -1,9 +1,7 @@
 #include "i4sim/simulation/detail/make_way.h"
 #include "i4sim/simulation/detail/geometry.h"
-#include "i4sim/simulation/detail/motion_step.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
-#include "i4sim/simulation/detail/wait_graph.h"
 
 #include <algorithm>
 #include <array>
@@ -494,15 +492,15 @@ class CycleWorld : public MakeWayWorld {
 };
 }
 
-void MakeWay::observe(Goals &goals, WaitForGraph graph, const MotionStep &motion_step) {
+void MakeWay::observe(Goals &goals, WaitForGraph graph, std::span<const DirectedEdge> bound_by) {
     auto &fleet = goals.fleet;
     const auto &motion = goals.motion;
-    for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
-        const auto &m = fleet.movers[i];
-        const auto holder = motion_step.binding_mover(i);
-        if (holder && *holder != i && m.moving() && !m.operator_held && !stands_on_its_way(m, motion) &&
-            length(m.body.velocity) < motion.stop_speed)
-            graph.add_wait(i, *holder);
+    for (const auto &wait : bound_by) {
+        const auto &m = fleet.movers[wait.from];
+        const bool almost_there =
+            m.moving() && distance(m.body.position, m.destination) <= motion.scaled(final_approach_mm);
+        if (almost_there && !m.operator_held && length(m.body.velocity) < motion.stop_speed)
+            graph.add_wait(wait.from, wait.to);
     }
     fleet.yields.resize(fleet.movers.size());
     waits_.resize(fleet.movers.size());
@@ -549,7 +547,9 @@ void MakeWay::observe(Goals &goals, WaitForGraph graph, const MotionStep &motion
                     break;
                 }
     for (const auto &edge : graph.waits())
-        if (const auto &end = fleet.movers[edge.to]; end.operator_held || (!end.moving() && !end.product)) {
+        if (const auto &end = fleet.movers[edge.to]; end.operator_held ||
+                                                     end.lifecycle == MoverLifecycle::unreachable ||
+                                                     (!end.moving() && !end.product)) {
             auto &wait = close(edge.from);
             wait.sealed = true;
             if (!wait.cycle)

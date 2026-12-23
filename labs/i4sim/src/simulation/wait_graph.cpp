@@ -30,7 +30,9 @@ std::optional<std::size_t> nearest_on_route(const Fleet &fleet, const PerTickSet
         float travelled = 0;
         Vec2 from = m.body.position;
         for (const auto corner : m.route.route()) {
-            const Vec2 to = from + limited(corner - from, reach - travelled);
+            const float left = reach - travelled;
+            const bool clipped = distance(from, corner) >= left;
+            const Vec2 to = from + limited(corner - from, left);
             const bool leaving = travelled == 0 && dot(to - from, body.position - from) <= 0;
             if (!leaving && swept_box_overlaps(from, to, extent, body)) {
                 const float along =
@@ -41,9 +43,9 @@ std::optional<std::size_t> nearest_on_route(const Fleet &fleet, const PerTickSet
                 }
                 break;
             }
-            travelled += distance(from, to);
-            if (travelled >= reach)
+            if (clipped)
                 break;
+            travelled += distance(from, to);
             from = corner;
         }
     }
@@ -60,12 +62,14 @@ WaitForGraph wait_graph(const Fleet &fleet, const Traffic &traffic, const Predic
             if (holder && *holder != i)
                 graph.add_wait(i, *holder);
         };
-        wait_for(motion_step.binding_mover(i));
         wait_for(nearest_on_route(fleet, motion, i));
         wait_for(traffic.recovery_partner(i));
         if (const auto plan = passing.details(i); plan && plan->waiting)
             wait_for(plan->partner);
     }
+    for (const auto &wait : motion_step.bound_by())
+        if (stands_on_its_way(fleet.movers[wait.from], motion))
+            graph.add_wait(wait.from, wait.to);
     for (const auto &wait : traffic.waits()) {
         const auto &mover = fleet.movers[wait.from];
         const bool held = mover.coordination.junction_waiting || mover.coordination.corridor_waiting;
