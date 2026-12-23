@@ -15,7 +15,7 @@
 
 namespace dotio {
 
-inline constexpr kinetra::Color hunter_text_color{1, 0.35f, 0.4f};
+inline constexpr kinetra::Color hunter_text_color{1, 0.35f, 0.4f}, hunter_mark_color{1, 1, 1};
 inline constexpr std::string_view hunter_text = "A HUNTER IS COMING";
 inline constexpr MomentTextStyle hunter_text_style{.scale = 1.35f, .highest_share = 0.222f};
 inline constexpr float hunter_mark_size = 13, hunter_mark_inset = 20;

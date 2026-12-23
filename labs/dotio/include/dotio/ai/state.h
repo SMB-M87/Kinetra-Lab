@@ -16,7 +16,7 @@ class Enemy;
 namespace state_color {
 inline constexpr kinetra::Color wander{0.337f, 0.706f, 0.914f}, pursue{0.941f, 0.894f, 0.259f},
     attack{0.835f, 0.369f, 0}, recover{0, 0.620f, 0.451f}, kamikaze{0.55f, 0.2f, 0.75f},
-    hunt{0.85f, 0.05f, 0.2f};
+    hunt{0.77f, 0.11f, 0.2f};
 inline constexpr kinetra::Color floor{0, 0, 0};
 inline constexpr std::array all{wander, pursue, attack, recover, kamikaze, hunt};
 }

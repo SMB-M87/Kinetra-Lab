@@ -117,7 +117,6 @@ constexpr float pointer_turn = 2.26f;
 constexpr float hunter_ring_radius = 33, hunter_ring_width = 0.12f, hunter_ring_height = 0.2f;
 constexpr float hunter_mark_reach = 15, hunter_glow_radius = 60, hunter_glow_opacity = 0.07f;
 constexpr int hunter_glow_discs = 6;
-constexpr kinetra::Color hunter_mark_color{1, 1, 1};
 constexpr kinetra::Color crate_color{0.65f, 0.45f, 0.2f, 1};
 constexpr float arrow_width = 0.06f, arrow_length = 30, arrow_height = 0.1f;
 constexpr SolidHeight gift_rise{0, 0.2f};
