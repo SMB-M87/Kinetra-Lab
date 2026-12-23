@@ -35,16 +35,13 @@ UnsavedFile read_unsaved(std::string_view text) {
     return {.file = std::move(file), .entry = std::move(entry)};
 }
 
-std::optional<UnsavedFile> load_unsaved(const kinetra_lab::Store &store) {
+bool too_large(const kinetra_lab::Store &store) {
     try {
         const auto entries = store.entries();
         const auto found = std::ranges::find(entries, unsaved_entry, &kinetra_lab::StoreEntry::name);
-        if (found != entries.end() && found->size > unsaved_file_limit)
-            return refused("The park you did not save is too large to open");
-        const auto text = store.read(unsaved_entry);
-        return text ? std::optional(read_unsaved(*text)) : std::nullopt;
+        return found != entries.end() && found->size > unsaved_file_limit;
     } catch (const std::runtime_error &) {
-        return std::nullopt;
+        return false;
     }
 }
 
@@ -54,8 +51,18 @@ UnsavedPark::UnsavedPark(std::shared_ptr<kinetra_lab::Store> store, bool silent)
     : store_(std::move(store)), silent_(silent) {
     if (!store_)
         throw std::invalid_argument("The park that is not saved needs a store");
-    if (!silent_)
-        waiting_ = load_unsaved(*store_);
+    if (silent_)
+        return;
+    if (too_large(*store_)) {
+        waiting_ = refused("The park you did not save is too large to open");
+        return;
+    }
+    try {
+        if (const auto text = store_->read(unsaved_entry))
+            waiting_ = read_unsaved(*text);
+    } catch (const std::runtime_error &) {
+        unread_ = true;
+    }
 }
 
 UnsavedFile UnsavedPark::resume() {
@@ -97,20 +104,43 @@ void UnsavedPark::follow(const UnsavedNow &now, double elapsed) {
     if (silent_ || waiting_)
         return;
     since_ += elapsed;
+    looked_ += elapsed;
     const bool due = since_ >= unsaved_seconds;
     if (!now.unsaved) {
         if (!here_)
             message_.clear();
         else if (due || !stuck_)
             drop();
-    } else if (due && !written(now)) {
+    } else if (due && (!written(now) || removed_elsewhere())) {
         write(now);
     }
 }
 
 void UnsavedPark::close(const UnsavedNow &now) {
-    since_ = unsaved_seconds;
+    since_ = looked_ = unsaved_seconds;
     follow(now, 0);
+}
+
+bool UnsavedPark::removed_elsewhere() {
+    if (looked_ < unsaved_seconds)
+        return false;
+    looked_ = 0;
+    try {
+        return !store_->read(unsaved_entry);
+    } catch (const std::runtime_error &) {
+        return false;
+    }
+}
+
+bool UnsavedPark::hides_another() {
+    if (!unread_)
+        return false;
+    try {
+        unread_ = store_->read(unsaved_entry).has_value();
+    } catch (const std::runtime_error &) {
+        unread_ = true;
+    }
+    return unread_;
 }
 
 bool UnsavedPark::written(const UnsavedNow &now) const {
@@ -120,11 +150,17 @@ bool UnsavedPark::written(const UnsavedNow &now) const {
 }
 
 void UnsavedPark::write(const UnsavedNow &now) {
-    since_ = 0;
+    since_ = looked_ = 0;
+    if (hides_another()) {
+        message_ = "An unsaved park of last time could not be read, so this one is not kept: save your park";
+        return;
+    }
     KeptPark kept{now.name, now.park, now.start};
     const auto park = write_built_park(kept);
-    if (!park.message.empty())
+    if (!park.message.empty()) {
+        message_ = park.message;
         return;
+    }
     try {
         if (!store_->write(unsaved_entry,
                            kinetra_lab::encode_scene(unsaved_format, unsaved_version, now.name, "",

@@ -398,3 +398,23 @@ TEST_CASE("After a save the list of parks no longer says that what is not saved 
     player.open_parks();
     CHECK(player.parks().told().find("no room") == std::string::npos);
 }
+
+TEST_CASE("The list of parks says that an unread copy keeps this park from being kept, and the copy stays") {
+    const auto closed = closed_while_building();
+    const auto text = closed.store->read(skatepark::unsaved_entry);
+    closed.store->feels(MoodyStore::Mood::refuses_reading);
+    Player next(Way::keys, desktop, closed.store);
+    CHECK_FALSE(next.parks().visible());
+    next.build_something();
+    next.open_parks();
+    CHECK(next.parks().told().find("could not be read") != std::string::npos);
+    next.press(ParksButton::back);
+    CHECK(next.session->build().open());
+    next.session.reset();
+    closed.store->feels(MoodyStore::Mood::fine);
+    CHECK(closed.store->read(skatepark::unsaved_entry) == text);
+    Player last(Way::keys, desktop, closed.store);
+    REQUIRE(last.parks().visible());
+    last.press(ParksButton::yes);
+    CHECK(last.session->park() == closed.built);
+}

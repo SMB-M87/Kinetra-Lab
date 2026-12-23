@@ -44,14 +44,16 @@ class UnsavedPark {
 
   private:
     [[nodiscard]] bool written(const UnsavedNow &now) const;
+    [[nodiscard]] bool removed_elsewhere();
+    [[nodiscard]] bool hides_another();
     void write(const UnsavedNow &now);
 
     std::shared_ptr<kinetra_lab::Store> store_;
     std::optional<UnsavedFile> waiting_;
     KeptPark last_;
     std::string last_entry_, message_;
-    double since_{unsaved_seconds};
-    bool silent_{}, here_{}, stuck_{};
+    double since_{unsaved_seconds}, looked_{};
+    bool silent_{}, here_{}, stuck_{}, unread_{};
 };
 
 }

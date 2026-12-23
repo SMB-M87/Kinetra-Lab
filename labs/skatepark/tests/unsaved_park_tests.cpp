@@ -263,3 +263,81 @@ TEST_CASE("A copy goes at once after a save, also when the write before it was r
     CHECK(bench.text().empty());
     CHECK(copy.message().empty());
 }
+
+TEST_CASE("A copy that could not be read at the start is never written over") {
+    Bench bench;
+    UnsavedPark(bench.store, false).follow(bench.now(), 0);
+    const auto text = bench.text();
+    bench.store->feels(MoodyStore::Mood::refuses_reading);
+    UnsavedPark copy(bench.store, false);
+    CHECK_FALSE(copy.waiting());
+    bench.park = field(3);
+    CHECK_NOTHROW(copy.follow(bench.now(), 0));
+    CHECK(copy.message().find("could not be read") != std::string::npos);
+    bench.store->feels(MoodyStore::Mood::fine);
+    CHECK(bench.text() == text);
+    copy.follow(bench.now(), unsaved_seconds);
+    copy.close(bench.now());
+    CHECK(bench.text() == text);
+    copy.follow(bench.now(false), unsaved_seconds);
+    copy.leave();
+    CHECK(bench.text() == text);
+}
+
+TEST_CASE("After a failed read with no copy there, the park is kept as soon as the store answers") {
+    Bench bench;
+    bench.store->feels(MoodyStore::Mood::refuses_reading);
+    UnsavedPark copy(bench.store, false);
+    copy.follow(bench.now(), 0);
+    bench.store->feels(MoodyStore::Mood::fine);
+    CHECK(bench.text().empty());
+    copy.follow(bench.now(), unsaved_seconds);
+    CHECK(copy.message().empty());
+    CHECK(UnsavedPark(bench.store, false).waiting()->file.kept.park == bench.park);
+}
+
+TEST_CASE("A folder that cannot be listed still gives the copy back, and a change does not replace it") {
+    Bench bench;
+    UnsavedPark(bench.store, false).follow(bench.now(), 0);
+    const auto text = bench.text();
+    bench.store->feels(MoodyStore::Mood::refuses_listing);
+    UnsavedPark copy(bench.store, false);
+    REQUIRE(copy.waiting());
+    CHECK(copy.waiting()->file.kept.park == field(1));
+    bench.park = field(3);
+    copy.follow(bench.now(), unsaved_seconds);
+    CHECK(bench.text() == text);
+}
+
+TEST_CASE("A park whose start is beside it is not kept, and that is told") {
+    Bench bench;
+    UnsavedPark copy(bench.store, false);
+    copy.follow(bench.now(), 0);
+    const auto text = bench.text();
+    bench.start.place = {100, 100};
+    copy.follow(bench.now(), unsaved_seconds);
+    CHECK(copy.message().find("start") != std::string::npos);
+    CHECK(bench.text() == text);
+    bench.start = field_start;
+    bench.park = field(2);
+    copy.follow(bench.now(), unsaved_seconds);
+    CHECK(copy.message().empty());
+}
+
+TEST_CASE("A copy that another window removed is written again, while building and on closing") {
+    for (const bool closes : {true, false}) {
+        CAPTURE(closes);
+        Bench bench;
+        UnsavedPark copy(bench.store, false);
+        copy.follow(bench.now(), 0);
+        copy.follow(bench.now(), 0.1);
+        UnsavedPark(bench.store, false).drop();
+        REQUIRE(bench.text().empty());
+        if (closes)
+            copy.close(bench.now());
+        else
+            copy.follow(bench.now(), unsaved_seconds);
+        REQUIRE(UnsavedPark(bench.store, false).waiting());
+        CHECK(UnsavedPark(bench.store, false).waiting()->file.kept.park == bench.park);
+    }
+}
