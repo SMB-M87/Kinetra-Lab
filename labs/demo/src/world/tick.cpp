@@ -241,7 +241,8 @@ RoutePlanning planning_of(TickContext &tick) {
 
 RoutePlanning planning_of(TickContext &tick, const Body &body) {
     RoutePlanning planning = planning_of(tick);
-    planning.body_clear = tick.terrain.body_clear(body, tick.bodies.world().contact_settings);
+    if (planning.pursuit)
+        planning.body_clear = tick.terrain.body_clear(body, tick.bodies.world().contact_settings);
     return planning;
 }
 }
