@@ -250,13 +250,18 @@ class CommandTests(unittest.TestCase):
         self.assertEqual([c.label for c in commands], ["docs", "copies", "comments", "logic io"])
         self.assertEqual(commands[1].argv[-2:], ["--term", "old word"])
 
-    def test_graphics_tests_are_optional_unless_asked(self):
-        plan = plan_for(["labs/dotio/src/presentation/renderer.cpp"])
+    def test_graphics_rows_run_only_when_asked(self):
+        rows = [row for row in LAB_ROWS if row.applies("labs/dotio/src/presentation/renderer.cpp")]
         for graphics in (False, True):
-            commands = vi.commands_for(plan, "origin/main", [], "dev", graphics)
-            test = [c for c in commands if c.label == "test graphics"][0]
-            self.assertEqual(test.optional, "" if graphics else "--graphics")
-            self.assertEqual(test.argv[:5], ["ctest", "--preset", "graphics", "-L", "graphics"])
+            with self.subTest(graphics=graphics), tempfile.TemporaryDirectory() as directory:
+                commands = vi.build_and_test(rows, directory, "dev", graphics)
+                drawn = [c for c in commands if c.label.endswith(" graphics")]
+                self.assertEqual([c.label for c in drawn], ["configure graphics", "build graphics", "test graphics"])
+                self.assertEqual({c.optional for c in drawn}, {"" if graphics else "--graphics"})
+                self.assertEqual(drawn[-1].argv[:5], ["ctest", "--preset", "graphics", "-L", "graphics"])
+                dev = [c for c in commands if c.label.endswith(" dev")]
+                self.assertEqual([c.label for c in dev], ["configure dev", "build dev", "test dev"])
+                self.assertEqual({c.optional for c in dev}, {""})
 
     def test_fuzz_rows_run_only_when_asked(self):
         plan = plan_for(["labs/i4sim/src/blueprint/blueprint.cpp"])
