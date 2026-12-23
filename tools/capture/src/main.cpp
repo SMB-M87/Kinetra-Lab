@@ -1,18 +1,13 @@
 #include "capture/scenes/scenes.h"
 #include "capture/stage.h"
 #include "capture/stills.h"
-#include "capture/tour/narration.h"
-#include "capture/tour/tour.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/view/color_vision.h>
 
-#include <cstddef>
-#include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <stdlib.h>
@@ -21,82 +16,6 @@
 #include <vector>
 
 namespace {
-struct FrameLimitReached {};
-
-struct TourRequest {
-    std::string target;
-    std::string transcript;
-    long frame_limit{};
-    std::vector<std::string> parts;
-};
-
-TourRequest parse_tour_request(const std::vector<std::string> &arguments) {
-    if (arguments.empty())
-        throw std::invalid_argument("--tour needs a file or -");
-    TourRequest request{arguments.front(), {}, 0, {}};
-    for (std::size_t i = 1; i < arguments.size(); ++i) {
-        const auto &argument = arguments[i];
-        if (argument != "--transcript" && argument != "--frames") {
-            request.parts.push_back(argument);
-            continue;
-        }
-        if (++i == arguments.size())
-            throw std::invalid_argument(argument + " needs a value");
-        if (argument == "--transcript") {
-            request.transcript = arguments[i];
-            continue;
-        }
-        std::size_t digits = 0;
-        try {
-            request.frame_limit = std::stol(arguments[i], &digits);
-        } catch (const std::logic_error &) {
-            digits = 0;
-        }
-        if (digits != arguments[i].size() || request.frame_limit <= 0)
-            throw std::invalid_argument("The frame limit must be a positive number, not " + arguments[i]);
-    }
-    capture::require_tour_parts(request.parts);
-    return request;
-}
-
-long write_tour(const TourRequest &request) {
-    std::FILE *out = request.target == "-" ? stdout : std::fopen(request.target.c_str(), "wb");
-    if (!out)
-        throw std::runtime_error("Cannot write " + request.target);
-    long frames = 0;
-    try {
-        kinetra::Runtime runtime("Kinetra tour", capture::tour_width, capture::tour_height);
-        runtime.pacer().limit_frames(false);
-        runtime.pacer().fix_frame_times(1.0 / capture::tour_frames_per_second);
-        runtime.poll(false);
-        capture::Tour tour(runtime, [&](const capture::Canvas &frame) {
-            if (std::fwrite(frame.rgb.data(), 1, frame.rgb.size(), out) != frame.rgb.size())
-                throw std::runtime_error("Could not write a tour frame; is the encoder still running?");
-            if (++frames == request.frame_limit)
-                throw FrameLimitReached{};
-        });
-        bool whole = request.parts.empty();
-        try {
-            capture::play_tour(tour, request.parts);
-            // NOLINTNEXTLINE(bugprone-empty-catch)
-        } catch (const FrameLimitReached &) {
-            whole = false;
-        }
-        if (!request.transcript.empty()) {
-            std::ofstream file(request.transcript);
-            file << capture::to_json(whole ? tour.transcript() : tour.partial_transcript());
-            if (!file)
-                throw std::runtime_error("Cannot write " + request.transcript);
-        }
-    } catch (...) {
-        if (out != stdout)
-            std::fclose(out);
-        throw;
-    }
-    if (out != stdout)
-        std::fclose(out);
-    return frames;
-}
 kinetra::ColorVision parse_color_vision(std::string_view name) {
     for (const auto vision : kinetra::color_visions)
         if (vision != kinetra::ColorVision::normal && kinetra::vision_name(vision) == name)
@@ -108,26 +27,15 @@ kinetra::ColorVision parse_color_vision(std::string_view name) {
 
 int main(int argc, char **argv) {
     if (argc < 2 || std::string(argv[1]) == "--help") {
-        std::cerr
-            << "Usage: kinetra_capture [--color-vision <protan | deutan | tritan>] <output-directory> "
-               "[scene...]\n"
-               "       kinetra_capture --tour <file | -> [--transcript <file>] [--frames <n>] [part...]\n"
-               "       kinetra_capture --tour-format\n"
-               "       kinetra_capture --stills <output-directory> [still...]\nScenes:";
+        std::cerr << "Usage: kinetra_capture [--color-vision <protan | deutan | tritan>] <output-directory> "
+                     "[scene...]\n"
+                     "       kinetra_capture --stills <output-directory> [still...]\nScenes:";
         for (const auto &scene : capture::scenes())
             std::cerr << ' ' << scene.name;
-        std::cerr << "\nTour parts:";
-        for (const auto part : capture::tour_parts())
-            std::cerr << ' ' << part;
         std::cerr << '\n';
         return argc < 2 ? EXIT_FAILURE : EXIT_SUCCESS;
     }
     const std::string mode = argv[1];
-    if (mode == "--tour-format") {
-        std::cout << capture::tour_width << 'x' << capture::tour_height << ' '
-                  << capture::tour_frames_per_second << '\n';
-        return EXIT_SUCCESS;
-    }
 #ifndef _WIN32
     setenv("SDL_VIDEODRIVER", "offscreen", 0);
     setenv("LIBGL_ALWAYS_SOFTWARE", "1", 0);
@@ -137,12 +45,6 @@ int main(int argc, char **argv) {
         _putenv_s("SDL_AUDIODRIVER", "dummy");
 #endif
     try {
-        if (mode == "--tour") {
-            const long frames = write_tour(parse_tour_request({argv + 2, argv + argc}));
-            std::cerr << "kinetra_capture: tour of " << frames << " frames, "
-                      << frames / capture::tour_frames_per_second << " s\n";
-            return EXIT_SUCCESS;
-        }
         if (mode == "--stills") {
             if (argc < 3)
                 throw std::invalid_argument("--stills needs an output directory");

@@ -39,6 +39,15 @@ struct RuleWeights {
     float calm = 0.05f;
     float shot_range = 16;
     float aim_lead = 1;
+    float blind_range = 1;
+    float wounded_first = 0.5f;
+    float mana_reserve = 20;
+    float cover_push = 0.5f;
+    float cover_low = 1;
+    float recover_pull = 2;
+    float path_push = 8;
+    float path_margin = 0.1f;
+    float path_ticks = 60;
     friend bool operator==(const RuleWeights &, const RuleWeights &) = default;
 };
 
@@ -65,6 +74,15 @@ inline constexpr std::array rule_weight_fields{
     RuleWeightField{"calm", &RuleWeights::calm, 0.2f},
     RuleWeightField{"shot_range", &RuleWeights::shot_range, 64},
     RuleWeightField{"aim_lead", &RuleWeights::aim_lead, 2},
+    RuleWeightField{"blind_range", &RuleWeights::blind_range, 64},
+    RuleWeightField{"wounded_first", &RuleWeights::wounded_first, 4},
+    RuleWeightField{"mana_reserve", &RuleWeights::mana_reserve, 100},
+    RuleWeightField{"cover_push", &RuleWeights::cover_push, 4},
+    RuleWeightField{"cover_low", &RuleWeights::cover_low, 4},
+    RuleWeightField{"recover_pull", &RuleWeights::recover_pull, 16},
+    RuleWeightField{"path_push", &RuleWeights::path_push, 32},
+    RuleWeightField{"path_margin", &RuleWeights::path_margin, 1},
+    RuleWeightField{"path_ticks", &RuleWeights::path_ticks, 120},
 };
 
 RuleWeights read_rule_weights(std::string_view json);
@@ -72,7 +90,7 @@ std::string rule_weights_text(const RuleWeights &weights);
 std::string rule_weights_file(const RuleWeights &weights);
 RuleWeights committed_rule_weights(Difficulty difficulty);
 
-enum class AgentPolicy { idle, flee, rules };
+enum class AgentPolicy { idle, flee, rules, lookahead };
 AgentPolicy parse_agent_policy(std::string_view word);
 std::string_view agent_policy_word(AgentPolicy policy);
 
@@ -84,11 +102,33 @@ struct AgentTurn {
 
 AgentTurn flee_turn(const kinetra::ControlValue &seen);
 AgentTurn rule_turn(const kinetra::ControlValue &seen, const RuleWeights &weights, kinetra::Vec2 previous);
+
+struct LookAhead {
+    std::size_t dice = 1;
+    std::uint64_t hold_ticks = agent_decision_ticks;
+    std::uint64_t horizon_ticks = 60;
+    std::size_t shots = 2;
+    double health_worth = 1;
+    double mana_worth = 0.3;
+    double kill_worth = 0.05;
+    double death_cost = 2;
+    friend bool operator==(const LookAhead &, const LookAhead &) = default;
+};
+
+std::vector<kinetra::Vec2> tried_moves();
+std::vector<kinetra::Vec2> tried_shots(const kinetra::ControlValue &seen, std::size_t most);
+double branch_worth(const kinetra::ControlValue &before, const kinetra::ControlValue &after,
+                    std::uint64_t ticks_survived, const LookAhead &look);
+AgentTurn look_ahead_turn(const kinetra::EpisodeChannel &channel, const kinetra::ControlValue &seen,
+                          const RuleWeights &weights, const std::optional<AgentTurn> &held,
+                          const LookAhead &look, std::span<const std::uint64_t> dice);
+
 std::vector<std::string> turn_lines(const AgentTurn &turn, const std::optional<AgentTurn> &held);
 std::string decimal_text(float value);
 
 kinetra::EpisodeFactory dotio_episodes(Difficulty difficulty, AgentPolicy policy);
-kinetra::EpisodePolicyFactory agent_policy(AgentPolicy policy, const RuleWeights &weights = {});
+kinetra::EpisodePolicyFactory agent_policy(AgentPolicy policy, const RuleWeights &weights = {},
+                                           const LookAhead &look = {});
 kinetra::EpisodeSettings agent_settings(std::span<const std::uint64_t> seeds, double cap_seconds,
                                         unsigned jobs, std::uint64_t decision_ticks = agent_decision_ticks);
 
@@ -152,6 +192,7 @@ kinetra::ControlValue generation_value(const TrainingGeneration &generation, Dif
 
 inline constexpr std::array<std::uint64_t, 4> agent_check_seeds{1001, 1002, 1003, 1004};
 inline constexpr double agent_check_cap_seconds = 60;
+inline constexpr double agent_check_lookahead_seconds = 5;
 
 std::vector<std::string> agent_check_lines(unsigned jobs = 1);
 std::string_view committed_check_text();
