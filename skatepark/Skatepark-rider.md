@@ -37,7 +37,7 @@ What the body wants is approached a little at a time. When you let go of the sti
 
 - **Crouching and popping** follow the height of the weight.
 - **Leaning** brings the hips over the toes or the heels.
-- **Pushing** takes the foot at the back to the ground, once for every push.
+- **Pushing** takes the foot at the back to the ground, once for every push, and only while a wheel carries the board. In the air, or with the board lying on an edge, a stroke under way stops within 0.05 seconds and the foot comes back: there is nothing to push on.
 - **A grab** brings one hand to the edge of the board by the toes.
 - **A flip or a shove-it** frees both feet until the board is round.
 - **A grind** spreads the arms.

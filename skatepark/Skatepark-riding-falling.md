@@ -41,8 +41,12 @@ The rule makes a large difference. In 240 simulated first minutes in the standar
 
 The rider falls when the body hits something hard, or touches it while the board is tilted far over. So does [landing halfway through a flip](Skatepark-tricks#landing-it). Two states count as a fall as well, so that you never have to solve them:
 
-- **Hanging almost still for a second.** You hang with no wheel on the ground, you lie on an edge, or you hold a thin wall between the wheels. The last happens on the lip of a steep ramp without a deck: one axle comes down behind the wall while the other stays in front.
+- **Hanging almost still for a second.** No wheel carries you: you hang in the air, the board rests on an edge with its underside, or you lie on your weight. Holding a thin wall between the wheels counts too. It happens on the lip of a steep bank, where one axle comes down behind the edge while the other stays in front.
 - **Being in the air for more than two seconds,** as happens past the end of the land, 600 m outside the park.
+
+**A board that lies on an edge is not in the air.** The underside of the board is solid: the engine's [board](https://github.com/SMB-M87/Kinetra/wiki/Engine-math-physics-rolling-body-board) rests on what it touches and reports the contact. So a rider who comes down on the thin lip of a quarter without a deck lies on it with the board, and nothing sinks into the concrete. No time in the air is counted there, and TRICK starts no flip. With up held the rider usually rolls off the lip again. Without a key most riders still fall there, at once and not after a second of hanging.
+
+Only the board with no wheel down hangs by this rule. A board on an edge with one axle still on the ground is [left alone](#known-limits), because counting it would turn the slow roll off a low ledge into a fall.
 
 ## Getting up
 
@@ -73,12 +77,13 @@ The values begin with `edge_` in [feel.h](https://github.com/SMB-M87/Kinetra-Lab
 
 - **Coasting onto a low edge.** Without up held, a rider who rolls onto an edge of up to 0.15 m at 3 to 5 m/s often falls.
 - **An edge right after a bank.** The rider is then still on two wheels, where the rule does not work, and can fall.
-- **A slow roll off a high ledge.** The rider leans back when the nose drops steeply off an edge, which saves a low one. From about 0.45 m on it often ends in a fall. Pop off it.
+- **A slow roll off a high ledge.** The rider leans back when the nose drops steeply off an edge, on one axle or with the board already on that edge, which saves a low one. From about 0.45 m on it often ends in a fall. Pop off it.
 - **A frozen rider.** Very rarely a rider who hangs over a narrow ledge is held there. Press R.
+- **Creeping on an edge.** A rider whose board lies on an edge with one axle still down is not hung up. With up held against a block of 0.4 m, about one start in twelve stays nearly still there for more than two seconds, and a few for much longer. Let go of up, or press R.
 
 ## Tests
 
-`first_minute_tests.cpp` rides into edges of many heights, speeds and slants. It also lets a beginner with random keys ride eight first minutes for each of four habits, and sets a limit to the falls. `rider_tests.cpp` holds the falls, the getting up and the starts on slopes.
+`first_minute_tests.cpp` rides into edges of many heights, speeds and slants. It also lets a beginner with random keys ride eight first minutes for each of four habits, and sets a limit to the falls. `rider_tests.cpp` holds the falls, the getting up and the starts on slopes. It rides onto three lips, forwards and backwards: on a quarter's the board has to touch and nobody may hang, on a steep bank's riders hang, fall after a second and get up. A suite of its own holds the rider who rests on the board: not in the air, no trick, the same ride after storing, and both feet on the board.
 
 ```sh
 ctest --preset dev -R '^kinetra_skatepark:'

@@ -95,7 +95,7 @@ Beside the shared commands such as `step` and `quit`, the lab has its own ([cont
 - `go <x> <y>` holds the direction, each from -1 to 1. `go 0 1` is up, `go 0 0` lets go.
 - `hold pop` and `release pop` press and release the button; `trick` in place of `pop` is the other one.
 - `restart` goes back to the start.
-- `observe` answers with the place, height, speed, stance, whether the rider is in the air, grinds or rides backwards, the last trick, and the number of tricks, pops and falls.
+- `observe` answers with the place, height, speed, stance, whether the rider is in the air (a board that lies on an edge is not), grinds or rides backwards, the last trick, and the number of tricks, pops and falls.
 
 This pushes off and jumps:
 
@@ -132,7 +132,6 @@ Those that end in a fall are on [the page about falling](Skatepark-riding-fallin
 - **Pumping on a low, tight quarter.** On one of 0.5 or 0.6 m high with a radius of 1 m, holding up often throws you off. The park has no quarter that low.
 - **Pumping with POP.** Crouching and letting go in the curve works too, but how high it brings you is hard to predict.
 - **Free height.** Leaning can lift the rider a little, because the engine's [help with balance](https://github.com/SMB-M87/Kinetra/wiki/Engine-math-physics-rolling-body-help#what-adds-energy) adds energy.
-- **A board through a wall.** While you hold a thin wall between the wheels, and while you lie there after the fall, the board is drawn through it.
 
 ## Tests
 
