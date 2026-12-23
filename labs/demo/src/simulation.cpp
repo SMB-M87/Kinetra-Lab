@@ -285,6 +285,12 @@ std::optional<BodyHandle> Simulation::selected_body() const {
     return std::nullopt;
 }
 
+Vec2 Simulation::steering_point(const Agent &agent) const {
+    return agent.steering_point(bodies_.body(agent.body()).position,
+                                route_planning(streamer_.navigation(), streamer_.corridor_grid(),
+                                               tuning_.paths, tuning_.motion, length_scale_, nullptr));
+}
+
 TickContext Simulation::tick_context(float dt, const PlayerControl &control, bool reciprocal_avoidance) {
     return {.dt = dt,
             .length_scale = length_scale_,

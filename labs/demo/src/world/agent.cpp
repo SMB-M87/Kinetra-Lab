@@ -158,6 +158,13 @@ kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body, con
     return trip_.advance(body.position, dt, route_planner(planning), target);
 }
 
+kinetra::Vec2 Agent::steering_point(kinetra::Vec2 position, const RoutePlanning &planning) const {
+    if (trip_.route().empty())
+        return goal();
+    std::vector<kinetra::Vec2> ahead(trip_.route().begin(), trip_.route().end());
+    return route_target(planning, length_scale_)(position, ahead);
+}
+
 kinetra::Vec2 Agent::steer_wander(Wandering &wandering, float dt, const kinetra::Body &body,
                                   const Tuning &tuning) {
     using namespace kinetra;

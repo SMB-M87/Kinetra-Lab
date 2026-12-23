@@ -53,6 +53,7 @@ class Agent {
     kinetra::Vec2 advance_navigation(float dt, const kinetra::Body &body, const RoutePlanning &planning,
                                      const Tuning &tuning, const FlowGuide *guide);
     bool on_field() const { return on_field_; }
+    kinetra::Vec2 steering_point(kinetra::Vec2 position, const RoutePlanning &planning) const;
     bool arrive(const kinetra::Body &body);
 
     void store_state(kinetra::StateWriter &out) const;

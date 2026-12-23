@@ -196,6 +196,43 @@ TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of
     CHECK(kinetra::length(target - from) <= 2.0001f);
 }
 
+TEST_CASE(
+    "an agent's steering point is where its next tick steers to, on the new and on the old routes (#1587)") {
+    for (const auto &paths : {demo::PathSettings{}, demo::grid_paths}) {
+        CAPTURE(paths.pursuit);
+        demo::Simulation scene(0, 1, demo::Scenario::maze);
+        scene.tuning().paths = paths;
+        scene.record_aids(kinetra::AidedBodies::all);
+        const auto agents = scene.population().agents();
+        std::size_t compared = 0, bends = 0;
+        for (int tick = 0; tick < 1200; ++tick) {
+            std::vector<std::optional<Vec2>> headings(agents.size());
+            std::vector<std::optional<float>> plans(agents.size());
+            for (std::size_t i = 0; i < agents.size(); ++i) {
+                if (agents[i].route().empty())
+                    continue;
+                const Vec2 from = scene.bodies().body(agents[i].body()).position;
+                headings[i] = kinetra::normalized(scene.steering_point(agents[i]) - from);
+                plans[i] = agents[i].replan_in();
+                bends += dot(*headings[i], kinetra::normalized(agents[i].route().front() - from)) < 0.8f;
+            }
+            scene.update(1.f / 120, PlayerControl{});
+            for (std::size_t i = 0; i < agents.size(); ++i) {
+                const auto *aids = scene.record().aids(agents[i].body());
+                const bool same_plan =
+                    headings[i] && agents[i].replan_in() && plans[i] && *agents[i].replan_in() < *plans[i];
+                if (!same_plan || !aids || length(aids->wanted) < 0.1f)
+                    continue;
+                ++compared;
+                CHECK(distance(kinetra::normalized(aids->wanted), *headings[i]) < 1e-3f);
+            }
+        }
+        CHECK(compared > 2000);
+        if (paths.pursuit)
+            CHECK(bends > 200);
+    }
+}
+
 TEST_CASE("a route counts as searched unless its goal is in sight of its start (#247)") {
     const kinetra::Aabb area{{-10, -10}, {10, 10}};
     kinetra::Navigation navigation;
