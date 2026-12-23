@@ -124,6 +124,21 @@ if "--seasons" in args:
         self.assertEqual((rows[("base", "season_grazers")]["n"], rows[("--seasons on", "soil_grazers")]["n"]), (0, 0))
         self.assertIn("ranking by `season_grazers`", text)
 
+    def test_an_experiment_run_again_without_its_ground_says_nothing_about_the_soil(self):
+        self.program.write_text(self.program.read_text() + """
+if "--ground" in args:
+    rows = [{"seconds": 60.0, "of": "tribe", "tribe": 0, "grazers": 0.5}, {"seconds": 60.0, "of": "world", "barren": 7}]
+    (directory / "ground.jsonl").write_text("".join(json.dumps(row) + "\\n" for row in rows))
+""")
+        counts = []
+        for world in (["--settle", "--ground", "on"], ["--settle"]):
+            layers = self.write("layers.json", {"name": "layers", "world": world, "seeds": "1-2", "seconds": 60})
+            status, text = self.run_experiments(layers)
+            self.assertEqual(status, 0, text)
+            rows = {row["quantity"]: row["n"] for row in self.findings()}
+            counts.append((rows["grazers"], rows["soil_grazers"], rows["barren"]))
+        self.assertEqual(counts, [(2, 2, 2), (2, 0, 0)])
+
     def test_a_failed_seed_is_left_out_and_reported(self):
         failing = self.root / "failing"
         failing.write_text(f"#!{sys.executable}\nimport sys\nsys.exit(0 if '1' == sys.argv[2] else 4)\n")
