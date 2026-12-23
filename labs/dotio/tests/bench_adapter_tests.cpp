@@ -96,7 +96,7 @@ TEST_CASE("an adapter reads its difficulties and variants as written") {
                    {"none", R"({"paths": {"pathSmoothing": "none", "pathFollowing": "visible"}})"}});
     CHECK(paths.variants()[0].paths.smoothing == kinetra::PathSmoothing::fillet);
     CHECK(paths.variants()[0].paths.pursuit);
-    CHECK(paths.variants()[1].paths == PathSettings{});
+    CHECK(paths.variants()[1].paths == cell_by_cell_paths);
     const auto forces = adapter({"easy"}, {{"tuned", R"({"forces": {"pursue": 1.25, "wander": 0}})"}});
     EnemyTuning expected;
     expected.pursue_force = 1.25f;
@@ -464,7 +464,7 @@ TEST_CASE("a run measures how its enemies' paths look (#247)" * doctest::test_su
     const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     CHECK(result.turning_per_cell > 0);
     CHECK(result.peak_curvature > 0);
-    CHECK(result.smoothing_fallbacks == 0);
+    CHECK(result.smoothing_fallbacks > 0);
     CHECK(result.measured_legs <= result.pursuit_found + result.pursuit_gave_up);
     if (result.measured_legs > 0)
         CHECK(result.path_length_ratio >= 1);
@@ -485,21 +485,21 @@ TEST_CASE("a variant's state forces take effect, and the defaults written out pl
     CHECK(play(2) != play(0));
 }
 
-TEST_CASE("path smoothing off plays as before, and on smooths the routes it counts (#247)" *
+TEST_CASE("smoothed routes turn less than the cell-by-cell ones, which count no fallback (#247)" *
           doctest::test_suite("long")) {
     const auto bench =
         adapter({"hard"},
                 {{"plain", "{}"},
-                 {"none", R"({"paths": {"pathSmoothing": "none"}})"},
+                 {"old", R"({"paths": {"pathSmoothing": "none", "pathFollowing": "visible"}})"},
                  {"smoothed", R"({"paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}})"}},
                 60);
     const auto plain = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
-    const auto none = bench.run({.variant = 1, .scenario = 0, .seed = 1}, std::nullopt);
+    const auto old = bench.run({.variant = 1, .scenario = 0, .seed = 1}, std::nullopt);
     const auto smoothed = bench.run({.variant = 2, .scenario = 0, .seed = 1}, std::nullopt);
-    CHECK(none.fingerprint == plain.fingerprint);
-    CHECK(none.smoothing_fallbacks == 0);
-    CHECK(smoothed.fingerprint != plain.fingerprint);
-    CHECK(smoothed.turning_per_cell < plain.turning_per_cell);
+    CHECK(values(bench, plain) == values(bench, smoothed));
+    CHECK(old.smoothing_fallbacks == 0);
+    CHECK(smoothed.fingerprint != old.fingerprint);
+    CHECK(smoothed.turning_per_cell < old.turning_per_cell);
     CHECK(smoothed.overlap_ticks == 0);
 }
 
@@ -737,6 +737,28 @@ TEST_CASE(
     CHECK(smoothed.erase("paths") == 1);
     CHECK(today.erase("paths") == 1);
     CHECK(smoothed == today);
+}
+
+TEST_CASE("a variant that names no paths plays the smoothed ones, and the old ones can be named (#247)" *
+          doctest::test_suite("long")) {
+    const auto bench =
+        adapter({"easy", "medium", "hard", "legendary", "hard:mixed"},
+                {{"plain", "{}"},
+                 {"smoothed", R"({"paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}})"},
+                 {"cell-by-cell", R"({"paths": {"pathSmoothing": "none", "pathFollowing": "visible"}})"}},
+                60);
+    CHECK(bench.variants()[2].paths == cell_by_cell_paths);
+    for (std::size_t scenario = 0; scenario < bench.scenarios().size(); ++scenario) {
+        CAPTURE(bench.scenarios()[scenario]);
+        const auto play = [&](std::size_t variant) {
+            return bench.run({.variant = variant, .scenario = scenario, .seed = 2}, std::nullopt);
+        };
+        const auto plain = play(0), old = play(2);
+        CHECK(values(bench, plain) == values(bench, play(1)));
+        CHECK(plain.fingerprint != old.fingerprint);
+        CHECK(plain.smoothing_fallbacks > 0);
+        CHECK(old.smoothing_fallbacks == 0);
+    }
 }
 
 TEST_CASE("every experiment against the routes of its day names them, so the default cannot move it (#247)") {

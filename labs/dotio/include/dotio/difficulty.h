@@ -98,10 +98,11 @@ inline constexpr float max_movement_multiplier = 4.f;
 inline constexpr float max_state_force = 3.f;
 
 struct PathSettings {
-    kinetra::PathSmoothing smoothing{kinetra::PathSmoothing::none};
-    bool pursuit{};
+    kinetra::PathSmoothing smoothing{kinetra::PathSmoothing::fillet};
+    bool pursuit{true};
     friend bool operator==(const PathSettings &, const PathSettings &) = default;
 };
+inline constexpr PathSettings cell_by_cell_paths{.smoothing = kinetra::PathSmoothing::none, .pursuit = false};
 
 inline constexpr int max_strength = 4;
 
