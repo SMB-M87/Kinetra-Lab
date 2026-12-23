@@ -244,11 +244,6 @@ Vec2 Production::processing_goal(std::size_t producer, const Goals &goals) const
     return goals.floor.processing_goal(producers_[producer].definition.processing_position);
 }
 
-bool Production::heads_for(const Mover &m, std::size_t producer, const Goals &goals) const {
-    const Vec2 goal = processing_goal(producer, goals);
-    return distance(m.destination, goal) <= goals.motion.same_point(m.destination, goal);
-}
-
 Production::OpenWork Production::open_work(const Goals &goals) {
     const auto &movers = goals.fleet.movers;
     const auto available = [](const Mover &m) {
@@ -387,12 +382,10 @@ std::vector<Production::Handed> Production::assign_together(OpenWork work, const
 
 void Production::hand_out(std::span<const Handed> handed, Goals &goals) {
     auto &fleet = goals.fleet;
-    std::vector<std::size_t> released;
     std::vector<const Product *> waiting;
     for (const auto &[product, mover, route] : handed) {
         if (!product->mover || product->mover == mover)
             continue;
-        released.push_back(*product->mover);
         fleet.movers[*product->mover].product.reset();
         product->mover.reset();
         product->state = ProductState::waiting;
@@ -407,16 +400,11 @@ void Production::hand_out(std::span<const Handed> handed, Goals &goals) {
         if (producers_[*product->producer].queue.front() != product->id)
             waiting.push_back(product);
     }
-    const auto send = [&](Mover &m, Vec2 place) {
-        if (distance(place, m.destination) > goals.motion.same_point(place, m.destination))
-            goals.set(m, place);
-    };
-    for (const std::size_t i : released)
-        if (!fleet.movers[i].product)
-            send(fleet.movers[i], fleet.movers[i].parking);
     for (const auto *p : waiting) {
         auto &m = fleet.movers[*p->mover];
-        send(m, goals.holding_position(m, processing_goal(*p->producer, goals)));
+        const Vec2 place = goals.holding_position(m, processing_goal(*p->producer, goals));
+        if (distance(place, m.destination) > goals.motion.same_point(place, m.destination))
+            goals.set(m, place);
     }
 }
 
@@ -426,10 +414,11 @@ void Production::depart(std::span<Handed> handed, Goals &goals) {
             continue;
         auto &m = goals.fleet.movers[*p.mover];
         const auto &producer = producers_[*p.producer];
-        if (m.operator_held || m.goal_source == GoalKind::making_way || producer.blocked ||
-            producer.queue.front() != p.id || heads_for(m, *p.producer, goals))
-            continue;
         const Vec2 goal = processing_goal(*p.producer, goals);
+        if (m.operator_held || m.goal_source == GoalKind::making_way || producer.blocked ||
+            producer.queue.front() != p.id ||
+            distance(m.destination, goal) <= goals.motion.same_point(m.destination, goal))
+            continue;
         std::optional<std::vector<Vec2>> route;
         const auto planned = std::ranges::find(handed, &p, &Handed::product);
         if (planned != handed.end() && !planned->route.empty())

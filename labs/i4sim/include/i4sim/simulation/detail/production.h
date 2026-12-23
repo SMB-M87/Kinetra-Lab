@@ -89,7 +89,6 @@ class Production {
     void hand_out(std::span<const Handed> handed, Goals &goals);
     void depart(std::span<Handed> handed, Goals &goals);
     Vec2 processing_goal(std::size_t producer, const Goals &goals) const;
-    bool heads_for(const Mover &mover, std::size_t producer, const Goals &goals) const;
     inline void update_product(Product &product, Goals &goals);
     bool approach(Product &product, Mover &mover, Producer &producer, Goals &goals);
     std::optional<std::vector<Vec2>> departure_route(const Product &product, const Mover &mover, Vec2 goal,
