@@ -232,6 +232,33 @@ TEST_CASE("A rider pops from the ground onto a ledge and grinds along its edge")
     CHECK(grinds == 3);
 }
 
+TEST_CASE("A rider whose short pop puts only the front wheels on an edge rolls on over it, not back") {
+    struct Start {
+        float speed, before;
+    };
+    for (const auto &[speed, before] : {Start{2, 1.1f}, Start{2.5f, 1.15f}, Start{3.5f, 1.85f},
+                                        Start{4, 2.1f}, Start{4.5f, 2.25f}, Start{5, 2.4f}}) {
+        CAPTURE(speed);
+        Ride ride(with_an_edge(0.4f), {.place = {face - before, 0}});
+        ride.roll(speed);
+        ride.go(0.25f, {.pop = true});
+        int on_two_wheels = 0;
+        float slowest = speed;
+        for (int tick = 0; tick < 2 * feel::ticks_per_second; ++tick) {
+            ride.go(feel::tick_seconds);
+            const auto &board = ride.rider.state().board;
+            const auto &wheels = board.wheels;
+            on_two_wheels += ride.at().x < face && wheels[0] && wheels[1] && !wheels[2] && !wheels[3];
+            slowest = std::min(slowest, board.velocity.x);
+        }
+        CHECK(ride.rider.state().pops == 1);
+        CHECK(on_two_wheels > 0);
+        CHECK(slowest > -0.1f);
+        CHECK(ride.at().x > face);
+        CHECK(ride.rider.state().falls == 0);
+    }
+}
+
 TEST_CASE("The edges of the reference park's ground do not throw a rider who pushes into them") {
     struct Way {
         Spot start;
