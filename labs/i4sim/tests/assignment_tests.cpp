@@ -1,7 +1,10 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/detail/routing.h"
+#include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/testing/floor_changes.h"
+#include "i4sim/testing/invariants.h"
 
 #include <doctest/doctest.h>
 #include <kinetra/simulation/math.h>
@@ -14,6 +17,7 @@
 #include <random>
 #include <span>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -446,4 +450,147 @@ TEST_CASE(
     }
     CHECK(scarce > 40);
     CHECK(longer > 10);
+}
+
+namespace {
+Blueprint with_last_station(Blueprint floor, Cell cell) {
+    floor.producers.push_back(
+        {"last", Model::manuel, {-cell_mm, -cell_mm}, center(cell) - Vec2{155, 155} / 2});
+    check_blueprint(floor);
+    return floor;
+}
+
+Blueprint without_station(Blueprint floor, std::size_t station) {
+    floor.producers.erase(floor.producers.begin() + std::ptrdiff_t(station));
+    return floor;
+}
+
+Simulation with_walls(const Simulation &simulation, std::span<const Cell> walls) {
+    auto floor = simulation.blueprint();
+    for (const auto cell : walls)
+        floor.zones.push_back({"new wall " + std::to_string(floor.zones.size()),
+                               center(cell) - Vec2{cell_mm, cell_mm} / 2,
+                               {cell_mm, cell_mm}});
+    return changed_floor(simulation, std::move(floor));
+}
+
+std::string stored(const Simulation &simulation) {
+    std::ostringstream out;
+    simulation.store(out);
+    return out.str();
+}
+
+void finishes_its_work(Simulation simulation, std::uint64_t products) {
+    std::istringstream in(stored(simulation));
+    auto again = Simulation::restored(in);
+    REQUIRE(stored(again) == stored(simulation));
+    test::InvariantChecker checker(simulation.motion_settings(), simulation.blueprint().dimension);
+    for (int tick = 0; tick < 40000 && simulation.production().completed() < products; ++tick) {
+        simulation.tick();
+        again.tick();
+        checker.observe(simulation);
+        REQUIRE(simulation.fingerprint() == again.fingerprint());
+    }
+    CHECK(stored(again) == stored(simulation));
+    CHECK_MESSAGE(checker.violations() == 0, checker.first_violation());
+    CHECK(simulation.production().completed() == products);
+    CHECK(simulation.production().products().empty());
+}
+}
+
+TEST_CASE("a wall that comes between work and its mover gives the work to another in the next tick") {
+    const std::vector<Cell> movers{{4, 2}, {7, 0}, {9, 4}}, stations{{1, 2}};
+    const std::vector<Cell> detour{{5, 0}, {5, 1}, {6, 1}, {7, 1}, {8, 1}, {9, 1}, {10, 1}},
+        cut_off{{5, 0}, {6, 1}, {7, 1}, {8, 0}, {8, 1}};
+    for (const auto &walls : {detour, cut_off}) {
+        CAPTURE(walls.size());
+        auto simulation = working(with_last_station(hall({13, 5}, movers, stations), {11, 2}));
+        const auto first = simulation.add_product(ProductKind::trimmer);
+        const auto second = simulation.add_product(ProductKind::trimmer);
+        for (int tick = 0; tick < 100; ++tick)
+            simulation.tick();
+        REQUIRE(mover_of(simulation, first) == 0U);
+        REQUIRE(mover_of(simulation, second) == 1U);
+        REQUIRE(simulation.fleet().movers[1].destination == simulation.fleet().movers[1].parking);
+
+        auto changed = with_walls(simulation, walls);
+        const auto faults = test::faults_of_change(simulation, changed);
+        CHECK_MESSAGE(faults.empty(), (faults.empty() ? "" : faults.front()));
+        finishes_its_work(changed, 2);
+        changed.tick();
+        CHECK(mover_of(changed, first) == 0U);
+        CHECK(mover_of(changed, second) == 2U);
+        CHECK_FALSE(changed.fleet().movers[1].product);
+        CHECK(product(changed, second).producer == 0U);
+        CHECK(changed.production().producers()[0].queue == std::vector<std::uint64_t>{first, second});
+        simulation.tick();
+        CHECK(mover_of(simulation, second) == 1U);
+    }
+}
+
+TEST_CASE("a mover whose way to a holding place ends in a new wall keeps its work and its station") {
+    const std::vector<Cell> movers{{0, 4}, {1, 4}, {0, 3}}, stations{{6, 0}};
+    auto simulation = working(with_last_station(hall({12, 5}, movers, stations), {11, 4}));
+    simulation.toggle_mover(0);
+    simulation.toggle_mover(2);
+    const auto first = simulation.add_product(ProductKind::trimmer);
+    const auto second = simulation.add_product(ProductKind::trimmer);
+    for (int tick = 0; tick < 200; ++tick)
+        simulation.tick();
+    REQUIRE(mover_of(simulation, first) == 1U);
+    simulation.toggle_mover(0);
+    simulation.tick();
+    simulation.toggle_mover(2);
+    const auto &grid = simulation.floor_plan().grid();
+    const auto &waiting = simulation.fleet().movers[0];
+    const Vec2 place = waiting.destination;
+    REQUIRE(mover_of(simulation, second) == 0U);
+    REQUIRE(grid.cell(place) != grid.cell(waiting.parking));
+    REQUIRE(grid.cell(place) != grid.cell(center(stations[0])));
+    for (int tick = 0; tick < 20; ++tick)
+        simulation.tick();
+    REQUIRE(waiting.moving());
+    REQUIRE(waiting.destination == place);
+
+    const int cell = grid.cell(place);
+    auto changed = with_walls(simulation, std::vector<Cell>{{cell % grid.width(), cell / grid.width()}});
+    const auto faults = test::faults_of_change(simulation, changed);
+    CHECK_MESSAGE(faults.empty(), (faults.empty() ? "" : faults.front()));
+    finishes_its_work(changed, 2);
+    CHECK(changed.fleet().movers[0].moving());
+    CHECK(grid.cell(changed.fleet().movers[0].destination) != cell);
+    CHECK(grid.cell(changed.fleet().movers[0].destination) != grid.cell(waiting.parking));
+    for (int tick = 0; tick < 40000 && product(changed, second).step == 0; ++tick) {
+        changed.tick();
+        REQUIRE(mover_of(changed, second) == 0U);
+        REQUIRE(product(changed, second).producer == 0U);
+    }
+    CHECK(product(changed, second).step > 0);
+}
+
+TEST_CASE("work at a station that stops goes over to one that is added in the same tick, once each") {
+    const std::vector<Cell> movers{{4, 2}, {7, 0}, {9, 4}}, stations{{1, 2}};
+    auto simulation = working(with_last_station(hall({13, 5}, movers, stations), {11, 2}));
+    const auto first = simulation.add_product(ProductKind::trimmer);
+    const auto second = simulation.add_product(ProductKind::trimmer);
+    for (int tick = 0; tick < 100; ++tick)
+        simulation.tick();
+    REQUIRE(product(simulation, first).producer == 0U);
+    REQUIRE(product(simulation, second).producer == 0U);
+    CHECK_THROWS_AS(changed_floor(simulation, without_station(simulation.blueprint(), 0)),
+                    std::invalid_argument);
+    simulation.toggle_producer(0);
+    auto floor = simulation.blueprint();
+    floor.producers.push_back(
+        {"added", Model::kuka, {-cell_mm, -cell_mm}, center({7, 4}) - Vec2{155, 155} / 2});
+    auto changed = changed_floor(simulation, std::move(floor));
+    const auto faults = test::faults_of_change(simulation, changed);
+    CHECK_MESSAGE(faults.empty(), (faults.empty() ? "" : faults.front()));
+    finishes_its_work(changed, 2);
+    changed.tick();
+    changed.tick();
+    CHECK(product(changed, first).producer == 2U);
+    CHECK(product(changed, second).producer == 2U);
+    CHECK(changed.production().producers()[0].queue.empty());
+    CHECK(changed.production().producers()[2].queue == std::vector<std::uint64_t>{first, second});
 }

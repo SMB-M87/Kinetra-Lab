@@ -1147,3 +1147,26 @@ TEST_CASE("random edits at random ticks keep every rule on the wait-for graph") 
     }
     CHECK(changes > 10);
 }
+
+TEST_CASE("random edits at random ticks lose no work that is assigned together, and serve none twice") {
+    auto motion = test::every_switch();
+    motion.geometry.guaranteed_avoidance = true;
+    motion.planning.assignment = WorkAssignment::together;
+    std::size_t changes = 0;
+    std::uint64_t steps = 0;
+    for (const bool on_graph : {false, true}) {
+        CAPTURE(on_graph);
+        motion.planning.wait_for_graph = motion.planning.detour_clearance = on_graph;
+        const auto outcome = test::run_random_edits({.floor = test::blueprint_directory() / "1680x960+.json",
+                                                     .seed = 1,
+                                                     .motion = motion,
+                                                     .ticks = 6000,
+                                                     .longest_pause = 300,
+                                                     .disturb = true});
+        changes += outcome.changes;
+        steps += outcome.steps;
+        CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
+    }
+    CHECK(changes > 30);
+    CHECK(steps > 10);
+}
