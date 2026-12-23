@@ -412,6 +412,8 @@ TEST_CASE("stored carcasses and growth that name something unknown or out of ran
     refused(" 0 " + hex(3.f) + ' ' + hex(3.f), " 1 " + hex(3.f) + ' ' + hex(3.f),
             "no creature that died in its time");
     refused(' ' + hex(3.f) + ' ' + hex(3.f), ' ' + hex(3.f) + ' ' + hex(4.f), "is not from 0 to");
+    refused(hex(1.f) + ' ' + hex(1.f) + ' ' + hex(1.f) + ' ' + hex(0.f),
+            hex(1.f) + ' ' + hex(1.f) + ' ' + hex(0.f) + ' ' + hex(0.f), "is a facing of zero");
     refused(' ' + hex(1.f) + " 0 " + hex(3.f), ' ' + hex(0.f) + " 0 " + hex(3.f), "share of a full size");
 }
 

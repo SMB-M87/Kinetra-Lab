@@ -842,6 +842,8 @@ CarcassState carcasses_of(std::istream &in, const CarcassAccount &account) {
         carcass.cause = line.as<Cause>(static_cast<std::uint64_t>(Cause::caught));
         carcass.position = line.point();
         carcass.facing = line.point();
+        if (carcass.facing == kinetra::Vec2{})
+            line.refuse("is a facing of zero");
         carcass.body = genes_of(line).body;
         carcass.grown = line.real();
         if (!(carcass.grown > 0 && carcass.grown <= 1))
