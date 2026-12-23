@@ -28,6 +28,7 @@ using skatepark::testing::field_start;
 using skatepark::testing::kept_field;
 using skatepark::testing::MoodyStore;
 using namespace skatepark::testing;
+using Player = skatepark::testing::ParksPlayer;
 
 TEST_CASE("Every way of operating saves, opens again, renames, copies and removes a park" *
           doctest::test_suite("long")) {

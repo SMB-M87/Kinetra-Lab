@@ -54,10 +54,10 @@ inline constexpr std::array screens{desktop, phone, phone_on_its_side, small_pho
 enum class Way { keys, pad, mouse, finger };
 inline constexpr std::array ways{Way::keys, Way::pad, Way::mouse, Way::finger};
 
-struct Player {
-    explicit Player(Way by = Way::keys, Vec2 viewport = desktop,
-                    std::shared_ptr<MoodyStore> kept = std::make_shared<MoodyStore>(),
-                    std::shared_ptr<GivenPage> files = nullptr)
+struct ParksPlayer {
+    explicit ParksPlayer(Way by = Way::keys, Vec2 viewport = desktop,
+                         std::shared_ptr<MoodyStore> kept = std::make_shared<MoodyStore>(),
+                         std::shared_ptr<GivenPage> files = nullptr)
         : way(by), store(std::move(kept)), browser(std::move(files)), guide(memory(store, browser)),
           session(skatepark::create_session(field(), field_start, guide)), touch{*session, {}} {
         touch.camera.viewport = viewport;

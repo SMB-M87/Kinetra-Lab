@@ -17,6 +17,7 @@
 #include <system_error>
 
 using namespace skatepark::testing;
+using Player = skatepark::testing::ParksPlayer;
 using skatepark::ParksButton;
 using skatepark::ParksPage;
 using skatepark::ParksPress;
