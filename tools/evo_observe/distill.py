@@ -23,10 +23,13 @@ QUANTITIES = {
     "mutation_strength": "the living grazers' mean factor of mutation strength at the last observation",
     "efficiency_grazers": "under --ecology flow: the energy grazers took in over the light plants took",
     "efficiency_hunters": "under --ecology flow: the energy hunters took in over what grazers took in",
-    "soil_grazers": "with a ground: its richness under the grazers, percent of ordinary, mean over the run",
-    "soil_camps": "with a ground: its richness under the camps, percent of ordinary, mean over the run",
+    "soil_grazers": "with a ground: its richness under the grazers, percent of ordinary, mean over the tribes' "
+                    "observations until each dies out",
+    "soil_camps": "with a ground: its richness under the camps, percent of ordinary, mean over the tribes' "
+                  "observations with a camp",
     "barren": "with a ground: food that did not grow because the ground was poor, over the run",
-    "season_grazers": "with seasons: the season where the tribes live, percent of ordinary, mean over the run",
+    "season_grazers": "with seasons: the season where the tribes live, percent of ordinary, mean over the tribes' "
+                      "observations until each dies out",
 }
 GROUND_MEANS = {"soil_grazers": "grazers", "soil_camps": "camps", "season_grazers": "season"}
 LEVEL = 0.95
@@ -84,7 +87,7 @@ def seed_quantities(runs: list[dict], rows: list[dict], flows: list[dict] | None
 def read_observation(directory: Path) -> dict[str, list[float]]:
     runs = read_jsonl(directory / "runs.jsonl")
     grounds = {run["seed"]: ground_quantities(read_jsonl(directory / f"seed-{run['seed']}" / "ground.jsonl"))
-               for run in runs}
+               for run in runs if run["status"] == "done"}
     return seed_quantities(runs, read_jsonl(directory / "summary.jsonl"), read_jsonl(directory / "flows.jsonl"),
                            grounds)
 
