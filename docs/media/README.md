@@ -116,4 +116,4 @@ cmake --build --preset release --target kinetra_evo
 )
 ```
 
-The tour video has its own script, because it renders for some forty minutes, and its own home: [the tour video](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-capture#the-tour-video) in the capture tool's guide says how to render, check, publish and upload it.
+A version's video, the only video there is, has its own script and its own home: [Making a version's video](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-capture-video) says how to render, check, publish and upload it.
