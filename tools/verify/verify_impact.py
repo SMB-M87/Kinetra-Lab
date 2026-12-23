@@ -12,9 +12,9 @@ pointer is classified by its Kinetra range, with Kinetra's table in the same for
 external/Kinetra/tools/verify/impact.md when it exists. A path that no row names is Full.
 The tests of one preset take several ctest commands when one regex would pass CTest's group limit.
 
---run runs the commands: the docs, copies and comments checks, then every build, and the tests of the
-dev rows (graphics tests only with --graphics; the fuzz rows, which need Clang with libFuzzer,
-only with --fuzz). Exit status: 0, or 1 when a check failed
+--run runs the commands: the docs, copies and comments checks, then the builds and tests of the
+dev rows. The graphics rows configure, build and test only with --graphics, and the fuzz rows,
+which need Clang with libFuzzer, only with --fuzz. Exit status: 0, or 1 when a check failed
 under --run (2 on a usage, table or Git error).
 """
 
@@ -282,8 +282,9 @@ def joined_regexes(rows: list[Row]) -> list[str]:
 
 def build_and_test(rows: list[Row], cwd: str, dev_preset: str, graphics: bool, fuzz: bool = False) -> list[Command]:
     commands = []
+    asked = {"dev": True, "graphics": graphics, "fuzz": fuzz}
     for preset in PRESETS:
-        skipped = "--fuzz" if preset == "fuzz" and not fuzz else ""
+        skipped = "" if asked[preset] else f"--{preset}"
         group = [row for row in rows if row.preset == preset and row.level != "Docs"]
         name = dev_preset if preset == "dev" else preset
         targets = unique(t for row in group for t in row.targets)
@@ -300,8 +301,6 @@ def build_and_test(rows: list[Row], cwd: str, dev_preset: str, graphics: bool, f
             argv = ["ctest", "--preset", name, "-R", regex]
             if preset == "graphics":
                 argv[3:3] = ["-L", "graphics"]
-            if preset == "graphics" and not graphics:
-                skipped = "--graphics"
             commands.append(Command(argv, cwd, f"test {name}", skipped))
     return commands
 
@@ -407,7 +406,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base", help="ref whose merge base with HEAD is compared (default: origin/main, else main)")
     parser.add_argument("--files", nargs="+", metavar="PATH", help="classify these paths instead of the branch")
     parser.add_argument("--run", action="store_true", help="run the checks instead of only showing them")
-    parser.add_argument("--graphics", action="store_true", help="with --run, also run the graphics tests")
+    parser.add_argument("--graphics", action="store_true", help="with --run, also build and run the graphics rows")
     parser.add_argument("--fuzz", action="store_true", help="with --run, also build and run the fuzz rows (Clang)")
     parser.add_argument("--preset", default="dev", help="preset for the dev rows, such as release (default: dev)")
     parser.add_argument("--term", action="append", default=[], help="an old wording for check_copies.py")
