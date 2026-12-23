@@ -35,7 +35,7 @@ The four [rules you change in LAB](Evo-rules) keep to this as well: a world whos
 
 Files follow the same rule. A world that uses nothing new is written exactly as it always was ([versions](Evo-reference-files#versions)).
 
-The pages of the options say what "off" means for each: [bodies and genes](Evo-bodies-and-ecology#what-always-holds), [minds](Evo-minds#invariants), [settling](Evo-settling#what-always-holds), [ground and seasons](Evo-ground#what-always-holds) and [the river](Evo-habitats-river#what-always-holds).
+The pages of the options say what "off" means for each: [bodies and genes](Evo-bodies-and-ecology#what-always-holds), [minds](Evo-minds#invariants), [settling](Evo-settling#what-always-holds), [ground and seasons](Evo-ground#what-always-holds), [carcasses and growth](Evo-carcasses-and-growth#what-always-holds) and [the river](Evo-habitats-river#what-always-holds).
 
 ## A restored world is the stored world
 
@@ -54,7 +54,7 @@ A *snapshot* is the same thing in the form all labs share ([diagnostics](Shared-
 
 ## Everyone is accounted for
 
-The living are the founders, plus the born, plus those that walked in, minus those that starved, grew old, were caught or left at dawn. The counts must always add up. With [plants under a star](Evo-bodies-and-ecology-plants#books-that-balance) the same goes for energy and nutrients.
+The living are the founders, plus the born, plus those that walked in, minus those that starved, grew old, were caught or left at dawn. The counts must always add up. With [plants under a star](Evo-bodies-and-ecology-plants#books-that-balance) the same goes for energy and nutrients, and with [carcasses](Evo-carcasses-and-growth#what-always-holds) for what the dead leave.
 
 A creature that walks in carries the handicap of its founder, as a child carries its parent's. Otherwise a deaf line would slowly learn to hear.
 

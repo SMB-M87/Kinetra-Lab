@@ -66,7 +66,7 @@ No more than 5 units can be stored. An ordinary meadow grows 14 pieces per secon
 
 ## Having a child
 
-A creature with 4 units of energy has a child at once. It gives 2 to the child. The child stands beside it with the same tribe, the same role (grazer or hunter), and its parent's genome with small errors: each number has an 8% chance to change by a random step. Of 435 numbers about 35 change. Most changes do little, some are harmful, and now and then one helps.
+A creature with 4 units of energy has a child at once. It gives 2 to the child. The child stands beside it, as large as a grown creature unless you ask for [growth](Evo-carcasses-and-growth#a-child-that-grows), with the same tribe, the same role (grazer or hunter), and its parent's genome with small errors: each number has an 8% chance to change by a random step. Of 435 numbers about 35 change. Most changes do little, some are harmful, and now and then one helps.
 
 A child inherits the brain its parent was *born* with, not what the parent learned since. What it does get from its parent's experience is the [know-how](Evo-settling#how-know-how-travels) of crafts.
 
@@ -74,7 +74,7 @@ The number of births between a founder and a creature is its *generation*. An or
 
 ## Dying, and walking in
 
-A creature dies when its energy is gone, when it is older than its lifespan, or when a hunter touches it. What it carried falls where it died.
+A creature dies when its energy is gone, when it is older than its lifespan, or when a hunter touches it. What it carried falls where it died. The body is gone at once, unless you ask for [carcasses](Evo-carcasses-and-growth).
 
 In most worlds a population cannot vanish. When fewer than six grazers are left, a new one walks in each second: a founder again, with a few random changes. In a world with hunters the same holds below two. These *rescues* are counted, so a world that needed none can say so. A world of [one line](Evo-playing#one-line) has no rescue. There the end is the end.
 
@@ -92,8 +92,8 @@ The world moves in steps, *ticks*, of a sixtieth of a second. In each one:
 2. everyone moves, eats or hunts, and pays, the oldest first;
 3. overlapping bodies are pushed apart;
 4. a broken gate opens, children are born, the dead are removed;
-5. food grows, camps burn their wood and fields ripen, the [ground](Evo-ground) wears if you asked for one, newcomers walk in, and night falls or ends.
+5. food grows, camps burn their wood and fields ripen, [carcasses](Evo-carcasses-and-growth) are eaten and fade and the [ground](Evo-ground) wears if you asked for them, newcomers walk in, and night falls or ends.
 
-A grazer that is caught early in a tick does nothing more in it, and has no child. The order is part of the rules: change it and every world changes. It is written once, as the list `World::TickPipeline` in [world.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/world.h): fourteen small *systems* with a name each, from DECIDE to TURN NIGHT. What each one does is in [world.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/world.cpp).
+A grazer that is caught early in a tick does nothing more in it, and has no child. The order is part of the rules: change it and every world changes. It is written once, as the list `World::TickPipeline` in [world.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/world.h): fifteen small *systems* with a name each, from DECIDE to TURN NIGHT. What each one does is in [world.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/world.cpp).
 
 What is one of them good for? In debug mode you can [switch it off](Launcher-overlays-debug#switching-systems-off) and see. Without RESCUE, for example, nobody walks in when a tribe is almost gone.

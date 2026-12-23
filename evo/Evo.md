@@ -103,6 +103,7 @@ Everything beyond the basic meadow is an option, off until you or a launcher car
 - **[Bodies and genes](Evo-bodies-and-ecology)**: weight and momentum (on in new worlds), and size and character that evolve.
 - **[A star and plants](Evo-bodies-and-ecology-plants)**: food that grows from light, with energy that always adds up.
 - **[A ground that wears, and seasons](Evo-ground)**: places that can be used up, and a year.
+- **[Carcasses and growth](Evo-carcasses-and-growth)**: the dead feed others, and children start small.
 - **[Minds and learning](Evo-minds)**: brains with memory, and learning during life.
 
 Several were expected to beat the plain version but did not, so they are off.

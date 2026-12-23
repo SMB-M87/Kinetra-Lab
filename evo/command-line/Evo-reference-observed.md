@@ -12,6 +12,7 @@ When a run without a window ends, its census is a few lines on a screen, and the
 - [One line per trip](#one-line-per-trip)
 - [The books of energy](#the-books-of-energy)
 - [The ground and the season](#the-ground-and-the-season)
+- [The carcasses](#the-carcasses)
 - [What always holds](#what-always-holds)
 
 [The command line](Evo-reference) · [Evo](Evo) · [Documentation index](Home)
@@ -42,6 +43,7 @@ You may read the files while the run is going. Every line is written whole and a
 | `trips.jsonl` | Where a river lies: a grazer picks up its first stone across. Empty elsewhere |
 | `ledger.jsonl` | Only with plants under a star: the books, at the same moments |
 | `ground.jsonl` | Only with a ground that wears or with seasons: both, at the same moments |
+| `carcasses.jsonl` | Only with carcasses: one line, at the same moments |
 
 A `.jsonl` file holds one JSON object per line. `tick` counts from the beginning of the world, so a stored world that goes on also goes on counting. What a field means changes only together with `format` in `run.json`. That file also holds the rules a reader needs, such as the drift options, the lifespan and the length of a tick. If the run began with [rules that were changed](Evo-rules), `rules` holds those.
 
@@ -93,6 +95,10 @@ For the first eight trips of each generation there is also a `path`, a point eve
 - **`world`**, with a ground only: how many cells are `worn` and `fed`, the pieces that poor ground refused so far (`barren`), and `poorest_changed`, the lowest richness among the changed cells, or 1 if none is below 1. An untouched large world says 1 there, although its maze stands at 0.6; for the poorest ground, read the lines of the places.
 
 A richness or season of 1 is ordinary. Without a ground the lines have no richness, and without seasons no season. `run.json` holds the numbers of both layers.
+
+## The carcasses
+
+`carcasses.jsonl` tells what [the dead leave behind](Evo-carcasses-and-growth). `lying` is how many bodies lie there at that moment, split by cause into `starved`, `aged` and `caught`, and `held` is the energy still in them. The other four count since the line before: `laid`, what the new dead left; `eaten_by_hunters` and `eaten_by_grazers`; and `returned`, what faded into the ground. `run.json` holds the numbers of the carcasses, and those of growth when children grow.
 
 ## What always holds
 

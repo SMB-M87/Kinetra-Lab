@@ -70,6 +70,6 @@ Patches work in every habitat. They feed more creatures with the same food, but 
 
 ## What lives there
 
-Hunters, nights and calls are no part of a habitat and can be added to most of them: see [Hunters, night and calls](Evo-habitats-night). So can [settling](Evo-settling), and [a ground that wears, and seasons](Evo-ground).
+Hunters, nights and calls are no part of a habitat and can be added to most of them: see [Hunters, night and calls](Evo-habitats-night). So can [settling](Evo-settling), [a ground that wears, and seasons](Evo-ground), and [carcasses and growing children](Evo-carcasses-and-growth).
 
 To add a habitat or a rule for one, see [Changing Evo](Evo-changing#a-new-habitat).

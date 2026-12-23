@@ -88,6 +88,7 @@ Names without a class are members of `World`. The files are in [src/](https://gi
 | A [line sent in](Evo-schools-and-duels-world#send-a-creature-of-your-own), its file and its report | `admit_line()`; `read_newcomer()`, `NewcomerWatch`, `line_report()` | `newcomer.cpp` |
 | Food | `grow_food()`; `grow_plants()` and `Plants` | `world.cpp`, `ecology.cpp` |
 | The [ground that wears, and the seasons](Evo-ground) | `Ground`, `Climate`; `wear_ground()`, `food_season()` | `ground.cpp`, `climate.cpp`; `settling.cpp`, `world.cpp` |
+| [Carcasses, and children that grow](Evo-carcasses-and-growth) | `Carcasses`; `lay_carcass()`, `feed_on_carcasses()`, `decay_carcasses()`; `young()`, `grow_out_of_walls()` | `carcass.cpp`, `genes.cpp`, `world.cpp` |
 | Camp work, and where to walk for it | `settle()`, `settle_target()` | `settling.cpp` |
 | Fire, light and shelter | `tend_fire()`, `lit()`, `sheltered()` | `settling.cpp` |
 | What a camp wants, costs and builds | `wants()`, `cost_of()`, `raise()` | `settling.cpp` |

@@ -41,7 +41,7 @@ Some changes go one way only:
 
 - A world of moving bodies cannot be read as `glide`; that would drop every turn it was making. A world of gliders can go on as bodies and starts without rotation.
 - A world keeps its ecology. Changing it would invent or drop a whole layer of plants and soil.
-- A world can gain a [ground or seasons](Evo-decisions-world-ground), but keeps those it has.
+- A world can gain a [ground or seasons](Evo-decisions-world-ground), and [carcasses or growth](Evo-carcasses-and-growth), but keeps those it has.
 - A reflex world can go on as a world of minds, not the other way round.
 
 If you add something to a stored world, append it, give it a default that means "as before", and raise the version only when a file really uses it.

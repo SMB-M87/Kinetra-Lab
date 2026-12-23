@@ -11,6 +11,7 @@ In Evo a child is about as hard-working as its parent, give or take a small rand
 - [How to read a finding](#how-to-read-a-finding)
 - [What it writes](#what-it-writes)
 - [The ground and the seasons](#the-ground-and-the-seasons)
+- [Carcasses and growth](#carcasses-and-growth)
 - [The v0.3.0 batch](#the-v030-batch)
 
 [Observing Evo on many seeds](Tools-evo_observe) · [Documentation index](Home)
@@ -111,6 +112,16 @@ tools/evo_observe/experiments.py --jobs 4 --output /tmp/layers tools/evo_observe
 ```
 
 That is 160 different runs of 40 simulated minutes, some three minutes on four cores in a Release build. The control wears its ground without anyone feeling it, so its soil says what a family would have done to the ground. Eight seeds show a direction here and no verdict; [what came out](Evo-findings#worn-ground-and-seasons) took 48 more from each start.
+
+## Carcasses and growth
+
+The folder [examples/carcasses](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/evo_observe/examples/carcasses) asks what [carcasses and growing children](Evo-carcasses-and-growth) do. It has four files for the open world and four for each start of the large world. `maze.json` is a sweep that tries carcasses and growth apart, and `maze-both.json` sets both together against the same control. `maze-ground.json` and `maze-ground-both.json` do the same with `--ground on`.
+
+```sh
+tools/evo_observe/experiments.py --jobs 4 --output /tmp/carcasses tools/evo_observe/examples/carcasses/*.json
+```
+
+That is 320 different runs of 40 simulated minutes. [What came out](Evo-findings-carcasses) took 64 seeds from each start.
 
 ## The v0.3.0 batch
 

@@ -15,7 +15,7 @@ Evo is a world where creatures eat, breed, die and slowly learn to live together
 
 [Evo](Evo) · [Project overview](Project-overview) · [Documentation index](Home)
 
-Subpages: [Why brains and schools work this way](Evo-decisions-minds) · [Why the world and its bodies work this way](Evo-decisions-world) · [Why the ground and the seasons work this way](Evo-decisions-world-ground) · [Why camps, crafts and the river work this way](Evo-decisions-settling) · [Why files and codes look as they do](Evo-decisions-formats) · [Why one large world, and an end to a run](Evo-decisions-line) · [Why the screen and the hand work this way](Evo-decisions-window) · [Why the statistics are one bar](Evo-decisions-window-statistics)
+Subpages: [Why brains and schools work this way](Evo-decisions-minds) · [Why the world and its bodies work this way](Evo-decisions-world) · [Why the ground and the seasons work this way](Evo-decisions-world-ground) · [Why carcasses and growing children work this way](Evo-decisions-world-carcasses) · [Why camps, crafts and the river work this way](Evo-decisions-settling) · [Why files and codes look as they do](Evo-decisions-formats) · [Why one large world, and an end to a run](Evo-decisions-line) · [Why the screen and the hand work this way](Evo-decisions-window) · [Why the statistics are one bar](Evo-decisions-window-statistics)
 
 ## The choices that shape everything
 
@@ -44,6 +44,8 @@ A release has one open world, the same for everyone. Bodies push each other asid
 A world that starts with one creature gets a sparse meadow, so that you can follow the family, and nights that make fire worth having. [Read the reasons](Evo-decisions-world).
 
 A ground can wear out and a year can turn, but only when you ask: worn ground cost lives without making families move. [Read the reasons](Evo-decisions-world-ground).
+
+The dead can lie as food for others and children can start small, also only when you ask: small children alone cost families their lives. [Read the reasons](Evo-decisions-world-carcasses).
 
 ## Camps, crafts and the river
 

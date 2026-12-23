@@ -44,6 +44,8 @@ A body has a *size* (0.5 to 2, normally 1) and an *elongation*, its length over 
 
 So a large creature burns more in all but less for each unit of its weight, lives longer, and is slower. It touches, eats, hunts and senses with its own radius. Elongation makes a body faster straight ahead and slower to turn, each by the fourth root of the ratio. At size 1 and elongation 1 every factor is exactly 1. The factors are computed by `scale_of()` in [genes.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/genes.h).
 
+The size of a body is that of a grown creature. Children have it from birth, unless you ask for [growth](Evo-carcasses-and-growth#a-child-that-grows).
+
 Two more genes, *hue* and *pattern*, only change how a creature looks. They exist so that you can see a family drift apart from its cousins.
 
 ## Genes beside the brain
