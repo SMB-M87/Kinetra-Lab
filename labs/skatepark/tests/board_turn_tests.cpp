@@ -101,6 +101,21 @@ float deepest_in_a_shoe(const Pieces &board, const Pieces &rider) {
     return deepest;
 }
 
+float lowest_of(const Pieces &pieces) {
+    float low = 1e9f;
+    for (const auto &piece : pieces)
+        for (const auto &vertex : piece.mesh->mesh().vertices)
+            low = std::min(low, kinetra::to_world(piece.pose, vertex.position).z);
+    return low;
+}
+
+TrickState turning_at(Trick kind, float share, bool backwards = false) {
+    TrickState tricks;
+    tricks.now = {kind, backwards};
+    tricks.seconds = share * feel::flip_seconds;
+    return tricks;
+}
+
 }
 
 TEST_CASE("The feet stay clear of the turning board, from the start of a trick until the landing") {
@@ -347,4 +362,106 @@ TEST_CASE("A trick that is done draws the same board whatever lies under it") {
             CHECK((done > 0 || height < 1));
         }
     }
+}
+
+TEST_CASE("Rolling, a pop, a grab, a grind and a fall without a flip never ask for the height") {
+    auto lasting = rail(PartKind::square_rail);
+    lasting.sizes[Size::length] = 12;
+    Ride ride({ground(), lasting});
+    BoardTurn turn;
+    int asked = 0;
+    const auto go = [&](float seconds, const RideControls &controls, const auto &seen) {
+        int found = 0;
+        for (long i = std::lround(seconds * static_cast<float>(feel::ticks_per_second)); i > 0; --i) {
+            ride.go(feel::tick_seconds, controls);
+            turn.ticked(ride.rider.state().tricks, [&] {
+                ++asked;
+                return 0.f;
+            });
+            found += seen();
+        }
+        return found;
+    };
+    const auto flying = [&] { return ride.rider.airborne(); };
+    const auto grabbing = [&] { return ride.rider.state().tricks.now.kind == Trick::grab; };
+    const auto grinding = [&] { return ride.rider.grinding(); };
+    const auto lying = [&] { return ride.rider.state().stance == Stance::fallen; };
+
+    fly_at(ride, {-20, 5, 0.1f}, {1, 0}, 4);
+    go(0.5f, {}, flying);
+    go(0.3f, {.pop = true}, flying);
+    CHECK(go(0.6f, {}, flying) > 0);
+    fly_at(ride, {-10, 5, 1.2f}, {1, 0}, 4);
+    CHECK(go(0.3f, {.direction = {0, 1}, .trick = true}, grabbing) > 0);
+    go(1, {}, flying);
+    fly_at(ride, {-5, 0, rail_top + 0.1f}, {1, 0}, 4);
+    CHECK(go(1, {}, grinding) > 0);
+    auto state = ride.rider.state();
+    state.board = kinetra::rolling_state_at(
+        {{0, 10, 1}, kinetra::rotation_about({1, 0, 0}, kinetra::half_turn)}, {0, 0, feel::stand});
+    state.air_seconds = 0.2f;
+    state.tricks = {};
+    ride.rider.state(state);
+    CHECK(go(1, {}, lying) > 0);
+    CHECK(asked == 0);
+}
+
+TEST_CASE("A turn that is put away asks nothing more, and one that goes over in a grab is turned out first") {
+    for (const auto trick : turning) {
+        CAPTURE(name({trick, false}));
+        int asked = 0;
+        const auto near_the_ground = [&] {
+            ++asked;
+            return 0.1f;
+        };
+        BoardTurn turn;
+        turn.ticked(turning_at(trick, 0.3f), near_the_ground);
+        REQUIRE(asked == 1);
+        turn.put();
+        turn.ticked({}, near_the_ground);
+        CHECK(asked == 1);
+        for (const float share : {0.f, 1.f})
+            CHECK(turn.shown({}, share).pose == SeenBoard{}.pose);
+
+        turn.ticked(turning_at(trick, 0.3f), near_the_ground);
+        turn.ticked(turning_at(Trick::grab, 0.1f), near_the_ground);
+        CHECK(asked == 3);
+        CHECK_FALSE(turn.shown({}, 1).pose == SeenBoard{}.pose);
+        for (int tick = 0; tick < feel::ticks_per_second / 4; ++tick)
+            turn.ticked(turning_at(Trick::grab, 0.5f), near_the_ground);
+        const int until_whole = asked;
+        turn.ticked(turning_at(Trick::grab, 0.5f), near_the_ground);
+        CHECK(asked == until_whole);
+        CHECK(turn.shown({}, 1).pose == SeenBoard{}.pose);
+    }
+}
+
+TEST_CASE("The turning board stays above the height it was told, in the trick and while turned out") {
+    const SkateboardModel model;
+    const auto low = [&](const SeenBoard &board) {
+        Pieces wood;
+        model.show(board, 1, wood);
+        return lowest_of(wood);
+    };
+    const float flat = low({});
+    for (const auto trick : turning)
+        for (const bool backwards : {false, true})
+            for (const float height : {0.f, 0.02f, 0.05f, 0.1f}) {
+                CAPTURE(name({trick, backwards}));
+                CAPTURE(height);
+                BoardTurn turn, free;
+                const auto told = [&] { return height; };
+                float freest = flat;
+                const auto look = [&](const TrickState &tricks) {
+                    turn.ticked(tricks, told);
+                    free.ticked(tricks);
+                    freest = std::min(freest, low(free.shown({}, 1)));
+                    CHECK(low(turn.shown({}, 1)) > flat - height - 0.01f);
+                };
+                for (int step = 1; step <= 12; ++step)
+                    look(turning_at(trick, static_cast<float>(step) / 24, backwards));
+                for (int tick = 0; tick < 12; ++tick)
+                    look({});
+                CHECK(freest < flat - 0.04f);
+            }
 }
