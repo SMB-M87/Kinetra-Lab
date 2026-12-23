@@ -73,6 +73,7 @@ class Stories {
     };
 
   private:
+    bool same_world(const World &world) const;
     void begin(const World &world);
     void remember(const World &world);
     void tell(Story story, std::span<const std::uint32_t> named);
@@ -86,8 +87,9 @@ class Stories {
     std::vector<Camp> camps_;
     std::array<bool, newcomer_lines> arrived_{};
     std::size_t chronicle_read_{};
+    Event last_event_;
     std::uint64_t hand_fires_{};
-    std::uint32_t last_id_{};
+    std::uint32_t last_id_{}, seed_{};
     std::uint64_t tick_{}, memory_{}, fade_{};
     bool observed_{};
 };

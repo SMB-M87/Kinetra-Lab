@@ -973,6 +973,34 @@ TEST_CASE("a craft is told of its finder, not of a grazer that a fire the hand l
     CHECK(story->place == before.creature(finders[0])->position);
 }
 
+TEST_CASE("another world of the same seed starts the stories anew when the last event told is not its own "
+          "(#647)") {
+    int later = 0;
+    SUBCASE("the same tick") {
+    }
+    SUBCASE("one tick later") {
+        later = 1;
+    }
+    const auto of_tribe = [](std::uint8_t tribe) {
+        return evo::World(
+            settlers(3), 1,
+            std::vector<evo::Founder>{{chaser(), tribe, evo::Role::grazer, evo::Handicap::none, fire}});
+    };
+    auto one = of_tribe(2), other = of_tribe(3);
+    evo::Stories stories;
+    stories.observe(one);
+    while (stories.recent().empty() && one.seconds() < 60) {
+        one.tick();
+        stories.observe(one);
+    }
+    REQUIRE_FALSE(stories.recent().empty());
+    evo::testing::run(other, static_cast<int>(one.ticks()) + later);
+    REQUIRE(other.seed() == one.seed());
+    REQUIRE(other.chronicle().size() >= one.chronicle().size());
+    stories.observe(other);
+    CHECK(stories.recent().empty());
+}
+
 TEST_CASE("a craft is told of its finder, not of a grazer that learned it where another raised a building in "
           "the same tick (#647)") {
     constexpr auto building = static_cast<std::uint8_t>(Craft::building);

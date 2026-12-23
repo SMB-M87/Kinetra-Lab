@@ -463,6 +463,16 @@ bool &Stories::told(const Story &story) {
     return told_.at(static_cast<std::size_t>(story.kind)).at(variant);
 }
 
+bool Stories::same_world(const World &world) const {
+    const auto chronicle = world.chronicle();
+    if (!observed_ || world.seed() != seed_ || chronicle.size() < chronicle_read_)
+        return false;
+    if (chronicle_read_ == 0)
+        return true;
+    const auto &last = chronicle[chronicle_read_ - 1];
+    return last.tick == last_event_.tick && same_matter(last, last_event_);
+}
+
 void Stories::begin(const World &world) {
     clear();
     const double per_second = 1.0 / static_cast<double>(world.settings().tick_seconds);
@@ -487,7 +497,10 @@ void Stories::begin(const World &world) {
 
 void Stories::remember(const World &world) {
     tick_ = world.ticks();
+    seed_ = world.seed();
     chronicle_read_ = world.chronicle().size();
+    if (chronicle_read_ > 0)
+        last_event_ = world.chronicle().back();
     hand_fires_ = world.tally().hand_fires;
     creatures_.clear();
     for (const auto &creature : world.creatures()) {
@@ -520,10 +533,10 @@ void Stories::tell(Story story, std::span<const std::uint32_t> named) {
 }
 
 void Stories::observe(const World &world, std::span<const std::uint32_t> named) {
-    const auto chronicle = world.chronicle();
-    if (observed_ && world.ticks() == tick_ && chronicle.size() >= chronicle_read_)
+    const bool same = same_world(world);
+    if (same && world.ticks() == tick_)
         return;
-    if (!observed_ || world.ticks() != tick_ + 1 || chronicle.size() < chronicle_read_) {
+    if (!same || world.ticks() != tick_ + 1) {
         begin(world);
         return;
     }
