@@ -71,12 +71,16 @@ struct RunValues {
     std::uint32_t seed{};
     std::vector<double> values;
     std::string replay;
+    std::vector<std::size_t> without_data{};
+
+    bool has_data(std::size_t metric) const;
 };
 
 struct Pair {
     std::uint32_t seed{};
     std::vector<double> baseline, candidate;
     std::string candidate_replay;
+    std::vector<std::size_t> baseline_without_data{}, candidate_without_data{};
 };
 
 struct Pairing {

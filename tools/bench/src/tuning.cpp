@@ -391,8 +391,14 @@ Score score_runs(std::span<const RunValues> baseline, std::span<const RunValues>
         auto match = std::find_if(score.scenarios.begin(), score.scenarios.end(),
                                   [&](const WorstSeed &worst) { return worst.scenario == run.scenario; });
         if (match == score.scenarios.end()) {
-            score.scenarios.push_back({.scenario = run.scenario, .seed = run.seed, .value = value});
-        } else if (better_value(match->value, value, direction)) {
+            score.scenarios.push_back({.scenario = run.scenario,
+                                       .seed = run.seed,
+                                       .value = value,
+                                       .has_data = run.has_data(metric)});
+            continue;
+        }
+        match->has_data = match->has_data || run.has_data(metric);
+        if (better_value(match->value, value, direction)) {
             match->seed = run.seed;
             match->value = value;
         }
@@ -442,9 +448,9 @@ std::vector<std::string> failed_constraints(const Objective &constraints, std::s
 
 std::vector<std::string> unmeasured_scenarios(const Metric &metric, const Score &score) {
     std::vector<std::string> names;
-    if (metric.direction == Direction::lower_is_better && !metric.zero_means_none())
+    if (metric.direction == Direction::lower_is_better)
         for (const auto &worst : score.scenarios)
-            if (worst.scored && worst.value == 0)
+            if (worst.scored && worst.value == 0 && (!metric.zero_means_none() || !worst.has_data))
                 names.push_back(worst.scenario);
     return names;
 }

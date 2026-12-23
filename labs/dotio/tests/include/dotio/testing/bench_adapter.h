@@ -134,12 +134,14 @@ class BenchMetrics {
         Metric{"ticks_per_second", "updates per wall-clock second", false, Pooling::log_ratio,
                Zero::not_measured},
         Metric{"capture_gap", "rounds to capture beyond the exact value", true, Pooling::difference,
-               Zero::not_measured},
+               Zero::none},
         Metric{"uncaptured", "starts not captured within the cap", true, Pooling::difference, Zero::none},
     };
     static constexpr std::array<Tier, 0> objective{};
 
     std::vector<double> values(std::span<const std::string> fields) const;
+
+    bool has_data(std::string_view metric, std::span<const std::string> fields) const;
 };
 
 BehaviorRun play_behavior(std::uint32_t seed, Difficulty difficulty, std::uint64_t ticks, WanderMode wander,

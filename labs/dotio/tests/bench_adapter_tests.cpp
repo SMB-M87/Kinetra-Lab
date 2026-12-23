@@ -338,7 +338,30 @@ TEST_CASE("the metrics that are zero without data, where less is better, do not 
         if (metric.lower_is_better && metric.zero == BenchMetrics::Zero::not_measured)
             not_measured.push_back(metric.name);
     CHECK(not_measured == std::vector<std::string_view>{"pursuit_s", "turning_per_cell", "peak_curvature",
-                                                        "path_length_ratio", "capture_gap"});
+                                                        "path_length_ratio"});
+}
+
+TEST_CASE("a capture gap of zero is perfect play in a capture game, and no data outside one (#248)") {
+    const auto gap = std::find_if(BenchMetrics::metrics.begin(), BenchMetrics::metrics.end(),
+                                  [](const auto &metric) { return metric.name == "capture_gap"; });
+    REQUIRE(gap != BenchMetrics::metrics.end());
+    CHECK(gap->zero == BenchMetrics::Zero::none);
+    const auto bench = adapter({"easy", "capture-1", "capture-3"}, {{"level-2", R"({"strength": 2})"}}, 0.5);
+    const BenchMetrics metrics;
+    const auto line = [&](const BehaviorRun &result) {
+        return fields("level-2,x,1," + values(bench, result) + ",900,12000,kinetra_bench run x.json");
+    };
+    const auto play = [&](std::size_t scenario) {
+        return line(bench.run({.variant = 0, .scenario = scenario, .seed = 1}, std::nullopt));
+    };
+    const auto at = std::size_t(gap - BenchMetrics::metrics.begin());
+    const auto pursuit = play(0), perfect = play(1), three = play(2);
+    CHECK(metrics.values(pursuit).at(at) == 0);
+    CHECK_FALSE(metrics.has_data("capture_gap", pursuit));
+    CHECK(metrics.has_data("overlap_ticks", pursuit));
+    CHECK(metrics.values(perfect).at(at) == 0);
+    CHECK(metrics.has_data("capture_gap", perfect));
+    CHECK(metrics.has_data("capture_gap", three));
 }
 
 TEST_CASE("the comparison's metrics are read from a line of runs.csv") {

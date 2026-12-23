@@ -78,13 +78,20 @@ template <class Metrics>
 std::vector<RunValues> run_values(const Metrics &metrics, std::string_view columns, std::string_view runs_csv,
                                   const std::string &which) {
     std::vector<RunValues> runs;
-    for (const auto &fields : runs_lines(columns, runs_csv, which))
+    for (const auto &fields : runs_lines(columns, runs_csv, which)) {
+        std::vector<std::size_t> without_data;
+        if constexpr (requires { metrics.has_data(std::string_view{}, fields); })
+            for (std::size_t m = 0; m < Metrics::metrics.size(); ++m)
+                if (!metrics.has_data(Metrics::metrics[m].name, fields))
+                    without_data.push_back(m);
         runs.push_back({.variant = fields[0],
                         .scenario = fields[1],
                         .seed = kinetra_lab::number_argument<std::uint32_t>(fields[2], which + ": bad seed " +
                                                                                            fields[2]),
                         .values = metrics.values(fields),
-                        .replay = fields.back()});
+                        .replay = fields.back(),
+                        .without_data = std::move(without_data)});
+    }
     return runs;
 }
 }

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -692,4 +693,27 @@ TEST_CASE("the tuned metric keeps what its zero means in the lab's table") {
         CHECK(bench::unmeasured_scenarios(tuned, score).empty() != rejected);
     }
     CHECK_THROWS_AS(bench::tuned_metric<Metrics>("no_such_metric", 60), std::runtime_error);
+}
+
+TEST_CASE("a run of i4sim without a goal has no waiting per goal hour, one in which nobody waits has zero") {
+    using Metrics = i4sim::test::BenchMetrics;
+    const Metrics metrics(std::vector<std::string>{"a"}, std::vector<std::string>{"{}"});
+    const std::string columns(i4sim::test::BenchAdapter::columns);
+    const auto table = [&](const std::string &goal_seconds) {
+        std::string line = "a,floor,1", name;
+        std::istringstream names(columns.substr(columns.find("seed,") + 5));
+        while (std::getline(names, name, ','))
+            line += name == "active_goal_mover_s" ? "," + goal_seconds : ",0";
+        return bench::runs_header(columns) + '\n' + line + ",12,3400,x\n";
+    };
+    const auto tuned = bench::tuned_metric<Metrics>("waiting_s_per_goal_h", 60);
+    const auto unmeasured = [&](const std::string &goal_seconds) {
+        const auto clean = bench::run_values(metrics, columns, table(goal_seconds), "runs.csv");
+        auto waited = clean;
+        waited[0].values[tuned.first] = 5;
+        return bench::unmeasured_scenarios(
+            tuned.second, bench::score_runs(waited, clean, tuned.first, tuned.second.direction));
+    };
+    CHECK(unmeasured("720").empty());
+    CHECK(unmeasured("0") == std::vector<std::string>{"floor"});
 }

@@ -61,6 +61,7 @@ struct WorstSeed {
     std::uint32_t seed{};
     double value{}, share{};
     bool scored{true};
+    bool has_data{true};
 };
 
 struct Score {

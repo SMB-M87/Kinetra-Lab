@@ -61,7 +61,9 @@ Pairing make_pairing(std::string candidate_name, std::string baseline_name,
         pairing.pairs[s].push_back({.seed = run->seed,
                                     .baseline = match->second->values,
                                     .candidate = run->values,
-                                    .candidate_replay = run->replay});
+                                    .candidate_replay = run->replay,
+                                    .baseline_without_data = match->second->without_data,
+                                    .candidate_without_data = run->without_data});
     }
     return pairing;
 }
@@ -242,20 +244,26 @@ bool zero_in_every_run(const std::vector<Pair> &pairs, std::size_t m, bool candi
     });
 }
 
-bool zero_says_nothing(const Metric &metric) {
-    return metric.direction == Direction::higher_is_better ||
-           metric.pooling == Pooling::log_ratio_where_defined || !metric.zero_means_none();
+bool nothing_measured(const Metric &metric, std::size_t m, const std::vector<Pair> &pairs, bool candidate) {
+    const auto without_data = [&](const Pair &pair) {
+        const auto &metrics = candidate ? pair.candidate_without_data : pair.baseline_without_data;
+        return std::find(metrics.begin(), metrics.end(), m) != metrics.end();
+    };
+    return zero_in_every_run(pairs, m, candidate) &&
+           (!metric.zero_means_none() || std::all_of(pairs.begin(), pairs.end(), without_data));
 }
 
 Evidence evidence_of(const Metric &metric, std::size_t m, const std::vector<Pair> &pairs) {
-    const bool baseline_zero = zero_in_every_run(pairs, m, false),
-               candidate_zero = zero_in_every_run(pairs, m, true);
-    if (baseline_zero && candidate_zero)
-        return zero_says_nothing(metric) ? Evidence::neither_side : Evidence::both_sides;
-    const bool unmeasured_would_be_best =
-        metric.direction == Direction::lower_is_better && !metric.zero_means_none();
-    return baseline_zero != candidate_zero && unmeasured_would_be_best ? Evidence::one_side
-                                                                       : Evidence::both_sides;
+    const bool baseline_nothing = nothing_measured(metric, m, pairs, false),
+               candidate_nothing = nothing_measured(metric, m, pairs, true);
+    const bool zero_never_best =
+        metric.direction == Direction::higher_is_better || metric.pooling == Pooling::log_ratio_where_defined;
+    if ((baseline_nothing && candidate_nothing) ||
+        (zero_never_best && zero_in_every_run(pairs, m, false) && zero_in_every_run(pairs, m, true)))
+        return Evidence::neither_side;
+    return baseline_nothing != candidate_nothing && metric.direction == Direction::lower_is_better
+               ? Evidence::one_side
+               : Evidence::both_sides;
 }
 
 void find_evidence(ComparisonRow &row, const Metric &metric, const Pairing &pairing) {
@@ -289,12 +297,12 @@ void judge_limit(ComparisonRow &row, const Metric &metric, const Tier &tier, con
     for (const auto &pairs : pairing.pairs) {
         for (const auto &pair : pairs)
             largest = std::max(largest, pair.candidate[row.metric]);
-        const bool candidate_zero = zero_in_every_run(pairs, row.metric, true);
-        measured = measured || !candidate_zero;
-        lost = lost || (candidate_zero && !zero_in_every_run(pairs, row.metric, false));
+        const bool candidate_nothing = nothing_measured(metric, row.metric, pairs, true);
+        measured = measured || !candidate_nothing;
+        lost = lost || (candidate_nothing && !nothing_measured(metric, row.metric, pairs, false));
     }
     row.verdict = judge_at_most(largest, tier.limit);
-    if (row.verdict == Verdict::within_limit && !metric.zero_means_none() && (lost || !measured))
+    if (row.verdict == Verdict::within_limit && (lost || !measured))
         row.verdict = Verdict::inconclusive;
 }
 
@@ -749,6 +757,10 @@ void write_descriptive(std::ostream &out, const Objective &objective, const Cand
             << change_text(row) << " | " << interval_text(row) << " | " << outcomes_text(row) << " |\n";
     }
 }
+}
+
+bool RunValues::has_data(std::size_t metric) const {
+    return std::find(without_data.begin(), without_data.end(), metric) == without_data.end();
 }
 
 std::vector<Pairing> pair_variants(std::span<const RunValues> runs, std::string_view baseline) {

@@ -1406,6 +1406,58 @@ TEST_CASE("a limit holds only where the candidate measured, unless its zero mean
     CHECK(status(true, waiting(0, 0), waiting(0, 0)) == 0);
 }
 
+namespace {
+std::vector<bench::Pairing> waiting_with_data(const Values &baseline, bool baseline_data,
+                                              const Values &candidate, bool candidate_data) {
+    auto all = runs("base", baseline);
+    for (auto &run : all)
+        if (!baseline_data && run.scenario == "small")
+            run.without_data = {2};
+    for (auto run : runs("candidate-1", candidate)) {
+        if (!candidate_data && run.scenario == "small")
+            run.without_data = {2};
+        all.push_back(run);
+    }
+    return bench::pair_variants(all, "base");
+}
+}
+
+TEST_CASE("a metric whose zero means none is judged by it only in a scenario whose runs held data") {
+    using bench::Verdict;
+    const auto declared = waiting_zero_is_none(true);
+    const auto each = [&](const CountGate &gate) {
+        return bench::with_scenario_gate(declared, "waiting_s", gate.margin, gate.rule, gate.floor,
+                                         {"small"});
+    };
+    const auto judged = [&](const CountGate &gate, const std::vector<bench::Pairing> &pairings) {
+        const auto results = bench::compare(each(gate), pairings);
+        return std::pair{scenario_row_of(results.at(0), "small", 2).verdict, bench::verdict_status(results)};
+    };
+    using Judged = std::pair<std::optional<Verdict>, int>;
+    const auto some = waiting(10, 9), none = waiting(0, 9);
+    CHECK(judged(gain, waiting_with_data(some, true, none, true)) == Judged{Verdict::better, 0});
+    CHECK(judged(gain, waiting_with_data(some, true, none, false)) == Judged{Verdict::inconclusive, 3});
+    CHECK(judged(relative, waiting_with_data(none, true, none, true)) == Judged{Verdict::not_worse, 0});
+    CHECK(judged(relative, waiting_with_data(none, false, none, false)) == Judged{std::nullopt, 3});
+    CHECK(judged(relative, waiting_with_data(none, true, none, false)) == Judged{Verdict::inconclusive, 3});
+    CHECK(judged(relative, waiting_with_data(none, false, none, true)) == Judged{Verdict::inconclusive, 3});
+
+    const auto pooled_status = [&](bool candidate_data) {
+        const auto gated = bench::with_gate(declared, "waiting_s", 0.1, bench::Rule::better);
+        return bench::verdict_status(
+            bench::compare(gated, waiting_with_data(some, true, waiting(0, 1), candidate_data)));
+    };
+    CHECK(pooled_status(true) == 0);
+    CHECK(pooled_status(false) == 3);
+    const auto limit_status = [&](bool candidate_data) {
+        const auto gated = bench::with_gate(declared, "waiting_s", 0, bench::Rule::at_most, 0, 10);
+        return bench::verdict_status(
+            bench::compare(gated, waiting_with_data(some, true, none, candidate_data)));
+    };
+    CHECK(limit_status(true) == 0);
+    CHECK(limit_status(false) == 3);
+}
+
 TEST_CASE("the report says why a gate without a measurement does not pass") {
     const auto undeclared = waiting_zero_is_none(false);
     const auto pooled_gate = bench::with_gate(undeclared, "waiting_s", 0.1, bench::Rule::not_worse);

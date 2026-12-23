@@ -97,7 +97,7 @@ class BenchMetrics {
                false, Zero::goal},
         Metric{"products_per_hour", "products per simulated hour", false, true, Zero::none},
         Metric{"waiting_s_per_goal_h", "mover-seconds waiting per mover-hour with a goal", true, false,
-               Zero::not_measured},
+               Zero::none},
         Metric{"waiting_mover_s", "mover-seconds waiting, by displacement", true, false, Zero::none},
         Metric{"invariant_violations", "invariant violations", true, false, Zero::goal},
         Metric{"contacts", "contacts", true, false, Zero::goal},
@@ -145,6 +145,8 @@ class BenchMetrics {
     BenchMetrics(std::span<const std::string> variants, std::span<const std::string> variant_settings);
 
     std::vector<double> values(std::span<const std::string> fields) const;
+
+    bool has_data(std::string_view metric, std::span<const std::string> fields) const;
 
   private:
     std::vector<std::string> variants_;
