@@ -39,6 +39,8 @@ struct GeometrySettings {
 struct PlanningSettings {
     bool wait_for_graph{};
     bool detour_clearance{};
+    bool pressed_margin{};
+    bool keep_corner{};
 };
 
 struct MotionSettings {

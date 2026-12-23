@@ -125,6 +125,10 @@ VariantPlanning parse_variant_planning(const std::string &json, const std::strin
             flag = &planning.settings.wait_for_graph;
         else if (item.key() == "detourClearance")
             flag = &planning.settings.detour_clearance;
+        else if (item.key() == "pressedMargin")
+            flag = &planning.settings.pressed_margin;
+        else if (item.key() == "keepCorner")
+            flag = &planning.settings.keep_corner;
         else if (item.key() == "planOnly")
             flag = &planning.plan_only;
         else

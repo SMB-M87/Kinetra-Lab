@@ -10,6 +10,17 @@
 namespace i4sim::detail {
 using namespace kinetra;
 namespace {
+bool cuts_a_corner(const Goals &goals, std::size_t mover, std::span<const Vec2> route) {
+    const auto &movers = goals.fleet.movers;
+    const auto &m = movers[mover];
+    const Vec2 extent = m.body.half_extents + goals.motion.clearance();
+    return std::ranges::any_of(movers, [&](const Mover &other) {
+        return &other != &m && length(other.body.velocity) < goals.motion.stop_speed &&
+               swept_box_overlaps(m.body.position, route[1], extent, other.body) &&
+               !swept_box_overlaps(route[0], route[1], extent, other.body);
+    });
+}
+
 bool follow_route(Goals &goals, std::size_t i) {
     auto &m = goals.fleet.movers[i];
     auto &tracking = goals.fleet.progress[i];
@@ -44,7 +55,11 @@ bool follow_route(Goals &goals, std::size_t i) {
         m.route.advance(
             m.body.position, 1,
             PassWithinReach{goals.floor.grid(), m.body.half_extents, goals.motion.scaled(waypoint_reach_mm),
-                            route_ties(goals.motion.settings), [&](std::span<const Vec2> remaining) {
+                            route_ties(goals.motion.settings), [&](std::span<const Vec2> route) {
+                                const auto remaining = route.subspan(1);
+                                if (goals.motion.settings.planning.keep_corner &&
+                                    cuts_a_corner(goals, i, route))
+                                    return false;
                                 return leg_open(goals.floor, m.body.position, remaining) &&
                                        (!temporary || MakeWay::shortcut_clear(goals, m, remaining));
                             }});

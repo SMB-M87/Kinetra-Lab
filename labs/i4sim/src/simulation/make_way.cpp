@@ -655,8 +655,8 @@ void MakeWay::steer_yields(const FloorPlan &floor, Fleet &fleet, const PerTickSe
             yield->route.advance(
                 m.body.position, 1,
                 PassWithinReach{floor.grid(), m.body.half_extents, waypoint_reach_mm * floor.length_scale(),
-                                route_ties(motion.settings), [&](std::span<const Vec2> remaining) {
-                                    return leg_open(floor, m.body.position, remaining);
+                                route_ties(motion.settings), [&](std::span<const Vec2> route) {
+                                    return leg_open(floor, m.body.position, route.subspan(1));
                                 }});
         yield->arrived = yield->arrived || (distance(m.body.position, yield->route.route().back()) <
                                                 motion.scaled(final_approach_mm) &&
