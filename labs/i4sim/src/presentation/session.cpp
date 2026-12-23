@@ -764,9 +764,12 @@ class FactorySession final : public kinetra_lab::Session {
         }
     }
     void rename(FloorFile floor, std::string_view name) {
-        if (auto refusal = desk_.files().rename(floor, name))
-            screen_.refuse(std::move(*refusal));
-        else
+        if (auto refusal = desk_.files().rename(floor, name)) {
+            if (desk_.files().outdated(floor))
+                screen_.changed_elsewhere(desk_.cards(), floor, std::move(*refusal));
+            else
+                screen_.refuse(floor, std::move(*refusal));
+        } else
             screen_.renamed(desk_.cards(), floor);
     }
     void remove(const FloorFile &floor) {

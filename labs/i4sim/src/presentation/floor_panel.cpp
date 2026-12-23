@@ -138,6 +138,12 @@ void FloorPanel::refuse(std::string reason) {
     refusal_ = std::move(reason);
 }
 
+void FloorPanel::changed_elsewhere(std::string name, Blueprint floor, std::string reason) {
+    name_ = std::move(name);
+    floor_ = std::move(floor);
+    refuse(std::move(reason));
+}
+
 void FloorPanel::still_there(std::string name, Blueprint floor, std::string reason) {
     name_ = std::move(name);
     floor_ = std::move(floor);

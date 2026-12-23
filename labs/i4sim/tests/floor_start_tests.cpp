@@ -218,6 +218,74 @@ TEST_CASE("RENAME takes the keyboard: Enter keeps the name, Esc does not, a take
     CHECK(screen.session->status() == "LINE A | RUNNING");
 }
 
+TEST_CASE("RENAME works at the second try after another window changed the floor") {
+    const auto store = memory_store();
+    keep_floor(store);
+    keep_floor(store);
+    Screen screen(desktop, store);
+    screen.open("i4sim.screen.own", 1);
+    screen.click("i4sim.floor.rename");
+    FloorFiles other(store);
+    auto theirs = other.list().floors.at(1);
+    REQUIRE(theirs.name == "MY FLOOR 1");
+    REQUIRE(other.save(theirs, starting_floor("ANY")));
+    screen.input.type(" A");
+    screen.input.tap(Key::enter);
+    screen.frames();
+    CHECK_MESSAGE(shows(*screen.session, "i4sim.floor.name"), "the refused name stays to be tried again");
+    CHECK(other.open(theirs.entry) == theirs.floor);
+    screen.input.tap(Key::enter);
+    screen.frames();
+    CHECK_FALSE(shows(*screen.session, "i4sim.floor.name"));
+    CHECK(shows(*screen.session, "i4sim.floor.panel"));
+    auto expected = *theirs.floor;
+    expected.name = "MY FLOOR 1 A";
+    CHECK(other.open(theirs.entry) == expected);
+    CHECK(kept_in(store).size() == 2);
+    screen.click("i4sim.floor.run");
+    CHECK(screen.session->status() == "MY FLOOR 1 A | RUNNING");
+}
+
+TEST_CASE("RENAME of a floor that another window deleted takes it from the list") {
+    const auto store = memory_store();
+    keep_floor(store);
+    keep_floor(store);
+    Screen screen(desktop, store);
+    screen.open("i4sim.screen.own", 1);
+    screen.click("i4sim.floor.rename");
+    FloorFiles other(store);
+    REQUIRE_FALSE(other.remove(other.list().floors.at(1)));
+    screen.input.type(" A");
+    screen.input.tap(Key::enter);
+    screen.frames();
+    CHECK_FALSE(shows(*screen.session, "i4sim.floor.panel"));
+    CHECK(count_shown(*screen.session, "i4sim.screen.own") == 1);
+    const auto left = kept_in(store);
+    REQUIRE(left.size() == 1);
+    CHECK(left[0].name == "MY FLOOR 2");
+}
+
+TEST_CASE("RENAME works at the second try after its first write landed unchecked") {
+    const auto store = std::make_shared<FailingStore>();
+    keep_floor(store);
+    Screen screen(desktop, store);
+    screen.open("i4sim.screen.own");
+    screen.click("i4sim.floor.rename");
+    store->fault = FailingStore::Fault::unread;
+    screen.input.type(" A");
+    screen.input.tap(Key::enter);
+    screen.frames();
+    CHECK(shows(*screen.session, "i4sim.floor.name"));
+    store->fault = FailingStore::Fault::none;
+    screen.input.tap(Key::enter);
+    screen.frames();
+    CHECK_FALSE(shows(*screen.session, "i4sim.floor.name"));
+    CHECK(shows(*screen.session, "i4sim.floor.panel"));
+    const auto kept = kept_in(store);
+    REQUIRE(kept.size() == 1);
+    CHECK(kept[0].name == "MY FLOOR 1 A");
+}
+
 TEST_CASE("a finger cannot rename, because a phone opens no keyboard, and reads why") {
     const auto store = memory_store();
     keep_floor(store);

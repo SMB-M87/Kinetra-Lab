@@ -64,6 +64,7 @@ class FloorFiles {
     void keep_unsaved(FloorFile file);
     std::vector<FloorFile> save_unsaved();
     std::optional<std::string> rename(FloorFile &file, std::string_view name);
+    bool outdated(const FloorFile &file) const;
     std::optional<std::string> remove(const FloorFile &file);
 
   private:

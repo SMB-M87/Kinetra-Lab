@@ -263,6 +263,15 @@ bool FloorFiles::still_mine(FloorFile &file) const {
     return mine;
 }
 
+bool FloorFiles::outdated(const FloorFile &file) const {
+    try {
+        const auto text = store_->read(file.entry);
+        return !text || !wrote(file, *text);
+    } catch (const std::exception &) {
+        return false;
+    }
+}
+
 bool FloorFiles::name_taken(std::string_view name, const FloorFile &by,
                             const std::vector<FloorFile> &floors) const {
     const auto named = [name](const FloorFile &file) { return same_name(file.name, name); };
