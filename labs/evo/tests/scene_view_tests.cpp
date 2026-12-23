@@ -272,9 +272,9 @@ TEST_CASE("one seed and one input give one run of Evo in every view" * doctest::
             CHECK(other.camera.position == flat.camera.position);
             CHECK(other.camera.pixels_per_unit == flat.camera.pixels_per_unit);
         };
-        for (const auto &[view_name, view] : tilted_views) {
-            CAPTURE(view_name);
-            same(play([view = view](int) { return view; }));
+        for (const auto &tilted : tilted_views) {
+            CAPTURE(tilted.name);
+            same(play([&tilted](int) { return tilted.view; }));
         }
         same(play([](int frame) { return scene_views[std::size_t(frame / 7) % scene_views.size()].view; }));
     }
