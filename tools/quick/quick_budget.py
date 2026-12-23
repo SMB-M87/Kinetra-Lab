@@ -99,7 +99,7 @@ def read_log(build: Path) -> dict[str, float]:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="Check the size of the preset dev-quick.")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--preset", required=True)
     parser.add_argument("--build", required=True, type=Path)
     parser.add_argument("--limit", type=float, default=LIMIT)

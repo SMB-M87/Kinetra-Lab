@@ -62,6 +62,7 @@ kinetra_evo_arguments:first-cart
 kinetra_evo_arguments:mode-options
 kinetra_evo_bench_adapter:a run lives the world's own ticks, and its event log changes nothing (#993)
 kinetra_evo_bench_adapter:the columns tell how the population fared, and add up (#993)
+kinetra_evo_control_observed
 kinetra_evo_control_record_session
 kinetra_evo_control_record_session:observed
 kinetra_evo_control_record_session:open-world
