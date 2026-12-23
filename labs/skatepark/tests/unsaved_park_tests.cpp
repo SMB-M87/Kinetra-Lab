@@ -248,3 +248,18 @@ TEST_CASE("Once nothing is unsaved, there is no warning left that it cannot be k
         CHECK(copy.message() == "");
     }
 }
+
+TEST_CASE("A copy goes at once after a save, also when the write before it was refused") {
+    Bench bench;
+    UnsavedPark copy(bench.store, false);
+    copy.follow(bench.now(), 0);
+    bench.park = field(2);
+    bench.store->feels(MoodyStore::Mood::full);
+    copy.follow(bench.now(), unsaved_seconds);
+    CHECK_FALSE(copy.message().empty());
+    CHECK_FALSE(bench.text().empty());
+    bench.store->feels(MoodyStore::Mood::fine);
+    copy.follow(bench.now(false), 0);
+    CHECK(bench.text().empty());
+    CHECK(copy.message().empty());
+}

@@ -11,7 +11,7 @@
 namespace skatepark {
 namespace {
 
-constexpr std::size_t unsaved_file_limit = 2 * park_file_limit;
+constexpr std::size_t unsaved_file_limit = 2 * park_file_limit, longest_entry = 4096;
 
 UnsavedFile refused(std::string message) {
     return {.file = {.kept = {}, .message = std::move(message), .problems = {}}, .entry = {}};
@@ -25,7 +25,7 @@ UnsavedFile read_unsaved(std::string_view text) {
     if (decoded.status == kinetra_lab::Document::Read::unreadable)
         return refused("The park you did not save is damaged and cannot be opened");
     kinetra_lab::SceneFields data(&decoded.data, "/data", decoded.problems);
-    auto entry = data.text("entry", kinetra_lab::scene_name_longest * 2, "");
+    auto entry = data.text("entry", longest_entry, "");
     const auto park = data.text("park", park_file_limit, "");
     if (!decoded.problems.empty())
         return refused("The park you did not save is damaged and cannot be opened");
@@ -82,7 +82,8 @@ void UnsavedPark::drop() {
     } catch (const std::runtime_error &error) {
         message_ = std::string("The park you did not save could not be removed: ") + error.what();
     }
-    if (!here_)
+    stuck_ = here_;
+    if (!stuck_)
         since_ = unsaved_seconds;
 }
 
@@ -98,7 +99,9 @@ void UnsavedPark::follow(const UnsavedNow &now, double elapsed) {
     since_ += elapsed;
     const bool due = since_ >= unsaved_seconds;
     if (!now.unsaved) {
-        if (here_ && (due || message_.empty()))
+        if (!here_)
+            message_.clear();
+        else if (due || !stuck_)
             drop();
     } else if (due && !written(now)) {
         write(now);
@@ -136,6 +139,7 @@ void UnsavedPark::write(const UnsavedNow &now) {
     last_ = std::move(kept);
     last_entry_ = now.entry;
     here_ = true;
+    stuck_ = false;
     message_.clear();
 }
 

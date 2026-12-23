@@ -51,7 +51,7 @@ class UnsavedPark {
     KeptPark last_;
     std::string last_entry_, message_;
     double since_{unsaved_seconds};
-    bool silent_{}, here_{};
+    bool silent_{}, here_{}, stuck_{};
 };
 
 }
