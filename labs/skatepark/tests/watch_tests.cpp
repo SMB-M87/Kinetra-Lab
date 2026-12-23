@@ -791,6 +791,103 @@ TEST_CASE("Keys, controller, mouse and finger each open watching from the ride a
         }
 }
 
+TEST_CASE("A park changed in BUILD is the park WATCH shows, and its riders ride there") {
+    Player player;
+    const auto parts = player.session->park().size();
+    const auto solids = player.session->place().scene.size();
+    const auto watched_as_built = [&] {
+        player.tap(Key::v);
+        REQUIRE(player.watching());
+        const auto *watch = player.session->watch();
+        const auto &built = player.session->place().scene, &ridden = watch->riders().scene();
+        CHECK(ridden.size() == built.size());
+        for (const auto &part : player.session->park()) {
+            const kinetra::Ray3 down{{part.place.x, part.place.y, 5}, {0, 0, -1}};
+            const auto here = built.cast(down, 10), there = ridden.cast(down, 10);
+            REQUIRE((here && there));
+            CHECK(there->distance == doctest::Approx(here->distance));
+        }
+        for (const auto &piece : player.session->model().pieces())
+            CHECK(std::ranges::any_of(watch->scene().fixed,
+                                      [&](const auto &shown) { return shown.mesh == piece.mesh; }));
+        CHECK(watch->riders().count() > 0);
+        player.touch.frames(60);
+        player.tap(Key::v);
+        REQUIRE_FALSE(player.watching());
+    };
+    player.tap(Key::b);
+    REQUIRE(player.session->build().open());
+    for (std::size_t tool = 0;
+         tool < player.session->build().tools().size() && player.session->park().size() == parts; ++tool) {
+        player.tap(Key::e);
+        player.tap(Key::space);
+    }
+    REQUIRE(player.session->park().size() == parts + 1);
+    REQUIRE(player.session->place().scene.size() > solids);
+    player.tap(Key::b);
+    REQUIRE_FALSE(player.session->build().open());
+    watched_as_built();
+    player.tap(Key::b);
+    player.tap(Key::u);
+    player.tap(Key::b);
+    REQUIRE(player.session->park().size() == parts);
+    watched_as_built();
+}
+
+TEST_CASE("BUILD and WATCH never open inside each other") {
+    Player player;
+    const auto building = [&] { return player.session->build().open(); };
+    player.tap(Key::b);
+    REQUIRE(building());
+    player.tap(Key::v);
+    CHECK((building() && !player.watching()));
+    player.session->open_watch();
+    CHECK((building() && !player.watching()));
+    player.tap(Key::b);
+    REQUIRE_FALSE(building());
+    player.press({Key::pad_down, Key::pad_a, Key::pad_b});
+    REQUIRE(building());
+    player.press({Key::pad_up, Key::pad_a, Key::pad_b});
+    CHECK((building() && !player.watching()));
+    player.tap(Key::b);
+    REQUIRE_FALSE(building());
+    player.tap(Key::v);
+    REQUIRE(player.watching());
+    player.tap(Key::b);
+    CHECK((player.watching() && !building()));
+    player.press({Key::pad_down, Key::pad_a, Key::pad_b});
+    CHECK((player.watching() && !building()));
+    player.tap(Key::v);
+    REQUIRE_FALSE(player.watching());
+    player.press({Key::b, Key::v});
+    CHECK(building() != player.watching());
+}
+
+TEST_CASE("A finger anywhere on a button of the ride presses that button, on every phone") {
+    using skatepark::RideAction;
+    constexpr std::array buttons{std::pair{RideAction::build, Key::b}, std::pair{RideAction::watch, Key::v},
+                                 std::pair{RideAction::camera, Key::c}, std::pair{RideAction::pause, Key::p}};
+    for (const Vec2 viewport : {Vec2{320, 568}, Vec2{360, 640}, phone}) {
+        CAPTURE(viewport.x);
+        Player player(viewport);
+        for (const auto &[action, back] : buttons)
+            for (const float across : {0.05f, 0.95f})
+                for (const float down : {0.05f, 0.95f}) {
+                    CAPTURE(static_cast<int>(action));
+                    CAPTURE(across);
+                    CAPTURE(down);
+                    const auto rect = skatepark::button_rect(action, viewport);
+                    player.press(rect.corner + Vec2{rect.size.x * across, rect.size.y * down}, true);
+                    REQUIRE(player.session->build().open() == (action == RideAction::build));
+                    REQUIRE(player.watching() == (action == RideAction::watch));
+                    REQUIRE((player.session->view() == skatepark::RideView::map) ==
+                            (action == RideAction::camera));
+                    REQUIRE(player.session->paused() == (action == RideAction::pause));
+                    player.tap(back);
+                }
+    }
+}
+
 TEST_CASE("The player's ride stands still while watching and goes on after it") {
     Player player;
     player.touch.input.press(Key::w);

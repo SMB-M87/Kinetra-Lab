@@ -6,7 +6,6 @@
 #include <kinetra/view/ui/touch_target.h>
 
 #include <algorithm>
-#include <cmath>
 #include <iomanip>
 #include <limits>
 #include <sstream>
@@ -44,18 +43,9 @@ std::optional<std::size_t> buttons_frame(ui::Frame &frame, std::span<const Scree
     const auto actions = kinetra::ui_actions(frame.input());
     const Vec2 at = actions.point.position;
     const auto rects = button_rects(buttons, viewport);
-    std::optional<std::size_t> pointed;
-    float nearest = std::numeric_limits<float>::infinity();
-    for (std::size_t i = 0; i < rects.size(); ++i) {
+    for (std::size_t i = 0; i < rects.size(); ++i)
         frame.explain(rects[i], buttons[i].card);
-        const ui::Rect reach =
-            ui::touch_target(rects[i], ui::touch_minimum(actions.device, frame.input().density));
-        const float away = std::abs(at.x - rects[i].center().x);
-        if (reach.contains(at) && away < nearest) {
-            nearest = away;
-            pointed = i;
-        }
-    }
+    const auto pointed = ui::touch_hit(rects, at, ui::touch_minimum(actions.device, frame.input().density));
     if (kinetra::Runtime *runtime = frame.runtime())
         for (std::size_t i = 0; i < rects.size(); ++i)
             ui::draw_text_button(*runtime, frame.theme(), rects[i], buttons[i].label, 1, pointed == i);
