@@ -57,6 +57,20 @@ std::vector<float> along(float from, float to, float radius) {
     return line;
 }
 
+template <typename Free> std::optional<Vec2> first_place(Aabb area, float radius, Free free) {
+    const auto rows = along(area.min.y, area.max.y, radius);
+    for (const float x : along(area.min.x, area.max.x, radius))
+        for (const float y : rows)
+            if (const Vec2 place{x, y}; free(place))
+                return place;
+    return std::nullopt;
+}
+
+bool clear_of(const Body &wall, const Body &body, float touching) {
+    const auto contact = collide(body, wall);
+    return !contact || contact->penetration <= touching;
+}
+
 Vec2 own_home(Vec2 place, std::span<const Agent> agents) {
     while (std::ranges::any_of(
         agents, [&](const Agent &agent) { return distance(agent.home(), place) < home_step / 2; }))
@@ -68,6 +82,15 @@ void send(Agent &agent, Vec2 stop, const RuleWorld &world) {
     world.passing.cancel(agent.body(), world.population.agents());
     agent.retarget(stop);
 }
+}
+
+bool entrance_open(const EnterPlan &enter, float radius, std::span<const Body> walls) {
+    constexpr float touching = ContactSettings{}.penetration_slop;
+    const auto free = [&](Vec2 place) {
+        const Body body = agent_body(place, radius);
+        return std::ranges::all_of(walls, [&](const Body &wall) { return clear_of(wall, body, touching); });
+    };
+    return first_place(enter.area, radius, free).has_value();
 }
 
 RuleRunner::RuleRunner(std::vector<RulePlan> rules, float radius, std::uint32_t seed)
@@ -180,18 +203,11 @@ std::optional<Vec2> RuleRunner::free_place(std::size_t rule, const RuleWorld &wo
         return std::ranges::none_of(
                    world.bodies.movers(),
                    [&](BodyHandle mover) { return collide(spaced, world.bodies.body(mover)).has_value(); }) &&
-               std::ranges::none_of(world.terrain.loaded_near(bounds(body)), [&](std::size_t wall) {
-                   const auto contact = collide(body, world.terrain.loaded()[wall]);
-                   return contact && contact->penetration > touching;
+               std::ranges::all_of(world.terrain.loaded_near(bounds(body)), [&](std::size_t wall) {
+                   return clear_of(world.terrain.loaded()[wall], body, touching);
                });
     };
-    const Aabb area = rules_[rule].enter.area;
-    const auto rows = along(area.min.y, area.max.y, radius_);
-    for (const float x : along(area.min.x, area.max.x, radius_))
-        for (const float y : rows)
-            if (const Vec2 place{x, y}; free(place))
-                return place;
-    return std::nullopt;
+    return first_place(rules_[rule].enter.area, radius_, free);
 }
 
 void RuleRunner::enter(std::size_t rule, Vec2 place, const RuleWorld &world) {

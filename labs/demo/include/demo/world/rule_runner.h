@@ -35,6 +35,8 @@ struct Traveller {
     bool arrived{};
 };
 
+bool entrance_open(const EnterPlan &enter, float radius, std::span<const kinetra::Body> walls);
+
 class RuleRunner {
   public:
     static constexpr std::size_t most_agents = 200;
