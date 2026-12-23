@@ -517,29 +517,44 @@ TEST_CASE("planning metrics refuse every limit that is not positive and finite")
 }
 
 TEST_CASE("a mover wedged between a wall and a mover waits for that mover, and the pair is a cycle") {
-    auto blueprint = load_blueprint(test::fixture_blueprint("test-environment"));
-    blueprint.movers = {blueprint.movers[4], blueprint.movers[6]};
-    blueprint.movers[0].position = {506.9f, 490};
-    blueprint.movers[1].position = {604, 605};
-    for (const bool policies : {false, true}) {
-        CAPTURE(policies);
+    const kinetra::Vec2 beside_the_corner{562.5f, 625}, past_the_corner{1835, 430};
+    const auto wedge = [&](float x, bool with_mover, bool with_wall) {
+        auto blueprint = load_blueprint(test::fixture_blueprint("test-environment"));
+        blueprint.movers = {blueprint.movers[4], blueprint.movers[6]};
+        blueprint.movers[0].position = with_mover ? kinetra::Vec2{510, 490} : kinetra::Vec2{1200, 400};
+        blueprint.movers[1].position = {x, 605};
+        if (!with_wall)
+            REQUIRE(std::erase_if(blueprint.zones, [](const auto &zone) { return zone.id == "D3"; }) == 1);
         Simulation simulation(blueprint);
         simulation.set_workload(false);
-        simulation.configure_motion(policies ? every_policy() : reciprocal(true));
-        REQUIRE(simulation.move_to(0, {562.5f, 625}));
-        REQUIRE(simulation.move_to(1, {1835, 430}));
+        simulation.configure_motion(every_policy());
+        if (with_mover)
+            REQUIRE(simulation.move_to(0, beside_the_corner));
+        REQUIRE(simulation.move_to(1, past_the_corner));
         simulation.run();
+        return simulation;
+    };
+    for (const float x : {595.f, 598.f, 601.f}) {
+        CAPTURE(x);
+        for (const bool with_mover : {false, true}) {
+            CAPTURE(with_mover);
+            auto simulation = wedge(x, with_mover, !with_mover);
+            for (int tick = 0; tick < 3000; ++tick)
+                simulation.tick();
+            CHECK_FALSE(simulation.fleet().movers[1].moving());
+        }
+        auto simulation = wedge(x, true, true);
         Observed observed;
         std::size_t both_stand = 0;
-        for (int tick = 0; tick < 2000; ++tick) {
+        for (int tick = 0; tick < 3000; ++tick) {
             observed.tick(simulation);
             if (!stands(simulation, 0) || !stands(simulation, 1))
                 continue;
             ++both_stand;
             REQUIRE(simulation.wait_graph().cycles() == Cycles{{0, 1}});
         }
-        CHECK(both_stand > 1900);
-        CHECK(observed.planning.cycles().longest_seconds > 9.5);
+        CHECK(both_stand > 2900);
+        CHECK(observed.planning.cycles().longest_seconds > 14.5);
         CHECK(observed.planning.waiting_seconds(WaitCause::cycle) ==
               doctest::Approx(observed.flow.waiting_by_displacement()));
     }
