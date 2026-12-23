@@ -149,6 +149,64 @@ struct Picture {
     }
     bool shows(Vec2 point, Color color) { return shows_color(runtime, point, color); }
 };
+
+struct ShippedCards {
+    std::vector<CatalogCard> cards{catalog_cards(KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR)};
+    std::size_t own;
+    kinetra::MenuLayout layout;
+
+    ShippedCards(Vec2 size, std::size_t own_cards) : own(own_cards), layout(size, own_cards + cards.size()) {}
+
+    std::vector<std::vector<std::uint8_t>> pictures(Runtime &runtime, std::size_t page) const {
+        const kinetra::Input idle;
+        const auto theme = kinetra::ui::default_theme();
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(idle, theme, layout.scale, state);
+        std::vector<std::vector<std::uint8_t>> boxes;
+        each_on(page, [&](std::size_t slot, const CatalogCard &) {
+            boxes.push_back(
+                pixels_in(runtime, kinetra::ui::picture_card_layout(frame, layout.card(slot)).picture));
+        });
+        return boxes;
+    }
+    std::vector<std::vector<std::uint8_t>> painted(Runtime &runtime, std::size_t page) const {
+        const auto drawn = [&](bool with_picture) {
+            const kinetra::Input idle;
+            const auto theme = kinetra::ui::default_theme();
+            kinetra::ui::FrameState state;
+            runtime.begin();
+            kinetra::ui::Frame frame(idle, theme, layout.scale, state, &runtime);
+            each_on(page, [&](std::size_t slot, const CatalogCard &card) {
+                kinetra::ui::picture_card(frame, layout.card(slot),
+                                          with_picture ? floor_picture(load_blueprint(card.path)) : nullptr,
+                                          card.name, card.text, {}, false, card.name);
+            });
+            runtime.end();
+            return pictures(runtime, page);
+        };
+        const auto without = drawn(false);
+        auto with = drawn(true);
+        REQUIRE_FALSE(with.empty());
+        for (std::size_t i = 0; i < with.size(); ++i)
+            REQUIRE(with[i] != without[i]);
+        return with;
+    }
+
+  private:
+    template <typename Visit> void each_on(std::size_t page, Visit visit) const {
+        for (std::size_t slot = 0; slot < kinetra::MenuLayout::page_size; ++slot) {
+            const std::size_t card = page * kinetra::MenuLayout::page_size + slot;
+            if (card >= own && card - own < cards.size())
+                visit(slot, cards[card - own]);
+        }
+    }
+};
+
+void turn_to(BlueprintScreen &screen, std::size_t page, Vec2 size) {
+    const Vec2 next = kinetra::MenuLayout(size, kinetra::MenuLayout::page_size + 1).next_page.center();
+    for (std::size_t turned = 0; turned < page; ++turned)
+        screen.update(SyntheticInput().move_to(next).click().next_frame(), size);
+}
 }
 
 TEST_CASE("the editor draws every piece in its own cell at both sizes") {
@@ -664,5 +722,127 @@ TEST_CASE("the start screen shows a picture of your floor, on its card and in it
         draw();
         CHECK(shown_in(panel.rows[3], colors.danger));
         CHECK(shown_in(panel.rows[3], colors.warning));
+    }
+}
+
+TEST_CASE(
+    "the first draw of the blueprint screen shows each shipped floor's own picture, on every page (#1638)") {
+    const auto shipped = catalog_cards(KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR);
+    REQUIRE(shipped.size() > kinetra::MenuLayout::page_size);
+    for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
+        CAPTURE(size.x);
+        Runtime runtime("i4sim first draw", int(size.x), int(size.y));
+        runtime.reader().read_back(true);
+        runtime.set_theme(i4sim::theme());
+        const ShippedCards expected(size, 1);
+        for (std::size_t page = 0; page < expected.layout.pages; ++page) {
+            CAPTURE(page);
+            FloorFiles files(std::make_shared<kinetra_lab::MemoryStore>());
+            BlueprintScreen screen{KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR};
+            screen.refresh(own_cards(files));
+            turn_to(screen, page, size);
+            screen.draw(runtime, "");
+            const auto drawn = expected.pictures(runtime, page);
+            CHECK(drawn == expected.painted(runtime, page));
+            screen.renew(own_cards(files));
+            screen.draw(runtime, "");
+            CHECK(expected.pictures(runtime, page) == drawn);
+        }
+        CHECK(glGetError() == GL_NO_ERROR);
+    }
+}
+
+TEST_CASE(
+    "a blueprint screen's first draw keeps its page, its open panel, the error over it and a later grown "
+    "card (#1638)") {
+    for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
+        CAPTURE(size.x);
+        Runtime runtime("i4sim first draw keeps", int(size.x), int(size.y));
+        runtime.reader().read_back(true);
+        runtime.set_theme(i4sim::theme());
+        FloorFiles files(std::make_shared<kinetra_lab::MemoryStore>());
+        auto file = files.fresh(starting_floor("ANY"));
+        REQUIRE(files.save(file, starting_floor("ANY")));
+        const auto fresh = [&] {
+            auto screen = std::make_unique<BlueprintScreen>(KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR);
+            screen->refresh(own_cards(files));
+            return screen;
+        };
+        const auto drawn = [&](BlueprintScreen &screen, std::string_view message) {
+            screen.draw(runtime, message);
+            return pixels_in(runtime, {{0, 0}, size});
+        };
+        for (const bool panel : {false, true})
+            for (const std::string_view message : {"", "This floor cannot run"}) {
+                CAPTURE(panel);
+                CAPTURE(message);
+                const auto early = fresh(), late = fresh();
+                const auto start = drawn(*early, "");
+                for (auto *screen : {early.get(), late.get()}) {
+                    turn_to(*screen, 1, size);
+                    if (panel)
+                        REQUIRE(screen->open_floor(file.entry));
+                    screen->update(SyntheticInput().next_frame(), size, message);
+                }
+                const auto wanted = drawn(*early, message);
+                CHECK(wanted != start);
+                CHECK(drawn(*late, message) == wanted);
+                CHECK(late->panel_open() == panel);
+            }
+        const auto screen = fresh();
+        const ShippedCards shipped(size, 2);
+        const kinetra::ui::Rect card = shipped.layout.card(2);
+        const kinetra::Input idle;
+        const auto theme = kinetra::ui::default_theme();
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(idle, theme, shipped.layout.scale, state);
+        const auto panel =
+            kinetra::ui::card_overlay_layout(frame, card, size, shipped.cards.front().text).panel;
+        const kinetra::ui::Rect above{panel.corner, {panel.size.x, card.top() - panel.top() - 2}};
+        REQUIRE(above.size.y > 4);
+        const auto above_card = [&] {
+            drawn(*screen, "");
+            return pixels_in(runtime, above);
+        };
+        const auto plain = above_card();
+        screen->update(SyntheticInput().next_frame(), size);
+        screen->update(SyntheticInput().move_to(card.center()).next_frame(), size);
+        const auto grown = above_card();
+        CHECK(grown != plain);
+        CHECK(above_card() == grown);
+        CHECK(glGetError() == GL_NO_ERROR);
+    }
+}
+
+TEST_CASE("the first frame of the blueprint screen after a run shows the shipped floors' pictures (#1638)") {
+    for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
+        CAPTURE(size.x);
+        Runtime runtime("i4sim left run", int(size.x), int(size.y));
+        runtime.reader().read_back(true);
+        i4sim::testing::Screen screen(size);
+        const std::filesystem::path directory = KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR;
+        screen.session =
+            create_session(42, directory, directory / "1680x960+.json", true, 200, screen.memory);
+        const auto frame = [&] {
+            REQUIRE(runtime.poll(false));
+            screen.frames(1);
+            screen.session->render(runtime);
+        };
+        for (int i = 0; i < 3; ++i)
+            frame();
+        REQUIRE(screen.session->status().ends_with(" | RUNNING"));
+        screen.input.tap(kinetra::Key::control);
+        for (int i = 0; i < 3; ++i)
+            frame();
+        const auto leave = kinetra_lab::testing::rect_of(*screen.session, "i4sim.settings.blueprints");
+        REQUIRE(leave.has_value());
+        screen.input.move_to(leave->center()).click();
+        for (int i = 0; i < 5 && screen.session->status() != "Loadscreen"; ++i)
+            frame();
+        REQUIRE(screen.session->status() == "Loadscreen");
+        const ShippedCards expected(size, 1);
+        const auto drawn = expected.pictures(runtime, 0);
+        CHECK(drawn == expected.painted(runtime, 0));
+        CHECK(glGetError() == GL_NO_ERROR);
     }
 }
