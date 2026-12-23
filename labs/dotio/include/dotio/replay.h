@@ -87,9 +87,11 @@ struct ReplayOpening {
 ReplayOpening open_replay(std::string_view text);
 std::string replay_refusal_of_version(std::uint32_t version);
 
+enum class ReplaySnapshots { kept, none };
+
 class ReplayPlayer {
   public:
-    explicit ReplayPlayer(OpenedReplay replay);
+    explicit ReplayPlayer(OpenedReplay replay, ReplaySnapshots snapshots = ReplaySnapshots::kept);
     ReplayPlayer(const ReplayPlayer &) = delete;
     ReplayPlayer &operator=(const ReplayPlayer &) = delete;
 

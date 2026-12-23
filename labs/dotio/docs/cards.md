@@ -52,6 +52,27 @@ why: Attackers lead their aim by your velocity (PREDICTION), so a turn dodges it
 try: Change direction when an attacker shoots.
 ```
 
+```card id=dotio.object.best_run
+title: Best run
+what: The ghost of your best run in this maze at this difficulty, at the same moment of its round.
+why: It is that run played again from its record; it never touches your round.
+try: Turn it off with BEST RUN GHOST in SETTINGS.
+```
+
+```card id=dotio.object.best_run_trail
+title: Trail of the best run
+what: Where the ghost of your best run walked in the last moments.
+why: It shows the way your best took through this maze.
+try: Follow it, or find a shorter way.
+```
+
+```card id=dotio.object.best_run_shot
+title: Shot of the best run
+what: A bolt the ghost of your best run fires.
+why: It aims at the enemies of its own round, which you do not see, and hits nothing in yours.
+try: Look where your best aimed when it had more kills.
+```
+
 ## AI states
 
 Each enemy holds one of five states, each with its color and glyph; what they mean and how an enemy moves between them is in [Dotio's guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#ai-states).
@@ -655,6 +676,13 @@ why: A browser may clear a page's data to make room, a phone's soonest, unless i
 try: Press it to read what this browser answered, then EXPORT a copy.
 ```
 
+```card id=dotio.settings.best_run_ghost
+title: Best run ghost
+what: Shows the ghost of your best run when you play its maze again at its difficulty.
+why: You see where you are ahead of your best and where you fall behind.
+try: Keep the seed of a new best on the end screen and play it again.
+```
+
 ```card id=dotio.settings.reset_hud
 title: Reset HUD
 what: Puts the map and the bars back in their own places, at full strength, the map unfolded.
@@ -699,7 +727,14 @@ try: Start again with the seed it printed.
 
 ## The rest of the screen
 
-The bars, the statistics, the touch sticks, the minimap, the frame-time graph, the inspector, the end screen and the `?` button.
+The line of the best run, the bars, the statistics, the touch sticks, the minimap, the frame-time graph, the inspector, the end screen and the `?` button.
+
+```card id=dotio.hud.best_run
+title: Ahead or behind
+what: How many kills you are ahead of your best run or behind it, at the same moment of the round.
+why: Its ghost plays beside you; with as many kills as your best there is no line.
+try: Kill one more enemy than your best had by now.
+```
 
 ```card id=dotio.hud.health
 title: Health

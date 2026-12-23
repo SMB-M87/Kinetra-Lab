@@ -6,6 +6,7 @@
 #include "kinetra_lab/storage.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,6 +33,9 @@ struct ListedReplay {
 };
 
 [[nodiscard]] std::vector<ListedReplay> list_replays(const kinetra_lab::Store &store);
+
+[[nodiscard]] std::optional<OpenedReplay> best_replay(const kinetra_lab::Store &store, std::uint32_t seed,
+                                                      Difficulty difficulty);
 
 struct KeptReplay {
     std::string entry;

@@ -319,7 +319,7 @@ ReplayOpening open_replay(std::string_view text) {
     return opening;
 }
 
-ReplayPlayer::ReplayPlayer(OpenedReplay replay)
+ReplayPlayer::ReplayPlayer(OpenedReplay replay, ReplaySnapshots snapshots)
     : replay_(std::move(replay)),
       application_(std::make_unique<Application>(replay_.seed, Balance(replay_.difficulty))) {
     application_->simulation().set_after_death(AfterDeath::wait);
@@ -335,7 +335,7 @@ ReplayPlayer::ReplayPlayer(OpenedReplay replay)
                               .tick = [this] { return application_->ticks_total(); },
                               .fingerprint = [this] { return application_->fingerprint(); }});
     goal_ = double(tick());
-    if (!replayer_->result().divergence)
+    if (snapshots == ReplaySnapshots::kept && !replayer_->result().divergence)
         take_snapshot();
 }
 

@@ -37,7 +37,7 @@ add_library(kinetra_dotio_logic
 target_compile_features(kinetra_dotio_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_dotio_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_dotio_logic PUBLIC Kinetra::Simulation kinetra_lab)
-add_library(kinetra_dotio_replay src/replay.cpp)
+add_library(kinetra_dotio_replay src/ghost.cpp src/replay.cpp)
 target_link_libraries(kinetra_dotio_replay PUBLIC kinetra_dotio_logic Kinetra::Control)
 set(DOTIO_COMMITTED_WEIGHTS "")
 foreach(difficulty easy medium hard legendary)
@@ -99,6 +99,9 @@ if(BUILD_TESTING)
     kinetra_lab_label_long(kinetra_dotio_replay_tests kinetra_dotio_replay --test-suite=long)
     target_compile_definitions(kinetra_dotio_replay_tests PRIVATE
         DOTIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+    kinetra_add_doctest(kinetra_dotio_ghost_tests PREFIX kinetra_dotio_ghost
+        SOURCES tests/ghost_tests.cpp LIBRARIES kinetra_dotio_replay)
+    kinetra_lab_label_long(kinetra_dotio_ghost_tests kinetra_dotio_ghost --test-suite=long)
     kinetra_add_doctest(kinetra_dotio_metamorphic_tests PREFIX kinetra_dotio_metamorphic
         SOURCES tests/metamorphic_tests.cpp LIBRARIES kinetra_dotio_testing LABELS long)
     add_executable(kinetra_dotio_cornered_benchmark tests/cornered_benchmark.cpp)
@@ -134,7 +137,7 @@ if(BUILD_TESTING)
 endif()
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_dotio_presentation src/presentation/end_screen.cpp src/presentation/feedback.cpp
-        src/presentation/hud_file.cpp
+        src/presentation/ghost_view.cpp src/presentation/hud_file.cpp
         src/presentation/hud_grips.cpp src/presentation/map.cpp src/presentation/presentation.cpp
         src/presentation/record_file.cpp src/presentation/replay_file.cpp src/presentation/replay_studio.cpp
         src/presentation/scripted_player.cpp src/presentation/session.cpp
@@ -154,6 +157,11 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_lab_label_long(kinetra_dotio_replay_studio_tests kinetra_dotio_replay_studio --test-suite=long)
     target_compile_definitions(kinetra_dotio_replay_studio_tests PRIVATE
         DOTIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+    kinetra_add_doctest(kinetra_dotio_ghost_session_tests PREFIX kinetra_dotio_ghost_session
+        SOURCES tests/ghost_session_tests.cpp LIBRARIES kinetra_dotio_presentation kinetra_lab_testing)
+    kinetra_lab_label_long(kinetra_dotio_ghost_session_tests kinetra_dotio_ghost_session --test-suite=long)
+    target_compile_definitions(kinetra_dotio_ghost_session_tests PRIVATE
+        DOTIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
     kinetra_add_doctest(kinetra_dotio_settings_file_tests PREFIX kinetra_dotio_settings_file
         SOURCES tests/settings_file_tests.cpp LIBRARIES kinetra_dotio_presentation)
     kinetra_add_doctest(kinetra_dotio_feedback_tests PREFIX kinetra_dotio_feedback
@@ -170,6 +178,8 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_dotio_explain_tests PREFIX kinetra_dotio_explain
         SOURCES tests/explain_tests.cpp tests/map_tests.cpp LIBRARIES kinetra_dotio_presentation kinetra_lab_testing)
     kinetra_lab_label_long(kinetra_dotio_explain_tests kinetra_dotio_explain --test-suite=long)
+    target_compile_definitions(kinetra_dotio_explain_tests PRIVATE
+        DOTIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_dotio_presentation_tests PREFIX kinetra_dotio_graphics

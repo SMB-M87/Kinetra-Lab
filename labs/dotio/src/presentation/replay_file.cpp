@@ -80,6 +80,22 @@ std::vector<ListedReplay> list_replays(const kinetra_lab::Store &store) {
     return listed;
 }
 
+std::optional<OpenedReplay> best_replay(const kinetra_lab::Store &store, std::uint32_t seed,
+                                        Difficulty difficulty) {
+    std::optional<std::string> text;
+    try {
+        text = store.read(best_replay_entry(difficulty));
+    } catch (const std::exception &) {
+        return std::nullopt;
+    }
+    if (!text || text->size() > replay_file_limit)
+        return std::nullopt;
+    auto opening = open_replay(*text);
+    if (!opening.replay || opening.replay->seed != seed || opening.replay->difficulty != difficulty)
+        return std::nullopt;
+    return std::move(opening.replay);
+}
+
 KeptReplay keep_replay(kinetra_lab::Store &store, bool web, std::string_view text, std::string_view stamp,
                        std::uint32_t seed, std::optional<Difficulty> best) {
     KeptReplay kept{.entry = replay_entry(stamp, seed)};

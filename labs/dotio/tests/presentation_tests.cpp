@@ -1,6 +1,8 @@
+#include "dotio/ghost.h"
 #include "dotio/moments.h"
 #include "dotio/presentation/end_screen.h"
 #include "dotio/presentation/feedback.h"
+#include "dotio/presentation/ghost_view.h"
 #include "dotio/presentation/hud_file.h"
 #include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/presentation.h"
@@ -10,6 +12,7 @@
 #include "dotio/presentation/session.h"
 #include "dotio/presentation/sound.h"
 #include "dotio/presentation/theme.h"
+#include "dotio/replay.h"
 #include "dotio/testing/worlds.h"
 #include "dotio/zoom.h"
 
@@ -4791,9 +4794,9 @@ struct FeedbackScene {
         world().add_moment({.kind = kind, .at = at, .color = dotio::state_color::pursue});
         advance(1.0 / 60);
     }
-    Pixels pixels(bool with_feedback = true) {
+    Pixels pixels(bool with_feedback = true, const dotio::Ghost *ghost = nullptr) {
         dotio::render(runtime, application, settings_for(application), kinetra::DebugMenu{}, nullptr, {},
-                      nullptr, {}, with_feedback ? &feedback : nullptr, view);
+                      nullptr, {}, with_feedback ? &feedback : nullptr, view, ghost);
         const auto &frame = runtime.reader().frame();
         Pixels drawn;
         for (int y = 0; y < frame.height; ++y)
@@ -4993,6 +4996,162 @@ TEST_CASE("a Dotio gift and the text of its pickup show in every view (#478)") {
         CHECK(text.size.x > 60);
         CHECK(text.center().x == doctest::Approx(lying.center().x).epsilon(0.02));
         CHECK(text.bottom() < lying.center().y);
+    }
+}
+
+namespace {
+dotio::OpenedReplay walked_to_the_right() {
+    dotio::Application application(42);
+    application.simulation().set_after_death(dotio::AfterDeath::wait);
+    dotio::ReplayRecorder recorder;
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    camera.pixels_per_unit = dotio::initial_zoom;
+    for (int frame = 0; frame < 60; ++frame) {
+        dotio::Commands commands;
+        commands.direction = {1, 0};
+        commands.shoot = true;
+        commands.aim = dotio::to_world(application.simulation().get_player().body.position + Vec2{500, 0});
+        recorder.before_frame(application, 42, dotio::Difficulty::medium);
+        application.advance(1.0 / 60, commands, camera);
+        recorder.after_frame(application);
+    }
+    const auto text = recorder.finish(application, "2026-12-22");
+    REQUIRE(text);
+    auto opening = dotio::open_replay(*text);
+    REQUIRE(opening.replay);
+    return std::move(*opening.replay);
+}
+
+struct GhostScene : FeedbackScene {
+    dotio::Ghost ghost;
+
+    GhostScene(Vec2 size, bool calm) : FeedbackScene(size, calm) {
+        ghost.start(walked_to_the_right());
+        application.time().set_paused(false);
+        for (int frame = 0; frame < 30; ++frame) {
+            application.advance(1.0 / 60, {}, runtime.camera);
+            ghost.follow(application);
+        }
+        application.time().set_paused(true);
+        ghost.follow(application);
+        world().clear_moments();
+        REQUIRE(ghost.shown());
+    }
+    Vec2 on_screen(Vec2 absolute) {
+        return runtime.camera.world_to_screen(dotio::to_world(absolute - world().world_offset()));
+    }
+    void kill() {
+        auto &enemy = world().get_enemies()[0];
+        const int before = world().round_kills();
+        for (int hit = 0; hit < 10 && world().round_kills() == before; ++hit) {
+            if (hit == 0) {
+                enemy.reset();
+                enemy.body.position = player() - Vec2{100, 0};
+                enemy.is_active = true;
+                enemy.frozen = false;
+            }
+            world().add_bolt(enemy.body.position, {1, 0});
+            world().update_bolts(1);
+        }
+        REQUIRE(world().round_kills() == before + 1);
+        world().clear_moments();
+        ghost.follow(application);
+    }
+};
+
+int brightness(const Pixels &pixels, Vec2 at, Vec2 size) {
+    const auto &pixel = pixels[static_cast<std::size_t>(at.y) * static_cast<std::size_t>(size.x) +
+                               static_cast<std::size_t>(at.x)];
+    return pixel[0] + pixel[1] + pixel[2];
+}
+}
+
+TEST_CASE(
+    "the best run's ghost is drawn faint with its trail, its shots and its time, also in calm (#1120)") {
+    for (const Vec2 size : {Vec2{1280, 720}, Vec2{390, 844}})
+        for (const bool calm : {false, true}) {
+            CAPTURE(size.x);
+            CAPTURE(calm);
+            GhostScene scene(size, calm);
+            REQUIRE(scene.ghost.kills_ahead() == 0);
+            const auto without = scene.pixels();
+            const auto with = scene.pixels(true, &scene.ghost);
+            const Vec2 center = scene.on_screen(scene.ghost.position());
+            REQUIRE(length(scene.ghost.position() - scene.world().world_offset() - scene.player()) > 60);
+            const auto place = scene.changed(without, with);
+            const float reach =
+                dotio::world_length(scene.ghost.radius()) * scene.runtime.camera.pixels_per_unit;
+
+            CHECK(place.left() < center.x - 2 * reach);
+            CHECK(place.top() < center.y - 2 * reach);
+            CHECK(place.top() > center.y - 5 * reach);
+            CHECK(place.bottom() < center.y + 2 * reach);
+            const Vec2 body = center + Vec2{0, reach * 0.7f};
+            const int full = 255 * 2;
+            CHECK(brightness(with, body, size) > brightness(without, body, size) + 80);
+            CHECK(brightness(with, body, size) < full);
+            const Vec2 trail = scene.on_screen(scene.ghost.trail().points()[20]);
+            CHECK(brightness(with, trail, size) > brightness(without, trail, size) + 20);
+            REQUIRE_FALSE(scene.ghost.bolts().empty());
+            const Vec2 shot = scene.on_screen(scene.ghost.bolts().front());
+            if (shot.x < size.x - 10)
+                CHECK(brightness(with, shot, size) > brightness(without, shot, size) + 40);
+            CHECK(brightness(with, scene.runtime.camera.viewport / 2, size) ==
+                  brightness(without, scene.runtime.camera.viewport / 2, size));
+        }
+}
+
+TEST_CASE("the kills ahead of the best run stand in the upper third, clear of the map, the bars and the "
+          "player, and give way to a moment's text (#1120)") {
+    for (const Vec2 size : {Vec2{1280, 720}, Vec2{390, 844}})
+        for (const bool calm : {false, true}) {
+            CAPTURE(size.x);
+            CAPTURE(calm);
+            GhostScene scene(size, calm);
+            scene.kill();
+            REQUIRE(scene.ghost.kills_ahead() == 1);
+            const auto without = scene.pixels();
+            const auto with = scene.pixels(true, &scene.ghost);
+            CHECK(pixels_of(scene.runtime, dotio::ghost_ahead_color) > 100);
+            const auto line = dotio::ghost_standing(1);
+            const auto layout = dotio::moment_text_layout(
+                scene.application, scene.runtime.theme(), scene.runtime.camera,
+                kinetra::drawn_text_width(scene.runtime, line), false, nullptr, {}, {}, dotio::ghost_text);
+            const Vec2 text =
+                Vec2{kinetra::drawn_text_width(scene.runtime, line), font::cap_height} * layout.scale;
+            const ui::Rect area{layout.center - text / 2, text};
+            CHECK(area.left() >= 4);
+            CHECK(area.right() <= size.x - 4);
+            CHECK(area.bottom() < size.y / 3);
+            CHECK(area.top() > kinetra::SettingsOverlay::toolbar_height);
+            CHECK(text.y >= 8);
+            const auto map = dotio::map_layout(scene.application, scene.runtime.theme(), size, false).corner;
+            if (map)
+                CHECK_FALSE(overlap(area, *map));
+            CHECK_FALSE(overlap(area, dotio::hud_layout(scene.application, size).bars_group));
+            CHECK(scene.changed(without, with).top() <= area.top() + 2);
+
+            scene.moment(dotio::MomentKind::death, scene.player());
+            scene.advance(0.5);
+            (void)scene.pixels(true, &scene.ghost);
+            CHECK(pixels_of(scene.runtime, dotio::ghost_ahead_color) == 0);
+        }
+}
+
+TEST_CASE("the ghost of the best run shows in every view, at its own place (#1120)") {
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(name);
+        GhostScene scene({1280, 720}, false);
+        scene.view = view;
+        const auto place = scene.changed(scene.pixels(), scene.pixels(true, &scene.ghost));
+        const auto at = kinetra::SceneCamera{scene.runtime.camera, view}.screen(
+            kinetra::at_height(dotio::to_world(scene.ghost.position() - scene.world().world_offset()), 0));
+        REQUIRE(at);
+        CHECK(place.size.x > 60);
+        CHECK(place.left() < at->x);
+        CHECK(place.right() > at->x);
+        CHECK(place.top() < at->y);
     }
 }
 
