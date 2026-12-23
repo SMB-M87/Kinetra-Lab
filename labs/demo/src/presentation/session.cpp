@@ -46,6 +46,7 @@ class DemoSession final : public Session {
     std::shared_ptr<kinetra::ViewSettings> chosen_view_;
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
+    kinetra_lab::GifToolbar gif_;
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra::ModalPause pause_;
     kinetra::RateCounter fps_, ups_{1};
@@ -67,13 +68,13 @@ class DemoSession final : public Session {
     }
 
     kinetra::SettingsOverlay settings_panel() {
-        return kinetra::SettingsOverlay(
+        return gif_.on(kinetra::SettingsOverlay(
             kinetra_lab::with_cards(
                 kinetra_lab::settings_rows(statistics_, debug_, frame_times_, *accessibility_,
                                            sound_.settings(), sim_controls(), {"GHOST CLICK  TELEPORT"},
                                            my_data_.rows(), kinetra::view_row(*chosen_view_)),
                 "demo"),
-            &debug_, {"SCENARIOS", kinetra::SessionRequest::configurations});
+            &debug_, {"SCENARIOS", kinetra::SessionRequest::configurations}));
     }
 
     FrameOverlays overlays(std::span<const kinetra::DebugEntry> entries,
@@ -112,18 +113,21 @@ class DemoSession final : public Session {
         : application_(make()), accessibility_(kinetra_lab::accessibility_of(guide)),
           chosen_view_(kinetra_lab::chosen_view_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{demo_cards()}, std::move(guide), "demo.hud.help") {}
     DemoSession(const DemoSession &) = delete;
     DemoSession &operator=(const DemoSession &) = delete;
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
-        const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
+        const kinetra::Input panels = guide_.world_input(pointer, settings_.visible());
         log_time(ticks_);
         fps_.count();
         fps_.advance(elapsed);
         ups_.advance(elapsed);
-        if (my_data_.renewed(settings_, input))
+        if (my_data_.renewed(settings_, panels))
             settings_ = settings_panel();
-        const bool modal = settings_.update(input, camera);
+        const bool modal = settings_.update(panels, camera);
+        gif_.follow(settings_);
+        const kinetra::Input input = gif_.left_for_game(settings_, panels);
         const auto entries = logged(menu_rows());
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&

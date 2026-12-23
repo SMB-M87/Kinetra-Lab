@@ -351,6 +351,14 @@ inline kinetra::ui::CardCatalog reversi_cards() {
             "labs/reversi/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "reversi.settings.gif_button",
+            "GIF",
+            "Saves the last ten seconds on screen as a GIF; F9 does the same.",
+            "The lab keeps those frames while you play, so you press after a good move.",
+            "Press it and read in the note where the file is.",
+            "labs/reversi/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "reversi.settings.import",
             "Import",
             "Takes a file of EXPORT, or a scene file of Demo, from your computer.",

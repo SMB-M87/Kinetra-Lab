@@ -191,9 +191,9 @@ ui::EndScreen end_report_screen(const RunReport &report) {
     return screen;
 }
 
-ui::Rect report_button_rect() {
+ui::Rect report_button_rect(kinetra::GifButton gif) {
     using Overlay = kinetra::SettingsOverlay;
-    return {{Overlay::debug_button_right + Overlay::toolbar_inset, Overlay::toolbar_inset},
+    return {{Overlay::debug_cell(gif).right() + Overlay::toolbar_inset, Overlay::toolbar_inset},
             {report_button_width - 2 * Overlay::toolbar_inset,
              Overlay::toolbar_height - 2 * Overlay::toolbar_inset}};
 }
@@ -208,8 +208,8 @@ std::optional<ui::Rect> busiest_view(const ui::Frame &frame, ui::Rect area, cons
     return std::nullopt;
 }
 
-void draw_report_button(kinetra::Runtime &runtime, bool lit) {
-    ui::draw_text_button(runtime, ui::overlay_theme(runtime), report_button_rect(), report_button_label, 1,
+void draw_report_button(kinetra::Runtime &runtime, bool lit, kinetra::GifButton gif) {
+    ui::draw_text_button(runtime, ui::overlay_theme(runtime), report_button_rect(gif), report_button_label, 1,
                          lit);
 }
 

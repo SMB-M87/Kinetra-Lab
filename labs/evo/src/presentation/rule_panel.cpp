@@ -171,7 +171,7 @@ bool rules_changed(const Application &application) {
 std::optional<Rect> rules_button(const Application &application, Vec2 viewport) {
     if (!application.lab())
         return std::nullopt;
-    auto button = stats_button(application.debug);
+    auto button = stats_button(application);
     button.corner.x += stats_button_width;
     if (button.right() > top_bar(application, viewport).views.front().left())
         return std::nullopt;
