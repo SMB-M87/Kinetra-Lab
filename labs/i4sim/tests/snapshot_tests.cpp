@@ -777,6 +777,20 @@ TEST_CASE("an i4sim snapshot keeps how often a lasting wait was tried") {
     CHECK(snapshot_of(restored(text)) == text);
 }
 
+TEST_CASE("an i4sim snapshot refuses a wait whose holder is beyond the fleet") {
+    auto simulation = yielding_pair();
+    simulation.toggle_mover(simulation.fleet().yields_to_cycle(0) ? 0 : 1);
+    for (int tick = 0; tick < 2000; ++tick)
+        simulation.tick();
+    auto text = snapshot_of(simulation);
+    const auto wait = text.find("\nwait 1 ");
+    REQUIRE(wait != std::string::npos);
+    const auto end = text.find('\n', wait + 1);
+    const auto space = text.rfind(' ', end);
+    text.replace(space, end - space, " 2");
+    CHECK_THROWS_WITH_AS(restored(text), doctest::Contains("wait's holder"), std::runtime_error);
+}
+
 TEST_CASE("the planning switches stand in an i4sim snapshot only when one is on") {
     auto simulation = showcase("h-crossing");
     const auto off = snapshot_of(simulation);

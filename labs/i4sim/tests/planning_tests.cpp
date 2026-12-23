@@ -25,6 +25,7 @@
 #include <random>
 #include <sstream>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -1269,6 +1270,71 @@ TEST_CASE(
         }
     }
     CHECK(yields > 1000);
+}
+
+namespace {
+Simulation yielding_into_a_third() {
+    Blueprint floor;
+    floor.name = "four movers on two lanes";
+    floor.dimension = {1000, 400};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    const std::vector<Vec2> starts{{700, 100}, {900, 300}, {300, 300}, {900, 100}},
+        goals{{300, 100}, {500, 100}, {700, 300}, {700, 100}};
+    for (std::size_t i = 0; i < starts.size(); ++i)
+        floor.movers.push_back(
+            {std::to_string(i), Model::apm4330, starts[i] - mover_spec(Model::apm4330).dimension / 2});
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(on_graph(reciprocal(true)));
+    for (std::size_t i = 0; i < goals.size(); ++i)
+        REQUIRE(simulation.move_to(i, goals[i]));
+    simulation.run();
+    return simulation;
+}
+
+std::string stored(const Simulation &simulation) {
+    std::ostringstream out;
+    simulation.store(out);
+    return out.str();
+}
+}
+
+TEST_CASE("a cycle whose remedy runs into a third mover is tried again until its movers progress") {
+    auto simulation = yielding_into_a_third();
+    Observed observed;
+    for (int tick = 0; tick < 4000; ++tick)
+        observed.tick(simulation);
+    CHECK(observed.planning.cycles().found > 0);
+    CHECK(observed.planning.cycles().late == 0);
+    CHECK(observed.planning.longest_standstill() < 1);
+    for (const auto &mover : simulation.fleet().movers)
+        CHECK_FALSE(mover.moving());
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("a snapshot at any tick of a wait that is still open goes on as the run does") {
+    auto simulation = yielding_into_a_third();
+    std::size_t open = 0;
+    for (int tick = 0; tick < 1600; ++tick) {
+        simulation.tick();
+        const auto text = stored(simulation);
+        if (tick % 5 != 0 || text.find("\nwait 1 ") == std::string::npos)
+            continue;
+        CAPTURE(tick);
+        ++open;
+        std::istringstream in(text);
+        auto again = Simulation::restored(in);
+        REQUIRE(stored(again) == text);
+        auto ran_on = simulation;
+        for (int i = 0; i < 100; ++i) {
+            ran_on.tick();
+            again.tick();
+        }
+        REQUIRE(stored(again) == stored(ran_on));
+    }
+    CHECK(open > 0);
 }
 
 TEST_CASE("one member of each cycle yields in the tick the cycle closes, and all reach their goal") {
