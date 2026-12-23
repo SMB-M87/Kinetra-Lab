@@ -81,10 +81,13 @@ void add_text(ParksPicture &picture, const ui::Theme &theme, ui::Rect inside, st
     }
 }
 
-bool last_of_a_letter(std::string &text) {
-    const auto last = static_cast<unsigned char>(text.back());
-    text.pop_back();
-    return (last & 0xc0u) != 0x80u;
+bool continues_a_letter(char byte) {
+    return (static_cast<unsigned char>(byte) & 0xc0u) == 0x80u;
+}
+
+std::size_t first_letter(std::string_view text) {
+    const auto next = std::find_if_not(text.begin() + 1, text.end(), continues_a_letter);
+    return static_cast<std::size_t>(next - text.begin());
 }
 
 }
@@ -107,7 +110,7 @@ void ParksScreen::begin(const Park &now, kinetra::Device device) {
     first_ = 0;
     picture_ = {};
     actions_ = {.device = device};
-    tell(shelf_.message(), true);
+    tell(shelf_.message(), !shelf_.message().empty());
 }
 
 void ParksScreen::show(const Park &now, kinetra::Device device) {
@@ -384,8 +387,19 @@ void ParksScreen::draw(ui::Frame &frame, const ParksPicture &picture, Vec2 viewp
             ui::draw_text(runtime, theme, ui::TextRole::body, words.text, words.at, 1,
                           words.refused ? colors.danger : colors.text);
     if (picture.field) {
-        ui::TextFieldState field{.text = typed_, .caret = typed_.size(), .max_length = 0, .focused = true};
-        ui::text_field(frame, *picture.field, "", field, "skatepark.parks.name");
+        const auto &field = *picture.field;
+        const float padding = theme.metrics.padding, top = field.center().y - text_height / 2;
+        const auto width = [&](std::string_view text) {
+            return ui::text_width(theme, ui::TextRole::body, text);
+        };
+        std::string_view shown = typed_;
+        while (width(shown) > field.size.x - 3 * padding)
+            shown.remove_prefix(first_letter(shown));
+        ui::draw_frame(runtime, field, ui::control_frame(theme, true), 1);
+        ui::draw_text(runtime, theme, ui::TextRole::body, shown, {field.left() + padding, top}, 1,
+                      suggested_ ? colors.dim : colors.bright);
+        ui::draw_frame(runtime, {{field.left() + padding + width(shown) + 1, top - 2}, {1, text_height + 4}},
+                       {.fill = colors.bright}, 1);
     }
     const bool by_keys = actions_.device == kinetra::Device::keyboard;
     for (std::size_t each = 0; each < picture.cells.size(); ++each) {
@@ -640,8 +654,10 @@ void ParksScreen::erase() {
     note_ = {};
     if (std::exchange(suggested_, false))
         typed_.clear();
-    while (!typed_.empty() && !last_of_a_letter(typed_)) {
-    }
+    while (!typed_.empty() && continues_a_letter(typed_.back()))
+        typed_.pop_back();
+    if (!typed_.empty())
+        typed_.pop_back();
 }
 
 void ParksScreen::save(const ParkNow &now, ParksStep &done) {

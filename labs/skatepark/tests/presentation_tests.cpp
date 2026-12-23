@@ -24,6 +24,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 using kinetra::Key;
 using kinetra::Runtime;
@@ -926,4 +927,37 @@ TEST_CASE("The painting on a quarter is drawn upright: the water at its foot, th
         CHECK(warmth({across, 0.05f}) < 0);
         CHECK(warmth({across, 0.9f}) > 40);
     }
+}
+
+TEST_CASE("The player's parks are drawn over the builder, and the park is seen again after BACK") {
+    Runtime runtime("Skatepark parks", 1280, 800);
+    runtime.reader().read_back(true);
+    const auto session = skatepark::create_session(skatepark::reference_park(), skatepark::reference_start());
+    SyntheticInput input;
+    const auto tapped = [&](Key key) {
+        input.tap(key);
+        for (int frame = 0; frame < 3; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        return runtime.reader().frame().rgba;
+    };
+    tapped(Key::b);
+    for (int frame = 0; frame < 120; ++frame)
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    const auto building = tapped(Key::shift);
+    const auto differing = [&](const std::vector<std::uint8_t> &one, const std::vector<std::uint8_t> &other) {
+        std::size_t count = 0;
+        for (std::size_t at = 0; at < one.size(); at += 4)
+            count += std::abs(one[at] - other[at]) > 8 ? 1 : 0;
+        return count;
+    };
+    const auto list = tapped(Key::p);
+    REQUIRE(session->parks().visible());
+    CHECK(differing(building, list) > building.size() / 8);
+    const auto moved = tapped(Key::down);
+    CHECK(differing(list, moved) > 100);
+    CHECK(session->parks().page() == skatepark::ParksPage::list);
+    const auto back = tapped(Key::escape);
+    REQUIRE_FALSE(session->parks().visible());
+    CHECK(differing(building, back) < building.size() / 400);
 }

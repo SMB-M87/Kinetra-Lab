@@ -186,7 +186,8 @@ struct Player {
 
 }
 
-TEST_CASE("Every way of operating saves, opens again, renames, copies and removes a park") {
+TEST_CASE("Every way of operating saves, opens again, renames, copies and removes a park" *
+          doctest::test_suite("long")) {
     for (const auto way : ways)
         for (const Vec2 viewport : {way == Way::finger ? phone : desktop, phone_on_its_side}) {
             CAPTURE(static_cast<int>(way));
@@ -417,6 +418,7 @@ TEST_CASE(
 TEST_CASE("The park that comes with Skatepark cannot be renamed, removed or saved over") {
     Player player;
     player.open_parks();
+    CHECK(std::ranges::none_of(player.picture().words, &skatepark::ParksWords::refused));
     CHECK_FALSE(player.cell({ParksButton::rename}).usable);
     CHECK_FALSE(player.cell({ParksButton::remove}).usable);
     CHECK_FALSE(player.cell({ParksButton::save}).usable);
@@ -552,7 +554,7 @@ TEST_CASE("A name begins with a capital on the letter pad, and an empty name is 
     CHECK(player.parks().told() == "A park needs a name.");
 }
 
-TEST_CASE("A park with more shapes than a phone can draw is not opened") {
+TEST_CASE("A park with more shapes than a phone can draw is not opened" * doctest::test_suite("long")) {
     skatepark::Park crowd{{.kind = skatepark::PartKind::ground,
                            .surface = skatepark::Surface::asphalt,
                            .sizes = {{skatepark::Size::length, 200}, {skatepark::Size::width, 200}}}};
@@ -617,7 +619,8 @@ TEST_CASE("With many parks the list scrolls by wheel, finger, button and key, on
     }
 }
 
-TEST_CASE("Everything stays on the screen, apart, and has a card, on every page and screen") {
+TEST_CASE("Everything stays on the screen, apart, and has a card, on every page and screen" *
+          doctest::test_suite("long")) {
     const auto check = [](const Player &player, Vec2 viewport) {
         const auto &picture = player.picture();
         const auto inside = [](const kinetra::ui::Rect &out, const kinetra::ui::Rect &in) {
@@ -692,4 +695,26 @@ TEST_CASE("The settings panel and explain mode hold the parks, and no press reac
     CHECK(player.parks().page() == ParksPage::list);
     player.point_and_press(at);
     CHECK(player.parks().page() == ParksPage::name);
+}
+
+TEST_CASE("A park without any floor cannot be saved and says why, and it stays in the builder") {
+    Player player;
+    player.tap(Key::q);
+    for (int each = 0; each < 40 && player.session->build().tool() != 0; ++each)
+        player.tap(Key::q);
+    REQUIRE(player.session->build().pointed().has_value());
+    player.tap(Key::g);
+    REQUIRE(player.session->park().empty());
+    player.open_parks();
+    player.press(ParksButton::save);
+    player.press(ParksButton::keep);
+    CHECK(player.parks().page() == ParksPage::name);
+    CHECK(player.parks().told().find("cannot be ridden") != std::string::npos);
+    CHECK(player.store->entries().empty());
+    player.tap(Key::escape);
+    player.choose("");
+    player.press(ParksButton::open);
+    CHECK(player.parks().page() == ParksPage::question);
+    player.press(ParksButton::other);
+    CHECK(player.session->park() == field());
 }
