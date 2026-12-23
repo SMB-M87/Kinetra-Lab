@@ -201,6 +201,55 @@ TEST_CASE("a demo snapshot keeps every setting of the flow fields (#247)") {
     CHECK(state_of(again) == state_of(simulation));
 }
 
+TEST_CASE("a demo snapshot refuses flow field lines of the old length and a walk of zero (#247)") {
+    Simulation simulation(0, 5, Scenario::rally);
+    simulation.tuning().paths.flow_fields = true;
+    for (int at = 0; at < 30; ++at)
+        frame(simulation, {});
+    const auto text = snapshot_of(simulation, 30);
+    REQUIRE_NOTHROW(restored(text));
+    for (const std::string name : {"tuning.paths", "counts"}) {
+        CAPTURE(name);
+        const auto line = text.find("\n" + name + " ");
+        REQUIRE(line != std::string::npos);
+        const auto end = text.find('\n', line + 1);
+        const auto last = text.rfind(' ', end);
+        REQUIRE(last > line + name.size() + 1);
+        auto shorter = text;
+        shorter.erase(last, end - last);
+        CHECK_THROWS_WITH_AS(restored(shorter), doctest::Contains(name.c_str()), std::runtime_error);
+    }
+    simulation.tuning().paths.flow_field_walk = 0;
+    CHECK_THROWS_WITH_AS(restored(snapshot_of(simulation, 30)), doctest::Contains("a finite walk above zero"),
+                         std::runtime_error);
+}
+
+TEST_CASE("a demo snapshot taken while agents steer by a flow field goes on as the run did (#247)") {
+    Simulation simulation(0, 5, Scenario::rally);
+    simulation.tuning().paths.flow_fields = true;
+    const auto on_field = [](const Simulation &run) {
+        const auto &agents = run.population().agents();
+        return std::ranges::count_if(agents, [](const auto &agent) { return agent.on_field(); });
+    };
+    int at = 0;
+    for (; at < 3600 && (on_field(simulation) == 0 || simulation.route_searches() == 0); ++at)
+        frame(simulation, {});
+    REQUIRE(on_field(simulation) > 0);
+    REQUIRE(simulation.route_searches() > 0);
+    auto again = restored(snapshot_of(simulation, std::uint64_t(at)));
+    CHECK(on_field(again) == on_field(simulation));
+    CHECK(again.route_searches() == simulation.route_searches());
+    CHECK(simulation.route_searches() <= simulation.route_plans());
+    const auto before = simulation.route_searches();
+    for (int i = 0; i < 1200; ++i) {
+        frame(simulation, {});
+        frame(again, {});
+    }
+    CHECK(simulation.route_searches() > before);
+    CHECK(again.route_searches() == simulation.route_searches());
+    CHECK(again.fingerprint() == simulation.fingerprint());
+}
+
 TEST_CASE("the demo fingerprint changes with what decides how the simulation goes on") {
     Simulation simulation(20, 3, Scenario::terrain);
     frame(simulation, {1, 0});
