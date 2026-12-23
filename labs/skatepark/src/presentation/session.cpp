@@ -175,6 +175,7 @@ class ParkSession final : public RideSession {
         kinetra_lab::apply_accessibility(runtime, *accessibility_, theme());
         sound_.flush(runtime);
         ride_sound_.flush(runtime.audio());
+        parks_.render(runtime);
         if (build_.open() || view_ == RideView::behind) {
             runtime.begin(scene_.light.horizon);
             show_board_and_rider();
@@ -195,7 +196,6 @@ class ParkSession final : public RideSession {
                                       times + kinetra::Vec2{0, kinetra::SettingsOverlay::toolbar_height});
         }
         screen_frame(guide_.shown_input(), runtime.camera, 0, &runtime);
-        parks_.render(runtime);
         runtime.end();
     }
 
