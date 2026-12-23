@@ -381,7 +381,7 @@ TEST_CASE("the maze grows less food than the meadow, and the bank as much (#632)
 
 TEST_CASE("a stored world with seasons goes on as the world that ran on, with and without a ground (#632)") {
     for (const auto mode : evo::ground_modes)
-        for (const auto habitat : {evo::Habitat::meadow, evo::Habitat::open, evo::Habitat::regions}) {
+        for (const auto habitat : evo::all_habitats) {
             CAPTURE(evo::ground_mode_name(mode));
             CAPTURE(evo::habitat_name(habitat));
             evo::WorldSettings settings;

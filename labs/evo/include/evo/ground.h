@@ -76,6 +76,7 @@ class Ground {
     void recover();
 
     float meal(float food_share) const { return food_share > 0 ? meal_ / food_share : 0; }
+    std::mt19937 &random() { return state_.random; }
     const GroundState &state() const { return state_; }
 
     struct Survey {
