@@ -23,7 +23,6 @@ using kinetra_lab::Document;
 constexpr std::string_view file_ending = ".json";
 constexpr std::int64_t last_second = 253402300799;
 constexpr std::string_view json_type = "application/json";
-constexpr std::string_view byte_order_mark = "\xEF\xBB\xBF";
 constexpr int deepest_json = 32;
 constexpr std::size_t most_name_digits = 4;
 constexpr std::string_view no_room = "there is no room left";
@@ -388,8 +387,6 @@ OpenedFloor FloorFiles::take_in(std::string_view text, std::string_view file_nam
     const auto refused = [&where](std::string_view reason) {
         return OpenedFloor{.refusal = where + ": " + std::string(reason)};
     };
-    if (text.starts_with(byte_order_mark))
-        text.remove_prefix(byte_order_mark.size());
     const auto document = shallow_document(text);
     std::optional<Blueprint> floor;
     if (kept_floor(document)) {

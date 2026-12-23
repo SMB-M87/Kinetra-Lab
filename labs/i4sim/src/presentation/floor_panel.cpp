@@ -90,9 +90,7 @@ FloorPanelLayout::FloorPanelLayout(Vec2 viewport, std::size_t count) {
     unit = std::max(unit, std::min(1.f, viewport.y / least_height));
     const float width =
         std::min(viewport.x - 2 * edge, wide ? wide_panel * unit : viewport.x - 2 * narrow_side * unit);
-    const float gap = row_gap * unit, side = inset * unit;
-    const float room = viewport.y - 2 * edge - (title_height + picture_gap + foot) * unit;
-    const float row = std::min((wide ? wide_row : narrow_row) * unit, (room + gap) / float(count) - gap);
+    const float row = (wide ? wide_row : narrow_row) * unit, gap = row_gap * unit, side = inset * unit;
     const float list = float(count) * (row + gap) - gap;
     const float around = title_height * unit + picture_gap * unit + list + foot * unit;
     const float inner = width - 2 * side;
