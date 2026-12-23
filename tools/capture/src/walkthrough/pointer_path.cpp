@@ -1,4 +1,4 @@
-#include "capture/tour/pointer_path.h"
+#include "capture/walkthrough/pointer_path.h"
 
 #include <kinetra/simulation/random.h>
 
