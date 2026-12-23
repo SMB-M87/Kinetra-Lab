@@ -179,6 +179,11 @@ BenchVariant parse_variant(const std::string &name, const std::string &text) {
                         throw std::runtime_error(where +
                                                  ".paths.flowFieldRadius must be a number of zero or more");
                     variant.paths.flow_field_radius = setting.get<float>();
+                } else if (switch_name == "flowFieldWalk") {
+                    if (!setting.is_number() || !std::isfinite(setting.get<float>()) ||
+                        setting.get<float>() <= 0)
+                        throw std::runtime_error(where + ".paths.flowFieldWalk must be a number above zero");
+                    variant.paths.flow_field_walk = setting.get<float>();
                 } else if (switch_name == "slotAssignment") {
                     if (!setting.is_boolean())
                         throw std::runtime_error(where + ".paths.slotAssignment must be true or false");
@@ -336,6 +341,7 @@ class Observer {
         run.measured_legs = paths_.legs();
         run.smoothing_fallbacks = scene_.smoothing_fallbacks();
         run.route_plans = scene_.route_plans();
+        run.route_searches = scene_.route_searches();
         run.field_builds = scene_.field_builds();
     }
 
@@ -596,6 +602,11 @@ double CrowdRun::route_plans_per_minute() const {
     return minutes > 0 ? double(route_plans) / minutes : 0;
 }
 
+double CrowdRun::route_searches_per_minute() const {
+    const double minutes = simulated(ticks) / 60;
+    return minutes > 0 ? double(route_searches) / minutes : 0;
+}
+
 std::vector<double> BenchMetrics::values(std::span<const std::string> fields) const {
     if (fields.size() != runs_columns)
         throw std::runtime_error("A line of runs.csv has " + std::to_string(fields.size()) + " fields, not " +
@@ -624,6 +635,7 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("route_plans_per_min"),
         field("field_builds"),
         field("slot_error"),
+        field("route_searches_per_min"),
     };
     return {values.begin(), values.end()};
 }
@@ -704,7 +716,8 @@ void BenchAdapter::write_values(std::ostream &out, const CrowdRun &r) const {
         << exact(r.waiting_seconds()) << ',' << exact(r.simulated(r.avoidance_limited)) << ','
         << hex(r.fingerprint) << ',' << exact(r.turning_per_unit) << ',' << exact(r.peak_curvature) << ','
         << exact(r.path_length_ratio) << ',' << r.measured_legs << ',' << r.smoothing_fallbacks << ','
-        << exact(r.route_plans_per_minute()) << ',' << r.field_builds << ',' << exact(r.slot_error());
+        << exact(r.route_plans_per_minute()) << ',' << r.field_builds << ',' << exact(r.slot_error()) << ','
+        << exact(r.route_searches_per_minute());
 }
 
 std::filesystem::path BenchAdapter::event_file(const kinetra::ExperimentRun &run) const {

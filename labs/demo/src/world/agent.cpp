@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <vector>
 
 namespace demo {
 Agent::Agent(kinetra::BodyHandle body, std::size_t mover, kinetra::Vec2 home, std::uint32_t seed,
@@ -135,12 +136,15 @@ kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body, con
     steers_without_route_ = wandering && tuning.wander.mode == WanderMode::steering;
     if (steers_without_route_)
         return steer_wander(*wandering, dt, body, tuning);
-    if (guide && !wandering && !guide->reached(body.position) && !guide->bottom(body.position)) {
-        const kinetra::Vec2 direction = guide->direction(body.position);
-        if (direction != kinetra::Vec2{}) {
+    if (guide && !wandering && !guide->reached(body.position) && !guide->bottom(body.position) &&
+        guide->covers(goal()) && !planning.navigation.clear(body.position, goal())) {
+        std::vector<kinetra::Vec2> &ahead = guide->field->ahead;
+        guide->walk(body.position, tuning.paths.flow_field_walk * length_scale_, ahead);
+        if (!ahead.empty()) {
             on_field_ = true;
             steers_without_route_ = true;
-            return body.position + direction * (2 * length_scale_);
+            const kinetra::Vec2 seen = kinetra::route_target(body.position, ahead, planning.navigation, 0);
+            return body.position + kinetra::normalized(seen - body.position) * (2 * length_scale_);
         }
     }
     if (was_on_field)

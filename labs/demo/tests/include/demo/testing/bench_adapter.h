@@ -45,7 +45,7 @@ struct CrowdRun {
     double turning_per_unit{}, peak_curvature{}, path_length_ratio{};
     std::uint64_t measured_legs{};
     std::uint64_t smoothing_fallbacks{};
-    std::uint64_t route_plans{}, field_builds{};
+    std::uint64_t route_plans{}, route_searches{}, field_builds{};
     std::uint64_t fingerprint{};
     double seconds{};
 
@@ -56,6 +56,7 @@ struct CrowdRun {
     double slot_error() const;
     double waiting_seconds() const;
     double route_plans_per_minute() const;
+    double route_searches_per_minute() const;
 };
 
 struct BenchVariant {
@@ -85,7 +86,7 @@ class BenchAdapter {
         "prop_contact_episodes,legs,legs_timed_out,legs_per_min,formation_error,waiting_agent_s,"
         "avoidance_limited_agent_s,fingerprint,turning_per_unit,peak_curvature,path_length_ratio,measured_"
         "legs,"
-        "smoothing_fallbacks,route_plans_per_min,field_builds,slot_error";
+        "smoothing_fallbacks,route_plans_per_min,field_builds,slot_error,route_searches_per_min";
 
     BenchAdapter(const kinetra::Experiment &experiment, std::span<const std::string> variant_settings,
                  double seconds);
@@ -166,9 +167,13 @@ class BenchMetrics {
                Pooling::difference, Zero::none},
         Metric{"route_plans_per_min", "routes planned per simulated minute", true,
                Pooling::log_ratio_where_defined, Zero::none},
-        Metric{"field_builds", "flow fields built", true, Pooling::difference, Zero::none},
+        Metric{"field_builds", "flow fields given to a group of goals", true, Pooling::difference,
+               Zero::none},
         Metric{"slot_error", "mean distance of a formation's agent to its slot now, in units", true,
                Pooling::difference, Zero::not_measured},
+        Metric{"route_searches_per_min",
+               "routes planned to a goal out of sight, which need a search, per simulated minute", true,
+               Pooling::log_ratio_where_defined, Zero::none},
     };
     static constexpr std::array objective{
         Tier{"deep_overlaps_and_exhausted_sweeps", 0},
@@ -178,7 +183,8 @@ class BenchMetrics {
     };
 
     static constexpr double continuity(const Metric &metric, double seconds) {
-        if (metric.name == "legs_per_min" || metric.name == "route_plans_per_min")
+        if (metric.name == "legs_per_min" || metric.name == "route_plans_per_min" ||
+            metric.name == "route_searches_per_min")
             return 0.5 * 60 / seconds;
         if (metric.name == "turning_per_unit" || metric.name == "peak_curvature")
             return 0.001;

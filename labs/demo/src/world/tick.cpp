@@ -248,8 +248,8 @@ void PrepareTick::run(TickContext &context) {
 namespace {
 RoutePlanning planning_of(TickContext &tick) {
     return route_planning(tick.terrain.navigation(), tick.terrain.corridor_grid(), tick.tuning.paths,
-                          tick.tuning.motion, tick.length_scale, &tick.smoothing_fallbacks,
-                          &tick.route_plans);
+                          tick.tuning.motion, tick.length_scale, &tick.smoothing_fallbacks, &tick.route_plans,
+                          &tick.route_searches);
 }
 }
 

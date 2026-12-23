@@ -109,7 +109,7 @@ void store_tuning(StateWriter &out, const Tuning &tuning) {
     out.line("tuning.wander") << w.mode << w.range << w.reach << w.jitter;
     const auto &p = tuning.paths;
     out.line("tuning.paths") << p.smoothing << p.pursuit << p.flow_fields << p.flow_field_agents
-                             << p.flow_field_radius << p.slot_assignment;
+                             << p.flow_field_radius << p.slot_assignment << p.flow_field_walk;
 }
 Tuning restore_tuning(StateReader &in) {
     Tuning tuning;
@@ -125,7 +125,8 @@ Tuning restore_tuning(StateReader &in) {
     auto &p = tuning.paths;
     in.line("tuning.paths");
     p.smoothing = in.choice(kinetra::PathSmoothing::fillet);
-    in >> p.pursuit >> p.flow_fields >> p.flow_field_agents >> p.flow_field_radius >> p.slot_assignment;
+    in >> p.pursuit >> p.flow_fields >> p.flow_field_agents >> p.flow_field_radius >> p.slot_assignment >>
+        p.flow_field_walk;
     checked("tuning", [&] {
         validate(tuning);
         return 0;
@@ -341,7 +342,7 @@ void FlowFields::restore_state(StateReader &in) {
     } else {
         in.end_line();
     }
-    std::vector<Field> fields;
+    std::vector<FlowField> fields;
     const auto count = in.count("flow.fields");
     if (count > 0 && !raster)
         invalid("flow fields without their raster");
@@ -362,6 +363,7 @@ void FlowFields::restore_state(StateReader &in) {
     raster_ = std::move(raster);
     raster_extent_ = extent;
     fields_ = std::move(fields);
+    settled_.reset();
 }
 
 void PassingAdapter::store_state(StateWriter &out) const {
@@ -541,7 +543,8 @@ void Simulation::store(std::ostream &out) const {
     store_tuning(state, tuning_);
     state.line("settings") << reciprocal_avoidance_ << following_;
     write(state, view_);
-    state.line("counts") << avoidance_limited_ << smoothing_fallbacks_ << route_plans_ << field_builds_;
+    state.line("counts") << avoidance_limited_ << smoothing_fallbacks_ << route_plans_ << field_builds_
+                         << route_searches_;
     tick_.store_switches(state, "systems");
     bodies_.store_state(state);
     streamer_.store_state(state);
@@ -578,7 +581,7 @@ Simulation Simulation::restored(std::istream &in) {
     s.view_ = read_area(state);
     state.end_line();
     state.line("counts") >> s.avoidance_limited_ >> s.smoothing_fallbacks_ >> s.route_plans_ >>
-        s.field_builds_;
+        s.field_builds_ >> s.route_searches_;
     state.end_line();
     s.tick_.restore_switches(state, "systems");
     s.bodies_.restore_state(state);
