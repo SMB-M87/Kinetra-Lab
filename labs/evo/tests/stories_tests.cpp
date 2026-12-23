@@ -8,6 +8,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -65,6 +66,17 @@ void check_event(const evo::World &world, const Before &before, const evo::Story
     const auto *camp = Before::find_camp(world.camps(), story.place);
     const auto *earlier = before.camp(story.place);
     const auto *actor = story.subject ? before.creature(*story.subject) : nullptr;
+    switch (story.kind) {
+    case StoryKind::fire_lit:
+    case StoryKind::fire_out:
+    case StoryKind::built:
+    case StoryKind::camp_left:
+    case StoryKind::night_lit:
+        CHECK_FALSE(story.subject);
+        break;
+    default:
+        break;
+    }
     switch (story.kind) {
     case StoryKind::camp_founded:
         REQUIRE(camp);
@@ -128,22 +140,36 @@ void check_event(const evo::World &world, const Before &before, const evo::Story
             world.camps(), [&](const evo::Camp &each) { return each.tribe == story.tribe && each.fire; }));
         if (camp) {
             CHECK(camp->tribe == story.tribe);
+            CHECK_FALSE(story.subject);
         } else {
             REQUIRE(actor);
             CHECK(actor->tribe == story.tribe);
             CHECK(std::ranges::none_of(world.camps(),
                                        [&](const evo::Camp &each) { return each.tribe == story.tribe; }));
+            const auto *living = Before::find(world.creatures(), *story.subject);
+            REQUIRE(living);
+            CHECK(living->role == evo::Role::grazer);
+            CHECK(living->position == story.place);
+            CHECK(std::ranges::none_of(world.creatures(), [&](const evo::Creature &each) {
+                return each.tribe == story.tribe && each.role == evo::Role::grazer && each.age > living->age;
+            }));
         }
         break;
     case StoryKind::crossed:
         REQUIRE(camp);
         CHECK(camp->ford);
         CHECK_FALSE((earlier && earlier->ford));
+        CHECK(camp->tribe == story.tribe);
         REQUIRE(actor);
+        CHECK(actor->tribe == story.tribe);
         CHECK(actor->wayfare.stone_across);
+        CHECK(kinetra::distance(actor->position, camp->center) < world.settings().camp_radius);
+        if (const auto *living = Before::find(world.creatures(), *story.subject))
+            CHECK_FALSE(living->wayfare.stone_across);
         break;
     case StoryKind::reached:
         REQUIRE(actor);
+        CHECK(actor->position == story.place);
         CHECK(actor->tribe == story.tribe);
         CHECK(evo::region_in_sight(*story.region, story.place,
                                    world.settings().sense.radii * world.settings().creature_radius));
@@ -327,6 +353,34 @@ TEST_CASE("every kind of chronicle event has a story of its own, and every story
         CHECK(evo::drama_of(StoryKind::died_in_night) >= evo::drama_of(static_cast<StoryKind>(kind)));
 }
 
+TEST_CASE("the drama of the sixteen kinds is what was decided (#647)") {
+    const std::array<std::pair<StoryKind, double>, 16> decided{{
+        {StoryKind::camp_founded, 4},
+        {StoryKind::craft_found, 8},
+        {StoryKind::fire_lit, 3},
+        {StoryKind::fire_out, 3},
+        {StoryKind::built, 5},
+        {StoryKind::camp_left, 2},
+        {StoryKind::night_lit, 2},
+        {StoryKind::night_dark, 3},
+        {StoryKind::died_in_night, 10},
+        {StoryKind::crossed, 6},
+        {StoryKind::reached, 8},
+        {StoryKind::caught, 7},
+        {StoryKind::starved, 1},
+        {StoryKind::old_age, 2},
+        {StoryKind::newcomer, 4},
+        {StoryKind::birth, 4},
+    }};
+    std::set<StoryKind> kinds;
+    for (const auto &[kind, drama] : decided) {
+        CAPTURE(static_cast<int>(kind));
+        CHECK(evo::drama_of(kind) == drama);
+        kinds.insert(kind);
+    }
+    CHECK(kinds.size() == evo::story_kinds);
+}
+
 TEST_CASE("the open world begun at second 600 tells each event, death and birth once, and no old thing as "
           "the first (#647)") {
     auto world = evo::stored_open_world();
@@ -462,6 +516,40 @@ TEST_CASE("the first way across the river and a place that comes in sight are to
     CHECK(told.count(StoryKind::reached) > 0);
 }
 
+TEST_CASE(
+    "the first way across is told of the grazer that brought the stone, not of one still under way with "
+    "another (#647)") {
+    struct Case {
+        std::uint32_t seed;
+        int ticks;
+        bool same_tribe;
+    };
+    for (const auto &[seed, ticks, same_tribe] : {Case{9, 7362, false}, Case{123, 14316, true}}) {
+        CAPTURE(seed);
+        auto settings = evo::regions_settings(evo::Region::river);
+        settings.founders = settings.population_limit = 8;
+        settings.night.on = false;
+        settings.rescue_below = settings.hunter_rescue_below = 0;
+        settings.material_per_second = 4;
+        settings.rest_cost = settings.speed_cost = 0;
+        settings.lifespan = 1000;
+        auto world = line(settings, seed);
+        evo::testing::run(world, ticks);
+        const Before before(world);
+        evo::Stories stories;
+        stories.observe(world);
+        Told told;
+        watch_tick(world, stories, told);
+        const auto *story = told.first(StoryKind::crossed);
+        REQUIRE(story);
+        REQUIRE(story->subject);
+        CHECK(std::ranges::any_of(before.creatures, [&](const evo::Creature &creature) {
+            return creature.id < *story->subject && creature.wayfare.stone_across &&
+                   (creature.tribe == story->tribe) == same_tribe;
+        }));
+    }
+}
+
 TEST_CASE("a story scores its drama, shared with its kind in the last five minutes and doubled for a first "
           "time, a name and many children (#647)") {
     auto plain = evo::stored_open_world(), named = evo::stored_open_world();
@@ -535,8 +623,13 @@ TEST_CASE("a named line that walks in is one story, and founders that come to th
     const auto tribe = world.admit_line(founder, "Ada");
     const auto arrival = world.arrivals()[tribe - evo::first_newcomer_tribe];
     REQUIRE(arrival);
+    world.tick();
+    stories.observe(world);
+    const auto *walker = Before::find(world.creatures(), arrival->first);
+    REQUIRE(walker);
+    const auto entrance = walker->position;
     Told told;
-    for (int tick = 0; tick < 60; ++tick) {
+    for (int tick = 1; tick < 60; ++tick) {
         world.tick();
         stories.observe(world);
     }
@@ -546,6 +639,7 @@ TEST_CASE("a named line that walks in is one story, and founders that come to th
     REQUIRE(walked_in);
     CHECK(walked_in->tick == arrival->tick);
     CHECK(walked_in->subject == arrival->first);
+    CHECK(walked_in->place == entrance);
     CHECK(walked_in->tribe == tribe);
     CHECK(walked_in->first);
     CHECK(walked_in->named);
@@ -1094,4 +1188,28 @@ TEST_CASE("a craft is told without a finder when the hand lit one of two cold he
     const auto story = std::ranges::find(stories.recent(), StoryKind::craft_found, &evo::Story::kind);
     CHECK_FALSE(story->subject);
     CHECK_FALSE(story->named);
+}
+
+TEST_CASE("a hut, a field, a kiln, an engine and a mine are each told where they stand (#647)") {
+    auto world = evo::testing::craftsmen();
+    const auto told = watch(world, 600, [&](const Told &) {
+        return !world.camps().empty() && world.camps()[0].hut_count > 0 && world.camps()[0].field &&
+               world.camps()[0].kiln && world.camps()[0].engine && world.camps()[0].mine;
+    });
+    REQUIRE(world.camps().size() == 1);
+    const auto &camp = world.camps()[0];
+    REQUIRE((camp.hut_count > 0 && camp.field && camp.kiln && camp.engine && camp.mine));
+    const auto place = [&](Craft craft) {
+        const auto story = std::ranges::find(told.stories, std::optional(craft), &evo::Story::craft);
+        REQUIRE(story != told.stories.end());
+        REQUIRE(story->kind == StoryKind::built);
+        return story->place;
+    };
+    CHECK(place(Craft::building) == camp.huts[0]);
+    CHECK(place(Craft::farming) == camp.field->center);
+    CHECK(place(Craft::smelting) == camp.kiln->center);
+    CHECK(place(Craft::engine) == camp.center);
+    CHECK(place(Craft::mining) == camp.mine->center);
+    for (const auto site : {camp.huts[0], camp.field->center, camp.kiln->center, camp.mine->center})
+        CHECK_FALSE(site == camp.center);
 }
