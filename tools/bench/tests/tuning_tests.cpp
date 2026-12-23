@@ -1,8 +1,11 @@
 #include "bench/experiment_file.h"
+#include "bench/lab_metrics.h"
 #include "bench/tuning.h"
+#include "i4sim/testing/bench_adapter.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <stdexcept>
@@ -420,6 +423,14 @@ TEST_CASE("tuning.csv holds every candidate exactly, and the report concludes fr
     report.gate_status = std::nullopt;
     CHECK(bench::tuning_status(report) == 0);
     CHECK(bench::tuning_markdown(report).find("only the worst seeds decide") != std::string::npos);
+    for (auto &worst : report.validation_tuned.scenarios)
+        worst.value = 0;
+    CHECK(bench::tuning_status(report) == 1);
+    CHECK(bench::tuning_markdown(report).find("| no, not measured |") != std::string::npos);
+    CHECK(bench::tuning_markdown(report).find("it measures nothing of the tuned metric on the held-out") !=
+          std::string::npos);
+    report.metric.zero_is_none = true;
+    CHECK(bench::tuning_status(report) == 0);
     report.validation_tuned = report.validation_baseline;
     CHECK(bench::tuning_status(report) == 1);
     CHECK(bench::tuning_markdown(report).find("not better in every scored scenario") != std::string::npos);
@@ -660,4 +671,25 @@ TEST_CASE("a candidate that measures nothing of the tuned metric is named, a cou
     metric.zero_is_none = false;
     metric.direction = Direction::higher_is_better;
     CHECK(bench::unmeasured_scenarios(metric, score).empty());
+}
+
+TEST_CASE("the tuned metric keeps what its zero means in the lab's table") {
+    using Metrics = i4sim::test::BenchMetrics;
+    const auto objective = bench::objective_of<Metrics>({}, 60);
+    REQUIRE(objective.metrics.size() == Metrics::metrics.size());
+    const std::vector<bench::RunValues> baseline{run("b", "small", 1, 2)}, clean{run("c", "small", 1, 0)};
+    const auto score = bench::score_runs(baseline, clean, 0, bench::Direction::lower_is_better);
+    for (std::size_t m = 0; m < Metrics::metrics.size(); ++m) {
+        const auto &declared = Metrics::metrics[m];
+        CAPTURE(declared.name);
+        const auto [index, tuned] = bench::tuned_metric<Metrics>(std::string(declared.name), 60);
+        CHECK(index == m);
+        CHECK(tuned.zero_goal == (declared.zero == Metrics::Zero::goal));
+        CHECK(tuned.zero_is_none == (declared.zero == Metrics::Zero::none));
+        CHECK(tuned.pooling == objective.metrics[m].pooling);
+        CHECK(tuned.continuity == objective.metrics[m].continuity);
+        const bool rejected = declared.lower_is_better && declared.zero == Metrics::Zero::not_measured;
+        CHECK(bench::unmeasured_scenarios(tuned, score).empty() != rejected);
+    }
+    CHECK_THROWS_AS(bench::tuned_metric<Metrics>("no_such_metric", 60), std::runtime_error);
 }
