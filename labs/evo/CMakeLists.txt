@@ -132,6 +132,7 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
         SOURCES tests/presentation_tests.cpp tests/scene_view_tests.cpp
         LIBRARIES kinetra_evo_presentation kinetra_lab_testing Kinetra::Film SDL2::SDL2
         LABELS graphics)
+    kinetra_lab_label_long(kinetra_evo_presentation_tests kinetra_evo_graphics --test-suite=long)
     set(evo_cursor_lock "${CMAKE_CURRENT_BINARY_DIR}/kinetra_evo_presentation_tests_cursor.cmake")
     file(WRITE "${evo_cursor_lock}"
         "if(DEFINED kinetra_evo_presentation_tests_TESTS)\n"
