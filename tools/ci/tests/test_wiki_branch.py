@@ -125,7 +125,7 @@ class DocumentationLinksReadBothWikis(unittest.TestCase):
                 done = self.run_step(step["run"], has_wiki=True)
                 self.assertEqual(done.returncode, 0, done.stderr)
                 branch = wiki_branch()
-                self.assertIn(f"git fetch -q --depth 1 origin {branch}:refs/remotes/origin/{branch}",
+                self.assertIn(f"git fetch -q --depth 1 origin +{branch}:refs/remotes/origin/{branch}",
                               self.calls("git"))
                 self.assertIn(f"git -C external/Kinetra fetch -q --depth 1 origin {branch}", self.calls("git"))
                 docs = [c for c in self.calls("python3") if "check_docs.py" in c]

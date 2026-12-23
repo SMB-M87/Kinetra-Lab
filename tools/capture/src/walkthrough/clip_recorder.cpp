@@ -1,4 +1,4 @@
-#include "capture/tour/clip_recorder.h"
+#include "capture/walkthrough/clip_recorder.h"
 
 #include "capture/png.h"
 
