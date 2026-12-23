@@ -61,14 +61,13 @@ float TrickState::share() const {
 }
 
 kinetra::Quaternion TrickState::board_turn() const {
-    const float half_turn = 2 * kinetra::asin(1);
     switch (now.kind) {
     case Trick::kickflip:
-        return kinetra::rotation_about({1, 0, 0}, -2 * half_turn * share());
+        return kinetra::rotation_about({1, 0, 0}, -2 * kinetra::half_turn * share());
     case Trick::heelflip:
-        return kinetra::rotation_about({1, 0, 0}, 2 * half_turn * share());
+        return kinetra::rotation_about({1, 0, 0}, 2 * kinetra::half_turn * share());
     case Trick::shove_it:
-        return kinetra::rotation_about({0, 0, 1}, half_turn * share());
+        return kinetra::rotation_about({0, 0, 1}, kinetra::half_turn * share());
     default:
         return {};
     }
