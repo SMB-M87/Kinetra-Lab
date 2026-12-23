@@ -151,7 +151,7 @@ TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of
     REQUIRE(route.size() > 1);
     int fallbacks = 0, expected_fallbacks = 0;
     const auto off =
-        demo::route_planning(navigation, grid, demo::PathSettings{}, demo::MotionTuning{}, 1, &fallbacks);
+        demo::route_planning(navigation, grid, demo::grid_paths, demo::MotionTuning{}, 1, &fallbacks);
     CHECK(demo::route_planner(off)(from, to) == route);
     CHECK(demo::route_planner(navigation)(from, to) == route);
     for (const auto method : {kinetra::PathSmoothing::shortcut, kinetra::PathSmoothing::funnel,
@@ -225,7 +225,7 @@ TEST_CASE("a route counts as searched unless its goal is in sight of its start (
         }
     }
     const auto uncounted =
-        demo::route_planning(navigation, grid, demo::PathSettings{}, demo::MotionTuning{}, 1, nullptr);
+        demo::route_planning(navigation, grid, demo::grid_paths, demo::MotionTuning{}, 1, nullptr);
     CHECK(demo::route_planner(uncounted)(open, {6, 0}) == navigation.path(open, {6, 0}));
 }
 

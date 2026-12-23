@@ -1,6 +1,6 @@
 {
   "lab": "demo",
-  "description": "Verdict on how the routes look with Demo's motion tuned again on the new paths (#248, step 4), on the held-out seeds 101 to 130, the runs of verdict-motion.json: today's game against smoothed routes, assigned slots and tuned motion together. Fleet and Swarm are left out, because an agent with an assigned slot follows no route, so its side would measure nothing, and Terrain, whose agents steer without one. It passes when, over all scenarios together, turning per unit on routes is better beyond 5 %, peak curvature on routes better beyond 10 % and the path length per leg not worse than 1 %. An inconclusive gate is a miss, and verdict-motion.json and verdict-motion-rally.json must pass too. Not run yet: until tuning/motion-paths.json has run, the variant tuned holds today's MotionTuning",
+  "description": "Verdict on how the routes look with Demo's motion tuned again on the new paths (#248, step 4), on the held-out seeds 101 to 130, the runs of verdict-motion.json: today's game against smoothed routes, assigned slots and tuned motion together. Fleet and Swarm are left out, because an agent with an assigned slot follows no route, so its side would measure nothing, and Terrain, whose agents steer without one. It passes when, over all scenarios together, turning per unit on routes is better beyond 5 %, peak curvature on routes better beyond 10 % and the path length per leg not worse than 1 %. An inconclusive gate is a miss, and verdict-motion.json and verdict-motion-rally.json must pass too. Not run yet: until tuning/motion-paths.json has run, the variant tuned holds today's MotionTuning. Every variant names the paths and the motion of the day it was written, because smoothed routes and assigned slots are the default since #247's step 8a",
   "seconds": 60,
   "budgetSeconds": 300,
   "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "rally"],
@@ -12,7 +12,7 @@
     {"metric": "path_length_ratio", "rule": "not_worse", "floor": 0, "relative": 0.01}
   ],
   "variants": {
-    "today": {},
+    "today": {"paths": {"pathSmoothing": "none", "pathFollowing": "visible", "slotAssignment": false}, "motion": {"responseTime": 0.25, "horizon": 1.5, "clearance": 0.05, "passingBias": 0.05}},
     "tuned": {"paths": {"pathSmoothing": "funnel_catmull_rom", "pathFollowing": "pursuit", "slotAssignment": true}, "motion": {"responseTime": 0.25, "horizon": 1.5, "clearance": 0.05, "passingBias": 0.05}}
   }
 }
