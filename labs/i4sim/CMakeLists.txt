@@ -224,7 +224,8 @@ if(BUILD_TESTING)
         find_package(SDL2 REQUIRED)
         find_package(OpenGL REQUIRED)
         kinetra_add_doctest(kinetra_i4sim_presentation_tests PREFIX kinetra_i4sim_graphics
-            SOURCES tests/presentation_tests.cpp tests/compare_view_tests.cpp tests/floor_editor_view_tests.cpp tests/scene_view_tests.cpp
+            SOURCES tests/presentation_tests.cpp tests/compare_view_tests.cpp tests/floor_editor_view_tests.cpp tests/floor_picture_tests.cpp
+                    tests/scene_view_tests.cpp
             LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing SDL2::SDL2 OpenGL::GL
             LABELS graphics)
         kinetra_i4sim_bundle_blueprints(kinetra_i4sim_presentation_tests)

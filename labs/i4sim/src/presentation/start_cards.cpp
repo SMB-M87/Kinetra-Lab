@@ -63,11 +63,19 @@ std::shared_ptr<const RgbaImage> floor_picture(const Blueprint &floor) {
     const float scale = std::min((picture_size.x - 2 * picture_margin) / floor.dimension.x,
                                  (picture_size.y - 2 * picture_margin) / floor.dimension.y);
     const Vec2 corner = (picture_size - floor.dimension * scale) / 2;
+    const auto at_least_a_pixel = [](Vec2 size) {
+        return Vec2{std::max(1.f, size.x), std::max(1.f, size.y)};
+    };
+    const Rect around = kinetra::ui::snapped({corner, floor.dimension * scale});
+    const Rect whole{around.corner, at_least_a_pixel(around.size)};
+    const Vec2 last = whole.corner + whole.size - Vec2{1, 1};
     const auto box = [&](Vec2 low, Vec2 size) {
         const Rect area = kinetra::ui::snapped({corner + low * scale, size * scale});
-        return Rect{area.corner, {std::max(1.f, area.size.x), std::max(1.f, area.size.y)}};
+        const bool starts_in_width = low.x < floor.dimension.x, starts_in_height = low.y < floor.dimension.y;
+        return Rect{{starts_in_width ? std::min(area.corner.x, last.x) : area.corner.x,
+                     starts_in_height ? std::min(area.corner.y, last.y) : area.corner.y},
+                    at_least_a_pixel(area.size)};
     };
-    const Rect whole = box({}, floor.dimension);
     canvas.rectangle(whole, plan_color::floor);
     for (const auto &zone : floor.zones)
         draw_wall(canvas, box(zone.position, zone.dimension));
