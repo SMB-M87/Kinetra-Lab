@@ -35,7 +35,7 @@ The pictures land in `docs/media`, and those of the engine in `external/Kinetra/
 - **The small pictures on the launcher's cards**, with `tools/capture/capture_stills.sh`.
 - **Parts for videos**: a [version's video](Tools-capture-video) of a few minutes, and vertical [shorts](Tools-capture-shorts) of under a minute.
 
-It films Demo, Dotio, i4sim, Reversi and the launcher. Evo films itself, because its camera has to follow creatures that nobody can predict; this tool only makes stills of it.
+It films Demo, Dotio, i4sim, Reversi and the launcher. Evo films itself, because its camera has to follow creatures that nobody can predict; this tool only makes stills of it. Of Skatepark it makes only the picture on its card.
 
 ## How it works
 

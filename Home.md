@@ -61,7 +61,7 @@ The board game in which caught discs change color. You place yours by mouse or t
 
 ### Skatepark
 
-A park of ramps, rails and stairs in which you ride a skateboard, seen from above on a map. It is not in the launcher yet. [Riding the skatepark](Skatepark-riding) has the keys, [Skatepark](Skatepark) tells how the park is described, [building](Skatepark-building) why a part may not stand somewhere, and [the park file](Skatepark-park-file) how a park becomes a text.
+A park of ramps, rails and stairs in which you ride a skateboard, seen from behind the board: pump the bowl, flip the board under your feet and slide along a rail. [Riding the skatepark](Skatepark-riding) has the keys, [tricks and grinding](Skatepark-tricks) tells what you can do in the air, [Skatepark](Skatepark) how the park is described, [building](Skatepark-building) why a part may not stand somewhere, and [the park file](Skatepark-park-file) how a park becomes a text.
 
 ## Where to go next
 
@@ -74,7 +74,7 @@ A park of ramps, rails and stairs in which you ride a skateboard, seen from abov
 ```mermaid
 flowchart TD
     Overview["Project overview"] --> Labs["What the labs share"]
-    Labs --> Each["A page per lab: Demo, Dotio,<br/>i4sim, Evo and Reversi"]
+    Labs --> Each["A page per lab: Demo, Dotio,<br/>i4sim, Evo, Reversi and Skatepark"]
     Overview --> Launcher["Launcher"]
     Labs --> Tools["Tools that look inside"]
     Tools --> History["History: measurements"]

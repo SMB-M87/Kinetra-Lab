@@ -1,6 +1,6 @@
 # What the labs have in common
 
-A lab is a small program built on the Kinetra engine to try something out: a crowd that avoids itself, a survival game with thinking enemies, a factory floor, a world of artificial creatures, a board game. There are five in the launcher, and each owns its own rules, its own look and its own tests. A sixth, [Skatepark](Skatepark), starts from its own program: you ride a skateboard, seen from above. This page tells what they have in common, so that you do not have to learn it five times.
+A lab is a small program built on the Kinetra engine to try something out: a crowd that avoids itself, a survival game with thinking enemies, a factory floor, a world of artificial creatures, a board game, a ride on a skateboard. There are six in the launcher, and each owns its own rules, its own look and its own tests. This page tells what they have in common, so that you do not have to learn it six times.
 
 ## Table of contents
 
@@ -27,16 +27,19 @@ flowchart TD
     Launcher --> Factory["i4sim: factory simulation"]
     Launcher --> Evo["Evo: artificial life"]
     Launcher --> Reversi["Reversi: a board game"]
+    Launcher --> Skatepark["Skatepark: a ride in 3D"]
     Demo --> Engine["Kinetra, the engine"]
     Dotio --> Engine
     Factory --> Engine
     Evo --> Engine
     Reversi --> Engine
+    Skatepark --> Engine
     Demo -.-> Common["A small layer all labs share"]
     Dotio -.-> Common
     Factory -.-> Common
     Evo -.-> Common
     Reversi -.-> Common
+    Skatepark -.-> Common
 ```
 
 *Takeaway:* the labs share the engine and one small layer of habits, and nothing else. A lab never uses another lab's code, except that Evo's school watches Demo, Dotio and i4sim play to learn from them.
@@ -49,10 +52,10 @@ Learn these once and they work everywhere:
 
 - **Settings.** The SETTINGS button or Ctrl opens a panel, and the lab stands still while it is open. The rows that labs share stand in the same order everywhere; a lab leaves out those it has no use for ([panels in every lab](Launcher-overlays)).
 - **Three views.** In Demo, Dotio and i4sim, TAB shows the running world in 2D, 2.5D or 3D ([the three views](Shared-views)).
-- **Debug mode.** Shift+Ctrl opens a menu that shows what the lab is thinking and lets you change its values while it runs ([debug menu](Launcher-overlays-debug)). In debug mode Space pauses, T takes one step and V slows time down ([time and speed](Launcher-overlays-time)). Reversi has no debug mode: its board waits for you anyway.
-- **The last ten seconds.** The GIF button or F9 saves what just happened as a small film ([saving a GIF](Launcher-overlays-gif)).
+- **Debug mode.** Shift+Ctrl opens a menu that shows what the lab is thinking and lets you change its values while it runs ([debug menu](Launcher-overlays-debug)). In debug mode Space pauses, T takes one step and V slows time down ([time and speed](Launcher-overlays-time)). Reversi and Skatepark have no debug mode.
+- **The last ten seconds.** The GIF button or F9 saves what just happened as a small film, in every lab but Skatepark ([saving a GIF](Launcher-overlays-gif)).
 - **Help on request.** The `?` button explains whatever you point at ([below](#explain-cards)).
-- **Touch.** Every lab can be played with fingers. In Demo and Dotio you steer someone; in Evo and i4sim you only move the camera; in Reversi you tap a square ([touch and pointer](Shared-controls)).
+- **Touch.** Every lab can be played with fingers. In Demo, Dotio and Skatepark you steer someone; in Evo and i4sim you only move the camera; in Reversi you tap a square ([touch and pointer](Shared-controls)).
 - **A look of its own.** They use one calm style, each with its own accent, and share one switch for flashes and one for sound ([look and sound](Shared-look)).
 - **A memory.** A few settings and records survive a restart ([saved data](Shared-saved-data)).
 
@@ -95,6 +98,7 @@ That starts the [launcher](Launcher). Each lab also has a program of its own, wh
 ./build/kinetra_i4sim --frames 120
 ./build/kinetra_evo --seed 1 --frames 120
 ./build/kinetra_reversi --seed 1 --frames 120
+./build/kinetra_skatepark --frames 120
 ```
 
 ## Verification

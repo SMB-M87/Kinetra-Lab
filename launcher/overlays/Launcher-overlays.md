@@ -18,11 +18,11 @@ Subpages: [Leaving a lab](Launcher-overlays-navigation) · [Time and speed](Laun
 
 ## The toolbar
 
-Top left in every lab stand three buttons: SETTINGS, `?` for [help](Shared-cards), and GIF, which [saves the last ten seconds](Launcher-overlays-gif) as a small film. In debug mode a fourth appears beside them, DEBUG. There are no buttons for pausing: that is done with a key or in the debug menu.
+Top left in every lab stand three buttons: SETTINGS, `?` for [help](Shared-cards), and GIF, which [saves the last ten seconds](Launcher-overlays-gif) as a small film. Skatepark has no GIF. In debug mode a fourth appears beside them, DEBUG. There are no buttons for pausing: that is done with a key or in the debug menu. Only Skatepark has one, at the top right.
 
 ![Dotio's settings panel](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/dotio-settings.png)
 
-The panels are drawn and handled by Kinetra ([launcher, sessions and overlays](https://github.com/SMB-M87/Kinetra/wiki/Engine-launcher-overlays)). Lab decides which rows there are, and does so in one place for all labs: `kinetra_lab::settings_rows()` in [settings.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/settings.h). A lab adds only its own lines of help. Reversi makes a shorter list of its own.
+The panels are drawn and handled by Kinetra ([launcher, sessions and overlays](https://github.com/SMB-M87/Kinetra/wiki/Engine-launcher-overlays)). Lab decides which rows there are, and does so in one place for all labs: `kinetra_lab::settings_rows()` in [settings.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/shared/include/kinetra_lab/settings.h). A lab adds only its own lines of help. Reversi and Skatepark make a shorter list of their own.
 
 ## Settings policy
 
@@ -37,7 +37,7 @@ Ctrl or the SETTINGS button opens the panel. The first button leads [back to the
 - **DATA FOLDER**, or in the browser **EXPORT**, **IMPORT** and **THIS BROWSER**, only in the launcher ([scenes and data](Launcher-files)).
 - **SIM CONTROLS** and **DEBUG CONTROLS** fold open and list the keys. The first differs per lab. The second starts with the same lines everywhere: Shift+Ctrl for the debug menu, the wheel for zooming, and the three keys for time.
 
-Reversi has no statistics, no debug mode and no frame times, so those rows and DEBUG CONTROLS are missing there, and its keys are under CONTROLS. A switch that does nothing would only mislead.
+Reversi has no statistics, no debug mode and no frame times, so those rows and DEBUG CONTROLS are missing there, and its keys are under CONTROLS. A switch that does nothing would only mislead. Skatepark leaves out the same rows but keeps FRAME TIMES, and adds HOUR, SHADOWS and FINE GRAIN for [its look](Skatepark-look#what-you-can-choose).
 
 Calm mode and sound count for the whole run and survive a restart; the view does too, for each lab apart. STATISTICS, DEBUG MODE and FRAME TIMES start afresh every time ([saved settings](Shared-saved-data-settings)).
 

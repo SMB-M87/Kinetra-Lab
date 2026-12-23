@@ -1,6 +1,6 @@
 # Riding the skatepark
 
-You ride a skateboard through the park with one direction and one button: push, lean, brake and jump. You see it from above, as a marker on the map. This page tells how to ride, what happens when you fall, how the work is divided in the code, and how a program can ride and record a run.
+You ride a skateboard through the park with one direction and two buttons: push, lean, brake, jump and do tricks. You see it from behind the board. This page tells how to ride, what happens when you fall, how the work is divided in the code, and how a program can ride and record a run.
 
 ## Table of contents
 
@@ -13,23 +13,25 @@ You ride a skateboard through the park with one direction and one button: push, 
 - [Known limits](#known-limits)
 - [Tests](#tests)
 
-[Skatepark](Skatepark) · [Documentation index](Home)
+[Skatepark](Skatepark) · [Tricks and grinding](Skatepark-tricks) · [Documentation index](Home)
 
 ## Start and controls
 
-[Build the program](Skatepark#looking-at-the-park) and start `build-graphics/kinetra_skatepark`.
+Pick SKATEPARK and then THE PARK in the [launcher](Launcher), or start [its own program](Skatepark#looking-at-the-park).
 
 | What | Keyboard | Controller | Touch |
 | --- | --- | --- | --- |
 | Ride: push, brake, lean | W A S D or arrows | Left stick or direction pad | Stick on the left |
 | Pop, a jump | Space | A | POP, on the right |
-| Trick, does nothing yet | F | B | TRICK, on the right |
-| Zoom | Mouse wheel | | Pinch |
-| The whole park, and back | C | | |
-| Back to the start | R | | |
-| Pause | P | | |
+| [Trick](Skatepark-tricks), with a direction in the air | F | B | TRICK, on the right |
+| The map, and back | C | | CAMERA |
+| Zoom the map | Mouse wheel | | Pinch |
+| Back to the start | R | | RESTART |
+| Pause | P | | PAUSE |
 
-The strip on the screen shows your speed, your height in the park, your height above the ground, and what the rider is doing. The marker turns red when you have fallen.
+The mouse can press CAMERA, RESTART and PAUSE as well. Space jumps here, so it does not pause as in other labs.
+
+The strip on the screen shows your speed, whether time runs, what the rider is doing and the last trick that counted. The speed is the one along the ground, so a standing rider who crouches reads 0 km/h; in the air it is the full speed. Until you first roll, a second line tells how to start.
 
 ## How a ride works
 
@@ -41,13 +43,16 @@ The strip on the screen shows your speed, your height in the park, your height a
 
 **Pop on release.** Hold the button and the rider crouches; let go and the board jumps, about 0.7 m high. At 4 m/s that is enough for a ledge of 0.4 m.
 
-**Hold up in the bowl to pump.** Without help a ride through a bowl dies down. A rider keeps the height by bending the knees on the slope and stretching where the ground curves up. The key that pushes on flat ground does this for you.
+**Hold up in the bowl to pump.** Without help a ride through a bowl dies down. A rider gains height by bending the knees on the slope and stretching hard where the ground curves up. The key that pushes on flat ground does this for you: from the floor of the bowl it carries you up to the metal edge, the coping, 1.8 m higher.
 
 On a touch screen a thumb held to the side is never exactly level. Up and down therefore count only from a tilt of 0.35, so you can steer without pushing.
 
 ## Falling and getting up
 
-The rider falls when the body hits something hard, or touches it while the board is tilted far over. Two states count as a fall as well, so that you never have to solve them: hanging almost still on an edge for a second, and being in the air for more than two seconds, as happens beyond the edge of the park.
+The rider falls when the body hits something hard, or touches it while the board is tilted far over. So does [landing halfway through a flip](Skatepark-tricks#landing-it). Two states count as a fall as well, so that you never have to solve them:
+
+- **Hanging almost still for a second.** You hang with no wheel on the ground, you lie on an edge, or you hold a thin wall between the wheels. The last happens on the lip of a steep ramp without a deck: one axle comes down behind the wall while the other stays in front.
+- **Being in the air for more than two seconds,** as happens past the end of the land, 600 m outside the park.
 
 A fallen rider lies for 1.2 seconds and then gets up by itself at a safe place passed shortly before: flat ground, with all four wheels on it. If there was none yet, that is the start.
 
@@ -63,14 +68,16 @@ flowchart LR
     Rider -->|"push, brake, lean,<br/>where the weight goes"| Body["Kinetra's RollingBody:<br/>moves the board"]
     Scene["The park's solids"] --> Body
     Body -->|"wheels, speed, tilt"| Rider
+    Rider -->|"state and events"| Seen["The body, tricks,<br/>picture and sound"]
 ```
 
-*Takeaway:* the lab holds the decisions, the engine holds the motion.
+*Takeaway:* the lab holds the decisions, the engine holds the motion, and what you see and hear only follows.
 
 - [controls.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/include/skatepark/controls.h) has every key.
 - [rider.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/src/rider.cpp) decides: when to push, when to crouch, whether this is a fall. It computes no motion.
 - [feel.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/include/skatepark/feel.h) has every value of the feel, such as the force of a push and the depth of a crouch.
 - Kinetra's [rolling body](https://github.com/SMB-M87/Kinetra/wiki/Engine-math-physics-rolling-body) moves the board, 120 steps a second.
+- [The body](Skatepark-rider) you see on the board, the [tricks](Skatepark-tricks), and the [picture and sound](Skatepark-look) have pages of their own.
 
 One value in `feel.h`, `help`, says how much the engine [helps to keep the balance](https://github.com/SMB-M87/Kinetra/wiki/Engine-math-physics-rolling-body-help) and how hard a bump may be. It is 1; 0 is strict. A fallen rider gets no help.
 
@@ -90,7 +97,7 @@ Beside the shared commands such as `step` and `quit`, the lab has its own ([cont
 - `go <x> <y>` holds the direction, each from -1 to 1. `go 0 1` is up, `go 0 0` lets go.
 - `hold pop` and `release pop` press and release the button; `trick` in place of `pop` is the other one.
 - `restart` goes back to the start.
-- `observe` answers with the place, height, speed, stance, whether the rider is in the air or rides backwards, and the number of pops and falls.
+- `observe` answers with the place, height, speed, stance, whether the rider is in the air, grinds or rides backwards, the last trick, and the number of tricks, pops and falls.
 
 This pushes off and jumps:
 
@@ -122,16 +129,18 @@ What a [run record](Shared-diagnostics-records) holds and how a replay ends is t
 
 ## Known limits
 
-- **A fall in the bowl while pumping.** When the nose drops off an edge, the rider leans back, which saves a slow roll off a low ledge. Coming down the wall of the bowl can look the same, and then leaning back can cause a fall.
-- **A slow roll off a high ledge.** From 0.45 m on it often ends in a fall. Pop off it.
-- **Free height.** Leaning on the grass above 7 m/s can lift the rider, and so can the engine's help with a landing.
-- **A frozen rider.** Very rarely a wheel gets stuck inside a block and the rider stops moving. Press R.
+- **Pumping on a low, tight quarter.** On one of 0.5 or 0.6 m high with a radius of 1 m, holding up often throws you off. The park has no quarter that low.
+- **Pumping with POP.** Crouching and letting go in the curve works too, but how high it brings you is hard to predict.
+- **A slow roll off a high ledge.** The rider leans back when the nose drops steeply off an edge, which saves a low one. From about 0.45 m on it often ends in a fall. Pop off it.
+- **Free height.** Leaning can lift the rider a little, because the engine's [help with balance](https://github.com/SMB-M87/Kinetra/wiki/Engine-math-physics-rolling-body-help#what-adds-energy) adds energy.
+- **A frozen rider.** Very rarely a rider who hangs over a narrow ledge is held there. Press R.
+- **A board through a wall.** While you hold a thin wall between the wheels, and while you lie there after the fall, the board is drawn through it.
 
 ## Tests
 
-The tests of the rider check what this page promises: the speed of a push, the height of a pop, the pumped bowl, falling and getting up. Others ride at random and check that no wheel ends up in the concrete. `first-ride.run` is [replayed as a test](Shared-diagnostics-records#a-record-as-a-test) to tick 1200, and the session with a window is ridden by keys and by fingers.
+The tests of the rider check what this page promises: the speed of a push, the height of a pop, the pumped bowl, falling and getting up. `first-ride.run` is [replayed as a test](Shared-diagnostics-records#a-record-as-a-test) to tick 1200, and `play_tests.cpp` rides the whole session by keys, controller, mouse and fingers without a window.
 
 ```sh
-ctest --preset dev -R '^kinetra_skatepark(:|_control_)'
+ctest --preset dev -R '^kinetra_skatepark(_play)?:|^kinetra_skatepark_control_'
 ctest --preset graphics -R 'kinetra_skatepark_graphics'
 ```

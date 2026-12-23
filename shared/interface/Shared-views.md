@@ -26,7 +26,7 @@ The world tips over in 0.4 seconds and goes on meanwhile. The place you look at 
 
 Each lab remembers its own view, also after a restart ([saved settings](Shared-saved-data-settings)). The first time it is 2D, and so are the small previews on the launcher's cards. On a phone you use the row. A gamepad has no button that opens the settings, so it cannot choose a view.
 
-Evo, Reversi and the skatepark have no views. In Evo, TAB does [something else](Evo-rules).
+Evo and Reversi have no views, and in Evo TAB does [something else](Evo-rules). Skatepark is always in 3D and has [a map](Skatepark-riding#start-and-controls) under C instead.
 
 ## What a click means
 
