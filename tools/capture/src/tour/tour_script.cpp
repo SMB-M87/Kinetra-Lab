@@ -9,6 +9,7 @@
 #include "evo/application.h"
 #include "evo/presentation/session.h"
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/presentation/detail/floor_panel.h"
 #include "i4sim/simulation/view.h"
 #include "kinetra_lab/settings.h"
 #include "launcher/applications.h"
@@ -615,6 +616,9 @@ void click_catalog_card(Tour &tour, std::size_t card, std::size_t cards, std::si
         tour.pause(0.3, 0.5);
     }
     tour.click_menu_card(card % page_size, cards);
+    tour.pause(0.4, 0.6);
+    constexpr std::size_t shipped_rows = 2;
+    tour.click_at(i4sim::FloorPanelLayout(tour.viewport(), shipped_rows).rows.front().center());
 }
 
 void finish_showcase_cycle(Tour &tour, const std::filesystem::path &scene, long loaded) {
@@ -646,7 +650,7 @@ void i4sim_part(Tour &tour) {
                  "showcase scenes, then a floor of 29 movers and 18 producers, inspected and started.");
     tour.caption("SHOWCASE: SMALL SCENES WITH THEIR OWN SETUP");
     tour.say("Its showcase scenes are small floors that each show one rule at work.");
-    tour.click_listed_card(crossing, cards);
+    tour.click_listed_card(shelf_place(crossing), shelf_place(cards));
     const long crossing_loaded = tour.frames();
     tour.wait(1.2);
     tour.caption("H CROSSING: FOUR MOVERS SWAP CORNERS WITHOUT PATH PLANNING");

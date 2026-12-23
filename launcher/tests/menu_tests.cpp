@@ -14,6 +14,8 @@
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/blueprint/floor_edit.h"
+#include "i4sim/presentation/floor_files.h"
 #include "i4sim/presentation/theme.h"
 #include "kinetra_lab/scene_file.h"
 #include "kinetra_lab/session.h"
@@ -570,22 +572,72 @@ TEST_CASE("every card of a lab's page starts a configuration and says what") {
     CHECK_MESSAGE(dotio_cards[0].text != dotio_cards[2].text, "EASY and HARD say the same");
 }
 
-TEST_CASE("i4sim's page is a card per showcase scene, then per blueprint, the screen's own cards") {
+TEST_CASE("i4sim's page is NEW FLOOR, then a card per showcase scene, then per blueprint") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
     const auto &choice = registrations[i4sim_row].choice;
     const auto catalog = i4sim::catalog_cards(i4sim::default_blueprint_directory());
     REQUIRE(catalog.size() == 11);
     CHECK(std::count_if(catalog.begin(), catalog.end(), [](const auto &card) { return card.showcase; }) == 6);
     CHECK(catalog.front().showcase);
-    REQUIRE(choice.configurations.size() == catalog.size() + 1);
-    REQUIRE(choice.entries.size() == catalog.size());
+    REQUIRE(choice.configurations.size() == catalog.size() + 2);
+    REQUIRE(choice.entries.size() == catalog.size() + 1);
+    CHECK(choice.entries[0].name == "NEW FLOOR");
+    CHECK(choice.entries[0].configuration == catalog.size() + 1);
     for (std::size_t card = 0; card < catalog.size(); ++card) {
         CAPTURE(card);
-        CHECK(choice.entries[card].configuration == card + 1);
+        CHECK(choice.entries[card + 1].configuration == card + 1);
         CHECK(choice.configurations[card + 1] == catalog[card].name);
     }
     INFO("configuration 0, on no card, opens the blueprint screen, as `kinetra --i4sim` does");
     CHECK(launcher::selection(Variant::i4sim, {0, 42, 0}).configuration == 0);
+}
+
+TEST_CASE("i4sim's page lists your floors after NEW FLOOR, and again after each visit") {
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.store = std::make_shared<kinetra_lab::MemoryStore>();
+    i4sim::FloorFiles files(options.store);
+    const auto keep = [&files] {
+        auto file = files.fresh(i4sim::starting_floor("ANY"));
+        const auto floor = *file.floor;
+        REQUIRE(files.save(file, floor));
+        return file;
+    };
+    const auto first = keep();
+    REQUIRE(options.store->write("i4sim/floors/broken.json", "{ broken"));
+    const auto registrations = launcher::applications(options);
+    const auto &registration = registrations[i4sim_row];
+    REQUIRE(registration.refresh);
+    const auto names = [](const kinetra::LaunchChoice &choice) {
+        std::vector<std::string> result;
+        for (std::size_t card = 0; card < 4; ++card)
+            result.push_back(choice.entries.at(card).name);
+        return result;
+    };
+    CHECK(names(registration.choice) ==
+          std::vector<std::string>{"NEW FLOOR", "MY FLOOR 1", "broken.json", ""});
+    CHECK_FALSE(registration.choice.entries[2].configuration);
+    CHECK(registration.choice.entries[1].preview);
+    const auto mine = registration.choice.entries[1].configuration.value();
+    CHECK(registration.choice.configurations.at(mine) == "MY FLOOR 1");
+    kinetra::Camera2D camera;
+    const auto status = [](const std::unique_ptr<kinetra::Session> &session) {
+        return dynamic_cast<kinetra_lab::Session &>(*session).status();
+    };
+    CHECK(status(registration.create(camera, registration.choice.entries[0].configuration.value())) ==
+          "Editing | MY FLOOR 2");
+    CHECK(status(registration.create(camera, mine)) == "Loadscreen");
+    CHECK(status(registration.preview(camera, mine)) == "MY FLOOR 1 | RUNNING");
+    CHECK_FALSE(registration.preview(camera, registration.choice.entries[0].configuration.value()));
+
+    keep();
+    auto now = registration.refresh();
+    CHECK(std::ranges::count(names(now), "MY FLOOR 2") == 1);
+    CHECK(std::ranges::find(now.entries, "MY FLOOR 1", &kinetra::LaunchEntry::name)->configuration == mine);
+    REQUIRE_FALSE(files.remove(first));
+    now = registration.refresh();
+    CHECK(names(now) == std::vector<std::string>{"NEW FLOOR", "MY FLOOR 2", "broken.json", ""});
+    CHECK(status(registration.create(camera, mine)).starts_with("Loadscreen | This floor is gone"));
+    CHECK_FALSE(registration.preview(camera, mine));
 }
 
 TEST_CASE("difficulty names parse and unknown names are rejected") {
