@@ -903,6 +903,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     run_ticks(200);
     CHECK_MESSAGE(world_pixels() != before, "Restarting scene did not start again after its pause");
     CHECK_MESSAGE(session->status() == "Corridor retreat recovery | RUNNING", "A restart paused the scene");
+    std::filesystem::remove_all(repaired_catalog);
 }
 
 TEST_CASE("a mover's route passes under the movers it crosses") {
