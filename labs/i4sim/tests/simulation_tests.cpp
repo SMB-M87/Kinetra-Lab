@@ -4184,6 +4184,31 @@ TEST_CASE("a mover is enclosed when no goal has a route, on floors cut into room
     CHECK(open > 50);
 }
 
+TEST_CASE("a mover too small to matter on its floor still slips between two walls that meet in a corner") {
+    const auto enclosed = [](float cell) {
+        Blueprint blueprint;
+        blueprint.name = "corner";
+        blueprint.time_cap = 18000;
+        blueprint.dimension = {4 * cell, 4 * cell};
+        blueprint.cell_size = {cell, cell};
+        blueprint.mover_max_extent = 235;
+        blueprint.producer_max_queue = 2;
+        blueprint.zones = {{"right", {cell, 0}, {cell, cell}}, {"above", {0, cell}, {cell, cell}}};
+        blueprint.movers = {{"APM4220_1", Model::apm4220,
+                             Vec2{cell / 2, cell / 2} - mover_spec(Model::apm4220).dimension / 2}};
+        blueprint.producers = {{"KUKA_1",
+                                Model::kuka,
+                                {3.5f * cell, 3.5f * cell},
+                                Vec2{1.5f * cell, 1.5f * cell} - Vec2{117.5f, 117.5f}}};
+        const Simulation simulation(blueprint);
+        const detail::FloorPlan floor(blueprint);
+        CHECK(simulation.fleet().enclosed == parked_fleet(blueprint, floor).enclosed);
+        return simulation.fleet().enclosed[0];
+    };
+    CHECK(enclosed(240));
+    CHECK_FALSE(enclosed(240e7f));
+}
+
 TEST_CASE("an order takes the cheapest mover with a route, on floors cut into rooms") {
     int taken = 0, waiting = 0;
     for (std::uint32_t seed = 1; seed <= 100; ++seed) {

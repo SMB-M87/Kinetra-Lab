@@ -206,22 +206,24 @@ TEST_CASE("an i4sim snapshot taken at any tick goes on as the run does") {
 }
 
 TEST_CASE("an i4sim snapshot of a floor cut into rooms goes on as the run does") {
-    for (std::uint32_t seed = 1; seed <= 12; ++seed) {
-        CAPTURE(seed);
-        Simulation simulation(i4sim::test::room_floor(seed), seed);
-        simulation.set_workload(true);
-        simulation.run();
-        for (int tick = 0; tick < 300; ++tick)
-            simulation.tick();
-        const auto text = snapshot_of(simulation);
-        auto again = restored(text);
-        REQUIRE(snapshot_of(again) == text);
-        for (int tick = 0; tick < 300; ++tick) {
-            simulation.tick();
-            again.tick();
+    for (const int ticks : {1, 20, 300})
+        for (std::uint32_t seed = 1; seed <= 12; ++seed) {
+            CAPTURE(ticks);
+            CAPTURE(seed);
+            Simulation simulation(i4sim::test::room_floor(seed), seed);
+            simulation.set_workload(true);
+            simulation.run();
+            for (int tick = 0; tick < ticks; ++tick)
+                simulation.tick();
+            const auto text = snapshot_of(simulation);
+            auto again = restored(text);
+            REQUIRE(snapshot_of(again) == text);
+            for (int tick = 0; tick < 300; ++tick) {
+                simulation.tick();
+                again.tick();
+            }
+            CHECK(snapshot_of(again) == snapshot_of(simulation));
         }
-        CHECK(snapshot_of(again) == snapshot_of(simulation));
-    }
 }
 
 TEST_CASE("an i4sim snapshot goes on with the blocked cells it holds") {
