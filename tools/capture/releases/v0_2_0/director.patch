@@ -1,6 +1,6 @@
 diff --git a/labs/evo/include/evo/film/director.inc b/labs/evo/include/evo/film/director.inc
 new file mode 100644
-index 0000000..6811907
+index 0000000..dfc5c0b
 --- /dev/null
 +++ b/labs/evo/include/evo/film/director.inc
 @@ -0,0 +1,396 @@
@@ -112,7 +112,7 @@ index 0000000..6811907
 +        return best;
 +    }
 +    double score(const Creature &c) const { return score(c, follow_); }
-+    double score(const Creature &c, const std::string &follow_) const {
++    double score(const Creature &c, const std::string &role) const {
 +        if (tribe_ >= 0 && c.tribe != tribe_)
 +            return -1;
 +        const bool grazer = c.role == Role::grazer;
@@ -120,25 +120,25 @@ index 0000000..6811907
 +        const Camp *camp = own_camp(c);
 +        const double near = camp ? kinetra::length(camp->center - c.position) : 1e9;
 +        const double age = std::min<double>(c.age, 600) / 600;
-+        if (follow_ == "carrier")
++        if (role == "carrier")
 +            return grazer && carried > 0 && camp && camp->fire && near < 14 ? 10 + carried + age - near / 20 : -1;
-+        if (follow_ == "carrier_any")
++        if (role == "carrier_any")
 +            return grazer && carried > 0 && camp && near < 20 ? 10 + carried + age - near / 10 : -1;
-+        if (follow_ == "carrier_far")
++        if (role == "carrier_far")
 +            return grazer && carried > 0 && camp && near > 5 && near < 16 ? 10 + carried + near / 10 : -1;
-+        if (follow_ == "miner")
++        if (role == "miner")
 +            return grazer && c.cart && camp && camp->mine ? 10 + carried + age - near / 20 : -1;
-+        if (follow_ == "cart")
++        if (role == "cart")
 +            return grazer && c.cart ? 10 + carried + age - near / 40 : -1;
-+        if (follow_ == "knower")
++        if (role == "knower")
 +            return grazer ? std::popcount(c.know_how) * 5 + age + c.children : -1;
-+        if (follow_ == "children")
++        if (role == "children")
 +            return grazer ? c.children + age : -1;
-+        if (follow_ == "elder")
++        if (role == "elder")
 +            return grazer ? c.energy + age * 3 : -1;
-+        if (follow_ == "hunter")
++        if (role == "hunter")
 +            return c.role == Role::hunter ? 10 + age : -1;
-+        if (follow_ == "grazer")
++        if (role == "grazer")
 +            return grazer ? 1 + c.energy + age : -1;
 +        return -1;
 +    }
@@ -286,7 +286,7 @@ index 0000000..6811907
 +            input.move_to(camera.world_to_screen(p)).click(kinetra::MouseButton::right);
 +        }
 +        if (at("light", frame) && camp_) {
-+            app_.light_fires = true;
++            app_.hand_tool = HandTool::fire;
 +            input.move_to(camera.world_to_screen(app_.world().camps()[*camp_].center)).click(kinetra::MouseButton::right);
 +        }
 +    }
@@ -401,28 +401,28 @@ index 0000000..6811907
 +
 +} // namespace evo::film
 diff --git a/labs/evo/src/main.cpp b/labs/evo/src/main.cpp
-index ee69017..533b947 100644
+index 039770a..8ae9c22 100644
 --- a/labs/evo/src/main.cpp
 +++ b/labs/evo/src/main.cpp
-@@ -11,6 +11,7 @@
- #include "kinetra_lab/arguments.h"
+@@ -22,6 +22,7 @@
+ #include "kinetra_lab/storage.h"
  #ifdef EVO_RUNTIME
  #include "evo/presentation/recording.h"
 +#include <cstdlib>
  #include "evo/presentation/session.h"
- #include <kinetra/runtime/session.h>
+ #include "launcher/alone.h"
  #endif
-@@ -932,7 +933,7 @@ int main(int argc, char **argv) {
-             return 0;
-         }
+@@ -1578,7 +1579,7 @@ int main(int argc, char **argv) {
  #ifdef EVO_RUNTIME
--        kinetra::Runtime runtime("Evo");
-+        kinetra::Runtime runtime("Evo", std::getenv("EVO_FILM") ? 1920 : 1280, std::getenv("EVO_FILM") ? 1080 : 800);
-         auto session = stored ? evo::create_session(std::move(*stored))
-                               : evo::create_session(seed, start.founders, start.settings);
-         if (record) {
+         const auto store = kinetra_lab::run_store(data);
+         const auto guide = record ? nullptr : kinetra_lab::window_guide_memory(store, "evo");
+-        kinetra::Runtime runtime("Evo", kinetra_lab::window_width, kinetra_lab::window_height,
++        kinetra::Runtime runtime("Evo", std::getenv("EVO_FILM") ? 1920 : 1280, std::getenv("EVO_FILM") ? 1080 : 800,
+                                  &run_log.log());
+         auto hunter = founder_of_hand();
+         auto session =
 diff --git a/labs/evo/src/presentation/recording.cpp b/labs/evo/src/presentation/recording.cpp
-index 8804cc1..108786b 100644
+index c134bbf..bb82484 100644
 --- a/labs/evo/src/presentation/recording.cpp
 +++ b/labs/evo/src/presentation/recording.cpp
 @@ -6,6 +6,7 @@
@@ -433,9 +433,9 @@ index 8804cc1..108786b 100644
  #include <optional>
  #include <stdexcept>
  
-@@ -38,16 +39,24 @@ std::size_t record(kinetra::Runtime &runtime, Session &session, const Recording
+@@ -38,15 +39,23 @@ std::size_t record(kinetra::Runtime &runtime, Session &session, const Recording
      kinetra::SyntheticInput input;
-     std::optional<film::GifWriter> gif;
+     std::optional<kinetra::GifWriter> gif;
      std::size_t written = 0;
 -    for (std::size_t frame = 0; frame <= frames; ++frame) {
 +    film::Director director(application, recording);
@@ -444,10 +444,9 @@ index 8804cc1..108786b 100644
              break;
          if (recording.brain && !application.selected())
              if (const auto *creature = most_children(application.world()))
-                 input.move_to(runtime.camera.world_to_screen(creature->position)).click();
-+        director.before(frame, runtime.camera, input);
-         // The first frame shows the meadow as it starts.
+                 application.follow(creature->id);
 -        session.advance(frame == 0 ? 0 : frame_seconds, input.next_frame(), runtime.camera);
++        director.before(frame, runtime.camera, input);
 +        session.advance(frame == 0 ? 0 : director.frame_seconds(frame_seconds), input.next_frame(), runtime.camera);
 +        director.after(frame, runtime.camera);
          session.render(runtime);

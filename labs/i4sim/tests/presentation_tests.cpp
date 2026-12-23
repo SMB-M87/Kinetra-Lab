@@ -1469,6 +1469,164 @@ TEST_CASE("i4sim's keyboard HUD keeps its margin, scale and width whatever the s
     }
 }
 
+namespace {
+struct Showcase {
+    explicit Showcase(std::string_view name)
+        : simulation(i4sim::load_blueprint(i4sim::test::showcase_blueprint(name)), 42) {
+        const auto scenario = i4sim::load_scenario(i4sim::test::showcase_blueprint(name));
+        REQUIRE(scenario);
+        description = scenario->description;
+    }
+    i4sim::HudContent content() const {
+        i4sim::HudContent shown;
+        shown.description = description;
+        return shown;
+    }
+    i4sim::Simulation simulation;
+    std::string description;
+};
+}
+
+TEST_CASE("a showcase's description wraps inside a narrow window and stays on one line in a wide one "
+          "(#1292)") {
+    const Showcase showcase("h-crossing");
+    const auto &simulation = showcase.simulation;
+    const auto content = showcase.content();
+    for (const auto &[viewport, wraps] :
+         {std::pair{Vec2{360, 640}, true}, std::pair{Vec2{390, 844}, true}, std::pair{Vec2{1280, 720}, false},
+          std::pair{Vec2{1920, 1080}, false}})
+        for (const bool statistics : {true, false}) {
+            CAPTURE(viewport.x);
+            CAPTURE(statistics);
+            auto shown = content;
+            shown.statistics = statistics;
+            const auto place = i4sim::hud_place(viewport, simulation, shown);
+            CHECK(place.scale == hud::text_scale);
+            const auto lines = i4sim::description_lines(viewport, place, shown, i4sim::hud_lines(0));
+            CHECK((lines.size() > 1) == wraps);
+            std::string read;
+            float widest = 0;
+            for (const auto &line : lines) {
+                read += (read.empty() ? "" : " ") + line;
+                widest = std::max(widest, kinetra::text_width(line) * place.scale);
+            }
+            CHECK(read == shown.description);
+            CHECK(place.left + widest <= viewport.x - hud::margin);
+
+            const auto cards = explained(viewport, simulation, shown, "i4sim.hud.description");
+            REQUIRE(cards.size() == 1);
+            const auto card = cards.front();
+            CHECK(card.left() == place.left);
+            CHECK(card.size.x == doctest::Approx(widest));
+            CHECK(card.size.y == doctest::Approx(float(lines.size()) * hud::line_height));
+            CHECK(card.top() >= SettingsOverlay::toolbar_height);
+            for (const auto &below : explained(viewport, simulation, shown, "i4sim.hud."))
+                if (below.top() != card.top())
+                    CHECK(below.top() >= card.bottom());
+        }
+}
+
+TEST_CASE("the wrapped description stays above the selected producer's line (#1292)") {
+    const i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    i4sim::HudContent content;
+    content.description = "H crossing: four movers swap diagonal corners without path planning.";
+    content.selected_producer = 0;
+    const Vec2 viewport{390, 844};
+    const auto description = explained(viewport, simulation, content, "i4sim.hud.description");
+    const auto producer = explained(viewport, simulation, content, "i4sim.hud.producer");
+    REQUIRE(description.size() == 1);
+    REQUIRE(producer.size() == 1);
+    CHECK(description.front().size.y > hud::line_height);
+    CHECK(description.front().bottom() <= producer.front().top());
+}
+
+TEST_CASE("a description too long for the window ends in a mark under the toolbar (#1292)") {
+    const Showcase showcase("h-crossing");
+    const auto &simulation = showcase.simulation;
+    std::string text;
+    for (int i = 0; i < 400; ++i)
+        text += "mover ";
+    i4sim::HudContent content;
+    content.description = text;
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        const auto place = i4sim::hud_place(viewport, simulation, content);
+        const auto lines = i4sim::description_lines(viewport, place, content, i4sim::hud_lines(4));
+        REQUIRE(lines.size() > 1);
+        CHECK(lines.back().ends_with(hud::cut_mark));
+        const auto cards = explained(viewport, simulation, content, "i4sim.hud.description");
+        REQUIRE(cards.size() == 1);
+        CHECK(cards.front().top() >= SettingsOverlay::toolbar_height);
+        CHECK(cards.front().top() < SettingsOverlay::toolbar_height + hud::line_height);
+    }
+    const Vec2 sliver{2 * hud::margin, 844};
+    CHECK(explained(sliver, simulation, content, "i4sim.hud.description").empty());
+}
+
+TEST_CASE("the touch HUD keeps the description on one scaled line (#1292)") {
+    const Showcase showcase("h-crossing");
+    const auto &simulation = showcase.simulation;
+    for (const Vec2 viewport : {Vec2{360, 640}, Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 720}}) {
+        CAPTURE(viewport.x);
+        auto controls = i4sim::touch_controls();
+        i4sim::FactoryActions touched;
+        touched.device = Device::touch;
+        touched.read = true;
+        controls.read(SyntheticInput{}.next_frame(), i4sim::bindings(), touched, viewport);
+        REQUIRE(controls.shown());
+        auto content = showcase.content();
+        content.controls = &controls;
+        const auto place = i4sim::hud_place(viewport, simulation, content);
+        const auto lines = i4sim::description_lines(viewport, place, content, i4sim::hud_lines(4));
+        REQUIRE(lines.size() == 1);
+        CHECK(lines.front() == content.description);
+        CHECK(place.left + kinetra::text_width(lines.front()) * place.scale <=
+              viewport.x - hud::margin + 0.01f);
+    }
+}
+
+TEST_CASE("the description's ink fills every line of its explain area and none falls outside (#1292)") {
+    const Showcase showcase("h-crossing");
+    const auto &simulation = showcase.simulation;
+    const auto content = showcase.content();
+    auto without = content;
+    without.description = {};
+    constexpr float fringe = 2;
+    for (const auto &[width, height] : {std::pair{390, 844}, std::pair{1280, 720}}) {
+        CAPTURE(width);
+        Runtime runtime("i4sim description", width, height);
+        runtime.reader().read_back(true);
+        const auto drawn = [&](const i4sim::HudContent &shown) {
+            runtime.begin(i4sim::world_background);
+            i4sim::draw_hud(runtime, simulation, shown);
+            runtime.end();
+            return runtime.reader().frame();
+        };
+        const auto bare = drawn(without);
+        const auto frame = drawn(content);
+        REQUIRE(frame.width == width);
+        const auto cards = explained(runtime.camera.viewport, simulation, content, "i4sim.hud.description");
+        REQUIRE(cards.size() == 1);
+        const auto card = cards.front();
+        std::vector<int> ink(static_cast<std::size_t>(std::lround(card.size.y / hud::line_height)));
+        int outside = 0;
+        for (int y = 0; y < frame.height; ++y)
+            for (int x = 0; x < frame.width; ++x) {
+                if (frame.pixel(x, y) == bare.pixel(x, y))
+                    continue;
+                const Vec2 at = Vec2{float(x) + 0.5f, float(y) + 0.5f} - card.corner;
+                if (at.x > -fringe && at.x < card.size.x + fringe && at.y > -fringe && at.y < card.size.y)
+                    ++ink[static_cast<std::size_t>(std::max(0.f, at.y) / hud::line_height)];
+                else
+                    ++outside;
+            }
+        CHECK(outside == 0);
+        for (const int line : ink)
+            CHECK(line > 50);
+    }
+}
+
 TEST_CASE(
     "i4sim's UPS meter sits under the UPS number and fills to the share of the set rate reached (#1172)") {
     i4sim::Simulation simulation(
@@ -1572,6 +1730,150 @@ namespace {
 bool overlap(const kinetra::ui::Rect &a, const kinetra::ui::Rect &b) {
     return a.left() < b.right() && b.left() < a.right() && a.top() < b.bottom() && b.top() < a.bottom();
 }
+}
+
+namespace {
+struct DescriptionArea {
+    kinetra::ui::Rect rect;
+    std::vector<std::string> lines;
+    std::string read;
+};
+
+DescriptionArea description_area(Vec2 viewport, const i4sim::Simulation &simulation,
+                                 const i4sim::HudContent &content) {
+    const auto cards = explained(viewport, simulation, content, "i4sim.hud.description");
+    REQUIRE(cards.size() == 1);
+    DescriptionArea area{cards.front(), {}, {}};
+    i4sim::HudLines above;
+    above.description = static_cast<int>(
+        std::lround((viewport.y - (area.rect.bottom() - hud::line_height)) / hud::line_height));
+    area.lines =
+        i4sim::description_lines(viewport, i4sim::hud_place(viewport, simulation, content), content, above);
+    for (const auto &line : area.lines)
+        area.read += (area.read.empty() ? "" : " ") + line;
+    return area;
+}
+}
+
+TEST_CASE("every shipped showcase's description reads whole in a small window, clear of the toolbar, RUN "
+          "and the statistics (#1292)") {
+    std::size_t showcases = 0;
+    for (const auto &card : i4sim::catalog_cards(i4sim::default_blueprint_directory())) {
+        if (!card.showcase)
+            continue;
+        ++showcases;
+        CAPTURE(card.name);
+        const i4sim::Simulation simulation(i4sim::load_blueprint(card.path), 42);
+        const auto scenario = i4sim::load_scenario(card.path);
+        REQUIRE(scenario);
+        REQUIRE_FALSE(scenario->description.empty());
+        for (const Vec2 viewport : {Vec2{320, 568}, Vec2{360, 640}, Vec2{390, 844}, Vec2{480, 360}}) {
+            CAPTURE(viewport.x);
+            auto controls = i4sim::touch_controls();
+            auto content = hud_for(Device::keyboard, viewport, controls);
+            REQUIRE_FALSE(controls.shown());
+            content.description = scenario->description;
+            const auto area = description_area(viewport, simulation, content);
+            CHECK(area.read == scenario->description);
+            CHECK(area.rect.size.y == doctest::Approx(float(area.lines.size()) * hud::line_height));
+            CHECK(area.rect.left() >= hud::margin);
+            CHECK(area.rect.right() <= viewport.x - hud::margin);
+            CHECK(area.rect.top() >= SettingsOverlay::toolbar_height);
+            const auto run = i4sim::start_button(viewport);
+            CHECK_FALSE(overlap(area.rect, {run.min, run.max - run.min}));
+            for (const auto &item : explained(viewport, simulation, content, "i4sim.hud."))
+                if (item.corner != area.rect.corner)
+                    CHECK_FALSE(overlap(area.rect, item));
+        }
+    }
+    CHECK(showcases > 0);
+}
+
+TEST_CASE("the description wraps exactly when one line no longer fits between the margins (#1292)") {
+    const Showcase showcase("h-crossing");
+    const float whole = kinetra::text_width(showcase.description) * hud::text_scale + 2 * hud::margin;
+    const float fits = std::ceil(whole);
+    for (const float width : {fits + 1, fits}) {
+        CAPTURE(width);
+        const auto area = description_area({width, 720}, showcase.simulation, showcase.content());
+        CHECK(area.lines == std::vector<std::string>{showcase.description});
+    }
+    std::size_t before = 1;
+    for (float width = fits - 1; width >= 200; width -= 1) {
+        CAPTURE(width);
+        const auto area = description_area({width, 720}, showcase.simulation, showcase.content());
+        REQUIRE(area.lines.size() > 1);
+        REQUIRE(area.lines.size() >= before);
+        REQUIRE(area.read == showcase.description);
+        REQUIRE(area.rect.right() <= width - hud::margin);
+        before = area.lines.size();
+    }
+}
+
+TEST_CASE("a wrapped description's lowest line stays where a one-line description stands (#1292)") {
+    const i4sim::Simulation simulation(
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / "4320x2400.json"), 42);
+    const Showcase showcase("h-crossing");
+    for (const Vec2 viewport : {Vec2{320, 568}, Vec2{390, 844}, Vec2{480, 360}})
+        for (const bool statistics : {true, false})
+            for (const bool selected : {true, false}) {
+                CAPTURE(viewport.x);
+                CAPTURE(statistics);
+                CAPTURE(selected);
+                auto content = showcase.content();
+                content.statistics = statistics;
+                if (selected)
+                    content.selected_producer = 0;
+                const auto wrapped = description_area(viewport, simulation, content);
+                REQUIRE(wrapped.lines.size() > 1);
+                content.description = "One line.";
+                const auto single = description_area(viewport, simulation, content);
+                REQUIRE(single.lines.size() == 1);
+                CHECK(wrapped.rect.left() == single.rect.left());
+                CHECK(wrapped.rect.bottom() == doctest::Approx(single.rect.bottom()));
+            }
+}
+
+TEST_CASE("the description goes to one line while touch is the device and wraps again after it (#1292)") {
+    const Showcase showcase("h-crossing");
+    const Vec2 viewport{390, 844};
+    auto controls = i4sim::touch_controls();
+    std::vector<std::size_t> counts;
+    for (const Device device : {Device::keyboard, Device::touch, Device::keyboard}) {
+        auto content = hud_for(device, viewport, controls);
+        content.description = showcase.description;
+        const auto area = description_area(viewport, showcase.simulation, content);
+        CHECK(area.read == showcase.description);
+        counts.push_back(area.lines.size());
+    }
+    CHECK(counts.front() > 1);
+    CHECK(counts[1] == 1);
+    CHECK(counts.back() == counts.front());
+}
+
+TEST_CASE("an overlong description keeps under the toolbar at every height, and one marked line is left "
+          "where there is no room (#1292)") {
+    const Showcase showcase("h-crossing");
+    std::string text;
+    for (int i = 0; i < 400; ++i)
+        text += "mover ";
+    i4sim::HudContent content;
+    content.description = text;
+    std::size_t before = 1;
+    for (float height = 60; height <= 900; height += 7) {
+        CAPTURE(height);
+        const Vec2 viewport{390, height};
+        const auto area = description_area(viewport, showcase.simulation, content);
+        REQUIRE_FALSE(area.lines.empty());
+        CHECK(area.lines.back().ends_with(hud::cut_mark));
+        CHECK(area.rect.size.y == doctest::Approx(float(area.lines.size()) * hud::line_height));
+        CHECK(area.rect.right() <= viewport.x - hud::margin);
+        CHECK(area.lines.size() >= before);
+        if (area.lines.size() > 1)
+            CHECK(area.rect.top() >= SettingsOverlay::toolbar_height);
+        before = area.lines.size();
+    }
+    CHECK(before > 1);
 }
 
 TEST_CASE("after a disruption, i4sim's message card lies clear of the recovery panel, inside the window "
@@ -1967,6 +2269,229 @@ TEST_CASE("the end report names the run and shows its numbers, its throughput be
     CHECK(i4sim::clock_text(-1) == "0:00:00");
 }
 
+TEST_CASE("a stall line of the end report says why the mover stood still and who blocked it, and calls the "
+          "cause of a stall that is still on its first (#1150)") {
+    using i4sim::StallReason;
+    struct Cause {
+        StallReason reason;
+        std::optional<std::size_t> blocker;
+        std::string_view ended, ongoing;
+    };
+    constexpr std::size_t no_mover = 2;
+    for (const auto &cause :
+         {Cause{StallReason::stationary_blocker, 0, " · blocked by M4", " · first blocked by M4"},
+          Cause{StallReason::stationary_blocker, std::nullopt, " · blocked", " · first blocked"},
+          Cause{StallReason::stationary_blocker, no_mover, " · blocked", " · first blocked"},
+          Cause{StallReason::opposing_mover, 0, " · head-on with M4", " · first head-on with M4"},
+          Cause{StallReason::opposing_mover, std::nullopt, " · head-on", " · first head-on"},
+          Cause{StallReason::pushed_back, 0, " · pushed back by M4", " · first pushed back by M4"},
+          Cause{StallReason::pushed_back, std::nullopt, " · pushed back", " · first pushed back"},
+          Cause{StallReason::oscillating, std::nullopt, " · back and forth", " · back and forth"},
+          Cause{StallReason::unknown, std::nullopt, "", ""}})
+        for (const bool ongoing : {false, true}) {
+            CAPTURE(i4sim::name(cause.reason));
+            CAPTURE(cause.ended);
+            CAPTURE(ongoing);
+            i4sim::RunReport report;
+            report.movers = {{"M4", 0, 0, 0}, {"M2", 0, 0, 0}};
+            report.stalls = {{.mover = 1,
+                              .started_seconds = 10,
+                              .seconds = 2,
+                              .ongoing = ongoing,
+                              .reason = cause.reason,
+                              .blocker = cause.blocker,
+                              .near = "Kuka_1"}};
+            const auto screen = i4sim::end_report_screen(report);
+            const auto &lines = std::get<kinetra::ui::EndNotes>(screen.sections[3]).lines;
+            REQUIRE(lines.size() == 2);
+            CHECK(lines[1] ==
+                  "0:00:10  M2 near Kuka_1 · 2 s" +
+                      (ongoing ? ", still on" + std::string(cause.ongoing) : std::string(cause.ended)));
+        }
+}
+
+namespace {
+i4sim::RunReport stalled_report(std::size_t long_stalls) {
+    i4sim::RunReport report;
+    report.seconds = 1800;
+    report.throughput = {.bin_seconds = 60, .finished = {1, 4, 2}};
+    report.presence = {.width = 4, .height = 2, .cell_size = {100, 100}, .ticks = {0, 1, 2, 3, 4, 5, 6, 7}};
+    for (std::size_t i = 0; i < 4; ++i) {
+        report.movers.push_back({"APM4230_1" + std::to_string(i), 120, 0, 10});
+        const bool wide = i < long_stalls;
+        report.stalls.push_back(
+            {.mover = i,
+             .started_seconds = 600,
+             .seconds = wide ? 100. : 1.,
+             .ongoing = wide,
+             .reason = wide ? i4sim::StallReason::pushed_back : i4sim::StallReason::unknown,
+             .blocker = wide ? std::optional{3 - i} : std::nullopt,
+             .near = "Staubli_12"});
+    }
+    return report;
+}
+
+struct FittedReport {
+    kinetra::ui::EndScreen screen;
+    kinetra::ui::EndScreenLayout layout;
+    std::string stall;
+};
+
+FittedReport fitted_report(const i4sim::RunReport &report, Vec2 size) {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = i4sim::theme();
+    kinetra::ui::FrameState state;
+    const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+    FittedReport fitted;
+    fitted.screen = i4sim::fitted_report_screen(frame, {{0, 0}, size}, report);
+    fitted.layout = kinetra::ui::end_screen_layout(frame, {{0, 0}, size}, fitted.screen);
+    fitted.stall = std::get<kinetra::ui::EndNotes>(fitted.screen.sections.at(3)).lines.at(1);
+    return fitted;
+}
+
+std::vector<std::string> stall_lines(const kinetra::ui::EndScreen &screen) {
+    return std::get<kinetra::ui::EndNotes>(screen.sections.at(3)).lines;
+}
+
+kinetra::ui::EndScreenLayout report_layout(const kinetra::ui::EndScreen &screen, Vec2 size) {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = i4sim::theme();
+    kinetra::ui::FrameState state;
+    const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+    return kinetra::ui::end_screen_layout(frame, {{0, 0}, size}, screen);
+}
+
+std::ptrdiff_t sections_shown(const kinetra::ui::EndScreenLayout &layout) {
+    return std::ranges::count_if(layout.sections, [](const auto &section) { return section.size.y > 0; });
+}
+}
+
+TEST_CASE("the end report keeps every section, and the reasons of its stalls, on a phone and a desktop with "
+          "four long stalls (#1150)") {
+    auto report = stalled_report(4);
+    for (int i = 0; i < 4; ++i) {
+        auto &disruption = report.disruptions.emplace_back();
+        disruption.target = "APM4230_1";
+        disruption.start_seconds = 20;
+    }
+    for (const Vec2 size : {Vec2{390, 844}, Vec2{1280, 720}}) {
+        CAPTURE(size.x);
+        const auto [screen, layout, stall] = fitted_report(report, size);
+        CHECK(stall.ends_with(" · first pushed back by APM4230_13"));
+        REQUIRE(layout.sections.size() == 5);
+        for (const auto &section : layout.sections) {
+            CHECK(section.size.y > 0);
+            CHECK(section.left() >= 0);
+            CHECK(section.right() <= size.x);
+            CHECK(section.bottom() <= layout.action.top());
+        }
+        CHECK(layout.action.bottom() <= size.y);
+    }
+}
+
+TEST_CASE("on a small phone the end report leaves out the reasons of long stalls, not the stalls (#1150)") {
+    for (const std::size_t long_stalls : {3u, 4u}) {
+        CAPTURE(long_stalls);
+        const auto [screen, layout, stall] = fitted_report(stalled_report(long_stalls), {360, 640});
+        CHECK(stall == "0:10:00  APM4230_10 near Staubli_12 · 0:01:40, still on");
+        REQUIRE(layout.sections.size() == 4);
+        CHECK(layout.sections[3].size.y > 0);
+        CHECK(layout.sections[3].bottom() <= layout.action.top());
+    }
+    CHECK_MESSAGE(
+        fitted_report(stalled_report(1), {360, 640}).stall.ends_with(" · first pushed back by APM4230_13"),
+        "the reasons stay where they fit");
+}
+
+TEST_CASE(
+    "each stall line names its own reason and blocker, also the last mover, for the four listed (#1150)") {
+    using i4sim::StallReason;
+    i4sim::RunReport report;
+    report.movers = {{"A", 0, 0, 0}, {"B", 0, 0, 0}, {"C", 0, 0, 0}};
+    report.stall_count = 5;
+    report.stalls = {
+        {.mover = 0, .seconds = 9, .reason = StallReason::pushed_back, .blocker = 2},
+        {.mover = 1, .seconds = 8, .reason = StallReason::oscillating},
+        {.mover = 2, .seconds = 7, .ongoing = true, .reason = StallReason::opposing_mover, .blocker = 1},
+        {.mover = 2, .seconds = 6, .reason = StallReason::stationary_blocker, .blocker = 0},
+        {.mover = 1, .seconds = 5, .reason = StallReason::stationary_blocker, .blocker = 0}};
+    CHECK(stall_lines(i4sim::end_report_screen(report)) ==
+          std::vector<std::string>{"STALLS · 5, LONGEST FIRST", "0:00:00  A · 9 s · pushed back by C",
+                                   "0:00:00  B · 8 s · back and forth",
+                                   "0:00:00  C · 7 s, still on · first head-on with B",
+                                   "0:00:00  C · 6 s · blocked by A"});
+}
+
+TEST_CASE(
+    "the report of a run names the broken mover in the way, and both movers of a head-on stall (#1150)") {
+    i4sim::Simulation simulation(i4sim::load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")));
+    simulation.set_workload(false);
+    auto motion = simulation.motion_settings();
+    motion.profile = i4sim::SteeringProfile::reciprocal;
+    motion.corridor_traffic = false;
+    simulation.configure_motion(motion);
+    REQUIRE(simulation.move_to(0, {1900, 700}));
+    std::vector<std::string> causes;
+    SUBCASE("a broken mover on the goal") {
+        simulation.toggle_mover(1);
+        causes = {"APM4220_west first blocked by APM4220_east"};
+    }
+    SUBCASE("two movers nose to nose") {
+        REQUIRE(simulation.move_to(1, {300, 700}));
+        causes = {"APM4220_east first head-on with APM4220_west",
+                  "APM4220_west first head-on with APM4220_east"};
+    }
+    simulation.run();
+    for (int tick = 0; tick < 3000; ++tick)
+        simulation.tick();
+    std::vector<std::string> shown;
+    const auto lines = stall_lines(i4sim::end_report_screen(i4sim::run_report(simulation)));
+    for (std::size_t i = 1; i < lines.size(); ++i) {
+        CAPTURE(lines[i]);
+        const std::string separator = " · ";
+        const auto mover = lines[i].find("  ") + 2;
+        const auto cause = lines[i].rfind(separator) + separator.size();
+        CHECK(lines[i].find(", still on" + separator) != std::string::npos);
+        shown.push_back(lines[i].substr(mover, lines[i].find(separator) - mover) + " " +
+                        lines[i].substr(cause));
+    }
+    std::ranges::sort(shown);
+    CHECK(shown == causes);
+}
+
+TEST_CASE("at every window size the reasons push no section off the end report, and show where they fit "
+          "(#1150)") {
+    int with_reasons = 0, without_reasons = 0, only_disruptions_at_stake = 0;
+    for (const bool disrupted : {false, true})
+        for (std::size_t long_stalls = 1; long_stalls <= 4; ++long_stalls) {
+            auto report = stalled_report(long_stalls);
+            if (disrupted)
+                report.disruptions.emplace_back().target = "APM4230_1";
+            const auto full = i4sim::end_report_screen(report);
+            const auto brief = i4sim::end_report_screen(report, false);
+            for (const float width : {320.f, 360.f, 390.f, 480.f, 800.f, 1280.f})
+                for (float height = 480; height <= 1000; height += 10) {
+                    const Vec2 size{width, height};
+                    const auto possible = sections_shown(report_layout(brief, size));
+                    const auto reasoned = sections_shown(report_layout(full, size));
+                    const auto fitted = fitted_report(report, size);
+                    CAPTURE(size.x);
+                    CAPTURE(size.y);
+                    CAPTURE(long_stalls);
+                    CAPTURE(disrupted);
+                    CHECK(sections_shown(fitted.layout) == possible);
+                    CHECK(stall_lines(fitted.screen) == stall_lines(reasoned == possible ? full : brief));
+                    ++(reasoned == possible ? with_reasons : without_reasons);
+                    only_disruptions_at_stake += disrupted && possible == 5 && reasoned == 4;
+                }
+        }
+    CHECK(with_reasons > 0);
+    CHECK(without_reasons > 0);
+    CHECK_MESSAGE(only_disruptions_at_stake > 0, "a size where the reasons would cost the disruptions alone");
+}
+
 TEST_CASE("P opens the report so far over a paused run, and P closes it so the run goes on") {
     kinetra::Camera2D camera;
     camera.viewport = {1280, 800};
@@ -2318,6 +2843,62 @@ bool inside(kinetra::ui::Rect rect, Vec2 viewport) {
     return rect.left() >= 0 && rect.top() >= 0 && rect.right() <= viewport.x && rect.bottom() <= viewport.y;
 }
 
+}
+
+TEST_CASE("the session's report shows the reasons of its stalls, and leaves them out once the window shrinks "
+          "(#1150)") {
+    const auto file = std::filesystem::temp_directory_path() / "kinetra-i4sim-report-stalls.json";
+    {
+        std::ifstream in(i4sim::test::showcase_blueprint("corridor-passing"));
+        std::string json{std::istreambuf_iterator<char>(in), {}};
+        const auto replace_all = [&](std::string_view from, std::string_view to) {
+            REQUIRE(json.find(from) != std::string::npos);
+            for (auto at = json.find(from); at != std::string::npos; at = json.find(from, at + to.size()))
+                json.replace(at, from.size(), to);
+        };
+        replace_all("\"corridorTraffic\": true", "\"corridorTraffic\": false");
+        replace_all("\"west\"", "\"westbound_10\"");
+        replace_all("\"east\"", "\"eastbound_10\"");
+        std::ofstream(file) << json;
+    }
+    i4sim::Simulation simulation(i4sim::load_blueprint(file), 42);
+    const auto scenario = i4sim::load_scenario(file);
+    REQUIRE(scenario);
+    i4sim::apply_scenario(*scenario, simulation);
+    simulation.run();
+    for (int tick = 0; tick < 3000; ++tick)
+        simulation.tick();
+    const auto report = i4sim::run_report(simulation);
+    REQUIRE(report.stalls.size() == 2);
+
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    auto session = i4sim::create_session(42, i4sim::default_blueprint_directory(), file, true, 200);
+    session->run_every_due_tick();
+    Runtime runtime("i4sim stalls in the report", 640, 480);
+    session->render(runtime);
+    SyntheticInput input;
+    for (int frame = 0; frame < 60; ++frame)
+        session->advance(0.25, input.next_frame(), camera);
+    session->advance(0, input.tap(Key::p).next_frame(), camera);
+    const auto full = i4sim::end_report_screen(report);
+    const auto brief = i4sim::end_report_screen(report, false);
+    int with_reasons = 0, without_reasons = 0;
+    for (float height = 1000; height >= 480; height -= 5) {
+        CAPTURE(height);
+        camera.viewport = {360, height};
+        session->advance(0, input.next_frame(), camera);
+        const auto card = card_rect(*session, i4sim::report_screen_card);
+        REQUIRE(card);
+        const auto reasoned = report_layout(full, camera.viewport);
+        const auto plain = report_layout(brief, camera.viewport);
+        const bool fits = sections_shown(reasoned) == sections_shown(plain);
+        CHECK(*card == (fits ? reasoned : plain).card);
+        if (reasoned.card.size != plain.card.size)
+            ++(fits ? with_reasons : without_reasons);
+    }
+    CHECK(with_reasons > 0);
+    CHECK(without_reasons > 0);
 }
 
 TEST_CASE("a selected mover gets a chip that breaks it by a click, and the click stays off the world") {
