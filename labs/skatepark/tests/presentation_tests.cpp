@@ -1278,7 +1278,8 @@ TEST_CASE("At every detail a device that refuses the cast shadows has the oval, 
     }
 }
 
-TEST_CASE("At every detail each rider in WATCH has the oval with SHADOWS OFF or refused shadows only") {
+TEST_CASE(
+    "At every detail a device that casts shadows has the riders' ovals in WATCH with SHADOWS OFF only") {
     constexpr int full = skatepark::look::fixed_shadow_pixels;
     for (const float scale : detail_scales) {
         CAPTURE(scale);
@@ -1293,14 +1294,26 @@ TEST_CASE("At every detail each rider in WATCH has the oval with SHADOWS OFF or 
         looker.cast(full);
         CHECK(looker.oval() == 0);
         CHECK(looker.oval() == 0);
+        CHECK(looker.runtime.renderer().shadows_available());
+    }
+}
+
+TEST_CASE("At every detail a device that refuses the cast shadows has the riders' ovals in WATCH") {
+    constexpr int full = skatepark::look::fixed_shadow_pixels;
+    for (const float scale : detail_scales) {
+        CAPTURE(scale);
+        DetailLooker looker(scale);
+        const auto riders = looker.watch();
+        REQUIRE(riders > 1);
         const RefusedShadowMaps refused;
         CHECK(looker.oval() == 0);
-        for (const int pixels : {full, full / 2, 0}) {
+        CHECK(looker.oval() >= riders);
+        REQUIRE_FALSE(looker.runtime.renderer().shadows_available());
+        for (const int pixels : {full / 2, 0, full}) {
             CAPTURE(pixels);
             looker.cast(pixels);
             CHECK(looker.oval() >= riders);
         }
-        CHECK_FALSE(looker.runtime.renderer().shadows_available());
     }
 }
 
