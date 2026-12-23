@@ -1,6 +1,7 @@
 #include "ride_helpers.h"
 
 #include "skatepark/look.h"
+#include "skatepark/offers.h"
 #include "skatepark/pieces.h"
 #include "skatepark/presentation/murals.h"
 #include "skatepark/presentation/rider_model.h"
@@ -675,6 +676,52 @@ TEST_CASE("A kickflip shows the board upside down for a moment, under a rider an
     CHECK(physical > 0.8f);
     CHECK(session->rider().state().tricks.last.kind == skatepark::Trick::kickflip);
     CHECK(height_of(session->scene().moving.front().pose.rotation) > 0.99f);
+}
+
+TEST_CASE("The part that follows the pointer is blue where it fits and red where it does not, and a click "
+          "draws it") {
+    Runtime runtime("Skatepark building", 1280, 800);
+    runtime.reader().read_back(true);
+    const skatepark::Part ground{.kind = skatepark::PartKind::ground,
+                                 .surface = skatepark::Surface::asphalt,
+                                 .sizes = {{skatepark::Size::length, 40}, {skatepark::Size::width, 40}}};
+    const auto session = skatepark::create_session({ground}, {.place = {-9, 0}});
+    SyntheticInput input;
+    const auto frames = [&](int count) {
+        for (int i = 0; i < count; ++i)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    };
+    input.tap(Key::b);
+    frames(90);
+    REQUIRE(session->build().open());
+    const auto platform = std::ranges::find(skatepark::parts_on_offer(), skatepark::PartKind::platform,
+                                            &skatepark::Part::kind) -
+                          skatepark::parts_on_offer().begin();
+    while (session->build().tool() != static_cast<std::size_t>(platform) + 1) {
+        input.tap(Key::e);
+        frames(1);
+    }
+    const kinetra::Vec2 pointer{640, 380};
+    const auto seen = [&] {
+        session->render(runtime);
+        return runtime.reader().frame().pixel(static_cast<int>(pointer.x), static_cast<int>(pointer.y));
+    };
+    input.move_to(pointer);
+    frames(2);
+    REQUIRE(session->build().attempt()->allowed());
+    const auto fits = seen();
+    CHECK(fits[2] > fits[0] + 20);
+    input.click();
+    frames(1);
+    REQUIRE(session->park().size() == 2);
+    const auto placed = seen();
+    CHECK(std::abs(placed[2] - placed[0]) < 30);
+    CHECK(brightness(placed) != brightness(fits));
+    input.move_to(pointer + kinetra::Vec2{4, 4});
+    frames(2);
+    REQUIRE_FALSE(session->build().attempt()->allowed());
+    const auto refused = seen();
+    CHECK(refused[0] > refused[2] + 20);
 }
 
 namespace {
