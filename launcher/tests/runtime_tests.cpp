@@ -1478,6 +1478,7 @@ struct GifRun {
         session = launcher::applications(options)
                       .at(selection.application)
                       .create(runtime.camera, selection.configuration);
+        dynamic_cast<kinetra_lab::Session &>(wrapper().lab()).run_every_due_tick();
     }
     void step(const Input &input) {
         session->advance(tick, input, runtime.camera);
