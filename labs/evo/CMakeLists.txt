@@ -448,6 +448,12 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-school kinetra_evo
     "^--hold-school only takes" --hold-school x.school --ecology flow)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:ecology-tournament kinetra_evo
     "^--tournament only takes" --tournament a b c --seconds 5 --ecology flow)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:ground-unknown kinetra_evo
+    "^Invalid ground" --unschooled --ground sand --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:ground-flow kinetra_evo
+    "\n--ecology flow has a soil of its own: leave --ground out" --unschooled --ecology flow --ground on --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:ground-tournament kinetra_evo
+    "^--tournament only takes" --tournament a b c --seconds 5 --ground on)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:reward-reflex kinetra_evo
     "^--reward needs --brain-kind mind" --unschooled --reward 0.05 --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:reward-invalid kinetra_evo
