@@ -55,6 +55,10 @@ std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, const P
 RouteTies route_ties(const MotionSettings &settings) {
     return settings.numerics.route_ties_by_travel ? RouteTies::travel : RouteTies::index;
 }
+bool leg_open(const FloorPlan &floor, Vec2 position, std::span<const Vec2> remaining) {
+    return !floor.any_closed() ||
+           !floor.crosses_closed(position, remaining.first(1), floor.closed_aisles_at(position));
+}
 std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                              std::size_t mover, Vec2 target, bool require_departure) {
     auto route = grid_route(floor, fleet, motion, mover, target, require_departure);

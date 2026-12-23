@@ -1,6 +1,8 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/detail/floor_plan.h"
+#include "i4sim/simulation/detail/make_way.h"
+#include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/simulation.h"
@@ -648,4 +650,40 @@ TEST_CASE("no mover yields to a cycle through an aisle that is closed already") 
     CHECK_FALSE(s.fleet().movers[0].moving());
     CHECK_FALSE(s.fleet().movers[1].moving());
     CHECK(s.motion().collisions() == 0);
+}
+
+TEST_CASE("a mover held while it yields does not drive into an aisle that closed meanwhile") {
+    auto s = head_on_at_the_pocket();
+    while (!yields(s)) {
+        REQUIRE(s.ticks() < 4000);
+        s.tick();
+    }
+    const std::size_t yielding = s.fleet().yields_to_cycle(0) ? 0 : 1;
+    const auto pocket = std::size_t(s.floor_plan().grid().cell({900, 500}));
+    REQUIRE(s.disrupt({DisruptionKind::mover_failure, yielding, true}));
+    s.tick();
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, pocket, true}));
+    s.tick();
+    REQUIRE(s.disrupt({DisruptionKind::mover_failure, yielding, false}));
+    for (int tick = 0; tick < 4000; ++tick) {
+        s.tick();
+        REQUIRE_FALSE(in_closed_cell(s));
+    }
+    CHECK(s.motion().collisions() == 0);
+}
+
+TEST_CASE("a mover that yields passes no corner early when the next leg crosses a closed aisle") {
+    for (const bool closed : {false, true}) {
+        CAPTURE(closed);
+        auto s = pocket_run(closed);
+        auto fleet = s.fleet();
+        const Vec2 corner{900, 300};
+        fleet.movers[1].body.position = corner + Vec2{1, 0};
+        fleet.controls.assign(fleet.movers.size(), std::nullopt);
+        fleet.yields.assign(fleet.movers.size(), std::nullopt);
+        fleet.yields[1].emplace().route.follow({corner, {900, 500}});
+        detail::MakeWay::steer_yields(s.floor_plan(), fleet, detail::per_tick_settings(s.motion_settings()));
+        REQUIRE(fleet.controls[1]);
+        CHECK((fleet.controls[1]->target == corner) == closed);
+    }
 }

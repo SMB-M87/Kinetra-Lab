@@ -49,8 +49,13 @@ std::size_t Simulation::reroute_for_aisles(bool opened) {
     for (auto &m : fleet_.movers) {
         if (m.operator_held)
             continue;
-        const bool crossing = m.moving() && m.route.following() && kinetra::finite(m.body.position) &&
-                              floor_.crosses_closed(m.body.position, m.route.route(), {});
+        const auto crosses = [&](const kinetra::RouteFollower &route) {
+            return m.moving() && route.following() && kinetra::finite(m.body.position) &&
+                   floor_.crosses_closed(m.body.position, route.route(), {});
+        };
+        const auto index = fleet_.index(m);
+        const bool crossing =
+            crosses(m.route) || (fleet_.yields_to_cycle(index) && crosses(fleet_.yields[index]->route));
         const bool stranded = opened && m.lifecycle == MoverLifecycle::unreachable;
         if (!crossing && !stranded)
             continue;
