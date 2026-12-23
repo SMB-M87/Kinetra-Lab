@@ -583,9 +583,7 @@ class WorldDrawing {
     }
 
     void draw_body(const Creature &creature, const CreatureShape &shape) const {
-        const auto scale = scale_of(creature.body);
-        const float share = std::clamp(creature.energy / (settings_.breed_energy * scale.mass), 0.f, 1.f);
-        const float brightness = 0.4f + 0.6f * share;
+        const float brightness = 0.4f + 0.6f * split_share(settings_, creature);
         auto rim = scaled(rim_color(runtime_.theme(), creature), brightness);
         auto body = scaled(creature_color(creature.tribe, creature.body), brightness);
         if (shape.hunter && world_.night()) {
