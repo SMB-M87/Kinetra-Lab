@@ -29,6 +29,7 @@
 
 using namespace i4sim;
 using test::draft_of;
+using test::edited;
 
 namespace {
 const std::string there_now = "A mover is there now.", parks_there = "A mover parks there.",
@@ -758,4 +759,211 @@ TEST_CASE("what a random edit, UNDO or REDO of a paused run accepts is what CONT
     CHECK(accepted >= 600);
     CHECK(kept_movers >= 5);
     CHECK(forecasts >= 20);
+}
+
+namespace {
+std::vector<Piece> busy_pieces(const Simulation &run, const Blueprint &floor) {
+    std::vector<Piece> pieces;
+    for (std::size_t i = 0; i < floor.producers.size(); ++i)
+        pieces.push_back({PieceKind::station, i});
+    for (std::size_t i = 0; i < floor.movers.size(); ++i)
+        pieces.push_back({PieceKind::mover, i});
+    std::erase_if(pieces, [&](Piece piece) {
+        return deletion_forecast(run, floor, piece).value_or(std::vector<OrderForecast>{}).empty();
+    });
+    return pieces;
+}
+void check_forecast(const Simulation &run, const Blueprint &floor, Piece piece,
+                    std::map<OrderNext, std::size_t> &seen) {
+    const auto forecast = deletion_forecast(run, floor, piece).value();
+    auto after = changed_floor(run, edited(delete_piece(floor, piece)));
+    after.run();
+    std::vector<bool> taken(forecast.size());
+    for (int i = 0; i < 300; ++i) {
+        after.tick();
+        for (std::size_t j = 0; j < forecast.size(); ++j) {
+            const auto &now = after.production().products();
+            const auto at = std::ranges::find(now, forecast[j].order, &Product::id);
+            if (taken[j] || at == now.end())
+                continue;
+            CAPTURE(int(forecast[j].next));
+            CAPTURE(forecast[j].order);
+            CAPTURE(i);
+            switch (forecast[j].next) {
+            case OrderNext::goes_to_station:
+                if (!at->producer)
+                    break;
+                taken[j] = true;
+                CHECK(after.production().producers()[*at->producer].definition.id == forecast[j].station);
+                break;
+            case OrderNext::waits_for_station:
+            case OrderNext::makes_way_first:
+                taken[j] = true;
+                CHECK_FALSE(at->producer.has_value());
+                break;
+            case OrderNext::waits_for_repair:
+                CHECK(after.fleet().movers[at->mover.value()].operator_held);
+                CHECK(at->state == ProductState::waiting);
+                break;
+            case OrderNext::no_station:
+                CHECK_FALSE(at->producer.has_value());
+                break;
+            case OrderNext::no_station_in_reach:
+            case OrderNext::no_mover:
+                CHECK_FALSE((at->producer && at->mover));
+                break;
+            case OrderNext::next_free_mover:
+                break;
+            }
+        }
+    }
+    for (std::size_t j = 0; j < forecast.size(); ++j) {
+        ++seen[forecast[j].next];
+        CHECK((taken[j] || forecast[j].next != OrderNext::goes_to_station));
+    }
+}
+Blueprint shut_in(const Simulation &run, Blueprint floor, std::size_t mover) {
+    const auto &body = run.fleet().movers[mover].body;
+    const auto grid = run.floor_plan().grid();
+    for (int cell = 0; cell < grid.width() * grid.height(); ++cell)
+        if (kinetra::distance(grid.center(cell), body.position) < 2.5f * grid.cell_size().x)
+            if (const auto walled = place_wall(floor, cell); std::holds_alternative<Edit>(walled))
+                if (const auto &wanted = std::get<Edit>(walled).floor; !change_refusal(run, wanted))
+                    floor = wanted;
+    return floor;
+}
+}
+
+TEST_CASE("an order whose mover is making way or has failed gets no station in the forecast yet") {
+    auto floor = hall({2200, 600});
+    floor.zones = {{"north", {0, 0}, {1400, 200}},
+                   {"southwest", {0, 400}, {600, 200}},
+                   {"southeast", {800, 400}, {600, 200}}};
+    floor.movers = {small_mover("through", {300, 300}), small_mover("yields", {700, 300}),
+                    small_mover("fails", {2100, 500})};
+    floor.producers = {station("KUKA_1", Model::kuka, {1900, 100}, {1900, 300}),
+                       station("KUKA_2", Model::kuka, {1700, 500}, {1700, 300})};
+    auto run = idle_run(floor);
+    MotionSettings motion;
+    motion.profile = SteeringProfile::reciprocal;
+    motion.heatmap = false;
+    motion.make_way = true;
+    run.configure_motion(motion);
+    run.toggle_producer(1);
+    run.add_product(ProductKind::trimmer);
+    run.add_product(ProductKind::trimmer);
+    tick(run, 2);
+    REQUIRE(run.fleet().movers[2].product == 1);
+    REQUIRE(run.fleet().movers[1].product == 2);
+    run.toggle_mover(2);
+    tick(run, 100);
+    run.toggle_producer(1);
+    REQUIRE(run.move_to(0, {1300, 300}));
+    const auto &yields = run.fleet().movers[1];
+    for (int i = 0; i < 2000 && yields.goal_source != GoalKind::making_way; ++i)
+        run.tick();
+    REQUIRE(yields.goal_source == GoalKind::making_way);
+
+    const auto wanted = draft_of(run);
+    const Piece deleted{PieceKind::station, 0};
+    CHECK(deletion_forecast(run, wanted, deleted) ==
+          Forecast{{1, OrderNext::waits_for_repair, ""}, {2, OrderNext::makes_way_first, ""}});
+    std::map<OrderNext, std::size_t> seen;
+    check_forecast(run, wanted, deleted, seen);
+    auto after = changed_floor(run, edited(delete_piece(wanted, deleted)));
+    for (int i = 0; i < 6000 && !order(after, 2).producer; ++i)
+        after.tick();
+    CHECK(order(after, 2).producer.has_value());
+}
+
+TEST_CASE("a mover that is shut in is no next free mover") {
+    auto run = busy(workshop(), 1);
+    const auto carrier = *order(run, 1).mover, other = 1 - carrier;
+    const auto floor = draft_of(run);
+    const Piece deleted{PieceKind::mover, carrier};
+    CHECK(deletion_forecast(run, floor, deleted) == Forecast{{1, OrderNext::next_free_mover, ""}});
+    const auto walled = shut_in(run, floor, other);
+    CHECK(deletion_forecast(run, walled, deleted) == Forecast{{1, OrderNext::no_station_in_reach, ""}});
+    std::map<OrderNext, std::size_t> seen;
+    check_forecast(run, walled, deleted, seen);
+}
+
+TEST_CASE("a mover put back under the name of a deleted one is that mover, and is kept like it") {
+    const std::string name = model_name(Model::apm4220) + "_1";
+    auto floor = workshop();
+    floor.movers[0].id = name;
+    floor.movers[1].id = "stays";
+    auto run = busy(floor, 2);
+    tick(run, 200);
+    const auto before = run.fleet().movers[0];
+    REQUIRE(before.product.has_value());
+    REQUIRE(before.distance > 0);
+    auto draft = paused(run);
+    draft.select(Piece{PieceKind::mover, 0});
+    draft.remove();
+    tap_with(draft, FloorTool::mover, {2300, 1100});
+    REQUIRE(draft.recorded().movers.back().id == name);
+    check_refused(draft, still_there, [&] { draft.resize({11, 6}); });
+    CHECK(forecast_of(draft, name)->front().order == *before.product);
+
+    const auto after = gone_on(draft);
+    const auto &now = after.fleet().movers[0];
+    CHECK(now.definition.id == name);
+    CHECK(now.body.position == Vec2{2300, 1100});
+    CHECK(now.product == before.product);
+    CHECK(now.distance == before.distance);
+    CHECK(order(after, *before.product).mover == 0);
+    CHECK(after.floor_changes().back() == FloorChange{.tick = run.ticks(), .moved = 1});
+}
+
+TEST_CASE("a mover goes back to its parking place by hand when that is not the middle of a cell") {
+    auto floor = hall();
+    floor.movers = {small_mover("mover", home + Vec2{15, 0})};
+    auto run = idle_run(floor);
+    REQUIRE(run.move_to(0, away));
+    tick(run, 1500);
+    auto draft = paused(run);
+    drag(draft, away, home);
+    CHECK(draft.message().empty());
+    CHECK(gone_on(draft).fleet().movers[0].body.position == home);
+}
+
+TEST_CASE("the forecast is what the run does with closed aisles and with failed and shut-in movers") {
+    std::map<OrderNext, std::size_t> seen;
+    for (const auto &file : test::shipped_floors()) {
+        const auto name = file.stem().string();
+        if (name == "8640x4800")
+            continue;
+        CAPTURE(name);
+        for (std::uint32_t seed = 1; seed <= 4; ++seed) {
+            CAPTURE(seed);
+            std::mt19937 random(seed);
+            const auto below = [&random](std::size_t count) { return std::size_t(random()) % count; };
+            auto loaded = load_blueprint(file);
+            loaded.time_cap = 18000;
+            Simulation run(loaded, seed);
+            run.run();
+            tick(run, 500 + int(below(3000)));
+            const auto cells = run.floor_plan().presence().size();
+            for (std::size_t i = 0; i < cells / 6; ++i)
+                if (const auto cell = below(cells); run.floor_plan().aisle_origin(int(cell)))
+                    run.disrupt({DisruptionKind::aisle_block, cell, true});
+            const auto movers = run.fleet().movers.size();
+            for (std::size_t i = 0; i < movers; ++i)
+                if (below(3) == 0)
+                    run.toggle_mover(i);
+            tick(run, int(below(400)));
+            const auto floor = draft_of(run);
+            for (const auto &wanted : {floor, shut_in(run, floor, below(movers))})
+                for (const auto piece : busy_pieces(run, wanted)) {
+                    CAPTURE(piece_id(wanted, piece));
+                    check_forecast(run, wanted, piece, seen);
+                }
+        }
+    }
+    for (const auto next : {OrderNext::goes_to_station, OrderNext::waits_for_station, OrderNext::no_station,
+                            OrderNext::no_station_in_reach, OrderNext::waits_for_repair}) {
+        CAPTURE(int(next));
+        CHECK(seen[next] >= 5);
+    }
 }
