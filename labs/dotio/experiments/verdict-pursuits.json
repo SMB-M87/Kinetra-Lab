@@ -1,6 +1,6 @@
 {
   "lab": "dotio",
-  "description": "Verdict on level 2's pursuits against today's game (#248, step 5), on the two hundred seeds from 301, which no tuning and no probe saw: thirty seeds are too few for a margin of 5 %. It passes when pursuits are not worse than 5 % longer for each of the two players by itself. The weights are today's until the comparison of the weights is done; the chosen ones go into every file that names the level",
+  "description": "Verdict on level 2's pursuits against today's game (#248, step 5), on the two hundred seeds from 301, which no tuning and no probe saw: thirty seeds are too few for a margin of 5 %. It passes when pursuits are not worse than 5 % longer for each of the two players by itself. The weights are the game's own: those tuning/level-2.json found were not shown to be better (2026-12-23) and are not used. Run once on 2026-12-23: it passes",
   "seconds": 180,
   "budgetSeconds": 900,
   "scenarios": ["hard", "hard:mixed"],

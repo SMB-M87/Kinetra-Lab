@@ -1,6 +1,6 @@
 {
   "lab": "dotio",
-  "description": "Verdict on the levels 3 and 4 on Hard (#248, step 5), on the held-out seeds 101 to 130, which no tuning saw: both against level 2, all with smoothed routes and their tuned weights. It passes when pursuit duration is not worse than 10 %, pursuit success not worse than 1 %, wall overlaps not worse than one enemy-tick per run and stuck episodes not worse than one per run or 10 %. The weights are today's until the tunings are done; the tuned ones go into every file that names the level",
+  "description": "Verdict on the levels 3 and 4 on Hard (#248, step 5), on the held-out seeds 101 to 130, which no tuning saw: both against level 2, all with smoothed routes. It passes when pursuit duration is not worse than 10 %, pursuit success not worse than 1 %, wall overlaps not worse than one enemy-tick per run and stuck episodes not worse than one per run or 10 %. The weights are the game's own: those tuning/level-2.json found were not shown to be better (2026-12-23) and are not used. Run once on 2026-12-23: it passes",
   "seconds": 180,
   "budgetSeconds": 180,
   "scenarios": ["hard", "hard:mixed"],

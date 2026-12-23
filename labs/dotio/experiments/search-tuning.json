@@ -1,6 +1,6 @@
 {
   "lab": "dotio",
-  "description": "The experiment behind the tunings of the pursuit search (#248, step 5), tuning/level-2.json, level-3.json and level-4.json: smoothed routes at the levels 0, 2, 3 and 4, Hard with today's walker and with the mixed player, and the capture game with one pursuer and with three, on training seeds no other Dotio experiment uses. Its gates judge a tuning's validation, against the tuning's own baseline. capture-2 is left out: its exact analysis takes longer than two games on Hard. The weights are today's until the tunings are done; the tuned ones go into every file that names the level",
+  "description": "The experiment behind the tunings of the pursuit search (#248, step 5), tuning/level-2.json, level-3.json and level-4.json: smoothed routes at the levels 0, 2, 3 and 4, Hard with today's walker and with the mixed player, and the capture game with one pursuer and with three, on training seeds no other Dotio experiment uses. Its gates judge a tuning's validation, against the tuning's own baseline. capture-2 is left out: its exact analysis takes longer than two games on Hard. The weights are the game's own: those tuning/level-2.json found were not shown to be better (2026-12-23) and are not used",
   "seconds": 180,
   "budgetSeconds": 600,
   "scenarios": ["hard", "hard:mixed", "capture-1", "capture-3"],
