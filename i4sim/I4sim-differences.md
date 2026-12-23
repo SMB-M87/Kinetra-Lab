@@ -67,7 +67,7 @@ Standing flush against a wall is not a contact. A wall is given a thickness of 0
 
 **What depends on the direction of the floor**
 
-- On which side two movers pass each other depends on how the floor is turned. With only two that makes no difference. If a third crosses their lanes, it can change the outcome. In long runs, turning the floor `8640x4800` half around costs it 1.9 % of its products ([turned, moved, relabeled](I4sim-tests-metamorphic)).
+- On which side two movers pass each other depends on how the floor is turned. With only two that makes no difference. If a third crosses their lanes, it can change the outcome. In long runs, turning the floor `8640x4800` half around costs it 1.9 % of its products. A switch that is off by default [removes most of this](I4sim-tests-metamorphic#ties-by-the-direction-of-travel).
 
 **On screen**
 

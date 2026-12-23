@@ -42,7 +42,7 @@ An experiment is every combination of three things:
 - **Seeds.**
 - **Variants**: the settings to try. They are written in a `motion` object, as in the [scenario of a blueprint](I4sim-blueprints#scenario-section-format): a steering profile, policies, steps per second.
 
-A variant can have two more objects. `transform` turns, moves or relabels the floor ([metamorphic relations](I4sim-tests-metamorphic)). `geometry` turns on switches that are still being studied: `exactPredicates` and `guaranteedAvoidance`, both off by default. There is a third, `numerics`, for switches in the arithmetic; at the moment it has none, so only an empty object is accepted.
+A variant can have three more objects. `transform` turns, moves or relabels the floor ([metamorphic relations](I4sim-tests-metamorphic)). `geometry` turns on switches that are still being studied: `exactPredicates` and `guaranteedAvoidance`, both off by default. `numerics` has one switch, also off by default: `routeTiesByTravel`, which lets [the direction of travel](I4sim-tests-metamorphic#ties-by-the-direction-of-travel) choose between equal routes.
 
 An experiment also has a length in simulated seconds, and often a `warmupSeconds`: the first minute, in which the factory still has to get going, does not count. With a `baseline` every other variant is compared with that one, and `gates` say what has to hold for the experiment to pass.
 
