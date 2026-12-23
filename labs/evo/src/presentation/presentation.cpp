@@ -505,8 +505,8 @@ constexpr std::string_view statistics_card = "evo.hud.statistics",
                            statistics_close_card = "evo.hud.statistics_close", stats_card = "evo.hud.stats";
 
 void draw_stats_button(Runtime &runtime, const Application &application) {
-    kinetra::ui::draw_text_button(runtime, kinetra::ui::overlay_theme(runtime),
-                                  stats_button(application.debug), "STATS", 1, application.statistics);
+    kinetra::ui::draw_text_button(runtime, kinetra::ui::overlay_theme(runtime), stats_button(application),
+                                  "STATS", 1, application.statistics);
 }
 
 constexpr std::array<kinetra::Glyph, craft_count> craft_icons{{{4, 12, 14, 27, 17, 27, 14},
@@ -1369,6 +1369,7 @@ void explain_settings(kinetra::ui::Frame &frame, const kinetra::SettingsOverlay 
                      kinetra::SettingsCards{.panel = "evo.settings.panel",
                                             .settings_button = "evo.settings.settings_button",
                                             .debug_button = "evo.settings.debug_button",
+                                            .gif_button = "evo.settings.gif_button",
                                             .leave = "evo.settings.habitats",
                                             .resume = "evo.settings.resume",
                                             .exit = "evo.settings.exit"});
@@ -1793,12 +1794,18 @@ HandControls touch_controls() {
     return {};
 }
 
-kinetra::ui::Rect stats_button(bool debug) {
+kinetra::ui::Rect stats_button(bool debug, kinetra::GifButton gif) {
     using Overlay = kinetra::SettingsOverlay;
-    const float left = debug ? Overlay::debug_button_right : Overlay::help_button_right;
+    const auto debug_cell = Overlay::debug_cell(gif);
+    const float left = debug ? debug_cell.right() : debug_cell.left();
     return {{left + Overlay::toolbar_inset, Overlay::toolbar_inset},
             {stats_button_width - 2 * Overlay::toolbar_inset,
              Overlay::toolbar_height - 2 * Overlay::toolbar_inset}};
+}
+
+kinetra::ui::Rect stats_button(const Application &application) {
+    return stats_button(application.debug,
+                        application.gif_button ? kinetra::GifButton::shown : kinetra::GifButton::hidden);
 }
 
 namespace {
@@ -1973,7 +1980,7 @@ StatisticsPress press_statistics(const Application &application, const kinetra::
     const auto at = actions.point.position;
     const float minimum = kinetra::ui::touch_minimum(actions.device, input.density);
     const auto sheet = statistics_sheet(application, viewport, controls, theme);
-    const std::array button{stats_button(application.debug)};
+    const std::array button{stats_button(application)};
     press.toggle = kinetra::ui::touch_hit(button, at, minimum).has_value();
     if (sheet && !press.toggle)
         press.toggle = kinetra::ui::touch_hit(std::array{sheet->close}, at, minimum).has_value();
@@ -2414,7 +2421,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                           hand_tool_card(hand_tools[index], application.tool_available(hand_tools[index])));
     }
     if (!settings.visible()) {
-        frame.explain(stats_button(application.debug), stats_card);
+        frame.explain(stats_button(application), stats_card);
         explain_rules_button(frame, application, viewport);
         explain_view_switch(frame, application, viewport);
         explain_see_row(frame, application, viewport, controls);

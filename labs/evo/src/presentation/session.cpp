@@ -39,8 +39,9 @@ class EvoSession final : public Session {
     std::shared_ptr<kinetra::Accessibility> accessibility_;
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
+    kinetra_lab::GifToolbar gif_;
     kinetra::SettingsOverlay settings_{
-        make_settings(application_, *accessibility_, sound_.settings(), my_data_.rows())};
+        gif_.on(make_settings(application_, *accessibility_, sound_.settings(), my_data_.rows()))};
     kinetra::ModalPause pause_;
     kinetra::DebugMenu menu_;
     std::optional<std::string> name_draft_;
@@ -62,7 +63,7 @@ class EvoSession final : public Session {
         const auto map = map_layout(application_, theme_, camera.viewport);
         const auto sheet = statistics_sheet(application_, camera.viewport, &controls_, theme_);
         return (map && map->bounds.contains(at)) || (sheet && sheet->bounds.contains(at)) ||
-               stats_button(application_.debug).contains(at) || on_legend(at, camera) ||
+               stats_button(application_).contains(at) || on_legend(at, camera) ||
                on_debug_menu(at, camera.viewport);
     }
 
@@ -164,7 +165,7 @@ class EvoSession final : public Session {
             input, camera, elapsed, runtime, settings_.visible(),
             [&](ui::Frame &frame) {
                 if (end_card_.screen()) {
-                    choice = end_card_.frame(frame, camera.viewport, guide_.explaining());
+                    choice = end_card_.frame(frame, camera.viewport, settings_, guide_.explaining());
                     if (runtime)
                         settings_.draw(*runtime);
                     explain_settings(frame, settings_, camera.viewport);
@@ -352,6 +353,7 @@ class EvoSession final : public Session {
         : application_(seed, std::move(founders), settings),
           accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help") {
         prepare(std::move(hunter));
     }
@@ -359,6 +361,7 @@ class EvoSession final : public Session {
                std::optional<Founder> hunter)
         : application_(std::move(world)), accessibility_(kinetra_lab::accessibility_of(guide)),
           my_data_(guide), sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help") {
         prepare(std::move(hunter));
     }
@@ -366,6 +369,7 @@ class EvoSession final : public Session {
     EvoSession &operator=(const EvoSession &) = delete;
 
     void prepare(std::optional<Founder> hunter) {
+        application_.gif_button = gif_.button() == kinetra::GifButton::shown;
         if (hunter)
             application_.give_hunter_founder(std::move(*hunter));
         application_.executed = [this](std::string_view line) {
@@ -399,10 +403,14 @@ class EvoSession final : public Session {
         log_time(application_.world().ticks());
         application_.stop_at_end = !runs_every_due_tick();
         const bool ended = application_.ended(), settings_open = settings_.visible();
-        const kinetra::Input panels = input;
+        kinetra::Input panels = input;
+        const auto stats = stats_button(application_);
+        if (!settings_open)
+            std::erase_if(panels.fingers,
+                          [&](const kinetra::Finger &finger) { return stats.contains(finger.position); });
         if (ended) {
             name_draft_.reset();
-            input = idle_input(panels);
+            input = idle_input(input);
         }
         Commands commands;
         if (name_draft_ && !application_.inspected())
@@ -415,8 +423,11 @@ class EvoSession final : public Session {
                 edit_name(input);
         } else {
             if (my_data_.renewed(settings_, panels))
-                settings_ = make_settings(application_, *accessibility_, sound_.settings(), my_data_.rows());
+                settings_ =
+                    gif_.on(make_settings(application_, *accessibility_, sound_.settings(), my_data_.rows()));
             modal = settings_.update(panels, camera);
+            gif_.follow(settings_);
+            input = gif_.left_for_game(settings_, input, stats);
             const auto entries = logged(
                 kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); }));
             captured = settings_.update_debug(input, camera.viewport, menu_, entries);

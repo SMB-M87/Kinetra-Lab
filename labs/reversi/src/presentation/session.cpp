@@ -59,6 +59,7 @@ class ReversiSession final : public Session {
     std::shared_ptr<kinetra::Accessibility> accessibility_;
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
+    kinetra_lab::GifToolbar gif_;
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra_lab::Guide guide_;
     std::shared_ptr<kinetra_lab::Store> store_;
@@ -73,8 +74,9 @@ class ReversiSession final : public Session {
     std::string ended_game_;
 
     kinetra::SettingsOverlay settings_panel() {
-        return kinetra::SettingsOverlay(settings_rows(*accessibility_, sound_.settings(), my_data_.rows()),
-                                        nullptr, {"OPPONENTS", kinetra::SessionRequest::configurations});
+        return gif_.on(
+            kinetra::SettingsOverlay(settings_rows(*accessibility_, sound_.settings(), my_data_.rows()),
+                                     nullptr, {"OPPONENTS", kinetra::SessionRequest::configurations}));
     }
 
     Layout shown_layout(const kinetra::Camera2D &camera) const {
@@ -110,8 +112,8 @@ class ReversiSession final : public Session {
         end_screen_->row = games_button_row(frame);
         const EndExtras places = end_extras(frame, window, *end_screen_);
         const auto before = end_state_;
-        constexpr auto toolbar = kinetra::SettingsOverlay::toolbar_targets(kinetra::GifButton::hidden,
-                                                                           kinetra::DebugButton::hidden);
+        const auto toolbar =
+            kinetra::SettingsOverlay::toolbar_targets(gif_.button(), kinetra::DebugButton::hidden);
         press.play_again = ui::end_screen(frame, window, *end_screen_, end_state_, toolbar);
         press.open_games = end_extras_frame(frame, places, *end_replay_, table_.match().settings(), before);
         press.play_again = press.play_again && !press.open_games;
@@ -123,10 +125,11 @@ class ReversiSession final : public Session {
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
             const ui::Rect window{{}, camera.viewport};
             const auto actions = kinetra::ui_actions(input);
-            const bool on_help =
-                kinetra_lab::Guide::on_help(actions.point.position, actions.device, input.density);
+            const bool on_button = settings_.pointer_taken() ||
+                                   kinetra_lab::Guide::on_help(actions.point.position, actions.device,
+                                                               input.density, guide_.gif_button());
             if (games_) {
-                if (on_help)
+                if (on_button)
                     frame.cover(window);
                 press.games =
                     games_->frame(frame, games_layout(camera.viewport), ladder_, live && !runtime, pointed);
@@ -140,7 +143,7 @@ class ReversiSession final : public Session {
             }
             if (end_screen_ && !games_) {
                 const ui::Rect toolbar{{}, {camera.viewport.x, kinetra::SettingsOverlay::toolbar_height}};
-                frame.cover(on_help ? window : toolbar);
+                frame.cover(on_button ? window : toolbar);
                 end_frame(frame, window, press);
             }
             frame.cover({});
@@ -149,6 +152,7 @@ class ReversiSession final : public Session {
             settings_.explain(frame, camera.viewport,
                               {.panel = "reversi.settings.panel",
                                .settings_button = "reversi.settings.settings_button",
+                               .gif_button = "reversi.settings.gif_button",
                                .leave = "reversi.settings.opponents",
                                .resume = "reversi.settings.resume",
                                .exit = "reversi.settings.exit"});
@@ -249,6 +253,7 @@ class ReversiSession final : public Session {
     ReversiSession(MatchSettings settings, const std::shared_ptr<kinetra_lab::GuideMemory> &guide)
         : table_(settings), effects_(table_), accessibility_(kinetra_lab::accessibility_of(guide)),
           my_data_(guide), sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{reversi_cards()}, guide, "reversi.hud.help"),
           store_(kinetra_lab::store_of(guide)), ladder_(load_ladder(*store_).ladder) {
         save_color(*store_, settings.human);
@@ -260,10 +265,12 @@ class ReversiSession final : public Session {
         const bool unseen = frames_ == 0;
         log_time(frames_++);
         const Layout shown = shown_layout(camera);
-        const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
-        if (my_data_.renewed(settings_, input))
+        const kinetra::Input panels = guide_.world_input(pointer, settings_.visible());
+        if (my_data_.renewed(settings_, panels))
             settings_ = settings_panel();
-        const bool modal = settings_.update(input, camera);
+        const bool modal = settings_.update(panels, camera);
+        gif_.follow(settings_);
+        const kinetra::Input input = gif_.left_for_game(settings_, panels);
         const Stage before = table_.stage();
         const bool live = !modal && !guide_.explaining();
         const double played = live && !games_ ? elapsed : 0;
@@ -286,7 +293,7 @@ class ReversiSession final : public Session {
         const Press press = ui_frame(pointer, camera, elapsed, live, fresh, nullptr);
         guide_.remember_shown(pointer);
         effects_.point_at(press.screen.pointed);
-        const bool awake = live && !guide_.explaining();
+        const bool awake = live && !guide_.explaining() && !settings_.pointer_taken();
         const bool playing = awake && !games_;
         const bool pressed = playing && fresh;
         const bool again = pressed && (press.screen.new_game || press.play_again);
