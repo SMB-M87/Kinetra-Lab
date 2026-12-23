@@ -13,7 +13,7 @@ Each official version has a video of a few minutes about what is new. It is not 
 
 ## Making one
 
-Every video has a folder of its own, `tools/capture/releases/<version>/`, with its story and its shots. [The v0.2.0 video](Tools-capture-releases-v0_2_0) explains how such a folder works; [the v0.3.0 video](Tools-capture-releases-v0_3_0) uses the same way of filming.
+Every video has a folder of its own, `tools/capture/releases/<version>/`, with its story and its shots. Write the story by the [script guide](Tools-capture-script), in the voice of [Kinetra](Tools-capture-script-narrator). [The v0.2.0 video](Tools-capture-releases-v0_2_0) explains how such a folder works; [the v0.3.0 video](Tools-capture-releases-v0_3_0) uses the same way of filming.
 
 ```sh
 cmake --preset graphics

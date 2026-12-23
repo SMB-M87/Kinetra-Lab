@@ -13,7 +13,7 @@ The documentation is full of pictures and clips of the labs. Made by hand, they 
 
 [Media guide](Media) · [Kinetra's media guide](https://github.com/SMB-M87/Kinetra/wiki/Engine-media) · [Tools](Tools) · [Documentation index](Home)
 
-Subpages: [How a scene is filmed](Tools-capture-scenes) · [A version's video](Tools-capture-video) · [Changing the captures](Tools-capture-change) · [The v0.2.0 video](Tools-capture-releases-v0_2_0) · [The v0.3.0 video](Tools-capture-releases-v0_3_0) · [Shorts](Tools-capture-shorts)
+Subpages: [How a scene is filmed](Tools-capture-scenes) · [A version's video](Tools-capture-video) · [Changing the captures](Tools-capture-change) · [The v0.2.0 video](Tools-capture-releases-v0_2_0) · [The v0.3.0 video](Tools-capture-releases-v0_3_0) · [Shorts](Tools-capture-shorts) · [Writing a script for the ear](Tools-capture-script)
 
 ## Recording
 
