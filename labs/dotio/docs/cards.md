@@ -493,7 +493,7 @@ try: Raise it and face a kamikaze.
 ```card id=dotio.menu.hunt_force
 title: Hunt force
 what: How hard the hunter pushes after you.
-why: It is slower than you, so running wins time, but its search cuts corners.
+why: It is slower than you, so running wins time, but it never gives up.
 try: Raise it and see how much less time a corner wins.
 ```
 

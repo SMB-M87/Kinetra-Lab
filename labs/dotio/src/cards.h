@@ -450,7 +450,7 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "dotio.menu.hunt_force",
             "Hunt force",
             "How hard the hunter pushes after you.",
-            "It is slower than you, so running wins time, but its search cuts corners.",
+            "It is slower than you, so running wins time, but it never gives up.",
             "Raise it and see how much less time a corner wins.",
             "labs/dotio/docs/cards.md#the-debug-menu",
         },
