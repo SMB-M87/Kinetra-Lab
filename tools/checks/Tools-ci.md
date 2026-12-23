@@ -79,7 +79,7 @@ The scripts need only Python and the GitHub CLI.
 
 ## Tests
 
-The tests in `tools/ci/tests` never touch GitHub. They read the workflow files and play recorded answers.
+The tests in `tools/ci/tests` never touch GitHub. Most read the workflow files and play recorded answers; one compiles small pieces of code.
 
 | Test | Guards |
 | --- | --- |
@@ -90,9 +90,10 @@ The tests in `tools/ci/tests` never touch GitHub. They read the workflow files a
 | `test_workflow_hardening.py` | The [rules for every workflow](Work-ci#rules-for-every-workflow) |
 | `test_prune_branches_workflow.py` | Branches are only deleted when that was meant |
 | `test_video_workflow.py` | What the [*Video* workflow](Work-ci-release#videoyml-the-video) renders, keeps, copies or refuses for a version |
+| `test_warning_presets.py` | The `graphics` preset [stops on the same warnings](Work-agent-guide-verification#warnings) as `ci`, in every lab's tests that draw and in the engine |
 | `test_wiki_links_outside_markdown.py` | Links to this wiki in scripts and workflows lead to a page that exists |
 
-CTest runs them all as `kinetra_ci_windows_watch` on Linux. Some need PyYAML and are skipped without it, except in CI, where they must run. One uses Kinetra's own tests, so it needs the submodule. The links are compared with the branch `wiki`, so fetch that first.
+CTest runs them all as `kinetra_ci_windows_watch` on Linux. Some need PyYAML and are skipped without it, except in CI, where they must run. The compiling one is skipped without SDL2. One uses Kinetra's own tests, so it needs the submodule. The links are compared with the branch `wiki`, so fetch that first.
 
 ```bash
 python3 -B -m unittest discover -s tools/ci/tests

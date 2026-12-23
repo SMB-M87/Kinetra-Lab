@@ -103,7 +103,11 @@ All this happens only when `KINETRA_ARTIFACTS` names a folder before the first c
 
 ## Warnings
 
-`KINETRA_LAB_WARNINGS`, on in `dev`, `headless` and `ci`, compiles every Lab target with the shared set of warnings, and each warning is an error. For a local look, `-DKINETRA_LAB_WARNING_FREE_AS_ERRORS=OFF` only reports them. A new folder with targets needs its own line in the root `CMakeLists.txt`: `kinetra_directory_warnings(<directory> ${lab_warning_mode})`.
+A warning in Lab's code stops the build, so that it is repaired where it arises. `KINETRA_LAB_WARNINGS` does this: it compiles every Lab target with the shared set of warnings, each one an error. It is on in `dev`, `headless`, `graphics`, `ci` and the presets for Windows and the web. For a local look, `-DKINETRA_LAB_WARNING_FREE_AS_ERRORS=OFF` only reports them.
+
+The tests that draw are not compiled by `dev`, so build them with `graphics` before you push a change to them. That preset compiles with the same settings as `ci`, in which a warning in the engine is an error too; only ccache is extra.
+
+A new folder with targets needs its own line in the root `CMakeLists.txt`: `kinetra_directory_warnings(<directory> ${lab_warning_mode})`.
 
 ## Writing tests
 
