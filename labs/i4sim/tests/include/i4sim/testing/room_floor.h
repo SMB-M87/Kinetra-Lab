@@ -21,7 +21,10 @@ inline Blueprint room_floor(std::uint32_t seed, float scale = 1) {
     floor.mover_max_extent = 235 * scale;
     floor.producer_max_queue = 2;
     std::vector<bool> taken(std::size_t(columns * rows));
-    const auto corner = [&](int id) { return Vec2{float(id % columns) * cell, float(id / columns) * cell}; };
+    const auto corner = [&](int id) {
+        const int column = id % columns, row = id / columns;
+        return Vec2{float(column) * cell, float(row) * cell};
+    };
     const auto wall = [&](int id) {
         if (taken[std::size_t(id)])
             return;
