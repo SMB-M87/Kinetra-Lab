@@ -607,3 +607,31 @@ TEST_CASE("a scene that is full of its own agents lets nobody in (#911)" * docte
     run(room, 1);
     CHECK(count(room) == 200);
 }
+
+TEST_CASE("an agent that enters some ticks after another left starts a trail of its own (#911)") {
+    const Vec2 spot{-19, 0};
+    auto first = wave(1, {spot, spot}, {{-8, 0}});
+    first.at = 0;
+    const int left = ticks_until_gone(scene_of(layout_with({first})), 120 * 20);
+    auto second = first;
+    second.at = float(double(left + 3) / 120);
+    auto scene = scene_of(layout_with({first, second}));
+    AidTrails trails(3);
+    const auto follow = [&] {
+        trails.update(kinetra::AidedBodies::all, scene, 0,
+                      [&](kinetra::BodyHandle body) { return scene.bodies().body(body).position; });
+    };
+    run(scene, left);
+    follow();
+    const auto before = scene.population().agents()[0].body();
+    const Vec2 home = scene.population().agents()[0].home();
+    run(scene, 8);
+    follow();
+    REQUIRE(count(scene) == 1);
+    const auto after = scene.population().agents()[0].body();
+    REQUIRE(after != before);
+    REQUIRE(scene.population().agents()[0].home() == home);
+    CHECK(trails.find(before) == nullptr);
+    REQUIRE(trails.find(after) != nullptr);
+    CHECK(trails.find(after)->points().size() == 1);
+}
