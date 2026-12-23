@@ -126,3 +126,69 @@ execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/flow-first.world"
 if(result EQUAL 0 OR NOT output MATCHES "This world is of --ecology flow, which it keeps")
     message(FATAL_ERROR "A world of flow went on as pieces:\n${output}")
 endif()
+
+set(ground --unschooled --settle --ground on --seed 4)
+execute_process(COMMAND "${PROGRAM}" ${ground} --seconds 20 --save-world "${TEST_DIR}/ground-first.world"
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nGround: on, ")
+    message(FATAL_ERROR "The world with a ground was not stored:\n${output}")
+endif()
+execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/ground-first.world" --seconds 10
+        --save-world "${TEST_DIR}/ground-second.world"
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nGround: on, ")
+    message(FATAL_ERROR "The stored world with a ground did not go on:\n${output}")
+endif()
+execute_process(COMMAND "${PROGRAM}" ${ground} --seconds 30 --save-world "${TEST_DIR}/ground-whole.world"
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "The whole run with a ground failed:\n${output}")
+endif()
+execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${TEST_DIR}/ground-second.world"
+        "${TEST_DIR}/ground-whole.world" RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "The world with a ground that went on is not the one that ran the whole time")
+endif()
+execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/ground-first.world" --ground watch --seconds 5
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(result EQUAL 0 OR NOT output MATCHES "^This world is of --ground on, which it keeps")
+    message(FATAL_ERROR "A world with a ground changed its mode:\n${output}")
+endif()
+execute_process(COMMAND "${PROGRAM}" --open-world --ground watch --seconds 1
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nGround: watch, ")
+    message(FATAL_ERROR "The release world did not take a ground:\n${output}")
+endif()
+
+set(seasons --unschooled --settle --seasons on --seed 4)
+execute_process(COMMAND "${PROGRAM}" ${seasons} --seconds 20 --save-world "${TEST_DIR}/seasons-first.world"
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nSeasons: on, a year of 1200 s" OR output MATCHES "\nGround: ")
+    message(FATAL_ERROR "The world with seasons was not stored:\n${output}")
+endif()
+execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/seasons-first.world" --seconds 10
+        --save-world "${TEST_DIR}/seasons-second.world"
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nSeasons: on, ")
+    message(FATAL_ERROR "The stored world with seasons did not go on:\n${output}")
+endif()
+execute_process(COMMAND "${PROGRAM}" ${seasons} --seconds 30 --save-world "${TEST_DIR}/seasons-whole.world"
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "The whole run with seasons failed:\n${output}")
+endif()
+execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${TEST_DIR}/seasons-second.world"
+        "${TEST_DIR}/seasons-whole.world" RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "The world with seasons that went on is not the one that ran the whole time")
+endif()
+execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/seasons-first.world" --seasons off --seconds 5
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(result EQUAL 0 OR NOT output MATCHES "^This world has --seasons on, which it keeps")
+    message(FATAL_ERROR "A world with seasons lost them:\n${output}")
+endif()
+execute_process(COMMAND "${PROGRAM}" --open-world --ground on --seasons on --seconds 1
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nGround: on, " OR NOT output MATCHES "\nSeasons: on, ")
+    message(FATAL_ERROR "The release world did not take a ground and seasons:\n${output}")
+endif()

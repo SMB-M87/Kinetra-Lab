@@ -62,9 +62,12 @@ void positive(Vec2 v, const char *name) {
     if (v.x <= 0 || v.y <= 0)
         throw std::runtime_error(std::string(name) + " must be positive");
 }
+bool within(Vec2 p, Vec2 size, Vec2 area) {
+    return kinetra::finite(p) && p.x >= 0 && p.y >= 0 && p.x + size.x <= area.x + 0.01f &&
+           p.y + size.y <= area.y + 0.01f;
+}
 void inside(Vec2 p, Vec2 size, Vec2 area) {
-    if (!kinetra::finite(p) || p.x < 0 || p.y < 0 || p.x + size.x > area.x + 0.01f ||
-        p.y + size.y > area.y + 0.01f)
+    if (!within(p, size, area))
         throw std::runtime_error("Unit or zone lies outside blueprint dimensions");
 }
 }
@@ -97,7 +100,6 @@ bool supports(Model m, Interaction i) {
 }
 namespace {
 constexpr std::uintmax_t largest_blueprint_file = std::uintmax_t{8} * 1024 * 1024;
-constexpr std::size_t most_units = 10000;
 
 Blueprint read_floor(const Json &root) {
     Blueprint b;
@@ -140,8 +142,7 @@ class UnitReader {
     void add_producer(const std::string &id, Model model, Vec2 position, Vec2 processing, bool rectangular) {
         if (model < Model::kuka || blueprint_.producers.size() >= most_units)
             throw std::runtime_error("Invalid producer model or count");
-        if (std::abs(position.x) > blueprint_.dimension.x * 2 ||
-            std::abs(position.y) > blueprint_.dimension.y * 2)
+        if (!near_floor(blueprint_, position))
             throw std::runtime_error("Producer position exceeds supported envelope");
         inside(processing, {blueprint_.mover_max_extent, blueprint_.mover_max_extent}, blueprint_.dimension);
         blueprint_.producers.push_back({qualified(id, model), model, position, processing, rectangular});
@@ -202,6 +203,13 @@ void read_zones(const Json &root, Blueprint &b) {
     }
 }
 }
+bool on_floor(const Blueprint &blueprint, Vec2 position, Vec2 size) {
+    return within(position, size, blueprint.dimension);
+}
+bool near_floor(const Blueprint &blueprint, Vec2 position) {
+    return kinetra::finite(position) && std::abs(position.x) <= blueprint.dimension.x * 2 &&
+           std::abs(position.y) <= blueprint.dimension.y * 2;
+}
 void check_blueprint(const Blueprint &b) {
     if (b.name.empty())
         throw std::runtime_error("Blueprint name is empty");
@@ -232,8 +240,7 @@ void check_blueprint(const Blueprint &b) {
     for (const auto &p : b.producers) {
         if (p.model < Model::kuka)
             throw std::runtime_error("Invalid producer model");
-        if (!kinetra::finite(p.position) || std::abs(p.position.x) > b.dimension.x * 2 ||
-            std::abs(p.position.y) > b.dimension.y * 2)
+        if (!near_floor(b, p.position))
             throw std::runtime_error("Producer position exceeds supported envelope");
         inside(p.processing_position, {b.mover_max_extent, b.mover_max_extent}, b.dimension);
         unique(p.id);
@@ -244,29 +251,44 @@ void check_blueprint(const Blueprint &b) {
     }
 }
 
+namespace {
+void check_size(std::uintmax_t bytes) {
+    if (bytes > largest_blueprint_file)
+        throw std::runtime_error("Blueprint exceeds 8 MiB");
+}
+Blueprint read_blueprint(const Json &root) {
+    Blueprint b = read_floor(root);
+    UnitReader units(b);
+    for (const auto &v : list(root, "movers"))
+        units.add_mover(identifier(v.at("id")), model(v.at("model")), vector(v.at("position")));
+    for (const auto &v : list(root, "producers"))
+        units.add_producer(identifier(v.at("id")), model(v.at("model")), vector(v.at("position")),
+                           vector(v.at("processingpos")), v.value("rect", false));
+    for (const auto &group : list(root, "movergroups"))
+        units.add_mover_group(group);
+    for (const auto &group : list(root, "producergroups"))
+        units.add_producer_group(group);
+    read_zones(root, b);
+    return b;
+}
+}
 Blueprint load_blueprint(const std::filesystem::path &path) {
     try {
-        if (std::filesystem::file_size(path) > largest_blueprint_file)
-            throw std::runtime_error("Blueprint exceeds 8 MiB");
+        check_size(std::filesystem::file_size(path));
         std::ifstream stream(path);
         if (!stream)
             throw std::runtime_error("Cannot open file");
-        const auto root = normalize(Json::parse(stream));
-        Blueprint b = read_floor(root);
-        UnitReader units(b);
-        for (const auto &v : list(root, "movers"))
-            units.add_mover(identifier(v.at("id")), model(v.at("model")), vector(v.at("position")));
-        for (const auto &v : list(root, "producers"))
-            units.add_producer(identifier(v.at("id")), model(v.at("model")), vector(v.at("position")),
-                               vector(v.at("processingpos")), v.value("rect", false));
-        for (const auto &group : list(root, "movergroups"))
-            units.add_mover_group(group);
-        for (const auto &group : list(root, "producergroups"))
-            units.add_producer_group(group);
-        read_zones(root, b);
-        return b;
+        return read_blueprint(normalize(Json::parse(stream)));
     } catch (const std::exception &e) {
         throw std::runtime_error(path.string() + ": " + e.what());
+    }
+}
+Blueprint parse_blueprint(std::string_view text, std::string_view where) {
+    try {
+        check_size(text.size());
+        return read_blueprint(normalize(Json::parse(text)));
+    } catch (const std::exception &e) {
+        throw std::runtime_error(std::string(where) + ": " + e.what());
     }
 }
 #ifndef __EMSCRIPTEN__

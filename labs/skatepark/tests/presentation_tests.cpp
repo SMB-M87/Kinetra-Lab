@@ -1,6 +1,7 @@
 #include "ride_helpers.h"
 
 #include "skatepark/look.h"
+#include "skatepark/offers.h"
 #include "skatepark/pieces.h"
 #include "skatepark/presentation/murals.h"
 #include "skatepark/presentation/rider_model.h"
@@ -10,6 +11,7 @@
 #include "skatepark/presentation/top_view.h"
 #include "skatepark/surroundings.h"
 
+#include <glad/glad.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/view/synthetic_input.h>
 
@@ -17,12 +19,15 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 using kinetra::Key;
 using kinetra::Runtime;
@@ -48,6 +53,18 @@ void look_from_above(kinetra::Session &session, Runtime &runtime, SyntheticInput
 
 int brightness(const Pixel &pixel) {
     return pixel[0] + pixel[1] + pixel[2];
+}
+
+constexpr skatepark::Spot on_the_bank{.place = {-10, 0}};
+
+skatepark::Park bank_down_to_a_wall() {
+    using skatepark::Size;
+    return {skatepark::testing::ground(),
+            {.kind = skatepark::PartKind::bank,
+             .place = {-8, 0},
+             .sizes = {{Size::length, 4}, {Size::width, 10}, {Size::height, 2}, {Size::deck, 2}}},
+            {.kind = skatepark::PartKind::platform,
+             .sizes = {{Size::length, 2}, {Size::width, 10}, {Size::height, 2}}}};
 }
 
 }
@@ -195,13 +212,7 @@ TEST_CASE("The rider is drawn on the board, and a restart does not smear the rid
 
 TEST_CASE("A rider who gets up is drawn beside the board at once, not on the way from where the rider lay") {
     Runtime runtime("Skatepark getting up", 640, 400);
-    const auto session = skatepark::create_session({skatepark::testing::ground(),
-                                                    {.kind = skatepark::PartKind::platform,
-                                                     .place = {4, 0},
-                                                     .sizes = {{skatepark::Size::length, 2},
-                                                               {skatepark::Size::width, 10},
-                                                               {skatepark::Size::height, 2}}}},
-                                                   {.place = {-9, 0}});
+    const auto session = skatepark::create_session(bank_down_to_a_wall(), on_the_bank);
     const auto stance = [&] { return session->rider().state().stance; };
     const auto board = [&] { return session->rider().state().board.pose().position; };
     SyntheticInput input;
@@ -482,13 +493,7 @@ TEST_CASE("Two fingers ride and pop at once, and lifting both lets go of everyth
 TEST_CASE("On the map the rider is drawn where the rider is, riding and fallen in another color") {
     Runtime runtime("Skatepark rider", 1280, 800);
     runtime.reader().read_back(true);
-    const skatepark::Park park{skatepark::testing::ground(),
-                               {.kind = skatepark::PartKind::platform,
-                                .place = {6, 0},
-                                .sizes = {{skatepark::Size::length, 2},
-                                          {skatepark::Size::width, 10},
-                                          {skatepark::Size::height, 2}}}};
-    const auto session = skatepark::create_session(park, {});
+    const auto session = skatepark::create_session(bank_down_to_a_wall(), on_the_bank);
     const auto &state = session->rider().state();
     SyntheticInput input;
     const auto marker = [&] {
@@ -677,6 +682,52 @@ TEST_CASE("A kickflip shows the board upside down for a moment, under a rider an
     CHECK(height_of(session->scene().moving.front().pose.rotation) > 0.99f);
 }
 
+TEST_CASE("The part that follows the pointer is blue where it fits and red where it does not, and a click "
+          "draws it") {
+    Runtime runtime("Skatepark building", 1280, 800);
+    runtime.reader().read_back(true);
+    const skatepark::Part ground{.kind = skatepark::PartKind::ground,
+                                 .surface = skatepark::Surface::asphalt,
+                                 .sizes = {{skatepark::Size::length, 40}, {skatepark::Size::width, 40}}};
+    const auto session = skatepark::create_session({ground}, {.place = {-9, 0}});
+    SyntheticInput input;
+    const auto frames = [&](int count) {
+        for (int i = 0; i < count; ++i)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    };
+    input.tap(Key::b);
+    frames(90);
+    REQUIRE(session->build().open());
+    const auto platform = std::ranges::find(skatepark::parts_on_offer(), skatepark::PartKind::platform,
+                                            &skatepark::Part::kind) -
+                          skatepark::parts_on_offer().begin();
+    while (session->build().tool() != static_cast<std::size_t>(platform) + 1) {
+        input.tap(Key::e);
+        frames(1);
+    }
+    const kinetra::Vec2 pointer{640, 380};
+    const auto seen = [&] {
+        session->render(runtime);
+        return runtime.reader().frame().pixel(static_cast<int>(pointer.x), static_cast<int>(pointer.y));
+    };
+    input.move_to(pointer);
+    frames(2);
+    REQUIRE(session->build().attempt()->allowed());
+    const auto fits = seen();
+    CHECK(fits[2] > fits[0] + 20);
+    input.click();
+    frames(1);
+    REQUIRE(session->park().size() == 2);
+    const auto placed = seen();
+    CHECK(std::abs(placed[2] - placed[0]) < 30);
+    CHECK(brightness(placed) != brightness(fits));
+    input.move_to(pointer + kinetra::Vec2{4, 4});
+    frames(2);
+    REQUIRE_FALSE(session->build().attempt()->allowed());
+    const auto refused = seen();
+    CHECK(refused[0] > refused[2] + 20);
+}
+
 namespace {
 
 struct Cost {
@@ -748,6 +799,35 @@ struct Looker {
     SyntheticInput input;
 };
 
+PFNGLTEXIMAGE2DPROC real_tex_image;
+
+void APIENTRY no_depth_texture(GLenum target, GLint level, GLint format, GLsizei across, GLsizei up,
+                               GLint border, GLenum layout, GLenum type, const void *data) {
+    if (format == GL_DEPTH_COMPONENT16)
+        across = -1;
+    real_tex_image(target, level, format, across, up, border, layout, type, data);
+}
+
+struct RefusedShadowMaps {
+    explicit RefusedShadowMaps(PFNGLTEXIMAGE2DPROC refusal = no_depth_texture) {
+        real_tex_image = glad_glTexImage2D;
+        glad_glTexImage2D = refusal;
+    }
+    ~RefusedShadowMaps() { glad_glTexImage2D = real_tex_image; }
+    RefusedShadowMaps(const RefusedShadowMaps &) = delete;
+    RefusedShadowMaps &operator=(const RefusedShadowMaps &) = delete;
+};
+
+bool is_oval(const kinetra::LitPiece &piece) {
+    const auto &color = piece.surface.color;
+    const auto &shadow = skatepark::look::board_shadow;
+    return color.a < 1 && color.r == shadow.r && color.g == shadow.g && color.b == shadow.b;
+}
+
+std::ptrdiff_t ovals(const kinetra::LitScene &scene) {
+    return std::ranges::count_if(scene.moving, is_oval);
+}
+
 }
 
 TEST_CASE("The whole look with eight riders on boards stays within a phone's budget, whatever is chosen") {
@@ -800,6 +880,150 @@ TEST_CASE("Hour, shadows and fine grain are chosen in the settings, and each cho
     CHECK(scene.shadows.moving_pixels == 0);
     (void)looker.light();
     CHECK(scene.moving.size() > pieces);
+}
+
+TEST_CASE("The oval lies under the board from the frame after the device refuses the cast shadows") {
+    Looker looker({640, 480});
+    const auto &scene = looker.session->scene();
+    REQUIRE(scene.shadows.moving_pixels > 0);
+    const auto picture = [&] {
+        looker.session->render(looker.runtime);
+        return looker.runtime.reader().frame().rgba;
+    };
+    SUBCASE("a device that draws them") {
+        for (int frame = 0; frame < 3; ++frame) {
+            (void)picture();
+            CHECK(looker.runtime.renderer().shadows_available());
+            CHECK(ovals(scene) == 0);
+        }
+    }
+    SUBCASE("a device that refuses them") {
+        const RefusedShadowMaps refused;
+        const auto bare = picture();
+        CHECK(ovals(scene) == 0);
+        const bool darkened = picture() != bare;
+        REQUIRE_FALSE(looker.runtime.renderer().shadows_available());
+        REQUIRE(scene.shadows.moving_pixels > 0);
+        const auto drawn = ovals(scene);
+        CHECK(drawn > 0);
+        CHECK(darkened);
+        looker.choose("skatepark.settings.shadows", 26);
+        REQUIRE(scene.shadows.moving_pixels == 0);
+        (void)picture();
+        CHECK(ovals(scene) == drawn);
+    }
+}
+
+namespace {
+
+void APIENTRY no_wide_depth_texture(GLenum target, GLint level, GLint format, GLsizei across, GLsizei up,
+                                    GLint border, GLenum layout, GLenum type, const void *data) {
+    if (format == GL_DEPTH_COMPONENT16 && across > skatepark::look::fixed_shadow_pixels / 2)
+        across = -1;
+    real_tex_image(target, level, format, across, up, border, layout, type, data);
+}
+
+}
+
+TEST_CASE("Where the device refuses cast shadows, the oval stays on the ground under a board in the air") {
+    Runtime runtime("Skatepark oval in the air", 320, 200);
+    const auto session = skatepark::create_session({skatepark::testing::ground()}, {.place = {-20, 0}});
+    SyntheticInput input;
+    const auto run = [&](int frames) {
+        for (int i = 0; i < frames; ++i)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    };
+    const RefusedShadowMaps refused;
+    input.press(Key::w);
+    run(90);
+    session->render(runtime);
+    REQUIRE_FALSE(runtime.renderer().shadows_available());
+    input.release(Key::w);
+    input.press(Key::space);
+    run(24);
+    input.release(Key::space);
+    float highest = 0;
+    for (int i = 0; i < 60; ++i) {
+        run(1);
+        session->render(runtime);
+        const auto &scene = session->scene();
+        REQUIRE(scene.shadows.moving_pixels > 0);
+        REQUIRE(ovals(scene) > 0);
+        const auto board = scene.moving.front().pose.position;
+        highest = std::max(highest, board.z);
+        for (const auto &piece : scene.moving)
+            if (is_oval(piece)) {
+                CHECK(piece.pose.position.z == doctest::Approx(0).epsilon(0.02));
+                CHECK(std::abs(piece.pose.position.x - board.x) < 0.6f);
+                CHECK(std::abs(piece.pose.position.y - board.y) < 0.6f);
+            }
+    }
+    CHECK(highest > 0.3f);
+}
+
+TEST_CASE("While building, the board has the oval only where the device refuses cast shadows") {
+    Looker looker({640, 480});
+    const auto &scene = looker.session->scene();
+    looker.input.tap(Key::b);
+    for (int frame = 0; frame < 90; ++frame)
+        looker.frame();
+    REQUIRE(looker.session->build().open());
+    REQUIRE(scene.shadows.moving_pixels > 0);
+    const auto drawn = [&] {
+        looker.session->render(looker.runtime);
+        return ovals(scene);
+    };
+    SUBCASE("a device that draws them") {
+        CHECK(drawn() == 0);
+        CHECK(drawn() == 0);
+    }
+    SUBCASE("a device that refuses them") {
+        const RefusedShadowMaps refused;
+        CHECK(drawn() == 0);
+        CHECK(drawn() > 0);
+    }
+}
+
+TEST_CASE(
+    "A device that draws half shadows and refuses full ones has the oval from then on, at every choice") {
+    Looker looker({640, 480});
+    const auto &scene = looker.session->scene();
+    const auto choose = [&](int fixed_pixels) {
+        for (float from_right = 26; from_right < 200 && scene.shadows.fixed_pixels != fixed_pixels;
+             from_right += 10)
+            looker.choose("skatepark.settings.shadows", from_right);
+        REQUIRE(scene.shadows.fixed_pixels == fixed_pixels);
+    };
+    const auto drawn = [&] {
+        looker.session->render(looker.runtime);
+        return ovals(scene);
+    };
+    constexpr int full = skatepark::look::fixed_shadow_pixels, half = full / 2;
+    const RefusedShadowMaps refused(no_wide_depth_texture);
+    choose(half);
+    CHECK(drawn() == 0);
+    CHECK(drawn() == 0);
+    choose(full);
+    CHECK(drawn() == 0);
+    const auto oval = drawn();
+    CHECK(oval > 0);
+    for (const int pixels : {half, 0, full}) {
+        CAPTURE(pixels);
+        choose(pixels);
+        CHECK(drawn() == oval);
+    }
+}
+
+TEST_CASE("A ride opened in a window that refused cast shadows has the oval in its first picture") {
+    Looker looker({640, 480});
+    const RefusedShadowMaps refused;
+    looker.session->render(looker.runtime);
+    REQUIRE_FALSE(looker.runtime.renderer().shadows_available());
+    looker.session = skatepark::create_session(skatepark::reference_park(), skatepark::reference_start());
+    looker.frame();
+    looker.session->render(looker.runtime);
+    REQUIRE(looker.session->scene().shadows.moving_pixels > 0);
+    CHECK(ovals(looker.session->scene()) > 0);
 }
 
 TEST_CASE("The first touch brings half shadows and no fine grain, and the rider may choose otherwise") {
@@ -878,5 +1102,89 @@ TEST_CASE("The painting on a quarter is drawn upright: the water at its foot, th
         CAPTURE(across);
         CHECK(warmth({across, 0.05f}) < 0);
         CHECK(warmth({across, 0.9f}) > 40);
+    }
+}
+
+TEST_CASE("The player's parks are drawn over the builder, and the park is seen again after BACK") {
+    Runtime runtime("Skatepark parks", 1280, 800);
+    runtime.reader().read_back(true);
+    const auto session = skatepark::create_session(skatepark::reference_park(), skatepark::reference_start());
+    SyntheticInput input;
+    const auto tapped = [&](Key key) {
+        input.tap(key);
+        for (int frame = 0; frame < 3; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        return runtime.reader().frame().rgba;
+    };
+    tapped(Key::b);
+    for (int frame = 0; frame < 120; ++frame)
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    const auto building = tapped(Key::shift);
+    const auto differing = [&](const std::vector<std::uint8_t> &one, const std::vector<std::uint8_t> &other) {
+        std::size_t count = 0;
+        for (std::size_t at = 0; at < one.size(); at += 4)
+            if (std::abs(one[at] - other[at]) > 8)
+                ++count;
+        return count;
+    };
+    const auto list = tapped(Key::p);
+    REQUIRE(session->parks().visible());
+    CHECK(differing(building, list) > building.size() / 8);
+    const auto moved = tapped(Key::down);
+    CHECK(differing(list, moved) > 100);
+    CHECK(session->parks().page() == skatepark::ParksPage::list);
+    const auto back = tapped(Key::escape);
+    REQUIRE_FALSE(session->parks().visible());
+    CHECK(differing(building, back) < building.size() / 400);
+}
+
+TEST_CASE("In the played ride a flip turns the drawn board over, and one started late stays off the ground") {
+    Runtime runtime("Skatepark flip", 320, 200);
+    std::vector<kinetra::LitPiece> alone;
+    skatepark::SkateboardModel{}.show({}, 1, alone);
+    for (const auto side : {Key::a, Key::d}) {
+        CAPTURE(int(side));
+        int upside_down = 0, turned_low = 0;
+        for (const int late : {0, 26, 28, 30, 32}) {
+            CAPTURE(late);
+            const auto session =
+                skatepark::create_session({skatepark::testing::ground()}, {.place = {-20, 0}});
+            SyntheticInput input;
+            const auto run = [&](int frames) {
+                for (int i = 0; i < frames; ++i)
+                    session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+            };
+            input.press(Key::w);
+            run(90);
+            input.release(Key::w);
+            input.press(Key::space);
+            run(24);
+            input.release(Key::space);
+            for (int i = 0; i < 30 && !session->rider().airborne(); ++i)
+                run(1);
+            REQUIRE(session->rider().airborne());
+            run(late);
+            input.press(Key::f);
+            input.press(side);
+            for (int i = 0; i < 40; ++i) {
+                run(1);
+                if (session->rider().state().stance == skatepark::Stance::fallen)
+                    break;
+                session->render(runtime);
+                const auto &moving = session->scene().moving;
+                REQUIRE(moving.size() >= alone.size());
+                float low = 1;
+                for (const auto &piece : std::span(moving).first(alone.size()))
+                    for (const auto &vertex : piece.mesh->mesh().vertices)
+                        low = std::min(low, kinetra::to_world(piece.pose, vertex.position).z);
+                const float up = kinetra::rotated({0, 0, 1}, moving.front().pose.rotation).z;
+                upside_down += up < -0.9f;
+                turned_low += up < 0.95f && low < 0.05f;
+                CHECK(low > -0.01f);
+            }
+        }
+        CHECK(upside_down > 0);
+        CHECK(turned_low > 0);
     }
 }

@@ -36,6 +36,7 @@ struct CrowdRun {
     std::uint64_t contact_ticks{};
     std::uint64_t contact_episodes{};
     std::uint64_t agent_contact_episodes{}, player_contact_episodes{}, prop_contact_episodes{};
+    float clearance_shortfall{};
     std::uint64_t legs{}, legs_timed_out{};
     double formation_distance{};
     std::uint64_t formation_ticks{};
@@ -86,7 +87,8 @@ class BenchAdapter {
         "prop_contact_episodes,legs,legs_timed_out,legs_per_min,formation_error,waiting_agent_s,"
         "avoidance_limited_agent_s,fingerprint,turning_per_unit,peak_curvature,path_length_ratio,measured_"
         "legs,"
-        "smoothing_fallbacks,route_plans_per_min,field_builds,slot_error,route_searches_per_min";
+        "smoothing_fallbacks,route_plans_per_min,field_builds,slot_error,clearance_shortfall,"
+        "route_searches_per_min";
 
     BenchAdapter(const kinetra::Experiment &experiment, std::span<const std::string> variant_settings,
                  double seconds);
@@ -171,6 +173,9 @@ class BenchMetrics {
                Zero::none},
         Metric{"slot_error", "mean distance of a formation's agent to its slot now, in units", true,
                Pooling::difference, Zero::not_measured},
+        Metric{"clearance_shortfall",
+               "most that the gap between two agents falls short of the clearance, in units", true,
+               Pooling::difference, Zero::none},
         Metric{"route_searches_per_min",
                "routes planned to a goal out of sight, which need a search, per simulated minute", true,
                Pooling::log_ratio_where_defined, Zero::none},

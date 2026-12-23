@@ -693,7 +693,7 @@ void World::raise(Camp &camp, Craft craft) {
 void World::grow_wood_near_bank() {
     constexpr float start_share = 0.7f;
     const float margin = settings_.creature_radius;
-    auto box = region_resource_box(1);
+    auto box = region_resource_box(1, placement_).area;
     if (settings_.settling && tally_.fires_lit == 0)
         box = {box.center() - settings_.half_extents * start_share,
                box.center() + settings_.half_extents * start_share};
@@ -739,7 +739,7 @@ void World::grow_materials() {
                             kind == Material::stone ? river_->stone_ground : river_->near_bank()),
                  kind});
         else if (loose < settings_.material_limit)
-            materials_.push_back({resource_point(settings_.creature_radius), kind});
+            materials_.push_back({resource_point(settings_.creature_radius, placement_).at, kind});
     }
 }
 
@@ -805,12 +805,28 @@ void World::run_engines() {
     }
 }
 
+float World::field_pace(kinetra::Vec2 field) const {
+    return settings_.ground.mode == GroundMode::on ? ground_->richness(field) : 1.f;
+}
+
+void World::wear_ground() {
+    for (const auto &creature : creatures_)
+        ground_->tread(creature.position);
+    for (const auto &camp : camps_) {
+        if (camp.fire)
+            ground_->feed_ash(camp.center);
+        if (camp.kiln && camp.kiln->working)
+            ground_->smoke(camp.kiln->center, settings_.smoke_reach);
+    }
+    ground_->recover();
+}
+
 void World::ripen_fields() {
     for (auto &camp : camps_) {
         if (!camp.field || camp.field->seeds == 0)
             continue;
         auto &field = *camp.field;
-        field.ripe_due -= settings_.tick_seconds;
+        field.ripe_due -= settings_.tick_seconds * field_pace(field.center);
         if (field.ripe_due > 0)
             continue;
         const auto lying = std::count_if(food_.begin(), food_.end(), [&](kinetra::Vec2 piece) {
@@ -820,10 +836,8 @@ void World::ripen_fields() {
             field.ripe_due = 0;
             continue;
         }
-        if (!plants_) {
-            food_.push_back(disc_point(field.center, settings_.field_radius));
-            food_by_hand_.push_back(0);
-        }
+        if (!plants_)
+            lay_food(disc_point(field.center, settings_.field_radius, placement_), FoodSource::steady);
         --field.seeds;
         const bool engine = camp.engine && camp.fire && camp.metal > 0;
         field.ripe_due += settings_.ripen_seconds * (engine ? settings_.engine_ripen : 1);

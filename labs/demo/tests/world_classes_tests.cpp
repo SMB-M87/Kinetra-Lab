@@ -1177,6 +1177,67 @@ TEST_CASE("a showcase runner clears the passing events, sends the agents on and 
     CHECK(agents[1].goal() == Vec2{0, 5});
 }
 
+TEST_CASE("a showcase that directs the first agents ends their passing plans for the other agents too") {
+    BodyStore bodies;
+    for (const Vec2 position : {Vec2{0, -10}, Vec2{-5, 0}, Vec2{5, 0}}) {
+        Body body;
+        body.motion = kinetra::Motion::controlled;
+        body.shape = kinetra::Shape::circle;
+        body.position = position;
+        body.radius = 0.32f;
+        body.friction = 0;
+        bodies.add_mover(body);
+    }
+    const auto movers = bodies.movers();
+    bodies.set_player(movers[0]);
+    TerrainStreamer terrain(1);
+    terrain.arrange({}, {{-20, -20}, {20, 20}});
+    std::vector<demo::Agent> agents{{movers[1], 1, {-5, 0}, 3}, {movers[2], 2, {5, 0}, 3}};
+    for (auto &agent : agents) {
+        const auto &body = bodies.body(agent.body());
+        agent.update_visibility(kinetra::bounds(body), body);
+    }
+    PlayerWalker walker;
+    SteeringRecord record;
+    const demo::Tuning tuning;
+    const PlayerControl control;
+    demo::PassingAdapter passing;
+    passing.set(true, agents);
+    demo::ShowcaseRunner runner;
+    runner.start(demo::Showcase::follow({{{{8, 0}, {8, 6}}, 0, 0}}, {{0, {}}}, false),
+                 std::span(agents).first(1), passing);
+    agents[1].retarget({-8, 0});
+    bool ended = false;
+    for (int i = 0; i < 480 && !ended; ++i) {
+        record.begin(bodies.movers(), kinetra::DiagnosticInputs::dropped);
+        demo::TickContext tick{.dt = 1.f / 120,
+                               .control = control,
+                               .tuning = tuning,
+                               .reciprocal_avoidance = true,
+                               .bodies = bodies,
+                               .terrain = terrain,
+                               .agents = agents,
+                               .walker = walker,
+                               .record = record,
+                               .passing = passing};
+        const bool planned = !passing.plans().empty();
+        runner.run(tick);
+        ended = planned && passing.plans().empty();
+        if (ended)
+            break;
+        demo::PrepareTick{}.run(tick);
+        demo::NavigateAgents{}.run(tick);
+        passing.run(tick);
+        demo::SteerAgents{}.run(tick);
+        demo::StepWorld{}.run(tick);
+    }
+    REQUIRE(ended);
+    CHECK(agents[0].goal() == Vec2{8, 0});
+    CHECK(agents[0].replan_in() == 0);
+    CHECK(agents[1].goal() == Vec2{-8, 0});
+    CHECK(agents[1].replan_in() == 0);
+}
+
 TEST_CASE("a population spawns once per chunk, behind the movers, and again in a chunk it forgot") {
     BodyStore bodies;
     bodies.set_player(bodies.add_mover(at(500)));

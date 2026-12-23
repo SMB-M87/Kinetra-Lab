@@ -13,6 +13,7 @@ The explain cards of everything i4sim draws over a loaded blueprint, as `card` b
 - [The end report](#the-end-report)
 - [Disruptions](#disruptions)
 - [Side by side](#side-by-side)
+- [The floor editor](#the-floor-editor)
 - [The rest of the screen](#the-rest-of-the-screen)
 - [Colors](#colors)
 
@@ -226,7 +227,7 @@ try: Right-click a busy producer to block it and watch the movers reroute.
 title: Scene description
 what: What the showcase scene shows.
 why: A showcase scene is a small blueprint with its own setup that plays and repeats.
-try: Open BLUEPRINTS and pick another scene: the showcase scenes are the first cards.
+try: Open BLUEPRINTS and pick another scene: the showcase scenes come right after NEW FLOOR.
 ```
 
 ```card id=i4sim.hud.run
@@ -868,6 +869,213 @@ why: Both runs advance tick for tick, so at every moment they have run equally l
 try: Drag or pinch in either half: both move together.
 ```
 
+## The floor editor
+
+The editor opens from NEW FLOOR on the blueprint screen; its state without drawing is [floor_draft.h](../include/i4sim/control/floor_draft.h), its screen [floor_editor.cpp](../src/presentation/floor_editor.cpp).
+
+```card id=i4sim.editor.edit
+title: Edit
+what: You are editing: the floor stands still, and nothing runs until you press RUN.
+why: A floor is easier to change while nothing moves on it.
+try: Change one thing, press RUN and look.
+```
+
+```card id=i4sim.editor.name
+title: The floor's name
+what: The floor you are making. It is not kept yet: it is gone when you leave the editor.
+why: Coming back from a run keeps it; BLUEPRINTS and a restart of i4sim do not.
+try: Press RUN and come back: your floor is still here.
+```
+
+```card id=i4sim.editor.pieces
+title: Pieces
+what: Everything you can put on the floor: four kinds of station, movers and walls.
+why: An order visits stations in a fixed sequence, so most floors need all four kinds.
+try: Choose one and click an empty cell.
+```
+
+```card id=i4sim.editor.kuka
+title: Kuka
+what: A robot that places the housing and the trimmer.
+why: Every order starts with a housing, so without a Kuka no order can start.
+try: Add a second Kuka and compare how many orders finish.
+```
+
+```card id=i4sim.editor.staubli
+title: Staubli
+what: A robot that places the lever and the card.
+why: Only it places the card, which every personalized order needs.
+try: Put it far from the Viper and watch the drive between them.
+```
+
+```card id=i4sim.editor.viper
+title: Viper
+what: A robot that personalizes the card.
+why: Only personalized orders visit it; without one they never finish.
+try: Delete it and read the list of problems.
+```
+
+```card id=i4sim.editor.manuel
+title: Manuel
+what: A place where a person places the lever and takes the finished product off.
+why: Every order ends here, so a queue at Manuel holds up the whole floor.
+try: Add a second one next to a busy Manuel.
+```
+
+```card id=i4sim.editor.mover
+title: Mover
+what: A vehicle that carries one order at a time from station to station.
+why: Too few leave stations waiting; too many get in each other's way.
+try: Double the movers and see whether twice as many orders finish.
+```
+
+```card id=i4sim.editor.wall
+title: Wall
+what: A closed cell that no mover can cross.
+why: Walls make corridors, and a corridor of one cell lets one mover through at a time.
+try: Choose WALL and drag over the floor to draw a line.
+```
+
+```card id=i4sim.editor.stop
+title: The stop of a station
+what: The square where a mover stands while its station works.
+why: No other piece can stand here, and a mover must be able to reach it.
+try: Select a station and press TURN: its stop moves to another side.
+```
+
+```card id=i4sim.editor.mark
+title: A problem
+what: A red cell: something about this piece stops orders, and the list says what.
+why: RUN works anyway, so you can see what goes wrong.
+try: Read the list of problems, then move the piece or the wall.
+```
+
+```card id=i4sim.editor.floor
+title: The floor
+what: Your floor from above. Click to place or select, drag to move, two fingers or wheel to zoom.
+why: A station works only when a mover can drive to its stop.
+try: Drag a station to another cell.
+```
+
+```card id=i4sim.editor.columns
+title: Width of the floor
+what: Takes one column of cells away on the right, or adds one.
+why: A wider floor gives movers room to pass and stations room to stand apart.
+try: Take a column away: what no longer fits goes, and UNDO brings it back.
+```
+
+```card id=i4sim.editor.rows
+title: Depth of the floor
+what: Takes one row of cells away at the bottom, or adds one.
+why: Room between the stations is where movers pass and wait.
+try: Add two rows and draw a corridor in them.
+```
+
+```card id=i4sim.editor.size
+title: Size of the floor
+what: How large the floor is: its columns and rows of cells. A wide window also gives millimeters.
+why: A floor has at most 10000 cells.
+try: Make it one column wider.
+```
+
+```card id=i4sim.editor.undo
+title: Undo
+what: Takes back your last change; a whole drag or wall line is one change. Ctrl+Z does the same.
+why: You can try anything: the last 100 changes come back.
+try: Delete a station and press UNDO.
+```
+
+```card id=i4sim.editor.redo
+title: Redo
+what: Makes the change again that UNDO took back. Ctrl+Y does the same.
+why: Going back and forth shows what one change did.
+try: Press UNDO, then REDO, and watch the floor.
+```
+
+```card id=i4sim.editor.run
+title: Run
+what: Starts your floor. It reads RUN ANYWAY while the list shows problems.
+why: A floor without a problem in the list can still get stuck: the list does not find everything.
+try: Run it for a minute, then come back with SETTINGS, EDITOR.
+```
+
+```card id=i4sim.editor.piece
+title: The selected piece
+what: What you selected, what it does, and what you can do with it.
+why: The yellow outline shows the piece; a station's dashed square shows where a mover stops.
+try: Click another piece.
+```
+
+```card id=i4sim.editor.turn
+title: Turn
+what: Puts the stop of this station on its next free side.
+why: A stop in a quiet place keeps a waiting mover out of the way.
+try: Turn a station until its stop points into a corridor.
+```
+
+```card id=i4sim.editor.copy
+title: Copy
+what: Puts a second one on the nearest free cell and selects it.
+why: Two of the same station share the work.
+try: Copy the station with the longest queue.
+```
+
+```card id=i4sim.editor.delete
+title: Delete
+what: Takes this piece off the floor. The Delete key does the same.
+why: UNDO brings it back.
+try: Delete a wall and see which way the movers choose.
+```
+
+```card id=i4sim.editor.close
+title: Close
+what: Lets go of the selected piece and closes its card.
+why: Without a selection the list of problems has more room.
+try: Close it and look at the whole floor.
+```
+
+```card id=i4sim.editor.problems
+title: Problems
+what: What the editor found that keeps orders from finishing. Red blocks a piece, yellow misses one.
+why: The list finds the common mistakes, not all of them, and you can always run.
+try: Draw walls around a station and read the list.
+```
+
+```card id=i4sim.editor.show
+title: Show this problem
+what: Moves the floor so that you see the cell with this problem.
+why: On a large or zoomed floor the cell can be out of sight.
+try: Click it and look for the red cell.
+```
+
+```card id=i4sim.editor.status
+title: What is on the floor
+what: What is on the floor: stations, movers, problems and, in a wide window, walls.
+why: The numbers explain a run: one Viper for six movers is soon a queue.
+try: Copy a mover and watch the number.
+```
+
+```card id=i4sim.editor.leave
+title: Blueprints
+what: Back to the list of floors. The floor you are making is lost.
+why: i4sim does not keep your own floors yet.
+try: Press RUN first when you want to see it once more.
+```
+
+```card id=i4sim.editor.back
+title: Editor
+what: Back to the editor, with the same floor, the same selection and everything you can undo.
+why: Change, run, look, change again: that is how a floor gets better.
+try: Move the station with the longest queue and run again.
+```
+
+```card id=i4sim.editor.exit
+title: Exit
+what: Ends the program. The floor you are making is lost.
+why: i4sim does not keep your own floors yet.
+try: Look at your floor once more before you press it.
+```
+
 ## The rest of the screen
 
 ```card id=i4sim.hud.help
@@ -882,6 +1090,13 @@ title: Frame-time graph
 what: How long each recent frame took, newest at the right.
 why: A steady line is smooth motion; a spike is a frame that came late.
 try: Raise UPS and look for spikes.
+```
+
+```card id=i4sim.screen.new_floor
+title: New floor
+what: Opens the editor with a small floor that already runs.
+why: You start from something that works and change it, instead of from an empty floor.
+try: Open it and press RUN before you change anything.
 ```
 
 ```card id=i4sim.screen.blueprint

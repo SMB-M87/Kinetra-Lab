@@ -2,6 +2,7 @@
 
 #include "kinetra_lab/status.h"
 #include "skatepark/feel.h"
+#include "skatepark/park_change.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
@@ -14,6 +15,7 @@
 #include <cstddef>
 #include <iomanip>
 #include <limits>
+#include <numeric>
 #include <span>
 #include <sstream>
 #include <string_view>
@@ -27,11 +29,15 @@ using kinetra::Vec2;
 using kinetra::Vec3;
 
 constexpr float km_per_hour = 3.6f, strip_margin = 16, button_gap = 5;
-constexpr std::array<float, screen_actions.size()> button_widths{58, 60, 48};
+constexpr std::array<float, screen_actions.size()> button_widths{48, 58, 60, 48};
 constexpr std::array<std::string_view, screen_actions.size()> button_cards{
-    "skatepark.hud.camera", "skatepark.hud.restart", "skatepark.hud.pause"};
+    "skatepark.hud.build", "skatepark.hud.camera", "skatepark.hud.restart", "skatepark.hud.pause"};
+
+constexpr float buttons_width = std::accumulate(button_widths.begin(), button_widths.end(), 0.f);
 
 std::string_view label(RideAction action, bool paused) {
+    if (action == RideAction::build)
+        return "BUILD";
     if (action == RideAction::camera)
         return "CAMERA";
     if (action == RideAction::restart)
@@ -71,13 +77,6 @@ class ScreenBox {
     Vec2 low_, high_;
 };
 
-std::optional<std::size_t> part_of(const ParkScene &place, kinetra::SolidHandle solid) {
-    for (std::size_t part = 0; part < place.parts.size(); ++part)
-        if (std::ranges::find(place.parts[part], solid) != place.parts[part].end())
-            return part;
-    return std::nullopt;
-}
-
 }
 
 TouchControls ride_touch_controls() {
@@ -88,11 +87,15 @@ TouchControls ride_touch_controls() {
 
 ui::Rect button_rect(RideAction action, Vec2 viewport) {
     constexpr float inset = kinetra::SettingsOverlay::toolbar_inset;
+    const float room = viewport.x - inset -
+                       kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).right() - button_gap;
+    const float gaps = button_gap * (screen_actions.size() - 1);
+    const float share = std::clamp((room - gaps) / buttons_width, 0.f, 1.f);
     float right = viewport.x - inset;
     for (std::size_t i = screen_actions.size(); i-- > 0;) {
-        const float left = right - button_widths[i];
+        const float width = share * button_widths[i], left = right - width;
         if (screen_actions[i] == action)
-            return {{left, inset}, {button_widths[i], kinetra::SettingsOverlay::toolbar_height - 2 * inset}};
+            return {{left, inset}, {width, kinetra::SettingsOverlay::toolbar_height - 2 * inset}};
         right = left - button_gap;
     }
     return {};
