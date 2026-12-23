@@ -137,7 +137,7 @@ kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body, con
     if (steers_without_route_)
         return steer_wander(*wandering, dt, body, tuning);
     if (guide && !wandering && !guide->reached(body.position) && !guide->bottom(body.position) &&
-        !planning.navigation.clear(body.position, goal())) {
+        guide->covers(goal()) && !planning.navigation.clear(body.position, goal())) {
         std::vector<kinetra::Vec2> &ahead = guide->field->ahead;
         guide->walk(body.position, tuning.paths.flow_field_walk * length_scale_, ahead);
         if (!ahead.empty()) {
