@@ -1392,6 +1392,42 @@ TEST_CASE("a finger that just misses a toolbar button starts no new game, with a
     }
 }
 
+TEST_CASE("a click, a tap, a tap that just misses it with a key down and a drag off GIF over the end screen "
+          "start no new game (#498, Kinetra#731)") {
+    const Vec2 gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).center();
+    auto guide = Player::memory(false);
+    guide->gif = std::make_shared<kinetra_lab::GifPress>();
+    Player player(phone, {.seed = 4}, guide);
+    give_up_a_game(player);
+    player.reach_end_screen();
+    player.wait(1);
+    auto &input = player.touch.input;
+    const auto kept = [&] {
+        player.touch.frames(2);
+        return player.session->end_screen() != nullptr && player.table().match().settings().seed == 4;
+    };
+    player.click(gif);
+    CHECK(guide->gif->take());
+    CHECK(kept());
+    player.tap(gif);
+    CHECK(guide->gif->take());
+    CHECK(kept());
+    input.press(kinetra::Key::d);
+    player.tap(gif + Vec2{0, kinetra::min_touch_target / 2 - 2});
+    input.release(kinetra::Key::d);
+    CHECK(guide->gif->take());
+    CHECK(kept());
+    input.touch_down(1, gif);
+    player.touch.frames(2);
+    input.touch_move(1, phone / 2);
+    player.touch.frames(2);
+    input.touch_up(1);
+    CHECK(kept());
+    CHECK_FALSE(guide->gif->take());
+    player.tap(phone / 2);
+    CHECK(player.table().match().settings().seed == 5);
+}
+
 TEST_CASE("a tap below the toolbar where no button is drawn starts the next game (Kinetra#731)") {
     Player player(phone, {.seed = 4});
     give_up_a_game(player);
