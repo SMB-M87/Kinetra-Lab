@@ -1,4 +1,4 @@
-name: Tour
+name: Video
 
 on:
   push:
@@ -6,19 +6,18 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version in the title and description, such as v0.1.0 (empty: none)"
-        required: false
-        default: ""
+        description: "Version whose video to render, such as v0.3.0 (tools/capture/releases/v0_3_0)"
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: tour-${{ github.ref }}
+  group: video-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  VIDEO: kinetra-lab-tour
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
 
 jobs:
   source:
@@ -33,43 +32,52 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
     steps:
       - name: Check the version
         run: |
-          if [[ -n $VERSION && ! $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if [[ ! $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error title=Not a version::\"$VERSION\" is not of the form v1.2.3."
             exit 1
           fi
 
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: tools/release
+          sparse-checkout: |
+            tools/release
+            tools/capture
 
-      - name: Keep the approved tour, or copy the released one
+      - name: Keep the approved video, copy the released one, or check that there is one to render
         id: source
         run: |
           if [[ $GITHUB_REF_TYPE == tag && ! $VERSION =~ ^v[0-9]+\.[0-9]+\.0$ ]]; then
-            echo "::notice title=Preview, no video::$VERSION is a preview (its patch number is not 0); a preview gets no tour, so nothing is rendered."
+            echo "::notice title=Preview, no video::$VERSION is a preview (its patch number is not 0); a preview gets no video, so nothing is rendered."
             echo "preview=true" >> "$GITHUB_OUTPUT"
-          elif [[ $GITHUB_REF_TYPE == tag ]]; then
-            if [[ $(tools/release/video_draft.sh commit "$VERSION" tour) == "$GITHUB_SHA" ]]; then
-              echo "::notice title=Preview kept::The draft's tour was rendered from ${GITHUB_SHA::7}; it is $VERSION's video."
+            exit 0
+          fi
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            if [[ $(tools/release/video_draft.sh commit "$VERSION" video) == "$GITHUB_SHA" ]]; then
+              echo "::notice title=Preview kept::The draft's video was rendered from ${GITHUB_SHA::7}; it is $VERSION's video."
               echo "kept=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "::notice title=Tour rendered::The draft has no tour of ${GITHUB_SHA::7}; the tagged commit is rendered."
+              exit 0
             fi
-          elif [[ -n $VERSION && $(gh release view "$VERSION" --json isDraft --jq .isDraft 2> /dev/null) == false ]] &&
-              gh release download "$VERSION" --dir dist --pattern "$VIDEO*" && [[ -f dist/$VIDEO.mp4 ]]; then
-            echo "::notice title=Tour copied::$VERSION is released with its tour; its files are copied into the draft."
+            echo "::notice title=Video rendered::The draft has no video of ${GITHUB_SHA::7}; the tagged commit is rendered."
+          elif [[ $(gh release view "$VERSION" --json isDraft --jq .isDraft 2> /dev/null) == false ]] &&
+              gh release download "$VERSION" --dir dist --pattern "kinetra-lab-video*" --pattern "kinetra-lab-tour*" &&
+              compgen -G "dist/*.mp4" > /dev/null; then
+            echo "::notice title=Video copied::$VERSION is released with its video; its files are copied into the draft."
             echo "copied=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! problem=$(tools/capture/capture_video.sh --check "$VERSION" 2>&1); then
+            echo "::error title=No video::$problem; nothing is rendered."
+            exit 1
           fi
 
       - uses: actions/upload-artifact@v7
         if: steps.source.outputs.copied == 'true'
         with:
-          name: ${{ env.VIDEO }}
-          path: dist/${{ env.VIDEO }}*
+          name: video
+          path: dist/*
           if-no-files-found: error
           retention-days: 7
 
@@ -80,8 +88,6 @@ jobs:
       needs.source.outputs.preview != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    env:
-      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -101,22 +107,22 @@ jobs:
       - name: Build the capture tool
         run: |
           cmake --preset graphics
-          cmake --build --preset graphics --target kinetra_capture
+          cmake --build --preset graphics --target kinetra_capture kinetra_evo
 
       - name: Set up the voice
         timeout-minutes: 15
         run: tools/capture/setup_voice.sh
 
-      - name: Render the tour
-        run: tools/capture/capture_tour.sh ${VERSION:+--version "$VERSION"} build-graphics "dist/$VIDEO.mp4"
+      - name: Render the version's video
+        run: tools/capture/capture_video.sh "$VERSION" build-graphics dist
 
       - name: List the files
         run: ls -l dist
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.VIDEO }}
-          path: dist/${{ env.VIDEO }}*
+          name: video
+          path: dist/*
           if-no-files-found: error
           retention-days: 7
 
@@ -136,7 +142,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
       COPIED: ${{ needs.source.outputs.copied }}
     steps:
       - uses: actions/checkout@v7
@@ -147,45 +152,46 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: ${{ env.VIDEO }}
+          name: video
+          path: dist
 
-      - name: Add the tour to the version's video draft
+      - name: Add the video to the version's video draft
         run: |
-          files=("$VIDEO.mp4" "$VIDEO-title.txt" "$VIDEO-description.txt" "$VIDEO-transcript.json" "$VIDEO-thumbnail.png")
+          cd dist
           {
-            echo "## Tour"
+            echo "## Video"
             echo
             if [[ $COPIED == true ]]; then
-              echo "The tour video of $VERSION, copied from its release. Download \`$VIDEO.mp4\` below; the title and the description for the upload follow, and are attached as text files too."
+              echo "The video of $VERSION, copied from its release."
             else
-              echo "The tour video of \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA::7}${VERSION:+, for $VERSION}. Download \`$VIDEO.mp4\` below; the title and the description for the upload follow, and are attached as text files too."
+              echo "The video of $VERSION, rendered from \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA::7}."
             fi
-            echo
-            echo "**Title**"
-            echo
-            echo '```text'
-            cat "$VIDEO-title.txt"
-            echo '```'
-            echo
-            echo "**Description**"
-            echo
-            echo '```text'
-            cat "$VIDEO-description.txt"
-            echo '```'
-            if [[ -n $VERSION && $GITHUB_REF_TYPE != tag && $COPIED != true ]] &&
-                tools/release/release_text.sh "$VERSION" > text.md 2> /dev/null; then
+            title=$(compgen -G "*-title.txt" || true) description=$(compgen -G "*-description.txt" || true)
+            if [[ -n $title && -n $description ]]; then
+              echo "Download the .mp4 below; the title and the description for the upload follow, and are attached as text files too."
+              echo
+              echo "**Title**"
+              echo
+              echo '```text'
+              cat "$title"
+              echo '```'
+              echo
+              echo "**Description**"
+              echo
+              echo '```text'
+              cat "$description"
+              echo '```'
+            else
+              echo "It is footage only, not a finished video: these are the version's shots, without an edit or a voice."
+            fi
+            if [[ $GITHUB_REF_TYPE != tag && $COPIED != true ]] &&
+                ../tools/release/release_text.sh "$VERSION" > ../text.md 2> /dev/null; then
               echo
               echo "**Release text of $VERSION** (\`docs/releases/$VERSION.md\`)"
               echo
-              cat text.md
+              cat ../text.md
             fi
-          } > notes.md
-          url=$(tools/release/video_draft.sh put "$VERSION" tour notes.md "${files[@]}" | tail -1)
+          } > ../notes.md
+          url=$(../tools/release/video_draft.sh put "$VERSION" video ../notes.md * | tail -1)
           echo "::notice title=Video draft::$url"
           echo "Video draft: $url" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Remove the public pre-release tour-preview
-        if: github.ref_type != 'tag'
-        run: |
-          gh release delete tour-preview --cleanup-tag --yes 2> /dev/null || true
-          gh api -X DELETE "repos/$GH_REPO/git/refs/tags/tour-preview" > /dev/null 2>&1 || true
