@@ -306,6 +306,58 @@ TEST_CASE("a dotio snapshot keeps the search's weights, and today's weights leav
     }
 }
 
+TEST_CASE(
+    "a dotio snapshot writes a level without weights of its own as before weights could be set (#248)") {
+    const auto line = [](const std::optional<StrengthLevel> &level) {
+        auto run = busy_run(5, 2);
+        run->simulation().override_strength_level(level);
+        const auto text = snapshot_of(*run);
+        CHECK(state_of(*restored(text)) == state_of(*run));
+        const auto from = text.find("\npursuit ") + 1;
+        return text.substr(from, text.find('\n', from) - from);
+    };
+    auto level = strength_levels[4];
+    CHECK(line(std::nullopt).ends_with(" 0 0 0 0"));
+    CHECK(line(level).ends_with(" 0 1 4 3000 3 0 0 0 0"));
+    level.set_weights({.territory = 0, .exits = 0, .distance = 7});
+    CHECK(line(level).ends_with(" 0 2 4 3000 3 0 0 0 0 7 0 0"));
+}
+
+TEST_CASE("a dotio snapshot keeps the weights a plan was made with apart from those set since (#248)" *
+          doctest::test_suite("long")) {
+    auto run = busy_run(7, 3);
+    auto planned = strength_levels[3];
+    planned.set_weights({.territory = 4, .exits = 16, .distance = 1});
+    run->simulation().override_strength_level(planned);
+    auto view = camera();
+    for (int at = 0; at < 600; ++at)
+        frame(*run, view, at);
+    auto next = planned;
+    next.set_weights({.territory = 0, .exits = 0, .distance = 1000});
+    for (const auto &level :
+         {std::optional<StrengthLevel>{}, std::optional(strength_levels[3]), std::optional(next)}) {
+        CAPTURE(level.has_value());
+        run->simulation().override_strength_level(level);
+        const auto text = snapshot_of(*run, 600);
+        REQUIRE(text.find(" 4 16 1", text.find("\npursuit ")) != std::string::npos);
+        auto live = restored(text);
+        auto again = restored(snapshot_of(*live, 600));
+        CHECK(state_of(*live) == state_of(*run));
+        auto live_view = view;
+        auto again_view = view;
+        for (int at = 600; at < 900; ++at) {
+            frame(*live, live_view, at);
+            frame(*again, again_view, at);
+        }
+        CHECK(state_of(*again) == state_of(*live));
+    }
+    auto unknown = snapshot_of(*run, 600);
+    const auto at = unknown.find(" 2 3 2000 3 0 0 0 0 1000", unknown.find("\npursuit "));
+    REQUIRE(at != std::string::npos);
+    unknown.replace(at, 2, " 3");
+    CHECK_THROWS_WITH_AS(restored(unknown), doctest::Contains("Unknown choice 3"), std::runtime_error);
+}
+
 TEST_CASE("the dotio fingerprint changes with what decides how the run goes on") {
     auto run = busy_run(3, 0);
     auto view = camera();

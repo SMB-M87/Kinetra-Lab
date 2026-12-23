@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -247,6 +248,57 @@ TEST_CASE("today's weights written out play as none, and other weights play anot
         }
         CHECK(differs);
     }
+}
+
+TEST_CASE("the capture game's weights are the pursuers' alone: the evader answers as it does today (#248)" *
+          doctest::test_suite("long")) {
+    const auto played = [](std::uint32_t seed, std::size_t pursuers, const StrengthLevel &level) {
+        const auto run = play_capture(seed, pursuers, 0, level);
+        return std::tuple(run.ticks, run.capture_gap, run.uncaptured, run.capture_optimal);
+    };
+    for (const std::size_t pursuers : {std::size_t{1}, std::size_t{3}})
+        for (std::uint32_t seed = 41; seed <= 44; ++seed)
+            for (const kinetra::PursuitWeights weights :
+                 {kinetra::PursuitWeights{.territory = 1000, .exits = 0, .distance = 0},
+                  kinetra::PursuitWeights{.territory = 32, .exits = 256, .distance = 64}}) {
+                CAPTURE(pursuers);
+                CAPTURE(seed);
+                CAPTURE(weights.territory);
+                auto level = strength_levels[0];
+                level.set_weights(weights);
+                CHECK(played(seed, pursuers, level) == played(seed, pursuers, strength_levels[0]));
+            }
+}
+
+TEST_CASE("the largest weights a variant may set play every kind of scenario (#248)" *
+          doctest::test_suite("long")) {
+    const auto most = std::to_string(most_pursuit_weight);
+    const auto bench = adapter({"hard:mixed", "capture-1", "capture-3"},
+                               {{"most", R"({"strength": 4, "weights": {"territory": )" + most +
+                                             R"(, "exits": )" + most + R"(, "distance": )" + most + "}}"}},
+                               20);
+    for (std::size_t scenario = 0; scenario < bench.scenarios().size(); ++scenario) {
+        CAPTURE(scenario);
+        CHECK(bench.run({.variant = 0, .scenario = scenario, .seed = 41}, std::nullopt).ticks > 0);
+    }
+}
+
+TEST_CASE("a run with an event log plays its variant's weights and preset too (#248)" *
+          doctest::test_suite("long")) {
+    const auto bench = adapter(
+        {"hard:mixed"},
+        {{"weights", R"({"strength": 2, "weights": {"territory": 8}})"},
+         {"preset", R"({"strength": 2, "presets": {"hard": {"movement": 1.3, "pursuitCycles": 1}}})"}},
+        10);
+    const auto directory = std::filesystem::temp_directory_path() / "kinetra_dotio_bench_adapter_variant_log";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    for (std::size_t variant = 0; variant < bench.variants().size(); ++variant) {
+        CAPTURE(variant);
+        const kinetra::ExperimentRun run{.variant = variant, .scenario = 0, .seed = 41};
+        CHECK(bench.run(run, directory / "log.csv").fingerprint == bench.run(run, std::nullopt).fingerprint);
+    }
+    std::filesystem::remove_all(directory);
 }
 
 TEST_CASE("an adapter plays the experiment's seconds at 60 updates per second, rounded up") {
