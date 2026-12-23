@@ -95,7 +95,7 @@ TEST_CASE("Every solid of the park knows the part it belongs to") {
     const auto park = reference_park();
     const auto scene = park_scene(park);
     REQUIRE(scene.parts.size() == park.size());
-    std::size_t count = 0;
+    std::size_t count = scene.land.size() + scene.around.size();
     for (std::size_t i = 0; i < park.size(); ++i) {
         CHECK(scene.parts[i].size() == solids(park[i]).size());
         for (const auto handle : scene.parts[i])
