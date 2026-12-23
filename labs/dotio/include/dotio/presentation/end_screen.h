@@ -6,6 +6,7 @@
 #include <kinetra/runtime/ui/end_screen.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/view/camera.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/slowdown.h>
 
 #include <cstddef>
@@ -94,7 +95,7 @@ std::optional<kinetra::ui::Rect> killcam_view(const kinetra::ui::Frame &frame, k
                                               const kinetra::ui::EndScreen &screen);
 kinetra::Camera2D killcam_camera(Application &shown, kinetra::ui::Rect view, const kinetra::Camera2D &live);
 void draw_killcam(kinetra::ui::Frame &frame, kinetra::ui::Rect view, Application &shown,
-                  const kinetra::Camera2D &live, double progress);
+                  const kinetra::Camera2D &live, double progress, kinetra::SceneView scene = {});
 
 kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const RecordShown &record = {},
                                      std::optional<std::uint32_t> seed = {});

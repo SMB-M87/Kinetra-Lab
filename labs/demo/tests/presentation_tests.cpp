@@ -1,9 +1,11 @@
+#include "demo/input/picking.h"
 #include "demo/presentation/renderer.h"
 #include "demo/presentation/session.h"
 #include "demo/presentation/theme.h"
 #include "demo/zoom.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
+#include "kinetra_lab/testing/scene_views.h"
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/engine.h>
@@ -182,6 +184,68 @@ TEST_CASE("a route passes under the agents it crosses and starts over its own bo
     const auto half = world.body(scene.bodies().player()).half_extents;
     const auto [px, py] = screen(player + normalized(first) * (0.6f * std::min(half.x, half.y)));
     CHECK_MESSAGE(player_color(frame.pixel(px, py)), "The start of the player's route is hidden");
+}
+
+TEST_CASE("a free camera shows every wall of the visible floor while the player walks and after it (#1355)") {
+    Runtime runtime("Demo walls at the edge of the loaded terrain", 1280, 800);
+    runtime.reader().read_back(true);
+    demo::Application application(0, 42, demo::Scenario::terrain);
+    const auto &scene = application.simulation();
+    const auto player = [&] { return scene.bodies().body(scene.bodies().player()).position; };
+    const Vec2 start = player();
+    application.advance(0, {}, runtime.camera);
+    for (const float aside : {0.f, 4.f, -4.f, 8.f, -8.f}) {
+        demo::FrameCommands walk;
+        walk.pointer = demo::PointerCommand{demo::PointerAction::walk_player,
+                                            runtime.camera.world_to_screen(start + Vec2{26, aside})};
+        application.advance(0, walk, runtime.camera);
+        if (application.last_action() == demo::ActionResult::walking)
+            break;
+    }
+    REQUIRE(application.last_action() == demo::ActionResult::walking);
+    demo::FrameCommands free_camera;
+    free_camera.debug = free_camera.ghost = true;
+    application.advance(0, free_camera, runtime.camera);
+    runtime.camera.pixels_per_unit = demo::debug_zoom_limits.minimum;
+    runtime.camera.position = start + Vec2{100, 0};
+    application.advance(0, free_camera, runtime.camera);
+    const auto missing_walls = [&] {
+        demo::render(runtime, application, {});
+        const auto &frame = runtime.reader().frame();
+        const Vec2 half = runtime.camera.viewport / (2 * runtime.camera.pixels_per_unit);
+        const Aabb floor{runtime.camera.position - half, runtime.camera.position + half};
+        demo::Terrain terrain(42);
+        terrain.update(floor, 0);
+        int missing = 0;
+        int seen = 0;
+        for (const auto &[coordinate, walls] : terrain.chunks())
+            for (const auto &wall : walls) {
+                const auto at = runtime.camera.world_to_screen(wall.position);
+                if (at.x < 1 || at.y < 1 || at.x > runtime.camera.viewport.x - 2 ||
+                    at.y > runtime.camera.viewport.y - 2)
+                    continue;
+                ++seen;
+                const auto pixel = frame.pixel(int(at.x), int(at.y));
+                const auto differs = [&](std::size_t channel, float value) {
+                    return std::abs(float(pixel[channel]) - value * 255) > 3;
+                };
+                const auto color = demo::motion_color::fixed;
+                missing += differs(0, color.r) || differs(1, color.g) || differs(2, color.b);
+            }
+        CHECK(seen > 50);
+        return missing;
+    };
+    CHECK(missing_walls() == 0);
+    int frames = 0;
+    for (; frames < 300 && !scene.walker().route().empty(); ++frames) {
+        application.advance(0.1, free_camera, runtime.camera);
+        if (frames % 10 == 0)
+            CHECK_MESSAGE(missing_walls() == 0, "Walls missing after ", player().x - start.x, " units");
+    }
+    CHECK(frames > 20);
+    CHECK(player().x > start.x + 20);
+    application.advance(1, free_camera, runtime.camera);
+    CHECK(missing_walls() == 0);
 }
 
 TEST_CASE("steering forces go over the agents they cross") {
@@ -774,6 +838,7 @@ TEST_CASE(
     Runtime runtime("Demo UPS", 1280, 800);
     runtime.reader().read_back(true);
     auto session = demo::create_session(8, 42);
+    session->run_every_due_tick();
     SyntheticInput input;
     const auto &theme = runtime.theme();
     const auto drawn_share = [&] {
@@ -998,4 +1063,59 @@ TEST_CASE(
     for (int pass = 0; pass < 3; ++pass)
         finger_drag(*session, input, camera, {card->center().x, card->top() + 30}, 150);
     CHECK_MESSAGE(rows() == first, "a finger drag down returns the card to its first line");
+}
+
+TEST_CASE("the mark of an active agent lies on its top in Demo's tilted views") {
+    Runtime runtime("Demo tops", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.poll(false);
+    auto &camera = runtime.camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = 40;
+    demo::Application application(demo::default_agent_count, 7, demo::Scenario::crossing);
+    demo::Layers layers;
+    layers.toggle(demo::Layer::active_agents);
+    for (const auto &[name, view] : kinetra_lab::testing::tilted_views) {
+        CAPTURE(name);
+        application.advance(1.0 / 60, {}, camera, view);
+        const auto agents = application.simulation().population().agents();
+        int marked = 0;
+        for (const auto &agent : agents) {
+            const auto &body = application.simulation().bodies().world().body(agent.body());
+            const Vec2 at = kinetra_lab::testing::pixel_at(camera, view,
+                                                           application.presented_pose(agent.body()).position,
+                                                           demo::height_of(body, false));
+            if (!agent.active() || !kinetra_lab::testing::in_window(camera, at))
+                continue;
+            demo::render(runtime, application, layers, {}, view);
+            const auto pixel = runtime.reader().frame().pixel(int(at.x), int(at.y));
+            const Color wanted = demo::layer_color::active_agents;
+            CHECK(std::abs(pixel[0] - wanted.r * 255) < 3);
+            CHECK(std::abs(pixel[1] - wanted.g * 255) < 3);
+            CHECK(std::abs(pixel[2] - wanted.b * 255) < 3);
+            ++marked;
+        }
+        CHECK(marked > 0);
+    }
+}
+
+TEST_CASE("Demo's pointer keeps pointing ahead at and above the horizon of the tilted views") {
+    demo::Application application(demo::default_agent_count, 7, demo::Scenario::terrain);
+    Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = demo::initial_zoom;
+    application.advance(1.0 / 60, {}, camera);
+    for (const auto &[name, view] : kinetra_lab::testing::tilted_views) {
+        CAPTURE(name);
+        const SceneCamera eye{camera, view};
+        for (float x = -300; x < 1600; x += 380)
+            for (float y = 200; y > -3000; y -= 20) {
+                CAPTURE(x);
+                CAPTURE(y);
+                const Vec2 at = demo::pointed_at(application.simulation(), eye, {x, y}).at;
+                REQUIRE(at.y > camera.position.y);
+                REQUIRE((at.x - camera.position.x) * (x - 640) > 0);
+                REQUIRE(distance(at, camera.position) < 100 * 800 / camera.pixels_per_unit);
+            }
+    }
 }

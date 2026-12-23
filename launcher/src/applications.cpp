@@ -19,6 +19,7 @@
 #include "kinetra_lab/scene_file.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/storage.h"
+#include "launcher/gif.h"
 #include "launcher/my_data.h"
 #include "launcher/notice.h"
 #include "launcher/stills.h"
@@ -428,6 +429,12 @@ kinetra::LauncherBindings launcher_bindings(const Options &options) {
     return result;
 }
 
+namespace {
+std::shared_ptr<kinetra_lab::GifPress> gif_press(const Options &options) {
+    return options.guide ? options.guide->gif : options.gif;
+}
+}
+
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options) {
     std::vector<kinetra::ApplicationRegistration> result;
     auto settings = options.settings;
@@ -443,6 +450,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         if (data)
             made->data_rows = [data] { return data->rows(); };
         made->files = options.page_files;
+        made->gif = options.gif;
         return made;
     };
     const auto demo_scenes = std::make_shared<DemoScenes>();
@@ -611,7 +619,29 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                 return std::unique_ptr<kinetra::Session>(
                     std::make_unique<WithMyData>(create(camera, configuration), data));
             };
+    if (gif_press(options))
+        for (const auto variant :
+             {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo, Variant::reversi}) {
+            auto &registration = result.at(static_cast<std::size_t>(variant));
+            registration.create = [create = std::move(registration.create), variant,
+                                   options](kinetra::Camera2D &camera, std::size_t configuration) {
+                return with_gif(create(camera, configuration), variant, options);
+            };
+        }
     return result;
+}
+
+std::unique_ptr<kinetra::Session> with_gif(std::unique_ptr<kinetra::Session> lab, Variant variant,
+                                           const Options &options) {
+    auto press = gif_press(options);
+    if (!press || !lab)
+        return lab;
+    constexpr std::array<std::string_view, 5> names{"demo", "dotio", "i4sim", "evo", "reversi"};
+    return std::make_unique<WithGif>(std::move(lab),
+                                     GifPlace{options.store, options.page_files,
+                                              std::string(names.at(static_cast<std::size_t>(variant))),
+                                              home_folder()},
+                                     std::move(press));
 }
 
 void attach_log(kinetra::Session *session, kinetra::Log *log) {

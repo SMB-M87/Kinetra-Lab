@@ -26,7 +26,7 @@ if(NOT ZLIB_FOUND)
 endif()
 
 add_library(kinetra_capture_core STATIC src/png.cpp src/stage.cpp src/stills.cpp
-    src/scenes/busy_stretch.cpp src/scenes/scenes.cpp src/scenes/shorts.cpp src/scenes/showcase.cpp src/scenes/style.cpp src/scenes/ui_clips.cpp
+    src/scenes/busy_stretch.cpp src/scenes/reversi.cpp src/scenes/scenes.cpp src/scenes/shorts.cpp src/scenes/showcase.cpp src/scenes/style.cpp src/scenes/ui_clips.cpp
     src/tour/canvas.cpp src/tour/clip_recorder.cpp src/tour/narration.cpp src/tour/pointer_path.cpp
     src/tour/tour.cpp src/tour/tour_script.cpp)
 target_include_directories(kinetra_capture_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -59,5 +59,9 @@ if(BUILD_TESTING)
             SOURCES tests/flash_tests.cpp LIBRARIES kinetra_capture_core LABELS graphics)
         kinetra_add_doctest(kinetra_capture_motion_tests PREFIX kinetra_capture_motion
             SOURCES tests/motion_tests.cpp LIBRARIES kinetra_capture_core LABELS graphics)
+        kinetra_add_doctest(kinetra_capture_reversi_tests PREFIX kinetra_capture_reversi
+            SOURCES tests/reversi_tests.cpp LIBRARIES kinetra_capture_core LABELS graphics)
+        target_compile_definitions(kinetra_capture_reversi_tests PRIVATE
+            KINETRA_LAB_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     endif()
 endif()

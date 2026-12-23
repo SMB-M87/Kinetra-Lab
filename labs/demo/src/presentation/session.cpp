@@ -17,6 +17,7 @@
 #include <kinetra/runtime/inspector_layout.h>
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/modal_pause.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/timing.h>
 
 #include <memory>
@@ -42,8 +43,10 @@ class DemoSession final : public Session {
     kinetra::InspectorView inspector_;
     bool debug_{true}, statistics_{true}, frame_times_{};
     std::shared_ptr<kinetra::Accessibility> accessibility_;
+    std::shared_ptr<kinetra::ViewSettings> chosen_view_;
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
+    kinetra_lab::GifToolbar gif_;
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra::ModalPause pause_;
     kinetra::RateCounter fps_, ups_{1};
@@ -65,12 +68,13 @@ class DemoSession final : public Session {
     }
 
     kinetra::SettingsOverlay settings_panel() {
-        return kinetra::SettingsOverlay(
-            kinetra_lab::with_cards(kinetra_lab::settings_rows(
-                                        statistics_, debug_, frame_times_, *accessibility_, sound_.settings(),
-                                        sim_controls(), {"GHOST CLICK  TELEPORT"}, my_data_.rows()),
-                                    "demo"),
-            &debug_, {"SCENARIOS", kinetra::SessionRequest::configurations});
+        return gif_.on(kinetra::SettingsOverlay(
+            kinetra_lab::with_cards(
+                kinetra_lab::settings_rows(statistics_, debug_, frame_times_, *accessibility_,
+                                           sound_.settings(), sim_controls(), {"GHOST CLICK  TELEPORT"},
+                                           my_data_.rows(), kinetra::view_row(*chosen_view_)),
+                "demo"),
+            &debug_, {"SCENARIOS", kinetra::SessionRequest::configurations}));
     }
 
     FrameOverlays overlays(std::span<const kinetra::DebugEntry> entries,
@@ -96,29 +100,34 @@ class DemoSession final : public Session {
         const auto entries = menu_rows();
         const auto snapshot = settings_.visible() ? std::nullopt : inspection();
         guide_.keep_clear(controls_.areas(guide_.theme()));
-        guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
-            explain_screen(frame, application_, overlays(entries, snapshot ? &*snapshot : nullptr, times),
-                           camera);
-        });
+        guide_.frame(input, kinetra::SceneCamera{camera, guide_.view()}, elapsed, runtime,
+                     settings_.visible(), [&](ui::Frame &frame) {
+                         explain_screen(frame, application_,
+                                        overlays(entries, snapshot ? &*snapshot : nullptr, times), camera);
+                     });
     }
 
   public:
     template <class Make>
     DemoSession(Make make, std::shared_ptr<GuideMemory> guide)
-        : application_(make()), accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
+        : application_(make()), accessibility_(kinetra_lab::accessibility_of(guide)),
+          chosen_view_(kinetra_lab::chosen_view_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{demo_cards()}, std::move(guide), "demo.hud.help") {}
     DemoSession(const DemoSession &) = delete;
     DemoSession &operator=(const DemoSession &) = delete;
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
-        const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
+        const kinetra::Input panels = guide_.world_input(pointer, settings_.visible());
         log_time(ticks_);
         fps_.count();
         fps_.advance(elapsed);
         ups_.advance(elapsed);
-        if (my_data_.renewed(settings_, input))
+        if (my_data_.renewed(settings_, panels))
             settings_ = settings_panel();
-        const bool modal = settings_.update(input, camera);
+        const bool modal = settings_.update(panels, camera);
+        gif_.follow(settings_);
+        const kinetra::Input input = gif_.left_for_game(settings_, panels);
         const auto entries = logged(menu_rows());
         const bool captured = settings_.update_debug(input, camera.viewport, menu_, entries);
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) &&
@@ -147,7 +156,7 @@ class DemoSession final : public Session {
         commands.toggle_lock = examination.toggle_lock;
         commands.tick_limit = frame_tick_limit(budget_, choices_.frame_rate.interval());
         ups_.count(int(kinetra::timed_ticks(budget_, [&] {
-            application_.advance(elapsed, commands, camera);
+            application_.advance(elapsed, commands, camera, guide_.view());
             return application_.ticks_run();
         })));
         ticks_ += application_.ticks_run();
@@ -159,7 +168,10 @@ class DemoSession final : public Session {
         choices_.zoom.observe(camera);
         kinetra::Camera2D drawn = camera;
         drawn.position = drawn.position + drawn_camera_shift(application_);
+        const kinetra::SceneView streamed = guide_.view();
         ui_frame(pointer, drawn, elapsed, &frame_time_stand_in_, nullptr);
+        if (guide_.view() != streamed)
+            application_.see(kinetra::SceneCamera{camera, guide_.view()});
         guide_.remember_shown(pointer);
     }
     std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
@@ -173,7 +185,7 @@ class DemoSession final : public Session {
         shown.on_top = [this, &runtime](const kinetra::Camera2D &camera) {
             ui_frame(guide_.shown_input(), camera, 0, &runtime.pacer().frame_times(), &runtime);
         };
-        demo::render(runtime, application_, choices_.drawn_layers(debug_), shown);
+        demo::render(runtime, application_, choices_.drawn_layers(debug_), shown, guide_.view());
     }
     kinetra::SessionRequest request() const override { return settings_.request(); }
     std::string title() override {
