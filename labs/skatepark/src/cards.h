@@ -415,6 +415,14 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "labs/skatepark/docs/cards.md#your-parks",
         },
         kinetra::ui::ExplainCard{
+            "skatepark.parks.unsaved",
+            "A park you did not save",
+            "Skatepark kept what you built last time and did not save: go on with it, throw it away, or choose later.",
+            "A park you saved under the same name stays as it was until you save again.",
+            "Close Skatepark in the middle of building and start it again.",
+            "labs/skatepark/docs/cards.md#your-parks",
+        },
+        kinetra::ui::ExplainCard{
             "skatepark.ride.rider",
             "The rider",
             "The person on the board: crouches, leans, pushes, falls and gets up.",

@@ -4,6 +4,7 @@
 #include "skatepark/park.h"
 #include "skatepark/park_shelf.h"
 #include "skatepark/presentation/park_model.h"
+#include "skatepark/unsaved_park.h"
 
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/widgets.h>
@@ -90,11 +91,16 @@ struct ParksStep {
 
 class ParksScreen {
   public:
-    ParksScreen(std::shared_ptr<kinetra_lab::Store> store, Park standard, const Spot &start);
+    ParksScreen(std::shared_ptr<kinetra_lab::Store> store, Park standard, const Spot &start,
+                bool silent = false);
 
     bool visible() const { return visible_; }
     void show(const Park &now, const kinetra::Input &input, kinetra::Device device);
     void ask_to_leave(const Park &now, const kinetra::Input &input, kinetra::Device device);
+    bool waiting() const { return copy_.waiting().has_value(); }
+    bool offer(const Park &now, const kinetra::Input &input, kinetra::Device device);
+    void follow(const ParkNow &now, double elapsed);
+    void close(const ParkNow &now);
     bool unsaved(const Park &now) const { return !kept_ || *kept_ != now; }
 
     bool frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport);
@@ -113,7 +119,7 @@ class ParksScreen {
     std::string told() const;
 
   private:
-    enum class Question { replace, remove, open, leave };
+    enum class Question { replace, remove, open, leave, resume };
     enum class Then { nothing, open, leave };
     struct Note {
         std::string text{};
@@ -153,10 +159,15 @@ class ParksScreen {
     void removed(const Shelved &shelved);
     void go_on(ParksStep &done);
     void open(std::string_view entry, ParksStep &done);
+    UnsavedNow unsaved_now(const ParkNow &now) const;
+    std::optional<ParkFile> saved_before(const UnsavedFile &found);
+    void answer_offer(ParksButton button, ParksStep &done);
+    void resume(ParksStep &done);
     void answer(ParksButton button, const ParkNow &now, ParksStep &done);
     void tell(std::string text, bool refused = false) { note_ = {std::move(text), refused}; }
 
     ParkShelf shelf_;
+    UnsavedPark copy_;
     KeptPark standard_;
     std::string entry_, name_{standard_name};
     std::optional<Park> kept_;

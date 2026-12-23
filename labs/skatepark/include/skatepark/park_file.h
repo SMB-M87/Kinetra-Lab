@@ -37,6 +37,7 @@ struct ParkFile {
 };
 
 [[nodiscard]] ParkText write_park(const KeptPark &kept);
+[[nodiscard]] ParkText write_built_park(const KeptPark &kept);
 [[nodiscard]] ParkFile read_park(std::string_view text);
 
 [[nodiscard]] std::string park_entry(std::string_view name);
