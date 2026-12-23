@@ -41,7 +41,7 @@ void FloorDesk::follow(FloorEditor &editor) {
     if (!files_.save(file_, editor.draft().recorded()))
         files_.keep_unsaved(file_);
     editor.label(label());
-    if (file_.state == FloorState::saved && !before.entry.empty() && before.entry != file_.entry)
+    if (!before.entry.empty() && before.entry != file_.entry)
         editor.say(before.name + " changed in another window: yours goes on as " + file_.name);
 }
 

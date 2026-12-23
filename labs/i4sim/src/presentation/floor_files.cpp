@@ -122,6 +122,16 @@ std::optional<std::chrono::sys_days> local_day(FloorTime time) {
                                  std::chrono::day{unsigned(local.tm_mday)}};
 }
 
+std::string saved_text(const nlohmann::json &data) {
+    kinetra_lab::MemoryStore copy;
+    floor_format().write(copy, "floor", data);
+    return copy.read("floor").value();
+}
+
+bool wrote(const FloorFile &file, std::string_view text) {
+    return text == file.text || (!file.unchecked.empty() && text == file.unchecked);
+}
+
 int rank(FloorState state) {
     switch (state) {
     case FloorState::fresh:
@@ -207,7 +217,7 @@ FloorList FloorFiles::list() {
     }
     std::erase_if(result.floors, [this](const FloorFile &file) {
         return std::ranges::any_of(unsaved_, [&file](const FloorFile &mine) {
-            return !file.entry.empty() && mine.entry == file.entry && mine.text == file.text;
+            return !file.entry.empty() && mine.entry == file.entry && wrote(mine, file.text);
         });
     });
     for (auto &file : result.floors)
@@ -241,7 +251,16 @@ bool FloorFiles::full() const {
 
 bool FloorFiles::changed_elsewhere(const FloorFile &file) const {
     const auto text = store_->read(file.entry);
-    return text && *text != file.text;
+    return text && !wrote(file, *text);
+}
+
+bool FloorFiles::still_mine(FloorFile &file) const {
+    auto text = file.entry.empty() ? std::nullopt : store_->read(file.entry);
+    const bool mine = text && wrote(file, *text);
+    if (mine)
+        file.text = std::move(*text);
+    file.unchecked.clear();
+    return mine;
 }
 
 bool FloorFiles::name_taken(std::string_view name, const FloorFile &by,
@@ -291,10 +310,14 @@ bool FloorFiles::write(FloorFile &file) {
     data["blueprint"] = nlohmann::json::parse(format_blueprint(*file.floor));
     if (!floor_format().write(*store_, file.entry, data))
         return false;
+    file.unchecked = saved_text(data);
     auto text = store_->read(file.entry);
+    if (!text)
+        file.unchecked.clear();
     if (!text || decoded(file.entry, *text).floor != file.floor)
         return false;
     file.text = std::move(*text);
+    file.unchecked.clear();
     file.state = FloorState::saved;
     file.trouble.clear();
     return true;
@@ -316,10 +339,9 @@ bool FloorFiles::try_to_save(FloorFile &file) {
 }
 
 bool FloorFiles::store(FloorFile &file) {
+    FloorFile next = file;
     try {
-        FloorFile next = file;
-        const bool kept = !next.entry.empty() && store_->read(next.entry).has_value();
-        if (!kept || changed_elsewhere(next)) {
+        if (!still_mine(next)) {
             if (full()) {
                 file.trouble = std::to_string(most_kept_floors) + " floors is the most";
                 return false;
@@ -330,11 +352,15 @@ bool FloorFiles::store(FloorFile &file) {
             file = std::move(next);
             return true;
         }
-        file.trouble = no_room;
+        next.trouble = no_room;
     } catch (const std::exception &error) {
         report("A floor is not saved", error);
-        file.trouble = not_written;
+        next.trouble = not_written;
     }
+    if (next.unchecked.empty())
+        file.trouble = std::move(next.trouble);
+    else
+        file = std::move(next);
     return false;
 }
 
@@ -373,23 +399,31 @@ std::optional<std::string> FloorFiles::rename(FloorFile &file, std::string_view 
     name = trimmed(name);
     if (name.empty())
         return "A floor needs a name";
-    if (name == file.name)
+    if (name == file.name && file.unchecked.empty())
         return std::nullopt;
+    FloorFile next = file;
+    std::string_view trouble = no_room;
     try {
-        if (!same_name(name, file.name) && name_taken(name, file, read_all()))
+        auto others = read_all();
+        std::erase_if(others, [&file](const FloorFile &other) { return other.entry == file.entry; });
+        if (!same_name(name, file.name) && name_taken(name, file, others))
             return "Another floor has that name";
-        if (changed_elsewhere(file) || !store_->read(file.entry))
+        if (!still_mine(next))
             return "It changed in another window";
-        FloorFile next = file;
         next.name = name;
-        if (!write(next))
-            return "Not saved: " + std::string(no_room);
-        file = std::move(next);
-        return std::nullopt;
+        if (write(next)) {
+            file = std::move(next);
+            return std::nullopt;
+        }
     } catch (const std::exception &error) {
         report("A floor keeps its old name", error);
-        return "Not saved: " + std::string(not_written);
+        trouble = not_written;
     }
+    if (!next.unchecked.empty()) {
+        file.text = std::move(next.text);
+        file.unchecked = std::move(next.unchecked);
+    }
+    return "Not saved: " + std::string(trouble);
 }
 
 std::optional<std::string> FloorFiles::remove(const FloorFile &file) {

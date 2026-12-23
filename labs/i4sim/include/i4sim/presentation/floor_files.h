@@ -35,6 +35,7 @@ struct FloorFile {
     std::string trouble{};
     std::string text{};
     std::uint64_t unsaved_id{};
+    std::string unchecked{};
 };
 
 bool same_floor(const FloorFile &a, const FloorFile &b);
@@ -68,6 +69,7 @@ class FloorFiles {
   private:
     std::vector<FloorFile> read_all() const;
     bool changed_elsewhere(const FloorFile &file) const;
+    bool still_mine(FloorFile &file) const;
     bool name_taken(std::string_view name, const FloorFile &by, const std::vector<FloorFile> &floors) const;
     void take_free_name(FloorFile &file, const std::vector<FloorFile> &floors) const;
     bool try_to_save(FloorFile &file);
