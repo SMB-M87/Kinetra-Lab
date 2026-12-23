@@ -388,7 +388,10 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         REQUIRE(next());
         CHECK(bench::unrecorded_columns(i4sim::test::BenchAdapter::columns, line) ==
               std::vector<std::string>{"border_stop_ticks", "infeasible_stop_ticks", "border_contact_ticks",
-                                       "infeasible_solves", "unguarded_solves"});
+                                       "infeasible_solves", "unguarded_solves", "plan_goals",
+                                       "plan_goals_without", "plans", "plans_start_taken", "plans_goal_taken",
+                                       "plans_no_route", "planned_conflicts", "plan_arrivals",
+                                       "plan_arrival_s", "plan_driven_s", "plan_error_s"});
         CHECK_NOTHROW(bench::compare_recordings(
             i4sim::test::BenchAdapter::columns, line + '\n',
             bench::recording_header(i4sim::test::BenchAdapter::columns) + '\n', true));

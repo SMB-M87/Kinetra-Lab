@@ -23,9 +23,12 @@ struct BenchVariant {
     std::string name;
     MotionSettings settings;
     VariantTransform transform;
+    bool plan_only{};
 };
 
 NumericsSettings parse_numerics_settings(const std::string &json, const std::string &context);
+
+bool parse_plan_only(const std::string &json, const std::string &context);
 
 GeometrySettings parse_geometry_settings(const std::string &json, const std::string &context);
 
@@ -46,7 +49,9 @@ class BenchAdapter {
         "safety_stop_ticks,ticks,safety_cuts,negligible_cuts,products_per_hour,waiting_mover_s,"
         "active_goal_mover_s,overlap_violations,motion_violations,conservation_violations,"
         "first_violation_tick,border_stop_ticks,infeasible_stop_ticks,border_contact_ticks,"
-        "infeasible_solves,unguarded_solves";
+        "infeasible_solves,unguarded_solves,plan_goals,plan_goals_without,plans,plans_start_taken,"
+        "plans_goal_taken,plans_no_route,planned_conflicts,plan_arrivals,plan_arrival_s,plan_driven_s,"
+        "plan_error_s";
 
     BenchAdapter(const kinetra::Experiment &experiment, std::span<const std::string> variant_settings,
                  double seconds, const std::filesystem::path &base, double warmup_seconds = 0);
@@ -120,6 +125,7 @@ class BenchMetrics {
                true, false, false},
         Metric{"unguarded_solve_mover_s", "mover-seconds with a pair outside the guarantee", true, false,
                false},
+        Metric{"planned_conflicts", "pairs of planned trajectories within the clearance", true, false, true},
     };
     static constexpr std::array objective{
         Tier{"steering_contact_s", 0},

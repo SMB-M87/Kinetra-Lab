@@ -366,7 +366,8 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     result.ticks = 300;
     std::ostringstream out;
     bench.write_values(out, result);
-    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,,0,0,0,0,0");
+    CHECK(out.str() ==
+          "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0");
     CHECK_FALSE(bench.violation(result));
     result.safety_cuts = 9;
     result.negligible_cuts = 4;
@@ -381,9 +382,21 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     result.border_contact_ticks = 1;
     result.infeasible_solves = 11;
     result.unguarded_solves = 5;
+    result.plan_only.counts = {.goals = 21,
+                               .goals_without_plan = 22,
+                               .plans = 23,
+                               .start_taken = 24,
+                               .goal_taken = 25,
+                               .no_route = 26,
+                               .arrivals = 27,
+                               .planned_seconds = 1.5,
+                               .driven_seconds = 2.5,
+                               .error_seconds = 0.5};
+    result.plan_only.conflicts = 28;
     out.str("");
     bench.write_values(out, result);
-    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812,3,2,1,11,5");
+    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812,3,2,1,11,5,21,"
+                       "22,23,24,25,26,28,27,1.5,2.5,0.5");
     CHECK(bench.violation(result) ==
           "overlap 2, conservation 1, first overlap at tick 812: 1 pair touching with SAFETY STOP on");
     std::size_t columns = 1, values = 1;
@@ -392,6 +405,28 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     for (const char c : out.str())
         values += c == ',';
     CHECK(values == columns - 3);
+}
+
+TEST_CASE("planning without following it leaves the run alone and keeps every plan clear") {
+    const auto bench =
+        adapter({"1680x960+", "3840x2400"}, {{"a", "{}"}, {"b", R"({"planning": {"planOnly": true}})"}}, 20);
+    CHECK_FALSE(bench.variants()[0].plan_only);
+    REQUIRE(bench.variants()[1].plan_only);
+    for (std::size_t floor = 0; floor < 2; ++floor) {
+        const auto without = bench.run({.variant = 0, .scenario = floor, .seed = 1}, std::nullopt);
+        auto with = bench.run({.variant = 1, .scenario = floor, .seed = 1}, std::nullopt);
+        CHECK(without.plan_only.counts.goals == 0);
+        CHECK(with.plan_only.counts.goals > 0);
+        CHECK(with.plan_only.counts.arrivals > 0);
+        CHECK(with.plan_only.conflicts == 0);
+        with.plan_only = {};
+        std::ostringstream first, second;
+        bench.write_values(first, without);
+        bench.write_values(second, with);
+        CHECK(first.str() == second.str());
+    }
+    CHECK_THROWS_WITH(parse_plan_only(R"({"follow": true})", "x"), "Unknown property in x: follow");
+    CHECK_THROWS_WITH(parse_plan_only(R"({"planOnly": 1})", "x"), "x.planOnly must be true or false");
 }
 
 TEST_CASE("the summary adds up and bounds the runs of each variant") {
@@ -485,44 +520,33 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     const std::vector<std::string> variants{"default", "fine"};
     const BenchMetrics metrics(variants, std::vector<std::string>{"{}", R"({"stepsPerSecond": 800})"});
     const auto line = [](const std::string &variant) {
-        return std::vector<std::string>{variant,
-                                        "test-environment",
-                                        "1",
-                                        "18",
-                                        "3",
-                                        "100",
-                                        "2.5",
-                                        "1",
-                                        "4",
-                                        "0",
-                                        "0",
-                                        "0",
-                                        "6",
-                                        "2",
-                                        "50",
-                                        "72000",
-                                        "57",
-                                        "7",
-                                        "150",
-                                        "36",
-                                        "720",
-                                        "0",
-                                        "0",
-                                        "1",
-                                        "9000",
-                                        "10",
-                                        "20",
-                                        "40",
-                                        "400",
-                                        "60",
-                                        "250",
-                                        "288000",
-                                        "kinetra_bench run x.json"};
+        return std::vector<std::string>{variant,  "test-environment",
+                                        "1",      "18",
+                                        "3",      "100",
+                                        "2.5",    "1",
+                                        "4",      "0",
+                                        "0",      "0",
+                                        "6",      "2",
+                                        "50",     "72000",
+                                        "57",     "7",
+                                        "150",    "36",
+                                        "720",    "0",
+                                        "0",      "1",
+                                        "9000",   "10",
+                                        "20",     "40",
+                                        "400",    "60",
+                                        "21",     "22",
+                                        "23",     "24",
+                                        "25",     "26",
+                                        "28",     "27",
+                                        "1.5",    "2.5",
+                                        "0.5",    "250",
+                                        "288000", "kinetra_bench run x.json"};
     };
     const auto at_default = metrics.values(line("default"));
     REQUIRE(at_default.size() == BenchMetrics::metrics.size());
-    const std::vector<double> expected{0.75, 150, 180, 36,     1,   3,    57,  7,   2,   0.25, 0.5,
-                                       6,    4,   2.5, 288000, 0.2, 0.05, 0.1, 0.3, 0.2, 2,    0.3};
+    const std::vector<double> expected{0.75, 150, 180,    36,  1,    3,   57,  7,   2, 0.25, 0.5, 6,
+                                       4,    2.5, 288000, 0.2, 0.05, 0.1, 0.3, 0.2, 2, 0.3,  28};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(at_default[m] == doctest::Approx(expected[m]));

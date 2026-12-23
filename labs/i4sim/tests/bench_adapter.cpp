@@ -76,6 +76,21 @@ NumericsSettings parse_numerics_settings(const std::string &json, const std::str
     return settings;
 }
 
+bool parse_plan_only(const std::string &json, const std::string &context) {
+    const auto object = nlohmann::json::parse(json, nullptr, false);
+    if (!object.is_object())
+        throw std::runtime_error(context + " must be a JSON object");
+    bool plan_only = false;
+    for (const auto &item : object.items()) {
+        if (item.key() != "planOnly")
+            throw std::runtime_error("Unknown property in " + context + ": " + item.key());
+        if (!item.value().is_boolean())
+            throw std::runtime_error(context + ".planOnly must be true or false");
+        plan_only = item.value().get<bool>();
+    }
+    return plan_only;
+}
+
 GeometrySettings parse_geometry_settings(const std::string &json, const std::string &context) {
     const auto object = nlohmann::json::parse(json, nullptr, false);
     if (!object.is_object())
@@ -141,8 +156,8 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
         auto settings = parse_motion_settings(parts.motion, context);
         settings.numerics = parse_numerics_settings(parts.numerics, context + ".numerics");
         settings.geometry = parse_geometry_settings(parts.geometry, context + ".geometry");
-        variants_.push_back(
-            {name, settings, parse_variant_transform(parts.transform, context + ".transform")});
+        variants_.push_back({name, settings, parse_variant_transform(parts.transform, context + ".transform"),
+                             parse_plan_only(parts.planning, context + ".planning")});
         if (seconds_ * variants_.back().settings.steps_per_second > double(most_ticks))
             throw std::runtime_error("seconds give variant " + name + " more than 100000000 ticks");
         if (!variants_.back().transform.identity())
@@ -185,7 +200,8 @@ MotionRun BenchAdapter::run(const kinetra::ExperimentRun &run,
                     .keep_events = event_log.has_value(),
                     .check_invariants = true,
                     .log = log,
-                    .disruptions = floors_.at(run.scenario).disruptions});
+                    .disruptions = floors_.at(run.scenario).disruptions,
+                    .plan_only = variant.plan_only});
     if (event_log) {
         write_events(*event_log, result.events);
         result.events = {};
@@ -209,6 +225,11 @@ void BenchAdapter::write_values(std::ostream &out, const MotionRun &result) cons
         out << *result.first_violation_tick;
     out << ',' << result.border_stop_ticks << ',' << result.infeasible_stop_ticks << ','
         << result.border_contact_ticks << ',' << result.infeasible_solves << ',' << result.unguarded_solves;
+    const auto &plan = result.plan_only;
+    out << ',' << plan.counts.goals << ',' << plan.counts.goals_without_plan << ',' << plan.counts.plans
+        << ',' << plan.counts.start_taken << ',' << plan.counts.goal_taken << ',' << plan.counts.no_route
+        << ',' << plan.conflicts << ',' << plan.counts.arrivals << ',' << plan.counts.planned_seconds << ','
+        << plan.counts.driven_seconds << ',' << plan.counts.error_seconds;
 }
 
 std::optional<std::string> BenchAdapter::violation(const MotionRun &result) const {
@@ -288,6 +309,7 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("border_contact_ticks") / rate,
         field("infeasible_solves") / rate,
         field("unguarded_solves") / rate,
+        field("planned_conflicts"),
     };
     return {values.begin(), values.end()};
 }

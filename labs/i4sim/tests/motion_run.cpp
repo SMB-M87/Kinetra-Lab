@@ -31,6 +31,9 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     if (options.check_invariants)
         checker.emplace(settings, floor);
     MotionRun result;
+    detail::Planning planning;
+    const auto plan_settings = detail::per_tick_settings(settings, simulation.blueprint().length_scale);
+    std::chrono::steady_clock::duration check_time{};
     std::uint64_t warm_completed = 0, warm_active = 0;
     double warm_waiting = 0;
     const auto started = std::chrono::steady_clock::now();
@@ -43,6 +46,14 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
             warm_waiting = flow.waiting_by_displacement();
         }
         simulation.tick();
+        if (options.plan_only) {
+            const auto plans_before = planning.counts().plans;
+            planning.update(simulation.floor_plan(), simulation.fleet(), plan_settings, simulation.time());
+            const auto planned = std::chrono::steady_clock::now();
+            if (planning.counts().plans != plans_before)
+                result.plan_only.conflicts += planning.conflicts();
+            check_time += std::chrono::steady_clock::now() - planned;
+        }
         if (options.log) {
             options.log->set_time({simulation.ticks(), 0});
             const auto events = simulation.event_log().events();
@@ -59,7 +70,7 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
             previous[i] = acceleration;
         }
     }
-    const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started;
+    const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started - check_time;
     result.seconds = seconds.count();
     const double rate = settings.steps_per_second;
     if (result.ticks > options.warmup_ticks) {
@@ -96,6 +107,7 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     result.unguarded_solves = simulation.motion().unguarded_solves();
     if (options.keep_events)
         result.events.assign(events.begin(), events.end());
+    result.plan_only.counts = planning.counts();
     result.disruptions = simulation.disruptions().size();
     return result;
 }

@@ -60,6 +60,7 @@ class FloorPlan {
     Vec2 processing_goal(Vec2 processing_position) const {
         return processing_position + Vec2{mover_max_extent_, mover_max_extent_} / 2;
     }
+    std::vector<Vec2> processing_goals() const;
     bool processing_cell(int id) const { return processing_cells_[std::size_t(id)]; }
     bool passage_cell(int id) const;
 
