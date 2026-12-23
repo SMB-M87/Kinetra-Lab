@@ -715,6 +715,27 @@ TEST_CASE("a full table of enemies takes no hunter away to make room, and one st
     }
 }
 
+TEST_CASE("a hunter that the shifted window no longer holds comes in again near the player (#479)") {
+    auto world = seeded();
+    auto &player = world->get_player();
+    auto &hunter = hunted(*world, player.body.position + Vec2{400, 0});
+    const auto generation = hunter.generation();
+    hunter.hits_remaining = 5;
+    player.body.position = cell_center(77, 107);
+    hunter.body.position = cell_center(77, 10);
+    REQUIRE(world->stream_around_player().x > 0);
+    REQUIRE(world->hunter() == &hunter);
+    stream(*world, 0);
+    REQUIRE(world->hunter() == &hunter);
+    CHECK(hunter.generation() == generation);
+    CHECK(hunter.hits_remaining == 5);
+    CHECK_FALSE(hunter.frozen);
+    const auto away = hunter.body.position - player.body.position;
+    CHECK(std::abs(away.x) < desktop.x * 9);
+    CHECK(std::abs(away.y) < desktop.y * 9);
+    CHECK((std::abs(away.x) > desktop.x || std::abs(away.y) > desktop.y));
+}
+
 TEST_CASE("a hunter without a way to the player comes in again at a place that has one (#479)") {
     auto world = seeded();
     const auto player = world->get_player().body.position;
