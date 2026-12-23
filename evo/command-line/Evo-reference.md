@@ -47,6 +47,7 @@ kinetra_evo --seed 1 --seconds 600 --save generations        # a generation each
 kinetra_evo --load generations/evo-seed1-600s.evo
 kinetra_evo --graduates --habitat open --settle --seed 4 --seconds 600 --save-world open.world
 kinetra_evo --load-world open.world
+kinetra_evo --open-world --send yara.evo --seconds 1800      # a creature of your own joins it
 ```
 
 **Steer a run from a program, and play it again:**
@@ -102,13 +103,13 @@ The window stays on the screen while it films. On a machine without one, `SDL_VI
 
 A run without a window prints a line at each report. It counts, in this order:
 
-- the grazers, by the school their founders came from, and the food;
+- the grazers, by the school their founders came from, with a column for each [line you sent in](Evo-schools-and-duels-world#send-a-creature-of-your-own), and the food;
 - the mean and highest generation, and the mean energy;
 - since the start: births, deaths by hunger and by age, pieces eaten, and newcomers that walked in;
 - the hunters, the grazers they caught, and the creatures that are calling;
 - the mean factors by which the living mutate, `mut rate` and `mut step`, both 1 unless [`--evolve-mutation`](Evo-bodies-and-ecology#how-fast-a-line-changes) lets them change.
 
-A world of one founder ends with its ladder: the second and the generation at which the family reached each step.
+A world of one founder ends with its ladder: the second and the generation at which the family reached each step. A world with a line you sent in ends with how that line fared.
 
 ## Files
 

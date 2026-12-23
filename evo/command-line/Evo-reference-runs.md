@@ -47,6 +47,7 @@ A *generation* is a list of creatures; a *world* is everything. [Stored generati
 | `--save-world [FILE]` | Store the whole world at the end | off |
 | `--load-world FILE` | Go on with a stored world | |
 | `--open-world` | Go on with the [world of the release](Evo-schools-and-duels-world) | |
+| `--send FILE` | With `--open-world` or `--load-world`: let a [creature of your own](Evo-schools-and-duels-world#send-a-creature-of-your-own) walk in as a new line | |
 | `--admit-graduates` | With `--open-world` and `--save-world`: top up small tribes before storing, for a new release | off |
 | `--observe DIR` | Write what happens to files, for [analysis](Evo-reference-observed) | off |
 | `--data DIR` | Where the shared store is; `memory` keeps nothing | the data folder |
@@ -92,6 +93,8 @@ For `--hold-school`, `--seed` is the seed of the first class and `--seconds` the
 The program refuses a combination that has no meaning. A stored world, a tournament, the school commands, `--speed-table`, `--control-port` and `--replay` each have a list of the options they take. They refuse every other one, and the message names that list. The combinations people run into:
 
 **A stored world brings its own seed, habitat, founders and rules of shape.** So `--load-world` and `--open-world` refuse the options that set those, among them `--settle`, `--crafts`, `--hunters`, `--patches`, `--start` and `--night`, and the school options, because nobody goes to school in a stored world. They do take learning, drift, `--brain-kind`, `--reward` and `--movement`. `--ecology` may only repeat what the world already has. A world stored under `--crafts`, `--diligence` or `--drift` goes on under the lab's own values.
+
+**`--send` needs a stored world,** and goes with a window, a film or a run without either. It does not go with `--control-port`, where the [command `send`](Evo-reference-control#the-commands) does the same: a record keeps the options as you typed them, but not the file they name.
 
 **A duel has no school.** It refuses `--school`, `--hunters` and `--load`.
 

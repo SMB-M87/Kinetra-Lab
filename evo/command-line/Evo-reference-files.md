@@ -69,11 +69,11 @@ A world is written in the lowest version that can hold it. A world without anyth
 | 6 | Minds, with the state of each |
 | 7 | Bodies with momentum, with how fast each is turning |
 | 8 | Plants under a star |
-| 9 | Another use of the hand: wood, stone, a drought or hunters |
+| 9 | Another use of the hand: wood, stone, a drought or hunters; or a [line that was sent in](Evo-schools-and-duels-world#send-a-creature-of-your-own) |
 | 10 | A [rule](Evo-rules) that differs from the world's own, or a system of the tick that is switched off |
 | 11 | The [large world](Evo-habitats-regions), and no other |
 
-All ten are read. Version 10 adds one line, `rules`, with only what differs: `food`, `mutation` and `hunters` with their values, and `off` with the name of each switched-off system. An unknown name, a value outside its range, or a system the world cannot run without is refused. Version 9 keeps the counts of the hand on a line with names, so a later tool adds a name and not a version; a name it does not know is refused. A mind's state is a list too, and one that is shorter reads with the rest at zero.
+All ten are read. Version 10 adds one line, `rules`, with only what differs: `food`, `mutation` and `hunters` with their values, and `off` with the name of each switched-off system. An unknown name, a value outside its range, or a system the world cannot run without is refused. Version 9 keeps the counts of the hand on a line with names, so a later tool adds a name and not a version; a name it does not know is refused. A line that was sent in stands there too, as `newcomer_4` for tribe 4, with the tick it came, the number of its first creature and its name. A mind's state is a list too, and one that is shorter reads with the rest at zero.
 
 Version 11 is an exception to the lowest version: a large world always has it, and no other world may. It adds the line `regions`, with the number of the layout and the place where the line started, and each event names a place. The places themselves are not in the file but in the program. A file with another layout number is therefore refused, or creatures would wake up inside walls that have moved. Which places were reached follows from the events; which ground was explored is not kept.
 

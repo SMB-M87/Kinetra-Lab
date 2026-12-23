@@ -81,6 +81,7 @@ Names without a class are members of `World`. The files are in [src/](https://gi
 | Eating and hunting | `eat()`, `hunt()`, `take_share()` | `world.cpp` |
 | Pushing bodies apart | `part()` | `world.cpp` |
 | Birth, death, newcomers | `breed_and_die()`, `rescue()` | `world.cpp` |
+| A [line sent in](Evo-schools-and-duels-world#send-a-creature-of-your-own), its file and its report | `admit_line()`; `read_newcomer()`, `NewcomerWatch`, `line_report()` | `newcomer.cpp` |
 | Food | `grow_food()`; `grow_plants()` and `Plants` | `world.cpp`, `ecology.cpp` |
 | Camp work, and where to walk for it | `settle()`, `settle_target()` | `settling.cpp` |
 | Fire, light and shelter | `tend_fire()`, `lit()`, `sheltered()` | `settling.cpp` |
