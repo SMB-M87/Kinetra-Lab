@@ -789,6 +789,34 @@ TEST_CASE("The surroundings are gone while BUILD is open, and follow the changed
     CHECK(as_built_whole(*shop.session));
 }
 
+TEST_CASE("Rolling is silent while BUILD is open, and sounds as the same ground after it came back") {
+    Workshop shop(open_field(), desktop, false);
+    const auto rolling = [&] { return shop.session->ride_sound().rolling(); };
+    shop.touch.input.press(Key::w);
+    shop.settle(60);
+    shop.touch.input.release(Key::w);
+    shop.touch.frames(1);
+    REQUIRE(rolling().volume > 0);
+    shop.touch.input.tap(Key::b);
+    shop.touch.frames(1);
+    REQUIRE(shop.build().open());
+    CHECK(rolling().volume == 0);
+    shop.choose(move_tool, Way::keys);
+    REQUIRE(shop.build().pointed() == 0u);
+    shop.tap(Key::g);
+    REQUIRE(shop.park().empty());
+    shop.tap(Key::u);
+    REQUIRE(shop.park() == open_field());
+    CHECK(rolling().volume == 0);
+    shop.tap(Key::b);
+    shop.touch.frames(2);
+    REQUIRE_FALSE(shop.build().open());
+    CHECK(rolling().volume > 0);
+    const float speed = std::abs(shop.session->rider().state().board.forward_speed());
+    CHECK(rolling().cutoff_hz ==
+          doctest::Approx(skatepark::rolling_tone(skatepark::Surface::asphalt, speed, 1).controls.cutoff_hz));
+}
+
 TEST_CASE("Opening and closing without a change leaves the ride exactly as it was") {
     Workshop shop(open_field(), desktop, false);
     shop.touch.input.press(Key::w);
