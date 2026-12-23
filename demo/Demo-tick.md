@@ -41,7 +41,7 @@ Arriving comes at the very end, after the movement, so an agent is judged by whe
 
 In the code this list is a type, `TickPipeline` in [simulation.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/simulation.h), and its order is the order of the tick. What one system hands to the next is in a `TickContext` ([tick.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/world/tick.h)) that is gone afterward. Only two systems remember anything between ticks: the script, and the passing agreements.
 
-A tick begins by checking the settings. If one is not allowed, it throws an error before anything has moved.
+A tick begins by checking the settings. If one is not allowed, it throws an error before anything has moved. Then the [waves](Demo-agents#waves) have their turn: agents at their last stop leave, and new ones enter. That is not one of the seven systems, because it changes who is in the list, and during the seven that list has to stay the same.
 
 ## Avoiding others
 
@@ -68,13 +68,15 @@ Kinetra's [`PassingCoordinator`](https://github.com/SMB-M87/Kinetra/wiki/Engine-
 - A lane has to be free of terrain over its whole length.
 - After an agreement, however it ends, an agent plans its route again.
 
-The agreements are kept by the number of a body in the list. When bodies disappear, numbers shift. So before anything is removed, all agreements end. Keep that in mind when you write something that removes bodies.
+The agreements are kept by the number of a body in the list. When bodies disappear, numbers shift. So before anything is removed, all agreements end. An agent of a [wave](Demo-agents#waves) that leaves therefore ends the agreements of everybody, also of agents far away, and can change how they walk. Keep that in mind when you write something that removes bodies.
 
 In the doorway and in a dense column most agreements end because someone is in the lane. There the ordinary avoidance does the work. No layer draws the agreements yet.
 
 ## Rules in seconds
 
 Demo always runs 120 ticks per second. Experiments also run it at 60, 240 or 480, to see whether the step matters. A rule that counts ticks would then mean something else. So every rule is written in seconds, with 1/120 of a second (`reference_tick_seconds`) as its unit where it needs one. For example, a stroller's direction changes at random once per 1/120 second, and not once per tick. At 480 ticks per second it changes as often as before, and strolls the same way.
+
+Something that repeats needs more care. If you round its interval to whole ticks, every repeat adds the same small error, and after a hundred repeats a wave comes at another second. So a wave counts from the start: its first second plus the number of repeats times the interval, and only that sum is turned into a tick.
 
 If you add a rule with a time in it, do the same. The [convergence check](Demo-tests-checks#convergence) shows whether the results still depend on the step.
 

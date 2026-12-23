@@ -45,6 +45,7 @@ The headers under `include/demo/` and the sources in `src/` have the same folder
 - `BodyStore` holds every body in the world, and is the only one that may add or remove any.
 - `TerrainStreamer` makes the [terrain around you](Demo-streaming), and knows where one can walk.
 - `Population` holds the [agents](Demo-agents), at most 1,200.
+- `RuleRunner` lets the [waves](Demo-agents#waves) of a scene in and out.
 - `PlayerWalker` is your walk after a click.
 - `Selection` remembers which agent you selected.
 - `SteeringRecord` keeps the forces, for as long as someone wants to see them.
@@ -78,9 +79,11 @@ These remembered positions, the trails, the rings and the sparks belong to the d
 
 **The same run every time.** The same seed, window size and commands give the same run, on Linux and on Windows. The window size counts because a wider window [wakes more of the world](Demo-streaming#who-lives-there). The [rules for every lab](Labs#determinism) apply.
 
-**A handle and an index are different things.** A `BodyHandle` is the name of a body, for as long as it lives. An index is only its place in a list, and that shifts when another body disappears. Keep a handle if you want to find a body again later. An index is good until the next removal, and a reference into the world until the next `stream`.
+**A handle and an index are different things.** A `BodyHandle` is the name of a body, for as long as it lives. An index is only its place in a list, and that shifts when another body disappears. Keep a handle if you want to find a body again later. An index is good until the next removal, and a reference into the world until the next `stream`. An agent's home is no name either: when an agent of a wave has left, a new one can get the same home. That is why a trail belongs to a handle.
 
 **There are two orders.** Bodies are in the order in which they were added, and that order counts in steering, avoiding and passing. The physics visits them in an order of its own, which changes when bodies disappear. Both are the same in every run. But if you build the same scene with calls in another order, the outcome may differ. Kinetra tells more about [bodies in a world](https://github.com/SMB-M87/Kinetra/wiki/Engine-math-physics).
+
+**Agents of a wave come last.** They stand at the end of the list of agents, in the order in which they entered, and `RuleRunner` relies on that. A snapshot in which it does not hold is refused.
 
 **Every setting has one owner.** What you chose in the menu is in `DebugChoices`. Gravity is in `Application`. Whether a body sleeps is in Kinetra's `World` and nowhere else.
 

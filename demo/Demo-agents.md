@@ -1,6 +1,6 @@
 # What the agents in Demo do
 
-The figures that walk around in Demo are called *agents*. They are not clever. An agent strolls about, goes where it is told, or stands still, and that is all. What makes them interesting is that there are many of them and they all want to get past each other. This page explains their three moods, and the scripts that keep the scenes moving.
+The figures that walk around in Demo are called *agents*. They are not clever. An agent strolls about, goes where it is told, or stands still, and that is all. What makes them interesting is that there are many of them and they all want to get past each other. This page explains their three moods, the scripts that keep the scenes moving, and the waves that let new agents in.
 
 ## Table of contents
 
@@ -9,6 +9,7 @@ The figures that walk around in Demo are called *agents*. They are not clever. A
 - [Going somewhere](#going-somewhere)
 - [Sleeping](#sleeping)
 - [Showcases](#showcases)
+- [Waves](#waves)
 - [Scenes as data](#scenes-as-data)
 
 [Demo](Demo) · [Documentation index](Home)
@@ -21,7 +22,7 @@ stateDiagram-v2
     Wandering --> Travelling: gets a goal
     Holding --> Travelling: gets a goal
     Travelling --> Wandering: arrived, or gave up
-    Travelling --> Holding: arrived, in a showcase
+    Travelling --> Holding: trip over, in a showcase or a wave
     Wandering --> Holding: a showcase starts
 ```
 
@@ -76,9 +77,21 @@ You can interfere. An agent that you send somewhere leaves the script until it h
 
 The agents hold where their trip ends, instead of wandering off. A new goal from the script also ends a [passing agreement](Demo-tick#passing), as a goal from you does.
 
+## Waves
+
+A script moves the agents that a scene starts with. For a rush hour that is not enough: there, groups come in, cross the field and go away again. Such a group is a *wave*, and a scene describes it with a *rule*: at which second it comes, how often it comes back, how many agents it has, in which area they enter, and which stops they pass. The built-in scenes have no waves; you write them in [a scene file](Demo-scenes-waves).
+
+The agents enter side by side in their area. If it is full, the rest wait outside and enter as soon as there is room, so none is lost. No more agents enter while the scene holds 200. When there is room again, the group that has waited longest goes first; otherwise a busy entrance could keep the others out forever.
+
+A stop counts as reached when an agent stands still within 2 units of it. An agent that ends up elsewhere, because you sent it away or because its trip took too long, tries the same stop again after a second. At its last stop it leaves the scene, unless the rule says that it stays. Those who stay fill the place around their stop, so standing right beside one of them counts as reached too. Without that, the outer ones would push forever.
+
+A scene can have a script and waves together. The script directs only its own agents. They come first in the list and never leave, so their numbers stay the same.
+
+In the code a rule is a `RulePlan` in `SceneLayout::rules`, and `RuleRunner` ([rule_runner.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/world/rule_runner.h)) carries the rules out. It refuses a rule that cannot run, such as one with an entrance outside the field. Placing or arranging the agents again ends the rules. Terrain has no rules, because streaming already changes who is there.
+
 ## Scenes as data
 
-A scene is not a piece of code but a value, `SceneLayout`: where the walls are, where you begin, where the agents start and how large they are, and which script they follow with which stops. Terrain is the only exception, because it makes itself.
+A scene is not a piece of code but a value, `SceneLayout`: where the walls are, where you begin, where the agents start and how large they are, which script they follow with which stops, and which [waves](#waves) enter. Terrain is the only exception, because it makes itself.
 
 That has a practical benefit. The scenes that come with Demo and a scene that you write in a [text file](Demo-scenes) are the same kind of thing, and the simulation does not know the difference. `builtin_layout(scenario)` gives the built-in ones; `read_scene` and `scene_json` read and write a file. A test writes every built-in scene to a file, reads it back, and requires that it then runs exactly the same.
 

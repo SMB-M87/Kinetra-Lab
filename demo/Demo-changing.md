@@ -62,6 +62,8 @@ Keep a handle, not an index, if you need a body again later. [Invariants and con
 - The planner treats an agent as a circle, so it may refuse a gap that is wide enough. A moving crowd can also keep someone from arriving at all.
 - An agent near the edge of the active area can walk out of it and fall asleep there.
 - No layer draws the agreements about passing. In the doorway and in a column most of them end obstructed, and agents pass by avoidance alone.
+- In a dead-end corridor 2 units wide, a [wave](Demo-agents#waves) that should leave piles up, because its agents stand too far apart to reach the stop or each other. The same happens when its last stop lies just over half a unit from a stop where another group has settled.
+- An agent that has to pass through a settled group can be boxed in for more than a minute.
 
 **The guarantee against contacts**
 
