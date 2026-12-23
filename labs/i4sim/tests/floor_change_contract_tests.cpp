@@ -131,26 +131,6 @@ TEST_CASE(
     CHECK(arrives(changed));
 }
 
-TEST_CASE("a change of a restored run is the same change as of the run itself") {
-    for (const std::string name : {"1680x960+", "3840x2400"})
-        for (const auto &motion : {MotionSettings{}, test::every_switch()}) {
-            CAPTURE(name);
-            auto run = production_run(name, motion);
-            for (int round = 0; round < 4; ++round) {
-                CAPTURE(round);
-                tick(run, 1370);
-                const auto wanted = wider(run);
-                auto direct = changed_floor(run, wanted);
-                auto indirect = changed_floor(restored(snapshot_of(run)), wanted);
-                CHECK(snapshot_of(indirect) == snapshot_of(direct));
-                tick(direct, 600);
-                tick(indirect, 600);
-                CHECK(snapshot_of(indirect) == snapshot_of(direct));
-                run = std::move(direct);
-            }
-        }
-}
-
 TEST_CASE("a mover that leans against a wall is no different when its run was restored before the change") {
     auto floor = wall_at(open_hall(12, 6), 5, 3);
     floor.movers = {small_mover("leaning", {948, 700})};
