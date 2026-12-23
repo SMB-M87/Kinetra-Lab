@@ -68,7 +68,7 @@ When the program writes a scene, with SAVE AS FILE, the keys always come in the 
 
 ## Where your scenes are
 
-They are in the data folder under `<lab>/scenes/`. The file name follows from the scene's name: lower case, everything other than letters and digits becomes a single `-`, and at most 40 characters. `Big Maze #2` becomes `big-maze-2.json`. The launcher lists them under MY SCENES and never writes over a file that exists ([scenes and data](Launcher-files)).
+They are in the data folder under `<lab>/scenes/`. The file name follows from the scene's name: lower case, everything other than letters and digits becomes a single `-`, and at most 40 characters. `Big Maze #2` becomes `big-maze-2.json`. The launcher lists them under MY SCENES and never writes over a file that exists ([scenes and data](Launcher-files)). Skatepark keeps its parks in such a folder too, and lists them on [a screen of its own](Skatepark-parks).
 
 You can also start one from anywhere with `--scene FILE`.
 
