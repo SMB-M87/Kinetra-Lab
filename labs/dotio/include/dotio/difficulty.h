@@ -135,7 +135,7 @@ struct EnemyTuning {
     float pursue_force{0.85f};
     float recover_force{1.1f};
     float kamikaze_force{1.3f};
-    float hunt_force{0.64f};
+    float hunt_force{0.5f};
     PathSettings paths;
     int strength{};
     friend bool operator==(const EnemyTuning &, const EnemyTuning &) = default;

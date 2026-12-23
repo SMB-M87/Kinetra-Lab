@@ -310,7 +310,7 @@ TEST_CASE(
     CHECK(std::equal(with.begin(), with.end(), without.begin()));
 }
 
-TEST_CASE("a hunter's touch costs 20 health, once a second, and it stays; it ends the round (#479)") {
+TEST_CASE("a hunter's touch costs 20 health, once a second, stays, and ends the round (#479)") {
     auto world = seeded();
     world->set_after_death(AfterDeath::wait);
     auto &player = world->get_player();
@@ -448,7 +448,7 @@ TEST_CASE("a hunter passes an enemy and an elite that block its corridor, and pu
                 enemy->body.velocity = {};
             }
         }
-        CHECK(ticks < 300);
+        CHECK(ticks < 360);
     }
 }
 

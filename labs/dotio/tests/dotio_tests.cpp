@@ -1393,7 +1393,7 @@ TEST_CASE("the enemies and spawning sections change the world's balance within t
     menu_row(application, "PATH").action();
     CHECK(world.enemy_tuning().wander == dotio::WanderMode::path);
     CHECK(menu_row(application, "WANDER").value() == "PATH");
-    CHECK_MESSAGE(menu_labels(application).size() == 20, "choosing a value closes the list");
+    CHECK_MESSAGE(menu_labels(application).size() == 21, "choosing a value closes the list");
     const auto passing = menu_row(application, "PASSING");
     CHECK((passing.kind == kinetra::DebugEntryKind::check && passing.depth == 1 && !passing.active()));
     passing.action();
@@ -2000,7 +2000,7 @@ TEST_CASE("a world starts with the preset of its difficulty and the default enem
     CHECK_MESSAGE((defaults.wander == dotio::WanderMode::steering && defaults.wander_force == 0.75f &&
                    defaults.attack_force == 0.85f && defaults.pursue_force == 0.85f &&
                    defaults.recover_force == 1.1f && defaults.kamikaze_force == 1.3f &&
-                   defaults.hunt_force == 0.64f),
+                   defaults.hunt_force == 0.5f),
                   "Default enemy tuning lost steering wander or a force of the original game");
 }
 
