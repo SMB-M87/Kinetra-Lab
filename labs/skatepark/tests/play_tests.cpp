@@ -1,3 +1,5 @@
+#include "kinetra_lab/gif_button.h"
+#include "kinetra_lab/guide.h"
 #include "kinetra_lab/testing/touch_session.h"
 #include "ride_helpers.h"
 
@@ -12,6 +14,7 @@
 #include "skatepark/presentation/skateboard.h"
 
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/explain_mode.h>
 
 #include <doctest/doctest.h>
@@ -24,6 +27,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using kinetra::Key;
@@ -35,15 +39,23 @@ using skatepark::RideView;
 namespace {
 
 constexpr Vec2 desktop{1280, 800}, phone{390, 844}, phone_on_its_side{844, 390};
+constexpr auto gif_button = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown);
 
 skatepark::Park small_park() {
     return {skatepark::testing::ground(24, 24)};
 }
 
+std::shared_ptr<kinetra_lab::GuideMemory> with_gif_button() {
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->gif = std::make_shared<kinetra_lab::GifPress>();
+    return guide;
+}
+
 struct Player {
     explicit Player(Vec2 viewport = desktop, const skatepark::Park &park = small_park(),
-                    const skatepark::Spot &start = {.place = {-9, 0}})
-        : session(skatepark::create_session(park, start)), touch{*session, {}} {
+                    const skatepark::Spot &start = {.place = {-9, 0}},
+                    const std::shared_ptr<kinetra_lab::GuideMemory> &guide = {})
+        : session(skatepark::create_session(park, start, guide)), touch{*session, {}} {
         touch.camera.viewport = viewport;
         touch.frames();
     }
@@ -413,11 +425,11 @@ TEST_CASE("Everything shown has a card, in both views, on a phone and a desktop"
         }
 }
 
-TEST_CASE("The buttons stay on the screen, off each other and off the help button") {
-    for (const Vec2 viewport : {desktop, phone, phone_on_its_side}) {
+TEST_CASE("The buttons stay on the screen, off each other and off the GIF button, and hold their words") {
+    for (const Vec2 viewport : {desktop, phone, phone_on_its_side, Vec2{360, 640}, Vec2{320, 568}}) {
         CAPTURE(viewport.x);
         const kinetra::ui::Rect screen{{0, 0}, viewport};
-        float right = kinetra_lab::Guide::help_rect().right();
+        float right = gif_button.right();
         for (const auto action : skatepark::screen_actions) {
             const auto button = skatepark::button_rect(action, viewport);
             CHECK(button.left() > right);
@@ -425,7 +437,85 @@ TEST_CASE("The buttons stay on the screen, off each other and off the help butto
             CHECK(screen.contains(button.corner + button.size));
             right = button.right();
         }
+        const auto theme = kinetra::ui::default_theme();
+        for (const auto &[action, word] : {std::pair{RideAction::build, "BUILD"},
+                                           {RideAction::camera, "CAMERA"},
+                                           {RideAction::restart, "RESTART"},
+                                           {RideAction::pause, "PAUSE"}})
+            CHECK(skatepark::button_rect(action, viewport).size.x >=
+                  kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, word) + 2);
     }
+}
+
+TEST_CASE(
+    "A press on GIF asks for one GIF and reaches neither the ride nor the builder, by mouse and finger") {
+    enum class Way { none, mouse, finger };
+    constexpr std::array across{0.05f, 0.5f, 0.95f};
+    for (const Vec2 viewport : {desktop, Vec2{320, 568}})
+        for (const bool building : {false, true}) {
+            CAPTURE(viewport.x);
+            CAPTURE(building);
+            const auto played = [&](Way way) {
+                CAPTURE(int(way));
+                const auto guide = with_gif_button();
+                auto player = std::make_unique<Player>(viewport, small_park(),
+                                                       skatepark::Spot{.place = {-9, 0}}, guide);
+                if (building)
+                    player->tap(Key::b);
+                else
+                    player->hold(Key::w, 0.3);
+                REQUIRE(player->session->build().open() == building);
+                auto &input = player->touch.input;
+                for (const float part : across) {
+                    CAPTURE(part);
+                    const Vec2 at = gif_button.corner + Vec2{gif_button.size.x * part, gif_button.size.y / 2};
+                    if (way == Way::mouse)
+                        input.move_to(at).press_button(kinetra::MouseButton::left);
+                    if (way == Way::finger)
+                        input.touch_down(3, at);
+                    player->touch.frames(4);
+                    if (way == Way::mouse)
+                        input.release_button(kinetra::MouseButton::left);
+                    if (way == Way::finger)
+                        input.touch_up(3);
+                    player->touch.frames(4);
+                    CHECK(guide->gif->take() == (way != Way::none));
+                    CHECK_FALSE(guide->gif->take());
+                }
+                return player;
+            };
+            const auto quiet = played(Way::none);
+            for (const auto way : {Way::mouse, Way::finger}) {
+                CAPTURE(int(way));
+                const auto pressed = played(way);
+                CHECK(pressed->state() == quiet->state());
+                CHECK(pressed->session->view() == quiet->session->view());
+                CHECK(pressed->session->paused() == quiet->session->paused());
+                CHECK(pressed->session->build().open() == building);
+                CHECK(pressed->session->park().size() == quiet->session->park().size());
+                CHECK(pressed->unexplained() == 0);
+            }
+        }
+}
+
+TEST_CASE("On a narrow phone a finger between GIF and BUILD presses one of the two, never both") {
+    const auto guide = with_gif_button();
+    Player player({320, 568}, small_park(), {.place = {-9, 0}}, guide);
+    const auto build = skatepark::button_rect(RideAction::build, player.touch.camera.viewport);
+    int gifs = 0, builds = 0;
+    for (float x = gif_button.left() + 1; x < build.right(); x += 2) {
+        CAPTURE(x);
+        player.finger({x, gif_button.center().y});
+        const bool gif = guide->gif->take(), built = player.session->build().open();
+        CHECK(gif != built);
+        gifs += gif;
+        builds += built;
+        if (built)
+            player.tap(Key::b);
+        REQUIRE_FALSE(player.session->build().open());
+    }
+    CHECK(gifs >= 17);
+    CHECK(builds >= 17);
 }
 
 TEST_CASE("The strip tells speed and state, and how to start until the rider rolls") {

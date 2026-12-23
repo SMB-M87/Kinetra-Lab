@@ -1500,7 +1500,8 @@ constexpr std::array gif_labs{std::pair{Variant::demo, std::string_view("-demo.g
                               std::pair{Variant::dotio, std::string_view("-dotio.gif")},
                               std::pair{Variant::i4sim, std::string_view("-i4sim.gif")},
                               std::pair{Variant::evo, std::string_view("-evo.gif")},
-                              std::pair{Variant::reversi, std::string_view("-reversi.gif")}};
+                              std::pair{Variant::reversi, std::string_view("-reversi.gif")},
+                              std::pair{Variant::skatepark, std::string_view("-skatepark.gif")}};
 const Vec2 gif_place = SettingsOverlay::gif_cell(GifButton::shown).center();
 }
 
