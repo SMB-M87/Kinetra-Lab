@@ -522,6 +522,15 @@ std::unique_ptr<Application> Application::copy() const {
     made->ticks_total_ = ticks_total_;
     made->tick_ = tick_;
     made->run_ = run_;
+    made->time_ = time_;
+    made->selected_enemy_ = selected_enemy_;
+    made->camera_locked = camera_locked;
+    made->debug = debug;
+    made->ghost = ghost;
+    made->invulnerable = invulnerable;
+    made->ups = ups;
+    made->tick_limit = tick_limit;
+    made->run_factor = run_factor;
     return made;
 }
 
