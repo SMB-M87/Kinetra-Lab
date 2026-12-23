@@ -246,20 +246,30 @@ TEST_CASE("a full open world gives up no food for a piece that the season refuse
     auto settings = bare(4, 0);
     settings.habitat = evo::Habitat::open;
     settings.half_extents = {32, 20};
-    settings.rest_cost = 0;
+    settings.rest_cost = settings.speed_cost = 0;
     settings.lifespan = 1e6f;
     settings.food_at_start = settings.food_limit = 80;
     settings.food_per_second = 20;
     settings.climate = seasons(40, 1, 1e6f);
-    evo::World world(settings, 3, still());
+    evo::World world(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(1, 0), 0}});
     REQUIRE(world.food().size() == 80);
-    std::size_t fewest = 80;
-    for (int second = 0; second < 40; ++second) {
-        run(world, per_second);
-        fewest = std::min(fewest, world.food().size());
+    int left_behind_in_winter = 0, lost = 0;
+    for (int tick = 0; tick < 40 * per_second; ++tick) {
+        const auto before = world.food().size();
+        const auto eaten = world.tally().eaten;
+        const bool winter = world.season({}).value_or(1) < 0.5f;
+        const auto left_behind = [&](kinetra::Vec2 piece) {
+            return std::ranges::all_of(world.creatures(), [&](const evo::Creature &creature) {
+                return kinetra::distance(creature.position, piece) > 70;
+            });
+        };
+        if (winter && before == 80 && std::ranges::any_of(world.food(), left_behind))
+            ++left_behind_in_winter;
+        world.tick();
+        lost += world.food().size() + (world.tally().eaten - eaten) < before ? 1 : 0;
     }
-    CHECK(fewest + world.tally().eaten >= 80);
-    CHECK(fewest > 70);
+    CHECK(left_behind_in_winter > 30);
+    CHECK(lost == 0);
 }
 
 TEST_CASE("a patch lives as many pieces with seasons as without, and stands still while the world is full "
@@ -418,6 +428,11 @@ TEST_CASE("a stored world takes the layer it lacks and keeps the one it has (#63
         CHECK(world->season({}).has_value());
         CHECK(stored(*world) == stored(evo::World(both, 3, still())));
     }
+    const auto large = large_world();
+    auto large_grounded = large;
+    large_grounded.ground.mode = evo::GroundMode::on;
+    const auto given = restored(stored(evo::World(large, 3, still())), large_grounded);
+    CHECK(given.ground()->richness(maze) == 0.6f);
 }
 
 TEST_CASE("stored seasons that name something unknown or out of range are refused (#632)") {
@@ -494,7 +509,9 @@ TEST_CASE("an observatory writes the season at each tribe's middle and the groun
     for (const auto mode : {evo::GroundMode::off, evo::GroundMode::on}) {
         CAPTURE(evo::ground_mode_name(mode));
         auto settings = large_world();
+        settings.start = evo::Region::maze;
         settings.founders = 6;
+        settings.rest_cost = 0;
         settings.climate = seasons(100);
         settings.ground.mode = mode;
         evo::World world(settings, 7, still());
@@ -526,11 +543,9 @@ TEST_CASE("an observatory writes the season at each tribe's middle and the groun
                 sum = sum + creature.position;
                 ++living;
             }
-        if (living > 0)
-            CHECK(real_after(tribes.back(), "season") ==
-                  doctest::Approx(world.season(sum / living).value_or(0)).epsilon(1e-4));
-        else
-            CHECK(tribes.back().find("\"season\":null") != std::string::npos);
+        REQUIRE(living > 0);
+        CHECK(real_after(tribes.back(), "season") ==
+              doctest::Approx(world.season(sum / living).value_or(0)).epsilon(1e-4));
         CHECK((tribes.back().find("\"grazers\":") != std::string::npos) == with_ground);
 
         const auto places = sink.of("place");
