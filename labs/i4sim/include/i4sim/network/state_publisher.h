@@ -16,6 +16,7 @@
 namespace i4sim::network {
 inline constexpr int message_version = 1;
 
+bool every_broker_takes(std::string_view text);
 std::string topic_part(std::string_view name);
 std::string topic_root(std::string_view name);
 kinetra::mqtt::Message gone_message(std::string_view name);
@@ -60,5 +61,6 @@ class StatePublisher {
     std::optional<Time> units_at_, totals_at_;
     std::uint64_t round_{};
     std::size_t connections_{}, refused_{};
+    bool gone_sent_{};
 };
 }

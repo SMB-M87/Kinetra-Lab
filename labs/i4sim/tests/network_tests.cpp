@@ -1,4 +1,5 @@
 #include "i4sim/network/mqtt_link.h"
+#include "i4sim/network/pace.h"
 #include "i4sim/network/state_publisher.h"
 
 #include <kinetra/control/socket.h>
@@ -786,4 +787,52 @@ TEST_CASE("a name with a control character above ASCII is refused, and in a floo
           i4sim::network::topic_part("left" + application_command));
     CHECK(i4sim::network::topic_part("\xc2\xa0") == "\xc2\xa0");
     CHECK_NOTHROW(i4sim::network::mqtt_settings("localhost", "\xc3\x89tage"));
+}
+
+TEST_CASE("characters that Unicode sets aside are escaped too, and their neighbours are not") {
+    for (const std::string_view aside : {"\xef\xbf\xbe", "\xef\xbf\xbf", "\xef\xb7\x90", "\xef\xb7\xaf",
+                                         "\xf0\x9f\xbf\xbe", "\xf4\x8f\xbf\xbf"}) {
+        CAPTURE(aside);
+        CHECK_FALSE(i4sim::network::every_broker_takes(aside));
+        CHECK(i4sim::network::topic_part(aside).size() == 3 * aside.size());
+    }
+    for (const std::string_view kept :
+         {"\xef\xbf\xbd", "\xef\xb7\x8f", "\xef\xb7\xb0", "\xf0\x9f\xbf\xbd", "\xc3\x82", "a"}) {
+        CAPTURE(kept);
+        CHECK(i4sim::network::every_broker_takes(kept));
+        CHECK(i4sim::network::topic_part(kept) == kept);
+    }
+}
+
+TEST_CASE("leaving goes on where the broker stopped taking, and says gone once") {
+    const auto simulation = small_floor();
+    NarrowMessenger narrow;
+    StatePublisher publisher(narrow, "hall");
+    narrow.room = 1000;
+    publisher.update(&simulation, {});
+    const auto shown = narrow.taken.size();
+    narrow.taken.clear();
+    int attempts = 0;
+    for (bool left = false; !left; ++attempts) {
+        REQUIRE(attempts < 1000);
+        narrow.room = 2;
+        left = publisher.leave();
+    }
+    CHECK(attempts > 1);
+    REQUIRE(narrow.taken.size() == shown);
+    CHECK(narrow.taken.front().topic == root + "status");
+    CHECK(std::ranges::count(narrow.taken, root + "status", &kinetra::mqtt::Message::topic) == 1);
+}
+
+TEST_CASE("the pace counts from the start, makes up for a slow tick and not for a long pause") {
+    using i4sim::network::Pace;
+    const Pace::Clock::time_point start{1h};
+    Pace pace(5ms);
+    CHECK(pace.after_frame(start, true) == start + 5ms);
+    CHECK(pace.after_frame(start + 7ms, true) == start + 10ms);
+    CHECK(pace.after_frame(start + 30ms, true) == start + 15ms);
+    CHECK(pace.after_frame(start + 30ms, true) == start + 20ms);
+    CHECK(pace.after_frame(start + 1s, true) == start + 1s - Pace::longest_lag + 5ms);
+    CHECK(pace.after_frame(start + 2s, false) == start + 2s);
+    CHECK(pace.after_frame(start + 2s, true) == start + 2s + 5ms);
 }

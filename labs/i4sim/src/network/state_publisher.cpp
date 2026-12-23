@@ -107,20 +107,49 @@ std::string order_topic(std::uint64_t id) {
 }
 }
 
+std::size_t refused_character(std::string_view text) {
+    const auto byte = [&](std::size_t at) {
+        return at < text.size() ? static_cast<unsigned char>(text[at]) : 0U;
+    };
+    const auto first = byte(0), second = byte(1), third = byte(2), fourth = byte(3);
+    if (first < 0x20 || first == 0x7f)
+        return text.empty() ? 0 : 1;
+    if (first == 0xc2 && second >= 0x80 && second <= 0x9f)
+        return 2;
+    if (first == 0xef && ((second == 0xb7 && third >= 0x90 && third <= 0xaf) ||
+                          (second == 0xbf && (third == 0xbe || third == 0xbf))))
+        return 3;
+    if (first >= 0xf0 && (second & 0xfU) == 0xf && third == 0xbf && (fourth == 0xbe || fourth == 0xbf))
+        return 4;
+    return 0;
+}
+
+bool every_broker_takes(std::string_view text) {
+    if (!kinetra::mqtt::text_valid(text))
+        return false;
+    for (std::size_t at = 0; at < text.size(); ++at)
+        if (refused_character(text.substr(at)) > 0)
+            return false;
+    return true;
+}
+
 std::string topic_part(std::string_view name) {
-    constexpr std::string_view digits = "0123456789ABCDEF";
-    constexpr unsigned char first_printable = 0x20, delete_character = 0x7f;
+    constexpr std::string_view digits = "0123456789ABCDEF", separators = "/+#%";
     std::string result;
-    for (const char letter : name) {
-        const auto byte = static_cast<unsigned char>(letter);
-        if (byte >= first_printable && byte != delete_character &&
-            std::string_view("/+#%").find(letter) == std::string_view::npos) {
-            result += letter;
-        } else {
-            result += '%';
-            result += digits[byte >> 4U];
-            result += digits[byte & 0xfU];
+    std::size_t escaped = 0;
+    for (std::size_t at = 0; at < name.size(); ++at) {
+        if (escaped == 0)
+            escaped =
+                separators.find(name[at]) != std::string_view::npos ? 1 : refused_character(name.substr(at));
+        if (escaped == 0) {
+            result += name[at];
+            continue;
         }
+        const auto byte = static_cast<unsigned char>(name[at]);
+        result += '%';
+        result += digits[byte >> 4U];
+        result += digits[byte & 0xfU];
+        --escaped;
     }
     return result;
 }
@@ -273,12 +302,15 @@ bool StatePublisher::publish(const std::string &topic, std::string_view payload,
 }
 
 bool StatePublisher::leave() {
-    if (!messenger_.connected() || !publish(gone_.topic, gone_.payload, true))
+    if (!messenger_.connected() || (!gone_sent_ && !publish(gone_.topic, gone_.payload, true)))
         return false;
-    for (const auto &[name, topic] : topics_)
-        if (topic.held && topic.group != Group::status && !publish(name, {}, true))
-            break;
-    topics_.clear();
+    gone_sent_ = true;
+    while (!topics_.empty()) {
+        const auto at = topics_.begin();
+        if (at->second.held && at->second.group != Group::status && !publish(at->first, {}, true))
+            return false;
+        topics_.erase(at);
+    }
     cleared_.clear();
     return true;
 }

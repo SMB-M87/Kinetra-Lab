@@ -1,6 +1,7 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/control.h"
 #include "i4sim/network/mqtt_link.h"
+#include "i4sim/network/pace.h"
 #include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/inspector.h"
 #include "i4sim/simulation/simulation.h"
@@ -67,24 +68,20 @@ class ShownRun : public i4sim::ControlledRun {
   public:
     ShownRun(const std::filesystem::path &blueprint, std::uint32_t seed, unsigned ups, kinetra::Log *log,
              std::optional<i4sim::network::MqttLink> &link)
-        : ControlledRun(blueprint, seed, ups, log), link_(link), frame_time_(real_time(1, ups)) {}
+        : ControlledRun(blueprint, seed, ups, log), link_(link), pace_(real_time(1, ups)) {}
 
     void frame() {
         const auto before = ticks();
         ControlledRun::frame();
         if (!link_ || quit())
             return;
-        const auto now = std::chrono::steady_clock::now();
-        due_ = std::max(due_, now);
-        if (ticks() != before)
-            due_ += frame_time_;
-        link_->update_until(due_, &controller().simulation());
+        const auto due = pace_.after_frame(std::chrono::steady_clock::now(), ticks() != before);
+        link_->update_until(due, &controller().simulation());
     }
 
   private:
     std::optional<i4sim::network::MqttLink> &link_;
-    std::chrono::steady_clock::duration frame_time_;
-    std::chrono::steady_clock::time_point due_{};
+    i4sim::network::Pace pace_;
 };
 int replay(const kinetra_lab::RecordOptions &options, const kinetra_lab::LogOptions &log_options) {
     const auto record = kinetra_lab::read_record(kinetra_lab::utf8_path(*options.replay), i4sim::record_kind,

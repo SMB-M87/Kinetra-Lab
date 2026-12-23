@@ -2,8 +2,6 @@
 
 #include "kinetra_lab/arguments.h"
 
-#include <kinetra/network/mqtt_topic.h>
-
 #include <algorithm>
 #include <stdexcept>
 #include <thread>
@@ -14,11 +12,6 @@ using Clock = std::chrono::steady_clock;
 
 constexpr std::string_view category = "i4sim.mqtt";
 constexpr std::chrono::milliseconds goodbye_step{2};
-
-bool control_character(char letter) {
-    const auto byte = static_cast<unsigned char>(letter);
-    return byte < 0x20 || byte == 0x7f;
-}
 
 kinetra::mqtt::ClientOptions client_options(const MqttSettings &settings) {
     const auto gone = gone_message(settings.name);
@@ -32,8 +25,7 @@ kinetra::mqtt::ClientOptions client_options(const MqttSettings &settings) {
 }
 
 MqttSettings mqtt_settings(std::string_view address, std::string_view name) {
-    if (name.empty() || name.size() > longest_mqtt_name || !kinetra::mqtt::text_valid(name) ||
-        std::ranges::any_of(name, control_character))
+    if (name.empty() || name.size() > longest_mqtt_name || !every_broker_takes(name))
         throw std::invalid_argument("--mqtt-name takes 1 to " + std::to_string(longest_mqtt_name) +
                                     " bytes of text without control characters");
     MqttSettings settings;
@@ -82,8 +74,16 @@ bool MqttLink::leave(const Simulation *simulation) {
     client_.poll(Clock::now());
     if (simulation)
         publisher_.update(simulation, Clock::now());
-    if (!publisher_.leave())
-        return false;
+    while (!publisher_.leave()) {
+        if (!client_.connected() || Clock::now() >= last) {
+            if (log_ && client_.connected())
+                log_->warn(category, "left while the broker still holds parts of the floor",
+                           {{"address", address_}});
+            return false;
+        }
+        std::this_thread::sleep_for(goodbye_step);
+        client_.poll(Clock::now());
+    }
     client_.disconnect();
     while (client_.state() != kinetra::mqtt::ClientState::closed && Clock::now() < last) {
         client_.poll(Clock::now());
