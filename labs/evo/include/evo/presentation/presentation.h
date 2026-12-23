@@ -2,6 +2,7 @@
 
 #include "evo/application.h"
 #include "evo/presentation/hand_controls.h"
+#include "evo/presentation/statistics.h"
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/engine.h>
@@ -88,7 +89,8 @@ struct FlowsPanel {
     kinetra::Aabb litter, heat;
 };
 inline constexpr float flows_panel_clear_top = 48;
-std::optional<FlowsPanel> flows_panel(float bottom, float clear_top = flows_panel_clear_top);
+inline constexpr kinetra::Vec2 flows_panel_size{380, 190};
+FlowsPanel flows_panel(kinetra::Vec2 bottom_left);
 float flows_band(double flow, double largest);
 inline constexpr float flows_band_least = 2, flows_band_most = 26;
 inline constexpr kinetra::Color light_flow_color{0.95f, 0.85f, 0.35f}, plants_flow_color{0.30f, 0.70f, 0.25f},
@@ -123,9 +125,10 @@ struct CensusLayout {
     std::array<kinetra::ui::Rect, 3> rates;
 };
 CensusLayout census_layout(const CensusPanel &panel, const kinetra::ui::Theme &theme, float scale,
-                           float bottom);
+                           kinetra::Vec2 bottom_left);
 inline constexpr float census_width = 236;
-float draw_census(kinetra::Runtime &runtime, const Application &application, kinetra::ui::FrameState &state);
+void draw_census(kinetra::Runtime &runtime, const Application &application, const CensusLayout &layout,
+                 kinetra::ui::FrameState &state);
 
 struct StatisticsStrip {
     std::vector<kinetra::ui::StatusRow> rows;
@@ -133,15 +136,22 @@ struct StatisticsStrip {
     kinetra::ui::StatusStripLayout layout;
     float scale{1};
 };
-StatisticsStrip desktop_statistics(const Application &application, kinetra::Vec2 viewport,
-                                   const kinetra::ui::Theme &theme);
-float census_bottom(const Application &application, kinetra::Vec2 viewport, const kinetra::ui::Theme &theme);
+struct FeedLayout {
+    kinetra::ui::Rect bounds;
+    std::vector<kinetra::ui::Rect> rows;
+};
+FeedLayout feed_layout(std::size_t entries, const kinetra::ui::Theme &theme, float scale,
+                       kinetra::Vec2 bottom_right);
 
 struct StatisticsSheet {
     kinetra::ui::Rect bounds, close;
-    StatisticsStrip strip;
+    StatisticsPicture picture;
+    std::optional<StatisticsStrip> strip;
+    std::optional<CensusLayout> census;
+    std::optional<FeedLayout> chronicle;
+    std::optional<FlowsPanel> flows;
 };
-inline constexpr float statistics_smallest_scale = 1, statistics_sheet_share = 1.f / 3;
+inline constexpr float statistics_sheet_share = 1.f / 3;
 std::optional<StatisticsSheet>
 statistics_sheet(const Application &application, kinetra::Vec2 viewport, const HandControls *controls,
                  const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
@@ -151,7 +161,8 @@ HandToolbar placed_hand(const Application &application, kinetra::Vec2 viewport,
 HandToolbar placed_hand(const Application &application, kinetra::Vec2 viewport, const HandControls *controls,
                         const kinetra::ui::Theme &theme, const std::optional<StatisticsSheet> &sheet);
 inline constexpr float stats_button_width = 48;
-kinetra::ui::Rect stats_button(bool debug);
+kinetra::ui::Rect stats_button(bool debug, kinetra::GifButton gif = kinetra::GifButton::hidden);
+kinetra::ui::Rect stats_button(const Application &application);
 struct StatisticsPress {
     bool taken{}, toggle{};
 };
@@ -182,12 +193,6 @@ kinetra::Aabb night_clock_rect(const Application &application, kinetra::Vec2 vie
 float clock_bottom(const Application &application, kinetra::Vec2 viewport);
 float top_right_bottom(const Application &application, kinetra::Vec2 viewport);
 
-struct FeedLayout {
-    kinetra::ui::Rect bounds;
-    std::vector<kinetra::ui::Rect> rows;
-};
-std::optional<FeedLayout> feed_layout(std::size_t entries, const kinetra::ui::Theme &theme, float scale,
-                                      kinetra::Vec2 viewport, bool brain_shown, float lowered = 0);
 inline constexpr float feed_width = 260;
 
 std::vector<kinetra::ui::LegendRow> overlay_legend_rows(const Application &application,

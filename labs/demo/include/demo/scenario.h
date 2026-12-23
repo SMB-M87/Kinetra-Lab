@@ -23,6 +23,7 @@ enum class Scenario {
 };
 
 std::vector<std::string> scenario_labels();
+std::string scenario_choices();
 std::string_view scenario_label(Scenario scenario);
 std::string_view scenario_name(Scenario scenario);
 std::string_view scenario_summary(Scenario scenario);

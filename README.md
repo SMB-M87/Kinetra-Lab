@@ -104,11 +104,17 @@ The meadow and maze clips use the same seed and follow the three tribes for 96 s
 | **Camps, fire and a village**. Grazers carry wood and stone to camps of their tribe and find fire, shown as the lit ground where no hunter catches them. By the fire come huts, a field and the wheel, each step written in the chronicle at the right: eight simulated minutes in twelve seconds. | ![Evo meadow in which camps with fires and huts appear among orange grazers and red-ringed hunters](docs/media/evo-camps-clip.gif) |
 | **Brain inspector**. A circle marks a green creature's sensing range. The amber and blue squares in the panel show how its neural activations change as it steers. | ![Evo brain inspector with a selected green creature on the left and its neural network on the right](docs/media/evo-brain-clip.gif) |
 
-The capture tool renders the Demo, Dotio and i4sim clips, the tour and the shared UI GIFs. Evo records its own clips. [Media guide](docs/media/README.md)
+The capture tool renders the Demo, Dotio, i4sim and Reversi captures, the tour and the shared UI GIFs. Evo records its own clips. [Media guide](docs/media/README.md)
 
 ### Reversi
 
-The board game on eight by eight squares: enclose the other side's discs to turn them over, and hold the most when nobody can move. You play Black, or White when you choose it, by mouse or tap; a ring marks every move you can make. The launcher offers six opponents, each one idea stronger than the one below: from Random, which takes any legal move, to Solver, which looks as deep as its budget allows and nearly always plays the last twelve squares perfectly. The ladder beside the board counts your games won, drawn and lost against each of them, and keeps them between runs; a game you give up counts as lost. `kinetra_reversi` on its own starts against Random; `--opponent` and `--color` choose another start.
+The board game on eight by eight squares: enclose the other side's discs to turn them over, and hold the most when nobody can move. You play Black, or White when you choose it, by mouse or tap; a ring marks every move you can make. The launcher offers six opponents, each one idea stronger than the one below: from Random, which takes any legal move, to Solver, which looks as deep as its budget allows and nearly always plays the last twelve squares perfectly. The ladder beside the board counts your games won, drawn and lost against each of them, and keeps them between runs; a game you give up counts as lost. `kinetra_reversi` on its own starts against Random; `--opponent` and `--color` choose another start. [Reversi guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Reversi)
+
+It also teaches why a move is good. LOOK INSIDE shows what the opponent looked at and what each of your moves is worth, HINT asks Solver, and TAKE BACK lets you try another move. Afterwards YOUR GAMES keeps the game, and Solver points at the move that cost you most.
+
+| Playing | Looking inside | Looking back |
+| --- | --- | --- |
+| ![Reversi: a disc beside a corner loses that corner to Strategist, TAKE BACK undoes it, and another move is played](docs/media/reversi-clip.gif) | ![Reversi with every move judged: values on the squares, numbered discs for the expected moves, a frame around the hint, and bars for what the value is made of](docs/media/reversi-look-inside.png) | ![YOUR GAMES in Reversi: a game lost by four discs, at move 50, where another square was better by 26 discs](docs/media/reversi-games.png) |
 
 ### Skatepark
 

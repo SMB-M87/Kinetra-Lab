@@ -14,6 +14,16 @@ bool boolean(const nlohmann::json &value, const char *field) {
     return value.get<bool>();
 }
 
+LabViews known_views(const nlohmann::json &views) {
+    LabViews known;
+    if (views.is_object())
+        for (const auto &[lab, name] : views.items())
+            if (const auto *text = name.get_ptr<const std::string *>())
+                if (const auto mode = kinetra::view_named(*text))
+                    known[lab] = *mode;
+    return known;
+}
+
 }
 
 const Document &settings_format() {
@@ -27,6 +37,9 @@ nlohmann::json settings_data(const Settings &settings, SavedSet which) {
         data["calm_mode"] = settings.calm;
     if (which.has(SavedSetting::sound))
         data["sound"] = {{"on", settings.sound_on}, {"volume", settings.volume}};
+    if (which.has(SavedSetting::view))
+        for (const auto &[lab, mode] : settings.views)
+            data["views"][lab] = kinetra::view_name(mode);
     return data;
 }
 
@@ -51,6 +64,9 @@ Settings settings_from(const nlohmann::json &data, Settings fallback, SavedSet w
                 fallback.volume = value;
             }
         }
+    if (which.has(SavedSetting::view))
+        if (const auto found = data.find("views"); found != data.end())
+            fallback.views = known_views(*found);
     return fallback;
 }
 
