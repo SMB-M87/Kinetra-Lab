@@ -144,15 +144,17 @@ std::vector<StartCard> own_cards(FloorFiles &files) {
 }
 
 StartCard shipped_card(const CatalogCard &card) {
-    StartCard result{.kind = card.showcase ? StartCardKind::scene : StartCardKind::blueprint,
-                     .name = card.name,
-                     .text = card.text,
-                     .path = card.path};
+    return {.kind = card.showcase ? StartCardKind::scene : StartCardKind::blueprint,
+            .name = card.name,
+            .text = card.text,
+            .path = card.path};
+}
+
+std::shared_ptr<const RgbaImage> shipped_picture(const StartCard &card) {
     try {
-        result.picture = floor_picture(load_blueprint(card.path));
+        return floor_picture(load_blueprint(card.path));
     } catch (const std::exception &) {
-        result.picture = nullptr;
+        return nullptr;
     }
-    return result;
 }
 }
