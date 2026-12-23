@@ -46,7 +46,7 @@ inline auto route_planner(const RoutePlanning &planning) {
         auto route = navigation.path(from, to);
         if (planning.plans)
             ++*planning.plans;
-        if (planning.searches && !navigation.clear(from, to))
+        if (planning.searches && (route.empty() || !navigation.clear(from, to)))
             ++*planning.searches;
         if (planning.smoothing.method == kinetra::PathSmoothing::none)
             return route;

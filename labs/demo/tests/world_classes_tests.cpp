@@ -207,8 +207,9 @@ TEST_CASE("a route counts as searched unless its goal is in sight of its start (
         const auto planner = demo::route_planner(
             demo::route_planning(navigation, grid, demo::PathSettings{.smoothing = method},
                                  demo::MotionTuning{}, 1, nullptr, &plans, &searches));
-        for (const Case &c : {Case{open, {-6, 6}, 0}, Case{open, {6, 0}, 1}, Case{open, {0, 0}, 1},
-                              Case{pressed, {6, 0}, 1}, Case{pressed, {-8, 0}, 1}, Case{open, {-8, 0}, 0}}) {
+        for (const Case &c :
+             {Case{open, {-6, 6}, 0}, Case{open, {6, 0}, 1}, Case{open, {0, 0}, 1}, Case{pressed, {6, 0}, 1},
+              Case{pressed, {-8, 0}, 1}, Case{open, {-8, 0}, 0}, Case{open, {1e9f, 0}, 1}}) {
             CAPTURE(c.from.x);
             CAPTURE(c.to.x);
             planner(c.from, c.to);
