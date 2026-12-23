@@ -67,7 +67,7 @@ class Planning {
 
     void build(const FloorPlan &floor, const Fleet &fleet);
     void close(const FloorPlan &floor);
-    void reroute(double now);
+    void reroute(const Fleet &fleet, double now);
     const FloorRoadmap &roadmap_from(Vec2 half_extents, Vec2 from);
     Trip trip(Vec2 half_extents, Vec2 from, Vec2 to);
     void watch(const Fleet &fleet, const PerTickSettings &motion, double now);

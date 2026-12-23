@@ -50,7 +50,7 @@ class BenchAdapter {
         "active_goal_mover_s,overlap_violations,motion_violations,conservation_violations,"
         "first_violation_tick,border_stop_ticks,infeasible_stop_ticks,border_contact_ticks,"
         "infeasible_solves,unguarded_solves,plan_goals,plan_goals_without,plans,plans_start_taken,"
-        "plans_goal_taken,plans_no_route,planned_conflicts,plan_arrivals,plan_arrival_s,plan_driven_s,"
+        "plans_goal_taken,plans_no_route,planned_conflicts,plan_arrivals,plan_promised_s,plan_driven_s,"
         "plan_error_s,plans_new_goal,plans_left,plans_retried,plans_extended,plans_displaced,"
         "plans_extend_failed,plans_start_tight,plans_goal_tight,plan_ends_taken";
 

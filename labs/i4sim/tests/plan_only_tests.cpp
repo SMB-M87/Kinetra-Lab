@@ -564,6 +564,74 @@ TEST_CASE("an aisle that closes on the way moves the plan around it, and one tha
     CHECK(shut.planning.counts().goals == 1);
 }
 
+TEST_CASE("two movers that stop in one tick both keep their place, in either order") {
+    for (const std::size_t ahead : {0u, 1u}) {
+        CAPTURE(ahead);
+        const std::size_t behind = 1 - ahead;
+        std::vector<Vec2> places(3, cell(4, 1));
+        places[ahead] = cell(6, 6);
+        places[behind] = cell(4, 6);
+        SetFloor set(places);
+        set.send(ahead, cell(6, 11));
+        set.send(behind, cell(10, 6));
+        set.step();
+        REQUIRE(set.plan(ahead).planned);
+        REQUIRE(set.plan(behind).planned);
+        set.fleet.movers[ahead].operator_held = set.fleet.movers[behind].operator_held = true;
+        set.step();
+        CHECK_FALSE(set.plan(ahead).planned);
+        CHECK_FALSE(set.plan(behind).planned);
+        set.step(1.1 * detail::planning_horizon_seconds);
+        set.send(2, cell(4, 11));
+        set.step();
+        REQUIRE(set.plan(2).planned);
+        float nearest = 1000;
+        for (double time = set.now; time < detail::claimed_until(set.plan(2)); time += 0.01)
+            for (const std::size_t mover : {ahead, behind})
+                nearest = std::min(nearest, gap(set.simulation, 2, position(set.plan(2), time), mover,
+                                                set.fleet.movers[mover].body.position));
+        CHECK(nearest >= 0.99f * float(detail::clearance_mm));
+    }
+}
+
+TEST_CASE("an aisle that closes between a mover and its plan ahead moves the plan out of it") {
+    const Vec2 from = cell(2, 6), to = cell(10, 6);
+    for (const double behind : {0.2, 0.4}) {
+        CAPTURE(behind);
+        SetFloor set({from});
+        const int aisle = set.floor.grid().cell(cell(6, 6));
+        const auto cells = set.floor.aisle_cells(aisle);
+        const auto inside = [&](Vec2 place) {
+            return std::ranges::find(cells, set.floor.grid().cell(place)) != cells.end();
+        };
+        set.send(0, to);
+        set.step();
+        auto &body = set.fleet.movers[0].body;
+        while (!inside(position(set.plan(0), set.now + tick_seconds))) {
+            REQUIRE(set.now < 20);
+            body.position = position(set.plan(0), std::max(set.plan(0).given, set.now - behind));
+            set.step();
+        }
+        body.position = position(set.plan(0), set.now - behind);
+        REQUIRE_FALSE(inside(body.position));
+        set.floor.close_aisle(aisle, true);
+        set.step();
+        REQUIRE(set.plan(0).planned);
+        for (double time = set.now; time < set.now + set.needs(0); time += 0.01)
+            CHECK_FALSE(inside(position(set.plan(0), time)));
+    }
+}
+
+TEST_CASE("a mover beside a goal off the roadmap drives straight to it") {
+    const Vec2 centre = cell(6, 6), from{centre.x + 20, centre.y + 10}, to{centre.x + 20, centre.y - 18};
+    SetFloor set({cell(2, 6)});
+    set.fleet.movers[0].body.position = from;
+    set.send(0, to);
+    set.step();
+    REQUIRE(set.plan(0).planned);
+    CHECK(set.needs(0) == doctest::Approx(set.straight(from, to)).epsilon(0.01));
+}
+
 TEST_CASE("on a factory floor, movers that drive by their plans never leave them and keep the clearance") {
     for (const std::string_view name : {"1680x960+", "3840x2400"}) {
         CAPTURE(name);

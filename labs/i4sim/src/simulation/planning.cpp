@@ -143,7 +143,7 @@ const Planning::FloorRoadmap &Planning::roadmap_from(Vec2 half_extents, Vec2 fro
     return detours_.back();
 }
 
-void Planning::reroute(double now) {
+void Planning::reroute(const Fleet &fleet, double now) {
     for (std::size_t index = 0; index < plans_.size(); ++index) {
         auto &plan = plans_[index];
         if (!plan.moving || pending_[index] != PlanCause::none)
@@ -152,7 +152,7 @@ void Planning::reroute(double now) {
             plan.freed = true;
             continue;
         }
-        Vec2 from = planned_position(plan, now);
+        Vec2 from = fleet.movers[index].body.position;
         const auto &closed = roadmap_from(plan.half_extents, from).closed;
         for (const auto &segment : plan.segments) {
             if (segment.end < now)
@@ -197,6 +197,10 @@ Planning::Trip Planning::trip(Vec2 half_extents, Vec2 from, Vec2 to) {
     };
     result.start = place(from);
     result.goal = from == to ? result.start : place(to);
+    const std::size_t known = base.roadmap.node_count();
+    if (result.start != result.goal && result.start >= known && result.goal >= known &&
+        grid_->clear(from, to, half_extents) && (!base.closed || base.closed->clear(from, to)))
+        extended_.add_edge(result.start, result.goal);
     return result;
 }
 
@@ -348,6 +352,7 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
         auto &plan = plans_[index];
         const bool moving = mover.moving() && !mover.operator_held;
         if (!moving) {
+            pending_[index] = PlanCause::none;
             if (plan.moving && plan.promised && mover.body.position == plan.destination) {
                 ++counts_.arrivals;
                 counts_.planned_seconds += *plan.promised - plan.given;
@@ -396,7 +401,7 @@ void Planning::update(const FloorPlan &floor, const Fleet &fleet, const PerTickS
         close(floor);
     watch(fleet, motion, now);
     if (changed)
-        reroute(now);
+        reroute(fleet, now);
     while (true) {
         std::optional<std::size_t> next;
         for (std::size_t index = 0; index < plans_.size(); ++index)

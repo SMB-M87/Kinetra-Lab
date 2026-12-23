@@ -396,7 +396,7 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                                        "plan_goals_without",   "plans",
                                        "plans_start_taken",    "plans_goal_taken",
                                        "plans_no_route",       "planned_conflicts",
-                                       "plan_arrivals",        "plan_arrival_s",
+                                       "plan_arrivals",        "plan_promised_s",
                                        "plan_driven_s",        "plan_error_s",
                                        "plans_new_goal",       "plans_left",
                                        "plans_retried",        "plans_extended",
