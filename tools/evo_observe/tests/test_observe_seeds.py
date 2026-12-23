@@ -112,6 +112,15 @@ class RunnerTests(unittest.TestCase):
         self.assertAlmostEqual(flows[1]["efficiency_hunters"], 1 / 12)
         self.assertIn("| 1 | 1000 | 11 | 1.0 | 1.10% | 9.09% |", (out / "summary.md").read_text())
 
+    def test_a_second_run_into_the_same_directory_keeps_nothing_of_the_first(self):
+        self.run_runner("--seeds", "1", "--seconds", "120", "--", "--ecology", "flow")
+        out = self.root / "out"
+        (out / "seed-1" / "ground.jsonl").write_text("{}\n", encoding="utf-8")
+        status, text = self.run_runner("--seeds", "1", "--seconds", "120")
+        self.assertEqual(status, 0, text)
+        self.assertEqual([path.name for path in (out / "seed-1").glob("*.jsonl")], ["tribes.jsonl"])
+        self.assertFalse((out / "flows.jsonl").exists())
+
     def test_the_last_line_keeps_food_fires_and_genes(self):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         lines = [{"tick": 60, "seconds": 1.0, "tribe": tribe, "school": school, "role": "grazer",
