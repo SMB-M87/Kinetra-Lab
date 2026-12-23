@@ -14,6 +14,7 @@
 #include <array>
 #include <limits>
 #include <span>
+#include <stdexcept>
 #include <utility>
 
 namespace skatepark {
@@ -40,6 +41,21 @@ struct Choice {
 
 std::string in_quotes(std::string_view name) {
     return '"' + std::string(name) + '"';
+}
+
+std::string too_many_shapes(std::string_view name) {
+    return in_quotes(name) + " has more shapes than a phone can draw, so it cannot be opened.";
+}
+
+std::optional<ParkModel> drawable(const Park &park) {
+    try {
+        ParkModel model(park);
+        if (model.triangles() <= most_park_triangles)
+            return model;
+    } catch (const std::invalid_argument &) {
+        return std::nullopt;
+    }
+    return std::nullopt;
 }
 
 std::string fitting(const ui::Theme &theme, const std::string &text, float width) {
@@ -81,9 +97,11 @@ void add_text(ParksPicture &picture, const ui::Theme &theme, ui::Rect inside, st
 
 }
 
-ParksScreen::ParksScreen(std::shared_ptr<kinetra_lab::Store> store, Park standard, const Spot &start)
-    : shelf_(std::move(store)), standard_{std::string(standard_name), std::move(standard), start},
-      kept_(standard_.park) {
+ParksScreen::ParksScreen(std::shared_ptr<kinetra_lab::Store> store,
+                         std::shared_ptr<kinetra_lab::PageFiles> page, Park standard, const Spot &start,
+                         bool silent)
+    : shelf_(store), files_(std::move(page)), copy_(std::move(store), silent),
+      standard_{std::string(standard_name), std::move(standard), start}, kept_(standard_.park) {
 }
 
 void ParksScreen::begin(const Park &now, const kinetra::Input &input, kinetra::Device device) {
@@ -106,6 +124,8 @@ void ParksScreen::begin(const Park &now, const kinetra::Input &input, kinetra::D
 void ParksScreen::show(const Park &now, const kinetra::Input &input, kinetra::Device device) {
     begin(now, input, device);
     to_list({ParksButton::park, row_of(selected_)});
+    if (note_.text.empty() && !copy_.message().empty())
+        tell(copy_.message() + '.', true);
 }
 
 void ParksScreen::ask_to_leave(const Park &now, const kinetra::Input &input, kinetra::Device device) {
@@ -147,8 +167,17 @@ std::string ParksScreen::told() const {
         case Question::remove:
             return "Remove " + in_quotes(name_of(selected_)) + "? It cannot be brought back.";
         case Question::open:
+            if (!apart_.empty())
+                return "The park in the builder is this file with changes. SAVE FIRST keeps them as " +
+                       in_quotes(apart_) + '.';
+            [[fallthrough]];
         case Question::leave:
             return "The park in the builder has changes that are not saved. Save them first?";
+        case Question::resume:
+            return !waiting()                        ? std::string()
+                   : copy_.waiting()->file.ridable() ? "Go on with the changes you did not save in " +
+                                                           in_quotes(copy_.waiting()->file.kept.name) + '?'
+                                                     : copy_.waiting()->file.message + '.';
         }
     }
     const auto *park = shelf_.at(selected_);
@@ -241,6 +270,8 @@ void ParksScreen::list_page(ParksPicture &picture, const ui::Theme &theme, float
     if (can_type_)
         chosen.push_back({ParksButton::rename, "RENAME", "skatepark.parks.rename", own && opens});
     chosen.push_back({ParksButton::copy, "COPY", "skatepark.parks.copy", opens});
+    chosen.push_back({ParksButton::hand_out, "SHARE", "skatepark.parks.hand_out",
+                      own && opens && why_not(ParksButton::hand_out).empty()});
     chosen.push_back({ParksButton::remove, "REMOVE", "skatepark.parks.remove", own});
     add_line(picture, {{left, top}, {width, height}}, chosen);
     top += height + gap;
@@ -248,7 +279,9 @@ void ParksScreen::list_page(ParksPicture &picture, const ui::Theme &theme, float
     add_text(picture, theme, picture.told, told(), told_lines, note_.refused || !opens);
     top += told_height + gap;
 
-    std::vector<Choice> last{{ParksButton::back, "BACK", "skatepark.parks.back"}};
+    std::vector<Choice> last{
+        {ParksButton::back, "BACK", "skatepark.parks.back"},
+        {ParksButton::open_file, "OPEN FILE", "skatepark.parks.open_file", files_.can_ask()}};
     if (picture.shown < rows()) {
         last.push_back({ParksButton::up, "UP", "skatepark.parks.more", picture.first > 0});
         last.push_back(
@@ -276,7 +309,8 @@ void ParksScreen::name_page(ParksPicture &picture, const ui::Theme &theme) const
 }
 
 void ParksScreen::question_page(ParksPicture &picture, const ui::Theme &theme) const {
-    const float height = actions_.device == kinetra::Device::touch ? touch_height : mouse_height;
+    const bool for_fingers = question_ == Question::resume || actions_.device == kinetra::Device::touch;
+    const float height = for_fingers ? touch_height : mouse_height;
     const float padding = theme.metrics.padding, line = theme.metrics.row_height;
     const float left = picture.panel.left() + padding, width = picture.panel.size.x - 2 * padding;
     const float told_height = static_cast<float>(told_lines) * line;
@@ -285,7 +319,8 @@ void ParksScreen::question_page(ParksPicture &picture, const ui::Theme &theme) c
     add_text(picture, theme, picture.told, told(), told_lines, note_.refused);
     top += told_height + gap;
     std::vector<Choice> answers;
-    constexpr std::string_view card = "skatepark.parks.question";
+    const std::string_view card =
+        question_ == Question::resume ? "skatepark.parks.unsaved" : "skatepark.parks.question";
     switch (question_) {
     case Question::replace:
         answers = {{ParksButton::no, "CHOOSE ANOTHER NAME", card}, {ParksButton::yes, "REPLACE", card}};
@@ -302,6 +337,13 @@ void ParksScreen::question_page(ParksPicture &picture, const ui::Theme &theme) c
         answers = {{ParksButton::yes, "SAVE FIRST", card},
                    {ParksButton::other, "LEAVE WITHOUT SAVING", card},
                    {ParksButton::no, "STAY", card}};
+        break;
+    case Question::resume:
+        if (waiting() && copy_.waiting()->file.ridable())
+            answers.push_back({ParksButton::yes, "GO ON WITH IT", card});
+        if (waiting())
+            answers.push_back({ParksButton::other, "THROW IT AWAY", card});
+        answers.push_back({ParksButton::no, waiting() ? "NOT NOW" : "CLOSE", card});
         break;
     }
     for (const auto &answer : answers) {
@@ -408,6 +450,13 @@ ParksStep ParksScreen::advance(const kinetra::Input &input, const ParkNow &now) 
         press(*std::exchange(pressed_, std::nullopt), now, done);
         return done;
     }
+    if (brought() && page_ == ParksPage::list) {
+        if (files_.brought())
+            bring(files_.take(), done);
+        if (!files_.brought() && visible_ && page_ == ParksPage::list)
+            tell_refused_files();
+        return done;
+    }
     const auto way = [&](UiAction one, UiAction other) {
         return static_cast<int>(actions_[one].started) - static_cast<int>(actions_[other].started);
     };
@@ -499,8 +548,7 @@ void ParksScreen::press(const ParksPress &on, const ParkNow &now, ParksStep &don
         return;
     if (!cell->usable) {
         focus_ = on;
-        tell(on.button == ParksButton::save ? "Nothing has changed since this park was saved or opened."
-                                            : "");
+        tell(why_not(on.button));
         return;
     }
     focus_ = on;
@@ -524,18 +572,19 @@ void ParksScreen::press(const ParksPress &on, const ParkNow &now, ParksStep &don
         save_new(now, done);
         break;
     case ParksButton::open:
-        wanted_ = selected_;
-        then_ = Then::open;
-        if (unsaved_)
-            ask(Question::open);
-        else
-            go_on(done);
+        ask_to_open(selected_, {}, done);
         break;
     case ParksButton::rename:
         ask_name(name_of(selected_), true);
         break;
     case ParksButton::copy:
         copied(selected_.empty() ? shelf_.copy(standard_) : shelf_.copy(selected_));
+        break;
+    case ParksButton::hand_out:
+        hand_out();
+        break;
+    case ParksButton::open_file:
+        files_.ask();
         break;
     case ParksButton::remove:
         ask(Question::remove);
@@ -557,11 +606,17 @@ void ParksScreen::press(const ParksPress &on, const ParkNow &now, ParksStep &don
 
 void ParksScreen::go_back() {
     note_ = {};
-    if (page_ == ParksPage::name && then_ != Then::nothing) {
+    const bool offered = page_ == ParksPage::question && question_ == Question::resume;
+    if (offered && brought()) {
+        files_.let_go();
+        refused_.clear();
+        tell("The file was not opened. Choose what happens to this park first, then open the file again.",
+             true);
+    } else if (page_ == ParksPage::name && then_ != Then::nothing) {
         ask(then_ == Then::leave ? Question::leave : Question::open);
     } else if (page_ == ParksPage::question && question_ == Question::replace) {
         go_to(ParksPage::name, {ParksButton::keep});
-    } else if (page_ == ParksPage::list || then_ == Then::leave) {
+    } else if (page_ == ParksPage::list || then_ == Then::leave || offered) {
         visible_ = false;
     } else {
         to_list({ParksButton::park, row_of(selected_)});
@@ -702,6 +757,89 @@ void ParksScreen::removed(const Shelved &shelved) {
     tell("Removed " + in_quotes(shelved.name) + '.');
 }
 
+std::string ParksScreen::why_not(ParksButton button) const {
+    if (button == ParksButton::save)
+        return "Nothing has changed since this park was saved or opened.";
+    if (button == ParksButton::open_file && !files_.can_ask())
+        return "A list of files cannot be shown here. Drop a park file on this window instead.";
+    if (button != ParksButton::hand_out)
+        return {};
+    if (selected_.empty())
+        return "Everybody has this park already. Save one of your own to share it.";
+    if (selected_ == entry_ && unsaved_)
+        return "This park has changes that are not saved. SAVE it first, then share it.";
+    return {};
+}
+
+void ParksScreen::hand_out() {
+    const auto file = shelf_.open(selected_);
+    if (!file.ridable()) {
+        tell(file.message + '.', true);
+        return;
+    }
+    auto handed = files_.hand_out(file.kept);
+    tell(std::move(handed.note), handed.refused);
+}
+
+void ParksScreen::bring(const kinetra_lab::TakenIn &taken, ParksStep &done) {
+    to_list({ParksButton::open_file});
+    if (taken.state != kinetra_lab::TakenIn::State::chosen) {
+        refuse_file(taken.name, taken.refusal);
+        return;
+    }
+    auto file = read_park_from_outside(taken.bytes);
+    if (!file.ridable()) {
+        refuse_file(taken.name, file.message + '.');
+        return;
+    }
+    if (!drawable(file.kept.park)) {
+        refuse_file(taken.name, too_many_shapes(file.kept.name));
+        return;
+    }
+    file.kept.name = trimmed(file.kept.name);
+    if (file.kept.name == standard_name)
+        file.kept.name = copied_name(standard_name);
+    const auto shelved = shelf_.bring(std::move(file.kept));
+    if (!shelved.done()) {
+        refuse_file(taken.name, shelved.message + '.');
+        return;
+    }
+    selected_ = shelved.entry;
+    note_ = {};
+    const bool changed = unsaved_ && shelved.entry == entry_;
+    ask_to_open(shelved.entry, changed ? shelf_.free_name(shelved.name) : std::string{}, done);
+}
+
+void ParksScreen::refuse_file(std::string name, std::string reason) {
+    if (files_.brought() && reason.find(name) == std::string::npos)
+        reason = name + ": " + reason;
+    refused_.push_back({std::move(name), std::move(reason)});
+}
+
+void ParksScreen::tell_refused_files() {
+    const auto refused = std::exchange(refused_, {});
+    if (refused.empty())
+        return;
+    auto text = refused.front().reason;
+    if (refused.size() > 1) {
+        text = std::to_string(refused.size()) + " files could not be opened:";
+        for (const auto &file : refused)
+            text += (&file == &refused.front() ? " " : ", ") + file.name;
+        text += '.';
+    }
+    tell(std::move(text), true);
+}
+
+void ParksScreen::ask_to_open(std::string entry, std::string apart, ParksStep &done) {
+    wanted_ = std::move(entry);
+    apart_ = std::move(apart);
+    then_ = Then::open;
+    if (unsaved_)
+        ask(Question::open);
+    else
+        go_on(done);
+}
+
 void ParksScreen::go_on(ParksStep &done) {
     const auto then = std::exchange(then_, Then::nothing);
     if (then == Then::leave) {
@@ -726,10 +864,9 @@ void ParksScreen::open(std::string_view entry, ParksStep &done) {
         tell(file.message + '.', true);
         return;
     }
-    ParkModel model(file.kept.park);
-    if (model.triangles() > most_park_triangles) {
-        tell(in_quotes(file.kept.name) + " has more shapes than a phone can draw, so it cannot be opened.",
-             true);
+    auto model = drawable(file.kept.park);
+    if (!model) {
+        tell(too_many_shapes(file.kept.name), true);
         return;
     }
     entry_ = entry;
@@ -737,7 +874,7 @@ void ParksScreen::open(std::string_view entry, ParksStep &done) {
     kept_ = file.kept.park;
     unsaved_ = false;
     visible_ = false;
-    done.opened = OpenedPark{std::move(file.kept.park), file.kept.start, std::move(model)};
+    done.opened = OpenedPark{std::move(file.kept.park), file.kept.start, std::move(*model)};
 }
 
 void ParksScreen::answer(ParksButton button, const ParkNow &now, ParksStep &done) {
@@ -745,15 +882,96 @@ void ParksScreen::answer(ParksButton button, const ParkNow &now, ParksStep &done
         go_back();
         return;
     }
+    if (question_ == Question::resume) {
+        answer_offer(button, done);
+        return;
+    }
     if (question_ == Question::replace) {
         kept(shelf_.replace(replaced_, {field_.text, now.park, now.start}), now, done);
     } else if (question_ == Question::remove) {
         removed(shelf_.remove(selected_));
     } else if (button == ParksButton::other) {
+        if (then_ == Then::leave)
+            copy_.leave();
         go_on(done);
+    } else if (then_ == Then::open && !apart_.empty()) {
+        kept(shelf_.keep({apart_, now.park, now.start}), now, done);
     } else {
         save(now, done);
     }
+}
+
+bool ParksScreen::offer(const Park &now, const kinetra::Input &input, kinetra::Device device) {
+    if (!waiting())
+        return false;
+    begin(now, input, device);
+    if (const auto &found = *copy_.waiting(); found.file.ridable()) {
+        const auto saved = saved_before(found);
+        if (saved && saved->kept.park == found.file.kept.park) {
+            copy_.drop();
+            visible_ = false;
+            return false;
+        }
+    }
+    ask(Question::resume);
+    if (copy_.waiting()->file.ridable())
+        focus_ = ParksPress{ParksButton::yes};
+    return true;
+}
+
+UnsavedNow ParksScreen::unsaved_now(const ParkNow &now) const {
+    return {now.park, now.start, name_, entry_, unsaved(now.park)};
+}
+
+void ParksScreen::follow(const ParkNow &now, double elapsed) {
+    copy_.follow(unsaved_now(now), elapsed);
+}
+
+void ParksScreen::close(const ParkNow &now) {
+    copy_.close(unsaved_now(now));
+}
+
+std::optional<ParkFile> ParksScreen::saved_before(const UnsavedFile &found) {
+    if (!shelf_.at(found.entry))
+        return std::nullopt;
+    auto saved = shelf_.open(found.entry);
+    if (!saved.ridable() || saved.kept.name != found.file.kept.name)
+        return std::nullopt;
+    return saved;
+}
+
+void ParksScreen::answer_offer(ParksButton button, ParksStep &done) {
+    if (button == ParksButton::yes) {
+        resume(done);
+        return;
+    }
+    copy_.drop();
+    if (copy_.message().empty()) {
+        visible_ = false;
+    } else {
+        tell(copy_.message() + '.', true);
+        focus_ = ParksPress{ParksButton::no};
+    }
+}
+
+void ParksScreen::resume(ParksStep &done) {
+    auto model = drawable(copy_.waiting()->file.kept.park);
+    if (!model) {
+        tell(too_many_shapes(copy_.waiting()->file.kept.name), true);
+        return;
+    }
+    auto found = copy_.resume();
+    const auto saved = saved_before(found);
+    entry_ = saved ? found.entry : std::string();
+    name_ = found.file.kept.name;
+    kept_.reset();
+    if (saved)
+        kept_ = saved->kept.park;
+    else if (name_ == standard_name)
+        kept_ = standard_.park;
+    unsaved_ = true;
+    visible_ = false;
+    done.opened = OpenedPark{std::move(found.file.kept.park), found.file.kept.start, std::move(*model)};
 }
 
 }

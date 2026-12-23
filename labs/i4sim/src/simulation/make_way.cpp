@@ -345,4 +345,10 @@ void MakeWay::update(Goals &goals, std::span<const Product> products, const Shut
     lifecycle_.step(world, goals.fleet.movers.size(), goals.tick, goals.motion.settings.make_way,
                     settings(goals.motion));
 }
+
+void MakeWay::cancel(Goals &goals, std::span<const Product> products, const Shuttle &shuttle,
+                     const StallDetector &stalls) {
+    FactoryMakeWayWorld world(goals, products, shuttle, stalls, ended_);
+    lifecycle_.step(world, goals.fleet.movers.size(), goals.tick, false, settings(goals.motion));
+}
 }

@@ -91,6 +91,7 @@ void Simulation::arrange(std::vector<Body> movers, std::size_t player, std::vect
         showcase_runner().stop();
         streamer_.set_origin(arranged);
     }
+    rules_.stop();
     passing_adapter().end(population_.agents());
     bodies_.arrange(movers, player);
     streamer_.place(bodies_);
@@ -259,12 +260,14 @@ void Simulation::command_agent(std::size_t index, Vec2 destination) {
 void Simulation::set_showcase(Showcase showcase) {
     if (scenario_ == Scenario::terrain)
         throw std::invalid_argument("Terrain's streaming changes its agents, so it cannot run a showcase");
-    showcase_runner().start(std::move(showcase), population_.agents(), passing_adapter());
+    showcase_runner().start(std::move(showcase), population_.agents(), passing_adapter(),
+                            rules_.travellers().size());
 }
 
 void Simulation::place_agents(std::span<const BodyHandle> bodies, std::uint32_t seed) {
     population_.place(bodies, seed, bodies_, passing_adapter());
     showcase_runner().stop();
+    rules_.stop();
     selection_.clear();
 }
 
@@ -300,6 +303,10 @@ TickContext Simulation::tick_context(float dt, const PlayerControl &control, boo
 
 void Simulation::update(float dt, const PlayerControl &control) {
     validate(tuning_);
+    if (rules_.run(dt, {bodies_, streamer_, population_, passing_adapter(), selection_})) {
+        record_.forget();
+        steering_inputs_ = {};
+    }
     record_.select(selected_body());
     record_.begin(bodies_.movers(), DiagnosticInputs::kept);
     TickContext context = tick_context(dt, control, reciprocal_avoidance_);

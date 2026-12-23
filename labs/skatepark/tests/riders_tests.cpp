@@ -1,0 +1,356 @@
+#include "riders_helpers.h"
+
+#include "skatepark/offers.h"
+
+#include <kinetra/simulation/math.h>
+
+#include <cmath>
+#include <set>
+
+using namespace skatepark;
+using namespace skatepark::testing;
+
+TEST_CASE(
+    "Riders ride a small park without a fall, a collision or a long wait, with the controls of a rider") {
+    const auto park = small_park();
+    REQUIRE(park_problems(park).empty());
+    Watch watch(park, 3, 1);
+    REQUIRE(watch.riders.count() == 3);
+    Riders again(park, 3, 1), other(park, 3, 2);
+    CHECK(again.fingerprint() == watch.riders.fingerprint());
+    std::vector<Rider> plain;
+    for (std::size_t i = 0; i < watch.riders.count(); ++i)
+        plain.push_back(watch.riders.rider(i));
+    for (int second = 0; second < 12; ++second) {
+        const auto before = watch.riders.ticks();
+        watch.go(1);
+        CHECK(watch.riders.ticks() == before + feel::ticks_per_second);
+    }
+    for (int tick = 0; tick < 3 * feel::ticks_per_second; ++tick) {
+        again.step();
+        other.step();
+        for (std::size_t i = 0; i < plain.size(); ++i)
+            plain[i].step(again.scene(), again.controls(i));
+    }
+    for (std::size_t i = 0; i < plain.size(); ++i)
+        CHECK(plain[i].state().fingerprint() == again.rider(i).state().fingerprint());
+    CHECK(again.fingerprint() != other.fingerprint());
+    Watch short_ride(park, 3, 1);
+    short_ride.go(3);
+    CHECK(short_ride.riders.fingerprint() == again.fingerprint());
+    watch.check_ride();
+    CHECK(watch.rides(PartKind::kicker) + watch.rides(PartKind::pad) > 0);
+}
+
+TEST_CASE("A park without level ground has no riders, and a small one has fewer than asked") {
+    for (const auto &park : {Park{}, Park{ground(1, 1)}, Park{ground(40, 1)}}) {
+        Riders riders(park, 8, 1);
+        CHECK(riders.count() == 0);
+        const auto print = riders.fingerprint();
+        riders.step();
+        CHECK(riders.ticks() == 1);
+        CHECK(riders.fingerprint() != print);
+    }
+    CHECK(Riders({ground(20, 20)}, 0, 1).count() == 0);
+    const auto count = Riders({ground(8, 8)}, 50, 1).count();
+    CHECK(count > 0);
+    CHECK(count < 50);
+}
+
+TEST_CASE("Riders start on level ground, apart, each with room to roll") {
+    const auto park = reference_park();
+    for (const std::uint32_t seed : {1u, 2u, 3u}) {
+        const Riders riders(park, 8, seed);
+        REQUIRE(riders.count() == 8);
+        for (std::size_t i = 0; i < riders.count(); ++i) {
+            const auto &board = riders.rider(i).state().board;
+            CHECK(board.up().z > 0.999f);
+            for (std::size_t other = 0; other < i; ++other)
+                CHECK(kinetra::distance(place_of(riders.rider(i)), place_of(riders.rider(other))) >=
+                      2 * Riders::room);
+        }
+    }
+}
+
+TEST_CASE("Every kind of part but the floor has a line that starts on level ground") {
+    const auto park = reference_park();
+    const auto place = park_scene(park);
+    const Lines lines(park, place);
+    std::set<PartKind> kinds;
+    for (const auto &line : lines.lines()) {
+        kinds.insert(park.at(line.part).kind);
+        CHECK(kinetra::length(line.way) == doctest::Approx(1));
+        REQUIRE_FALSE(line.run_ups.empty());
+        for (const float run_up : line.run_ups) {
+            const auto start = line.at(-line.half_length - run_up, 0);
+            CHECK(lines.level(start));
+            CHECK_FALSE(line.over(start));
+        }
+    }
+    CHECK(kinds.size() == static_cast<std::size_t>(PartKind::count) - 2);
+    CHECK_FALSE(kinds.contains(PartKind::ground));
+    CHECK_FALSE(kinds.contains(PartKind::terrain));
+}
+
+TEST_CASE("A route goes around what stands in the way, in the places of the park") {
+    const Park park{
+        ground(20, 20),
+        {.kind = PartKind::platform, .sizes = {{Size::length, 2}, {Size::width, 10}, {Size::height, 1}}}};
+    REQUIRE(park_problems(park).empty());
+    const auto place = park_scene(park);
+    const Lines lines(park, place);
+    const kinetra::Vec2 from{-6, 0}, to{6, 0};
+    CHECK_FALSE(lines.level({1, 0}));
+    auto route = lines.route(from, to);
+    REQUIRE(route.size() > 1);
+    CHECK(kinetra::distance(route.back(), to) < 0.01f);
+    float farthest = 0;
+    for (const auto corner : route) {
+        CHECK(lines.level(corner));
+        farthest = std::max(farthest, std::abs(corner.y));
+    }
+    CHECK(farthest > 5);
+    const auto whole = route;
+    const auto target = lines.ahead(from, route, 2);
+    CHECK(lines.level(target));
+    CHECK(kinetra::distance(target, to) < kinetra::distance(from, to) + 1);
+    CHECK(kinetra::distance(route.back(), whole.back()) < 0.001f);
+}
+
+TEST_CASE("A rider who starts lined up crosses the part and says so") {
+    const auto park = small_park();
+    const auto place = park_scene(park);
+    const Lines lines(park, place);
+    const auto line = std::ranges::find_if(lines.lines(), [&](const Line &found) {
+        return park[found.part].kind == PartKind::kicker && !found.hop;
+    });
+    REQUIRE(line != lines.lines().end());
+    const auto start = line->at(-line->half_length - 3, 0);
+    int turn = 0;
+    while (turn < turns - 1 && kinetra::dot(heading(turn), line->way) < 0.99f)
+        ++turn;
+    Rider rider(place.scene, {.place = start, .turn = turn});
+    Plan plan{.line = *line};
+    plan.speed = 4;
+    Pilot pilot(lines, plan);
+    bool over = false;
+    for (int tick = 0; tick < 8 * feel::ticks_per_second && !pilot.finished(); ++tick) {
+        rider.step(place.scene, pilot.steer(rider));
+        over = over || line->over(place_of(rider));
+    }
+    CHECK(pilot.finished());
+    CHECK(over);
+    CHECK(line->along(place_of(rider)) > line->half_length);
+    CHECK(rider.state().falls == 0);
+    for (int tick = 0; tick < 4 * feel::ticks_per_second; ++tick)
+        rider.step(place.scene, hold_still(rider));
+    CHECK(rider.speed() < 0.05f);
+}
+
+TEST_CASE("Riders ask for no more than a player's keys, buttons and stick can give") {
+    const Park park{ground(12, 12)};
+    Riders riders(park, 8, 2);
+    REQUIRE(riders.count() > 0);
+    std::vector<bool> restarted(riders.count());
+    const auto a_stick_reaches = [](float share) { return std::isfinite(share) && std::abs(share) <= 1; };
+    for (int tick = 0; tick < 8 * feel::ticks_per_second; ++tick) {
+        riders.step();
+        for (std::size_t i = 0; i < riders.count(); ++i) {
+            const auto &controls = riders.controls(i);
+            REQUIRE(a_stick_reaches(controls.direction.x));
+            REQUIRE(a_stick_reaches(controls.direction.y));
+            REQUIRE_FALSE((controls.restart && restarted[i]));
+            restarted[i] = controls.restart;
+        }
+    }
+}
+
+TEST_CASE("A part counts as ridden once the rider has been over it, not before") {
+    const auto park = small_park();
+    Riders riders(park, 3, 1);
+    REQUIRE(riders.count() == 3);
+    std::vector<std::set<std::size_t>> been(riders.count());
+    std::uint32_t rides = 0;
+    for (int tick = 0; tick < 12 * feel::ticks_per_second; ++tick) {
+        riders.step();
+        for (std::size_t i = 0; i < riders.count(); ++i) {
+            const auto here = place_of(riders.rider(i));
+            for (std::size_t part = 1; part < park.size(); ++part) {
+                const auto box = park_extent({park[part]});
+                if (here.x >= box.min.x && here.y >= box.min.y && here.x <= box.max.x && here.y <= box.max.y)
+                    been[i].insert(part);
+                CAPTURE(tick);
+                CAPTURE(i);
+                CAPTURE(name(park[part].kind));
+                if (riders.rides(i)[part] > 0)
+                    REQUIRE(been[i].contains(part));
+                rides += riders.rides(i)[part];
+            }
+        }
+    }
+    CHECK(rides > 0);
+}
+
+TEST_CASE("Riders start where they can stand still, also between parts nobody drew") {
+    const auto park = random_park(141, 12, 30);
+    REQUIRE(park_problems(park).empty());
+    const Riders riders(park, 8, 141);
+    REQUIRE(riders.count() > 4);
+    for (std::size_t i = 0; i < riders.count(); ++i) {
+        CAPTURE(i);
+        Rider rider = riders.rider(i);
+        const auto start = place_of(rider);
+        for (int tick = 0; tick < feel::ticks_per_second; ++tick)
+            rider.step(riders.scene(), hold_still(rider));
+        CHECK(kinetra::distance(place_of(rider), start) < 0.1f);
+        for (const auto &wheel : rider.state().board.wheels) {
+            REQUIRE(wheel);
+            CHECK(wheel->normal.z > 0.97f);
+        }
+    }
+}
+
+TEST_CASE("Two separate floors both get riders, and a scrap of floor beside them gets none") {
+    auto left = ground(16, 16), right = ground(16, 16), scrap = ground(4, 4);
+    left.place = {-12, 0};
+    right.place = {12, 0};
+    scrap.place = {0, 14};
+    const Park park{left, right, scrap};
+    REQUIRE(park_problems(park).empty());
+    const Riders riders(park, 16, 1);
+    int on_left = 0, on_right = 0;
+    for (std::size_t i = 0; i < riders.count(); ++i) {
+        const auto place = place_of(riders.rider(i));
+        CHECK(place.y < 9);
+        ++(place.x < 0 ? on_left : on_right);
+    }
+    CHECK(on_left > 2);
+    CHECK(on_right > 2);
+}
+
+Part offered(PartKind kind, kinetra::Vec2 place, int turn = 0) {
+    Part part = *std::ranges::find(parts_on_offer(), kind, &Part::kind);
+    part.place = place;
+    part.turn = turn;
+    return part;
+}
+
+TEST_CASE("A park with too little level ground for a rider has none, whatever stands in it") {
+    std::vector<Park> parks;
+    for (const float width : {1.6f, 1.7f, 1.8f})
+        parks.push_back({ground(24, width),
+                         {.kind = PartKind::pad,
+                          .sizes = {{Size::length, 1}, {Size::width, 0.5f}, {Size::height, 0.25f}}}});
+    parks.push_back({offered(PartKind::stairs, {0.5f, 3.5f}, 7), offered(PartKind::kicker, {-4.5f, -2}, 1)});
+    for (std::size_t i = 0; i < parks.size(); ++i) {
+        CAPTURE(i);
+        REQUIRE(park_problems(parks[i]).empty());
+        Riders riders(parks[i], 8, 1);
+        CHECK(riders.count() == 0);
+        riders.step();
+    }
+}
+
+TEST_CASE("A line keeps to the floor beside its part, also when the next floor is close") {
+    auto next = ground(12, 10);
+    next.place = {-12.6f, 0};
+    for (const float along : {2.f, 1.5f, 1.f}) {
+        CAPTURE(along);
+        const Park park{ground(12, 10), next, offered(PartKind::kicker, {along, 0})};
+        REQUIRE(park_problems(park).empty());
+        const Lines lines(park, park_scene(park));
+        const auto own = lines.region({4.5f, 3});
+        REQUIRE(own);
+        REQUIRE(own != lines.region(next.place));
+        REQUIRE_FALSE(lines.lines().empty());
+        for (const auto &line : lines.lines()) {
+            CAPTURE(line.number);
+            CHECK(line.region == *own);
+            for (const float run_up : line.run_ups)
+                CHECK(lines.region(line.at(-line.half_length - run_up, 0)) == own);
+        }
+    }
+}
+
+TEST_CASE("A route leads across the largest floor, and none leads to another floor") {
+    auto small = ground(8, 8);
+    small.place = {0, 60};
+    const Park park{ground(100, 100), small};
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    const kinetra::Vec2 from{-47, -47};
+    for (const kinetra::Vec2 to : {kinetra::Vec2{-12, -47}, {47, -47}, {47, 47}}) {
+        CAPTURE(to.x);
+        CAPTURE(to.y);
+        const auto route = lines.route(from, to);
+        REQUIRE_FALSE(route.empty());
+        CHECK(kinetra::distance(route.back(), to) < 0.01f);
+    }
+    CHECK(lines.route(from, small.place).empty());
+}
+
+TEST_CASE("A slope larger than the floor beside it does not keep the riders from that floor") {
+    auto floor = ground(9, 9);
+    floor.place = {30, 0};
+    const Part slope{.kind = PartKind::terrain,
+                     .grid = {.across = {-15, 0, 15},
+                              .along = {-15, 0, 15},
+                              .heights = {1, 0.5f, 0, 1, 0.5f, 0, 1, 0.5f, 0}}};
+    const Park alone{floor}, both{slope, floor};
+    REQUIRE(park_problems(both).empty());
+    CHECK(Riders(alone, 8, 1).count() > 0);
+    const Riders riders(both, 8, 1);
+    CHECK(riders.count() > 0);
+    for (std::size_t i = 0; i < riders.count(); ++i)
+        CHECK(kinetra::distance(place_of(riders.rider(i)), floor.place) < 7);
+}
+
+TEST_CASE("Riders do not come to rest at the edge of a floor, where no way leads on") {
+    constexpr float half = 4;
+    for (const std::uint32_t seed : {4u, 12u}) {
+        CAPTURE(seed);
+        Riders riders({ground(2 * half, 2 * half)}, 8, seed);
+        REQUIRE(riders.count() == 2);
+        int rests = 0;
+        std::vector<int> still(riders.count());
+        for (int tick = 0; tick < 8 * feel::ticks_per_second; ++tick) {
+            riders.step();
+            for (std::size_t i = 0; i < riders.count(); ++i) {
+                still[i] = riders.rider(i).speed() < 0.05f ? still[i] + 1 : 0;
+                if (still[i] != feel::ticks_per_second / 2)
+                    continue;
+                ++rests;
+                const auto place = place_of(riders.rider(i));
+                CAPTURE(tick);
+                CHECK(std::max(std::abs(place.x), std::abs(place.y)) < half - 0.6f);
+            }
+        }
+        CHECK(rests > 0);
+    }
+}
+
+TEST_CASE("The others' controls give a player the same ride in the whole park, trees and houses included") {
+    const auto park = small_park();
+    const auto whole = park_scene(park);
+    REQUIRE_FALSE(whole.around.empty());
+    Riders riders(park, 2, 11);
+    REQUIRE(riders.count() == 2);
+    std::vector<Rider> players;
+    for (std::size_t i = 0; i < riders.count(); ++i)
+        players.push_back(riders.rider(i));
+    const auto rode_a_part = [&] {
+        return riders.rides(0)[1] + riders.rides(0)[2] + riders.rides(1)[1] + riders.rides(1)[2] > 0;
+    };
+    int after = 0;
+    for (int tick = 0; tick < 20 * feel::ticks_per_second && after < feel::ticks_per_second; ++tick) {
+        riders.step();
+        for (std::size_t i = 0; i < players.size(); ++i) {
+            players[i].step(whole.scene, riders.controls(i));
+            CAPTURE(tick);
+            CAPTURE(i);
+            REQUIRE(players[i].state().fingerprint() == riders.rider(i).state().fingerprint());
+        }
+        after += rode_a_part() ? 1 : 0;
+    }
+    CHECK(rode_a_part());
+}

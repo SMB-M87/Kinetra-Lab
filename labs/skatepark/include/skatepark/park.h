@@ -17,6 +17,7 @@ inline constexpr std::size_t most_parts = 200;
 struct Spot {
     kinetra::Vec2 place{};
     int turn{};
+    friend bool operator==(const Spot &, const Spot &) = default;
 };
 
 struct ParkProblem {

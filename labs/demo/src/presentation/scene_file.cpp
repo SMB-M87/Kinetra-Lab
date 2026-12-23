@@ -1,11 +1,14 @@
 #include "demo/presentation/scene_file.h"
 
 #include "demo/simulation.h"
+#include "demo/world/rule_runner.h"
 
 #include <kinetra/simulation/math.h>
 
 #include <charconv>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -31,6 +34,7 @@ constexpr double fastest_lure = 30;
 constexpr double farthest_start = 10000;
 constexpr std::size_t most_points = 256;
 constexpr std::size_t most_lures = 64;
+constexpr Vec2 nowhere{std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::quiet_NaN()};
 constexpr std::string_view turns[] = {"together", "alone"};
 
 json number(float value) {
@@ -56,6 +60,10 @@ json wall_json(const Wall &wall) {
     return {{"circle", point(wall.center)}, {"radius", number(wall.radius)}};
 }
 
+json area_json(Aabb area) {
+    return json::array({point(area.min), point(area.max)});
+}
+
 json script_json(const ScriptPlan &plan) {
     return std::visit(
         [](const auto &script) -> json {
@@ -69,9 +77,7 @@ json script_json(const ScriptPlan &plan) {
                           {"turn", std::string(turns[script.turn == Turn::together ? 0 : 1])},
                           {"pause", number(script.pause)}}}};
             } else if constexpr (std::is_same_v<Plan, RoamPlan>) {
-                return {{"roam",
-                         {{"area", json::array({point(script.area.min), point(script.area.max)})},
-                          {"pause", number(script.pause)}}}};
+                return {{"roam", {{"area", area_json(script.area)}, {"pause", number(script.pause)}}}};
             } else {
                 auto lures = json::array();
                 for (const auto &lure : script.lures)
@@ -89,11 +95,40 @@ json script_json(const ScriptPlan &plan) {
         plan);
 }
 
-std::vector<Vec2> read_points(const SceneValue &value, std::size_t fewest, std::size_t most = most_points) {
+json rule_json(const RulePlan &rule) {
+    json written{{"at", number(rule.at)},
+                 {"enter",
+                  {{"agents", rule.enter.agents},
+                   {"area", area_json(rule.enter.area)},
+                   {"stops", points(rule.enter.stops)},
+                   {"leave", rule.enter.leave}}}};
+    if (rule.every > 0) {
+        written["every"] = number(rule.every);
+        if (rule.times > 0)
+            written["times"] = rule.times;
+    }
+    return written;
+}
+
+std::vector<Vec2> read_points(const SceneValue &value, std::size_t fewest) {
     std::vector<Vec2> read;
-    for (const auto &element : value.array(fewest, most))
+    for (const auto &element : value.array(fewest, most_points))
         read.push_back(element.vec2(field, {}));
     return read;
+}
+
+std::optional<Aabb> read_area(const SceneValue &value) {
+    const auto corners = value.array(2, 2);
+    if (corners.size() != 2)
+        return std::nullopt;
+    const Aabb area{corners[0].vec2(field, nowhere), corners[1].vec2(field, nowhere)};
+    if (!kinetra::finite(area.min) || !kinetra::finite(area.max))
+        return std::nullopt;
+    if (!(area.min.x < area.max.x && area.min.y < area.max.y)) {
+        value.problem("needs its lower left corner first, then its upper right one");
+        return std::nullopt;
+    }
+    return area;
 }
 
 float read_pause(SceneFields &fields) {
@@ -112,13 +147,7 @@ ShuttlePlan read_shuttle(SceneFields fields, std::size_t agents) {
 
 RoamPlan read_roam(SceneFields fields) {
     RoamPlan plan;
-    const auto area = fields.field("area");
-    const auto corners = read_points(area, 2, 2);
-    if (corners.size() == 2) {
-        plan.area = {corners[0], corners[1]};
-        if (!(corners[0].x < corners[1].x && corners[0].y < corners[1].y))
-            area.problem("needs its lower left corner first, then its upper right one");
-    }
+    plan.area = read_area(fields.field("area")).value_or(Aabb{});
     plan.pause = read_pause(fields);
     fields.finish();
     return plan;
@@ -172,6 +201,52 @@ std::optional<ScriptPlan> read_script(const SceneValue &value, std::size_t agent
     return plan;
 }
 
+EnterPlan read_enter(const SceneValue &value, float radius,
+                     const std::optional<std::vector<kinetra::Body>> &walls) {
+    EnterPlan plan;
+    auto fields = value.object();
+    if (!value.raw()->is_object())
+        return plan;
+    const auto agents = fields.field("agents");
+    if (!agents.present())
+        agents.problem("is missing");
+    plan.agents = std::size_t(agents.integer(1, scene_most_entering, 1));
+    const auto area = fields.field("area");
+    if (const auto read = read_area(area)) {
+        plan.area = *read;
+        if (walls && !entrance_open(plan, radius, *walls))
+            area.problem("has no room for an agent of radius " + number(radius).dump() + ": walls fill it");
+    }
+    plan.stops = read_points(fields.field("stops"), 1);
+    plan.leave = fields.boolean("leave", true);
+    fields.finish();
+    return plan;
+}
+
+RulePlan read_rule(const SceneValue &value, float radius,
+                   const std::optional<std::vector<kinetra::Body>> &walls) {
+    RulePlan rule;
+    auto fields = value.object();
+    rule.at = float(fields.number("at", 0, scene_longest_time, 0));
+    const auto every = fields.field("every");
+    if (every.present())
+        rule.every =
+            float(every.number(scene_shortest_interval, scene_longest_time, scene_shortest_interval));
+    const auto times = fields.field("times");
+    if (times.present()) {
+        rule.times = std::uint64_t(times.integer(1, scene_most_times, 1));
+        if (!every.present())
+            times.problem("needs every: without it the group enters once");
+    }
+    if (fields.has("enter"))
+        rule.enter = read_enter(fields.field("enter"), radius, walls);
+    else if (value.raw()->is_object())
+        value.problem("needs an action: enter ({\"agents\": n, \"area\": [[x, y], [x, y]], \"stops\": "
+                      "[[x, y]]})");
+    fields.finish();
+    return rule;
+}
+
 Wall read_wall(const SceneValue &value) {
     auto fields = value.object();
     Wall wall;
@@ -189,6 +264,12 @@ Wall read_wall(const SceneValue &value) {
 }
 }
 
+std::vector<kinetra_lab::Document::Migration> scene_migrations() {
+    std::vector<kinetra_lab::Document::Migration> migrations;
+    migrations.emplace_back([](json data) { return data; });
+    return migrations;
+}
+
 std::string scene_json(const SceneLayout &layout, std::string_view name, std::string_view summary) {
     auto walls = json::array();
     for (const auto &wall : layout.walls)
@@ -200,6 +281,12 @@ std::string scene_json(const SceneLayout &layout, std::string_view name, std::st
               {"agents", points(layout.homes)}};
     if (layout.script)
         data["script"] = script_json(*layout.script);
+    if (!layout.rules.empty()) {
+        auto rules = json::array();
+        for (const auto &rule : layout.rules)
+            rules.push_back(rule_json(rule));
+        data["rules"] = std::move(rules);
+    }
     return kinetra_lab::encode_scene(scene_format, scene_version, name, summary, data);
 }
 
@@ -207,20 +294,26 @@ SceneLayout read_scene_data(const json &data, std::vector<SceneProblem> &problem
     SceneFields fields(&data, "/data", problems);
     SceneLayout layout;
     layout.player = fields.vec2("player", field, layout.player);
+    const std::size_t problems_before = problems.size();
     layout.radius =
         float(fields.number("radius", scene_smallest_radius, scene_largest_radius, layout.radius));
     layout.props = fields.boolean("props", false);
     for (const auto &wall : fields.array("walls", 0, scene_most_walls))
         layout.walls.push_back(read_wall(wall));
+    const auto walls = problems.size() == problems_before
+                           ? std::optional<std::vector<kinetra::Body>>(scene_walls(layout))
+                           : std::nullopt;
     for (const auto &home : fields.array("agents", 0, scene_most_agents))
         layout.homes.push_back(home.vec2(field, {}));
     layout.script = read_script(fields.field("script"), layout.homes.size());
+    for (const auto &rule : fields.array("rules", 0, scene_most_rules))
+        layout.rules.push_back(read_rule(rule, layout.radius, walls));
     fields.finish();
     return layout;
 }
 
 SceneFile read_scene(std::string_view text) {
-    auto decoded = kinetra_lab::decode_scene(text, scene_format);
+    auto decoded = kinetra_lab::decode_scene(text, scene_format, scene_migrations());
     SceneFile file{.name = std::move(decoded.name),
                    .summary = std::move(decoded.summary),
                    .layout = {},
