@@ -30,11 +30,35 @@ void Goals::set(Mover &m, Vec2 target, std::vector<Vec2> route) {
     tracking.route_recovery_attempts = 0;
     tracking.make_way_braking = false;
 }
+void Goals::redirect(std::size_t mover, std::vector<Vec2> route) {
+    auto &m = fleet.movers[mover];
+    const auto kind = m.goal_source;
+    const auto before = fleet.progress;
+    set(m, m.destination, std::move(route));
+    m.goal_source = kind;
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        fleet.progress[i].no_progress = before[i].no_progress;
+        fleet.progress[i].route_recovery_attempts = before[i].route_recovery_attempts;
+    }
+}
+std::vector<Vec2> Goals::onward_route(std::size_t mover) const {
+    const auto &m = fleet.movers[mover];
+    auto route = plan_route(floor, fleet, motion, mover, m.destination);
+    if (route.empty())
+        route.assign(m.route.route().begin(), m.route.route().end());
+    return route;
+}
 void Goals::resume(std::size_t yielding) {
     auto &m = fleet.movers[yielding];
-    const auto kind = m.goal_source;
-    set(m, m.destination);
-    m.goal_source = kind;
+    if (fleet.yields_to_cycle(yielding) && fleet.yields[yielding]->cleared) {
+        const auto kind = m.goal_source;
+        set(m, m.destination, onward_route(yielding));
+        m.goal_source = kind;
+        return;
+    }
+    const float closest = fleet.progress[yielding].best_remaining;
+    redirect(yielding, onward_route(yielding));
+    fleet.progress[yielding].best_remaining = std::min(fleet.progress[yielding].best_remaining, closest);
 }
 Vec2 Goals::approach(const Mover &m, Vec2 target) const {
     const bool at_target = distance(m.body.position, target) <= motion.scaled(waypoint_reach_mm);

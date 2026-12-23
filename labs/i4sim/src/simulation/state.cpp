@@ -356,13 +356,14 @@ void MakeWay::store_waits(StateWriter &out, const Fleet &fleet) const {
         out.line("wait") << wait.has_value();
         if (wait)
             out << wait->since << wait->position << wait->destination << wait->round << wait->failed_round
-                << wait->acted << wait->holder;
+                << wait->acted << wait->closest << wait->moved << wait->remedies << wait->rests_until
+                << wait->holder;
     }
     out.line("yields") << fleet.yields.size();
     for (const auto &yield : fleet.yields) {
         out.line("yield") << yield.has_value();
         if (yield) {
-            out << yield->origin << yield->since << yield->arrived;
+            out << yield->origin << yield->since << yield->beneficiary << yield->arrived << yield->cleared;
             yield->route.store_state(out);
         }
     }
@@ -375,14 +376,16 @@ void MakeWay::restore_waits(StateReader &in, Fleet &fleet) {
         if (in.line("wait").value<bool>()) {
             wait.emplace();
             in >> wait->since >> wait->position >> wait->destination >> wait->round >> wait->failed_round >>
-                wait->acted;
+                wait->acted >> wait->closest >> wait->moved >> wait->remedies >> wait->rests_until;
             wait->holder = checked(in.value<std::size_t>(), movers, "wait's holder");
         }
     fleet.yields.assign(in.count("yields", movers), std::nullopt);
     for (auto &yield : fleet.yields)
         if (in.line("yield").value<bool>()) {
             yield.emplace();
-            in >> yield->origin >> yield->since >> yield->arrived;
+            in >> yield->origin >> yield->since;
+            yield->beneficiary = checked(in.value<std::size_t>(), movers, "yield's beneficiary");
+            in >> yield->arrived >> yield->cleared;
             yield->route.restore_state(in);
             if (yield->route.route().empty())
                 throw std::runtime_error("i4sim state: a yielding mover has no route");

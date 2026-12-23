@@ -32,6 +32,8 @@ struct Goals {
     void set(Mover &mover, Vec2 destination, std::vector<Vec2> route);
 
     void resume(std::size_t yielding);
+    std::vector<Vec2> onward_route(std::size_t mover) const;
+    void redirect(std::size_t mover, std::vector<Vec2> route);
 
     Vec2 holding_position(const Mover &mover, Vec2 destination) const;
 

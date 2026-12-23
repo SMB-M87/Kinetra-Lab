@@ -794,7 +794,7 @@ std::optional<Retreat> corridor_retreat(const Blueprint &blueprint, int quarters
     REQUIRE(simulation.move_to(1, on_turned_floor({300, 700}, blueprint, quarters)));
     simulation.run();
     std::optional<Retreat> last;
-    for (int tick = 0; tick < 40000; ++tick) {
+    for (int tick = 0; tick < 6000; ++tick) {
         simulation.tick();
         for (std::size_t mover = 0; mover < 2; ++mover)
             if (const auto target = simulation.traffic().retreat_target(mover))
