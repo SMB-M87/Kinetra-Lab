@@ -1,5 +1,5 @@
 add_library(kinetra_i4sim_logic src/controller.cpp src/control/blueprint_session.cpp src/control/compare.cpp src/control/controller_menu.cpp
-    src/control/picking.cpp src/control/view_control.cpp
+    src/control/floor_draft.cpp src/control/picking.cpp src/control/view_control.cpp
     src/blueprint/blueprint.cpp src/blueprint/blueprint_format.cpp src/blueprint/floor_edit.cpp
     src/blueprint/floor_problems.cpp src/blueprint/scenario.cpp
     src/simulation/contact_resolver.cpp src/simulation/floor_plan.cpp
@@ -186,7 +186,7 @@ if(BUILD_TESTING)
     kinetra_lab_label_long(kinetra_i4sim_tests kinetra_i4sim --test-suite=long)
     kinetra_i4sim_bundle_blueprints(kinetra_i4sim_tests)
     kinetra_add_doctest(kinetra_i4sim_floor_tests PREFIX kinetra_i4sim_floor
-        SOURCES tests/floor_edit_tests.cpp tests/floor_format_tests.cpp tests/floor_problems_tests.cpp
+        SOURCES tests/floor_draft_tests.cpp tests/floor_edit_tests.cpp tests/floor_format_tests.cpp tests/floor_problems_tests.cpp
                 tests/floor_rules_tests.cpp
         LIBRARIES kinetra_i4sim_testing)
     kinetra_add_doctest(kinetra_i4sim_golden_tests PREFIX kinetra_i4sim_golden

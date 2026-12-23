@@ -1,0 +1,404 @@
+#include "i4sim/control/floor_draft.h"
+
+#include <kinetra/simulation/weighted_grid.h>
+
+#include <algorithm>
+#include <numeric>
+#include <stdexcept>
+#include <utility>
+#include <variant>
+
+namespace i4sim {
+namespace {
+using kinetra::WeightedGrid;
+
+constexpr float samples_per_cell = 4;
+
+WeightedGrid grid_of(const Blueprint &floor) {
+    return {floor.dimension, floor.cell_size};
+}
+
+Vec2 center_of(const Blueprint &floor, Piece piece) {
+    switch (piece.kind) {
+    case PieceKind::station:
+        return floor.producers.at(piece.index).position;
+    case PieceKind::mover: {
+        const auto &mover = floor.movers.at(piece.index);
+        return mover.position + mover_spec(mover.model).dimension / 2;
+    }
+    case PieceKind::wall:
+        break;
+    }
+    const auto &zone = floor.zones.at(piece.index);
+    return zone.position + zone.dimension / 2;
+}
+
+std::size_t pieces_of(const Blueprint &floor, PieceKind kind) {
+    switch (kind) {
+    case PieceKind::station:
+        return floor.producers.size();
+    case PieceKind::mover:
+        return floor.movers.size();
+    case PieceKind::wall:
+        break;
+    }
+    return floor.zones.size();
+}
+
+std::vector<int> free_cells_around(const Blueprint &floor, Vec2 position) {
+    const auto grid = grid_of(floor);
+    std::vector<int> cells(std::size_t(grid.width()) * std::size_t(grid.height()));
+    std::iota(cells.begin(), cells.end(), 0);
+    std::vector<bool> taken(cells.size());
+    for (const auto kind : {PieceKind::station, PieceKind::mover, PieceKind::wall})
+        for (std::size_t i = 0; i < pieces_of(floor, kind); ++i)
+            if (const auto cell = floor_cell(floor, center_of(floor, {kind, i})))
+                taken[std::size_t(*cell)] = true;
+    std::erase_if(cells, [&taken](int cell) { return taken[std::size_t(cell)]; });
+    std::ranges::stable_sort(cells, {},
+                             [&](int cell) { return kinetra::distance(grid.center(cell), position); });
+    return cells;
+}
+
+std::optional<Piece> piece_named(const Blueprint &floor, PieceKind kind, const std::string &id) {
+    for (std::size_t i = 0; i < pieces_of(floor, kind); ++i)
+        if (const Piece piece{kind, i}; piece_id(floor, piece) == id)
+            return piece;
+    return std::nullopt;
+}
+
+bool wall_at(const Blueprint &floor, int cell) {
+    return std::ranges::any_of(pieces_in(floor, cell),
+                               [](Piece piece) { return piece.kind == PieceKind::wall; });
+}
+
+std::string missing_station_detail(Model model) {
+    switch (model) {
+    case Model::kuka:
+        return "No order can start.";
+    case Model::viper:
+        return "Personalized orders never finish.";
+    case Model::staubli:
+        return "Personalized orders wait for their card.";
+    default:
+        return "No order can finish.";
+    }
+}
+}
+
+std::optional<Model> tool_model(FloorTool tool) {
+    switch (tool) {
+    case FloorTool::kuka:
+        return Model::kuka;
+    case FloorTool::staubli:
+        return Model::staubli;
+    case FloorTool::viper:
+        return Model::viper;
+    case FloorTool::manuel:
+        return Model::manuel;
+    case FloorTool::mover:
+        return Model::apm4220;
+    case FloorTool::wall:
+        break;
+    }
+    return std::nullopt;
+}
+
+FloorSize floor_size(const Blueprint &floor) {
+    const auto grid = grid_of(floor);
+    return {grid.width(), grid.height()};
+}
+
+Vec2 cell_center(const Blueprint &floor, int cell) {
+    return grid_of(floor).center(cell);
+}
+
+std::string refusal_message(EditRefusal refusal) {
+    switch (refusal) {
+    case EditRefusal::no_such_piece:
+        return "That piece is gone.";
+    case EditRefusal::outside_floor:
+        return "That is outside the floor.";
+    case EditRefusal::cell_occupied:
+        return "Something already stands there.";
+    case EditRefusal::station_stop:
+        return "A mover stops there for a station.";
+    case EditRefusal::too_large_for_cell:
+        return "That is too large for one cell.";
+    case EditRefusal::no_free_side:
+        return "No free cell beside it for a mover to stop.";
+    case EditRefusal::not_a_station:
+        return "Only a station can turn.";
+    case EditRefusal::floor_size:
+        return "A floor has 1 to " + std::to_string(most_floor_cells) + " cells.";
+    case EditRefusal::too_many_units:
+        return "The floor has " + std::to_string(most_units) + " of these, the most it can hold.";
+    }
+    throw std::invalid_argument("Unknown refusal of an edit");
+}
+
+ProblemText problem_text(const Blueprint &floor, const FloorProblem &problem) {
+    const auto name = [&floor](const std::optional<Piece> &piece) { return piece_id(floor, piece.value()); };
+    switch (problem.kind) {
+    case FloorProblemKind::no_movers:
+        return {"There are no movers.", "Nothing carries the orders.", false};
+    case FloorProblemKind::station_missing:
+        return {"There is no " + model_name(problem.model.value()) + ".",
+                missing_station_detail(*problem.model), false};
+    case FloorProblemKind::mover_blocked:
+        return {name(problem.piece) + " cannot move.", "It stands in a closed cell.", true};
+    case FloorProblemKind::stop_unreachable:
+        return {"No mover can reach " + name(problem.piece) + ".", "Every way to its stop is closed.", true};
+    case FloorProblemKind::stations_apart:
+        return {"No way from " + name(problem.from) + " to " + name(problem.piece) + ".",
+                "An order that needs both gets stuck.", true};
+    }
+    throw std::invalid_argument("Unknown problem of a floor");
+}
+
+FloorDraft::FloorDraft(Blueprint floor) : history_(std::move(floor), undo_steps) {
+    judge();
+}
+
+void FloorDraft::judge() {
+    problems_ = floor_problems(recorded());
+    ++problem_checks_;
+}
+
+void FloorDraft::say(std::string message) {
+    message_ = std::move(message);
+    ++message_revision_;
+}
+
+void FloorDraft::choose(std::optional<FloorTool> tool) {
+    cancel();
+    tool_ = tool == tool_ ? std::nullopt : tool;
+    say({});
+}
+
+void FloorDraft::select(std::optional<Piece> piece) {
+    cancel();
+    selected_ = piece;
+    say({});
+}
+
+std::optional<int> FloorDraft::refused_cell() const {
+    return grip_ && grip_->action == Grip::Action::move && grip_->refusal ? grip_->target : std::nullopt;
+}
+
+void FloorDraft::press(Vec2 position) {
+    cancel();
+    grip_.emplace(position);
+    grip_->cell = floor_cell(recorded(), position);
+    if (!grip_->cell)
+        return;
+    const auto pieces = pieces_in(recorded(), *grip_->cell);
+    if (selected_ && std::ranges::find(pieces, *selected_) != pieces.end())
+        grip_->piece = selected_;
+    else if (!pieces.empty())
+        grip_->piece = pieces.front();
+}
+
+void FloorDraft::begin_drag() {
+    const bool on_wall = grip_->piece && grip_->piece->kind == PieceKind::wall;
+    if (grip_->piece && !(on_wall && tool_ == FloorTool::wall)) {
+        grip_->action = Grip::Action::move;
+        grip_->target = grip_->cell;
+        selected_ = grip_->piece;
+    } else if (grip_->cell && tool_ == FloorTool::wall) {
+        grip_->action = Grip::Action::wall;
+        selected_.reset();
+        draw_wall(grip_->cell);
+    }
+    say({});
+}
+
+void FloorDraft::drag(Vec2 position) {
+    if (!grip_)
+        return;
+    if (grip_->action == Grip::Action::none) {
+        if (floor_cell(recorded(), position) == grip_->cell)
+            return;
+        begin_drag();
+    }
+    if (grip_->action == Grip::Action::move)
+        move_to(floor_cell(recorded(), position));
+    else if (grip_->action == Grip::Action::wall)
+        draw_walls_to(position);
+    grip_->last = position;
+}
+
+void FloorDraft::move_to(std::optional<int> cell) {
+    if (cell == grip_->target)
+        return;
+    grip_->target = cell;
+    grip_->refusal.reset();
+    preview_.reset();
+    if (cell == grip_->cell)
+        return;
+    auto result = move_piece(recorded(), *grip_->piece, cell.value_or(-1));
+    if (auto *edit = std::get_if<Edit>(&result))
+        preview_ = std::move(*edit);
+    else
+        grip_->refusal = std::get<EditRefusal>(result);
+}
+
+void FloorDraft::draw_wall(std::optional<int> cell) {
+    if (!cell || (cell == grip_->target && preview_))
+        return;
+    grip_->target = cell;
+    if (wall_at(shown(), *cell))
+        return;
+    auto result = place_wall(shown(), *cell);
+    if (auto *edit = std::get_if<Edit>(&result))
+        preview_ = std::move(*edit);
+    else
+        grip_->refusal = std::get<EditRefusal>(result);
+}
+
+void FloorDraft::draw_walls_to(Vec2 position) {
+    const Vec2 from = grip_->last, cell = recorded().cell_size;
+    const int steps =
+        1 + int(kinetra::distance(from, position) * samples_per_cell / std::min(cell.x, cell.y));
+    for (int step = 1; step <= steps; ++step)
+        if (const auto crossed =
+                floor_cell(recorded(), kinetra::lerp(from, position, float(step) / float(steps)));
+            crossed != grip_->target)
+            draw_wall(crossed);
+}
+
+void FloorDraft::release() {
+    if (!grip_)
+        return;
+    const Grip grip = *std::exchange(grip_, std::nullopt);
+    auto preview = std::exchange(preview_, std::nullopt);
+    if (grip.action == Grip::Action::none) {
+        if (floor_cell(recorded(), grip.last) == grip.cell)
+            tap(grip.cell);
+        return;
+    }
+    if (preview)
+        record(std::move(*preview));
+    if (grip.action == Grip::Action::wall)
+        selected_.reset();
+    if (grip.refusal)
+        say(refusal_message(*grip.refusal));
+}
+
+void FloorDraft::cancel() {
+    grip_.reset();
+    preview_.reset();
+}
+
+void FloorDraft::tap(std::optional<int> cell) {
+    if (!cell) {
+        select(std::nullopt);
+        return;
+    }
+    const auto pieces = pieces_in(recorded(), *cell);
+    if (!pieces.empty()) {
+        const auto at = selected_ ? std::ranges::find(pieces, *selected_) : pieces.end();
+        select(at == pieces.end() || at + 1 == pieces.end() ? pieces.front() : *(at + 1));
+        return;
+    }
+    if (tool_) {
+        const auto model = tool_model(*tool_);
+        take(model ? place_unit(recorded(), *model, *cell) : place_wall(recorded(), *cell));
+        return;
+    }
+    const bool selected = selected_.has_value();
+    select(std::nullopt);
+    if (!selected)
+        say("Choose a piece from the list first.");
+}
+
+bool FloorDraft::take(EditResult result) {
+    if (const auto *refusal = std::get_if<EditRefusal>(&result)) {
+        say(refusal_message(*refusal));
+        return false;
+    }
+    record(std::get<Edit>(std::move(result)));
+    return true;
+}
+
+void FloorDraft::record(Edit edit) {
+    selected_ = edit.piece;
+    say({});
+    if (edit.floor == recorded())
+        return;
+    history_.record(std::move(edit.floor));
+    judge();
+}
+
+void FloorDraft::turn() {
+    cancel();
+    if (selected_)
+        take(turn_station(recorded(), *selected_));
+}
+
+void FloorDraft::copy() {
+    cancel();
+    if (!selected_)
+        return;
+    std::size_t tries = 0;
+    std::optional<EditRefusal> refusal;
+    for (const int cell : free_cells_around(recorded(), center_of(recorded(), *selected_))) {
+        auto result = copy_piece(recorded(), *selected_, cell);
+        if (std::holds_alternative<Edit>(result)) {
+            take(std::move(result));
+            return;
+        }
+        refusal = std::get<EditRefusal>(result);
+        if (refusal == EditRefusal::too_many_units || refusal == EditRefusal::too_large_for_cell ||
+            ++tries == copy_tries)
+            break;
+    }
+    if (refusal == EditRefusal::too_many_units || refusal == EditRefusal::too_large_for_cell)
+        say(refusal_message(*refusal));
+    else
+        say("There is no room nearby for a copy.");
+}
+
+void FloorDraft::remove() {
+    cancel();
+    if (selected_)
+        take(delete_piece(recorded(), *selected_));
+}
+
+void FloorDraft::resize(FloorSize size) {
+    cancel();
+    std::optional<std::pair<PieceKind, std::string>> kept;
+    if (selected_)
+        kept.emplace(selected_->kind, piece_id(recorded(), *selected_));
+    auto result = resize_floor(recorded(), size.columns, size.rows);
+    const auto *edit = std::get_if<Edit>(&result);
+    const std::size_t removed = edit ? edit->removed.size() : 0;
+    if (!take(std::move(result)))
+        return;
+    if (kept)
+        selected_ = piece_named(recorded(), kept->first, kept->second);
+    if (removed > 0)
+        say(std::to_string(removed) + (removed == 1 ? " piece" : " pieces") + " did not fit. UNDO brings " +
+            (removed == 1 ? "it" : "them") + " back.");
+}
+
+void FloorDraft::step(const std::function<bool()> &change) {
+    cancel();
+    std::optional<std::pair<PieceKind, std::string>> kept;
+    if (selected_)
+        kept.emplace(selected_->kind, piece_id(recorded(), *selected_));
+    if (!change())
+        return;
+    selected_ = kept ? piece_named(recorded(), kept->first, kept->second) : std::nullopt;
+    say({});
+    judge();
+}
+
+void FloorDraft::undo() {
+    step([this] { return history_.undo(); });
+}
+
+void FloorDraft::redo() {
+    step([this] { return history_.redo(); });
+}
+}
