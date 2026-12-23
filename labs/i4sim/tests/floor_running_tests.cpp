@@ -1195,6 +1195,68 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("a chip that lies under the panel of a mover takes no press from LOCKED, and X closes the panel") {
+    for (const Phone &hand : every_phone()) {
+        CAPTURE(hand.window.x);
+        CAPTURE(hand.gif);
+        CAPTURE(hand.touch);
+        const auto shown = running_on(hand);
+        Screen &screen = *shown;
+        const Vec2 mover = screen.session->explained().world_points().back();
+        select_mover(screen);
+        const auto over = [&](std::string_view button) {
+            const auto place = rect_of(*screen.session, button);
+            REQUIRE(place.has_value());
+            for (float top = 0; top <= 120; top += 20)
+                for (float left = -100; left <= 100; left += 10) {
+                    bring_to(screen, mover, {place->center().x + left, top});
+                    const auto chip = rect_of(*screen.session, disruption_chip_card);
+                    if (chip.has_value() && chip->contains(place->center()))
+                        return true;
+                }
+            return false;
+        };
+        REQUIRE(over("i4sim.inspector.lock"));
+        const Vec2 before = screen.camera.position;
+        screen.click("i4sim.inspector.lock");
+        check_still_running(screen);
+        CHECK_FALSE(shows(*screen.session, recovery_panel_card));
+        CHECK_MESSAGE(screen.camera.position != before, "LOCKED puts the camera on the mover");
+        screen.click("i4sim.inspector.lock");
+        REQUIRE(over("i4sim.inspector.close"));
+        screen.click("i4sim.inspector.close");
+        check_still_running(screen);
+        CHECK_FALSE(shows(*screen.session, recovery_panel_card));
+        CHECK_FALSE(shows(*screen.session, "i4sim.inspector.panel"));
+    }
+}
+
+TEST_CASE("a station's chip that lies under the debug menu takes no press from its rows") {
+    for (const Phone &hand : every_phone()) {
+        CAPTURE(hand.window.x);
+        CAPTURE(hand.gif);
+        CAPTURE(hand.touch);
+        const auto shown = running_on(hand);
+        Screen &screen = *shown;
+        const Vec2 station = kinetra::flip_y(load_blueprint(plain).producers.at(0).position);
+        bring_to(screen, station, hand.window / 2);
+        screen.press_at(hand.window / 2);
+        REQUIRE(shows(*screen.session, disruption_chip_card));
+        screen.click("i4sim.settings.debug_button");
+        const Vec2 row = kinetra_lab::debug_row_point(hand.window, screen.session->debug_rows(), "RUNNING");
+        bool covered = false;
+        for (float left = -100; left <= 100 && !covered; left += 10) {
+            bring_to(screen, station, row + Vec2{left, 0});
+            const auto chip = rect_of(*screen.session, disruption_chip_card);
+            covered = chip.has_value() && chip->contains(row);
+        }
+        REQUIRE(covered);
+        screen.press_at(row);
+        CHECK(screen.session->status().ends_with(" | PAUSED"));
+        CHECK_FALSE(shows(*screen.session, recovery_panel_card));
+    }
+}
+
 TEST_CASE("above the panel of a mover REPORT, COMPARE and EDIT of a phone do their own work") {
     for (const Phone &hand : every_phone())
         for (const std::string_view button : {report_button_card, std::string_view("i4sim.compare.button"),

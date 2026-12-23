@@ -29,7 +29,7 @@ using namespace kinetra;
 
 constexpr int description_gap = 2;
 constexpr std::string_view ups_card = "i4sim.hud.ups";
-constexpr float least_inspector_height = 84, graph_gap = 12;
+constexpr float least_inspector_height = inspector_title_height + 60, graph_gap = 12;
 
 template <typename... Parts> std::string counter(const Parts &...parts) {
     std::ostringstream text;

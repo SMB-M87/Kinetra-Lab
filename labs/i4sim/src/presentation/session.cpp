@@ -538,7 +538,9 @@ class FactorySession final : public kinetra_lab::Session {
         for (auto &chip : chips_)
             chip.rect.corner += side.corner;
     }
-    std::optional<std::size_t> chip_at(Vec2 point) const {
+    std::optional<std::size_t> chip_at(Vec2 point) {
+        if (chips_.empty() || on_panel_control(point))
+            return std::nullopt;
         for (std::size_t i = 0; i < chips_.size(); ++i)
             if (disruption_chip_hit(chips_[i], point, guide_.device(), density_))
                 return i;
@@ -560,7 +562,7 @@ class FactorySession final : public kinetra_lab::Session {
             chip_lit_.reset();
         }
     }
-    Input without_chip(Input input) const {
+    Input without_chip(Input input) {
         if (chips_.empty())
             return input;
         std::erase_if(input.fingers,
@@ -583,11 +585,24 @@ class FactorySession final : public kinetra_lab::Session {
             return true;
         if (compare_.chooser().shown() && chooser_layout(window_, gif_.button()).panel.contains(at))
             return true;
-        if (menu_.visible && menu_.panel_rect(window_, controller_.menu(layer_color).size()).contains(at))
+        if (on_debug_menu(at))
             return true;
+        const auto panel = inspector_bounds();
+        return panel && panel->overlaps({at, at});
+    }
+    bool on_panel_control(Vec2 at) {
+        if (on_debug_menu(at))
+            return true;
+        const auto panel = inspector_bounds();
+        return panel && panel->overlaps({at, at}) && at.y < panel->min.y + inspector_title_height;
+    }
+    bool on_debug_menu(Vec2 at) {
+        return menu_.visible && menu_.panel_rect(window_, controller_.menu(layer_color).size()).contains(at);
+    }
+    std::optional<kinetra::Aabb> inspector_bounds() const {
         const auto snapshot = inspection();
         const auto area = panel_layout(snapshot, window_).inspector;
-        return area && inspector_.bounds(*snapshot, *area).overlaps({at, at});
+        return area ? std::optional{inspector_.bounds(*snapshot, *area)} : std::nullopt;
     }
     kinetra::InspectorLayout panel_layout(const std::optional<InspectorSnapshot> &snapshot,
                                           Vec2 viewport) const {

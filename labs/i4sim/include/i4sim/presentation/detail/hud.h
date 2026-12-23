@@ -77,6 +77,7 @@ bool on_edit_button(kinetra::Vec2 point, float smallest, kinetra::GifButton gif,
 void draw_edit_button(kinetra::Runtime &runtime, bool lit,
                       kinetra::GifButton gif = kinetra::GifButton::hidden);
 
+inline constexpr float inspector_title_height = 24;
 kinetra::InspectorLayout layout_below_toolbar(const kinetra::DebugMenu &menu, kinetra::Vec2 viewport,
                                               const kinetra::InspectorView &view,
                                               const kinetra::InspectorSnapshot *snapshot, bool frame_times,
