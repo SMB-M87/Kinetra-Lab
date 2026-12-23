@@ -461,6 +461,27 @@ TEST_CASE("observe names the gifts near the player, in the frame of its position
     CHECK(seen[before + 1].at("kind").text() == "health");
 }
 
+TEST_CASE("observe says which enemies are elites, and the reach of a large gift (#479)") {
+    dotio::ControlledRun run(7, dotio::Difficulty::hard);
+    kinetra::ControlInterpreter control(run.target());
+    auto &world = run.application().simulation();
+    for (const std::size_t slot : {0u, 1u}) {
+        auto &enemy = world.get_enemies()[slot];
+        enemy.set_elite(slot == 1);
+        enemy.reset();
+    }
+    world.add_gift(
+        {.kind = dotio::GiftKind::mana, .position = world.get_player().body.position, .large = true});
+    const auto seen = kinetra::parse_json(*control.execute("observe")).at("data");
+    const auto &enemies = seen.at("enemies").array();
+    REQUIRE(enemies.size() == 2);
+    CHECK_FALSE(enemies[0].at("elite").boolean());
+    CHECK(enemies[0].at("radius").number() == doctest::Approx(0.8));
+    CHECK(enemies[1].at("elite").boolean());
+    CHECK(enemies[1].at("radius").number() == doctest::Approx(1.12));
+    CHECK(seen.at("gifts").array().back().at("radius").number() == doctest::Approx(1.4 * 0.92));
+}
+
 TEST_CASE("observe and a held shoot stay in one frame when the world recenters under the player") {
     dotio::ControlledRun run(7, dotio::Difficulty::easy);
     run.application().debug = true;

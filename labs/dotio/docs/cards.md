@@ -59,6 +59,20 @@ why: Its mark tells the gift: a diamond is mana, a cross is health. Other crates
 try: Shoot it twice and walk over the gift.
 ```
 
+```card id=dotio.object.elite
+title: Elite
+what: A tougher enemy: larger, with a gold ring and a dot for each hit it can still take.
+why: It takes three times the hits. A spent hit is a small gray dot. More come as you last longer.
+try: Keep your distance, count the dots, and collect the large gift it leaves.
+```
+
+```card id=dotio.object.large_gift
+title: Large gift
+what: What an elite leaves: twice a gift, so 60 mana for a diamond or 50 health for a cross.
+why: It is larger, so you reach it sooner. It lies 15 seconds; the ring shows how much is left.
+try: Beat an elite near you and walk over its gift before the ring runs out.
+```
+
 ```card id=dotio.object.bolt
 title: Bolt
 what: Your shot: it flies where you aim and kills the first enemy it hits.

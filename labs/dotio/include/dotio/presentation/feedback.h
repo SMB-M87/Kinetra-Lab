@@ -37,6 +37,7 @@ struct FeedbackRing {
                          kinetra::feedback_playful.pulse_ring};
     kinetra::Vec2 at{};
     kinetra::Color color{};
+    float size{1};
 };
 
 struct GiftLabel {
@@ -80,7 +81,7 @@ class Feedback {
     std::vector<Hunter> wave_;
     std::uint64_t resets_{};
 
-    void ring(kinetra::Vec2 at, kinetra::Color color);
+    void ring(kinetra::Vec2 at, kinetra::Color color, float size);
     void show(std::string_view text, double seconds);
     void join_wave(Hunter hunter);
     bool wave_cleared(Simulation &simulation);

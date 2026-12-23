@@ -148,7 +148,6 @@ void ReplayRecorder::clear() {
     before_ = {};
     start_tick_ = 0;
     kills_ = 0;
-    health_ = 0;
     marks_ = {};
     why_dropped_.clear();
     this_frame_ = false;
@@ -187,7 +186,6 @@ void ReplayRecorder::before_frame(Application &live, std::uint32_t seed, Difficu
         recorder_ = std::make_unique<kinetra::RunRecorder>(out_, header, replay_checkpoint_ticks);
         start_tick_ = live.ticks_total();
         kills_ = world.round_kills();
-        health_ = world.get_player().health;
     }
     if (held_)
         before_ = {live.ticks_total(), live.fingerprint()};
@@ -240,10 +238,11 @@ void ReplayRecorder::after_frame(Application &live) {
     emit(frame, {live.ticks_total(), live.fingerprint()}, world.bolts_shot() != shots_);
     if (world.round_kills() > kills_)
         marks_.kills.push_back(live.ticks_total());
-    if (world.get_player().health < health_)
+    if (std::ranges::any_of(world.moments(), [](const Moment &moment) {
+            return moment.kind == MomentKind::player_hit || moment.kind == MomentKind::death;
+        }))
         marks_.hits.push_back(live.ticks_total());
     kills_ = world.round_kills();
-    health_ = world.get_player().health;
     if (live.ticks_total() - start_tick_ > replay_longest_ticks)
         drop("No replay: the run was longer than 20 minutes.");
 }

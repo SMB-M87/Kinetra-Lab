@@ -129,7 +129,7 @@ BoltHits Projectiles::update_bolts(const float delta, const bool inert, Tracker<
             if (inert)
                 continue;
             moments.add(moment_of(MomentKind::kill, *victim, enemies));
-            hits.fallen.push_back(victim->body.position);
+            hits.fallen.push_back({victim->body.position, victim->elite()});
             const float health = victim->is<Recover>() ? 40.f : victim->is<Kamikaze>() ? 20.f : 10.f;
             player.health = std::min(player.max_health, player.health + health);
             if (victim->is<Recover>() || victim->is<Kamikaze>())

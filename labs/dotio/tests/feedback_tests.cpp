@@ -216,6 +216,28 @@ TEST_CASE("gifts taken together are all named, equal ones added up, until the te
     CHECK(label.taken == std::array{1, 0});
 }
 
+TEST_CASE("the ring of a hit or a kill is as large as its enemy, and a large gift counts for two (#479)") {
+    for (const bool elite : {false, true}) {
+        CAPTURE(elite);
+        const float size = elite ? 1.4f : 1;
+        Arena arena;
+        auto &enemy = arena.enemy(0, {200, 0}, AiState::attack, 2);
+        enemy.set_elite(elite);
+        arena.shoot(enemy);
+        arena.shoot(enemy);
+        REQUIRE(arena.kinds() == Kinds{MomentKind::enemy_hit, MomentKind::kill});
+        arena.frame();
+        CHECK(arena.feedback.rings()[0].size == doctest::Approx(size));
+        CHECK(arena.feedback.rings()[1].size == doctest::Approx(size));
+        arena.world->get_player().mana = arena.world->get_player().health = 10;
+        arena.world->add_gift({.kind = GiftKind::mana, .position = arena.player(), .large = elite});
+        arena.world->take_gifts();
+        arena.frame();
+        CHECK(arena.feedback.rings()[2].size == doctest::Approx(size));
+        CHECK(arena.feedback.gift().taken == std::array{elite ? 2 : 1, 0});
+    }
+}
+
 TEST_CASE("the death shakes at full, flashes and says ROUND OVER until the feedback is cleared") {
     Arena arena;
     arena.world->get_player().health = 5;

@@ -60,7 +60,6 @@ class ReplayRecorder {
     std::uint64_t seen_{};
     std::uint64_t shots_{};
     int kills_{};
-    float health_{};
     ReplayMarks marks_;
     std::string why_dropped_;
     bool this_frame_{};

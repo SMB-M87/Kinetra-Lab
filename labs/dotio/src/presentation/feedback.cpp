@@ -15,11 +15,12 @@ void Feedback::clear() {
     *this = Feedback(seed_);
 }
 
-void Feedback::ring(kinetra::Vec2 at, kinetra::Color color) {
+void Feedback::ring(kinetra::Vec2 at, kinetra::Color color, float size) {
     auto &next = rings_[next_ring_];
     next_ring_ = (next_ring_ + 1) % rings_.size();
     next.at = at;
     next.color = color;
+    next.size = size;
     next.pulse.trigger();
 }
 
@@ -88,21 +89,21 @@ void Feedback::advance(double elapsed, Simulation &simulation, const kinetra::ui
             flash_.trigger(motion);
             break;
         case MomentKind::enemy_hit:
-            ring(at, feedback_color::enemy_hit);
+            ring(at, feedback_color::enemy_hit, moment.size);
             break;
         case MomentKind::kill:
-            ring(at, moment.color);
+            ring(at, moment.color, moment.size);
             break;
         case MomentKind::touch:
-            ring(at, feedback_color::touch);
+            ring(at, feedback_color::touch, moment.size);
             swell_.trigger();
             break;
         case MomentKind::gift:
-            ring(at, moment.color);
+            ring(at, moment.color, moment.size);
             gift_.at = at;
             if (!gift_.pop.started())
                 gift_.taken = {};
-            ++gift_.taken[static_cast<std::size_t>(moment.gift)];
+            gift_.taken[static_cast<std::size_t>(moment.gift)] += moment.portions;
             gift_.left = gift_text_seconds;
             gift_.pop.start();
             break;

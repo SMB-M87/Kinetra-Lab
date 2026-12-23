@@ -38,6 +38,7 @@ struct RandomStreams {
     std::mt19937 placement{0};
     std::mt19937 search{0};
     std::mt19937 gifts{0};
+    std::mt19937 elites{0};
     void seed(std::uint32_t seed);
 };
 
@@ -121,8 +122,14 @@ class Simulation {
     std::uint64_t smoothing_fallbacks() const { return smoothing_fallbacks_; }
     void count_smoothing_fallbacks(int fallbacks) { smoothing_fallbacks_ += std::uint64_t(fallbacks); }
     double survival_seconds() const { return survival_seconds_; }
+    float round_progress() const { return float(std::clamp(survival_seconds_ / 300.0, 0.0, 1.0)); }
+    float elite_share() const {
+        const auto &settings = balance_.settings;
+        return settings.first_elite_share +
+               (settings.later_elite_share - settings.first_elite_share) * round_progress();
+    }
     kinetra::Vec2 spawn_half(kinetra::Vec2 normal_half, kinetra::Vec2 active_half) const {
-        const float progress = float(std::clamp(survival_seconds_ / 300.0, 0.0, 1.0));
+        const float progress = round_progress();
         const auto initial = normal_half * 1.75f;
         return {std::min(active_half.x, initial.x + (active_half.x - initial.x) * progress),
                 std::min(active_half.y, initial.y + (active_half.y - initial.y) * progress)};

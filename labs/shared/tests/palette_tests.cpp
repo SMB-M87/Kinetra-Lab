@@ -44,6 +44,11 @@ TEST_CASE("Dotio's gifts are told apart under every color vision (#478)") {
     check_palette(std::array{dotio::gift_color::mana, dotio::gift_color::health});
 }
 
+TEST_CASE(
+    "the hits a Dotio elite has left and the spent ones are told apart under every color vision (#479)") {
+    check_palette(std::array{dotio::elite_color::left, dotio::elite_color::spent});
+}
+
 TEST_CASE("Dotio's HUD bars are told apart under every color vision") {
     check_palette(dotio::hud_bar_colors);
 }

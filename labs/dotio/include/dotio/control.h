@@ -103,7 +103,7 @@ inline kinetra::ControlArray observed_gifts(const Simulation &world, kinetra::Ve
         gifts.emplace_back(kinetra::ControlObject{{"kind", traits_of(gift.kind).name},
                                                   {"x", position.x},
                                                   {"y", position.y},
-                                                  {"radius", world_length(Pickups::radius)}});
+                                                  {"radius", world_length(gift.radius())}});
     }
     return gifts;
 }
@@ -126,6 +126,7 @@ inline kinetra::ControlValue observation(Application &application, bool over) {
         each.insert(each.begin(), {"id", std::to_string(slot) + "-" + std::to_string(enemy.generation())});
         each.push_back({"state", enemy.state_traits().label});
         each.push_back({"frozen", enemy.frozen});
+        each.push_back({"elite", enemy.elite()});
         enemies.emplace_back(std::move(each));
     }
     kinetra::ControlArray arrows;

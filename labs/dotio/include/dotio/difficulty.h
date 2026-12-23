@@ -19,6 +19,7 @@ struct DifficultySettings {
     int pursuit_cycles;
     int enemy_hits;
     float kill_gift_chance;
+    float first_elite_share, later_elite_share;
     friend bool operator==(const DifficultySettings &, const DifficultySettings &) = default;
 };
 inline constexpr std::array difficulty_presets{DifficultySettings{.name = "EASY",
@@ -32,7 +33,9 @@ inline constexpr std::array difficulty_presets{DifficultySettings{.name = "EASY"
                                                                   .prediction = 0.45f,
                                                                   .pursuit_cycles = 6,
                                                                   .enemy_hits = 1,
-                                                                  .kill_gift_chance = 0.3f},
+                                                                  .kill_gift_chance = 0.3f,
+                                                                  .first_elite_share = 0.01f,
+                                                                  .later_elite_share = 0.04f},
                                                DifficultySettings{.name = "MEDIUM",
                                                                   .active_spawn_limit = 12,
                                                                   .spawn_rate_multiplier = 1.5f,
@@ -44,7 +47,9 @@ inline constexpr std::array difficulty_presets{DifficultySettings{.name = "EASY"
                                                                   .prediction = 0.8f,
                                                                   .pursuit_cycles = 10,
                                                                   .enemy_hits = 2,
-                                                                  .kill_gift_chance = 0.25f},
+                                                                  .kill_gift_chance = 0.25f,
+                                                                  .first_elite_share = 0.02f,
+                                                                  .later_elite_share = 0.08f},
                                                DifficultySettings{.name = "HARD",
                                                                   .active_spawn_limit = 18,
                                                                   .spawn_rate_multiplier = 2.f,
@@ -56,7 +61,9 @@ inline constexpr std::array difficulty_presets{DifficultySettings{.name = "EASY"
                                                                   .prediction = 1.f,
                                                                   .pursuit_cycles = 16,
                                                                   .enemy_hits = 3,
-                                                                  .kill_gift_chance = 0.25f},
+                                                                  .kill_gift_chance = 0.25f,
+                                                                  .first_elite_share = 0.03f,
+                                                                  .later_elite_share = 0.1f},
                                                DifficultySettings{.name = "LEGENDARY",
                                                                   .active_spawn_limit = 24,
                                                                   .spawn_rate_multiplier = 2.5f,
@@ -68,7 +75,9 @@ inline constexpr std::array difficulty_presets{DifficultySettings{.name = "EASY"
                                                                   .prediction = 1.f,
                                                                   .pursuit_cycles = 22,
                                                                   .enemy_hits = 4,
-                                                                  .kill_gift_chance = 0.25f}};
+                                                                  .kill_gift_chance = 0.25f,
+                                                                  .first_elite_share = 0.04f,
+                                                                  .later_elite_share = 0.12f}};
 inline constexpr std::size_t difficulty_count = difficulty_presets.size();
 static_assert(difficulty_count == static_cast<std::size_t>(Difficulty::legendary) + 1);
 

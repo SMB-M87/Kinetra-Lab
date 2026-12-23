@@ -2047,6 +2047,8 @@ TEST_CASE("validation accepts the presets and rejects balance a world cannot run
         {"one pursuit cycle and one hit", [](Settings &s) { s.pursuit_cycles = s.enemy_hits = 1; }},
         {"no gifts from kills", [](Settings &s) { s.kill_gift_chance = 0; }},
         {"a gift from each kill", [](Settings &s) { s.kill_gift_chance = 1; }},
+        {"no elites", [](Settings &s) { s.first_elite_share = s.later_elite_share = 0; }},
+        {"only elites", [](Settings &s) { s.first_elite_share = s.later_elite_share = 1; }},
     };
     for (const auto &[what, change] : accepted_settings) {
         auto settings = dotio::settings_for(dotio::Difficulty::medium);
@@ -2079,6 +2081,12 @@ TEST_CASE("validation accepts the presets and rejects balance a world cannot run
         {"negative gift chance", [](Settings &s) { s.kill_gift_chance = -0.1f; }},
         {"gift chance past one", [](Settings &s) { s.kill_gift_chance = 1.1f; }},
         {"nonfinite gift chance", [](Settings &s) { s.kill_gift_chance = std::nanf(""); }},
+        {"negative first elite share", [](Settings &s) { s.first_elite_share = -0.1f; }},
+        {"first elite share past one", [](Settings &s) { s.first_elite_share = 1.1f; }},
+        {"nonfinite first elite share", [](Settings &s) { s.first_elite_share = std::nanf(""); }},
+        {"negative later elite share", [](Settings &s) { s.later_elite_share = -0.1f; }},
+        {"later elite share past one", [](Settings &s) { s.later_elite_share = 1.1f; }},
+        {"nonfinite later elite share", [](Settings &s) { s.later_elite_share = std::nanf(""); }},
     };
     for (const auto &[what, change] : rejected_settings) {
         auto settings = dotio::settings_for(dotio::Difficulty::medium);

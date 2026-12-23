@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -284,6 +285,74 @@ TEST_CASE(
         return each.fingerprint();
     };
     CHECK(end(kept) == end(world));
+}
+
+TEST_CASE("a dotio snapshot keeps the elites with their hits, their gifts and the next draws (#479)") {
+    auto run = busy_run(42, 1);
+    auto view = camera();
+    auto &world = run->simulation();
+    world.settings().first_elite_share = 0.4f;
+    world.settings().later_elite_share = 0.6f;
+    const auto enemies = [](Simulation &each) {
+        return std::span(each.get_enemies().get_instances(), each.get_enemies().get_size());
+    };
+    const auto standing_elite = [](const Enemy &enemy) { return enemy.is_active && enemy.elite(); };
+    const auto elites = [&](Simulation &each) {
+        return std::ranges::count_if(enemies(each), standing_elite);
+    };
+    int at = 0;
+    for (; elites(world) < 2; ++at)
+        frame(*run, view, at);
+    auto &elite = *std::ranges::find_if(enemies(world), standing_elite);
+    elite.hits_remaining = 4;
+    world.add_gift({.kind = GiftKind::mana,
+                    .position = world.get_player().body.position + kinetra::Vec2{300, 0},
+                    .lasts = 900,
+                    .ticks_left = 600,
+                    .large = true});
+    auto again = restored(snapshot_of(*run));
+    auto &kept = again->simulation();
+    CHECK(state_of(*again) == state_of(*run));
+    CHECK(kept.settings() == world.settings());
+    for (std::size_t i = 0; i < world.get_enemies().get_size(); ++i) {
+        const auto &enemy = world.get_enemies()[i], &copy = kept.get_enemies()[i];
+        CHECK(copy.elite() == enemy.elite());
+        CHECK(copy.full_hits() == enemy.full_hits());
+        CHECK(copy.hits_remaining == enemy.hits_remaining);
+        CHECK(copy.body.radius == enemy.body.radius);
+    }
+    CHECK(kept.gifts().back().large);
+    std::vector<std::uint64_t> before;
+    for (const auto &enemy : enemies(world))
+        before.push_back(enemy.generation());
+    auto view_again = view;
+    for (const int last = at + 900; at < last; ++at) {
+        frame(*run, view, at);
+        frame(*again, view_again, at);
+    }
+    std::size_t slot = 0;
+    CHECK(std::ranges::any_of(enemies(world), [&](const Enemy &enemy) {
+        return enemy.generation() != before[slot++] && enemy.elite();
+    }));
+    CHECK(again->fingerprint() == run->fingerprint());
+    REQUIRE(state_of(*again) == state_of(*run));
+}
+
+TEST_CASE("the dotio fingerprint tells an elite, its hits and a large gift from ordinary ones (#479)") {
+    const auto of = [](bool elite, int hits, bool large) {
+        Application run(42);
+        auto &world = run.simulation();
+        auto &enemy = world.get_enemies()[0];
+        enemy.set_elite(elite);
+        enemy.reset();
+        enemy.hits_remaining = hits;
+        world.add_gift({.kind = GiftKind::health, .position = {500, 0}, .large = large});
+        return run.fingerprint();
+    };
+    CHECK(of(true, 3, true) == of(true, 3, true));
+    CHECK(of(true, 3, true) != of(false, 3, true));
+    CHECK(of(true, 3, true) != of(true, 2, true));
+    CHECK(of(true, 3, true) != of(true, 3, false));
 }
 
 TEST_CASE("the dotio fingerprint holds the time a gift has left and the wait for aid (#478)") {
