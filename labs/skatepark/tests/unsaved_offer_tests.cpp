@@ -86,6 +86,46 @@ TEST_CASE("Closing with an unsaved park offers it at the next start, for every w
         }
 }
 
+TEST_CASE("The last change before WATCH opens is kept while you watch the riders") {
+    Player player;
+    const auto kept = [&] {
+        const skatepark::UnsavedPark copy(player.store, false);
+        return copy.waiting() && copy.waiting()->file.kept.park == player.session->park();
+    };
+    player.build_something();
+    player.touch.frames(60 * 5);
+    REQUIRE(kept());
+    player.build_something();
+    player.build_something();
+    player.tap(Key::b);
+    player.tap(Key::v);
+    REQUIRE(player.session->watch());
+    REQUIRE_FALSE(kept());
+    player.touch.frames(60 * 5);
+    REQUIRE(player.session->watch());
+    CHECK(kept());
+}
+
+TEST_CASE("Starting in WATCH offers the unsaved park once you go back to the ride") {
+    const auto closed = closed_while_building();
+    REQUIRE(copied(*closed.store));
+    const auto guide = Player::memory(closed.store);
+    const auto session = skatepark::create_session(field(), field_start, guide);
+    kinetra_lab::testing::TouchSession touch{*session, {}};
+    touch.camera.viewport = desktop;
+    session->open_watch();
+    touch.frames(5);
+    REQUIRE(session->watch());
+    CHECK_FALSE(session->parks().visible());
+    CHECK(copied(*closed.store));
+    touch.input.tap(Key::v);
+    touch.frames(3);
+    REQUIRE_FALSE(session->watch());
+    CHECK(session->parks().visible());
+    CHECK(session->parks().page() == ParksPage::question);
+    CHECK(copied(*closed.store));
+}
+
 TEST_CASE("Without an answer the park waits, and building cannot begin over it") {
     const auto closed = closed_while_building();
     const auto text = closed.store->read(skatepark::unsaved_entry);

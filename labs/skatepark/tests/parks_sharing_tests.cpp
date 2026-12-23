@@ -657,6 +657,67 @@ TEST_CASE(
     CHECK(player.store->entries().size() == 2);
 }
 
+TEST_CASE("A file dropped in WATCH goes back to the ride and opens in the builder, or says why not") {
+    const Folder folder;
+    const auto good = folder.file("given.json", text_of(kept_field("Given", 3)));
+    const auto broken = folder.file("broken.json", "{");
+    Player player;
+    player.tap(kinetra::Key::b);
+    const auto watch = [&] {
+        player.tap(kinetra::Key::v);
+        REQUIRE(player.session->watch());
+    };
+    watch();
+    player.touch.input.drop(broken);
+    player.touch.frames(3);
+    CHECK_FALSE(player.session->watch());
+    REQUIRE(player.parks().visible());
+    CHECK_FALSE(player.parks().told().empty());
+    player.press(ParksButton::back);
+    CHECK(player.session->park() == field());
+
+    for (const bool explaining : {true, false}) {
+        CAPTURE(explaining);
+        watch();
+        const auto open_or_close = [&] {
+            if (explaining)
+                player.touch.tap_help();
+            else
+                player.tap(kinetra::Key::control);
+        };
+        open_or_close();
+        player.touch.input.drop(explaining ? broken : good);
+        player.touch.frames(3);
+        CHECK(player.session->watch());
+        CHECK_FALSE(player.parks().visible());
+        open_or_close();
+        player.touch.frames(3);
+        CHECK_FALSE(player.session->watch());
+        if (explaining)
+            player.press(ParksButton::back);
+    }
+    CHECK(player.session->build().open());
+    CHECK(player.session->park() == field(3));
+    CHECK(player.store->entries().size() == 1);
+}
+
+TEST_CASE("A file dropped in WATCH asks first when your own park is not saved") {
+    const Folder folder;
+    Player player;
+    player.build_something();
+    const auto mine = player.session->park();
+    player.tap(kinetra::Key::b);
+    REQUIRE_FALSE(player.session->build().open());
+    player.tap(kinetra::Key::v);
+    REQUIRE(player.session->watch());
+    player.touch.input.drop(folder.file("given.json", text_of(kept_field("Given", 3))));
+    player.touch.frames(3);
+    CHECK_FALSE(player.session->watch());
+    REQUIRE(player.parks().visible());
+    CHECK(player.parks().page() == ParksPage::question);
+    CHECK(player.session->park() == mine);
+}
+
 TEST_CASE("After a refused file the ride goes on where it was") {
     const Folder folder;
     const auto broken = folder.file("broken.json", "{");

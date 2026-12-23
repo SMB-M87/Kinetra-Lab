@@ -7,6 +7,7 @@ The explain cards of everything the skatepark draws, as `card` blocks: Kinetra's
 - [The park](#the-park)
 - [The rider](#the-rider)
 - [The screen](#the-screen)
+- [Watching](#watching)
 - [The builder](#the-builder)
 - [Your parks](#your-parks)
 - [The settings panel](#the-settings-panel)
@@ -152,6 +153,13 @@ why: Speed is what every ramp and jump lives on.
 try: See the speed fall on the way up a wall and return on the way down.
 ```
 
+```card id=skatepark.hud.watch
+title: Watch
+what: Shows riders who use this park on their own; also V, or up with A and B on a controller.
+why: They ride with the same controls as you, so what they do you can do too.
+try: Press it, click a rider and come back with RIDE.
+```
+
 ```card id=skatepark.hud.camera
 title: Next camera
 what: Switches between behind the board and the map; C does the same.
@@ -199,6 +207,64 @@ title: Build
 what: Opens the builder, where you place, move, turn and remove parts; B does the same.
 why: The ride waits where it is and goes on in the park you changed.
 try: Place a kicker in front of you and ride over it.
+```
+
+## Watching
+
+```card id=skatepark.watch.strip
+title: The chosen rider
+what: Which rider you follow, its speed and height, what it does, and its jumps and falls.
+why: Every rider uses the same controls as you do, so these are numbers you can reach yourself.
+try: Pick another rider and compare their speed in the bowl.
+```
+
+```card id=skatepark.watch.mark
+title: The chosen rider's number
+what: Hangs over the head of the rider in the strip.
+why: In the free camera it shows where that rider is, also behind concrete.
+try: Press NEXT and see the number jump to another rider.
+```
+
+```card id=skatepark.watch.rider
+title: A rider
+what: One of the riders in this park, who finds a line alone.
+why: Each rehearses the next line first, so they rarely fall and keep out of each other's way.
+try: Click this rider to follow the ride.
+```
+
+```card id=skatepark.watch.ride
+title: Ride yourself
+what: Goes back to your own ride; V does the same, or up with A and B on a controller.
+why: Your ride stood still while you watched and goes on where you left it.
+try: Watch a rider take the stairs, press it and take them yourself.
+```
+
+```card id=skatepark.watch.camera
+title: Next camera
+what: Goes from the drone to the free camera, to behind the rider, and back; C does the same.
+why: The drone shows the line, the free camera the park, and behind the rider you feel the speed.
+try: Fly to the bowl with the free camera and wait for a rider.
+```
+
+```card id=skatepark.watch.next
+title: Next rider
+what: Chooses the next rider; SPACE and the controller's A do the same.
+why: A rider who is far away is hard to click.
+try: Press it until you find a rider in the bowl.
+```
+
+```card id=skatepark.watch.pause
+title: Pause
+what: Stops the riders and lets them go on; P does the same.
+why: The camera still moves, so you can look at a jump from every side.
+try: Pause in the middle of a jump and turn the drone.
+```
+
+```card id=skatepark.watch.stick
+title: Flying stick
+what: Put your thumb down on the left and push it where you want to fly.
+why: Up flies where you look, so look down to come down.
+try: Hold it up and drag with the other thumb.
 ```
 
 ## The builder
@@ -403,12 +469,26 @@ try: Take the first answer when you are not sure.
 
 ```card id=skatepark.parks.unsaved
 title: A park you did not save
-what: Skatepark kept what you built last time and did not save: go on with it, throw it away, or choose later.
+what: Skatepark kept what you built and did not save last time: go on, throw it away or choose later.
 why: A park you saved under the same name stays as it was until you save again.
 try: Close Skatepark in the middle of building and start it again.
 ```
 
 ## The settings panel
+
+```card id=skatepark.settings.riders
+title: Riders
+what: How many riders use the park: eight, four or two. It starts with four.
+why: Eight fill the park but are more work for the device, and a big park leaves room for fewer.
+try: Turn on FRAME TIMES and compare the first number with the last.
+```
+
+```card id=skatepark.settings.watch_controls
+title: Watch controls
+what: The keys, buttons and touches of watching.
+why: The controller has a stick and two buttons here, so holding B gives the stick a second job.
+try: Open it and read the lines.
+```
 
 ```card id=skatepark.settings.panel
 title: Settings panel

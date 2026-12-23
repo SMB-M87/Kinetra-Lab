@@ -1090,6 +1090,48 @@ TEST_CASE("A ride opened in a window that refused cast shadows has the oval in i
     CHECK(ovals(looker.session->scene()) > 0);
 }
 
+TEST_CASE("In WATCH every rider has the oval where the device refuses cast shadows, and nowhere else") {
+    Looker looker({640, 480});
+    const auto watch = [&]() -> const kinetra::LitScene & {
+        looker.input.tap(Key::v);
+        looker.frame();
+        looker.frame();
+        REQUIRE(looker.session->watch());
+        return looker.session->watch()->scene();
+    };
+    const auto drawn = [&](const kinetra::LitScene &scene) {
+        looker.session->render(looker.runtime);
+        return ovals(scene);
+    };
+    const auto riders = [&] {
+        return static_cast<std::ptrdiff_t>(looker.session->watch()->riders().count());
+    };
+    SUBCASE("a device that draws them") {
+        const auto &scene = watch();
+        for (int frame = 0; frame < 3; ++frame) {
+            CHECK(drawn(scene) == 0);
+            looker.frame();
+        }
+    }
+    SUBCASE("a device that refuses them in WATCH") {
+        const auto &scene = watch();
+        const RefusedShadowMaps refused;
+        CHECK(drawn(scene) == 0);
+        for (int frame = 0; frame < 3; ++frame) {
+            CHECK(drawn(scene) >= riders());
+            looker.frame();
+        }
+    }
+    SUBCASE("a device that refused them in the ride before") {
+        const RefusedShadowMaps refused;
+        looker.session->render(looker.runtime);
+        REQUIRE_FALSE(looker.runtime.renderer().shadows_available());
+        const auto &scene = watch();
+        REQUIRE(scene.shadows.moving_pixels > 0);
+        CHECK(drawn(scene) >= riders());
+    }
+}
+
 TEST_CASE("The first touch brings half shadows and no fine grain, and the rider may choose otherwise") {
     Looker looker({390, 844});
     const auto &scene = looker.session->scene();
