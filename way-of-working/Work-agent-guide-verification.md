@@ -17,6 +17,8 @@ One command picks the checks for a change, and most of the time you need nothing
 
 [Agent guide](Work-agent-guide) · [Way of working](Work) · [Documentation index](Home)
 
+Subpages: [The quick tests](Work-agent-guide-verification-quick)
+
 ## Picking tests by hand
 
 Every test is registered as `<suite>:<case>`, so you select a suite by the beginning of its name:
@@ -40,7 +42,7 @@ One trap: do not add `-LE` to a preset that already excludes something, such as 
 | `soak` | A very long run: one that looks for slow drift, or a tournament between strong opponents | No, on `main` |
 | `slow` | Tens of seconds in Release | No, on `main` |
 | `graphics` | Needs OpenGL | Yes |
-| `long` | Two seconds or more on CI's machine | Yes; only `dev-quick` leaves it out |
+| `long` | Over the [budget of a quick test](Work-agent-guide-verification-quick#one-second-per-test), one second in Debug | Yes; only `dev-quick` leaves it out |
 | `gate` | Replays recorded runs and adds nothing to coverage; stands beside `unit` | Yes; `coverage` leaves it out, as it does Evo's suites, and so does `dev-quick` |
 | `release-shot` | Checks a scene chosen for a release | No CI run has it; the release shoot does |
 | `fuzz` | A short run of a fuzzer | No, on `main` |
@@ -49,13 +51,7 @@ Give a test the label `slow` when it takes tens of seconds in Release. Keep `soa
 
 ## The quick selection
 
-Every change to Kinetra is tried on Lab before it merges ([the Lab check](https://github.com/SMB-M87/Kinetra/wiki/Work-workflow-lab#the-lab-check)). All of `dev-fast` would take 17 to 20 minutes there, so that check runs `ctest --preset dev-quick`: `dev-fast` without the labels `long` and `gate`. The whole selection should stay within about two minutes on CI's machine. So label a new test `long` when it takes about two seconds or more *there*; a cloud session is almost twice as fast.
-
-- **A whole suite or a single CTest test:** put `long` in its `LABELS` in `CMakeLists.txt`.
-- **One case in a mixed suite:** write `* doctest::test_suite("long")` after the case's name. The suite needs one line `kinetra_lab_label_long(<executable> <prefix> --test-suite=long)` in `CMakeLists.txt`.
-- **Whole source files of a suite:** give that function `--source-file=<patterns>` instead, as Evo does.
-
-The function asks the built suite which cases the filter selects. A filter that selects none fails the build.
+Every change to Kinetra is tried on Lab before it merges, with only Lab's quick tests: `ctest --preset dev-quick`. A quick test takes at most one second in Debug. A slower one goes on the list in `tools/quick/over_budget.txt`, and CI refuses a pull request that adds a clearly slow test without it. [The quick tests](Work-agent-guide-verification-quick) tells how to measure and mark a test, and what to do when that check is red.
 
 ## Tests that draw
 

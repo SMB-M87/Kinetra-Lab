@@ -465,6 +465,7 @@
 - [How Kinetra-Lab is made](Work)
 - [Agent guide for Kinetra-Lab](Work-agent-guide)
 - [Running Lab's checks by hand](Work-agent-guide-verification)
+- [The quick tests: which of Lab's tests Kinetra runs](Work-agent-guide-verification-quick)
 
 <details>
 <summary>Continuous integration</summary>
