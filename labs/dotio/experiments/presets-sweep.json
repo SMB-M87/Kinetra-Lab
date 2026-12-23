@@ -1,6 +1,6 @@
 {
   "lab": "dotio",
-  "description": "Bringing Easy and Medium back into their band at level 2 (#248, step 5): steps of the two preset values that move pursuit success and duration, movement and pursuit cycles, against today's game, on training seeds. Each variant changes both difficulties, which are read apart: for each, take the variant whose larger deviation from today over the two metrics and two players is smallest, and keep today's preset unless another is closer by more than its interval. A sweep and not a tuning, because a tuning has no metric for the distance from today. Not run: verdict-band.json passes with the presets as they are. The weights are the game's own: those tuning/level-2.json found were not shown to be better (2026-12-23) and are not used",
+  "description": "Bringing Easy and Medium back into their band at level 2 (#248, step 5): steps of the two preset values that move pursuit success and duration, movement and pursuit cycles, against today's game, on training seeds. Each variant changes both difficulties, which are read apart: for each, take the variant whose larger deviation from today over the two metrics and two players is smallest, and keep today's preset unless another is closer by more than its interval. A sweep and not a tuning, because a tuning has no metric for the distance from today. Not run: verdict-band.json passes with the presets as they are. The weights are the game's own: those tuning/level-2.json found were not shown to be better (2026-12-23) and are not used. The variant today pins the cell-by-cell routes of the day it was written: smoothed routes are the default since #247's step 8b",
   "seconds": 180,
   "budgetSeconds": 900,
   "scenarios": ["easy", "easy:mixed", "medium", "medium:mixed"],
@@ -13,7 +13,7 @@
     {"metric": "stuck", "rule": "not_worse", "floor": 1, "relative": 0.1}
   ],
   "variants": {
-    "today": {"strength": 0},
+    "today": {"strength": 0, "paths": {"pathSmoothing": "none", "pathFollowing": "visible"}},
     "level-2": {"strength": 2, "weights": {"territory": 0, "exits": 0, "distance": 8}, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}},
     "slower": {"strength": 2, "weights": {"territory": 0, "exits": 0, "distance": 8}, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}, "presets": {"easy": {"movement": 0.8}, "medium": {"movement": 0.96}}},
     "faster": {"strength": 2, "weights": {"territory": 0, "exits": 0, "distance": 8}, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}, "presets": {"easy": {"movement": 0.9}, "medium": {"movement": 1.04}}},

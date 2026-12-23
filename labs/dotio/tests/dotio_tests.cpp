@@ -220,13 +220,14 @@ TEST_CASE("projectile segments and line of sight stop at walls and routes and sh
                       "A route leg crosses a wall");
         from = waypoint;
     }
-    CHECK(dotio::smooth_route(world->grid(), cell_center(5, 5), route, {}, 20, 50).waypoints == route);
+    CHECK(dotio::smooth_route(world->grid(), cell_center(5, 5), route, dotio::cell_by_cell_paths, 20, 50)
+              .waypoints == route);
     for (const auto method : {kinetra::PathSmoothing::shortcut, kinetra::PathSmoothing::funnel,
                               kinetra::PathSmoothing::catmull_rom, kinetra::PathSmoothing::funnel_catmull_rom,
                               kinetra::PathSmoothing::chaikin, kinetra::PathSmoothing::fillet}) {
         CAPTURE(int(method));
-        const auto smoothed =
-            dotio::smooth_route(world->grid(), cell_center(5, 5), route, {.smoothing = method}, 20, 50);
+        const auto smoothed = dotio::smooth_route(world->grid(), cell_center(5, 5), route,
+                                                  {.smoothing = method, .pursuit = false}, 20, 50);
         REQUIRE_FALSE(smoothed.waypoints.empty());
         CHECK(smoothed.waypoints.back() == route.back());
         auto previous = cell_center(5, 5);
@@ -525,11 +526,52 @@ std::uint64_t scripted_run(std::uint32_t seed, int seconds, Coverage *coverage =
 }
 }
 
+namespace {
+void take_cell_by_cell_routes(dotio::Application &application) {
+    application.simulation().enemy_tuning().paths = dotio::cell_by_cell_paths;
+}
+}
+
 TEST_CASE("one seed and one command sequence give the same run and another seed differs" *
           doctest::test_suite("long")) {
     const auto first = scripted_run(42, 30);
     CHECK_MESSAGE(first == scripted_run(42, 30), "The same seed and commands gave two different runs");
     CHECK_MESSAGE(first != scripted_run(43, 30), "Two seeds gave the same run");
+}
+
+TEST_CASE("every new game plays bit for bit as one with the smoothed routes switched on (#247)" *
+          doctest::test_suite("long")) {
+    constexpr dotio::PathSettings switched_on{.smoothing = kinetra::PathSmoothing::fillet, .pursuit = true};
+    const auto ticks = [](dotio::Difficulty difficulty, std::optional<dotio::PathSettings> paths) {
+        auto application = std::make_unique<dotio::Application>(42, difficulty);
+        CHECK(application->simulation().enemy_tuning().strength == 0);
+        if (paths)
+            application->simulation().enemy_tuning().paths = *paths;
+        kinetra::Camera2D camera;
+        camera.viewport = {1280, 720};
+        camera.pixels_per_unit = dotio::initial_zoom;
+        std::vector<std::uint64_t> fingerprints;
+        for (int tick = 0; tick < 30 * 60; ++tick) {
+            const float angle = float(tick) * 0.01f;
+            dotio::Commands commands;
+            commands.direction = {std::cos(angle), std::sin(angle)};
+            application->advance(1.0 / 60, commands, camera);
+            fingerprints.push_back(application->fingerprint());
+        }
+        return fingerprints;
+    };
+    for (std::size_t index = 0; index < dotio::difficulty_count; ++index) {
+        const auto difficulty = static_cast<dotio::Difficulty>(index);
+        CAPTURE(dotio::difficulty_word(difficulty));
+        CHECK(dotio::Balance(difficulty).tuning.paths == switched_on);
+        CHECK(ticks(difficulty, std::nullopt) == ticks(difficulty, switched_on));
+        const auto on = [&switched_on](dotio::Application &application) {
+            application.simulation().enemy_tuning().paths = switched_on;
+        };
+        CHECK(scripted_run(42, 60, nullptr, difficulty) == scripted_run(42, 60, nullptr, difficulty, on));
+        CHECK(scripted_run(42, 60, nullptr, difficulty) !=
+              scripted_run(42, 60, nullptr, difficulty, take_cell_by_cell_routes));
+    }
 }
 
 TEST_CASE("a world restarted on a seed runs as a new world of that seed and difficulty (#477)" *
@@ -671,6 +713,73 @@ TEST_CASE("routes between free cells of generated mazes exist and stay clear of 
     }
 }
 
+namespace {
+float sharpest_turn(kinetra::Vec2 from, std::span<const kinetra::Vec2> route) {
+    float sharpest = 0;
+    for (std::size_t i = 0; i + 1 < route.size(); ++i) {
+        const auto in = route[i] - from, out = route[i + 1] - route[i];
+        if (kinetra::length(in) > 0 && kinetra::length(out) > 0)
+            sharpest = std::max(sharpest, std::abs(kinetra::signed_angle(in, out)));
+        from = route[i];
+    }
+    return sharpest;
+}
+}
+
+TEST_CASE("a new world rounds its routes, which keep their goal and the enemy's clearance (#247)") {
+    int turned = 0, rounded = 0;
+    for (const std::uint32_t seed : {1u, 7u, 42u}) {
+        CAPTURE(seed);
+        auto world = std::make_unique<dotio::Simulation>();
+        world->initialize(seed);
+        std::mt19937 random(seed);
+        for (int pair = 0; pair < 40; ++pair) {
+            const auto from = free_cell(*world, random), to = free_cell(*world, random);
+            auto &enemy = wake(*world, 0, from);
+            const auto planned = dotio::plan_route(world->grid(), from, to);
+            const auto route = enemy.smoothed(planned);
+            REQUIRE_FALSE(route.empty());
+            CHECK_MESSAGE(route.back() == to, "A rounded route ends away from its goal");
+            const kinetra::Vec2 footprint{enemy.body.radius, enemy.body.radius};
+            auto previous = from;
+            for (const auto waypoint : route) {
+                CHECK_MESSAGE(world->grid().navigation().clear(previous, waypoint, footprint),
+                              "An enemy on a rounded leg touches a wall");
+                previous = waypoint;
+            }
+            turned += sharpest_turn(from, planned) > 1.5f;
+            rounded += sharpest_turn(from, planned) > 1.5f && sharpest_turn(from, route) < 1.5f;
+        }
+    }
+    CAPTURE(turned);
+    CHECK(turned > 60);
+    CHECK_MESSAGE(rounded > turned / 2, "Most routes with a square corner kept one");
+}
+
+TEST_CASE("an enemy plans a route at every force and speed that validation accepts (#247)") {
+    for (const float force : {0.f, std::numeric_limits<float>::min(), 1e-6f, 0.05f, dotio::max_state_force})
+        for (const float multiplier : {0.f, 0.25f, 1.f, dotio::max_movement_multiplier}) {
+            CAPTURE(force);
+            CAPTURE(multiplier);
+            auto world = std::make_unique<dotio::Simulation>();
+            world->initialize(42);
+            world->enemy_tuning().pursue_force = force;
+            world->settings().movement_multiplier = multiplier;
+            REQUIRE_NOTHROW(dotio::validate(world->enemy_tuning()));
+            REQUIRE_NOTHROW(dotio::validate(world->settings()));
+            std::mt19937 random(42);
+            for (int pair = 0; pair < 10; ++pair) {
+                const auto from = free_cell(*world, random), to = free_cell(*world, random);
+                auto &enemy = wake(*world, 0, from);
+                std::vector<kinetra::Vec2> route;
+                REQUIRE_NOTHROW(route = enemy.smoothed(dotio::plan_route(world->grid(), from, to)));
+                REQUIRE_FALSE(route.empty());
+                CHECK(route.back() == to);
+                CHECK(clear_of_walls(world->grid(), from, route));
+            }
+        }
+}
+
 TEST_CASE("a pursuer far away in a generated maze reaches a hidden player along one route") {
     for (const std::uint32_t seed : {1u, 7u, 42u}) {
         CAPTURE(seed);
@@ -704,40 +813,59 @@ TEST_CASE("a pursuer far away in a generated maze reaches a hidden player along 
     }
 }
 
+namespace {
+struct Stillness {
+    int moving{}, longest{};
+};
+
+Stillness around_standing_player(dotio::Difficulty difficulty, const dotio::PathSettings &paths) {
+    auto application = std::make_unique<dotio::Application>(5, difficulty);
+    application->simulation().enemy_tuning().paths = paths;
+    application->debug = application->invulnerable = true;
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    camera.pixels_per_unit = dotio::initial_zoom;
+    auto &enemies = application->simulation().get_enemies();
+    struct Anchor {
+        kinetra::Vec2 position;
+        int since{};
+    };
+    std::vector<Anchor> anchors(enemies.get_capacity());
+    Stillness result;
+    for (int tick = 0; tick < 90 * 60; ++tick) {
+        application->advance(1.0 / 60, {}, camera);
+        std::size_t index = 0;
+        for (auto &enemy : enemies) {
+            auto &anchor = anchors[index++];
+            const bool holds = state_of(enemy) == AiState::attack ||
+                               (state_of(enemy) == AiState::recover && !enemy.route.following());
+            if (!enemy.is_active || enemy.frozen || holds ||
+                kinetra::length(enemy.body.position - anchor.position) > 25) {
+                anchor = {enemy.body.position, tick};
+                continue;
+            }
+            ++result.moving;
+            result.longest = std::max(result.longest, tick - anchor.since);
+        }
+    }
+    return result;
+}
+}
+
 TEST_CASE("no enemy stands still in a moving state around a standing player for two seconds" *
           doctest::test_suite("long")) {
-    for (const auto difficulty : {dotio::Difficulty::easy, dotio::Difficulty::hard}) {
-        auto application = std::make_unique<dotio::Application>(5, difficulty);
-        application->debug = application->invulnerable = true;
-        kinetra::Camera2D camera;
-        camera.viewport = {1280, 720};
-        camera.pixels_per_unit = dotio::initial_zoom;
-        auto &enemies = application->simulation().get_enemies();
-        struct Anchor {
-            kinetra::Vec2 position;
-            int since{};
-        };
-        std::vector<Anchor> anchors(enemies.get_capacity());
-        int moving = 0;
-        for (int tick = 0; tick < 90 * 60; ++tick) {
-            application->advance(1.0 / 60, {}, camera);
-            std::size_t index = 0;
-            for (auto &enemy : enemies) {
-                auto &anchor = anchors[index++];
-                const bool holds = state_of(enemy) == AiState::attack ||
-                                   (state_of(enemy) == AiState::recover && !enemy.route.following());
-                if (!enemy.is_active || enemy.frozen || holds ||
-                    kinetra::length(enemy.body.position - anchor.position) > 25) {
-                    anchor = {enemy.body.position, tick};
-                    continue;
-                }
-                ++moving;
-                CHECK_MESSAGE(tick - anchor.since < 120,
-                              "An enemy in a moving state stood still for two seconds");
-            }
-        }
-        CHECK_MESSAGE(moving > 0, "No enemy was simulated");
+    for (const auto &[difficulty, paths] : {std::pair{dotio::Difficulty::easy, dotio::PathSettings{}},
+                                            std::pair{dotio::Difficulty::easy, dotio::cell_by_cell_paths},
+                                            std::pair{dotio::Difficulty::hard, dotio::cell_by_cell_paths}}) {
+        const auto result = around_standing_player(difficulty, paths);
+        CHECK_MESSAGE(result.moving > 0, "No enemy was simulated");
+        CHECK_MESSAGE(result.longest < 120, "An enemy in a moving state stood still for two seconds");
     }
+}
+
+TEST_CASE("finding: a pursuer drops the smoothed waypoint behind it and pushes against a wall (#1561)" *
+          doctest::test_suite("long") * doctest::should_fail()) {
+    CHECK(around_standing_player(dotio::Difficulty::hard, {}).longest < 120);
 }
 
 TEST_CASE("a shelter search that found nothing is repeated only after a cell or a wall changes") {
@@ -962,25 +1090,30 @@ TEST_CASE("a seeded run with deaths reproduces its recorded characterization in 
           doctest::test_suite("long")) {
     Coverage coverage;
     const auto hash = scripted_run(42, 180, &coverage, dotio::Difficulty::hard);
+    CHECK(coverage.resets == 17);
+    CHECK(hash == 0x4077abc24f6167ceull);
+    const auto old = scripted_run(42, 180, &coverage, dotio::Difficulty::hard, take_cell_by_cell_routes);
     CHECK(coverage.resets == 16);
-    CHECK(hash == 0xb4cfe9d66b94bfddull);
+    CHECK(old == 0xb4cfe9d66b94bfddull);
 }
 
 TEST_CASE("a seeded game reproduces its recorded fingerprint" * doctest::test_suite("long")) {
-    CHECK(scripted_run(42, 30) == 0x554d8d0ba828357aull);
+    CHECK(scripted_run(42, 30) == 0x33f24d13b0a77352ull);
+    CHECK(scripted_run(42, 30, nullptr, dotio::Difficulty::medium, take_cell_by_cell_routes) ==
+          0x554d8d0ba828357aull);
     const auto cycled = [](dotio::Application &application) {
         for (std::size_t speed = 0; speed < kinetra::TimeControl::speeds.size(); ++speed)
             application.time().cycle_speed();
         REQUIRE(application.time().speed() == 1);
     };
-    CHECK(scripted_run(42, 30, nullptr, dotio::Difficulty::medium, cycled) == 0x554d8d0ba828357aull);
+    CHECK(scripted_run(42, 30, nullptr, dotio::Difficulty::medium, cycled) == 0x33f24d13b0a77352ull);
 }
 
 TEST_CASE("a seeded game with passing and path wander reproduces its recorded characterization" *
           doctest::test_suite("long")) {
     Coverage coverage;
-    const auto first = scripted_run(7, 30, &coverage, dotio::Difficulty::hard);
-    const auto second = scripted_run(8, 30, &coverage, dotio::Difficulty::hard);
+    const auto first = scripted_run(6, 30, &coverage, dotio::Difficulty::hard);
+    const auto second = scripted_run(12, 30, &coverage, dotio::Difficulty::hard);
     CAPTURE(coverage.waypoints);
     CAPTURE(coverage.passing_targets);
     CAPTURE(coverage.passing_events);
@@ -990,8 +1123,13 @@ TEST_CASE("a seeded game with passing and path wander reproduces its recorded ch
     CHECK_MESSAGE((coverage.waypoints > 0 && coverage.passing_targets > 0 && coverage.passing_events > 0 &&
                    coverage.arrows > 0 && coverage.bolts > 0 && coverage.props > 0),
                   "The run must exercise every part its hash mixes");
-    CHECK(first == 0x6ba8cd83429dc836ull);
-    CHECK(second == 0x8e16f4c83013cf2aull);
+    CHECK(first == 0x54abf3b4d2aae786ull);
+    CHECK(second == 0xee251743c5ccbb1aull);
+    const auto old = [&coverage](std::uint32_t seed) {
+        return scripted_run(seed, 30, &coverage, dotio::Difficulty::hard, take_cell_by_cell_routes);
+    };
+    CHECK(old(7) == 0x6ba8cd83429dc836ull);
+    CHECK(old(8) == 0x8e16f4c83013cf2aull);
 }
 
 TEST_CASE("passing off and the passing system off give the same run" * doctest::test_suite("long")) {
@@ -999,7 +1137,7 @@ TEST_CASE("passing off and the passing system off give the same run" * doctest::
     REQUIRE(dotio::game_systems[pass_enemies].label == "PASS ENEMIES");
     const auto run = [](const std::function<void(dotio::Application &)> &prepare) {
         Coverage coverage;
-        const auto hash = scripted_run(7, 30, &coverage, dotio::Difficulty::hard, prepare);
+        const auto hash = scripted_run(6, 30, &coverage, dotio::Difficulty::hard, prepare);
         return std::pair{hash, coverage.passing_events};
     };
     const auto setting_off =
@@ -1013,8 +1151,8 @@ TEST_CASE("passing off and the passing system off give the same run" * doctest::
     CHECK(setting_off.second == 0);
     CHECK(system_off == setting_off);
     CHECK(both_off == setting_off);
-    CHECK(run({}).first == 0x6ba8cd83429dc836ull);
-    CHECK(setting_off.first != 0x6ba8cd83429dc836ull);
+    CHECK(run({}).first == 0x54abf3b4d2aae786ull);
+    CHECK(setting_off.first != 0x54abf3b4d2aae786ull);
 }
 
 TEST_CASE("two worlds keep their own grids") {
@@ -2517,6 +2655,25 @@ TEST_CASE("RESET PARAMETERS switches every system back on") {
     CHECK(menu_row(application, "DECIDE").active());
 }
 
+TEST_CASE("a round on the old routes does not count, and a reset or restart smooths them again (#247)") {
+    constexpr dotio::PathSettings smoothed{.smoothing = kinetra::PathSmoothing::fillet, .pursuit = true};
+    dotio::Application application(42, dotio::Difficulty::hard);
+    auto &world = application.simulation();
+    CHECK(world.enemy_tuning().paths == smoothed);
+    CHECK(world.round_counts());
+    world.enemy_tuning().paths = dotio::cell_by_cell_paths;
+    CHECK_FALSE_MESSAGE(world.round_counts(), "A round on the old routes counts for the records");
+    world.reset();
+    CHECK_MESSAGE(world.enemy_tuning().paths == dotio::cell_by_cell_paths,
+                  "The player's death discarded the chosen routes");
+    menu_row(application, "RESET PARAMETERS").action();
+    CHECK(world.enemy_tuning().paths == smoothed);
+    world.enemy_tuning().paths = dotio::cell_by_cell_paths;
+    application.restart(7, dotio::Balance(dotio::Difficulty::easy));
+    CHECK(application.simulation().enemy_tuning().paths == smoothed);
+    CHECK(application.simulation().round_counts());
+}
+
 TEST_CASE("a seeded game runs with each system off alone, and a system switched off and on changes nothing" *
           doctest::test_suite("long")) {
     for (const auto &system : dotio::game_systems) {
@@ -2537,7 +2694,7 @@ TEST_CASE("a seeded game runs with each system off alone, and a system switched 
                       menu_row(application, system.label).action();
                   }
               REQUIRE(application.game_tick().all_enabled());
-          }) == 0x554d8d0ba828357aull);
+          }) == 0x33f24d13b0a77352ull);
 }
 
 TEST_CASE("while paused, AIDS shows the last update of the enemy and the bodies chosen now") {

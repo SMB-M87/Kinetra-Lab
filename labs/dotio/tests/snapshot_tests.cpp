@@ -326,28 +326,38 @@ TEST_CASE("a dotio snapshot keeps the weights a plan was made with apart from th
     planned.set_weights({.territory = 4, .exits = 16, .distance = 1});
     run->simulation().override_strength_level(planned);
     auto view = camera();
-    for (int at = 0; at < 600; ++at)
-        frame(*run, view, at);
+    const std::string weights = " 4 16 1";
+    const auto times_stored = [&weights](const std::string &text) {
+        const auto start = text.find("\npursuit ") + 1;
+        const auto line = text.substr(start, text.find('\n', start) - start);
+        int times = 0;
+        for (auto at = line.find(weights); at != std::string::npos; at = line.find(weights, at + 1))
+            ++times;
+        return times;
+    };
+    int saved = 0;
+    while (saved < 600 || (saved < 1200 && times_stored(snapshot_of(*run, std::uint64_t(saved))) < 2))
+        frame(*run, view, saved++);
     auto next = planned;
     next.set_weights({.territory = 0, .exits = 0, .distance = 1000});
     for (const auto &level :
          {std::optional<StrengthLevel>{}, std::optional(strength_levels[3]), std::optional(next)}) {
         CAPTURE(level.has_value());
         run->simulation().override_strength_level(level);
-        const auto text = snapshot_of(*run, 600);
-        REQUIRE(text.find(" 4 16 1", text.find("\npursuit ")) != std::string::npos);
+        const auto text = snapshot_of(*run, std::uint64_t(saved));
+        REQUIRE_MESSAGE(times_stored(text) == 1, "The run has no plan made with the weights to keep");
         auto live = restored(text);
-        auto again = restored(snapshot_of(*live, 600));
+        auto again = restored(snapshot_of(*live, std::uint64_t(saved)));
         CHECK(state_of(*live) == state_of(*run));
         auto live_view = view;
         auto again_view = view;
-        for (int at = 600; at < 900; ++at) {
+        for (int at = saved; at < saved + 300; ++at) {
             frame(*live, live_view, at);
             frame(*again, again_view, at);
         }
         CHECK(state_of(*again) == state_of(*live));
     }
-    auto unknown = snapshot_of(*run, 600);
+    auto unknown = snapshot_of(*run, std::uint64_t(saved));
     const auto at = unknown.find(" 2 3 2000 3 0 0 0 0 1000", unknown.find("\npursuit "));
     REQUIRE(at != std::string::npos);
     unknown.replace(at, 2, " 3");
@@ -468,6 +478,31 @@ TEST_CASE("a dotio snapshot keeps the run clock's fraction of a tick at an uneve
         auto again = restored(snapshot_of(*run, std::uint64_t(at)));
         run_on_beside(*run, *again, view, at, 30, 1.0 / 45);
     }
+}
+
+TEST_CASE("a dotio snapshot of a run on the old routes goes on with them, not with the default (#247)") {
+    auto run = std::make_unique<Application>(5, Difficulty::hard);
+    run->simulation().enemy_tuning().paths = cell_by_cell_paths;
+    auto smoothed = std::make_unique<Application>(5, Difficulty::hard);
+    auto view = camera(), smoothed_view = camera();
+    for (int at = 0; at < 600; ++at) {
+        frame(*run, view, at);
+        frame(*smoothed, smoothed_view, at);
+    }
+    REQUIRE(state_of(*run) != state_of(*smoothed));
+    auto again = restored(snapshot_of(*run, 600));
+    auto smoothed_again = restored(snapshot_of(*smoothed, 600));
+    CHECK(again->simulation().enemy_tuning().paths == cell_by_cell_paths);
+    CHECK(smoothed_again->simulation().enemy_tuning().paths == PathSettings{});
+    auto again_view = view, smoothed_again_view = smoothed_view;
+    for (int at = 600; at < 900; ++at) {
+        frame(*run, view, at);
+        frame(*again, again_view, at);
+        frame(*smoothed, smoothed_view, at);
+        frame(*smoothed_again, smoothed_again_view, at);
+    }
+    CHECK(state_of(*again) == state_of(*run));
+    CHECK(state_of(*smoothed_again) == state_of(*smoothed));
 }
 
 TEST_CASE("a dotio snapshot keeps the systems that are switched off") {
