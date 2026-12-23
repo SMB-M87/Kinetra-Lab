@@ -6,6 +6,7 @@
 #include <kinetra/simulation/solid3.h>
 
 #include <algorithm>
+#include <array>
 #include <utility>
 
 namespace skatepark {
@@ -14,20 +15,42 @@ namespace {
 using kinetra::Vec2;
 using kinetra::Vec3;
 
-constexpr Vec3 board_half{0.40f, 0.105f, 0.05f};
+constexpr Vec3 board_half{0.40f, 0.117f, 0.076f}, board_middle{0, 0, 0.049f};
 constexpr float ring_apart = 2;
+
+struct Part {
+    Vec3 from, to;
+    float radius;
+};
+
+constexpr std::array shirt{Part{{0, -0.055f, -0.40f}, {0, -0.055f, -0.05f}, 0.12f},
+                           Part{{0, 0.055f, -0.40f}, {0, 0.055f, -0.05f}, 0.12f}};
+constexpr std::array helmet{Part{{-0.02f, 0, 0.04f}, {0.02f, 0, 0.04f}, 0.085f},
+                            Part{{0.04f, 0, 0.015f}, {0.12f, 0, 0.015f}, 0.045f},
+                            Part{{0.085f, -0.035f, 0.015f}, {0.085f, 0.035f, 0.015f}, 0.045f}};
+constexpr Part shoe{{-0.03f, 0, -0.03f}, {0.19f, 0, -0.04f}, 0.045f};
 
 class Bodies {
   public:
     explicit Bodies(std::span<const SeenRider> riders) {
         for (std::size_t rider = 0; rider < riders.size(); ++rider) {
             const auto &[board, body, travel] = riders[rider];
-            add(rider,
-                kinetra::Solid{kinetra::box_block(board_half),
-                               {kinetra::to_world(board.pose, {0, 0, board_half.z}), board.pose.rotation}});
+            add(rider, kinetra::Solid{kinetra::box_block(board_half),
+                                      {kinetra::to_world(board.pose, board_middle), board.pose.rotation}});
             for (const auto &limb : limbs)
                 add(rider, kinetra::tube_between(body.at(limb.from), body.at(limb.to),
                                                  std::max(limb.from_radius, limb.to_radius)));
+            const auto widen = [&](Joint joint, kinetra::Quaternion turn, const Part &part) {
+                const kinetra::Pose at{body.at(joint), turn};
+                add(rider, kinetra::tube_between(kinetra::to_world(at, part.from),
+                                                 kinetra::to_world(at, part.to), part.radius));
+            };
+            for (const auto &part : shirt)
+                widen(Joint::chest, body.chest, part);
+            for (const auto &part : helmet)
+                widen(Joint::head, body.head, part);
+            widen(Joint::left_ankle, body.feet[0], shoe);
+            widen(Joint::right_ankle, body.feet[1], shoe);
         }
     }
 
