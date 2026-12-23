@@ -25,9 +25,10 @@ using kinetra::Vec2;
 
 constexpr float edge = 8, gap = 4, widest_panel = 520, header_button = 74;
 constexpr float mouse_height = 24, touch_height = 44;
+constexpr std::string_view name_card = "skatepark.parks.name";
 constexpr std::size_t most_rows = 9, told_lines = 3;
-constexpr std::string_view first_name = "My park";
-constexpr std::array<std::string_view, 4> letter_lines{"1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"};
+constexpr std::array controller{Key::pad_a,    Key::pad_b,    Key::pad_up,
+                                Key::pad_down, Key::pad_left, Key::pad_right};
 
 struct Choice {
     ParksButton button;
@@ -81,15 +82,6 @@ void add_text(ParksPicture &picture, const ui::Theme &theme, ui::Rect inside, st
     }
 }
 
-bool continues_a_letter(char byte) {
-    return (static_cast<unsigned char>(byte) & 0xc0u) == 0x80u;
-}
-
-std::size_t first_letter(std::string_view text) {
-    const auto next = std::find_if_not(text.begin() + 1, text.end(), continues_a_letter);
-    return static_cast<std::size_t>(next - text.begin());
-}
-
 }
 
 ParksScreen::ParksScreen(std::shared_ptr<kinetra_lab::Store> store, Park standard, const Spot &start)
@@ -97,7 +89,7 @@ ParksScreen::ParksScreen(std::shared_ptr<kinetra_lab::Store> store, Park standar
       kept_(standard_.park) {
 }
 
-void ParksScreen::begin(const Park &now, kinetra::Device device) {
+void ParksScreen::begin(const Park &now, const kinetra::Input &input, kinetra::Device device) {
     shelf_.look();
     if (!entry_.empty() && !shelf_.at(entry_)) {
         entry_.clear();
@@ -110,16 +102,17 @@ void ParksScreen::begin(const Park &now, kinetra::Device device) {
     first_ = 0;
     picture_ = {};
     actions_ = {.device = device};
+    notice(input);
     tell(shelf_.message(), !shelf_.message().empty());
 }
 
-void ParksScreen::show(const Park &now, kinetra::Device device) {
-    begin(now, device);
+void ParksScreen::show(const Park &now, const kinetra::Input &input, kinetra::Device device) {
+    begin(now, input, device);
     to_list({ParksButton::park, row_of(selected_)});
 }
 
-void ParksScreen::ask_to_leave(const Park &now, kinetra::Device device) {
-    begin(now, device);
+void ParksScreen::ask_to_leave(const Park &now, const kinetra::Input &input, kinetra::Device device) {
+    begin(now, input, device);
     then_ = Then::leave;
     ask(Question::leave);
 }
@@ -148,11 +141,12 @@ std::string ParksScreen::told() const {
     if (!note_.text.empty())
         return note_.text;
     if (page_ == ParksPage::name)
-        return suggested_ ? "Type another name, or KEEP this one." : "ENTER or KEEP keeps this name.";
+        return field_.text.empty() && !renaming_ ? "Type a name, or KEEP " + in_quotes(offered_) + '.'
+                                                 : "ENTER or KEEP keeps this name.";
     if (page_ == ParksPage::question) {
         switch (question_) {
         case Question::replace:
-            return "You already have a park named " + in_quotes(typed_) + ". Replace it with this one?";
+            return "You already have a park named " + in_quotes(field_.text) + ". Replace it with this one?";
         case Question::remove:
             return "Remove " + in_quotes(name_of(selected_)) + "? It cannot be brought back.";
         case Question::open:
@@ -181,7 +175,7 @@ ParksPicture ParksScreen::layout(const ui::Theme &theme, Vec2 viewport) const {
     if (page_ == ParksPage::list)
         list_page(picture, theme, room);
     else if (page_ == ParksPage::name)
-        name_page(picture, theme, room);
+        name_page(picture, theme);
     else
         question_page(picture, theme);
     const auto title = page_ == ParksPage::list   ? "PARKS"
@@ -246,10 +240,11 @@ void ParksScreen::list_page(ParksPicture &picture, const ui::Theme &theme, float
     }
 
     const bool own = shelf_.at(selected_) != nullptr, opens = selected_opens();
-    const std::array chosen{Choice{ParksButton::open, "OPEN", "skatepark.parks.open", opens},
-                            Choice{ParksButton::rename, "RENAME", "skatepark.parks.rename", own && opens},
-                            Choice{ParksButton::copy, "COPY", "skatepark.parks.copy", opens},
-                            Choice{ParksButton::remove, "REMOVE", "skatepark.parks.remove", own}};
+    std::vector<Choice> chosen{{ParksButton::open, "OPEN", "skatepark.parks.open", opens}};
+    if (can_type_)
+        chosen.push_back({ParksButton::rename, "RENAME", "skatepark.parks.rename", own && opens});
+    chosen.push_back({ParksButton::copy, "COPY", "skatepark.parks.copy", opens});
+    chosen.push_back({ParksButton::remove, "REMOVE", "skatepark.parks.remove", own});
     add_line(picture, {{left, top}, {width, height}}, chosen);
     top += height + gap;
     picture.told = {{left, top + gap}, {width, told_height}};
@@ -266,38 +261,18 @@ void ParksScreen::list_page(ParksPicture &picture, const ui::Theme &theme, float
     picture.panel.size.y = top + height + padding - picture.panel.top();
 }
 
-void ParksScreen::name_page(ParksPicture &picture, const ui::Theme &theme, float room) const {
+void ParksScreen::name_page(ParksPicture &picture, const ui::Theme &theme) const {
+    const float height = actions_.device == kinetra::Device::touch ? touch_height : mouse_height;
     const float padding = theme.metrics.padding, line = theme.metrics.row_height;
     const float left = picture.panel.left() + padding, width = picture.panel.size.x - 2 * padding;
     const float told_height = 2 * line;
-    const auto lines = static_cast<float>(letter_lines.size()) + 2;
-    const float wanted = actions_.device == kinetra::Device::touch ? touch_height : mouse_height;
-    const float height = std::min(wanted, (room - 2 * padding - line - told_height - gap) / lines - gap);
     float top = picture.panel.top() + padding + line;
     picture.field = ui::Rect{{left, top}, {width, height}};
     top += height + gap;
     picture.told = {{left, top + gap}, {width, told_height}};
     add_text(picture, theme, picture.told, told(), 2, note_.refused);
     top += told_height + gap;
-    const auto across = static_cast<float>(letter_lines.front().size());
-    const float key = (width - gap * (across - 1)) / across;
-    for (std::size_t row = 0; row < letter_lines.size(); ++row) {
-        const auto taken = static_cast<float>(letter_lines[row].size()) * (key + gap) - gap;
-        float at = left + (width - taken) / 2;
-        for (const char letter : letter_lines[row]) {
-            picture.cells.push_back(
-                {.rect = {{at, top}, {key, height}},
-                 .press = {ParksButton::letter, static_cast<std::size_t>(static_cast<unsigned char>(letter))},
-                 .label = std::string(1, letter),
-                 .card = "skatepark.parks.letters",
-                 .line = row});
-            at += key + gap;
-        }
-        top += height + gap;
-    }
     const std::array last{Choice{ParksButton::cancel, "CANCEL", "skatepark.parks.cancel"},
-                          Choice{ParksButton::space, "SPACE", "skatepark.parks.letters"},
-                          Choice{ParksButton::erase, "ERASE", "skatepark.parks.letters", !typed_.empty()},
                           Choice{ParksButton::keep, "KEEP", "skatepark.parks.keep"}};
     add_line(picture, {{left, top}, {width, height}}, last);
     picture.panel.size.y = top + height + padding - picture.panel.top();
@@ -352,7 +327,7 @@ bool ParksScreen::frame(ui::Frame &frame, Vec2 viewport) {
     }
     frame.explain({{}, viewport}, "skatepark.parks.panel");
     if (picture.field)
-        frame.explain(*picture.field, "skatepark.parks.name");
+        frame.explain(*picture.field, name_card);
     if (page_ == ParksPage::list)
         frame.explain(picture.told, "skatepark.parks.told");
     std::vector<ui::Rect> rects;
@@ -366,6 +341,11 @@ bool ParksScreen::frame(ui::Frame &frame, Vec2 viewport) {
     if (frame.runtime()) {
         draw(frame, picture, viewport, at);
         return false;
+    }
+    if (picture.field) {
+        edited_ = field_;
+        ui::Frame typing(frame.input(), frame.theme(), 1, field_frame_);
+        ui::text_field(typing, *picture.field, offered_, edited_, name_card);
     }
     pressed_ = actions.point.started && at ? std::optional{picture.cells[*at].press} : std::nullopt;
     picture_ = std::move(picture);
@@ -387,19 +367,11 @@ void ParksScreen::draw(ui::Frame &frame, const ParksPicture &picture, Vec2 viewp
             ui::draw_text(runtime, theme, ui::TextRole::body, words.text, words.at, 1,
                           words.refused ? colors.danger : colors.text);
     if (picture.field) {
-        const auto &field = *picture.field;
-        const float padding = theme.metrics.padding, top = field.center().y - text_height / 2;
-        const auto width = [&](std::string_view text) {
-            return ui::text_width(theme, ui::TextRole::body, text);
-        };
-        std::string_view shown = typed_;
-        while (width(shown) > field.size.x - 3 * padding)
-            shown.remove_prefix(first_letter(shown));
-        ui::draw_frame(runtime, field, ui::control_frame(theme, true), 1);
-        ui::draw_text(runtime, theme, ui::TextRole::body, shown, {field.left() + padding, top}, 1,
-                      suggested_ ? colors.dim : colors.bright);
-        ui::draw_frame(runtime, {{field.left() + padding + width(shown) + 1, top - 2}, {1, text_height + 4}},
-                       {.fill = colors.bright}, 1);
+        auto shown = field_;
+        auto state = field_frame_;
+        const kinetra::Input still;
+        ui::Frame typing(still, theme, 1, state, &runtime);
+        ui::text_field(typing, *picture.field, offered_, shown, name_card);
     }
     const bool by_keys = actions_.device == kinetra::Device::keyboard;
     for (std::size_t each = 0; each < picture.cells.size(); ++each) {
@@ -432,14 +404,9 @@ ParksStep ParksScreen::advance(const kinetra::Input &input, const ParkNow &now) 
     shelf_.read_next();
     if (page_ == ParksPage::list)
         scroll();
-    if (page_ == ParksPage::name) {
-        if (kinetra_lab::valid_utf8(input.text))
-            type(input.text);
-        if (actions_[UiAction::erase].started)
-            erase();
-        if (!input.text.empty() || actions_[UiAction::erase].started)
-            focus_ = ParksPress{ParksButton::keep};
-    }
+    notice(input);
+    if (page_ == ParksPage::name)
+        take_typed();
     if (pressed_) {
         press(*std::exchange(pressed_, std::nullopt), now, done);
         return done;
@@ -447,8 +414,9 @@ ParksStep ParksScreen::advance(const kinetra::Input &input, const ParkNow &now) 
     const auto way = [&](UiAction one, UiAction other) {
         return static_cast<int>(actions_[one].started) - static_cast<int>(actions_[other].started);
     };
-    move(way(UiAction::right, UiAction::left), way(UiAction::down, UiAction::up));
     const bool typing = page_ == ParksPage::name;
+    if (!typing)
+        move(way(UiAction::right, UiAction::left), way(UiAction::down, UiAction::up));
     if (actions_[UiAction::back].started || (page_ == ParksPage::list && input.hit(Key::p)))
         go_back();
     else if (focus_ &&
@@ -556,7 +524,7 @@ void ParksScreen::press(const ParksPress &on, const ParkNow &now, ParksStep &don
         save(now, done);
         break;
     case ParksButton::save_as:
-        ask_name(suggestion(), false);
+        save_new(now, done);
         break;
     case ParksButton::open:
         wanted_ = selected_;
@@ -578,15 +546,6 @@ void ParksScreen::press(const ParksPress &on, const ParkNow &now, ParksStep &don
     case ParksButton::back:
     case ParksButton::cancel:
         go_back();
-        break;
-    case ParksButton::letter:
-        type_letter(static_cast<char>(on.which));
-        break;
-    case ParksButton::space:
-        type(" ");
-        break;
-    case ParksButton::erase:
-        erase();
         break;
     case ParksButton::keep:
         name_given(now, done);
@@ -619,74 +578,74 @@ void ParksScreen::ask(Question question) {
 }
 
 void ParksScreen::ask_name(std::string name, bool renaming) {
-    typed_ = std::move(name);
+    field_ = {.text = std::move(name),
+              .caret = kinetra_lab::scene_name_longest,
+              .max_length = kinetra_lab::scene_name_longest,
+              .focused = true};
+    edited_ = field_;
     renaming_ = renaming;
-    suggested_ = !renaming;
     note_ = {};
     go_to(ParksPage::name, {ParksButton::keep});
 }
 
-std::string ParksScreen::suggestion() {
-    return shelf_.free_name(name_ == standard_name ? first_name : std::string_view(name_));
+void ParksScreen::notice(const kinetra::Input &input) {
+    const auto hit = [&](Key key) { return input.hit(key); };
+    if (actions_.device == kinetra::Device::touch || std::ranges::any_of(controller, hit))
+        can_type_ = false;
+    else if (actions_.device == kinetra::Device::mouse || kinetra::typed(input))
+        can_type_ = true;
 }
 
-void ParksScreen::type_letter(char letter) {
-    const bool starts = suggested_ || typed_.empty() || typed_.back() == ' ';
-    const bool capital = letter >= 'A' && letter <= 'Z';
-    type(std::string(1, capital && !starts ? static_cast<char>(letter - 'A' + 'a') : letter));
-}
-
-void ParksScreen::type(std::string_view text) {
-    if (text.empty())
-        return;
-    note_ = {};
-    if (std::exchange(suggested_, false))
-        typed_.clear();
-    if (typed_.size() + text.size() > kinetra_lab::scene_name_longest)
+void ParksScreen::take_typed() {
+    edited_.focused = true;
+    if (edited_.text.size() > kinetra_lab::scene_name_longest) {
+        edited_ = field_;
         tell("This name is as long as a name can be.", true);
-    else
-        typed_ += text;
-}
-
-void ParksScreen::erase() {
-    note_ = {};
-    if (std::exchange(suggested_, false))
-        typed_.clear();
-    while (!typed_.empty() && continues_a_letter(typed_.back()))
-        typed_.pop_back();
-    if (!typed_.empty())
-        typed_.pop_back();
+    } else if (edited_.text != field_.text) {
+        note_ = {};
+    }
+    field_ = edited_;
 }
 
 void ParksScreen::save(const ParkNow &now, ParksStep &done) {
     if (entry_.empty())
-        ask_name(suggestion(), false);
+        save_new(now, done);
     else
         kept(shelf_.replace(entry_, {name_, now.park, now.start}), now, done);
 }
 
+void ParksScreen::save_new(const ParkNow &now, ParksStep &done) {
+    offered_ = name_ == standard_name || shelf_.has(name_) ? shelf_.new_name() : name_;
+    if (can_type_)
+        ask_name({}, false);
+    else
+        kept(shelf_.keep({offered_, now.park, now.start}), now, done);
+}
+
 void ParksScreen::name_given(const ParkNow &now, ParksStep &done) {
-    typed_ = trimmed(typed_);
-    suggested_ = false;
-    if (typed_.empty()) {
+    auto &typed = field_.text;
+    typed = trimmed(typed);
+    if (typed.empty() && !renaming_)
+        typed = offered_;
+    if (typed.empty()) {
         tell("A park needs a name.", true);
         return;
     }
-    if (typed_ == standard_name) {
+    if (typed == standard_name) {
         tell("That is the name of the park that comes with Skatepark: choose another.", true);
         return;
     }
-    const auto *same = shelf_.named(typed_);
+    const auto *same = shelf_.named(typed);
     if (renaming_) {
         if (same && same->entry != selected_)
-            tell("You already have a park named " + in_quotes(typed_) + ": choose another name.", true);
+            tell("You already have a park named " + in_quotes(typed) + ": choose another name.", true);
         else
-            renamed(shelf_.rename(selected_, typed_));
+            renamed(shelf_.rename(selected_, typed));
     } else if (same && same->entry != entry_) {
         replaced_ = same->entry;
         ask(Question::replace);
     } else {
-        const KeptPark mine{typed_, now.park, now.start};
+        const KeptPark mine{typed, now.park, now.start};
         kept(same ? shelf_.replace(entry_, mine) : shelf_.keep(mine), now, done);
     }
 }
@@ -714,7 +673,7 @@ void ParksScreen::renamed(const Shelved &shelved) {
     }
     if (shelved.entry == entry_)
         name_ = shelved.name;
-    to_list({ParksButton::rename});
+    to_list({ParksButton::open});
     tell("Renamed to " + in_quotes(shelved.name) + '.');
 }
 
@@ -724,7 +683,7 @@ void ParksScreen::copied(const Shelved &shelved) {
         return;
     }
     selected_ = shelved.entry;
-    to_list({ParksButton::rename});
+    to_list({ParksButton::open});
     tell("Copied to " + in_quotes(shelved.name) + '.');
 }
 
@@ -788,7 +747,7 @@ void ParksScreen::answer(ParksButton button, const ParkNow &now, ParksStep &done
         return;
     }
     if (question_ == Question::replace) {
-        kept(shelf_.replace(replaced_, {typed_, now.park, now.start}), now, done);
+        kept(shelf_.replace(replaced_, {field_.text, now.park, now.start}), now, done);
     } else if (question_ == Question::remove) {
         removed(shelf_.remove(selected_));
     } else if (button == ParksButton::other) {

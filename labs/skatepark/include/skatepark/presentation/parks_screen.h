@@ -6,6 +6,7 @@
 #include "skatepark/presentation/park_model.h"
 
 #include <kinetra/runtime/ui/frame.h>
+#include <kinetra/runtime/ui/widgets.h>
 #include <kinetra/view/actions.h>
 #include <kinetra/view/input.h>
 #include <kinetra/view/ui/layout.h>
@@ -33,9 +34,6 @@ enum class ParksButton {
     copy,
     remove,
     back,
-    letter,
-    space,
-    erase,
     cancel,
     keep,
     yes,
@@ -95,8 +93,8 @@ class ParksScreen {
     ParksScreen(std::shared_ptr<kinetra_lab::Store> store, Park standard, const Spot &start);
 
     bool visible() const { return visible_; }
-    void show(const Park &now, kinetra::Device device);
-    void ask_to_leave(const Park &now, kinetra::Device device);
+    void show(const Park &now, const kinetra::Input &input, kinetra::Device device);
+    void ask_to_leave(const Park &now, const kinetra::Input &input, kinetra::Device device);
     bool unsaved(const Park &now) const { return !kept_ || *kept_ != now; }
 
     bool frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport);
@@ -109,7 +107,9 @@ class ParksScreen {
     const std::string &selected() const { return selected_; }
     const std::string &entry() const { return entry_; }
     const std::string &name() const { return name_; }
-    const std::string &typed() const { return typed_; }
+    const std::string &typed() const { return field_.text; }
+    const std::string &offered() const { return offered_; }
+    bool can_type() const { return can_type_; }
     std::string told() const;
 
   private:
@@ -122,12 +122,12 @@ class ParksScreen {
 
     ParksPicture layout(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport) const;
     void list_page(ParksPicture &picture, const kinetra::ui::Theme &theme, float room) const;
-    void name_page(ParksPicture &picture, const kinetra::ui::Theme &theme, float room) const;
+    void name_page(ParksPicture &picture, const kinetra::ui::Theme &theme) const;
     void question_page(ParksPicture &picture, const kinetra::ui::Theme &theme) const;
     void draw(kinetra::ui::Frame &frame, const ParksPicture &picture, kinetra::Vec2 viewport,
               std::optional<std::size_t> pointed) const;
 
-    void begin(const Park &now, kinetra::Device device);
+    void begin(const Park &now, const kinetra::Input &input, kinetra::Device device);
     std::size_t rows() const { return shelf_.parks().size() + 1; }
     std::string entry_of(std::size_t row) const;
     std::size_t row_of(std::string_view entry) const;
@@ -142,11 +142,10 @@ class ParksScreen {
     void go_back();
     void ask(Question question);
     void ask_name(std::string name, bool renaming);
-    std::string suggestion();
-    void type_letter(char letter);
-    void type(std::string_view text);
-    void erase();
+    void notice(const kinetra::Input &input);
+    void take_typed();
     void save(const ParkNow &now, ParksStep &done);
+    void save_new(const ParkNow &now, ParksStep &done);
     void name_given(const ParkNow &now, ParksStep &done);
     void kept(const Shelved &shelved, const ParkNow &now, ParksStep &done);
     void renamed(const Shelved &shelved);
@@ -166,8 +165,10 @@ class ParksScreen {
     Question question_{};
     Then then_{};
     std::string selected_, wanted_, replaced_;
-    std::string typed_;
-    bool suggested_{}, renaming_{};
+    std::string offered_;
+    kinetra::ui::TextFieldState field_{}, edited_{};
+    kinetra::ui::FrameState field_frame_{};
+    bool can_type_{true}, renaming_{};
     Note note_;
     std::size_t first_{};
     float dragged_{};

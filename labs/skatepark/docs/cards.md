@@ -291,14 +291,14 @@ try: Save a park before you try something wild in it.
 
 ```card id=skatepark.parks.save
 title: Save
-what: Keeps the park in the builder under the name it has; a new park gets a name first.
+what: Keeps the park in the builder under the name it has; a new park gets a name of its own.
 why: Riding never saves by itself, so you decide which version stays.
 try: Save, change one part, and see that SAVE lights up again.
 ```
 
 ```card id=skatepark.parks.save_as
 title: Save as
-what: Keeps the park in the builder as a second park, under a name you choose.
+what: Keeps the park in the builder as a second park, with another name.
 why: The park you opened stays as it was.
 try: Open a park, change it, and keep both.
 ```
@@ -327,7 +327,7 @@ try: Open the park that comes with Skatepark and ride it as new.
 ```card id=skatepark.parks.rename
 title: Rename
 what: Gives the chosen park another name.
-why: Two of your parks never have the same name, so you can always tell them apart.
+why: It needs a keyboard; on a phone or with a controller a park keeps the name it got.
 try: Name a park after the line you like most in it.
 ```
 
@@ -362,22 +362,15 @@ try: Press P twice: you are back where you were.
 ```card id=skatepark.parks.name
 title: The name
 what: The name this park gets.
-why: You type on a keyboard, or press the letters below on a phone or with a controller.
-try: Press a letter: it takes the place of the name that was suggested.
-```
-
-```card id=skatepark.parks.letters
-title: Letters
-what: Each adds one letter; SPACE adds a space and ERASE takes the last letter away.
-why: A word starts with a capital by itself.
-try: Write a name of two words.
+why: Every park gets a name by itself, such as Park 3; with a keyboard you can choose another.
+try: Type the name of the line you like most in it.
 ```
 
 ```card id=skatepark.parks.keep
 title: Keep
 what: Saves the park under this name; ENTER does the same.
 why: When you already have a park with this name, you are asked first.
-try: Keep the suggested name if you are in a hurry.
+try: Type nothing, and the park gets the name you see in the field.
 ```
 
 ```card id=skatepark.parks.cancel

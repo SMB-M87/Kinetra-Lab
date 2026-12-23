@@ -108,7 +108,7 @@ class ParkSession final : public RideSession {
             asked != kinetra::SessionRequest::none && parks_.unsaved(park_)) {
             leaving_ = asked;
             settings_ = settings_panel();
-            parks_.ask_to_leave(park_, guide_.device());
+            parks_.ask_to_leave(park_, input, guide_.device());
         }
         const bool live = !modal && !guide_.explaining();
         actions_ =
@@ -253,7 +253,7 @@ class ParkSession final : public RideSession {
             built_ = true;
         }
         if (done.parks)
-            parks_.show(park_, guide_.device());
+            parks_.show(park_, input, guide_.device());
         if (!done.ride)
             return;
         if (built_) {

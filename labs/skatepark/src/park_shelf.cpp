@@ -88,9 +88,20 @@ const ShelfPark *ParkShelf::named(std::string_view name) {
     return found == parks_.end() ? nullptr : &*found;
 }
 
+bool ParkShelf::has(std::string_view name) {
+    read_all();
+    return std::ranges::find(parks_, name, &ShelfPark::name) != parks_.end();
+}
+
+std::string ParkShelf::new_name() {
+    for (int number = 1;; ++number)
+        if (auto name = "Park " + std::to_string(number); !has(name))
+            return name;
+}
+
 std::string ParkShelf::free_name(std::string_view name) {
     std::string free(name);
-    for (int number = 2; named(free); ++number) {
+    for (int number = 2; has(free); ++number) {
         const auto end = ' ' + std::to_string(number);
         free = kinetra_lab::shortened(name, kinetra_lab::scene_name_longest - end.size()) + end;
     }

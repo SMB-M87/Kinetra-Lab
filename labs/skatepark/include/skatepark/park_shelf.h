@@ -39,6 +39,8 @@ class ParkShelf {
 
     [[nodiscard]] const ShelfPark *at(std::string_view entry) const;
     [[nodiscard]] const ShelfPark *named(std::string_view name);
+    [[nodiscard]] bool has(std::string_view name);
+    [[nodiscard]] std::string new_name();
     [[nodiscard]] std::string free_name(std::string_view name);
 
     Shelved keep(const KeptPark &kept);

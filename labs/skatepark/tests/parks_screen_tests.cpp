@@ -78,6 +78,10 @@ struct Player {
         REQUIRE_MESSAGE(found != picture().cells.end(), "no such cell");
         return *found;
     }
+    bool offers(ParksButton button) const {
+        return std::ranges::find(picture().cells, ParksPress{button}, &skatepark::ParksCell::press) !=
+               picture().cells.end();
+    }
     void press(ParksPress wanted) {
         REQUIRE(parks().visible());
         if (way == Way::mouse || way == Way::finger) {
@@ -98,26 +102,19 @@ struct Player {
         tap(pad ? Key::pad_a : Key::enter);
     }
     void press(ParksButton button) { press(ParksPress{button}); }
+    bool types() const { return way == Way::keys || way == Way::mouse; }
     void name(std::string_view name) {
+        if (!types())
+            return;
         REQUIRE(parks().page() == ParksPage::name);
         while (!parks().typed().empty())
-            if (way == Way::keys)
-                tap(Key::backspace);
-            else
-                press(ParksButton::erase);
-        if (way == Way::keys) {
-            touch.input.type(name);
-            touch.frames(1);
+            tap(Key::backspace);
+        touch.input.type(name);
+        touch.frames(1);
+        if (way == Way::keys)
             tap(Key::enter);
-            return;
-        }
-        for (const char letter : name)
-            if (letter == ' ')
-                press(ParksButton::space);
-            else
-                press(ParksPress{ParksButton::letter,
-                                 static_cast<std::size_t>(letter >= 'a' ? letter - 'a' + 'A' : letter)});
-        press(ParksButton::keep);
+        else
+            press(ParksButton::keep);
     }
     void open_parks() {
         if (way == Way::keys) {
@@ -198,10 +195,12 @@ TEST_CASE("Every way of operating saves, opens again, renames, copies and remove
             const auto start = player.session->build().start();
             player.open_parks();
             player.press(ParksButton::save);
-            player.name("Big Line 2");
-            const std::string entry = "skatepark/scenes/big-line-2.json";
+            player.name("Big line 2");
+            const std::string name = player.types() ? "Big line 2" : "Park 1";
+            const std::string entry =
+                player.types() ? "skatepark/scenes/big-line-2.json" : "skatepark/scenes/park-1.json";
             CHECK(player.parks().entry() == entry);
-            CHECK(player.parks().told() == "Saved \"Big Line 2\".");
+            CHECK(player.parks().told() == "Saved \"" + name + "\".");
             CHECK_FALSE(player.parks().unsaved(built));
 
             player.choose("");
@@ -220,9 +219,12 @@ TEST_CASE("Every way of operating saves, opens again, renames, copies and remove
 
             player.open_parks();
             player.choose(entry);
-            player.press(ParksButton::rename);
-            player.name("Small Line");
-            CHECK(player.parks().name() == "Small Line");
+            CHECK(player.offers(ParksButton::rename) == player.types());
+            if (player.types())
+                player.press(ParksButton::rename);
+            player.name("Small line");
+            const std::string kept = player.types() ? "Small line" : name;
+            CHECK(player.parks().name() == kept);
             player.press(ParksButton::copy);
             CHECK(player.parks().shelf().parks().size() == 2);
             const auto copy = player.parks().selected();
@@ -234,7 +236,7 @@ TEST_CASE("Every way of operating saves, opens again, renames, copies and remove
             player.press(ParksButton::remove);
             player.press(ParksButton::yes);
             REQUIRE(player.parks().shelf().parks().size() == 1);
-            CHECK(player.parks().shelf().parks().front().name == "Small Line");
+            CHECK(player.parks().shelf().parks().front().name == kept);
             CHECK_FALSE(player.store->read(copy).has_value());
             player.press(ParksButton::back);
             CHECK_FALSE(player.parks().visible());
@@ -294,7 +296,9 @@ TEST_CASE("Opening another park or leaving asks first when something is not save
         player.name("Mine");
         CHECK_FALSE(player.parks().visible());
         CHECK(player.session->park() == field(2));
-        CHECK(skatepark::load_park(*player.store, "skatepark/scenes/mine.json").kept.park == built);
+        const std::string mine =
+            player.types() ? "skatepark/scenes/mine.json" : "skatepark/scenes/park-1.json";
+        CHECK(skatepark::load_park(*player.store, mine).kept.park == built);
 
         player.build_something();
         const auto again = player.session->park();
@@ -347,7 +351,7 @@ TEST_CASE("The question before leaving also comes while the list is open or a na
         CHECK(player.session->request() == kinetra::SessionRequest::none);
         CHECK(player.parks().page() == ParksPage::question);
         player.press(ParksButton::yes);
-        player.press(ParksButton::cancel);
+        player.tap(Key::escape);
         CHECK(player.parks().page() == ParksPage::question);
         player.press(ParksButton::yes);
         player.name("Mine");
@@ -357,9 +361,9 @@ TEST_CASE("The question before leaving also comes while the list is open or a na
 }
 
 TEST_CASE("The same name asks before it replaces a park, and another name with the same file name does not") {
-    for (const auto way : ways) {
+    for (const auto way : {Way::keys, Way::mouse}) {
         CAPTURE(static_cast<int>(way));
-        Player player(way, way == Way::finger ? phone : desktop);
+        Player player(way);
         const std::string entry = "skatepark/scenes/my-line.json";
         const auto text = skatepark::write_park(kept_field("My Line", 1)).text;
         player.store->write(entry, text);
@@ -504,7 +508,7 @@ TEST_CASE("Removing the park in the builder leaves it there, not saved") {
     CHECK(player.parks().unsaved(player.session->park()));
     CHECK(player.session->park() != field());
     player.press(ParksButton::save);
-    CHECK(player.parks().typed() == "Mine");
+    CHECK(player.parks().offered() == "Mine");
     player.press(ParksButton::keep);
     CHECK(player.parks().entry() == "skatepark/scenes/mine.json");
 }
@@ -522,10 +526,15 @@ TEST_CASE("Letters typed as a name do nothing else") {
     CHECK(player.parks().page() == ParksPage::name);
     player.tap(Key::backspace);
     CHECK(player.parks().typed() == "bcprgumh wasd ");
-    player.touch.input.type(std::string(80, 'x'));
+    player.touch.input.type(std::string(45, 'x'));
     player.touch.frames(1);
-    CHECK(player.parks().typed() == "bcprgumh wasd ");
+    CHECK(player.parks().typed() == "bcprgumh wasd " + std::string(45, 'x'));
+    player.touch.input.type("\u516c");
+    player.touch.frames(1);
+    CHECK(player.parks().typed() == "bcprgumh wasd " + std::string(45, 'x'));
     CHECK(player.parks().told().find("as long as") != std::string::npos);
+    for (int each = 0; each < 45; ++each)
+        player.tap(Key::backspace);
     player.tap(Key::enter);
     CHECK(player.parks().name() == "bcprgumh wasd");
     player.tap(Key::escape);
@@ -536,22 +545,98 @@ TEST_CASE("Letters typed as a name do nothing else") {
     CHECK(player.session->request() == kinetra::SessionRequest::none);
 }
 
-TEST_CASE("A name begins with a capital on the letter pad, and an empty name is not taken") {
-    Player player(Way::finger, phone);
+TEST_CASE("Without a keyboard every new park gets a name that no other has, and no question") {
+    for (const auto way : {Way::pad, Way::finger}) {
+        CAPTURE(static_cast<int>(way));
+        Player player(way, way == Way::finger ? phone : desktop);
+        const auto file = [](int number) { return "skatepark/scenes/x" + std::to_string(number) + ".json"; };
+        player.store->write(file(1), skatepark::write_park(kept_field("Park 1")).text);
+        player.store->write(file(2), skatepark::testing::newer_park("Park 2"));
+        player.store->write("skatepark/scenes/park-3.json",
+                            skatepark::write_park(kept_field("Not three")).text);
+        player.open_parks();
+        for (const auto *name : {"Park 3", "Park 4"}) {
+            player.press(ParksButton::save_as);
+            CHECK(player.parks().page() == ParksPage::list);
+            CHECK(player.parks().name() == name);
+            CHECK_FALSE(player.offers(ParksButton::rename));
+        }
+        CHECK(player.parks().shelf().parks().size() == 5);
+        CHECK(skatepark::load_park(*player.store, "skatepark/scenes/park-3.json").kept.name == "Not three");
+        CHECK(skatepark::load_park(*player.store, "skatepark/scenes/park-3-2.json").kept.name == "Park 3");
+    }
+}
+
+TEST_CASE("RENAME is there for who has a keyboard, also after a finger or a controller was used") {
+    Player player(Way::finger);
+    player.open_parks();
+    CHECK_FALSE(player.offers(ParksButton::rename));
+    player.tap(Key::down);
+    CHECK(player.offers(ParksButton::rename));
+    player.tap(Key::pad_down);
+    CHECK_FALSE(player.offers(ParksButton::rename));
+    player.way = Way::mouse;
+    player.touch.input.move_to({5, 5});
+    player.touch.frames(2);
+    player.press(ParksButton::copy);
+    CHECK(player.offers(ParksButton::rename));
+    player.press(ParksButton::rename);
+    CHECK(player.parks().typed() == "Standard park copy");
+}
+
+TEST_CASE("A field left empty takes the name it shows, and a park is never renamed to nothing") {
+    Player player;
     player.open_parks();
     player.press(ParksButton::save_as);
-    CHECK(player.parks().typed() == "My park");
-    for (const char letter : std::string("AB"))
-        player.press(ParksPress{ParksButton::letter, static_cast<std::size_t>(letter)});
-    player.press(ParksButton::space);
-    player.press(ParksPress{ParksButton::letter, 'C'});
-    CHECK(player.parks().typed() == "Ab C");
-    for (int each = 0; each < 4; ++each)
-        player.press(ParksButton::erase);
+    CHECK(player.parks().offered() == "Park 1");
     CHECK(player.parks().typed().empty());
-    player.press(ParksButton::keep);
+    CHECK(player.parks().told().find("Park 1") != std::string::npos);
+    player.touch.input.type("   ");
+    player.tap(Key::enter);
+    CHECK(player.parks().name() == "Park 1");
+    player.press(ParksButton::rename);
+    CHECK(player.parks().typed() == "Park 1");
+    player.name("  ");
     CHECK(player.parks().page() == ParksPage::name);
     CHECK(player.parks().told() == "A park needs a name.");
+    player.touch.input.type("AC");
+    player.touch.frames(1);
+    player.tap(Key::left);
+    player.touch.input.type("B");
+    player.touch.frames(1);
+    player.tap(Key::enter);
+    CHECK(player.parks().name() == "ABC");
+}
+
+TEST_CASE("Two names without Latin letters stay two parks, and rename and remove find the right one") {
+    Player player;
+    player.open_parks();
+    for (const auto *name : {"\u516c\u5712", "\u30dc\u30a6\u30eb"}) {
+        player.press(ParksButton::save_as);
+        player.name(name);
+        CHECK(player.parks().page() == ParksPage::list);
+        CHECK(player.parks().name() == name);
+    }
+    const auto second = player.parks().entry();
+    REQUIRE(player.parks().shelf().parks().size() == 2);
+    const auto &parks = player.parks().shelf().parks();
+    const auto first = parks[0].entry == second ? parks[1].entry : parks[0].entry;
+    const auto shown = [&](std::string_view name) {
+        return std::ranges::find(player.picture().cells, name, &skatepark::ParksCell::label) !=
+               player.picture().cells.end();
+    };
+    CHECK(shown("\u516c\u5712"));
+    CHECK(shown("\u30dc\u30a6\u30eb"));
+    player.choose(second);
+    player.press(ParksButton::rename);
+    player.name("\u5e83\u5834");
+    CHECK(skatepark::load_park(*player.store, second).kept.name == "\u5e83\u5834");
+    CHECK(skatepark::load_park(*player.store, first).kept.name == "\u516c\u5712");
+    player.choose(first);
+    player.press(ParksButton::remove);
+    player.press(ParksButton::yes);
+    CHECK_FALSE(player.store->read(first).has_value());
+    CHECK(player.store->read(second).has_value());
 }
 
 TEST_CASE("A park with more shapes than a phone can draw is not opened" * doctest::test_suite("long")) {
@@ -676,7 +761,8 @@ TEST_CASE("Everything stays on the screen, apart, and has a card, on every page 
             check(player, viewport);
             player.press(ParksButton::save_as);
             check(player, viewport);
-            player.press(ParksButton::keep);
+            if (player.types())
+                player.press(ParksButton::keep);
             check(player, viewport);
             player.press(ParksButton::remove);
             check(player, viewport);
@@ -696,6 +782,12 @@ TEST_CASE("The settings panel and explain mode hold the parks, and no press reac
     CHECK(player.parks().page() == ParksPage::list);
     player.point_and_press(at);
     CHECK(player.parks().page() == ParksPage::name);
+    player.touch.tap_help();
+    REQUIRE(player.session->explaining());
+    player.touch.input.type("hidden");
+    player.touch.frames(2);
+    player.touch.tap_help();
+    CHECK(player.parks().typed().empty());
 }
 
 TEST_CASE("A park without any floor cannot be saved and says why, and it stays in the builder") {
