@@ -495,8 +495,9 @@ class Observer {
             slot.pursuit_travelled += double(kinetra::length(moved));
         if (state != slot.state)
             transition(enemy, slot, state, index, tick, run);
-        const bool follows_route = state == State::pursue || state == State::recover ||
-                                   (state == State::kamikaze && !enemy.line_of_sight);
+        const bool follows_route =
+            state == State::pursue || state == State::recover ||
+            ((state == State::kamikaze || state == State::hunt) && !enemy.line_of_sight);
         if (follows_route) {
             ++run.following_ticks;
             run.routeless_ticks += route_empty(enemy);
@@ -775,6 +776,8 @@ const std::vector<Statistic> &statistics() {
              [](R t) { return 100 * ratio(double(t.state_ticks[3]), double(t.enemy_ticks)); }},
             {"Time in kamikaze (%)", "kamikaze_percent", "%.1f",
              [](R t) { return 100 * ratio(double(t.state_ticks[4]), double(t.enemy_ticks)); }},
+            {"Time in hunt (%)", "hunt_percent", "%.1f",
+             [](R t) { return 100 * ratio(double(t.state_ticks[5]), double(t.enemy_ticks)); }},
             {"Sightings from wander / enemy-min", "sightings_per_enemy_min", "%.2f",
              [](R t) { return ratio(double(t.sightings), double(t.enemy_ticks) / ticks_per_minute); }},
             {"Pursuits / enemy-min", "pursuits_per_enemy_min", "%.2f",
