@@ -29,6 +29,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace i4sim;
@@ -1908,6 +1909,70 @@ TEST_CASE("a mover that stands on the goal of the one it lets pass goes to any p
     scene.wait_for_each_other(1);
     REQUIRE(scene.yields(1));
     CHECK(scene.refuge(1) == Vec2{1300, 300});
+}
+
+namespace {
+constexpr Vec2 shut_pocket{1100, 100}, open_bay{1500, 700}, left_place{975, 300}, right_place{1225, 300};
+
+SealedPassage pocket_behind(std::vector<Vec2> places, std::vector<Vec2> closed) {
+    Blueprint floor;
+    floor.name = "a lane with a pocket behind two processing places, and a bay on its other side";
+    floor.dimension = {2200, 800};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {
+        {"before the pocket", {0, 0}, {800, 400}},      {"left of the pocket", {800, 0}, {200, 200}},
+        {"right of the pocket", {1200, 0}, {200, 200}}, {"past the pocket", {1400, 0}, {800, 400}},
+        {"before the bay", {0, 600}, {1400, 200}},      {"past the bay", {1600, 600}, {600, 200}}};
+    for (const Vec2 center : closed)
+        floor.zones.push_back({"closed", center - floor.cell_size / 2, floor.cell_size});
+    const Vec2 widest{floor.mover_max_extent, floor.mover_max_extent};
+    for (const Vec2 place : places)
+        floor.producers.push_back({"producer", Model::kuka, {100, 100}, place - widest / 2});
+    const std::vector<Vec2> centers{{900, 500}, {1100, 500}, {300, 500}, {500, 500}};
+    for (std::size_t i = 0; i < centers.size(); ++i)
+        floor.movers.push_back(
+            {std::to_string(i), Model::apm4220, centers[i] - mover_spec(Model::apm4220).dimension / 2});
+    SealedPassage scene(floor, {2100, 500});
+    scene.send(1, {100, 500});
+    return scene;
+}
+
+SealedPassage pocket_two_movers_will_shut(std::vector<Vec2> closed) {
+    auto scene = pocket_behind({left_place, right_place}, std::move(closed));
+    scene.send(2, left_place);
+    scene.send(3, right_place);
+    return scene;
+}
+}
+
+TEST_CASE("a mover makes way into no pocket that two movers at their processing places would shut") {
+    auto scene = pocket_two_movers_will_shut({});
+    REQUIRE(yields_along({{0, 1}, {1, 0}}, scene, 1, 2 * scene.retry()));
+    CHECK(scene.refuge(1) == open_bay);
+}
+
+TEST_CASE("a pocket behind two processing places is taken in the third round when there is no other refuge") {
+    auto scene = pocket_two_movers_will_shut({open_bay});
+    scene.wait_for_each_other(2 * scene.retry());
+    CHECK_FALSE(scene.yields(1));
+    scene.wait_for_each_other(1);
+    REQUIRE(scene.yields(1));
+    CHECK(scene.refuge(1) == shut_pocket);
+}
+
+TEST_CASE(
+    "a pocket behind the mover's own processing place is a refuge at once, behind another's it is not") {
+    for (const bool own : {true, false}) {
+        CAPTURE(own);
+        auto scene = pocket_behind({left_place}, {open_bay, {1300, 300}});
+        if (own)
+            scene.send(1, left_place);
+        CHECK(yields_along({{0, 1}, {1, 0}}, scene, 1, 2 * scene.retry()) == own);
+        if (own)
+            CHECK(scene.refuge(1) == shut_pocket);
+    }
 }
 
 TEST_CASE("a remedy that fails puts none of the timers of the last resort back") {
