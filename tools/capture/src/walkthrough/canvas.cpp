@@ -1,4 +1,4 @@
-#include "capture/tour/canvas.h"
+#include "capture/walkthrough/canvas.h"
 
 #include <kinetra/runtime/bitmap_text.h>
 
@@ -133,11 +133,5 @@ void draw_keycap(Canvas &canvas, std::string_view label, Vec2 corner, float stre
               corner + Vec2{static_cast<float>(keycap_padding),
                             static_cast<float>(keycap_height - glyph_height * keycap_text_scale) / 2},
               keycap_text_scale, faded(keycap_text, strength));
-}
-
-void dim(Canvas &canvas, float brightness) {
-    const float factor = std::clamp(brightness, 0.f, 1.f);
-    for (auto &channel : canvas.rgb)
-        channel = static_cast<std::uint8_t>(std::lround(static_cast<float>(channel) * factor));
 }
 }
