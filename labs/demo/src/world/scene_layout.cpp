@@ -3,6 +3,7 @@
 #include <stdexcept>
 #include <type_traits>
 #include <variant>
+#include <vector>
 
 namespace demo {
 
@@ -13,6 +14,25 @@ kinetra::Body agent_body(kinetra::Vec2 at, float radius) {
     body.radius = radius;
     body.friction = 0;
     return body;
+}
+
+std::vector<kinetra::Body> scene_walls(const SceneLayout &layout) {
+    using kinetra::box_body;
+    using kinetra::circle_body;
+    constexpr auto fixed = kinetra::Motion::fixed;
+    std::vector walls{box_body({0, -14.5f}, {23, 0.5f}, fixed), box_body({0, 14.5f}, {23, 0.5f}, fixed),
+                      box_body({-22.5f, 0}, {0.5f, 14}, fixed), box_body({22.5f, 0}, {0.5f, 14}, fixed)};
+    for (const auto &wall : layout.walls)
+        walls.push_back(wall.shape == Wall::Shape::box ? box_body(wall.center, wall.half_size, fixed)
+                                                       : circle_body(wall.center, wall.radius, fixed));
+    if (layout.props) {
+        auto left = box_body({-8, 1}, {5, 0.5f}, fixed);
+        left.angle = -0.22f;
+        auto right = box_body({8, -3}, {5, 0.5f}, fixed);
+        right.angle = 0.22f;
+        walls.insert(walls.end(), {left, right});
+    }
+    return walls;
 }
 
 Showcase build_showcase(const ScriptPlan &plan, std::size_t agents, std::uint32_t seed) {

@@ -74,6 +74,8 @@ struct SceneLayout {
 
 kinetra::Body agent_body(kinetra::Vec2 at, float radius);
 
+std::vector<kinetra::Body> scene_walls(const SceneLayout &layout);
+
 Showcase build_showcase(const ScriptPlan &plan, std::size_t agents, std::uint32_t seed);
 
 SceneLayout builtin_layout(Scenario scenario);
