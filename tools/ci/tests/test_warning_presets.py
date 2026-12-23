@@ -14,7 +14,7 @@ CCACHE = {"CMAKE_C_COMPILER_LAUNCHER", "CMAKE_CXX_COMPILER_LAUNCHER"}
 PROBES = {
     "a field without a default": (
         "struct Report { int near; int far{}; };\nReport report() { return Report{.far = 1}; }\n",
-        "missing-field-initializers",
+        "missing-(designated-)?field-initializers",
     ),
     "a shadowed name": (
         "int twice(int value) { { int value = 2; return value; } }\n",
@@ -64,7 +64,7 @@ class GraphicsCompileTests(unittest.TestCase):
         cls.commands = json.loads((cls.build / "compile_commands.json").read_text(encoding="utf-8"))
 
     def compile_as(self, source: str, code: str) -> subprocess.CompletedProcess:
-        entry = next(entry for entry in self.commands if Path(entry["file"]) == ROOT / source)
+        entry = next(entry for entry in self.commands if Path(entry["file"]).resolve() == ROOT / source)
         words = shlex.split(entry["command"])
         probe = self.build / "probe.cpp"
         probe.write_text(code, encoding="utf-8")
@@ -82,20 +82,20 @@ class GraphicsCompileTests(unittest.TestCase):
                 with self.subTest(source=source, probe=name):
                     result = self.compile_as(source, code)
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertIn(warning, result.stderr)
+                    self.assertRegex(result.stderr, warning)
 
     def test_the_engine_rejects_a_warning_too(self):
         runtime = ROOT / "external/Kinetra/src/runtime"
         source = next(
-            Path(entry["file"]).relative_to(ROOT).as_posix()
+            Path(entry["file"]).resolve().relative_to(ROOT).as_posix()
             for entry in self.commands
-            if runtime in Path(entry["file"]).parents
+            if runtime in Path(entry["file"]).resolve().parents
         )
         self.assertEqual(self.compile_as(source, CLEAN).returncode, 0)
         code, warning = PROBES["a field without a default"]
         result = self.compile_as(source, code)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn(warning, result.stderr)
+        self.assertRegex(result.stderr, warning)
 
 
 if __name__ == "__main__":
