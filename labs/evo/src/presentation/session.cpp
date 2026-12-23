@@ -46,6 +46,7 @@ class EvoSession final : public Session {
     kinetra::DebugMenu menu_;
     std::optional<std::string> name_draft_;
     kinetra_lab::Guide guide_;
+    TerrainLook look_;
     std::vector<LiveObject> live_;
     ui::Theme theme_{evo::theme()};
     HandControls controls_{touch_controls()};
@@ -478,7 +479,8 @@ class EvoSession final : public Session {
         theme_ = runtime.theme();
         const auto name_draft = name_draft_ ? std::optional<std::string_view>{*name_draft_} : std::nullopt;
         evo::render(
-            runtime, application_, settings_, menu_, census_state_, name_draft, guide_.explaining(),
+            runtime, application_, guide_.view(), look_, settings_, menu_, census_state_, name_draft,
+            guide_.explaining(),
             [this, &runtime](const kinetra::Camera2D &camera) {
                 if (!end_card_.screen())
                     settings_.draw(runtime);
