@@ -11,13 +11,17 @@
 
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
+#include "reversi/presentation/game_files.h"
+#include "reversi/presentation/ladder_file.h"
 #include "reversi/presentation/session.h"
+#include "skatepark/presentation/session.h"
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/settings_view.h>
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -35,8 +39,8 @@ using kinetra::Key;
 using kinetra::MouseButton;
 using kinetra::Vec2;
 
-Vec2 shown_row(const kinetra::ui::ExplainRegistry &shown, std::string_view label) {
-    const auto rows = kinetra_lab::with_cards({kinetra::HelpSection{std::string(label), {}}}, "reversi");
+Vec2 shown_row(const kinetra::ui::ExplainRegistry &shown, std::string_view lab, std::string_view label) {
+    const auto rows = kinetra_lab::with_cards({kinetra::HelpSection{std::string(label), {}}}, lab);
     const std::string &card = std::get<kinetra::HelpSection>(rows.front()).card;
     for (const auto &entry : shown.entries())
         if (entry.card == card)
@@ -140,6 +144,32 @@ void Stage::start_i4sim(std::string_view blueprint) {
     run_every_due_tick(session_.get());
 }
 
+void Stage::start_reversi(reversi::MatchSettings settings, std::span<const reversi::Match> played) {
+    session_.reset();
+    dotio_ = nullptr;
+    settings_actions_ = 0;
+    auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+    std::chrono::system_clock::time_point ended =
+        std::chrono::sys_days{std::chrono::December / 20 / 2026} + std::chrono::hours{12};
+    for (const auto &match : played) {
+        const auto result = match.result();
+        if (!result)
+            throw std::logic_error("Scene " + scene_ + " keeps a Reversi game that is not over");
+        reversi::keep_result(*memory->store, match.settings().opponent, *result);
+        reversi::keep_game(*memory->store, reversi::saved_game(match, ended));
+        ended += std::chrono::hours{8};
+    }
+    session_ = reversi::create_session(settings, memory);
+    run_every_due_tick(session_.get());
+}
+
+const reversi::Session &Stage::reversi() const {
+    const auto *running = dynamic_cast<const reversi::Session *>(session_.get());
+    if (!running)
+        throw std::logic_error("Scene " + scene_ + " asked for Reversi's session while Reversi does not run");
+    return *running;
+}
+
 kinetra::Session &Stage::session() {
     if (!session_)
         throw std::logic_error("Scene " + scene_ + " used its session before starting one");
@@ -196,7 +226,7 @@ void Stage::wait(double seconds) {
 
 void Stage::advance_frame(const FrameScript &script, int frame) {
     script(frame);
-    for (int i = 0; i < steps_per_frame; ++i)
+    for (int i = 0; i < frame_steps_; ++i)
         advance();
 }
 
@@ -240,7 +270,9 @@ void Stage::point_at(Vec2 point) {
 
 Vec2 Stage::settings_point(std::string_view label) const {
     if (const auto *played = dynamic_cast<const reversi::Session *>(session_.get()))
-        return shown_row(played->explained(), label);
+        return shown_row(played->explained(), "reversi", label);
+    if (const auto *ride = dynamic_cast<const skatepark::RideSession *>(session_.get()))
+        return shown_row(ride->explained(), "skatepark", label);
     const std::size_t actions = settings_actions_;
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
@@ -299,10 +331,14 @@ void Stage::shot() {
 }
 
 void Stage::record(int frames, const FrameScript &script) {
+    record_until(frames, script, [] { return false; });
+}
+
+void Stage::record_until(int limit, const FrameScript &script, const std::function<bool()> &done) {
     const auto directory = clip_directory();
     std::filesystem::create_directories(directory);
-    std::ofstream(directory / "framerate") << clip_fps << '\n';
-    for (int frame = 0; frame < frames; ++frame) {
+    std::ofstream(directory / "framerate") << frames_per_second() << '\n';
+    for (int frame = 0; frame < limit && !done(); ++frame) {
         advance_frame(script, frame);
         session().render(runtime_);
         std::array<char, 32> name{};

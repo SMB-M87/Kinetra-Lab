@@ -221,7 +221,7 @@ TEST_CASE("a dotio snapshot refuses a hunting group that its plan does not know"
     }
 }
 
-TEST_CASE("a dotio snapshot refuses an older version and an expected line that fits no plan") {
+TEST_CASE("a dotio snapshot refuses an expected line that fits no plan") {
     auto view = camera();
     const auto run = hunted_run(view);
     REQUIRE(run);
@@ -232,10 +232,6 @@ TEST_CASE("a dotio snapshot refuses an older version and an expected line that f
         REQUIRE(at != std::string::npos);
         return changed.replace(at, from.size(), to);
     };
-    CHECK_THROWS_WITH_AS(restored(replaced(" dotio 2 ", " dotio 1 ")), doctest::Contains("version 1"),
-                         std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced("dotio-state 2 ", "dotio-state 1 ")),
-                         doctest::Contains("version 1"), std::runtime_error);
     const auto start = text.find("pursuit.move ");
     REQUIRE(start != std::string::npos);
     const auto first = text.substr(start, text.find('\n', start) - start);
@@ -291,14 +287,38 @@ TEST_CASE("a dotio snapshot refuses what is not one, and a state that does not f
     CHECK_THROWS_AS(restored(changed("kinetra-snapshot",
                                      "kinetra-snapshot 1 demo 1 tick 200 fingerprint 0000000000000000")),
                     std::runtime_error);
-    CHECK_THROWS_AS(restored(changed("dotio-state", "dotio-state 1")), std::runtime_error);
+    CHECK_THROWS_AS(restored(changed("dotio-state", "dotio-state 999 9 0")), std::runtime_error);
     CHECK_THROWS_AS(restored(text.substr(0, text.size() / 2)), std::runtime_error);
-    CHECK_THROWS_AS(restored(changed("kinetra-snapshot",
-                                     "kinetra-snapshot 1 dotio 2 tick 200 fingerprint 0123456789abcdef")),
-                    std::runtime_error);
+    CHECK_THROWS_WITH_AS(
+        restored(changed("kinetra-snapshot", "kinetra-snapshot 1 dotio " + std::to_string(snapshot_version) +
+                                                 " tick 200 fingerprint 0123456789abcdef")),
+        "Restored dotio state at tick 200 does not match its stored fingerprint", std::runtime_error);
     CHECK_THROWS_AS(restored(changed("decide", "decide 3 0")), std::runtime_error);
     CHECK_THROWS_AS(restored(changed("arrows", "arrows 666")), std::runtime_error);
     CHECK_THROWS_AS(restored(changed("pursuit.line", "pursuit.line 1 999999")), std::runtime_error);
+}
+
+TEST_CASE("a dotio snapshot without both the full-table flag and the hunting group is refused by its version "
+          "(#1411)") {
+    const Application run(9);
+    const auto text = snapshot_of(run);
+    const auto as_version = [&](std::uint32_t older, const std::string &tag) {
+        const auto version = text.find(tag);
+        REQUIRE(version != std::string::npos);
+        const auto from = version + tag.size();
+        return text.substr(0, from) + std::to_string(older) + text.substr(text.find(' ', from));
+    };
+    CHECK_NOTHROW(restored(text));
+    REQUIRE(snapshot_version == 3);
+    for (const std::uint32_t older : {1u, 2u}) {
+        CAPTURE(older);
+        const auto refusal = "version " + std::to_string(older) + " is not supported, only 3";
+        CHECK_THROWS_WITH_AS(restored(as_version(older, "kinetra-snapshot 1 dotio ")),
+                             doctest::Contains(("Dotio snapshot " + refusal).c_str()), std::runtime_error);
+        CHECK_THROWS_WITH_AS(restored(as_version(older, "dotio-state ")),
+                             doctest::Contains(("Invalid dotio state: " + refusal).c_str()),
+                             std::runtime_error);
+    }
 }
 
 namespace {
