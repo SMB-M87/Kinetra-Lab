@@ -430,6 +430,47 @@ TEST_CASE("the forecast counts from where the mover is now and not from where it
     CHECK(forecast.front() == OrderForecast{1, OrderNext::goes_to_station, "KUKA_2"});
 }
 
+TEST_CASE("the forecast names no station that the mover of the order cannot reach") {
+    auto floor = workshop();
+    floor.producers.push_back(station("KUKA_3", Model::kuka, {1700, 1100}, {1700, 900}));
+    auto run = both_at_first_kuka(floor);
+    auto draft = paused(run);
+    CHECK(forecast_of(draft, "KUKA_1").value().front().station == "KUKA_3");
+    for (const Vec2 at :
+         {Vec2{1500, 700}, {1700, 700}, {1900, 700}, {1500, 900}, {1500, 1100}, {1900, 900}, {1900, 1100}})
+        tap_with(draft, FloorTool::wall, at);
+    REQUIRE(draft.recorded().zones.size() == 7);
+    const auto forecast = forecast_of(draft, "KUKA_1").value();
+    CHECK(forecast.front() == OrderForecast{1, OrderNext::goes_to_station, "KUKA_2"});
+    draft.remove();
+    auto after = gone_on(draft);
+    tick(after, 1);
+    CHECK(after.production().producers()[*order(after, 1).producer].definition.id == "KUKA_2");
+
+    CHECK(forecast_of(draft, "KUKA_2") == Forecast{});
+    draft.remove();
+    draft.undo();
+    draft.undo();
+    static_cast<void>(forecast_of(draft, "KUKA_2"));
+    draft.remove();
+    CHECK(forecast_of(draft, "KUKA_1") ==
+          Forecast{{1, OrderNext::no_station_in_reach, ""}, {2, OrderNext::no_station_in_reach, ""}});
+}
+
+TEST_CASE("the forecast sees an aisle that is closed") {
+    auto floor = workshop();
+    for (const float y : {500.f, 700.f, 900.f, 1100.f})
+        floor.zones.push_back({"wall_" + std::to_string(int(y)), {1800, y - 100}, {200, 200}});
+    floor.zones.push_back({"wall_1", {1800, 0}, {200, 200}});
+    auto run = both_at_first_kuka(floor);
+    auto draft = paused(run);
+    CHECK(forecast_of(draft, "KUKA_1").value().front().station == "KUKA_2");
+    const auto gap = std::size_t(run.floor_plan().grid().cell({1900, 300}));
+    REQUIRE(run.disrupt({DisruptionKind::aisle_block, gap, true}));
+    draft.edit_run(std::make_shared<const Simulation>(run));
+    CHECK(forecast_of(draft, "KUKA_1").value().front().next == OrderNext::no_station_in_reach);
+}
+
 TEST_CASE("an order that finds no place after a deletion waits, and the forecast says for what") {
     auto floor = workshop();
     floor.producer_max_queue = 1;

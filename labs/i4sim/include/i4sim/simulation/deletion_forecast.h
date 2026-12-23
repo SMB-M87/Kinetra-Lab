@@ -13,6 +13,7 @@ enum class OrderNext {
     goes_to_station,
     waits_for_station,
     no_station,
+    no_station_in_reach,
     next_free_mover,
     no_mover,
 };

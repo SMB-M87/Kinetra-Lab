@@ -251,6 +251,7 @@ void Simulation::store_floor_changes(kinetra::StateWriter &state) const {
     state.line("floor_changes") << floor_changes_.size();
     for (const auto &change : floor_changes_)
         state.line("floor_change") << change.tick << change.added << change.moved << change.removed;
+    production_.store_reach(state);
     state.line("departed") << departed_distance_ << fleet_seconds_offset_;
     state.line("waiting_tracks") << waiting_track_count_;
     for (const auto track : waiting_tracks_)
@@ -270,6 +271,7 @@ void Simulation::restore_floor_changes(kinetra::StateReader &state) {
         previous = change.tick;
     }
     production_.join_queues_with_a_mover();
+    production_.restore_reach(state);
     state.line("departed") >> departed_distance_ >> fleet_seconds_offset_;
     if (!std::isfinite(departed_distance_) || !std::isfinite(fleet_seconds_offset_))
         throw std::runtime_error("i4sim state: invalid totals of departed movers");

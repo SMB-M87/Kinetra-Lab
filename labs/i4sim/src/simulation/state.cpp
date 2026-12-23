@@ -278,6 +278,18 @@ void Production::restore_state(StateReader &in, std::size_t movers) {
     in.end_line();
 }
 
+void Production::store_reach(StateWriter &out) const {
+    out.line("out_of_reach");
+    for (const auto &since : out_of_reach_since_)
+        out << since;
+}
+void Production::restore_reach(StateReader &in) {
+    in.line("out_of_reach");
+    for (auto &since : out_of_reach_since_)
+        in >> since;
+    in.end_line();
+}
+
 void Shuttle::store_state(StateWriter &out) const {
     out.line("shuttle") << arrived_ << members_.size();
     for (const auto &m : members_)
