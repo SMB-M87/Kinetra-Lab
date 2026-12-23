@@ -178,6 +178,7 @@ class PursuitPlanner {
     void shift(Simulation &world);
     const std::optional<PursuitGroup> &group() const { return group_; }
     void override_level(std::optional<StrengthLevel> level) { override_ = level; }
+    void join(const Grid &grid);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in, const Grid &grid, std::size_t enemy_slots);
