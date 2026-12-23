@@ -1,0 +1,38 @@
+#pragma once
+#include "i4sim/blueprint/floor_edit.h"
+#include "i4sim/simulation/simulation.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+namespace i4sim::test {
+inline Blueprint edited(EditResult result) {
+    return std::get<Edit>(std::move(result)).floor;
+}
+inline Blueprint draft_of(const Simulation &simulation) {
+    return edited(open_floor(simulation.blueprint()));
+}
+MotionSettings every_switch();
+
+struct RandomEdits {
+    std::filesystem::path floor;
+    std::uint32_t seed{};
+    MotionSettings motion;
+    std::uint64_t ticks{};
+    std::uint64_t longest_pause{};
+    bool disturb{};
+};
+struct RandomOutcome {
+    std::size_t changes{}, refused{};
+    std::uint64_t steps{};
+    std::vector<std::string> faults;
+};
+RandomOutcome run_random_edits(const RandomEdits &edits);
+
+std::vector<std::string> faults_of_change(const Simulation &before, const Simulation &after);
+}
