@@ -21,6 +21,8 @@ struct Recorded {
 constexpr std::array<Recorded, 2> native_open_world{
     {{36060, 13966168700396375879U}, {36600, 14056167553921737635U}}};
 
+constexpr std::uint64_t native_layered_world = 8514600467941455702U;
+
 std::string stored(const evo::World &world) {
     std::ostringstream out;
     world.store(out);
@@ -57,6 +59,25 @@ bool open_world_goes_on_as_native() {
         holds = same && holds;
     }
     return holds;
+}
+
+bool layered_open_world_goes_on_as_native() {
+    std::istringstream in{std::string(evo::stored_open_world_text())};
+    evo::WorldSettings rules;
+    rules.ground.mode = evo::GroundMode::on;
+    auto world = evo::World::restored(in, rules);
+    run(world, 600);
+    auto again = restored(stored(world), {});
+    run(world, 600);
+    run(again, 600);
+    bool holds = passed(stored(again) == stored(world), "a stored open world with a ground goes on");
+    const auto played = world.fingerprint();
+    const bool same =
+        passed(played == native_layered_world, "the open world with a ground at tick " +
+                                                   std::to_string(world.ticks()) + " is the native build's");
+    if (!same)
+        std::cout << "        recorded " << native_layered_world << ", played " << played << '\n';
+    return same && holds;
 }
 
 std::vector<evo::Founder> founders_of(std::uint32_t seed) {
@@ -152,6 +173,7 @@ bool meadow_stored_again_and_again_goes_on() {
 int main() {
     try {
         bool holds = open_world_goes_on_as_native();
+        holds = layered_open_world_goes_on_as_native() && holds;
         for (const int before : {0, 50, 900})
             holds = meadow_goes_on(before) && holds;
         for (const unsigned drawn : {0U, 1U, 624U, 1000U})

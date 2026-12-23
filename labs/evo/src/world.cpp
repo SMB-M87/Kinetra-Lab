@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <span>
 #include <stdexcept>
 #include <tuple>
 
@@ -311,6 +312,13 @@ void validate(const WorldSettings &s) {
         throw std::invalid_argument("Unknown ecology");
     if (s.ecology == Ecology::flow)
         validate_flow(s);
+    if (s.ground.mode != GroundMode::off) {
+        validate(s.ground);
+        if (s.ecology == Ecology::flow)
+            throw std::invalid_argument("--ecology flow has a soil of its own: leave --ground out");
+        if (ticks_per_second(s) == 0)
+            throw std::invalid_argument("The ground needs a whole number of ticks in a second");
+    }
     if (s.night.on &&
         !(positive(s.night.day_seconds) && positive(s.night.night_seconds) && s.night.pack >= 0 &&
           positive(s.night.pack_share) && s.night.pack_share <= 1 && s.night.pack_limit >= 1 &&
@@ -421,6 +429,8 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
                         settings_.food_radius, seed + plants_stream,
                         [this](kinetra::Vec2 center) { return clear(center, 0) && !in_gate(center, 0); });
     }
+    if (settings_.ground.mode != GroundMode::off)
+        ground_.emplace(settings_.ground, settings_.food_per_second, half, seed);
     if (plants_) {
         const auto fits = [this](kinetra::Vec2 point) { return fruit_fits(point); };
         for (int piece = 0; piece < settings_.food_at_start; ++piece)
@@ -1290,6 +1300,8 @@ void World::eat(Creature &creature) {
             plants_->book_body(before, creature.energy, static_cast<double>(settings_.food_energy), false,
                                level_of(creature.role));
         }
+        if (ground_ && food_by_hand_[piece] == 0)
+            ground_->graze(food_[piece]);
         ++creature.eaten;
         ++tally_.eaten;
         const auto last = food_.size() - 1;
@@ -1528,9 +1540,22 @@ bool World::fruit_fits(kinetra::Vec2 point) const {
 }
 
 void World::grow_piece() {
-    const auto grow = [&](kinetra::Vec2 point) {
-        if (has_regions() && !clear(point, settings_.food_radius))
+    const bool chosen = settings_.ground.mode == GroundMode::on;
+    const auto grow = [&](auto draw_place) {
+        std::array<kinetra::Vec2, ground_choices> places;
+        std::size_t drawn = 0;
+        for (std::size_t attempt = 0; attempt < (chosen ? ground_choices : 1); ++attempt) {
+            const auto place = draw_place();
+            if (!has_regions() || clear(place, settings_.food_radius))
+                places[drawn++] = place;
+        }
+        if (drawn == 0)
             return;
+        const auto choice =
+            chosen ? ground_->choose(std::span(places).first(drawn)) : std::optional<std::size_t>{0};
+        if (!choice)
+            return;
+        const auto point = places[*choice];
         if (smoky(point)) {
             ++tally_.smothered;
         } else {
@@ -1539,12 +1564,12 @@ void World::grow_piece() {
         }
     };
     if (patches_.empty()) {
-        grow(resource_point(settings_.food_radius));
+        grow([this] { return resource_point(settings_.food_radius); });
         return;
     }
     auto &patch = patches_[next_patch_];
     next_patch_ = (next_patch_ + 1) % patches_.size();
-    grow(patch_point(patch));
+    grow([&] { return patch_point(patch); });
     if (++patch.grown >= settings_.patch_pieces)
         patch = {resource_point(settings_.patch_radius)};
 }
@@ -1698,6 +1723,12 @@ void World::WorkCamps::run(World &world) const {
     world.run_engines();
     world.ripen_fields();
     world.leave_camps();
+}
+
+void World::WearGround::run(World &world) const {
+    if (world.ground_ &&
+        (world.ticks_ + 1) % static_cast<std::uint64_t>(ticks_per_second(world.settings_)) == 0)
+        world.wear_ground();
 }
 
 void World::GrowMaterials::run(World &world) const {

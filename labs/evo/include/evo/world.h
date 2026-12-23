@@ -4,6 +4,7 @@
 #include "evo/crafting.h"
 #include "evo/ecology.h"
 #include "evo/genes.h"
+#include "evo/ground.h"
 #include "evo/open_terrain.h"
 #include "evo/regions.h"
 #include "evo/river.h"
@@ -123,6 +124,7 @@ struct WorldSettings {
     Movement movement{Movement::glide};
     Ecology ecology{Ecology::pieces};
     FlowSettings flow{};
+    GroundSettings ground{};
     float imitation_rate{0};
     float experience_rate{0};
     float reward_rate{0};
@@ -270,6 +272,9 @@ class World {
     struct WorkCamps {
         void run(World &world) const;
     };
+    struct WearGround {
+        void run(World &world) const;
+    };
     struct GrowMaterials {
         void run(World &world) const;
     };
@@ -287,9 +292,9 @@ class World {
     };
 
   public:
-    using TickPipeline =
-        kinetra::Pipeline<World, Decide, PrepareTick, MoveAndEat, PartBodies, OpenRift, BreedAndDie, GrowFood,
-                          WorkCamps, GrowMaterials, Rescue, CountDrought, AdvanceClock, TurnNight>;
+    using TickPipeline = kinetra::Pipeline<World, Decide, PrepareTick, MoveAndEat, PartBodies, OpenRift,
+                                           BreedAndDie, GrowFood, WorkCamps, WearGround, GrowMaterials,
+                                           Rescue, CountDrought, AdvanceClock, TurnNight>;
 
     World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders);
 
@@ -332,6 +337,7 @@ class World {
     std::span<const kinetra::ConvexShape> obstacles() const { return obstacles_; }
     kinetra::Aabb bounds() const { return bounds_; }
     const Plants *plants() const { return plants_ ? &*plants_ : nullptr; }
+    const Ground *ground() const { return ground_ ? &*ground_ : nullptr; }
     const OpenTerrain *open_terrain() const { return open_ ? &*open_ : nullptr; }
     void explore(kinetra::Aabb view);
     std::optional<kinetra::Aabb> rift_gate() const { return rift_gate_; }
@@ -393,6 +399,7 @@ class World {
     kinetra::Aabb bounds_;
     std::optional<OpenTerrain> open_;
     std::optional<Plants> plants_;
+    std::optional<Ground> ground_;
     std::optional<kinetra::Aabb> rift_gate_, beyond_rift_;
     std::array<bool, region_count> reached_{};
     std::optional<River> river_;
@@ -505,6 +512,8 @@ class World {
     std::vector<PlantMark> plant_marks() const;
     bool in_gate(kinetra::Vec2 point, float margin) const;
     void grow_piece();
+    void wear_ground();
+    float field_pace(kinetra::Vec2 field) const;
     kinetra::Vec2 patch_point(const Patch &patch);
     void rescue();
     struct Places {

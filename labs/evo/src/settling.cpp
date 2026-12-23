@@ -805,12 +805,28 @@ void World::run_engines() {
     }
 }
 
+float World::field_pace(kinetra::Vec2 field) const {
+    return settings_.ground.mode == GroundMode::on ? ground_->richness(field) : 1.f;
+}
+
+void World::wear_ground() {
+    for (const auto &creature : creatures_)
+        ground_->tread(creature.position);
+    for (const auto &camp : camps_) {
+        if (camp.fire)
+            ground_->feed_ash(camp.center);
+        if (camp.kiln && camp.kiln->working)
+            ground_->smoke(camp.kiln->center, settings_.smoke_reach);
+    }
+    ground_->recover();
+}
+
 void World::ripen_fields() {
     for (auto &camp : camps_) {
         if (!camp.field || camp.field->seeds == 0)
             continue;
         auto &field = *camp.field;
-        field.ripe_due -= settings_.tick_seconds;
+        field.ripe_due -= settings_.tick_seconds * field_pace(field.center);
         if (field.ripe_due > 0)
             continue;
         const auto lying = std::count_if(food_.begin(), food_.end(), [&](kinetra::Vec2 piece) {
