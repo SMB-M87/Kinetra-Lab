@@ -15,11 +15,13 @@
 #include <doctest/doctest.h>
 #include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/graph.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <random>
@@ -882,6 +884,23 @@ class SealedPassage {
         graph.add_wait(1, 0);
         wait_in(graph, ticks);
     }
+    std::string stored() const {
+        std::ostringstream out;
+        kinetra::StateWriter writer(out);
+        make_way_.store_state(writer);
+        make_way_.store_waits(writer, fleet_);
+        return out.str();
+    }
+    unsigned remedies(std::size_t mover) const {
+        std::istringstream lines(stored());
+        std::string line;
+        for (std::size_t waits = 0; std::getline(lines, line);)
+            if (line.starts_with("wait ") && waits++ == mover)
+                break;
+        std::istringstream words(line);
+        const std::vector<std::string> word{std::istream_iterator<std::string>(words), {}};
+        return word.size() > 3 ? unsigned(std::stoul(word[word.size() - 3])) : 0;
+    }
     void steer() {
         fleet_.controls.assign(fleet_.movers.size(), std::nullopt);
         detail::MakeWay::steer_yields(floor_, fleet_, step_);
@@ -1534,6 +1553,16 @@ TEST_CASE("remedies that keep failing leave the movers alone longer and longer, 
         CHECK(begun.size() < 14);
         CHECK(begun.back() - begun[begun.size() - 2] > 10 * 200);
     }
+}
+
+TEST_CASE("a yield is one remedy for each of the two, also once the mover that yields stands aside") {
+    auto scene = head_on_after_a_remedy(200);
+    scene.place(1, scene.refuge(1));
+    scene.steer();
+    scene.wait_for_each_other(3);
+    REQUIRE(scene.yields_still(1));
+    CHECK(scene.remedies(0) == 1);
+    CHECK(scene.remedies(1) == 1);
 }
 
 TEST_CASE("a remedy that fails puts none of the timers of the last resort back") {

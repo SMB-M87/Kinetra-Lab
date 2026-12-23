@@ -591,7 +591,7 @@ class CycleWorld : public MakeWayWorld {
         }
         auto &fleet = goals_.fleet;
         if (purpose == MakeWayRoute::beneficiary) {
-            if (!has_right_of_way(index))
+            if (!is_let_pass(index))
                 count_remedy(waits_[index], goals_);
             goals_.redirect(index, std::move(route));
             return;
@@ -643,6 +643,11 @@ class CycleWorld : public MakeWayWorld {
         return std::ranges::any_of(goals_.fleet.yields, [&](const auto &yield) {
             return yield && !yield->arrived && yield->beneficiary == index;
         });
+    }
+
+    bool is_let_pass(std::size_t index) const {
+        return std::ranges::any_of(goals_.fleet.yields,
+                                   [&](const auto &yield) { return yield && yield->beneficiary == index; });
     }
 
     bool lets_pass(std::size_t beneficiary, std::size_t index, Vec2 place) const {
