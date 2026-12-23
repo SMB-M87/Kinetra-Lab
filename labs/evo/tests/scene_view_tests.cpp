@@ -382,6 +382,16 @@ TEST_CASE("Evo draws every solid of the list that a click will read, in its own 
                                                      {evo::PartKind::engine, {0.66f, 0.72f, 0.80f}},
                                                      {evo::PartKind::cart_bed, brown},
                                                      {evo::PartKind::cart_wheel, {0.20f, 0.15f, 0.10f}}};
+    const float untouched_gate = 0.4f;
+    const std::map<evo::GroundKind, Color> ground_colors{
+        {evo::GroundKind::rock, rock},
+        {evo::GroundKind::wall, rock},
+        {evo::GroundKind::gate, {0.78f * untouched_gate, 0.54f * untouched_gate, 0.99f * untouched_gate}},
+        {evo::GroundKind::food, {0.45f, 0.85f, 0.30f}},
+        {evo::GroundKind::tool_stone, {0.94f, 0.71f, 0.36f}},
+        {evo::GroundKind::wood, brown},
+        {evo::GroundKind::stone, grey}};
+    std::map<evo::GroundKind, int> ground_seen;
     for (const auto &[name, make] : all_worlds())
         for (const auto &[view_name, view] : tilted_views) {
             if (name == "open with plants" || name == "bodies")
@@ -391,48 +401,54 @@ TEST_CASE("Evo draws every solid of the list that a click will read, in its own 
             Played played(make(), view);
             played.pause();
             const auto &world = played.world();
-            const Vec2 middle =
-                world.camps().empty() ? middle_creature(world).position : world.camps()[0].center;
-            played.look_at(middle, name == "industry" ? 50 : 14);
-            static_cast<void>(played.picture(window.runtime));
-            const SceneCamera eye{played.camera, view};
-            const auto floor = evo::visible_floor(eye, evo::tallest_solid(world.settings()));
-            evo::TerrainLook look;
-            const auto solids = evo::ground_solids(world, look, floor);
-            const auto parts = evo::camp_parts(world, evo::CampLook::standing);
-            kinetra::SolidPicker picker;
-            for (const auto &solid : solids)
-                evo::stand(picker, solid);
-            for (const auto &part : parts)
-                evo::stand(picker, part);
-            for (const auto &creature : world.creatures())
-                evo::stand(picker, evo::creature_shape(played.application(), creature));
-            const auto check = [&](std::size_t index, Vec2 center, float top, Color color) {
-                const auto pixel = eye.screen(kinetra::at_height(center, top));
-                if (!pixel || !clear_of_panels(*pixel) || !clear_of_panels(*pixel + Vec2{4, 4}))
-                    return 0;
-                if (picker.nearest(eye, *pixel) != index)
-                    return 0;
-                CAPTURE(index);
-                CHECK(window.shows_near(*pixel, color));
-                return 1;
-            };
+            CHECK(world.rift_damage() == 0);
+            std::vector<Vec2> places{world.camps().empty() ? middle_creature(world).position
+                                                           : world.camps()[0].center};
+            if (const auto gate = world.rift_gate())
+                places.push_back(gate->center());
             int looked = 0;
-            for (std::size_t i = 0; i < solids.size(); ++i) {
-                const auto &solid = solids[i];
-                const Color color = solid.kind == evo::GroundKind::rock   ? rock
-                                    : solid.kind == evo::GroundKind::wall ? rock
-                                    : solid.kind == evo::GroundKind::food ? Color{0.45f, 0.85f, 0.30f}
-                                    : solid.kind == evo::GroundKind::wood ? brown
-                                                                          : grey;
-                if (solid.kind != evo::GroundKind::gate && solid.kind != evo::GroundKind::tool_stone)
-                    looked += check(i, solid.center, solid.rise.top(), color);
+            for (const Vec2 place : places) {
+                played.look_at(place, name == "industry" ? 50 : 14);
+                static_cast<void>(played.picture(window.runtime));
+                const SceneCamera eye{played.camera, view};
+                const auto floor = evo::visible_floor(eye, evo::tallest_solid(world.settings()));
+                evo::TerrainLook look;
+                const auto solids = evo::ground_solids(world, look, floor);
+                const auto parts = evo::camp_parts(world, evo::CampLook::standing);
+                kinetra::SolidPicker picker;
+                for (const auto &solid : solids)
+                    evo::stand(picker, solid);
+                for (const auto &part : parts)
+                    evo::stand(picker, part);
+                for (const auto &creature : world.creatures())
+                    evo::stand(picker, evo::creature_shape(played.application(), creature));
+                const auto check = [&](std::size_t index, Vec2 center, float top, Color color) {
+                    const auto pixel = eye.screen(kinetra::at_height(center, top));
+                    if (!pixel || !clear_of_panels(*pixel) || !clear_of_panels(*pixel + Vec2{4, 4}))
+                        return 0;
+                    if (picker.nearest(eye, *pixel) != index)
+                        return 0;
+                    CAPTURE(index);
+                    CHECK(window.shows_near(*pixel, color));
+                    return 1;
+                };
+                for (std::size_t i = 0; i < solids.size(); ++i) {
+                    const auto &solid = solids[i];
+                    const int seen = check(i, solid.center, solid.rise.top(), ground_colors.at(solid.kind));
+                    ground_seen[solid.kind] += seen;
+                    looked += seen;
+                }
+                for (std::size_t i = 0; i < parts.size(); ++i)
+                    if (const auto color = part_colors.find(parts[i].kind); color != part_colors.end())
+                        looked +=
+                            check(solids.size() + i, parts[i].center, parts[i].rise.top(), color->second);
             }
-            for (std::size_t i = 0; i < parts.size(); ++i)
-                if (const auto color = part_colors.find(parts[i].kind); color != part_colors.end())
-                    looked += check(solids.size() + i, parts[i].center, parts[i].rise.top(), color->second);
             CHECK(looked > 20);
         }
+    for (const auto &[kind, color] : ground_colors) {
+        CAPTURE(int(kind));
+        CHECK(ground_seen[kind] > 0);
+    }
 }
 
 TEST_CASE("each layer of a creature shows in 2.5D and 3D, up to its spark and its eye") {
