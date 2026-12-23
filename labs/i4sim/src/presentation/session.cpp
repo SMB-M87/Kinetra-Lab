@@ -78,8 +78,8 @@ class FactorySession final : public kinetra_lab::Session {
   public:
     FactorySession(std::uint32_t seed, const std::filesystem::path &directory,
                    const std::optional<std::filesystem::path> &initial, bool running, unsigned ups,
-                   std::shared_ptr<kinetra_lab::GuideMemory> guide)
-        : controller_(seed, running, ups), screen_(directory),
+                   std::shared_ptr<kinetra_lab::GuideMemory> guide, SimulationObserver observer)
+        : controller_(seed, running, ups), observer_(std::move(observer)), screen_(directory),
           accessibility_(kinetra_lab::accessibility_of(guide)),
           chosen_view_(kinetra_lab::chosen_view_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
@@ -94,6 +94,13 @@ class FactorySession final : public kinetra_lab::Session {
     FactorySession &operator=(const FactorySession &) = delete;
 
     void advance(double elapsed, const Input &raw, Camera2D &camera) override {
+        advance_session(elapsed, raw, camera);
+        if (observer_)
+            observer_(controller_.loaded() ? &controller_.simulation() : nullptr);
+    }
+
+  private:
+    void advance_session(double elapsed, const Input &raw, Camera2D &camera) {
         const Input pointer = settings_.visible() ? raw : kinetra_lab::pointer_only(raw);
         const bool on_blueprint_screen = !controller_.loaded();
         if (!controller_.begin_frame(elapsed)) {
@@ -132,6 +139,7 @@ class FactorySession final : public kinetra_lab::Session {
         guide_.remember_shown(pointer);
     }
 
+  public:
     std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
     void render(Runtime &runtime) override {
         kinetra_lab::apply_accessibility(runtime, *accessibility_, i4sim::theme());
@@ -690,6 +698,7 @@ class FactorySession final : public kinetra_lab::Session {
     }
 
     FactoryController controller_;
+    SimulationObserver observer_;
     std::optional<RunReport> report_;
     ui::EndScreenState report_state_;
     bool report_asked_{}, report_closed_{}, report_lit_{}, finish_reported_{};
@@ -728,11 +737,11 @@ class FactorySession final : public kinetra_lab::Session {
 };
 }
 
-std::unique_ptr<kinetra_lab::Session> create_session(std::uint32_t seed,
-                                                     const std::filesystem::path &directory,
-                                                     const std::optional<std::filesystem::path> &initial,
-                                                     bool running, unsigned ups,
-                                                     std::shared_ptr<kinetra_lab::GuideMemory> guide) {
-    return std::make_unique<FactorySession>(seed, directory, initial, running, ups, std::move(guide));
+std::unique_ptr<kinetra_lab::Session>
+create_session(std::uint32_t seed, const std::filesystem::path &directory,
+               const std::optional<std::filesystem::path> &initial, bool running, unsigned ups,
+               std::shared_ptr<kinetra_lab::GuideMemory> guide, SimulationObserver observer) {
+    return std::make_unique<FactorySession>(seed, directory, initial, running, ups, std::move(guide),
+                                            std::move(observer));
 }
 }

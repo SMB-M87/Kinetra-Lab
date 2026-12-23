@@ -20,6 +20,10 @@
 #include <utility>
 #include <vector>
 
+namespace i4sim {
+class Simulation;
+}
+
 namespace launcher {
 
 enum class Variant { demo, dotio, i4sim, evo, reversi, skatepark };
@@ -62,6 +66,7 @@ struct Options {
     bool my_data{};
     std::shared_ptr<kinetra_lab::GifPress> gif{};
     kinetra::Log *log{};
+    std::function<void(const i4sim::Simulation *)> i4sim_observer{};
 };
 
 inline const kinetra::LauncherBindings bindings{.menu_action = false, .escape_closes_menu = false};
