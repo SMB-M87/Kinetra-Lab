@@ -90,12 +90,7 @@ bool free_at_last(const ReservationTable &table, const PlanningShape &shape, Vec
 
 void Planning::build(const FloorPlan &floor, const Fleet &fleet) {
     grid_ = floor.grid();
-    closed_ = floor.closed_aisles();
     const int cells = grid_->width() * grid_->height();
-    for (int cell = 0; cell < cells; ++cell)
-        if (floor.closed_cell(cell))
-            grid_->block(cell);
-    roadmaps_.clear();
     for (const auto &mover : fleet.movers) {
         const Vec2 half_extents = mover.body.half_extents;
         if (std::ranges::find(roadmaps_, half_extents, &FloorRoadmap::half_extents) != roadmaps_.end())
@@ -104,7 +99,7 @@ void Planning::build(const FloorPlan &floor, const Fleet &fleet) {
         for (const auto &other : fleet.movers)
             if (other.body.half_extents == half_extents)
                 places.push_back(other.parking);
-        FloorRoadmap built{half_extents, grid_roadmap(*grid_, half_extents, places), {}};
+        FloorRoadmap built{half_extents, {}, grid_roadmap(*grid_, half_extents, places), {}, {}};
         built.cells.resize(std::size_t(cells));
         for (std::size_t node = 0; node < built.roadmap.node_count(); ++node)
             if (const int cell = grid_->cell(built.roadmap.position(node)); cell >= 0)
@@ -113,8 +108,64 @@ void Planning::build(const FloorPlan &floor, const Fleet &fleet) {
     }
 }
 
-Planning::Trip Planning::trip(Vec2 half_extents, Vec2 from, Vec2 to) {
+void Planning::close(const FloorPlan &floor) {
+    closed_ = floor.closed_aisles();
+    detours_.clear();
+    aisles_.assign(std::size_t(grid_->width()) * std::size_t(grid_->height()), {});
+    for (std::size_t cell = 0; cell < aisles_.size(); ++cell)
+        aisles_[cell] = floor.closed_aisles_at(grid_->center(int(cell)));
+}
+
+const Planning::FloorRoadmap &Planning::roadmap_from(Vec2 half_extents, Vec2 from) {
     const auto &base = *std::ranges::find(roadmaps_, half_extents, &FloorRoadmap::half_extents);
+    if (closed_.empty())
+        return base;
+    const int at = grid_->cell(from);
+    const std::vector<int> inside = at < 0 ? std::vector<int>{} : aisles_[std::size_t(at)];
+    const auto known = std::ranges::find_if(detours_, [&](const FloorRoadmap &detour) {
+        return detour.half_extents == half_extents && detour.inside == inside;
+    });
+    if (known != detours_.end())
+        return *known;
+    WeightedGrid closed = *grid_;
+    for (std::size_t cell = 0; cell < aisles_.size(); ++cell)
+        closed.block(int(cell), std::ranges::any_of(aisles_[cell], [&](int aisle) {
+                         return std::ranges::find(inside, aisle) == inside.end();
+                     }));
+    Roadmap roadmap;
+    for (std::size_t node = 0; node < base.roadmap.node_count(); ++node)
+        roadmap.add_node(base.roadmap.position(node));
+    for (std::size_t node = 0; node < base.roadmap.node_count(); ++node)
+        for (const std::size_t next : base.roadmap.neighbors(node))
+            if (node < next && closed.clear(roadmap.position(node), roadmap.position(next)))
+                roadmap.add_edge(node, next);
+    detours_.push_back({half_extents, inside, std::move(roadmap), base.cells, std::move(closed)});
+    return detours_.back();
+}
+
+void Planning::reroute(double now) {
+    for (std::size_t index = 0; index < plans_.size(); ++index) {
+        auto &plan = plans_[index];
+        if (!plan.moving || pending_[index] != PlanCause::none)
+            continue;
+        if (!plan.planned) {
+            plan.freed = true;
+            continue;
+        }
+        Vec2 from = planned_position(plan, now);
+        const auto &closed = roadmap_from(plan.half_extents, from).closed;
+        for (const auto &segment : plan.segments) {
+            if (segment.end < now)
+                continue;
+            if (closed && !closed->clear(from, segment.to))
+                pending_[index] = PlanCause::displaced;
+            from = segment.to;
+        }
+    }
+}
+
+Planning::Trip Planning::trip(Vec2 half_extents, Vec2 from, Vec2 to) {
+    const auto &base = roadmap_from(half_extents, from);
     const int width = grid_->width(), height = grid_->height();
     const auto near = [&](Vec2 position) {
         std::vector<std::size_t> nodes;
@@ -139,7 +190,8 @@ Planning::Trip Planning::trip(Vec2 half_extents, Vec2 from, Vec2 to) {
         result.roadmap = &extended_;
         const std::size_t added = extended_.add_node(position);
         for (const std::size_t node : nodes)
-            if (grid_->clear(position, extended_.position(node), half_extents))
+            if (grid_->clear(position, extended_.position(node), half_extents) &&
+                (!base.closed || base.closed->clear(position, extended_.position(node))))
                 extended_.add_edge(added, node);
         return added;
     };
@@ -160,6 +212,7 @@ void Planning::stand(const Fleet &fleet, std::size_t index, double now) {
     auto &plan = plans_[index];
     plan.planned = plan.start_tight = plan.goal_tight = false;
     plan.position = body.position;
+    plan.half_extents = body.half_extents;
     body.position = {};
     plan.shape = {convex_shape(body), 0};
     plan.segments = {{plan.position, plan.position, now, forever}};
@@ -331,13 +384,19 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
 }
 
 void Planning::update(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion, double now) {
-    if (roadmaps_.empty() || closed_ != floor.closed_aisles()) {
+    const bool built = !roadmaps_.empty();
+    if (!built) {
         build(floor, fleet);
         plans_.assign(fleet.movers.size(), {});
         reservation_.clearance = motion.scaled(clearance_mm);
     }
     pending_.assign(plans_.size(), PlanCause::none);
+    const bool changed = !built || closed_ != floor.closed_aisles();
+    if (changed)
+        close(floor);
     watch(fleet, motion, now);
+    if (changed)
+        reroute(now);
     while (true) {
         std::optional<std::size_t> next;
         for (std::size_t index = 0; index < plans_.size(); ++index)

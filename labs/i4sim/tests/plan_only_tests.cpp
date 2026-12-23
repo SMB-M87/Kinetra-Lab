@@ -530,6 +530,40 @@ TEST_CASE("an aisle that closes elsewhere is no new goal for a mover on its way"
     CHECK(set.plan(0).given == given);
 }
 
+TEST_CASE("an aisle that closes on the way moves the plan around it, and one that opens lets a mover go") {
+    const Vec2 from = cell(2, 6), to = cell(10, 6);
+    SetFloor set({from});
+    set.send(0, to);
+    set.step();
+    const double given = set.plan(0).given;
+    const int aisle = set.floor.grid().cell(cell(6, 6));
+    const auto cells = set.floor.aisle_cells(aisle);
+    const auto crosses = [&] {
+        for (double time = set.now; time < set.now + 20; time += 0.01)
+            if (std::ranges::find(cells, set.floor.grid().cell(position(set.plan(0), time))) != cells.end())
+                return true;
+        return false;
+    };
+    REQUIRE(crosses());
+    set.floor.close_aisle(aisle, true);
+    set.step();
+    REQUIRE(set.plan(0).planned);
+    CHECK_FALSE(crosses());
+    CHECK(set.plan(0).given == given);
+    CHECK(set.planning.counts().goals == 1);
+    CHECK(set.caused(PlanCause::displaced) == 1);
+
+    SetFloor shut({from});
+    shut.floor.close_aisle(shut.floor.grid().cell(to), true);
+    shut.send(0, to);
+    shut.step();
+    REQUIRE_FALSE(shut.plan(0).planned);
+    shut.floor.close_aisle(shut.floor.grid().cell(to), false);
+    shut.step(1.1 * detail::plan_interval_seconds);
+    CHECK(shut.plan(0).planned);
+    CHECK(shut.planning.counts().goals == 1);
+}
+
 TEST_CASE("on a factory floor, movers that drive by their plans never leave them and keep the clearance") {
     for (const std::string_view name : {"1680x960+", "3840x2400"}) {
         CAPTURE(name);

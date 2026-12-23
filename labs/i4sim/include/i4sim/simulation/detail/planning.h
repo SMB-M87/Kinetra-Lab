@@ -28,7 +28,7 @@ struct PlanningCounts {
 
 struct MoverPlan {
     bool moving{}, planned{}, blocked{}, freed{}, start_tight{}, goal_tight{};
-    Vec2 position, destination;
+    Vec2 position, destination, half_extents;
     kinetra::PlanningShape shape;
     std::vector<kinetra::TrajectorySegment> segments;
     double given{}, tried{}, free_at{};
@@ -55,8 +55,10 @@ class Planning {
   private:
     struct FloorRoadmap {
         Vec2 half_extents;
+        std::vector<int> inside;
         kinetra::Roadmap roadmap;
         std::vector<std::vector<std::size_t>> cells;
+        std::optional<kinetra::WeightedGrid> closed;
     };
     struct Trip {
         const kinetra::Roadmap *roadmap;
@@ -64,6 +66,9 @@ class Planning {
     };
 
     void build(const FloorPlan &floor, const Fleet &fleet);
+    void close(const FloorPlan &floor);
+    void reroute(double now);
+    const FloorRoadmap &roadmap_from(Vec2 half_extents, Vec2 from);
     Trip trip(Vec2 half_extents, Vec2 from, Vec2 to);
     void watch(const Fleet &fleet, const PerTickSettings &motion, double now);
     void stand(const Fleet &fleet, std::size_t index, double now);
@@ -74,7 +79,8 @@ class Planning {
 
     std::optional<kinetra::WeightedGrid> grid_;
     std::vector<int> closed_;
-    std::vector<FloorRoadmap> roadmaps_;
+    std::vector<std::vector<int>> aisles_;
+    std::vector<FloorRoadmap> roadmaps_, detours_;
     kinetra::Roadmap extended_;
     kinetra::ReservationSettings reservation_;
     std::vector<MoverPlan> plans_;
