@@ -358,6 +358,35 @@ void Rider::move_weight(const RideControls &controls, kinetra::RollingControls &
     }
 }
 
+bool Rider::meets_an_edge(const kinetra::SolidScene &scene) const {
+    const auto &board = state_.board;
+    const Vec3 ahead = board.forward() * state_.travel;
+    const float reach = std::max(0.f, dot(board.velocity, ahead)) * feel::tick_seconds + feel::edge_seen;
+    const std::array<std::size_t, 2> leading =
+        state_.travel > 0 ? std::array<std::size_t, 2>{0, 1} : std::array<std::size_t, 2>{2, 3};
+    return std::ranges::any_of(leading, [&](std::size_t index) {
+        const Vec3 wheel = body_.wheel(index);
+        const auto hit = scene.sweep(wheel, wheel + ahead * reach, feel::edge_feeler);
+        return hit && dot(hit->surface.normal, board.up()) < feel::edge_steepness &&
+               dot(hit->surface.normal, ahead) < -feel::edge_facing;
+    });
+}
+
+void Rider::roll_back_from_an_edge(const kinetra::SolidScene &scene, const RideControls &controls) {
+    const bool rolls = state_.stance == Stance::riding || state_.stance == Stance::crouching;
+    auto &board = state_.board;
+    if (!rolls || state_.backing != 0 || grinding() ||
+        board.wheels_touching() < kinetra::RollingState::wheel_count)
+        return;
+    const float along = board.forward_speed() * state_.travel;
+    const bool arrives = along > feel::edge_slowest || (holds_up(controls) && along > -feel::edge_slowest);
+    if (!arrives || along > feel::edge_catch_speed * help_ || !meets_an_edge(scene))
+        return;
+    const float back = std::max(along * feel::edge_back_share, feel::edge_back_speed);
+    board.velocity = board.forward() * (-back * state_.travel);
+    body_.state(board);
+}
+
 RideEvents Rider::step(const kinetra::SolidScene &scene, const RideControls &controls) {
     ++state_.ticks;
     if (controls.restart) {
@@ -398,6 +427,7 @@ RideEvents Rider::step(const kinetra::SolidScene &scene, const RideControls &con
         else if (state_.stance != Stance::popping || !controls.trick)
             on_the_ground(controls, out);
         move_weight(controls, out);
+        roll_back_from_an_edge(scene, controls);
     }
     const RiderState before = state_;
     body_.step(scene, out, feel::tick_seconds);

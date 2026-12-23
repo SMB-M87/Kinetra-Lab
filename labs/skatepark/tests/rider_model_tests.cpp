@@ -151,6 +151,7 @@ TEST_CASE("Every limb is drawn around its joints: standing, crouching, leaning, 
         rider.go(0.3f, {.pop = true}, {.grab = grab});
         check_drawn(model, rider.figure.pose());
     }
+    rider.ride.roll(8);
     for (int i = 0; i < 100 && rider.ride.rider.state().stance != Stance::fallen; ++i)
         rider.go(0.1f, {.direction = {0, 1}});
     REQUIRE(rider.ride.rider.state().stance == Stance::fallen);
@@ -394,7 +395,7 @@ TEST_CASE("The shoe that pushes stays out of the ground, straight on and while s
 TEST_CASE(
     "The shoes of a rider who falls against a wall stay out of the ground, all the way down and up again") {
     const skatepark::RiderModel model;
-    for (const float speed : {3.f, 5.f, 7.f}) {
+    for (const float speed : {6.f, 7.f, 8.f}) {
         CAPTURE(speed);
         Figured rider({skatepark::testing::ground(), high_wall()});
         rider.ride.roll(speed);

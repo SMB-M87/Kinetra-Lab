@@ -365,7 +365,7 @@ TEST_CASE("A rider climbs a bank as steep as the steepest of the park at every s
 TEST_CASE("After a fall the rider gets up at the last safe place, and restart goes to the start") {
     Ride ride({ground(), wall()}, {.place = {-12, 0}});
     ride.go(1);
-    ride.roll(6);
+    ride.roll(8);
     while (ride.rider.state().falls == 0 && ride.rider.state().ticks < 1200)
         ride.go(feel::tick_seconds);
     REQUIRE(ride.rider.state().falls == 1);
@@ -536,6 +536,11 @@ TEST_CASE("A ride stored while crouched, in the air, popping or fallen goes on e
     Rider rider(place.scene, start);
     std::set<std::pair<Stance, bool>> stored;
     for (int i = 0; i < 1200; ++i) {
+        if (i == 600) {
+            auto state = Rider(place.scene, start).state();
+            state.board.velocity = state.board.forward() * 8;
+            rider.state(state);
+        }
         const RideControls controls{.direction = {0, 1}, .pop = i % 90 < 45};
         rider.step(place.scene, controls);
         if (!stored.emplace(rider.state().stance, rider.airborne()).second)
@@ -906,7 +911,7 @@ TEST_CASE("A rider who was just placed, at the start or after a fall, is not in 
     ride.go(feel::tick_seconds, {.restart = true});
     CHECK_FALSE(ride.rider.airborne());
     ride.go(1);
-    ride.roll(6);
+    ride.roll(8);
     while (ride.rider.state().falls == 0 && ride.rider.state().ticks < 1200)
         ride.go(feel::tick_seconds);
     REQUIRE(ride.rider.state().stance == Stance::fallen);
