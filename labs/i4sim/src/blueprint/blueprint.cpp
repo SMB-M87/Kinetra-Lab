@@ -70,6 +70,15 @@ void inside(Vec2 p, Vec2 size, Vec2 area) {
     if (!within(p, size, area))
         throw std::runtime_error("Unit or zone lies outside blueprint dimensions");
 }
+void check_grid(const Blueprint &b) {
+    positive(b.dimension, "dimension");
+    positive(b.cell_size, "cellSize");
+    try {
+        const kinetra::WeightedGrid grid(b.dimension, b.cell_size);
+    } catch (const std::invalid_argument &) {
+        throw std::runtime_error("dimension and cellSize must give 1 to 1000000 cells");
+    }
+}
 }
 MoverSpec mover_spec(Model m) {
     static constexpr std::array<MoverSpec, 7> specs{{{{113, 113}, 0.6f},
@@ -108,9 +117,7 @@ Blueprint read_floor(const Json &root) {
         throw std::runtime_error("Blueprint name is empty");
     b.dimension = vector(root.at("dimension"));
     b.cell_size = vector(root.at("cellsize"));
-    positive(b.dimension, "dimension");
-    positive(b.cell_size, "cellSize");
-    kinetra::WeightedGrid validate_grid(b.dimension, b.cell_size);
+    check_grid(b);
     if (root.contains("tickcap"))
         throw std::runtime_error("tickCap is no longer read: give timeCap in seconds instead (ticks / 200)");
     if (root.contains("timecap")) {
@@ -213,9 +220,7 @@ bool near_floor(const Blueprint &blueprint, Vec2 position) {
 void check_blueprint(const Blueprint &b) {
     if (b.name.empty())
         throw std::runtime_error("Blueprint name is empty");
-    positive(b.dimension, "dimension");
-    positive(b.cell_size, "cellSize");
-    kinetra::WeightedGrid validate_grid(b.dimension, b.cell_size);
+    check_grid(b);
     if (!(b.time_cap > 0))
         throw std::runtime_error("timeCap must be a positive number of seconds");
     if (!(b.mover_max_extent > 0) || !std::isfinite(b.mover_max_extent))

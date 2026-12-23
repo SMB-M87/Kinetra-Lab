@@ -26,6 +26,8 @@ constexpr std::int64_t last_second = 253402300799;
 constexpr std::string_view json_type = "application/json";
 constexpr int deepest_json = 32;
 constexpr std::size_t most_name_digits = 4;
+constexpr std::string_view no_floor = "This file is not a floor, or it is damaged";
+constexpr std::size_t longest_reason = 100;
 constexpr std::string_view no_room = "there is no room left";
 constexpr std::string_view not_written = "the file cannot be written";
 
@@ -91,8 +93,6 @@ nlohmann::json shallow_document(std::string_view text) {
     const auto shallow = [](int depth, nlohmann::json::parse_event_t, const nlohmann::json &) {
         return depth <= deepest_json;
     };
-    if (text.size() > largest_blueprint_file)
-        return nullptr;
     return nlohmann::json::parse(text, shallow, false);
 }
 
@@ -120,6 +120,14 @@ FloorFile unreadable(std::string entry, std::string trouble) {
     return file;
 }
 
+std::string damage(std::string_view reason, std::string_view where) {
+    if (const auto place = std::string(where) + ": "; reason.starts_with(place))
+        reason.remove_prefix(place.size());
+    if (reason.starts_with("[json.exception."))
+        reason = "a value is missing or is not what it should be";
+    return "This floor is damaged: " + kinetra_lab::shortened(reason, longest_reason);
+}
+
 FloorFile decoded(std::string entry, std::string text) {
     kinetra_lab::MemoryStore copy;
     copy.write("floor", text);
@@ -129,13 +137,15 @@ FloorFile decoded(std::string entry, std::string text) {
         file.state = FloorState::newer;
         return file;
     }
-    if (document.status == Document::Read::unreadable || !document.data.is_object())
-        return unreadable(std::move(entry), "This is not a floor that i4sim saved");
+    if (document.status == Document::Read::unreadable || !document.data.is_object() ||
+        !document.data.contains("blueprint") || !has_property(document.data["blueprint"], "dimension"))
+        return unreadable(std::move(entry), std::string(no_floor));
     FloorFile file;
+    const auto name = file_name(entry);
     try {
-        file.floor = parse_blueprint(document.data.at("blueprint").dump(), file_name(entry));
+        file.floor = parse_blueprint(document.data.at("blueprint").dump(), name);
     } catch (const std::exception &error) {
-        return unreadable(std::move(entry), error.what());
+        return unreadable(std::move(entry), damage(error.what(), name));
     }
     const auto changed = document.data.find("changed");
     if (changed != document.data.end() && changed->is_number_integer())
@@ -466,19 +476,22 @@ OpenedFloor FloorFiles::take_in(std::string_view text, std::string_view file_nam
     const auto refused = [&where](std::string_view reason) {
         return OpenedFloor{.refusal = where + ": " + std::string(reason)};
     };
+    if (text.size() > largest_blueprint_file)
+        return refused("This file is larger than 8 MB");
     const auto document = shallow_document(text);
     std::optional<Blueprint> floor;
     if (kept_floor(document)) {
         auto kept = decoded(std::string(floors_folder) + where, document.dump());
         if (!kept.floor)
-            return kept.trouble.starts_with(where) ? OpenedFloor{.refusal = kept.trouble}
-                                                   : refused(kept.trouble);
+            return refused(kept.trouble);
         floor = std::move(kept.floor);
-    } else {
+    } else if (!has_property(document, "dimension"))
+        return refused(no_floor);
+    else {
         try {
             floor = parse_blueprint(text, where);
         } catch (const std::exception &error) {
-            return {.refusal = error.what()};
+            return refused(damage(error.what(), where));
         }
     }
     try {

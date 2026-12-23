@@ -2,6 +2,7 @@
 #include "i4sim/blueprint/floor_edit.h"
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/presentation/floor_files.h"
+#include "i4sim/presentation/start_cards.h"
 #include "i4sim/testing/failing_store.h"
 #include "i4sim/testing/floor_screen.h"
 #include "i4sim/testing/floors.h"
@@ -168,46 +169,126 @@ TEST_CASE("the file name comes from the floor's name and is safe on every system
           "i4sim-" + std::string(longest_floor_name, 'w') + ".json");
 }
 
-TEST_CASE("a file that is no floor is refused with its reason, and nothing is kept") {
+TEST_CASE("a file that is no floor, or a damaged one, is refused in plain words and nothing is kept") {
+    const std::string no_floor = "This file is not a floor, or it is damaged",
+                      damaged = "This floor is damaged: ",
+                      odd = damaged + "a value is missing or is not what it should be";
+    const auto with = [](std::string_view was, std::string_view is) {
+        auto text = floor_named("X");
+        const auto at = text.find(was);
+        REQUIRE(at != std::string::npos);
+        return text.replace(at, was.size(), is);
+    };
+    const auto changed = [](const auto &change) {
+        auto floor = nlohmann::json::parse(floor_named("X"));
+        change(floor);
+        return floor.dump();
+    };
     auto kept =
         nlohmann::json{{"format", "i4sim.floor"}, {"version", 99}, {"data", nlohmann::json::object()}};
     const auto newer = kept.dump();
     kept["version"] = 1;
+    const auto kept_nothing = kept.dump();
     kept["data"]["blueprint"] = {{"name", "x"}, {"dimension", 3}};
-    const auto broken_floor = kept.dump();
-    auto unknown = floor_named("X");
-    unknown.replace(unknown.find("\"Kuka\""), 6, "\"Kukla\"");
+    const auto kept_odd = kept.dump();
+    kept["data"]["blueprint"] = nlohmann::json::parse(with("\"Kuka\"", "\"Kukla\""));
+    const auto kept_unknown = kept.dump();
+    kept["data"] = "text";
+    const auto kept_text = kept.dump();
     auto large = starting_floor("X");
     large.dimension = {240 * 200, 240 * 200};
     const std::size_t deep = 1 << 20;
     const std::string nested = R"({"format":"i4sim.floor","version":1,"data":{"blueprint":)" +
                                std::string(deep, '[') + std::string(deep, ']') + "}}";
     const std::vector<std::pair<std::string, std::string>> files{
-        {"", "empty input"},
-        {"{ broken", "parse error"},
-        {"\xff\xfe\x01", "parse error"},
-        {"[]", "This is not a blueprint"},
-        {"{}", "This is not a blueprint"},
-        {R"({"name": "package", "version": "1.0"})", "This is not a blueprint"},
-        {std::string(largest_blueprint_file + 1, ' '), "Blueprint exceeds 8 MiB"},
-        {unknown, "Unknown unit model: Kukla"},
+        {"", no_floor},
+        {" \n", no_floor},
+        {"{ broken", no_floor},
+        {"hello", no_floor},
+        {"\xff\xfe\x01", no_floor},
+        {"\x89PNG\r\n\x1a\n", no_floor},
+        {"<!DOCTYPE html><html></html>", no_floor},
+        {"X;Y\n1;2\n", no_floor},
+        {with("240", "1e999"), no_floor},
+        {std::string(deep, '['), no_floor},
+        {std::string(deep, '[') + std::string(deep, ']'), no_floor},
+        {"null", no_floor},
+        {"[]", no_floor},
+        {"{}", no_floor},
+        {R"({"name": "package", "version": "1.0"})", no_floor},
+        {R"({"format": "skatepark.park", "version": 1, "data": {}})", no_floor},
+        {std::string(largest_blueprint_file + 1, ' '), "This file is larger than 8 MB"},
         {format_blueprint(large), "A floor has 1 to 10000 cells."},
         {newer, "A newer Kinetra-Lab made this file"},
-        {broken_floor, "cannot use at() with number"},
-        {nested, "shared.json: "}};
+        {kept_text, no_floor},
+        {kept_nothing, no_floor},
+        {kept_odd, odd},
+        {nested, no_floor},
+        {kept_unknown, damaged + "Unknown unit model: Kukla"},
+        {R"({"dimension": 3})", odd},
+        {changed([](auto &floor) { floor.erase("cellSize"); }), odd},
+        {changed([](auto &floor) { floor["name"] = 7; }), odd},
+        {changed([](auto &floor) { floor["movers"][0].erase("position"); }), odd},
+        {changed([](auto &floor) { floor["movers"] = "three"; }), damaged + "movers must be an array"},
+        {changed([](auto &floor) { floor["dimension"]["X"] = "wide"; }), damaged + "Expected a number"},
+        {changed([](auto &floor) { floor["dimension"]["X"] = -240; }),
+         damaged + "dimension must be positive"},
+        {changed([](auto &floor) { floor["dimension"]["X"] = 1e9; }),
+         damaged + "dimension and cellSize must give 1 to 1000000 cells"},
+        {changed([](auto &floor) { floor["cellSize"]["X"] = 1e-6; }),
+         damaged + "dimension and cellSize must give 1 to 1000000 cells"},
+        {changed([](auto &floor) { floor["movers"][0]["position"]["X"] = 99999; }),
+         damaged + "Unit or zone lies outside blueprint dimensions"},
+        {changed([](auto &floor) { floor["movers"].push_back(floor["movers"][0]); }),
+         damaged + "Duplicate unit ID: "},
+        {with("\"Kuka\"", "\"Kukla\""), damaged + "Unknown unit model: Kukla"},
+        {with("\"Kuka\"", "\"" + std::string(100000, 'K') + "\""), damaged + "Unknown unit model: KKK"}};
     for (const auto &[text, reason] : files) {
+        CAPTURE(text.substr(0, 60));
         CAPTURE(reason);
         const auto store = std::make_shared<FailingStore>();
         FloorFiles floors(store);
         const auto opened = floors.take_in(text, "shared.json");
         CHECK_FALSE(opened.file.has_value());
         CAPTURE(opened.refusal);
-        CHECK(opened.refusal.starts_with("shared.json: "));
+        CHECK(opened.refusal.starts_with("shared.json: " + reason));
         CHECK(opened.refusal.find("shared.json", 1) == std::string::npos);
-        CHECK(opened.refusal.find(reason) != std::string::npos);
+        CHECK(opened.refusal.find("json.exception") == std::string::npos);
+        CHECK(opened.refusal.size() < 200);
         CHECK(store->kept.empty());
         CHECK(floors.list().floors.empty());
     }
+}
+
+TEST_CASE("a floor's file that is cut off anywhere says that it is damaged") {
+    const auto store = std::make_shared<FailingStore>();
+    const auto mine = keep_floor(store);
+    store->kept.clear();
+    for (const auto &text : {floor_named("LINE A"), mine.text})
+        for (std::size_t end = 0; end <= text.rfind('}'); ++end) {
+            CAPTURE(end);
+            const auto opened = FloorFiles(store).take_in(std::string_view(text).substr(0, end), "cut.json");
+            CHECK(opened.refusal == "cut.json: This file is not a floor, or it is damaged");
+        }
+    CHECK(store->kept.empty());
+}
+
+TEST_CASE("a damaged floor in the data folder says so on its card") {
+    const auto store = std::make_shared<FailingStore>();
+    const auto mine = keep_floor(store);
+    const auto card = [&](std::string text) {
+        store->kept[mine.entry] = std::move(text);
+        const auto files = kept_in(store);
+        REQUIRE(files.size() == 1);
+        CHECK(files[0].state == FloorState::unreadable);
+        return floor_card_text(files[0], {});
+    };
+    const std::string kept = "Cannot be opened. It is kept as i4sim/floors/my-floor-1.json. ";
+    CHECK(card(mine.text.substr(0, mine.text.size() / 2)) ==
+          kept + "This file is not a floor, or it is damaged.");
+    auto odd = mine.text;
+    odd.replace(odd.find("cellSize"), 8, "cellSite");
+    CHECK(card(odd) == kept + "This floor is damaged: a value is missing or is not what it should be.");
 }
 
 TEST_CASE("a floor's own file from the data folder opens too, and so does a file with a byte order mark") {
@@ -458,7 +539,7 @@ TEST_CASE("a dropped file that cannot be opened says why and changes nothing") {
         screen.frames();
         return screen.session->status();
     };
-    CHECK(status_after({broken}).starts_with("Loadscreen | broken.json: "));
+    CHECK(status_after({broken}) == "Loadscreen | broken.json: This file is not a floor, or it is damaged");
     CHECK(status_after({large}) == "Loadscreen | large.json is larger than 8 MB.");
     CHECK(status_after({good + ".gone"}) == "Loadscreen | Could not read good.json.gone.");
     CHECK(store->kept.empty());
@@ -467,6 +548,58 @@ TEST_CASE("a dropped file that cannot be opened says why and changes nothing") {
     CHECK(status_after({good}) == "Loadscreen");
     CHECK(store->kept.size() == 2);
     CHECK(shows(*screen.session, "i4sim.floor.panel"));
+}
+
+TEST_CASE("a dropped floor whose write cannot be checked opens and is saved once") {
+    const Folder folder;
+    const auto path = folder.put("friend.json", floor_named("FRIEND"));
+    const auto store = std::make_shared<FailingStore>();
+    store->fault = FailingStore::Fault::unread;
+    Screen screen(desktop, store);
+    screen.input.drop(path);
+    screen.frames();
+    CHECK(screen.session->status() == "Loadscreen");
+    CHECK(shows(*screen.session, "i4sim.floor.save_file"));
+    CHECK(store->kept.size() == 1);
+    screen.click("i4sim.floor.close");
+    CHECK(kinetra_lab::testing::count_shown(*screen.session, "i4sim.screen.own") == 1);
+    store->fault = FailingStore::Fault::none;
+    screen.open("i4sim.screen.own");
+    screen.click("i4sim.floor.edit");
+    CHECK(screen.session->status() == "Editing | FRIEND");
+    screen.session.reset();
+    REQUIRE(kept_in(store).size() == 1);
+    CHECK(kept_in(store)[0].floor == named(starting_floor("ANY"), "FRIEND"));
+}
+
+TEST_CASE("a dropped floor opens its own panel beside a floor of that name that is not saved") {
+    const Folder folder;
+    const auto path = folder.put("friend.json", floor_named("MY FLOOR 1"));
+    for (const bool room : {false, true}) {
+        CAPTURE(room);
+        const auto store = std::make_shared<FailingStore>();
+        store->fault = FailingStore::Fault::full;
+        Screen screen(desktop, store);
+        screen.open_editor();
+        screen.click("i4sim.editor.viper");
+        screen.click("i4sim.editor.delete");
+        screen.leave_editor();
+        if (room)
+            store->fault = FailingStore::Fault::none;
+        screen.input.drop(path);
+        screen.frames();
+        if (!room) {
+            CHECK(screen.session->status() == "Loadscreen | friend.json: Not saved: there is no room left");
+            CHECK(store->kept.empty());
+            continue;
+        }
+        screen.click("i4sim.floor.edit");
+        CHECK(screen.session->status() == "Editing | MY FLOOR 2");
+        const auto kept = kept_in(store);
+        REQUIRE(kept.size() == 2);
+        for (const auto &file : kept)
+            CHECK(file.floor->producers.size() == (file.name == "MY FLOOR 1" ? 3 : 4));
+    }
 }
 
 TEST_CASE("a floor with walls off the grid runs as it came and is edited in whole cells") {
