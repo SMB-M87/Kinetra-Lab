@@ -24,7 +24,7 @@ using namespace detail;
 namespace {
 
 constexpr std::string_view state_heading = "i4sim-state 5";
-constexpr std::string_view planning_heading = "i4sim-state 6";
+constexpr std::string_view planning_heading = "i4sim-state 7";
 
 bool plans(const MotionSettings &motion) {
     return motion.planning.wait_for_graph || motion.planning.detour_clearance;
@@ -179,7 +179,7 @@ void Simulation::store(std::ostream &out) const {
 Simulation Simulation::restored(std::istream &in) {
     std::string heading;
     if (!std::getline(in, heading) || (heading != state_heading && heading != planning_heading))
-        throw std::runtime_error("Not an i4sim state of version 5 or 6: '" + heading + "'");
+        throw std::runtime_error("Not an i4sim state of version 5 or 7: '" + heading + "'");
     kinetra::StateReader state(in);
     const auto seed = state.line("seed").value<std::uint32_t>();
     auto blueprint = read_blueprint(state);
