@@ -8,13 +8,19 @@
 #include <kinetra/runtime/renderer.h>
 
 #include <algorithm>
-#include <cmath>
+#include <cstdio>
 
 namespace dotio {
 
 namespace {
 constexpr float mark_turn = 2.26f;
 constexpr float time_scale = 0.75f, time_below = 2.35f;
+
+std::string seconds_text(double seconds) {
+    char text[16];
+    std::snprintf(text, sizeof text, "%.0f S", seconds);
+    return text;
+}
 
 WarningLine centered(std::string text, kinetra::Vec2 center, float width, float scale) {
     const kinetra::Vec2 size = kinetra::Vec2{width, kinetra::font::cap_height} * scale;
@@ -54,8 +60,7 @@ std::optional<HunterWarning> hunter_warning(Application &application, const kine
     const float width = text_width(hunter_text);
     const auto title = moment_text_layout(application, theme, camera, width, inspecting, controls, places,
                                           view, hunter_text_style);
-    const double left = std::max(call->arrives - world.survival_seconds(), 0.0);
-    auto time = std::to_string(int(std::ceil(left))) + " S";
+    auto time = seconds_text(std::max(call->arrives - world.survival_seconds(), 0.0));
     const float time_width = text_width(time);
     warning.lines = {
         centered(std::string(hunter_text), title.center, width, title.scale),

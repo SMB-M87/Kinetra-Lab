@@ -233,7 +233,8 @@ class RuntimeRenderer {
                        {top, distinct_step()}, hunter_mark_color);
     }
     static std::array<Vec2, 3> pointer(Vec2 at, Vec2 tip) {
-        return {at + tip, at + kinetra::rotated(tip, pointer_turn), at + kinetra::rotated(tip, -pointer_turn)};
+        return {at + tip, at + kinetra::rotated(tip, pointer_turn),
+                at + kinetra::rotated(tip, -pointer_turn)};
     }
     void draw_gift(const dotio::Gift &gift) const {
         const auto at = to_world(gift.position);
@@ -870,7 +871,8 @@ void draw_gift_label(Runtime &runtime, const Simulation &world, const Feedback &
 
 namespace {
 std::string shown_standing(const Ghost &ghost, const Feedback *feedback, const Simulation &world) {
-    const bool taken = (feedback && feedback->pop().started()) || (world.hunts().call() && !world.round_over());
+    const bool taken =
+        (feedback && feedback->pop().started()) || (world.hunts().call() && !world.round_over());
     return taken ? std::string() : ghost_standing(ghost.kills_ahead());
 }
 
@@ -1189,7 +1191,8 @@ void explain_screen(ui::Frame &frame, Application &application, const SettingsOv
     const auto viewport = camera.viewport;
     const bool inspecting = inspector && !settings.visible() && application.inspect_enemy();
     const auto width = [&frame](std::string_view text) {
-        return frame.runtime() ? kinetra::drawn_text_width(*frame.runtime(), text) : kinetra::text_width(text);
+        return frame.runtime() ? kinetra::drawn_text_width(*frame.runtime(), text)
+                               : kinetra::text_width(text);
     };
     if (ghost && ghost->shown()) {
         if (const auto label = ghost_label_place(SceneCamera{camera, view}, *ghost, world.world_offset(),

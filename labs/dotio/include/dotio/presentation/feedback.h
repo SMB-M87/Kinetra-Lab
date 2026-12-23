@@ -18,14 +18,9 @@ namespace dotio {
 
 namespace feedback_color {
 inline constexpr kinetra::Color hurt{1, 0.15f, 0.12f}, enemy_hit{1, 1, 1}, touch{0, 0.3f, 1};
-inline constexpr std::array rings{state_color::wander,
-                                  state_color::pursue,
-                                  state_color::attack,
-                                  state_color::recover,
-                                  state_color::kamikaze,
-                                  state_color::hunt,
-                                  enemy_hit,
-                                  touch};
+inline constexpr std::array rings{
+    state_color::wander,   state_color::pursue, state_color::attack, state_color::recover,
+    state_color::kamikaze, state_color::hunt,   enemy_hit,           touch};
 }
 
 inline constexpr float feedback_ring_radius = 0.2f * Grid::cell_size;

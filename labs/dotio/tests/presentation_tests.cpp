@@ -5736,8 +5736,9 @@ struct HunterScene : FeedbackScene {
 const std::array hunter_sizes{Vec2{1280, 720}, Vec2{390, 844}};
 }
 
-TEST_CASE("the arrow of an announced hunter lies at the edge of the screen and points to where it comes from, "
-          "on every side and in every view (#479)") {
+TEST_CASE(
+    "the arrow of an announced hunter lies at the edge of the screen and points to where it comes from, "
+    "on every side and in every view (#479)") {
     for (const Vec2 size : hunter_sizes)
         for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
             CAPTURE(size.x);
@@ -5754,7 +5755,8 @@ TEST_CASE("the arrow of an announced hunter lies at the edge of the screen and p
                 const kinetra::SceneCamera eye{scene.runtime.camera, view};
                 const auto target = kinetra::at_height(scene.from(), 0);
                 const auto pixel = eye.screen(target);
-                const Vec2 way = kinetra::normalized(pixel ? *pixel - size / 2 : eye.screen_direction(target));
+                const Vec2 way =
+                    kinetra::normalized(pixel ? *pixel - size / 2 : eye.screen_direction(target));
                 CHECK(kinetra::dot(warning->mark.direction, way) > 0.999f);
                 const Vec2 off = place - size / 2;
                 CHECK(kinetra::dot(kinetra::normalized(off), way) > 0.999f);
@@ -5777,8 +5779,9 @@ TEST_CASE("the arrow of an announced hunter lies at the edge of the screen and p
         }
 }
 
-TEST_CASE("the text of an announced hunter counts down, clear of the edges and of the player, and goes when it "
-          "comes (#479)") {
+TEST_CASE(
+    "the text of an announced hunter counts down, clear of the edges and of the player, and goes when it "
+    "comes (#479)") {
     for (const Vec2 size : hunter_sizes)
         for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
             CAPTURE(size.x);
@@ -5801,7 +5804,7 @@ TEST_CASE("the text of an announced hunter counts down, clear of the edges and o
             CHECK(time.area.bottom() < player.y - 20);
             scene.pixels();
             CHECK(pixels_of(scene.runtime, dotio::hunter_text_color) > 200);
-            scene.world().stream_enemies(scene.player(), size / 2, size * 4.5f, size * 6.25f, 1.5f);
+            scene.world().stream_enemies(scene.player(), size / 2, size * 4.5f, size * 6.25f, 1.2f);
             scene.clear();
             CHECK(scene.warning()->lines->back().text == "11 S");
             scene.send(scene.player() + Vec2{2000, 0});
@@ -5811,8 +5814,9 @@ TEST_CASE("the text of an announced hunter counts down, clear of the edges and o
         }
 }
 
-TEST_CASE("a moment text such as ALLY DOWN, and ROUND OVER, take the place of the hunter's text, not of its arrow "
-          "(#479)") {
+TEST_CASE(
+    "a moment text such as ALLY DOWN, and ROUND OVER, take the place of the hunter's text, not of its arrow "
+    "(#479)") {
     for (const Vec2 size : hunter_sizes) {
         CAPTURE(size.x);
         HunterScene scene(size);

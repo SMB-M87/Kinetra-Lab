@@ -62,8 +62,7 @@ void Hunts::announce(Simulation &world, const HunterView &view) {
     const auto places = entrances(world, view);
     if (places.empty())
         return;
-    const auto place =
-        places[std::size_t(kinetra::uniform_index(world.hunter_random(), int(places.size())))];
+    const auto place = places[std::size_t(kinetra::uniform_index(world.hunter_random(), int(places.size())))];
     call_ = {world.absolute_cell(place), world.survival_seconds() + notice_seconds};
     world.add_moment({.kind = MomentKind::hunter_called, .at = place, .color = state_color::hunt});
 }

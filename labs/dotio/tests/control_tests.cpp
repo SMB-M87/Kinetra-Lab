@@ -544,8 +544,8 @@ TEST_CASE("observe tells where an announced hunter comes from and in how many se
     const auto after = seen();
     CHECK(after.at("hunter").is_null());
     const auto &enemies = after.at("enemies").array();
-    const auto hunter = std::ranges::find_if(
-        enemies, [](const auto &enemy) { return enemy.at("state").text() == "HUNT"; });
+    const auto hunter =
+        std::ranges::find_if(enemies, [](const auto &enemy) { return enemy.at("state").text() == "HUNT"; });
     REQUIRE(hunter != enemies.end());
     CHECK(hunter->at("hits").integer() == 6 * dotio::difficulty_presets[2].enemy_hits);
     CHECK(hunter->at("radius").number() == doctest::Approx(1.08));

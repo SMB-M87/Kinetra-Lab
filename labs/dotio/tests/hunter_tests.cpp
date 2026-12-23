@@ -253,15 +253,15 @@ TEST_CASE("the way a hunter comes from differs from seed to seed (#479)") {
         world->settings().first_hunter_seconds = 0;
         stream(*world, 0.1f);
         REQUIRE(world->hunts().call());
-        const auto away =
-            world->place_of(world->hunts().call()->from) - world->get_player().body.position;
+        const auto away = world->place_of(world->hunts().call()->from) - world->get_player().body.position;
         places.emplace_back(away.x > 0, away.y > 0);
     }
     for (const auto &quarter : {std::pair{0, 0}, std::pair{0, 1}, std::pair{1, 0}, std::pair{1, 1}})
         CHECK(std::ranges::count(places, quarter) > 0);
 }
 
-TEST_CASE("the announced place stays ahead of a player who walks to it, and never comes on the screen (#479)") {
+TEST_CASE(
+    "the announced place stays ahead of a player who walks to it, and never comes on the screen (#479)") {
     auto world = seeded();
     world->settings().first_hunter_seconds = 12;
     stream(*world, 0.1f);
@@ -283,7 +283,8 @@ TEST_CASE("the announced place stays ahead of a player who walks to it, and neve
     CHECK(calls(*world) == 1);
 }
 
-TEST_CASE("the maze, the spawns and the gifts of a seed are the same with and without a hunter coming (#479)") {
+TEST_CASE(
+    "the maze, the spawns and the gifts of a seed are the same with and without a hunter coming (#479)") {
     const auto played = [](float first) {
         Application application(2001, Balance(Difficulty::hard));
         auto &world = application.simulation();
@@ -501,8 +502,7 @@ TEST_CASE("a crate wedged in its corridor does not stop a hunter (#479)") {
     auto &hunter = *world->hunter();
     hunter.body.position = cell_center(cell.row, cell.column + 8);
     int ticks = 0;
-    while (ticks < 1800 &&
-           kinetra::length(hunter.body.position - world->get_player().body.position) > 60) {
+    while (ticks < 1800 && kinetra::length(hunter.body.position - world->get_player().body.position) > 60) {
         live(*world, 3, ticks);
         ticks += 3;
         const auto at = Grid::cell_of(world->crates().all().front().body.position);
@@ -628,7 +628,8 @@ TEST_CASE("a hunter meets a player who runs around a block within seven seconds,
         }
 }
 
-TEST_CASE("at a pursuer's speed the search catches a player that a follower runs behind for a minute (#479)") {
+TEST_CASE(
+    "at a pursuer's speed the search catches a player that a follower runs behind for a minute (#479)") {
     const float speed = EnemyTuning{}.pursue_force;
     int caught = 0, followed = 0;
     for (const int size : {3, 4, 5})
@@ -662,8 +663,7 @@ TEST_CASE("the window that follows a running player never drops the hunter (#479
             const auto at = world.get_player().body.position;
             if (way.empty()) {
                 const auto cell = Grid::cell_of(at);
-                const auto goal =
-                    world.grid().generate_grid_entry({cell.row + 4, cell.column + 4}, random);
+                const auto goal = world.grid().generate_grid_entry({cell.row + 4, cell.column + 4}, random);
                 way = plan_route(world.grid(), at, Grid::center_of(goal));
                 if (way.empty())
                     way.push_back(at);

@@ -9,8 +9,7 @@ namespace dotio {
 
 namespace {
 bool in_hunting_state(const Enemy &enemy) {
-    return enemy.is<Pursue>() || enemy.is<Attack>() || enemy.is<Kamikaze>() ||
-           enemy.is<Hunt>();
+    return enemy.is<Pursue>() || enemy.is<Attack>() || enemy.is<Kamikaze>() || enemy.is<Hunt>();
 }
 }
 

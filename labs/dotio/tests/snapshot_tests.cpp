@@ -506,9 +506,7 @@ TEST_CASE("the dotio fingerprint tells an announced hunter, a living one, its hi
     CHECK(plain == of([](Simulation &) {}));
     CHECK(plain != of([](Simulation &world) { --world.hunter()->hits_remaining; }));
     CHECK(plain != of([](Simulation &world) { world.hunter()->body.position.x += 1; }));
-    CHECK(plain != of([](Simulation &world) {
-              world.hunter()->states().get_if<Hunt>()->touch_wait = 3;
-          }));
+    CHECK(plain != of([](Simulation &world) { world.hunter()->states().get_if<Hunt>()->touch_wait = 3; }));
     CHECK(plain != of([](Simulation &world) { world.hunter()->weapon().start_cooldown(7); }));
     Application waiting(42), called(42);
     dotio::testing::call_hunter(called.simulation());
@@ -846,7 +844,9 @@ TEST_CASE("a copy of a dotio run holds its hunter and the next draws, and rolls 
         world.settings().first_hunter_seconds = 13;
         world.settings().later_hunter_seconds = 13;
         int at = 0;
-        const auto ready = [&] { return lives ? world.hunter() != nullptr : world.hunts().call().has_value(); };
+        const auto ready = [&] {
+            return lives ? world.hunter() != nullptr : world.hunts().call().has_value();
+        };
         for (; at < 3000 && !ready(); ++at)
             frame(*run, view, at);
         REQUIRE(ready());
@@ -897,8 +897,8 @@ TEST_CASE("a hunter in a copy of a dotio run shoots, strikes and falls in that c
     hunter.weapon().start_cooldown(0);
     hunter.tick();
     CHECK(copied.get_player().health < health);
-    CHECK(std::ranges::any_of(
-        std::span(copied.get_arrows().get_instances(), copied.get_arrows().get_size()), &Arrow::is_active));
+    CHECK(std::ranges::any_of(std::span(copied.get_arrows().get_instances(), copied.get_arrows().get_size()),
+                              &Arrow::is_active));
     hunter.hits_remaining = 1;
     copied.add_bolt(hunter.body.position - kinetra::Vec2{1, 0}, {1, 0});
     copied.update_bolts(1);

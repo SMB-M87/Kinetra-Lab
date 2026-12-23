@@ -52,8 +52,9 @@ TEST_CASE(
     check_palette(std::array{dotio::elite_color::left, dotio::elite_color::spent});
 }
 
-TEST_CASE("the mark and the ring of Dotio's hunter are told apart from its body and the floor under every color "
-          "vision (#479)") {
+TEST_CASE(
+    "the mark and the ring of Dotio's hunter are told apart from its body and the floor under every color "
+    "vision (#479)") {
     check_palette(std::array{dotio::state_color::hunt, dotio::hunter_mark_color, dotio::state_color::floor});
 }
 

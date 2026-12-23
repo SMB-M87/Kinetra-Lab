@@ -1382,11 +1382,12 @@ TEST_CASE("the enemies and spawning sections change the world's balance within t
     const auto preset = world.difficulty_settings();
     menu_row(application, "ENEMIES").action();
     CHECK(menu_labels(application) ==
-          std::vector<std::string>{"SIMULATION",     "LAYERS",        "ENEMIES",        "WANDER",
-                                   "MOVE SPEED",     "FIRE INTERVAL", "ARROW SPEED",    "PREDICTION",
-                                   "PURSUIT CYCLES", "HITS",          "WANDER FORCE",   "ATTACK FORCE",
-                                   "PURSUE FORCE",   "RECOVER FORCE", "KAMIKAZE FORCE", "HUNT FORCE", "STRENGTH",
-                                   "PASSING",        "SPAWNING",      "SYSTEMS",        "RESET PARAMETERS"});
+          std::vector<std::string>{"SIMULATION",      "LAYERS",        "ENEMIES",        "WANDER",
+                                   "MOVE SPEED",      "FIRE INTERVAL", "ARROW SPEED",    "PREDICTION",
+                                   "PURSUIT CYCLES",  "HITS",          "WANDER FORCE",   "ATTACK FORCE",
+                                   "PURSUE FORCE",    "RECOVER FORCE", "KAMIKAZE FORCE", "HUNT FORCE",
+                                   "STRENGTH",        "PASSING",       "SPAWNING",       "SYSTEMS",
+                                   "RESET PARAMETERS"});
     CHECK(menu_row(application, "WANDER").value() == "STEERING");
     menu_row(application, "WANDER").action();
     menu_row(application, "PATH").action();
@@ -1408,9 +1409,9 @@ TEST_CASE("the enemies and spawning sections change the world's balance within t
     CHECK(menu_row(application, "STRENGTH").value() == "0");
     menu_row(application, "STRENGTH").increase();
     CHECK(world.enemy_tuning().strength == 1);
-    for (const char *label :
-         {"MOVE SPEED", "FIRE INTERVAL", "ARROW SPEED", "PREDICTION", "PURSUIT CYCLES", "HITS",
-          "WANDER FORCE", "ATTACK FORCE", "PURSUE FORCE", "RECOVER FORCE", "KAMIKAZE FORCE", "HUNT FORCE", "STRENGTH"})
+    for (const char *label : {"MOVE SPEED", "FIRE INTERVAL", "ARROW SPEED", "PREDICTION", "PURSUIT CYCLES",
+                              "HITS", "WANDER FORCE", "ATTACK FORCE", "PURSUE FORCE", "RECOVER FORCE",
+                              "KAMIKAZE FORCE", "HUNT FORCE", "STRENGTH"})
         for (const bool up : {true, false}) {
             for (int click = 0; click < 200; ++click)
                 up ? menu_row(application, label).increase() : menu_row(application, label).decrease();

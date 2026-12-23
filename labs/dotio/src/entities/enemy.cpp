@@ -185,8 +185,9 @@ void Enemy::set_elite(bool elite) {
 }
 
 void Enemy::restore_hits() {
-    full_hits_ = simulation_->difficulty_settings().enemy_hits *
-                 (is<Hunt>() ? hunter_hits : elite_ ? elite_hits : 1);
+    full_hits_ = simulation_->difficulty_settings().enemy_hits * (is<Hunt>() ? hunter_hits
+                                                                  : elite_   ? elite_hits
+                                                                             : 1);
     hits_remaining = full_hits_;
 }
 
