@@ -12,6 +12,7 @@
 #include "i4sim/testing/failing_store.h"
 #include "i4sim/testing/floor_screen.h"
 #include "kinetra_lab/testing/explain_session.h"
+#include "kinetra_lab/testing/temporary_path.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/launcher.h>
@@ -27,7 +28,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -213,9 +213,7 @@ struct ShippedCards {
 class FloorDirectory {
   public:
     explicit FloorDirectory(std::string_view name)
-        : path_(std::filesystem::temp_directory_path() /
-                ("kinetra-i4sim-" + std::string(name) + "-" +
-                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
+        : path_(kinetra_lab::testing::unique_temporary_path("kinetra-i4sim-" + std::string(name))) {
         std::filesystem::create_directories(path_);
     }
     ~FloorDirectory() {

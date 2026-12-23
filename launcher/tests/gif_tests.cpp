@@ -1,6 +1,7 @@
 #include "kinetra_lab/gif_button.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/storage.h"
+#include "kinetra_lab/testing/temporary_path.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
 #include "launcher/gif.h"
@@ -40,10 +41,7 @@ constexpr double rate = 12.5;
 
 struct TemporaryFolder {
     fs::path path;
-    TemporaryFolder()
-        : path(fs::temp_directory_path() /
-               ("kinetra-lab-gif-" +
-                std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
+    TemporaryFolder() : path(kinetra_lab::testing::unique_temporary_path("kinetra-lab-gif")) {
         fs::create_directories(path);
     }
     ~TemporaryFolder() {
