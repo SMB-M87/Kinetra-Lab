@@ -201,6 +201,13 @@ if(BUILD_TESTING)
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/duel"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/duel.cmake")
     set_tests_properties(kinetra_evo_duel PROPERTIES LABELS unit TIMEOUT 120)
+    foreach(newcomer_case walks-in graduates)
+        add_test(NAME kinetra_evo_arguments:newcomer-${newcomer_case} COMMAND ${CMAKE_COMMAND}
+            "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" -DCASE=${newcomer_case}
+            "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/newcomer-${newcomer_case}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/newcomer.cmake")
+        set_tests_properties(kinetra_evo_arguments:newcomer-${newcomer_case} PROPERTIES LABELS unit TIMEOUT 120)
+    endforeach()
     add_test(NAME kinetra_evo_arguments:world COMMAND ${CMAKE_COMMAND}
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/world"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/world.cmake")

@@ -1,0 +1,56 @@
+file(REMOVE_RECURSE "${TEST_DIR}")
+file(MAKE_DIRECTORY "${TEST_DIR}")
+function(evo)
+    execute_process(COMMAND "${PROGRAM}" ${ARGN} WORKING_DIRECTORY "${TEST_DIR}"
+        RESULT_VARIABLE code OUTPUT_VARIABLE text ERROR_VARIABLE text)
+    set(result "${code}" PARENT_SCOPE)
+    set(output "${text}" PARENT_SCOPE)
+endfunction()
+function(line_living NAME)
+    if(NOT output MATCHES "\n${NAME}'s line: ([0-9]+) live after ")
+        message(FATAL_ERROR "The run does not tell how ${NAME}'s line fares:\n${output}")
+    endif()
+    set(living "${CMAKE_MATCH_1}" PARENT_SCOPE)
+endfunction()
+
+evo(--open-world --seconds 1 --code)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\n(EVO[0-9]-[A-Za-z0-9_-]+)\n")
+    message(FATAL_ERROR "The open world gave no creature's code:\n${output}")
+endif()
+file(WRITE "${TEST_DIR}/yara.evo" "Yara ${CMAKE_MATCH_1}\n")
+file(WRITE "${TEST_DIR}/zed.evo" "Zed ${CMAKE_MATCH_1}\n")
+file(WRITE "${TEST_DIR}/broken.evo" "Yara EVO1-abc\n")
+set(tribe " +[0-9]+")
+set(start "\n${tribe}${tribe}${tribe}${tribe}${tribe}${tribe}")
+
+if(CASE STREQUAL "graduates")
+    evo(--open-world --send yara.evo --seconds 1 --save-world graduates.world --admit-graduates)
+    line_living(Yara)
+    if(NOT result EQUAL 0 OR NOT output MATCHES "\nAdmitted [0-9]+ school graduates at tick [0-9]+${start} +${living} ")
+        message(FATAL_ERROR "The census after the graduates does not count Yara's line of ${living}:\n${output}")
+    endif()
+    return()
+endif()
+
+evo(--open-world --send yara.evo --seconds 1 --report 1 --save-world first.world)
+line_living(Yara)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nYara walks in at tick 36000, 8 of tribe 4\n"
+        OR NOT output MATCHES "\n +seconds +creatures +meadow +maze +rift +open +Yara +food "
+        OR NOT output MATCHES "\n +601${tribe}${tribe}${tribe}${tribe}${tribe} +${living} ")
+    message(FATAL_ERROR "Yara's line did not walk in with a column of its own:\n${output}")
+endif()
+
+evo(--load-world first.world --send zed.evo --seconds 1 --report 1)
+line_living(Yara)
+set(yara "${living}")
+line_living(Zed)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nZed walks in at tick 36060, 8 of tribe 5\n"
+        OR NOT output MATCHES " open +Yara +Zed +food "
+        OR NOT output MATCHES "\n +602${tribe}${tribe}${tribe}${tribe}${tribe} +${yara} +${living} ")
+    message(FATAL_ERROR "A second line did not walk in beside the first of a stored world:\n${output}")
+endif()
+
+evo(--open-world --send broken.evo --seconds 1 --save-world never.world)
+if(result EQUAL 0 OR NOT output MATCHES "\nInvalid creature code: " OR EXISTS "${TEST_DIR}/never.world")
+    message(FATAL_ERROR "A broken creature was not refused before the run:\n${output}")
+endif()
