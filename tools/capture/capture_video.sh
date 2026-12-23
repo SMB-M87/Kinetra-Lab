@@ -41,8 +41,14 @@ if [[ ! -d $build ]]; then
     exit 1
 fi
 mkdir -p "$output"
-bash "$film" "$build" "$output" "$voice"
-if ! compgen -G "$output/*.mp4" > /dev/null; then
-    echo "capture_video: $version's film.sh wrote no video in $output" >&2
+output=$(cd "$output" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+fresh=$work/$(basename "$output")
+mkdir "$fresh"
+bash "$film" "$build" "$fresh" "$voice"
+if ! compgen -G "$fresh/*.mp4" > /dev/null; then
+    echo "capture_video: $version's film.sh wrote no video" >&2
     exit 1
 fi
+cp -r "$fresh/." "$output"
