@@ -8,15 +8,13 @@
 #include <cmath>
 #include <iterator>
 #include <map>
-#include <numeric>
+#include <ranges>
 
 namespace skatepark {
 namespace {
 
 using kinetra::Vec2;
 
-constexpr float detour = 1.3f, room_to_turn = 6;
-constexpr int most_looked = 36000;
 constexpr float finest_cell = 0.4f, coarser = 1.25f, most_cells = 40000;
 constexpr float above_everything = 100, feeler_radius = 0.25f;
 constexpr float steepest = 0.8f, flat_enough = 0.98f, dead_flat = 0.99999f, bend_allowed = 0.07f;
@@ -112,11 +110,10 @@ void Lines::find_level_ground(const ParkScene &whole) {
     const auto regions = kinetra::proximity_clusters(places, grid_.cell_size().x * neighbour_reach);
     for (std::size_t i = 0; i < places.size(); ++i)
         level_.push_back({places[i], regions.labels[i], ups[i]});
-    const auto biggest = std::ranges::max_element(regions.clusters, {}, &kinetra::Cluster::count);
-    largest_ = static_cast<std::uint32_t>(biggest - regions.clusters.begin());
 }
 
 void Lines::find_lines(const Park &park, const kinetra::SolidScene &scene) {
+    const float beside = grid_.cell_size().x * neighbour_reach;
     for (std::size_t part = 0; part < park.size(); ++part) {
         if (park[part].kind == PartKind::ground || park[part].kind == PartKind::terrain)
             continue;
@@ -131,12 +128,17 @@ void Lines::find_lines(const Park &park, const kinetra::SolidScene &scene) {
                           lengthwise ? half.x : half.y,
                           lengthwise ? half.y : half.x};
                 const float edge = height_at(scene, line.at(-line.half_length - edge_reach, 0));
-                for (const float run_up : run_ups)
-                    if (const Vec2 start = line.at(-line.half_length - run_up, 0);
-                        level(start) && edge - height_at(scene, start) < highest_climb) {
+                for (const float run_up : run_ups) {
+                    const Vec2 start = line.at(-line.half_length - run_up, 0);
+                    const auto *near = nearest_level(start);
+                    if (!near || !level(start) || kinetra::distance(near->place, start) > beside ||
+                        edge - height_at(scene, start) >= highest_climb)
+                        continue;
+                    if (line.run_ups.empty())
+                        line.region = near->region;
+                    if (near->region == line.region)
                         line.run_ups.push_back(run_up);
-                        line.region = nearest_level(start)->region;
-                    }
+                }
                 const float step = step_up(scene, line);
                 line.hop = step > rolls_over;
                 if (!line.run_ups.empty() && step < highest_hop)
@@ -166,21 +168,9 @@ std::optional<std::uint32_t> Lines::region(Vec2 place) const {
 std::vector<Vec2> Lines::route(Vec2 from, Vec2 to) const {
     const auto *near = level(from) ? nullptr : nearest_level(from);
     const Vec2 start = near ? near->place : from;
-    const Vec2 first = on_grid(start), last = on_grid(to);
-    if (!level(to))
+    if (!level(to) || region(start) != region(to))
         return {};
-    const float longest = kinetra::distance(first, last) * detour + room_to_turn;
-    int looked = 0;
-    const auto worth_a_look = [&](int cell) {
-        const Vec2 at = grid_.center(cell);
-        return ++looked <= most_looked &&
-               kinetra::distance(first, at) + kinetra::distance(at, last) <= longest;
-    };
-    const int goal = grid_.cell(last);
-    auto found = grid_.search(first, [goal](int cell) { return cell == goal; }, worth_a_look,
-                              {Line::elbow_room, Line::elbow_room});
-    if (!found.empty())
-        found.back() = last;
+    auto found = grid_.path(on_grid(start), on_grid(to), {Line::elbow_room, Line::elbow_room});
     if (near && !found.empty())
         found.insert(found.begin(), on_grid(start));
     for (Vec2 &corner : found)
@@ -222,10 +212,11 @@ std::vector<Spot> Lines::starts(std::size_t count, std::mt19937 &random,
     std::map<std::uint32_t, std::size_t> room;
     for (const auto &level : places)
         ++room[level.region];
+    const std::size_t largest = room.empty() ? 0 : std::ranges::max(room | std::views::values);
     for (auto &[region, riders] : room) {
         const float area = static_cast<float>(riders) * cell * cell;
         riders =
-            region == largest_ || area >= second_floor ? 1 + static_cast<std::size_t>(area / room_each) : 0;
+            riders == largest || area >= second_floor ? 1 + static_cast<std::size_t>(area / room_each) : 0;
     }
     const auto facing = [&](Vec2 place, float view) -> std::optional<int> {
         const int first = kinetra::uniform_index(random, turns);

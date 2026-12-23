@@ -176,6 +176,7 @@ class ParkWatch final : public WatchSession {
     }
     std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
     bool explaining() const override { return guide_.explaining(); }
+    bool occupied() const override { return settings_.visible() || guide_.explaining(); }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
     const ui::CardCatalog &cards() const override { return guide_.cards(); }
     kinetra::Device device() const override {
