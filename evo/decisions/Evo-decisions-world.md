@@ -13,6 +13,8 @@ The world of Evo must be interesting to watch, give the same result on every com
 
 [Evo: decisions](Evo-decisions) · [Documentation index](Home)
 
+Subpage: [Ground and seasons](Evo-decisions-world-ground)
+
 The longer reasons are in the [decision log](History-evo-decision-log). How it works is in [habitats](Evo-habitats) and [bodies and ecology](Evo-bodies-and-ecology).
 
 ## The world of the release
@@ -23,7 +25,7 @@ Every release carries one open world that everybody sees the same way, and that 
 - **Each habitat's school founds a tribe of the same size**, so the color of a creature tells where its line was trained and no school starts ahead.
 - **It is stored after ten simulated minutes each time.** That is about thirteen generations, enough to see a change, and a fixed step keeps releases comparable.
 - **A restart goes back to the stored moment.** Founding a new world would leave the one the release is about.
-- **It lives under the reader's rules, except for its shape.** Habitat, size, settling, tools and patches come from the file, because its contents were made in them. All other settings are today's.
+- **It lives under the reader's rules, except for its shape.** Habitat, size, settling, tools, patches and ground come from the file, because its contents were made in them. The rest is today's.
 
 ## Space, crowds and speed
 

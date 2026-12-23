@@ -35,7 +35,7 @@ The four [rules you change in LAB](Evo-rules) keep to this as well: a world whos
 
 Files follow the same rule. A world that uses nothing new is written exactly as it always was ([versions](Evo-reference-files#versions)).
 
-The pages of the options say what "off" means for each: [bodies and genes](Evo-bodies-and-ecology#what-always-holds), [minds](Evo-minds#invariants), [settling](Evo-settling#what-always-holds) and [the river](Evo-habitats-river#what-always-holds).
+The pages of the options say what "off" means for each: [bodies and genes](Evo-bodies-and-ecology#what-always-holds), [minds](Evo-minds#invariants), [settling](Evo-settling#what-always-holds), [ground and seasons](Evo-ground#what-always-holds) and [the river](Evo-habitats-river#what-always-holds).
 
 ## A restored world is the stored world
 

@@ -23,6 +23,7 @@ Subpages: [Evo experiments as files](Tools-evo_observe-experiments) · [Three st
 | --- | --- |
 | How do the tribes fare in this world? | `observe_seeds.py`, on this page |
 | Does this setting make a difference? | `experiments.py`, with [a file per experiment](Tools-evo_observe-experiments) |
+| What do worn ground and seasons do? | `experiments.py`, with [the files for both](Tools-evo_observe-experiments#the-ground-and-the-seasons) |
 | How fast does one family get on? | [`pace.py`](Tools-evo_observe-studies#how-fast-does-the-family-get-on) |
 | Does it survive the night? | [`night.py`](Tools-evo_observe-studies#does-it-survive-the-night) |
 | Do later generations know the way? | [`ford.py`](Tools-evo_observe-studies#do-later-generations-know-the-way) |
@@ -55,6 +56,8 @@ tools/evo_observe/observe_seeds.py --seeds 1-4 --seconds 600 --output /tmp/maze 
 | `--output DIR` | Where everything goes | Required |
 
 The exit code is 0 when every run finished, 1 when one failed or took too long, and 2 when the input is wrong or Evo is not built. Also with code 1, the runs that did finish are summed up.
+
+You may use the same `--output` again. A seed's earlier recordings are removed before it runs, so nothing of an old run ends up in the new sums.
 
 ## What it writes
 

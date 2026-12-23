@@ -52,7 +52,7 @@ What can be worked out again is not in the file: which surfaces to bump into fol
 
 The rules. How much food grows or what a hut costs comes from the program that reads the file. That is how the [world of the release](Evo-schools-and-duels-world) can live on under the rules of the next release.
 
-Only what belongs to the world's own shape is in the file and wins over the program's settings: its habitat, its starting size, whether it settles and has tools, its patches, and how its creatures move and are fed. A [rule that was changed while it ran](Evo-rules) is in the file too, or the world would not go on as it was.
+Only what belongs to the world's own shape is in the file and wins over the program's settings: its habitat, its starting size, whether it settles and has tools, its patches, its ground and seasons, and how its creatures move and are fed. A [rule that was changed while it ran](Evo-rules) is in the file too, or the world would not go on as it was.
 
 A duel, a loaded generation and a world of one founder live by special rules, which the file would lose. They cannot be stored as a world.
 
@@ -72,10 +72,13 @@ A world is written in the lowest version that can hold it. A world without anyth
 | 9 | Another use of the hand: wood, stone, a drought or hunters; or a [line that was sent in](Evo-schools-and-duels-world#send-a-creature-of-your-own) |
 | 10 | A [rule](Evo-rules) that differs from the world's own, or a system of the tick that is switched off |
 | 11 | The [large world](Evo-habitats-regions), and no other |
+| 12 | A [ground that wears, or seasons](Evo-ground), in any habitat |
 
-All ten are read. Version 10 adds one line, `rules`, with only what differs: `food`, `mutation` and `hunters` with their values, and `off` with the name of each switched-off system. An unknown name, a value outside its range, or a system the world cannot run without is refused. Version 9 keeps the counts of the hand on a line with names, so a later tool adds a name and not a version; a name it does not know is refused. A line that was sent in stands there too, as `newcomer_4` for tribe 4, with the tick it came, the number of its first creature and its name. A mind's state is a list too, and one that is shorter reads with the rest at zero.
+All eleven are read. Version 10 adds one line, `rules`, with only what differs: `food`, `mutation` and `hunters` with their values, and `off` with the name of each switched-off system. An unknown name, a value outside its range, or a system the world cannot run without is refused. Version 9 keeps the counts of the hand on a line with names, so a later tool adds a name and not a version; a name it does not know is refused. A line that was sent in stands there too, as `newcomer_4` for tribe 4, with the tick it came, the number of its first creature and its name. A mind's state is a list too, and one that is shorter reads with the rest at zero.
 
-Version 11 is an exception to the lowest version: a large world always has it, and no other world may. It adds the line `regions`, with the number of the layout and the place where the line started, and each event names a place. The places themselves are not in the file but in the program. A file with another layout number is therefore refused, or creatures would wake up inside walls that have moved. Which places were reached follows from the events; which ground was explored is not kept.
+Version 11 is an exception to the lowest version: a large world without ground or seasons always has it, and no other world may. It adds the line `regions`, with the number of the layout and the place where the line started, and each event names a place. The places themselves are not in the file but in the program. A file with another layout number is therefore refused, or creatures would wake up inside walls that have moved. Which places were reached follows from the events; which ground was explored is not kept.
+
+Version 12 adds the line `layers`: the word `ground` with its mode, the word `seasons`, or both, each followed by all its numbers. Unlike other rules, these come from the file and not from the program, so this line is also the place to try other numbers. A number that is missing, unknown, or belongs to a layer the line does not name is refused. With a ground the file also holds each changed cell, the ground's random stream, and for each piece of food whether it grew wild, came from the hand, or from a field or a store.
 
 An older world read with `--movement body` or `--brain-kind mind` is turned into one of those, starting at rest.
 

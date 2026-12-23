@@ -15,7 +15,7 @@ Evo is a world where creatures eat, breed, die and slowly learn to live together
 
 [Evo](Evo) · [Project overview](Project-overview) · [Documentation index](Home)
 
-Subpages: [Why brains and schools work this way](Evo-decisions-minds) · [Why the world and its bodies work this way](Evo-decisions-world) · [Why camps, crafts and the river work this way](Evo-decisions-settling) · [Why files and codes look as they do](Evo-decisions-formats) · [Why one large world, and an end to a run](Evo-decisions-line) · [Why the screen and the hand work this way](Evo-decisions-window) · [Why the statistics are one bar](Evo-decisions-window-statistics)
+Subpages: [Why brains and schools work this way](Evo-decisions-minds) · [Why the world and its bodies work this way](Evo-decisions-world) · [Why the ground and the seasons work this way](Evo-decisions-world-ground) · [Why camps, crafts and the river work this way](Evo-decisions-settling) · [Why files and codes look as they do](Evo-decisions-formats) · [Why one large world, and an end to a run](Evo-decisions-line) · [Why the screen and the hand work this way](Evo-decisions-window) · [Why the statistics are one bar](Evo-decisions-window-statistics)
 
 ## The choices that shape everything
 
@@ -42,6 +42,8 @@ The brain has a fixed shape. Everything added later stands beside it: body, temp
 A release has one open world, the same for everyone. Bodies push each other aside, and a larger one pays for its size by a law measured on real animals. Hunters are a line of their own. An alternative ecology counts every unit of energy from the star to the soil, in whole numbers, so that nothing can leak unseen.
 
 A world that starts with one creature gets a sparse meadow, so that you can follow the family, and nights that make fire worth having. [Read the reasons](Evo-decisions-world).
+
+A ground can wear out and a year can turn, but only when you ask: worn ground cost lives without making families move. [Read the reasons](Evo-decisions-world-ground).
 
 ## Camps, crafts and the river
 

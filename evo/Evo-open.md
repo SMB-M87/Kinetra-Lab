@@ -7,6 +7,7 @@ Evo answers some questions and raises more. This page collects those that nobody
 - [Do camps and crafts pay?](#do-camps-and-crafts-pay)
 - [What does a school teach?](#what-does-a-school-teach)
 - [Hunters and calls](#hunters-and-calls)
+- [Worn ground and seasons](#worn-ground-and-seasons)
 - [Learning](#learning)
 - [The window, films and files](#the-window-films-and-files)
 - [Speed](#speed)
@@ -44,6 +45,14 @@ Calls do not pay yet. Evolved brains react to them without gaining anything. Per
 A world with patches of food crashes now and then. A normal run is rescued with new founders, but a duel has no rescue and can end with nobody left.
 
 When two copies of the same brain fight a duel, chance decides who wins. An experiment therefore needs several seeds, and an unchanged twin beside it. A handicap can be given to the second creature only.
+
+## Worn ground and seasons
+
+**What could make a family leave worn ground?** With [a ground that wears](Evo-ground) families die more often and [do not move on](Evo-findings#worn-ground-and-seasons). A creature smells food but not soil, so it may need a sense or a habit for it before other numbers can help.
+
+**Should a group without a home feel the winter?** It does not, because seasons move food and add none. Letting it feel winter would give the open world more food in a year. Whether a year of twenty minutes is too long for one sitting is open as well.
+
+**The measurement cannot be repeated from the repository alone.** The program takes no other numbers for the ground from the command line, and an observed run does not say which cells a tribe uses.
 
 ## Learning
 

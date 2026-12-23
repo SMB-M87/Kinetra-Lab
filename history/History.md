@@ -14,6 +14,7 @@ Dated logs of measurements and decisions, kept as they were written. They came f
 - [Bench comparison history](History-bench-comparison): how `kinetra_bench`'s verdict rule came to be, with the reruns that showed each change.
 - [Demo measurement history](History-demo-measurements): the dated measurements of Demo's experiments, each with what it showed at the time.
 - [Dotio measurement history](History-dotio-measurements): the dated measurements of Dotio's experiments.
+- [Evo's worn ground and seasons](History-evo-ground): what was measured on 2026-12-23, and where its tables are.
 - [Evo speed history](History-evo-speed): the older speed measurements of Evo; the latest are in [Evo's findings](Evo-findings).
 - [i4sim measurement history](History-i4sim-measurements): the dated measurements of i4sim's experiments.
 - [Performance log](History-performance-log): the finished optimizations up to 2026-11-30, with the hotspots the [performance guide](Shared-performance) found.
