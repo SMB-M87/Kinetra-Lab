@@ -147,6 +147,7 @@
 - [How Evo's code is laid out](Evo-structure)
 - [What must stay true in Evo](Evo-contracts)
 - [Changing Evo](Evo-changing)
+- [How Evo finds the moments worth showing](Evo-structure-stories)
 
 </details>
 
