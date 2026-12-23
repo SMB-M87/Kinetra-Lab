@@ -87,6 +87,52 @@ TEST_CASE(
             }
 }
 
+TEST_CASE("A rider who touches a ledge at a slant keeps rolling along it") {
+    constexpr float side = -2;
+    for (const float height : {0.1f, 0.4f, 0.54f})
+        for (const float aside : {0.1f, 0.3f, 0.5f})
+            for (const float sign : {1.f, -1.f}) {
+                CAPTURE(height);
+                CAPTURE(aside);
+                CAPTURE(sign);
+                Ride ride({ground(),
+                           {.kind = PartKind::platform,
+                            .sizes = {{Size::length, 30}, {Size::width, 4}, {Size::height, height}}}},
+                          {.place = {-8, side - 0.6f}});
+                auto state = ride.rider.state();
+                state.board.rotation =
+                    kinetra::rotation_about({0, 0, 1}, sign > 0 ? aside : aside + std::numbers::pi_v<float>);
+                ride.rider.state(state);
+                ride.roll(4 * sign);
+                float nearest = side - 1;
+                for (int tick = 0; tick < 3 * feel::ticks_per_second; ++tick) {
+                    ride.go(feel::tick_seconds);
+                    nearest = std::max(nearest, ride.at().y);
+                }
+                CHECK(nearest > side - 0.2f);
+                CHECK(ride.at().x > -2);
+                CHECK(ride.rider.state().travel == sign);
+                CHECK(ride.rider.state().falls == 0);
+            }
+}
+
+TEST_CASE("A rider who holds up against an edge rolls back from it once and does not come again") {
+    for (const float speed : {0.f, 2.f, 5.f}) {
+        CAPTURE(speed);
+        Ride ride(with_an_edge(0.54f), {.place = {speed > 0 ? 3 : face - 0.28f, 0}});
+        ride.roll(speed);
+        int turns_back = 0;
+        for (int tick = 0; tick < 10 * feel::ticks_per_second; ++tick) {
+            const float travel = ride.rider.state().travel;
+            ride.go(feel::tick_seconds, up);
+            turns_back += ride.rider.state().travel != travel;
+        }
+        CHECK(turns_back == 1);
+        CHECK(ride.at().x < 0);
+        CHECK(ride.rider.state().falls == 0);
+    }
+}
+
 TEST_CASE("A rider pops from the ground onto a ledge and grinds along its edge") {
     int grinds = 0;
     for (const float speed : {3.5f, 4.f, 4.5f}) {
