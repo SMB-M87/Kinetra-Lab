@@ -1,6 +1,6 @@
 # Screenshots, clips and demo video
 
-The project's README shows real application captures. `kinetra_capture` renders the Demo, Dotio, i4sim, Reversi, launcher and shared UI captures, plus the tour video, from offscreen sessions with a fixed seed and scripted input. Evo records its own clips. [Lab gallery](../../README.md#the-labs) · [Capture tool](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-capture) · [Kinetra media guide](https://github.com/SMB-M87/Kinetra/wiki/Engine-media)
+The project's README shows real application captures. `kinetra_capture` renders the Demo, Dotio, i4sim, Reversi, launcher and shared UI captures from offscreen sessions with a fixed seed and scripted input. Evo records its own clips. [Lab gallery](../../README.md#the-labs) · [Capture tool](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-capture) · [Kinetra media guide](https://github.com/SMB-M87/Kinetra/wiki/Engine-media)
 
 ## Table of contents
 

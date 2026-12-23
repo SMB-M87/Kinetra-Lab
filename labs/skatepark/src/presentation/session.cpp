@@ -86,7 +86,8 @@ class ParkSession final : public RideSession {
     ParkSession(Park park, const Spot &start, const std::shared_ptr<kinetra_lab::GuideMemory> &guide)
         : park_(std::move(park)), extent_(park_extent(park_)), place_(park_scene(park_)),
           rider_(place_.scene, start), model_(park_), surroundings_(surroundings(park_)), build_(start),
-          parks_(kinetra_lab::store_of(guide), park_, start, !guide || kinetra_lab::silent_of(guide)),
+          parks_(kinetra_lab::store_of(guide), guide ? guide->files : nullptr, park_, start,
+                 !guide || kinetra_lab::silent_of(guide)),
           motion_(rider_.state().board), figure_(place_.scene, rider_.state()),
           figure_motion_(figure_.pose()), accessibility_(kinetra_lab::accessibility_of(guide)),
           my_data_(guide), sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
@@ -123,6 +124,12 @@ class ParkSession final : public RideSession {
         const bool heard =
             (live && (pressed || parks_pressed_ || (build_.open() && bar_pressed_))) ||
             (kinetra_lab::pointer_pressed(pointer) && (modal || !kinetra_lab::pointer_pressed(input)));
+        parks_.hear(pointer);
+        if (live && parks_.brought() && !parks_.visible()) {
+            begun_ = true;
+            if (!parks_.offer(park_, input, guide_.device()))
+                parks_.show(park_, input, guide_.device());
+        }
         if (parks_.visible()) {
             if (live)
                 choose_park(input, camera.viewport);
@@ -185,9 +192,10 @@ class ParkSession final : public RideSession {
         kinetra_lab::apply_accessibility(runtime, *accessibility_, theme());
         sound_.flush(runtime);
         ride_sound_.flush(runtime.audio());
+        parks_.render(runtime);
         if (build_.open() || view_ == RideView::behind) {
             runtime.begin(scene_.light.horizon);
-            show_board_and_rider();
+            show_board_and_rider(runtime.renderer().shadows_available());
             if (build_.open())
                 build_.show(place_, scene_.moving);
             runtime.draw(scene_, eye_of(runtime.camera.viewport));
@@ -454,14 +462,14 @@ class ParkSession final : public RideSession {
         camera_.advance(place_.scene, filmed, elapsed, accessibility_->calm, viewport);
     }
 
-    void show_board_and_rider() {
+    void show_board_and_rider(bool device_casts_shadows) {
         const auto board = seen();
         const auto sky = kinetra::sky_seen(place_.scene, board.middle(), {0, 0, 1}, sky_, look::sky_reach);
         scene_.moving.clear();
         board_.show(turn_.shown(board, static_cast<float>(clock_.interpolation())), sky, scene_.moving);
         if (const auto rider = seen_rider(); build_.open() || !rider_fills_the_view(eye().place, rider))
             rider_model_.show(rider, sky, scene_.moving);
-        if (appearance_.shadows == ShadowDetail::off)
+        if (appearance_.shadows == ShadowDetail::off || !device_casts_shadows)
             board_.show_shadow(place_.scene, board, scene_.moving);
     }
 

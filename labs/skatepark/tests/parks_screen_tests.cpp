@@ -1,4 +1,3 @@
-#include "kinetra_lab/gif_button.h"
 #include "parks_player.h"
 
 #include "skatepark/offers.h"
@@ -25,16 +24,10 @@ using kinetra::Vec2;
 using skatepark::ParksButton;
 using skatepark::ParksPage;
 using skatepark::ParksPress;
-using skatepark::testing::desktop;
 using skatepark::testing::field;
 using skatepark::testing::kept_field;
 using skatepark::testing::MoodyStore;
-using skatepark::testing::phone;
-using skatepark::testing::phone_on_its_side;
-using skatepark::testing::screens;
-using skatepark::testing::small_phone;
-using skatepark::testing::Way;
-using skatepark::testing::ways;
+using namespace skatepark::testing;
 using Player = skatepark::testing::ParksPlayer;
 
 TEST_CASE("Every way of operating saves, opens again, renames, copies and removes a park" *

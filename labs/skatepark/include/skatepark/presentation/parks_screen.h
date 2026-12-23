@@ -3,6 +3,7 @@
 #include "kinetra_lab/storage.h"
 #include "skatepark/park.h"
 #include "skatepark/park_shelf.h"
+#include "skatepark/presentation/park_files.h"
 #include "skatepark/presentation/park_model.h"
 #include "skatepark/unsaved_park.h"
 
@@ -33,8 +34,10 @@ enum class ParksButton {
     open,
     rename,
     copy,
+    hand_out,
     remove,
     back,
+    open_file,
     cancel,
     keep,
     yes,
@@ -91,8 +94,8 @@ struct ParksStep {
 
 class ParksScreen {
   public:
-    ParksScreen(std::shared_ptr<kinetra_lab::Store> store, Park standard, const Spot &start,
-                bool silent = false);
+    ParksScreen(std::shared_ptr<kinetra_lab::Store> store, std::shared_ptr<kinetra_lab::PageFiles> page,
+                Park standard, const Spot &start, bool silent = false);
 
     bool visible() const { return visible_; }
     void show(const Park &now, const kinetra::Input &input, kinetra::Device device);
@@ -102,6 +105,10 @@ class ParksScreen {
     void follow(const ParkNow &now, double elapsed);
     void close(const ParkNow &now);
     bool unsaved(const Park &now) const { return !kept_ || *kept_ != now; }
+
+    void hear(const kinetra::Input &input) { files_.hear(input); }
+    bool brought() const { return files_.brought() || !refused_.empty(); }
+    void render(kinetra::Runtime &runtime) { files_.render(runtime); }
 
     bool frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport);
     ParksStep advance(const kinetra::Input &input, const ParkNow &now);
@@ -124,6 +131,10 @@ class ParksScreen {
     struct Note {
         std::string text{};
         bool refused{};
+    };
+
+    struct RefusedFile {
+        std::string name{}, reason{};
     };
 
     ParksPicture layout(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport) const;
@@ -157,6 +168,12 @@ class ParksScreen {
     void renamed(const Shelved &shelved);
     void copied(const Shelved &shelved);
     void removed(const Shelved &shelved);
+    std::string why_not(ParksButton button) const;
+    void hand_out();
+    void bring(const kinetra_lab::TakenIn &taken, ParksStep &done);
+    void refuse_file(std::string name, std::string reason);
+    void tell_refused_files();
+    void ask_to_open(std::string entry, std::string apart, ParksStep &done);
     void go_on(ParksStep &done);
     void open(std::string_view entry, ParksStep &done);
     UnsavedNow unsaved_now(const ParkNow &now) const;
@@ -167,6 +184,7 @@ class ParksScreen {
     void tell(std::string text, bool refused = false) { note_ = {std::move(text), refused}; }
 
     ParkShelf shelf_;
+    ParkFiles files_;
     UnsavedPark copy_;
     KeptPark standard_;
     std::string entry_, name_{standard_name};
@@ -175,12 +193,13 @@ class ParksScreen {
     ParksPage page_{};
     Question question_{};
     Then then_{};
-    std::string selected_, wanted_, replaced_;
+    std::string selected_, wanted_, apart_, replaced_;
     std::string offered_;
     kinetra::ui::TextFieldState field_{}, edited_{};
     kinetra::ui::FrameState field_frame_{};
     bool can_type_{true}, renaming_{};
     Note note_;
+    std::vector<RefusedFile> refused_;
     std::size_t first_{};
     float dragged_{};
     std::optional<ParksPress> focus_, pressed_;

@@ -284,7 +284,7 @@ try: Change one part and ride the same line again.
 
 ```card id=skatepark.parks.panel
 title: Your parks
-what: Here you save the park in the builder and open, rename, copy or remove the parks you kept.
+what: Here you save the park you build, and open, rename, copy, share or remove your parks.
 why: They are files on this device, or in this browser when you play on a web page.
 try: Save a park before you try something wild in it.
 ```
@@ -338,6 +338,13 @@ why: You can change the copy freely; the first stays as it is.
 try: Copy the park that comes with Skatepark and rebuild it.
 ```
 
+```card id=skatepark.parks.hand_out
+title: Share
+what: Saves the chosen park as a file, in your downloads. Send that file to somebody else.
+why: It holds the parts and the start, and opens on any phone or computer with Skatepark.
+try: Send a friend your park and ask which line they like most.
+```
+
 ```card id=skatepark.parks.remove
 title: Remove
 what: Takes the chosen park off this device, after a question.
@@ -350,6 +357,13 @@ title: More parks
 what: Shows the parks that do not fit in the list; the wheel or a drag does the same.
 why: A small screen shows only a few parks at once.
 try: Drag the list with your finger.
+```
+
+```card id=skatepark.parks.open_file
+title: Open a file
+what: Opens a park file that somebody gave you, and keeps it with your parks.
+why: Nothing of yours is replaced; a park with a name you already have gets a number behind it.
+try: On a computer you can also drop the file on this window.
 ```
 
 ```card id=skatepark.parks.back

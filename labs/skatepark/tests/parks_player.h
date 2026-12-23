@@ -24,6 +24,31 @@ namespace skatepark::testing {
 using kinetra::Key;
 using kinetra::Vec2;
 
+struct GivenPage final : kinetra_lab::PageFiles {
+    struct Download {
+        std::string name, bytes, media_type;
+    };
+    std::vector<Download> downloads;
+    std::vector<kinetra_lab::FileWanted> asked;
+    kinetra_lab::TakenIn pick;
+    bool refuses{};
+
+    bool download(std::string_view name, std::string_view bytes, std::string_view media_type) override {
+        if (!refuses)
+            downloads.push_back({std::string(name), std::string(bytes), std::string(media_type)});
+        return !refuses;
+    }
+    void choose(const kinetra_lab::FileWanted &wanted) override {
+        asked.push_back(wanted);
+        pick = {};
+    }
+    kinetra_lab::TakenIn chosen() override { return pick; }
+    void restart() override {}
+    void picks(std::string_view name, std::string_view bytes) {
+        pick = {kinetra_lab::TakenIn::State::chosen, std::string(name), std::string(bytes)};
+    }
+};
+
 inline constexpr Vec2 desktop{1280, 800}, phone{390, 844}, phone_on_its_side{844, 390}, small_phone{320, 568};
 inline constexpr std::array screens{desktop, phone, phone_on_its_side, small_phone};
 
@@ -32,17 +57,20 @@ inline constexpr std::array ways{Way::keys, Way::pad, Way::mouse, Way::finger};
 
 struct ParksPlayer {
     explicit ParksPlayer(Way by = Way::keys, Vec2 viewport = desktop,
-                         std::shared_ptr<MoodyStore> kept = std::make_shared<MoodyStore>())
-        : way(by), store(std::move(kept)), guide(memory(store)),
+                         std::shared_ptr<MoodyStore> kept = std::make_shared<MoodyStore>(),
+                         std::shared_ptr<GivenPage> files = nullptr)
+        : way(by), store(std::move(kept)), browser(std::move(files)), guide(memory(store, browser)),
           session(skatepark::create_session(field(), field_start, guide)), touch{*session, {}} {
         touch.camera.viewport = viewport;
         touch.frames();
         tap(Key::b);
     }
 
-    static std::shared_ptr<kinetra_lab::GuideMemory> memory(const std::shared_ptr<MoodyStore> &store) {
+    static std::shared_ptr<kinetra_lab::GuideMemory>
+    memory(const std::shared_ptr<MoodyStore> &store, const std::shared_ptr<GivenPage> &files = nullptr) {
         auto guide = std::make_shared<kinetra_lab::GuideMemory>();
         guide->store = store;
+        guide->files = files;
         guide->gif = std::make_shared<kinetra_lab::GifPress>();
         return guide;
     }
@@ -170,6 +198,7 @@ struct ParksPlayer {
 
     Way way;
     std::shared_ptr<MoodyStore> store;
+    std::shared_ptr<GivenPage> browser;
     std::shared_ptr<kinetra_lab::GuideMemory> guide;
     std::unique_ptr<skatepark::RideSession> session;
     kinetra_lab::testing::TouchSession touch;
