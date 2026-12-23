@@ -1,6 +1,7 @@
 #include "demo/presentation/renderer.h"
 #include "dotio/ai/state.h"
 #include "dotio/presentation/feedback.h"
+#include "dotio/presentation/ghost_view.h"
 #include "dotio/presentation/presentation.h"
 #include "evo/presentation/presentation.h"
 #include "i4sim/presentation/detail/world_view.h"
@@ -42,6 +43,10 @@ TEST_CASE("Dotio's feedback rings are told apart under every color vision") {
 
 TEST_CASE("Dotio's gifts are told apart under every color vision (#478)") {
     check_palette(std::array{dotio::gift_color::mana, dotio::gift_color::health});
+}
+
+TEST_CASE("Dotio's lines ahead of and behind the best run are told apart under every color vision (#1120)") {
+    check_palette(std::array{dotio::ghost_ahead_color, dotio::ghost_behind_color});
 }
 
 TEST_CASE("Dotio's HUD bars are told apart under every color vision") {

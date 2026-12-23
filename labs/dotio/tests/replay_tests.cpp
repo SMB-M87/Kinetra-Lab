@@ -218,6 +218,32 @@ TEST_CASE(
           "Not a Dotio replay: it holds an unknown command: jump.");
 }
 
+TEST_CASE("a replay with a step or an aim no player makes is refused before it plays (#1120)") {
+    const auto text = played_run(3, Difficulty::legendary);
+    const auto refusal = [&text](std::string_view command, std::size_t number, std::string_view value) {
+        auto changed = text;
+        const auto at = changed.find(command);
+        REQUIRE(at != std::string::npos);
+        changed.replace(at + command.size() + number * 9, 8, value);
+        return open_replay(changed).refusal;
+    };
+    for (const std::size_t number : {std::size_t{0}, std::size_t{1}}) {
+        CAPTURE(number);
+        for (const std::string_view value :
+             {"7fc00000", "7f800000", "ff800000", "7f7fffff", "40000000", "c0000000"}) {
+            CAPTURE(value);
+            CHECK(refusal(" go ", number, value) ==
+                  "Not a Dotio replay: a step is longer than a player takes.");
+        }
+        CHECK(refusal(" go ", number, "bf800000").empty());
+        for (const std::string_view value : {"7fc00000", "7f800000", "ff800000"}) {
+            CAPTURE(value);
+            CHECK(refusal(" shoot ", number, value) == "Not a Dotio replay: a shot aims at no place.");
+        }
+        CHECK(refusal(" shoot ", number, "7f7fffff").empty());
+    }
+}
+
 TEST_CASE("a replay whose run no longer plays the same reports where it parted (#477)" *
           doctest::test_suite("long")) {
     auto replay = opened(played_run(42, Difficulty::hard));
