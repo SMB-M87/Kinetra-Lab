@@ -325,7 +325,7 @@ TEST_CASE("Holding up between two low quarters, a known number of riders falls a
         float height;
         int most_falls;
     };
-    for (const auto &[height, most_falls] : {Low{0.4f, 6}, Low{0.5f, 12}, Low{0.6f, 6}}) {
+    for (const auto &[height, most_falls] : {Low{0.4f, 3}, Low{0.5f, 1}, Low{0.6f, 0}}) {
         CAPTURE(height);
         int fell = 0;
         for (const float radius : {1.f, 1.4f})
