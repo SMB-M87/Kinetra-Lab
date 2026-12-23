@@ -998,3 +998,53 @@ TEST_CASE("A push moves a rider who starts or restarts on the slope of a bank in
     for (int turn = 0; turn < 8; ++turn)
         check_that_a_push_moves(ride, {.turn = turn});
 }
+
+TEST_CASE("A rider placed on a bank, gentle or steep, stands along its slope on all wheels within a second") {
+    for (const auto &[height, length] : {std::pair{1.f, 4.f}, std::pair{1.35f, 2.34f}}) {
+        const kinetra::Vec3 out_of_the_slope = normalized(kinetra::Vec3{-height, 0, length});
+        for (int turn = 0; turn < 8; ++turn) {
+            CAPTURE(height);
+            CAPTURE(turn);
+            Ride ride({ground(), bank(height, length)}, {.turn = turn});
+            ride.go(1);
+            const auto &board = ride.rider.state().board;
+            CHECK(board.wheels_touching() == kinetra::RollingState::wheel_count);
+            CHECK(dot(board.up(), out_of_the_slope) > 0.99f);
+            CHECK(ride.rider.state().falls == 0);
+        }
+    }
+}
+
+TEST_CASE("A rider placed nose down on a bank gains speed as its slope pulls, without a push") {
+    constexpr float settled = 0.75f, seconds = 0.25f;
+    for (const auto &[height, length] : {std::pair{1.f, 4.f}, std::pair{1.35f, 2.34f}}) {
+        CAPTURE(height);
+        Ride ride({ground(), bank(height, length)}, {.turn = 4});
+        const kinetra::RollingSettings body;
+        const float slope = std::hypot(height, length);
+        const float pull = -body.gravity.z * (height - body.rolling_drag * length) / slope;
+        ride.go(settled);
+        const float before = ride.rider.state().board.forward_speed();
+        ride.go(seconds);
+        const float gained = ride.rider.state().board.forward_speed() - before;
+        CHECK(gained == Approx(pull * seconds).epsilon(0.05));
+    }
+}
+
+TEST_CASE("A push takes a rider who starts across or down a bank further ahead than the slope alone") {
+    const auto ahead = [](int turn, float wait, const RideControls &controls) {
+        Ride ride({ground(), bank(1, 4)}, {.turn = turn});
+        ride.go(wait);
+        const auto before = ride.at();
+        ride.go(feel::push_seconds, controls);
+        CHECK(ride.rider.state().falls == 0);
+        return dot(ride.at() - before, heading(turn));
+    };
+    for (const auto &[turn, wait] :
+         {std::pair{2, 0.f}, std::pair{3, 0.f}, std::pair{4, 0.f}, std::pair{5, 0.f}, std::pair{6, 0.f},
+          std::pair{2, 1.f}, std::pair{6, 1.f}}) {
+        CAPTURE(turn);
+        CAPTURE(wait);
+        CHECK(ahead(turn, wait, up) - ahead(turn, wait, {}) > 0.5f);
+    }
+}
