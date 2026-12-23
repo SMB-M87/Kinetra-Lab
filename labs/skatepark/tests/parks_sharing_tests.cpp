@@ -20,7 +20,6 @@ using namespace skatepark::testing;
 using Player = skatepark::testing::ParksPlayer;
 using skatepark::ParksButton;
 using skatepark::ParksPage;
-using skatepark::ParksPress;
 using State = kinetra_lab::TakenIn::State;
 
 namespace {
