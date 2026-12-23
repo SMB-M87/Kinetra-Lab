@@ -29,6 +29,7 @@ class BlueprintSession {
     BlueprintSession &operator=(const BlueprintSession &) = delete;
 
     bool load(const std::filesystem::path &path);
+    bool run(const Blueprint &blueprint);
     bool loaded() const { return simulation_.has_value(); }
     const Simulation &simulation() const { return *simulation_; }
     Simulation &simulation() { return *simulation_; }
@@ -64,6 +65,7 @@ class BlueprintSession {
   private:
     friend struct test::SessionAccess;
 
+    void start(Simulation next, std::optional<Scenario> scenario, bool waits);
     void close();
     void rebuild(bool running);
     void hold(bool paused);
