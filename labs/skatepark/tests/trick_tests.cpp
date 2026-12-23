@@ -27,7 +27,7 @@ using kinetra::Vec3;
 
 namespace {
 
-constexpr float rail_height = 0.4f, half_board = 0.225f;
+constexpr float half_board = 0.225f;
 
 struct Heard {
     int pops{}, landings{}, starts{}, tricks{}, grinds{}, ends{}, falls{};
@@ -64,27 +64,9 @@ void jump(Ride &ride) {
     REQUIRE(jumped(ride.rider));
 }
 
-Part rail(PartKind kind) {
-    return {.kind = kind, .sizes = {{Size::length, 4}, {Size::width, 0.06f}, {Size::height, rail_height}}};
-}
-Part low_ledge() {
-    return {.kind = PartKind::ledge,
-            .sizes = {{Size::length, 4}, {Size::width, 1}, {Size::height, rail_height}}};
-}
 Part coping() {
     return {.kind = PartKind::quarter,
             .sizes = {{Size::width, 4}, {Size::height, 1.5f}, {Size::radius, 1.8f}, {Size::deck, 1.4f}}};
-}
-
-void fly_at(Ride &ride, Vec3 place, Vec2 heading, float speed) {
-    auto state = ride.rider.state();
-    const Vec3 ahead = kinetra::at_height(heading, 0);
-    state.board =
-        kinetra::rolling_state_at({place, kinetra::rotation_between({1, 0, 0}, ahead)}, {0, 0, feel::stand});
-    state.board.velocity = ahead * speed;
-    state.air_seconds = 0.2f;
-    state.travel = speed < 0 ? -1.f : 1.f;
-    ride.rider.state(state);
 }
 
 struct Edge {
@@ -97,9 +79,9 @@ struct Edge {
 std::vector<Edge> edges() {
     const auto quarter = coping();
     const float lip = extent(quarter).min.x + quarter.sizes[Size::deck];
-    return {{"square rail", rail(PartKind::square_rail), {0, 0, rail_height}, {1, 0}},
-            {"round rail", rail(PartKind::round_rail), {0, 0, rail_height}, {1, 0}},
-            {"ledge", low_ledge(), {0, 0.5f, rail_height}, {1, 0}},
+    return {{"square rail", rail(PartKind::square_rail), {0, 0, rail_top}, {1, 0}},
+            {"round rail", rail(PartKind::round_rail), {0, 0, rail_top}, {1, 0}},
+            {"ledge", low_ledge(), {0, 0.5f, rail_top}, {1, 0}},
             {"coping", quarter, {lip, 0, 1.5f}, {0, 1}}};
 }
 
@@ -279,7 +261,7 @@ TEST_CASE("A grind starts by itself on each kind of edge and ends at the edge's 
 TEST_CASE("A grind that rolls away gets its name, also backwards") {
     for (const float speed : {5.f, -5.f}) {
         Ride ride({ground(), rail(PartKind::square_rail)});
-        fly_at(ride, {speed < 0 ? 1.5f : -1.5f, 0, rail_height + 0.15f}, {1, 0}, speed);
+        fly_at(ride, {speed < 0 ? 1.5f : -1.5f, 0, rail_top + 0.15f}, {1, 0}, speed);
         const auto heard = listen(ride, 1.5f);
         CHECK(heard.grinds == 1);
         CHECK(heard.tricks == 1);
@@ -298,13 +280,13 @@ TEST_CASE("No grind starts across an edge, far beside it, on the way up or while
         ride.rider.state(state);
         return listen(ride, 0.15f).grinds;
     };
-    CHECK(grinds({-1, 0, rail_height + 0.05f}, {1, 0}) == 1);
-    CHECK(grinds({0, -0.3f, rail_height + 0.05f}, {0, 1}) == 0);
-    CHECK(grinds({-1, 0.3f, rail_height + 0.05f}, {1, 0}) == 0);
-    CHECK(grinds({-1, 0, rail_height + 0.05f}, {1, 0}, 2) == 0);
+    CHECK(grinds({-1, 0, rail_top + 0.05f}, {1, 0}) == 1);
+    CHECK(grinds({0, -0.3f, rail_top + 0.05f}, {0, 1}) == 0);
+    CHECK(grinds({-1, 0.3f, rail_top + 0.05f}, {1, 0}) == 0);
+    CHECK(grinds({-1, 0, rail_top + 0.05f}, {1, 0}, 2) == 0);
 
     Ride ride({ground(), low_ledge()});
-    fly_at(ride, {-1.5f, 0.35f, rail_height + kinetra::RollingSettings{}.wheel_radius}, {1, 0}, 2);
+    fly_at(ride, {-1.5f, 0.35f, rail_top + kinetra::RollingSettings{}.wheel_radius}, {1, 0}, 2);
     ride.go(0.3f);
     REQUIRE(ride.rider.state().board.wheels_touching() == kinetra::RollingState::wheel_count);
     CHECK(listen(ride, 0.5f).grinds == 0);
@@ -318,7 +300,7 @@ TEST_CASE("A pop ends a grind, and left or right takes the rider off that side o
             auto lasting = rail(PartKind::square_rail);
             lasting.sizes[Size::length] = 12;
             Ride ride({ground(), lasting});
-            fly_at(ride, {speed < 0 ? 5.f : -5.f, 0, rail_height + 0.1f}, {1, 0}, speed);
+            fly_at(ride, {speed < 0 ? 5.f : -5.f, 0, rail_top + 0.1f}, {1, 0}, speed);
             ride.go(0.4f);
             REQUIRE(ride.rider.grinding());
             ride.go(0.3f, {.pop = true});
@@ -333,13 +315,13 @@ TEST_CASE("A pop ends a grind, and left or right takes the rider off that side o
 
 TEST_CASE("A rider who stops on an edge lets go of it, and one who falls or restarts has no trick") {
     Ride ride({ground(), rail(PartKind::square_rail)});
-    fly_at(ride, {-1, 0, rail_height + 0.05f}, {1, 0}, 1.5f);
+    fly_at(ride, {-1, 0, rail_top + 0.05f}, {1, 0}, 1.5f);
     const auto heard = listen(ride, 3);
     CHECK(heard.grinds == 1);
     CHECK(heard.ends == heard.grinds);
     CHECK_FALSE(ride.rider.grinding());
 
-    fly_at(ride, {-1, 0, rail_height + 0.05f}, {1, 0}, 4);
+    fly_at(ride, {-1, 0, rail_top + 0.05f}, {1, 0}, 4);
     ride.go(0.2f);
     REQUIRE(ride.rider.state().tricks.grind_seconds > 0);
     ride.go(feel::tick_seconds, {.restart = true});
@@ -350,7 +332,7 @@ TEST_CASE("A rider who stops on an edge lets go of it, and one who falls or rest
 TEST_CASE("A trick caught on an edge lands there, and one half done falls") {
     for (const float share : {1.f, 0.5f}) {
         Ride ride({ground(), rail(PartKind::square_rail)});
-        fly_at(ride, {-1.5f, 0, rail_height + 0.05f}, {1, 0}, 4);
+        fly_at(ride, {-1.5f, 0, rail_top + 0.05f}, {1, 0}, 4);
         auto state = ride.rider.state();
         state.tricks.now = {Trick::heelflip, false};
         state.tricks.seconds = share * feel::flip_seconds - 0.1f * share;
@@ -386,7 +368,7 @@ TEST_CASE("A ride stored during a trick or a grind goes on exactly the same") {
         same_after(ride, controls);
     }
     Ride ride({ground(), rail(PartKind::round_rail)});
-    fly_at(ride, {-1.5f, 0, rail_height + 0.05f}, {1, 0}, 4);
+    fly_at(ride, {-1.5f, 0, rail_top + 0.05f}, {1, 0}, 4);
     ride.go(0.3f);
     REQUIRE(ride.rider.grinding());
     same_after(ride, {});
@@ -569,7 +551,7 @@ TEST_CASE("A grind is caught above 1 m/s only, and let go below 0.4 m/s") {
     lasting.sizes[Size::length] = 12;
     const auto grinds = [&](float speed) {
         Ride ride({ground(), lasting});
-        fly_at(ride, {0, 0, rail_height + 0.05f}, {1, 0}, speed);
+        fly_at(ride, {0, 0, rail_top + 0.05f}, {1, 0}, speed);
         return listen(ride, 0.15f).grinds;
     };
     for (const float way : {1.f, -1.f}) {
@@ -577,7 +559,7 @@ TEST_CASE("A grind is caught above 1 m/s only, and let go below 0.4 m/s") {
         CHECK(grinds(1.3f * way) == 1);
     }
     Ride ride({ground(), lasting});
-    fly_at(ride, {-4, 0, rail_height + 0.05f}, {1, 0}, 1.5f);
+    fly_at(ride, {-4, 0, rail_top + 0.05f}, {1, 0}, 1.5f);
     ride.go(0.15f);
     REQUIRE(ride.rider.grinding());
     float slowest = ride.rider.speed();
@@ -719,7 +701,7 @@ TEST_CASE("A grind caught at a slant with POP held starts once") {
             CAPTURE(i);
             const auto heading = kinetra::rotated(Vec2{1, 0}, side * 0.48f);
             Ride ride({ground(), lasting});
-            fly_at(ride, {-3, -side * 0.01f * static_cast<float>(i), rail_height + 0.05f}, heading, 4);
+            fly_at(ride, {-3, -side * 0.01f * static_cast<float>(i), rail_top + 0.05f}, heading, 4);
             auto heard = listen(ride, 0.1f);
             slanted += heard.grinds;
             heard.grinds += listen(ride, 1.5f, {.pop = true}).grinds;
@@ -739,7 +721,7 @@ TEST_CASE("Each grind of a flight has its own time and direction, and its own na
         CAPTURE(seconds);
         CAPTURE(air);
         Ride ride({ground(), rail(PartKind::square_rail)});
-        fly_at(ride, {-1.5f, 0, rail_height + 0.03f}, {1, 0}, 4);
+        fly_at(ride, {-1.5f, 0, rail_top + 0.03f}, {1, 0}, 4);
         auto state = ride.rider.state();
         state.air_seconds = air;
         state.tricks.grind_seconds = seconds;
@@ -765,7 +747,7 @@ TEST_CASE("A pop from one rail to the next counts two grinds") {
     second.place = {6.5f, 0};
     second.sizes[Size::length] = 7;
     Ride ride({ground(), first, second});
-    fly_at(ride, {-1.8f, 0, rail_height + 0.05f}, {1, 0}, 5);
+    fly_at(ride, {-1.8f, 0, rail_top + 0.05f}, {1, 0}, 5);
     int landed = 0, grinds = 0;
     for (int i = 0; i < 720; ++i) {
         const float x = ride.at().x;

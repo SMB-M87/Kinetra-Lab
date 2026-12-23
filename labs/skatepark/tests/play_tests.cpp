@@ -988,6 +988,58 @@ TEST_CASE("The wheel zooms the map and does nothing to it from behind the board"
     CHECK(player.touch.camera.pixels_per_unit == doctest::Approx(whole));
 }
 
+TEST_CASE("On a phone the strip with the longest trick stays on the screen, off the stick and the buttons") {
+    namespace ui = kinetra::ui;
+    const ui::Theme theme = ui::default_theme();
+    const auto longest = skatepark::name({skatepark::Trick::grind, true}) + " + " +
+                         skatepark::name({skatepark::Trick::heelflip, true});
+    for (const Vec2 viewport : {phone, phone_on_its_side, Vec2{320, 568}, Vec2{568, 320}}) {
+        CAPTURE(viewport.x);
+        auto controls = skatepark::ride_touch_controls();
+        kinetra::SyntheticInput fingers;
+        fingers.touch_tap(90, {viewport.x / 2, viewport.y / 3});
+        auto actions = controls.read(fingers.next_frame(), skatepark::bindings(), {}, viewport);
+        const auto input = fingers.next_frame();
+        controls.read(input, skatepark::bindings(), actions, viewport);
+        REQUIRE(controls.shown());
+        const auto strip = [&](const std::string &trick) {
+            ui::FrameState state;
+            ui::Frame frame(input, theme, 1, state);
+            skatepark::strip_frame(frame, viewport, controls,
+                                   skatepark::status_rows(theme, {.speed = 5,
+                                                                  .doing = "In the air",
+                                                                  .trick = trick,
+                                                                  .started = true,
+                                                                  .device = kinetra::Device::touch}));
+            return frame.explained().entries().front().rect;
+        };
+        const auto full = strip(longest), without = strip("");
+        CHECK(full.size.x * full.size.y > without.size.x * without.size.y);
+        const ui::Rect screen{{0, 0}, viewport};
+        CHECK(screen.contains(full.corner));
+        CHECK(screen.contains(full.corner + full.size));
+        for (const auto &area : controls.areas(theme))
+            CHECK_FALSE(kinetra_lab::testing::covers(full, area));
+        for (const auto action : skatepark::screen_actions)
+            CHECK_FALSE(kinetra_lab::testing::covers(full, skatepark::button_rect(action, viewport)));
+    }
+}
+
+TEST_CASE("A second trick that landed together has a place of its own, so the strip can wrap before it") {
+    const auto theme = kinetra::ui::default_theme();
+    const auto row = [&](const std::string &trick) {
+        return skatepark::status_rows(theme, {.trick = trick, .trick_is_new = true, .started = true}).front();
+    };
+    const auto none = row(""), one = row("Kickflip"), two = row("Fakie 50-50 grind + fakie heelflip");
+    REQUIRE(one.size() == none.size() + 1);
+    CHECK(one.back().name == "Trick");
+    CHECK(one.back().value == "Kickflip");
+    REQUIRE(two.size() == none.size() + 2);
+    CHECK(two[two.size() - 2].value == "Fakie 50-50 grind");
+    CHECK(two[two.size() - 2].dot.has_value());
+    CHECK(two.back().value == "+ fakie heelflip");
+}
+
 namespace {
 
 void press_along(Player &player, std::string_view card, float from_right) {
