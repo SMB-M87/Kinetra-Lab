@@ -42,7 +42,7 @@ using kinetra::StateWriter;
 namespace {
 
 constexpr std::string_view state_tag = "dotio-state";
-constexpr std::uint32_t state_version = 1;
+constexpr std::uint32_t state_version = 2;
 
 [[noreturn]] void invalid(const std::string &what) {
     throw std::runtime_error("Invalid dotio state: " + what);
@@ -378,7 +378,8 @@ void Simulation::store(std::ostream &out) const {
     store_balance(state, balance_);
     state.line("world") << spawn_credit_ << survival_seconds_ << resets_ << smoothing_fallbacks_
                         << offset_row_ << offset_column_ << waiting_ << round_kills_ << highest_bolt_speed_
-                        << round_ticks_ << trace_count_ << invulnerable_used_ << balance_changed_;
+                        << round_ticks_ << trace_count_ << invulnerable_used_ << balance_changed_
+                        << table_filled_;
     state.list("resident", std::vector(resident_cells_.begin(), resident_cells_.end()));
     state.list("trace", std::vector(trace_.begin(), trace_.end()));
     state.line("round") << last_round_.has_value();
@@ -417,7 +418,7 @@ void Simulation::restore(std::istream &in) {
     balance_ = restore_balance(state);
     state.line("world") >> spawn_credit_ >> survival_seconds_ >> resets_ >> smoothing_fallbacks_ >>
         offset_row_ >> offset_column_ >> waiting_ >> round_kills_ >> highest_bolt_speed_ >> round_ticks_ >>
-        trace_count_ >> invulnerable_used_ >> balance_changed_;
+        trace_count_ >> invulnerable_used_ >> balance_changed_ >> table_filled_;
     const auto resident = state.list<int>("resident", resident_cells_.size());
     const auto trace = state.list<float>("trace", trace_.size());
     if (resident.size() != resident_cells_.size() || trace.size() != trace_.size())

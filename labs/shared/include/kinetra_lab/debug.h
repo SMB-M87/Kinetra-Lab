@@ -15,16 +15,11 @@
 
 namespace kinetra_lab {
 
-struct RowCard {
-    std::string_view label, card;
-};
-
 inline void name_cards(std::vector<kinetra::DebugEntry> &entries, std::size_t first,
-                       std::span<const RowCard> cards) {
+                       std::string_view prefix) {
     for (auto row = entries.begin() + static_cast<std::ptrdiff_t>(first); row != entries.end(); ++row)
-        for (const auto &named : cards)
-            if (row->card.empty() && row->label == named.label)
-                row->card = named.card;
+        if (row->card.empty())
+            row->card = std::string(prefix) + "." + kinetra::debug_id_part(row->label);
 }
 
 inline kinetra::DebugEntry zoom_entry(kinetra::ZoomControl &zoom) {

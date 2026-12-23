@@ -28,7 +28,9 @@ constexpr bool supports_right_of_way(SteeringProfile profile) {
 }
 inline constexpr int longest_horizon_steps = kinetra::longest_prediction_steps;
 inline constexpr unsigned fewest_steps_per_second = 1, most_steps_per_second = 100000;
-struct NumericsSettings {};
+struct NumericsSettings {
+    bool route_ties_by_travel{};
+};
 struct GeometrySettings {
     bool exact_predicates{};
     bool guaranteed_avoidance{};

@@ -1,5 +1,5 @@
-kinetra-snapshot 1 i4sim 4 tick 30 fingerprint c29cecc70d375b02
-i4sim-state 5
+kinetra-snapshot 1 i4sim 5 tick 30 fingerprint c29cecc70d375b02
+i4sim-state 6
 seed 7
 name 16 pinned
 factory 7
@@ -19,7 +19,7 @@ id 2 p2
 zones 1
 zone 0000000044960000 0000000044160000 0000000043700000 0000000042f00000
 id 7 parking
-motion 3 1 1 0 0 0 0 0 4072c00000000000 40d3880000000000 3fc0000000000000 250 0 0 1 1 1 0 2
+motion 3 1 1 0 0 0 0 0 4072c00000000000 40d3880000000000 3fc0000000000000 250 0 0 1 1 1 0 2 1
 run 1 1 200 30 1
 step_change 20 3fb999999999999a 200
 clock.run 0 0 0

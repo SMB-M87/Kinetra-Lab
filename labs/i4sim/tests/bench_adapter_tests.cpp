@@ -191,6 +191,8 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "Unknown property in variants.a.numerics: relativeGuards");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": {"preferredResponse": true}})"}}),
            "Unknown property in variants.a.numerics: preferredResponse");
+    expect(fault({"test-environment"}, {{"a", R"({"numerics": {"routeTiesByTravel": 1}})"}}),
+           "variants.a.numerics.routeTiesByTravel must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": true})"}}),
            "variants.a.geometry must be a JSON object");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": {"rotationalSweep": true}})"}}),
@@ -282,8 +284,15 @@ TEST_CASE("a variant's planning object turns each of #246's switches on by itsel
 }
 
 TEST_CASE("a variant's numerics object is read apart from its motion settings") {
-    const auto bench = adapter({"test-environment"}, {{"with", R"({"numerics": {}, "stepsPerSecond": 400})"},
-                                                      {"without", R"({"stepsPerSecond": 400})"}});
+    const auto bench =
+        adapter({"test-environment"}, {{"with", R"({"numerics": {}, "stepsPerSecond": 400})"},
+                                       {"without", R"({"stepsPerSecond": 400})"},
+                                       {"on", R"({"numerics": {"routeTiesByTravel": true}})"},
+                                       {"off", R"({"numerics": {"routeTiesByTravel": false}})"}});
+    CHECK_FALSE(bench.variants()[0].settings.numerics.route_ties_by_travel);
+    CHECK_FALSE(bench.variants()[1].settings.numerics.route_ties_by_travel);
+    CHECK(bench.variants()[2].settings.numerics.route_ties_by_travel);
+    CHECK_FALSE(bench.variants()[3].settings.numerics.route_ties_by_travel);
     CHECK(bench.variants()[0].settings.steps_per_second == 400);
     CHECK(bench.variants()[0].transform.identity());
     const auto parts = split_variant(R"({"numerics": {}, "transform": {"rotate": 180}, "speed": 300})");

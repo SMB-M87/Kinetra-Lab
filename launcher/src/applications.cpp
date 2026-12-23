@@ -19,6 +19,7 @@
 #include "kinetra_lab/scene_file.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/storage.h"
+#include "launcher/gif.h"
 #include "launcher/my_data.h"
 #include "launcher/notice.h"
 #include "launcher/stills.h"
@@ -27,6 +28,9 @@
 #include "reversi/presentation/ladder_file.h"
 #include "reversi/presentation/session.h"
 #include "reversi/presentation/theme.h"
+#include "skatepark/park.h"
+#include "skatepark/presentation/session.h"
+#include "skatepark/presentation/theme.h"
 
 #include <algorithm>
 #include <array>
@@ -387,6 +391,26 @@ reversi_registration(const Options &options, const std::shared_ptr<kinetra_lab::
             [](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> { return nullptr; },
             choice};
 }
+
+kinetra::ApplicationRegistration
+skatepark_registration(const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
+    kinetra::LaunchChoice choice{
+        "SKATEPARK",
+        "Ride a skateboard through a park in 3D: push, lean, pump the bowl and jump.",
+        {"THE PARK"},
+        0};
+    choice.entries.push_back({.configuration = 0,
+                              .text = "A bowl, ramps, stairs, ledges and rails. W pushes, A and D lean, "
+                                      "SPACE jumps when you let go; on a phone a stick and two buttons."});
+    attach_stills(choice, "skatepark", choice.configurations.front());
+    return {std::move(choice),
+            [guide](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> {
+                return skatepark::create_session(skatepark::reference_park(), skatepark::reference_start(),
+                                                 guide);
+            },
+            skatepark::theme(),
+            [](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> { return nullptr; }};
+}
 }
 
 kinetra::LauncherBindings launcher_bindings(const Options &options) {
@@ -396,6 +420,12 @@ kinetra::LauncherBindings launcher_bindings(const Options &options) {
     else if (options.settings)
         result.accessibility = options.settings->accessibility();
     return result;
+}
+
+namespace {
+std::shared_ptr<kinetra_lab::GifPress> gif_press(const Options &options) {
+    return options.guide ? options.guide->gif : options.gif;
+}
 }
 
 std::vector<kinetra::ApplicationRegistration> applications(const Options &options) {
@@ -413,6 +443,7 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
         if (data)
             made->data_rows = [data] { return data->rows(); };
         made->files = options.page_files;
+        made->gif = options.gif;
         return made;
     };
     const auto demo_scenes = std::make_shared<DemoScenes>();
@@ -549,13 +580,15 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
          evo::theme(),
          [](kinetra::Camera2D &, std::size_t) -> std::unique_ptr<kinetra::Session> { return nullptr; }});
     result.push_back(reversi_registration(options, memory("reversi")));
+    result.push_back(skatepark_registration(memory("skatepark")));
     if (options.log) {
-        constexpr std::array<std::pair<Variant, std::string_view>, 5> labs{
+        constexpr std::array<std::pair<Variant, std::string_view>, 6> labs{
             {{Variant::demo, "demo.session"},
              {Variant::dotio, "dotio.session"},
              {Variant::i4sim, "i4sim.session"},
              {Variant::evo, "evo.session"},
-             {Variant::reversi, "reversi.session"}}};
+             {Variant::reversi, "reversi.session"},
+             {Variant::skatepark, "skatepark.session"}}};
         for (const auto &[variant, lab_category] : labs) {
             auto &registration = result.at(static_cast<std::size_t>(variant));
             registration.create =
@@ -579,7 +612,29 @@ std::vector<kinetra::ApplicationRegistration> applications(const Options &option
                 return std::unique_ptr<kinetra::Session>(
                     std::make_unique<WithMyData>(create(camera, configuration), data));
             };
+    if (gif_press(options))
+        for (const auto variant :
+             {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo, Variant::reversi}) {
+            auto &registration = result.at(static_cast<std::size_t>(variant));
+            registration.create = [create = std::move(registration.create), variant,
+                                   options](kinetra::Camera2D &camera, std::size_t configuration) {
+                return with_gif(create(camera, configuration), variant, options);
+            };
+        }
     return result;
+}
+
+std::unique_ptr<kinetra::Session> with_gif(std::unique_ptr<kinetra::Session> lab, Variant variant,
+                                           const Options &options) {
+    auto press = gif_press(options);
+    if (!press || !lab)
+        return lab;
+    constexpr std::array<std::string_view, 5> names{"demo", "dotio", "i4sim", "evo", "reversi"};
+    return std::make_unique<WithGif>(std::move(lab),
+                                     GifPlace{options.store, options.page_files,
+                                              std::string(names.at(static_cast<std::size_t>(variant))),
+                                              home_folder()},
+                                     std::move(press));
 }
 
 void attach_log(kinetra::Session *session, kinetra::Log *log) {
@@ -658,6 +713,7 @@ kinetra::LaunchSelection selection(Variant variant, const Options &options) {
     case Variant::dotio:
         return {application, options.dotio_difficulty};
     case Variant::i4sim:
+    case Variant::skatepark:
         return {application, 0};
     case Variant::reversi:
         return {application, static_cast<std::size_t>(options.reversi_opponent)};

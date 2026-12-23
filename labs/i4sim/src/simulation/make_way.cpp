@@ -106,8 +106,8 @@ std::vector<Vec2> checked_route(const Goals &goals, std::size_t index, Vec2 targ
             obstacles.push_back(&movers[other].body);
         }
     }
-    auto route =
-        clearance_route(goals.floor, movers[index], target, obstacles, goals.motion.settings.path_planning);
+    auto route = clearance_route(goals.floor, movers[index], target, obstacles,
+                                 goals.motion.settings.path_planning, route_ties(goals.motion.settings));
     if (purpose == MakeWayRoute::yielding &&
         !i4sim::detail::MakeWay::traffic_clear(goals, movers[index], route))
         return {};
@@ -121,6 +121,7 @@ std::vector<Vec2> passing_route(const Goals &goals, std::size_t index, Vec2 targ
     if (purpose == MakeWayRoute::yielding && target == m.body.position)
         return {target};
     const Vec2 clearance = goals.motion.clearance();
+    const auto ties = route_ties(goals.motion.settings);
     std::vector<Body> bodies;
     bodies.reserve(movers.size());
     for (std::size_t other = 0; other < movers.size(); ++other) {
@@ -143,8 +144,8 @@ std::vector<Vec2> passing_route(const Goals &goals, std::size_t index, Vec2 targ
         for (const Vec2 corner : {Vec2{target.x, position.y}, Vec2{position.x, target.y}}) {
             const std::vector<Vec2> route{corner, target};
             if (corner != position && corner != target &&
-                goals.floor.grid().clear(position, corner, m.body.half_extents) &&
-                goals.floor.grid().clear(corner, target, m.body.half_extents) &&
+                goals.floor.grid().clear(position, corner, m.body.half_extents, ties) &&
+                goals.floor.grid().clear(corner, target, m.body.half_extents, ties) &&
                 !goals.floor.crosses_closed(position, route, goals.floor.closed_aisles_at(position)) &&
                 std::ranges::none_of(bodies, [&](const Body &body) {
                     return swept_path_overlaps(position, route, m.body.half_extents + clearance, body);
@@ -153,7 +154,8 @@ std::vector<Vec2> passing_route(const Goals &goals, std::size_t index, Vec2 targ
         }
         return {};
     }
-    auto route = clearance_route(goals.floor, m, target, obstacles, goals.motion.settings.path_planning);
+    auto route =
+        clearance_route(goals.floor, m, target, obstacles, goals.motion.settings.path_planning, ties);
     if (purpose == MakeWayRoute::yielding && !i4sim::detail::MakeWay::traffic_clear(goals, m, route))
         return {};
     return route;
@@ -492,16 +494,9 @@ class CycleWorld : public MakeWayWorld {
 };
 }
 
-void MakeWay::observe(Goals &goals, WaitForGraph graph, std::span<const DirectedEdge> bound_by) {
+void MakeWay::observe(Goals &goals, const WaitForGraph &graph) {
     auto &fleet = goals.fleet;
     const auto &motion = goals.motion;
-    for (const auto &wait : bound_by) {
-        const auto &m = fleet.movers[wait.from];
-        const bool almost_there =
-            m.moving() && distance(m.body.position, m.destination) <= motion.scaled(final_approach_mm);
-        if (almost_there && !m.operator_held && length(m.body.velocity) < motion.stop_speed)
-            graph.add_wait(wait.from, wait.to);
-    }
     fleet.yields.resize(fleet.movers.size());
     waits_.resize(fleet.movers.size());
     for (std::size_t i = 0; i < waits_.size(); ++i) {
@@ -583,7 +578,8 @@ void MakeWay::steer_yields(const FloorPlan &floor, Fleet &fleet, const PerTickSe
         if (finite(m.body.position))
             yield->route.advance(m.body.position, 1,
                                  PassWithinReach<>{floor.grid(), m.body.half_extents,
-                                                   waypoint_reach_mm * floor.length_scale()});
+                                                   waypoint_reach_mm * floor.length_scale(),
+                                                   route_ties(motion.settings)});
         yield->arrived = yield->arrived || (distance(m.body.position, yield->route.route().back()) <
                                                 motion.scaled(final_approach_mm) &&
                                             length(m.body.velocity) < motion.stop_speed);

@@ -1,3 +1,5 @@
+#include "i4sim/simulation/detail/goals.h"
+#include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/planning_metrics.h"
 #include "i4sim/simulation/simulation.h"
@@ -168,9 +170,9 @@ void check_relation(std::string_view name, const PressureScenario &scenario, Ste
 
 void check_each(std::string_view name, std::initializer_list<PressureScenario> chosen,
                 SteeringProfile profile, const FloorTransform &transform,
-                std::optional<float> trajectory_mm = std::nullopt) {
+                std::optional<float> trajectory_mm = std::nullopt, const NumericsSettings &numerics = {}) {
     for (const auto &scenario : chosen)
-        check_relation(name, scenario, profile, transform, trajectory_mm);
+        check_relation(name, scenario, profile, transform, trajectory_mm, numerics);
 }
 
 FloorTransform turned(int quarters) {
@@ -258,6 +260,7 @@ using i4sim::test::simultaneous_scenario;
 using i4sim::test::three_oncoming_scenario;
 
 constexpr SteeringProfile profiles[] = {SteeringProfile::reciprocal, SteeringProfile::improved};
+constexpr NumericsSettings ties_by_travel{.route_ties_by_travel = true};
 }
 
 TEST_CASE("a quarter turn keeps three oncoming movers and two simultaneous pairs") {
@@ -277,6 +280,526 @@ TEST_CASE("three quarter turns keep every pressure scenario of square movers") {
                    {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
                     simultaneous_scenario()},
                    profile, turned(3), divergence_mm);
+}
+
+TEST_CASE("with ties by travel a quarter or a half turn keeps the path of every head-on pair") {
+    for (const auto profile : profiles)
+        for (const int quarters : {1, 2})
+            check_each("turned, by path, ties by travel",
+                       {three_oncoming_scenario(), simultaneous_scenario()}, profile, turned(quarters),
+                       divergence_mm, ties_by_travel);
+}
+
+TEST_CASE("with ties by travel a quarter turn keeps how the lane intrusion and lane stop scenarios end") {
+    for (const auto profile : profiles)
+        check_each("quarter turn, ties by travel", {lane_intrusion_scenario(), lane_stop_scenario()}, profile,
+                   turned(1), std::nullopt, ties_by_travel);
+}
+
+TEST_CASE("with ties by travel a half or three quarter turns keep how lane intrusion under Reciprocal and "
+          "lane stop end") {
+    for (const int quarters : {2, 3}) {
+        check_each("turned, ties by travel", {lane_intrusion_scenario()}, SteeringProfile::reciprocal,
+                   turned(quarters), std::nullopt, ties_by_travel);
+        for (const auto profile : profiles)
+            check_each("turned, ties by travel", {lane_stop_scenario()}, profile, turned(quarters),
+                       std::nullopt, ties_by_travel);
+    }
+}
+
+namespace {
+constexpr float blocked_goal_mm = 300;
+
+std::vector<Vec2> clearance_route_of(const Simulation &simulation, std::size_t mover, Vec2 goal,
+                                     kinetra::RouteTies ties) {
+    const auto &movers = simulation.fleet().movers;
+    std::vector<const kinetra::Body *> others;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        if (i != mover && kinetra::distance(movers[i].body.position, goal) > blocked_goal_mm)
+            others.push_back(&movers[i].body);
+    return detail::clearance_route(simulation.floor_plan(), movers[mover], goal, others, true, ties);
+}
+}
+
+TEST_CASE("with ties by travel a route around the movers in a lane turns with the floor") {
+    const auto scenario = three_oncoming_scenario();
+    const auto blueprint = load_blueprint(i4sim::test::fixture_blueprint(scenario.fixture));
+    const Simulation floor(blueprint);
+    std::size_t bends = 0;
+    for (const int quarters : {1, 2, 3}) {
+        const Simulation turned_floor(i4sim::test::transformed(blueprint, turned(quarters)));
+        const auto on_turned = [&](Vec2 point) {
+            return i4sim::test::transformed_point(point, blueprint.dimension, turned(quarters));
+        };
+        for (std::size_t mover = 0; mover < scenario.goals.size(); ++mover) {
+            CAPTURE(quarters);
+            CAPTURE(mover);
+            const auto goal = scenario.goals[mover];
+            const auto route = clearance_route_of(floor, mover, goal, kinetra::RouteTies::travel);
+            const auto other =
+                clearance_route_of(turned_floor, mover, on_turned(goal), kinetra::RouteTies::travel);
+            REQUIRE_FALSE(route.empty());
+            REQUIRE(other.size() == route.size());
+            for (std::size_t i = 0; i < route.size(); ++i)
+                CHECK(kinetra::distance(other[i], on_turned(route[i])) < 0.01f);
+            bends += route.size() - 1;
+        }
+    }
+    CHECK_MESSAGE(bends > 0, "No route goes around a mover");
+}
+
+namespace {
+constexpr float same_side_mm = 100;
+
+Blueprint lane_into_a_room() {
+    Blueprint floor;
+    floor.name = "a lane with a side bay into a room with a pillar";
+    floor.dimension = {2600, 1000};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    const auto half = mover_spec(Model::apm4220).dimension / 2;
+    floor.movers = {{"through", Model::apm4220, Vec2{300, 500} - half},
+                    {"parked", Model::apm4220, Vec2{700, 500} - half}};
+    floor.zones = {{"north", {0, 0}, {1400, 400}},
+                   {"southwest", {0, 600}, {600, 400}},
+                   {"bay end", {600, 800}, {200, 200}},
+                   {"southeast", {800, 600}, {600, 400}},
+                   {"pillar", {1800, 400}, {200, 200}}};
+    return floor;
+}
+
+struct MakeWayRun {
+    std::vector<Vec2> centers;
+    bool cleared{};
+};
+
+MakeWayRun run_make_way(int quarters, const NumericsSettings &numerics) {
+    const auto floor = lane_into_a_room();
+    Simulation simulation(i4sim::test::transformed(floor, turned(quarters)));
+    simulation.set_workload(false);
+    MotionSettings motion;
+    motion.profile = SteeringProfile::reciprocal;
+    motion.heatmap = false;
+    motion.make_way = true;
+    motion.numerics = numerics;
+    simulation.configure_motion(motion);
+    REQUIRE(simulation.move_to(
+        0, i4sim::test::transformed_point({2300, 500}, floor.dimension, turned(quarters))));
+    simulation.record_events(true);
+    simulation.run();
+    MakeWayRun result;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        for (const auto &mover : simulation.fleet().movers)
+            result.centers.push_back(mover.body.position);
+    }
+    const auto events = simulation.event_log().events();
+    result.cleared = std::any_of(events.begin(), events.end(), [](const SimulationEvent &event) {
+        return event.make_way_end == MakeWayEnd::cleared;
+    });
+    return result;
+}
+}
+
+TEST_CASE("with ties by travel a mover that another made way for passes a pillar on the turned side") {
+    const auto dimension = lane_into_a_room().dimension;
+    const auto base = run_make_way(0, ties_by_travel);
+    const auto other = run_make_way(2, ties_by_travel);
+    REQUIRE(base.cleared);
+    REQUIRE(other.cleared);
+    REQUIRE(other.centers.size() == base.centers.size());
+    float farthest = 0;
+    for (std::size_t i = 0; i < base.centers.size(); ++i)
+        farthest = std::max(farthest,
+                            kinetra::distance(other.centers[i], i4sim::test::transformed_point(
+                                                                    base.centers[i], dimension, turned(2))));
+    CHECK_MESSAGE(farthest < same_side_mm, "Farthest apart " << farthest << " mm");
+}
+
+namespace {
+Vec2 on_turned_floor(Vec2 point, const Blueprint &floor, int quarters) {
+    return i4sim::test::transformed_point(point, floor.dimension, turned(quarters));
+}
+
+Vec2 corner_of(Vec2 center) {
+    return center - mover_spec(Model::apm4220).dimension / 2;
+}
+
+Blueprint two_cell_lane_into_a_room() {
+    Blueprint floor;
+    floor.name = "a room with a lane two cells wide";
+    floor.dimension = {1000, 600};
+    floor.cell_size = {100, 100};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"above the lane", {600, 0}, {400, 200}}, {"below the lane", {600, 400}, {400, 200}}};
+    return floor;
+}
+
+Simulation with_ties(const Blueprint &floor, bool by_travel) {
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    auto motion = simulation.motion_settings();
+    motion.numerics.route_ties_by_travel = by_travel;
+    simulation.configure_motion(motion);
+    return simulation;
+}
+
+class ParkedFloor {
+  public:
+    explicit ParkedFloor(const Blueprint &blueprint) : floor_(blueprint), traffic_(floor_) {
+        fleet_.movers = Simulation(blueprint).fleet().movers;
+        fleet_.progress.resize(fleet_.movers.size());
+        for (const auto &m : fleet_.movers)
+            fleet_.max_half = {std::max(fleet_.max_half.x, m.body.half_extents.x),
+                               std::max(fleet_.max_half.y, m.body.half_extents.y)};
+        MotionSettings motion;
+        motion.numerics = ties_by_travel;
+        step_ = detail::per_tick_settings(motion);
+    }
+    void weigh_movers() { floor_.update_heatmap(fleet_.movers, true, kinetra::RouteTies::travel); }
+    float weight_at(Vec2 position) const { return floor_.grid().weight(floor_.grid().cell(position)); }
+    Vec2 waiting_place(std::size_t mover, Vec2 from, Vec2 target, bool carrying_far_from_home = false) {
+        fleet_.enclosed.assign(fleet_.movers.size(), false);
+        fleet_.enclosed[mover] = carrying_far_from_home;
+        auto &m = fleet_.movers[mover];
+        const auto before = m;
+        m.body.position = from;
+        if (carrying_far_from_home)
+            m.product = 1;
+        const detail::Goals goals{floor_, fleet_, traffic_, passing_, log_, step_, 0};
+        const auto place = goals.holding_position(m, target);
+        m = before;
+        return place;
+    }
+
+  private:
+    detail::FloorPlan floor_;
+    detail::Fleet fleet_;
+    detail::Traffic traffic_;
+    detail::PredictivePassing passing_;
+    detail::EventLog log_;
+    detail::PerTickSettings step_;
+};
+
+Vec2 waiting_place(const Blueprint &blueprint, std::size_t mover, Vec2 from, Vec2 target,
+                   bool carrying_far_from_home = false) {
+    return ParkedFloor(blueprint).waiting_place(mover, from, target, carrying_far_from_home);
+}
+}
+
+TEST_CASE("with ties by travel a manual goal is accepted wherever a route leads, on every turned floor") {
+    auto lane = two_cell_lane_into_a_room();
+    const Vec2 start{700, 300}, goal{900, 300};
+    lane.movers = {{"mover", Model::apm4220, corner_of(start)}};
+    for (const int quarters : {0, 1, 2, 3}) {
+        CAPTURE(quarters);
+        const auto floor = i4sim::test::transformed(lane, turned(quarters));
+        const auto target = on_turned_floor(goal, lane, quarters);
+        CHECK(with_ties(floor, false).move_to(0, target).rejection == GoalRejection::unreachable);
+        auto simulation = with_ties(floor, true);
+        REQUIRE(simulation.move_to(0, target));
+        const auto &mover = simulation.fleet().movers[0];
+        CHECK(mover.lifecycle == MoverLifecycle::moving);
+        simulation.run();
+        for (int tick = 0; tick < 2000; ++tick)
+            simulation.tick();
+        CHECK(i4sim::test::at_goal(mover));
+        CHECK(kinetra::distance(mover.body.position, target) < 1);
+    }
+}
+
+TEST_CASE("with ties by travel a mover waits at the turned place on every turned floor") {
+    auto floor = two_cell_lane_into_a_room();
+    SUBCASE("its parking place, two cells into the lane") {
+        const Vec2 parking{800, 300}, from{600, 300}, target{250, 260};
+        floor.movers = {{"waiting", Model::apm4220, corner_of(parking)}};
+        for (const int quarters : {0, 1, 2, 3}) {
+            CAPTURE(quarters);
+            const auto place = waiting_place(i4sim::test::transformed(floor, turned(quarters)), 0,
+                                             on_turned_floor(from, floor, quarters),
+                                             on_turned_floor(target, floor, quarters));
+            CHECK(kinetra::distance(place, on_turned_floor(parking, floor, quarters)) < 0.01f);
+        }
+    }
+    SUBCASE("the free cell nearest its goal, when its parking place is out of reach") {
+        const Vec2 parking{900, 300}, from{600, 300}, target{250, 260}, nearest{250, 450};
+        floor.movers = {{"waiting", Model::apm4220, corner_of(parking)},
+                        {"at the goal", Model::apm4220, corner_of({250, 250})}};
+        for (const int quarters : {0, 1, 2, 3}) {
+            CAPTURE(quarters);
+            const auto place = waiting_place(i4sim::test::transformed(floor, turned(quarters)), 0,
+                                             on_turned_floor(from, floor, quarters),
+                                             on_turned_floor(target, floor, quarters));
+            CHECK(kinetra::distance(place, on_turned_floor(nearest, floor, quarters)) < 0.01f);
+        }
+    }
+}
+
+namespace {
+Blueprint room_with_a_pocket() {
+    Blueprint floor;
+    floor.name = "a room with a closed pocket at its corner";
+    floor.dimension = {1700, 1700};
+    floor.cell_size = {100, 100};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"east", {1500, 0}, {200, 1500}}, {"south", {0, 1500}, {1500, 200}}};
+    return floor;
+}
+}
+
+TEST_CASE("with ties by travel a mover takes the turned one of equally good waiting places") {
+    auto floor = room_with_a_pocket();
+    const Vec2 pocket{1600, 1600}, target{750, 750};
+    floor.movers = {{"waiting", Model::apm4220, corner_of(pocket)}};
+    SUBCASE("on its way to the goal, by its own travel") {
+        const Vec2 from{1050, 1050}, near_and_right{950, 750};
+        floor.movers.push_back({"at the goal", Model::apm4220, corner_of(target)});
+        constexpr float rounding = 0.0005f;
+        for (const int quarters : {0, 1, 2, 3})
+            for (const float shift : {-rounding, 0.f, rounding}) {
+                CAPTURE(quarters);
+                CAPTURE(shift);
+                const auto place = waiting_place(i4sim::test::transformed(floor, turned(quarters)), 0,
+                                                 on_turned_floor(from + Vec2{shift, -shift}, floor, quarters),
+                                                 on_turned_floor(target, floor, quarters));
+                CHECK(kinetra::distance(place, on_turned_floor(near_and_right, floor, quarters)) < 0.01f);
+            }
+    }
+    SUBCASE("standing on the goal, by the way from its parking place") {
+        const Vec2 near_home_and_right{1150, 1050};
+        for (const int quarters : {0, 1, 2, 3}) {
+            CAPTURE(quarters);
+            const auto goal = on_turned_floor(target, floor, quarters);
+            const auto place =
+                waiting_place(i4sim::test::transformed(floor, turned(quarters)), 0, goal, goal, true);
+            CHECK(kinetra::distance(place, on_turned_floor(near_home_and_right, floor, quarters)) < 0.01f);
+        }
+    }
+}
+
+TEST_CASE("with ties by travel the waiting places of a factory turn with the floor") {
+    const auto check = [](const Blueprint &floor, int quarters) {
+        CAPTURE(floor.name);
+        CAPTURE(quarters);
+        ParkedFloor parked(floor), turned_floor(i4sim::test::transformed(floor, turned(quarters)));
+        std::size_t compared = 0;
+        for (const auto &producer : floor.producers) {
+            const Vec2 goal =
+                producer.processing_position + Vec2{floor.mover_max_extent, floor.mover_max_extent} / 2;
+            const auto other_goal = on_turned_floor(goal, floor, quarters);
+            for (std::size_t mover = 0; mover < floor.movers.size(); mover += 1 + floor.movers.size() / 6) {
+                const auto &definition = floor.movers[mover];
+                const Vec2 home = definition.position + mover_spec(definition.model).dimension / 2;
+                for (const Vec2 from : {goal, home}) {
+                    const auto place = parked.waiting_place(mover, from, goal, true);
+                    const auto other = turned_floor.waiting_place(
+                        mover, on_turned_floor(from, floor, quarters), other_goal, true);
+                    CHECK(kinetra::distance(other, on_turned_floor(place, floor, quarters)) < 0.01f);
+                    ++compared;
+                }
+            }
+        }
+        CHECK(compared > 20);
+    };
+    const auto square = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
+    for (const int quarters : {1, 2, 3})
+        check(square, quarters);
+    for (const char *name : {"3840x2400.json", "8640x4800.json"})
+        check(load_blueprint(i4sim::test::blueprint_directory() / name), 2);
+}
+
+TEST_CASE("with ties by travel a weighed waiting place is as good as a farther one on every turned floor") {
+    auto floor = load_blueprint(i4sim::test::blueprint_directory() / "1680x960-.json");
+    const Vec2 from{1320, 360}, goal{356.25f, 843.75f}, weighed_and_ahead{840, 840}, farther{360, 120};
+    floor.movers = {{"waiting", Model::apm4220, corner_of(from)}};
+    for (const Vec2 parked : {Vec2{360, 360}, Vec2{600, 360}, Vec2{840, 360}, Vec2{910, 670}})
+        floor.movers.push_back({"parked", Model::apm4220, corner_of(parked)});
+    for (const int quarters : {0, 1, 2, 3}) {
+        CAPTURE(quarters);
+        ParkedFloor parked(i4sim::test::transformed(floor, turned(quarters)));
+        parked.weigh_movers();
+        REQUIRE(parked.weight_at(on_turned_floor(weighed_and_ahead, floor, quarters)) == 1);
+        REQUIRE(parked.weight_at(on_turned_floor(farther, floor, quarters)) == 0);
+        const auto place = parked.waiting_place(0, on_turned_floor(from, floor, quarters),
+                                                on_turned_floor(goal, floor, quarters), true);
+        CAPTURE(place.x);
+        CAPTURE(place.y);
+        CHECK(kinetra::distance(place, on_turned_floor(weighed_and_ahead, floor, quarters)) < 0.01f);
+    }
+}
+
+TEST_CASE("with ties by travel a corner on a cell's edge weighs on the cell under its mover") {
+    Blueprint blueprint;
+    blueprint.name = "four by four cells";
+    blueprint.dimension = {400, 400};
+    blueprint.cell_size = {100, 100};
+    blueprint.mover_max_extent = 155;
+    blueprint.producer_max_queue = 2;
+    detail::FloorPlan floor(blueprint);
+    const auto &grid = floor.grid();
+    std::vector<Mover> movers(1);
+    movers[0].body.half_extents = {50, 50};
+    const auto weigh = [&](Vec2 center) {
+        movers[0].body.position = center;
+        floor.update_heatmap(movers, true, kinetra::RouteTies::travel);
+    };
+    constexpr float corner_weight = 4;
+    constexpr float rounding = 0.0005f;
+    for (const int column : {0, 1, 3})
+        for (const int row : {0, 2, 3})
+            for (const float shift : {-rounding, 0.f, rounding}) {
+                CAPTURE(column);
+                CAPTURE(row);
+                CAPTURE(shift);
+                const int own = row * grid.width() + column;
+                weigh(grid.center(own) + Vec2{shift, -shift});
+                for (int cell = 0; cell < grid.width() * grid.height(); ++cell) {
+                    CAPTURE(cell);
+                    CHECK(grid.weight(cell) == (cell == own ? 4 * corner_weight : 0));
+                }
+            }
+    weigh({151, 150});
+    CHECK(grid.weight(5) == 2 * corner_weight);
+    CHECK(grid.weight(6) == 2 * corner_weight);
+}
+
+TEST_CASE("a change of the rule for ties replans every moving mover") {
+    const auto scenario = three_oncoming_scenario();
+    const auto original = load_blueprint(i4sim::test::fixture_blueprint(scenario.fixture));
+    const auto floor = i4sim::test::transformed(original, turned(2));
+    const auto routes_after = [&](bool planned_by_travel, bool changed_to_travel) {
+        auto simulation = with_ties(floor, planned_by_travel);
+        for (std::size_t i = 0; i < scenario.goals.size(); ++i)
+            REQUIRE(simulation.move_to(i, on_turned_floor(scenario.goals[i], original, 2)));
+        auto motion = simulation.motion_settings();
+        motion.numerics.route_ties_by_travel = changed_to_travel;
+        simulation.configure_motion(motion);
+        std::vector<std::vector<Vec2>> routes;
+        for (const auto &mover : simulation.fleet().movers)
+            routes.emplace_back(mover.route.route().begin(), mover.route.route().end());
+        return routes;
+    };
+    const auto by_travel = routes_after(true, true), by_index = routes_after(false, false);
+    REQUIRE(by_travel != by_index);
+    CHECK_MESSAGE(routes_after(false, true) == by_travel, "Switched on, a mover keeps its route by index");
+    CHECK_MESSAGE(routes_after(true, false) == by_index, "Switched off, a mover keeps its route by travel");
+}
+
+namespace {
+struct RouteComparison {
+    std::size_t compared{}, unlike{};
+};
+
+RouteComparison compare_routes(const Blueprint &blueprint, int quarters, bool heatmap) {
+    auto floor = with_ties(blueprint, true);
+    auto turned_floor = with_ties(i4sim::test::transformed(blueprint, turned(quarters)), true);
+    for (auto *simulation : {&floor, &turned_floor}) {
+        auto motion = simulation->motion_settings();
+        motion.heatmap = heatmap;
+        simulation->configure_motion(motion);
+    }
+    const auto &grid = floor.floor_plan().grid();
+    const int cells = grid.width() * grid.height();
+    const std::size_t movers = blueprint.movers.size();
+    RouteComparison result;
+    for (std::size_t mover = 0; mover < movers; mover += 1 + movers / 12)
+        for (int cell = 0; cell < cells; cell += 1 + cells / 80) {
+            if (grid.blocked(cell))
+                continue;
+            const auto goal = grid.center(cell);
+            const bool accepted = bool(floor.move_to(mover, goal));
+            const bool turned_accepted =
+                bool(turned_floor.move_to(mover, on_turned_floor(goal, blueprint, quarters)));
+            CHECK(turned_accepted == accepted);
+            if (!accepted || !turned_accepted)
+                continue;
+            const auto &route = floor.fleet().movers[mover].route.route();
+            const auto &other = turned_floor.fleet().movers[mover].route.route();
+            const bool alike = std::equal(
+                route.begin(), route.end(), other.begin(), other.end(), [&](Vec2 point, Vec2 turned_point) {
+                    return kinetra::distance(turned_point, on_turned_floor(point, blueprint, quarters)) <
+                           0.1f;
+                });
+            ++result.compared;
+            result.unlike += !alike;
+        }
+    return result;
+}
+
+void check_routes(const Blueprint &blueprint, int quarters, bool heatmap) {
+    CAPTURE(blueprint.name);
+    CAPTURE(quarters);
+    const auto result = compare_routes(blueprint, quarters, heatmap);
+    CHECK(result.compared > 100);
+    CHECK_MESSAGE(result.unlike == 0,
+                  result.unlike << " of " << result.compared << " routes do not turn with the floor");
+}
+}
+
+TEST_CASE("with ties by travel the routes from every part of a floor turn with it, without the heatmap") {
+    const auto square = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
+    for (const int quarters : {1, 2, 3})
+        check_routes(square, quarters, false);
+    for (const char *name : {"3840x2400.json", "8640x4800.json"})
+        check_routes(load_blueprint(i4sim::test::blueprint_directory() / name), 2, false);
+}
+
+TEST_CASE("with ties by travel the routes of 8640x4800 turn with the floor under the heatmap") {
+    check_routes(load_blueprint(i4sim::test::blueprint_directory() / "8640x4800.json"), 2, true);
+}
+
+TEST_CASE("with ties by travel three quarter turns keep the path of every head-on pair") {
+    for (const auto profile : profiles)
+        check_each("three quarter turns, by path, ties by travel",
+                   {three_oncoming_scenario(), simultaneous_scenario()}, profile, turned(3), divergence_mm,
+                   ties_by_travel);
+}
+
+namespace {
+struct Retreat {
+    std::size_t mover{};
+    Vec2 refuge{};
+};
+
+std::optional<Retreat> corridor_retreat(const Blueprint &blueprint, int quarters) {
+    auto simulation = with_ties(i4sim::test::transformed(blueprint, turned(quarters)), true);
+    auto motion = simulation.motion_settings();
+    motion.profile = SteeringProfile::reciprocal;
+    motion.corridor_traffic = true;
+    simulation.configure_motion(motion);
+    REQUIRE(simulation.move_to(0, on_turned_floor({1900, 700}, blueprint, quarters)));
+    REQUIRE(simulation.move_to(1, on_turned_floor({300, 700}, blueprint, quarters)));
+    simulation.run();
+    std::optional<Retreat> last;
+    for (int tick = 0; tick < 6000; ++tick) {
+        simulation.tick();
+        for (std::size_t mover = 0; mover < 2; ++mover)
+            if (const auto target = simulation.traffic().retreat_target(mover))
+                last = Retreat{mover, *target};
+    }
+    CHECK(simulation.motion().collisions() == 0);
+    for (const auto &mover : simulation.fleet().movers)
+        CHECK(i4sim::test::at_goal(mover));
+    return last;
+}
+}
+
+TEST_CASE("with ties by travel a mover backs out of a corridor to the turned refuge") {
+    const auto blueprint = load_blueprint(i4sim::test::showcase_blueprint("corridor-recovery"));
+    const auto base = corridor_retreat(blueprint, 0);
+    REQUIRE(base);
+    for (const int quarters : {1, 2, 3}) {
+        CAPTURE(quarters);
+        const auto other = corridor_retreat(blueprint, quarters);
+        REQUIRE(other);
+        CHECK(other->mover == base->mover);
+        const float apart =
+            kinetra::distance(other->refuge, on_turned_floor(base->refuge, blueprint, quarters));
+        CHECK_MESSAGE(apart < 1, "The refuge lies " << apart << " mm from the turned one");
+    }
 }
 
 TEST_CASE("a move by five and three cells keeps every pressure scenario") {
@@ -510,6 +1033,19 @@ TEST_CASE("a pressure scenario scaled by a power of two runs bit for bit scaled"
         check_pressure_scaling(pressure_motion(profile));
 }
 
+TEST_CASE(
+    "with ties by travel a pressure scenario and a factory scaled by a power of two run bit for bit scaled") {
+    const auto factory = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
+    for (const auto profile : profiles) {
+        auto pressure = pressure_motion(profile);
+        pressure.numerics = ties_by_travel;
+        check_pressure_scaling(pressure);
+        auto motion = factory_motion(profile);
+        motion.numerics = ties_by_travel;
+        check_scaling("3840x2400 with ties by travel", factory, motion, {}, 60);
+    }
+}
+
 TEST_CASE("a factory with its workload and every policy, scaled by a power of two, runs bit for bit scaled") {
     const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
     for (const auto profile : every_profile)
@@ -561,6 +1097,15 @@ TEST_CASE("work assigned together picks the same movers in any order of the list
             CHECK((first_pairs(i4sim::test::transformed(blueprint, {quarters, {}, {}})) == pairs));
         }
     }
+}
+
+TEST_CASE(
+    "finding: with ties by travel a half or three quarter turns change how lane intrusion under Improved "
+    "ends (#546)" *
+    doctest::should_fail()) {
+    for (const int quarters : {2, 3})
+        check_each("turned, ties by travel", {lane_intrusion_scenario()}, SteeringProfile::improved,
+                   turned(quarters), std::nullopt, ties_by_travel);
 }
 
 TEST_CASE("finding: a quarter or a half turn passes a head-on pair on the other side" *
