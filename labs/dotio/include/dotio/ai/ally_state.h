@@ -7,7 +7,7 @@ namespace dotio {
 class Ally;
 
 namespace ally_color {
-inline constexpr kinetra::Color ally{0.75f, 1, 0.55f}, held{0.41f, 0.55f, 0.3f}, cage{0.7f, 0.7f, 0.75f};
+inline constexpr kinetra::Color ally{0.7f, 1, 0.7f}, held{0.39f, 0.55f, 0.39f}, cage{0.7f, 0.7f, 0.75f};
 }
 
 struct Held {
