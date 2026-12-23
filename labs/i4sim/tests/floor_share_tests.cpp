@@ -1021,3 +1021,19 @@ TEST_CASE("a floor of yours opens with whatever else stands in it, however deep"
         CHECK(opened.file->floor == mine.floor);
     }
 }
+
+TEST_CASE("a floor that would be too large as a file is not written, and what was saved stays") {
+    const auto store = std::make_shared<FailingStore>();
+    FloorFiles files(store);
+    auto mine = files.fresh(starting_floor("ANY"));
+    REQUIRE(files.save(mine, edited_floor()));
+    const auto before = store->kept;
+    auto large = edited_floor();
+    large.zones.front().id = std::string(largest_blueprint_file, 'W');
+    CHECK_FALSE(files.save(mine, large));
+    CHECK(mine.state == FloorState::unsaved);
+    CHECK(mine.trouble == "a floor's file is at most 8 MB");
+    CHECK(store->kept == before);
+    CHECK(files.save(mine, starting_floor("ANY")));
+    CHECK(mine.trouble.empty());
+}

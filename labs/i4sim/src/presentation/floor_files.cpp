@@ -30,6 +30,7 @@ constexpr std::string_view no_floor = "This file is not a floor, or it is damage
 constexpr std::size_t longest_reason = 100;
 constexpr std::string_view no_room = "there is no room left";
 constexpr std::string_view not_written = "the file cannot be written";
+constexpr std::string_view too_large = "a floor's file is at most 8 MB";
 
 const Document &floor_format() {
     static const Document format("i4sim.floor");
@@ -422,10 +423,16 @@ FloorFile FloorFiles::fresh(Blueprint floor) const {
 
 bool FloorFiles::write(FloorFile &file) {
     file.floor->name = file.name;
+    file.trouble = no_room;
+    const auto blueprint = format_blueprint(*file.floor);
+    if (blueprint.size() > largest_blueprint_file) {
+        file.trouble = too_large;
+        return false;
+    }
     nlohmann::json data;
     if (file.changed)
         data["changed"] = file.changed->time_since_epoch().count();
-    data["blueprint"] = nlohmann::json::parse(format_blueprint(*file.floor));
+    data["blueprint"] = nlohmann::json::parse(blueprint);
     if (!floor_format().write(*store_, file.entry, data))
         return false;
     file.unchecked = saved_text(data);
@@ -472,7 +479,6 @@ bool FloorFiles::store(FloorFile &file) {
             file = std::move(next);
             return true;
         }
-        next.trouble = no_room;
     } catch (const std::exception &error) {
         report("A floor is not saved", error);
         next.trouble = not_written;
@@ -563,7 +569,6 @@ std::optional<std::string> FloorFiles::rename(FloorFile &file, std::string_view 
     if (name == file.name && file.unchecked.empty())
         return std::nullopt;
     FloorFile next = file;
-    std::string_view trouble = no_room;
     try {
         if (name_taken(name, file, floors_beside(file)))
             return "Another floor has that name";
@@ -576,13 +581,13 @@ std::optional<std::string> FloorFiles::rename(FloorFile &file, std::string_view 
         }
     } catch (const std::exception &error) {
         report("A floor keeps its old name", error);
-        trouble = not_written;
+        next.trouble = not_written;
     }
     if (!next.unchecked.empty()) {
         file.text = std::move(next.text);
         file.unchecked = std::move(next.unchecked);
     }
-    return "Not saved: " + std::string(trouble);
+    return "Not saved: " + next.trouble;
 }
 
 std::optional<std::string> FloorFiles::remove(const FloorFile &file) {
