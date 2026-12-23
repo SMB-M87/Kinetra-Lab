@@ -3,7 +3,9 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <initializer_list>
+#include <numbers>
 #include <string>
 
 using namespace skatepark;
@@ -54,7 +56,7 @@ TEST_CASE(
                 Ride ride(with_an_edge(height));
                 auto state = ride.rider.state();
                 state.board.rotation =
-                    kinetra::rotation_about({0, 0, 1}, speed > 0 ? aside : aside + 3.1416f);
+                    kinetra::rotation_about({0, 0, 1}, speed > 0 ? aside : aside + std::numbers::pi_v<float>);
                 ride.rider.state(state);
                 ride.roll(speed);
                 float nearest = 0;
