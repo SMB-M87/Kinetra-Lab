@@ -485,12 +485,14 @@ class World {
     void see_regions();
     void explore_around();
     std::span<const kinetra::Aabb> walls_at(kinetra::Vec2 position);
+    std::span<const kinetra::Aabb> walls_and_edges();
     bool shut_in(kinetra::Vec2 point, float margin) const;
     bool walled_off(kinetra::Vec2 from, kinetra::Vec2 to) const;
     void open_region_rift(kinetra::Aabb gate);
     void touch_region_gate(Creature &creature, float wanted, float radius);
     bool far_from_creatures(kinetra::Vec2 point) const;
     void add_wall(kinetra::Aabb bounds);
+    std::array<kinetra::Aabb, 4> boundary_walls() const;
     void add_boundary_obstacles();
     void open_rift(kinetra::Aabb gate);
     void set_up_crafting();
@@ -550,6 +552,9 @@ class World {
     std::optional<std::size_t> nearest_stone(kinetra::Vec2 position, float reach) const;
     kinetra::Vec2 clear_wall_step(std::span<const kinetra::Aabb> walls, kinetra::Vec2 position,
                                   kinetra::Vec2 step, float radius) const;
+    kinetra::Vec2 slide(Creature &creature, std::span<const kinetra::Aabb> walls, kinetra::Vec2 step,
+                        float radius) const;
+    void grow_out_of_walls(Creature &creature, std::span<const kinetra::Aabb> walls, float radius) const;
     void turn_night();
     void tell_night_deaths();
     void grow_food();
@@ -641,6 +646,7 @@ class World {
     float largest_at_tick_{};
     kinetra::PointIndex parted_{touch_cell};
     std::vector<std::size_t> found_at_tick_;
+    std::vector<kinetra::Aabb> walls_and_edges_;
     std::vector<std::uint32_t> near_starts_, near_at_tick_;
     std::vector<std::uint32_t> crowded_at_tick_;
     std::vector<std::size_t> food_now_, food_first_;

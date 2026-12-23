@@ -6,6 +6,8 @@
 
 #include "test_worlds.h"
 
+#include <kinetra/simulation/physics.h>
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -19,6 +21,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -58,8 +61,9 @@ evo::WorldSettings idle(int grazers, int hunters) {
     return settings;
 }
 
-evo::World placed(const evo::WorldSettings &settings, const std::vector<Placed> &places) {
-    std::vector<evo::Founder> founders{{evo::testing::steady(0, 0), 0}};
+evo::World placed(const evo::WorldSettings &settings, const std::vector<Placed> &places,
+                  const evo::Founder &grazer = {evo::testing::steady(0, 0), 0}) {
+    std::vector<evo::Founder> founders{grazer};
     if (settings.hunters > 0)
         founders.push_back({evo::testing::steady(0, 0), 1, evo::Role::hunter});
     const evo::World world(settings, 3, founders);
@@ -361,6 +365,136 @@ TEST_CASE("a child that rests against a wall, a rock or the edge of the world gr
     const auto plain = idle(1, 0);
     const float edge = plain.half_extents.x;
     CHECK(edge - grown_at(plain, {edge - newborn, 0}).x >= grown - slack);
+}
+
+namespace {
+float deepest_in_a_wall(const evo::World &world) {
+    float deepest = 0;
+    for (const auto &creature : world.creatures()) {
+        const auto body = kinetra::circle_body(
+            creature.position, evo::body_radius(creature, world.settings()), kinetra::Motion::dynamic);
+        for (const auto &wall : world.walls())
+            if (const auto contact = kinetra::collide(body, kinetra::box_body(wall)))
+                deepest = std::max(deepest, contact->penetration);
+    }
+    return deepest;
+}
+
+bool passes_a_wall(const evo::World &world, kinetra::Vec2 from, kinetra::Vec2 to) {
+    return std::ranges::any_of(world.walls(), [&](const kinetra::Aabb &wall) {
+        return kinetra::swept_box_overlaps(from, to, {}, kinetra::box_body(wall));
+    });
+}
+
+evo::WorldSettings narrow_maze() {
+    auto settings = idle(1, 0);
+    settings.habitat = evo::Habitat::maze;
+    settings.half_extents = {5, 10};
+    settings.rock_radius_min = settings.rock_radius_max = 0.2f;
+    settings.body_drift = 0;
+    settings.lifespan = 90;
+    return settings;
+}
+}
+
+TEST_CASE("growing bodies that move never sink into a wall and never pass one (#637)") {
+    for (const auto habitat : {evo::Habitat::maze, evo::Habitat::river})
+        for (const std::uint32_t seed : {4U, 5U, 6U}) {
+            CAPTURE(seed);
+            evo::WorldSettings settings;
+            settings.habitat = habitat;
+            settings.growth.on = true;
+            settings.food_per_second = 40;
+            settings.bodies = false;
+            evo::World world(settings, seed, std::vector<evo::Founder>{{evo::testing::chaser(), 0}});
+            float deepest = 0;
+            std::size_t passed = 0, young = 0;
+            for (int tick = 0; tick < 40 * per_second; ++tick) {
+                const std::vector<evo::Creature> before(world.creatures().begin(), world.creatures().end());
+                world.tick();
+                deepest = std::max(deepest, deepest_in_a_wall(world));
+                for (const auto &creature : world.creatures()) {
+                    young += evo::scale_of(creature, world.settings()).grown < 1 ? 1U : 0U;
+                    const auto same = std::ranges::find(before, creature.id, &evo::Creature::id);
+                    if (same != before.end())
+                        passed += passes_a_wall(world, same->position, creature.position) ? 1U : 0U;
+                }
+            }
+            CHECK(young > 0);
+            CHECK(deepest < 0.001f);
+            CHECK(passed == 0);
+        }
+}
+
+TEST_CASE("a child without room to grow stays between the walls, or a wall and the edge (#637)") {
+    const auto settings = narrow_maze();
+    constexpr float newborn = 0.5f, grown = 1, large = 2;
+    const evo::World empty(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    const auto walls = empty.walls();
+    REQUIRE(walls.size() == 4);
+    const auto child = [&](kinetra::Vec2 at, float forward) {
+        evo::Founder founder{evo::testing::steady(forward, 0), 0};
+        founder.body.size = large;
+        return placed(settings, {{at, 1, 0, true}}, founder);
+    };
+    const float edge = -settings.half_extents.x;
+    for (const auto &[low, high] : {std::pair{edge, walls[0].min.x}, {walls[0].max.x, walls[1].min.x}})
+        for (const float start : {low + newborn, high - newborn}) {
+            CAPTURE(start);
+            REQUIRE(high - low > 2 * newborn);
+            REQUIRE(high - low < 2 * grown);
+            auto still = child({start, 0}, 0);
+            run(still, 30 * per_second);
+            REQUIRE(still.creatures().size() == 1);
+            CHECK(evo::body_radius(still.creatures()[0], settings) == grown);
+            CHECK(still.creatures()[0].position.x == doctest::Approx((low + high) / 2).epsilon(1e-3));
+            CHECK(still.creatures()[0].position.y == 0);
+
+            auto walking = child({start, 0}, 1);
+            std::size_t passed = 0, outside = 0;
+            for (int tick = 0; tick < 60 * per_second; ++tick) {
+                const auto from = walking.creatures()[0].position;
+                walking.tick();
+                REQUIRE(walking.creatures().size() == 1);
+                const auto to = walking.creatures()[0].position;
+                passed += passes_a_wall(walking, from, to) ? 1U : 0U;
+                outside += walking.bounds().overlaps({to, to}) ? 0U : 1U;
+            }
+            CHECK(passed == 0);
+            CHECK(outside == 0);
+        }
+}
+
+TEST_CASE("a child between a wall and a rock grows out along the wall, not into it (#637)") {
+    auto settings = idle(1, 0);
+    settings.habitat = evo::Habitat::maze;
+    settings.lifespan = 90;
+    const evo::World empty(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    const auto wall = empty.walls()[0];
+    constexpr float newborn = 0.25f, grown = 0.5f, gap = 0.6f, slack = 0.001f;
+    const evo::Neighbor rock{{wall.max.x + gap + 1, 0}, 1};
+    for (const float beside : {0.f, 0.1f}) {
+        CAPTURE(beside);
+        auto text = stored(placed(settings, {{{wall.max.x + newborn, beside}, 1, 0, true}}));
+        const std::string none = "\nrocks 0\n";
+        const auto at = text.find(none);
+        REQUIRE(at != std::string::npos);
+        text.replace(at, none.size(),
+                     "\nrocks 1\nr " + hex(rock.position.x) + ' ' + hex(rock.position.y) + ' ' +
+                         hex(rock.radius) + '\n');
+        auto world = restored(text, settings);
+        REQUIRE(world.rocks().size() == 1);
+        for (int tick = 0; tick < 20 * per_second; ++tick) {
+            world.tick();
+            REQUIRE(world.creatures()[0].position.x > wall.max.x);
+        }
+        const auto rests = world.creatures()[0].position;
+        CHECK(deepest_in_a_wall(world) < slack);
+        if (beside > 0)
+            CHECK(kinetra::distance(rests, rock.position) >= rock.radius + grown - slack);
+        else
+            CHECK(rests.y == 0);
+    }
 }
 
 TEST_CASE("a stored world of the ecology flow takes neither carcasses nor growth (#637)") {

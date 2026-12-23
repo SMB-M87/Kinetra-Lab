@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <span>
 #include <stdexcept>
@@ -524,13 +525,18 @@ void World::add_wall(kinetra::Aabb bounds) {
     obstacles_.push_back(wall(bounds.min, bounds.max));
 }
 
-void World::add_boundary_obstacles() {
+std::array<kinetra::Aabb, 4> World::boundary_walls() const {
     const auto [low, high] = bounds_;
     const float t = wall_thickness;
-    obstacles_.push_back(wall({low.x - t, low.y - t}, {low.x, high.y + t}));
-    obstacles_.push_back(wall({high.x, low.y - t}, {high.x + t, high.y + t}));
-    obstacles_.push_back(wall({low.x - t, low.y - t}, {high.x + t, low.y}));
-    obstacles_.push_back(wall({low.x - t, high.y}, {high.x + t, high.y + t}));
+    return {{{{low.x - t, low.y - t}, {low.x, high.y + t}},
+             {{high.x, low.y - t}, {high.x + t, high.y + t}},
+             {{low.x - t, low.y - t}, {high.x + t, low.y}},
+             {{low.x - t, high.y}, {high.x + t, high.y + t}}}};
+}
+
+void World::add_boundary_obstacles() {
+    for (const auto &bounds : boundary_walls())
+        obstacles_.push_back(wall(bounds.min, bounds.max));
 }
 
 void World::open_region_rift(kinetra::Aabb gate) {
@@ -1122,6 +1128,39 @@ kinetra::Vec2 World::clear_wall_step(std::span<const kinetra::Aabb> walls, kinet
     return step;
 }
 
+kinetra::Vec2 World::slide(Creature &creature, std::span<const kinetra::Aabb> walls, kinetra::Vec2 step,
+                           float radius) const {
+    const auto across = clear_wall_step(walls, creature.position, {step.x, 0}, radius);
+    creature.position += across;
+    const auto along = clear_wall_step(walls, creature.position, {0, step.y}, radius);
+    creature.position += along;
+    return {across.x, along.y};
+}
+
+std::span<const kinetra::Aabb> World::walls_and_edges() {
+    walls_and_edges_ = walls_;
+    std::ranges::copy(boundary_walls(), std::back_inserter(walls_and_edges_));
+    return walls_and_edges_;
+}
+
+void World::grow_out_of_walls(Creature &creature, std::span<const kinetra::Aabb> walls, float radius) const {
+    const kinetra::Vec2 extent{radius, radius};
+    const auto grow_out = [&](const kinetra::Aabb &bounds) {
+        if (!bounds.expanded(extent).overlaps({creature.position, creature.position}))
+            return;
+        const auto contact =
+            kinetra::collide(kinetra::box_body(creature.position, extent, kinetra::Motion::dynamic),
+                             kinetra::box_body(bounds));
+        if (!contact)
+            return;
+        slide(creature, walls, contact->normal * -contact->penetration, radius);
+    };
+    for (const auto &bounds : walls)
+        grow_out(bounds);
+    if (rift_gate_ && has_regions())
+        grow_out(*rift_gate_);
+}
+
 void World::touch_region_gate(Creature &creature, float wanted, float radius) {
     const auto &gate = *rift_gate_;
     const float gap = creature.position.x - gate.max.x - radius;
@@ -1269,19 +1308,28 @@ void World::travel(Creature &creature, kinetra::Vec2 step) {
                 facing(creature.velocity, settings_.max_speed * scale_of(creature, settings_).speed,
                        creature.facing);
     };
-    const auto walls = walls_at(creature.position);
+    auto walls = walls_at(creature.position);
+    const bool grows_by_walls = settings_.growth.on && !walls.empty();
+    if (grows_by_walls) {
+        if (!open_)
+            walls = walls_and_edges();
+        grow_out_of_walls(creature, walls, radius);
+    }
+    const auto place = [&](kinetra::Vec2 position) {
+        if (grows_by_walls)
+            slide(creature, walls, position - creature.position, radius);
+        else
+            creature.position = position;
+    };
     if (rift_gate_ && has_regions())
         touch_region_gate(creature, step.x, radius);
     if (walls.empty()) {
         creature.position += step;
     } else {
-        const auto across = clear_wall_step(walls, creature.position, {step.x, 0}, radius);
-        creature.position += across;
-        const auto along = clear_wall_step(walls, creature.position, {0, step.y}, radius);
-        creature.position += along;
-        if (across.x != step.x)
+        const auto moved = slide(creature, walls, step, radius);
+        if (moved.x != step.x)
             creature.velocity.x = 0;
-        if (along.y != step.y)
+        if (moved.y != step.y)
             creature.velocity.y = 0;
     }
     const auto stop_at_rock = [&](const Neighbor &rock) {
@@ -1290,7 +1338,7 @@ void World::travel(Creature &creature, kinetra::Vec2 step) {
         if (away >= least)
             return;
         const auto normal = away > 0 ? offset / away : kinetra::Vec2{1, 0};
-        creature.position = rock.position + normal * least;
+        place(rock.position + normal * least);
         const float inward = kinetra::dot(creature.velocity, normal);
         if (inward < 0)
             creature.velocity -= normal * inward;
@@ -1320,11 +1368,11 @@ void World::travel(Creature &creature, kinetra::Vec2 step) {
         }
     }
     if (creature.position.x < low.x || creature.position.x > high.x) {
-        creature.position.x = std::clamp(creature.position.x, low.x, high.x);
+        place({std::clamp(creature.position.x, low.x, high.x), creature.position.y});
         creature.velocity.x = 0;
     }
     if (creature.position.y < low.y || creature.position.y > high.y) {
-        creature.position.y = std::clamp(creature.position.y, low.y, high.y);
+        place({creature.position.x, std::clamp(creature.position.y, low.y, high.y)});
         creature.velocity.y = 0;
     }
     face_the_way();
