@@ -26,7 +26,7 @@ struct Limit {
     int level;
     double share;
 };
-constexpr std::array<Limit, 3> limits{{{2, 0.0}, {3, 0.0}, {4, 0.0}}};
+constexpr std::array<Limit, 3> limits{{{2, 0.35}, {3, 0.70}, {4, 0.95}}};
 
 class Reference {
   public:
