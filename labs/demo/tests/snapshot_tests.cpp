@@ -2,12 +2,14 @@
 #include "demo/testing/scenes.h"
 
 #include <kinetra/simulation/snapshot.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -69,6 +71,24 @@ std::vector<Scene> scenes() {
     }
     all.push_back({Simulation(40, 9, Scenario::terrain), tick * 0.75f});
     return all;
+}
+
+Simulation waves() {
+    SceneLayout layout;
+    layout.radius = 0.45f;
+    layout.homes = {{-4, 8}, {4, 9}};
+    layout.script = ShuttlePlan{.stops = {{{4, 8}, {-4, 8}}, {{-4, 9}, {4, 9}}}, .turn = Turn::alone};
+    layout.rules = {
+        {.at = 0.5f,
+         .every = 2,
+         .enter = {.agents = 5, .area = {{-21, -2}, {-19, 1}}, .stops = {{-8, 0}, {-8, 6}}}},
+        {.at = 0.75f,
+         .every = 3,
+         .times = 2,
+         .enter = {.agents = 3, .area = {{4, -6}, {8, -2}}, .stops = {{-12, -1}}, .leave = false}}};
+    Simulation simulation(layout, 11, "Waves");
+    simulation.set_passing(true);
+    return simulation;
 }
 
 }
@@ -307,4 +327,109 @@ TEST_CASE("a demo snapshot restored twice gives the same text and the same run")
     for (int at = 150; at < 200; ++at)
         frame(simulation, walk(at));
     CHECK(first.fingerprint() == simulation.fingerprint());
+}
+
+TEST_CASE("a demo snapshot taken in the middle of a wave goes on as the run does on each tick (#911)") {
+    auto simulation = waves();
+    for (int at = 0; at < 1500; ++at) {
+        frame(simulation, walk(at));
+        if (at % 250 != 125)
+            continue;
+        CAPTURE(at);
+        REQUIRE_FALSE(simulation.rules().travellers().empty());
+        auto again = restored(snapshot_of(simulation, std::uint64_t(at)));
+        REQUIRE(state_of(again) == state_of(simulation));
+        auto ran_on = simulation;
+        for (int i = 1; i <= 600; ++i) {
+            CAPTURE(i);
+            frame(ran_on, walk(at + i));
+            frame(again, walk(at + i));
+            REQUIRE(again.fingerprint() == ran_on.fingerprint());
+        }
+        REQUIRE(state_of(again) == state_of(ran_on));
+        REQUIRE(ran_on.population().agents().size() != simulation.population().agents().size());
+    }
+}
+
+TEST_CASE("a demo snapshot refuses rules that do not fit its agents (#911)") {
+    auto simulation = waves();
+    for (int at = 0; at < 200; ++at)
+        frame(simulation, {});
+    const auto snapshot = snapshot_of(simulation);
+    const auto refused = [&](std::string_view tag, std::size_t word, std::string_view value) {
+        CAPTURE(tag);
+        CAPTURE(word);
+        auto start = snapshot.find('\n' + std::string(tag) + ' ');
+        REQUIRE(start != std::string::npos);
+        for (std::size_t i = 0; i < word; ++i)
+            start = snapshot.find(' ', start + 1);
+        const auto end = snapshot.find_first_of(" \n", start + 1);
+        auto changed = snapshot;
+        changed.replace(start + 1, end - start - 1, value);
+        CHECK_THROWS_AS(restored(changed), std::runtime_error);
+    };
+    refused("rules", 3, "-1");
+    refused("rules", 4, "5000");
+    refused("rule", 5, "0");
+    refused("traveller", 1, "9999");
+    refused("traveller", 3, "7");
+    refused("traveller", 4, "9");
+    refused("travellers", 1, "0");
+}
+
+TEST_CASE("a demo snapshot refuses an entrance outside the field at once (#911)") {
+    auto simulation = waves();
+    for (int at = 0; at < 200; ++at)
+        frame(simulation, {});
+    const auto snapshot = snapshot_of(simulation);
+    const auto words_of = [](const std::string &line) {
+        std::istringstream in(line);
+        return std::vector<std::string>{std::istream_iterator<std::string>(in), {}};
+    };
+    const auto rule = snapshot.find("\nrule ");
+    REQUIRE(rule != std::string::npos);
+    const auto end = snapshot.find('\n', rule + 1);
+    const auto with_area = [&](kinetra::Aabb area) {
+        std::ostringstream written;
+        kinetra::StateWriter(written).line("area") << area.min << area.max;
+        const auto numbers = words_of(written.str());
+        auto words = words_of(snapshot.substr(rule, end - rule));
+        REQUIRE(words.size() == 11);
+        std::copy(numbers.begin() + 1, numbers.end(), words.begin() + 6);
+        std::string text;
+        for (const auto &word : words)
+            text += (text.empty() ? "\n" : " ") + word;
+        return snapshot.substr(0, rule) + text + snapshot.substr(end);
+    };
+    CHECK_NOTHROW(restored(with_area(Simulation::scenario_area)));
+    for (const kinetra::Aabb area : {kinetra::Aabb{{1e8f, 1e8f}, {2e8f, 2e8f}},
+                                     {{-1e8f, -1e8f}, {1e8f, 1e8f}},
+                                     {{-22, -14}, {22, 1e4f}}}) {
+        CAPTURE(area.max.y);
+        CHECK_THROWS_WITH_AS(restored(with_area(area)),
+                             "Invalid demo state: rules: A rule's entrance must lie inside the scene's field",
+                             std::runtime_error);
+    }
+}
+
+TEST_CASE(
+    "a demo snapshot of Terrain refuses rules, whose agents its streaming would mix with its own (#911)") {
+    auto simulation = waves();
+    for (int at = 0; at < 200; ++at)
+        frame(simulation, {});
+    const auto line_of = [](const Simulation &scene) {
+        const auto state = state_of(scene);
+        return state.substr(0, state.find('\n'));
+    };
+    const auto placed_in = [&](std::string snapshot, Scenario scenario) {
+        const auto own = line_of(simulation);
+        const auto start = snapshot.find(own);
+        REQUIRE(start != std::string::npos);
+        return snapshot.replace(start, own.size(), line_of(Simulation(0, 11, scenario)));
+    };
+    const auto snapshot = snapshot_of(simulation);
+    CHECK_NOTHROW(restored(placed_in(snapshot, Scenario::maze)));
+    CHECK_THROWS_WITH_AS(restored(placed_in(snapshot, Scenario::terrain)),
+                         "Invalid demo state: Terrain's streaming changes its agents, so it cannot run rules",
+                         std::runtime_error);
 }

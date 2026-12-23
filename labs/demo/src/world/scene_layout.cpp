@@ -6,6 +6,15 @@
 
 namespace demo {
 
+kinetra::Body agent_body(kinetra::Vec2 at, float radius) {
+    kinetra::Body body;
+    body.motion = kinetra::Motion::controlled;
+    body.position = at;
+    body.radius = radius;
+    body.friction = 0;
+    return body;
+}
+
 Showcase build_showcase(const ScriptPlan &plan, std::size_t agents, std::uint32_t seed) {
     return std::visit(
         [&](const auto &script) {
