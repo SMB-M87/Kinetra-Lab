@@ -68,7 +68,6 @@ class Lines {
     kinetra::Vec2 origin_;
     kinetra::WeightedGrid grid_;
     std::vector<LevelPlace> level_;
-    std::uint32_t largest_{};
     std::vector<Line> lines_;
 };
 
