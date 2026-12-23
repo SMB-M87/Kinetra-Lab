@@ -33,7 +33,7 @@ struct BuiltPark {
 };
 
 struct BuildStep {
-    bool changed{}, ride{};
+    bool changed{}, ride{}, parks{};
 };
 
 class BuildMode {

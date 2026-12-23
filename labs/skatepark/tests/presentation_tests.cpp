@@ -53,6 +53,18 @@ int brightness(const Pixel &pixel) {
     return pixel[0] + pixel[1] + pixel[2];
 }
 
+constexpr skatepark::Spot on_the_bank{.place = {-10, 0}};
+
+skatepark::Park bank_down_to_a_wall() {
+    using skatepark::Size;
+    return {skatepark::testing::ground(),
+            {.kind = skatepark::PartKind::bank,
+             .place = {-8, 0},
+             .sizes = {{Size::length, 4}, {Size::width, 10}, {Size::height, 2}, {Size::deck, 2}}},
+            {.kind = skatepark::PartKind::platform,
+             .sizes = {{Size::length, 2}, {Size::width, 10}, {Size::height, 2}}}};
+}
+
 }
 
 TEST_CASE("The park is seen from above, whole, with each surface in its place") {
@@ -198,13 +210,7 @@ TEST_CASE("The rider is drawn on the board, and a restart does not smear the rid
 
 TEST_CASE("A rider who gets up is drawn beside the board at once, not on the way from where the rider lay") {
     Runtime runtime("Skatepark getting up", 640, 400);
-    const auto session = skatepark::create_session({skatepark::testing::ground(),
-                                                    {.kind = skatepark::PartKind::platform,
-                                                     .place = {4, 0},
-                                                     .sizes = {{skatepark::Size::length, 2},
-                                                               {skatepark::Size::width, 10},
-                                                               {skatepark::Size::height, 2}}}},
-                                                   {.place = {-9, 0}});
+    const auto session = skatepark::create_session(bank_down_to_a_wall(), on_the_bank);
     const auto stance = [&] { return session->rider().state().stance; };
     const auto board = [&] { return session->rider().state().board.pose().position; };
     SyntheticInput input;
@@ -485,13 +491,7 @@ TEST_CASE("Two fingers ride and pop at once, and lifting both lets go of everyth
 TEST_CASE("On the map the rider is drawn where the rider is, riding and fallen in another color") {
     Runtime runtime("Skatepark rider", 1280, 800);
     runtime.reader().read_back(true);
-    const skatepark::Park park{skatepark::testing::ground(),
-                               {.kind = skatepark::PartKind::platform,
-                                .place = {6, 0},
-                                .sizes = {{skatepark::Size::length, 2},
-                                          {skatepark::Size::width, 10},
-                                          {skatepark::Size::height, 2}}}};
-    const auto session = skatepark::create_session(park, {});
+    const auto session = skatepark::create_session(bank_down_to_a_wall(), on_the_bank);
     const auto &state = session->rider().state();
     SyntheticInput input;
     const auto marker = [&] {
@@ -992,6 +992,39 @@ TEST_CASE("The painting on a quarter is drawn upright: the water at its foot, th
         CHECK(warmth({across, 0.05f}) < 0);
         CHECK(warmth({across, 0.9f}) > 40);
     }
+}
+
+TEST_CASE("The player's parks are drawn over the builder, and the park is seen again after BACK") {
+    Runtime runtime("Skatepark parks", 1280, 800);
+    runtime.reader().read_back(true);
+    const auto session = skatepark::create_session(skatepark::reference_park(), skatepark::reference_start());
+    SyntheticInput input;
+    const auto tapped = [&](Key key) {
+        input.tap(key);
+        for (int frame = 0; frame < 3; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        return runtime.reader().frame().rgba;
+    };
+    tapped(Key::b);
+    for (int frame = 0; frame < 120; ++frame)
+        session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    const auto building = tapped(Key::shift);
+    const auto differing = [&](const std::vector<std::uint8_t> &one, const std::vector<std::uint8_t> &other) {
+        std::size_t count = 0;
+        for (std::size_t at = 0; at < one.size(); at += 4)
+            count += std::abs(one[at] - other[at]) > 8 ? 1 : 0;
+        return count;
+    };
+    const auto list = tapped(Key::p);
+    REQUIRE(session->parks().visible());
+    CHECK(differing(building, list) > building.size() / 8);
+    const auto moved = tapped(Key::down);
+    CHECK(differing(list, moved) > 100);
+    CHECK(session->parks().page() == skatepark::ParksPage::list);
+    const auto back = tapped(Key::escape);
+    REQUIRE_FALSE(session->parks().visible());
+    CHECK(differing(building, back) < building.size() / 400);
 }
 
 TEST_CASE("In the played ride a flip turns the drawn board over, and one started late stays off the ground") {
