@@ -411,6 +411,25 @@ TEST_CASE("the list of problems shows the place of one") {
     }
 }
 
+TEST_CASE("a problem that stops a station is listed before the missing stations, also on a phone") {
+    Blueprint floor = walled_in();
+    std::erase_if(floor.producers, [](const auto &producer) { return producer.model != Model::kuka; });
+    const FloorEditor editor(floor);
+    const auto &problems = editor.draft().problems();
+    REQUIRE(problems.size() == 4);
+    REQUIRE(!problem_text(floor, problems.front()).stops);
+    for (const Vec2 viewport : {desktop, phone}) {
+        CAPTURE(viewport.x);
+        const auto list = problem_list({viewport, GifButton::shown}, editor.draft());
+        REQUIRE(list);
+        REQUIRE(list->rows.size() >= 2);
+        CHECK(list->rows.front().stops);
+        CHECK(problems[list->rows.front().problem].cell.has_value());
+        CHECK(!list->rows[1].stops);
+        CHECK(list->rows.size() + list->hidden == problems.size());
+    }
+}
+
 TEST_CASE("the editor counts what stands on the floor") {
     const Desk desk{desktop};
     CHECK(desk.editor.status() == "EDITING 4 STATIONS 3 MOVERS 0 WALLS");
