@@ -5,7 +5,7 @@ add_library(kinetra_skatepark_logic src/builder.cpp src/frame_room.cpp src/grass
 target_compile_features(kinetra_skatepark_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_skatepark_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_skatepark_logic PUBLIC Kinetra::Simulation kinetra_lab)
-add_library(kinetra_skatepark_saves src/park_file.cpp)
+add_library(kinetra_skatepark_saves src/park_file.cpp src/park_shelf.cpp)
 target_link_libraries(kinetra_skatepark_saves PUBLIC kinetra_skatepark_logic kinetra_lab_storage)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_skatepark_tests PREFIX kinetra_skatepark
@@ -19,7 +19,7 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_skatepark_riders_tests PREFIX kinetra_skatepark_riders
         SOURCES tests/riders_soak_tests.cpp LIBRARIES kinetra_skatepark_logic LABELS soak TIMEOUT 2400)
     kinetra_add_doctest(kinetra_skatepark_park_file_tests PREFIX kinetra_skatepark_park_file
-        SOURCES tests/park_file_tests.cpp LIBRARIES kinetra_skatepark_saves Kinetra::Control)
+        SOURCES tests/park_file_tests.cpp tests/park_shelf_tests.cpp LIBRARIES kinetra_skatepark_saves Kinetra::Control)
     target_compile_definitions(kinetra_skatepark_park_file_tests PRIVATE
         SKATEPARK_TEST_RECORDS="${CMAKE_CURRENT_SOURCE_DIR}/tests/records")
 endif()
@@ -28,16 +28,17 @@ if(KINETRA_BUILD_RUNTIME)
         src/presentation/board_turn.cpp src/presentation/build_bar.cpp src/presentation/build_camera.cpp
         src/presentation/build_ghost.cpp src/presentation/build_mode.cpp src/presentation/crowd.cpp
         src/presentation/murals.cpp src/presentation/paints.cpp src/presentation/park_model.cpp
+        src/presentation/parks_screen.cpp
         src/presentation/ride_camera.cpp src/presentation/ride_screen.cpp src/presentation/ride_sound.cpp
         src/presentation/rider_model.cpp src/presentation/screen_parts.cpp src/presentation/session.cpp
         src/presentation/skateboard.cpp src/presentation/surroundings_model.cpp
         src/presentation/top_view.cpp src/presentation/trick_line.cpp src/presentation/watch_camera.cpp
         src/presentation/watch_screen.cpp src/presentation/watch_session.cpp)
     target_link_libraries(kinetra_skatepark_presentation
-        PUBLIC kinetra_skatepark_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime)
+        PUBLIC kinetra_skatepark_saves kinetra_lab Kinetra::Runtime)
     if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_skatepark_play_tests PREFIX kinetra_skatepark_play
-            SOURCES tests/board_turn_tests.cpp tests/build_screen_tests.cpp tests/look_tests.cpp
+            SOURCES tests/board_turn_tests.cpp tests/build_screen_tests.cpp tests/look_tests.cpp tests/parks_screen_tests.cpp
                 tests/play_tests.cpp tests/ride_sound_tests.cpp tests/rider_model_tests.cpp
             LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
         kinetra_lab_label_long(kinetra_skatepark_play_tests kinetra_skatepark_play --test-suite=long)
