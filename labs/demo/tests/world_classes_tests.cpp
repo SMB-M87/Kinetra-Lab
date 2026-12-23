@@ -280,6 +280,52 @@ Vec2 aim_of(demo::Agent &agent, Vec2 position, const kinetra::Navigation &naviga
 
 }
 
+TEST_CASE(
+    "a flow field is marched once an agent steers by it, and the groups last while the goals do (#247)") {
+    const kinetra::Aabb area{{-10, -10}, {10, 10}};
+    kinetra::Navigation navigation;
+    navigation.rebuild(area, {kinetra::box_body({0, -2}, {1, 6}, kinetra::Motion::fixed)});
+    const kinetra::CorridorGrid grid{area.min - Vec2{0.5f, 0.5f}, {1, 1}};
+    demo::FlowFields fields;
+    std::vector<std::optional<demo::FlowGuide>> guides;
+    std::vector<demo::FlowTraveller> travellers{
+        {{-6, 0}, {6, 0}}, {{-6, 2}, {7, 1}}, {{-6, -2}, {8.5f, 2.5f}}};
+    REQUIRE(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 1);
+    REQUIRE(guides[0]);
+    CHECK_FALSE(guides[0]->reached({-3, 0}));
+    CHECK_FALSE(guides[0]->bottom({-3, 0}));
+    CHECK_FALSE(guides[0]->field->distances);
+    const Vec2 direction = guides[0]->direction({-3, 0});
+    CHECK(kinetra::length(direction) == doctest::Approx(1));
+    REQUIRE(guides[1]->field->distances);
+    for (int tick = 0; tick < 3; ++tick) {
+        for (auto &traveller : travellers)
+            traveller.position.x += 0.1f;
+        CHECK(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 0);
+        REQUIRE(guides.size() == 3);
+        REQUIRE(guides[0]);
+        REQUIRE(guides[1]);
+        CHECK_FALSE(guides[2]);
+        CHECK(guides[0]->field == guides[1]->field);
+        CHECK(guides[0]->field->distances);
+        CHECK(guides[0]->direction({-3, 0}) == direction);
+    }
+    CHECK(fields.update(navigation, grid, area, 1, travellers, 2, 1, guides) == 0);
+    CHECK(guides[0]);
+    CHECK_FALSE(guides[1]);
+    CHECK(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 0);
+    CHECK(guides[1]);
+    travellers[2].goal = {6, 1};
+    CHECK(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 0);
+    REQUIRE(guides[2]);
+    CHECK(guides[2]->field == guides[0]->field);
+    travellers.pop_back();
+    CHECK(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 0);
+    CHECK(guides.size() == 2);
+    CHECK(fields.update(navigation, grid, area, 2, travellers, 2, 2, guides) == 1);
+    CHECK_FALSE(guides[0]->field->distances);
+}
+
 TEST_CASE("an agent on a flow field aims at the farthest point it sees of a walk down the field (#247)") {
     const kinetra::Aabb area{{-10, -10}, {10, 10}};
     kinetra::Navigation navigation;
