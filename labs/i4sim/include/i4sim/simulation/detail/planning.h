@@ -6,6 +6,7 @@
 #include <kinetra/simulation/reservations.h>
 #include <kinetra/simulation/roadmap.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -13,20 +14,33 @@
 #include <vector>
 
 namespace i4sim::detail {
+enum class PlanCause : std::uint8_t { none, goal, left, retry, extend, displaced };
+
 struct PlanningCounts {
     std::uint64_t goals{}, goals_without_plan{};
     std::uint64_t plans{}, start_taken{}, goal_taken{}, no_route{};
+    std::array<std::uint64_t, 6> by_cause{};
+    std::uint64_t extend_failed{};
+    std::uint64_t start_tight{}, goal_tight{};
     std::uint64_t arrivals{};
     double planned_seconds{}, driven_seconds{}, error_seconds{};
 };
 
 struct MoverPlan {
-    bool moving{}, planned{}, blocked{};
+    bool moving{}, planned{}, blocked{}, freed{}, start_tight{}, goal_tight{};
     Vec2 position, destination;
     kinetra::PlanningShape shape;
     std::vector<kinetra::TrajectorySegment> segments;
     double given{}, tried{};
     std::optional<double> promised;
+    std::optional<Vec2> awaited;
+};
+
+double claimed_until(const MoverPlan &plan);
+
+struct PlanCheck {
+    std::size_t conflicts{};
+    std::vector<bool> can_wait;
 };
 
 class Planning {
@@ -35,7 +49,7 @@ class Planning {
 
     std::span<const MoverPlan> plans() const { return plans_; }
     const PlanningCounts &counts() const { return counts_; }
-    std::size_t conflicts() const;
+    PlanCheck check(const Fleet &fleet) const;
     bool reachable(const Mover &mover, Vec2 from, Vec2 to);
 
   private:
@@ -55,6 +69,7 @@ class Planning {
     void stand(const Fleet &fleet, std::size_t index, double now);
     bool plan(const Fleet &fleet, const PerTickSettings &motion, std::size_t index, double now);
     void invalidate(const Fleet &fleet, std::size_t index, double now);
+    void release(std::size_t index, const MoverPlan &old, double now);
     kinetra::ReservationTable obstacles(const Fleet &fleet, std::size_t index, double now) const;
 
     std::optional<kinetra::WeightedGrid> grid_;
@@ -63,7 +78,8 @@ class Planning {
     kinetra::Roadmap extended_;
     kinetra::ReservationSettings reservation_;
     std::vector<MoverPlan> plans_;
-    std::vector<bool> pending_;
+    std::vector<PlanCause> pending_;
+    std::vector<float> node_margins_;
     PlanningCounts counts_;
 };
 }

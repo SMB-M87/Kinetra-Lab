@@ -31,7 +31,9 @@ struct MotionRunOptions {
 
 struct PlanOnlyRun {
     detail::PlanningCounts counts;
-    std::uint64_t conflicts{};
+    std::uint64_t conflicts{}, ends_taken{};
+
+    void add(const detail::PlanCheck &check, std::span<const detail::MoverPlan> plans, double now);
 };
 
 struct MotionRun {

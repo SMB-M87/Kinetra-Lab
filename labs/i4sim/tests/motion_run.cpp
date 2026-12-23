@@ -13,6 +13,12 @@
 #include <utility>
 
 namespace i4sim::test {
+void PlanOnlyRun::add(const detail::PlanCheck &check, std::span<const detail::MoverPlan> plans, double now) {
+    conflicts += check.conflicts;
+    for (std::size_t index = 0; index < plans.size(); ++index)
+        ends_taken += plans[index].planned && plans[index].tried == now && !check.can_wait[index];
+}
+
 MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettings &settings,
                      const MotionRunOptions &options) {
     const auto floor = blueprint.dimension;
@@ -51,7 +57,7 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
             planning.update(simulation.floor_plan(), simulation.fleet(), plan_settings, simulation.time());
             const auto planned = std::chrono::steady_clock::now();
             if (planning.counts().plans != plans_before)
-                result.plan_only.conflicts += planning.conflicts();
+                result.plan_only.add(planning.check(simulation.fleet()), planning.plans(), simulation.time());
             check_time += std::chrono::steady_clock::now() - planned;
         }
         if (options.log) {

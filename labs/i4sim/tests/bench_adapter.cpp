@@ -230,6 +230,10 @@ void BenchAdapter::write_values(std::ostream &out, const MotionRun &result) cons
         << ',' << plan.counts.start_taken << ',' << plan.counts.goal_taken << ',' << plan.counts.no_route
         << ',' << plan.conflicts << ',' << plan.counts.arrivals << ',' << plan.counts.planned_seconds << ','
         << plan.counts.driven_seconds << ',' << plan.counts.error_seconds;
+    for (std::size_t cause = 1; cause < plan.counts.by_cause.size(); ++cause)
+        out << ',' << plan.counts.by_cause[cause];
+    out << ',' << plan.counts.extend_failed << ',' << plan.counts.start_tight << ',' << plan.counts.goal_tight
+        << ',' << plan.ends_taken;
 }
 
 std::optional<std::string> BenchAdapter::violation(const MotionRun &result) const {
