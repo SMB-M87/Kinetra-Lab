@@ -28,7 +28,7 @@ struct Device {
     }
     void frame(double elapsed, bool counts = true) {
         const auto before = detail.level();
-        detail.frame(elapsed, {.counts = counts, .reads = true});
+        detail.frame(elapsed, {.counts = counts, .shading = shading, .reads = true});
         seconds += elapsed;
         if (detail.level() != before) {
             levels.push_back(detail.level());
@@ -37,6 +37,7 @@ struct Device {
     }
 
     PictureDetail detail;
+    bool shading{};
     double seconds{};
     std::vector<DetailLevel> levels;
     std::vector<double> changed_at;
@@ -201,4 +202,76 @@ TEST_CASE("The player is told of each step the lab takes itself, for six seconds
     CHECK(device.detail.notice() == DetailNotice::put_back);
     device.run(always(0.100), 0.5);
     CHECK(device.detail.notice() == DetailNotice::none);
+}
+
+TEST_CASE("While the park is shading only a device far over the limit steps, and straight to LOW") {
+    Device software;
+    software.shading = true;
+    software.run({0.272, 0.187, 0.116}, 10);
+    CHECK(software.levels == Levels{DetailLevel::low});
+    software.run({0.272, 0.187, 0.116}, 60);
+    software.shading = false;
+    software.run({0.272, 0.187, 0.116}, 60);
+    CHECK(software.levels == Levels{DetailLevel::low});
+    for (const double time : {steady + 0.0015, 0.032, 0.045 + 0.0015}) {
+        CAPTURE(time);
+        Device device;
+        device.shading = true;
+        device.run(always(time), 600);
+        CHECK(device.levels.empty());
+    }
+}
+
+TEST_CASE("A device just over the limit waits while the park is shading, and steps to MID after it") {
+    Device device;
+    device.shading = true;
+    device.run({0.040, 0.027, 0.018}, 60);
+    CHECK(device.levels.empty());
+    device.shading = false;
+    device.run({0.040, 0.027, 0.018}, 5);
+    CHECK(device.levels == Levels{DetailLevel::mid});
+    CHECK(device.changed_at.front() > 64);
+}
+
+TEST_CASE("LOW is taken back while shading when it gains nothing, and kept when shading ends first") {
+    Device through;
+    through.shading = true;
+    through.run(always(0.100), 60);
+    CHECK(through.levels == Levels{DetailLevel::low, DetailLevel::full});
+    const double low_at = through.changed_at.front(), judged_at = through.changed_at.back();
+    for (double end = low_at; end < judged_at - 0.1; end += 0.1) {
+        CAPTURE(end);
+        Device device;
+        device.shading = true;
+        device.run(always(0.100), end);
+        REQUIRE(device.levels == Levels{DetailLevel::low});
+        device.shading = false;
+        device.run(always(0.100), 60);
+        CHECK(device.levels == Levels{DetailLevel::low});
+    }
+}
+
+TEST_CASE("Shading that begins at LOW puts the judgement off until it is done") {
+    Device device;
+    while (device.levels.empty())
+        device.frame(0.100);
+    REQUIRE(device.levels == Levels{DetailLevel::low});
+    device.shading = true;
+    device.run(always(0.100), 60);
+    CHECK(device.levels == Levels{DetailLevel::low});
+    device.shading = false;
+    device.run(always(0.100), 5);
+    CHECK(device.levels == Levels{DetailLevel::low, DetailLevel::full});
+}
+
+TEST_CASE("A window that holds the end of shading does not count towards a step") {
+    Device device;
+    device.shading = true;
+    device.run(always(0.100), 4.5);
+    REQUIRE(device.levels.empty());
+    device.shading = false;
+    device.run(always(0.100), 4);
+    CHECK(device.levels.empty());
+    device.run(always(0.100), 1.5);
+    CHECK(device.levels == Levels{DetailLevel::low});
 }

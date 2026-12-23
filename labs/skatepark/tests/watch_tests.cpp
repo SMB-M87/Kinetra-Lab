@@ -1083,6 +1083,14 @@ TEST_CASE("Watching on slow frames lowers the detail and tells it, a capture nev
     }
 }
 
+TEST_CASE("Watching lowers the detail within ten seconds on slow frames, while the park is still shading") {
+    Viewer viewer(desktop, skatepark::reference_park(), {.riders = 1});
+    viewer.touch.step = 0.272;
+    viewer.touch.frames(36);
+    REQUIRE_FALSE(viewer.lent.model.shaded());
+    CHECK(viewer.session->scene().resolution.scale == 0.5f);
+}
+
 TEST_CASE("Watching at sixty frames a second keeps the full picture") {
     Viewer viewer(desktop, watched_park(), {.riders = 1});
     viewer.touch.step = 0;

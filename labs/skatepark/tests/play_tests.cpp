@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -1169,7 +1170,7 @@ TEST_CASE("Frames that stay slow lower the picture's detail, and the strip tells
         CHECK(told_of_detail(player).empty());
         player.touch.frames(1);
     }
-    CHECK(frames == 29);
+    CHECK(frames == 30);
     CHECK(scale_of(player) == 0.5f);
     CHECK(player.session->scene().resolution.samples == 4);
     CHECK(told_of_detail(player) == "Slow picture: DETAIL is now LOW");
@@ -1209,7 +1210,7 @@ TEST_CASE("A test at sixty frames a second and a capture keep the full picture")
     CHECK(told_of_detail(captured).empty());
 }
 
-TEST_CASE("Slow frames count only while the park is drawn, shaded and in play") {
+TEST_CASE("Slow frames count only while the park is drawn and in play") {
     Player map;
     shade(map);
     map.tap(Key::c);
@@ -1234,14 +1235,31 @@ TEST_CASE("Slow frames count only while the park is drawn, shaded and in play") 
     REQUIRE(parks.session->parks().visible());
     run_at(parks, 0.272, 30);
     CHECK(scale_of(parks) == 1);
-    Player shading;
-    shading.touch.step = 0.272;
-    for (int frame = 0; frame < 28 || !shading.session->model().shaded(); ++frame) {
-        shading.touch.frames(1);
-        REQUIRE(scale_of(shading) == 1);
+}
+
+TEST_CASE("A slow device gets less detail within ten seconds, while the park is still shading") {
+    Player player(desktop, skatepark::reference_park(), skatepark::reference_start());
+    run_at(player, 0.272, 10);
+    REQUIRE_FALSE(player.session->model().shaded());
+    CHECK(scale_of(player) == 0.5f);
+    CHECK(told_of_detail(player) == "Slow picture: DETAIL is now LOW");
+}
+
+TEST_CASE(
+    "Below the limit for shading a full share of it steps nothing, and the usual limit counts after it") {
+    const double shading = std::chrono::duration<double>(skatepark::look::shading_each_frame).count();
+    Player below(desktop, skatepark::reference_park(), skatepark::reference_start());
+    run_at(below, 0.045 + shading, 5.5);
+    REQUIRE_FALSE(below.session->model().shaded());
+    CHECK(scale_of(below) == 1);
+    Player player;
+    player.touch.step = 0.040;
+    while (!player.session->model().shaded()) {
+        player.touch.frames(1);
+        REQUIRE(scale_of(player) == 1);
     }
-    shading.touch.frames(35);
-    CHECK(scale_of(shading) == 0.5f);
+    run_at(player, 0.040, 5);
+    CHECK(scale_of(player) == 0.75f);
 }
 
 TEST_CASE("Slow frames count while building, and the ride tells it afterwards") {

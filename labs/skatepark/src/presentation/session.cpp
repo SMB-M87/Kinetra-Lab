@@ -129,9 +129,9 @@ class ParkSession final : public RideSession {
             parks_.ask_to_leave(park_, input, guide_.device());
         }
         const bool live = !modal && !guide_.explaining();
-        appearance_.detail.frame(
-            elapsed, {.counts = live && shows_lit_scene() && model_.shaded() && !runs_every_due_tick(),
-                      .reads = live && !build_.open() && !parks_.visible()});
+        appearance_.detail.frame(elapsed, {.counts = live && shows_lit_scene() && !runs_every_due_tick(),
+                                           .shading = !model_.shaded(),
+                                           .reads = live && !build_.open() && !parks_.visible()});
         actions_ =
             controls_.read(live ? input : nothing_pressed(input), bindings(), actions_, camera.viewport);
         const auto pressed = screen_frame(pointer, camera, elapsed, nullptr);

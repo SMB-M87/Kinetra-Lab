@@ -9,7 +9,7 @@ enum class DetailLevel { full, mid, low, count };
 enum class DetailNotice { none, lowered, put_back };
 
 struct DetailFrame {
-    bool counts{}, reads{};
+    bool counts{}, shading{}, reads{};
 };
 
 class PictureDetail {
@@ -31,7 +31,7 @@ class PictureDetail {
     double warm_seconds_{}, window_seconds_{};
     int warm_frames_{}, slow_windows_{};
     std::vector<double> window_;
-    bool descends_{}, rests_{};
+    bool shading_{}, before_shading_{}, descends_{}, rests_{};
 };
 
 }

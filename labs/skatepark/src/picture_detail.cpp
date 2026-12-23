@@ -8,7 +8,7 @@
 namespace skatepark {
 namespace {
 
-constexpr double slow_frame = 0.030, too_slow_for_mid = 0.045;
+constexpr double slow_frame = 0.030, too_slow_for_mid = 0.045, too_slow_while_shading = 0.047;
 constexpr double gap = 1, before_a_gap = 0.5;
 constexpr double warm_up_seconds = 0.5, window_seconds = 2;
 constexpr int warm_up_frames = 5, slow_windows_to_step = 2;
@@ -31,9 +31,10 @@ void PictureDetail::frame(double elapsed, const DetailFrame &seen) {
             notice_ = DetailNotice::none;
     }
     const double before = std::exchange(previous_, elapsed);
+    const bool other_work = std::exchange(shading_, seen.shading) != seen.shading;
     if (rests_)
         return;
-    if (!seen.counts || !(elapsed > 0) || (elapsed > gap && before < before_a_gap)) {
+    if (!seen.counts || other_work || !(elapsed > 0) || (elapsed > gap && before < before_a_gap)) {
         warm_up();
         return;
     }
@@ -66,14 +67,16 @@ void PictureDetail::warm_up() {
 
 void PictureDetail::judge(double median) {
     if (level_ == DetailLevel::low) {
+        if (shading_ && !before_shading_)
+            return;
         rests_ = true;
-        if (median > helped * before_)
+        if (shading_ == before_shading_ && median > helped * before_)
             change(came_from_, DetailNotice::put_back);
         return;
     }
-    if (median <= slow_frame) {
+    if (median <= (shading_ ? too_slow_while_shading : slow_frame)) {
         slow_windows_ = 0;
-        descends_ = false;
+        descends_ = descends_ && median > slow_frame;
         return;
     }
     if (++slow_windows_ < slow_windows_to_step)
@@ -81,8 +84,9 @@ void PictureDetail::judge(double median) {
     if (!std::exchange(descends_, true)) {
         came_from_ = level_;
         before_ = median;
+        before_shading_ = shading_;
     }
-    const bool mid_is_enough = level_ == DetailLevel::full && median <= too_slow_for_mid;
+    const bool mid_is_enough = !shading_ && level_ == DetailLevel::full && median <= too_slow_for_mid;
     change(mid_is_enough ? DetailLevel::mid : DetailLevel::low, DetailNotice::lowered);
 }
 
