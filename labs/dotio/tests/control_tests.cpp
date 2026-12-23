@@ -701,3 +701,122 @@ TEST_CASE("observe answers the speed the player settles at, along an axis and in
         CHECK(fastest == doctest::Approx(top).epsilon(0.02));
     }
 }
+
+namespace {
+
+struct Told {
+    std::uint64_t ticks{};
+    std::uint64_t fingerprint{};
+    std::string seen;
+    std::string outcome;
+    friend bool operator==(const Told &, const Told &) = default;
+};
+
+Told told(dotio::ControlledRun &run, kinetra::ControlInterpreter &control) {
+    return {run.ticks(), run.fingerprint(), kinetra::to_json(observed(control)),
+            control.execute("outcome").value_or("")};
+}
+
+void circle(kinetra::ControlInterpreter &control, int frame) {
+    if (frame % 20 == 0)
+        control.execute("go " + std::string(frame % 40 == 0 ? "1 0.5" : "-1 0.25"));
+    if (frame % 60 == 30)
+        control.execute(frame % 120 == 30 ? "shoot 40 -40" : "cease");
+}
+
+}
+
+TEST_CASE("a branch with the run's dice sees, plays and ends as the run does, into the next life" *
+          doctest::test_suite("long")) {
+    bool died_after = false, died_before = false;
+    for (const std::uint32_t seed : {3u, 1001u})
+        for (const int at : {0, 131, 900}) {
+            CAPTURE(seed);
+            CAPTURE(at);
+            dotio::ControlledRun run(seed, dotio::Difficulty::legendary);
+            kinetra::ControlInterpreter control(run.target());
+            control.execute("view 1280 720");
+            for (int frame = 0; frame < at; ++frame) {
+                circle(control, frame);
+                run.frame();
+            }
+            const bool ended = run.target().outcome().ended;
+            const auto branch = run.branch(77);
+            run.application().simulation().roll_anew(77);
+            kinetra::ControlInterpreter branch_control(branch->target());
+            REQUIRE(told(*branch, branch_control) == told(run, control));
+            for (int frame = at; frame < at + 900; ++frame) {
+                circle(control, frame);
+                circle(branch_control, frame);
+                run.frame();
+                branch->frame();
+                if (frame % 30 == 0)
+                    REQUIRE(told(*branch, branch_control) == told(run, control));
+            }
+            CHECK(told(*branch, branch_control) == told(run, control));
+            died_before = died_before || ended;
+            died_after = died_after || (!ended && run.target().outcome().ended);
+        }
+    CHECK(died_before);
+    CHECK(died_after);
+}
+
+TEST_CASE("a branch keeps the settings a program changed in the run") {
+    for (const std::string setting : {"dotio.simulation.ups 240", "dotio.simulation.ups 30"}) {
+        CAPTURE(setting);
+        dotio::ControlledRun run(1001, dotio::Difficulty::legendary);
+        kinetra::ControlInterpreter control(run.target());
+        control.execute("view 1280 720");
+        REQUIRE(control.execute("set " + setting).value_or("").starts_with(R"({"ok":true)"));
+        const auto branch = run.branch(5);
+        run.application().simulation().roll_anew(5);
+        kinetra::ControlInterpreter branch_control(branch->target());
+        for (int frame = 0; frame < 120; ++frame) {
+            run.frame();
+            branch->frame();
+        }
+        CHECK(told(*branch, branch_control) == told(run, control));
+    }
+}
+
+TEST_CASE("a branch of a round that cannot be lost cannot be lost either") {
+    dotio::ControlledRun run(1001, dotio::Difficulty::legendary);
+    run.application().debug = true;
+    run.application().invulnerable = true;
+    run.frame();
+    const auto branch = run.branch(5);
+    run.application().simulation().roll_anew(5);
+    for (auto *each : {&run, branch.get()}) {
+        auto &world = each->application().simulation();
+        world.get_player().health = 1;
+        for (int arrow = 0; arrow < 3; ++arrow)
+            world.add_arrow(world.get_player().body.position, {});
+        for (int frame = 0; frame < 5; ++frame)
+            each->frame();
+    }
+    CHECK_FALSE(run.target().outcome().ended);
+    CHECK_FALSE(branch->target().outcome().ended);
+}
+
+TEST_CASE("a new enemy has the hits left its difficulty gives it, and a bolt takes one") {
+    for (const auto difficulty : {dotio::Difficulty::easy, dotio::Difficulty::medium, dotio::Difficulty::hard,
+                                  dotio::Difficulty::legendary}) {
+        CAPTURE(dotio::difficulty_word(difficulty));
+        dotio::ControlledRun run(7, difficulty);
+        kinetra::ControlInterpreter control(run.target());
+        auto *enemy = lone_enemy(run);
+        REQUIRE(enemy);
+        auto &world = run.application().simulation();
+        const int full = world.difficulty_settings().enemy_hits;
+        CHECK(observed(control).at("enemies").array().at(0).at("hits").number() == full);
+        world.add_bolt(enemy->body.position, {});
+        world.update_bolts(1);
+        const auto left = observed(control).at("enemies").array();
+        if (full == 1) {
+            CHECK(left.empty());
+        } else {
+            REQUIRE(left.size() == 1);
+            CHECK(left[0].at("hits").number() == full - 1);
+        }
+    }
+}
