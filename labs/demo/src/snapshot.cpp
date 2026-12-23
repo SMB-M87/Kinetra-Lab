@@ -6,6 +6,8 @@
 #include "demo/world/passing_adapter.h"
 #include "demo/world/player_walker.h"
 #include "demo/world/population.h"
+#include "demo/world/rule_runner.h"
+#include "demo/world/scene_layout.h"
 #include "demo/world/selection.h"
 #include "demo/world/showcase.h"
 #include "demo/world/showcase_legs.h"
@@ -46,7 +48,8 @@ using kinetra::StateWriter;
 namespace {
 
 constexpr std::string_view state_tag = "demo-state";
-constexpr std::uint32_t state_version = 1;
+constexpr std::uint32_t state_version = 2;
+constexpr std::size_t most_stored_rules = 4096;
 
 [[noreturn]] void invalid(const std::string &what) {
     throw std::runtime_error("Invalid demo state: " + what);
@@ -529,6 +532,55 @@ void ShowcaseRunner::restore_state(StateReader &in) {
         showcase_.reset();
 }
 
+void RuleRunner::store_state(StateWriter &out) const {
+    out.line("rules") << radius_ << seed_ << elapsed_ << rules_.size();
+    for (std::size_t i = 0; i < rules_.size(); ++i) {
+        const auto &[at, every, times, enter] = rules_[i];
+        out.line("rule") << at << every << times << entered_[i] << enter.agents;
+        write(out, enter.area);
+        out << enter.leave;
+        out.list("rule.stops", enter.stops);
+    }
+    out.count("travellers", travellers_.size());
+    for (const auto &traveller : travellers_) {
+        out.line("traveller");
+        write(out, traveller.body);
+        out << traveller.rule << traveller.next << traveller.waited << traveller.arrived;
+    }
+}
+void RuleRunner::restore_state(StateReader &in) {
+    const auto radius = in.line("rules").value<float>();
+    const auto seed = in.value<std::uint32_t>();
+    const auto elapsed = in.value<double>();
+    const auto count = in.value<std::size_t>();
+    if (!std::isfinite(elapsed) || elapsed < 0)
+        invalid("the time of the rules");
+    if (count > most_stored_rules)
+        invalid("too many rules");
+    std::vector<RulePlan> rules(count);
+    std::vector<std::uint64_t> entered(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        auto &[at, every, times, enter] = rules[i];
+        in.line("rule") >> at >> every >> times >> entered[i] >> enter.agents;
+        enter.area = read_area(in);
+        in >> enter.leave;
+        enter.stops = in.list<kinetra::Vec2>("rule.stops");
+    }
+    auto runner = checked("rules", [&] { return RuleRunner(std::move(rules), radius, seed); });
+    runner.elapsed_ = elapsed;
+    runner.entered_ = std::move(entered);
+    runner.travellers_.resize(in.count("travellers"));
+    for (auto &traveller : runner.travellers_) {
+        in.line("traveller");
+        traveller.body = read_handle(in);
+        in >> traveller.rule >> traveller.next >> traveller.waited >> traveller.arrived;
+        if (traveller.rule >= count || traveller.next >= runner.rules_[traveller.rule].enter.stops.size() ||
+            !std::isfinite(traveller.waited))
+            invalid("an agent of a rule");
+    }
+    *this = std::move(runner);
+}
+
 Simulation::Simulation(float length_scale, std::uint32_t seed)
     : length_scale_(length_scale), bodies_(length_scale), streamer_(seed, length_scale),
       walker_(length_scale), population_(length_scale) {
@@ -551,6 +603,7 @@ void Simulation::store(std::ostream &out) const {
     flow_fields_.store_state(state);
     showcase_runner().store_state(state);
     passing_adapter().store_state(state);
+    rules_.store_state(state);
     state.line("end");
 }
 
@@ -589,6 +642,7 @@ Simulation Simulation::restored(std::istream &in) {
     s.flow_fields_.restore_state(state);
     s.showcase_runner().restore_state(state);
     s.passing_adapter().restore_state(state, s.bodies_.world());
+    s.rules_.restore_state(state);
     state.line("end");
     state.end_line();
     const auto &world = s.bodies_.world();
@@ -598,8 +652,13 @@ Simulation Simulation::restored(std::istream &in) {
     for (const auto handle : s.streamer_.handles())
         if (handle != kinetra::BodyHandle{} && !world.contains(handle))
             invalid("a loaded body names no body");
+    const auto agents = std::as_const(s.population_).agents();
+    const auto travellers = s.rules_.travellers();
+    if (travellers.size() > agents.size() ||
+        !std::ranges::equal(agents.last(travellers.size()), travellers, {}, &Agent::body, &Traveller::body))
+        invalid("the agents the rules let in are not the last of the population");
     if (const auto &showcase = s.showcase_runner().showcase();
-        showcase && showcase->agent_count() > s.population_.agents().size())
+        showcase && showcase->agent_count() > agents.size() - travellers.size())
         invalid("the showcase has more agents than the population");
     return s;
 }

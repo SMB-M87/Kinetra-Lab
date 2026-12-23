@@ -18,7 +18,7 @@ void ShowcaseRunner::start(Showcase showcase, std::span<Agent> agents, PassingAd
 }
 
 void ShowcaseRunner::release(std::size_t index) {
-    if (showcase_)
+    if (showcase_ && index < showcase_->agent_count())
         showcase_->release(index);
 }
 
@@ -26,19 +26,20 @@ void ShowcaseRunner::run(TickContext &tick) {
     tick.passing.clear_events();
     if (!showcase_)
         return;
+    const auto agents = tick.agents.first(showcase_->agent_count());
     SlotKeeping keeping;
     std::vector<Vec2> positions;
     if (tick.tuning.paths.slot_assignment) {
-        for (const auto &agent : tick.agents)
+        for (const auto &agent : agents)
             positions.push_back(tick.bodies.body(agent.body()).position);
         keeping = {.assign = true, .track = tick.reciprocal_avoidance, .positions = positions};
     }
-    advance(tick.dt, tick.agents, tick.passing, keeping);
+    advance(tick.dt, agents, tick.passing, keeping);
     if (!keeping.track)
         return;
-    tick.slot_velocities.assign(tick.agents.size(), std::nullopt);
-    for (std::size_t i = 0; i < tick.agents.size(); ++i) {
-        Agent &agent = tick.agents[i];
+    tick.slot_velocities.assign(agents.size(), std::nullopt);
+    for (std::size_t i = 0; i < agents.size(); ++i) {
+        Agent &agent = agents[i];
         tick.slot_velocities[i] =
             showcase_->tracking_velocity(i, agent, positions[i], tick.tuning.motion.max_speed);
         if (tick.slot_velocities[i])

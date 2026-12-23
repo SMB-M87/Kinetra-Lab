@@ -336,6 +336,7 @@ void Simulation::arrange_layout(const SceneLayout &layout, std::uint32_t seed) {
     std::optional<Showcase> showcase;
     if (layout.script)
         showcase.emplace(build_showcase(*layout.script, layout.homes.size(), seed));
+    RuleRunner rules(layout.rules, layout.radius, seed);
     std::vector walls{
         box_body({0, -14.5f}, {23, 0.5f}, Motion::fixed), box_body({0, 14.5f}, {23, 0.5f}, Motion::fixed),
         box_body({-22.5f, 0}, {0.5f, 14}, Motion::fixed), box_body({22.5f, 0}, {0.5f, 14}, Motion::fixed)};
@@ -347,19 +348,14 @@ void Simulation::arrange_layout(const SceneLayout &layout, std::uint32_t seed) {
     if (layout.props)
         add_gravity_props(movers, walls);
     const std::size_t first_agent = movers.size();
-    for (const auto home : layout.homes) {
-        Body mover;
-        mover.motion = Motion::controlled;
-        mover.position = home;
-        mover.radius = layout.radius;
-        mover.friction = 0;
-        movers.push_back(mover);
-    }
+    for (const auto home : layout.homes)
+        movers.push_back(agent_body(home, layout.radius));
     arrange(std::move(movers), 0, std::move(walls), scenario_area);
     for (std::size_t i = 0; i < layout.homes.size(); ++i)
         population_.add(first_agent + i, layout.homes[i], seed, bodies_);
     population_.wake(scenario_area, bodies_);
     if (showcase)
         set_showcase(std::move(*showcase));
+    rules_ = std::move(rules);
 }
 }
