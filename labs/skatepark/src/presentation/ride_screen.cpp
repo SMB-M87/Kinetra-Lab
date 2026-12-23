@@ -2,6 +2,7 @@
 
 #include "kinetra_lab/status.h"
 #include "skatepark/feel.h"
+#include "skatepark/park_change.h"
 #include "skatepark/presentation/screen_parts.h"
 
 #include <kinetra/simulation/solid_scene.h>
@@ -19,7 +20,8 @@ using kinetra::Vec2;
 using kinetra::Vec3;
 
 std::array<ScreenButton, screen_actions.size()> screen_buttons(bool paused) {
-    return {{{"WATCH", "skatepark.hud.watch", 50},
+    return {{{"BUILD", "skatepark.hud.build", 48},
+             {"WATCH", "skatepark.hud.watch", 50},
              {"CAMERA", "skatepark.hud.camera", 58},
              {"RESTART", "skatepark.hud.restart", 60},
              {paused ? "RIDE" : "PAUSE", "skatepark.hud.pause", 48}}};
@@ -50,13 +52,6 @@ class ScreenBox {
     static constexpr float reach = 12;
     Vec2 low_, high_;
 };
-
-std::optional<std::size_t> part_of(const ParkScene &place, kinetra::SolidHandle solid) {
-    for (std::size_t part = 0; part < place.parts.size(); ++part)
-        if (std::ranges::find(place.parts[part], solid) != place.parts[part].end())
-            return part;
-    return std::nullopt;
-}
 
 }
 

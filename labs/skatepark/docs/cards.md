@@ -8,6 +8,7 @@ The explain cards of everything the skatepark draws, as `card` blocks: Kinetra's
 - [The rider](#the-rider)
 - [The screen](#the-screen)
 - [Watching](#watching)
+- [The builder](#the-builder)
 - [The settings panel](#the-settings-panel)
 
 [Parent guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) · [Documentation index](https://github.com/SMB-M87/Kinetra-Lab/wiki/Home)
@@ -200,6 +201,13 @@ why: The board turns under your feet; the trick counts once it is round before t
 try: Pop at speed, then hold TRICK and left; land too early and you fall.
 ```
 
+```card id=skatepark.hud.build
+title: Build
+what: Opens the builder, where you place, move, turn and remove parts; B does the same.
+why: The ride waits where it is and goes on in the park you changed.
+try: Place a kicker in front of you and ride over it.
+```
+
 ## Watching
 
 ```card id=skatepark.watch.strip
@@ -256,6 +264,78 @@ title: Flying stick
 what: Put your thumb down on the left and push it where you want to fly.
 why: Up flies where you look, so look down to come down.
 try: Hold it up and drag with the other thumb.
+```
+
+## The builder
+
+```card id=skatepark.build.strip
+title: What you hold and how full the park is
+what: The part in your hand, the number of parts, how full the park is, and why a place is refused.
+why: A phone can only draw so much, so a park has room for a limited number of parts and shapes.
+try: Hold a part over another one and read why it cannot stand there.
+```
+
+```card id=skatepark.build.move
+title: Move
+what: Picks up a part that already stands in the park; put it down in another place.
+why: What stands on a part goes along, so a platform keeps its rail.
+try: Pick up a platform with a rail on it and turn it before you put it down.
+```
+
+```card id=skatepark.build.parts
+title: More parts
+what: Shows the parts that do not fit on the screen; Q and E go through all of them.
+why: There are more parts than a small screen can show at once.
+try: Go on until you reach the bowl.
+```
+
+```card id=skatepark.build.place
+title: Place
+what: Puts the part where you see it; a click in the park or SPACE does the same.
+why: Blue fits, red does not, and the line above the buttons says why.
+try: Place a bank against a platform of the same height.
+```
+
+```card id=skatepark.build.turn
+title: Turn
+what: Turns the part 45 degrees; R does the same.
+why: Eight directions are enough to build corners, and the parts still line up.
+try: Turn a quarter pipe until it faces another one.
+```
+
+```card id=skatepark.build.remove
+title: Remove
+what: Takes the part you point at out of the park; G does the same.
+why: What stood on it goes along, because nothing can hang in the air.
+try: Remove a platform, then bring all of it back with UNDO.
+```
+
+```card id=skatepark.build.undo
+title: Undo
+what: Takes back your last change; U does the same.
+why: Every change since you opened the park can be taken back, one at a time.
+try: Press it until it turns grey: the park is as it was.
+```
+
+```card id=skatepark.build.view
+title: Turn the view
+what: Turns the camera 45 degrees around the place you look at; C does the same.
+why: A high part can hide what stands behind it.
+try: Look at your park from all eight sides.
+```
+
+```card id=skatepark.build.zoom
+title: Zoom
+what: Goes from near to far in three steps; V, the wheel and two fingers zoom as well.
+why: Near is for placing exactly, far is for the plan of the whole park.
+try: Zoom out before you place a bowl.
+```
+
+```card id=skatepark.build.ride
+title: Ride
+what: Closes the builder and rides on in the park as it is now; B does the same.
+why: When a part now stands where you were, you begin at the flag, the start.
+try: Change one part and ride the same line again.
 ```
 
 ## The settings panel
@@ -370,6 +450,13 @@ title: Controls
 what: The keys, buttons and touches of the ride.
 why: The controller has a stick and two buttons here; the rest are keys and screen buttons.
 try: Open it and read the lines.
+```
+
+```card id=skatepark.settings.building
+title: Building
+what: The keys and controller buttons that change the park.
+why: Everything has its own key, so building goes fast once you know them.
+try: Open the row, close the panel and press R while a part follows the pointer.
 ```
 
 ```card id=skatepark.settings.launcher
