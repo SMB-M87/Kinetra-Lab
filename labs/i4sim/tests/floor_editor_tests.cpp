@@ -1,6 +1,5 @@
 #include "i4sim/presentation/detail/floor_editor.h"
-#include "i4sim/presentation/session.h"
-#include "kinetra_lab/guide.h"
+#include "i4sim/testing/floor_screen.h"
 #include "kinetra_lab/testing/explain_session.h"
 
 #include <kinetra/runtime/settings_view.h>
@@ -13,15 +12,17 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
-#include <memory>
 #include <optional>
 #include <random>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace i4sim;
+using i4sim::testing::desktop;
+using i4sim::testing::phone;
+using i4sim::testing::Screen;
 using kinetra::GifButton;
 using kinetra::Key;
 using kinetra::MouseButton;
@@ -30,13 +31,10 @@ using kinetra::ui::Rect;
 using kinetra_lab::testing::count_shown;
 using kinetra_lab::testing::overlap;
 using kinetra_lab::testing::rect_of;
-using kinetra_lab::testing::run;
 using kinetra_lab::testing::shows;
 using kinetra_lab::testing::unexplained;
 
 namespace {
-constexpr Vec2 desktop{1280, 720}, phone{390, 844};
-const std::filesystem::path catalog{KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR};
 
 Vec2 cell(int column, int row) {
     return {float(column) * 240 + 120, float(row) * 240 + 120};
@@ -119,8 +117,10 @@ void check_controls(const FloorEditor &editor, Vec2 viewport) {
     CAPTURE(viewport.x);
     CAPTURE(viewport.y);
     for (const auto gif : {GifButton::shown, GifButton::hidden}) {
-        const FloorEditorLayout layout(viewport, gif);
+        const auto layout = editor.layout(viewport, gif);
         std::vector<Rect> places{layout.edit, layout.name, layout.floor};
+        if (layout.stopped)
+            places.push_back(*layout.stopped);
         if (layout.wide)
             places.push_back(layout.status);
         const auto controls = editor.controls(viewport, gif);
@@ -147,39 +147,6 @@ void check_controls(const FloorEditor &editor, Vec2 viewport) {
             CHECK(card->panel.bottom() <= layout.side.bottom() + 0.01f);
     }
 }
-
-std::shared_ptr<kinetra_lab::GuideMemory> window_memory() {
-    auto memory = std::make_shared<kinetra_lab::GuideMemory>();
-    memory->gif = std::make_shared<kinetra_lab::GifPress>();
-    return memory;
-}
-
-struct Screen {
-    kinetra::Camera2D camera{};
-    std::unique_ptr<kinetra_lab::Session> session{
-        create_session(42, catalog, std::nullopt, false, 200, window_memory())};
-    SyntheticInput input{};
-
-    explicit Screen(Vec2 viewport) {
-        camera.viewport = viewport;
-        frames(2);
-    }
-    void frames(int count = 3) { run(*session, input, camera, count); }
-    void click(std::string_view card, std::size_t nth = 0) {
-        CAPTURE(card);
-        const auto rect = rect_of(*session, card, nth);
-        REQUIRE(rect.has_value());
-        input.move_to(rect->center()).click();
-        frames();
-    }
-    void open_editor() {
-        click("i4sim.screen.new_floor");
-        if (!editing())
-            click("i4sim.screen.new_floor");
-        REQUIRE(editing());
-    }
-    bool editing() const { return session->status() == "Editing | MY FLOOR 1"; }
-};
 }
 
 TEST_CASE("the controls stay in the window and apart at every size") {
@@ -207,6 +174,48 @@ TEST_CASE("the controls stay in the window and apart at every size") {
         CHECK(desk.editor.draft().problems().size() == 5);
         check_controls(desk.editor, viewport);
     }
+}
+
+TEST_CASE("the line about the stopped run makes room beside every name, and leaves the rest in place") {
+    for (const Vec2 viewport : {desktop, phone, Vec2{1920, 1080}, Vec2{844, 390}, Vec2{1024, 768},
+                                Vec2{768, 1024}, Vec2{360, 640}, Vec2{320, 568}, Vec2{412, 915}})
+        for (const auto &name : {std::string("MY FLOOR 1"), std::string(30, 'W')}) {
+            FloorEditor editor(starting_floor(name));
+            editor.label({name, "saved until you close the program", FloorKept::lost});
+            const auto before = editor.layout(viewport, GifButton::shown);
+            CHECK_FALSE(before.stopped.has_value());
+            CHECK(editor.stopped_text().empty());
+            CHECK(editor.run_label() == "RUN");
+            editor.run_stopped(42.7);
+            CHECK(editor.stopped_text() == "The run stopped at 0:42.");
+            CHECK(editor.run_label() == "RUN FROM 0:00");
+            check_controls(editor, viewport);
+            const auto after = editor.layout(viewport, GifButton::shown);
+            REQUIRE(after.stopped.has_value());
+            CHECK(after.floor.bottom() == doctest::Approx(before.floor.bottom()));
+            CHECK(after.side.top() == doctest::Approx(before.side.top()));
+            CHECK(after.run.top() == doctest::Approx(before.run.top()));
+            if (after.wide)
+                CHECK(after.floor.size.y == doctest::Approx(before.floor.size.y));
+        }
+}
+
+TEST_CASE("the line about the stopped run reads its time as a clock, and RUN warns about problems first") {
+    FloorEditor editor(starting_floor("MY FLOOR 1"));
+    for (const auto &[seconds, clock] : {std::pair{0.4, "0:00"}, std::pair{59.99, "0:59"},
+                                         std::pair{725.0, "12:05"}, std::pair{3725.0, "1:02:05"}}) {
+        editor.run_stopped(seconds);
+        CHECK(editor.stopped_text() == "The run stopped at " + std::string(clock) + ".");
+    }
+    editor.run_stopped(std::nullopt);
+    CHECK(editor.stopped_text().empty());
+    editor.run_stopped(42);
+    auto floor = starting_floor("MY FLOOR 1");
+    floor.producers.pop_back();
+    FloorEditor broken(floor);
+    broken.run_stopped(42);
+    REQUIRE_FALSE(broken.draft().problems().empty());
+    CHECK(broken.run_label() == "RUN ANYWAY");
 }
 
 TEST_CASE("mouse and touch place, move, draw and undo at both sizes") {
@@ -511,21 +520,6 @@ TEST_CASE("a run comes back to the same floor, history and selection") {
     }
 }
 
-TEST_CASE("BLUEPRINTS in the editor goes back to the list and forgets the floor") {
-    Screen screen(desktop);
-    screen.open_editor();
-    screen.click("i4sim.editor.viper");
-    screen.click("i4sim.editor.delete");
-    CHECK(shows(*screen.session, "i4sim.editor.problems"));
-    screen.input.tap(Key::control);
-    screen.frames();
-    screen.click("i4sim.editor.leave");
-    CHECK(screen.session->status() == "Loadscreen");
-    CHECK(shows(*screen.session, "i4sim.screen.new_floor"));
-    screen.open_editor();
-    CHECK_FALSE(shows(*screen.session, "i4sim.editor.problems"));
-}
-
 TEST_CASE("Ctrl with a key edits, and Ctrl alone still opens the settings") {
     Screen screen(desktop);
     screen.open_editor();
@@ -759,15 +753,14 @@ TEST_CASE("any row of clicks, fingers, keys and window sizes leaves a valid floo
 }
 
 TEST_CASE("every card beside NEW FLOOR on the first page loads the floor that it names") {
-    const auto cards = catalog_cards(catalog);
+    const auto cards = catalog_cards(KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR);
     const std::size_t scenes = count_shown(*Screen(desktop).session, "i4sim.screen.scene");
     REQUIRE(scenes > 1);
     for (std::size_t nth = 0; nth < scenes; ++nth) {
         CAPTURE(nth);
         Screen screen(desktop);
-        screen.click("i4sim.screen.scene", nth);
-        if (screen.session->status() == "Loadscreen")
-            screen.click("i4sim.screen.scene", nth);
+        screen.open("i4sim.screen.scene", nth);
+        screen.click("i4sim.floor.run");
         CHECK(screen.session->status().starts_with(load_blueprint(cards[nth].path).name));
     }
 }
@@ -826,9 +819,8 @@ TEST_CASE("a shipped blueprint after a floor of your own goes back to the bluepr
     screen.frames();
     screen.click("i4sim.editor.leave");
     REQUIRE(screen.session->status() == "Loadscreen");
-    screen.click("i4sim.screen.scene");
-    if (screen.session->status() == "Loadscreen")
-        screen.click("i4sim.screen.scene");
+    screen.open("i4sim.screen.scene");
+    screen.click("i4sim.floor.run");
     REQUIRE(screen.session->status() != "Loadscreen");
     CHECK(screen.session->status().find("MY FLOOR 1") == std::string::npos);
     screen.input.tap(Key::control);
@@ -1010,8 +1002,11 @@ TEST_CASE(
                                                           : Vec2{viewport.x * 0.65f, viewport.y * 0.4f});
         screen.frames(10);
         screen.input.tap(Key::enter);
+        screen.frames(10);
+        screen.input.tap(Key::enter);
         screen.frames(60);
-        CHECK(screen.session->status().starts_with(load_blueprint(catalog_cards(catalog).front().path).name));
+        CHECK(screen.session->status().starts_with(
+            load_blueprint(catalog_cards(KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR).front().path).name));
     }
 }
 

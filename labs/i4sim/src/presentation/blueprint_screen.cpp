@@ -9,9 +9,7 @@
 #include <kinetra/view/actions.h>
 
 #include <algorithm>
-#include <array>
-#include <cstdint>
-#include <cstdlib>
+#include <exception>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -22,80 +20,240 @@ namespace i4sim {
 using namespace kinetra;
 
 namespace {
-constexpr std::size_t own_cards = 1;
+constexpr std::string_view heading = "I4SIM";
 
-constexpr int picture_width = 320, picture_height = 180, plus_reach = 20, plus_half_width = 3;
+bool has_panel(const StartCard &card) {
+    return card.kind != StartCardKind::new_floor && card.kind != StartCardKind::broken;
+}
 
-std::shared_ptr<const RgbaImage> new_floor_picture() {
-    const auto &colors = theme().colors;
-    const std::array channels{colors.accent.r, colors.accent.g, colors.accent.b};
-    std::vector<std::uint8_t> pixels;
-    pixels.reserve(std::size_t(picture_width) * picture_height * 4);
-    for (int y = 0; y < picture_height; ++y)
-        for (int x = 0; x < picture_width; ++x) {
-            const int across = std::abs(2 * x + 1 - picture_width),
-                      down = std::abs(2 * y + 1 - picture_height);
-            const bool plus =
-                std::max(across, down) < 2 * plus_reach && std::min(across, down) < 2 * plus_half_width;
-            for (const float channel : channels)
-                pixels.push_back(plus ? std::uint8_t(channel * 255) : std::uint8_t{8});
-            pixels.push_back(255);
-        }
-    return std::make_shared<const RgbaImage>(picture_width, picture_height, pixels);
+std::string_view card_of(StartCardKind kind) {
+    switch (kind) {
+    case StartCardKind::new_floor:
+        return "i4sim.screen.new_floor";
+    case StartCardKind::own:
+        return "i4sim.screen.own";
+    case StartCardKind::broken:
+        return "i4sim.screen.broken";
+    case StartCardKind::scene:
+        return "i4sim.screen.scene";
+    case StartCardKind::blueprint:
+        break;
+    }
+    return "i4sim.screen.blueprint";
+}
+
+bool same_card(const StartCard &a, const StartCard &b) {
+    if (a.kind != b.kind)
+        return false;
+    if (a.floor && b.floor)
+        return same_floor(*a.floor, *b.floor);
+    return a.path == b.path;
+}
+
+LaunchChoice choice_of(const std::vector<StartCard> &cards) {
+    LaunchChoice choice{.name = std::string(heading), .description = {}, .configurations = {}};
+    for (std::size_t card = 0; card < cards.size(); ++card) {
+        LaunchEntry entry{.name = cards[card].name, .text = cards[card].text, .preview = cards[card].picture};
+        if (cards[card].kind != StartCardKind::broken)
+            entry.configuration = card;
+        choice.configurations.push_back(cards[card].name);
+        choice.entries.push_back(std::move(entry));
+    }
+    return choice;
 }
 }
 
 BlueprintScreen::BlueprintScreen(std::filesystem::path directory) : directory_(std::move(directory)) {
 }
 
-void BlueprintScreen::refresh() {
+void BlueprintScreen::refresh(std::vector<StartCard> own) {
+    shipped_.clear();
     cards_.clear();
+    panel_.reset();
     menu_.reset();
-    cards_ = catalog_cards(directory_);
-    if (cards_.empty())
+    for (const auto &card : catalog_cards(directory_))
+        shipped_.push_back(shipped_card(card));
+    if (shipped_.empty())
         throw std::runtime_error("No JSON blueprints found in " + directory_.string());
-    menu_ = std::make_unique<LaunchMenu>(choices(), "I4SIM LOADSCREEN", LauncherButton::every_page);
+    show(std::move(own), 0);
 }
 
-std::vector<LaunchChoice> BlueprintScreen::choices() const {
-    std::vector<LaunchChoice> result;
-    result.push_back(
-        {"NEW FLOOR", "Start from a small floor that already runs.", {}, 0, new_floor_picture(), {}, {}});
-    for (const auto &card : cards_)
-        result.push_back({card.name, card.text, {}, 0});
+void BlueprintScreen::show(std::vector<StartCard> own, std::size_t selected) {
+    cards_ = std::move(own);
+    cards_.insert(cards_.end(), shipped_.begin(), shipped_.end());
+    menu_ = std::make_unique<LaunchMenu>(std::vector{choice_of(cards_)}, std::string(heading),
+                                         LauncherButton::every_page);
+    menu_->show_configurations({0, selected});
+}
+
+void BlueprintScreen::renew(std::vector<StartCard> own, const std::optional<FloorFile> &left) {
+    if (!menu_)
+        return;
+    panel_.reset();
+    StartCard at = cards_.at(menu_->selected());
+    if (at.kind == StartCardKind::own && left)
+        at.floor = left;
+    show(std::move(own), 0);
+    for (std::size_t card = 0; card < cards_.size(); ++card)
+        if (cards_[card].kind != StartCardKind::broken && same_card(cards_[card], at))
+            menu_->show_configurations({0, card});
+}
+
+void BlueprintScreen::relist(std::vector<StartCard> own, const FloorFile &floor) {
+    auto panel = std::move(panel_);
+    renew(std::move(own));
+    const auto listed = std::ranges::find_if(cards_, [&floor](const StartCard &card) {
+        return card.kind == StartCardKind::own && same_floor(*card.floor, floor);
+    });
+    if (listed == cards_.end())
+        return;
+    opened_ = std::size_t(listed - cards_.begin());
+    panel_ = std::move(panel);
+}
+
+void BlueprintScreen::removed(std::vector<StartCard> own) {
+    panel_.reset();
+    show(std::move(own), 0);
+    std::size_t next = std::min(opened_, cards_.size() - 1);
+    while (next > 0 && cards_[next].kind == StartCardKind::broken)
+        --next;
+    menu_->show_configurations({0, next});
+}
+
+void BlueprintScreen::still_there(std::vector<StartCard> own, const FloorFile &floor, std::string reason) {
+    relist(std::move(own), floor);
+    if (panel_)
+        panel_->still_there(cards_[opened_].name, *cards_[opened_].floor->floor, std::move(reason));
+}
+
+void BlueprintScreen::renamed(std::vector<StartCard> own, const FloorFile &floor) {
+    relist(std::move(own), floor);
+    if (panel_)
+        panel_->renamed(floor.name);
+}
+
+void BlueprintScreen::changed_elsewhere(std::vector<StartCard> own, const FloorFile &floor,
+                                        std::string reason) {
+    relist(std::move(own), floor);
+    if (panel_)
+        panel_->changed_elsewhere(cards_[opened_].name, *cards_[opened_].floor->floor, std::move(reason));
+}
+
+void BlueprintScreen::refuse(const FloorFile &floor, std::string reason) {
+    if (!panel_)
+        return;
+    cards_[opened_].floor = floor;
+    panel_->refuse(std::move(reason));
+}
+
+bool BlueprintScreen::open_floor(std::string_view entry) {
+    if (!menu_)
+        return false;
+    for (std::size_t card = 0; card < cards_.size(); ++card)
+        if (cards_[card].kind == StartCardKind::own && cards_[card].floor->entry == entry) {
+            menu_->show_configurations({0, card});
+            open_panel(card, {-1, -1}, false);
+            return true;
+        }
+    return false;
+}
+
+void BlueprintScreen::open_panel(std::size_t card, Vec2 mouse, bool touched) {
+    const auto &chosen = cards_.at(card);
+    opened_ = card;
+    if (chosen.kind == StartCardKind::own)
+        panel_.emplace(chosen.name, *chosen.floor->floor,
+                       chosen.floor->state == FloorState::saved
+                           ? std::vector{PanelRow::run, PanelRow::edit, PanelRow::rename, PanelRow::remove}
+                           : std::vector{PanelRow::run, PanelRow::edit, PanelRow::remove},
+                       std::string{}, mouse, touched);
+    else
+        panel_.emplace(chosen.name, load_blueprint(chosen.path), std::vector{PanelRow::run, PanelRow::copy},
+                       chosen.kind == StartCardKind::scene ? "without its scenario" : "", mouse, touched);
+}
+
+ScreenEvent BlueprintScreen::choose(std::size_t card, const Input &input) {
+    menu_->show_configurations({0, card});
+    if (cards_.at(card).kind == StartCardKind::new_floor)
+        return {.action = ScreenAction::new_floor, .clicked = true};
+    try {
+        open_panel(card, input.mouse, !input.fingers.empty());
+    } catch (const std::exception &) {
+        return {.action = ScreenAction::load, .blueprint = cards_.at(card).path, .clicked = true};
+    }
+    return {.clicked = true};
+}
+
+ScreenEvent BlueprintScreen::read_panel(const Input &input, Vec2 viewport) {
+    const auto event = panel_->update(input, viewport);
+    const auto &card = cards_.at(opened_);
+    if (event.closed)
+        panel_.reset();
+    if (event.name)
+        return {.action = ScreenAction::rename,
+                .floor = card.floor,
+                .name = *event.name,
+                .clicked = event.clicked};
+    if (!event.pressed)
+        return {.clicked = event.clicked};
+    if (event.pressed == PanelRow::confirm_remove)
+        return {.action = ScreenAction::remove, .floor = card.floor, .clicked = event.clicked};
+    panel_.reset();
+    ScreenEvent result{.blueprint = card.path, .floor = card.floor, .clicked = event.clicked};
+    switch (*event.pressed) {
+    case PanelRow::run:
+        result.action = card.floor ? ScreenAction::run_own : ScreenAction::load;
+        break;
+    case PanelRow::edit:
+        result.action = ScreenAction::edit_own;
+        break;
+    case PanelRow::copy:
+        result.action = ScreenAction::edit_copy;
+        break;
+    case PanelRow::rename:
+    case PanelRow::remove:
+    case PanelRow::confirm_remove:
+    case PanelRow::keep:
+        break;
+    }
     return result;
 }
 
 ScreenEvent BlueprintScreen::update(const Input &input, Vec2 viewport, std::string_view message) {
+    if (panel_ && message.empty())
+        return read_panel(input, viewport);
     const auto actions = kinetra::ui_actions(input);
     if (actions[UiAction::back].started || actions[UiAction::menu].started)
-        return {ScreenAction::leave, {}};
+        return {.action = ScreenAction::leave};
     if (!menu_)
-        return {actions[UiAction::confirm].started ? ScreenAction::rediscover : ScreenAction::none, {}};
+        return {.action = actions[UiAction::confirm].started ? ScreenAction::rediscover : ScreenAction::none};
     const auto choice = menu_->update(input, viewport, message);
     if (menu_->error_closed())
-        return {ScreenAction::dismiss, {}};
-    if (choice && choice->application < own_cards)
-        return {ScreenAction::new_floor, {}};
+        return {.action = ScreenAction::dismiss};
     if (choice)
-        return {ScreenAction::load, cards_.at(choice->application - own_cards).path};
+        return choose(choice->configuration, input);
     if (menu_->exit_requested())
-        return {ScreenAction::exit, {}};
-    return {menu_->launcher_requested() ? ScreenAction::leave : ScreenAction::none, {}};
+        return {.action = ScreenAction::exit};
+    if (menu_->launcher_requested())
+        return {.action = ScreenAction::leave};
+    const auto overlay = menu_->overlay_card();
+    if (overlay && message.empty() && actions.point.started && !input.fingers.empty() &&
+        has_panel(cards_.at(*overlay)))
+        return choose(*overlay, input);
+    return {};
 }
 
 void BlueprintScreen::explain(kinetra::ui::Frame &frame, Vec2 viewport) const {
     if (!menu_)
         return;
+    if (panel_) {
+        panel_->explain(frame, viewport);
+        return;
+    }
     const auto layout = menu_->layout(viewport);
     const std::size_t first = menu_->page() * MenuLayout::page_size;
-    for (std::size_t slot = 0; slot < MenuLayout::page_size && first + slot < own_cards + cards_.size();
-         ++slot) {
-        const std::size_t choice = first + slot;
-        frame.explain(layout.card(slot), choice < own_cards                    ? "i4sim.screen.new_floor"
-                                         : cards_[choice - own_cards].showcase ? "i4sim.screen.scene"
-                                                                               : "i4sim.screen.blueprint");
-    }
+    for (std::size_t slot = 0; slot < MenuLayout::page_size && first + slot < cards_.size(); ++slot)
+        frame.explain(layout.card(slot), card_of(cards_[first + slot].kind));
     if (menu_->shows(FooterButton::launcher))
         frame.explain(layout.launcher_button, "i4sim.screen.launcher");
     if (menu_->shows(FooterButton::exit))
@@ -116,7 +274,10 @@ kinetra::ui::MessageCardLayout load_error_card(const kinetra::ui::Theme &theme, 
 
 void BlueprintScreen::draw(Runtime &runtime, std::string_view message) const {
     if (menu_) {
-        menu_->draw(runtime, message);
+        menu_->draw(runtime, message, {}, [this](Runtime &frame) {
+            if (panel_)
+                panel_->draw(frame);
+        });
         return;
     }
     const auto &theme = runtime.theme();

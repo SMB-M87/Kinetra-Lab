@@ -25,8 +25,7 @@ constexpr float darkest = 0.72f, lighter_per_metre = 0.16f, lightest = 1.45f;
 constexpr float thinnest = 1.5f;
 constexpr int strips = 12;
 constexpr float marker_length = 0.8f, marker_width = 0.24f, least_marker = 18, closer_per_metre = 0.4f;
-constexpr Color rider_color{0.98f, 0.45f, 0.12f}, front_color{1, 0.95f, 0.75f},
-    fallen_color{0.85f, 0.12f, 0.15f};
+constexpr Color front_color{1, 0.95f, 0.75f}, fallen_color{0.85f, 0.12f, 0.15f};
 constexpr Color shadow{0, 0, 0, 0.35f};
 
 Color at_height(Surface surface, float height) {
@@ -268,13 +267,14 @@ void draw_around(Renderer &renderer, const Surroundings &around, float pixel) {
     }
 }
 
-void draw_rider(Renderer &renderer, const Rider &rider, Vec2 at, float above, float pixel) {
+void draw_rider(Renderer &renderer, const Rider &rider, Vec2 at, float above, float pixel, Color color) {
     const auto &board = rider.state().board;
     const Vec2 ahead{board.forward().x, board.forward().y};
     const float size = std::max(1.f, least_marker * pixel / marker_length);
     const float lifted = size * (1 + closer_per_metre * above);
     const float angle = kinetra::length(ahead) > 0 ? kinetra::signed_angle({1, 0}, ahead) : 0;
-    const Color color = rider.state().stance == Stance::fallen ? fallen_color : rider_color;
+    if (rider.state().stance == Stance::fallen)
+        color = fallen_color;
     renderer.circle(at, marker_length * size / 2, shadow);
     renderer.box(at, Vec2{marker_length, marker_width} * (lifted / 2), angle, color);
     renderer.circle(at + ahead * (rider.state().travel * marker_length * lifted / 2),
