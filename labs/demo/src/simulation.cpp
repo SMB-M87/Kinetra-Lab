@@ -214,13 +214,14 @@ bool Simulation::teleport(Vec2 destination) {
 }
 
 bool Simulation::walk_to(Vec2 destination) {
-    int fallbacks = 0, plans = 0;
+    int fallbacks = 0, plans = 0, searches = 0;
     const bool walking =
         walker_.walk_to(bodies_.body(bodies_.player()).position, destination,
                         route_planning(streamer_.navigation(), streamer_.corridor_grid(), tuning_.paths,
-                                       tuning_.motion, length_scale_, &fallbacks, &plans));
+                                       tuning_.motion, length_scale_, &fallbacks, &plans, &searches));
     smoothing_fallbacks_ += std::uint64_t(fallbacks);
     route_plans_ += std::uint64_t(plans);
+    route_searches_ += std::uint64_t(searches);
     return walking;
 }
 
@@ -305,6 +306,7 @@ void Simulation::update(float dt, const PlayerControl &control) {
     avoidance_limited_ = context.avoidance_limited;
     smoothing_fallbacks_ += std::uint64_t(context.smoothing_fallbacks);
     route_plans_ += std::uint64_t(context.route_plans);
+    route_searches_ += std::uint64_t(context.route_searches);
     field_builds_ += context.field_builds;
     if (!tuning_.paths.flow_fields)
         flow_fields_.clear();

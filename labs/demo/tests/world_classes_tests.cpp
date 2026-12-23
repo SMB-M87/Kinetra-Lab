@@ -1,18 +1,22 @@
 #include "demo/input/commands.h"
 #include "demo/simulation.h"
+#include "demo/world/agent.h"
 #include "demo/world/body_store.h"
 #include "demo/world/flow_fields.h"
 #include "demo/world/motion_aids.h"
 #include "demo/world/passing_adapter.h"
 #include "demo/world/player_walker.h"
 #include "demo/world/population.h"
+#include "demo/world/route.h"
 #include "demo/world/selection.h"
 #include "demo/world/showcase.h"
 #include "demo/world/showcase_runner.h"
 #include "demo/world/terrain_streamer.h"
 #include "demo/world/tick.h"
+#include "demo/world/tuning.h"
 
 #include <kinetra/simulation/path_smoothing.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <doctest/doctest.h>
 
@@ -21,7 +25,9 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <random>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -55,6 +61,10 @@ std::vector<float> mover_xs(const BodyStore &store) {
     for (const auto mover : store.movers())
         result.push_back(store.body(mover).position.x);
     return result;
+}
+
+Vec2 direction_of(const demo::FlowGuide &guide, Vec2 position) {
+    return guide.field->marched(*guide.raster, guide.origin).direction(position - guide.origin);
 }
 }
 
@@ -186,6 +196,39 @@ TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of
     CHECK(kinetra::length(target - from) <= 2.0001f);
 }
 
+TEST_CASE("a route counts as searched unless its goal is in sight of its start (#247)") {
+    const kinetra::Aabb area{{-10, -10}, {10, 10}};
+    kinetra::Navigation navigation;
+    navigation.rebuild(area, {kinetra::box_body({0, -2}, {1, 6}, kinetra::Motion::fixed)});
+    const kinetra::CorridorGrid grid{area.min - Vec2{0.5f, 0.5f}, {1, 1}};
+    const Vec2 open{-6, 0}, pressed{-1.5f, 0};
+    REQUIRE(navigation.clear(open, open));
+    REQUIRE_FALSE(navigation.clear(pressed, pressed));
+    struct Case {
+        Vec2 from, to;
+        int searches;
+    };
+    for (const auto method : {kinetra::PathSmoothing::none, kinetra::PathSmoothing::funnel_catmull_rom}) {
+        CAPTURE(int(method));
+        int plans = 0, searches = 0, expected_plans = 0, expected_searches = 0;
+        const auto planner = demo::route_planner(
+            demo::route_planning(navigation, grid, demo::PathSettings{.smoothing = method},
+                                 demo::MotionTuning{}, 1, nullptr, &plans, &searches));
+        for (const Case &c :
+             {Case{open, {-6, 6}, 0}, Case{open, {6, 0}, 1}, Case{open, {0, 0}, 1}, Case{pressed, {6, 0}, 1},
+              Case{pressed, {-8, 0}, 1}, Case{open, {-8, 0}, 0}, Case{open, {1e9f, 0}, 1}}) {
+            CAPTURE(c.from.x);
+            CAPTURE(c.to.x);
+            planner(c.from, c.to);
+            CHECK(plans == ++expected_plans);
+            CHECK(searches == (expected_searches += c.searches));
+        }
+    }
+    const auto uncounted =
+        demo::route_planning(navigation, grid, demo::PathSettings{}, demo::MotionTuning{}, 1, nullptr);
+    CHECK(demo::route_planner(uncounted)(open, {6, 0}) == navigation.path(open, {6, 0}));
+}
+
 TEST_CASE("a trip that starts against an obstacle counts the fallbacks of its route after the departure") {
     const kinetra::Aabb area{{-10, -10}, {10, 10}};
     kinetra::Navigation navigation;
@@ -235,7 +278,7 @@ TEST_CASE("flow fields group goals around anchors, march from every goal and las
     CHECK(guides[0]->reach == doctest::Approx(2 + std::sqrt(2.f)));
     CHECK(guides[0]->reached({6, 3}));
     CHECK_FALSE(guides[0]->reached({-6, 0}));
-    const Vec2 direction = guides[0]->direction({-3, 0});
+    const Vec2 direction = direction_of(*guides[0], {-3, 0});
     CHECK(kinetra::length(direction) == doctest::Approx(1));
     CHECK(std::abs(direction.y) > 0.1f);
     CHECK(guides[0]->bottom({7.2f, 1.1f}));
@@ -254,6 +297,358 @@ TEST_CASE("flow fields group goals around anchors, march from every goal and las
     CHECK(exact.update(navigation, grid, area, 1, same, 2, 0, guides) == 1);
     CHECK_THROWS_AS(exact.update(navigation, grid, area, 1, same, 1, 0, guides), std::invalid_argument);
     CHECK_THROWS_AS(exact.update(navigation, grid, area, 1, same, 2, -1, guides), std::invalid_argument);
+}
+
+namespace {
+
+demo::Agent agent_for(Vec2 position, Vec2 goal) {
+    Body body;
+    body.position = position;
+    demo::Agent agent({}, 0, position);
+    agent.update_visibility({{-20, -20}, {20, 20}}, body);
+    agent.retarget(goal);
+    return agent;
+}
+
+Vec2 aim_of(demo::Agent &agent, Vec2 position, const kinetra::Navigation &navigation,
+            const demo::Tuning &tuning, const demo::FlowGuide &guide) {
+    Body body;
+    body.position = position;
+    const demo::RoutePlanning planning{.navigation = navigation};
+    return agent.advance_navigation(1.f / 120, body, planning, tuning, &guide) - position;
+}
+
+}
+
+TEST_CASE(
+    "a flow field is marched once an agent steers by it, and the groups last while the goals do (#247)") {
+    const kinetra::Aabb area{{-10, -10}, {10, 10}};
+    kinetra::Navigation navigation;
+    navigation.rebuild(area, {kinetra::box_body({0, -2}, {1, 6}, kinetra::Motion::fixed)});
+    const kinetra::CorridorGrid grid{area.min - Vec2{0.5f, 0.5f}, {1, 1}};
+    demo::FlowFields fields;
+    std::vector<std::optional<demo::FlowGuide>> guides;
+    std::vector<demo::FlowTraveller> travellers{
+        {{-6, 0}, {6, 0}}, {{-6, 2}, {7, 1}}, {{-6, -2}, {8.5f, 2.5f}}};
+    REQUIRE(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 1);
+    REQUIRE(guides[0]);
+    CHECK_FALSE(guides[0]->reached({-3, 0}));
+    CHECK_FALSE(guides[0]->bottom({-3, 0}));
+    CHECK_FALSE(guides[0]->field->distances);
+    const Vec2 direction = direction_of(*guides[0], {-3, 0});
+    CHECK(kinetra::length(direction) == doctest::Approx(1));
+    REQUIRE(guides[1]->field->distances);
+    for (int tick = 0; tick < 3; ++tick) {
+        for (auto &traveller : travellers)
+            traveller.position.x += 0.1f;
+        CHECK(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 0);
+        REQUIRE(guides.size() == 3);
+        REQUIRE(guides[0]);
+        REQUIRE(guides[1]);
+        CHECK_FALSE(guides[2]);
+        CHECK(guides[0]->field == guides[1]->field);
+        CHECK(guides[0]->field->distances);
+        CHECK(direction_of(*guides[0], {-3, 0}) == direction);
+    }
+    CHECK(fields.update(navigation, grid, area, 1, travellers, 2, 1, guides) == 0);
+    CHECK(guides[0]);
+    CHECK_FALSE(guides[1]);
+    CHECK(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 0);
+    CHECK(guides[1]);
+    travellers[2].goal = {6, 1};
+    CHECK(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 0);
+    REQUIRE(guides[2]);
+    CHECK(guides[2]->field == guides[0]->field);
+    travellers.pop_back();
+    CHECK(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 0);
+    CHECK(guides.size() == 2);
+    CHECK(fields.update(navigation, grid, area, 2, travellers, 2, 2, guides) == 1);
+    CHECK_FALSE(guides[0]->field->distances);
+}
+
+TEST_CASE("an agent on a flow field aims at the farthest point it sees of a walk down the field (#247)") {
+    const kinetra::Aabb area{{-10, -10}, {10, 10}};
+    kinetra::Navigation navigation;
+    navigation.rebuild(area, {kinetra::box_body({0, -2}, {1, 6}, kinetra::Motion::fixed)});
+    const kinetra::CorridorGrid grid{area.min - Vec2{0.5f, 0.5f}, {1, 1}};
+    demo::FlowFields fields;
+    std::vector<std::optional<demo::FlowGuide>> guides;
+    const Vec2 goal{6, 0};
+    const std::vector<demo::FlowTraveller> travellers{{{-6, 0}, goal}, {{-6, 2}, {7, 1}}};
+    REQUIRE(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 1);
+    REQUIRE(guides[0]);
+    int whole = 0, cut = 0, bent = 0;
+    for (const Vec2 from : {Vec2{-6, 0}, Vec2{-5, 2}, Vec2{-3, 0}, Vec2{-2.5f, 3}, Vec2{-2.2f, 4}}) {
+        CAPTURE(from.x);
+        CAPTURE(from.y);
+        REQUIRE(navigation.clear(from, from));
+        REQUIRE_FALSE(navigation.clear(from, goal));
+        for (const float length : {1.f, 3.f, 6.f}) {
+            CAPTURE(length);
+            demo::Tuning tuning;
+            tuning.paths.flow_field_walk = length;
+            std::vector<Vec2> ahead;
+            guides[0]->walk(from, length, ahead);
+            REQUIRE_FALSE(ahead.empty());
+            std::size_t seen = 0;
+            while (seen + 1 < ahead.size() && navigation.clear(from, ahead[seen + 1]))
+                ++seen;
+            (seen + 1 == ahead.size() ? whole : cut) += 1;
+            auto agent = agent_for(from, goal);
+            const Vec2 aim = aim_of(agent, from, navigation, tuning, *guides[0]);
+            CHECK(agent.on_field());
+            CHECK(agent.steers_without_route());
+            CHECK(agent.route().empty());
+            CHECK(kinetra::length(aim) == doctest::Approx(2));
+            const Vec2 expected = kinetra::normalized(ahead[seen] - from);
+            CHECK(kinetra::length(aim / 2 - expected) < 1e-4f);
+            bent += kinetra::length(expected - direction_of(*guides[0], from)) > 0.05f;
+        }
+    }
+    CHECK(whole > 0);
+    CHECK(cut > 0);
+    CHECK(bent > 0);
+}
+
+TEST_CASE("an agent leaves its flow field for a route once it sees its own goal, not another's (#247)") {
+    const kinetra::Aabb area{{-10, -10}, {10, 10}};
+    kinetra::Navigation navigation;
+    navigation.rebuild(area, {kinetra::box_body({3.5f, 2}, {0.3f, 0.3f}, kinetra::Motion::fixed)});
+    const kinetra::CorridorGrid grid{area.min - Vec2{0.5f, 0.5f}, {1, 1}};
+    demo::FlowFields fields;
+    std::vector<std::optional<demo::FlowGuide>> guides;
+    const Vec2 from{-8, 0}, open{6, 0}, hidden{6, 1.9f};
+    const std::vector<demo::FlowTraveller> travellers{{from, open}, {from, hidden}};
+    REQUIRE(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 1);
+    REQUIRE(guides[0]);
+    REQUIRE(guides[1]);
+    REQUIRE(guides[0]->field == guides[1]->field);
+    REQUIRE(navigation.clear(from, open));
+    REQUIRE_FALSE(navigation.clear(from, hidden));
+    const demo::Tuning tuning;
+
+    auto sees = agent_for(from, open);
+    const Vec2 straight = aim_of(sees, from, navigation, tuning, *guides[0]);
+    CHECK_FALSE(sees.on_field());
+    CHECK_FALSE(sees.steers_without_route());
+    REQUIRE_FALSE(sees.route().empty());
+    CHECK(sees.route().back() == open);
+    CHECK(straight.y == doctest::Approx(0));
+    CHECK(straight.x > 0);
+
+    auto waits = agent_for(from, hidden);
+    aim_of(waits, from, navigation, tuning, *guides[1]);
+    CHECK(waits.on_field());
+    CHECK(waits.route().empty());
+    const Vec2 past{-8, -8};
+    REQUIRE(navigation.clear(past, hidden));
+    REQUIRE_FALSE(guides[1]->reached(past));
+    aim_of(waits, past, navigation, tuning, *guides[1]);
+    CHECK_FALSE(waits.on_field());
+    REQUIRE_FALSE(waits.route().empty());
+    CHECK(waits.route().back() == hidden);
+}
+
+TEST_CASE(
+    "an agent whose goal lies far outside the grid stands still on a flow field as without one (#247)") {
+    const kinetra::Aabb area{{-10, -10}, {10, 10}};
+    kinetra::Navigation navigation;
+    navigation.rebuild(area, {kinetra::box_body({0, -2}, {1, 6}, kinetra::Motion::fixed)});
+    const kinetra::CorridorGrid grid{area.min - Vec2{0.5f, 0.5f}, {1, 1}};
+    const Vec2 from{-6, 0};
+    for (const Vec2 goal : {Vec2{30, 0}, Vec2{1e5f, 1e5f}, Vec2{1e9f, 0}}) {
+        CAPTURE(goal.x);
+        demo::FlowFields fields;
+        std::vector<std::optional<demo::FlowGuide>> guides;
+        const std::vector<demo::FlowTraveller> travellers{{from, goal}, {{-6, 2}, goal}};
+        REQUIRE(fields.update(navigation, grid, area, 1, travellers, 2, 2, guides) == 1);
+        REQUIRE(guides[0]);
+        auto agent = agent_for(from, goal);
+        Vec2 aim{1, 1};
+        CHECK_NOTHROW(aim = aim_of(agent, from, navigation, demo::Tuning{}, *guides[0]));
+        CHECK(aim == Vec2{});
+        CHECK_FALSE(agent.on_field());
+        CHECK(agent.route().empty());
+    }
+}
+
+TEST_CASE("a crowd sent far outside the grid keeps ticking with flow fields as without them (#247)") {
+    for (const bool flow_fields : {false, true}) {
+        CAPTURE(flow_fields);
+        demo::Simulation scene(0, 5, demo::Scenario::rally);
+        scene.tuning().paths.flow_fields = flow_fields;
+        kinetra::Camera2D camera;
+        camera.viewport = {1280, 800};
+        scene.stream(camera);
+        scene.target_agents({1e5f, 1e5f});
+        for (int tick = 0; tick < 3; ++tick)
+            CHECK_NOTHROW(scene.update(1.f / 120, {}));
+    }
+}
+
+TEST_CASE("the walk down a flow field grows with the scene's length scale (#247)") {
+    const float scale = 4;
+    const auto aim_at = [](float size) {
+        const kinetra::Aabb area{{-10 * size, -10 * size}, {10 * size, 10 * size}};
+        kinetra::Navigation navigation(size, 0.85f * size);
+        navigation.rebuild(area,
+                           {kinetra::box_body({0, -2 * size}, {size, 6 * size}, kinetra::Motion::fixed)});
+        const kinetra::CorridorGrid grid{area.min - Vec2{size, size} / 2, {size, size}};
+        demo::FlowFields fields;
+        std::vector<std::optional<demo::FlowGuide>> guides;
+        const Vec2 goal = Vec2{6, 0} * size, from = Vec2{-2.5f, 3} * size;
+        const std::vector<demo::FlowTraveller> travellers{{from, goal}, {from, goal}};
+        REQUIRE(fields.update(navigation, grid, area, 1, travellers, 2, 2 * size, guides) == 1);
+        Body body;
+        body.position = from;
+        demo::Agent agent({}, 0, from, 0, size);
+        agent.update_visibility({area.min * 2, area.max * 2}, body);
+        agent.retarget(goal);
+        const Vec2 aim = aim_of(agent, from, navigation, demo::Tuning{}, *guides[0]);
+        REQUIRE(agent.on_field());
+        return aim;
+    };
+    const Vec2 one = aim_at(1), scaled = aim_at(scale);
+    CHECK(kinetra::length(one) == doctest::Approx(2));
+    CHECK(kinetra::length(scaled) == doctest::Approx(2 * scale));
+    CHECK(kinetra::length(scaled / scale - one) < 1e-3f);
+}
+
+TEST_CASE("the default flow field joins goals 3 units apart and not those of rooms 4 apart (#247)") {
+    const kinetra::Aabb area{{-10, -10}, {10, 10}};
+    kinetra::Navigation navigation;
+    navigation.rebuild(area, {});
+    const kinetra::CorridorGrid grid{area.min - Vec2{0.5f, 0.5f}, {1, 1}};
+    const demo::PathSettings paths;
+    CHECK_FALSE(paths.flow_fields);
+    for (const auto &[apart, joined] : {std::pair{3.f, 1u}, std::pair{4.f, 0u}}) {
+        CAPTURE(apart);
+        demo::FlowFields fields;
+        std::vector<std::optional<demo::FlowGuide>> guides;
+        const std::vector<demo::FlowTraveller> travellers{{{-6, 0}, {2, 0}}, {{-6, 2}, {2 + apart, 0}}};
+        CHECK(fields.update(navigation, grid, area, 1, travellers, paths.flow_field_agents,
+                            paths.flow_field_radius, guides) == joined);
+    }
+}
+
+TEST_CASE("flow fields kept between ticks guide as those restored and grouped anew each tick (#247)") {
+    const kinetra::Aabb area{{-10, -10}, {10, 10}};
+    kinetra::Navigation navigation;
+    navigation.rebuild(area, {kinetra::box_body({0, -2}, {1, 6}, kinetra::Motion::fixed)});
+    const kinetra::CorridorGrid grid{area.min - Vec2{0.5f, 0.5f}, {1, 1}};
+    std::mt19937 random(247);
+    const auto below = [&](std::uint32_t count) { return int(random() % count); };
+    const auto place = [&] { return Vec2{float(below(17) - 8), float(below(17) - 8)}; };
+    const auto goal = [&] { return Vec2{float(below(9)), float(below(9) - 4)}; };
+    demo::FlowFields kept, anew;
+    std::vector<std::optional<demo::FlowGuide>> kept_guides, anew_guides;
+    std::vector<demo::FlowTraveller> travellers;
+    for (int i = 0; i < 12; ++i)
+        travellers.push_back({place(), goal()});
+    int agents = 3, guided = 0, built = 0, unchanged = 0;
+    float radius = 3;
+    std::uint64_t revision = 1;
+    for (int tick = 0; tick < 1200; ++tick) {
+        CAPTURE(tick);
+        const int event = below(16);
+        if (event < 4)
+            travellers[std::size_t(below(std::uint32_t(travellers.size())))].goal = goal();
+        else if (event == 4)
+            std::swap(travellers.front().goal, travellers.back().goal);
+        else if (event == 5 && travellers.size() > 2)
+            travellers.pop_back();
+        else if (event == 6 && travellers.size() < 16)
+            travellers.push_back({place(), goal()});
+        else if (event == 7)
+            radius = float(1 + below(4));
+        else if (event == 8)
+            agents = 2 + below(3);
+        else if (event == 9 && below(8) == 0)
+            ++revision;
+        else
+            ++unchanged;
+        std::stringstream text;
+        {
+            kinetra::StateWriter out(text);
+            anew.store_state(out);
+        }
+        kinetra::StateReader in(text);
+        anew.restore_state(in);
+        const auto kept_built =
+            kept.update(navigation, grid, area, revision, travellers, agents, radius, kept_guides);
+        REQUIRE(kept_built ==
+                anew.update(navigation, grid, area, revision, travellers, agents, radius, anew_guides));
+        REQUIRE(kept.size() == anew.size());
+        REQUIRE(kept_guides.size() == travellers.size());
+        REQUIRE(anew_guides.size() == travellers.size());
+        built += int(kept_built);
+        for (std::size_t i = 0; i < travellers.size(); ++i) {
+            REQUIRE(kept_guides[i].has_value() == anew_guides[i].has_value());
+            if (!kept_guides[i])
+                continue;
+            ++guided;
+            REQUIRE(kept_guides[i]->anchor == anew_guides[i]->anchor);
+            REQUIRE(kept_guides[i]->reach == anew_guides[i]->reach);
+            REQUIRE(kinetra::length(travellers[i].goal - kept_guides[i]->anchor) <= radius);
+            REQUIRE(direction_of(*kept_guides[i], travellers[i].position) ==
+                    direction_of(*anew_guides[i], travellers[i].position));
+        }
+    }
+    CHECK(guided > 0);
+    CHECK(built > 0);
+    CHECK(unchanged > 0);
+}
+
+TEST_CASE("a traveller beside a group too small joins the next group's field a tick later (#247)") {
+    const kinetra::Aabb area{{-10, -10}, {10, 10}};
+    kinetra::Navigation navigation;
+    navigation.rebuild(area, {});
+    const kinetra::CorridorGrid grid{area.min - Vec2{0.5f, 0.5f}, {1, 1}};
+    demo::FlowFields fields;
+    std::vector<std::optional<demo::FlowGuide>> guides;
+    const Vec2 from{-6, 0};
+    const std::vector<demo::FlowTraveller> travellers{
+        {from, {0, 0}}, {from, {2, 0}}, {from, {3.5f, 0}}, {from, {4, 0}}, {from, {4.5f, 0}}};
+    REQUIRE(fields.update(navigation, grid, area, 1, travellers, 3, 2, guides) == 1);
+    CHECK_FALSE(guides[1]);
+    REQUIRE(guides[2]);
+    CHECK(guides[2]->anchor == Vec2{3.5f, 0});
+    for (int tick = 0; tick < 2; ++tick) {
+        CHECK(fields.update(navigation, grid, area, 1, travellers, 3, 2, guides) == 0);
+        CHECK_FALSE(guides[0]);
+        REQUIRE(guides[1]);
+        CHECK(guides[1]->field == guides[2]->field);
+    }
+}
+
+TEST_CASE("the player's walk counts as searched only when its goal is out of sight (#247)") {
+    demo::Simulation scene(0, 42, demo::Scenario::maze);
+    const Vec2 from = scene.bodies().body(scene.bodies().player()).position;
+    const auto &navigation = scene.streamer().navigation();
+    const Vec2 hidden{16, 8}, seen = from + Vec2{0.5f, 0};
+    REQUIRE_FALSE(navigation.clear(from, hidden));
+    REQUIRE(navigation.clear(from, seen));
+    const auto plans = scene.route_plans(), searches = scene.route_searches();
+    scene.walk_to(seen);
+    CHECK(scene.route_plans() == plans + 1);
+    CHECK(scene.route_searches() == searches);
+    REQUIRE(scene.walk_to(hidden));
+    CHECK(scene.route_plans() == plans + 2);
+    CHECK(scene.route_searches() == searches + 1);
+}
+
+TEST_CASE("the tuning refuses a walk down a flow field that is not finite or not above zero (#247)") {
+    demo::Tuning tuning;
+    CHECK_NOTHROW(demo::validate(tuning));
+    tuning.paths.flow_field_walk = 0.5f;
+    CHECK_NOTHROW(demo::validate(tuning));
+    for (const float walk :
+         {0.f, -1.f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        CAPTURE(walk);
+        tuning.paths.flow_field_walk = walk;
+        CHECK_THROWS_WITH_AS(demo::validate(tuning), doctest::Contains("a finite walk above zero"),
+                             std::invalid_argument);
+    }
 }
 
 TEST_CASE("the player's walk ends on input and at its goal, and refuses a point that is not finite") {

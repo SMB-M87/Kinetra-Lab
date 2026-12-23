@@ -20,13 +20,17 @@ struct RoutePlanning {
     bool pursuit{};
     int *fallbacks{};
     int *plans{};
+    int *searches{};
 };
 
 inline RoutePlanning route_planning(const kinetra::Navigation &navigation, kinetra::CorridorGrid grid,
                                     const PathSettings &paths, const MotionTuning &motion, float length_scale,
-                                    int *fallbacks, int *plans = nullptr) {
-    RoutePlanning planning{
-        .navigation = navigation, .pursuit = paths.pursuit, .fallbacks = fallbacks, .plans = plans};
+                                    int *fallbacks, int *plans = nullptr, int *searches = nullptr) {
+    RoutePlanning planning{.navigation = navigation,
+                           .pursuit = paths.pursuit,
+                           .fallbacks = fallbacks,
+                           .plans = plans,
+                           .searches = searches};
     if (paths.smoothing == kinetra::PathSmoothing::none)
         return planning;
     planning.smoothing = {.method = paths.smoothing,
@@ -38,12 +42,14 @@ inline RoutePlanning route_planning(const kinetra::Navigation &navigation, kinet
 
 inline auto route_planner(const RoutePlanning &planning) {
     return [planning](kinetra::Vec2 from, kinetra::Vec2 to) {
-        auto route = planning.navigation.path(from, to);
+        const auto &navigation = planning.navigation;
+        auto route = navigation.path(from, to);
         if (planning.plans)
             ++*planning.plans;
+        if (planning.searches && (route.empty() || !navigation.clear(from, to)))
+            ++*planning.searches;
         if (planning.smoothing.method == kinetra::PathSmoothing::none)
             return route;
-        const auto &navigation = planning.navigation;
         const auto clear = [&navigation](kinetra::Vec2 a, kinetra::Vec2 b) { return navigation.clear(a, b); };
         const bool departs = route.size() > 1 && !navigation.clear(from, from);
         const kinetra::Vec2 start = departs ? route.front() : from;

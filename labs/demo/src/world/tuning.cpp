@@ -24,9 +24,9 @@ void validate(const Tuning &tuning) {
         int(tuning.paths.smoothing) > int(kinetra::PathSmoothing::fillet))
         throw std::invalid_argument("Demo tuning: unknown path smoothing");
     if (tuning.paths.flow_field_agents < 2 || !std::isfinite(tuning.paths.flow_field_radius) ||
-        tuning.paths.flow_field_radius < 0)
-        throw std::invalid_argument(
-            "Demo tuning: a flow field needs at least two agents and a finite radius of "
-            "zero or more");
+        tuning.paths.flow_field_radius < 0 || !std::isfinite(tuning.paths.flow_field_walk) ||
+        tuning.paths.flow_field_walk <= 0)
+        throw std::invalid_argument("Demo tuning: a flow field needs at least two agents, a finite radius of "
+                                    "zero or more and a finite walk above zero");
 }
 }
