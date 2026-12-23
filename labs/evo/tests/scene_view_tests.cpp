@@ -816,7 +816,7 @@ TEST_CASE("in 2D a rock or a piece of food that ends at the window's edge still 
     world.scatter_food({});
     REQUIRE(world.rocks().size() == 1);
     REQUIRE_FALSE(world.food().empty());
-    const auto rock = world.rocks()[0];
+    const auto boulder = world.rocks()[0];
     const Vec2 food = *std::ranges::max_element(world.food(), {}, &Vec2::x);
     Window window;
     Played played(std::move(world));
@@ -836,7 +836,7 @@ TEST_CASE("in 2D a rock or a piece of food that ends at the window's edge still 
         return green_beside(0.01f) - green_beside(1);
     };
     CHECK(softened(food, settings.food_radius) > 0);
-    CHECK(softened(rock.position, rock.radius) > 0);
+    CHECK(softened(boulder.position, boulder.radius) > 0);
 }
 
 TEST_CASE("Evo has no VIEW row yet, and TAB leaves its view alone") {
