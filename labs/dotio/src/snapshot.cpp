@@ -94,14 +94,29 @@ void restore_pool(StateReader &in, std::string_view tag, TrackerData<T, Size> &p
         pool[i].restore_state(in);
 }
 
+enum class StoredLevel { none, usual_weights, own_weights };
+
+StoredLevel stored_level(const std::optional<StrengthLevel> &level) {
+    if (!level)
+        return StoredLevel::none;
+    auto usual = *level;
+    usual.set_weights(pursuit_weights);
+    return *level == usual ? StoredLevel::usual_weights : StoredLevel::own_weights;
+}
 void store_level(StateWriter &out, const StrengthLevel &level) {
     out << level.group_size << level.budget << level.monte_carlo_from << level.noise
         << level.reaction_decisions;
+    if (stored_level(level) == StoredLevel::own_weights)
+        out << level.territory_weight << level.exits_weight << level.distance_weight;
 }
-StrengthLevel read_level(StateReader &in) {
+StrengthLevel read_level(StateReader &in, StoredLevel stored) {
     StrengthLevel level{};
     in >> level.group_size >> level.budget >> level.monte_carlo_from >> level.noise >>
         level.reaction_decisions;
+    if (stored == StoredLevel::own_weights)
+        in >> level.territory_weight >> level.exits_weight >> level.distance_weight;
+    if (!valid_weights(level.weights()))
+        invalid("pursuit weights");
     return level;
 }
 
@@ -298,7 +313,7 @@ void PursuitPlanner::store_state(StateWriter &out) const {
     out.line("pursuit") << ring_.size();
     for (const auto &cell : ring_)
         write(out, cell);
-    out << goals_set_ << override_.has_value();
+    out << goals_set_ << stored_level(override_);
     if (override_)
         store_level(out, *override_);
     out << window_.has_value();
@@ -306,7 +321,7 @@ void PursuitPlanner::store_state(StateWriter &out) const {
         write(out, window_->center());
         out << window_->revision();
     }
-    out << key_.has_value();
+    out << stored_level(key_ ? std::optional(key_->level) : std::nullopt);
     if (key_) {
         out << key_->player;
         store_level(out, key_->level);
@@ -335,18 +350,18 @@ void PursuitPlanner::restore_state(StateReader &in, const Grid &grid, std::size_
         cell = read_optional_cell(in);
     const auto goals_set = in.value<bool>();
     std::optional<StrengthLevel> level;
-    if (in.value<bool>())
-        level = read_level(in);
+    if (const auto stored = in.choice(StoredLevel::own_weights); stored != StoredLevel::none)
+        level = read_level(in, stored);
     std::optional<SearchWindow> window;
     if (in.value<bool>()) {
         const auto center = read_cell(in);
         window.emplace(grid, center, in.value<std::uint64_t>());
     }
     std::optional<Key> key;
-    if (in.value<bool>()) {
+    if (const auto stored = in.choice(StoredLevel::own_weights); stored != StoredLevel::none) {
         Key read;
         in >> read.player;
-        read.level = read_level(in);
+        read.level = read_level(in, stored);
         read.members = in.list<std::size_t>("pursuit.members");
         key = std::move(read);
     }

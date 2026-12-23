@@ -23,12 +23,29 @@ namespace dotio {
 class Grid;
 class Simulation;
 
+inline constexpr kinetra::PursuitWeights pursuit_weights{.territory = 0, .exits = 0, .distance = 8};
+inline constexpr kinetra::GameValue most_pursuit_weight = 1000;
+
+bool valid_weights(const kinetra::PursuitWeights &weights);
+
 struct StrengthLevel {
     std::size_t group_size;
     std::uint64_t budget;
     std::size_t monte_carlo_from;
     int noise;
     int reaction_decisions;
+    kinetra::GameValue territory_weight = pursuit_weights.territory;
+    kinetra::GameValue exits_weight = pursuit_weights.exits;
+    kinetra::GameValue distance_weight = pursuit_weights.distance;
+
+    kinetra::PursuitWeights weights() const {
+        return {.territory = territory_weight, .exits = exits_weight, .distance = distance_weight};
+    }
+    void set_weights(const kinetra::PursuitWeights &weights) {
+        territory_weight = weights.territory;
+        exits_weight = weights.exits;
+        distance_weight = weights.distance;
+    }
 
     friend bool operator==(const StrengthLevel &, const StrengthLevel &) = default;
 };
@@ -44,10 +61,10 @@ inline constexpr std::array<StrengthLevel, max_strength + 1> strength_levels{{
 inline constexpr double monte_carlo_exploration = 0.1;
 inline constexpr std::size_t playout_rounds = 0;
 
-inline constexpr kinetra::PursuitWeights pursuit_weights{.territory = 0, .exits = 0, .distance = 8};
 inline constexpr std::size_t pursuit_distance_cap = 64;
 
-kinetra::PursuitRules pursuit_rules(std::vector<std::uint32_t> speeds, kinetra::PursuitCapture capture);
+kinetra::PursuitRules pursuit_rules(std::vector<std::uint32_t> speeds, kinetra::PursuitCapture capture,
+                                    const kinetra::PursuitWeights &weights = pursuit_weights);
 
 inline constexpr int window_reach = 6;
 inline constexpr std::size_t goal_rounds = 3;
