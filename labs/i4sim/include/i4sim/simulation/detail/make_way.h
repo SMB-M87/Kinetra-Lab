@@ -22,6 +22,10 @@ struct Wait {
     std::size_t holder{};
     std::optional<unsigned> failed_round{};
     std::optional<std::uint64_t> acted{};
+    float closest{};
+    std::uint64_t moved{};
+    unsigned remedies{};
+    std::uint64_t rests_until{};
     bool open{}, sealed{};
 };
 
@@ -34,7 +38,9 @@ class MakeWay {
     void update(Goals &goals, std::span<const Product> products, const Shuttle &shuttle,
                 const StallDetector &stalls);
 
-    static bool traffic_clear(const Goals &goals, const Mover &mover, std::span<const Vec2> route);
+    enum class Regions { avoided, crossed };
+    static bool traffic_clear(const Goals &goals, const Mover &mover, std::span<const Vec2> route,
+                              Regions regions = Regions::avoided);
     static bool shortcut_clear(const Goals &goals, const Mover &mover, std::span<const Vec2> remaining);
 
     void store_state(kinetra::StateWriter &out) const;

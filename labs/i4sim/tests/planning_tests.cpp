@@ -869,6 +869,20 @@ class SealedPassage {
         m.goal_source = GoalKind::parking_staging;
     }
     void place(std::size_t mover, Vec2 position) { fleet_.movers[mover].body.position = position; }
+    detail::RouteProgress &progress(std::size_t mover) { return fleet_.progress[mover]; }
+    bool yields(std::size_t mover) const { return fleet_.yields_to_cycle(mover); }
+    bool yields_still(std::size_t mover) const { return yields(mover) && fleet_.yields[mover]->arrived; }
+    Vec2 refuge(std::size_t mover) const { return fleet_.yields[mover]->route.route().back(); }
+    void wait_for_each_other(std::uint64_t ticks) {
+        kinetra::WaitForGraph graph(fleet_.movers.size());
+        graph.add_wait(0, 1);
+        graph.add_wait(1, 0);
+        wait_in(graph, ticks);
+    }
+    void steer() {
+        fleet_.controls.assign(fleet_.movers.size(), std::nullopt);
+        detail::MakeWay::steer_yields(floor_, fleet_, step_);
+    }
     void coordinate_parking() { goals().coordinate_parking(); }
     void arrive(std::size_t mover) {
         auto &m = fleet_.movers[mover];
@@ -881,6 +895,9 @@ class SealedPassage {
         kinetra::WaitForGraph graph(fleet_.movers.size());
         if (holder)
             graph.add_wait(0, *holder);
+        wait_in(graph, ticks);
+    }
+    void wait_in(const kinetra::WaitForGraph &graph, std::uint64_t ticks) {
         for (std::uint64_t tick = 0; tick < ticks; ++tick) {
             ++now_;
             auto now = goals();
@@ -1319,8 +1336,8 @@ Simulation yielding_into_a_third() {
     floor.cell_size = {200, 200};
     floor.mover_max_extent = 155;
     floor.producer_max_queue = 2;
-    const std::vector<Vec2> starts{{700, 100}, {900, 300}, {300, 300}, {900, 100}},
-        goals{{300, 100}, {500, 100}, {700, 300}, {700, 100}};
+    const std::vector<Vec2> starts{{300, 300}, {100, 300}, {100, 100}, {700, 300}},
+        goals{{300, 100}, {900, 100}, {500, 100}, {100, 100}};
     for (std::size_t i = 0; i < starts.size(); ++i)
         floor.movers.push_back(
             {std::to_string(i), Model::apm4330, starts[i] - mover_spec(Model::apm4330).dimension / 2});
@@ -1418,4 +1435,154 @@ TEST_CASE("one member of each cycle yields in the tick the cycle closes, and all
     for (const std::size_t i : {0U, 1U, 2U, 3U})
         CHECK_FALSE(simulation.fleet().movers[i].moving());
     CHECK(simulation.motion().collisions() == 0);
+}
+
+namespace {
+SealedPassage head_on_after_a_remedy(float width = 400) {
+    SealedPassage scene(passage(width, {{900, 300}, {1100, 300}, {2100, 100}}), {2100, 300});
+    scene.send(1, {100, 300});
+    scene.wait_for_each_other(1);
+    for (std::uint64_t tick = 0; tick < 4 * scene.retry() && !scene.yields(1); ++tick)
+        scene.wait_for_each_other(1);
+    REQUIRE(scene.yields(1));
+    REQUIRE_FALSE(scene.yields(0));
+    return scene;
+}
+
+void let_the_remedy_fail(SealedPassage &scene) {
+    for (std::uint64_t tick = 0; scene.yields(1); ++tick) {
+        REQUIRE(tick < 4 * scene.retry());
+        scene.wait_for(std::nullopt, 1);
+    }
+}
+}
+
+TEST_CASE("remedies that keep failing leave the movers alone longer and longer, also while they shuffle") {
+    for (const float shuffle : {0.f, 12.f}) {
+        CAPTURE(shuffle);
+        SealedPassage scene(passage(200, {{900, 300}, {1100, 300}}), {2100, 300});
+        scene.send(1, {100, 300});
+        const std::vector<Vec2> places{scene.mover(0).body.position, scene.mover(1).body.position};
+        std::vector<std::uint64_t> begun;
+        for (std::uint64_t tick = 0; tick < 60 * 200; ++tick) {
+            const bool before = scene.yields(0) || scene.yields(1);
+            for (const std::size_t i : {0U, 1U})
+                scene.place(i, places[i] + Vec2{(tick / 40) % 2 == 0 ? 0.f : shuffle, 0});
+            scene.wait_for_each_other(1);
+            if (!before && (scene.yields(0) || scene.yields(1)))
+                begun.push_back(tick);
+        }
+        REQUIRE(begun.size() > 4);
+        CHECK(begun.size() < 14);
+        CHECK(begun.back() - begun[begun.size() - 2] > 10 * 200);
+    }
+}
+
+TEST_CASE("a remedy that fails puts none of the timers of the last resort back") {
+    auto scene = head_on_after_a_remedy();
+    scene.progress(1).no_progress = 700;
+    scene.progress(1).route_recovery_attempts = 3;
+    scene.progress(1).best_remaining = 10;
+    let_the_remedy_fail(scene);
+    CHECK(scene.progress(1).no_progress == 700);
+    CHECK(scene.progress(1).route_recovery_attempts == 3);
+    CHECK(scene.progress(1).best_remaining == 10);
+}
+
+namespace {
+struct Parting {
+    double seconds{};
+    std::uint64_t contacts{};
+};
+
+struct Trip {
+    Vec2 start, goal;
+};
+
+Parting time_to_part(Blueprint floor, const std::vector<Trip> &trips, const MotionSettings &motion,
+                     double limit) {
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    for (std::size_t i = 0; i < trips.size(); ++i)
+        floor.movers.push_back(
+            {std::to_string(i), Model::apm4330, trips[i].start - mover_spec(Model::apm4330).dimension / 2});
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(motion);
+    for (std::size_t i = 0; i < trips.size(); ++i)
+        REQUIRE(simulation.move_to(i, trips[i].goal));
+    simulation.run();
+    const auto &movers = simulation.fleet().movers;
+    while (std::ranges::any_of(movers, &Mover::moving) && simulation.time() < limit)
+        simulation.tick();
+    return {simulation.time(), simulation.motion().collisions()};
+}
+
+Parting head_on(int cells_to_the_bay, bool mirrored, const MotionSettings &motion, double limit) {
+    const float bay = 2000 + 200.f * float(cells_to_the_bay), end = std::max(4200.f, bay + 400);
+    const auto placed = [&](Vec2 position, float width) {
+        return mirrored ? Vec2{end - position.x - width, position.y} : position;
+    };
+    Blueprint floor;
+    floor.name = "a lane of one cell with its only bay behind the pair";
+    floor.dimension = {end, 600};
+    floor.zones = {{"north", {0, 0}, {end, 200}},
+                   {"before the bay", placed({0, 400}, bay), {bay, 200}},
+                   {"past the bay", placed({bay + 200, 400}, end - bay - 200), {end - bay - 200, 200}}};
+    return time_to_part(floor,
+                        {{placed({300, 300}, 0), placed({end - 100, 300}, 0)},
+                         {placed({3700, 300}, 0), placed({100, 300}, 0)}},
+                        motion, limit);
+}
+
+Parting ring_of_three(int cells_to_the_bay, std::size_t late, float behind, const MotionSettings &motion,
+                      double limit) {
+    const float middle = 1600, bay = middle - 200.f * float(cells_to_the_bay), end = 2 * middle + 200;
+    Blueprint floor;
+    floor.name = "three lanes that meet, with one bay";
+    floor.dimension = {end, middle + 400};
+    floor.zones = {{"northwest", {0, 0}, {middle, middle}},
+                   {"northeast", {middle + 200, 0}, {middle, middle}},
+                   {"before the bay", {0, middle + 200}, {bay, 200}},
+                   {"past the bay", {bay + 200, middle + 200}, {end - bay - 200, 200}}};
+    const float lane = middle + 100;
+    std::vector<Trip> trips{{{lane - 1000, lane}, {lane, 100}},
+                            {{lane, lane - 1000}, {end - 100, lane}},
+                            {{lane + 1000, lane}, {100, lane}}};
+    const std::vector<Vec2> back{{-behind, 0}, {0, -behind}, {behind, 0}};
+    trips[late].start = trips[late].start + back[late];
+    return time_to_part(floor, trips, motion, limit);
+}
+}
+
+TEST_CASE("the wait-for graph parts a head-on pair no later than the policies, however far the bay lies") {
+    for (const bool mirrored : {false, true})
+        for (const int cells : {1, 2, 3, 5, 8, 13}) {
+            CAPTURE(mirrored);
+            CAPTURE(cells);
+            const auto graph = head_on(cells, mirrored, on_graph(every_policy()), 60);
+            const auto policies = head_on(cells, mirrored, every_policy(), 60);
+            CHECK(graph.seconds < 60);
+            CHECK(graph.seconds <= policies.seconds);
+            CHECK(graph.contacts == 0);
+        }
+}
+
+TEST_CASE("the wait-for graph parts every ring of three, over seven starts no later than the policies") {
+    for (const int cells : {0, 1, 3, 6}) {
+        CAPTURE(cells);
+        double on_the_graph = 0, by_policies = 0;
+        for (const auto &[late, behind] : std::vector<std::pair<std::size_t, float>>{
+                 {0, 0.f}, {0, 60.f}, {0, 120.f}, {1, 60.f}, {1, 120.f}, {2, 60.f}, {2, 120.f}}) {
+            CAPTURE(late);
+            CAPTURE(behind);
+            const auto graph = ring_of_three(cells, late, behind, on_graph(every_policy()), 60);
+            CHECK(graph.seconds < 60);
+            CHECK(graph.contacts == 0);
+            on_the_graph += graph.seconds;
+            by_policies += ring_of_three(cells, late, behind, every_policy(), 60).seconds;
+        }
+        CHECK(on_the_graph <= by_policies);
+    }
 }

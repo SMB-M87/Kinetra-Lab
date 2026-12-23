@@ -23,7 +23,9 @@ struct Yield {
     kinetra::RouteFollower route{route_settings};
     Vec2 origin;
     std::uint64_t since{};
+    std::size_t beneficiary{};
     bool arrived{};
+    bool cleared{};
 };
 
 struct RouteProgress {
