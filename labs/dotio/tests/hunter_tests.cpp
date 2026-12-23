@@ -777,6 +777,7 @@ TEST_CASE("a hunter that comes in again starts from standstill on a way from its
     auto world = seeded();
     const auto player = world->get_player().body.position;
     auto &hunter = hunted(*world, player);
+    stream(*world, 0, phone);
     const auto &floor = world->grid().navigation();
     const kinetra::DistanceField walk(floor, player);
     std::optional<Vec2> outside;
