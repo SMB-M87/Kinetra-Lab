@@ -1,0 +1,286 @@
+# demo
+kinetra_demo:a group that stays settles around its last stop, and goes back there when it is sent away (#911)
+kinetra_demo:a script that keeps slots or roams does not notice a wave that stays away from it (#911)
+kinetra_demo:a wave keeps its second after many intervals, at any tick rate (#911)
+kinetra_demo:an agent beside a group that has settled at its stop has reached it, whatever its rule (#911)
+kinetra_demo:each repeat enters on its own second while the tick rate changes, and none too many (#911)
+kinetra_demo_bench_adapter:a run at another tick rate plays the same seconds in its own ticks and reports in seconds
+kinetra_demo_bench_adapter:the clearance shortfall counts a run's last tick and keeps the most of the ticks before
+kinetra_demo_bench_adapter:the clearance shortfall is that of the closest two agents over every pair and tick
+kinetra_demo_bench_adapter:the clearance shortfall is the clearance once two agents touch, and never more
+kinetra_demo_bench_adapter:the guarantee keeps the variant's own clearance at every tick rate, and a fault in it does not
+kinetra_demo_characterization:Bottleneck reproduces its recorded characterization
+kinetra_demo_effects:the last action and its ring keep their place when walking moves the world's origin
+kinetra_demo_scene_file:a file with walls, props, a script and rules is written as it was read, and runs the same (#911)
+kinetra_demo_scene_file:every authored scene written as a file and read back runs as the code's world
+kinetra_demo_scene_file:the waves of a scene file enter and leave at their seconds (#911)
+kinetra_demo_scene_file:what reads without a problem also runs, at the limits of the file too (#911)
+kinetra_demo_terrain:loaded and unloaded walls are every wall of a free camera's floor exactly once, wherever the player goes (#1355)
+
+# dotio
+kinetra_dotio_feedback:every kill of a played round is one moment, and the death is the last one
+kinetra_dotio_feedback:the world runs the same with its moments watched and unwatched
+
+# evo
+kinetra_evo:AGAIN after a win takes the next seed, with an empty ladder and family (#1206)
+kinetra_evo:a drought halves the growth of food for its minute, one at a time, and then ends (#694)
+kinetra_evo:a failed try at a hut in the large world costs its wood and keeps its stones
+kinetra_evo:a field laid out in the tick the last grazer dies wins the run (#1206)
+kinetra_evo:a founder in the maze does not starve against a wall
+kinetra_evo:a large world stored mid-life goes on tick for tick, with its rules, its start and its places
+kinetra_evo:a line at the river has no hut before stone came across, and builds one after
+kinetra_evo:a line keeps to its start until its first fire, and then founds camps round its hearths
+kinetra_evo:a line that dies after a field from before it was loaded has lost (#1206)
+kinetra_evo:a line's children mutate by its own rates (#650)
+kinetra_evo:a loaded world takes the next seed after a win, and its own start again after a loss (#1206)
+kinetra_evo:a loaded world's ladder says of an earlier step only what the world still tells (#1206)
+kinetra_evo:a mutation chance of 0 breeds copies, and a higher one does not (#1203)
+kinetra_evo:a new run keeps the rules changed in LAB, after a loss and after a win (#1206)
+kinetra_evo:a run is won in the tick of its first field, the same at one tick and at a hundred a frame (#1206)
+kinetra_evo:a run that ended stands still in PLAY, goes on in LAB, and keeps its first ending (#1206)
+kinetra_evo:a seeded meadow is the recorded one on every platform
+kinetra_evo:a sent mind with random signs on huge weights and genes at their ends breaks nothing (#615)
+kinetra_evo:a world loaded past its first field is not won by the field it already has (#1206)
+kinetra_evo:a world of minds stored mid-life goes on tick for tick
+kinetra_evo:at the river a creature feels and walks in the large world as it does in the river map of today
+kinetra_evo:creatures have bodies: pressed toward one point they keep apart, without bodies they pile up
+kinetra_evo:crowds keep the fingerprints they had before the index of places
+kinetra_evo:from the rift the family wins when it reaches the river, whatever it built before (#1206)
+kinetra_evo:imitating a better fed neighbor spreads foraging, and is not inherited
+kinetra_evo:in the river map of today a failed try at a hut still uses up its stones
+kinetra_evo:no creature is drawn to anything behind a stone wall of the large world, as a line lives on
+kinetra_evo:only ground a creature has been near counts as explored, not where food or the view fell
+kinetra_evo:the heaviest brain a file may hold leaves every creature at a finite place (#615)
+kinetra_evo:the lineage holds every birth and death of the line, each after its parent (#1206)
+kinetra_evo:the river map of today is stored as before, and knows no place that is reached
+kinetra_evo:the same seed lives the same life from each start, and another start another
+kinetra_evo:the smallest and the largest body run at every wall at top speed, across tile edges, and none passes
+kinetra_evo:the window's line climbs at the times and generations the measurement gives for seed 1
+kinetra_evo:what grows and each camp stay off the walls, the water and the shut rift, and no camp lies across the river
+kinetra_evo:with any one system off a world lives on, keeps any plants in balance and resumes the same (#993)
+kinetra_evo_arguments:first-cart
+kinetra_evo_arguments:mode-options
+kinetra_evo_bench_adapter:a run lives the world's own ticks, and its event log changes nothing (#993)
+kinetra_evo_bench_adapter:the columns tell how the population fared, and add up (#993)
+kinetra_evo_control_record_session
+kinetra_evo_control_record_session:observed
+kinetra_evo_control_record_session:open-world
+kinetra_evo_control_record_session:rules
+kinetra_evo_explain:Evo's UPS meter stays full in every slow motion while the world keeps up (#1237)
+kinetra_evo_explain:PLAY's and LAB's rows, panel, hand and map keep inside the window and clear of one another in other windows too: laptops, a wide screen, tablets and larger phones, STATS and FRAME TIMES open and closed, except where STATS reaches the open world's map in a low window (#1202)
+kinetra_evo_explain:a name on the map overlaps no other name and stays inside the map, at every size of the land
+kinetra_evo_explain:a press beside the name being typed cancels it and does nothing else, by mouse and by finger: on x, on PLAY, on LAB, on SETTINGS and on the world, held and dragged too (#1202)
+kinetra_evo_explain:a run from the maze that reaches the river is won on its card, with ACROSS still to climb (#1206)
+kinetra_evo_explain:each shown number opens its own card, with the pointer and under a finger on a phone (#1071)
+kinetra_evo_explain:every life is counted once: at each tick the lives so far are the founders, the births and the rescued, with hunters that live in the world and through nights with a pack (#1071)
+kinetra_evo_explain:every tap on the map means its group, the place around it, the nearest place in reach or its own point
+kinetra_evo_explain:hunters that come by night are no lives of the family, and hunters that live in a world are, in red on its curve (#1071)
+kinetra_evo_explain:in PLAY and LAB nothing lies over anything else and nothing lacks a card, with STATS and FRAME TIMES open and closed, a creature chosen or not, except where STATS covers PLAY's thumb buttons (#1200), the smallest window's map and LAB hand reach over it, and FRAME TIMES has no free place on a phone or in a low window (#1202)
+kinetra_evo_explain:in debug mode the census, the flows and the chronicle stand above the picture where there is room, never over the map, each other, the counts or a chosen creature's brain (#1237, #1071)
+kinetra_evo_explain:on a phone Evo's explain card keeps clear of its touch buttons wherever the finger rests
+kinetra_evo_explain:on a phone the statistics sheet takes no pointer path from another control and gives none away: the overlays' legend, a chosen creature's brain panel, a second finger beside a held tool, and a short screen (#1200)
+kinetra_evo_explain:switching with TAB leaves Evo's run as it was, tick for tick
+kinetra_evo_explain:the card of a camp's thing and of a creature tells its own live values in every view
+kinetra_evo_explain:the curve ends at who lives now, reaches its top at the peak, and a loaded world says how far back it knows (#1071)
+kinetra_evo_explain:the desktop's hand sits bottom right and rides on the STATS sheet, clear of the top row and of a chosen creature's brain, and picks by a click in every place (#1229)
+kinetra_evo_explain:the ladder's words fit their columns, EARLIER beside a generation too (#1206)
+kinetra_evo_explain:the overlays' legend keeps the height of its title and a row where the desktop's hand or LAB's SEE row reaches into its column, with every overlay on and the statistics open, and the SEE row above it still takes a press on each of its buttons (#1229, #1202)
+kinetra_evo_explain:the statistics keep every part readable, inside the sheet and clear of each other for any count, in PLAY and LAB, from a small phone to a large window (#1237, #1071)
+kinetra_evo_world_check
+
+# i4sim
+kinetra_i4sim:an i4sim snapshot cut off at any place is refused
+kinetra_i4sim_explain:any row of clicks, fingers, keys and window sizes leaves a valid floor that stays in sight
+kinetra_i4sim_feedback:a load, a restart, a restored earlier moment and a cleared feedback show no old moments
+kinetra_i4sim_feedback:a run that is watched for feedback keeps the fingerprint of the same run without it
+kinetra_i4sim_feedback:every stall of a busy run pulses at its mover in the tick it starts and in the tick it ends
+kinetra_i4sim_floor:a quick stroke of wall leaves no gap and closes no cell beside its line
+kinetra_i4sim_floor:a wall in the last cell keeps a floor writable, whatever its cell size and length
+kinetra_i4sim_floor:after any row of edits in cells that are not square the simulation takes the floor
+kinetra_i4sim_floor:after any row of edits the simulation takes the floor and every stop is free
+kinetra_i4sim_floor:opening a floor keeps its units, its blocked cells and its walls for the simulation
+kinetra_i4sim_floor:the floor of the editor finishes orders with a fixed seed
+
+# launcher
+kinetra_gif:every lab started alone has the wrapper, at its first start and at a later one (#498)
+kinetra_menu:SKATEPARK is on the menu's second page, and its card starts the ride
+kinetra_menu:TAB in a lab without views, or in another lab, changes no lab's view
+kinetra_menu:THIS BROWSER stands under IMPORT in every lab's settings panel (#475)
+kinetra_menu:a lab started alone previews its cards without handing out its first session or saving
+kinetra_menu:after the browser's answer changed the panel, its rows still work in every lab (#475)
+kinetra_menu:every lab has an explain card for each row of its settings panel, VOLUME included (#355)
+kinetra_menu:every lab's cards page explains MY DATA's rows
+
+# reversi
+kinetra_reversi:a move that loses more discs than another is never called the best, however sure the loss is
+kinetra_reversi:a review is the same in any slices, and after a rest
+kinetra_reversi:a review looks at no more positions in a step than it may, and goes on after it is moved
+kinetra_reversi:both players get the same judgements of one game, and each its own costliest move
+kinetra_reversi:the costliest move is yours, the first of those that cost the most, and none in a game without
+kinetra_reversi:the judgement of a move stays within its budget and says when it is an estimate
+kinetra_reversi:the last twelve squares are judged exactly, as a search of every game says
+kinetra_reversi:the same board with the colors changed is told in the same words to the other side
+kinetra_reversi:the solver values an endgame as a search that goes one move deeper each time does
+kinetra_reversi_play:a table plays the same game with its opponent's thought spread over frames
+kinetra_reversi_play:after a pass TAKE BACK returns to your last own disc, also while the pass is shown
+kinetra_reversi_play:an estimate says about, an exact judgement does not
+kinetra_reversi_play:giving up ends a hint and your moves, and the board says who won
+kinetra_reversi_play:the end screen leads to the game that just ended, and back to itself
+kinetra_reversi_play:the view of the opponent and a hint show nothing of a move that was taken back
+kinetra_reversi_play:your games judge each move, mark the costliest, and lead to it by mouse, tap and M
+kinetra_reversi_play:your games open by mouse, tap and G, step through a game and lead back to the same board
+
+# shared
+kinetra_lab_scene_file:A deeply nested format or version is a problem and not a crash
+kinetra_lab_scene_file:Deep nesting anywhere in a scene file is a problem that names the kind, never a crash
+
+# skatepark
+kinetra_skatepark:A part carried off the grid by a turn of 45 degrees may be moved to its own place
+kinetra_skatepark:A part moved to its own place or turned all the way round leaves what stands on it alone
+kinetra_skatepark:A push moves a rider who starts or restarts on a slope of the reference park's land
+kinetra_skatepark:A rider beside a tree that stays rides on when a part arrives elsewhere, on every side of the tree
+kinetra_skatepark:A rider on a thin lip lies on it with the board, and one who hangs on a steep bank falls and gets up
+kinetra_skatepark:A rider stays on the board at an edge up to the catch speed, and a harder hit throws the rider off
+kinetra_skatepark:A rider who begins to crouch at any distance before an edge stays on the board
+kinetra_skatepark:A rider who comes down backwards lies on a quarter's thin lip and hangs on a steep bank until the fall
+kinetra_skatepark:A rider who crouches slowly off a lip does not hang on it
+kinetra_skatepark:A rider who pushes at an edge low enough to climb rolls onto it
+kinetra_skatepark:A rider who rolls into an edge at pushing speed rolls back from it, and up pushes on away from it
+kinetra_skatepark:A rider who rolls slowly off a low ledge leans back and stays on the board
+kinetra_skatepark:A rider who touches a ledge at a slant keeps rolling along it
+kinetra_skatepark:A scene changed part by part is the scene of the whole park, and rides the same
+kinetra_skatepark:A start with a new part on it or against it goes to level floor beside that part
+kinetra_skatepark:Any row of steps keeps the park valid, and undoing them walks back through the same parks
+kinetra_skatepark:Between two quarters a rider pumps over the coping both ways, and loses it when up is let go
+kinetra_skatepark:Every part on offer can stand in every turn, on the grid, and be built
+kinetra_skatepark:Every sunk part of the reference park stays, may be removed and comes back
+kinetra_skatepark:No part on offer can be put over a rider who then rides on inside it
+kinetra_skatepark_park_file:A damaged value is refused and names its place
+kinetra_skatepark_park_file:A hostile file is refused without a crash
+kinetra_skatepark_park_file:A park holds at most its budget of parts
+kinetra_skatepark_park_file:A park of a newer version is not replaced, and a damaged one is
+kinetra_skatepark_park_file:Any damaged byte gives a park or a message, never a crash
+kinetra_skatepark_park_file:Any place and size keeps its last bit
+kinetra_skatepark_park_file:Every park that is called ridable can also be built, at and near the limits of its sizes
+kinetra_skatepark_park_file:The largest terrain fits in a file, and more is refused when it is written
+kinetra_skatepark_play:A button that can do nothing here says why
+kinetra_skatepark_play:A captured ride has its open sky worked out in the first frame
+kinetra_skatepark_play:A captured ride runs every tick that falls due in a long frame
+kinetra_skatepark_play:A click after a key puts the part where it is shown while the mouse rests
+kinetra_skatepark_play:A controller opens BUILD whichever button goes down last, without a pop after RIDE
+kinetra_skatepark_play:A dropped file of exactly 2 MB and one of 200 parts open, and one byte or one part more does not
+kinetra_skatepark_play:A field left empty takes the name it shows, and a park is never renamed to nothing
+kinetra_skatepark_play:A file dropped during the ride opens in the builder, and several at once are refused together
+kinetra_skatepark_play:A file dropped on the question before leaving is still there when the player stays
+kinetra_skatepark_play:A file that cannot be kept is not opened either, and says so
+kinetra_skatepark_play:A file that cannot be removed or a folder that cannot be listed says so
+kinetra_skatepark_play:A file that comes while something else is on the screen waits, and a cancelled choice does nothing
+kinetra_skatepark_play:A file with the name of the park that comes with Skatepark is one park, also opened twice
+kinetra_skatepark_play:A finger on the edge of GIF, just under the bar, saves one and leaves the park and the ride alone
+kinetra_skatepark_play:A full or refusing disk says so, and the park stays in the builder and in its file
+kinetra_skatepark_play:A jump by key plays its pop and landing in the session, and a restart is silent
+kinetra_skatepark_play:A kickflip by key ends up in the strip, and a grind is told while it lasts
+kinetra_skatepark_play:A list that could not be read once does not make the builder forget which park it holds
+kinetra_skatepark_play:A mural turns and rises with its part, faces out of it and stands the right way up
+kinetra_skatepark_play:A new park does not get the name of one that cannot be opened
+kinetra_skatepark_play:A park can be emptied, ridden and filled again, and undo walks back through every visit
+kinetra_skatepark_play:A park from a file never takes the place of another, and the same park is not kept twice
+kinetra_skatepark_play:A park from a newer version that took the place of the one in the builder is not saved over
+kinetra_skatepark_play:A park without any floor cannot be saved and says why, and it stays in the builder
+kinetra_skatepark_play:A part put on the flag moves the start to level floor beside it, and says so
+kinetra_skatepark_play:A piece drawn too high and a piece left out are both noticed
+kinetra_skatepark_play:A place under higher grass is refused with its reason
+kinetra_skatepark_play:A press dragged from GIF onto a button presses no button, and one dragged onto GIF saves none
+kinetra_skatepark_play:A press on GIF asks for one GIF and reaches neither the ride nor the builder, by mouse and finger
+kinetra_skatepark_play:A refused place shows its reason, what is in the way, and stays as it is when pressed
+kinetra_skatepark_play:A removed platform takes its rail, says so, and undo brings both back
+kinetra_skatepark_play:A restart close to the start puts the camera behind the board again
+kinetra_skatepark_play:A restart cuts the camera to the start instead of flying it across the park
+kinetra_skatepark_play:A saved park is there in the next run, with the same solids and start
+kinetra_skatepark_play:A short stop on a part is enough for REMOVE
+kinetra_skatepark_play:A trick cut short by the ground never draws the board through it, with a fall and without
+kinetra_skatepark_play:After RIDE the camera and the board are together, also when the ride begins at the start
+kinetra_skatepark_play:After UNDO the part in hand is seen again
+kinetra_skatepark_play:After a refused file the ride goes on where it was
+kinetra_skatepark_play:An open or a leave that was called off does not happen after a later save
+kinetra_skatepark_play:Broken, newer and deeply nested files show their message and go only when the player removes them
+kinetra_skatepark_play:Buttons that stay down while the builder opens or closes do nothing in the other screen
+kinetra_skatepark_play:Camera, restart and pause answer their key, a click and a finger on the same button
+kinetra_skatepark_play:Changes that cannot be saved first keep the other park closed
+kinetra_skatepark_play:Each hour in the settings brings its own light and windows, and leaves park and ride alone
+kinetra_skatepark_play:Every button of the builder clicks once
+kinetra_skatepark_play:Every kind of part can be drawn at each of its largest sizes
+kinetra_skatepark_play:Every kind of part is drawn, and what is drawn is where the solids are
+kinetra_skatepark_play:Every way of operating opens the builder, does everything in it, and rides on
+kinetra_skatepark_play:Everything shown has a card, in both views, on a phone and a desktop
+kinetra_skatepark_play:Everything shown has a card, on a phone and a desktop, with every tool
+kinetra_skatepark_play:Explain mode names the part of the park under the pointer, and every kind has its card
+kinetra_skatepark_play:Explain mode names the rider over every piece of the body that is drawn, the helmet as well
+kinetra_skatepark_play:Explain mode names the rider under the pointer, and the ground beside the rider
+kinetra_skatepark_play:F9 while a park's name is typed leaves the name as it is
+kinetra_skatepark_play:Fingers ride on a phone held either way: the stick left, POP and TRICK right
+kinetra_skatepark_play:G and R act on the highlighted part wherever on it the mouse points
+kinetra_skatepark_play:GIF lies clear of the parks, and a press on it changes nothing in them on any page
+kinetra_skatepark_play:GIF works on a paused ride and on the map, and changes neither
+kinetra_skatepark_play:Holding pop crouches and letting go jumps, on the space bar and on the controller's A
+kinetra_skatepark_play:Hour, shadows and fine grain do not change the ride
+kinetra_skatepark_play:In every view the four direction keys move the part four different ways along the grid
+kinetra_skatepark_play:Leaving asks about the unsaved changes, also when the parks cannot be listed
+kinetra_skatepark_play:Letters typed as a name do nothing else
+kinetra_skatepark_play:Of files dropped one after another while a question waits, none disappears without a word
+kinetra_skatepark_play:Of files that wait, the reason of a refused one stays on the screen after the good ones
+kinetra_skatepark_play:On a computer a park is handed out in the Downloads folder, and a second one beside it
+kinetra_skatepark_play:On a narrow phone a finger between GIF and BUILD presses one of the two, never both
+kinetra_skatepark_play:On a phone a finger drags the part wherever it starts, two fingers zoom, the buttons do not drag
+kinetra_skatepark_play:On a phone the strip stays on the screen and off the stick, the buttons and each other
+kinetra_skatepark_play:On a phone, a finger on GIF beside the thumbs that ride leaves the ride as it was
+kinetra_skatepark_play:Once a refused save goes through, the list says it is saved and no longer that it was refused
+kinetra_skatepark_play:Only a ride in a window shows the GIF button, a preview and a run without a window do not
+kinetra_skatepark_play:Opening a file asks first when the park in the builder is not saved, and the file is kept
+kinetra_skatepark_play:Opening and closing without a change leaves the ride exactly as it was
+kinetra_skatepark_play:Opening another park or leaving asks first when something is not saved, and nothing is lost
+kinetra_skatepark_play:Opening the builder with a controller gives no pop, whichever button of the three comes first
+kinetra_skatepark_play:PLACE puts the part where it was shown at rest, however slowly the pointer leaves
+kinetra_skatepark_play:Push, brake and lean answer the letters, the arrows and the controller alike
+kinetra_skatepark_play:RENAME is there for who has a keyboard, also after a finger or a controller was used
+kinetra_skatepark_play:RENAME refuses the name of every other park in the list, also of one that cannot be opened
+kinetra_skatepark_play:Removing the park in the builder leaves it there, not saved
+kinetra_skatepark_play:Renaming or copying the park in the builder leaves its unsaved changes unsaved, for its own file
+kinetra_skatepark_play:Rolling is silent while BUILD is open, and sounds as the same ground after it came back
+kinetra_skatepark_play:Rolling stops with the ride: paused, in the settings and in explain mode
+kinetra_skatepark_play:SHARE gives the chosen park as its file is now, and changes nothing
+kinetra_skatepark_play:Saving first keeps both the changes and the park from the file, also when they were one park
+kinetra_skatepark_play:Saving first still opens the chosen park after another name or a replaced park
+kinetra_skatepark_play:The GIF button stays after the panel's own rows change, and is no button under the open panel
+kinetra_skatepark_play:The chosen hour stays through a restart, the map and a finger on the screen
+kinetra_skatepark_play:The feet stay clear of the turning board, from the start of a trick until the landing
+kinetra_skatepark_play:The map keeps a rider who leaves the park in view, on every screen and side
+kinetra_skatepark_play:The mouse slides the view with the right button and the wheel zooms toward the pointer
+kinetra_skatepark_play:The park file in this repository opens in a browser, from a dialog and dropped, and is handed out with the same bytes
+kinetra_skatepark_play:The park that comes with Skatepark cannot be renamed, removed or saved over
+kinetra_skatepark_play:The question before a park is replaced names that park, also after a save was refused
+kinetra_skatepark_play:The question before leaving also comes while the list is open or a name is typed
+kinetra_skatepark_play:The question over the same file says under which name the changes are kept, and only then
+kinetra_skatepark_play:The ride goes on where it was, in the changed park, unless a part now stands there
+kinetra_skatepark_play:The ride is the same at any frame rate
+kinetra_skatepark_play:The ride on an opened park is the ride on that park from the start, whatever was ridden before
+kinetra_skatepark_play:The same name asks before it replaces a park, and another name with the same file name does not
+kinetra_skatepark_play:The settings panel and explain mode hold the builder, and no press reaches it behind them
+kinetra_skatepark_play:The settings panel and explain mode hold the parks, and no press reaches them behind it
+kinetra_skatepark_play:The settings panel and explain mode hold the ride, and no press reaches it behind them
+kinetra_skatepark_play:The start goes to the nearest level place when its part goes, and comes back with undo
+kinetra_skatepark_play:The strip tells speed and state, and how to start until the rider rolls
+kinetra_skatepark_play:The surroundings are gone while BUILD is open, and follow the changed park after RIDE
+kinetra_skatepark_play:The three buttons of a controller open BUILD on the ground and not in a trick
+kinetra_skatepark_play:The wheel zooms the map and does nothing to it from behind the board
+kinetra_skatepark_play:Two fingers that zoom leave the part where it is, also when one lifts before the other
+kinetra_skatepark_play:Two names without Latin letters stay two parks, and rename and remove find the right one
+kinetra_skatepark_play:UNDO after opening a park does not bring back what was built in the park before
+kinetra_skatepark_play:While paused the camera button works, a pop is dropped and a restart is not lost
+kinetra_skatepark_play:Whoever rolls back down a ramp and falls off its platform gets up in front of the camera
+kinetra_skatepark_play:With a mouse the buttons act on what was pointed at, not on what the pointer passes
+kinetra_skatepark_play:Without a change nobody is asked, and leaving without saving keeps the file as it was
+kinetra_skatepark_play:Without a keyboard every new park gets a name that no other has, and no question
+
+# tools
+kinetra_capture_video_tools
