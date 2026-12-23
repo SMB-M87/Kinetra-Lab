@@ -40,6 +40,8 @@ For each file it names the rows of the table that apply. Then follow the *level*
 - **Targeted**: one part changed. Build and test that part.
 - **Full**: more than one part changed, or something that everything rests on. Also wait for CI.
 
+Most changes get one `ctest` command per preset, which selects the tests of all matching rows with one pattern. A change that touches many areas can get several commands for the same preset: CTest refuses a pattern with more than 31 groups in parentheses, so the tool splits it there. Run all of them. A test that two of the commands select runs twice, which does no harm.
+
 At the end come two reminders that no table can replace. Search for the words you changed, in Kinetra too, because the same thing may be described elsewhere. And at the Full level read what CI says.
 
 With `--run` you get a list at the end of what passed, what failed and what did not run.
