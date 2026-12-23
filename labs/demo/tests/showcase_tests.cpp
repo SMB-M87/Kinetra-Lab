@@ -619,8 +619,8 @@ TEST_CASE("every showcase scenario repeats without contact" * doctest::test_suit
          {Expectation{Scenario::maze, 6, 2}, Expectation{Scenario::doorway, 6, 3},
           Expectation{Scenario::corridor, 12, 2}, Expectation{Scenario::crossing, 12, 2},
           Expectation{Scenario::circle, 16, 3}, Expectation{Scenario::bottleneck, 16, 2},
-          Expectation{Scenario::chaos, 40, 3}, Expectation{Scenario::fleet, 12, 2, 2},
-          Expectation{Scenario::swarm, 30, 2, 3}}) {
+          Expectation{Scenario::chaos, 40, 3}, Expectation{Scenario::fleet, 12, 1, 2},
+          Expectation{Scenario::swarm, 30, 1, 3}}) {
         CAPTURE(demo::scenario_label(scenario));
         Simulation scene(0, 42, scenario);
         REQUIRE(scene.population().agents().size() == agents);
@@ -628,7 +628,8 @@ TEST_CASE("every showcase scenario repeats without contact" * doctest::test_suit
         std::vector<int> holds(agents);
         std::vector<bool> holding(agents);
         float deepest = 0, farthest_from_stop = 0, from_slots = 0;
-        int slot_samples = 0;
+        int slot_samples = 0, held_samples = 0;
+        std::vector<float> travelled(agents);
         bool active = true;
         for (int t = 0; t < 120 * 40; ++t) {
             scene.update(tick, {});
@@ -646,6 +647,8 @@ TEST_CASE("every showcase scenario repeats without contact" * doctest::test_suit
                     from_slots +=
                         kinetra::length(position(scene, i) - scene.showcase().showcase()->slot_target(i));
                     ++slot_samples;
+                    held_samples += agent.holding();
+                    travelled[i] += kinetra::length(scene.bodies().body(agent.body()).velocity) * tick;
                 }
             }
             deepest = std::max(deepest, deepest_overlap(scene));
@@ -656,6 +659,8 @@ TEST_CASE("every showcase scenario repeats without contact" * doctest::test_suit
         CHECK(deepest <= max_penetration);
         if (slot_distance > 0) {
             CHECK(from_slots / float(slot_samples) < slot_distance);
+            CHECK(held_samples == slot_samples);
+            CHECK(*std::ranges::min_element(travelled) > 50);
         }
     }
 }

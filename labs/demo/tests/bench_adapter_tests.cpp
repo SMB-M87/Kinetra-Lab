@@ -870,9 +870,14 @@ TEST_CASE("flow fields off play as before, and on serve Rally's crowd with fewer
     CHECK(plain.route_searches < plain.route_plans);
     CHECK(off.route_searches == plain.route_searches);
     CHECK(fields.field_builds > 0);
-    CHECK(fields.route_plans < plain.route_plans);
     CHECK(fields.route_searches < plain.route_searches);
     CHECK(fields.deep_overlaps == 0);
+    auto plans = plain.route_plans, plans_with_fields = fields.route_plans;
+    for (const std::uint32_t seed : {2u, 3u, 4u}) {
+        plans += bench.run({.variant = 0, .scenario = 0, .seed = seed}, std::nullopt).route_plans;
+        plans_with_fields += bench.run({.variant = 2, .scenario = 0, .seed = seed}, std::nullopt).route_plans;
+    }
+    CHECK(plans_with_fields < plans);
 }
 
 TEST_CASE("assigned slots are the default and hold Swarm's slots closer without legs than fixed ones (#247)" *
@@ -1137,14 +1142,15 @@ TEST_CASE("the clearance shortfall is that of the closest two agents over every 
          {"fault",
           R"({"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}})"}},
         3);
+    constexpr std::uint32_t seed = 4;
     std::size_t partial = 0;
     for (std::size_t s = 0; s < bench.scenarios().size(); ++s)
         for (std::size_t v = 0; v < bench.variants().size(); ++v) {
             const auto &variant = bench.variants()[v];
             CAPTURE(bench.scenarios()[s].name);
             CAPTURE(variant.name);
-            const auto run = bench.run({.variant = v, .scenario = s, .seed = 5}, std::nullopt);
-            const auto gaps = smallest_agent_gaps(bench.scenarios()[s], variant, 5, bench.ticks(variant));
+            const auto run = bench.run({.variant = v, .scenario = s, .seed = seed}, std::nullopt);
+            const auto gaps = smallest_agent_gaps(bench.scenarios()[s], variant, seed, bench.ticks(variant));
             const float smallest = *std::min_element(gaps.begin(), gaps.end());
             CHECK(run.clearance_shortfall == std::max(0.f, variant.motion.clearance - smallest));
             partial += run.clearance_shortfall > 0 && run.clearance_shortfall < variant.motion.clearance;

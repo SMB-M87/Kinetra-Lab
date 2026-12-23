@@ -12,6 +12,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -824,10 +825,33 @@ TEST_CASE("open-space routes go straight and rotated boxes block only their own 
 
 TEST_CASE("the player follower detours around a wall and keeps a projected click endpoint") {
     const Body obstacle = wall_box(0);
-    demo::Simulation scene(0, 42);
-    scene.arrange({follower_player({-12, 0})}, 0, {obstacle}, {{-20, -20}, {20, 20}});
-    CHECK_MESSAGE((scene.walk_to({12, 0}) && scene.walker().route().size() < 8),
+    const Vec2 from{-12, 0};
+    const auto length_of = [&](std::span<const Vec2> route) {
+        float whole = 0;
+        Vec2 previous = from;
+        for (const Vec2 waypoint : route) {
+            whole += length(waypoint - previous);
+            previous = waypoint;
+        }
+        return whole;
+    };
+    demo::Simulation corners(0, 42);
+    corners.tuning().paths = demo::grid_paths;
+    corners.arrange({follower_player(from)}, 0, {obstacle}, {{-20, -20}, {20, 20}});
+    CHECK_MESSAGE((corners.walk_to({12, 0}) && corners.walker().route().size() < 8),
                   "Wall detour retained grid staircase");
+    demo::Simulation scene(0, 42);
+    scene.arrange({follower_player(from)}, 0, {obstacle}, {{-20, -20}, {20, 20}});
+    REQUIRE(scene.walk_to({12, 0}));
+    const auto smooth = scene.walker().route();
+    REQUIRE(smooth.size() > 2);
+    CHECK(length_of(smooth) < 1.02f * length_of(corners.walker().route()));
+    Vec2 heading = normalized(smooth.front() - from);
+    for (std::size_t i = 1; i < smooth.size(); ++i) {
+        const Vec2 next = normalized(smooth[i] - smooth[i - 1]);
+        CHECK_MESSAGE(dot(heading, next) > 0.95f, "Smoothed detour turns a sharp corner");
+        heading = next;
+    }
     for (int tick = 0; tick < 2400; ++tick) {
         scene.update(1.f / 120, {});
         const auto contact = collide(scene.bodies().world().body(scene.bodies().player()), obstacle);
