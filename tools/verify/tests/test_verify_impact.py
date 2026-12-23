@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -27,6 +28,26 @@ def table(*rows: str) -> str:
 
 def plan_for(paths, rows=LAB_ROWS, pointer=None, kinetra_rows=None) -> vi.Plan:
     return vi.classify(list(paths), rows, PATTERNS, pointer, kinetra_rows)
+
+
+def preset_runs(name: str, labels: set[str]) -> bool:
+    presets = {p["name"]: p for p in json.loads((ROOT / "CMakePresets.json").read_text(encoding="utf-8"))["testPresets"]}
+
+    def label_filter(preset: str, kind: str) -> str | None:
+        own = presets[preset].get("filter", {}).get(kind, {}).get("label")
+        if own is not None:
+            return own
+        parents = presets[preset].get("inherits", [])
+        for parent in [parents] if isinstance(parents, str) else parents:
+            inherited = label_filter(parent, kind)
+            if inherited is not None:
+                return inherited
+        return None
+
+    include, exclude = label_filter(name, "include"), label_filter(name, "exclude")
+    return (include is None or any(re.search(include, label) for label in labels)) and not (
+        exclude is not None and any(re.search(exclude, label) for label in labels)
+    )
 
 
 class GlobTests(unittest.TestCase):
@@ -250,6 +271,24 @@ class CommandTests(unittest.TestCase):
         dotio = plan.lab_rows()[0].regex
         self.assertIn(["ctest", "--preset", "release", "-R", dotio], [c.argv for c in commands])
 
+    def test_a_change_to_what_evo_records_plays_every_seed_before_the_push(self):
+        for path in (
+            "labs/evo/src/wayfaring.cpp",
+            "labs/evo/include/evo/world.h",
+            "labs/evo/experiments/standard.json",
+            "labs/evo/experiments/standard.recording.csv",
+            "labs/evo/tests/bench_adapter.cpp",
+        ):
+            with self.subTest(path=path):
+                commands = vi.commands_for(plan_for([path]), "origin/main", [], "dev", False)
+                build = [c for c in commands if c.label == "build dev"][0]
+                self.assertIn("kinetra_bench", build.argv)
+                test = [c for c in commands if c.label == "test dev"][0]
+                self.assertEqual(test.optional, "")
+                preset = test.argv[test.argv.index("--preset") + 1]
+                self.assertRegex("kinetra_evo_bench_standard", test.argv[test.argv.index("-R") + 1])
+                self.assertTrue(preset_runs(preset, {"soak"}))
+
     def test_several_regexes_are_joined(self):
         plan = plan_for(["labs/dotio/src/simulation.cpp", "launcher/src/applications.cpp"])
         rows = [row for row in plan.lab_rows() if row.preset == "dev"]
@@ -427,6 +466,36 @@ class LabTableTests(unittest.TestCase):
             and not any(row.regex and re.search(row.regex, name) for row in LAB_ROWS)
         ]
         self.assertEqual(unselected, [])
+
+    @unittest.skipUnless(os.environ.get("KINETRA_VERIFY_BUILD_DIR"), "needs KINETRA_VERIFY_BUILD_DIR")
+    def test_ci_plays_every_run_of_evos_standard_recording(self):
+        ctest = os.environ.get("KINETRA_VERIFY_CTEST", "ctest")
+        listing = subprocess.run(
+            [ctest, "--test-dir", os.environ["KINETRA_VERIFY_BUILD_DIR"], "--show-only=json-v1"],
+            capture_output=True,
+            text=True,
+        )
+        if listing.returncode != 0:
+            self.skipTest("cannot list the tests of the build tree")
+        experiments = ROOT / "labs" / "evo" / "experiments"
+        whole = []
+        for test in json.loads(listing.stdout)["tests"]:
+            command = test.get("command", [])
+            if "--recorded" not in command or not Path(command[0]).name.startswith("kinetra_bench"):
+                continue
+            recorded = Path(command[command.index("--recorded") + 1])
+            if (
+                recorded.resolve() == (experiments / "standard.recording.csv").resolve()
+                and Path(command[2]).resolve() == (experiments / "standard.json").resolve()
+                and not {"--seed", "--scenario", "--variant"} & set(command)
+            ):
+                properties = {p["name"]: p["value"] for p in test["properties"]}
+                self.assertFalse(properties.get("DISABLED", False))
+                whole.append(set(properties.get("LABELS", [])))
+        self.assertTrue(whole)
+        for fast, slow in (("ci", "ci-slow"), ("windows-native", "windows-native-slow")):
+            with self.subTest(preset=slow):
+                self.assertTrue(any(preset_runs(fast, labels) or preset_runs(slow, labels) for labels in whole))
 
 
 if __name__ == "__main__":
