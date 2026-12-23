@@ -35,6 +35,21 @@ Five JSON files are copied from the C# reference, unchanged apart from their cap
 
 A blueprint's optional `timeCap` is the simulated time in seconds after which a run finishes: the tick whose step reaches it is the last. The reference's `tickCap` counted ticks; since the [physical time step](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-29-i4sim-physical-time-step) the loader refuses it with a message that names `timeCap`, so an old file does not run without its cap. The bundled files carry the reference's caps converted at its 200 ticks per second: 18,000 seconds (3,600,000 ticks), and 50 seconds (10,000 ticks) for `1680x960-`.
 
+The loader reads files that others made, so every part has a limit, and a file over one is refused with the reason:
+
+| Part | Limit |
+| --- | --- |
+| File | 8 MB |
+| Cells | 1,000,000; i4sim opens a floor of at most 10,000 for editing or from OPEN A FILE, with cells of at least 1 mm on each side |
+| `cellSize` | 10,000 mm on each side, and one side at most 10,000 times the other |
+| `moverMaxExtent` | 10,000 mm |
+| Movers, producers and `forbiddenZones` | 10,000 of each |
+| `moverGroups`, `producerGroups` | A `dimension` with room for at most 10,000 units in a row or column |
+| `forbiddenZones` together | 10 times the floor's area |
+| `id` | 100 characters |
+
+A `name` over 100 characters is not refused but cut off there.
+
 The five originals are the top-level files; discovery does not descend into subdirectories, so the catalog test finds exactly five.
 
 ## Showcase scenes

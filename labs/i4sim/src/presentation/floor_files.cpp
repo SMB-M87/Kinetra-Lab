@@ -1,10 +1,14 @@
 #include "i4sim/presentation/floor_files.h"
 
+#include "i4sim/blueprint/floor_edit.h"
+#include "i4sim/control/floor_draft.h"
+
 #include "kinetra_lab/scene_file.h"
 
 #include <kinetra/runtime/font.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <ctime>
 #include <exception>
@@ -12,6 +16,7 @@
 #include <stdexcept>
 #include <tuple>
 #include <utility>
+#include <variant>
 
 namespace i4sim {
 namespace {
@@ -19,8 +24,14 @@ using kinetra_lab::Document;
 
 constexpr std::string_view file_ending = ".json";
 constexpr std::int64_t last_second = 253402300799;
+constexpr std::string_view json_type = "application/json";
+constexpr int deepest_json = 32;
+constexpr std::size_t most_name_digits = 4;
+constexpr std::string_view no_floor = "This file is not a floor, or it is damaged";
+constexpr std::size_t longest_reason = 100;
 constexpr std::string_view no_room = "there is no room left";
 constexpr std::string_view not_written = "the file cannot be written";
+constexpr std::string_view too_large = "a floor's file is at most 8 MB";
 
 const Document &floor_format() {
     static const Document format("i4sim.floor");
@@ -66,6 +77,34 @@ std::string_view trimmed(std::string_view text) {
     return text;
 }
 
+std::string shared_name(std::string name) {
+    std::ranges::replace_if(
+        name, [](char c) { return std::iscntrl(static_cast<unsigned char>(c)) != 0; }, ' ');
+    return std::string(trimmed(first_characters(trimmed(name), longest_floor_name)));
+}
+
+void empty_below(nlohmann::json &value, int levels) {
+    if (!value.is_structured())
+        return;
+    if (levels == 0) {
+        value = nullptr;
+        return;
+    }
+    for (auto &child : value)
+        empty_below(child, levels - 1);
+}
+
+bool has_property(const nlohmann::json &document, std::string_view name) {
+    return document.is_object() && std::ranges::any_of(document.items(), [name](const auto &property) {
+               return same_name(property.key(), name);
+           });
+}
+
+bool kept_floor(const nlohmann::json &document) {
+    const auto format = document.is_object() ? document.find("format") : document.end();
+    return format != document.end() && *format == floor_format().format();
+}
+
 void report(std::string_view what, const std::exception &error) {
     std::cerr << "i4sim: " << what << ": " << error.what() << '\n';
 }
@@ -79,22 +118,34 @@ FloorFile unreadable(std::string entry, std::string trouble) {
     return file;
 }
 
+std::string damage(const BlueprintError &error) {
+    return "This floor is damaged: " + kinetra_lab::shortened(error.reason, longest_reason);
+}
+
+std::optional<std::string> file_text(const Blueprint &floor) {
+    auto text = format_blueprint(floor);
+    return text.size() > largest_blueprint_file ? std::nullopt : std::optional(std::move(text));
+}
+
 FloorFile decoded(std::string entry, std::string text) {
     kinetra_lab::MemoryStore copy;
     copy.write("floor", text);
-    const auto document = floor_format().read(copy, "floor", {});
+    auto document = floor_format().read(copy, "floor", {});
+    empty_below(document.data, deepest_json);
     if (document.status == Document::Read::newer) {
         auto file = unreadable(std::move(entry), "A newer Kinetra-Lab made this file");
         file.state = FloorState::newer;
         return file;
     }
-    if (document.status == Document::Read::unreadable || !document.data.is_object())
-        return unreadable(std::move(entry), "This is not a floor that i4sim saved");
+    if (document.status == Document::Read::unreadable || !document.data.is_object() ||
+        !document.data.contains("blueprint") || !has_property(document.data["blueprint"], "dimension"))
+        return unreadable(std::move(entry), std::string(no_floor));
     FloorFile file;
+    const auto name = file_name(entry);
     try {
-        file.floor = parse_blueprint(document.data.at("blueprint").dump(), file_name(entry));
-    } catch (const std::exception &error) {
-        return unreadable(std::move(entry), error.what());
+        file.floor = parse_blueprint(document.data.at("blueprint").dump(), name);
+    } catch (const BlueprintError &error) {
+        return unreadable(std::move(entry), damage(error));
     }
     const auto changed = document.data.find("changed");
     if (changed != document.data.end() && changed->is_number_integer())
@@ -163,6 +214,29 @@ bool same_floor(const FloorFile &a, const FloorFile &b) {
         return true;
     const bool both_saved = a.state != FloorState::unsaved && b.state != FloorState::unsaved;
     return both_saved && !a.entry.empty() && a.entry == b.entry;
+}
+
+kinetra_lab::FileWanted floor_wanted() {
+    return {"Open a floor",
+            {{"Floors", {"json"}, std::string(json_type)}, {"Every file"}},
+            largest_blueprint_file};
+}
+
+std::string floor_file_name(std::string_view floor_name) {
+    return kinetra_lab::scene_slug("i4sim " + std::string(floor_name)) + std::string(file_ending);
+}
+
+kinetra_lab::HandedOut hand_out_floor(const Blueprint &floor, const kinetra_lab::HandoutPlace &place) {
+    const auto name = floor_file_name(floor.name);
+    try {
+        const auto text = file_text(floor);
+        if (!text)
+            return {"Not saved: " + std::string(too_large), true};
+        return kinetra_lab::hand_out({name, *text, json_type}, place);
+    } catch (const std::exception &error) {
+        report("A floor is not saved as a file", error);
+        return {"Could not save " + name + ".", true};
+    }
 }
 
 std::string changed_text(const std::optional<FloorTime> &changed, FloorTime now) {
@@ -286,17 +360,43 @@ bool FloorFiles::name_taken(std::string_view name, const FloorFile &by,
            });
 }
 
+std::string FloorFiles::free_name(std::string name, const FloorFile &by,
+                                  const std::vector<FloorFile> &floors) const {
+    if (name.empty() || !name_taken(name, by, floors))
+        return name;
+    std::string_view base = name;
+    std::size_t number = 2;
+    const auto end = name.find_last_not_of("0123456789");
+    const std::size_t digits = end == std::string::npos ? 0 : name.size() - end - 1;
+    if (digits > 0 && digits <= most_name_digits && name[end] == ' ') {
+        number = std::stoul(name.substr(end + 1)) + 1;
+        base = trimmed(base.substr(0, end));
+    }
+    for (;; ++number) {
+        const std::string tail = " " + std::to_string(number);
+        auto numbered = std::string(trimmed(first_characters(base, longest_floor_name - tail.size()))) + tail;
+        if (!name_taken(numbered, by, floors))
+            return numbered;
+    }
+}
+
 void FloorFiles::take_free_name(FloorFile &file, const std::vector<FloorFile> &floors) const {
-    const auto free = [&](std::string name) {
-        file.name = std::move(name);
-        file.entry =
-            std::string(floors_folder) + kinetra_lab::scene_slug(file.name) + std::string(file_ending);
+    const auto free = [&](const std::string &slug) {
+        file.entry = std::string(floors_folder) + slug + std::string(file_ending);
         return std::ranges::find(floors, file.entry, &FloorFile::entry) == floors.end() &&
-               !name_taken(file.name, file, floors) && !store_->read(file.entry);
+               !store_->read(file.entry);
     };
-    if (!file.name.empty() && free(file.name))
+    if (!file.name.empty() && !name_taken(file.name, file, floors)) {
+        const auto slug = kinetra_lab::scene_slug(file.name);
+        std::size_t number = 1;
+        while (!free(number == 1 ? slug : slug + "-" + std::to_string(number)))
+            ++number;
         return;
-    for (std::size_t number = 1; !free(numbered_name(number)); ++number) {
+    }
+    for (std::size_t number = 1;; ++number) {
+        file.name = numbered_name(number);
+        if (!name_taken(file.name, file, floors) && free(kinetra_lab::scene_slug(file.name)))
+            return;
     }
 }
 
@@ -319,10 +419,16 @@ FloorFile FloorFiles::fresh(Blueprint floor) const {
 
 bool FloorFiles::write(FloorFile &file) {
     file.floor->name = file.name;
+    file.trouble = no_room;
+    const auto blueprint = file_text(*file.floor);
+    if (!blueprint) {
+        file.trouble = too_large;
+        return false;
+    }
     nlohmann::json data;
     if (file.changed)
         data["changed"] = file.changed->time_since_epoch().count();
-    data["blueprint"] = nlohmann::json::parse(format_blueprint(*file.floor));
+    data["blueprint"] = nlohmann::json::parse(*blueprint);
     if (!floor_format().write(*store_, file.entry, data))
         return false;
     file.unchecked = saved_text(data);
@@ -369,7 +475,6 @@ bool FloorFiles::store(FloorFile &file) {
             file = std::move(next);
             return true;
         }
-        next.trouble = no_room;
     } catch (const std::exception &error) {
         report("A floor is not saved", error);
         next.trouble = not_written;
@@ -379,6 +484,47 @@ bool FloorFiles::store(FloorFile &file) {
     else
         file = std::move(next);
     return false;
+}
+
+OpenedFloor FloorFiles::take_in(std::string_view text, std::string_view file_name) {
+    const auto where = kinetra_lab::shortened(file_name, kinetra_lab::longest_shown_name);
+    const auto refused = [&where](std::string_view reason) {
+        return OpenedFloor{.refusal = where + ": " + std::string(reason)};
+    };
+    if (text.size() > largest_blueprint_file)
+        return refused("This file is larger than 8 MB");
+    const auto document = nlohmann::json::parse(text, nullptr, false);
+    std::optional<Blueprint> floor;
+    if (kept_floor(document)) {
+        auto kept = decoded(std::string(floors_folder) + where, std::string(text));
+        if (!kept.floor)
+            return refused(kept.trouble);
+        floor = std::move(kept.floor);
+    } else if (!has_property(document, "dimension"))
+        return refused(no_floor);
+    else {
+        try {
+            floor = parse_blueprint(text, where);
+        } catch (const BlueprintError &error) {
+            return refused(damage(error));
+        }
+    }
+    try {
+        const auto opened = open_floor(*floor);
+        if (const auto *refusal = std::get_if<EditRefusal>(&opened))
+            return refused(refusal_message(*refusal));
+        FloorFile file;
+        file.name = free_name(shared_name(floor->name), file, read_all());
+        if (!save(file, *floor)) {
+            if (file.unchecked.empty())
+                return refused("Not saved: " + file.trouble);
+            keep_unsaved(file);
+        }
+        return {.file = std::move(file), .left_scenario_out = has_property(document, "scenario")};
+    } catch (const std::exception &error) {
+        report("A file is not opened", error);
+        return refused("Not saved: " + std::string(not_written));
+    }
 }
 
 void FloorFiles::mark_unsaved(FloorFile &file) {
@@ -419,7 +565,6 @@ std::optional<std::string> FloorFiles::rename(FloorFile &file, std::string_view 
     if (name == file.name && file.unchecked.empty())
         return std::nullopt;
     FloorFile next = file;
-    std::string_view trouble = no_room;
     try {
         if (name_taken(name, file, floors_beside(file)))
             return "Another floor has that name";
@@ -432,13 +577,13 @@ std::optional<std::string> FloorFiles::rename(FloorFile &file, std::string_view 
         }
     } catch (const std::exception &error) {
         report("A floor keeps its old name", error);
-        trouble = not_written;
+        next.trouble = not_written;
     }
     if (!next.unchecked.empty()) {
         file.text = std::move(next.text);
         file.unchecked = std::move(next.unchecked);
     }
-    return "Not saved: " + std::string(trouble);
+    return "Not saved: " + next.trouble;
 }
 
 std::optional<std::string> FloorFiles::remove(const FloorFile &file) {

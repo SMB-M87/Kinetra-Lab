@@ -162,7 +162,7 @@ void click_in_settings(kinetra_lab::Session &session, SyntheticInput &input, Cam
     session.advance(0, click_at(input, point), camera);
 }
 
-constexpr std::size_t new_floor_card = 1;
+constexpr std::size_t before_the_floors = 2;
 
 std::size_t showcase_scenes() {
     const auto cards = i4sim::catalog_cards(i4sim::default_blueprint_directory());
@@ -173,7 +173,7 @@ std::size_t showcase_scenes() {
 Input open_card(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &camera,
                 std::size_t blueprint) {
     constexpr std::size_t page = kinetra::MenuLayout::page_size;
-    const std::size_t card = new_floor_card + blueprint;
+    const std::size_t card = before_the_floors + blueprint;
     const kinetra::MenuLayout shelf(camera.viewport, 2 * page);
     session.advance(0, input.next_frame(), camera);
     for (std::size_t turned = 0; turned < card / page; ++turned)
@@ -183,7 +183,7 @@ Input open_card(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &
 }
 
 Vec2 blueprint_button(Vec2 viewport, FooterButton button) {
-    const MenuLayout layout(viewport, new_floor_card +
+    const MenuLayout layout(viewport, before_the_floors +
                                           i4sim::catalog_cards(i4sim::default_blueprint_directory()).size());
     return (button == FooterButton::launcher ? layout.launcher_button : layout.exit_button).center();
 }
@@ -692,7 +692,11 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     CHECK_MESSAGE(session->status() == "Loadscreen", "Enter did not rediscover a repaired catalog");
     session->advance(0, input.next_frame(), runtime.camera);
     session->advance(
-        0, input.move_to(MenuLayout(runtime.camera.viewport, 2).card(new_floor_card).center()).next_frame(),
+        0,
+        input
+            .move_to(
+                MenuLayout(runtime.camera.viewport, before_the_floors + 1).card(before_the_floors).center())
+            .next_frame(),
         runtime.camera);
     session->advance(0, choose(), runtime.camera);
     session->advance(0, choose(), runtime.camera);

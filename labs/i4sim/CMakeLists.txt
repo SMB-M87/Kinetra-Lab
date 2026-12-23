@@ -128,13 +128,14 @@ if(KINETRA_LAB_FUZZ_TARGETS)
             -seed=1 -max_total_time=20 -timeout=10 -rss_limit_mb=2048 -print_final_stats=1
             "-dict=${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/blueprint.dict"
             "-artifact_prefix=${fuzz_directory}/"
-            "${fuzz_directory}/corpus" "${CMAKE_CURRENT_SOURCE_DIR}/blueprints")
+            "${fuzz_directory}/corpus" "${CMAKE_CURRENT_SOURCE_DIR}/blueprints"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/seeds")
         set_tests_properties(kinetra_i4sim_blueprint_fuzz:smoke PROPERTIES LABELS fuzz TIMEOUT 120)
     endif()
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_i4sim_explain_tests PREFIX kinetra_i4sim_explain
-        SOURCES tests/explain_tests.cpp tests/floor_editor_tests.cpp tests/floor_files_tests.cpp tests/floor_running_tests.cpp tests/floor_start_tests.cpp
+        SOURCES tests/explain_tests.cpp tests/floor_editor_tests.cpp tests/floor_files_tests.cpp tests/floor_running_tests.cpp tests/floor_share_tests.cpp tests/floor_start_tests.cpp
         LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing)
     kinetra_add_doctest(kinetra_i4sim_feedback_tests PREFIX kinetra_i4sim_feedback
         SOURCES tests/feedback_tests.cpp LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing)

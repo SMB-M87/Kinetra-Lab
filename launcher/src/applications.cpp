@@ -361,14 +361,15 @@ struct FactoryFloors {
     std::vector<std::string> own;
 
     std::size_t new_floor() const { return shipped.size() + 1; }
+    std::size_t open_file() const { return new_floor() + 1; }
     std::size_t configuration_of(const std::string &entry) {
         auto found = std::ranges::find(own, entry);
         if (found == own.end())
             found = own.insert(own.end(), entry);
-        return new_floor() + 1 + static_cast<std::size_t>(std::distance(own.begin(), found));
+        return open_file() + 1 + static_cast<std::size_t>(std::distance(own.begin(), found));
     }
     const std::string &entry_of(std::size_t configuration) const {
-        return own.at(configuration - new_floor() - 1);
+        return own.at(configuration - open_file() - 1);
     }
 };
 
@@ -392,6 +393,8 @@ kinetra::LaunchChoice i4sim_choice(FactoryFloors &floors, const std::shared_ptr<
             .name = std::move(card.name), .text = std::move(card.text), .preview = std::move(card.picture)};
         if (card.kind == i4sim::StartCardKind::new_floor)
             entry.configuration = floors.new_floor();
+        else if (card.kind == i4sim::StartCardKind::open_file)
+            entry.configuration = floors.open_file();
         else if (card.kind == i4sim::StartCardKind::own)
             entry.configuration = floors.configuration_of(card.floor->entry);
         if (entry.configuration) {
@@ -419,10 +422,12 @@ kinetra::ApplicationRegistration i4sim_registration(const Options &options,
                       kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
         const auto directory = i4sim::default_blueprint_directory();
         reset(camera, i4sim::initial_zoom);
-        if (!floors->shipped.empty() && index >= floors->new_floor())
-            return i4sim::create_floor_session(
-                {.entry = index == floors->new_floor() ? std::string() : floors->entry_of(index)}, seed,
-                directory, 200, guide);
+        if (!floors->shipped.empty() && index >= floors->new_floor()) {
+            const bool own = index > floors->open_file();
+            return i4sim::create_floor_session({.entry = own ? floors->entry_of(index) : std::string(),
+                                                .open_file = index == floors->open_file()},
+                                               seed, directory, 200, guide);
+        }
         std::optional<std::filesystem::path> blueprint;
         if (index > 0)
             blueprint = floors->shipped.at(index - 1).path;
@@ -430,7 +435,7 @@ kinetra::ApplicationRegistration i4sim_registration(const Options &options,
     };
     auto preview = [seed = options.seed, guide = kinetra_lab::preview_memory(guide), floors, store](
                        kinetra::Camera2D &camera, std::size_t index) -> std::unique_ptr<kinetra::Session> {
-        if (index == 0 || index == floors->new_floor())
+        if (index == 0 || index == floors->new_floor() || index == floors->open_file())
             return nullptr;
         const auto directory = i4sim::default_blueprint_directory();
         reset(camera, i4sim::initial_zoom);

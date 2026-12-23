@@ -23,10 +23,12 @@ enum class ScreenAction {
     exit,
     load,
     new_floor,
+    open_file,
     run_own,
     edit_own,
     edit_copy,
     rename,
+    save_file,
     remove,
     rediscover,
     dismiss,
@@ -50,11 +52,15 @@ class BlueprintScreen {
     void refresh(std::vector<StartCard> own);
     void renew(std::vector<StartCard> own, const std::optional<FloorFile> &left = {});
     bool available() const { return menu_ != nullptr; }
-    bool open_floor(std::string_view entry);
+    bool open_floor(const FloorFile &floor, kinetra::Vec2 mouse = {-1, -1});
+    void light_open_file();
     bool panel_open() const { return panel_.has_value(); }
+    void close_panel() { panel_.reset(); }
     void renamed(std::vector<StartCard> own, const FloorFile &floor);
     void changed_elsewhere(std::vector<StartCard> own, const FloorFile &floor, std::string reason);
     void refuse(const FloorFile &floor, std::string reason);
+    void saved_file(const kinetra_lab::HandedOut &handed);
+    void opened(std::vector<StartCard> own, const OpenedFloor &opened, kinetra::Vec2 mouse);
     void removed(std::vector<StartCard> own);
     void still_there(std::vector<StartCard> own, const FloorFile &floor, std::string reason);
 
@@ -65,7 +71,7 @@ class BlueprintScreen {
   private:
     void show(std::vector<StartCard> own, std::size_t selected);
     void relist(std::vector<StartCard> own, const FloorFile &floor);
-    void open_panel(std::size_t card, kinetra::Vec2 mouse, bool touched);
+    void open_panel(std::size_t card, kinetra::Vec2 mouse);
     ScreenEvent choose(std::size_t card, const kinetra::Input &input);
     ScreenEvent read_panel(const kinetra::Input &input, kinetra::Vec2 viewport);
 
@@ -74,5 +80,6 @@ class BlueprintScreen {
     std::unique_ptr<kinetra::LaunchMenu> menu_;
     std::optional<FloorPanel> panel_;
     std::size_t opened_{};
+    bool touched_{};
 };
 }

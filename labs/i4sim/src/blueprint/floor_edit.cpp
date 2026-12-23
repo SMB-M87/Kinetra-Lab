@@ -288,6 +288,8 @@ EditResult open_floor(const Blueprint &blueprint) {
     const auto grid = grid_of(blueprint);
     if (cell_count(grid) > most_floor_cells)
         return EditRefusal::floor_size;
+    if (std::min(blueprint.cell_size.x, blueprint.cell_size.y) < shortest_cell_side)
+        return EditRefusal::cell_size;
     Edit opened{blueprint, {}, {}};
     if (walls_per_cell(blueprint))
         return opened;

@@ -11,6 +11,7 @@
 #include "i4sim/presentation/theme.h"
 #include "i4sim/testing/failing_store.h"
 #include "i4sim/testing/floor_screen.h"
+#include "i4sim/testing/page.h"
 #include "kinetra_lab/testing/explain_session.h"
 
 #include <kinetra/runtime/engine.h>
@@ -329,11 +330,11 @@ TEST_CASE("a floor's panel stays in view under an error, and both go when there 
         FloorFiles files(std::make_shared<kinetra_lab::MemoryStore>());
         auto file = files.fresh(starting_floor("ANY"));
         REQUIRE(files.save(file, starting_floor("ANY")));
-        return std::pair{std::move(files), file.entry};
+        return std::pair{std::move(files), std::move(file)};
     };
     for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
         CAPTURE(size.x);
-        auto [files, entry] = files_with();
+        auto [files, file] = files_with();
         Runtime runtime("i4sim panel under an error", int(size.x), int(size.y));
         runtime.reader().read_back(true);
         runtime.set_theme(i4sim::theme());
@@ -351,7 +352,7 @@ TEST_CASE("a floor's panel stays in view under an error, and both go when there 
             return std::pair{pixels_in(runtime, panel.rows.back()), pixels_in(runtime, {{0, 0}, size})};
         };
         const auto plain = drawn("");
-        REQUIRE(screen.open_floor(entry));
+        REQUIRE(screen.open_floor(file));
         const auto open = drawn("");
         const auto under = drawn(error);
         CHECK(open.first != plain.first);
@@ -618,7 +619,8 @@ TEST_CASE("the start screen shows a picture of your floor, on its card and in it
         FloorFiles files(store);
         auto file = files.fresh(starting_floor("ANY"));
         REQUIRE(files.save(file, starting_floor("ANY")));
-        i4sim::testing::Screen screen(size, store);
+        const auto page = std::make_shared<i4sim::testing::Page>();
+        i4sim::testing::Screen screen(size, store, page);
         const auto draw = [&] {
             for (int i = 0; i < 2; ++i) {
                 REQUIRE(runtime.poll(false));
@@ -643,26 +645,67 @@ TEST_CASE("the start screen shows a picture of your floor, on its card and in it
             CHECK(shown_in(*card, color));
         screen.open("i4sim.screen.own");
         draw();
-        const FloorPanelLayout panel(size, 4);
+        const FloorPanelLayout panel(size, 5);
         for (const Color color : pieces)
             CHECK(shown_in(panel.picture, color));
         CHECK(shown_in(panel.rows[0], i4sim::theme().colors.accent));
         CHECK_FALSE(shown_in(panel.rows[1], i4sim::theme().colors.accent));
         const auto &colors = i4sim::theme().colors;
-        CHECK(shown_in(panel.rows[3], colors.danger));
-        CHECK_FALSE(shown_in(panel.rows[2], colors.danger));
+        CHECK(shown_in(panel.rows[4], colors.danger));
+        CHECK_FALSE(shown_in(panel.rows[3], colors.danger));
+        CHECK_FALSE(shown_in(panel.rows[3], colors.warning));
+        screen.click("i4sim.floor.save_file");
+        draw();
+        CHECK(shown_in(panel.rows[3], colors.text));
+        CHECK_FALSE(shown_in(panel.rows[3], colors.warning));
+        page->refuses = true;
+        screen.click("i4sim.floor.save_file");
+        draw();
+        CHECK(shown_in(panel.rows[3], colors.warning));
+        CHECK_FALSE(shown_in(panel.rows[4], colors.warning));
         FloorPanelLayout asked = panel;
         asked.ask();
         screen.click("i4sim.floor.delete");
         draw();
         CHECK(shown_in(asked.question, colors.bright));
-        CHECK(shown_in(panel.rows[2], colors.danger));
-        CHECK_FALSE(shown_in(panel.rows[3], colors.danger));
-        CHECK(shown_in(panel.rows[3], colors.accent));
+        CHECK(shown_in(panel.rows[3], colors.danger));
+        CHECK_FALSE(shown_in(panel.rows[4], colors.danger));
+        CHECK(shown_in(panel.rows[4], colors.accent));
         store->fault = i4sim::testing::FailingStore::Fault::throws;
         screen.click("i4sim.floor.delete_it");
         draw();
-        CHECK(shown_in(panel.rows[3], colors.danger));
-        CHECK(shown_in(panel.rows[3], colors.warning));
+        CHECK(shown_in(panel.rows[4], colors.danger));
+        CHECK(shown_in(panel.rows[4], colors.warning));
+    }
+}
+
+TEST_CASE(
+    "RENAME of a floor from the file dialog needs a keyboard at once when you opened it with a finger") {
+    for (const bool touch : {false, true}) {
+        CAPTURE(touch);
+        const Vec2 size = i4sim::testing::phone;
+        Runtime runtime("i4sim opened by touch", int(size.x), int(size.y));
+        runtime.reader().read_back(true);
+        const auto page = std::make_shared<i4sim::testing::Page>();
+        i4sim::testing::Screen screen(size, std::make_shared<i4sim::testing::FailingStore>(), page);
+        screen.touch = touch;
+        screen.click("i4sim.screen.open_file");
+        if (page->wanted.empty())
+            screen.click("i4sim.screen.open_file");
+        REQUIRE(page->wanted.size() == 1);
+        page->pick = {kinetra_lab::TakenIn::State::chosen, "friend.json",
+                      format_blueprint(starting_floor("FRIEND"))};
+        for (int i = 0; i < 2; ++i) {
+            REQUIRE(runtime.poll(false));
+            screen.frames(1);
+            screen.session->render(runtime);
+        }
+        REQUIRE(kinetra_lab::testing::shows(*screen.session, "i4sim.floor.rename"));
+        const auto row = FloorPanelLayout(size, 5).rows[2];
+        bool bright = false;
+        for (float y = row.top(); y < row.bottom(); ++y)
+            for (float x = row.left(); x < row.right(); ++x)
+                bright = bright || shows_color(runtime, {x, y}, i4sim::theme().colors.bright);
+        CHECK(bright != touch);
     }
 }
