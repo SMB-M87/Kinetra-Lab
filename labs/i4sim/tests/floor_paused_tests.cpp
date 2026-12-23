@@ -1,0 +1,662 @@
+#include "i4sim/control/blueprint_session.h"
+#include "i4sim/control/floor_draft.h"
+#include "i4sim/simulation/deletion_forecast.h"
+#include "i4sim/simulation/floor_change.h"
+#include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/snapshot.h"
+#include "i4sim/testing/floor_changes.h"
+#include "i4sim/testing/floors.h"
+
+#include <doctest/doctest.h>
+#include <kinetra/simulation/math.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <random>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+using namespace i4sim;
+using test::draft_of;
+
+namespace {
+const std::string there_now = "A mover is there now.", parks_there = "A mover parks there.",
+                  still_there = "A mover is still there.",
+                  closed_aisle = "That aisle is closed. Open it first.";
+
+void tick(Simulation &run, int ticks) {
+    for (int i = 0; i < ticks; ++i)
+        run.tick();
+}
+std::string snapshot_of(const Simulation &run) {
+    std::ostringstream out;
+    store_snapshot(out, run);
+    return out.str();
+}
+Blueprint hall(Vec2 dimension = {2400, 1200}) {
+    Blueprint floor;
+    floor.name = "hall";
+    floor.dimension = dimension;
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    return floor;
+}
+MoverDefinition small_mover(std::string id, Vec2 center) {
+    return {std::move(id), Model::apm4220, center - mover_spec(Model::apm4220).dimension / 2};
+}
+ProducerDefinition station(std::string id, Model model, Vec2 center, Vec2 stop) {
+    return {std::move(id), model, center, stop - Vec2{155, 155} / 2, model == Model::manuel};
+}
+Simulation idle_run(const Blueprint &floor) {
+    Simulation run(floor, 7);
+    run.set_workload(false);
+    run.run();
+    return run;
+}
+FloorDraft paused(Simulation run) {
+    FloorDraft draft(draft_of(run));
+    draft.edit_run(std::make_shared<const Simulation>(std::move(run)));
+    return draft;
+}
+Simulation gone_on(const FloorDraft &draft) {
+    return changed_floor(*draft.run(), draft.recorded());
+}
+void tap(FloorDraft &draft, Vec2 at) {
+    draft.press(at);
+    draft.release();
+}
+void tap_with(FloorDraft &draft, FloorTool tool, Vec2 at) {
+    draft.select(std::nullopt);
+    if (draft.tool() != tool)
+        draft.choose(tool);
+    tap(draft, at);
+}
+void drag(FloorDraft &draft, Vec2 from, Vec2 to) {
+    draft.press(from);
+    draft.drag(to);
+    draft.release();
+}
+std::string selected_name(const FloorDraft &draft) {
+    return draft.selected() ? piece_id(draft.recorded(), *draft.selected()) : std::string();
+}
+void check_refused(FloorDraft &draft, const std::string &line, const std::function<void()> &edit) {
+    const auto before = draft.recorded();
+    const auto changes = draft.changes();
+    edit();
+    CHECK(draft.message() == line);
+    CHECK(draft.recorded() == before);
+    CHECK(draft.changes() == changes);
+}
+
+const Vec2 home{300, 300}, away{900, 900}, stop{1100, 300}, kuka{1100, 100};
+
+Simulation mover_away_from_home() {
+    auto floor = hall();
+    floor.movers = {small_mover("near", home), small_mover("far", {1700, 700})};
+    floor.producers = {station("KUKA_1", Model::kuka, kuka, stop)};
+    auto run = idle_run(floor);
+    REQUIRE(run.move_to(0, away));
+    tick(run, 1500);
+    REQUIRE_FALSE(run.fleet().movers[0].moving());
+    return run;
+}
+}
+
+TEST_CASE("nothing is put where a mover is or parks, and its place now is where you take it") {
+    auto draft = paused(mover_away_from_home());
+    for (const auto tool : {FloorTool::wall, FloorTool::kuka, FloorTool::mover})
+        check_refused(draft, parks_there, [&] { tap_with(draft, tool, home); });
+    check_refused(draft, there_now, [&] { drag(draft, kuka, away); });
+    check_refused(draft, there_now, [&] { drag(draft, {1700, 700}, away); });
+    check_refused(draft, parks_there, [&] { drag(draft, {1700, 700}, home); });
+    check_refused(draft, "A mover stops there for a station.",
+                  [&] { tap_with(draft, FloorTool::wall, stop); });
+    check_refused(draft, "", [&] { tap(draft, away); });
+    CHECK(selected_name(draft) == "near");
+    CHECK(draft.standing().movers[0].position ==
+          draft.run()->fleet().movers[0].body.position - draft.run()->fleet().movers[0].body.half_extents);
+
+    drag(draft, away, {1500, 900});
+    CHECK(draft.message().empty());
+    CHECK(draft.standing().movers[0] == small_mover("near", {1500, 900}));
+    tap_with(draft, FloorTool::wall, home);
+    tap_with(draft, FloorTool::wall, away);
+    CHECK(draft.recorded().zones.size() == 2);
+    const auto after = gone_on(draft);
+    CHECK(after.fleet().movers[0].body.position == Vec2{1500, 900});
+}
+
+TEST_CASE("a stroke of wall leaves out the places where a mover is and parks") {
+    auto draft = paused(mover_away_from_home());
+    draft.choose(FloorTool::wall);
+    drag(draft, {100, 900}, {1500, 900});
+    CHECK(draft.message() == there_now);
+    CHECK(draft.recorded().zones.size() == 7);
+    drag(draft, {100, 300}, {500, 300});
+    CHECK(draft.message() == parks_there);
+    CHECK(draft.recorded().zones.size() == 9);
+    static_cast<void>(gone_on(draft));
+}
+
+TEST_CASE("a mover does not go back to its parking place by hand, only by UNDO") {
+    auto draft = paused(mover_away_from_home());
+    check_refused(draft, parks_there, [&] { drag(draft, away, home); });
+    drag(draft, away, {1500, 900});
+    check_refused(draft, parks_there, [&] { drag(draft, {1500, 900}, home); });
+    draft.undo();
+    CHECK(draft.message().empty());
+    CHECK(draft.standing().movers[0].position == small_mover("", away).position);
+
+    auto at_home = paused(idle_run(draft.recorded()));
+    drag(at_home, home, {1500, 900});
+    drag(at_home, {1500, 900}, home);
+    CHECK(at_home.message().empty());
+    CHECK(at_home.recorded().movers[0].position == small_mover("", home).position);
+}
+
+TEST_CASE("a copy of a mover comes beside the place where it is now") {
+    auto draft = paused(mover_away_from_home());
+    tap(draft, away);
+    draft.copy();
+    REQUIRE(draft.recorded().movers.size() == 3);
+    const auto &copy = draft.recorded().movers.back();
+    CHECK(kinetra::distance(copy.position + mover_spec(copy.model).dimension / 2, away) < 201);
+}
+
+TEST_CASE("a closed aisle stays as it is until it is open") {
+    auto run = mover_away_from_home();
+    const auto aisle = std::size_t(run.floor_plan().grid().cell({1300, 1100}));
+    REQUIRE(run.disrupt({DisruptionKind::aisle_block, aisle, true}));
+    auto draft = paused(run);
+    check_refused(draft, closed_aisle, [&] { tap_with(draft, FloorTool::wall, {1300, 1100}); });
+    check_refused(draft, closed_aisle, [&] { tap_with(draft, FloorTool::manuel, {1500, 1100}); });
+    REQUIRE(run.disrupt({DisruptionKind::aisle_block, aisle, false}));
+    draft.edit_run(std::make_shared<const Simulation>(run));
+    tap_with(draft, FloorTool::wall, {1300, 1100});
+    CHECK(draft.message().empty());
+    CHECK(draft.recorded().zones.size() == 1);
+}
+
+TEST_CASE("a smaller floor does not take away a mover of the run, whether it is, parks or was put there") {
+    auto floor = hall();
+    floor.movers = {small_mover("goes", {100, 100}), small_mover("comes", {2300, 1100})};
+    auto run = idle_run(floor);
+    REQUIRE(run.move_to(0, {2300, 300}));
+    tick(run, 4000);
+    auto draft = paused(run);
+    drag(draft, {2300, 1100}, {300, 1100});
+    check_refused(draft, still_there, [&] { draft.resize({11, 6}); });
+    REQUIRE(run.move_to(1, {300, 1100}));
+    tick(run, 4000);
+    draft = paused(run);
+    drag(draft, {2300, 300}, {700, 300});
+    check_refused(draft, parks_there, [&] { draft.resize({11, 6}); });
+    drag(draft, {300, 1100}, {2100, 1100});
+    check_refused(draft, still_there, [&] { draft.resize({10, 6}); });
+    draft.resize({11, 6});
+    CHECK(draft.message().empty());
+
+    tap_with(draft, FloorTool::mover, {2100, 100});
+    REQUIRE(draft.recorded().movers.size() == 3);
+    drag(draft, {2100, 1100}, {500, 500});
+    draft.resize({10, 6});
+    CHECK(draft.message() == "1 piece did not fit. UNDO brings it back.");
+    CHECK(gone_on(draft).fleet().movers.size() == 2);
+
+    draft.undo();
+    draft.undo();
+    tap(draft, {2100, 1100});
+    REQUIRE(selected_name(draft) == "comes");
+    draft.remove();
+    draft.resize({10, 6});
+    CHECK(gone_on(draft).fleet().movers.size() == 1);
+}
+
+TEST_CASE("REDO of a smaller floor from before the run does not take away a mover of the run") {
+    auto floor = hall();
+    floor.movers = {small_mover("stays", {100, 100}), small_mover("mover", {2300, 1100})};
+    FloorDraft draft(floor);
+    draft.resize({11, 6});
+    REQUIRE(draft.recorded().movers.size() == 1);
+    draft.undo();
+    auto run = idle_run(draft.recorded());
+    draft.edit_run(std::make_shared<const Simulation>(run));
+    check_refused(draft, still_there, [&] { draft.redo(); });
+    CHECK(draft.can_redo());
+    CHECK_FALSE(draft.can_undo());
+    REQUIRE(run.move_to(1, {1100, 1100}));
+    tick(run, 3000);
+    draft.edit_run(std::make_shared<const Simulation>(run));
+    check_refused(draft, parks_there, [&] { draft.redo(); });
+    draft.leave_run();
+    draft.redo();
+    CHECK(draft.recorded().movers.size() == 1);
+}
+
+TEST_CASE("UNDO and REDO across CONTINUE change the floor and wait for a mover that is in the way") {
+    auto draft = paused(mover_away_from_home());
+    drag(draft, kuka, {1900, 100});
+    auto run = gone_on(draft);
+    REQUIRE(run.move_to(0, kuka));
+    tick(run, 1500);
+    draft.edit_run(std::make_shared<const Simulation>(run));
+    tap(draft, {1900, 100});
+    check_refused(draft, there_now, [&] { draft.undo(); });
+    CHECK(selected_name(draft) == "KUKA_1");
+    CHECK(draft.can_undo());
+    CHECK_FALSE(draft.can_redo());
+    REQUIRE(run.move_to(0, away));
+    tick(run, 1500);
+    draft.edit_run(std::make_shared<const Simulation>(run));
+    draft.undo();
+    CHECK(draft.message().empty());
+    CHECK(draft.recorded().producers[0].position == kuka);
+    run = gone_on(draft);
+    REQUIRE(run.move_to(0, {1900, 100}));
+    tick(run, 2500);
+    draft.edit_run(std::make_shared<const Simulation>(run));
+    check_refused(draft, there_now, [&] { draft.redo(); });
+    CHECK(draft.can_redo());
+    CHECK_FALSE(draft.can_undo());
+}
+
+TEST_CASE("a draft takes no run that its floor does not fit, and keeps the run it had") {
+    auto draft = paused(mover_away_from_home());
+    const auto *run = draft.run();
+    auto other = hall();
+    other.movers = {small_mover("near", kuka)};
+    CHECK_THROWS_AS(draft.edit_run(std::make_shared<const Simulation>(idle_run(other))),
+                    std::invalid_argument);
+    CHECK(draft.run() == run);
+    draft.leave_run();
+    CHECK(draft.run() == nullptr);
+    CHECK(draft.standing() == draft.recorded());
+    tap_with(draft, FloorTool::wall, away);
+    CHECK(draft.recorded().zones.size() == 1);
+}
+
+TEST_CASE("a session tells the player why the floor of its run cannot change") {
+    BlueprintSession session(7, true, 200);
+    REQUIRE(session.run(mover_away_from_home().blueprint()));
+    auto wanted = draft_of(session.simulation());
+    wanted.zones.push_back({"wall_1", home - Vec2{100, 100}, {200, 200}});
+    CHECK_FALSE(session.change_floor(wanted));
+    CHECK(session.message() == there_now);
+}
+
+namespace {
+const Product &order(const Simulation &run, std::uint64_t id) {
+    return *std::ranges::find(run.production().products(), id, &Product::id);
+}
+Blueprint workshop() {
+    auto floor = hall();
+    floor.movers = {small_mover("a", {300, 700}), small_mover("b", {700, 700})};
+    floor.producers = {station("KUKA_1", Model::kuka, {500, 100}, {500, 300}),
+                       station("KUKA_2", Model::kuka, {2100, 100}, {2100, 300}),
+                       station("MANUEL_1", Model::manuel, {1300, 1100}, {1300, 900})};
+    return floor;
+}
+Simulation busy(const Blueprint &floor, int orders) {
+    auto run = idle_run(floor);
+    for (int i = 0; i < orders; ++i)
+        run.add_product(ProductKind::trimmer);
+    tick(run, 5);
+    return run;
+}
+Simulation both_at_first_kuka(const Blueprint &floor) {
+    auto run = idle_run(floor);
+    for (std::size_t i = 1; i < floor.producers.size(); ++i)
+        run.toggle_producer(i);
+    for (int i = 0; i < 2; ++i)
+        run.add_product(ProductKind::trimmer);
+    tick(run, 5);
+    for (std::size_t i = 1; i < floor.producers.size(); ++i)
+        run.toggle_producer(i);
+    return run;
+}
+std::optional<std::vector<OrderForecast>> forecast_of(FloorDraft &draft, const std::string &id) {
+    const auto &floor = draft.recorded();
+    for (std::size_t i = 0; i < floor.movers.size(); ++i)
+        if (floor.movers[i].id == id)
+            draft.select(Piece{PieceKind::mover, i});
+    for (std::size_t i = 0; i < floor.producers.size(); ++i)
+        if (floor.producers[i].id == id)
+            draft.select(Piece{PieceKind::station, i});
+    REQUIRE(selected_name(draft) == id);
+    return draft.forecast();
+}
+using Forecast = std::vector<OrderForecast>;
+}
+
+TEST_CASE("the card of a busy station knows where each of its orders goes, and the run does not notice") {
+    auto run = both_at_first_kuka(workshop());
+    for (const std::uint64_t id : {1u, 2u})
+        REQUIRE(run.production().producers()[*order(run, id).producer].definition.id == "KUKA_1");
+    const auto before = snapshot_of(run);
+    auto draft = paused(run);
+    CHECK(forecast_of(draft, "KUKA_1") ==
+          Forecast{{1, OrderNext::goes_to_station, "KUKA_2"}, {2, OrderNext::goes_to_station, "KUKA_2"}});
+    CHECK(forecast_of(draft, "KUKA_2") == Forecast{});
+    CHECK(snapshot_of(*draft.run()) == before);
+    static_cast<void>(forecast_of(draft, "KUKA_1"));
+    draft.remove();
+    auto after = gone_on(draft);
+    tick(after, 1);
+    for (const std::uint64_t id : {1u, 2u})
+        CHECK(after.production().producers()[*order(after, id).producer].definition.id == "KUKA_2");
+}
+
+TEST_CASE("two orders of one deleted station go to two stations when the first makes a queue") {
+    auto floor = workshop();
+    floor.producers.push_back(station("KUKA_3", Model::kuka, {2300, 700}, {2100, 700}));
+    auto draft = paused(both_at_first_kuka(floor));
+    const auto forecast = forecast_of(draft, "KUKA_1").value();
+    REQUIRE(forecast.size() == 2);
+    CHECK(forecast[0].station != forecast[1].station);
+    draft.remove();
+    auto after = gone_on(draft);
+    tick(after, 1);
+    for (const auto &each : forecast)
+        CHECK(after.production().producers()[*order(after, each.order).producer].definition.id ==
+              each.station);
+}
+
+TEST_CASE("an order that finds no place after a deletion waits, and the forecast says for what") {
+    auto floor = workshop();
+    floor.producer_max_queue = 1;
+    floor.movers.push_back(small_mover("c", {1100, 700}));
+    auto run = busy(floor, 2);
+    REQUIRE(order(run, 1).producer != order(run, 2).producer);
+    auto draft = paused(run);
+    const auto first = run.production().producers()[*order(run, 1).producer].definition.id;
+    CHECK(forecast_of(draft, first) == Forecast{{1, OrderNext::waits_for_station, ""}});
+    draft.remove();
+    const auto second = first == "KUKA_1" ? "KUKA_2" : "KUKA_1";
+    const auto both = forecast_of(draft, second);
+    CHECK(both == Forecast{{2, OrderNext::no_station, ""}});
+    draft.undo();
+    tap_with(draft, FloorTool::kuka, {1700, 700});
+    CHECK(draft.recorded().producers.size() == 4);
+    CHECK(forecast_of(draft, first)->front().next == OrderNext::goes_to_station);
+}
+
+TEST_CASE("the order of a deleted mover goes to the next free mover, if one is left that works") {
+    auto run = busy(workshop(), 1);
+    const auto carrier = run.fleet().movers[*order(run, 1).mover].definition.id;
+    const auto other = std::size_t(carrier == "a");
+    auto draft = paused(run);
+    CHECK(forecast_of(draft, carrier) == Forecast{{1, OrderNext::next_free_mover, ""}});
+    CHECK(forecast_of(draft, run.fleet().movers[other].definition.id) == Forecast{});
+    run.toggle_mover(other);
+    draft.edit_run(std::make_shared<const Simulation>(run));
+    CHECK(forecast_of(draft, carrier) == Forecast{{1, OrderNext::no_mover, ""}});
+    static_cast<void>(forecast_of(draft, run.fleet().movers[other].definition.id));
+    draft.remove();
+    CHECK(forecast_of(draft, carrier) == Forecast{{1, OrderNext::no_mover, ""}});
+    draft.remove();
+    CHECK(gone_on(draft).production().products().size() == 1);
+}
+
+TEST_CASE("no forecast without a run, without a choice or for a piece that cannot go") {
+    auto floor = hall({1000, 200});
+    floor.movers = {small_mover("mover", {900, 100})};
+    floor.zones = {{"wall_1", {400, 0}, {200, 200}}};
+    auto run = idle_run(floor);
+    const auto aisle = std::size_t(run.floor_plan().grid().cell({300, 100}));
+    REQUIRE(run.disrupt({DisruptionKind::aisle_block, aisle, true}));
+    auto draft = paused(run);
+    CHECK_FALSE(draft.forecast().has_value());
+    draft.select(Piece{PieceKind::wall, 0});
+    CHECK_FALSE(draft.forecast().has_value());
+    check_refused(draft, closed_aisle, [&] { draft.remove(); });
+    draft.select(Piece{PieceKind::mover, 0});
+    CHECK(draft.forecast() == Forecast{});
+    draft.leave_run();
+    CHECK_FALSE(draft.forecast().has_value());
+}
+
+TEST_CASE("a busy station, the last of a kind, a carrying mover and a wall across the way are allowed") {
+    auto draft = paused(busy(workshop(), 2));
+    draft.choose(FloorTool::wall);
+    for (const float x : {900.f, 1700.f})
+        drag(draft, {x, 100}, {x, 1100});
+    CHECK(draft.message().empty());
+    CHECK(draft.recorded().zones.size() == 12);
+    for (const auto *id : {"MANUEL_1", "KUKA_1", "a", "b"}) {
+        CAPTURE(id);
+        CHECK(forecast_of(draft, id).has_value());
+        draft.remove();
+        CHECK(draft.message().empty());
+        CHECK(gone_on(draft).production().products().size() == 2);
+    }
+}
+
+namespace {
+class RandomEditor {
+  public:
+    RandomEditor(Simulation run, std::uint32_t seed)
+        : random_(seed), run_(std::move(run)), draft_(draft_of(run_)) {
+        pause();
+    }
+
+    void step() {
+        const auto kind = below(16);
+        if (kind == 0)
+            go_on();
+        else if (kind < 3)
+            history(kind == 1);
+        else
+            edit(kind);
+        CHECK_NOTHROW(static_cast<void>(gone_on(draft_)));
+    }
+    std::map<std::string, std::size_t> lines;
+    std::size_t accepted{}, kept_movers{}, forecasts{};
+
+  private:
+    std::size_t below(std::size_t count) { return std::size_t(random_()) % count; }
+    void pause() { draft_.edit_run(std::make_shared<const Simulation>(run_)); }
+    void go_on() {
+        run_ = gone_on(draft_);
+        run_.run();
+        const auto cells = run_.floor_plan().presence().size();
+        const auto cell = below(cells);
+        if (!run_.fleet().movers.empty() && below(2) == 0)
+            run_.move_to(below(run_.fleet().movers.size()),
+                         run_.floor_plan().grid().center(int(below(cells))));
+        if (run_.floor_plan().aisle_origin(int(cell)) && below(3) == 0)
+            run_.disrupt({DisruptionKind::aisle_block, cell, !run_.floor_plan().aisle_closed(int(cell))});
+        const auto ticks = 1 + below(1500);
+        for (std::size_t i = 0; i < ticks; ++i)
+            run_.tick();
+        pause();
+    }
+    bool continues(const Blueprint &floor) const {
+        try {
+            static_cast<void>(changed_floor(run_, floor));
+            return true;
+        } catch (const FloorChangeRefused &) {
+            return false;
+        }
+    }
+    bool loses_mover(const Blueprint &from, const Blueprint &to) const {
+        const auto has = [](const Blueprint &floor, const Mover &mover) {
+            return std::ranges::any_of(floor.movers, [&mover](const MoverDefinition &each) {
+                return each.id == mover.definition.id && each.model == mover.definition.model;
+            });
+        };
+        const auto size = floor_size(from), smaller = floor_size(to);
+        return (smaller.columns < size.columns || smaller.rows < size.rows) &&
+               std::ranges::any_of(run_.fleet().movers,
+                                   [&](const Mover &mover) { return has(from, mover) && !has(to, mover); });
+    }
+    bool comes_back(const Edit &edit) const {
+        if (!edit.piece || edit.piece->kind != PieceKind::mover)
+            return false;
+        const auto &wanted = edit.floor.movers[edit.piece->index];
+        return std::ranges::any_of(run_.fleet().movers, [&](const Mover &mover) {
+            return mover.definition == wanted &&
+                   floor_cell(edit.floor, mover.body.position) != floor_cell(edit.floor, mover.parking);
+        });
+    }
+    void expect(const Blueprint &from, const Blueprint &wanted, bool allowed) {
+        CHECK(draft_.recorded() == (allowed ? wanted : from));
+        if (allowed) {
+            ++accepted;
+            return;
+        }
+        CHECK_FALSE(draft_.message().empty());
+        ++lines[draft_.message()];
+    }
+    void history(bool back) {
+        if (!(back ? draft_.can_undo() : draft_.can_redo()))
+            return;
+        const auto from = draft_.recorded();
+        auto copy = draft_;
+        copy.leave_run();
+        back ? copy.undo() : copy.redo();
+        const auto &wanted = copy.recorded();
+        back ? draft_.undo() : draft_.redo();
+        expect(from, wanted, continues(wanted) && !loses_mover(from, wanted));
+    }
+    std::optional<Piece> any_piece() {
+        const auto &floor = draft_.recorded();
+        const std::array counts{floor.producers.size(), floor.movers.size(), floor.zones.size()};
+        const auto kind = below(counts.size());
+        if (counts[kind] == 0)
+            return std::nullopt;
+        return Piece{PieceKind(kind), below(counts[kind])};
+    }
+    void edit(std::size_t kind) {
+        const auto from = draft_.recorded();
+        const auto size = floor_size(from);
+        const int cell = int(below(std::size_t(size.columns) * std::size_t(size.rows)));
+        const Vec2 at = cell_center(from, cell);
+        const auto piece = any_piece();
+        std::optional<EditResult> raw;
+        if (kind < 6) {
+            if (!pieces_in(draft_.standing(), cell).empty())
+                return;
+            const auto tool = floor_tools[below(floor_tools.size())];
+            const auto model = tool_model(tool);
+            raw = model ? place_unit(from, *model, cell) : place_wall(from, cell);
+            tap_with(draft_, tool, at);
+        } else if (kind == 6) {
+            const FloorSize wanted{std::max(1, size.columns + 1 - int(below(4))),
+                                   std::max(1, size.rows + 1 - int(below(3)))};
+            raw = resize_floor(from, wanted.columns, wanted.rows);
+            draft_.resize(wanted);
+        } else if (!piece) {
+            return;
+        } else if (kind == 7) {
+            if (piece->kind != PieceKind::station)
+                return;
+            draft_.select(piece);
+            raw = turn_station(from, *piece);
+            draft_.turn();
+        } else if (kind == 8) {
+            check_deletion(*piece);
+            raw = delete_piece(from, *piece);
+            draft_.remove();
+        } else {
+            raw = drag_piece(from, *piece, cell);
+        }
+        if (!raw)
+            return;
+        const auto *edit = std::get_if<Edit>(&*raw);
+        const bool stays = edit && (loses_mover(from, edit->floor) || comes_back(*edit));
+        kept_movers += stays && continues(edit->floor);
+        expect(from, edit ? edit->floor : from, edit && !stays && continues(edit->floor));
+    }
+    std::optional<EditResult> drag_piece(const Blueprint &from, Piece piece, int cell) {
+        const auto standing = draft_.standing();
+        const auto place = [&]() -> Vec2 {
+            if (piece.kind == PieceKind::station)
+                return standing.producers[piece.index].position;
+            if (piece.kind == PieceKind::wall)
+                return standing.zones[piece.index].position + standing.cell_size / 2;
+            const auto &mover = standing.movers[piece.index];
+            return mover.position + mover_spec(mover.model).dimension / 2;
+        }();
+        const auto start = floor_cell(from, place);
+        if (!start || *start == cell)
+            return std::nullopt;
+        draft_.select(piece);
+        if (draft_.tool() == FloorTool::wall)
+            draft_.choose(std::nullopt);
+        drag(draft_, place, cell_center(from, cell));
+        return move_piece(from, piece, cell);
+    }
+    void check_deletion(Piece piece) {
+        draft_.select(piece);
+        const auto forecast = draft_.forecast();
+        const auto deleted = delete_piece(draft_.recorded(), piece);
+        const auto *edit = std::get_if<Edit>(&deleted);
+        const bool goes = edit && continues(edit->floor);
+        CHECK(forecast.has_value() == goes);
+        if (!goes || forecast->empty())
+            return;
+        auto after = changed_floor(run_, edit->floor);
+        after.tick();
+        for (const auto &each : *forecast) {
+            const auto &now = order(after, each.order);
+            if (each.next == OrderNext::goes_to_station) {
+                REQUIRE(now.producer.has_value());
+                CHECK(after.production().producers()[*now.producer].definition.id == each.station);
+            } else if (each.next != OrderNext::next_free_mover) {
+                CHECK_FALSE(now.producer.has_value());
+            }
+            ++forecasts;
+        }
+    }
+
+    std::mt19937 random_;
+    Simulation run_;
+    FloorDraft draft_;
+};
+}
+
+TEST_CASE("what a random edit, UNDO or REDO of a paused run accepts is what CONTINUE accepts") {
+    std::map<std::string, std::size_t> lines;
+    std::size_t accepted = 0, kept_movers = 0, forecasts = 0;
+    for (const auto &file : test::shipped_floors()) {
+        const auto name = file.stem().string();
+        if (name == "8640x4800")
+            continue;
+        CAPTURE(name);
+        for (std::uint32_t seed = 1; seed <= 3; ++seed) {
+            CAPTURE(seed);
+            auto floor = load_blueprint(file);
+            floor.time_cap = 18000;
+            Simulation run(floor, seed);
+            run.run();
+            tick(run, 1000);
+            RandomEditor editor(std::move(run), seed);
+            for (int i = 0; i < 100; ++i)
+                editor.step();
+            for (const auto &[line, times] : editor.lines)
+                lines[line] += times;
+            accepted += editor.accepted;
+            kept_movers += editor.kept_movers;
+            forecasts += editor.forecasts;
+        }
+    }
+    CAPTURE(accepted);
+    CAPTURE(kept_movers);
+    CAPTURE(forecasts);
+    for (const auto &line : {there_now, parks_there, still_there, closed_aisle})
+        CHECK(lines[line] >= 5);
+    CHECK(accepted >= 1000);
+    CHECK(kept_movers >= 5);
+    CHECK(forecasts >= 20);
+}
