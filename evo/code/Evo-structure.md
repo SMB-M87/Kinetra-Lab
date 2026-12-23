@@ -13,7 +13,7 @@ Evo's code has one rule at its center: the world does not know whether anyone is
 
 [Evo](Evo) · [Documentation index](Home)
 
-Subpages: [What must stay true](Evo-contracts) · [Changing Evo](Evo-changing)
+Subpages: [What must stay true](Evo-contracts) · [Changing Evo](Evo-changing) · [Finding the moments worth showing](Evo-structure-stories)
 
 ## The parts
 
@@ -97,6 +97,7 @@ Names without a class are members of `World`. The files are in [src/](https://gi
 | Trips and fords | `River`, `Wayfare` | `river.cpp`, `wayfaring.cpp` |
 | The [large world's](Evo-habitats-regions) places, walls and water | `region_places()`, `region_walls()` | `regions.cpp` |
 | What grows near home there, and reaching a place | `region_resource_box()`, `see_regions()` | `world.cpp` |
+| Which moments are [worth showing](Evo-structure-stories) | `Stories` | `stories.cpp` |
 | How a run ends | `run_end()`, `has_ending()`, `goal_of()` | `run_end.cpp` |
 | Storing and restoring | `store()`, `restored()` | `world_state.cpp` |
 

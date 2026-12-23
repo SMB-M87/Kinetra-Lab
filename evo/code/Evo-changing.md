@@ -71,7 +71,7 @@ A craft is one bit in `Craft` and one place in `ladder`, both in [settling.h](ht
 1. **Its costs** are fields of `WorldSettings`; `cost_of()` names them.
 2. **When a camp wants it** is in `wants()`, what it makes in `raise()`.
 3. **If it uses material in a new way**, say so in `takes()` and `demand_of()`. Otherwise nobody will bring it.
-4. **Counting and telling:** a count in `Tally` and `Census`, an event for the chronicle, its name in `main.cpp` and `observatory.cpp`, an icon in the census (`craft_icons`), one on the statistics sheet for what the craft builds (`Built`), and a card.
+4. **Counting and telling:** a count in `Tally` and `Census`, an event for the chronicle ([a new kind also needs a story](Evo-structure-stories#adding-a-kind-of-story)), its name in `main.cpp` and `observatory.cpp`, an icon in the census (`craft_icons`), one on the statistics sheet for what the craft builds (`Built`), and a card.
 5. **Measure it** against the ladder that ends just before it, with `--crafts`.
 
 There is no free place left. Know-how is stored in 8 bits: seven crafts, and the [way across the river](Evo-habitats-river#learning-the-way-across) (`across_know_how`). One more needs a wider field, and that changes the format of stored worlds.
