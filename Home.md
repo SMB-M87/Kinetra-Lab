@@ -43,7 +43,7 @@ A factory seen from above. Machines make products, and movers carry them from on
 
 ![i4sim: movers on a factory floor](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/i4sim-clip.gif)
 
-[i4sim](I4sim) explains the factory and how to try a floor of your own.
+[i4sim](I4sim) explains the factory, and in [its editor](I4sim-editor) you draw a floor of your own.
 
 ### Evo
 

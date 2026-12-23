@@ -18,6 +18,7 @@ You are in a lab and want to go somewhere else: another scene, another lab, or o
 | SCENARIOS in Demo's settings | Demo's page of scenes |
 | DIFFICULTY in Dotio's settings | Dotio's four difficulties |
 | BLUEPRINTS in i4sim's settings | i4sim's own screen of floors |
+| EDITOR in the settings of a run you started from i4sim's editor | [The editor](I4sim-editor#run-look-change-again), with the same floor |
 | HABITATS in Evo's settings | Evo's four places to start |
 | LAUNCHER on [the card at the end](Evo-playing-end#what-next) of a run in Evo | The start menu |
 | OPPONENTS in Reversi's settings | Reversi's opponents |

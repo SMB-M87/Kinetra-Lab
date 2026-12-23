@@ -203,6 +203,15 @@
 - [How i4sim differs from its original, and open points](I4sim-differences)
 
 <details>
+<summary>Your own floor</summary>
+
+- [Drawing a factory floor in i4sim](I4sim-editor)
+- [Keeping the floors you draw in i4sim](I4sim-floors)
+- [Changing the floor under a running factory in i4sim](I4sim-floor-change)
+
+</details>
+
+<details>
 <summary>Running a factory</summary>
 
 - [Playing i4sim](I4sim-playing)

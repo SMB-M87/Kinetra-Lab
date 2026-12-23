@@ -20,7 +20,7 @@ i4sim itself contains little that is clever about moving. Finding a route, steer
 
 ```mermaid
 flowchart TD
-    Session["The window:<br/>blueprint screen, strip, overlays"] --> Loader["The loader:<br/>reads and checks a blueprint"]
+    Session["The window:<br/>start screen, editor, overlays"] --> Loader["The loader:<br/>reads and checks a blueprint"]
     Loader --> Simulation["The simulation:<br/>products, movers, producers"]
     Simulation --> Grid["Kinetra: grid and routes"]
     Simulation --> Steering["Kinetra: steering and avoidance"]
@@ -46,9 +46,9 @@ Headers and sources have the same folders under `include/i4sim/` and `src/`:
 | Folder | Holds |
 | --- | --- |
 | `simulation/` | The simulation and its data model; its components are in `detail/` |
-| `blueprint/` | The loaders of blueprints and scenarios |
-| `control/` | The controller, what a click [points at](Shared-views#what-a-click-means), the debug menu's rows, and run B of a comparison |
-| `presentation/` | The window, the strip, the report, the rings around movers |
+| `blueprint/` | The loaders of blueprints and scenarios, the writer of a blueprint, and the edits and problems of a floor |
+| `control/` | The controller, what a click [points at](Shared-views#what-a-click-means), the debug menu's rows, run B of a comparison, and the [editor](I4sim-editor#who-does-what)'s state |
+| `presentation/` | The window, the strip, the report, the rings around movers, the editor's screen, and [your floors](I4sim-floors#who-does-what) as files |
 
 ## Simulation structure
 
@@ -83,7 +83,7 @@ flowchart TD
 
 *Takeaway:* everything points down to the floor and the fleet, and nothing points back up.
 
-The parts do not store references to each other. The simulation passes along what a call needs. That is why a simulation can simply be copied: the copy is complete and shares nothing with the original. Tests use it to branch off a run halfway, and the [comparison](I4sim-comparison) runs two simulations in one window.
+The parts do not store references to each other. The simulation passes along what a call needs. That is why a simulation can simply be copied: the copy is complete and shares nothing with the original. Tests use it to branch off a run halfway, the [comparison](I4sim-comparison) runs two simulations in one window, and a run can [go on over a changed floor](I4sim-floor-change).
 
 The parts are in [simulation/detail](https://github.com/SMB-M87/Kinetra-Lab/tree/main/labs/i4sim/include/i4sim/simulation/detail), one header each, and the movers, products and settings in [model.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/model.h).
 

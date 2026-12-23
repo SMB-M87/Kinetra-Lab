@@ -17,11 +17,11 @@ You choose a factory floor, press RUN and watch. From there you can move around,
 
 ## Choosing a floor
 
-i4sim opens on a page of cards. The first six are *showcase scenes*: small floors that show one traffic situation, such as two movers that meet in a corridor. A scene starts at once and repeats itself, so you can watch the situation as often as you like. After them come the *blueprints*, five whole factories. A blueprint loads paused, with a RUN button in the middle of the screen.
+i4sim opens on pages of cards. The first is NEW FLOOR, where you [draw a floor of your own](I4sim-editor), and after it come [the floors you made](I4sim-floors). Then six *showcase scenes*: small floors that show one traffic situation, such as two movers that meet in a corridor. Last are the *blueprints*, five whole factories.
 
-The [blueprint guide](I4sim-blueprints#showcase-scenes) describes each scene. The launcher shows the same cards on its i4sim page.
+Choose a card and press RUN. A scene repeats itself, so you can watch it as often as you like; the [blueprint guide](I4sim-blueprints#showcase-scenes) describes each. A blueprint loads paused, with a RUN button in the middle of the screen. The launcher's i4sim page has the same cards.
 
-A file that cannot be loaded leaves the floor you had, and the screen says what is wrong with it.
+EDIT in the top bar stops a run and [opens its floor in the editor](I4sim-editor#run-look-change-again).
 
 ## Moving around
 
@@ -50,7 +50,7 @@ The arrow keys, WASD and a gamepad do not move the floor, because there is no pl
 | Ctrl / Shift + Ctrl | Opens the settings / the debug menu |
 | Space, T, V | In debug mode: pause, one tick, slow motion |
 | 1 to 6 | In debug mode: the layers grid, heatmap, paths, forces, borders and detection |
-| Escape or M | On the blueprint screen: leaves i4sim |
+| Escape or M | On the page of cards: closes a floor's panel, or leaves i4sim |
 
 A click counts when you release a button that stayed still, so a drag never selects anything.
 
@@ -86,7 +86,7 @@ Two tools answer the question "why does it do that?".
 
 Neither tool changes the run. They compute only what you asked to see, and the factory comes out the same with and without them.
 
-For anything on screen that you do not recognize there is the `?` button in the toolbar. While it is on, pointing at a thing shows a card that explains it. The factory keeps running. The texts are on i4sim's [cards page](I4sim-docs-cards), and [explain cards](Labs#explain-cards) tells how they work in every lab. On the blueprint screen the cards do not show yet.
+For anything on screen that you do not recognize there is the `?` button in the toolbar. While it is on, pointing at a thing shows a card that explains it. The factory keeps running. The texts are on i4sim's [cards page](I4sim-docs-cards), and [explain cards](Labs#explain-cards) tells how they work in every lab. On the page of floors the cards do not show yet.
 
 ## The status strip
 
@@ -111,5 +111,5 @@ A tap works as a left click, and one finger drags the floor. There is no move st
 What a keyboard does elsewhere is reached like this:
 
 - Next to a selected mover, producer or aisle stands a button, a *chip*: BREAK or REPAIR, STOP or START, BLOCK AISLE or OPEN AISLE. A mover that carries a product has a second one, RUSH.
-- REPORT and COMPARE are buttons on the toolbar.
+- REPORT, COMPARE and EDIT are buttons on the toolbar.
 - RESTART FLOOR is a row of the debug menu, under SINGLE TICK.
