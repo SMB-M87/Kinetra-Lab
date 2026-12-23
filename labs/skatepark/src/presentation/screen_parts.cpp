@@ -17,7 +17,7 @@ namespace {
 namespace ui = kinetra::ui;
 using kinetra::Vec2;
 
-constexpr float km_per_hour = 3.6f, strip_margin = 16, button_gap = 5, least_share = 0.84f;
+constexpr float km_per_hour = 3.6f, strip_margin = 16, button_gap = 5, least_share = 0.84f, next_row = 36;
 
 std::optional<std::size_t> pressed_by(const kinetra::Input &input, const kinetra::PointState &point,
                                       kinetra::Device device, std::span<const ui::Rect> rects) {
@@ -50,7 +50,7 @@ std::vector<ui::Rect> button_rects(std::span<const ScreenButton> buttons, Vec2 v
         const float width = share * buttons[i].width;
         if (right - width < left - 0.01f && right < viewport.x - inset) {
             right = viewport.x - inset;
-            top += row;
+            top += next_row;
         }
         rects[i] = {{right - width, top}, {width, row - 2 * inset}};
         right -= width + button_gap;

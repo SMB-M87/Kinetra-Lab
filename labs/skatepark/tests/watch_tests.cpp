@@ -1028,8 +1028,14 @@ TEST_CASE("The buttons of the ride keep off each other and the settings on every
         for (std::size_t one = 0; one < all.size(); ++one)
             for (std::size_t other = one + 1; other < all.size(); ++other)
                 CHECK_FALSE(kinetra_lab::testing::covers(all[one], all[other]));
-        for (const auto &rect : all)
+        for (const auto &rect : all) {
             CHECK(rect.left() >= 0);
+            CHECK(rect.right() <= width);
+            CHECK(rect.bottom() < 80);
+            for (const auto &below : all)
+                if (below.top() > rect.bottom())
+                    CHECK(below.top() - rect.bottom() >= 12);
+        }
     }
 }
 
