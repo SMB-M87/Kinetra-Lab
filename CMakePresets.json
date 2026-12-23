@@ -122,7 +122,7 @@
     },
     {
       "name": "graphics",
-      "displayName": "Release with applications and graphics tests (needs an OpenGL context)",
+      "displayName": "Release with applications and graphics tests, engine and Lab warnings as errors like ci (needs an OpenGL context)",
       "inherits": [
         "base",
         "ccache"
@@ -130,7 +130,10 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "KINETRA_LAB_BUILD_RUNTIME": "ON",
-        "KINETRA_TEST_GRAPHICS": "ON"
+        "KINETRA_TEST_GRAPHICS": "ON",
+        "KINETRA_LAB_WARNINGS": "ON",
+        "KINETRA_WARNINGS": "ON",
+        "KINETRA_WARNINGS_AS_ERRORS": "ON"
       }
     },
     {
