@@ -253,7 +253,7 @@ TEST_CASE("the kills ahead are the live round's less the best run's at the same 
             live.idle();
             ghost.follow(live.application);
             REQUIRE(ghost.shown());
-            const auto at = killer.kills.lower_bound(live.application.ticks_total());
+            const auto at = std::prev(killer.kills.upper_bound(live.application.ticks_total()));
             CHECK(ghost.kills_ahead() == live.application.simulation().round_kills() - at->second);
             behind = std::min(behind, ghost.kills_ahead());
         }

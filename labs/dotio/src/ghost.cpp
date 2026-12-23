@@ -13,6 +13,8 @@ void Ghost::begin(OpenedReplay replay) {
     sample(player_->tick(), player_->shown().moving_positions());
     radius_ = player_->shown().simulation().get_player().body.radius;
     seen_ = 0;
+    shown_tick_ = 0;
+    kills_before_ = 0;
     stopped_ = false;
 }
 
@@ -47,6 +49,7 @@ void Ghost::sample(std::uint64_t tick, const std::vector<std::optional<kinetra::
 void Ghost::run_to(std::uint64_t tick) {
     for (std::size_t ran = 0; ran < most_frames && player_->tick() < tick && !player_->finished(); ++ran) {
         const auto before = player_->tick();
+        kills_before_ = player_->shown().simulation().round_kills();
         player_->step();
         const auto now = player_->tick();
         if (now == before)
@@ -99,10 +102,12 @@ void Ghost::follow(Application &live) {
     if (behind)
         return hide();
     shown_ = true;
-    const double shown_tick = std::max(0.0, double(tick) - 1 + live.interpolation());
-    place_at(shown_tick);
-    trail_.add(shown_tick * Application::tick_seconds, position_);
-    kills_ahead_ = live.simulation().round_kills() - player_->shown().simulation().round_kills();
+    shown_tick_ = std::max(shown_tick_, double(tick) - 1 + live.interpolation());
+    place_at(shown_tick_);
+    trail_.add(shown_tick_ * Application::tick_seconds, position_);
+    const int best_kills =
+        player_->tick() > tick ? kills_before_ : player_->shown().simulation().round_kills();
+    kills_ahead_ = live.simulation().round_kills() - best_kills;
 }
 
 }

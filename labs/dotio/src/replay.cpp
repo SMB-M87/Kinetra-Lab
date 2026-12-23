@@ -122,11 +122,17 @@ std::vector<kinetra::ControlCommand> replay_commands(FrameInput &input) {
          }},
         {"go",
          [&input](std::span<const std::string_view> words) {
-             input.commands.direction = pair_value(words, "usage: go <x> <y>");
+             const auto go = pair_value(words, "usage: go <x> <y>");
+             if (!(std::abs(go.x) <= replay_longest_go && std::abs(go.y) <= replay_longest_go))
+                 throw std::invalid_argument("a step is longer than a player takes");
+             input.commands.direction = go;
          }},
         {"shoot",
          [&input](std::span<const std::string_view> words) {
-             input.commands.aim = pair_value(words, "usage: shoot <x> <y>");
+             const auto aim = pair_value(words, "usage: shoot <x> <y>");
+             if (!kinetra::finite(aim))
+                 throw std::invalid_argument("a shot aims at no place");
+             input.commands.aim = aim;
              input.commands.shoot = true;
          }},
         {"cease",

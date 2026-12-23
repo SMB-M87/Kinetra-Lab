@@ -47,6 +47,8 @@ class Ghost {
     std::unique_ptr<ReplayPlayer> player_;
     std::vector<Sample> samples_;
     std::uint64_t seen_{};
+    double shown_tick_{};
+    int kills_before_{};
     kinetra::Vec2 position_{};
     float radius_{};
     std::vector<kinetra::Vec2> bolts_;
