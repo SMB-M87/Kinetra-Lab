@@ -62,6 +62,28 @@ void roll_down_the_last_metre(Ride &ride, float bank_height, float speed_at_the_
     ride.roll(backwards ? -speed : speed);
 }
 
+struct LowEdgeRide {
+    float nearest = 0, highest = 0;
+    std::uint64_t falls = 0;
+};
+
+LowEdgeRide ride_at_a_low_edge(float height, float speed, float aside, const RideControls &controls) {
+    Ride ride(with_an_edge(height), {.place = {face - 2, 0}});
+    auto state = ride.rider.state();
+    state.board.rotation =
+        kinetra::rotation_about({0, 0, 1}, speed > 0 ? aside : aside + std::numbers::pi_v<float>);
+    ride.rider.state(state);
+    ride.roll(speed);
+    LowEdgeRide seen;
+    for (int tick = 0; tick < 2 * feel::ticks_per_second; ++tick) {
+        ride.go(feel::tick_seconds, controls);
+        seen.nearest = std::max(seen.nearest, ride.at().x);
+        seen.highest = std::max(seen.highest, ride.rider.state().board.position.z);
+    }
+    seen.falls = ride.rider.state().falls;
+    return seen;
+}
+
 FirstMinute minutes(Mix mix) {
     FirstMinute all;
     for (std::uint32_t seed = 1; seed <= 8; ++seed) {
@@ -146,6 +168,52 @@ TEST_CASE("A rider who pushes at an edge low enough to climb rolls onto it") {
                 CHECK(highest > height);
                 CHECK(ride.at().x > face + 1);
                 CHECK(ride.rider.state().falls == 0);
+            }
+}
+
+TEST_CASE("A rider who coasts onto an edge low enough to climb rolls over it and stays on the board") {
+    for (const float height : {0.05f, 0.1f, 0.15f})
+        for (const float speed : {3.f, 4.f, 5.f})
+            for (const float aside : {0.f, 0.2f, 0.4f, 0.6f, 0.8f, 1.f}) {
+                CAPTURE(height);
+                CAPTURE(speed);
+                CAPTURE(aside);
+                const auto ride = ride_at_a_low_edge(height, speed, aside, {});
+                if (aside < 1) {
+                    CHECK(ride.highest > height);
+                    CHECK(ride.nearest > face);
+                }
+                CHECK(ride.falls == 0);
+            }
+}
+
+TEST_CASE("A rider who crouches at an edge low enough to climb rolls back from it and stays on the board") {
+    for (const float height : {0.05f, 0.1f, 0.15f})
+        for (const float speed : {3.f, 4.f, 5.f})
+            for (const float aside : {0.f, 0.2f, 0.4f, 0.6f, 0.8f, 1.f}) {
+                CAPTURE(height);
+                CAPTURE(speed);
+                CAPTURE(aside);
+                const auto ride = ride_at_a_low_edge(height, speed, aside, {.pop = true});
+                CHECK(ride.nearest > face - 0.5f);
+                CHECK(ride.nearest < face);
+                CHECK(ride.falls == 0);
+            }
+}
+
+TEST_CASE("A rider who crouches backwards or with up held rolls back from a low edge too") {
+    for (const float height : {0.05f, 0.1f, 0.15f})
+        for (const float speed : {4.f, 5.f, -4.f})
+            for (const float aside : {0.f, 0.2f, 0.4f, 0.6f, 0.8f, 1.f}) {
+                CAPTURE(height);
+                CAPTURE(speed);
+                CAPTURE(aside);
+                const auto ride = ride_at_a_low_edge(
+                    height, speed, aside,
+                    speed > 0 ? RideControls{.direction = {0, 1}, .pop = true} : RideControls{.pop = true});
+                CHECK(ride.nearest > face - 0.5f);
+                CHECK(ride.nearest < face);
+                CHECK(ride.falls == 0);
             }
 }
 
