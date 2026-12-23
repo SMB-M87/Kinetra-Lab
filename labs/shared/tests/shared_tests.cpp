@@ -230,6 +230,34 @@ TEST_CASE("a settings row is found by its label, in the order of settings_rows")
     }
 }
 
+TEST_CASE("a lab that passes its view gets VIEW as the first row, and every other row one place lower") {
+    bool statistics{}, debug{}, frame_times{};
+    kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
+    std::size_t view = 0;
+    const kinetra::ChoiceRow passed{
+        "VIEW", {"2D", "2.5D", "3D"}, [&] { return view; }, [&](std::size_t option) { view = option; }};
+    const auto rows = kinetra_lab::with_cards(
+        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {"MOVE"},
+                                   {"TELEPORT"}, {kinetra::ActionRow{"EXPORT", [] {}}}, passed),
+        "demo");
+    REQUIRE(rows.size() == 10);
+    const auto &choice = std::get<kinetra::ChoiceRow>(rows.front());
+    CHECK(choice.label == "VIEW");
+    CHECK(choice.options == std::vector<std::string>{"2D", "2.5D", "3D"});
+    CHECK(choice.card == "demo.settings.view");
+    choice.choose(2);
+    CHECK(view == 2);
+    CHECK(choice.chosen() == 2);
+    CHECK(kinetra_lab::settings_row("VIEW", 1, true) == 0);
+    for (const auto *label :
+         {"STATISTICS", "DEBUG MODE", "FRAME TIMES", "CALM MODE", "SOUND", "VOLUME", "SIM CONTROLS"}) {
+        CAPTURE(label);
+        CHECK(kinetra_lab::settings_row(label, 1, true) == kinetra_lab::settings_row(label, 1) + 1);
+    }
+    CHECK_THROWS_AS(kinetra_lab::settings_row("VIEW", 1), std::runtime_error);
+}
+
 TEST_CASE("MY DATA's action rows come after VOLUME and before the help sections, in their own order") {
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
@@ -433,6 +461,39 @@ TEST_CASE("name_rows names every row by its place, keeps an id set before, and t
     kinetra_lab::name_rows(later, "demo", 1);
     CHECK(later[0].id.empty());
     CHECK(later[1].id == "demo.motion.speed");
+}
+
+TEST_CASE("a row that has only its label gets the card of its prefix and label, and a card it names itself "
+          "stays (#1277)") {
+    std::vector<kinetra::DebugEntry> rows{{.label = "SINGLE TICK", .depth = 1},
+                                          {.label = "FIRE LIGHT", .depth = 1, .card = "evo.overlay.light"},
+                                          {.label = "UPS (1/s)", .depth = 1}};
+    kinetra_lab::name_cards(rows, 0, "lab.menu");
+    CHECK(rows[0].card == "lab.menu.single_tick");
+    CHECK(rows[1].card == "evo.overlay.light");
+    CHECK(rows[2].card == "lab.menu.ups_1_s");
+    CHECK(rows[0].id.empty());
+    CHECK(rows[0].label == "SINGLE TICK");
+}
+
+TEST_CASE(
+    "name_cards leaves the rows before its first row alone, and a later call with another prefix leaves "
+    "the cards given before (#1277)") {
+    std::vector<kinetra::DebugEntry> rows{{.label = "LAYERS"}};
+    kinetra_lab::name_cards(rows, rows.size(), "lab.menu");
+    CHECK(rows[0].card.empty());
+    rows.push_back({.label = "SEPARATION", .depth = 1});
+    kinetra_lab::name_cards(rows, 1, "lab.layer");
+    CHECK(rows[0].card.empty());
+    CHECK(rows[1].card == "lab.layer.separation");
+    rows.push_back({.label = "SEPARATION", .depth = 1});
+    kinetra_lab::name_cards(rows, 0, "lab.menu");
+    CHECK(rows[0].card == "lab.menu.layers");
+    CHECK(rows[1].card == "lab.layer.separation");
+    CHECK(rows[2].card == "lab.menu.separation");
+    std::vector<kinetra::DebugEntry> none;
+    kinetra_lab::name_cards(none, 0, "lab.menu");
+    CHECK(none.empty());
 }
 
 namespace {

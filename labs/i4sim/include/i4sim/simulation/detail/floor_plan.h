@@ -56,6 +56,7 @@ class FloorPlan {
     Vec2 dimension() const { return dimension_; }
     float mover_max_extent() const { return mover_max_extent_; }
     float length_scale() const { return length_scale_; }
+    float same_point() const;
     Vec2 clearance() const { return {clearance_mm * length_scale_, clearance_mm * length_scale_}; }
     Vec2 processing_goal(Vec2 processing_position) const {
         return processing_position + Vec2{mover_max_extent_, mover_max_extent_} / 2;
@@ -66,7 +67,7 @@ class FloorPlan {
 
     bool processing_clear(kinetra::Aabb footprint) const;
 
-    void update_heatmap(std::span<const Mover> movers, bool enabled);
+    void update_heatmap(std::span<const Mover> movers, bool enabled, kinetra::RouteTies ties);
     void count_presence(std::span<const Mover> movers);
     std::span<const std::uint64_t> presence() const { return presence_; }
 

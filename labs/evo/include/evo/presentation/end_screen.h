@@ -3,6 +3,7 @@
 #include "evo/application.h"
 #include "evo/run_end.h"
 
+#include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/end_screen.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/view/slowdown.h>
@@ -39,7 +40,8 @@ class EndCard {
   public:
     void follow(const Application &application, double elapsed, bool modal);
     const kinetra::ui::EndScreen *screen() const { return screen_ ? &*screen_ : nullptr; }
-    EndChoice frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, bool explaining);
+    EndChoice frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport,
+                    const kinetra::SettingsOverlay &settings, bool explaining);
     void clear() { *this = {}; }
 
   private:

@@ -151,13 +151,12 @@ int main(int argc, char **argv) {
                      kinetra_lab::record_argument(option, value, record_options))
                 continue;
             else
-                throw std::invalid_argument("Usage: kinetra_demo [--seed N] [--scenario "
-                                            "terrain|gravity|maze|doorway|corridor|crossing|"
-                                            "circle|bottleneck|chaos|fleet|swarm|rally | --scene FILE] "
-                                            "[--data DIR|memory] [--frames N | --ticks N --inspect X,Y | "
-                                            "--control-port N] " +
-                                            std::string(kinetra_lab::record_usage) + ' ' +
-                                            std::string(kinetra_lab::log_usage));
+                throw std::invalid_argument(
+                    "Usage: kinetra_demo [--seed N] [--scenario " + demo::scenario_choices() +
+                    " | --scene FILE] "
+                    "[--data DIR|memory] [--frames N | --ticks N --inspect X,Y | "
+                    "--control-port N] " +
+                    std::string(kinetra_lab::record_usage) + ' ' + std::string(kinetra_lab::log_usage));
         }
         kinetra_lab::check_record_options(record_options, control_options.port.has_value());
         if (record_options.replay) {
@@ -225,7 +224,7 @@ int main(int argc, char **argv) {
         const launcher::Options options{.agents = demo::default_agent_count,
                                         .seed = chosen,
                                         .demo_scenario = static_cast<std::size_t>(scenario),
-                                        .guide = kinetra_lab::guide_memory(store, "demo"),
+                                        .guide = kinetra_lab::window_guide_memory(store, "demo"),
                                         .store = store,
                                         .log = &run_log.log()};
         auto session = file

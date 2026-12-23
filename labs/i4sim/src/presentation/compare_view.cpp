@@ -47,21 +47,21 @@ void draw_tag(Runtime &runtime, Vec2 corner, std::string_view letter, std::strin
 }
 }
 
-ui::Rect compare_button_rect() {
-    const auto report = report_button_rect();
+ui::Rect compare_button_rect(kinetra::GifButton gif) {
+    const auto report = report_button_rect(gif);
     return {{report.right() + 2 * Overlay::toolbar_inset, Overlay::toolbar_inset},
             {compare_button_width - 2 * Overlay::toolbar_inset,
              Overlay::toolbar_height - 2 * Overlay::toolbar_inset}};
 }
 
-void draw_compare_button(Runtime &runtime, bool comparing, bool lit) {
-    ui::draw_text_button(runtime, ui::overlay_theme(runtime), compare_button_rect(),
+void draw_compare_button(Runtime &runtime, bool comparing, bool lit, kinetra::GifButton gif) {
+    ui::draw_text_button(runtime, ui::overlay_theme(runtime), compare_button_rect(gif),
                          comparing ? end_label : compare_label, 1, lit || comparing);
 }
 
-ChooserLayout chooser_layout(Vec2 viewport) {
+ChooserLayout chooser_layout(Vec2 viewport, kinetra::GifButton gif) {
     const float width = std::max(0.f, std::min(compare_panel_width, viewport.x - 2 * compare_panel_margin));
-    const float left = std::clamp(compare_button_rect().left(), compare_panel_margin,
+    const float left = std::clamp(compare_button_rect(gif).left(), compare_panel_margin,
                                   std::max(compare_panel_margin, viewport.x - compare_panel_margin - width));
     const float top = Overlay::toolbar_height + 4;
     const auto count = float(compare_choices.size());
@@ -88,7 +88,7 @@ void CompareChooser::show(bool shown) {
 std::optional<CompareChoice> CompareChooser::update(const kinetra::Input &input, Vec2 viewport) {
     if (!shown_)
         return std::nullopt;
-    const auto layout = chooser_layout(viewport);
+    const auto layout = chooser_layout(viewport, gif_);
     const auto count = compare_choices.size();
     lit_.reset();
     for (std::size_t i = 0; i < count; ++i)
@@ -119,19 +119,19 @@ std::optional<CompareChoice> CompareChooser::update(const kinetra::Input &input,
         show(false);
         return choice();
     }
-    if (!layout.panel.contains(point.position) && !compare_button_rect().contains(point.position))
+    if (!layout.panel.contains(point.position) && !compare_button_rect(gif_).contains(point.position))
         show(false);
     return std::nullopt;
 }
 
 bool CompareChooser::covers(Vec2 point, Vec2 viewport) const {
-    return shown_ && chooser_layout(viewport).panel.contains(point);
+    return shown_ && chooser_layout(viewport, gif_).panel.contains(point);
 }
 
 void CompareChooser::draw(Runtime &runtime, const MotionSettings &leader) const {
     if (!shown_)
         return;
-    const auto layout = chooser_layout(runtime.camera.viewport);
+    const auto layout = chooser_layout(runtime.camera.viewport, gif_);
     const auto &theme = ui::overlay_theme(runtime);
     ui::draw_frame(runtime, layout.panel,
                    {.fill = theme.colors.surface, .border = theme.colors.accent, .border_width = 1}, 1);
@@ -221,7 +221,7 @@ void CompareView::refresh(const Simulation &leader) {
 }
 
 void CompareView::draw(Runtime &runtime, const Simulation &leader, const kinetra::Camera2D &half,
-                       CompareSelection selection) const {
+                       CompareSelection selection, kinetra::SceneView view) const {
     if (!run_)
         return;
     const auto layout = kinetra_lab::side_by_side(compare_area(runtime.camera.viewport));
@@ -231,9 +231,9 @@ void CompareView::draw(Runtime &runtime, const Simulation &leader, const kinetra
         camera.viewport = rect.size;
         runtime.draw_into(rect, camera, [&] {
             runtime.begin(world_background);
-            draw_world(runtime, simulation, ViewLayers::none(), shown.mover, blend);
+            draw_world(runtime, simulation, ViewLayers::none(), shown.mover, blend, {}, view);
             if (shown.aisle)
-                draw_selected_aisle(runtime, simulation, *shown.aisle);
+                draw_selected_aisle(runtime, simulation, *shown.aisle, view);
         });
     };
     draw_half(layout.a, leader, selection);

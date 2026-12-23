@@ -6,6 +6,7 @@
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/ui/frame.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/trail.h>
 #include <kinetra/view/ui/theme.h>
 
@@ -72,15 +73,19 @@ inline float arrow_reference(const Simulation &simulation) {
 using MoverTrails = std::function<const kinetra::Trail *(std::size_t)>;
 
 void draw_world(kinetra::Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
-                std::optional<std::size_t> selected_mover, const MoverTrails &trails = {});
+                std::optional<std::size_t> selected_mover, const MoverTrails &trails = {},
+                kinetra::SceneView view = {});
 void draw_world(kinetra::Runtime &runtime, const Simulation &simulation, const ViewLayers &layers,
-                std::optional<std::size_t> selected_mover, float blend, const MoverTrails &trails = {});
+                std::optional<std::size_t> selected_mover, float blend, const MoverTrails &trails = {},
+                kinetra::SceneView view = {});
 
-void draw_feedback(kinetra::Runtime &runtime, const Simulation &simulation, const Feedback &feedback);
+void draw_feedback(kinetra::Runtime &runtime, const Simulation &simulation, const Feedback &feedback,
+                   kinetra::SceneView view = {});
 
-void draw_selected_aisle(kinetra::Runtime &runtime, const Simulation &simulation, int origin);
+void draw_selected_aisle(kinetra::Runtime &runtime, const Simulation &simulation, int origin,
+                         kinetra::SceneView view = {});
 
-void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation);
+void explain_world(kinetra::ui::Frame &frame, const Simulation &simulation, const kinetra::SceneCamera &eye);
 
 std::optional<kinetra::Color> layer_color(Layer layer);
 }
