@@ -67,7 +67,7 @@ Some changes ask for one more command:
 - `labs/*/src` or `labs/*/include`: `python3 tools/math_check/check_math.py --base origin/main`, at every level;
 - C++, before pushing: `python3 tools/tidy/tidy_changed.py --base origin/main` after `cmake --preset tidy`;
 - a blueprint loader: `cmake --workflow --preset fuzz`;
-- `tour.yml`: run it on the branch and read the run, since it runs only by hand or on a tag.
+- `video.yml`: run it on the branch and read the run, since it runs only by hand or on a tag.
 
 A warning is an error in every target. Fix the cause.
 

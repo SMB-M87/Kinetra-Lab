@@ -25,7 +25,7 @@ Then the story turns. In the shared world every school sends its best, and luck 
 ```sh
 cmake --preset graphics
 tools/capture/setup_voice.sh                       # once: the voice
-tools/capture/capture_tour.sh --version v0.2.0
+tools/capture/capture_video.sh v0.2.0
 ```
 
 You need ffmpeg and the fonts Inter and JetBrains Mono (`fonts-inter`, `fonts-jetbrains-mono`). On four cores the filming takes about four minutes, the voice one and the edit about twenty.

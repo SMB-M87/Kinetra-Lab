@@ -89,6 +89,7 @@ The tests in `tools/ci/tests` never touch GitHub. They read the workflow files a
 | `test_ci_workflow.py` | Both Windows builds stay required, and the workflow tests really run in CI |
 | `test_workflow_hardening.py` | The [rules for every workflow](Work-ci#rules-for-every-workflow) |
 | `test_prune_branches_workflow.py` | Branches are only deleted when that was meant |
+| `test_video_workflow.py` | What the [*Video* workflow](Work-ci-release#videoyml-the-video) renders, keeps, copies or refuses for a version |
 | `test_wiki_links_outside_markdown.py` | Links to this wiki in scripts and workflows lead to a page that exists |
 
 CTest runs them all as `kinetra_ci_windows_watch` on Linux. Some need PyYAML and are skipped without it, except in CI, where they must run. One uses Kinetra's own tests, so it needs the submodule. The links are compared with the branch `wiki`, so fetch that first.

@@ -8,7 +8,7 @@ The documentation is full of pictures and clips of the labs. Made by hand, they 
 - [What it can make](#what-it-can-make)
 - [How it works](#how-it-works)
 - [Galleries](#galleries)
-- [The tour video](#the-tour-video)
+- [A version's video](#a-versions-video)
 - [Changing this module](#changing-this-module)
 
 [Media guide](Media) · [Kinetra's media guide](https://github.com/SMB-M87/Kinetra/wiki/Engine-media) · [Tools](Tools) · [Documentation index](Home)
@@ -72,7 +72,7 @@ Scenes belong to a gallery, which says where their files go:
 
 "Name only" means that `capture_media.sh` skips them, and you ask the tool for them by name.
 
-## The tour video
+## A version's video
 
 A version's video tells what is new since the one before. It is rendered from a script, with a computer voice, and waits in a draft release until the user has watched it. The user uploads it to YouTube by hand. [A version's video](Tools-capture-video) tells how to make one and what to look at before it goes online.
 
