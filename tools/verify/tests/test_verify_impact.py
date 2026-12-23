@@ -252,13 +252,13 @@ class CommandTests(unittest.TestCase):
 
     def test_code_runs_the_test_input_check_as_ci_does(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        in_ci = re.search(r"run: >-\n((?: +[^\n]*\n)*? +python3 \S*check_test_input\.py[^\n]*\n(?: +[^\n]+\n)*)", workflow)
+        in_ci = re.search(r"python3 \S*check_test_input\.py[^\n]*(?:\n {10}\S[^\n]*)*", workflow)
         self.assertIsNotNone(in_ci)
         for path in ("labs/dotio/tests/session_tests.cpp", "tools/capture/capture.cpp", "unknown/file.cpp"):
             with self.subTest(path=path):
                 commands = vi.commands_for(plan_for([path]), "origin/main", [], "dev", False)
                 checks = [c for c in commands if c.label == "test input"]
-                self.assertEqual([c.argv for c in checks], [in_ci.group(1).split()])
+                self.assertEqual([c.argv for c in checks], [in_ci.group().split()])
                 self.assertEqual(checks[0].optional, "")
 
     def test_the_test_input_check_follows_the_level_and_not_the_preset(self):
