@@ -9,6 +9,7 @@ A world can be stopped, written to a file and continued on another computer. The
 - [Damaged files](#damaged-files)
 - [Creature codes and generations](#creature-codes-and-generations)
 - [The world of the release](#the-world-of-the-release)
+- [A creature sent in](#a-creature-sent-in)
 - [Recording and observing](#recording-and-observing)
 - [The program](#the-program)
 
@@ -46,6 +47,10 @@ The file that ships with a release is tested as a file *and* as a world ([open_w
 
 Before a release, tribes that have become too small get new members. The cases try a depleted tribe, an extinct one and a world without room.
 
+## A creature sent in
+
+A file from someone else goes into a world you want to keep, so the tests ask what it could break ([newcomer_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/newcomer_tests.cpp)). A damaged or oversized file is refused with its reason, and every refusal leaves the world unchanged. The heaviest brain a file may hold must leave every creature at a finite place. The same creature, world and moment give the same run, also through a stored world. The report is held to a line that lasts, one that dies out, and one that does both.
+
 ## Recording and observing
 
 **A recorded run replays** to a chosen tick with the same fingerprints. When a replay goes wrong on purpose, it names the frame and the reason ([record_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/record_tests.cpp)).
@@ -61,9 +66,10 @@ The cases named `kinetra_evo_arguments:` start the real program. Most check that
 - `mode-options` gives each mode every option of the usage text that it does not take, and each must be refused; an option that is in the usage text but not in this test fails it;
 - `world` stores a world, goes on from the file, and compares the result byte for byte with one long run;
 - `tournament` compares each pairing with two separate duels, and checks points and ties;
+- `newcomer-walks-in` and `newcomer-graduates` send a creature into the release's world, and check its column and its report;
 - `hold-school` holds a very short school and duels with its graduate;
 - `one-line-ladder` prints the ladder of the measurement.
 
-`kinetra_evo_duel` prints a creature's code and lets it fight itself, once as text and once from a file. `kinetra_smoke:evo` opens the window for 120 frames, `kinetra_smoke:evo-observe` observes one, and `kinetra_smoke:evo-record` films six simulated seconds.
+`kinetra_evo_duel` prints a creature's code and lets it fight itself, once as text and once from a file. `kinetra_smoke:evo` opens the window for 120 frames, `kinetra_smoke:evo-observe` observes one, `kinetra_smoke:evo-send` sends a creature into one, and `kinetra_smoke:evo-record` films six simulated seconds.
 
 The launcher has [its own tests](Launcher), which hold its four Evo cards, that each starts one line at its own place, and that the older names of `--habitat` still work.

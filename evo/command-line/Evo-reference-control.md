@@ -45,6 +45,7 @@ In words: let food grow two and a half times as fast. Compute the first minute. 
 | `rule speed X` | 0.125, 0.25, 0.5, 1, 2, 4 or 8 times the usual speed |
 | `rule reset` | All four back to what the world began with |
 | `hand T X Y` | Use a tool at a point of the world: `food`, `wood`, `stone`, `fire`, `drought` or `hunters` |
+| `send NAME CODE` | Let a [creature of your own](Evo-schools-and-duels-world#send-a-creature-of-your-own) walk in as a new line; write a space in the name as `_` |
 
 [Changing the rules](Evo-rules) tells what each rule means, and [the hand](Evo-hand) what each tool does. A program has all six tools, with the same charges as you have. It may give a rule any value within its range, also between two steps of the slider.
 
@@ -57,7 +58,8 @@ A command is checked before it changes anything. A refused one says why, leaves 
 - `rule food 2.6` is outside the range;
 - `rule hunters 3` in a world without nights;
 - `hand wood 0 0` where no camp stands;
-- a tool whose charges are used up.
+- a tool whose charges are used up;
+- `send` in a world that tells the story of one line, as the one above does, or with a code that holds a typing error.
 
 A tool that was accepted is recorded even if it then found no place for its piece, because the search for one may already have used random numbers.
 
@@ -70,7 +72,7 @@ kinetra_evo --replay family.run              # everything again, with its finger
 kinetra_evo --replay family.run --to 3000    # up to tick 3000
 ```
 
-Evo has some twenty options that found a world. The record keeps those words as you typed them, and a replay reads them again. So a file that you named, such as `--load-world open.world`, has to be found under the same path. School is held again too, if the run began with one.
+Evo has some twenty options that found a world. The record keeps those words as you typed them, and a replay reads them again. So a file that you named, such as `--load-world open.world`, has to be found under the same path. A creature that you sent in needs no file, because its command holds the whole code. School is held again too, if the run began with one.
 
 Two things to know:
 

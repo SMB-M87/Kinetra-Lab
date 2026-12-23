@@ -55,7 +55,7 @@ Whichever you use, make sure the test can fail. The crowd test for example runs 
 | Commands, records of a steered run | `control_tests` | [Files and the program](Evo-tests-storage) |
 | Experiments | `bench_adapter_tests` | [Experiments](Evo-tests-experiments) |
 | Stored worlds, codes, generations | `world_state_tests`, `random_state_tests`, `code_tests`, `archive_tests`, `saves_tests` | [Files and the program](Evo-tests-storage) |
-| The release's world, replays, observing | `open_world_tests`, `record_tests`, `observatory_tests` | [Files and the program](Evo-tests-storage) |
+| The release's world, a creature sent in, replays, observing | `open_world_tests`, `newcomer_tests`, `record_tests`, `observatory_tests` | [Files and the program](Evo-tests-storage) |
 | Options of the program | `CMakeLists.txt`, `*.cmake` | [Files and the program](Evo-tests-storage) |
 | Session, hand, groups, overlays | `application_tests`, `clusters_tests`, `overlays_tests` | [The window](Evo-tests-window) |
 | Drawing, films, explain cards, the map's places, the card at the end | `presentation_tests`, `explain_tests`, `places_tests`, `end_screen_tests` | [The window](Evo-tests-window) |

@@ -58,6 +58,8 @@ The living are the founders, plus the born, plus those that walked in, minus tho
 
 A creature that walks in carries the handicap of its founder, as a child carries its parent's. Otherwise a deaf line would slowly learn to hear.
 
+A line that is [sent in](Evo-schools-and-duels-world#send-a-creature-of-your-own) comes in whole or not at all. `World::admit_line()` works on a copy and puts it in place at the end, so a refusal leaves the world as it was, with its random streams and the land seen so far. It checks for itself that the world does not tell the story of one line (`tells_one_line()`), so that every caller is refused alike.
+
 Bodies are pushed apart only where they overlap, without a random number. A world whose bodies pass through each other therefore still runs exactly as it did before bodies existed.
 
 ## Who may see whom

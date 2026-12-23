@@ -50,7 +50,7 @@ A mind has 919 genes against 435 for a reflex brain. In a formula, each unit's s
 
 A reflex brain knows the nearest thing in each direction, but not what it is. A mind also gets a list of the four objects nearest to it: food, creatures of its own tribe, strangers, hunters and burning fires, each with its direction, its nearness and how fast it approaches.
 
-It cannot study all four. From its senses it forms a question, compares that with each object, and gives each a weight; the weights add up to one. What reaches the hidden units is the weighted mix. In effect the brain chooses what to look at, and which question it asks is up to evolution. Empty places on the list weigh nothing.
+It cannot study all four. From its senses it forms a question, compares that with each object, and gives each a weight; the weights add up to one. What reaches the hidden units is the weighted mix. In effect the brain chooses what to look at, and which question it asks is up to evolution. Empty places on the list weigh nothing, and a mind that shuns everything on it looks at none of it.
 
 ## Reward
 
