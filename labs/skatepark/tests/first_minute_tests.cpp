@@ -47,7 +47,7 @@ void check_first_minutes(Mix mix, int most_falls) {
 
 TEST_CASE(
     "A rider who rolls into an edge at pushing speed rolls back from it, and up pushes on away from it") {
-    for (const float height : {0.1f, 0.2f, 0.4f, 0.54f, 0.8f, 2.f})
+    for (const float height : {0.2f, 0.4f, 0.54f, 0.8f, 2.f})
         for (const float speed : {1.f, 2.f, 3.f, 4.f, 5.f, -2.f, -4.f})
             for (const float aside : {0.f, 0.5f}) {
                 CAPTURE(height);
@@ -85,6 +85,83 @@ TEST_CASE(
                 ride.go(1);
                 CHECK(ride.rider.state().falls == (past > 0 ? 1 : 0));
             }
+}
+
+TEST_CASE("A rider who pushes at an edge low enough to climb rolls onto it") {
+    for (const float height : {0.05f, 0.1f, 0.15f})
+        for (const float speed : {1.f, 2.f, 4.f, 5.f, -2.f, -4.f})
+            for (const float aside : {0.f, 0.5f}) {
+                CAPTURE(height);
+                CAPTURE(speed);
+                CAPTURE(aside);
+                Ride ride(with_an_edge(height));
+                auto state = ride.rider.state();
+                state.board.rotation =
+                    kinetra::rotation_about({0, 0, 1}, speed > 0 ? aside : aside + std::numbers::pi_v<float>);
+                ride.rider.state(state);
+                ride.roll(speed);
+                float highest = 0;
+                for (int tick = 0; tick < 4 * feel::ticks_per_second; ++tick) {
+                    ride.go(feel::tick_seconds, up);
+                    highest = std::max(highest, ride.rider.state().board.position.z);
+                }
+                CHECK(highest > height);
+                CHECK(ride.at().x > face + 1);
+                CHECK(ride.rider.state().falls == 0);
+            }
+}
+
+TEST_CASE("A rider who crouches slowly off a lip does not hang on it") {
+    for (const float height : {0.4f, 0.54f, 0.8f})
+        for (const float speed : {0.8f, 1.f, 1.6f, 1.9f, 2.2f, 2.5f})
+            for (const bool backwards : {false, true}) {
+                CAPTURE(height);
+                CAPTURE(speed);
+                CAPTURE(backwards);
+                Ride ride({ground(),
+                           {.kind = PartKind::platform,
+                            .sizes = {{Size::length, 4}, {Size::width, 20}, {Size::height, height}}}},
+                          {.place = {1.5f, 0}, .turn = backwards ? 4 : 0});
+                ride.roll(backwards ? -speed : speed);
+                int kicks = 0;
+                float farthest = 0;
+                for (int tick = 0; tick < 10 * feel::ticks_per_second; ++tick) {
+                    const auto before = ride.rider.state();
+                    ride.go(feel::tick_seconds, {.pop = true});
+                    const auto &after = ride.rider.state();
+                    kicks += before.stance != Stance::fallen && after.stance != Stance::fallen &&
+                             kinetra::length(after.board.velocity - before.board.velocity) > 0.8f &&
+                             after.travel != before.travel;
+                    farthest = std::max(farthest, ride.at().x);
+                }
+                CHECK(farthest > 1.9f);
+                CHECK(kicks == 0);
+                CHECK(ride.rider.state().falls <= 1);
+                CHECK(ride.rider.state().stance != Stance::fallen);
+            }
+}
+
+TEST_CASE("A rider who does nothing between two edges touches them and comes to rest") {
+    for (const float gap : {1.f, 2.f}) {
+        CAPTURE(gap);
+        const auto edge = [&](float side) {
+            return Part{.kind = PartKind::platform,
+                        .place = {side * (gap / 2 + 1), 0},
+                        .sizes = {{Size::length, 2}, {Size::width, 20}, {Size::height, 0.4f}}};
+        };
+        Ride ride({ground(), edge(1), edge(-1)});
+        ride.roll(1.5f);
+        int turns_back = 0;
+        for (int tick = 0; tick < 20 * feel::ticks_per_second; ++tick) {
+            const float travel = ride.rider.state().travel;
+            ride.go(feel::tick_seconds);
+            turns_back += ride.rider.state().travel != travel;
+        }
+        CHECK(turns_back >= 1);
+        CHECK(turns_back <= 4);
+        CHECK(ride.rider.speed() < 0.05f);
+        CHECK(ride.rider.state().falls == 0);
+    }
 }
 
 TEST_CASE("A rider who touches a ledge at a slant keeps rolling along it") {

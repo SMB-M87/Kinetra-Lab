@@ -366,16 +366,24 @@ bool Rider::meets_an_edge(const kinetra::SolidScene &scene) const {
     const float reach = std::max(0.f, dot(board.velocity, ahead)) * feel::tick_seconds + feel::edge_seen;
     const std::array<std::size_t, 2> leading =
         state_.travel > 0 ? std::array<std::size_t, 2>{0, 1} : std::array<std::size_t, 2>{2, 3};
+    const Vec3 above = board.up() * feel::edge_climbed;
     const auto steep = [&](const std::optional<kinetra::SceneHit> &hit, float steepness) {
-        return hit && dot(hit->surface.normal, board.up()) < steepness &&
-               dot(hit->surface.normal, ahead) < -feel::edge_facing;
+        if (!hit)
+            return false;
+        const Vec3 normal = hit->surface.normal;
+        return normal.z < steepness && dot(normal, board.up()) < steepness &&
+               dot(normal, ahead) < -feel::edge_facing;
     };
     return std::ranges::any_of(leading, [&](std::size_t index) {
-        const Vec3 wheel = body_.wheel(index);
+        const Vec3 wheel = body_.wheel(index), over = wheel + above;
         const auto met = scene.sweep(wheel, wheel + ahead * reach, feel::edge_feeler);
-        return steep(met, feel::edge_steepness) ||
-               (steep(met, feel::edge_corner) &&
-                steep(scene.cast({wheel, ahead}, reach + 2 * feel::edge_feeler), feel::edge_steepness));
+        const bool edge =
+            steep(met, feel::edge_steepness) ||
+            (steep(met, feel::edge_corner) &&
+             steep(scene.cast({wheel, ahead}, reach + 2 * feel::edge_feeler), feel::edge_steepness));
+        return edge &&
+               steep(scene.sweep(over, over + ahead * (reach + feel::edge_climbed), feel::edge_feeler),
+                     feel::edge_corner);
     });
 }
 
@@ -392,7 +400,8 @@ void Rider::roll_back_from_an_edge(const kinetra::SolidScene &scene, const RideC
     const bool arrives = along > feel::edge_slowest || (holds_up(controls) && along > -feel::edge_slowest);
     if (!arrives || along > feel::edge_catch_speed * help_ || !meets_an_edge(scene))
         return;
-    const float back = std::max(along * feel::edge_back_share, feel::edge_back_speed);
+    const float back =
+        std::max(along * feel::edge_back_share, holds_up(controls) ? feel::edge_back_speed : 0);
     board.velocity = board.forward() * (-back * state_.travel);
     body_.state(board);
 }
