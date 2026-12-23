@@ -53,7 +53,8 @@ class BlueprintScreen {
     bool open_floor(std::string_view entry);
     bool panel_open() const { return panel_.has_value(); }
     void renamed(std::vector<StartCard> own, const FloorFile &floor);
-    void refuse(std::string reason);
+    void changed_elsewhere(std::vector<StartCard> own, const FloorFile &floor, std::string reason);
+    void refuse(const FloorFile &floor, std::string reason);
     void removed(std::vector<StartCard> own);
     void still_there(std::vector<StartCard> own, const FloorFile &floor, std::string reason);
 

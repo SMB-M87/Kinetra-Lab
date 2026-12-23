@@ -490,11 +490,14 @@ void FloorEditor::draw(Runtime &runtime, GifButton gif, std::optional<Vec2> poin
         pen.frame(layout.edit, colors.band, colors.accent);
         pen.text("EDIT", layout.edit, 1, colors.accent, Align::middle);
     }
-    const float name_right = pen.text(label_.name, layout.name, editor_style::heading * unit, colors.bright);
-    const float note_left = name_right + 10 * unit;
-    pen.text(label_.note,
-             {{note_left, layout.name.top() + unit}, {layout.name.right() - note_left, layout.name.size.y}},
-             editor_style::small * unit, note_color(colors, label_.kept));
+    const float gap = 10 * unit, note_scale = editor_style::small * unit;
+    const float note_width =
+        std::min(layout.name.size.x, drawn_text_width(runtime, label_.note) * note_scale);
+    const Rect name_box{layout.name.corner, {layout.name.size.x - note_width - gap, layout.name.size.y}};
+    const float name_right = pen.text(label_.name, name_box, editor_style::heading * unit, colors.bright);
+    const float note_left = std::min(name_right + gap, layout.name.right() - note_width);
+    pen.text(label_.note, {{note_left, layout.name.top() + unit}, {note_width, layout.name.size.y}},
+             note_scale, note_color(colors, label_.kept));
     if (layout.stopped)
         draw_stopped(look, *layout.stopped, stopped_text());
     draw_tools(look);

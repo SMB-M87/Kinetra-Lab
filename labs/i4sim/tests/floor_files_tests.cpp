@@ -164,6 +164,80 @@ TEST_CASE("a floor is saved only after the store confirmed it, and is kept when 
     }
 }
 
+TEST_CASE("a save that landed while its check failed is still the same floor at the next one") {
+    for (const bool fresh : {false, true}) {
+        CAPTURE(fresh);
+        Shelf shelf;
+        auto file = fresh ? shelf.files.fresh(starting_floor("ANY")) : shelf.keep();
+        shelf.store->fault = FailingStore::Fault::unread;
+        for (const int cell : {6, 28}) {
+            CHECK_FALSE(shelf.files.save(file, changed_floor(cell)));
+            CHECK(file.state == FloorState::unsaved);
+            CHECK(file.trouble == "the file cannot be written");
+            CHECK(file.name == "MY FLOOR 1");
+            CHECK(shelf.store->kept.size() == 1);
+        }
+        shelf.files.keep_unsaved(file);
+        shelf.store->fault = FailingStore::Fault::none;
+        REQUIRE(shelf.files.save(file, changed_floor(0)));
+        CHECK(file.name == "MY FLOOR 1");
+        CHECK(shelf.store->kept.size() == 1);
+        const auto listed = shelf.files.list().floors;
+        REQUIRE(listed.size() == 1);
+        CHECK(listed[0].floor->zones == changed_floor(0).zones);
+    }
+}
+
+TEST_CASE("a floor whose save landed unchecked is listed once, and a delete takes it") {
+    Shelf shelf;
+    auto file = shelf.files.fresh(starting_floor("ANY"));
+    shelf.store->fault = FailingStore::Fault::unread;
+    REQUIRE_FALSE(shelf.files.save(file, changed_floor(6)));
+    shelf.files.keep_unsaved(file);
+    const auto listed = shelf.files.list().floors;
+    REQUIRE(listed.size() == 1);
+    CHECK(listed[0].state == FloorState::unsaved);
+    shelf.store->fault = FailingStore::Fault::none;
+    REQUIRE_FALSE(shelf.files.remove(listed[0]));
+    CHECK(shelf.store->kept.empty());
+    CHECK(shelf.files.list().floors.empty());
+}
+
+TEST_CASE("another window's change after a save that landed unchecked is still theirs") {
+    Shelf shelf;
+    auto mine = shelf.keep();
+    shelf.store->fault = FailingStore::Fault::unread;
+    REQUIRE_FALSE(shelf.files.save(mine, changed_floor(6)));
+    shelf.store->fault = FailingStore::Fault::none;
+    FloorFiles other(shelf.store, [] { return noon; });
+    auto theirs = other.list().floors.at(0);
+    REQUIRE(other.save(theirs, changed_floor(28)));
+    const auto text = shelf.store->kept.at(theirs.entry);
+    REQUIRE(shelf.files.save(mine, changed_floor(0)));
+    CHECK(mine.name == "MY FLOOR 2");
+    CHECK(shelf.store->kept.at(theirs.entry) == text);
+}
+
+TEST_CASE("a rename that landed while its check failed does not blame another window") {
+    Shelf shelf;
+    auto file = shelf.keep();
+    shelf.store->fault = FailingStore::Fault::unread;
+    CHECK(shelf.files.rename(file, "LINE A") == "Not saved: the file cannot be written");
+    CHECK(file.name == "MY FLOOR 1");
+    shelf.store->fault = FailingStore::Fault::none;
+    SUBCASE("the new name again") {
+        CHECK_FALSE(shelf.files.rename(file, "LINE A"));
+        CHECK(file.name == "LINE A");
+    }
+    SUBCASE("back to the old name") {
+        CHECK_FALSE(shelf.files.rename(file, "MY FLOOR 1"));
+        CHECK(file.name == "MY FLOOR 1");
+    }
+    const auto listed = shelf.files.list().floors;
+    REQUIRE(listed.size() == 1);
+    CHECK(listed[0].name == file.name);
+}
+
 TEST_CASE("the hundred and first floor is not saved, and none makes room for it") {
     Shelf shelf;
     for (std::size_t i = 0; i < most_kept_floors; ++i)

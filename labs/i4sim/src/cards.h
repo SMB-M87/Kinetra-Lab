@@ -395,7 +395,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Scene description",
             "What the showcase scene shows.",
             "A showcase scene is a small blueprint with its own setup that plays and repeats.",
-            "Open BLUEPRINTS and pick another scene: the showcase scenes come right after NEW FLOOR.",
+            "Pick another in BLUEPRINTS: the showcase scenes come after NEW FLOOR and your own floors.",
             "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{

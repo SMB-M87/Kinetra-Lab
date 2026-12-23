@@ -54,6 +54,7 @@ class FloorPanel {
     void renamed(std::string name);
     bool asking() const { return asking_; }
     void refuse(std::string reason);
+    void changed_elsewhere(std::string name, Blueprint floor, std::string reason);
     void still_there(std::string name, Blueprint floor, std::string reason);
 
     PanelEvent update(const kinetra::Input &input, kinetra::Vec2 viewport);

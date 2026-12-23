@@ -132,9 +132,18 @@ void BlueprintScreen::renamed(std::vector<StartCard> own, const FloorFile &floor
         panel_->renamed(floor.name);
 }
 
-void BlueprintScreen::refuse(std::string reason) {
+void BlueprintScreen::changed_elsewhere(std::vector<StartCard> own, const FloorFile &floor,
+                                        std::string reason) {
+    relist(std::move(own), floor);
     if (panel_)
-        panel_->refuse(std::move(reason));
+        panel_->changed_elsewhere(cards_[opened_].name, *cards_[opened_].floor->floor, std::move(reason));
+}
+
+void BlueprintScreen::refuse(const FloorFile &floor, std::string reason) {
+    if (!panel_)
+        return;
+    cards_[opened_].floor = floor;
+    panel_->refuse(std::move(reason));
 }
 
 bool BlueprintScreen::open_floor(std::string_view entry) {
