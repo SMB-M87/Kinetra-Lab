@@ -177,7 +177,7 @@ class ParkSession final : public RideSession {
         ride_sound_.flush(runtime.audio());
         if (build_.open() || view_ == RideView::behind) {
             runtime.begin(scene_.light.horizon);
-            show_board_and_rider();
+            show_board_and_rider(runtime.renderer().shadows_available());
             if (build_.open())
                 build_.show(place_, scene_.moving);
             runtime.draw(scene_, eye_of(runtime.camera.viewport));
@@ -444,14 +444,14 @@ class ParkSession final : public RideSession {
         camera_.advance(place_.scene, filmed, elapsed, accessibility_->calm, viewport);
     }
 
-    void show_board_and_rider() {
+    void show_board_and_rider(bool device_casts_shadows) {
         const auto board = seen();
         const auto sky = kinetra::sky_seen(place_.scene, board.middle(), {0, 0, 1}, sky_, look::sky_reach);
         scene_.moving.clear();
         board_.show(turn_.shown(board, static_cast<float>(clock_.interpolation())), sky, scene_.moving);
         if (const auto rider = seen_rider(); build_.open() || !rider_fills_the_view(eye().place, rider))
             rider_model_.show(rider, sky, scene_.moving);
-        if (appearance_.shadows == ShadowDetail::off)
+        if (appearance_.shadows == ShadowDetail::off || !device_casts_shadows)
             board_.show_shadow(place_.scene, board, scene_.moving);
     }
 
