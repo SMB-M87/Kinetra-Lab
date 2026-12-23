@@ -115,6 +115,15 @@ PlanningSettings parse_planning_settings(const std::string &json, const std::str
         throw std::runtime_error(context + " must be a JSON object");
     PlanningSettings settings;
     for (const auto &item : object.items()) {
+        if (item.key() == "assignment") {
+            if (item.value() == "nearest")
+                settings.assignment = WorkAssignment::nearest;
+            else if (item.value() == "together")
+                settings.assignment = WorkAssignment::together;
+            else
+                throw std::runtime_error(context + ".assignment must be one of \"nearest\" or \"together\"");
+            continue;
+        }
         bool *flag = nullptr;
         if (item.key() == "waitForGraph")
             flag = &settings.wait_for_graph;

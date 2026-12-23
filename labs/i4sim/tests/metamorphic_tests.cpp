@@ -16,6 +16,7 @@
 #include <initializer_list>
 #include <iomanip>
 #include <limits>
+#include <map>
 #include <optional>
 #include <span>
 #include <sstream>
@@ -513,6 +514,53 @@ TEST_CASE("a factory with its workload and every policy, scaled by a power of tw
     const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
     for (const auto profile : every_profile)
         check_scaling("3840x2400", blueprint, factory_motion(profile), {}, 120);
+}
+
+namespace {
+MotionSettings motion_together() {
+    auto motion = factory_motion(SteeringProfile::reciprocal);
+    motion.geometry.guaranteed_avoidance = true;
+    motion.heatmap = false;
+    motion.planning.assignment = WorkAssignment::together;
+    return motion;
+}
+
+std::vector<std::map<std::uint64_t, std::string>> first_pairs(const Blueprint &blueprint) {
+    Simulation simulation(blueprint, 3);
+    simulation.configure_motion(motion_together());
+    simulation.run();
+    std::vector<std::map<std::uint64_t, std::string>> result(40);
+    for (auto &pairs : result) {
+        simulation.tick();
+        for (const auto &product : simulation.production().products())
+            if (product.mover)
+                pairs[product.id] = simulation.fleet().movers[*product.mover].definition.id;
+    }
+    return result;
+}
+}
+
+TEST_CASE("work assigned together, scaled by a power of two, runs bit for bit scaled") {
+    check_scaling("3840x2400", load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json"),
+                  motion_together(), {}, 60);
+}
+
+TEST_CASE("work assigned together picks the same movers in any order of the list and on a turned floor") {
+    for (const std::string name : {"1680x960+", "3840x2400"}) {
+        CAPTURE(name);
+        const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / (name + ".json"));
+        const auto movers = blueprint.movers.size();
+        const auto pairs = first_pairs(blueprint);
+        REQUIRE(pairs.back().size() > 1);
+        for (const auto &order :
+             {i4sim::test::reversed_order(movers), i4sim::test::shuffled_order(movers, 4)})
+            CHECK((first_pairs(i4sim::test::transformed(blueprint, {0, {}, order})) == pairs));
+        const bool square = name == "1680x960+";
+        for (const int quarters : square ? std::vector<int>{1, 2, 3} : std::vector<int>{2}) {
+            CAPTURE(quarters);
+            CHECK((first_pairs(i4sim::test::transformed(blueprint, {quarters, {}, {}})) == pairs));
+        }
+    }
 }
 
 TEST_CASE("finding: a quarter or a half turn passes a head-on pair on the other side" *

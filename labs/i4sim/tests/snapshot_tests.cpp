@@ -679,7 +679,7 @@ TEST_CASE("an i4sim snapshot taken while a mover yields to a cycle goes on as th
     const auto simulation = yielding_pair();
     const auto text = snapshot_of(simulation);
     CHECK(text.find("\ni4sim-state 7\n") != std::string::npos);
-    CHECK(words_of_line(text, "planning") == std::vector<std::string>{"planning", "1", "0"});
+    CHECK(words_of_line(text, "planning") == std::vector<std::string>{"planning", "1", "0", "0"});
     auto going = simulation, back = restored(text);
     CHECK(back.motion_settings().planning.wait_for_graph);
     CHECK_FALSE(back.motion_settings().planning.detour_clearance);
@@ -701,14 +701,65 @@ TEST_CASE("the planning switches stand in an i4sim snapshot only when one is on"
     motion.planning.detour_clearance = true;
     simulation.configure_motion(motion);
     const auto on = snapshot_of(simulation);
-    CHECK(words_of_line(on, "planning") == std::vector<std::string>{"planning", "0", "1"});
+    CHECK(words_of_line(on, "planning") == std::vector<std::string>{"planning", "0", "1", "0"});
     CHECK(restored(on).motion_settings().planning.detour_clearance);
     motion.planning.detour_clearance = false;
     simulation.configure_motion(motion);
     CHECK(snapshot_of(simulation) == off);
     auto none = on;
-    none.replace(none.find("\nplanning 0 1\n"), 14, "\nplanning 0 0\n");
+    none.replace(none.find("\nplanning 0 1 0\n"), 16, "\nplanning 0 0 0\n");
     CHECK_THROWS_WITH_AS(restored(none), doctest::Contains("planning"), std::runtime_error);
+}
+
+TEST_CASE("an i4sim snapshot of work assigned together goes on as the run does, whenever it is taken") {
+    Simulation going(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json"), 5);
+    i4sim::MotionSettings motion;
+    motion.profile = i4sim::SteeringProfile::reciprocal;
+    motion.geometry.guaranteed_avoidance = true;
+    motion.make_way = motion.departure_check = true;
+    motion.planning.assignment = i4sim::WorkAssignment::together;
+    going.configure_motion(motion);
+    going.run();
+    for (int taken = 0; taken < 12; ++taken) {
+        for (int tick = 0; tick < 97; ++tick)
+            going.tick();
+        const auto text = snapshot_of(going);
+        CHECK(words_of_line(text, "planning") == std::vector<std::string>{"planning", "0", "0", "1"});
+        CHECK(words_of_line(text, "matched_movers").size() > 2);
+        auto back = restored(text);
+        CHECK(snapshot_of(back) == text);
+        auto copy = going;
+        for (int tick = 0; tick < 400; ++tick) {
+            copy.tick();
+            back.tick();
+            REQUIRE(copy.fingerprint() == back.fingerprint());
+        }
+        REQUIRE(snapshot_of(back) == snapshot_of(copy));
+    }
+}
+
+TEST_CASE("an i4sim snapshot refuses a broken line of the matched work") {
+    auto simulation = showcase("h-crossing");
+    auto motion = simulation.motion_settings();
+    motion.planning.assignment = i4sim::WorkAssignment::together;
+    simulation.configure_motion(motion);
+    const auto text = snapshot_of(simulation);
+    for (const std::string tag : {"matched_products", "matched_movers"}) {
+        CAPTURE(tag);
+        const auto end = text.find('\n', text.find('\n' + tag + ' ') + 1);
+        auto longer = text, shorter = text;
+        longer.insert(end, " 0");
+        CHECK_THROWS_AS(restored(longer), std::runtime_error);
+        const auto space = text.rfind(' ', end);
+        shorter.erase(space, end - space);
+        CHECK_THROWS_AS(restored(shorter), std::runtime_error);
+    }
+    auto unknown = text;
+    unknown.replace(unknown.find("\nplanning 0 0 1\n"), 16, "\nplanning 0 0 2\n");
+    CHECK_THROWS_AS(restored(unknown), std::runtime_error);
+    motion.planning.assignment = i4sim::WorkAssignment::nearest;
+    simulation.configure_motion(motion);
+    CHECK(snapshot_of(simulation).find("matched") == std::string::npos);
 }
 
 TEST_CASE("an i4sim snapshot with a yielding mover refuses a word too many or too few on its lines") {

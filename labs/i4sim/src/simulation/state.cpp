@@ -278,6 +278,25 @@ void Production::restore_state(StateReader &in, std::size_t movers) {
     in.end_line();
 }
 
+void Production::store_matching(StateWriter &out) const {
+    out.line("matched_products") << matching_.solved << matching_.products.size();
+    for (const auto id : matching_.products)
+        out << id;
+    out.line("matched_movers") << matching_.movers.size();
+    for (const auto mover : matching_.movers)
+        out << mover;
+}
+void Production::restore_matching(StateReader &in, std::size_t movers) {
+    in.line("matched_products") >> matching_.solved;
+    matching_.products.resize(checked(in.value<std::size_t>(), products_.size() + 1, "matched products"));
+    for (auto &id : matching_.products)
+        in >> id;
+    matching_.movers.resize(in.count("matched_movers", movers));
+    for (auto &mover : matching_.movers)
+        mover = checked(in.value<std::size_t>(), movers, "matched mover");
+    in.end_line();
+}
+
 void Shuttle::store_state(StateWriter &out) const {
     out.line("shuttle") << arrived_ << members_.size();
     for (const auto &m : members_)

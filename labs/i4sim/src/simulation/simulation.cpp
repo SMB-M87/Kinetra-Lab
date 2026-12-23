@@ -150,6 +150,8 @@ void Simulation::configure_motion(MotionSettings settings) {
         auto goals_now = goals();
         make_way_.forget_waits(goals_now);
     }
+    if (motion_.planning.assignment == WorkAssignment::nearest)
+        production_.forget_matching();
     if (right_of_way_ends)
         motion_step_.end_right_of_way(fleet_, ticks_, log_);
     for (auto &m : fleet_.movers) {

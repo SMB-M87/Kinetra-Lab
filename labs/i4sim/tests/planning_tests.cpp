@@ -12,11 +12,13 @@
 
 #include <doctest/doctest.h>
 #include <kinetra/simulation/geometry.h>
+#include <kinetra/simulation/math.h>
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -793,4 +795,139 @@ TEST_CASE("a wait behind a mover that waits for its turn is a turn, and a seal o
         REQUIRE(stopped.fleet().movers[held].operator_held);
         CHECK(wait_causes(stopped, graph, {})[waiters[1]] == WaitCause::seal);
     }
+}
+
+namespace {
+MotionSettings on_work(WorkAssignment assignment) {
+    auto motion = on_graph(every_policy());
+    motion.planning.detour_clearance = true;
+    motion.planning.assignment = assignment;
+    return motion;
+}
+
+double travel_of_first_pairs(WorkAssignment assignment, std::uint32_t seed) {
+    auto simulation = factory(on_work(assignment), seed);
+    simulation.set_workload(false);
+    for (int i = 0; i < 4; ++i)
+        simulation.add_product(i % 2 == 0 ? ProductKind::trimmer : ProductKind::personalized);
+    simulation.tick();
+    double travel = 0;
+    std::size_t pairs = 0;
+    for (const auto &product : simulation.production().products()) {
+        if (!product.mover)
+            continue;
+        ++pairs;
+        const auto &m = simulation.fleet().movers[*product.mover];
+        const auto &producer = simulation.production().producers()[*product.producer];
+        const auto goal = simulation.floor_plan().processing_goal(producer.definition.processing_position);
+        travel += kinetra::polyline_length(
+            m.previous_position,
+            simulation.floor_plan().grid().path(m.previous_position, goal, m.body.half_extents));
+    }
+    REQUIRE(pairs == 2);
+    return travel;
+}
+
+std::size_t reassigned(Simulation &simulation, int ticks) {
+    std::size_t changes = 0;
+    std::map<std::uint64_t, std::size_t> before;
+    std::map<std::uint64_t, bool> departed;
+    for (int tick = 0; tick < ticks; ++tick) {
+        simulation.tick();
+        std::vector<std::size_t> carrying(simulation.fleet().movers.size());
+        for (const auto &product : simulation.production().products()) {
+            if (!product.mover) {
+                REQUIRE(product.step == 0);
+                continue;
+            }
+            ++carrying[*product.mover];
+            REQUIRE(simulation.fleet().movers[*product.mover].product == product.id);
+            if (const auto last = before.find(product.id);
+                last != before.end() && last->second != *product.mover) {
+                ++changes;
+                REQUIRE(product.step == 0);
+                REQUIRE_FALSE(departed[product.id]);
+            }
+            before[product.id] = *product.mover;
+            const auto &m = simulation.fleet().movers[*product.mover];
+            departed[product.id] = product.step > 0 || kinetra::distance(m.destination, m.parking) > 1;
+        }
+        for (std::size_t i = 0; i < carrying.size(); ++i)
+            REQUIRE(carrying[i] == (simulation.fleet().movers[i].product ? 1U : 0U));
+    }
+    return changes;
+}
+}
+
+TEST_CASE(
+    "work assigned together travels no farther than work given to the nearest mover, and less on some") {
+    bool less = false;
+    for (std::uint32_t seed = 1; seed <= 3; ++seed) {
+        const double together = travel_of_first_pairs(WorkAssignment::together, seed);
+        const double nearest = travel_of_first_pairs(WorkAssignment::nearest, seed);
+        CAPTURE(together);
+        CAPTURE(nearest);
+        CHECK(together <= nearest);
+        less = less || together < nearest;
+    }
+    CHECK(less);
+}
+
+TEST_CASE("work assigned together is assigned again until its mover departs, and never after") {
+    std::size_t changes = 0;
+    for (const std::uint32_t seed : {1U, 2U}) {
+        auto simulation = factory(on_work(WorkAssignment::together), seed);
+        changes += reassigned(simulation, 24000);
+        CHECK(simulation.production().completed() > 5);
+        CHECK(simulation.motion().collisions() == 0);
+    }
+    CHECK(changes > 0);
+    auto nearest = factory(on_work(WorkAssignment::nearest), 1);
+    CHECK(reassigned(nearest, 24000) == 0);
+}
+
+TEST_CASE("work assigned together survives a stopped producer, a held mover and a change of the switch") {
+    auto simulation = factory(on_work(WorkAssignment::together), 2);
+    reassigned(simulation, 1500);
+    for (std::size_t round = 0; round < 8; ++round) {
+        CAPTURE(round);
+        simulation.toggle_producer(round % simulation.production().producers().size());
+        simulation.toggle_mover(round % simulation.fleet().movers.size());
+        for (int tick = 0; tick < 700; ++tick)
+            simulation.tick();
+        simulation.toggle_producer(round % simulation.production().producers().size());
+        simulation.toggle_mover(round % simulation.fleet().movers.size());
+        simulation.configure_motion(
+            on_work(round % 2 == 0 ? WorkAssignment::nearest : WorkAssignment::together));
+        for (int tick = 0; tick < 700; ++tick)
+            simulation.tick();
+    }
+    const auto completed = simulation.production().completed();
+    reassigned(simulation, 12000);
+    CHECK(simulation.production().completed() > completed);
+}
+
+TEST_CASE("work that waits for a mover leaves a stopped producer, and a mover let go takes it") {
+    Simulation simulation(load_blueprint(test::blueprint_directory() / "3840x2400.json"), 1);
+    simulation.configure_motion(on_work(WorkAssignment::together));
+    simulation.set_workload(false);
+    simulation.run();
+    const auto movers = simulation.fleet().movers.size();
+    for (std::size_t i = 0; i < movers; ++i)
+        simulation.toggle_mover(i);
+    simulation.add_product(ProductKind::trimmer);
+    simulation.tick();
+    const auto &product = simulation.production().products().front();
+    REQUIRE(product.producer);
+    CHECK_FALSE(product.mover);
+    const auto stopped = *product.producer;
+    simulation.toggle_producer(stopped);
+    simulation.tick();
+    REQUIRE(product.producer);
+    CHECK(*product.producer != stopped);
+    CHECK(simulation.production().producers()[stopped].queue.empty());
+    simulation.toggle_mover(movers - 1);
+    simulation.tick();
+    CHECK(product.mover == movers - 1);
+    CHECK(simulation.fleet().movers[movers - 1].product == product.id);
 }
