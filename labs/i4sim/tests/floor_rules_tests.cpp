@@ -207,6 +207,49 @@ TEST_CASE("a floor takes every number of columns and rows within the limits, wha
     }
 }
 
+TEST_CASE("a wall in the last cell keeps a floor writable, whatever its cell size and length") {
+    for (const auto &[size, count] :
+         {std::pair{238.1f, 1101}, std::pair{199.9f, 1313}, std::pair{333.3f, 2999}, std::pair{240.f, 7}}) {
+        CAPTURE(size);
+        CAPTURE(count);
+        const auto check_written = [](const Blueprint &floor) {
+            REQUIRE_NOTHROW(parse_blueprint(format_blueprint(floor), "edited"));
+            CHECK(parse_blueprint(format_blueprint(floor), "edited") == floor);
+            CHECK(std::get<Edit>(open_floor(floor)).floor == floor);
+        };
+        for (const bool wide : {false, true}) {
+            CAPTURE(wide);
+            const int columns = wide ? count : 1, rows = wide ? 1 : count, last = count - 1;
+            const auto small = empty_floor({size, size}, 2, 2);
+            const auto resized = edited(resize_floor(small, columns, rows));
+            const auto walled = edited(place_wall(resized, last));
+            check_written(walled);
+            CHECK(edited(resize_floor(walled, columns, rows)).zones.size() == 1);
+            const auto larger = edited(resize_floor(walled, wide ? count + 1 : 1, wide ? 1 : count + 1));
+            CHECK(larger.zones == walled.zones);
+            CHECK(edited(resize_floor(larger, columns, rows)).zones == walled.zones);
+
+            auto file = resized;
+            file.dimension = {float(columns) * size, float(rows) * size};
+            file.zones = {{"everywhere", {}, file.dimension}};
+            const auto opened = edited(open_floor(file));
+            CHECK(opened.zones.size() == test::blocked_cells(file).size());
+            check_written(opened);
+        }
+    }
+}
+
+TEST_CASE("a stop as large as its cell keeps a floor writable in the last cell") {
+    auto floor = empty_floor({238.1f, 238.1f}, 2, 2);
+    floor.mover_max_extent = 238.1f;
+    floor = edited(resize_floor(floor, 1101, 1));
+    const auto placed = edited(place_unit(floor, Model::kuka, 1099));
+    const auto turned = edited(turn_station(placed, {PieceKind::station, 0}));
+    for (const auto &station : {placed, turned})
+        CHECK(parse_blueprint(format_blueprint(station), "edited") == station);
+    CHECK(stop_cell(placed, placed.producers[0]) != stop_cell(turned, turned.producers[0]));
+}
+
 TEST_CASE("a floor cut in two that finishes no order has a problem") {
     auto floor = starting_floor("halves");
     floor = edited(delete_piece(floor, {PieceKind::mover, 2}));
