@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <latch>
 #include <map>
 #include <memory>
 #include <optional>
@@ -98,11 +99,14 @@ std::vector<std::unique_ptr<Store>> stores(const TemporaryFolder &folder) {
 }
 
 TEST_CASE("a temporary path of a test is its own, also when threads ask for one at the same time (#1658)") {
-    constexpr std::size_t threads = 4, paths = 200;
+    constexpr std::size_t threads = 4, paths = 10000;
     std::array<std::vector<fs::path>, threads> made;
+    std::latch start(threads);
     std::vector<std::thread> askers;
     for (auto &own : made)
-        askers.emplace_back([&own] {
+        askers.emplace_back([&own, &start] {
+            own.reserve(paths);
+            start.arrive_and_wait();
             for (std::size_t path = 0; path < paths; ++path)
                 own.push_back(kinetra_lab::testing::unique_temporary_path("kinetra-lab-unique", ".txt"));
         });
