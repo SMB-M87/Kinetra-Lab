@@ -6,6 +6,7 @@
 #include <kinetra/simulation/navigation.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 
 namespace i4sim::detail {
@@ -140,6 +141,15 @@ void recover_route(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &
         area = area.expanded({-m.body.half_extents.x, -m.body.half_extents.y});
         for (auto &obstacle : obstacles)
             obstacle.half_extents = obstacle.half_extents + m.body.half_extents;
+        for (auto &obstacle : obstacles) {
+            const Vec2 offset = m.body.position - obstacle.position;
+            const float gap = std::max(std::abs(offset.x) - obstacle.half_extents.x,
+                                       std::abs(offset.y) - obstacle.half_extents.y);
+            if (gap <= reach) {
+                const float excess = reach - gap + motion.scaled(same_point_mm);
+                obstacle.half_extents = obstacle.half_extents - Vec2{excess, excess};
+            }
+        }
     }
     Navigation navigation(std::min(floor.cell_size().x, floor.cell_size().y) / 4, radius,
                           motion.settings.geometry.exact_predicates ? Predicates::exact

@@ -24,7 +24,7 @@ template <class Shortcut = AnyShortcut> struct PassWithinReach {
     kinetra::Vec2 operator()(kinetra::Vec2 position, std::vector<kinetra::Vec2> &route) const {
         while (route.size() > 1 && kinetra::distance(position, route.front()) < reach &&
                grid.clear(position, route[1], half_extents, ties) &&
-               shortcut(std::span<const kinetra::Vec2>(route).subspan(1)))
+               shortcut(std::span<const kinetra::Vec2>(route)))
             route.erase(route.begin());
         return route.front();
     }
