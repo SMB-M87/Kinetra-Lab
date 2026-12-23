@@ -42,12 +42,8 @@ detail::Fleet fleet_after(const Simulation &run, const Blueprint &wanted,
             definition.position + mover_spec(definition.model).dimension * wanted.length_scale / 2;
     }
     for (std::size_t i = 0; i < movers.numbers.size(); ++i)
-        if (const auto now = movers.numbers[i]) {
-            const auto &before = run.fleet().movers[i];
-            fleet.movers[*now].operator_held = before.operator_held;
-            if (!movers.moved[i])
-                fleet.movers[*now].goal_source = before.goal_source;
-        }
+        if (const auto now = movers.numbers[i])
+            fleet.movers[*now].operator_held = run.fleet().movers[i].operator_held;
     return fleet;
 }
 }

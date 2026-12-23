@@ -190,19 +190,18 @@ Production::StationChoice Production::station_for(const Product &product, const 
 std::vector<Production::Prospect> Production::prospects(const FloorPlan &floor, const Fleet &fleet) const {
     auto trial = *this;
     std::vector<Prospect> result;
-    for (const bool with_mover : {true, false})
-        for (auto &order : trial.products_) {
-            if (order.producer || order.mover.has_value() != with_mover)
-                continue;
-            const auto choice = trial.station_for(order, floor, fleet);
-            const auto step = recipe(order.kind)[order.step];
-            result.push_back({order.id, choice.station, with_mover, !supporting_[std::size_t(step)].empty()});
-            if (!with_mover || !choice.station ||
-                fleet.movers[*order.mover].goal_source == GoalKind::making_way)
-                continue;
-            order.producer = choice.station;
-            trial.enqueue(trial.producers_[*choice.station], order.id);
-        }
+    for (auto &order : trial.products_) {
+        if (order.producer)
+            continue;
+        const auto choice = trial.station_for(order, floor, fleet);
+        const auto step = recipe(order.kind)[order.step];
+        result.push_back(
+            {order.id, choice.station, order.mover.has_value(), !supporting_[std::size_t(step)].empty()});
+        if (!order.mover || !choice.station)
+            continue;
+        order.producer = choice.station;
+        trial.enqueue(trial.producers_[*choice.station], order.id);
+    }
     return result;
 }
 

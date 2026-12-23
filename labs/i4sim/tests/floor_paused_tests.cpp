@@ -92,12 +92,11 @@ std::string selected_name(const FloorDraft &draft) {
     return draft.selected() ? piece_id(draft.recorded(), *draft.selected()) : std::string();
 }
 void check_refused(FloorDraft &draft, const std::string &line, const std::function<void()> &edit) {
-    const auto before = draft.recorded();
-    const auto changes = draft.changes();
+    const std::pair before(draft.recorded(), draft.changes());
     edit();
     CHECK(draft.message() == line);
-    CHECK(draft.recorded() == before);
-    CHECK(draft.changes() == changes);
+    CHECK(draft.recorded() == before.first);
+    CHECK(draft.changes() == before.second);
 }
 
 const Vec2 home{300, 300}, away{900, 900}, stop{1100, 300}, kuka{1100, 100};
@@ -415,6 +414,20 @@ TEST_CASE("two orders of one deleted station go to two stations when the first m
     for (const auto &each : forecast)
         CHECK(after.production().producers()[*order(after, each.order).producer].definition.id ==
               each.station);
+}
+
+TEST_CASE("the forecast counts from where the mover is now and not from where it started") {
+    auto floor = workshop();
+    floor.producers.insert(floor.producers.begin(), station("KUKA_3", Model::kuka, {1700, 100}, {1700, 300}));
+    auto run = both_at_first_kuka(floor);
+    tick(run, 600);
+    const auto &first = run.fleet().movers[*order(run, 1).mover];
+    const auto x_now = first.body.position.x, x_home = first.parking.x;
+    REQUIRE(x_home < 1300);
+    REQUIRE(x_now > 1400);
+    auto draft = paused(run);
+    const auto forecast = forecast_of(draft, "KUKA_3").value();
+    CHECK(forecast.front() == OrderForecast{1, OrderNext::goes_to_station, "KUKA_2"});
 }
 
 TEST_CASE("an order that finds no place after a deletion waits, and the forecast says for what") {
