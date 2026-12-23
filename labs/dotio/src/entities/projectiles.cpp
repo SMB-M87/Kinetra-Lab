@@ -153,7 +153,7 @@ BoltHits Projectiles::update_bolts(const float delta, const bool inert, Tracker<
             if (inert)
                 return;
             moments.add(moment_of(MomentKind::kill, *victim, enemies));
-            hits.fallen.push_back({victim->body.position, victim->elite()});
+            hits.fallen.push_back({victim->body.position, victim->elite(), victim->is<Hunt>()});
             player.kills = std::min(int(player.max_bullet_kills) + 1, player.kills + 1);
             if (!own)
                 return;

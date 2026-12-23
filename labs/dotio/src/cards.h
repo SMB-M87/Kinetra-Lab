@@ -79,6 +79,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "labs/dotio/docs/cards.md#the-rest-of-the-screen",
         },
         kinetra::ui::ExplainCard{
+            "dotio.hud.hunter",
+            "A hunter is coming",
+            "In this many seconds a hunter enters the maze; the arrow points to where it comes from.",
+            "Only one hunts you at a time, and the next comes minutes after it falls.",
+            "Fill your mana, then wait at a corner on the arrow's side.",
+            "labs/dotio/docs/cards.md#the-rest-of-the-screen",
+        },
+        kinetra::ui::ExplainCard{
             "dotio.hud.large_map",
             "Map of this life",
             "Every cell you have seen since your last death; the game runs on while it shows.",
@@ -439,6 +447,14 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "labs/dotio/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
+            "dotio.menu.hunt_force",
+            "Hunt force",
+            "How hard the hunter pushes after you.",
+            "It is slower than you, so running wins time, but it never gives up.",
+            "Raise it and see how much less time a corner wins.",
+            "labs/dotio/docs/cards.md#the-debug-menu",
+        },
+        kinetra::ui::ExplainCard{
             "dotio.menu.invulnerable",
             "Invulnerable",
             "In Debug Mode, arrows and explosions no longer hurt you.",
@@ -783,9 +799,17 @@ inline kinetra::ui::CardCatalog dotio_cards() {
             "labs/dotio/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
+            "dotio.object.hunter",
+            "Hunter",
+            "It comes for you alone, past enemies, crates and your ally, and never gives up.",
+            "It takes six times the hits; the ring shows what is left. Its touch costs 20 health a second.",
+            "Break its line of sight, shoot it as it rounds a corner, and take the large gift it leaves.",
+            "labs/dotio/docs/cards.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
             "dotio.object.large_gift",
             "Large gift",
-            "What an elite leaves: twice a gift, so 60 mana for a diamond or 50 health for a cross.",
+            "What an elite or the hunter leaves: twice a gift, so 60 mana or 50 health.",
             "It is larger, so you reach it sooner. It lies 15 seconds; the ring shows how much is left.",
             "Beat an elite near you and walk over its gift before the ring runs out.",
             "labs/dotio/docs/cards.md#the-objects",

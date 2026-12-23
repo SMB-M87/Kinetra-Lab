@@ -240,6 +240,59 @@ TEST_CASE("a freed ally rings where its cage stands, and a fallen one says ALLY 
     CHECK_FALSE(arena.feedback.pop().started());
 }
 
+TEST_CASE("an announced hunter gives no ring where it waits (#479)") {
+    Arena arena;
+    dotio::testing::call_hunter(*arena.world);
+    REQUIRE(arena.kinds() == Kinds{MomentKind::hunter_called});
+    arena.frame();
+    CHECK(arena.rings() == 0);
+    CHECK_FALSE(arena.feedback.pop().started());
+}
+
+TEST_CASE(
+    "a wave is not cleared while a hunter lives, and is when the hunter falls last, also after it touched "
+    "the player (#479)") {
+    bool touched = false;
+    SUBCASE("without a touch") {
+    }
+    SUBCASE("with a touch after the last pursuer fell") {
+        touched = true;
+    }
+    Arena arena(wave_enemies);
+    auto &hunter = dotio::testing::send_hunter(*arena.world, arena.player() + Vec2{0, -200}, Vec2{640, 360});
+    for (auto &enemy : arena.world->get_enemies())
+        enemy.is_active = &enemy == &hunter;
+    std::vector<Enemy *> pursuers;
+    for (std::size_t slot = 0; pursuers.size() + 1 < wave_enemies; ++slot)
+        if (slot != *arena.world->hunts().slot())
+            pursuers.push_back(&arena.enemy(slot, {120.f + 60.f * float(slot), 0}, AiState::pursue));
+    arena.world->clear_moments();
+    arena.frame();
+    for (auto *pursuer : pursuers) {
+        arena.shoot(*pursuer);
+        REQUIRE_FALSE(pursuer->is_active);
+        arena.frame();
+    }
+    REQUIRE(arena.world->hunter() == &hunter);
+    CHECK_FALSE(arena.feedback.pop().started());
+    if (touched) {
+        hunter.body.position = arena.player() + Vec2{0, -40};
+        hunter.invulnerable = false;
+        hunter.tick();
+        REQUIRE(std::ranges::count(arena.kinds(), MomentKind::player_hit) == 1);
+        arena.frame();
+        REQUIRE(arena.world->hunter() == &hunter);
+        CHECK_FALSE(arena.feedback.pop().started());
+    }
+    hunter.hits_remaining = 1;
+    arena.shoot(hunter);
+    REQUIRE_FALSE(arena.world->hunter());
+    const int rings = arena.rings();
+    arena.frame();
+    CHECK(arena.rings() == rings + 1);
+    CHECK(arena.feedback.text() == wave_text);
+}
+
 TEST_CASE("ALLY DOWN does not take the place of ROUND OVER (#480)") {
     Arena arena;
     arena.world->free_ally({.cell = {1, 1}, .position = arena.player() + Vec2{200, 0}});

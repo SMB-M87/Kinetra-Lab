@@ -45,6 +45,8 @@ void validate(const DifficultySettings &settings) {
     require_range(settings.kill_gift_chance, 0, 1, "kill gift chance");
     require_range(settings.first_elite_share, 0, 1, "first elite share");
     require_range(settings.later_elite_share, 0, 1, "later elite share");
+    require_range(settings.first_hunter_seconds, 0, unbounded, "first hunter");
+    require_range(settings.later_hunter_seconds, 0, unbounded, "later hunter");
 }
 
 void validate(const EnemyTuning &tuning) {
@@ -55,6 +57,7 @@ void validate(const EnemyTuning &tuning) {
     require_range(tuning.pursue_force, 0, max_state_force, "pursue force");
     require_range(tuning.recover_force, 0, max_state_force, "recover force");
     require_range(tuning.kamikaze_force, 0, max_state_force, "kamikaze force");
+    require_range(tuning.hunt_force, 0, max_state_force, "hunt force");
     if (int(tuning.paths.smoothing) < int(kinetra::PathSmoothing::none) ||
         int(tuning.paths.smoothing) > int(kinetra::PathSmoothing::fillet))
         throw std::invalid_argument("Dotio path smoothing must be a kinetra::PathSmoothing method");

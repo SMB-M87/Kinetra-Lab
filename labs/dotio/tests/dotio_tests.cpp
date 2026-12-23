@@ -429,6 +429,8 @@ int fingerprint_code(AiState state) {
         return 4;
     case AiState::kamikaze:
         return 8;
+    case AiState::hunt:
+        return 16;
     }
     throw std::invalid_argument("Unknown Dotio AI state");
 }
@@ -1380,17 +1382,18 @@ TEST_CASE("the enemies and spawning sections change the world's balance within t
     const auto preset = world.difficulty_settings();
     menu_row(application, "ENEMIES").action();
     CHECK(menu_labels(application) ==
-          std::vector<std::string>{"SIMULATION",     "LAYERS",        "ENEMIES",        "WANDER",
-                                   "MOVE SPEED",     "FIRE INTERVAL", "ARROW SPEED",    "PREDICTION",
-                                   "PURSUIT CYCLES", "HITS",          "WANDER FORCE",   "ATTACK FORCE",
-                                   "PURSUE FORCE",   "RECOVER FORCE", "KAMIKAZE FORCE", "STRENGTH",
-                                   "PASSING",        "SPAWNING",      "SYSTEMS",        "RESET PARAMETERS"});
+          std::vector<std::string>{"SIMULATION",      "LAYERS",        "ENEMIES",        "WANDER",
+                                   "MOVE SPEED",      "FIRE INTERVAL", "ARROW SPEED",    "PREDICTION",
+                                   "PURSUIT CYCLES",  "HITS",          "WANDER FORCE",   "ATTACK FORCE",
+                                   "PURSUE FORCE",    "RECOVER FORCE", "KAMIKAZE FORCE", "HUNT FORCE",
+                                   "STRENGTH",        "PASSING",       "SPAWNING",       "SYSTEMS",
+                                   "RESET PARAMETERS"});
     CHECK(menu_row(application, "WANDER").value() == "STEERING");
     menu_row(application, "WANDER").action();
     menu_row(application, "PATH").action();
     CHECK(world.enemy_tuning().wander == dotio::WanderMode::path);
     CHECK(menu_row(application, "WANDER").value() == "PATH");
-    CHECK_MESSAGE(menu_labels(application).size() == 20, "choosing a value closes the list");
+    CHECK_MESSAGE(menu_labels(application).size() == 21, "choosing a value closes the list");
     const auto passing = menu_row(application, "PASSING");
     CHECK((passing.kind == kinetra::DebugEntryKind::check && passing.depth == 1 && !passing.active()));
     passing.action();
@@ -1406,9 +1409,9 @@ TEST_CASE("the enemies and spawning sections change the world's balance within t
     CHECK(menu_row(application, "STRENGTH").value() == "0");
     menu_row(application, "STRENGTH").increase();
     CHECK(world.enemy_tuning().strength == 1);
-    for (const char *label :
-         {"MOVE SPEED", "FIRE INTERVAL", "ARROW SPEED", "PREDICTION", "PURSUIT CYCLES", "HITS",
-          "WANDER FORCE", "ATTACK FORCE", "PURSUE FORCE", "RECOVER FORCE", "KAMIKAZE FORCE", "STRENGTH"})
+    for (const char *label : {"MOVE SPEED", "FIRE INTERVAL", "ARROW SPEED", "PREDICTION", "PURSUIT CYCLES",
+                              "HITS", "WANDER FORCE", "ATTACK FORCE", "PURSUE FORCE", "RECOVER FORCE",
+                              "KAMIKAZE FORCE", "HUNT FORCE", "STRENGTH"})
         for (const bool up : {true, false}) {
             for (int click = 0; click < 200; ++click)
                 up ? menu_row(application, label).increase() : menu_row(application, label).decrease();
@@ -1996,7 +1999,8 @@ TEST_CASE("a world starts with the preset of its difficulty and the default enem
     const dotio::EnemyTuning defaults;
     CHECK_MESSAGE((defaults.wander == dotio::WanderMode::steering && defaults.wander_force == 0.75f &&
                    defaults.attack_force == 0.85f && defaults.pursue_force == 0.85f &&
-                   defaults.recover_force == 1.1f && defaults.kamikaze_force == 1.3f),
+                   defaults.recover_force == 1.1f && defaults.kamikaze_force == 1.3f &&
+                   defaults.hunt_force == 0.5f),
                   "Default enemy tuning lost steering wander or a force of the original game");
 }
 
@@ -2060,6 +2064,8 @@ TEST_CASE("validation accepts the presets and rejects balance a world cannot run
         {"no gifts from kills", [](Settings &s) { s.kill_gift_chance = 0; }},
         {"a gift from each kill", [](Settings &s) { s.kill_gift_chance = 1; }},
         {"no elites", [](Settings &s) { s.first_elite_share = s.later_elite_share = 0; }},
+        {"a hunter from the start, and the next at once",
+         [](Settings &s) { s.first_hunter_seconds = s.later_hunter_seconds = 0; }},
         {"only elites", [](Settings &s) { s.first_elite_share = s.later_elite_share = 1; }},
     };
     for (const auto &[what, change] : accepted_settings) {
@@ -2098,6 +2104,10 @@ TEST_CASE("validation accepts the presets and rejects balance a world cannot run
         {"nonfinite first elite share", [](Settings &s) { s.first_elite_share = std::nanf(""); }},
         {"negative later elite share", [](Settings &s) { s.later_elite_share = -0.1f; }},
         {"later elite share past one", [](Settings &s) { s.later_elite_share = 1.1f; }},
+        {"negative first hunter time", [](Settings &s) { s.first_hunter_seconds = -1; }},
+        {"nonfinite first hunter time", [](Settings &s) { s.first_hunter_seconds = std::nanf(""); }},
+        {"negative later hunter time", [](Settings &s) { s.later_hunter_seconds = -1; }},
+        {"nonfinite later hunter time", [](Settings &s) { s.later_hunter_seconds = std::nanf(""); }},
         {"nonfinite later elite share", [](Settings &s) { s.later_elite_share = std::nanf(""); }},
     };
     for (const auto &[what, change] : rejected_settings) {
@@ -2106,7 +2116,7 @@ TEST_CASE("validation accepts the presets and rejects balance a world cannot run
         CHECK_THROWS_AS_MESSAGE(dotio::validate(settings), std::invalid_argument, what);
     }
     for (const auto force : {&Tuning::wander_force, &Tuning::attack_force, &Tuning::pursue_force,
-                             &Tuning::recover_force, &Tuning::kamikaze_force}) {
+                             &Tuning::recover_force, &Tuning::kamikaze_force, &Tuning::hunt_force}) {
         for (const float accepted : {0.f, dotio::max_state_force}) {
             Tuning tuning;
             tuning.*force = accepted;

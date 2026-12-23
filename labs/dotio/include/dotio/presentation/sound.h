@@ -31,17 +31,16 @@ class SoundMoments {
             if (!over_ && (over || resets != resets_)) {
                 cues.play(kinetra::sounds::death());
             } else if (!over && resets == resets_) {
-                if (std::ranges::any_of(simulation.moments(), [](const Moment &moment) {
-                        return moment.kind == MomentKind::player_hit;
-                    }))
+                if (happened(simulation, MomentKind::player_hit))
                     cues.play(kinetra::sounds::hit());
                 const float regenerated =
                     std::min(mana_ + mana_regeneration * static_cast<float>(ticks), player.max_mana);
                 if (player.mana > regenerated + catch_gain)
                     cues.play(kinetra::sounds::pickup(), 0.8f);
             }
-            if (kamikazes > kamikazes_ && since_warning_ >= warning_gap) {
-                cues.play(kinetra::sounds::warning(), 0.8f);
+            const bool called = !over && happened(simulation, MomentKind::hunter_called);
+            if (called || (kamikazes > kamikazes_ && since_warning_ >= warning_gap)) {
+                cues.play(kinetra::sounds::warning(), called ? 1.0f : 0.8f);
                 since_warning_ = 0.0;
             }
         }
@@ -53,6 +52,11 @@ class SoundMoments {
     }
 
   private:
+    static bool happened(const Simulation &simulation, MomentKind kind) {
+        return std::ranges::any_of(simulation.moments(),
+                                   [kind](const Moment &moment) { return moment.kind == kind; });
+    }
+
     bool seen_{};
     float mana_{};
     std::uint64_t resets_{};

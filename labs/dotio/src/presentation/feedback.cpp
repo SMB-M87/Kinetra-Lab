@@ -125,6 +125,8 @@ void Feedback::advance(double elapsed, Simulation &simulation, const kinetra::ui
             if (!cage_.pop.started())
                 cage_.pop.start();
             break;
+        case MomentKind::hunter_called:
+            break;
         case MomentKind::death:
             shake_.add(1);
             flash_.trigger(motion);

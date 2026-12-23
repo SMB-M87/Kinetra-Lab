@@ -23,6 +23,7 @@ enum class MomentKind {
     ally_freed,
     ally_fallen,
     cage_closed,
+    hunter_called,
     death,
 };
 

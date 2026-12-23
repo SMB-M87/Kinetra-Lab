@@ -736,7 +736,7 @@ TEST_CASE("an ally draws from its own random stream only (#480)") {
     auto &enemy = target(*world, 0, cell_center(20, 23));
     enemy.is_active = false;
     auto before = streams();
-    REQUIRE(before.size() == 8);
+    REQUIRE(before.size() == 9);
     auto &ally = world->ally();
     ally.free(cell_center(20, 24));
     std::size_t gifts = 0;

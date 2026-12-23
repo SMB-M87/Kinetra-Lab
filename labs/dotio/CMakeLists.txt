@@ -18,6 +18,7 @@ add_library(kinetra_dotio_logic
     src/entities/cages.cpp
     src/entities/crates.cpp
     src/entities/enemy.cpp
+    src/entities/hunts.cpp
     src/entities/moving_object.cpp
     src/entities/neighbors.cpp
     src/entities/physics_object.cpp
@@ -73,10 +74,12 @@ if(BUILD_TESTING)
         SOURCES tests/dotio_tests.cpp tests/explored_tests.cpp tests/passing_tests.cpp tests/pursuit_search_tests.cpp
             tests/round_tests.cpp tests/game_over_tests.cpp tests/spawn_room_tests.cpp
             tests/picking_tests.cpp tests/pickups_tests.cpp tests/elites_tests.cpp tests/allies_tests.cpp
+            tests/hunter_tests.cpp
         LIBRARIES kinetra_dotio_testing nlohmann_json::nlohmann_json)
     kinetra_lab_label_long(kinetra_dotio_tests kinetra_dotio --test-suite=long)
     kinetra_add_doctest(kinetra_dotio_control_tests PREFIX kinetra_dotio_control
-        SOURCES tests/control_tests.cpp LIBRARIES kinetra_dotio_logic Kinetra::Control)
+        SOURCES tests/control_tests.cpp
+        LIBRARIES kinetra_dotio_logic kinetra_dotio_testing Kinetra::Control)
     kinetra_lab_label_long(kinetra_dotio_control_tests kinetra_dotio_control --test-suite=long)
     kinetra_add_doctest(kinetra_dotio_agent_tests PREFIX kinetra_dotio_agent
         SOURCES tests/agent_tests.cpp LIBRARIES kinetra_dotio_agent_logic kinetra_lab)
@@ -94,7 +97,8 @@ if(BUILD_TESTING)
     set_tests_properties(kinetra_dotio_agent_check PROPERTIES LABELS "unit;long" TIMEOUT 300
         PASS_REGULAR_EXPRESSION "equal to the recorded table")
     kinetra_add_doctest(kinetra_dotio_snapshot_tests PREFIX kinetra_dotio_snapshot
-        SOURCES tests/snapshot_tests.cpp tests/killcam_tests.cpp LIBRARIES kinetra_dotio_logic)
+        SOURCES tests/snapshot_tests.cpp tests/killcam_tests.cpp
+        LIBRARIES kinetra_dotio_logic kinetra_dotio_testing)
     kinetra_lab_label_long(kinetra_dotio_snapshot_tests kinetra_dotio_snapshot --test-suite=long)
     kinetra_add_doctest(kinetra_dotio_record_tests PREFIX kinetra_dotio_record
         SOURCES tests/record_tests.cpp LIBRARIES kinetra_dotio_logic)
@@ -142,6 +146,7 @@ endif()
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_dotio_presentation src/presentation/end_screen.cpp src/presentation/feedback.cpp
         src/presentation/ghost_view.cpp src/presentation/hud_file.cpp
+        src/presentation/hunter_view.cpp
         src/presentation/hud_grips.cpp src/presentation/map.cpp src/presentation/presentation.cpp
         src/presentation/record_file.cpp src/presentation/replay_file.cpp src/presentation/replay_studio.cpp
         src/presentation/scripted_player.cpp src/presentation/session.cpp
@@ -180,7 +185,8 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_dotio_explain_tests PREFIX kinetra_dotio_explain
-        SOURCES tests/explain_tests.cpp tests/map_tests.cpp LIBRARIES kinetra_dotio_presentation kinetra_lab_testing)
+        SOURCES tests/explain_tests.cpp tests/map_tests.cpp
+        LIBRARIES kinetra_dotio_presentation kinetra_dotio_testing kinetra_lab_testing)
     kinetra_lab_label_long(kinetra_dotio_explain_tests kinetra_dotio_explain --test-suite=long)
     target_compile_definitions(kinetra_dotio_explain_tests PRIVATE
         DOTIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")

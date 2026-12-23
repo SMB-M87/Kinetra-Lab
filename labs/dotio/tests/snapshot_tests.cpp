@@ -1,5 +1,6 @@
 #include "dotio/application.h"
 #include "dotio/snapshot.h"
+#include "dotio/testing/worlds.h"
 
 #include <kinetra/simulation/snapshot.h>
 #include <kinetra/view/camera.h>
@@ -488,6 +489,108 @@ TEST_CASE("the dotio fingerprint tells an ally, its health, its waits, its bolt 
     CHECK_MESSAGE(waits(0, 5) != waits(1, 5), "the wait for a gift");
 }
 
+TEST_CASE("a dotio snapshot keeps an announced hunter, a living one and the wait for the next (#479)") {
+    auto run = busy_run(42, 1);
+    auto view = camera();
+    auto &world = run->simulation();
+    world.settings().first_hunter_seconds = 14;
+    world.settings().later_hunter_seconds = 16;
+    int at = 0;
+    const auto goes_on = [&](int frames) {
+        auto again = restored(snapshot_of(*run));
+        auto again_view = view;
+        auto &kept = again->simulation();
+        CHECK(state_of(*again) == state_of(*run));
+        CHECK(kept.hunts().call() == world.hunts().call());
+        CHECK(kept.hunts().slot() == world.hunts().slot());
+        REQUIRE(bool(kept.hunter()) == bool(world.hunter()));
+        if (kept.hunter()) {
+            CHECK(&kept.hunter()->simulation() == &kept);
+            CHECK(kept.hunter()->body.radius == Enemy::hunter_radius);
+            CHECK(kept.hunter()->hits_remaining == world.hunter()->hits_remaining);
+            CHECK(kept.hunter()->full_hits() == world.hunter()->full_hits());
+            CHECK(std::ranges::equal(kept.hunter()->route.route(), world.hunter()->route.route()));
+            CHECK(kept.hunter()->pursuit_goal == world.hunter()->pursuit_goal);
+        }
+        for (const int end = at + frames; at < end; ++at) {
+            frame(*run, view, at);
+            frame(*again, again_view, at);
+        }
+        CHECK(again->fingerprint() == run->fingerprint());
+        REQUIRE(state_of(*again) == state_of(*run));
+    };
+    const auto play_until = [&](const auto &reached) {
+        for (const int end = at + 3000; at < end && !reached(); ++at)
+            frame(*run, view, at);
+        REQUIRE(reached());
+    };
+    play_until([&] { return world.hunts().call().has_value(); });
+    goes_on(60);
+    play_until([&] { return world.hunter() != nullptr; });
+    world.hunter()->hits_remaining -= 2;
+    for (int i = 0; i < 40; ++i)
+        frame(*run, view, at++);
+    REQUIRE(world.hunter());
+    REQUIRE(world.hunter()->route.following());
+    goes_on(300);
+    if (auto *hunter = world.hunter())
+        hunter->is_active = false;
+    frame(*run, view, at++);
+    REQUIRE_FALSE(world.hunts().slot());
+    goes_on(30);
+    play_until([&] { return world.hunts().call().has_value(); });
+    goes_on(10);
+}
+
+TEST_CASE("a dotio snapshot keeps the wait between two touches of a hunter (#479)") {
+    Application run(42);
+    auto &world = run.simulation();
+    auto &hunter =
+        dotio::testing::send_hunter(world, world.get_player().body.position + kinetra::Vec2{30, 0});
+    hunter.tick();
+    const float struck = world.get_player().health;
+    REQUIRE(struck < world.get_player().max_health);
+    const auto again = restored(snapshot_of(run));
+    auto &kept = again->simulation();
+    kept.hunter()->tick();
+    CHECK(kept.get_player().health == struck);
+}
+
+TEST_CASE("a dotio snapshot refuses a hunter in a slot that does not exist (#479)") {
+    Application run(42);
+    auto &world = run.simulation();
+    dotio::testing::send_hunter(world, world.get_player().body.position + kinetra::Vec2{300, 0});
+    const auto text = snapshot_of(run);
+    const auto line = text.find("\nhunts ") + 1;
+    REQUIRE(line != 0);
+    const auto slot = std::to_string(*world.hunts().slot());
+    const auto from = text.find(" 1 " + slot + ' ', line);
+    REQUIRE(from < text.find('\n', line));
+    auto wrong = text;
+    wrong.replace(from + 3, slot.size(), std::to_string(world.get_enemies().get_capacity()));
+    CHECK_NOTHROW(restored(text));
+    CHECK_THROWS_WITH_AS(restored(wrong), doctest::Contains("the hunter's slot"), std::runtime_error);
+}
+
+TEST_CASE("the dotio fingerprint tells an announced hunter, a living one, its hits and its wait (#479)") {
+    const auto of = [](auto &&change) {
+        Application run(42);
+        auto &world = run.simulation();
+        dotio::testing::send_hunter(world, world.get_player().body.position + kinetra::Vec2{400, 0});
+        change(world);
+        return run.fingerprint();
+    };
+    const auto plain = of([](Simulation &) {});
+    CHECK(plain == of([](Simulation &) {}));
+    CHECK(plain != of([](Simulation &world) { --world.hunter()->hits_remaining; }));
+    CHECK(plain != of([](Simulation &world) { world.hunter()->body.position.x += 1; }));
+    CHECK(plain != of([](Simulation &world) { world.hunter()->states().get_if<Hunt>()->touch_wait = 3; }));
+    CHECK(plain != of([](Simulation &world) { world.hunter()->weapon().start_cooldown(7); }));
+    Application waiting(42), called(42);
+    dotio::testing::call_hunter(called.simulation());
+    CHECK(waiting.fingerprint() != called.fingerprint());
+}
+
 TEST_CASE("the dotio fingerprint tells an elite, its hits and a large gift from ordinary ones (#479)") {
     const auto of = [](bool elite, int hits, bool large) {
         Application run(42);
@@ -808,6 +911,111 @@ TEST_CASE("a copy of a dotio run holds its ally, the ally's bolts, the opened ca
         play(*copy, view);
         CHECK(state_of(*copy) == after);
     }
+}
+
+TEST_CASE("a copy of a dotio run holds its hunter and the next draws, and rolls those anew (#479)") {
+    for (const bool lives : {false, true}) {
+        CAPTURE(lives);
+        auto run = busy_run(42, 0);
+        auto view = camera();
+        auto &world = run->simulation();
+        world.settings().first_hunter_seconds = 13;
+        world.settings().later_hunter_seconds = 13;
+        int at = 0;
+        const auto ready = [&] {
+            return lives ? world.hunter() != nullptr : world.hunts().call().has_value();
+        };
+        for (; at < 3000 && !ready(); ++at)
+            frame(*run, view, at);
+        REQUIRE(ready());
+        if (lives)
+            world.hunter()->hits_remaining -= 3;
+        const auto before = state_of(*run);
+        const auto draws = [](const Application &each) {
+            const auto state = state_of(each);
+            const auto from = state.find("random.hunter");
+            REQUIRE(from != std::string::npos);
+            return state.substr(from, state.find('\n', from) - from);
+        };
+        const auto play = [&](Application &each, kinetra::Camera2D seen) {
+            for (int i = at; i < at + 900; ++i)
+                frame(each, seen, i);
+        };
+        auto copy = run->copy();
+        CHECK(state_of(*copy) == before);
+        CHECK(copy->simulation().hunts().call() == world.hunts().call());
+        if (lives) {
+            CHECK(copy->simulation().hunter() != world.hunter());
+            CHECK(&copy->simulation().hunter()->simulation() == &copy->simulation());
+        }
+        CHECK(draws(*copy) == draws(*run));
+        auto rolled = run->copy();
+        rolled->simulation().roll_anew(5);
+        CHECK(draws(*rolled) != draws(*run));
+
+        play(*rolled, view);
+        CHECK(state_of(*run) == before);
+        play(*run, view);
+        const auto after = state_of(*run);
+        run.reset();
+        play(*copy, view);
+        CHECK(state_of(*copy) == after);
+    }
+}
+
+TEST_CASE("a hunter in a copy of a dotio run shoots, strikes and falls in that copy only (#479)") {
+    auto run = busy_run(42, 0);
+    auto &world = run->simulation();
+    dotio::testing::send_hunter(world, world.get_player().body.position + kinetra::Vec2{30, 0});
+    const auto before = state_of(*run);
+    auto copy = run->copy();
+    auto &copied = copy->simulation();
+    auto &hunter = *copied.hunter();
+    const float health = copied.get_player().health;
+    hunter.weapon().start_cooldown(0);
+    hunter.tick();
+    CHECK(copied.get_player().health < health);
+    CHECK(std::ranges::any_of(std::span(copied.get_arrows().get_instances(), copied.get_arrows().get_size()),
+                              &Arrow::is_active));
+    hunter.hits_remaining = 1;
+    copied.add_bolt(hunter.body.position - kinetra::Vec2{1, 0}, {1, 0});
+    copied.update_bolts(1);
+    CHECK_FALSE(copied.hunter());
+    CHECK(state_of(*run) == before);
+}
+
+TEST_CASE("a hunter comes, walks, shoots, strikes and falls with draws of its own stream only (#479)") {
+    Application run(42);
+    auto &world = run.simulation();
+    const auto streams = [&run] {
+        std::istringstream state(state_of(run));
+        std::vector<std::string> lines;
+        for (std::string line; std::getline(state, line);)
+            if (line.starts_with("random."))
+                lines.push_back(line);
+        return lines;
+    };
+    dotio::testing::call_hunter(world);
+    auto &hunter = dotio::testing::send_hunter(world, world.place_of(world.hunts().call()->from));
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = &enemy == &hunter;
+    const auto before = streams();
+    REQUIRE(before.size() >= 9);
+    for (int decision = 0; decision < 2000 && kinetra::length(hunter.body.position - hunter.target) > 40;
+         ++decision) {
+        world.plan_pursuits();
+        hunter.tick();
+        for (int tick = 0; tick < 3; ++tick)
+            world.update_enemies(1, true);
+    }
+    hunter.hits_remaining = 1;
+    world.add_bolt(hunter.body.position - kinetra::Vec2{1, 0}, {1, 0});
+    world.update_bolts(1);
+    REQUIRE_FALSE(world.hunter());
+    const auto after = streams();
+    REQUIRE(after.size() == before.size());
+    for (std::size_t i = 0; i < before.size(); ++i)
+        CHECK((after[i] == before[i] || before[i].starts_with("random.hunter")));
 }
 
 TEST_CASE("an ally freed in a copy of a dotio run is free in that copy only (#480)") {

@@ -3,6 +3,7 @@
 #include "dotio/ai/state.h"
 #include "dotio/presentation/feedback.h"
 #include "dotio/presentation/ghost_view.h"
+#include "dotio/presentation/hunter_view.h"
 #include "dotio/presentation/presentation.h"
 #include "evo/presentation/presentation.h"
 #include "i4sim/presentation/detail/world_view.h"
@@ -49,6 +50,12 @@ TEST_CASE("Dotio's gifts are told apart under every color vision (#478)") {
 TEST_CASE(
     "the hits a Dotio elite has left and the spent ones are told apart under every color vision (#479)") {
     check_palette(std::array{dotio::elite_color::left, dotio::elite_color::spent});
+}
+
+TEST_CASE(
+    "the mark and the ring of Dotio's hunter are told apart from its body and the floor under every color "
+    "vision (#479)") {
+    check_palette(std::array{dotio::state_color::hunt, dotio::hunter_mark_color, dotio::state_color::floor});
 }
 
 TEST_CASE("Dotio's ally stands apart from the player and every enemy state under every color vision (#480)") {

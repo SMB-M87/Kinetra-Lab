@@ -121,8 +121,10 @@ void Crates::update(float delta, Player &player, Tracker<Enemy> &enemies, const 
         for (std::size_t i = 0; i < crates_.size(); ++i) {
             auto &body = crates_[i].body;
             touch(player.body, i);
-            for (auto *enemy : moving)
-                touch(enemy->body, i);
+            for (auto *enemy : moving) {
+                auto passing = enemy->body;
+                touch(enemy->hunter() ? passing : enemy->body, i);
+            }
             for (std::size_t j = i + 1; j < crates_.size(); ++j)
                 if (touch(body, j))
                     clear_of_walls[i] = false;

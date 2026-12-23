@@ -20,6 +20,7 @@ struct DifficultySettings {
     int enemy_hits;
     float kill_gift_chance;
     float first_elite_share, later_elite_share;
+    float first_hunter_seconds, later_hunter_seconds;
     friend bool operator==(const DifficultySettings &, const DifficultySettings &) = default;
 };
 inline constexpr std::array difficulty_presets{DifficultySettings{.name = "EASY",
@@ -35,7 +36,9 @@ inline constexpr std::array difficulty_presets{DifficultySettings{.name = "EASY"
                                                                   .enemy_hits = 1,
                                                                   .kill_gift_chance = 0.3f,
                                                                   .first_elite_share = 0.01f,
-                                                                  .later_elite_share = 0.04f},
+                                                                  .later_elite_share = 0.04f,
+                                                                  .first_hunter_seconds = 360,
+                                                                  .later_hunter_seconds = 300},
                                                DifficultySettings{.name = "MEDIUM",
                                                                   .active_spawn_limit = 12,
                                                                   .spawn_rate_multiplier = 1.5f,
@@ -49,7 +52,9 @@ inline constexpr std::array difficulty_presets{DifficultySettings{.name = "EASY"
                                                                   .enemy_hits = 2,
                                                                   .kill_gift_chance = 0.25f,
                                                                   .first_elite_share = 0.02f,
-                                                                  .later_elite_share = 0.08f},
+                                                                  .later_elite_share = 0.08f,
+                                                                  .first_hunter_seconds = 360,
+                                                                  .later_hunter_seconds = 300},
                                                DifficultySettings{.name = "HARD",
                                                                   .active_spawn_limit = 18,
                                                                   .spawn_rate_multiplier = 2.f,
@@ -63,7 +68,9 @@ inline constexpr std::array difficulty_presets{DifficultySettings{.name = "EASY"
                                                                   .enemy_hits = 3,
                                                                   .kill_gift_chance = 0.25f,
                                                                   .first_elite_share = 0.03f,
-                                                                  .later_elite_share = 0.1f},
+                                                                  .later_elite_share = 0.1f,
+                                                                  .first_hunter_seconds = 180,
+                                                                  .later_hunter_seconds = 180},
                                                DifficultySettings{.name = "LEGENDARY",
                                                                   .active_spawn_limit = 24,
                                                                   .spawn_rate_multiplier = 2.5f,
@@ -77,7 +84,9 @@ inline constexpr std::array difficulty_presets{DifficultySettings{.name = "EASY"
                                                                   .enemy_hits = 4,
                                                                   .kill_gift_chance = 0.25f,
                                                                   .first_elite_share = 0.04f,
-                                                                  .later_elite_share = 0.12f}};
+                                                                  .later_elite_share = 0.12f,
+                                                                  .first_hunter_seconds = 120,
+                                                                  .later_hunter_seconds = 180}};
 inline constexpr std::size_t difficulty_count = difficulty_presets.size();
 static_assert(difficulty_count == static_cast<std::size_t>(Difficulty::legendary) + 1);
 
@@ -126,6 +135,7 @@ struct EnemyTuning {
     float pursue_force{0.85f};
     float recover_force{1.1f};
     float kamikaze_force{1.3f};
+    float hunt_force{0.5f};
     PathSettings paths;
     int strength{};
     friend bool operator==(const EnemyTuning &, const EnemyTuning &) = default;
