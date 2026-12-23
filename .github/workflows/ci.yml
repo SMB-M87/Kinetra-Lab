@@ -178,7 +178,7 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_COMPILERCHECK: content
-      CCACHE_MAXSIZE: ${{ startsWith(matrix.check, 'sanitizers-') && '400M' || '100M' }}
+      CCACHE_MAXSIZE: ${{ (startsWith(matrix.check, 'sanitizers-') || matrix.check == 'coverage') && '400M' || '100M' }}
     defaults:
       run:
         shell: bash
