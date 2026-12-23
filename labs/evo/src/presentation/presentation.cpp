@@ -8,6 +8,7 @@
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/status.h"
+#include "solid_cards.h"
 #include "world_drawing.h"
 
 #include <kinetra/runtime/bitmap_text.h>
@@ -1265,21 +1266,22 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
 }
 
 bool press_overlay_legend(Application &application, const kinetra::Input &input,
-                          const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme,
+                          const kinetra::SceneCamera &eye, const kinetra::ui::Theme &theme,
                           const HandControls *controls) {
+    const auto viewport = eye.camera().viewport;
     const auto point = kinetra::ui_actions(input).point;
     if (!point.started && !input.right_clicked)
         return false;
-    auto rows = overlay_legend_rows(application, theme, camera_view(camera));
+    auto rows = overlay_legend_rows(application, theme, visible_floor(eye));
     if (rows.empty())
         return false;
-    const auto rect = overlay_legend_rect(application, theme, camera.viewport, rows, controls);
+    const auto rect = overlay_legend_rect(application, theme, viewport, rows, controls);
     if (!rect.contains(point.started ? point.position : input.mouse))
         return false;
     if (!point.started)
         return true;
     kinetra::ui::FrameState state;
-    kinetra::ui::Frame frame(input, theme, kinetra::DebugMenu::scale(camera.viewport), state);
+    kinetra::ui::Frame frame(input, theme, kinetra::DebugMenu::scale(viewport), state);
     kinetra::ui::LegendState legend{application.legend_open};
     if (kinetra::ui::legend(frame, rect, "Overlays", rows, legend, "evo.overlay.legend"))
         for (const auto &row : rows) {
@@ -1385,21 +1387,23 @@ std::string_view rung_card(Rung rung) {
 std::vector<kinetra::SettingsRow> settings_panel_rows(Application &application,
                                                       kinetra::Accessibility &accessibility,
                                                       kinetra::SoundSettings &sound,
-                                                      std::vector<kinetra::ActionRow> my_data) {
+                                                      std::vector<kinetra::ActionRow> my_data,
+                                                      std::optional<kinetra::ChoiceRow> view) {
     std::vector<std::string> sim_controls{"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
                                           "RIGHT CLICK  USE HAND TOOL", "DRAG  FREE CAMERA", "G  NEXT GROUP"};
     return kinetra_lab::with_cards(kinetra_lab::settings_rows(application.statistics, application.debug,
                                                               application.frame_times, accessibility, sound,
-                                                              sim_controls, {}, std::move(my_data)),
+                                                              sim_controls, {}, std::move(my_data),
+                                                              std::move(view)),
                                    "evo");
 }
 
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
-                                       kinetra::SoundSettings &sound,
-                                       std::vector<kinetra::ActionRow> my_data) {
+                                       kinetra::SoundSettings &sound, std::vector<kinetra::ActionRow> my_data,
+                                       std::optional<kinetra::ChoiceRow> view) {
     return kinetra::SettingsOverlay(
-        settings_panel_rows(application, accessibility, sound, std::move(my_data)), &application.debug,
-        {"HABITATS", kinetra::SessionRequest::configurations});
+        settings_panel_rows(application, accessibility, sound, std::move(my_data), std::move(view)),
+        &application.debug, {"HABITATS", kinetra::SessionRequest::configurations});
 }
 
 void render(Runtime &runtime, Application &application, kinetra::SceneView view, TerrainLook &look,
@@ -1439,7 +1443,7 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
         draw_night_clock(runtime, application);
     } else
         draw_habitat_title(runtime, application);
-    draw_map(runtime, application);
+    draw_map(runtime, application, eye);
     if (shown)
         draw_overlay_legend(runtime, application, *shown, controls);
     if (!settings.visible())
@@ -1480,15 +1484,13 @@ struct Overlays {
     bool inspected{};
 };
 
-Overlays overlays_of(const Application &application, const kinetra::Camera2D &camera,
-                     const Creature *chosen) {
+Overlays overlays_of(const Application &application, kinetra::Aabb floor, const Creature *chosen) {
     const auto &world = application.world();
     const auto &settings = world.settings();
     const auto layers = shown_layers(application);
     Overlays overlays;
     overlays.reach = (1 + settings.sense.radii) * settings.creature_radius;
-    const auto visible =
-        camera_view(camera).expanded({overlays.reach * size_range[1], overlays.reach * size_range[1]});
+    const auto visible = floor.expanded({overlays.reach * size_range[1], overlays.reach * size_range[1]});
     if (layers.velocity || layers.senses || layers.goals) {
         if (chosen && visible.overlaps({chosen->position, chosen->position}))
             overlays.drawn.push_back(chosen);
@@ -1508,7 +1510,48 @@ Overlays overlays_of(const Application &application, const kinetra::Camera2D &ca
     return overlays;
 }
 
-void explain_discs(kinetra::ui::Frame &frame, const Application &application, const kinetra::Camera2D &camera,
+bool is_flat(const kinetra::SceneCamera &eye) {
+    return eye.view().mode == kinetra::ViewMode::flat;
+}
+
+template <class Visit>
+void each_shown_tile(const OpenTerrain &terrain, TerrainLook &look, const kinetra::SceneCamera &eye,
+                     kinetra::Aabb floor, Visit visit) {
+    if (is_flat(eye))
+        terrain.each(floor, visit);
+    else
+        look.each(terrain, floor, visit);
+}
+
+void explain_box(kinetra::ui::Frame &frame, kinetra::Aabb area, std::string_view card) {
+    const std::array core{area.min, Vec2{area.max.x, area.min.y}, area.max, Vec2{area.min.x, area.max.y}};
+    frame.explain_world(core, 0, card);
+}
+
+void explain_disc(kinetra::ui::Frame &frame, Vec2 center, float radius, std::string_view card) {
+    const std::array core{center};
+    frame.explain_world(core, radius, card);
+}
+
+void explain_ring(kinetra::ui::Frame &frame, const kinetra::SceneCamera &eye, Vec2 center, float radius,
+                  float top, std::string_view card) {
+    if (is_flat(eye)) {
+        explain_disc(frame, center, radius, card);
+        return;
+    }
+    constexpr int ring_parts = 24;
+    const kinetra::Rotation part{kinetra::radians(360.f / ring_parts)};
+    const float width = eye.camera().world_length(line_reach);
+    Vec2 arm{radius, 0};
+    for (int index = 0; index < ring_parts; ++index) {
+        const Vec2 next = kinetra::rotated(arm, part);
+        const std::array core{center + arm, center + next};
+        frame.explain_world(core, width, {top, 0}, card);
+        arm = next;
+    }
+}
+
+void explain_discs(kinetra::ui::Frame &frame, const Application &application, const kinetra::SceneCamera &eye,
                    const Overlays &overlays, const Creature *chosen) {
     const auto &world = application.world();
     const auto &settings = world.settings();
@@ -1521,27 +1564,38 @@ void explain_discs(kinetra::ui::Frame &frame, const Application &application, co
         for (const auto *creature : overlays.drawn)
             disc(creature->position, overlays.reach * creature->body.size, "evo.layer.senses");
     for (const auto *listener : overlays.listeners)
-        disc(listener->position, listener_ring * settings.creature_radius, "evo.object.listener");
+        explain_ring(frame, eye, listener->position, listener_ring * settings.creature_radius,
+                     creature_rise(*listener, settings).top(), "evo.object.listener");
     if (chosen) {
         const float own = settings.creature_radius * chosen->body.size;
         if (overlays.inspected)
             disc(*overlays.at, own * (1 + settings.sense.radii), "evo.object.reach");
-        disc(*overlays.at, own * 1.5f, "evo.object.selection");
+        explain_ring(frame, eye, *overlays.at, own * 1.5f, creature_rise(*chosen, settings).top(),
+                     "evo.object.selection");
     }
     if (layers.terrain && !world.open_terrain())
         for (const auto &rock : world.rocks())
-            disc(rock.position, rock.radius + camera.world_length(line_reach), "evo.layer.terrain");
+            disc(rock.position, rock.radius + eye.camera().world_length(line_reach), "evo.layer.terrain");
 }
 
-void explain_lines(kinetra::ui::Frame &frame, const Application &application, const kinetra::Camera2D &camera,
-                   const Overlays &overlays, const Creature *chosen) {
+void explain_lines(kinetra::ui::Frame &frame, const Application &application, const kinetra::SceneCamera &eye,
+                   TerrainLook &look, kinetra::Aabb floor, const Overlays &overlays, const Creature *chosen) {
     const auto &world = application.world();
     const auto &settings = world.settings();
     const auto layers = shown_layers(application);
-    const float width = camera.world_length(line_reach);
+    const bool flat = is_flat(eye);
+    const float width = eye.camera().world_length(line_reach);
     const auto segment = [&frame, width](Vec2 from, Vec2 to, std::string_view card) {
         const std::array core{from, to};
         frame.explain_world(core, width, card);
+    };
+    const auto segment_on = [&](const Creature &creature, Vec2 from, Vec2 to, std::string_view card) {
+        if (flat) {
+            segment(from, to, card);
+            return;
+        }
+        const std::array core{from, to};
+        frame.explain_world(core, width, {creature_rise(creature, settings).top(), 0}, card);
     };
     if (layers.terrain) {
         const auto outline = [&segment](kinetra::Aabb area) {
@@ -1551,10 +1605,9 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
                 segment(corners[corner], corners[(corner + 1) % corners.size()], "evo.layer.terrain");
         };
         if (const auto *terrain = world.open_terrain()) {
-            const auto view = camera_view(camera);
-            terrain->each(view, [&](const OpenTile &tile) { outline(tile.area); });
+            each_shown_tile(*terrain, look, eye, floor, [&](const OpenTile &tile) { outline(tile.area); });
             if (world.has_regions())
-                for (const auto &wall : region_walls(view))
+                for (const auto &wall : region_walls(floor))
                     outline(wall);
         } else {
             for (const auto wall : world.walls())
@@ -1569,7 +1622,7 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
             const float own = overlays.reach * creature->body.size;
             const auto arrow = kinetra::arrow_vector(
                 creature->velocity, settings.max_speed * scale_of(creature->body).speed, own);
-            segment(creature->position, creature->position + arrow, "evo.layer.velocity");
+            segment_on(*creature, creature->position, creature->position + arrow, "evo.layer.velocity");
         }
     }
     const float ring = listener_ring * settings.creature_radius,
@@ -1577,11 +1630,11 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
     for (const auto *listener : overlays.listeners) {
         segment(chosen->position, listener->position, "evo.object.listener");
         const auto direction = kinetra::normalized(listener->velocity);
-        segment(listener->position + direction * ring, listener->position + direction * (ring + arrow_length),
-                "evo.object.listener");
+        segment_on(*listener, listener->position + direction * ring,
+                   listener->position + direction * (ring + arrow_length), "evo.object.listener");
     }
     if (application.sees(SeeLayer::trails))
-        each_walk(application, camera_view(camera), [&](const Creature &, const std::vector<Vec2> &path) {
+        each_walk(application, floor, [&](const Creature &, const std::vector<Vec2> &path) {
             for (std::size_t step = 1; step < path.size(); ++step)
                 segment(path[step - 1], path[step], "evo.object.walk");
         });
@@ -1597,16 +1650,6 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
             if (const auto line = attention_line(world, *chosen, state.objects, state.thought.attention))
                 segment(line->from, line->to, "evo.brain.attention");
     }
-}
-
-void explain_box(kinetra::ui::Frame &frame, kinetra::Aabb area, std::string_view card) {
-    const std::array core{area.min, Vec2{area.max.x, area.min.y}, area.max, Vec2{area.min.x, area.max.y}};
-    frame.explain_world(core, 0, card);
-}
-
-void explain_disc(kinetra::ui::Frame &frame, Vec2 center, float radius, std::string_view card) {
-    const std::array core{center};
-    frame.explain_world(core, radius, card);
 }
 
 void note_camp(const kinetra::ui::Frame &frame, std::vector<LiveObject> *live, std::size_t first,
@@ -2227,11 +2270,14 @@ void explain_details(kinetra::ui::Frame &frame, const Application &application,
 
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
-                    const kinetra::Camera2D &camera, bool naming, std::vector<LiveObject> *live,
-                    const HandControls *controls) {
+                    const kinetra::SceneCamera &eye, TerrainLook &look, bool naming,
+                    std::vector<LiveObject> *live, const HandControls *controls) {
     const auto &world = application.world();
     const auto &rules = world.settings();
+    const auto &camera = eye.camera();
     const auto viewport = camera.viewport;
+    const bool flat = is_flat(eye);
+    const auto floor = visible_floor(eye, flat ? 0 : tallest_solid(rules));
     const auto box = [&frame](kinetra::Aabb area, std::string_view card) {
         const std::array core{area.min, Vec2{area.max.x, area.min.y}, area.max, Vec2{area.min.x, area.max.y}};
         frame.explain_world(core, 0, card);
@@ -2240,9 +2286,9 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         const std::array core{center};
         frame.explain_world(core, radius, card);
     };
-    box(world.open_terrain() ? camera_view(camera) : world.bounds(), world_card(rules));
+    box(world.open_terrain() ? floor : world.bounds(), world_card(rules));
     if (const auto *terrain = world.open_terrain())
-        terrain->each(camera_view(camera), [&](const OpenTile &tile) {
+        each_shown_tile(*terrain, look, eye, floor, [&](const OpenTile &tile) {
             if (tile.shaded)
                 box(tile.area, "evo.object.square");
         });
@@ -2251,7 +2297,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     for (const auto &patch : world.patches())
         circle(patch.center, rules.patch_radius, "evo.object.patch");
     if (overlays_shown(application)) {
-        const auto shown = overlay_view(application, camera_view(camera));
+        const auto shown = overlay_view(application, visible_floor(eye));
         const auto cells = [&box](const Grid &grid, std::string_view card) {
             const Vec2 half{grid.cell_size() / 2, grid.cell_size() / 2};
             for (std::size_t index = 0; index < grid.size(); ++index)
@@ -2282,25 +2328,28 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     }
     const auto *chosen = application.inspected(), *whole = application.whole_brain();
     const bool of_line = application.one_line();
-    const auto overlays = overlays_of(application, camera, chosen);
-    explain_discs(frame, application, camera, overlays, chosen);
-    if (const auto gate = world.rift_gate())
+    const auto overlays = overlays_of(application, floor, chosen);
+    explain_discs(frame, application, eye, overlays, chosen);
+    if (const auto gate = world.rift_gate(); gate && flat)
         box(*gate, "evo.object.rift_gate");
     explain_camp_grounds(frame, world, live);
-    for (const auto &rock : world.rocks())
-        circle(rock.position, rock.radius, "evo.object.rock");
-    if (const auto *terrain = world.open_terrain())
-        terrain->each(camera_view(camera), [&](const OpenTile &tile) {
-            if (tile.rock.radius > 0)
-                circle(tile.rock.position, tile.rock.radius, "evo.object.rock");
-        });
-    for (const auto &wall : world.walls())
-        box(wall, world.river() ? "evo.object.river" : "evo.object.wall");
+    if (flat) {
+        for (const auto &rock : world.rocks())
+            circle(rock.position, rock.radius, "evo.object.rock");
+        if (const auto *terrain = world.open_terrain())
+            terrain->each(floor, [&](const OpenTile &tile) {
+                if (tile.rock.radius > 0)
+                    circle(tile.rock.position, tile.rock.radius, "evo.object.rock");
+            });
+    }
+    if (flat || world.river())
+        for (const auto &wall : world.walls())
+            box(wall, world.river() ? "evo.object.river" : "evo.object.wall");
     if (world.has_regions()) {
-        const auto view = camera_view(camera);
-        for (const auto &wall : region_stone_walls(view))
-            box(wall, "evo.object.wall");
-        for (const auto &water : region_water(view))
+        if (flat)
+            for (const auto &wall : region_stone_walls(floor))
+                box(wall, "evo.object.wall");
+        for (const auto &water : region_water(floor))
             box(water, "evo.object.river");
     }
     if (const auto *river = world.river())
@@ -2309,23 +2358,27 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             box({{river->near_x, river->ford_low[slot]}, {river->far_x, river->ford_high[slot]}},
                 ford == Ford::narrow ? "evo.object.narrow_ford" : "evo.object.wide_ford");
         }
-    for (const auto piece : world.food())
-        circle(piece, rules.food_radius, "evo.object.food");
-    for (const auto stone : world.stones())
-        circle(stone, 0.4f * rules.creature_radius, "evo.object.stone");
+    if (flat) {
+        for (const auto piece : world.food())
+            circle(piece, rules.food_radius, "evo.object.food");
+        for (const auto stone : world.stones())
+            circle(stone, 0.4f * rules.creature_radius, "evo.object.stone");
+    }
     if (const auto sites = world.work_sites())
         for (const auto site : *sites)
             circle(site, 1.2f * rules.creature_radius, "evo.object.work_site");
-    for (const auto &piece : world.materials())
-        if (piece.kind == Material::wood)
-            box({piece.position - parts::loose_wood * rules.creature_radius,
-                 piece.position + parts::loose_wood * rules.creature_radius},
-                "evo.object.wood");
-        else
-            box({piece.position - parts::loose_stone * rules.creature_radius,
-                 piece.position + parts::loose_stone * rules.creature_radius},
-                "evo.object.cobble");
-    explain_camps(frame, world, live);
+    if (flat) {
+        for (const auto &piece : world.materials())
+            if (piece.kind == Material::wood)
+                box({piece.position - parts::loose_wood * rules.creature_radius,
+                     piece.position + parts::loose_wood * rules.creature_radius},
+                    "evo.object.wood");
+            else
+                box({piece.position - parts::loose_stone * rules.creature_radius,
+                     piece.position + parts::loose_stone * rules.creature_radius},
+                    "evo.object.cobble");
+        explain_camps(frame, world, live);
+    }
     for (const auto &creature : world.creatures()) {
         const auto start = application.trail_start(creature.id);
         const auto end = application.drawn(creature).position;
@@ -2335,7 +2388,9 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             frame.explain_world(core, trail_width * radius / 2, "evo.object.trail");
         }
     }
-    explain_lines(frame, application, camera, overlays, chosen);
+    explain_lines(frame, application, eye, look, floor, overlays, chosen);
+    if (!flat)
+        explain_solids(frame, application, look, floor, live);
     for (const auto &creature : world.creatures()) {
         const auto pose = application.drawn(creature);
         const auto scale = scale_of(creature.body);
@@ -2343,8 +2398,11 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         const float core = rules.creature_radius * creature.body.size * scale.length - radius;
         const float outer = creature.role == Role::hunter ? parts::hunter_ring : 1.f;
         if (creature.action.call > 0)
-            circle(pose.position, (radius + core) * (call_circle + call_spread * creature.action.call),
-                   "evo.object.call");
+            explain_ring(frame, eye, pose.position,
+                         (radius + core) * (call_circle + call_spread * creature.action.call),
+                         creature_rise(creature, rules).top(), "evo.object.call");
+        if (!flat)
+            continue;
         const std::array spine{pose.position + pose.facing * std::max(0.f, core),
                                pose.position - pose.facing * std::max(0.f, core)};
         if (live)
@@ -2355,16 +2413,16 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     }
     if (chosen && !of_line)
         if (const auto name = application.selected_name(); !name.empty())
-            frame.explain({kinetra::overlay::snapped(camera.world_to_screen(chosen->position) + name_offset),
-                           {kinetra::text_width(name), 8}},
-                          "evo.object.name");
+            if (const auto top =
+                    eye.screen(kinetra::at_height(chosen->position, creature_rise(*chosen, rules).top())))
+                frame.explain({kinetra::overlay::snapped(*top + name_offset), {kinetra::text_width(name), 8}},
+                              "evo.object.name");
     if (of_line) {
-        const kinetra::SceneCamera eye{camera};
         if (const auto *followed = application.selected()) {
             const float radius = rules.creature_radius * followed->body.size * line_ring_radii;
-            const auto at = application.drawn(*followed).position;
-            const std::array ring{at};
-            frame.explain_world(ring, radius + line_ring_pixels / camera.pixels_per_unit, "evo.line.ring");
+            explain_ring(frame, eye, application.drawn(*followed).position,
+                         radius + line_ring_pixels / camera.pixels_per_unit,
+                         creature_rise(*followed, rules).top(), "evo.line.ring");
         }
         for (const auto &creature : world.creatures())
             if (const auto name = application.name_of(creature.id); !name.empty()) {
@@ -2398,7 +2456,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             frame.explain(map->button, "evo.hud.next_group");
         }
     }
-    if (auto rows = overlay_legend_rows(application, frame.theme(), camera_view(camera)); !rows.empty()) {
+    if (auto rows = overlay_legend_rows(application, frame.theme(), visible_floor(eye)); !rows.empty()) {
         const auto legend = overlay_legend_rect(application, frame.theme(), viewport, rows, controls);
         frame.explain(legend, "evo.overlay.legend");
         const kinetra::ui::LegendState state{application.legend_open};

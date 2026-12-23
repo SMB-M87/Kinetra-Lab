@@ -306,7 +306,7 @@ void RuleGrips::take(kinetra::Input &input, Application &application, const Rule
 }
 
 void RuleGrips::press_keys(const kinetra::Input &input, Application &application) {
-    if (input.hit(kinetra::Key::tab)) {
+    if (input.hit(kinetra::Key::r)) {
         std::size_t next = chosen_ ? index_of(*chosen_) + 1 : 0;
         while (next < live_rules.size() && !application.rule_counts(live_rules[next]))
             ++next;

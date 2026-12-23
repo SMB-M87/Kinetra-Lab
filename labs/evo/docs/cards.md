@@ -1269,7 +1269,7 @@ try: Press RULES, drag FOOD GROWS to the left and watch the hungry spread out.
 title: WORLD RULES
 what: Four rules of this world; the small mark on a track is the value the world began with.
 why: The rules shape who lives and breeds; the creatures' brains stay their own.
-try: Drag a knob, press its track or turn the wheel over it. TAB picks one, Q and E move it.
+try: Drag a knob, press its track or turn the wheel over it. R picks one, Q and E move it.
 ```
 
 ```card id=evo.lab.rule_food
@@ -1708,6 +1708,13 @@ title: Debug button
 what: Opens the debug menu, in Debug Mode; Shift+Ctrl does too.
 why: The debug menu runs time and shows the layers.
 try: Open it and press SINGLE TICK while paused.
+```
+
+```card id=evo.settings.view
+title: View
+what: Shows the world from straight above (2D), tilted (2.5D) or in perspective (3D); TAB switches.
+why: Only the camera moves; the creatures live the same run whichever view you choose.
+try: Follow a creature and press TAB; the third press brings you back.
 ```
 
 ```card id=evo.settings.statistics

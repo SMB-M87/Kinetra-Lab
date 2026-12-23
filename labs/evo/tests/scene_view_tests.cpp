@@ -6,6 +6,7 @@
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
+#include "evo/presentation/theme.h"
 #include "evo/regions.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/storage.h"
@@ -242,14 +243,17 @@ TEST_CASE("one seed and one input give one run of Evo in every view" * doctest::
             std::size_t tiles;
             Camera2D camera;
         };
-        const auto play = [&](const std::function<SceneView(int)> &view_at) {
+        const auto play = [&](const std::function<std::optional<SceneView>(int)> &view_at) {
             Played played(make());
             const std::size_t at_start = played.tiles();
             played.application().clear_selection();
             played.input.scroll(-12);
             played.run(1);
             for (int frame = 0; frame < 240; ++frame) {
-                played.memory->view = view_at(frame);
+                if (const auto view = view_at(frame))
+                    played.memory->view = *view;
+                else if (frame % 13 == 5)
+                    played.input.tap(Key::tab);
                 const std::array keys{Key::d, Key::w, Key::a};
                 const Key held = keys[std::size_t(frame / 80)];
                 played.input.press(held);
@@ -262,6 +266,8 @@ TEST_CASE("one seed and one input give one run of Evo in every view" * doctest::
             }
             if (played.world().open_terrain())
                 CHECK(played.tiles() > at_start);
+            if (!view_at(0))
+                CHECK(played.memory->chosen_view->mode != kinetra::ViewMode::flat);
             return End{played.world().fingerprint(), played.state(), played.tiles(), played.camera};
         };
         const auto flat = play([](int) { return SceneView{}; });
@@ -278,6 +284,7 @@ TEST_CASE("one seed and one input give one run of Evo in every view" * doctest::
             same(play([&tilted](int) { return tilted.view; }));
         }
         same(play([](int frame) { return scene_views[std::size_t(frame / 7) % scene_views.size()].view; }));
+        same(play([](int) { return std::nullopt; }));
     }
 }
 
@@ -376,6 +383,16 @@ TEST_CASE("Evo draws every solid of the list that a click will read, in its own 
                                                      {evo::PartKind::engine, {0.66f, 0.72f, 0.80f}},
                                                      {evo::PartKind::cart_bed, brown},
                                                      {evo::PartKind::cart_wheel, {0.20f, 0.15f, 0.10f}}};
+    const float untouched_gate = 0.4f;
+    const std::map<evo::GroundKind, Color> ground_colors{
+        {evo::GroundKind::rock, rock},
+        {evo::GroundKind::wall, rock},
+        {evo::GroundKind::gate, {0.78f * untouched_gate, 0.54f * untouched_gate, 0.99f * untouched_gate}},
+        {evo::GroundKind::food, {0.45f, 0.85f, 0.30f}},
+        {evo::GroundKind::tool_stone, {0.94f, 0.71f, 0.36f}},
+        {evo::GroundKind::wood, brown},
+        {evo::GroundKind::stone, grey}};
+    std::map<evo::GroundKind, int> ground_seen;
     for (const auto &[name, make] : all_worlds())
         for (const auto &[view_name, view] : tilted_views) {
             if (name == "open with plants" || name == "bodies")
@@ -385,48 +402,54 @@ TEST_CASE("Evo draws every solid of the list that a click will read, in its own 
             Played played(make(), view);
             played.pause();
             const auto &world = played.world();
-            const Vec2 middle =
-                world.camps().empty() ? middle_creature(world).position : world.camps()[0].center;
-            played.look_at(middle, name == "industry" ? 50 : 14);
-            static_cast<void>(played.picture(window.runtime));
-            const SceneCamera eye{played.camera, view};
-            const auto floor = evo::visible_floor(eye, evo::tallest_solid(world.settings()));
-            evo::TerrainLook look;
-            const auto solids = evo::ground_solids(world, look, floor);
-            const auto parts = evo::camp_parts(world, evo::CampLook::standing);
-            kinetra::SolidPicker picker;
-            for (const auto &solid : solids)
-                evo::stand(picker, solid);
-            for (const auto &part : parts)
-                evo::stand(picker, part);
-            for (const auto &creature : world.creatures())
-                evo::stand(picker, evo::creature_shape(played.application(), creature));
-            const auto check = [&](std::size_t index, Vec2 center, float top, Color color) {
-                const auto pixel = eye.screen(kinetra::at_height(center, top));
-                if (!pixel || !clear_of_panels(*pixel) || !clear_of_panels(*pixel + Vec2{4, 4}))
-                    return 0;
-                if (picker.nearest(eye, *pixel) != index)
-                    return 0;
-                CAPTURE(index);
-                CHECK(window.shows_near(*pixel, color));
-                return 1;
-            };
+            CHECK(world.rift_damage() == 0);
+            std::vector<Vec2> places{world.camps().empty() ? middle_creature(world).position
+                                                           : world.camps()[0].center};
+            if (const auto gate = world.rift_gate())
+                places.push_back(gate->center());
             int looked = 0;
-            for (std::size_t i = 0; i < solids.size(); ++i) {
-                const auto &solid = solids[i];
-                const Color color = solid.kind == evo::GroundKind::rock   ? rock
-                                    : solid.kind == evo::GroundKind::wall ? rock
-                                    : solid.kind == evo::GroundKind::food ? Color{0.45f, 0.85f, 0.30f}
-                                    : solid.kind == evo::GroundKind::wood ? brown
-                                                                          : grey;
-                if (solid.kind != evo::GroundKind::gate && solid.kind != evo::GroundKind::tool_stone)
-                    looked += check(i, solid.center, solid.rise.top(), color);
+            for (const Vec2 place : places) {
+                played.look_at(place, name == "industry" ? 50 : 14);
+                static_cast<void>(played.picture(window.runtime));
+                const SceneCamera eye{played.camera, view};
+                const auto floor = evo::visible_floor(eye, evo::tallest_solid(world.settings()));
+                evo::TerrainLook look;
+                const auto solids = evo::ground_solids(world, look, floor);
+                const auto parts = evo::camp_parts(world, evo::CampLook::standing);
+                kinetra::SolidPicker picker;
+                for (const auto &solid : solids)
+                    evo::stand(picker, solid);
+                for (const auto &part : parts)
+                    evo::stand(picker, part);
+                for (const auto &creature : world.creatures())
+                    evo::stand(picker, evo::creature_shape(played.application(), creature));
+                const auto check = [&](std::size_t index, Vec2 center, float top, Color color) {
+                    const auto pixel = eye.screen(kinetra::at_height(center, top));
+                    if (!pixel || !clear_of_panels(*pixel) || !clear_of_panels(*pixel + Vec2{4, 4}))
+                        return 0;
+                    if (picker.nearest(eye, *pixel) != index)
+                        return 0;
+                    CAPTURE(index);
+                    CHECK(window.shows_near(*pixel, color));
+                    return 1;
+                };
+                for (std::size_t i = 0; i < solids.size(); ++i) {
+                    const auto &solid = solids[i];
+                    const int seen = check(i, solid.center, solid.rise.top(), ground_colors.at(solid.kind));
+                    ground_seen[solid.kind] += seen;
+                    looked += seen;
+                }
+                for (std::size_t i = 0; i < parts.size(); ++i)
+                    if (const auto color = part_colors.find(parts[i].kind); color != part_colors.end())
+                        looked +=
+                            check(solids.size() + i, parts[i].center, parts[i].rise.top(), color->second);
             }
-            for (std::size_t i = 0; i < parts.size(); ++i)
-                if (const auto color = part_colors.find(parts[i].kind); color != part_colors.end())
-                    looked += check(solids.size() + i, parts[i].center, parts[i].rise.top(), color->second);
             CHECK(looked > 20);
         }
+    for (const auto &[kind, color] : ground_colors) {
+        CAPTURE(int(kind));
+        CHECK(ground_seen[kind] > 0);
+    }
 }
 
 TEST_CASE("each layer of a creature shows in 2.5D and 3D, up to its spark and its eye") {
@@ -839,16 +862,89 @@ TEST_CASE("in 2D a rock or a piece of food that ends at the window's edge still 
     CHECK(softened(boulder.position, boulder.radius) > 0);
 }
 
-TEST_CASE("Evo has no VIEW row yet, and TAB leaves its view alone") {
+TEST_CASE("TAB goes through Evo's three views in PLAY and in LAB, and a held TAB goes one on") {
     for (const auto start : {evo::View::play, evo::View::lab}) {
         Played played(region(evo::Region::meadow, 0));
         played.application().set_view(start);
         played.run(1);
-        played.input.press(Key::tab);
-        played.run(2);
-        played.input.release(Key::tab);
-        played.run(60);
+        for (const auto mode :
+             {kinetra::ViewMode::angled, kinetra::ViewMode::perspective, kinetra::ViewMode::flat}) {
+            played.input.press(Key::tab);
+            played.run(40);
+            CHECK(played.memory->chosen_view->mode == mode);
+            played.input.release(Key::tab);
+            played.run(60);
+            CHECK(played.memory->chosen_view->mode == mode);
+            CHECK(played.memory->view_switch.settled());
+            CHECK(played.memory->view.mode == mode);
+        }
         CHECK(played.memory->view == SceneView{});
-        CHECK(played.memory->chosen_view->mode == kinetra::ViewMode::flat);
     }
+}
+
+TEST_CASE("the map's frame has its four sides in every view, also where the floor in view passes the map" *
+          doctest::test_suite("long")) {
+    struct Place {
+        std::string name;
+        evo::World world;
+        bool widest;
+    };
+    const auto places = [] {
+        std::vector<Place> made;
+        made.push_back({"new open world", habitat(evo::Habitat::open), false});
+        for (const auto start : {evo::Region::maze, evo::Region::rift, evo::Region::river})
+            made.push_back({std::string(evo::region_name(start)), region(start, 0), true});
+        return made;
+    };
+    const auto theme = evo::theme();
+    int checked = 0;
+    for (const Vec2 size : {desktop, phone, Vec2{844, 390}, Vec2{1920, 1080}}) {
+        Window window(size);
+        for (auto &place : places()) {
+            Played played(std::move(place.world), {}, size);
+            played.pause();
+            if (place.widest) {
+                for (int turn = 0; turn < 60; ++turn) {
+                    played.input.move_to(size / 2);
+                    played.input.scroll(-1);
+                    played.run(1, 0);
+                }
+            }
+            for (const auto &[view_name, view] : scene_views) {
+                CAPTURE(place.name);
+                CAPTURE(size.x);
+                CAPTURE(view_name);
+                played.memory->view = view;
+                static_cast<void>(played.picture(window.runtime));
+                const auto layout = evo::map_layout(played.application(), theme, size);
+                REQUIRE(layout.has_value());
+                if (layout->folded)
+                    continue;
+                const kinetra::Input none{};
+                kinetra::ui::FrameState state;
+                const kinetra::ui::Frame frame(none, theme, evo::map_scale(theme, size), state);
+                const auto content =
+                    evo::map_content(played.application(), theme, evo::camera_view(played.camera));
+                const auto fit = kinetra::ui::minimap_fit(frame, layout->map, content.world);
+                const auto seen = evo::visible_floor(SceneCamera{played.camera, view});
+                const auto wanted = fit.to_screen(seen), whole = fit.to_screen(content.world);
+                const float left = std::max(wanted.left(), whole.left()),
+                            right = std::min(wanted.right(), whole.right()),
+                            top = std::max(wanted.top(), whole.top()),
+                            bottom = std::min(wanted.bottom(), whole.bottom());
+                ++checked;
+                const auto drawn = [&](Vec2 from, Vec2 to) {
+                    int on = 0;
+                    for (int step = 1; step < 20; ++step)
+                        on += window.shows_near(from + (to - from) * (float(step) / 20), theme.colors.accent);
+                    return on;
+                };
+                CHECK(drawn({left, top}, {right, top}) >= 5);
+                CHECK(drawn({left, bottom}, {right, bottom}) >= 5);
+                CHECK(drawn({left, top}, {left, bottom}) >= 5);
+                CHECK(drawn({right, top}, {right, bottom}) >= 5);
+            }
+        }
+    }
+    CHECK(checked >= 24);
 }

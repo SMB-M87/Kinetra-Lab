@@ -3,6 +3,7 @@
 #include "evo/regions.h"
 
 #include <kinetra/simulation/geometry.h>
+#include <kinetra/view/ui/layout.h>
 
 #include <algorithm>
 #include <array>
@@ -96,20 +97,20 @@ CreatureShape creature_shape(const Application &application, const Creature &cre
     return shape;
 }
 
+namespace {
+struct Standing {
+    kinetra::SolidPicker &picker;
+    void disc(Vec2 center, float radius, SolidHeight rise) { picker.circle(center, radius, rise); }
+    void bar(Vec2 from, Vec2 to, float half, SolidHeight rise) {
+        disc(from, half, rise);
+        disc(to, half, rise);
+        picker.line(from, to, 2 * half, rise);
+    }
+};
+}
+
 void stand(kinetra::SolidPicker &picker, const CreatureShape &shape) {
-    const auto layer = [&](float half, SolidHeight rise) {
-        picker.circle(shape.spine.front(), half, rise);
-        if (shape.core > 0)
-            for (std::size_t bead = 1; bead < shape.spine.size(); ++bead) {
-                picker.circle(shape.spine[bead], half, rise);
-                picker.line(shape.spine[bead - 1], shape.spine[bead], 2 * half, rise);
-            }
-    };
-    layer(shape.outer(), shape.rise.rim);
-    layer(shape.outer() * footprint::body_fill, shape.rise.body);
-    if (shape.hunter)
-        layer(shape.radius * footprint::hunter_hollow, shape.rise.hollow);
-    picker.circle(shape.eye(), shape.radius * footprint::eye, shape.rise.eye);
+    each_solid(Standing{picker}, shape);
 }
 
 float tallest_solid(const WorldSettings &settings) {
@@ -273,7 +274,9 @@ class CampBuilder {
           standing_(look == CampLook::standing), flicker_(flicker), puff_(world.ticks() / ticks_per_puff) {}
 
     std::vector<CampPart> build() {
-        for (const auto &camp : world_.camps()) {
+        for (std::size_t index = 0; index < world_.camps().size(); ++index) {
+            const auto &camp = world_.camps()[index];
+            const auto first = parts_.size();
             add_piles(camp);
             add_hearth(camp);
             for (std::size_t hut = 0; hut < camp.hut_count; ++hut)
@@ -287,6 +290,8 @@ class CampBuilder {
             for (int cart = 0; cart < camp.carts; ++cart)
                 for (const auto &part : cart_parts(cart_center(camp, settings_, cart), Vec2{1, 0}, unit_))
                     parts_.push_back(part);
+            for (auto at = first; at < parts_.size(); ++at)
+                parts_[at].camp = index;
         }
         return std::move(parts_);
     }
@@ -394,6 +399,7 @@ class CampBuilder {
             return;
         const float phase = .3f * static_cast<float>(puff_ % 2);
         add_puff(center, {.5f, 1.f + phase}, in_radii::engine + in_radii::smoke_above + phase, .28f);
+        parts_.back().of_engine = true;
     }
 
     const World &world_;
@@ -415,6 +421,112 @@ void stand(kinetra::SolidPicker &picker, const CampPart &part) {
         picker.circle(part.center, part.half_extents.x, part.rise);
     else
         picker.box(part.center, part.half_extents, 0, part.rise);
+}
+
+std::vector<CampPart> belongings(const Creature &creature, const CreatureShape &shape, CampLook look) {
+    std::vector<CampPart> parts;
+    const float radius = shape.radius;
+    const auto disc = [&](PartKind kind, Vec2 center, float size, SolidHeight rise, float detail) {
+        parts.push_back({.kind = kind,
+                         .center = center,
+                         .half_extents = {size, size},
+                         .rise = rise,
+                         .is_round = true,
+                         .detail_radius = detail});
+    };
+    const auto box = [&](PartKind kind, Vec2 center, Vec2 half, SolidHeight rise) {
+        parts.push_back({.kind = kind, .center = center, .half_extents = half, .rise = rise});
+    };
+    const auto [back, behind] = shape.back;
+    if ((creature.know_how & static_cast<std::uint8_t>(Craft::fire)) != 0)
+        disc(PartKind::spark, back + behind * (radius * footprint::spark_behind), radius * footprint::spark,
+             shape.rise.spark, 0);
+    if (creature.cart)
+        for (const auto &part :
+             cart_parts(back + behind * (footprint::cart_behind * radius), -behind, radius))
+            parts.push_back(part);
+    const Vec2 above = shape.pose.position +
+                       (look == CampLook::from_above ? Vec2{0, footprint::carried_above * radius} : Vec2{});
+    const auto held = creature.crafting.materials;
+    if (held == Materials::wedge)
+        box(PartKind::held_wedge, above, footprint::wedge * radius, shape.rise.carried);
+    else if (held != Materials::empty) {
+        const Vec2 aside{footprint::stone_side * radius, 0};
+        const float size = footprint::stone * radius;
+        disc(PartKind::held_stone, above - aside, size, shape.rise.carried, size);
+        if (held == Materials::two_stones)
+            disc(PartKind::held_stone, above + aside, size, shape.rise.carried, size);
+    }
+    Vec2 at = above + Vec2{-footprint::load_start * radius, 0};
+    for (const auto kind : {Material::wood, Material::stone})
+        for (int piece = 0; piece < creature.carried[static_cast<std::size_t>(kind)]; ++piece) {
+            const bool wood = kind == Material::wood;
+            box(wood ? PartKind::load_wood : PartKind::load_stone, at,
+                (wood ? footprint::load_wood : footprint::load_stone) * radius, shape.rise.load);
+            at.x += footprint::load_step * radius;
+        }
+    return parts;
+}
+
+namespace {
+bool hides(GroundKind kind) {
+    return kind == GroundKind::rock || kind == GroundKind::wall || kind == GroundKind::gate;
+}
+
+bool hides(PartKind kind) {
+    switch (kind) {
+    case PartKind::hut:
+    case PartKind::roof:
+    case PartKind::kiln:
+    case PartKind::kiln_mouth:
+    case PartKind::smoke:
+    case PartKind::mine:
+    case PartKind::shaft:
+    case PartKind::beam:
+    case PartKind::post:
+    case PartKind::engine:
+    case PartKind::engine_wheel:
+    case PartKind::engine_hub:
+        return true;
+    default:
+        return false;
+    }
+}
+
+struct Seen {
+    std::optional<std::uint32_t> creature;
+    bool hides{};
+};
+}
+
+std::optional<std::uint32_t> creature_at(const Application &application, TerrainLook &look,
+                                         const kinetra::SceneCamera &eye, Vec2 pixel) {
+    const Vec2 floor = eye.ground(pixel);
+    if (eye.view().mode == kinetra::ViewMode::flat ||
+        !kinetra::ui::Rect{{}, eye.camera().viewport}.contains(pixel))
+        return application.creature_near(floor);
+    const auto &world = application.world();
+    const Vec2 above = eye.ground(pixel, tallest_solid(world.settings()));
+    kinetra::SolidPicker picker;
+    std::vector<Seen> seen;
+    const auto add = [&](const auto &solid, Seen as) {
+        stand(picker, solid);
+        seen.resize(picker.size(), as);
+    };
+    for (const auto &solid : ground_solids(world, look, Aabb{above, above}.merged({floor, floor})))
+        add(solid, {std::nullopt, hides(solid.kind)});
+    for (const auto &part : camp_parts(world, CampLook::standing))
+        add(part, {std::nullopt, hides(part.kind)});
+    for (const auto &creature : world.creatures()) {
+        const auto shape = creature_shape(application, creature);
+        add(shape, {creature.id});
+        for (const auto &part : belongings(creature, shape, CampLook::standing))
+            add(part, {creature.id});
+    }
+    const auto nearest = picker.nearest(eye, pixel);
+    if (nearest && (seen[*nearest].creature || seen[*nearest].hides))
+        return seen[*nearest].creature;
+    return application.creature_near(floor);
 }
 
 }

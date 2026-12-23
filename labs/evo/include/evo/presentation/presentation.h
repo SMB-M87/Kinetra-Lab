@@ -193,7 +193,7 @@ kinetra::ui::Rect overlay_legend_rect(const Application &application, const kine
                                       kinetra::Vec2 viewport, std::span<const kinetra::ui::LegendRow> rows,
                                       const HandControls *controls = nullptr);
 bool press_overlay_legend(Application &application, const kinetra::Input &input,
-                          const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme,
+                          const kinetra::SceneCamera &eye, const kinetra::ui::Theme &theme,
                           const HandControls *controls = nullptr);
 
 struct MapLayout {
@@ -229,7 +229,7 @@ MapContent map_content(const Application &application, const kinetra::ui::Theme 
 float map_name_scale(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport);
 std::vector<MapName> map_names(const kinetra::ui::Theme &theme, float scale,
                                const kinetra::ui::MinimapFit &fit, std::span<const MapPlace> places);
-void draw_map(kinetra::Runtime &runtime, const Application &application);
+void draw_map(kinetra::Runtime &runtime, const Application &application, const kinetra::SceneCamera &eye);
 
 struct MapPress {
     bool taken{};
@@ -248,10 +248,12 @@ MapPress press_map(const Application &application, const kinetra::Input &input,
 std::vector<kinetra::SettingsRow> settings_panel_rows(Application &application,
                                                       kinetra::Accessibility &accessibility,
                                                       kinetra::SoundSettings &sound,
-                                                      std::vector<kinetra::ActionRow> my_data = {});
+                                                      std::vector<kinetra::ActionRow> my_data = {},
+                                                      std::optional<kinetra::ChoiceRow> view = std::nullopt);
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
                                        kinetra::SoundSettings &sound,
-                                       std::vector<kinetra::ActionRow> my_data = {});
+                                       std::vector<kinetra::ActionRow> my_data = {},
+                                       std::optional<kinetra::ChoiceRow> view = std::nullopt);
 
 void render(kinetra::Runtime &runtime, Application &application, kinetra::SceneView view, TerrainLook &look,
             const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
@@ -271,7 +273,7 @@ void explain_settings(kinetra::ui::Frame &frame, const kinetra::SettingsOverlay 
                       kinetra::Vec2 viewport);
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
-                    const kinetra::Camera2D &camera, bool naming, std::vector<LiveObject> *live = nullptr,
-                    const HandControls *controls = nullptr);
+                    const kinetra::SceneCamera &eye, TerrainLook &look, bool naming,
+                    std::vector<LiveObject> *live = nullptr, const HandControls *controls = nullptr);
 
 }
