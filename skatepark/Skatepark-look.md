@@ -60,7 +60,7 @@ What you see is what you hit: trunks and walls are solid. The grass around the p
 
 The sun [casts shadows](https://github.com/SMB-M87/Kinetra/wiki/Engine-ui-camera-views-lit-shadows) in two parts. That of the park is kept between frames, and that of the board and the rider is drawn anew each time. With SHADOWS off, a soft spot under the board takes over, because you read your height in the air from it.
 
-Under an edge it is darker, because less of the sky reaches there. Working that out for the whole park takes seconds. It is spread over many frames, about 1.5 milliseconds in each, so this soft shade appears only after you have ridden for a while.
+Under an edge it is darker, because less of the sky reaches there. Working that out for the whole park takes seconds. It is spread over many frames, about 1.5 milliseconds in each, so this soft shade appears only after you have ridden for a while. After a change in [BUILD](Skatepark-build) only what stands within 6 m of it is worked out again.
 
 ## Sound
 
@@ -73,11 +73,11 @@ Under an edge it is darker, because less of the sky reaches there. Working that 
 | Grinding | While it slides: a bright hiss on metal, a low scrape on stone |
 | A fall | At the moment you fall, in place of the landing |
 
-Rolling and grinding are two [held tones](https://github.com/SMB-M87/Kinetra/wiki/Engine-runtime-sound#holding-a-sound) that `RideSound` keeps for the whole ride and changes in every frame. So one surface goes over into the next without a click. Rolling follows the speed along the ground: a standing rider who crouches makes no sound. Pause, the settings and explain mode silence both tones. As in [every lab](Shared-look#sound), the ride never learns that there is sound.
+Rolling and grinding are two [held tones](https://github.com/SMB-M87/Kinetra/wiki/Engine-runtime-sound#holding-a-sound) that `RideSound` keeps for the whole ride and changes in every frame. So one surface goes over into the next without a click. Rolling follows the speed along the ground: a standing rider who crouches makes no sound. Pause, the settings, explain mode and BUILD silence both tones. As in [every lab](Shared-look#sound), the ride never learns that there is sound.
 
 ## The budget
 
-The park has to run on a phone, also with eight riders in it. A test counts one such frame and refuses more than 40 draw calls, 150,000 triangles or 16 MiB. The frame is nearly full: at the last count only about 1,500 triangles were left. So something new has to take the place of something else, or share a shape that is already drawn.
+The park has to run on a phone, also with eight riders in it. A test counts one such frame and refuses more than 40 draw calls, 150,000 triangles or 16 MiB. The frame is nearly full: at the last count only about 1,500 triangles were left. So something new has to take the place of something else, or share a shape that is already drawn. A park you build yourself may hold [at most 124,000 of those triangles](Skatepark-build#how-full-a-park-can-be).
 
 One rule is easy to break. **Every mesh of the surroundings must be wider than the haze, 320 m.** The engine leaves such large meshes out of the park's shadow picture. A smaller one would be included, the picture would have to cover more ground, and all shadows in the park would become coarse. That is why all trunks together are one mesh, and all roofs another.
 

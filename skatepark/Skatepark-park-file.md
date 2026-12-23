@@ -1,6 +1,6 @@
 # The park file of Skatepark
 
-A park that somebody built should still be there tomorrow, and a friend should be able to open it. For that a park becomes a text file. This page tells what is in the file, what happens when a file is damaged or comes from elsewhere, and what to watch when you change the parts. The lab has the code for this, but does not keep or open parks with it: there is no screen for that.
+A park that somebody built should still be there tomorrow, and a friend should be able to open it. For that a park becomes a text file. This page tells what is in the file, what happens when a file is damaged or comes from elsewhere, and what to watch when you change the parts. You save and open parks on [the PARKS screen](Skatepark-parks).
 
 ## Table of contents
 
@@ -11,7 +11,7 @@ A park that somebody built should still be there tomorrow, and a friend should b
 - [Invariants and contracts](#invariants-and-contracts)
 - [Common changes](#common-changes)
 
-[Skatepark](Skatepark) · [Documentation index](Home)
+[Skatepark](Skatepark) · [Keeping your parks](Skatepark-parks) · [Documentation index](Home)
 
 ## What is in the file
 
@@ -62,7 +62,7 @@ flowchart TD
 
 *Takeaway:* a file becomes a park only after every question, and each one can refuse it with a reason.
 
-The limits have a reason too. 2 MB is what the largest possible field of grass needs. Two hundred parts are almost seven times the reference park, and a park of that size is still read and checked within a tenth of a second. Text nested more than 64 levels deep is refused before anything else looks at it, because a reader that follows every level can crash on it.
+The limits have a reason too. 2 MB is what the largest possible field of grass needs. Two hundred parts are almost seven times the standard park, and a park of that size is still read and checked within a tenth of a second. Text nested more than 64 levels deep is refused before anything else looks at it, because a reader that follows every level can crash on it.
 
 ## What a refusal says
 
@@ -84,7 +84,7 @@ A refused file gives no half park. A park with one ramp left out could look fine
 
 `save_park` and `load_park` do the same with a [store](Shared-saved-data#stores), the place where a lab keeps its data. `save_park` returns an empty text when it worked and otherwise the reason. It refuses to replace a park that a newer version made, because that would throw away what this version does not know.
 
-`park_entry` makes the file name from the name of the park, [as for scenes](Shared-saved-data-scenes#where-your-scenes-are). Two names can give one file: "My park" and "my-park" do. `save_park` replaces what is there, so look first and ask.
+`park_entry` makes the file name from the name of the park, [as for scenes](Shared-saved-data-scenes#where-your-scenes-are). Two names can give one file: "My park" and "my-park" do. `save_park` replaces what is there. For the player's own parks use the [`ParkShelf`](Skatepark-parks#who-does-what), which looks first and takes a free file name.
 
 The calls are in [park_file.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/include/skatepark/park_file.h), in the library `kinetra_skatepark_saves`. It stands beside the logic, which stays free of files.
 
@@ -92,8 +92,9 @@ The calls are in [park_file.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/
 
 - **What was written can be read.** `write_park` refuses the same parks as `read_park`, in the same words.
 - **Look at `ridable()` before you use the park.** When it is false, `message` tells why and the park is empty.
-- **The start lies above a part.** The [builder](Skatepark-building) knows no start and can move the floor away from under it. Writing then says "its start is beside the park".
+- **The start lies above a part.** BUILD [moves the start](Skatepark-build#the-start) when its floor goes, but a park without any floor has no place for it. Writing then says "its start is beside the park".
 - **A park has a name,** of at most 60 bytes.
+- **Reading does not count triangles.** A park can be good and still be too much to draw; the PARKS screen checks that when it opens one.
 
 ## Common changes
 

@@ -17,18 +17,18 @@ Skatepark is a lab in which you ride a skateboard in 3D through a park of ramps,
 
 [Labs](Labs) · [Documentation index](Home)
 
-Subpages: [Riding the skatepark](Skatepark-riding) · [Tricks and grinding](Skatepark-tricks) · [The rider's body](Skatepark-rider) · [Look and sound](Skatepark-look) · [Building a skatepark](Skatepark-building) · [The park file](Skatepark-park-file)
+Subpages: [Riding the skatepark](Skatepark-riding) · [Tricks and grinding](Skatepark-tricks) · [The rider's body](Skatepark-rider) · [Look and sound](Skatepark-look) · [The BUILD screen](Skatepark-build) · [The rules of building](Skatepark-building) · [Keeping your parks](Skatepark-parks) · [The park file](Skatepark-park-file)
 
 ## Looking at the park
 
-Skatepark is the sixth lab in the [launcher](Launcher), with one card, THE PARK. It also has a program of its own:
+Skatepark has one card in the [launcher](Launcher), THE PARK, and a program of its own:
 
 ```sh
 cmake --build --preset graphics --target kinetra_skatepark
 build-graphics/kinetra_skatepark
 ```
 
-You see the park from behind the board. C shows the whole park as a map, on which the wheel zooms, and C again brings you back. With `--parts` the program opens no window: it prints every part with its place and sizes, and ends.
+You see the park from behind the board. C shows it as a map, and B lets you [change it](Skatepark-build). With `--parts` the program opens no window: it prints every part with its place and sizes, and ends.
 
 ## A park is a list of parts
 
@@ -49,7 +49,7 @@ A `Part` has a kind, a surface such as concrete or metal, a place, a turn and si
 
 Sizes have names. A bank has a length, a width, a height and a deck; a flight of stairs also has a number of steps. For each kind, `size_limits` gives the sizes it has with the smallest and largest value. The types are in [parts.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/include/skatepark/parts.h).
 
-`reference_park()` is the park you see: 30 parts, from the grass to the speed bump.
+`reference_park()` is the park that comes with the lab: 30 parts, from the grass to the speed bump.
 
 ## Where a part stands
 
@@ -72,7 +72,7 @@ It first checks each part by itself. Only when all sizes are right does it compa
 
 Heights and overlaps within 1 cm, `touching`, count as equal. A park holds at most 200 parts, `most_parts`. When all of that is right, `park_problems` tries to build each part, because sizes that are allowed one by one can still give no shape.
 
-[Building a skatepark](Skatepark-building) lists the reasons a player can meet.
+[The rules of building](Skatepark-building) lists the reasons a player can meet.
 
 ## Parts made of pieces
 

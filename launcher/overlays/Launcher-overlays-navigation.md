@@ -21,7 +21,7 @@ You are in a lab and want to go somewhere else: another scene, another lab, or o
 | HABITATS in Evo's settings | Evo's four places to start |
 | LAUNCHER on [the card at the end](Evo-playing-end#what-next) of a run in Evo | The start menu |
 | OPPONENTS in Reversi's settings | Reversi's opponents |
-| LAUNCHER in Skatepark's settings | The labs' cards |
+| LAUNCHER in Skatepark's settings | The labs' cards, after a question when [a park is not saved](Skatepark-parks#changes-you-did-not-save) |
 | LAUNCHER on i4sim's screen, or Escape or M there | The labs' cards |
 | LAUNCHER on the card at the end of a Dotio round, or Escape there | The labs' cards |
 | LAUNCHER or M on a page of choices | The labs' cards |

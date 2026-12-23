@@ -15,6 +15,8 @@ You ride a skateboard through the park with one direction and two buttons: push,
 
 [Skatepark](Skatepark) · [Tricks and grinding](Skatepark-tricks) · [Documentation index](Home)
 
+Subpage: [Staying on, falling and getting up](Skatepark-riding-falling)
+
 ## Start and controls
 
 Pick SKATEPARK and then THE PARK in the [launcher](Launcher), or start [its own program](Skatepark#looking-at-the-park).
@@ -28,8 +30,9 @@ Pick SKATEPARK and then THE PARK in the [launcher](Launcher), or start [its own 
 | Zoom the map | Mouse wheel | | Pinch |
 | Back to the start | R | | RESTART |
 | Pause | P | | PAUSE |
+| [Build](Skatepark-build), and ride on | B | Down with A and B | BUILD |
 
-The mouse can press CAMERA, RESTART and PAUSE as well. Space jumps here, so it does not pause as in other labs.
+The mouse can press BUILD, CAMERA, RESTART and PAUSE as well. Space jumps here, so it does not pause as in other labs.
 
 The strip on the screen shows your speed, whether time runs, what the rider is doing and the last trick that counted. The speed is the one along the ground, so a standing rider who crouches reads 0 km/h; in the air it is the full speed. Until you first roll, a second line tells how to start.
 
@@ -49,12 +52,7 @@ On a touch screen a thumb held to the side is never exactly level. Up and down t
 
 ## Falling and getting up
 
-The rider falls when the body hits something hard, or touches it while the board is tilted far over. So does [landing halfway through a flip](Skatepark-tricks#landing-it). Two states count as a fall as well, so that you never have to solve them:
-
-- **Hanging almost still for a second.** You hang with no wheel on the ground, you lie on an edge, or you hold a thin wall between the wheels. The last happens on the lip of a steep ramp without a deck: one axle comes down behind the wall while the other stays in front.
-- **Being in the air for more than two seconds,** as happens past the end of the land, 600 m outside the park.
-
-A fallen rider lies for 1.2 seconds and then gets up by itself at a safe place passed shortly before: flat ground, with all four wheels on it. If there was none yet, that is the start.
+Roll into a ledge at pushing speed and the rider rolls back from it and stays on. Hit it faster than 5.5 m/s, land halfway through a flip or bump the body hard, and it is a fall. The rider lies for 1.2 seconds and gets up by itself at a safe place passed shortly before. [Staying on, falling and getting up](Skatepark-riding-falling) has every case, and tells where a ride can start.
 
 ## Who does what
 
@@ -129,11 +127,11 @@ What a [run record](Shared-diagnostics-records) holds and how a replay ends is t
 
 ## Known limits
 
+Those that end in a fall are on [the page about falling](Skatepark-riding-falling#known-limits).
+
 - **Pumping on a low, tight quarter.** On one of 0.5 or 0.6 m high with a radius of 1 m, holding up often throws you off. The park has no quarter that low.
 - **Pumping with POP.** Crouching and letting go in the curve works too, but how high it brings you is hard to predict.
-- **A slow roll off a high ledge.** The rider leans back when the nose drops steeply off an edge, which saves a low one. From about 0.45 m on it often ends in a fall. Pop off it.
 - **Free height.** Leaning can lift the rider a little, because the engine's [help with balance](https://github.com/SMB-M87/Kinetra/wiki/Engine-math-physics-rolling-body-help#what-adds-energy) adds energy.
-- **A frozen rider.** Very rarely a rider who hangs over a narrow ledge is held there. Press R.
 - **A board through a wall.** While you hold a thin wall between the wheels, and while you lie there after the fall, the board is drawn through it.
 
 ## Tests
