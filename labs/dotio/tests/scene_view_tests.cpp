@@ -2,6 +2,7 @@
 #include "dotio/presentation/end_screen.h"
 #include "dotio/presentation/feedback.h"
 #include "dotio/presentation/presentation.h"
+#include "dotio/presentation/record_file.h"
 #include "dotio/presentation/replay_file.h"
 #include "dotio/presentation/replay_studio.h"
 #include "dotio/presentation/session.h"
@@ -730,7 +731,8 @@ TEST_CASE("a Dotio run played and kept in 3D plays back equal in every view") {
     played.input.release_button(MouseButton::left);
     played.die();
     CHECK(played.world().bolts_shot() > 3);
-    const auto kept = dotio::list_replays(*played.memory->store);
+    const auto kept =
+        dotio::list_replays(*played.memory->store, dotio::load_records(*played.memory->store).book);
     REQUIRE_FALSE(kept.empty());
     const auto text = played.memory->store->read(kept.front().entry);
     REQUIRE(text);

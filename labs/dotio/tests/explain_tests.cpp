@@ -2,13 +2,17 @@
 #include "dotio/application.h"
 #include "dotio/debug/menu.h"
 #include "dotio/difficulty.h"
+#include "dotio/ghost.h"
 #include "dotio/presentation/presentation.h"
+#include "dotio/presentation/record_file.h"
+#include "dotio/presentation/replay_file.h"
 #include "dotio/presentation/session.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/testing/explain_session.h"
 #include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/simulation/log.h>
 #include <kinetra/view/debug_steer.h>
 #include <kinetra/view/synthetic_input.h>
@@ -19,9 +23,11 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <iterator>
 #include <memory>
 #include <set>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -536,4 +542,79 @@ TEST_CASE("Dotio hides its touch sticks for digits typed into its debug menu") {
     const auto seen = kinetra_lab::testing::type_digit_on_debug_row(touch, "dotio.hud.move_stick");
     REQUIRE_MESSAGE(seen.shown_with_finger, "the sticks show while a finger rests on the menu");
     CHECK_FALSE_MESSAGE(seen.shown_after_digit, "a digit the debug menu kept still hides them");
+}
+
+TEST_CASE("the best run's ghost, its trail, its shots and the kills ahead answer with their cards (#1120)") {
+    std::ifstream in(DOTIO_TEST_DATA "/replay-v2-seed-42.txt");
+    std::ostringstream text;
+    text << in.rdbuf();
+    for (const Vec2 viewport : {Vec2{1280, 720}, Vec2{390, 844}}) {
+        CAPTURE(viewport.x);
+        const auto store = std::make_shared<kinetra_lab::MemoryStore>();
+        REQUIRE(store->write(dotio::best_replay_entry(dotio::Difficulty::hard), text.str()));
+        const auto kept = dotio::open_replay(text.str());
+        REQUIRE(kept.replay);
+        dotio::RecordBook records;
+        records.set(
+            dotio::Difficulty::hard,
+            dotio::Record{.seconds_survived = float(kept.replay->last_tick - kept.replay->first_tick) / 60.f,
+                          .kills = kept.replay->kills,
+                          .date = "2026-12-20"});
+        REQUIRE(dotio::save_records(*store, records));
+        auto session = dotio::create_session(42, static_cast<std::size_t>(dotio::Difficulty::hard),
+                                             kinetra_lab::guide_memory(store, "dotio"));
+        auto &application = session->application();
+        auto &world = application.simulation();
+        auto camera = dotio_camera(viewport);
+        SyntheticInput input;
+        input.move_to({viewport.x / 2, viewport.y * 0.8f});
+        const auto card_at = [&](Vec2 absolute) {
+            auto drawn = camera;
+            drawn.position = drawn.position + dotio::drawn_camera_shift(application);
+            const auto *entry = kinetra::ui::explained_at(
+                session->explained(), drawn.world_to_screen(dotio::to_world(absolute - world.world_offset())),
+                drawn);
+            return entry ? entry->card : std::string();
+        };
+        bool body = false, trail = false, shot = false;
+        for (int frame = 0; frame < 120; ++frame) {
+            run(*session, input, camera, 1);
+            const auto &ghost = session->best_run_ghost();
+            REQUIRE(ghost.shown());
+            CHECK(unexplained(*session) == 0);
+            body = body || card_at(ghost.position()) == "dotio.object.best_run";
+            trail = trail || card_at(ghost.trail().points().front()) == "dotio.object.best_run_trail";
+            for (const auto &bolt : ghost.bolts())
+                shot = shot || card_at(bolt) == "dotio.object.best_run_shot";
+        }
+        CHECK(body);
+        CHECK(trail);
+        CHECK(shot);
+        const auto time = rect_of(*session, "dotio.object.best_run");
+        REQUIRE(time);
+        CHECK(time->size.x > 30);
+        CHECK_FALSE(shows(*session, "dotio.hud.best_run"));
+
+        auto &enemy = world.get_enemies()[0];
+        enemy.reset();
+        enemy.body.position = world.get_player().body.position - Vec2{100, 0};
+        enemy.is_active = true;
+        enemy.frozen = false;
+        for (int hit = 0; hit < 10 && world.round_kills() == 0; ++hit) {
+            world.add_bolt(enemy.body.position, {1, 0});
+            world.update_bolts(1);
+        }
+        REQUIRE(world.round_kills() == 1);
+        run(*session, input, camera, 1);
+        CHECK(session->best_run_ghost().kills_ahead() == 1);
+        const auto line = rect_of(*session, "dotio.hud.best_run");
+        REQUIRE(line);
+        CHECK(line->left() >= 0);
+        CHECK(line->right() <= viewport.x);
+        CHECK(line->bottom() < viewport.y / 3);
+        const auto *entry = kinetra::ui::explained_at(session->explained(), line->center(), camera);
+        REQUIRE(entry);
+        CHECK(entry->card == "dotio.hud.best_run");
+        CHECK(unexplained(*session) == 0);
+    }
 }

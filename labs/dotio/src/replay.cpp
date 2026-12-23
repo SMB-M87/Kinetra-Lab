@@ -122,11 +122,17 @@ std::vector<kinetra::ControlCommand> replay_commands(FrameInput &input) {
          }},
         {"go",
          [&input](std::span<const std::string_view> words) {
-             input.commands.direction = pair_value(words, "usage: go <x> <y>");
+             const auto go = pair_value(words, "usage: go <x> <y>");
+             if (!(std::abs(go.x) <= replay_longest_go && std::abs(go.y) <= replay_longest_go))
+                 throw std::invalid_argument("a step is longer than a player takes");
+             input.commands.direction = go;
          }},
         {"shoot",
          [&input](std::span<const std::string_view> words) {
-             input.commands.aim = pair_value(words, "usage: shoot <x> <y>");
+             const auto aim = pair_value(words, "usage: shoot <x> <y>");
+             if (!kinetra::finite(aim))
+                 throw std::invalid_argument("a shot aims at no place");
+             input.commands.aim = aim;
              input.commands.shoot = true;
          }},
         {"cease",
@@ -318,7 +324,7 @@ ReplayOpening open_replay(std::string_view text) {
     return opening;
 }
 
-ReplayPlayer::ReplayPlayer(OpenedReplay replay)
+ReplayPlayer::ReplayPlayer(OpenedReplay replay, ReplaySnapshots snapshots)
     : replay_(std::move(replay)),
       application_(std::make_unique<Application>(replay_.seed, Balance(replay_.difficulty))) {
     application_->simulation().set_after_death(AfterDeath::wait);
@@ -334,7 +340,7 @@ ReplayPlayer::ReplayPlayer(OpenedReplay replay)
                               .tick = [this] { return application_->ticks_total(); },
                               .fingerprint = [this] { return application_->fingerprint(); }});
     goal_ = double(tick());
-    if (!replayer_->result().divergence)
+    if (snapshots == ReplaySnapshots::kept && !replayer_->result().divergence)
         take_snapshot();
 }
 

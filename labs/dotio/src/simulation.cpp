@@ -342,7 +342,7 @@ void Simulation::reset() {
     spawn_credit_ = 0;
     survival_seconds_ = 0;
     projectiles_.clear();
-    crates_.mend(seed_, window_corner());
+    crates_.mend(grid_, seed_, window_corner());
     pickups_.clear();
     pickups_.populate(grid_, seed_, window_corner());
     get_player().body.velocity = {};

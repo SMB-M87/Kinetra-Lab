@@ -1,6 +1,7 @@
 #include "dotio/presentation/session.h"
 #include "../cards.h"
 #include "dotio/difficulty.h"
+#include "dotio/ghost.h"
 #include "dotio/killcam.h"
 #include "dotio/presentation/end_screen.h"
 #include "dotio/presentation/feedback.h"
@@ -41,6 +42,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 namespace dotio {
 namespace {
@@ -53,10 +55,13 @@ std::vector<std::string> sim_controls() {
     return lines;
 }
 
-std::vector<kinetra::ActionRow> with_reset_hud(std::vector<kinetra::ActionRow> data,
-                                               std::function<void()> reset) {
-    data.push_back({"RESET HUD", std::move(reset), "MAP AND BARS"});
-    return data;
+std::vector<kinetra::SettingsRow> with_hud_rows(std::vector<kinetra::SettingsRow> rows, bool &ghost,
+                                                std::function<void()> reset) {
+    const auto help = std::ranges::find_if(
+        rows, [](const auto &row) { return std::holds_alternative<kinetra::HelpSection>(row); });
+    rows.insert(help, {kinetra::ToggleRow{"BEST RUN GHOST", &ghost},
+                       kinetra::ActionRow{"RESET HUD", std::move(reset), "MAP AND BARS"}});
+    return rows;
 }
 
 kinetra::Input without_pointer(kinetra::Input input, const std::vector<std::int64_t> &fingers) {
@@ -111,6 +116,10 @@ class DotioSession final : public Session {
     dotio::RecordBook records_;
     dotio::HudGrips grips_;
     bool hud_press_{};
+    bool ghost_wanted_{dotio::saved_ghost(*store_, saved_)};
+    bool ghost_kept_{ghost_wanted_};
+    bool ghost_sought_{};
+    dotio::Ghost ghost_;
     kinetra::TickBudget budget_;
     std::shared_ptr<kinetra::Accessibility> accessibility_;
     std::shared_ptr<kinetra::ViewSettings> chosen_view_;
@@ -157,6 +166,26 @@ class DotioSession final : public Session {
 #else
         return false;
 #endif
+    }
+    void follow_ghost() {
+        if (ghost_wanted_ != ghost_kept_) {
+            ghost_kept_ = ghost_wanted_;
+            dotio::save_ghost(*store_, ghost_kept_, saved_);
+        }
+        if (!ghost_wanted_ || end_screen_) {
+            drop_ghost();
+            return;
+        }
+        if (!ghost_sought_) {
+            ghost_sought_ = true;
+            if (auto best = dotio::best_replay(*record_store_, records_, seed_, balance_.difficulty))
+                ghost_.start(std::move(*best));
+        }
+        ghost_.follow(application_);
+    }
+    void drop_ghost() {
+        ghost_.clear();
+        ghost_sought_ = false;
     }
     void keep_run_replay(const dotio::RoundEnd &end, bool new_record) {
         last_replay_.reset();
@@ -207,7 +236,7 @@ class DotioSession final : public Session {
             studio_from_list_ = false;
             leave_studio(camera);
         }
-        list_.emplace(dotio::list_replays(*record_store_), picker_.can_ask(), picker_.dialog());
+        list_.emplace(dotio::list_replays(*record_store_, records_), picker_.can_ask(), picker_.dialog());
     }
     void open_text(std::string_view text, kinetra::Camera2D &camera) {
         constexpr std::string_view byte_order_mark = "\xEF\xBB\xBF";
@@ -397,6 +426,7 @@ class DotioSession final : public Session {
         end_screen_.reset();
         killcam_.clear();
         feedback_.clear();
+        drop_ghost();
         replay_recorder_.clear();
         last_replay_.reset();
         seed_field_.focused = false;
@@ -508,7 +538,7 @@ class DotioSession final : public Session {
                 choice = end_screen_frame(frame, area, runtime != nullptr);
             } else {
                 explain_screen(frame, application_, settings_, menu_, &inspector_, camera, &controls_,
-                               shown_places(camera.viewport), guide_.view());
+                               shown_places(camera.viewport), guide_.view(), &ghost_, &feedback_);
             }
         });
         return choice;
@@ -518,13 +548,14 @@ class DotioSession final : public Session {
     }
     kinetra::SettingsOverlay settings_panel() {
         return kinetra::SettingsOverlay(
-            kinetra_lab::with_cards(kinetra_lab::settings_rows(
-                                        application_.statistics, application_.debug, application_.frame_times,
-                                        *accessibility_, sound_.settings(), sim_controls(),
-                                        {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"},
-                                        with_reset_hud(my_data_.rows(), [this] { reset_hud(); }),
-                                        kinetra::view_row(*chosen_view_)),
-                                    "dotio"),
+            kinetra_lab::with_cards(
+                with_hud_rows(kinetra_lab::settings_rows(
+                                  application_.statistics, application_.debug, application_.frame_times,
+                                  *accessibility_, sound_.settings(), sim_controls(),
+                                  {"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"}, my_data_.rows(),
+                                  kinetra::view_row(*chosen_view_)),
+                              ghost_wanted_, [this] { reset_hud(); }),
+                "dotio"),
             &application_.debug, {"DIFFICULTY", kinetra::SessionRequest::configurations});
     }
     void reset_hud() {
@@ -651,6 +682,7 @@ class DotioSession final : public Session {
             killcam_live_ = camera;
         ticks_ += application_.ticks_run();
         follow_round_end(0, modal);
+        follow_ghost();
         moments_.observe(application_.simulation(), application_.ticks_run(), elapsed, sound_);
         if (end_screen_)
             feedback_.clear();
@@ -689,7 +721,7 @@ class DotioSession final : public Session {
             [this, &runtime](const kinetra::Camera2D &camera) {
                 ui_frame(guide_.shown_input(), camera, 0, &runtime);
             },
-            &controls_, shown_places(runtime.camera.viewport), &feedback_, guide_.view());
+            &controls_, shown_places(runtime.camera.viewport), &feedback_, guide_.view(), &ghost_);
     }
     kinetra::SessionRequest request() const override {
         return leave_ ? kinetra::SessionRequest::menu : settings_.request();
@@ -701,6 +733,7 @@ class DotioSession final : public Session {
     }
     Application &application() override { return application_; }
     std::uint32_t seed() const override { return seed_; }
+    const Ghost &best_run_ghost() const override { return ghost_; }
     const ui::EndScreen *end_screen() const override { return end_screen_ ? &*end_screen_ : nullptr; }
     bool explaining() const override { return guide_.explaining(); }
     const ui::ExplainRegistry &explained() const override { return guide_.explained(); }
