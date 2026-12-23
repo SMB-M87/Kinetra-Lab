@@ -11,6 +11,7 @@
 #include "skatepark/presentation/top_view.h"
 #include "skatepark/surroundings.h"
 
+#include <glad/glad.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/view/synthetic_input.h>
 
@@ -18,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <map>
@@ -861,6 +863,35 @@ struct Looker {
     SyntheticInput input;
 };
 
+PFNGLTEXIMAGE2DPROC real_tex_image;
+
+void APIENTRY no_depth_texture(GLenum target, GLint level, GLint format, GLsizei across, GLsizei up,
+                               GLint border, GLenum layout, GLenum type, const void *data) {
+    if (format == GL_DEPTH_COMPONENT16)
+        across = -1;
+    real_tex_image(target, level, format, across, up, border, layout, type, data);
+}
+
+struct RefusedShadowMaps {
+    explicit RefusedShadowMaps(PFNGLTEXIMAGE2DPROC refusal = no_depth_texture) {
+        real_tex_image = glad_glTexImage2D;
+        glad_glTexImage2D = refusal;
+    }
+    ~RefusedShadowMaps() { glad_glTexImage2D = real_tex_image; }
+    RefusedShadowMaps(const RefusedShadowMaps &) = delete;
+    RefusedShadowMaps &operator=(const RefusedShadowMaps &) = delete;
+};
+
+bool is_oval(const kinetra::LitPiece &piece) {
+    const auto &color = piece.surface.color;
+    const auto &shadow = skatepark::look::board_shadow;
+    return color.a < 1 && color.r == shadow.r && color.g == shadow.g && color.b == shadow.b;
+}
+
+std::ptrdiff_t ovals(const kinetra::LitScene &scene) {
+    return std::ranges::count_if(scene.moving, is_oval);
+}
+
 }
 
 TEST_CASE("The whole look with eight riders on boards stays within a phone's budget, whatever is chosen") {
@@ -913,6 +944,150 @@ TEST_CASE("Hour, shadows and fine grain are chosen in the settings, and each cho
     CHECK(scene.shadows.moving_pixels == 0);
     (void)looker.light();
     CHECK(scene.moving.size() > pieces);
+}
+
+TEST_CASE("The oval lies under the board from the frame after the device refuses the cast shadows") {
+    Looker looker({640, 480});
+    const auto &scene = looker.session->scene();
+    REQUIRE(scene.shadows.moving_pixels > 0);
+    const auto picture = [&] {
+        looker.session->render(looker.runtime);
+        return looker.runtime.reader().frame().rgba;
+    };
+    SUBCASE("a device that draws them") {
+        for (int frame = 0; frame < 3; ++frame) {
+            (void)picture();
+            CHECK(looker.runtime.renderer().shadows_available());
+            CHECK(ovals(scene) == 0);
+        }
+    }
+    SUBCASE("a device that refuses them") {
+        const RefusedShadowMaps refused;
+        const auto bare = picture();
+        CHECK(ovals(scene) == 0);
+        const bool darkened = picture() != bare;
+        REQUIRE_FALSE(looker.runtime.renderer().shadows_available());
+        REQUIRE(scene.shadows.moving_pixels > 0);
+        const auto drawn = ovals(scene);
+        CHECK(drawn > 0);
+        CHECK(darkened);
+        looker.choose("skatepark.settings.shadows", 26);
+        REQUIRE(scene.shadows.moving_pixels == 0);
+        (void)picture();
+        CHECK(ovals(scene) == drawn);
+    }
+}
+
+namespace {
+
+void APIENTRY no_wide_depth_texture(GLenum target, GLint level, GLint format, GLsizei across, GLsizei up,
+                                    GLint border, GLenum layout, GLenum type, const void *data) {
+    if (format == GL_DEPTH_COMPONENT16 && across > skatepark::look::fixed_shadow_pixels / 2)
+        across = -1;
+    real_tex_image(target, level, format, across, up, border, layout, type, data);
+}
+
+}
+
+TEST_CASE("Where the device refuses cast shadows, the oval stays on the ground under a board in the air") {
+    Runtime runtime("Skatepark oval in the air", 320, 200);
+    const auto session = skatepark::create_session({skatepark::testing::ground()}, {.place = {-20, 0}});
+    SyntheticInput input;
+    const auto run = [&](int frames) {
+        for (int i = 0; i < frames; ++i)
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+    };
+    const RefusedShadowMaps refused;
+    input.press(Key::w);
+    run(90);
+    session->render(runtime);
+    REQUIRE_FALSE(runtime.renderer().shadows_available());
+    input.release(Key::w);
+    input.press(Key::space);
+    run(24);
+    input.release(Key::space);
+    float highest = 0;
+    for (int i = 0; i < 60; ++i) {
+        run(1);
+        session->render(runtime);
+        const auto &scene = session->scene();
+        REQUIRE(scene.shadows.moving_pixels > 0);
+        REQUIRE(ovals(scene) > 0);
+        const auto board = scene.moving.front().pose.position;
+        highest = std::max(highest, board.z);
+        for (const auto &piece : scene.moving)
+            if (is_oval(piece)) {
+                CHECK(piece.pose.position.z == doctest::Approx(0).epsilon(0.02));
+                CHECK(std::abs(piece.pose.position.x - board.x) < 0.6f);
+                CHECK(std::abs(piece.pose.position.y - board.y) < 0.6f);
+            }
+    }
+    CHECK(highest > 0.3f);
+}
+
+TEST_CASE("While building, the board has the oval only where the device refuses cast shadows") {
+    Looker looker({640, 480});
+    const auto &scene = looker.session->scene();
+    looker.input.tap(Key::b);
+    for (int frame = 0; frame < 90; ++frame)
+        looker.frame();
+    REQUIRE(looker.session->build().open());
+    REQUIRE(scene.shadows.moving_pixels > 0);
+    const auto drawn = [&] {
+        looker.session->render(looker.runtime);
+        return ovals(scene);
+    };
+    SUBCASE("a device that draws them") {
+        CHECK(drawn() == 0);
+        CHECK(drawn() == 0);
+    }
+    SUBCASE("a device that refuses them") {
+        const RefusedShadowMaps refused;
+        CHECK(drawn() == 0);
+        CHECK(drawn() > 0);
+    }
+}
+
+TEST_CASE(
+    "A device that draws half shadows and refuses full ones has the oval from then on, at every choice") {
+    Looker looker({640, 480});
+    const auto &scene = looker.session->scene();
+    const auto choose = [&](int fixed_pixels) {
+        for (float from_right = 26; from_right < 200 && scene.shadows.fixed_pixels != fixed_pixels;
+             from_right += 10)
+            looker.choose("skatepark.settings.shadows", from_right);
+        REQUIRE(scene.shadows.fixed_pixels == fixed_pixels);
+    };
+    const auto drawn = [&] {
+        looker.session->render(looker.runtime);
+        return ovals(scene);
+    };
+    constexpr int full = skatepark::look::fixed_shadow_pixels, half = full / 2;
+    const RefusedShadowMaps refused(no_wide_depth_texture);
+    choose(half);
+    CHECK(drawn() == 0);
+    CHECK(drawn() == 0);
+    choose(full);
+    CHECK(drawn() == 0);
+    const auto oval = drawn();
+    CHECK(oval > 0);
+    for (const int pixels : {half, 0, full}) {
+        CAPTURE(pixels);
+        choose(pixels);
+        CHECK(drawn() == oval);
+    }
+}
+
+TEST_CASE("A ride opened in a window that refused cast shadows has the oval in its first picture") {
+    Looker looker({640, 480});
+    const RefusedShadowMaps refused;
+    looker.session->render(looker.runtime);
+    REQUIRE_FALSE(looker.runtime.renderer().shadows_available());
+    looker.session = skatepark::create_session(skatepark::reference_park(), skatepark::reference_start());
+    looker.frame();
+    looker.session->render(looker.runtime);
+    REQUIRE(looker.session->scene().shadows.moving_pixels > 0);
+    CHECK(ovals(looker.session->scene()) > 0);
 }
 
 TEST_CASE("The first touch brings half shadows and no fine grain, and the rider may choose otherwise") {
