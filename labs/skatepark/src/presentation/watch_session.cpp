@@ -144,6 +144,7 @@ class ParkWatch final : public WatchSession {
                (paused() ? "Paused" : doing(rider));
     }
     bool left() const override { return left_; }
+    std::size_t asked_riders() const override { return start_.riders; }
     const Riders &riders() const override { return crowd_->riders(); }
     std::vector<SeenRider> seen() const override {
         return crowd_->seen(static_cast<float>(clock_.interpolation()));
@@ -310,14 +311,14 @@ class ParkWatch final : public WatchSession {
         std::vector<std::string> options;
         for (const auto riders : choices)
             options.push_back(std::to_string(riders));
-        return {.label = "RIDERS",
-                .options = options,
-                .chosen =
-                    [this, choices] {
-                        return static_cast<std::size_t>(std::ranges::find(choices, wanted_) -
-                                                        choices.begin());
-                    },
-                .choose = [this, choices](std::size_t choice) { wanted_ = choices.at(choice); }};
+        return {
+            .label = "RIDERS",
+            .options = options,
+            .chosen =
+                [this, choices] {
+                    return static_cast<std::size_t>(std::ranges::find(choices, wanted_) - choices.begin());
+                },
+            .choose = [this, choices](std::size_t choice) { start_.riders = wanted_ = choices.at(choice); }};
     }
 
     kinetra::SettingsOverlay settings_panel() {

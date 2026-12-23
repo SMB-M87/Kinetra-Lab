@@ -40,7 +40,7 @@ class WatchCamera {
     RideCamera behind_;
     kinetra::EyeView seen_;
     std::optional<kinetra::Vec3> last_;
-    bool fresh_{true};
+    bool fresh_{true}, held_over_{};
 };
 
 }

@@ -3,6 +3,7 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/draw.h>
+#include <kinetra/view/gestures.h>
 #include <kinetra/view/ui/touch_target.h>
 
 #include <algorithm>
@@ -17,6 +18,19 @@ namespace ui = kinetra::ui;
 using kinetra::Vec2;
 
 constexpr float km_per_hour = 3.6f, strip_margin = 16, button_gap = 5;
+
+std::optional<std::size_t> pressed_by(const kinetra::Input &input, const kinetra::PointState &point,
+                                      kinetra::Device device, std::span<const ui::Rect> rects) {
+    if (point.started)
+        return ui::touch_hit(rects, point.position, ui::touch_minimum(device, input.density));
+    const float still = kinetra::GestureThresholds{}.tap_slop_at(input.density);
+    for (const auto &finger : input.fingers)
+        if (finger.ended && finger.farthest <= still)
+            if (const auto hit = ui::touch_hit(rects, finger.position,
+                                               ui::touch_minimum(kinetra::Device::touch, input.density)))
+                return hit;
+    return std::nullopt;
+}
 
 }
 
@@ -41,15 +55,17 @@ std::vector<ui::Rect> button_rects(std::span<const ScreenButton> buttons, Vec2 v
 std::optional<std::size_t> buttons_frame(ui::Frame &frame, std::span<const ScreenButton> buttons,
                                          Vec2 viewport) {
     const auto actions = kinetra::ui_actions(frame.input());
-    const Vec2 at = actions.point.position;
     const auto rects = button_rects(buttons, viewport);
     for (std::size_t i = 0; i < rects.size(); ++i)
         frame.explain(rects[i], buttons[i].card);
-    const auto pointed = ui::touch_hit(rects, at, ui::touch_minimum(actions.device, frame.input().density));
+    const auto pressed = pressed_by(frame.input(), actions.point, actions.device, rects);
+    const auto lit = pressed ? pressed
+                             : ui::touch_hit(rects, actions.point.position,
+                                             ui::touch_minimum(actions.device, frame.input().density));
     if (kinetra::Runtime *runtime = frame.runtime())
         for (std::size_t i = 0; i < rects.size(); ++i)
-            ui::draw_text_button(*runtime, frame.theme(), rects[i], buttons[i].label, 1, pointed == i);
-    return actions.point.started ? pointed : std::nullopt;
+            ui::draw_text_button(*runtime, frame.theme(), rects[i], buttons[i].label, 1, lit == i);
+    return pressed;
 }
 
 std::string measured(float value, int decimals, std::string_view unit) {

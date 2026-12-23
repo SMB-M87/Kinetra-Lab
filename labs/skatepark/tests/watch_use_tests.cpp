@@ -63,6 +63,22 @@ std::optional<std::size_t> other_rider_in_sight(const Viewer &viewer) {
     return std::nullopt;
 }
 
+std::size_t stop_with_another_rider_in_sight(Viewer &viewer) {
+    std::optional<std::size_t> rider;
+    for (int tries = 0; tries < 120 && !rider; ++tries) {
+        if (tries > 0) {
+            viewer.show(WatchView::drone);
+            viewer.tap(Key::p);
+            viewer.watch(0.5);
+        }
+        viewer.stop();
+        viewer.show(WatchView::free);
+        rider = other_rider_in_sight(viewer);
+    }
+    REQUIRE(rider);
+    return *rider;
+}
+
 }
 
 TEST_CASE("While the thumb flies, a tap of another finger chooses the rider under it") {
@@ -231,12 +247,9 @@ TEST_CASE("NEXT goes past every rider and back to the first, and each comes into
 
 TEST_CASE("While the settings are open a click in the picture and the keys change nothing in WATCH") {
     Viewer viewer;
-    viewer.stop();
-    viewer.show(WatchView::free);
+    const auto rider = stop_with_another_rider_in_sight(viewer);
     viewer.watch(1);
-    const auto rider = other_rider_in_sight(viewer);
-    REQUIRE(rider);
-    const auto at = *viewer.eye().screen(viewer.session->seen().at(*rider).body.at(Joint::chest));
+    const auto at = *viewer.eye().screen(viewer.session->seen().at(rider).body.at(Joint::chest));
     const auto eye = viewer.session->eye();
     viewer.tap(Key::control);
     viewer.click(at);
@@ -262,10 +275,8 @@ TEST_CASE("Losing the focus with B or the mouse held changes no camera and choos
     viewer.touch.input.lose_focus();
     viewer.touch.frames(5);
     CHECK(viewer.session->view() == WatchView::drone);
-    viewer.show(WatchView::free);
-    const auto rider = other_rider_in_sight(viewer);
-    REQUIRE(rider);
-    const auto at = *viewer.eye().screen(viewer.session->seen().at(*rider).body.at(Joint::chest));
+    const auto rider = stop_with_another_rider_in_sight(viewer);
+    const auto at = *viewer.eye().screen(viewer.session->seen().at(rider).body.at(Joint::chest));
     viewer.touch.input.move_to(at).press_button(kinetra::MouseButton::left);
     viewer.touch.frames(2);
     viewer.touch.input.lose_focus();
@@ -406,12 +417,9 @@ TEST_CASE("The drone comes back as far away as you left it, after the other two 
 
 TEST_CASE("Letting go of a pinch chooses nobody and turns nothing") {
     Viewer viewer;
-    viewer.stop();
-    viewer.show(WatchView::free);
+    const auto rider = stop_with_another_rider_in_sight(viewer);
     viewer.touch.show_controls();
-    const auto rider = other_rider_in_sight(viewer);
-    REQUIRE(rider);
-    const auto at = *viewer.eye().screen(viewer.session->seen().at(*rider).body.at(Joint::chest));
+    const auto at = *viewer.eye().screen(viewer.session->seen().at(rider).body.at(Joint::chest));
     viewer.touch.input.touch_down(3, {at.x, at.y}).touch_down(4, {at.x, at.y + 150});
     viewer.touch.frames(2);
     viewer.touch.input.touch_up(4);
@@ -436,15 +444,12 @@ TEST_CASE("A finger reaches farther beside a rider than the mouse, and as far on
         CAPTURE(density);
         CAPTURE(beside);
         Viewer viewer;
-        viewer.stop();
-        viewer.show(WatchView::free);
-        const auto rider = other_rider_in_sight(viewer);
-        REQUIRE(rider);
+        const auto rider = stop_with_another_rider_in_sight(viewer);
         const auto riders = viewer.session->seen();
         const auto under = [&](Vec2 pixel) {
             return skatepark::rider_at(viewer.eye(), viewer.lent.place.scene, riders, pixel, 0);
         };
-        Vec2 edge = *viewer.eye().screen(riders.at(*rider).body.at(Joint::head));
+        Vec2 edge = *viewer.eye().screen(riders.at(rider).body.at(Joint::head));
         while (under(edge) == rider)
             edge.y -= 1;
         const Vec2 at = edge - Vec2{0, beside};

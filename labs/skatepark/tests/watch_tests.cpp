@@ -611,6 +611,21 @@ TEST_CASE("RIDERS in the settings panel brings four riders instead of eight") {
     viewer.watch(0.2);
 }
 
+TEST_CASE("The number of riders you chose is still there after riding yourself") {
+    Player player;
+    player.tap(Key::v);
+    REQUIRE(player.watching());
+    REQUIRE(player.session->watch()->riders().count() == 8);
+    for (const Key key : {Key::control, Key::down, Key::right, Key::control})
+        player.tap(key);
+    REQUIRE(player.session->watch()->riders().count() == 4);
+    player.tap(Key::v);
+    REQUIRE_FALSE(player.watching());
+    player.tap(Key::v);
+    REQUIRE(player.watching());
+    CHECK(player.session->watch()->riders().count() == 4);
+}
+
 namespace {
 
 struct Drawn {

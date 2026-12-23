@@ -26,6 +26,7 @@ namespace skatepark {
 class WatchSession : public kinetra_lab::Session {
   public:
     virtual bool left() const = 0;
+    virtual std::size_t asked_riders() const = 0;
     virtual const Riders &riders() const = 0;
     virtual std::vector<SeenRider> seen() const = 0;
     virtual std::optional<std::size_t> chosen() const = 0;

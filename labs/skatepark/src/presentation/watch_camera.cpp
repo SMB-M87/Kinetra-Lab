@@ -90,6 +90,7 @@ WatchCamera::WatchCamera(const Park &park, const ParkScene &place)
 
 void WatchCamera::show(WatchView view) {
     fresh_ = fresh_ || view != view_;
+    held_over_ = held_over_ || view != view_;
     view_ = view;
 }
 
@@ -144,9 +145,11 @@ void WatchCamera::fly(const WatchControls &controls, double seconds, Vec2 viewpo
 
 void WatchCamera::advance(const std::optional<Filmed> &filmed, const WatchControls &controls, double seconds,
                           bool calm, Vec2 viewport) {
+    const bool pushed = turns_or_zooms(controls);
+    held_over_ = held_over_ && pushed;
     if (!filmed)
         show(WatchView::free);
-    else if (view_ == WatchView::behind && turns_or_zooms(controls))
+    else if (view_ == WatchView::behind && pushed && !held_over_)
         show(WatchView::drone);
     if (std::exchange(fresh_, false)) {
         if (view_ == WatchView::free)

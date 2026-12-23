@@ -246,7 +246,7 @@ class ParkSession final : public RideSession {
         ride_sound_.framed(false);
         watch_ =
             create_watch({park_, place_, model_, surroundings_, appearance_, frame_times_, scene_.murals},
-                         memory_, {.device = guide_.device()});
+                         memory_, {.riders = watched_riders_, .device = guide_.device()});
     }
     const WatchSession *watch() const override { return watch_.get(); }
 
@@ -264,6 +264,7 @@ class ParkSession final : public RideSession {
     void ride_again(kinetra::Vec2 viewport) {
         actions_ = {};
         actions_.device = watch_->device();
+        watched_riders_ = watch_->asked_riders();
         watch_.reset();
         waiting_ = {};
         let_go_ = true;
@@ -523,6 +524,7 @@ class ParkSession final : public RideSession {
     TrickLine trick_line_;
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra_lab::Guide guide_;
+    std::size_t watched_riders_{WatchStart{}.riders};
     std::unique_ptr<WatchSession> watch_;
 };
 
