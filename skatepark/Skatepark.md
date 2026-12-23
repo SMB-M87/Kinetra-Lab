@@ -17,7 +17,7 @@ Skatepark is a lab in which you ride a skateboard through a park of ramps, rails
 
 [Labs](Labs) · [Documentation index](Home)
 
-Subpage: [Riding the skatepark](Skatepark-riding)
+Subpages: [Riding the skatepark](Skatepark-riding) · [Building a skatepark](Skatepark-building) · [The park file of Skatepark](Skatepark-park-file)
 
 ## Looking at the park
 
@@ -65,13 +65,13 @@ A rail on a platform is fine. A rail that floats beside it, or a ledge halfway i
 It first checks each part by itself. Only when all sizes are right does it compare the parts with each other:
 
 - **Ground and grass** always lie at height 0, and any other part may stand on them or be sunk into them. Two pieces of ground may not overlap. What stands higher is a platform.
-- **A raised part** needs something under it: a platform or a pad whose top is at its `base`.
-- **A down rail or a down ledge** may run along a bank or stairs, when both go down equally far in the same direction. Its `base` is the floor it starts from, and it ends `drop` lower.
+- **A raised part** needs a platform or a pad under all of it, with the top at its `base`. It may stand across several that touch: the engine's [`covered`](https://github.com/SMB-M87/Kinetra/wiki/Engine-math-physics-shapes#covered-by-several-shapes) tells whether they carry it together.
+- **A down rail or a down ledge** may run along a bank or stairs when it follows the slope exactly: the same direction, start, length and `drop`. Its `base` is the floor it starts from. Its lower end may not hang in the air.
 - **Everything else** may touch, but not take the same place.
 
-Heights and overlaps within 1 cm, `touching`, count as equal.
+Heights and overlaps within 1 cm, `touching`, count as equal. A park holds at most 200 parts, `most_parts`. When all of that is right, `park_problems` tries to build each part, because sizes that are allowed one by one can still give no shape.
 
-Some odd parks still pass. A part may hang partly over the edge of its platform, and a down rail may be longer than its bank or stand beside the middle of it.
+[Building a skatepark](Skatepark-building) lists the reasons a player can meet.
 
 ## Parts made of pieces
 
@@ -97,7 +97,7 @@ Under concrete and asphalt the grass lies 15 cm lower. Two surfaces at exactly t
 - **A size a kind does not have must be 0.** Any other value is refused, so a mistyped size does not pass in silence. The same goes for a height grid on anything but terrain.
 - **Size problems come alone.** While a part has one, `park_problems` does not report what overlaps or floats.
 - **The first pieces have a fixed order:** ramp, ledge, bench for a funbox, and run before flat piece for what goes down.
-- **The park knows no window and no file.** It is the library `kinetra_skatepark_logic`; the view is `kinetra_skatepark_presentation` ([layers of a lab](Shared-architecture-targets#the-layers-of-one-lab)).
+- **The park knows no window and no file.** It is the library `kinetra_skatepark_logic`; the view is `kinetra_skatepark_presentation`, and [the park file](Skatepark-park-file) is `kinetra_skatepark_saves` ([layers of a lab](Shared-architecture-targets#the-layers-of-one-lab)).
 
 ## Common changes
 
