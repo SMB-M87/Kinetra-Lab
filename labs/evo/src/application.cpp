@@ -726,6 +726,12 @@ std::string Application::touch_refusal(HandTool tool, kinetra::Vec2 point) const
     return preview.ready ? std::string() : std::string(preview.hint);
 }
 
+void Application::send(const Newcomer &newcomer) {
+    world_.admit_line(newcomer.founder, newcomer.name);
+    if (executed)
+        executed(send_command(newcomer));
+}
+
 std::string hand_command(HandTool tool, kinetra::Vec2 point) {
     return "hand " + kinetra::debug_id_part(hand_tool_label(tool)) + ' ' + number_word(point.x) + ' ' +
            number_word(point.y);

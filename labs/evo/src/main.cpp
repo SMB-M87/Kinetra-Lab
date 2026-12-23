@@ -5,6 +5,7 @@
 #include "evo/crowd.h"
 #include "evo/ladder.h"
 #include "evo/lessons.h"
+#include "evo/newcomer.h"
 #include "evo/open_world.h"
 #include "evo/saves.h"
 #include "evo/school/curricula.h"
@@ -84,6 +85,7 @@ constexpr const char *usage =
     "[--temperament-drift X] [--evolve-mutation] [--brain-kind reflex|mind] [--reward X] "
     "[--movement glide|body] [--ecology pieces|flow]\n"
     "       kinetra_evo --open-world --seconds N --save-world [FILE] --admit-graduates\n"
+    "       kinetra_evo --load-world FILE | --open-world --send FILE [the options above]\n"
     "       kinetra_evo --control-port N [--record FILE] [--observe DIR] [the options that found a world, "
     "--load-world FILE "
     "or --open-world]\n"
@@ -172,6 +174,7 @@ constexpr auto stored_world_options = std::to_array<std::string_view>({
     "--log",
     "--log-level",
     "--control-port",
+    "--send",
 });
 
 void refuse_others(std::span<const std::string_view> given, std::span<const std::string_view> allowed,
@@ -198,7 +201,7 @@ constexpr std::uint32_t max_exam_seeds = 100;
 void print_heading(TribeNames tribes) {
     const auto cells = [](TribeNames names) {
         for (const auto name : names)
-            std::cout << std::setw(column_width) << name;
+            std::cout << std::setw(column_width) << name.substr(0, column_width - 1);
     };
     cells(first_columns);
     cells(tribes);
@@ -875,10 +878,7 @@ void print_speed_table(std::uint32_t seed, std::uint64_t seconds, evo::BrainKind
 }
 
 void print_code(const evo::World &world) {
-    const evo::Creature *best = nullptr;
-    for (const auto &creature : world.creatures())
-        if (!best || creature.children > best->children)
-            best = &creature;
+    const auto *best = evo::most_children(world.creatures());
     if (!best) {
         std::cout << "No creature lives to give a code\n";
         return;
@@ -887,6 +887,30 @@ void print_code(const evo::World &world) {
               << (best->role == evo::Role::hunter ? "hunter" : "grazer") << ", generation "
               << best->generation << ", " << best->children << " children):\n"
               << evo::encode(best->brain, best->role, best->body, best->temperament, best->mutation) << '\n';
+}
+
+void send_newcomer(evo::World &world, const std::string &path) {
+    std::ifstream file(kinetra_lab::utf8_path(path), std::ios::binary);
+    std::string text(evo::newcomer_text_limit + 1, '\0');
+    file.read(text.data(), static_cast<std::streamsize>(text.size()));
+    text.resize(static_cast<std::size_t>(file.gcount()));
+    if (text.empty())
+        throw std::runtime_error("Cannot read " + path);
+    const auto newcomer = evo::read_newcomer(text);
+    const auto tribe = world.admit_line(newcomer.founder, newcomer.name);
+    std::cout << newcomer.name << " walks in at tick " << world.ticks() << ", " << evo::newcomer_count
+              << " of tribe " << static_cast<unsigned>(tribe) << '\n';
+}
+
+std::vector<std::string> tribe_columns(TribeNames founders, const evo::World *world) {
+    std::vector<std::string> columns(founders.begin(), founders.end());
+    for (std::size_t slot = 0; world && slot < evo::newcomer_lines; ++slot)
+        if (const auto &arrival = world->arrivals()[slot]) {
+            for (auto tribe = columns.size(); tribe < evo::first_newcomer_tribe + slot; ++tribe)
+                columns.push_back("tribe " + std::to_string(tribe));
+            columns.push_back(arrival->name);
+        }
+    return columns;
 }
 
 class Saves {
@@ -944,6 +968,8 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
                           configuration == evo::Configuration::river || world.has_regions();
     evo::Ladder ladder;
     ladder.observe(world);
+    evo::NewcomerWatch newcomers;
+    newcomers.observe(world);
     while (world.seconds() < end) {
         log.set_time({world.ticks(), 0});
         kinetra_lab::guarded_tick(
@@ -951,6 +977,7 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
             [&world] { world.tick(); });
         if (one_line || world.settings().settling)
             ladder.observe(world);
+        newcomers.observe(world);
         if (observed)
             observed->tick(world);
         if (!rift_reported && world.beyond_rift()) {
@@ -994,6 +1021,8 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
         print_settling(world, ladder);
     if (one_line)
         print_ladder(ladder, world.settings().tick_seconds);
+    for (const auto &line : newcomers.lines())
+        std::cout << evo::line_report(line, world) << '\n';
     return world;
 }
 
@@ -1046,7 +1075,7 @@ int main(int argc, char **argv) {
         std::optional<int> hunter_count;
         auto habitat = evo::Habitat::meadow;
         std::optional<evo::Region> start_region;
-        std::optional<std::string> record;
+        std::optional<std::string> record, send;
         std::optional<int> speed;
         std::optional<std::string> load, keep, school_file, hunter_file, observe;
         std::optional<int> classes;
@@ -1143,7 +1172,9 @@ int main(int argc, char **argv) {
                 tournament.emplace();
                 while (i + 1 < arguments.size() && !std::string_view(arguments[i + 1]).starts_with("--"))
                     tournament->emplace_back(arguments[++i]);
-            } else if (option == "--code")
+            } else if (option == "--send" && i + 1 < arguments.size())
+                send = arguments[++i];
+            else if (option == "--code")
                 code = true;
             else if (option == "--imitation")
                 imitation = true;
@@ -1317,6 +1348,9 @@ int main(int argc, char **argv) {
         if (from_world && open_world)
             throw std::invalid_argument("--open-world is the stored world of the release and --load-world "
                                         "one of a file: pass one of them");
+        if (send && !from_world && !open_world)
+            throw std::invalid_argument("--send FILE sends a creature into a stored world: pass "
+                                        "--open-world or --load-world FILE");
         if (from_world || open_world)
             refuse_others(given, stored_world_options,
                           "--load-world and --open-world go on with a stored world, which has "
@@ -1326,7 +1360,7 @@ int main(int argc, char **argv) {
                           "--frames, --record, --speed, --brain, --imitation, --experience, "
                           "--no-bodies, --body-drift, --temperament-drift, "
                           "--evolve-mutation, --brain-kind, --reward, --movement, --ecology, "
-                          "--data, --log, --log-level and --control-port");
+                          "--data, --log, --log-level, --control-port and --send");
         if (!record && (speed || brain))
             throw std::invalid_argument("--speed and --brain are for --record FILE.gif");
         if (record && (frames || report))
@@ -1405,6 +1439,8 @@ int main(int argc, char **argv) {
                 std::cout << "Movement: bodies\n";
             if (stored->settings().ecology == evo::Ecology::flow)
                 std::cout << "Ecology: flow, a star and plants that bear the food\n";
+            if (send)
+                send_newcomer(*stored, *send);
         } else {
             start =
                 duel   ? read_duel(*duel)
@@ -1516,7 +1552,11 @@ int main(int argc, char **argv) {
                                                                           founder.tribe >= lab_schools.size();
                                                                })
                                          : graduates;
-        const auto tribes = of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools};
+        const auto columns =
+            tribe_columns(of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools},
+                          stored ? &*stored : nullptr);
+        const std::vector<std::string_view> tribe_names(columns.begin(), columns.end());
+        const TribeNames tribes{tribe_names};
         const auto observed = observe ? std::make_shared<evo::saves::ObservedRuns>(
                                             kinetra_lab::utf8_path(*observe), tribes, &run_log.log())
                                       : nullptr;

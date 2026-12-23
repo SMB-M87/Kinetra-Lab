@@ -1,3 +1,4 @@
+#include "evo/newcomer.h"
 #include "evo/tick_systems.h"
 #include "evo/world.h"
 #include "random_state.h"
@@ -142,7 +143,8 @@ template <class Counts, class Visit> void each_count(Counts &tally, bool with_ha
     auto &[births, starved, aged, eaten, caught, rescued, stones_collected, wedges_crafted, wedges_used,
            useful_wedges, gathered, delivered, tries, found, fires_lit, huts, fields, carts, sown, ripened,
            kilns, smelted, engines, engine_sown, smothered, mines, mined, scattered, hand_fires, hand_stones,
-           hand_wood, droughts, hand_hunters, nights, night_hunters, crossings] = tally;
+           hand_wood, droughts, hand_hunters, nights, night_hunters, crossings, newcomers] = tally;
+    static_cast<void>(newcomers);
     static_cast<void>(crossings);
     static_cast<void>(nights);
     static_cast<void>(night_hunters);
@@ -165,14 +167,19 @@ template <class Counts, class Visit> void each_hand_count(Counts &tally, Visit v
     visit(std::string_view("wood"), tally.hand_wood);
     visit(std::string_view("droughts"), tally.droughts);
     visit(std::string_view("hunters"), tally.hand_hunters);
+    visit(std::string_view("newcomers"), tally.newcomers);
 }
 
-constexpr std::string_view drought_key = "drought_ticks";
+constexpr std::string_view drought_key = "drought_ticks", arrival_key = "newcomer_";
 
 constexpr std::string_view night_first_key = "night_first", night_pack_key = "night_pack";
 
 constexpr std::string_view food_key = "food", mutation_key = "mutation", hunters_key = "hunters",
                            auto_word = "auto", off_key = "off";
+
+std::string arrival_name(std::size_t slot) {
+    return std::string(arrival_key) + std::to_string(first_newcomer_tribe + slot);
+}
 
 bool with_hand_counts(const Tally &tally) {
     bool any = false;
@@ -765,6 +772,12 @@ void World::store(std::ostream &out) const {
             hand.word(drought_key).whole(drought_ticks_);
         if (with_pack)
             hand.word(night_first_key).whole(night_first_).word(night_pack_key).whole(night_pack_);
+        for (std::size_t slot = 0; slot < arrivals_.size(); ++slot)
+            if (const auto &arrival = arrivals_[slot])
+                hand.word(arrival_name(slot))
+                    .whole(arrival->tick)
+                    .whole(arrival->first)
+                    .word(newcomer_word(arrival->name));
     }
     if (with_rules) {
         Row row(out, "rules");
@@ -954,6 +967,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     }
     std::uint64_t drought_ticks = 0;
     std::optional<std::uint32_t> night_first, night_pack;
+    Arrivals arrivals;
     if (version >= hand_version) {
         Line hand(in, "hand");
         std::vector<std::string> seen;
@@ -974,6 +988,17 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
                 known = true;
                 count = hand.whole(most64);
             });
+            for (std::size_t slot = 0; slot < arrivals.size(); ++slot)
+                if (key == arrival_name(slot)) {
+                    known = true;
+                    auto &arrival = arrivals[slot].emplace();
+                    arrival.tick = hand.whole(ticks);
+                    arrival.first = static_cast<std::uint32_t>(hand.whole());
+                    const auto word = hand.word();
+                    arrival.name = newcomer_name(newcomer_of_word(word));
+                    if (word.empty() || newcomer_word(arrival.name) != word)
+                        hand.refuse("is no name of a newcomer");
+                }
             if (!known)
                 hand.refuse("names no count of the hand: '" + key + "'");
             seen.push_back(std::move(key));
@@ -982,6 +1007,9 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
             hand.refuse("holds a drought that no hand started");
         if (night_first.has_value() != night_pack.has_value())
             hand.refuse("names a pack of the night without its first hunter or its size");
+        if ((tally.newcomers > 0) !=
+            std::ranges::any_of(arrivals, [](const auto &arrival) { return arrival.has_value(); }))
+            hand.refuse("counts newcomers without their arrival, or an arrival without its newcomers");
     }
     std::optional<float> food_share, mutation_chance;
     std::optional<std::string> night_hunters;
@@ -1173,6 +1201,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     world.materials_ = std::move(materials);
     world.camps_ = std::move(camps);
     world.chronicle_ = std::move(chronicle);
+    world.arrivals_ = std::move(arrivals);
     if (with_regions)
         world.explore_around();
     if (night_pack) {
