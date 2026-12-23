@@ -23,7 +23,12 @@ QUANTITIES = {
     "mutation_strength": "the living grazers' mean factor of mutation strength at the last observation",
     "efficiency_grazers": "under --ecology flow: the energy grazers took in over the light plants took",
     "efficiency_hunters": "under --ecology flow: the energy hunters took in over what grazers took in",
+    "soil_grazers": "with a ground: its richness under the grazers, percent of ordinary, mean over the run",
+    "soil_camps": "with a ground: its richness under the camps, percent of ordinary, mean over the run",
+    "barren": "with a ground: food that did not grow because the ground was poor, over the run",
+    "season_grazers": "with seasons: the season where the tribes live, percent of ordinary, mean over the run",
 }
+GROUND_MEANS = {"soil_grazers": "grazers", "soil_camps": "camps", "season_grazers": "season"}
 LEVEL = 0.95
 
 
@@ -33,7 +38,21 @@ def read_jsonl(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def seed_quantities(runs: list[dict], rows: list[dict], flows: list[dict] | None = None) -> dict[str, list[float]]:
+def ground_quantities(rows: list[dict]) -> dict[str, float]:
+    values: dict[str, float] = {}
+    tribes = [row for row in rows if row["of"] == "tribe"]
+    for name, key in GROUND_MEANS.items():
+        seen = [row[key] for row in tribes if row.get(key) is not None]
+        if seen:
+            values[name] = 100.0 * mean(seen)
+    refused = [row["barren"] for row in rows if row["of"] == "world"]
+    if refused:
+        values["barren"] = float(refused[-1])
+    return values
+
+
+def seed_quantities(runs: list[dict], rows: list[dict], flows: list[dict] | None = None,
+                    grounds: dict[int, dict[str, float]] | None = None) -> dict[str, list[float]]:
     by_seed = {row["seed"]: row for row in flows or []}
     done = sorted(run["seed"] for run in runs if run["status"] == "done")
     values: dict[str, list[float]] = {name: [] for name in QUANTITIES}
@@ -57,12 +76,17 @@ def seed_quantities(runs: list[dict], rows: list[dict], flows: list[dict] | None
             share = by_seed.get(seed, {}).get(name)
             if share is not None:
                 values[name].append(float(share))
+        for name, value in (grounds or {}).get(seed, {}).items():
+            values[name].append(value)
     return values
 
 
 def read_observation(directory: Path) -> dict[str, list[float]]:
-    return seed_quantities(read_jsonl(directory / "runs.jsonl"), read_jsonl(directory / "summary.jsonl"),
-                           read_jsonl(directory / "flows.jsonl"))
+    runs = read_jsonl(directory / "runs.jsonl")
+    grounds = {run["seed"]: ground_quantities(read_jsonl(directory / f"seed-{run['seed']}" / "ground.jsonl"))
+               for run in runs}
+    return seed_quantities(runs, read_jsonl(directory / "summary.jsonl"), read_jsonl(directory / "flows.jsonl"),
+                           grounds)
 
 
 def t_two_sided(t: float, df: int) -> float:
