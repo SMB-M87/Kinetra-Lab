@@ -47,7 +47,6 @@ using kinetra::SceneCamera;
 using kinetra::SceneView;
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
-using kinetra_lab::testing::pixel_at;
 using kinetra_lab::testing::scene_views;
 using kinetra_lab::testing::tilted_views;
 
@@ -133,7 +132,7 @@ int changed_in_the_world(const Picture &one, const Picture &other) {
     int changed = 0;
     for (int y = 100; y < 600; ++y)
         for (int x = 420; x < 860; ++x) {
-            const auto at = std::size_t(4 * (y * int(desktop.x) + x));
+            const auto at = 4 * (std::size_t(y) * std::size_t(desktop.x) + std::size_t(x));
             changed += one[at] != other[at] || one[at + 1] != other[at + 1] || one[at + 2] != other[at + 2];
         }
     return changed;
@@ -612,7 +611,8 @@ TEST_CASE("a creature's name stands above its drawn top in every view") {
                 if (std::equal(with.begin() + std::ptrdiff_t(i), with.begin() + std::ptrdiff_t(i) + 3,
                                without.begin() + std::ptrdiff_t(i)))
                     continue;
-                const Vec2 pixel{float((i / 4) % std::size_t(size.x)), float((i / 4) / std::size_t(size.x))};
+                const std::size_t width = std::size_t(size.x), column = i / 4 % width, row = i / 4 / width;
+                const Vec2 pixel{float(column), float(row)};
                 if (kinetra::distance(pixel, above) > 150)
                     continue;
                 area = area ? area->merged({pixel, pixel}) : kinetra::Aabb{pixel, pixel};
