@@ -18,7 +18,7 @@ namespace skatepark {
 
 inline constexpr std::array bar_actions{BuildAction::place, BuildAction::turn, BuildAction::remove,
                                         BuildAction::undo,  BuildAction::view, BuildAction::zoom,
-                                        BuildAction::ride};
+                                        BuildAction::parks, BuildAction::ride};
 
 struct Tool {
     std::string label;

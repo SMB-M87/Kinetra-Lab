@@ -1,0 +1,179 @@
+#pragma once
+
+#include "kinetra_lab/storage.h"
+#include "skatepark/park.h"
+#include "skatepark/park_shelf.h"
+#include "skatepark/presentation/park_model.h"
+
+#include <kinetra/runtime/ui/frame.h>
+#include <kinetra/view/actions.h>
+#include <kinetra/view/input.h>
+#include <kinetra/view/ui/layout.h>
+#include <kinetra/view/ui/theme.h>
+
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace skatepark {
+
+inline constexpr std::string_view standard_name = "Standard park";
+
+enum class ParksButton {
+    park,
+    up,
+    down,
+    save,
+    save_as,
+    open,
+    rename,
+    copy,
+    remove,
+    back,
+    letter,
+    space,
+    erase,
+    cancel,
+    keep,
+    yes,
+    other,
+    no
+};
+
+struct ParksPress {
+    ParksButton button{};
+    std::size_t which{};
+    friend bool operator==(const ParksPress &, const ParksPress &) = default;
+};
+
+struct ParksCell {
+    kinetra::ui::Rect rect{};
+    ParksPress press{};
+    std::string label{}, aside{};
+    std::string_view card{};
+    bool usable{true};
+    std::size_t line{};
+};
+
+struct ParksWords {
+    kinetra::Vec2 at{};
+    std::string text{};
+    bool heading{}, refused{};
+};
+
+struct ParksPicture {
+    kinetra::ui::Rect panel{}, list{}, told{};
+    std::optional<kinetra::ui::Rect> field{};
+    std::vector<ParksCell> cells{};
+    std::vector<ParksWords> words{};
+    std::size_t first{}, shown{};
+};
+
+enum class ParksPage { list, name, question };
+
+struct ParkNow {
+    const Park &park;
+    const Spot &start;
+};
+
+struct OpenedPark {
+    Park park;
+    Spot start;
+    ParkModel model;
+};
+
+struct ParksStep {
+    std::optional<OpenedPark> opened{};
+    bool leave{};
+};
+
+class ParksScreen {
+  public:
+    ParksScreen(std::shared_ptr<kinetra_lab::Store> store, Park standard, const Spot &start);
+
+    bool visible() const { return visible_; }
+    void show(const Park &now, kinetra::Device device);
+    void ask_to_leave(const Park &now, kinetra::Device device);
+    bool unsaved(const Park &now) const { return !kept_ || *kept_ != now; }
+
+    bool frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport);
+    ParksStep advance(const kinetra::Input &input, const ParkNow &now);
+
+    ParksPage page() const { return page_; }
+    const ParksPicture &picture() const { return picture_; }
+    const std::optional<ParksPress> &focus() const { return focus_; }
+    const ParkShelf &shelf() const { return shelf_; }
+    const std::string &selected() const { return selected_; }
+    const std::string &entry() const { return entry_; }
+    const std::string &name() const { return name_; }
+    const std::string &typed() const { return typed_; }
+    std::string told() const;
+
+  private:
+    enum class Question { replace, remove, open, leave };
+    enum class Then { nothing, open, leave };
+    struct Note {
+        std::string text{};
+        bool refused{};
+    };
+
+    ParksPicture layout(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport) const;
+    void list_page(ParksPicture &picture, const kinetra::ui::Theme &theme, float room) const;
+    void name_page(ParksPicture &picture, const kinetra::ui::Theme &theme, float room) const;
+    void question_page(ParksPicture &picture, const kinetra::ui::Theme &theme) const;
+    void draw(kinetra::ui::Frame &frame, const ParksPicture &picture, kinetra::Vec2 viewport,
+              std::optional<std::size_t> pointed) const;
+
+    void begin(const Park &now, kinetra::Device device);
+    std::size_t rows() const { return shelf_.parks().size() + 1; }
+    std::string entry_of(std::size_t row) const;
+    std::size_t row_of(std::string_view entry) const;
+    std::string name_of(std::string_view entry) const;
+    bool selected_opens() const;
+
+    void scroll();
+    void move(int across, int along);
+    void go_to(ParksPage page, ParksPress focus);
+    void to_list(ParksPress focus);
+    void press(const ParksPress &on, const ParkNow &now, ParksStep &done);
+    void go_back();
+    void ask(Question question);
+    void ask_name(std::string name, bool renaming);
+    std::string suggestion();
+    void type_letter(char letter);
+    void type(std::string_view text);
+    void erase();
+    void save(const ParkNow &now, ParksStep &done);
+    void name_given(const ParkNow &now, ParksStep &done);
+    void kept(const Shelved &shelved, const ParkNow &now, ParksStep &done);
+    void renamed(const Shelved &shelved);
+    void copied(const Shelved &shelved);
+    void removed(const Shelved &shelved);
+    void go_on(ParksStep &done);
+    void open(std::string_view entry, ParksStep &done);
+    void answer(ParksButton button, const ParkNow &now, ParksStep &done);
+    void tell(std::string text, bool refused = false) { note_ = {std::move(text), refused}; }
+
+    ParkShelf shelf_;
+    KeptPark standard_;
+    std::string entry_, name_{standard_name};
+    std::optional<Park> kept_;
+    bool visible_{}, unsaved_{}, reveal_{};
+    ParksPage page_{};
+    Question question_{};
+    Then then_{};
+    std::string selected_, wanted_, replaced_;
+    std::string typed_;
+    bool suggested_{}, renaming_{};
+    Note note_;
+    std::size_t first_{};
+    float dragged_{};
+    std::optional<ParksPress> focus_, pressed_;
+    ParksPicture picture_;
+    kinetra::Actions<> actions_{};
+};
+
+}

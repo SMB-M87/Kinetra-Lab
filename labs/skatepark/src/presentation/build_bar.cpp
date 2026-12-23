@@ -26,7 +26,7 @@ constexpr float mouse_height = 24, touch_height = 44, narrow = 560, strip_width 
 
 constexpr std::array<std::string_view, bar_actions.size()> action_cards{
     "skatepark.build.place", "skatepark.build.turn", "skatepark.build.remove", "skatepark.build.undo",
-    "skatepark.build.view",  "skatepark.build.zoom", "skatepark.build.ride"};
+    "skatepark.build.view",  "skatepark.build.zoom", "skatepark.build.parks",  "skatepark.build.ride"};
 
 std::string upper(std::string_view text) {
     std::string result(text);
@@ -78,6 +78,8 @@ std::string_view label(BuildAction action) {
         return "VIEW";
     case BuildAction::zoom:
         return "ZOOM";
+    case BuildAction::parks:
+        return "PARKS";
     case BuildAction::ride:
         return "RIDE";
     default:

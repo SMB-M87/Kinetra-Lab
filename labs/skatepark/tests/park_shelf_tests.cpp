@@ -1,0 +1,174 @@
+#include "parks_helpers.h"
+
+#include "skatepark/park_shelf.h"
+
+#include <doctest/doctest.h>
+
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+using skatepark::ParkShelf;
+using skatepark::testing::field;
+using skatepark::testing::kept_field;
+using skatepark::testing::MoodyStore;
+
+namespace {
+
+struct Shelf {
+    std::shared_ptr<MoodyStore> store = std::make_shared<MoodyStore>();
+    ParkShelf shelf{store};
+
+    void look() {
+        shelf.look();
+        while (shelf.read_next()) {
+        }
+    }
+    std::vector<std::string> names() {
+        look();
+        std::vector<std::string> names;
+        for (const auto &park : shelf.parks())
+            names.push_back(park.name);
+        return names;
+    }
+    std::string text(const std::string &entry) const { return store->read(entry).value_or(""); }
+};
+
+}
+
+TEST_CASE("A kept park is listed with its name and parts, and opens as the same park and start") {
+    Shelf mine;
+    const auto kept = kept_field("Street", 2);
+    const auto done = mine.shelf.keep(kept);
+    REQUIRE(done.done());
+    CHECK(done.entry == "skatepark/scenes/street.json");
+    CHECK(mine.names() == std::vector<std::string>{"Street"});
+    CHECK(mine.shelf.parks().front().parts == 3);
+    const auto file = mine.shelf.open(done.entry);
+    REQUIRE(file.ridable());
+    CHECK(file.kept.park == kept.park);
+    CHECK(file.kept.start.place.x == kept.start.place.x);
+    CHECK(file.kept.start.turn == kept.start.turn);
+}
+
+TEST_CASE("Names that give one file name each get a file of their own, and nothing is replaced") {
+    Shelf mine;
+    const std::vector<std::string> names{"My park", "My park!", "my_park", "Парк", "公园", "!!!"};
+    for (std::size_t each = 0; each < names.size(); ++each)
+        REQUIRE(mine.shelf.keep(kept_field(names[each], static_cast<int>(each))).done());
+    mine.look();
+    REQUIRE(mine.shelf.parks().size() == names.size());
+    for (std::size_t each = 0; each < names.size(); ++each) {
+        const auto *park = mine.shelf.named(names[each]);
+        REQUIRE(park);
+        CHECK(mine.shelf.open(park->entry).kept.park == field(static_cast<int>(each)));
+    }
+    CHECK(mine.shelf.named("My park!")->entry == "skatepark/scenes/my-park-2.json");
+}
+
+TEST_CASE(
+    "A broken, a newer and a deeply nested file stay in the list with a message and are never replaced") {
+    Shelf mine;
+    const std::vector<std::pair<std::string, std::string>> files{
+        {"skatepark/scenes/broken.json", "{ not a park"},
+        {"skatepark/scenes/deep-format.json", skatepark::testing::deeply_nested("format")},
+        {"skatepark/scenes/deep-version.json", skatepark::testing::deeply_nested("version")},
+        {"skatepark/scenes/future.json", skatepark::testing::newer_park("Future")}};
+    for (const auto &[entry, text] : files)
+        mine.store->write(entry, text);
+    mine.store->write("skatepark/scenes/other.txt", "not listed");
+    mine.store->write("skatepark/scenes/deeper/other.json", "not listed");
+    mine.store->write("demo/scenes/other.json", "not listed");
+    CHECK(mine.names() == std::vector<std::string>{"broken", "deep-format", "deep-version", "Future"});
+    for (const auto &park : mine.shelf.parks()) {
+        CHECK_FALSE(park.opens());
+        CHECK_FALSE(park.message.empty());
+        CHECK_FALSE(mine.shelf.rename(park.entry, "New").done());
+        CHECK_FALSE(mine.shelf.copy(park.entry).done());
+    }
+    CHECK(mine.shelf.open("skatepark/scenes/future.json").newer);
+    for (const auto *name : {"Broken", "Deep format", "Deep version", "Future"})
+        CHECK(mine.shelf.keep(kept_field(name)).done());
+    for (const auto &[entry, text] : files)
+        CHECK(mine.text(entry) == text);
+    CHECK(mine.names().size() == 8);
+}
+
+TEST_CASE("A renamed park keeps its file, park and start") {
+    Shelf mine;
+    const auto entry = mine.shelf.keep(kept_field("Street", 2)).entry;
+    const auto done = mine.shelf.rename(entry, "Plaza");
+    CHECK(done.done());
+    CHECK(done.entry == entry);
+    CHECK(mine.names() == std::vector<std::string>{"Plaza"});
+    CHECK(mine.shelf.open(entry).kept.park == field(2));
+    CHECK_FALSE(mine.shelf.rename(entry, "").done());
+    CHECK_FALSE(mine.shelf.rename(entry, std::string(61, 'a')).done());
+    CHECK_FALSE(mine.shelf.rename("skatepark/scenes/gone.json", "Plaza").done());
+    CHECK(mine.names() == std::vector<std::string>{"Plaza"});
+}
+
+TEST_CASE("Every copy has a name of its own, also when the name is as long as a name can be") {
+    Shelf mine;
+    const auto entry = mine.shelf.keep(kept_field("Street", 1)).entry;
+    CHECK(mine.shelf.copy(entry).name == "Street copy");
+    CHECK(mine.shelf.copy(entry).name == "Street copy 2");
+    CHECK(mine.shelf.copy(entry).name == "Street copy 3");
+    CHECK(mine.names().size() == 4);
+    std::string wide;
+    for (int each = 0; each < 30; ++each)
+        wide += "é";
+    const auto longest = mine.shelf.keep(kept_field(wide, 2)).entry;
+    for (int each = 0; each < 12; ++each) {
+        const auto copy = mine.shelf.copy(longest);
+        REQUIRE(copy.done());
+        CHECK(copy.name.size() <= kinetra_lab::scene_name_longest);
+        CHECK(kinetra_lab::valid_utf8(copy.name));
+        CHECK(mine.shelf.open(copy.entry).kept.park == field(2));
+    }
+    CHECK(mine.names().size() == 17);
+}
+
+TEST_CASE("A removed park is gone and the others stay, also while the list is still being read") {
+    Shelf mine;
+    for (const auto *name : {"Ann", "Bob", "Cas"})
+        REQUIRE(mine.shelf.keep(kept_field(name)).done());
+    mine.shelf.look();
+    REQUIRE(mine.shelf.read_next());
+    REQUIRE(mine.shelf.read_next());
+    CHECK(mine.shelf.remove("skatepark/scenes/ann.json").done());
+    CHECK(mine.shelf.read_next());
+    CHECK_FALSE(mine.shelf.read_next());
+    CHECK(mine.names() == std::vector<std::string>{"Bob", "Cas"});
+}
+
+TEST_CASE("A full or refusing disk says so and leaves every park as it was") {
+    Shelf mine;
+    const auto entry = mine.shelf.keep(kept_field("Street", 1)).entry;
+    const auto before = mine.text(entry);
+    for (const auto mood : {MoodyStore::Mood::full, MoodyStore::Mood::refuses_writing}) {
+        mine.store->feels(mood);
+        CHECK_FALSE(mine.shelf.keep(kept_field("Plaza")).done());
+        CHECK_FALSE(mine.shelf.replace(entry, kept_field("Street", 3)).done());
+        CHECK_FALSE(mine.shelf.rename(entry, "Plaza").done());
+        CHECK_FALSE(mine.shelf.copy(entry).done());
+        CHECK(mine.names() == std::vector<std::string>{"Street"});
+        CHECK(mine.text(entry) == before);
+    }
+    mine.store->feels(MoodyStore::Mood::refuses_removing);
+    CHECK_FALSE(mine.shelf.remove(entry).done());
+    CHECK(mine.names() == std::vector<std::string>{"Street"});
+    mine.store->feels(MoodyStore::Mood::refuses_listing);
+    mine.look();
+    CHECK(mine.shelf.parks().empty());
+    CHECK(mine.shelf.message() == "Your parks could not be listed: the folder is locked");
+    CHECK_FALSE(mine.shelf.keep(kept_field("Plaza")).done());
+}
+
+TEST_CASE("The spaces around a name do not count") {
+    CHECK(skatepark::trimmed("  My park ") == "My park");
+    CHECK(skatepark::trimmed("a") == "a");
+    CHECK(skatepark::trimmed("   ").empty());
+    CHECK(skatepark::trimmed("").empty());
+}
