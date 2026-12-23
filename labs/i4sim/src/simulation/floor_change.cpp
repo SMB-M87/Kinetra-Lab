@@ -362,7 +362,7 @@ void ContactResolver::carry_over(const ContactResolver &before, const CarriedUni
 }
 
 void SafetyStop::carry_over(const SafetyStop &before, const CarriedUnits &movers) {
-    for (std::size_t i = 0; i < before.stopped_until_.size(); ++i)
+    for (std::size_t i = 0; i < std::min(before.stopped_until_.size(), movers.numbers.size()); ++i)
         if (const auto now = movers.numbers[i]) {
             stopped_until_.resize(*now + 1);
             stopped_until_[*now] = movers.moved[i] ? 0 : before.stopped_until_[i];
