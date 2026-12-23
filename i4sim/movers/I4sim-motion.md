@@ -25,7 +25,7 @@ A mover drives at most 400 millimeters per second and accelerates with at most 2
 
 ## Planning the route
 
-The floor is divided into cells, and Kinetra's A* looks for the cheapest way through them on a [weighted grid](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation). Cheapest is not always shortest. Every mover makes the cells it covers more expensive, and that map, the *heatmap*, is refreshed every 0.05 seconds. New routes therefore bend around crowded places by themselves. A route is checked for the mover's full rectangle, not only for its center, so it never leads through a gap that is too narrow.
+The floor is divided into cells, and Kinetra's A* looks for the cheapest way through them on a [weighted grid](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation). Cheapest is not always shortest. Every mover makes the cells it covers more expensive, and that map, the *heatmap*, is refreshed every 0.05 seconds. New routes therefore bend around crowded places by themselves. A route is checked for the mover's full rectangle, not only for its center, so it never leads through a gap that is too narrow. Between two routes that cost the same, the numbering of the cells decides, unless a switch for experiments lets [the direction of travel](I4sim-tests-metamorphic#ties-by-the-direction-of-travel) do so.
 
 A mover that gets no further for half a second plans its route again. Progress is measured along the route that remains, not as the crow flies, because a detour that moves away from the goal is progress too. Being in a crowded cell is no reason to plan again: a mover makes its own cell expensive as well.
 

@@ -28,7 +28,9 @@ The toolbar above the report is the exception: a press on `?`, SETTINGS or [GIF]
 
 **The busiest places** is a map of the floor in the colors of the heatmap layer: it shows where movers spent their time, summed over the whole run. A crowd in front of one station shows at a glance.
 
-**The movers that waited most** and **the longest stalls** name four of each. A *stall* is a mover that wants to go somewhere and gets no closer. For each the report says when it began, how long it took, who stood in the way, and which producer was nearest.
+**The movers that waited most** and **the longest stalls** name four of each. A *stall* is a mover that wants to go somewhere and gets no closer. A line reads for example `0:00:10  M2 near Kuka_1 · 2 s · blocked by M4`: when it began, which mover, the nearest producer, how long it took, and why.
+
+The reason is what the [stall detector](I4sim-stalls#noticing-a-stall) found at the start: *blocked by*, *head-on with* or *pushed back by* another mover, or *back and forth*. When it found none, the line ends at the length. A stall that has not ended says *still on*, and its reason begins with *first*, as in *first blocked by M4*, because that mover may have left since. In a window so small that the reasons would push a whole section off the report, all stall lines leave them out.
 
 **Disruptions** appears once you have broken something. It lists the latest four and tells whether the floor came back to its old pace ([how the floor recovers](I4sim-disruptions#how-the-floor-recovers)).
 

@@ -41,7 +41,7 @@ Short tests show that single steps behave. Whether a turned factory is as produc
 | `translate` | `{"x": mm, "y": mm}` |
 | `relabel` | `"reverse"`, or `"shuffle"` drawn from the run's seed |
 
-[metamorphic.json](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/experiments/metamorphic.json) and [metamorphic-quarter.json](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/experiments/metamorphic-quarter.json) compare the transformed floors with the floor itself. They pass when products per hour are the same within 1 %, a [gate](Tools-bench-gates) of the rule `equivalent`.
+[metamorphic.json](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/experiments/metamorphic.json) and [metamorphic-quarter.json](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/experiments/metamorphic-quarter.json) compare the transformed floors with the floor itself. A third, `metamorphic-ties.json`, does so for the half turn with [ties by the direction of travel](I4sim-tests-metamorphic#ties-by-the-direction-of-travel). They pass when products per hour are the same within 1 %, a [gate](Tools-bench-gates) of the rule `equivalent`.
 
 Braking and waiting are only reported there. A few bad seeds dominate those numbers, so that thirty seeds cannot settle them. A clear difference still shows as a finding with the command that repeats it.
 
