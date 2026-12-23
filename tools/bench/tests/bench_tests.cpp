@@ -275,7 +275,8 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                              "guarantee.json",
                              "guarantee-1600.json",
                              "guarantee-mutation.json",
-                             "guarantee-mutation-smoke.json"}) {
+                             "guarantee-mutation-smoke.json",
+                             "plan-only.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
     }
