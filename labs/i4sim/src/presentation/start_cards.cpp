@@ -56,6 +56,14 @@ std::shared_ptr<const RgbaImage> new_floor_picture() {
     canvas.rectangle({middle - down, down * 2}, accent);
     return image(canvas);
 }
+
+std::shared_ptr<const RgbaImage> picture_or_none(const Blueprint &floor) {
+    try {
+        return floor_picture(floor);
+    } catch (const std::exception &) {
+        return nullptr;
+    }
+}
 }
 
 std::shared_ptr<const RgbaImage> floor_picture(const Blueprint &floor) {
@@ -129,7 +137,7 @@ std::vector<StartCard> own_cards(FloorFiles &files) {
         cards.push_back({.kind = opens ? StartCardKind::own : StartCardKind::broken,
                          .name = file.name,
                          .text = floor_card_text(file, files.now()),
-                         .picture = opens ? floor_picture(*file.floor) : nullptr,
+                         .picture = opens ? picture_or_none(*file.floor) : nullptr,
                          .floor = std::move(file)});
     }
     return cards;

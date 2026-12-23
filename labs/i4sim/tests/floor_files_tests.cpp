@@ -366,6 +366,23 @@ TEST_CASE("an unreadable and a newer floor are listed with the reason and never 
     CHECK(shelf.store->kept.at(late) == before.at(late));
 }
 
+TEST_CASE("a floor too small to draw has a card without a picture, and the floor beside it keeps its own") {
+    Shelf shelf;
+    const auto good = shelf.keep();
+    auto speck = nlohmann::json::parse(shelf.store->kept.at(good.entry));
+    auto &floor = speck.at("data").at("blueprint");
+    floor["dimension"] = floor["cellSize"] = {{"X", 1e-37}, {"Y", 1e-37}};
+    floor["producers"] = floor["movers"] = floor["forbiddenZones"] = nlohmann::json::array();
+    shelf.store->kept["i4sim/floors/speck.json"] = speck.dump();
+    const auto cards = own_cards(shelf.files);
+    REQUIRE(cards.size() == 3);
+    for (const auto &card : cards) {
+        CAPTURE(card.text);
+        CHECK(card.kind != StartCardKind::broken);
+        CHECK((card.picture == nullptr) == (card.floor && card.floor->entry == "i4sim/floors/speck.json"));
+    }
+}
+
 TEST_CASE("a floor that changed in another window is not written over") {
     Shelf shelf;
     auto mine = shelf.keep();
