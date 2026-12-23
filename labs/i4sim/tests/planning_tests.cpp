@@ -902,6 +902,17 @@ class SealedPassage {
         const std::vector<std::string> word{std::istream_iterator<std::string>(words), {}};
         return word.size() > 5 ? unsigned(std::stoul(word[word.size() - 5])) : 0;
     }
+    std::size_t trips() const {
+        std::istringstream lines(stored());
+        std::size_t trips = 0;
+        for (std::string line; std::getline(lines, line);)
+            trips += line.starts_with("makeway.trip 1");
+        return trips;
+    }
+    void switch_off() {
+        auto now = goals();
+        make_way_.forget_waits(now);
+    }
     void store_and_restore() {
         std::istringstream in(stored());
         kinetra::StateReader reader(in);
@@ -1360,15 +1371,13 @@ TEST_CASE(
 }
 
 namespace {
-Simulation yielding_into_a_third() {
+Simulation on_two_lanes(float length, const std::vector<Vec2> &starts, const std::vector<Vec2> &goals) {
     Blueprint floor;
-    floor.name = "four movers on two lanes";
-    floor.dimension = {1000, 400};
+    floor.name = "movers on two lanes";
+    floor.dimension = {length, 400};
     floor.cell_size = {200, 200};
     floor.mover_max_extent = 155;
     floor.producer_max_queue = 2;
-    const std::vector<Vec2> starts{{300, 300}, {100, 300}, {100, 100}, {700, 300}},
-        goals{{300, 100}, {900, 100}, {500, 100}, {100, 100}};
     for (std::size_t i = 0; i < starts.size(); ++i)
         floor.movers.push_back(
             {std::to_string(i), Model::apm4330, starts[i] - mover_spec(Model::apm4330).dimension / 2});
@@ -1379,6 +1388,24 @@ Simulation yielding_into_a_third() {
         REQUIRE(simulation.move_to(i, goals[i]));
     simulation.run();
     return simulation;
+}
+
+Simulation yielding_into_a_third() {
+    return on_two_lanes(1000, {{300, 300}, {100, 300}, {100, 100}, {700, 300}},
+                        {{300, 100}, {900, 100}, {500, 100}, {100, 100}});
+}
+
+Simulation meeting_the_one_let_pass() {
+    return on_two_lanes(1200, {{1100, 300}, {900, 300}, {700, 300}, {900, 100}, {1100, 100}},
+                        {{700, 300}, {500, 100}, {1100, 100}, {900, 100}, {100, 300}});
+}
+
+std::size_t most_yields_for_one(const Simulation &simulation) {
+    std::vector<std::size_t> yields(simulation.fleet().movers.size());
+    for (const auto &yield : simulation.fleet().yields)
+        if (yield)
+            ++yields[yield->beneficiary];
+    return *std::ranges::max_element(yields);
 }
 
 std::string stored(const Simulation &simulation) {
@@ -1422,6 +1449,49 @@ TEST_CASE("a snapshot at any tick of a wait that is still open goes on as the ru
         REQUIRE(stored(again) == stored(ran_on));
     }
     CHECK(open > 0);
+}
+
+TEST_CASE("a mover that meets the one being let pass yields to it too, and all reach their goal") {
+    auto simulation = meeting_the_one_let_pass();
+    Observed observed;
+    std::size_t most = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        observed.tick(simulation);
+        most = std::max(most, most_yields_for_one(simulation));
+    }
+    CHECK(most == 2);
+    CHECK(observed.planning.cycles().found > 0);
+    CHECK(observed.planning.cycles().late == 0);
+    for (const auto &mover : simulation.fleet().movers)
+        CHECK_FALSE(mover.moving());
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+namespace {
+void goes_on_after_a_snapshot(const Simulation &simulation) {
+    CAPTURE(simulation.ticks());
+    const auto text = stored(simulation);
+    std::istringstream in(text);
+    auto again = Simulation::restored(in);
+    REQUIRE(stored(again) == text);
+    auto ran_on = simulation;
+    for (int i = 0; i < 600; ++i) {
+        ran_on.tick();
+        again.tick();
+    }
+    REQUIRE(stored(again) == stored(ran_on));
+}
+}
+
+TEST_CASE("a snapshot while two movers yield to one goes on as the run does") {
+    auto simulation = meeting_the_one_let_pass();
+    std::size_t twice = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        if (most_yields_for_one(simulation) == 2 && twice++ % 10 == 0)
+            goes_on_after_a_snapshot(simulation);
+    }
+    CHECK(twice > 0);
 }
 
 TEST_CASE("one member of each cycle yields in the tick the cycle closes, and all reach their goal") {
@@ -1536,6 +1606,110 @@ TEST_CASE("after a remedy that failed nobody is asked while the holder or the mo
         scene.drive(driving, 0.5f);
         CHECK(yields_within(scene, 0, 4 * scene.retry()));
     }
+}
+
+namespace {
+SealedPassage another_meets_the_one_let_pass(bool arrived) {
+    auto scene = head_on_after_a_remedy(200);
+    scene.place(1, arrived ? scene.refuge(1) : Vec2{1100, 250});
+    if (!arrived)
+        scene.drive(1, 2);
+    scene.steer();
+    REQUIRE(scene.yields_still(1) == arrived);
+    scene.place(2, {1500, 300});
+    scene.send(2, {100, 300});
+    return scene;
+}
+}
+
+TEST_CASE("a second mover yields at once when it meets the one that is let pass, also after a snapshot") {
+    for (const bool arrived : {false, true}) {
+        CAPTURE(arrived);
+        std::vector<std::string> states;
+        for (const bool restored : {false, true}) {
+            auto scene = another_meets_the_one_let_pass(arrived);
+            REQUIRE(yields_along({{0, 2}, {2, 0}}, scene, 2, 1));
+            CHECK(scene.yields(1));
+            CHECK_FALSE(scene.yields(0));
+            if (restored)
+                scene.store_and_restore();
+            for (std::uint64_t tick = 0; tick < 6 * scene.retry(); ++tick) {
+                scene.wait_for(std::nullopt, 1);
+                scene.steer();
+            }
+            states.push_back(scene.stored());
+        }
+        CHECK(states[0] == states[1]);
+    }
+}
+
+TEST_CASE("in one cycle with a mover on its way aside nobody else is asked, and somebody is once it stands") {
+    const std::vector<kinetra::DirectedEdge> waits{{0, 2}, {0, 1}, {1, 0}, {2, 0}};
+    auto on_its_way = another_meets_the_one_let_pass(false);
+    on_its_way.wait_for(std::nullopt, on_its_way.retry());
+    CHECK_FALSE(yields_along(waits, on_its_way, 2, on_its_way.retry() - 1));
+    CHECK(on_its_way.yields(1));
+    auto standing = another_meets_the_one_let_pass(true);
+    standing.wait_for(std::nullopt, standing.retry());
+    CHECK(yields_along(waits, standing, 2, 1));
+    CHECK(standing.yields(1));
+}
+
+TEST_CASE("while only the mover that stands aside holds the one it lets pass, nothing new is tried") {
+    auto scene = head_on_after_a_remedy(200);
+    const Vec2 refuge = scene.refuge(1);
+    scene.place(1, refuge);
+    scene.steer();
+    scene.wait_for(std::nullopt, 2 * scene.retry());
+    scene.progress(0).best_remaining = 1;
+    for (std::uint64_t tick = 0; tick < 3 * scene.retry(); ++tick) {
+        scene.place(1, refuge - Vec2{0, (tick / 10) % 2 == 0 ? 15.f : 0.f});
+        scene.wait_for_each_other(1);
+        REQUIRE(scene.yields_still(1));
+        REQUIRE_FALSE(scene.yields(0));
+        REQUIRE(scene.progress(0).best_remaining == 1);
+    }
+}
+
+TEST_CASE("a mover let pass by a second is let pass by another once the first yield has ended") {
+    auto scene = another_meets_the_one_let_pass(true);
+    REQUIRE(yields_along({{0, 2}, {2, 0}}, scene, 2, 1));
+    scene.place(2, scene.refuge(2));
+    scene.steer();
+    scene.send(1, {100, 300});
+    REQUIRE_FALSE(scene.yields(1));
+    scene.place(1, {1100, 300});
+    scene.wait_for(std::nullopt, scene.retry());
+    REQUIRE(scene.yields(2));
+    CHECK(yields_along({{0, 1}, {1, 0}}, scene, 1, scene.retry()));
+    CHECK(scene.yields(2));
+    CHECK(scene.trips() == 2);
+}
+
+TEST_CASE("a second yield that a new goal ended leaves nothing behind when the mover yields again") {
+    auto scene = another_meets_the_one_let_pass(true);
+    REQUIRE(yields_along({{0, 2}, {2, 0}}, scene, 2, 1));
+    scene.place(2, scene.refuge(2));
+    scene.steer();
+    scene.send(1, {100, 300});
+    scene.place(1, {500, 300});
+    scene.wait_for(std::nullopt, scene.retry());
+    REQUIRE(scene.trips() == 1);
+    scene.send(2, {100, 300});
+    scene.place(2, {1500, 300});
+    REQUIRE_FALSE(scene.yields(2));
+    REQUIRE(yields_along({{0, 2}, {2, 0}}, scene, 2, 1));
+    CHECK(scene.trips() == 1);
+}
+
+TEST_CASE("switching the wait-for graph off forgets the first and the second yield") {
+    auto scene = another_meets_the_one_let_pass(true);
+    REQUIRE(yields_along({{0, 2}, {2, 0}}, scene, 2, 1));
+    REQUIRE(scene.trips() == 2);
+    scene.switch_off();
+    CHECK_FALSE(scene.yields(1));
+    CHECK_FALSE(scene.yields(2));
+    CHECK(scene.trips() == 0);
 }
 
 TEST_CASE("a mover that stands at its refuge stays there while the other has yet to pass") {

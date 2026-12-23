@@ -26,6 +26,7 @@ struct Yield {
     std::size_t beneficiary{};
     bool arrived{};
     bool cleared{};
+    bool second{};
 };
 
 struct RouteProgress {

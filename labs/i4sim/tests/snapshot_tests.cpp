@@ -798,7 +798,7 @@ TEST_CASE("an i4sim snapshot refuses a yield whose beneficiary is beyond the fle
     REQUIRE(yield != std::string::npos);
     const auto end = text.find('\n', yield + 1);
     const auto words = words_of_line(text.substr(yield), "yield");
-    REQUIRE(words.size() == 8);
+    REQUIRE(words.size() == 9);
     const auto cleared = text.rfind(' ', end);
     const auto arrived = text.rfind(' ', cleared - 1);
     const auto beneficiary = text.rfind(' ', arrived - 1);

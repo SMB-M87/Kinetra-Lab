@@ -332,6 +332,7 @@ void MakeWay::restore_state(StateReader &in, std::size_t movers) {
 
 void MakeWay::store_waits(StateWriter &out, const Fleet &fleet) const {
     yields_.store_state(out);
+    second_yields_.store_state(out);
     out.line("waits") << waits_.size();
     for (const auto &wait : waits_) {
         out.line("wait") << wait.has_value();
@@ -344,7 +345,8 @@ void MakeWay::store_waits(StateWriter &out, const Fleet &fleet) const {
     for (const auto &yield : fleet.yields) {
         out.line("yield") << yield.has_value();
         if (yield) {
-            out << yield->origin << yield->since << yield->beneficiary << yield->arrived << yield->cleared;
+            out << yield->origin << yield->since << yield->second << yield->beneficiary << yield->arrived
+                << yield->cleared;
             yield->route.store_state(out);
         }
     }
@@ -352,6 +354,7 @@ void MakeWay::store_waits(StateWriter &out, const Fleet &fleet) const {
 void MakeWay::restore_waits(StateReader &in, Fleet &fleet) {
     const auto movers = fleet.movers.size();
     yields_.restore_state(in, movers);
+    second_yields_.restore_state(in, movers);
     waits_.assign(in.count("waits", movers), std::nullopt);
     for (auto &wait : waits_)
         if (in.line("wait").value<bool>()) {
@@ -365,7 +368,7 @@ void MakeWay::restore_waits(StateReader &in, Fleet &fleet) {
     for (auto &yield : fleet.yields)
         if (in.line("yield").value<bool>()) {
             yield.emplace();
-            in >> yield->origin >> yield->since;
+            in >> yield->origin >> yield->since >> yield->second;
             yield->beneficiary = checked(in.value<std::size_t>(), movers, "yield's beneficiary");
             in >> yield->arrived >> yield->cleared;
             yield->route.restore_state(in);
