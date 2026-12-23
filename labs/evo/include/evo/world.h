@@ -1,6 +1,7 @@
 #pragma once
 
 #include "evo/brain.h"
+#include "evo/climate.h"
 #include "evo/crafting.h"
 #include "evo/ecology.h"
 #include "evo/genes.h"
@@ -125,6 +126,7 @@ struct WorldSettings {
     Ecology ecology{Ecology::pieces};
     FlowSettings flow{};
     GroundSettings ground{};
+    ClimateSettings climate{};
     float imitation_rate{0};
     float experience_rate{0};
     float reward_rate{0};
@@ -338,6 +340,7 @@ class World {
     kinetra::Aabb bounds() const { return bounds_; }
     const Plants *plants() const { return plants_ ? &*plants_ : nullptr; }
     const Ground *ground() const { return ground_ ? &*ground_ : nullptr; }
+    std::optional<float> season(kinetra::Vec2 point) const;
     const OpenTerrain *open_terrain() const { return open_ ? &*open_ : nullptr; }
     void explore(kinetra::Aabb view);
     std::optional<kinetra::Aabb> rift_gate() const { return rift_gate_; }
@@ -402,6 +405,7 @@ class World {
     std::optional<OpenTerrain> open_;
     std::optional<Plants> plants_;
     std::optional<Ground> ground_;
+    std::optional<Climate> climate_;
     std::optional<kinetra::Aabb> rift_gate_, beyond_rift_;
     std::array<bool, region_count> reached_{};
     std::optional<River> river_;
@@ -428,10 +432,19 @@ class World {
     kinetra::Vec2 free_point(float margin, kinetra::Aabb region, std::mt19937 &random);
     kinetra::Aabb box_round(kinetra::Vec2 center) const;
     std::vector<kinetra::Vec2> homes() const;
-    kinetra::Aabb region_resource_box(float home_share, std::mt19937 &random);
+    struct ResourceBox {
+        kinetra::Aabb area;
+        bool round_creature{};
+    };
+    struct ResourcePoint {
+        kinetra::Vec2 at;
+        bool round_creature{};
+    };
+    ResourceBox region_resource_box(float home_share, std::mt19937 &random);
     kinetra::Aabb first_ground() const;
-    kinetra::Aabb resource_box(std::mt19937 &random);
-    kinetra::Vec2 resource_point(float margin, std::mt19937 &random);
+    bool on_first_ground() const { return has_regions() && settings_.settling && tally_.fires_lit == 0; }
+    ResourceBox resource_box(std::mt19937 &random);
+    ResourcePoint resource_point(float margin, std::mt19937 &random);
     void grow_wood_near_bank();
     void grow_stone_across();
     bool on_stone_ground(const Loose &piece) const;
@@ -514,7 +527,12 @@ class World {
     void rest_squares();
     std::vector<PlantMark> plant_marks() const;
     bool in_gate(kinetra::Vec2 point, float margin) const;
-    void grow_piece();
+    bool make_room();
+    struct FoodSeason {
+        float round_creatures{1}, most{1};
+    };
+    FoodSeason food_season() const;
+    void grow_piece(const std::optional<FoodSeason> &season);
     void lay_food(kinetra::Vec2 point, FoodSource source);
     void wear_ground();
     float field_pace(kinetra::Vec2 field) const;

@@ -159,3 +159,36 @@ execute_process(COMMAND "${PROGRAM}" --open-world --ground watch --seconds 1
 if(NOT result EQUAL 0 OR NOT output MATCHES "\nGround: watch, ")
     message(FATAL_ERROR "The release world did not take a ground:\n${output}")
 endif()
+
+set(seasons --unschooled --settle --seasons on --seed 4)
+execute_process(COMMAND "${PROGRAM}" ${seasons} --seconds 20 --save-world "${TEST_DIR}/seasons-first.world"
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nSeasons: on, a year of 1200 s" OR output MATCHES "\nGround: ")
+    message(FATAL_ERROR "The world with seasons was not stored:\n${output}")
+endif()
+execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/seasons-first.world" --seconds 10
+        --save-world "${TEST_DIR}/seasons-second.world"
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nSeasons: on, ")
+    message(FATAL_ERROR "The stored world with seasons did not go on:\n${output}")
+endif()
+execute_process(COMMAND "${PROGRAM}" ${seasons} --seconds 30 --save-world "${TEST_DIR}/seasons-whole.world"
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "The whole run with seasons failed:\n${output}")
+endif()
+execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${TEST_DIR}/seasons-second.world"
+        "${TEST_DIR}/seasons-whole.world" RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "The world with seasons that went on is not the one that ran the whole time")
+endif()
+execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/seasons-first.world" --seasons off --seconds 5
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(result EQUAL 0 OR NOT output MATCHES "^This world has --seasons on, which it keeps")
+    message(FATAL_ERROR "A world with seasons lost them:\n${output}")
+endif()
+execute_process(COMMAND "${PROGRAM}" --open-world --ground on --seasons on --seconds 1
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nGround: on, " OR NOT output MATCHES "\nSeasons: on, ")
+    message(FATAL_ERROR "The release world did not take a ground and seasons:\n${output}")
+endif()
