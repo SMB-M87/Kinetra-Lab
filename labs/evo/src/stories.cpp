@@ -161,43 +161,31 @@ class Moment {
     std::vector<Catch> catches_;
 
     void find_catches() {
-        struct Eater {
-            const Seen *hunter;
-            std::uint32_t meals;
-        };
-        std::vector<Eater> eaters;
-        const auto ate = [&](std::uint32_t id, Role role, std::uint32_t eaten) {
-            const auto *hunter = with_id(before_, id);
-            if (role == Role::hunter && hunter && eaten > hunter->eaten)
-                eaters.push_back({hunter, eaten - hunter->eaten});
-        };
         const auto caught = [](const Death &death) { return death.cause == Cause::caught; };
         if (std::ranges::none_of(world_.deaths(), caught))
             return;
+        std::vector<const Seen *> eaters;
+        const auto look = [&](std::uint32_t id, Role role, std::uint32_t eaten) {
+            const auto *hunter = with_id(before_, id);
+            if (role == Role::hunter && hunter && eaten > hunter->eaten)
+                eaters.push_back(hunter);
+        };
         for (const auto &creature : world_.creatures())
-            ate(creature.id, creature.role, creature.eaten);
+            look(creature.id, creature.role, creature.eaten);
         for (const auto &death : world_.deaths())
-            ate(death.id, death.role, death.eaten);
+            look(death.id, death.role, death.eaten);
+        if (eaters.empty())
+            return;
         for (const auto &death : world_.deaths()) {
             if (!caught(death))
                 continue;
-            const auto place = place_of(death.id);
-            Eater *nearest = nullptr;
-            for (auto &eater : eaters)
-                if (eater.meals > 0 &&
-                    (!nearest || (place && kinetra::distance(eater.hunter->position, *place) <
-                                               kinetra::distance(nearest->hunter->position, *place))))
-                    nearest = &eater;
-            if (!nearest && !place)
-                continue;
-            Scene scene{.place = place ? *place : nearest->hunter->position,
-                        .other = death.id,
-                        .children = death.children};
-            if (nearest) {
-                --nearest->meals;
-                scene.subject = nearest->hunter->id;
-            }
-            catches_.push_back({&death, scene});
+            const auto known = place_of(death.id);
+            const auto place = known ? *known : eaters.front()->position;
+            const auto *hunter = *std::ranges::min_element(
+                eaters, {}, [&](const Seen *eater) { return kinetra::distance(eater->position, place); });
+            catches_.push_back(
+                {&death,
+                 {.place = place, .subject = hunter->id, .other = death.id, .children = death.children}});
         }
     }
 
@@ -225,13 +213,7 @@ class Moment {
         return scenes;
     }
 
-    bool teaches(const Camp &camp, const Seen &pupil, Craft craft, float reach) const {
-        return camp.tribe == pupil.tribe && kinetra::distance(camp.center, pupil.position) <= reach &&
-               (craft == Craft::fire || shows(camp.shows, craft));
-    }
-
     std::vector<Scene> found(std::uint8_t tribe, Craft craft) const {
-        const auto &settings = world_.settings();
         const auto knows_now = [&](std::uint32_t id) {
             if (const auto *creature = with_id(world_.creatures(), id))
                 return shows(creature->know_how, craft);
@@ -244,18 +226,11 @@ class Moment {
             if (creature.tribe != tribe || creature.role != Role::grazer || shows(creature.know_how, craft) ||
                 !knows_now(creature.id))
                 continue;
-            const bool taught =
-                std::ranges::any_of(camps_before_,
-                                    [&](const Camp &camp) {
-                                        return camp.fire &&
-                                               teaches(camp, creature, craft, settings.fire_glow);
-                                    }) ||
-                std::ranges::any_of(world_.camps(), [&](const Camp &camp) {
-                    return std::ranges::any_of(scenes, [&](const Scene &scene) {
-                        return kinetra::distance(scene.place, camp.center) < settings.camp_radius &&
-                               teaches(camp, creature, craft, settings.fire_glow);
-                    });
-                });
+            const bool taught = std::ranges::any_of(camps_before_, [&](const Camp &camp) {
+                return camp.fire && camp.tribe == tribe &&
+                       kinetra::distance(camp.center, creature.position) <= world_.settings().fire_glow &&
+                       (craft == Craft::fire || shows(camp.shows, craft));
+            });
             if (!taught)
                 scenes.push_back({.place = creature.position, .subject = creature.id});
         }

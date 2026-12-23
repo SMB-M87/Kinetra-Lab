@@ -123,6 +123,18 @@ void check_event(const evo::World &world, const Before &before, const evo::Story
         CHECK(camp->tribe == story.tribe);
         CHECK(camp->fire);
         break;
+    case StoryKind::night_dark:
+        CHECK(std::ranges::none_of(
+            world.camps(), [&](const evo::Camp &each) { return each.tribe == story.tribe && each.fire; }));
+        if (camp) {
+            CHECK(camp->tribe == story.tribe);
+        } else {
+            REQUIRE(actor);
+            CHECK(actor->tribe == story.tribe);
+            CHECK(std::ranges::none_of(world.camps(),
+                                       [&](const evo::Camp &each) { return each.tribe == story.tribe; }));
+        }
+        break;
     case StoryKind::crossed:
         REQUIRE(camp);
         CHECK(camp->ford);
@@ -371,6 +383,43 @@ TEST_CASE("a catch shows its hunter beside its prey, a line the night took outdo
     CHECK(std::ranges::none_of(dawn.stories, [](const evo::Story &story) {
         return story.role == evo::Role::hunter && !of_chronicle(story);
     }));
+}
+
+TEST_CASE(
+    "in a crowd where several hunters eat in one tick each catch shows a hunter that ate there (#647)") {
+    auto settings = bare(60, 20);
+    settings.population_limit = 200;
+    evo::World world(settings, 2, std::vector<evo::Founder>{{chaser(), 0}, {chaser(), 1, evo::Role::hunter}});
+    const auto told = watch(world, 5);
+    std::set<std::pair<std::uint64_t, std::uint32_t>> eaters;
+    std::set<std::uint64_t> ticks;
+    for (const auto &story : told.stories)
+        if (story.kind == StoryKind::caught) {
+            eaters.emplace(story.tick, *story.subject);
+            ticks.insert(story.tick);
+        }
+    CHECK(eaters.size() > ticks.size());
+}
+
+TEST_CASE("a night without a fire is told at the tribe's cold camp, or at its oldest grazer without one "
+          "(#647)") {
+    for (const bool camps : {true, false}) {
+        CAPTURE(camps);
+        auto settings = evo::one_line_settings();
+        settings.night.day_seconds = 60;
+        settings.night.night_seconds = 2;
+        settings.settling = camps;
+        settings.fire_wood = 1000;
+        auto world = line(settings, 5);
+        const auto told = watch(world, 61);
+        REQUIRE(world.camps().empty() != camps);
+        const auto *dark = told.first(StoryKind::night_dark);
+        REQUIRE(dark);
+        CHECK(told.count(StoryKind::night_dark) == 1);
+        CHECK(dark->subject.has_value() != camps);
+        if (camps)
+            CHECK(dark->place == world.camps()[0].center);
+    }
 }
 
 TEST_CASE("the first way across the river and a place that comes in sight are told with who did it (#647)") {
