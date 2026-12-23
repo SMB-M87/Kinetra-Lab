@@ -5,6 +5,7 @@
 #include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/snapshot.h"
+#include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/floor_changes.h"
 #include "i4sim/testing/floors.h"
 #include "i4sim/testing/invariants.h"
@@ -766,6 +767,95 @@ TEST_CASE("a stall under way at a change ends there and keeps its place in the r
     tick(changed, 1000);
     CHECK(changed.stalls().stall_count() > stalls);
     CHECK_FALSE(run_report(changed).stalls.empty());
+}
+
+TEST_CASE("what a change cuts off ends in the event log before the change, and starts anew after it") {
+    const auto cut = [](Simulation run, EventKind start, EventKind end, int ticks_after) {
+        run.record_events(true);
+        const auto open = [&run] { return test::open_spells(run.event_log().events()).open; };
+        const auto last = [&run] {
+            return run.event_log().empty() ? EventKind::contact : run.event_log().events().back().kind;
+        };
+        while (last() != start && run.ticks() < 13000)
+            run.tick();
+        REQUIRE(last() == start);
+        REQUIRE_FALSE(open().empty());
+        const auto events = run.event_log().size();
+        auto changed = changed_floor(run, one_column_more(run));
+        const auto faults = test::faults_of_change(run, changed);
+        CHECK_MESSAGE(faults.empty(), (faults.empty() ? "" : faults.front()));
+        const auto added = changed.event_log().events().subspan(events);
+        CHECK(std::ranges::count(added, end, &SimulationEvent::kind) > 0);
+        CHECK(run.event_log().size() == events);
+
+        auto silent = run;
+        silent.record_events(false);
+        silent.clear_events();
+        auto other = changed_floor(silent, one_column_more(run));
+        CHECK(other.event_log().empty());
+        CHECK(snapshot_of(other) == snapshot_of(changed));
+        tick(changed, ticks_after);
+        const auto spells = test::open_spells(changed.event_log().events());
+        CHECK_MESSAGE(spells.faults.empty(), (spells.faults.empty() ? "" : spells.faults.front()));
+        return changed;
+    };
+    const auto ended = [](const Simulation &run, EventKind kind) {
+        const auto events = run.event_log().events();
+        const auto at = std::ranges::find_if(events, [kind, &run](const SimulationEvent &event) {
+            return event.kind == kind && event.tick == run.floor_changes()[0].tick;
+        });
+        REQUIRE(at != events.end());
+        return *at;
+    };
+    const auto passing =
+        cut(scene("predictive-passing", false), EventKind::passing_formed, EventKind::passing_ended, 6000);
+    CHECK(ended(passing, EventKind::passing_ended).end == PassingEnd::goal_changed);
+    CHECK(test::count(passing.event_log().events(), EventKind::passing_formed) > 1);
+
+    const auto way =
+        cut(scene("make-way", false), EventKind::make_way_started, EventKind::make_way_ended, 3000);
+    CHECK(ended(way, EventKind::make_way_ended).make_way_end == MakeWayEnd::cancelled);
+
+    auto floor = hall({1400, 200});
+    floor.movers = {{"held", Model::apm4220, {640, 40}}, {"behind", Model::apm4220, {40, 40}}};
+    auto row = hall_run(floor);
+    row.toggle_mover(0);
+    REQUIRE(row.move_to(1, {1300, 100}));
+    const auto stall = cut(row, EventKind::stall_started, EventKind::stall_ended, 1000);
+    CHECK(ended(stall, EventKind::stall_ended).movers[0] == 1);
+    CHECK(ended(stall, EventKind::stall_ended).stall.has_value());
+    CHECK(test::count(stall.event_log().events(), EventKind::stall_started) >= 2);
+
+    MotionSettings relief;
+    relief.profile = SteeringProfile::reciprocal;
+    relief.route_recovery = relief.make_way = relief.right_of_way = true;
+    Simulation crowded(load_blueprint(test::blueprint_directory() / "4320x2400.json"), 139);
+    crowded.configure_motion(relief);
+    crowded.run();
+    static_cast<void>(cut(crowded, EventKind::right_of_way_granted, EventKind::right_of_way_ended, 1000));
+}
+
+TEST_CASE("a make-way that ended before a change does not end again, and an unchanged floor ends nothing") {
+    auto run = scene("make-way", false);
+    run.record_events(true);
+    const auto ends = [](const Simulation &at) {
+        return test::count(at.event_log().events(), EventKind::make_way_ended);
+    };
+    while (ends(run) == 0 && run.ticks() < 6000)
+        run.tick();
+    REQUIRE(ends(run) == 1);
+    REQUIRE(run.fleet().movers[1].goal_source == GoalKind::making_way);
+    const auto changed = changed_floor(run, one_column_more(run));
+    CHECK(ends(changed) == 1);
+    CHECK(test::faults_of_change(run, changed).empty());
+
+    auto stalling = scene("make-way", false);
+    stalling.record_events(true);
+    while (test::open_spells(stalling.event_log().events()).open.empty() && stalling.ticks() < 6000)
+        stalling.tick();
+    const auto same = changed_floor(stalling, draft_of(stalling));
+    CHECK(same.floor_changes().empty());
+    CHECK(same.event_log().size() == stalling.event_log().size());
 }
 
 TEST_CASE("a session changes the floor of its run and raises the generation once") {

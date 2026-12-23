@@ -124,6 +124,7 @@ class Simulation {
     void turn_shuttle();
     void apply_scheduled();
     std::size_t reroute_for_aisles(bool opened);
+    detail::EventLog log_with_ends() const;
     void restore_floor_changes(kinetra::StateReader &state);
     void restore_disruptions(kinetra::StateReader &state);
 

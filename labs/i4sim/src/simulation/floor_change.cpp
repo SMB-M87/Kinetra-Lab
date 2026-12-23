@@ -210,6 +210,11 @@ void FloorPlan::carry_over(const FloorPlan &before) {
     restore_closed(origins);
 }
 
+void PredictivePassing::carry_over(const PredictivePassing &before) {
+    coordinator_ = before.coordinator_;
+    static_cast<void>(coordinator_.clear());
+}
+
 void Production::carry_over(const Production &before) {
     std::ranges::copy(before.producers_, producers_.begin());
     products_ = before.products_;
@@ -226,6 +231,12 @@ void MakeWay::carry_over(const Fleet &fleet, std::uint64_t tick) {
     for (std::size_t i = 0; i < fleet.movers.size(); ++i)
         if (fleet.movers[i].goal_source == GoalKind::making_way)
             ended_[i] = tick;
+}
+
+void StallDetector::log_ends(std::uint64_t tick, EventLog &log) const {
+    for (std::size_t i = 0; i < movers_; ++i)
+        if (const auto episode = detector_.episode(i))
+            log.add({.tick = tick, .kind = EventKind::stall_ended, .movers = {i, 0}, .stall = episode});
 }
 
 void StallDetector::carry_over(const StallDetector &before, std::uint64_t tick) {
@@ -271,6 +282,19 @@ void MotionStep::carry_over(const MotionStep &before) {
 }
 }
 
+EventLog Simulation::log_with_ends() const {
+    if (!log_.recording())
+        return log_;
+    auto ending = *this;
+    auto goals = ending.goals();
+    ending.stalls_.log_ends(ticks_, ending.log_);
+    for (std::size_t i = 0; i < ending.fleet_.movers.size(); ++i)
+        ending.passing_.cancel(ending.floor_, ending.fleet_, ending.step_, i, ticks_, ending.log_);
+    ending.make_way_.cancel(goals, ending.production_.products(), ending.shuttle_, ending.stalls_);
+    ending.motion_step_.end_right_of_way(ending.fleet_, ticks_, ending.log_);
+    return std::move(ending.log_);
+}
+
 Simulation changed_floor(const Simulation &before, Blueprint floor) {
     const auto &running = before.blueprint_;
     check_settings(running, floor);
@@ -298,8 +322,9 @@ Simulation changed_floor(const Simulation &before, Blueprint floor) {
     after.ups_ = before.ups_;
     after.ticks_ = before.ticks_;
     after.step_changes_ = before.step_changes_;
-    after.log_ = before.log_;
+    after.log_ = before.log_with_ends();
     after.floor_.carry_over(before.floor_);
+    after.passing_.carry_over(before.passing_);
     after.production_.carry_over(before.production_);
     after.motion_step_.carry_over(before.motion_step_);
     after.shuttle_ = before.shuttle_;

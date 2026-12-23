@@ -9,6 +9,7 @@
 #include <random>
 #include <sstream>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 
 namespace i4sim::test {
@@ -63,6 +64,10 @@ class Editor {
     std::mt19937 &random_;
 };
 
+constexpr std::array order_of_ends{EventKind::stall_ended, EventKind::passing_ended,
+                                   EventKind::make_way_ended, EventKind::right_of_way_ended,
+                                   EventKind::floor_changed};
+
 std::string stored(const Simulation &simulation) {
     std::ostringstream out;
     store_snapshot(out, simulation);
@@ -76,6 +81,48 @@ MotionSettings every_switch() {
     motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic = true;
     motion.predictive_passing = motion.make_way = motion.departure_check = motion.right_of_way = true;
     return motion;
+}
+
+OpenSpells open_spells(std::span<const SimulationEvent> events) {
+    OpenSpells spells;
+    std::set<std::uint64_t> plans;
+    const auto note = [&](const std::string &what, bool starts) {
+        const bool fits = starts ? spells.open.insert(what).second : spells.open.erase(what) == 1;
+        if (!fits)
+            spells.faults.push_back(what + (starts ? " starts twice" : " ends without a start"));
+    };
+    for (const auto &event : events) {
+        const auto one = std::to_string(event.movers[0]), pair = one + " " + std::to_string(event.movers[1]);
+        switch (event.kind) {
+        case EventKind::stall_started:
+        case EventKind::stall_ended:
+            note("stall " + one, event.kind == EventKind::stall_started);
+            break;
+        case EventKind::passing_formed:
+            if (!plans.insert(event.plan).second)
+                spells.faults.push_back("passing plan " + std::to_string(event.plan) + " is not new");
+            [[fallthrough]];
+        case EventKind::passing_ended:
+            note("passing " + std::to_string(event.plan) + " of " + pair,
+                 event.kind == EventKind::passing_formed);
+            break;
+        case EventKind::make_way_started:
+        case EventKind::make_way_ended:
+            note("make way " + pair, event.kind == EventKind::make_way_started);
+            break;
+        case EventKind::right_of_way_granted:
+        case EventKind::right_of_way_ended:
+            note("right of way " + one, event.kind == EventKind::right_of_way_granted);
+            break;
+        case EventKind::floor_changed:
+            for (const auto &what : spells.open)
+                spells.faults.push_back(what + " is open at a change");
+            break;
+        default:
+            break;
+        }
+    }
+    return spells;
 }
 
 std::vector<std::string> faults_of_change(const Simulation &before, const Simulation &after) {
@@ -138,6 +185,27 @@ std::vector<std::string> faults_of_change(const Simulation &before, const Simula
     for (const auto ticks : before.floor_plan().presence())
         was_present += ticks;
     expect(present == was_present, "the busiest places lost ticks");
+    const auto events = after.event_log().events();
+    if (before.event_log().recording()) {
+        const auto spells = open_spells(events);
+        faults.insert(faults.end(), spells.faults.begin(), spells.faults.end());
+        const auto added = events.subspan(before.event_log().size());
+        expect(added.size() == open_spells(before.event_log().events()).open.size() + 1,
+               "other spells ended than were open");
+        expect(!added.empty() && added.back().kind == EventKind::floor_changed,
+               "the change is not the last event");
+        expect(std::ranges::is_sorted(added, {},
+                                      [](const SimulationEvent &event) {
+                                          const auto at = std::ranges::find(order_of_ends, event.kind) -
+                                                          order_of_ends.begin();
+                                          return std::tuple(at, event.plan == 0 ? event.movers[0] : 0);
+                                      }),
+               "the ends are not in their order");
+        for (const auto &event : added)
+            expect(event.tick == before.ticks(), "an event of the change has another tick");
+    } else {
+        expect(events.empty(), "a silent run got events");
+    }
     return faults;
 }
 
@@ -146,6 +214,7 @@ RandomOutcome run_random_edits(const RandomEdits &edits) {
     Editor editor(random);
     Simulation run(load_blueprint(edits.floor), edits.seed);
     run.configure_motion(edits.motion);
+    run.record_events(true);
     run.run();
     RandomOutcome outcome;
     std::optional<InvariantChecker> checker(std::in_place, edits.motion, run.blueprint().dimension);

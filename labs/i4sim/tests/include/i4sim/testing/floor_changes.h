@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <set>
+#include <span>
 #include <string>
 #include <variant>
 #include <vector>
@@ -33,6 +35,12 @@ struct RandomOutcome {
     std::vector<std::string> faults;
 };
 RandomOutcome run_random_edits(const RandomEdits &edits);
+
+struct OpenSpells {
+    std::set<std::string> open;
+    std::vector<std::string> faults;
+};
+OpenSpells open_spells(std::span<const SimulationEvent> events);
 
 std::vector<std::string> faults_of_change(const Simulation &before, const Simulation &after);
 }
