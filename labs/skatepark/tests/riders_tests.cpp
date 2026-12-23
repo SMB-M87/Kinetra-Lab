@@ -249,3 +249,29 @@ TEST_CASE("Riders do not come to rest at the edge of a floor, where no way leads
         CHECK(rests > 0);
     }
 }
+
+TEST_CASE("The others' controls give a player the same ride in the whole park, trees and houses included") {
+    const auto park = small_park();
+    const auto whole = park_scene(park);
+    REQUIRE_FALSE(whole.around.empty());
+    Riders riders(park, 2, 11);
+    REQUIRE(riders.count() == 2);
+    std::vector<Rider> players;
+    for (std::size_t i = 0; i < riders.count(); ++i)
+        players.push_back(riders.rider(i));
+    const auto rode_a_part = [&] {
+        return riders.rides(0)[1] + riders.rides(0)[2] + riders.rides(1)[1] + riders.rides(1)[2] > 0;
+    };
+    int after = 0;
+    for (int tick = 0; tick < 20 * feel::ticks_per_second && after < feel::ticks_per_second; ++tick) {
+        riders.step();
+        for (std::size_t i = 0; i < players.size(); ++i) {
+            players[i].step(whole.scene, riders.controls(i));
+            CAPTURE(tick);
+            CAPTURE(i);
+            REQUIRE(players[i].state().fingerprint() == riders.rider(i).state().fingerprint());
+        }
+        after += rode_a_part() ? 1 : 0;
+    }
+    CHECK(rode_a_part());
+}

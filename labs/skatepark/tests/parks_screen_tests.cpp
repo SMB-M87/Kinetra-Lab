@@ -41,9 +41,9 @@ constexpr std::array ways{Way::keys, Way::pad, Way::mouse, Way::finger};
 
 struct Player {
     explicit Player(Way by = Way::keys, Vec2 viewport = desktop,
-                    std::shared_ptr<MoodyStore> kept = std::make_shared<MoodyStore>())
+                    std::shared_ptr<MoodyStore> kept = std::make_shared<MoodyStore>(), std::size_t others = 0)
         : way(by), store(std::move(kept)), guide(memory(store)),
-          session(skatepark::create_session(field(), field_start, guide)), touch{*session, {}} {
+          session(skatepark::create_session(field(), field_start, guide, others)), touch{*session, {}} {
         touch.camera.viewport = viewport;
         touch.frames();
         tap(Key::b);
@@ -1182,6 +1182,35 @@ TEST_CASE("The ride on an opened park is the ride on that park from the start, w
     CHECK(kinetra::distance(Vec2{expected.back().board.position.x, expected.back().board.position.y},
                             kept.start.place) > 1);
     CHECK((opened == expected));
+}
+
+TEST_CASE("The other riders ride the park that was opened, as they ride it in a new session") {
+    const auto kept = kept_field("Other", 2);
+    Player player(Way::keys, desktop, std::make_shared<MoodyStore>(), 3);
+    player.store->write("skatepark/scenes/other.json", skatepark::write_park(kept).text);
+    player.tap(Key::b);
+    player.touch.frames(30);
+    REQUIRE(player.session->others().count() == 3);
+    REQUIRE(player.session->others().rides(0).size() == 1);
+    player.tap(Key::b);
+    player.open_parks();
+    player.choose("skatepark/scenes/other.json");
+    player.press(ParksButton::open);
+    player.tap(Key::b);
+    REQUIRE_FALSE(player.session->build().open());
+
+    const auto fresh = skatepark::create_session(kept.park, kept.start, {}, 3);
+    kinetra_lab::testing::TouchSession touch{*fresh, {}};
+    touch.camera.viewport = desktop;
+    const auto &opened = player.session->others(), &expected = fresh->others();
+    REQUIRE(opened.count() == 3);
+    CHECK(opened.rides(0).size() == kept.park.size());
+    player.touch.frames(60);
+    while (expected.ticks() < opened.ticks())
+        touch.frames(1);
+    REQUIRE(expected.ticks() == opened.ticks());
+    CHECK(opened.ticks() > 60);
+    CHECK(opened.fingerprint() == expected.fingerprint());
 }
 
 TEST_CASE("A new park does not get the name of one that cannot be opened") {
