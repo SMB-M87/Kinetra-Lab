@@ -59,11 +59,12 @@ class BlueprintScreen {
     void still_there(std::vector<StartCard> own, const FloorFile &floor, std::string reason);
 
     ScreenEvent update(const kinetra::Input &input, kinetra::Vec2 viewport, std::string_view message = {});
-    void draw(kinetra::Runtime &runtime, std::string_view message) const;
+    void draw(kinetra::Runtime &runtime, std::string_view message);
     void explain(kinetra::ui::Frame &frame, kinetra::Vec2 viewport) const;
 
   private:
     void show(std::vector<StartCard> own, std::size_t selected);
+    void paint_shipped();
     void relist(std::vector<StartCard> own, const FloorFile &floor);
     void open_panel(std::size_t card, kinetra::Vec2 mouse, bool touched);
     ScreenEvent choose(std::size_t card, const kinetra::Input &input);
@@ -74,5 +75,6 @@ class BlueprintScreen {
     std::unique_ptr<kinetra::LaunchMenu> menu_;
     std::optional<FloorPanel> panel_;
     std::size_t opened_{};
+    bool unpainted_{};
 };
 }

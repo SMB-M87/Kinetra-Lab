@@ -2,6 +2,7 @@
 #include "capture/scenes/scenes.h"
 #include "capture/stage.h"
 
+#include "kinetra_lab/testing/temporary_path.h"
 #include "reversi/insight.h"
 #include "reversi/ladder.h"
 #include "reversi/match.h"
@@ -15,7 +16,6 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
@@ -40,9 +40,7 @@ struct Filming {
     capture::Stage stage;
 
     explicit Filming(const std::string &scene)
-        : output(std::filesystem::temp_directory_path() /
-                 ("kinetra-capture-reversi-" + scene + "-" +
-                  std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))),
+        : output(kinetra_lab::testing::unique_temporary_path("kinetra-capture-reversi-" + scene)),
           stage(runtime, output, scene) {
         std::filesystem::remove_all(output);
         std::filesystem::create_directories(output);
