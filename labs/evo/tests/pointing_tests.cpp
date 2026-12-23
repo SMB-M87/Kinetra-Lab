@@ -36,6 +36,7 @@
 #include <vector>
 
 using kinetra::Camera2D;
+using kinetra::Key;
 using kinetra::SceneCamera;
 using kinetra::SceneView;
 using kinetra::SyntheticInput;
@@ -594,4 +595,206 @@ TEST_CASE("the legend answers for the floor that is seen, by click and by card")
             CHECK_FALSE(desk.chosen());
         }
     }
+}
+
+namespace {
+struct Switched : Desk {
+    using Desk::Desk;
+
+    kinetra::ViewMode mode() const { return memory->chosen_view->mode; }
+    void tab(int frames_after = 1) {
+        input.tap(Key::tab);
+        run(frames_after);
+    }
+    void settle() {
+        for (int frame = 0; frame < 120 && !memory->view_switch.settled(); ++frame)
+            run(1);
+        REQUIRE(memory->view_switch.settled());
+        CHECK(memory->view.mode == mode());
+    }
+    bool sees(std::string_view card) const {
+        return kinetra_lab::testing::rect_of(*session, card).has_value();
+    }
+    void press(std::string_view card) {
+        CAPTURE(card);
+        const auto rect = kinetra_lab::testing::rect_of(*session, card);
+        REQUIRE(rect);
+        input.move_to(rect->center()).click();
+        run(2);
+    }
+};
+
+void check_that_tab_turns(Switched &desk) {
+    using kinetra::ViewMode;
+    const auto before = desk.world().fingerprint();
+    const auto camera = desk.camera;
+    REQUIRE(desk.mode() == ViewMode::flat);
+    for (const auto mode : {ViewMode::angled, ViewMode::perspective, ViewMode::flat}) {
+        desk.tab();
+        CHECK(desk.mode() == mode);
+        desk.settle();
+    }
+    CHECK(desk.world().fingerprint() == before);
+    CHECK(desk.camera.position == camera.position);
+    CHECK(desk.camera.pixels_per_unit == camera.pixels_per_unit);
+}
+}
+
+TEST_CASE("TAB changes the view with every panel and screen of Evo open, and closes none of them") {
+    SUBCASE("PLAY, with the map and the statistics") {
+        Switched desk(region(evo::Region::meadow), {});
+        desk.application().statistics = true;
+        desk.run(1);
+        check_that_tab_turns(desk);
+        CHECK(desk.application().statistics);
+    }
+    SUBCASE("a chosen creature's panel") {
+        Switched desk(meadow(), {});
+        desk.application().follow(desk.world().creatures().front().id);
+        desk.run(2);
+        const auto chosen = desk.chosen();
+        check_that_tab_turns(desk);
+        CHECK(desk.chosen() == chosen);
+    }
+    SUBCASE("LAB with WORLD RULES open and shut") {
+        for (const bool open : {true, false}) {
+            CAPTURE(open);
+            Switched desk(region(evo::Region::meadow), {});
+            desk.application().set_view(evo::View::lab);
+            desk.run(2);
+            if (desk.sees("evo.lab.rule_panel") != open)
+                desk.press("evo.lab.rules");
+            REQUIRE(desk.sees("evo.lab.rule_panel") == open);
+            desk.hand.clear();
+            check_that_tab_turns(desk);
+            CHECK(desk.sees("evo.lab.rule_panel") == open);
+            desk.input.tap(Key::e);
+            desk.run(1);
+            CHECK(desk.hand.empty());
+        }
+    }
+    SUBCASE("the debug menu") {
+        Switched desk(region(evo::Region::meadow), {});
+        desk.input.tap(Key::shift).tap(Key::control);
+        desk.run(2);
+        REQUIRE(desk.application().debug);
+        check_that_tab_turns(desk);
+        CHECK(desk.application().debug);
+    }
+    SUBCASE("the settings panel") {
+        Switched desk(region(evo::Region::meadow), {});
+        desk.input.tap(Key::control);
+        desk.run(2);
+        REQUIRE(desk.sees("evo.settings.view"));
+        check_that_tab_turns(desk);
+        CHECK(desk.sees("evo.settings.view"));
+    }
+}
+
+TEST_CASE("while a creature gets its name TAB changes nothing, and after it TAB works again") {
+    Switched desk(meadow(), {});
+    auto &application = desk.application();
+    application.set_view(evo::View::lab);
+    application.follow(desk.world().creatures().front().id);
+    desk.run(2);
+    application.lab_tab = evo::LabTab::goal;
+    desk.run(2);
+    desk.press("evo.lab.rename");
+    REQUIRE(desk.sees("evo.brain.naming"));
+    desk.input.type("Ada");
+    desk.run(1);
+    desk.tab();
+    CHECK(desk.mode() == kinetra::ViewMode::flat);
+    CHECK(desk.sees("evo.brain.naming"));
+    desk.input.tap(Key::enter);
+    desk.run(2);
+    CHECK(application.selected_name().ends_with("Ada"));
+    desk.tab();
+    CHECK(desk.mode() == kinetra::ViewMode::angled);
+}
+
+TEST_CASE("TAB twice within one switch ends in the last view, and calm mode goes there at once") {
+    for (const bool calm : {false, true})
+        for (const int between : {1, 4, 11}) {
+            CAPTURE(calm);
+            CAPTURE(between);
+            Switched desk(region(evo::Region::meadow), {});
+            desk.memory->accessibility->calm = calm;
+            desk.tab(between);
+            CHECK(desk.memory->view_switch.settled() == calm);
+            desk.tab(1);
+            CHECK(desk.mode() == kinetra::ViewMode::perspective);
+            CHECK(desk.memory->settled_view().mode == kinetra::ViewMode::perspective);
+            desk.settle();
+            CHECK(desk.memory->view == kinetra::perspective_view);
+        }
+}
+
+TEST_CASE("TAB while the meadow is dragged keeps the drag, and the next move follows the floor again") {
+    for (const bool finger : {false, true}) {
+        CAPTURE(finger);
+        Switched desk(region(evo::Region::meadow), {}, finger ? phone : desktop);
+        desk.application().clear_selection();
+        const Vec2 start = desk.camera.viewport / 2;
+        const auto to = [&](Vec2 pixel) {
+            if (finger)
+                desk.input.touch_move(2, pixel);
+            else
+                desk.input.move_to(pixel);
+            desk.run(1);
+        };
+        if (finger)
+            desk.input.touch_down(2, start);
+        else
+            desk.input.move_to(start).press_button(kinetra::MouseButton::left);
+        desk.run(1);
+        to(start + Vec2{30, 0});
+        for (int turn = 0; turn < 3; ++turn) {
+            const Vec2 still = desk.camera.position;
+            desk.tab();
+            desk.settle();
+            CHECK_MESSAGE(desk.camera.position == still, "a pointer at rest moves no camera");
+            const Vec2 grabbed = desk.eye().ground(start + Vec2{30, 0});
+            to(start + Vec2{60, 50});
+            CHECK(kinetra::distance(desk.eye().ground(start + Vec2{60, 50}), grabbed) < .1f);
+            to(start + Vec2{30, 0});
+        }
+        CHECK_FALSE(desk.chosen());
+        CHECK(desk.hand.empty());
+    }
+}
+
+TEST_CASE("TAB during a long press lets it work once, on the floor that is under the finger then") {
+    Switched desk(region(evo::Region::meadow), {}, phone);
+    desk.application().clear_selection();
+    const Vec2 pixel{150, 300};
+    desk.input.touch_down(3, pixel);
+    desk.run(12);
+    desk.tab();
+    CHECK(desk.mode() == kinetra::ViewMode::angled);
+    for (int frame = 0; frame < 60 && desk.hand.empty(); ++frame) {
+        const Vec2 wanted = desk.eye().ground(pixel);
+        desk.run(1);
+        if (!desk.hand.empty())
+            CHECK(kinetra::distance(landed(desk.hand.front()), wanted) < .01f);
+    }
+    desk.run(60);
+    CHECK(desk.hand.size() == 1);
+}
+
+TEST_CASE("switching with TAB leaves Evo's run as it was, tick for tick") {
+    Switched stays(meadow(), {}), turns(meadow(), {});
+    for (auto *desk : {&stays, &turns})
+        desk->application().time().set_paused(false);
+    for (int frame = 0; frame < 600; ++frame) {
+        if (frame % 17 == 0)
+            turns.input.tap(Key::tab);
+        stays.run(1);
+        turns.run(1);
+        REQUIRE(turns.world().ticks() == stays.world().ticks());
+        REQUIRE(turns.world().fingerprint() == stays.world().fingerprint());
+        REQUIRE(turns.camera.position == stays.camera.position);
+        REQUIRE(turns.camera.pixels_per_unit == stays.camera.pixels_per_unit);
+    }
+    CHECK(stays.world().ticks() > 0);
 }

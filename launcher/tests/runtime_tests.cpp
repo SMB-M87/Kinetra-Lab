@@ -123,7 +123,8 @@ std::size_t actions_of(Variant variant) {
 }
 
 bool has_view(Variant variant) {
-    return variant == Variant::demo || variant == Variant::dotio || variant == Variant::i4sim;
+    return variant == Variant::demo || variant == Variant::dotio || variant == Variant::i4sim ||
+           variant == Variant::evo;
 }
 
 struct PanelLayout {

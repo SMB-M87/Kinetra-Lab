@@ -1387,21 +1387,23 @@ std::string_view rung_card(Rung rung) {
 std::vector<kinetra::SettingsRow> settings_panel_rows(Application &application,
                                                       kinetra::Accessibility &accessibility,
                                                       kinetra::SoundSettings &sound,
-                                                      std::vector<kinetra::ActionRow> my_data) {
+                                                      std::vector<kinetra::ActionRow> my_data,
+                                                      std::optional<kinetra::ChoiceRow> view) {
     std::vector<std::string> sim_controls{"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
                                           "RIGHT CLICK  USE HAND TOOL", "DRAG  FREE CAMERA", "G  NEXT GROUP"};
     return kinetra_lab::with_cards(kinetra_lab::settings_rows(application.statistics, application.debug,
                                                               application.frame_times, accessibility, sound,
-                                                              sim_controls, {}, std::move(my_data)),
+                                                              sim_controls, {}, std::move(my_data),
+                                                              std::move(view)),
                                    "evo");
 }
 
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
-                                       kinetra::SoundSettings &sound,
-                                       std::vector<kinetra::ActionRow> my_data) {
+                                       kinetra::SoundSettings &sound, std::vector<kinetra::ActionRow> my_data,
+                                       std::optional<kinetra::ChoiceRow> view) {
     return kinetra::SettingsOverlay(
-        settings_panel_rows(application, accessibility, sound, std::move(my_data)), &application.debug,
-        {"HABITATS", kinetra::SessionRequest::configurations});
+        settings_panel_rows(application, accessibility, sound, std::move(my_data), std::move(view)),
+        &application.debug, {"HABITATS", kinetra::SessionRequest::configurations});
 }
 
 void render(Runtime &runtime, Application &application, kinetra::SceneView view, TerrainLook &look,

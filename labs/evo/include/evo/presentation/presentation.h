@@ -248,10 +248,12 @@ MapPress press_map(const Application &application, const kinetra::Input &input,
 std::vector<kinetra::SettingsRow> settings_panel_rows(Application &application,
                                                       kinetra::Accessibility &accessibility,
                                                       kinetra::SoundSettings &sound,
-                                                      std::vector<kinetra::ActionRow> my_data = {});
+                                                      std::vector<kinetra::ActionRow> my_data = {},
+                                                      std::optional<kinetra::ChoiceRow> view = std::nullopt);
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
                                        kinetra::SoundSettings &sound,
-                                       std::vector<kinetra::ActionRow> my_data = {});
+                                       std::vector<kinetra::ActionRow> my_data = {},
+                                       std::optional<kinetra::ChoiceRow> view = std::nullopt);
 
 void render(kinetra::Runtime &runtime, Application &application, kinetra::SceneView view, TerrainLook &look,
             const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,

@@ -241,14 +241,17 @@ TEST_CASE("one seed and one input give one run of Evo in every view" * doctest::
             std::size_t tiles;
             Camera2D camera;
         };
-        const auto play = [&](const std::function<SceneView(int)> &view_at) {
+        const auto play = [&](const std::function<std::optional<SceneView>(int)> &view_at) {
             Played played(make());
             const std::size_t at_start = played.tiles();
             played.application().clear_selection();
             played.input.scroll(-12);
             played.run(1);
             for (int frame = 0; frame < 240; ++frame) {
-                played.memory->view = view_at(frame);
+                if (const auto view = view_at(frame))
+                    played.memory->view = *view;
+                else if (frame % 13 == 5)
+                    played.input.tap(Key::tab);
                 const std::array keys{Key::d, Key::w, Key::a};
                 const Key held = keys[std::size_t(frame / 80)];
                 played.input.press(held);
@@ -261,6 +264,8 @@ TEST_CASE("one seed and one input give one run of Evo in every view" * doctest::
             }
             if (played.world().open_terrain())
                 CHECK(played.tiles() > at_start);
+            if (!view_at(0))
+                CHECK(played.memory->chosen_view->mode != kinetra::ViewMode::flat);
             return End{played.world().fingerprint(), played.state(), played.tiles(), played.camera};
         };
         const auto flat = play([](int) { return SceneView{}; });
@@ -277,6 +282,7 @@ TEST_CASE("one seed and one input give one run of Evo in every view" * doctest::
             same(play([&tilted](int) { return tilted.view; }));
         }
         same(play([](int frame) { return scene_views[std::size_t(frame / 7) % scene_views.size()].view; }));
+        same(play([](int) { return std::nullopt; }));
     }
 }
 
@@ -628,16 +634,22 @@ TEST_CASE("a creature's name stands above its drawn top in every view") {
     }
 }
 
-TEST_CASE("Evo has no VIEW row yet, and TAB leaves its view alone") {
+TEST_CASE("TAB goes through Evo's three views in PLAY and in LAB, and a held TAB goes one on") {
     for (const auto start : {evo::View::play, evo::View::lab}) {
         Played played(region(evo::Region::meadow, 0));
         played.application().set_view(start);
         played.run(1);
-        played.input.press(Key::tab);
-        played.run(2);
-        played.input.release(Key::tab);
-        played.run(60);
+        for (const auto mode :
+             {kinetra::ViewMode::angled, kinetra::ViewMode::perspective, kinetra::ViewMode::flat}) {
+            played.input.press(Key::tab);
+            played.run(40);
+            CHECK(played.memory->chosen_view->mode == mode);
+            played.input.release(Key::tab);
+            played.run(60);
+            CHECK(played.memory->chosen_view->mode == mode);
+            CHECK(played.memory->view_switch.settled());
+            CHECK(played.memory->view.mode == mode);
+        }
         CHECK(played.memory->view == SceneView{});
-        CHECK(played.memory->chosen_view->mode == kinetra::ViewMode::flat);
     }
 }

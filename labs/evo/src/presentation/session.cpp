@@ -39,11 +39,11 @@ class EvoSession final : public Session {
     std::optional<bool> rift_open_;
     kinetra::TickBudget budget_;
     std::shared_ptr<kinetra::Accessibility> accessibility_;
+    std::shared_ptr<kinetra::ViewSettings> chosen_view_;
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
     kinetra_lab::GifToolbar gif_;
-    kinetra::SettingsOverlay settings_{
-        gif_.on(make_settings(application_, *accessibility_, sound_.settings(), my_data_.rows()))};
+    kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra::ModalPause pause_;
     kinetra::DebugMenu menu_;
     std::optional<std::string> name_draft_;
@@ -61,6 +61,10 @@ class EvoSession final : public Session {
     EndCard end_card_;
     bool leave_{};
 
+    kinetra::SettingsOverlay settings_panel() {
+        return gif_.on(make_settings(application_, *accessibility_, sound_.settings(), my_data_.rows(),
+                                     kinetra::view_row(*chosen_view_)));
+    }
     kinetra::SceneCamera eye_of(const kinetra::Camera2D &camera) const {
         return kinetra::SceneCamera{camera, guide_.view()};
     }
@@ -362,7 +366,8 @@ class EvoSession final : public Session {
     EvoSession(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings,
                const std::shared_ptr<kinetra_lab::GuideMemory> &guide, std::optional<Founder> hunter)
         : application_(seed, std::move(founders), settings),
-          accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
+          accessibility_(kinetra_lab::accessibility_of(guide)),
+          chosen_view_(kinetra_lab::chosen_view_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help") {
@@ -371,7 +376,8 @@ class EvoSession final : public Session {
     EvoSession(World world, const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
                std::optional<Founder> hunter)
         : application_(std::move(world)), accessibility_(kinetra_lab::accessibility_of(guide)),
-          my_data_(guide), sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          chosen_view_(kinetra_lab::chosen_view_of(guide)), my_data_(guide),
+          sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help") {
         prepare(std::move(hunter));
@@ -434,8 +440,7 @@ class EvoSession final : public Session {
                 edit_name(input);
         } else {
             if (my_data_.renewed(settings_, panels))
-                settings_ =
-                    gif_.on(make_settings(application_, *accessibility_, sound_.settings(), my_data_.rows()));
+                settings_ = settings_panel();
             modal = settings_.update(panels, camera);
             gif_.follow(settings_);
             input = gif_.left_for_game(settings_, input, stats);
