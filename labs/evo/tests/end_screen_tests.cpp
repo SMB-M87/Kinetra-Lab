@@ -7,6 +7,8 @@
 #include "evo/presentation/theme.h"
 #include "evo/run_end.h"
 
+#include "kinetra_lab/guide.h"
+
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/synthetic_input.h>
@@ -51,8 +53,9 @@ evo::WorldSettings starving_line() {
 }
 
 struct Play {
-    explicit Play(Vec2 viewport = {1280, 800})
-        : session(evo::create_session(seed, line_founders(), starving_line())) {
+    explicit Play(Vec2 viewport = {1280, 800},
+                  const std::shared_ptr<kinetra_lab::GuideMemory> &guide = nullptr)
+        : session(evo::create_session(seed, line_founders(), starving_line(), guide)) {
         camera.viewport = viewport;
     }
     void frames(int count) {
@@ -494,6 +497,66 @@ TEST_CASE("the settings open over the card, and neither they nor the guide start
     CHECK(play.session->end_screen());
     REQUIRE(play.session->shown_card());
     CHECK(play.session->shown_card()->id == "evo.end.tree");
+}
+
+TEST_CASE("a click and a tap on GIF over the card each save one GIF and start no new run (#498)") {
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->gif = std::make_shared<kinetra_lab::GifPress>();
+    Play play({1280, 800}, guide);
+    play.to_open_card();
+    const auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).center();
+    play.input.move_to(gif).click();
+    play.frames(1);
+    CHECK(guide->gif->take());
+    play.frames(2);
+    play.input.touch_tap(1, gif);
+    play.frames(1);
+    CHECK(guide->gif->take());
+    play.frames(2);
+    CHECK_FALSE(guide->gif->take());
+    CHECK(play.session->end_screen());
+}
+
+TEST_CASE(
+    "a slow tap on GIF over the card, one that just misses it with a key down and a drag off it start no "
+    "new run, and `?` still explains (#498, Kinetra#731)") {
+    const auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).center();
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->gif = std::make_shared<kinetra_lab::GifPress>();
+    Play play({360, 800}, guide);
+    play.to_open_card();
+    const auto again = play.button("evo.end.try_again").center();
+    play.input.touch_down(1, gif);
+    play.frames(30);
+    play.input.touch_up(1);
+    play.frames(3);
+    CHECK(guide->gif->take());
+    CHECK(play.session->end_screen());
+    play.input.press(Key::d).touch_tap(2, gif + Vec2{0, kinetra::min_touch_target / 2 - 2});
+    play.frames(3);
+    CHECK(guide->gif->take());
+    CHECK(play.session->end_screen());
+    play.input.release(Key::d).touch_down(3, gif);
+    play.frames(2);
+    play.input.touch_move(3, again);
+    play.frames(2);
+    play.input.touch_up(3);
+    play.frames(3);
+    CHECK_FALSE(guide->gif->take());
+    CHECK(play.session->end_screen());
+    play.input.move_to(gif).press_button(MouseButton::left);
+    play.frames(2);
+    play.input.move_to(again);
+    play.frames(2);
+    play.input.release_button(MouseButton::left);
+    play.frames(3);
+    CHECK(guide->gif->take());
+    CHECK(play.session->end_screen());
+    play.input.touch_tap(4, kinetra::SettingsOverlay::help_rect().center());
+    play.frames(3);
+    CHECK_FALSE(guide->gif->take());
+    CHECK(play.session->explaining());
+    CHECK(play.session->end_screen());
 }
 
 TEST_CASE("the panel over the card explains itself and takes its presses, at every density (#1206)") {

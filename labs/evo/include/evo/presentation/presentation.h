@@ -161,7 +161,8 @@ HandToolbar placed_hand(const Application &application, kinetra::Vec2 viewport,
 HandToolbar placed_hand(const Application &application, kinetra::Vec2 viewport, const HandControls *controls,
                         const kinetra::ui::Theme &theme, const std::optional<StatisticsSheet> &sheet);
 inline constexpr float stats_button_width = 48;
-kinetra::ui::Rect stats_button(bool debug);
+kinetra::ui::Rect stats_button(bool debug, kinetra::GifButton gif = kinetra::GifButton::hidden);
+kinetra::ui::Rect stats_button(const Application &application);
 struct StatisticsPress {
     bool taken{}, toggle{};
 };

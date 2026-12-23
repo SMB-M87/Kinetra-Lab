@@ -838,6 +838,7 @@ TEST_CASE(
     Runtime runtime("Demo UPS", 1280, 800);
     runtime.reader().read_back(true);
     auto session = demo::create_session(8, 42);
+    session->run_every_due_tick();
     SyntheticInput input;
     const auto &theme = runtime.theme();
     const auto drawn_share = [&] {
