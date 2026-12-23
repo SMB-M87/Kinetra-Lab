@@ -118,6 +118,12 @@ if(KINETRA_BUILD_RUNTIME)
             COMMAND kinetra_evo --load-world ${CMAKE_CURRENT_SOURCE_DIR}/worlds/open.world --data memory --frames 2 ${no_hunter_log})
         set_tests_properties(kinetra_smoke:evo-load-world-no-hunter PROPERTIES LABELS "graphics;unit" TIMEOUT 120
             PASS_REGULAR_EXPRESSION "Hand: no HUNTERS, this world was stored without a hunter founder")
+        kinetra_lab_smoke_log(evo-send send_log)
+        add_test(NAME kinetra_smoke:evo-send COMMAND ${CMAKE_COMMAND}
+            "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" -DCASE=window "-DLOG=${send_log}"
+            "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/newcomer-window"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/newcomer.cmake")
+        set_tests_properties(kinetra_smoke:evo-send PROPERTIES LABELS "graphics;unit" TIMEOUT 120)
     endif()
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)

@@ -32,6 +32,14 @@ if(CASE STREQUAL "graduates")
     return()
 endif()
 
+if(CASE STREQUAL "window")
+    evo(--open-world --send yara.evo --data memory --frames 30 ${LOG})
+    if(NOT result EQUAL 0 OR NOT output MATCHES "Yara walks in at tick 36000, 8 of tribe 4\n")
+        message(FATAL_ERROR "Yara's line did not walk into the world of a window:\n${output}")
+    endif()
+    return()
+endif()
+
 evo(--open-world --send yara.evo --seconds 1 --report 1 --save-world first.world)
 line_living(Yara)
 if(NOT result EQUAL 0 OR NOT output MATCHES "\nYara walks in at tick 36000, 8 of tribe 4\n"
