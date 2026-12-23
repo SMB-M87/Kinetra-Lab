@@ -1807,6 +1807,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "evo.settings.gif_button",
+            "GIF button",
+            "Saves the last ten seconds on screen as a GIF; F9 does the same.",
+            "The lab keeps those frames while you watch, so you press after something has happened.",
+            "Press it and read in the note where the file is.",
+            "labs/evo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "evo.settings.habitats",
             "Habitats",
             "Back to the launcher's page of Evo, to start at another place.",
