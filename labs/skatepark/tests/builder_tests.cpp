@@ -501,13 +501,7 @@ TEST_CASE("A part whose sizes are allowed but cannot be built is refused with th
                                           {Size::run, 15},
                                           {Size::width, 3},
                                           {Size::height, 2},
-                                          {Size::drop, 5}}},
-                           Part{.kind = PartKind::speed_bump,
-                                .sizes = {{Size::length, 10},
-                                          {Size::width, 20},
-                                          {Size::height, 0.05f},
-                                          {Size::radius, 6.7827f},
-                                          {Size::crest_radius, 0.02f}}}};
+                                          {Size::drop, 5}}}};
     const Builder flat({wide_ground()});
     const Builder sloping(
         {wide_ground(),

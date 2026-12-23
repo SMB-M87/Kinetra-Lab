@@ -11,7 +11,6 @@
 namespace skatepark {
 namespace {
 
-using kinetra::Vec2;
 using kinetra::Vec3;
 
 constexpr float above_everything = 100;
@@ -99,7 +98,7 @@ bool flat_under(const kinetra::RollingState &board, float flatness) {
 float lean_at(float speed) {
     const float share = std::clamp(
         (speed - feel::turn_speed_slow) / (feel::turn_speed_fast - feel::turn_speed_slow), 0.f, 1.f);
-    return kinetra::lerp(Vec2{feel::lean_slow, 0}, Vec2{feel::lean_fast, 0}, share).x;
+    return kinetra::lerp(feel::lean_slow, feel::lean_fast, share);
 }
 
 }
