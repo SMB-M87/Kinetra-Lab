@@ -32,7 +32,7 @@ TEST_CASE("hundreds of seeds of random edits at random ticks keep every rule") {
                                         .seed = seed,
                                         .motion = seed % 2 ? MotionSettings{} : test::every_switch(),
                                         .ticks = ticks,
-                                        .longest_pause = 600,
+                                        .longest_pause = seed % 3 == 0 ? 2400u : 600u,
                                         .disturb = true});
             ++runs;
             changes += outcome.changes;
@@ -46,7 +46,7 @@ TEST_CASE("hundreds of seeds of random edits at random ticks keep every rule") {
 }
 
 TEST_CASE("every order open when movers and a station go completes, with a failed mover beside them") {
-    constexpr int minute = 12000;
+    constexpr std::uint64_t minute = 12000;
     std::size_t without_mover = 0, stations_gone = 0;
     for (const auto &file : test::shipped_floors()) {
         const auto name = file.stem().string();
@@ -87,7 +87,7 @@ TEST_CASE("every order open when movers and a station go completes, with a faile
                 left.push_back(order.id);
                 without_mover += !order.mover;
             }
-            const auto end = changed.ticks() + 60u * minute, healed = changed.ticks() + 2u * minute;
+            const auto end = changed.ticks() + 60 * minute, healed = changed.ticks() + 2 * minute;
             test::InvariantChecker checker(changed.motion_settings(), floor.dimension);
             while (!left.empty() && changed.ticks() < end && changed.state() == RunState::running) {
                 if (failed && changed.ticks() == healed)

@@ -267,10 +267,11 @@ TEST_CASE("a moved or turned station keeps its queue and counts, and a step unde
         CHECK(is.idle_ticks == was.idle_ticks);
         CHECK_FALSE(is.product.has_value());
         CHECK(order(changed, id)->step == 1);
-        run_until(changed, [&](const Simulation &at) { return station_named(at, kuka)->product == id; });
-        CHECK(is.remaining == one_step - 1);
         const auto &mover = changed.fleet().movers[order(changed, id)->mover.value()];
         const auto stop = changed.floor_plan().processing_goal(is.definition.processing_position);
+        CHECK(kinetra::distance(mover.destination, stop) < 1);
+        run_until(changed, [&](const Simulation &at) { return station_named(at, kuka)->product == id; });
+        CHECK(is.remaining == one_step - 1);
         CHECK(kinetra::distance(mover.body.position, stop) < 1);
         CHECK(is.interactions == was.interactions);
         check_completes(changed, 20 * minute);
@@ -309,6 +310,9 @@ TEST_CASE("an order whose last station is deleted waits with its mover until the
     run_until(run, [&](const Simulation &at) { return under_way(at, 1, kuka); });
     auto changed = changed_floor(run, deleted(floor, kuka));
     check_change(run, changed);
+    const auto old_stop = run.floor_plan().processing_goal(floor.producers.front().processing_position);
+    CHECK(kinetra::distance(changed.fleet().movers[order(changed, 1)->mover.value()].destination, old_stop) >
+          1);
     test::InvariantChecker checker(run.motion_settings(), floor.dimension);
     for (int i = 0; i < 2 * minute; ++i) {
         changed.tick();
@@ -440,7 +444,7 @@ TEST_CASE("orders without a mover get one before a new order is made, a rushed o
     CHECK(restored(snapshot_of(changed)).production().rushed(rushed));
     std::vector<std::uint64_t> done;
     test::InvariantChecker checker(changed.motion_settings(), floor.dimension);
-    while (done.size() < open.size() && changed.ticks() < 100u * minute) {
+    while (done.size() < open.size() && changed.ticks() < std::uint64_t{100} * minute) {
         const auto before = changed.production().completed();
         changed.tick();
         checker.observe(changed);
@@ -455,6 +459,29 @@ TEST_CASE("orders without a mover get one before a new order is made, a rushed o
     CHECK(std::ranges::is_sorted(done | std::views::drop(2)));
     changed.tick();
     CHECK(open_orders(changed) == std::vector<std::uint64_t>{next});
+}
+
+TEST_CASE("the mover of a finished order goes to the rushed order, also when an older one waits elsewhere") {
+    const auto floor = starting_floor("factory");
+    const auto manuel = floor.producers.size() - 1;
+    auto run = small_factory(floor, 2);
+    run.toggle_producer(manuel);
+    run_until(run, [](const Simulation &at) { return order(at, 1)->step == 3 && order(at, 2)->step == 3; });
+    run.add_product(ProductKind::trimmer);
+    run_until(run, [](const Simulation &at) { return order(at, 3)->mover.has_value(); });
+    REQUIRE(run.disrupt({DisruptionKind::rush_order, 3, true}));
+    run.toggle_producer(manuel);
+    auto wanted = floor;
+    for (const std::uint64_t id : {2u, 3u})
+        wanted = deleted(wanted, run.fleet().movers[order(run, id)->mover.value()].definition.id);
+    auto changed = changed_floor(run, wanted);
+    check_change(run, changed);
+    run_until(changed, [](const Simulation &at) { return completed(at, 1); });
+    changed.tick();
+    changed.tick();
+    CHECK(order(changed, 3)->mover.has_value());
+    CHECK_FALSE(order(changed, 2)->mover.has_value());
+    check_completes(changed, 10 * minute);
 }
 
 TEST_CASE("without a mover every order waits, and the movers that come later finish them") {
@@ -665,6 +692,31 @@ TEST_CASE("a moved piece leaves its old place free, and does not take one where 
     CHECK(changed.fleet().movers[0].body.position == Vec2{1500, 500});
     const auto gone = walled(deleted(floor, "away"), {500, 500});
     check_change(run, changed_floor(run, gone));
+}
+
+TEST_CASE("a scheduled disruption that already came does not come again after another mover goes") {
+    auto run = factory("1680x960+");
+    tick(run, 100);
+    const auto kept = run.fleet().movers[2].definition.id,
+               stopped = run.production().producers()[1].definition.id;
+    run.schedule({{{DisruptionKind::mover_failure, 0, true}, run.time() + 0.1},
+                  {{DisruptionKind::mover_failure, 2, true}, run.time() + 0.1},
+                  {{DisruptionKind::producer_stop, 1, true}, run.time() + 5}});
+    tick(run, 100);
+    REQUIRE(run.disrupted(DisruptionKind::mover_failure, 2));
+    REQUIRE(run.disrupt({DisruptionKind::mover_failure, 2, false}));
+    auto changed = changed_floor(run, deleted(draft_of(run), run.fleet().movers[0].definition.id));
+    check_change(run, changed);
+    CHECK(changed.scheduled().size() == 2);
+    auto again = restored(snapshot_of(changed));
+    tick(changed, 100);
+    CHECK_FALSE(changed.disrupted(DisruptionKind::mover_failure, mover_number(changed, kept)));
+    CHECK_FALSE(station_named(changed, stopped)->blocked);
+    tick(changed, 1200);
+    CHECK_FALSE(changed.disrupted(DisruptionKind::mover_failure, mover_number(changed, kept)));
+    CHECK(station_named(changed, stopped)->blocked);
+    tick(again, 1300);
+    CHECK(snapshot_of(again) == snapshot_of(changed));
 }
 
 TEST_CASE("disruptions follow their piece, and those of a deleted piece keep its name and end") {

@@ -344,7 +344,7 @@ RandomOutcome run_random_edits(const RandomEdits &edits) {
     const auto fault = [&](const std::string &what) {
         outcome.faults.push_back("tick " + std::to_string(run.ticks()) + ": " + what);
     };
-    while (run.ticks() < edits.ticks && outcome.faults.empty()) {
+    while (run.ticks() < edits.ticks && run.state() == RunState::running && outcome.faults.empty()) {
         run.tick();
         checker->observe(run);
         if (checker->violations() > 0)
