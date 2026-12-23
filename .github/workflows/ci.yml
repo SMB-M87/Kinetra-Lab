@@ -173,7 +173,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: ${{ fromJSON(github.event_name == 'pull_request' && '["build", "clang-tidy"]' || '["build", "clang-tidy", "sanitizers-1", "sanitizers-2", "fuzz", "coverage"]') }}
+        check: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["coverage"]' || github.event_name == 'pull_request' && '["build", "clang-tidy"]' || '["build", "clang-tidy", "sanitizers-1", "sanitizers-2", "fuzz", "coverage"]') }}
     env:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
@@ -374,7 +374,7 @@ jobs:
         run: ccache --show-stats
 
       - name: Save the compiler cache (main only)
-        if: ${{ !cancelled() && github.event_name == 'push' }}
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
         uses: actions/cache/save@v6
         with:
           path: .cache/ccache
@@ -383,7 +383,7 @@ jobs:
   bench:
     needs: changes
     if: >-
-      ${{ github.event_name != 'pull_request' && !cancelled()
+      ${{ github.event_name != 'workflow_dispatch' && github.event_name != 'pull_request' && !cancelled()
       && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -485,7 +485,7 @@ jobs:
   windows:
     needs: changes
     if: >-
-      ${{ !cancelled() && !startsWith(github.event.pull_request.base.ref, 'integration/')
+      ${{ github.event_name != 'workflow_dispatch' && !cancelled() && !startsWith(github.event.pull_request.base.ref, 'integration/')
       && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
     name: windows (${{ matrix.msystem }})
     runs-on: windows-latest
@@ -615,7 +615,7 @@ jobs:
   web:
     needs: changes
     if: >-
-      ${{ !cancelled() && !startsWith(github.event.pull_request.base.ref, 'integration/')
+      ${{ github.event_name != 'workflow_dispatch' && !cancelled() && !startsWith(github.event.pull_request.base.ref, 'integration/')
       && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
