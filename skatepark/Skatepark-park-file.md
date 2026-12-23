@@ -94,7 +94,8 @@ The calls are in [park_file.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/
 - **Look at `ridable()` before you use the park.** When it is false, `message` tells why and the park is empty.
 - **The start lies above a part.** BUILD [moves the start](Skatepark-build#the-start) when its floor goes, but a park without any floor has no place for it. Writing then says "its start is beside the park".
 - **A park has a name,** of at most 60 bytes.
-- **Reading does not count triangles.** A park can be good and still be too much to draw; the PARKS screen checks that when it opens one.
+- **Read a file from somebody else with `read_park_from_outside`.** It skips a byte order mark, and turns control characters in the name into spaces, because that name is drawn on the screen and becomes a file name.
+- **Reading does not count triangles.** A park can be good and still be too much to draw; the PARKS screen checks that when it opens one or takes one in.
 
 ## Common changes
 

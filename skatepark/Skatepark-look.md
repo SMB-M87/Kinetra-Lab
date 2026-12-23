@@ -58,7 +58,7 @@ What you see is what you hit: trunks and walls are solid. The grass around the p
 
 ## Light and shadow
 
-The sun [casts shadows](https://github.com/SMB-M87/Kinetra/wiki/Engine-ui-camera-views-lit-shadows) in two parts. That of the park is kept between frames, and that of the board and the rider is drawn anew each time. With SHADOWS off, a soft spot under the board takes over, because you read your height in the air from it.
+The sun [casts shadows](https://github.com/SMB-M87/Kinetra/wiki/Engine-ui-camera-views-lit-shadows) in two parts. That of the park is kept between frames, and that of the board and the rider is drawn anew each time. You read your height in the air from the shadow of the board. So where there is none, a soft spot under the board takes its place: with SHADOWS off, and on a device that refuses to make the shadow maps. Such a refusal shows only once a frame has been drawn, so there the spot appears from the next frame on.
 
 Under an edge it is darker, because less of the sky reaches there. Working that out for the whole park takes seconds. It is spread over many frames, about 1.5 milliseconds in each, so this soft shade appears only after you have ridden for a while. After a change in [BUILD](Skatepark-build) only what stands within 6 m of it is worked out again.
 
