@@ -22,6 +22,8 @@ constexpr std::uint64_t ticks = std::uint64_t{60} * 60;
 constexpr int repeats = 3;
 constexpr std::uint64_t reference_rounds = 4'400'000;
 
+constexpr double least_share = 0.05;
+
 struct Limit {
     int level;
     double share;
@@ -95,9 +97,11 @@ int main() {
     for (std::size_t i = 0; i < limits.size(); ++i) {
         const double share = (played[i] - idle) / fixed;
         std::printf("kinetra_dotio_strength_speed: level %d adds %.1f %% of the reference work on Hard "
-                    "(%.3f s over level 0's %.3f s, the reference takes %.3f s; the limit is %.0f %%)\n",
-                    limits[i].level, 100 * share, played[i] - idle, idle, fixed, 100 * limits[i].share);
-        kept = kept && share <= limits[i].share;
+                    "(%.3f s over level 0's %.3f s, the reference takes %.3f s; the limit is %.0f %%, and "
+                    "below %.0f %% nothing was searched)\n",
+                    limits[i].level, 100 * share, played[i] - idle, idle, fixed, 100 * limits[i].share,
+                    100 * least_share);
+        kept = kept && share >= least_share && share <= limits[i].share;
     }
     return kept ? 0 : 1;
 }
