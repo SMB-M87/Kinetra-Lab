@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -138,7 +139,7 @@ class MainTests(unittest.TestCase):
         ElementTree.ElementTree(suite).write(file)
 
     def run_main(self, taken: dict[str, float], alone: list[dict[str, float]],
-                 failed: tuple[tuple[str, ...], ...] = ((), ())) -> tuple[int, str]:
+                 failed: tuple[tuple[str, ...], ...] = ((), ()), options: tuple[str, ...] = ()) -> tuple[int, str]:
         results = self.build / "ctest.xml"
         if taken:
             self.write_results(results, taken)
@@ -152,9 +153,11 @@ class MainTests(unittest.TestCase):
             return ""
 
         output = io.StringIO()
-        with mock.patch.multiple(quick_budget, ctest=ctest, LIST=self.names, KEPT=self.kept):
+        self.summary = self.build / "summary.md"
+        with mock.patch.multiple(quick_budget, ctest=ctest, LIST=self.names, KEPT=self.kept), \
+                mock.patch.dict(os.environ, GITHUB_STEP_SUMMARY=str(self.summary)):
             with contextlib.redirect_stdout(output):
-                code = quick_budget.main(["--preset", "ci", "--results", str(results)])
+                code = quick_budget.main(["--preset", "ci", "--results", str(results), *options])
         return code, output.getvalue()
 
     def test_a_run_within_the_budget_passes_and_runs_nothing_again(self):
@@ -167,9 +170,41 @@ class MainTests(unittest.TestCase):
             {"suite:known": 9.0, "suite:quick": 0.9, "suite:other": 0.1}, [{"suite:quick": 0.8}, {"suite:quick": 0.7}]
         )
         self.assertEqual(code, 1)
+        self.assertIn("::error title=Slow quick tests::", output)
         self.assertIn("  0.70 s  suite:quick", output)
+        self.assertFalse(self.summary.exists())
         self.assertNotIn("suite:other", output)
         self.assertEqual(self.calls[0][-1], ",0,,2")
+
+    def test_a_slow_test_only_warns_with_the_option_and_stands_in_the_summary(self):
+        code, output = self.run_main({"suite:known": 9.0, "suite:quick": 0.9}, [{"suite:quick": 0.8}] * 2,
+                                     options=("--slow-only-warns",))
+        self.assertEqual(code, 0, output)
+        self.assertIn("::warning title=Slow quick tests::", output)
+        self.assertNotIn("::error", output)
+        written = self.summary.read_text(encoding="utf-8")
+        self.assertIn("tools/quick/over_budget.txt", written)
+        self.assertIn("  0.80 s  suite:quick", written)
+        self.assertNotIn("::", written)
+
+    def test_a_slow_test_that_fails_alone_only_warns_with_the_option(self):
+        code, output = self.run_main({"suite:known": 9.0, "suite:quick": 0.9}, [{"suite:quick": 0.0}] * 2,
+                                     (("suite:quick",), ("suite:quick",)), ("--slow-only-warns",))
+        self.assertEqual(code, 0, output)
+        self.assertIn("::warning title=Failed alone::", output)
+        self.assertIn("Failed alone", self.summary.read_text(encoding="utf-8"))
+
+    def test_a_missing_name_fails_with_the_option_also_next_to_a_slow_test(self):
+        for seconds in (0.1, 0.9):
+            with self.subTest(seconds):
+                self.calls.clear()
+                code, output = self.run_main({"suite:quick": seconds}, [{"suite:quick": seconds}] * 2,
+                                             options=("--slow-only-warns",))
+                self.assertEqual(code, 1, output)
+                self.assertIn("::error title=Unknown tests in tools/quick::", output)
+
+    def test_without_a_run_the_option_changes_nothing(self):
+        self.assertEqual(self.run_main({}, [], options=("--slow-only-warns",))[0], 2)
 
     def test_a_test_that_is_fast_alone_passes(self):
         code, _ = self.run_main({"suite:known": 9.0, "suite:quick": 0.9, "suite:other": 0.9},

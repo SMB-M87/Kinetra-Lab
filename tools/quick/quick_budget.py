@@ -3,18 +3,21 @@
 get the label `long`, which leaves them out of dev-quick. After a complete run of a Release preset
 this fails when a test that dev-quick would run took over the limit, also when it runs alone, or
 when over_budget.txt or kept_quick.txt names a test that did not run. kept_quick.txt names the slow tests
-that stay in dev-quick on purpose.
+that stay in dev-quick on purpose. With --slow-only-warns, which CI passes outside pull requests, a
+slow test gives a warning and lines in the step summary; a wrong name still fails.
 
 Usage: tools/quick/quick_budget.py --preset ci --results build-ci/ctest.xml [--limit 0.4]
+           [--slow-only-warns]
 
 It reads the JUnit file that the preset writes and runs only the slow tests again.
-Exit codes: 0 within the budget; 1 a slow test or a wrong name; 2 no complete run to read.
+Exit codes: 0 within the budget, or only warnings; 1 a slow test or a wrong name; 2 no complete run to read.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -35,6 +38,13 @@ class Result(NamedTuple):
     status: str
     seconds: float
     labels: list[str]
+
+
+class Finding(NamedTuple):
+    level: str
+    title: str
+    text: str
+    rows: list[str]
 
 
 def listed_names(text: str) -> list[str]:
@@ -66,22 +76,30 @@ def slow_tests(ran: dict[str, Result], exclude: str, limit: float, kept: list[st
     }
 
 
-def report(slow: dict[str, float], failed: set[str], missing: list[str], limit: float) -> list[str]:
-    lines = []
+def report(slow: dict[str, float], failed: set[str], missing: list[str], limit: float,
+           slow_level: str = "error") -> list[Finding]:
+    findings = []
     if slow:
-        lines.append(f"::error title=Slow quick tests::{len(slow)} tests of dev-quick take over {limit} s here, "
-                     "about 3 s in Kinetra's lab job. Make them faster, or add these lines to "
-                     "tools/quick/over_budget.txt under their owner:")
-        lines += [f"  {seconds:6.2f} s  {name}" for name, seconds in sorted(slow.items(), key=lambda i: -i[1])]
+        findings.append(Finding(
+            slow_level, "Slow quick tests",
+            f"{len(slow)} tests of dev-quick take over {limit} s here, about 3 s in Kinetra's lab job. "
+            "Make them faster, or add these lines to tools/quick/over_budget.txt under their owner:",
+            [f"  {seconds:6.2f} s  {name}" for name, seconds in sorted(slow.items(), key=lambda i: -i[1])]))
     if failed:
-        lines.append("::error title=Failed alone::These slow tests failed or were skipped when they ran alone. "
-                     "The time of such a run does not count:")
-        lines += [f"  {name}" for name in sorted(failed)]
+        findings.append(Finding(
+            slow_level, "Failed alone",
+            "These slow tests failed or were skipped when they ran alone. The time of such a run does not count:",
+            [f"  {name}" for name in sorted(failed)]))
     if missing:
-        lines.append("::error title=Unknown tests in tools/quick::These names did not run here. "
-                     "Correct or remove them in over_budget.txt or kept_quick.txt:")
-        lines += [f"  {name}" for name in missing]
-    return lines
+        findings.append(Finding(
+            "error", "Unknown tests in tools/quick",
+            "These names did not run here. Correct or remove them in over_budget.txt or kept_quick.txt:",
+            [f"  {name}" for name in missing]))
+    return findings
+
+
+def summary(findings: list[Finding]) -> str:
+    return "".join("\n".join([f"{f.title}: {f.text}", "", "```text", *f.rows, "```", "", ""]) for f in findings)
 
 
 def ctest(*arguments: str) -> str:
@@ -103,6 +121,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--preset", required=True)
     parser.add_argument("--results", required=True, type=Path)
     parser.add_argument("--limit", type=float, default=LIMIT)
+    parser.add_argument("--slow-only-warns", action="store_true", help="a slow test warns and does not fail")
     options = parser.parse_args(argv)
 
     ran = {name: result for name, result in read_results(options.results).items() if result.status in RAN}
@@ -124,10 +143,16 @@ def main(argv: list[str]) -> int:
         failed |= slow.keys() - passed.keys()
         slow = {name: min(seconds, passed.get(name, seconds)) for name, seconds in slow.items()}
         slow = {name: seconds for name, seconds in slow.items() if seconds > options.limit}
-    lines = report(slow, failed & slow.keys(), missing, options.limit)
+    level = "warning" if options.slow_only_warns else "error"
+    findings = report(slow, failed & slow.keys(), missing, options.limit, level)
+    warnings = [finding for finding in findings if finding.level == "warning"]
+    if warnings and os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as file:
+            file.write(summary(warnings))
+    lines = [line for f in findings for line in (f"::{f.level} title={f.title}::{f.text}", *f.rows)]
     quick = sum(1 for result in ran.values() if is_quick(result.labels, exclude))
     print("\n".join(lines or [f"{quick} quick tests, none over {options.limit} s; every listed test ran."]))
-    return 1 if lines else 0
+    return 1 if len(findings) > len(warnings) else 0
 
 
 if __name__ == "__main__":
