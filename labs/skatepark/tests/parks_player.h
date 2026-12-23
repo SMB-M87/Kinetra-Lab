@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kinetra_lab/gif_button.h"
 #include "kinetra_lab/testing/touch_session.h"
 #include "parks_helpers.h"
 
@@ -57,9 +58,9 @@ inline constexpr std::array ways{Way::keys, Way::pad, Way::mouse, Way::finger};
 struct ParksPlayer {
     explicit ParksPlayer(Way by = Way::keys, Vec2 viewport = desktop,
                          std::shared_ptr<MoodyStore> kept = std::make_shared<MoodyStore>(),
-                         std::shared_ptr<GivenPage> files = nullptr)
+                         std::shared_ptr<GivenPage> files = nullptr, std::size_t others = 0)
         : way(by), store(std::move(kept)), browser(std::move(files)), guide(memory(store, browser)),
-          session(skatepark::create_session(field(), field_start, guide)), touch{*session, {}} {
+          session(skatepark::create_session(field(), field_start, guide, others)), touch{*session, {}} {
         touch.camera.viewport = viewport;
         touch.frames();
         tap(Key::b);
@@ -70,6 +71,7 @@ struct ParksPlayer {
         auto guide = std::make_shared<kinetra_lab::GuideMemory>();
         guide->store = store;
         guide->files = files;
+        guide->gif = std::make_shared<kinetra_lab::GifPress>();
         return guide;
     }
 

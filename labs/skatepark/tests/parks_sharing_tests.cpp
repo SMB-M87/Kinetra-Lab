@@ -2,6 +2,7 @@
 
 #include "skatepark/offers.h"
 #include "skatepark/presentation/park_model.h"
+#include "skatepark/unsaved_park.h"
 
 #include <doctest/doctest.h>
 
@@ -15,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 using namespace skatepark::testing;
 using Player = skatepark::testing::ParksPlayer;
@@ -86,6 +88,12 @@ struct Folder {
     }
 };
 
+std::vector<kinetra_lab::StoreEntry> parks_of(const kinetra_lab::Store &store) {
+    auto entries = store.entries();
+    std::erase_if(entries, [](const auto &entry) { return entry.name == skatepark::unsaved_entry; });
+    return entries;
+}
+
 Player on_a_page(Way way = Way::keys) {
     return Player(way, way == Way::finger ? phone : desktop, std::make_shared<MoodyStore>(),
                   std::make_shared<GivenPage>());
@@ -97,6 +105,16 @@ void open_file(Player &player, std::string_view bytes, std::string_view name = "
     player.press(ParksButton::open_file);
     player.browser->picks(name, bytes);
     player.touch.frames(3);
+}
+
+skatepark::KeptPark hills(int lines, float length) {
+    skatepark::KeptPark kept{"Hills", {{.kind = skatepark::PartKind::terrain}}, {}};
+    auto &grid = kept.park[0].grid;
+    for (int line = 0; line < lines; ++line)
+        grid.across.push_back(length * (static_cast<float>(line) / static_cast<float>(lines - 1) - 0.5F));
+    grid.along = grid.across;
+    grid.heights.assign(grid.across.size() * grid.along.size(), 0);
+    return kept;
 }
 
 }
@@ -341,7 +359,7 @@ TEST_CASE("A file that comes while something else is on the screen waits, and a 
     player.touch.input.drop(path);
     player.touch.frames(3);
     CHECK(player.parks().page() == ParksPage::name);
-    CHECK(player.store->entries().empty());
+    CHECK(parks_of(*player.store).empty());
     player.name("Mine");
     player.touch.frames(3);
     CHECK(player.session->park() == field(3));
@@ -452,7 +470,7 @@ TEST_CASE("The question over the same file says under which name the changes are
     CHECK(player.parks().told().find("\"Given 2\"") != std::string::npos);
     player.press(ParksButton::no);
     CHECK(player.session->park() == changed);
-    CHECK(player.store->entries().size() == 1);
+    CHECK(parks_of(*player.store).size() == 1);
 
     open_file(player, given);
     player.press(ParksButton::other);
@@ -492,7 +510,80 @@ TEST_CASE("Of files dropped one after another while a question waits, none disap
     }
     CHECK(player.session->park() == built);
     CHECK_FALSE(refused);
-    CHECK(player.store->entries().size() == 3);
+    CHECK(parks_of(*player.store).size() == 3);
+}
+
+TEST_CASE("Of files that wait, the reason of a refused one stays on the screen after the good ones") {
+    const Folder folder;
+    const auto good = folder.file("good.json", text_of(kept_field("Good", 2)));
+    const auto broken = folder.file("broken.json", "{"), wrong = folder.file("wrong.json", "[]");
+    for (const bool two_refused : {false, true}) {
+        CAPTURE(two_refused);
+        for (const auto way : {ParksButton::no, ParksButton::other}) {
+            CAPTURE(static_cast<int>(way));
+            Player player;
+            player.build_something();
+            const auto built = player.session->park();
+            player.leave();
+            REQUIRE(player.parks().page() == ParksPage::question);
+            for (const auto &file :
+                 two_refused ? std::vector{broken, good, wrong} : std::vector{broken, good}) {
+                player.touch.input.drop(file);
+                player.touch.frames(2);
+            }
+            player.press(ParksButton::no);
+            player.touch.frames(3);
+            REQUIRE(player.parks().page() == ParksPage::question);
+            CHECK(player.parks().told().find("not saved") != std::string::npos);
+            player.press(way);
+            player.touch.frames(30);
+            CHECK(player.session->park() == (way == ParksButton::no ? built : field(2)));
+            REQUIRE(player.parks().visible());
+            CHECK(player.parks().page() == ParksPage::list);
+            CHECK(player.parks().told() == (two_refused
+                                                ? "2 files could not be opened: broken.json, wrong.json."
+                                                : "broken.json: This file is not a park, or it is damaged."));
+            CHECK(std::ranges::any_of(player.picture().words, &skatepark::ParksWords::refused));
+            CHECK(parks_of(*player.store).size() == 1);
+        }
+    }
+}
+
+TEST_CASE("A terrain too large to draw is refused, from a file and from the list, and a large one opens" *
+          doctest::test_suite("long")) {
+    const Folder folder;
+    Player player;
+    player.build_something();
+    const auto built = player.session->park();
+    for (const auto &[lines, length] : {std::pair{2, 300.0F}, {2, 1000.0F}, {256, 255.0F}}) {
+        CAPTURE(lines);
+        CAPTURE(length);
+        const auto text = text_of(hills(lines, length));
+        REQUIRE(skatepark::read_park(text).ridable());
+        player.touch.input.drop(folder.file("hills.json", text));
+        player.touch.frames(2);
+        CHECK(player.parks().page() == ParksPage::list);
+        CHECK(player.parks().told() ==
+              "\"Hills\" has more shapes than a phone can draw, so it cannot be opened.");
+        CHECK(parks_of(*player.store).empty());
+        CHECK(player.session->park() == built);
+    }
+    player.store->write("skatepark/scenes/hills.json", text_of(hills(256, 255)));
+    player.press(ParksButton::back);
+    player.open_parks();
+    player.choose("skatepark/scenes/hills.json");
+    player.press(ParksButton::open);
+    player.press(ParksButton::other);
+    CHECK(player.parks().told().find("more shapes than a phone can draw") != std::string::npos);
+    CHECK(player.session->park() == built);
+
+    const auto large = hills(200, 199);
+    player.touch.input.drop(folder.file("large.json", text_of(large)));
+    player.touch.frames(2);
+    REQUIRE(player.parks().page() == ParksPage::question);
+    player.press(ParksButton::other);
+    INFO(player.parks().told());
+    CHECK(player.session->park() == large.park);
 }
 
 TEST_CASE("SHARE gives the chosen park as its file is now, and changes nothing") {
@@ -566,6 +657,67 @@ TEST_CASE(
     CHECK(player.store->entries().size() == 2);
 }
 
+TEST_CASE("A file dropped in WATCH goes back to the ride and opens in the builder, or says why not") {
+    const Folder folder;
+    const auto good = folder.file("given.json", text_of(kept_field("Given", 3)));
+    const auto broken = folder.file("broken.json", "{");
+    Player player;
+    player.tap(kinetra::Key::b);
+    const auto watch = [&] {
+        player.tap(kinetra::Key::v);
+        REQUIRE(player.session->watch());
+    };
+    watch();
+    player.touch.input.drop(broken);
+    player.touch.frames(3);
+    CHECK_FALSE(player.session->watch());
+    REQUIRE(player.parks().visible());
+    CHECK_FALSE(player.parks().told().empty());
+    player.press(ParksButton::back);
+    CHECK(player.session->park() == field());
+
+    for (const bool explaining : {true, false}) {
+        CAPTURE(explaining);
+        watch();
+        const auto open_or_close = [&] {
+            if (explaining)
+                player.touch.tap_help();
+            else
+                player.tap(kinetra::Key::control);
+        };
+        open_or_close();
+        player.touch.input.drop(explaining ? broken : good);
+        player.touch.frames(3);
+        CHECK(player.session->watch());
+        CHECK_FALSE(player.parks().visible());
+        open_or_close();
+        player.touch.frames(3);
+        CHECK_FALSE(player.session->watch());
+        if (explaining)
+            player.press(ParksButton::back);
+    }
+    CHECK(player.session->build().open());
+    CHECK(player.session->park() == field(3));
+    CHECK(player.store->entries().size() == 1);
+}
+
+TEST_CASE("A file dropped in WATCH asks first when your own park is not saved") {
+    const Folder folder;
+    Player player;
+    player.build_something();
+    const auto mine = player.session->park();
+    player.tap(kinetra::Key::b);
+    REQUIRE_FALSE(player.session->build().open());
+    player.tap(kinetra::Key::v);
+    REQUIRE(player.session->watch());
+    player.touch.input.drop(folder.file("given.json", text_of(kept_field("Given", 3))));
+    player.touch.frames(3);
+    CHECK_FALSE(player.session->watch());
+    REQUIRE(player.parks().visible());
+    CHECK(player.parks().page() == ParksPage::question);
+    CHECK(player.session->park() == mine);
+}
+
 TEST_CASE("After a refused file the ride goes on where it was") {
     const Folder folder;
     const auto broken = folder.file("broken.json", "{");
@@ -620,10 +772,10 @@ TEST_CASE("A file dropped on the question before leaving is still there when the
     player.touch.input.drop(folder.file("given.json", text_of(kept_field("Given", 3))));
     player.touch.frames(2);
     CHECK(player.parks().page() == ParksPage::question);
-    CHECK(player.store->entries().empty());
+    CHECK(parks_of(*player.store).empty());
     player.press(ParksButton::no);
     player.touch.frames(2);
-    CHECK(player.store->entries().size() == 1);
+    CHECK(parks_of(*player.store).size() == 1);
     CHECK(player.session->park() == built);
     CHECK(player.parks().visible());
     CHECK(player.parks().page() == ParksPage::question);
@@ -658,3 +810,97 @@ TEST_CASE("On a computer a park is handed out in the Downloads folder, and a sec
     }
 }
 #endif
+
+TEST_CASE(
+    "A file dropped on the question about the unsaved park opens after the answer, and nothing is lost") {
+    const Folder folder;
+    const auto file = folder.file("given.json", text_of(kept_field("Given", 3)));
+    for (const auto way : ways)
+        for (const auto button : {ParksButton::yes, ParksButton::other}) {
+            CAPTURE(static_cast<int>(way));
+            CAPTURE(static_cast<int>(button));
+            auto store = std::make_shared<MoodyStore>();
+            skatepark::Park built;
+            {
+                Player player(Way::keys, desktop, store);
+                player.build_something();
+                built = player.session->park();
+            }
+            const auto copy = store->read(skatepark::unsaved_entry);
+            REQUIRE(copy);
+            Player player(way, desktop, store);
+            REQUIRE(player.parks().page() == ParksPage::question);
+            player.touch.input.drop(file);
+            player.touch.frames(3);
+            CHECK(player.parks().told().find("did not save") != std::string::npos);
+            CHECK(store->read(skatepark::unsaved_entry) == copy);
+            player.press(button);
+            player.touch.frames(3);
+            if (button == ParksButton::yes) {
+                CHECK(player.session->park() == built);
+                CHECK(store->read(skatepark::unsaved_entry) == copy);
+                REQUIRE(player.parks().visible());
+                REQUIRE(player.parks().page() == ParksPage::question);
+                CHECK(player.parks().told().find("not saved") != std::string::npos);
+                player.press(ParksButton::other);
+                player.touch.frames(3);
+            }
+            CHECK(player.session->park() == field(3));
+            CHECK_FALSE(player.parks().visible());
+            CHECK_FALSE(store->read(skatepark::unsaved_entry));
+        }
+}
+
+TEST_CASE("NOT NOW lets go of a dropped file with a word, and the question does not come back by itself") {
+    const Folder folder;
+    const auto file = folder.file("given.json", text_of(kept_field("Given", 3)));
+    for (const auto way : ways) {
+        CAPTURE(static_cast<int>(way));
+        auto store = std::make_shared<MoodyStore>();
+        {
+            Player player(Way::keys, desktop, store);
+            player.build_something();
+        }
+        const auto copy = store->read(skatepark::unsaved_entry);
+        Player player(way, small_phone, store);
+        player.press(ParksButton::no);
+        REQUIRE_FALSE(player.parks().visible());
+        player.touch.input.drop(file);
+        player.touch.frames(3);
+        REQUIRE(player.parks().visible());
+        REQUIRE(player.parks().page() == ParksPage::question);
+        player.press(ParksButton::no);
+        REQUIRE(player.parks().visible());
+        CHECK(player.parks().told().find("was not opened") != std::string::npos);
+        player.press(ParksButton::no);
+        player.touch.frames(30);
+        CHECK_FALSE(player.parks().visible());
+        CHECK(player.session->park() == field());
+        CHECK(store->entries().size() == 1);
+        CHECK(store->read(skatepark::unsaved_entry) == copy);
+    }
+}
+
+TEST_CASE("A file that is there in the first frame waits for the question, which is asked once") {
+    const Folder folder;
+    const auto file = folder.file("given.json", text_of(kept_field("Given", 3)));
+    auto store = std::make_shared<MoodyStore>();
+    {
+        Player player(Way::keys, desktop, store);
+        player.build_something();
+    }
+    const auto session = skatepark::create_session(field(), field_start, Player::memory(store));
+    kinetra_lab::testing::TouchSession touch{*session, {}};
+    touch.camera.viewport = desktop;
+    touch.input.drop(file);
+    touch.frames(3);
+    REQUIRE(session->parks().page() == ParksPage::question);
+    for (int times = 0; times < 2; ++times) {
+        REQUIRE(session->parks().visible());
+        touch.input.tap(kinetra::Key::escape);
+        touch.frames(3);
+    }
+    touch.frames(30);
+    CHECK_FALSE(session->parks().visible());
+    CHECK(store->read(skatepark::unsaved_entry));
+}

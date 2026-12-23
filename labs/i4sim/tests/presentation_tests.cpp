@@ -162,23 +162,29 @@ void click_in_settings(kinetra_lab::Session &session, SyntheticInput &input, Cam
     session.advance(0, click_at(input, point), camera);
 }
 
+constexpr std::size_t new_floor_card = 1;
+
 std::size_t showcase_scenes() {
     const auto cards = i4sim::catalog_cards(i4sim::default_blueprint_directory());
     return static_cast<std::size_t>(
         std::count_if(cards.begin(), cards.end(), [](const auto &card) { return card.showcase; }));
 }
 
-Input point_at_card(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &camera,
-                    std::size_t card) {
+Input open_card(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &camera,
+                std::size_t blueprint) {
     constexpr std::size_t page = kinetra::MenuLayout::page_size;
+    const std::size_t card = new_floor_card + blueprint;
     const kinetra::MenuLayout shelf(camera.viewport, 2 * page);
+    session.advance(0, input.next_frame(), camera);
     for (std::size_t turned = 0; turned < card / page; ++turned)
         session.advance(0, click_at(input, shelf.next_page.center()), camera);
-    return input.move_to(shelf.card(card % page).center()).next_frame();
+    session.advance(0, input.move_to(shelf.card(card % page).center()).next_frame(), camera);
+    return input.tap(Key::enter).next_frame();
 }
 
 Vec2 blueprint_button(Vec2 viewport, FooterButton button) {
-    const MenuLayout layout(viewport, i4sim::catalog_cards(i4sim::default_blueprint_directory()).size());
+    const MenuLayout layout(viewport, new_floor_card +
+                                          i4sim::catalog_cards(i4sim::default_blueprint_directory()).size());
     return (button == FooterButton::launcher ? layout.launcher_button : layout.exit_button).center();
 }
 
@@ -357,6 +363,7 @@ TEST_CASE("BLUEPRINTS in the settings panel closes the blueprint, and the next o
     CHECK(session->status() == "Loadscreen");
     CHECK(session->request() == SessionRequest::none);
 
+    session->advance(0, open_card(*session, input, camera, 0), camera);
     session->advance(0, input.tap(Key::enter).next_frame(), camera);
     session->advance(0, input.next_frame(), camera);
     session->advance(0, input.next_frame(), camera);
@@ -466,7 +473,7 @@ TEST_CASE("a SYSTEMS row switches a motion system off, and the summary names it 
     auto session = i4sim::create_session();
     SyntheticInput input;
     session->advance(0, input.next_frame(), runtime.camera);
-    session->advance(0, point_at_card(*session, input, runtime.camera, showcase_scenes()), runtime.camera);
+    session->advance(0, open_card(*session, input, runtime.camera, showcase_scenes()), runtime.camera);
     session->advance(0, input.tap(Key::enter).next_frame(), runtime.camera);
     const auto ordinary = session->status();
     REQUIRE(ordinary.ends_with("PAUSED"));
@@ -500,7 +507,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     const auto choose = [&] { return tap(Key::enter); };
     const auto run = [&] { return tap(Key::space); };
     const auto debug_menu = [&] { return input.tap(Key::shift).tap(Key::control).next_frame(); };
-    session->advance(0, point_at_card(*session, input, runtime.camera, showcase_scenes()), runtime.camera);
+    session->advance(0, open_card(*session, input, runtime.camera, showcase_scenes()), runtime.camera);
     session->advance(0, choose(), runtime.camera);
     session->render(runtime);
     CHECK_MESSAGE(session->status().find("PAUSED") != std::string::npos,
@@ -683,6 +690,11 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
                                repaired_catalog / "factory.json");
     session->advance(0, choose(), runtime.camera);
     CHECK_MESSAGE(session->status() == "Loadscreen", "Enter did not rediscover a repaired catalog");
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->advance(
+        0, input.move_to(MenuLayout(runtime.camera.viewport, 2).card(new_floor_card).center()).next_frame(),
+        runtime.camera);
+    session->advance(0, choose(), runtime.camera);
     session->advance(0, choose(), runtime.camera);
     CHECK_MESSAGE(session->status().find("PAUSED") != std::string::npos,
                   "Repaired catalog did not load its blueprint");
@@ -844,6 +856,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     input = SyntheticInput{};
     session->advance(0, input.next_frame(), runtime.camera);
     session->render(runtime);
+    session->advance(0, open_card(*session, input, runtime.camera, 0), runtime.camera);
     session->advance(0, choose(), runtime.camera);
     CHECK_MESSAGE(session->status() == "Single-lane corridor | RUNNING",
                   "Showcase scene did not load running");
@@ -882,7 +895,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     session = i4sim::create_session();
     input = SyntheticInput{};
     session->advance(0, input.next_frame(), runtime.camera);
-    session->advance(0, point_at_card(*session, input, runtime.camera, 1), runtime.camera);
+    session->advance(0, open_card(*session, input, runtime.camera, 1), runtime.camera);
     session->advance(0, choose(), runtime.camera);
     REQUIRE_MESSAGE(session->status() == "Corridor retreat recovery | RUNNING",
                     "Restarting scene did not load");
@@ -2577,8 +2590,8 @@ TEST_CASE("a press on `?` above the run report opens explain mode and leaves the
         auto session = running_factory("1680x960+.json");
         kinetra::SyntheticInput input;
         int finger = 0;
-        const auto press = [&, touch = touch](kinetra::Vec2 point) {
-            if (touch)
+        const auto press = [&, by_touch = touch](kinetra::Vec2 point) {
+            if (by_touch)
                 input.touch_tap(++finger, point);
             else
                 input.move_to(point).click();
@@ -2983,6 +2996,7 @@ TEST_CASE("leaving to the blueprint screen ends a comparison, and the next bluep
     click_in_settings(*session, input, camera, settings_action(camera.viewport, SettingsOverlay::leave_x));
     session->advance(0, input.next_frame(), camera);
     REQUIRE(session->status() == "Loadscreen");
+    session->advance(0, open_card(*session, input, camera, 0), camera);
     session->advance(0, input.tap(Key::enter).next_frame(), camera);
     session->advance(0, input.next_frame(), camera);
     session->advance(0, input.next_frame(), camera);
@@ -3392,6 +3406,7 @@ TEST_CASE("a ring that still pulses when its blueprint closes is not drawn over 
     session->advance(0, input.next_frame(), camera);
     REQUIRE(session->status() == "Loadscreen");
     session->render(runtime);
+    session->advance(0, open_card(*session, input, camera, 0), camera);
     session->advance(0, input.tap(Key::enter).next_frame(), camera);
     std::vector<int> shown;
     for (int frame = 0; frame < 4; ++frame) {
@@ -3413,7 +3428,7 @@ TEST_CASE(
         auto session = i4sim::create_session();
         SyntheticInput input;
         session->advance(0, input.next_frame(), camera);
-        session->advance(0, point_at_card(*session, input, camera, showcase_scenes()), camera);
+        session->advance(0, open_card(*session, input, camera, showcase_scenes()), camera);
         session->advance(0, input.tap(Key::enter).next_frame(), camera);
         session->advance(0, input.next_frame(), camera);
         REQUIRE(card_rect(*session, "i4sim.hud.run"));

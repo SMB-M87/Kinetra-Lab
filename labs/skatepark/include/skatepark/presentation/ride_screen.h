@@ -36,6 +36,7 @@ struct Told {
     bool trick_is_new{};
     bool paused{};
     bool started{};
+    std::string notice{};
     kinetra::Device device{};
 };
 

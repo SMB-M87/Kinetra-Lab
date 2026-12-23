@@ -108,6 +108,8 @@ std::vector<ui::StatusRow> status_rows(const ui::Theme &theme, const Told &told)
             touch ? "Stick up pushes, hold and release POP to jump"
                   : "W pushes, A and D lean, hold and release SPACE to jump";
     }
+    if (!told.notice.empty())
+        rows.push_back({{"", told.notice}});
     return rows;
 }
 

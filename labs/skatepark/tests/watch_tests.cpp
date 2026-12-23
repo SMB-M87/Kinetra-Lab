@@ -34,6 +34,7 @@ using skatepark::testing::phone;
 using skatepark::testing::phone_on_its_side;
 using skatepark::testing::Player;
 using skatepark::testing::Viewer;
+using skatepark::testing::watched_park;
 
 namespace {
 
@@ -200,6 +201,28 @@ TEST_CASE("Whatever rider is drawn at a pixel is the rider a click there chooses
     REQUIRE(hits > 200);
     CHECK(wrong == 0);
     CHECK(taken <= empty / 10);
+}
+
+TEST_CASE("A click anywhere on a rider close by chooses that rider, seen from every side") {
+    const auto place = skatepark::park_scene({skatepark::testing::ground()});
+    const std::vector riders{standing(place, {0, 0})};
+    const auto triangles = drawn(riders);
+    const Vec3 middle = riders[0].body.at(Joint::pelvis);
+    for (const Vec2 side : {Vec2{2.5f, 0}, Vec2{-2.5f, 0}, Vec2{0, 2.5f}, Vec2{0, -2.5f}, Vec2{1.8f, 1.8f},
+                            Vec2{-1.8f, 1.8f}}) {
+        CAPTURE(side.x);
+        CAPTURE(side.y);
+        const auto eye = from(middle + Vec3{side.x, side.y, 0.6f}, middle);
+        int hits = 0, missed = 0;
+        for (float x = 0; x < desktop.x; x += 9)
+            for (float y = 0; y < desktop.y; y += 9)
+                if (drawn_at(triangles, place.scene, eye, {x, y})) {
+                    ++hits;
+                    missed += skatepark::rider_at(eye, place.scene, riders, {x, y}, 6) != 0;
+                }
+        CHECK(hits > 300);
+        CHECK(missed == 0);
+    }
 }
 
 TEST_CASE("Watching starts as a drone that follows the first rider") {
@@ -596,18 +619,19 @@ TEST_CASE("A park without room for riders is watched with the free camera") {
     }
 }
 
-TEST_CASE("RIDERS in the settings panel brings four riders instead of eight") {
+TEST_CASE("WATCH opens with four riders, and RIDERS in the settings panel brings eight") {
     Viewer viewer(desktop, skatepark::reference_park(), {});
-    REQUIRE(viewer.session->riders().count() == 8);
+    REQUIRE(viewer.session->riders().count() == 4);
+    CHECK(viewer.shown("1 of 4"));
     viewer.tap(Key::space);
     viewer.tap(Key::control);
     REQUIRE(viewer.touch.shows("skatepark.settings.riders"));
     viewer.tap(Key::down);
-    viewer.tap(Key::right);
+    viewer.tap(Key::left);
     viewer.tap(Key::control);
-    CHECK(viewer.session->riders().count() == 4);
+    CHECK(viewer.session->riders().count() == 8);
     CHECK(viewer.session->chosen() == 0);
-    CHECK(viewer.shown("1 of 4"));
+    CHECK(viewer.shown("1 of 8"));
     viewer.watch(0.2);
 }
 
@@ -615,15 +639,15 @@ TEST_CASE("The number of riders you chose is still there after riding yourself")
     Player player;
     player.tap(Key::v);
     REQUIRE(player.watching());
-    REQUIRE(player.session->watch()->riders().count() == 8);
-    for (const Key key : {Key::control, Key::down, Key::right, Key::control})
-        player.tap(key);
     REQUIRE(player.session->watch()->riders().count() == 4);
+    for (const Key key : {Key::control, Key::down, Key::left, Key::control})
+        player.tap(key);
+    REQUIRE(player.session->watch()->riders().count() == 8);
     player.tap(Key::v);
     REQUIRE_FALSE(player.watching());
     player.tap(Key::v);
     REQUIRE(player.watching());
-    CHECK(player.session->watch()->riders().count() == 4);
+    CHECK(player.session->watch()->riders().count() == 8);
 }
 
 namespace {
@@ -696,7 +720,7 @@ TEST_CASE("The number of riders follows from what the park leaves, and the surro
 }
 
 TEST_CASE("Watching keeps the frame budget in the reference park, and drawing it takes what was counted") {
-    Viewer viewer(desktop, skatepark::reference_park(), {});
+    Viewer viewer(desktop, skatepark::reference_park(), {.riders = 8});
     viewer.watch(1);
     const auto drawn = drawn_by(viewer.session->scene());
     MESSAGE(drawn.draws << " draws, " << drawn.triangles << " triangles");
@@ -715,7 +739,7 @@ TEST_CASE("A bigger park gets fewer riders, says so, and stays within the budget
     for (const auto &[triangles, riders, surroundings] :
          {Step{78000, 8, false}, Step{110000, 4, false}, Step{124000, 2, false}}) {
         CAPTURE(triangles);
-        Viewer viewer(desktop, crowded(triangles), {});
+        Viewer viewer(desktop, crowded(triangles), {.riders = 8});
         const auto parks = viewer.lent.model.triangles();
         REQUIRE(parks > triangles - 1000);
         REQUIRE(parks <= triangles);
@@ -740,7 +764,7 @@ TEST_CASE("A bigger park gets fewer riders, says so, and stays within the budget
 
 TEST_CASE("Asking for fewer riders in a big park brings the surroundings back, within the budget" *
           doctest::test_suite("long")) {
-    Viewer viewer(desktop, crowded(78000), {});
+    Viewer viewer(desktop, crowded(78000), {.riders = 8});
     const auto &scene = viewer.session->scene();
     const auto park_alone = viewer.lent.model.pieces().size();
     REQUIRE(viewer.session->riders().count() == 8);
@@ -1021,14 +1045,21 @@ TEST_CASE("The buttons of the ride keep off each other and the settings on every
         CAPTURE(width);
         const Vec2 viewport{width, 640};
         std::vector<kinetra::ui::Rect> all{
-            kinetra::SettingsOverlay::toolbar_cell(0, kinetra::SettingsOverlay::help_button_right)};
+            kinetra::SettingsOverlay::toolbar_cell(0, kinetra::SettingsOverlay::help_button_right),
+            kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown)};
         for (const auto action : skatepark::screen_actions)
             all.push_back(skatepark::button_rect(action, viewport));
         for (std::size_t one = 0; one < all.size(); ++one)
             for (std::size_t other = one + 1; other < all.size(); ++other)
                 CHECK_FALSE(kinetra_lab::testing::covers(all[one], all[other]));
-        for (const auto &rect : all)
+        for (const auto &rect : all) {
             CHECK(rect.left() >= 0);
+            CHECK(rect.right() <= width);
+            CHECK(rect.bottom() < 80);
+            for (const auto &below : all)
+                if (below.top() > rect.bottom())
+                    CHECK(below.top() - rect.bottom() >= 12);
+        }
     }
 }
 
@@ -1062,4 +1093,188 @@ TEST_CASE("The cameras never enter concrete on a short random flight" * doctest:
     flight.fly(with_wall(), 7, 40);
     CHECK(flight.near > 0);
     CHECK(flight.closest > skatepark::look::camera_radius * 0.45f);
+}
+
+TEST_CASE("Watching on slow frames lowers the detail and tells it, a capture never does") {
+    for (const bool captured : {false, true}) {
+        CAPTURE(captured);
+        Viewer viewer(desktop, watched_park(), {.riders = 1});
+        if (captured)
+            viewer.session->run_every_due_tick();
+        viewer.touch.step = 0;
+        while (!viewer.lent.model.shaded())
+            viewer.touch.frames(1);
+        CHECK(viewer.session->scene().resolution.scale == 1);
+        viewer.touch.step = 0.272;
+        viewer.touch.frames(35);
+        CHECK(viewer.session->scene().resolution.scale == (captured ? 1 : 0.5f));
+        CHECK(viewer.shown("DETAIL is now LOW") != captured);
+        CHECK(viewer.unexplained() == 0);
+    }
+}
+
+TEST_CASE("Watching lowers the detail within ten seconds on slow frames, while the park is still shading") {
+    Viewer viewer(desktop, skatepark::reference_park(), {.riders = 1});
+    viewer.touch.step = 0.272;
+    viewer.touch.frames(36);
+    REQUIRE_FALSE(viewer.lent.model.shaded());
+    CHECK(viewer.session->scene().resolution.scale == 0.5f);
+}
+
+TEST_CASE("Slow frames behind the panel and in explain mode do not count while watching") {
+    for (const bool explains : {false, true}) {
+        CAPTURE(explains);
+        Viewer viewer(desktop, watched_park(), {.riders = 1});
+        viewer.touch.step = 0;
+        while (!viewer.lent.model.shaded())
+            viewer.touch.frames(1);
+        if (explains)
+            viewer.click(kinetra_lab::Guide::help_rect().center());
+        else
+            viewer.tap(Key::control);
+        REQUIRE(viewer.session->explaining() == explains);
+        viewer.touch.step = 0.272;
+        viewer.touch.frames(100);
+        CHECK(viewer.session->scene().resolution.scale == 1);
+        if (explains)
+            viewer.click(kinetra_lab::Guide::help_rect().center());
+        else
+            viewer.tap(Key::control);
+        viewer.touch.frames(35);
+        CHECK(viewer.session->scene().resolution.scale == 0.5f);
+    }
+}
+
+TEST_CASE("On a phone the strip that tells of the detail stays off the stick and the buttons of watching") {
+    for (const Vec2 viewport : {phone, phone_on_its_side, Vec2{360, 640}, Vec2{320, 568}, Vec2{568, 320}})
+        for (const auto view : {WatchView::drone, WatchView::free, WatchView::behind}) {
+            CAPTURE(viewport.x);
+            CAPTURE(static_cast<int>(view));
+            Viewer viewer(viewport);
+            viewer.show(view);
+            viewer.touch.show_controls();
+            viewer.touch.step = 0;
+            while (!viewer.lent.model.shaded())
+                viewer.touch.frames(1);
+            viewer.touch.step = 0.272;
+            viewer.touch.frames(35);
+            REQUIRE(viewer.shown("DETAIL is now LOW"));
+            const kinetra::ui::Rect screen{{0, 0}, viewport};
+            const auto &entries = viewer.session->explained().entries();
+            const auto strip =
+                std::ranges::find(entries, "skatepark.watch.strip", &kinetra::ui::ExplainEntry::card);
+            REQUIRE(strip != entries.end());
+            CHECK(screen.contains(strip->rect.corner));
+            CHECK(screen.contains(strip->rect.corner + strip->rect.size));
+            for (const std::string_view card :
+                 {"skatepark.watch.stick", "skatepark.watch.ride", "skatepark.watch.camera",
+                  "skatepark.watch.next", "skatepark.watch.pause"}) {
+                CAPTURE(card);
+                const auto other = std::ranges::find(entries, card, &kinetra::ui::ExplainEntry::card);
+                if (other != entries.end())
+                    CHECK_FALSE(kinetra_lab::testing::covers(strip->rect, other->rect));
+            }
+        }
+}
+
+TEST_CASE("The longest line of the detail stays on a narrow and a wide screen, off the buttons") {
+    for (const Vec2 viewport : {Vec2{320, 568}, desktop, Vec2{2560, 1080}})
+        for (const bool watches : {false, true}) {
+            CAPTURE(viewport.x);
+            CAPTURE(watches);
+            Player player(viewport);
+            player.touch.step = 0;
+            while (!player.session->model().shaded())
+                player.touch.frames(1);
+            if (watches)
+                player.tap(Key::v);
+            REQUIRE(player.watching() == watches);
+            const auto told = [&] {
+                const auto rows = watches ? player.session->watch()->strip() : player.session->strip();
+                for (const auto &row : rows)
+                    for (const auto &item : row)
+                        if (item.value == "Less was no faster: DETAIL is FULL again")
+                            return true;
+                return false;
+            };
+            player.touch.step = 0.100;
+            for (int frame = 0; frame < 200 && !told(); ++frame)
+                player.touch.frames(1);
+            REQUIRE(told());
+            const auto &entries = player.session->explained().entries();
+            const auto strip =
+                std::ranges::find(entries, watches ? "skatepark.watch.strip" : "skatepark.hud.strip",
+                                  &kinetra::ui::ExplainEntry::card);
+            REQUIRE(strip != entries.end());
+            const kinetra::ui::Rect screen{{0, 0}, viewport};
+            CHECK(screen.contains(strip->rect.corner));
+            CHECK(screen.contains(strip->rect.corner + strip->rect.size));
+            std::vector<kinetra::ui::Rect> buttons;
+            if (watches)
+                for (const auto action : skatepark::watch_buttons)
+                    buttons.push_back(skatepark::watch_button_rect(action, viewport));
+            else
+                for (const auto action : skatepark::screen_actions)
+                    buttons.push_back(skatepark::button_rect(action, viewport));
+            for (const auto &button : buttons)
+                CHECK_FALSE(kinetra_lab::testing::covers(strip->rect, button));
+        }
+}
+
+TEST_CASE("Watching at sixty frames a second keeps the full picture") {
+    Viewer viewer(desktop, watched_park(), {.riders = 1});
+    viewer.touch.step = 0;
+    while (!viewer.lent.model.shaded())
+        viewer.touch.frames(1);
+    viewer.touch.step = 1.0 / 60;
+    viewer.watch(8);
+    CHECK(viewer.session->scene().resolution.scale == 1);
+}
+
+TEST_CASE("The detail and the choice by hand go along from the ride to watching and back") {
+    const auto slow = [](Player &player) {
+        player.touch.step = 0.272;
+        player.touch.frames(35);
+        player.touch.step = 1.0 / 60;
+    };
+    const auto shade = [](Player &player) {
+        player.touch.step = 0;
+        while (!player.session->model().shaded())
+            player.touch.frames(1);
+        player.touch.step = 1.0 / 60;
+    };
+    Player stepped;
+    shade(stepped);
+    slow(stepped);
+    REQUIRE(stepped.session->scene().resolution.scale == 0.5f);
+    stepped.tap(Key::v);
+    REQUIRE(stepped.watching());
+    CHECK(stepped.session->watch()->scene().resolution.scale == 0.5f);
+    stepped.tap(Key::v);
+    REQUIRE_FALSE(stepped.watching());
+    CHECK(stepped.session->scene().resolution.scale == 0.5f);
+
+    Player chosen;
+    shade(chosen);
+    chosen.tap(Key::v);
+    REQUIRE(chosen.watching());
+    chosen.tap(Key::control);
+    std::optional<Vec2> low;
+    for (const auto &entry : chosen.session->explained().entries())
+        if (entry.card == "skatepark.settings.detail")
+            low = Vec2{entry.rect.right() - 26, entry.rect.center().y};
+    REQUIRE(low);
+    chosen.press(*low, false);
+    chosen.tap(Key::control);
+    CHECK(chosen.session->watch()->scene().resolution.scale == 0.5f);
+    slow(chosen);
+    CHECK(chosen.session->watch()->scene().resolution.scale == 0.5f);
+    chosen.tap(Key::v);
+    REQUIRE_FALSE(chosen.watching());
+    slow(chosen);
+    slow(chosen);
+    CHECK(chosen.session->scene().resolution.scale == 0.5f);
+    for (const auto &row : chosen.session->strip())
+        for (const auto &item : row)
+            CHECK(item.value.find("DETAIL") == std::string::npos);
 }

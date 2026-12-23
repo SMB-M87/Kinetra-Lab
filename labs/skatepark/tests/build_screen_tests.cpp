@@ -476,7 +476,8 @@ TEST_CASE("A click after a key puts the part where it is shown while the mouse r
         }
 }
 
-TEST_CASE("The part in hand stays in sight when a key turns or zooms the view") {
+TEST_CASE("The part in hand stays in sight when a key turns or zooms the view" *
+          doctest::test_suite("long")) {
     for (const auto key : {Key::c, Key::v})
         for (float x = 100; x < desktop.x; x += 270)
             for (float y = 120; y < 600; y += 150) {
@@ -1059,6 +1060,30 @@ TEST_CASE("The other riders ride the park as built, and go on where they were wh
     CHECK(others().ticks() < before);
     shop.settle();
     CHECK(others().rides(0).size() == shop.park().size());
+}
+
+TEST_CASE("The other riders ride on when the player restarts, and wait while the player builds") {
+    Workshop shop(open_field(), desktop, false, {.place = {-9, 0}}, 3),
+        alone(open_field(), desktop, false, {.place = {-9, 0}}, 3);
+    const auto &others = shop.session->others(), &undisturbed = alone.session->others();
+    REQUIRE(others.count() == 3);
+    shop.settle(30);
+    shop.tap(Key::r);
+    const auto before = others.ticks();
+    CHECK(before > 40);
+    shop.tap(Key::b);
+    REQUIRE(shop.build().open());
+    const auto waiting = others.ticks();
+    shop.settle();
+    CHECK(others.ticks() == waiting);
+    shop.tap(Key::b);
+    REQUIRE_FALSE(shop.build().open());
+    shop.settle(30);
+    CHECK(others.ticks() > waiting);
+    while (undisturbed.ticks() < others.ticks())
+        alone.settle(1);
+    REQUIRE(undisturbed.ticks() == others.ticks());
+    CHECK(undisturbed.fingerprint() == others.fingerprint());
 }
 
 TEST_CASE("Buttons that stay down while the builder opens or closes do nothing in the other screen") {

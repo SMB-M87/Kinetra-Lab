@@ -1,6 +1,7 @@
 #include "skatepark/presentation/session.h"
 
 #include "../cards.h"
+#include "kinetra_lab/gif_button.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/sound.h"
 #include "skatepark/controls.h"
@@ -88,12 +89,13 @@ class ParkSession final : public RideSession {
                 std::size_t others)
         : park_(std::move(park)), extent_(park_extent(park_)), place_(park_scene(park_)),
           rider_(place_.scene, start), company_(others), model_(park_), surroundings_(surroundings(park_)),
-          build_(start), parks_(kinetra_lab::store_of(guide), guide ? guide->files : nullptr, park_, start),
+          build_(start), parks_(kinetra_lab::store_of(guide), guide ? guide->files : nullptr, park_, start,
+                                !guide || kinetra_lab::silent_of(guide)),
           motion_(rider_.state().board), figure_(place_.scene, rider_.state()),
           figure_motion_(figure_.pose()), memory_(guide),
           accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
-          ride_sound_(park_, place_, kinetra_lab::silent_of(guide)),
+          ride_sound_(park_, place_, kinetra_lab::silent_of(guide)), gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{skatepark_cards()}, guide, "skatepark.hud.help") {
         scene_.murals = mural_image();
         show_park();
@@ -101,6 +103,7 @@ class ParkSession final : public RideSession {
     }
     ParkSession(const ParkSession &) = delete;
     ParkSession &operator=(const ParkSession &) = delete;
+    ~ParkSession() override { parks_.close({park_, build_.start()}); }
 
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         if (watch_) {
@@ -108,10 +111,11 @@ class ParkSession final : public RideSession {
             if (runs_every_due_tick())
                 watch_->run_every_due_tick();
             watch_->advance(elapsed, pointer, camera);
-            parks_.hear(pointer);
+            parks_.follow({park_, build_.start()}, elapsed);
             const auto wanted = watch_->request();
             const bool loses_changes = wanted != kinetra::SessionRequest::none && parks_.unsaved(park_);
-            if (watch_->left() || loses_changes || parks_.brought())
+            parks_.hear(pointer);
+            if (watch_->left() || loses_changes || (parks_.brought() && !watch_->occupied()))
                 ride_again(camera.viewport);
             if (loses_changes) {
                 leaving_ = wanted;
@@ -120,10 +124,13 @@ class ParkSession final : public RideSession {
             return;
         }
         log_time(rider_.state().ticks);
-        const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
-        if (my_data_.renewed(settings_, input))
+        const kinetra::Input panels = guide_.world_input(pointer, settings_.visible());
+        if (my_data_.renewed(settings_, panels))
             settings_ = settings_panel();
-        const bool modal = settings_.update(input, camera);
+        const bool modal = settings_.update(panels, camera);
+        gif_.follow(settings_);
+        const kinetra::Input input = gif_.left_for_game(settings_, panels);
+        parks_.follow({park_, build_.start()}, elapsed);
         if (const auto asked = settings_.request();
             asked != kinetra::SessionRequest::none && parks_.unsaved(park_)) {
             leaving_ = asked;
@@ -131,6 +138,9 @@ class ParkSession final : public RideSession {
             parks_.ask_to_leave(park_, input, guide_.device());
         }
         const bool live = !modal && !guide_.explaining();
+        appearance_.detail.frame(elapsed, {.counts = live && shows_lit_scene() && !runs_every_due_tick(),
+                                           .shading = !model_.shaded(),
+                                           .reads = live && !build_.open() && !parks_.visible()});
         actions_ =
             controls_.read(live ? input : nothing_pressed(input), bindings(), actions_, camera.viewport);
         const auto pressed = screen_frame(pointer, camera, elapsed, nullptr);
@@ -139,8 +149,11 @@ class ParkSession final : public RideSession {
             (live && (pressed || parks_pressed_ || (build_.open() && bar_pressed_))) ||
             (kinetra_lab::pointer_pressed(pointer) && (modal || !kinetra_lab::pointer_pressed(input)));
         parks_.hear(pointer);
-        if (live && parks_.brought() && !parks_.visible())
-            parks_.show(park_, input, guide_.device());
+        if (live && parks_.brought() && !parks_.visible()) {
+            begun_ = true;
+            if (!parks_.offer(park_, input, guide_.device()))
+                parks_.show(park_, input, guide_.device());
+        }
         if (parks_.visible()) {
             if (live)
                 choose_park(input, camera.viewport);
@@ -167,6 +180,14 @@ class ParkSession final : public RideSession {
         const bool hops = ridden.stance == Stance::crouching && ridden.air_seconds < feel::trick_air_seconds;
         const bool in_a_trick = input.down(kinetra::Key::pad_b) && ridden.air_seconds > 0 && !hops &&
                                 ridden.stance != Stance::fallen;
+        const bool begins = !std::exchange(begun_, true);
+        if ((begins || (asked(RideAction::build) && !in_a_trick)) &&
+            parks_.offer(park_, input, guide_.device())) {
+            ride_sound_.framed(false);
+            light();
+            sound_.click_if(heard);
+            return;
+        }
         if (asked(RideAction::build) && !in_a_trick &&
             build_.enter({park_, place_, model_}, rider_.state(), camera_.view(), guide_.device(),
                          accessibility_->calm)) {
@@ -212,7 +233,7 @@ class ParkSession final : public RideSession {
         parks_.render(runtime);
         if (build_.open() || view_ == RideView::behind) {
             runtime.begin(scene_.light.horizon);
-            show_board_and_rider();
+            show_board_and_rider(runtime.renderer().shadows_available());
             if (build_.open())
                 build_.show(place_, scene_.moving);
             runtime.draw(scene_, eye_of(runtime.camera.viewport));
@@ -270,6 +291,7 @@ class ParkSession final : public RideSession {
                                             .trick_is_new = trick_line_.is_new(),
                                             .paused = paused(),
                                             .started = started_,
+                                            .notice = detail_notice(appearance_.detail),
                                             .device = guide_.device()});
     }
     void open_watch() override {
@@ -294,6 +316,8 @@ class ParkSession final : public RideSession {
     kinetra::Device device() const override { return watch_ ? watch_->device() : guide_.device(); }
 
   private:
+    bool shows_lit_scene() const { return !parks_.visible() && (build_.open() || view_ == RideView::behind); }
+
     void ride_again(kinetra::Vec2 viewport) {
         actions_ = {};
         actions_.device = watch_->device();
@@ -415,8 +439,8 @@ class ParkSession final : public RideSession {
     }
 
     kinetra::SettingsOverlay settings_panel() {
-        return kinetra::SettingsOverlay(
-            settings_rows(*accessibility_, sound_.settings(), frame_times_, appearance_, my_data_.rows()));
+        return gif_.on(kinetra::SettingsOverlay(
+            settings_rows(*accessibility_, sound_.settings(), frame_times_, appearance_, my_data_.rows())));
     }
 
     std::optional<RideAction> screen_frame(const kinetra::Input &input, const kinetra::Camera2D &camera,
@@ -454,7 +478,7 @@ class ParkSession final : public RideSession {
                 pressed = buttons_frame(frame, camera.viewport, paused());
             draw_settings(frame, camera.viewport, runtime);
         });
-        return pressed;
+        return settings_.pointer_taken() ? std::nullopt : pressed;
     }
 
     void draw_settings(ui::Frame &frame, kinetra::Vec2 viewport, kinetra::Runtime *runtime) {
@@ -463,6 +487,7 @@ class ParkSession final : public RideSession {
         settings_.explain(frame, viewport,
                           {.panel = "skatepark.settings.panel",
                            .settings_button = "skatepark.settings.settings_button",
+                           .gif_button = "skatepark.settings.gif_button",
                            .leave = "skatepark.settings.launcher",
                            .resume = "skatepark.settings.resume",
                            .exit = "skatepark.settings.exit"});
@@ -517,14 +542,14 @@ class ParkSession final : public RideSession {
         camera_.advance(place_.scene, filmed, elapsed, accessibility_->calm, viewport);
     }
 
-    void show_board_and_rider() {
+    void show_board_and_rider(bool device_casts_shadows) {
         const auto board = seen();
         const auto sky = kinetra::sky_seen(place_.scene, board.middle(), {0, 0, 1}, sky_, look::sky_reach);
         scene_.moving.clear();
         board_.show(turn_.shown(board, static_cast<float>(clock_.interpolation())), sky, scene_.moving);
         if (const auto rider = seen_rider(); build_.open() || !rider_fills_the_view(eye().place, rider))
             rider_model_.show(rider, sky, scene_.moving);
-        if (appearance_.shadows == ShadowDetail::off)
+        if (appearance_.shadows == ShadowDetail::off || !device_casts_shadows)
             board_.show_shadow(place_.scene, board, scene_.moving);
     }
 
@@ -577,7 +602,7 @@ class ParkSession final : public RideSession {
     ParksScreen parks_;
     BarPress bar_pressed_{};
     Room room_{};
-    bool built_{}, let_go_{}, parks_pressed_{}, left_{};
+    bool built_{}, let_go_{}, parks_pressed_{}, left_{}, begun_{};
     kinetra::SessionRequest leaving_{};
     SkateboardModel board_;
     BoardMotion motion_;
@@ -602,6 +627,7 @@ class ParkSession final : public RideSession {
     kinetra_lab::SoundCues sound_;
     RideSound ride_sound_;
     TrickLine trick_line_;
+    kinetra_lab::GifToolbar gif_;
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra_lab::Guide guide_;
     std::size_t watched_riders_{WatchStart{}.riders};

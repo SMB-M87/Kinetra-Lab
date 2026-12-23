@@ -29,12 +29,14 @@ class BlueprintSession {
     BlueprintSession &operator=(const BlueprintSession &) = delete;
 
     bool load(const std::filesystem::path &path);
+    bool run(const Blueprint &blueprint);
     bool loaded() const { return simulation_.has_value(); }
     const Simulation &simulation() const { return *simulation_; }
     Simulation &simulation() { return *simulation_; }
     kinetra::TimeControl &time() { return time_; }
     const kinetra::TimeControl &time() const { return time_; }
     std::string_view description() const;
+    bool plays_scenario() const { return scenario_.has_value(); }
     bool awaiting_start() const {
         return awaiting_start_ && time_.paused() && simulation_->state() == RunState::paused;
     }
@@ -50,6 +52,7 @@ class BlueprintSession {
     void suspend(bool open);
     void toggle_pause();
     void restart();
+    bool change_floor(Blueprint floor);
     bool advance(double elapsed);
     void limit_ticks(std::uint64_t ticks) { tick_limit_ = ticks; }
     void halve_update_rate();
@@ -63,6 +66,7 @@ class BlueprintSession {
   private:
     friend struct test::SessionAccess;
 
+    void start(Simulation next, std::optional<Scenario> scenario, bool waits);
     void close();
     void rebuild(bool running);
     void hold(bool paused);

@@ -23,20 +23,36 @@ bool BlueprintSession::load(const std::filesystem::path &path) {
         auto scenario = load_scenario(path);
         if (scenario)
             apply_scenario(*scenario, next);
-        simulation_ = std::move(next);
-        ++generation_;
-        scenario_ = std::move(scenario);
-        restart_timer_ = {};
-        simulation_->updates_per_second(updates_per_second_);
-        awaiting_start_ = !(start_running_ || scenario_);
-        hold(awaiting_start_);
-        clear_message();
-        close_requested_ = false;
+        const bool waits = !(start_running_ || scenario);
+        start(std::move(next), std::move(scenario), waits);
         return true;
     } catch (const std::exception &e) {
         report_error(e.what());
         return false;
     }
+}
+
+bool BlueprintSession::run(const Blueprint &blueprint) {
+    try {
+        check_blueprint(blueprint);
+        start(Simulation(blueprint, seed_), std::nullopt, false);
+        return true;
+    } catch (const std::exception &e) {
+        report_error(e.what());
+        return false;
+    }
+}
+
+void BlueprintSession::start(Simulation next, std::optional<Scenario> scenario, bool waits) {
+    simulation_ = std::move(next);
+    ++generation_;
+    scenario_ = std::move(scenario);
+    restart_timer_ = {};
+    simulation_->updates_per_second(updates_per_second_);
+    awaiting_start_ = waits;
+    hold(awaiting_start_);
+    clear_message();
+    close_requested_ = false;
 }
 
 std::string_view BlueprintSession::description() const {
@@ -180,6 +196,25 @@ void BlueprintSession::restart() {
     rebuild(scenario_.has_value());
     if (loaded())
         awaiting_start_ = !simulation_->running();
+}
+
+bool BlueprintSession::change_floor(Blueprint floor) {
+    if (scenario_) {
+        show_for_a_while("A run with a scenario keeps its floor");
+        return false;
+    }
+    try {
+        auto changed = changed_floor(*simulation_, std::move(floor));
+        const bool differs = changed.floor_changes().size() != simulation_->floor_changes().size();
+        simulation_ = std::move(changed);
+        if (differs)
+            ++generation_;
+        clear_message();
+        return true;
+    } catch (const std::exception &e) {
+        show_for_a_while(e.what());
+        return false;
+    }
 }
 
 bool BlueprintSession::restart_when_due() {

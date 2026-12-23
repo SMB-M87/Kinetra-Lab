@@ -7,6 +7,7 @@
 #include "skatepark/presentation/session.h"
 
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/view/ui/touch_target.h>
 
 #include <doctest/doctest.h>
 
@@ -674,6 +675,70 @@ TEST_CASE("The settings panel and explain mode hold the parks, and no press reac
     CHECK(player.parks().typed().empty());
 }
 
+TEST_CASE("GIF lies clear of the parks, and a press on it changes nothing in them on any page") {
+    const auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown);
+    for (const auto way : {Way::mouse, Way::finger})
+        for (const Vec2 viewport : {desktop, phone, small_phone, Vec2{568, 320}}) {
+            CAPTURE(int(way));
+            CAPTURE(viewport.x);
+            Player player(way, viewport);
+            player.open_parks();
+            const auto press_gif = [&] {
+                const auto reach = kinetra::ui::touch_target(gif);
+                for (const auto &cell : player.picture().cells) {
+                    CAPTURE(cell.label);
+                    CHECK_FALSE(kinetra_lab::testing::covers(cell.rect, reach));
+                }
+                const auto page = player.parks().page();
+                const auto focus = player.parks().focus();
+                const auto selected = player.parks().selected(), typed = player.parks().typed();
+                const auto files = player.store->entries().size();
+                const auto park = player.session->park();
+                CHECK_FALSE(player.guide->gif->take());
+                player.point_and_press(gif.center());
+                CHECK(player.guide->gif->take());
+                CHECK_FALSE(player.guide->gif->take());
+                CHECK(player.parks().visible());
+                CHECK(player.parks().page() == page);
+                CHECK(player.parks().focus() == focus);
+                CHECK(player.parks().selected() == selected);
+                CHECK(player.parks().typed() == typed);
+                CHECK(player.store->entries().size() == files);
+                CHECK(player.session->build().open());
+                CHECK(player.session->park() == park);
+            };
+            press_gif();
+            if (way == Way::mouse) {
+                player.press(ParksButton::save_as);
+                REQUIRE(player.parks().page() == ParksPage::name);
+                player.touch.input.type("Bowl");
+                player.touch.frames(1);
+                press_gif();
+                CHECK(player.parks().typed() == "Bowl");
+                player.press(ParksButton::cancel);
+            }
+            player.build_something();
+            player.leave();
+            REQUIRE(player.parks().page() == ParksPage::question);
+            press_gif();
+            CHECK(player.session->request() == kinetra::SessionRequest::none);
+        }
+}
+
+TEST_CASE("F9 while a park's name is typed leaves the name as it is") {
+    Player player;
+    player.open_parks();
+    player.press(ParksButton::save_as);
+    player.touch.input.type("Bowl");
+    player.touch.frames(1);
+    player.tap(Key::f9);
+    CHECK(player.parks().page() == ParksPage::name);
+    CHECK(player.parks().typed() == "Bowl");
+    player.touch.input.type("s");
+    player.touch.frames(1);
+    CHECK(player.parks().typed() == "Bowls");
+}
+
 TEST_CASE("A park without any floor cannot be saved and says why, and it stays in the builder") {
     Player player;
     player.tap(Key::q);
@@ -961,6 +1026,35 @@ TEST_CASE("The ride on an opened park is the ride on that park from the start, w
     CHECK(kinetra::distance(Vec2{expected.back().board.position.x, expected.back().board.position.y},
                             kept.start.place) > 1);
     CHECK((opened == expected));
+}
+
+TEST_CASE("The other riders ride the park that was opened, as they ride it in a new session") {
+    const auto kept = kept_field("Other", 2);
+    Player player(Way::keys, desktop, std::make_shared<MoodyStore>(), nullptr, 3);
+    player.store->write("skatepark/scenes/other.json", skatepark::write_park(kept).text);
+    player.tap(Key::b);
+    player.touch.frames(30);
+    REQUIRE(player.session->others().count() == 3);
+    REQUIRE(player.session->others().rides(0).size() == 1);
+    player.tap(Key::b);
+    player.open_parks();
+    player.choose("skatepark/scenes/other.json");
+    player.press(ParksButton::open);
+    player.tap(Key::b);
+    REQUIRE_FALSE(player.session->build().open());
+
+    const auto fresh = skatepark::create_session(kept.park, kept.start, {}, 3);
+    kinetra_lab::testing::TouchSession touch{*fresh, {}};
+    touch.camera.viewport = desktop;
+    const auto &opened = player.session->others(), &expected = fresh->others();
+    REQUIRE(opened.count() == 3);
+    CHECK(opened.rides(0).size() == kept.park.size());
+    player.touch.frames(60);
+    while (expected.ticks() < opened.ticks())
+        touch.frames(1);
+    REQUIRE(expected.ticks() == opened.ticks());
+    CHECK(opened.ticks() > 60);
+    CHECK(opened.fingerprint() == expected.fingerprint());
 }
 
 TEST_CASE("A new park does not get the name of one that cannot be opened") {

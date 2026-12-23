@@ -467,12 +467,19 @@ why: A park that is gone cannot be brought back.
 try: Take the first answer when you are not sure.
 ```
 
+```card id=skatepark.parks.unsaved
+title: A park you did not save
+what: Skatepark kept what you built and did not save last time: go on, throw it away or choose later.
+why: A park you saved under the same name stays as it was until you save again.
+try: Close Skatepark in the middle of building and start it again.
+```
+
 ## The settings panel
 
 ```card id=skatepark.settings.riders
 title: Riders
-what: How many riders use the park: eight, four or two.
-why: Fewer riders are less work for a slow phone, and a big park leaves room for fewer.
+what: How many riders use the park: eight, four or two. It starts with four.
+why: Eight fill the park but are more work for the device, and a big park leaves room for fewer.
 try: Turn on FRAME TIMES and compare the first number with the last.
 ```
 
@@ -495,6 +502,13 @@ title: Settings
 what: Opens the settings panel; Ctrl does the same.
 why: Calm mode, the frame times and the way back to the launcher are in it.
 try: Open it and read the controls.
+```
+
+```card id=skatepark.settings.gif_button
+title: GIF
+what: Saves the last ten seconds on screen as a GIF; F9 does the same.
+why: The lab keeps those frames while you ride, so you press after a good trick, not before it.
+try: Press it and read in the note where the file is.
 ```
 
 ```card id=skatepark.settings.calm_mode
@@ -530,6 +544,13 @@ title: Hour
 what: Sets the time of day: morning, noon, late in the afternoon or evening.
 why: A low sun throws long shadows and turns the concrete warm; the ride is the same at any hour.
 try: Choose 20 and look at the houses beyond the trees.
+```
+
+```card id=skatepark.settings.detail
+title: Detail
+what: Sets how many pixels the park is drawn with: all, three quarters each way, or half.
+why: Fewer pixels are faster but hide the ground's grain; a slow device lowers it until you choose.
+try: Turn on FRAME TIMES and compare FULL with LOW.
 ```
 
 ```card id=skatepark.settings.shadows

@@ -136,8 +136,9 @@ int main(int argc, char **argv) {
         kinetra::Runtime runtime("Skatepark", kinetra_lab::window_width, kinetra_lab::window_height,
                                  &run_log.log());
         const auto store = kinetra_lab::run_store(data);
-        const launcher::Options options{
-            .guide = kinetra_lab::guide_memory(store, "skatepark"), .store = store, .log = &run_log.log()};
+        const launcher::Options options{.guide = kinetra_lab::window_guide_memory(store, "skatepark"),
+                                        .store = store,
+                                        .log = &run_log.log()};
         auto session = skatepark::create_session(park, skatepark::reference_start(), options.guide,
                                                  static_cast<std::size_t>(riders));
         if (watch)

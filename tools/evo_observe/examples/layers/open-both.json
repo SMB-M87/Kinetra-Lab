@@ -1,0 +1,10 @@
+{
+  "name": "open-both",
+  "world": ["--graduates", "--settle", "--habitat", "open", "--ground", "on", "--seasons", "on"],
+  "seeds": "1-8",
+  "seconds": 2400,
+  "control": {
+    "name": "open",
+    "world": ["--graduates", "--settle", "--habitat", "open", "--ground", "watch"]
+  }
+}
