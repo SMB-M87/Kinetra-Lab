@@ -204,7 +204,8 @@ class Line {
 
 constexpr std::string_view run_file = "run.json", tribes_file = "tribes.jsonl", camps_file = "camps.jsonl",
                            events_file = "events.jsonl", lineage_file = "lineage.jsonl",
-                           ledger_file = "ledger.jsonl", trips_file = "trips.jsonl";
+                           ledger_file = "ledger.jsonl", trips_file = "trips.jsonl",
+                           ground_file = "ground.jsonl";
 
 void write(ObservationSink &sink, std::string_view file, const Line &line) {
     sink.line(file, line.done());
@@ -316,6 +317,19 @@ Observatory::Observatory(ObservationSink &sink, const World &world, std::span<co
         run.text("ecology", ecology_name(settings.ecology));
         sink.open(ledger_file);
         ledger_at_ = world.plants()->ledger();
+    }
+    if (world.ground()) {
+        const auto &ground = settings.ground;
+        run.object("ground", Line()
+                                 .text("mode", ground_mode_name(ground.mode))
+                                 .number("cell", ground.cell)
+                                 .number("balance", ground.balance)
+                                 .number("recovery_seconds", ground.recovery_seconds)
+                                 .number("richest", ground.richest)
+                                 .number("feet", ground.feet)
+                                 .number("ash", ground.ash)
+                                 .number("smoke", ground.smoke));
+        sink.open(ground_file);
     }
     if (const auto own = own_rules(settings); rules_at_ != own) {
         Line changed;
@@ -599,7 +613,57 @@ void Observatory::observation(const World &world) {
         write(*sink_, ledger_file, ledger_line(world, *ledger_at_));
         ledger_at_ = world.plants()->ledger();
     }
+    if (world.ground())
+        ground(world);
     sink_->flush();
+}
+
+void Observatory::ground(const World &world) {
+    struct Richness {
+        double sum{};
+        std::uint64_t count{};
+
+        void add(float value) {
+            sum += static_cast<double>(value);
+            ++count;
+        }
+        double mean() const {
+            return count > 0 ? sum / static_cast<double>(count) : std::numeric_limits<double>::quiet_NaN();
+        }
+    };
+    struct Tribe {
+        Richness grazers, camps;
+    };
+    const auto &ground = *world.ground();
+    std::map<std::uint8_t, Tribe> tribes;
+    for (const auto &[key, changes] : changes_)
+        if (key.second == Role::grazer)
+            tribes.try_emplace(key.first);
+    for (const auto &creature : world.creatures())
+        if (creature.role == Role::grazer)
+            tribes[creature.tribe].grazers.add(ground.richness(creature.position));
+    for (const auto &camp : world.camps())
+        tribes[camp.tribe].camps.add(ground.richness(camp.center));
+    for (const auto &[number, tribe] : tribes)
+        write(*sink_, ground_file,
+              Line()
+                  .whole("tick", world.ticks())
+                  .number("seconds", world.seconds())
+                  .text("of", "tribe")
+                  .whole("tribe", number)
+                  .text("school", tribe_name(number))
+                  .number("grazers", tribe.grazers.mean())
+                  .number("camps", tribe.camps.mean()));
+    const auto survey = ground.survey();
+    write(*sink_, ground_file,
+          Line()
+              .whole("tick", world.ticks())
+              .number("seconds", world.seconds())
+              .text("of", "world")
+              .whole("worn", survey.worn)
+              .whole("fed", survey.fed)
+              .number("poorest", survey.poorest)
+              .whole("barren", ground.state().barren));
 }
 
 }
