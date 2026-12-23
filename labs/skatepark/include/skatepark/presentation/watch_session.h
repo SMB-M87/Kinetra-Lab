@@ -48,7 +48,7 @@ struct WatchedPark {
 };
 
 struct WatchStart {
-    std::size_t riders{look::rider_choices.front()};
+    std::size_t riders{look::first_riders};
     std::uint32_t seed{1};
     kinetra::Device device{};
 };

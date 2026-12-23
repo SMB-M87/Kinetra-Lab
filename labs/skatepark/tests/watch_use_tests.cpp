@@ -505,7 +505,7 @@ TEST_CASE("Turning the phone keeps the rider in the picture and the buttons unde
 
 TEST_CASE("NEXT goes past every rider and back to the first, and each comes into the picture" *
           doctest::test_suite("long")) {
-    Viewer viewer(desktop, skatepark::reference_park(), {});
+    Viewer viewer(desktop, skatepark::reference_park(), {.riders = 8});
     viewer.stop();
     for (const auto view : {WatchView::drone, WatchView::behind}) {
         viewer.show(view);

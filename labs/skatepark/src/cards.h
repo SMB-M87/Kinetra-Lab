@@ -545,8 +545,8 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
         kinetra::ui::ExplainCard{
             "skatepark.settings.riders",
             "Riders",
-            "How many riders use the park: eight, four or two.",
-            "Fewer riders are less work for a slow phone, and a big park leaves room for fewer.",
+            "How many riders use the park: eight, four or two. It starts with four.",
+            "Eight fill the park but are more work for the device, and a big park leaves room for fewer.",
             "Turn on FRAME TIMES and compare the first number with the last.",
             "labs/skatepark/docs/cards.md#the-settings-panel",
         },

@@ -596,18 +596,19 @@ TEST_CASE("A park without room for riders is watched with the free camera") {
     }
 }
 
-TEST_CASE("RIDERS in the settings panel brings four riders instead of eight") {
+TEST_CASE("WATCH opens with four riders, and RIDERS in the settings panel brings eight") {
     Viewer viewer(desktop, skatepark::reference_park(), {});
-    REQUIRE(viewer.session->riders().count() == 8);
+    REQUIRE(viewer.session->riders().count() == 4);
+    CHECK(viewer.shown("1 of 4"));
     viewer.tap(Key::space);
     viewer.tap(Key::control);
     REQUIRE(viewer.touch.shows("skatepark.settings.riders"));
     viewer.tap(Key::down);
-    viewer.tap(Key::right);
+    viewer.tap(Key::left);
     viewer.tap(Key::control);
-    CHECK(viewer.session->riders().count() == 4);
+    CHECK(viewer.session->riders().count() == 8);
     CHECK(viewer.session->chosen() == 0);
-    CHECK(viewer.shown("1 of 4"));
+    CHECK(viewer.shown("1 of 8"));
     viewer.watch(0.2);
 }
 
@@ -615,15 +616,15 @@ TEST_CASE("The number of riders you chose is still there after riding yourself")
     Player player;
     player.tap(Key::v);
     REQUIRE(player.watching());
-    REQUIRE(player.session->watch()->riders().count() == 8);
-    for (const Key key : {Key::control, Key::down, Key::right, Key::control})
-        player.tap(key);
     REQUIRE(player.session->watch()->riders().count() == 4);
+    for (const Key key : {Key::control, Key::down, Key::left, Key::control})
+        player.tap(key);
+    REQUIRE(player.session->watch()->riders().count() == 8);
     player.tap(Key::v);
     REQUIRE_FALSE(player.watching());
     player.tap(Key::v);
     REQUIRE(player.watching());
-    CHECK(player.session->watch()->riders().count() == 4);
+    CHECK(player.session->watch()->riders().count() == 8);
 }
 
 namespace {
@@ -696,7 +697,7 @@ TEST_CASE("The number of riders follows from what the park leaves, and the surro
 }
 
 TEST_CASE("Watching keeps the frame budget in the reference park, and drawing it takes what was counted") {
-    Viewer viewer(desktop, skatepark::reference_park(), {});
+    Viewer viewer(desktop, skatepark::reference_park(), {.riders = 8});
     viewer.watch(1);
     const auto drawn = drawn_by(viewer.session->scene());
     MESSAGE(drawn.draws << " draws, " << drawn.triangles << " triangles");
@@ -715,7 +716,7 @@ TEST_CASE("A bigger park gets fewer riders, says so, and stays within the budget
     for (const auto &[triangles, riders, surroundings] :
          {Step{78000, 8, false}, Step{110000, 4, false}, Step{124000, 2, false}}) {
         CAPTURE(triangles);
-        Viewer viewer(desktop, crowded(triangles), {});
+        Viewer viewer(desktop, crowded(triangles), {.riders = 8});
         const auto parks = viewer.lent.model.triangles();
         REQUIRE(parks > triangles - 1000);
         REQUIRE(parks <= triangles);
@@ -740,7 +741,7 @@ TEST_CASE("A bigger park gets fewer riders, says so, and stays within the budget
 
 TEST_CASE("Asking for fewer riders in a big park brings the surroundings back, within the budget" *
           doctest::test_suite("long")) {
-    Viewer viewer(desktop, crowded(78000), {});
+    Viewer viewer(desktop, crowded(78000), {.riders = 8});
     const auto &scene = viewer.session->scene();
     const auto park_alone = viewer.lent.model.pieces().size();
     REQUIRE(viewer.session->riders().count() == 8);
