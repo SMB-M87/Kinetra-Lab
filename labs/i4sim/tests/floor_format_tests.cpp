@@ -12,6 +12,13 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#ifdef _WIN32
+#include <process.h>
+#define kinetra_test_pid _getpid
+#else
+#include <unistd.h>
+#define kinetra_test_pid getpid
+#endif
 
 using namespace i4sim;
 
@@ -33,7 +40,8 @@ std::string failure(const std::string &text) {
 class FloorFile {
   public:
     explicit FloorFile(const std::string &text)
-        : path_(std::filesystem::temp_directory_path() / "kinetra-i4sim-floor-format.json") {
+        : path_(std::filesystem::temp_directory_path() /
+                ("kinetra-i4sim-floor-format-" + std::to_string(kinetra_test_pid()) + ".json")) {
         std::ofstream(path_, std::ios::binary) << text;
     }
     FloorFile(const FloorFile &) = delete;
