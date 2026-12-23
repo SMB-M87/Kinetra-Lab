@@ -791,6 +791,21 @@ TEST_CASE("an i4sim snapshot refuses a wait whose holder is beyond the fleet") {
     CHECK_THROWS_WITH_AS(restored(text), doctest::Contains("wait's holder"), std::runtime_error);
 }
 
+TEST_CASE("an i4sim snapshot refuses a yield whose beneficiary is beyond the fleet") {
+    const auto simulation = yielding_pair();
+    auto text = snapshot_of(simulation);
+    const auto yield = text.find("\nyield 1 ");
+    REQUIRE(yield != std::string::npos);
+    const auto end = text.find('\n', yield + 1);
+    const auto words = words_of_line(text.substr(yield), "yield");
+    REQUIRE(words.size() == 8);
+    const auto cleared = text.rfind(' ', end);
+    const auto arrived = text.rfind(' ', cleared - 1);
+    const auto beneficiary = text.rfind(' ', arrived - 1);
+    text.replace(beneficiary, arrived - beneficiary, " 2");
+    CHECK_THROWS_WITH_AS(restored(text), doctest::Contains("yield's beneficiary"), std::runtime_error);
+}
+
 TEST_CASE("the planning switches stand in an i4sim snapshot only when one is on") {
     auto simulation = showcase("h-crossing");
     const auto off = snapshot_of(simulation);
