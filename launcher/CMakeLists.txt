@@ -52,6 +52,8 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     kinetra_lab_add_smoke(launcher-reversi-choice kinetra --opponent strategist --color white --seed 42)
     kinetra_lab_add_smoke(launcher-scene-demo kinetra --scene
         "${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data/two-groups.json" --seed 42)
+    kinetra_lab_add_smoke(launcher-scene-waves kinetra --scene
+        "${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data/waves.json" --seed 42)
     kinetra_lab_add_smoke(launcher-dotio-legendary kinetra --variant dotio --difficulty legendary --seed 42)
     kinetra_lab_add_smoke(launcher-seed kinetra --variant dotio --seed 4294967295)
     if(TEST kinetra_smoke:launcher-seed)

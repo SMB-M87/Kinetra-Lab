@@ -8,6 +8,7 @@
 #include "demo/world/passing_adapter.h"
 #include "demo/world/player_walker.h"
 #include "demo/world/population.h"
+#include "demo/world/rule_runner.h"
 #include "demo/world/scene_layout.h"
 #include "demo/world/selection.h"
 #include "demo/world/showcase.h"
@@ -64,6 +65,7 @@ class Simulation {
     const FlowFields &flow_fields() const { return flow_fields_; }
     const PassingAdapter &passing() const { return passing_adapter(); }
     const ShowcaseRunner &showcase() const { return showcase_runner(); }
+    const RuleRunner &rules() const { return rules_; }
     TickPipeline &tick_pipeline() { return tick_; }
     const TickPipeline &tick_pipeline() const { return tick_; }
 
@@ -137,6 +139,7 @@ class Simulation {
     bool following_{true};
     kinetra::Aabb view_{};
     Population population_;
+    RuleRunner rules_;
 
     static constexpr std::size_t showcase_system = 0, passing_system = 3;
     TickPipeline tick_;

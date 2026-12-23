@@ -63,8 +63,8 @@ TEST_CASE("every system of Evo's tick has its own name, and the names are in the
     }
     CHECK(names == std::vector<std::string>{"decide", "prepare_tick", "move_and_eat", "part_bodies",
                                             "open_rift", "breed_and_die", "grow_food", "work_camps",
-                                            "grow_materials", "rescue", "count_drought", "advance_clock",
-                                            "turn_night"});
+                                            "wear_ground", "grow_materials", "rescue", "count_drought",
+                                            "advance_clock", "turn_night"});
     evo::World world(bare(2, 0), 1, grazers());
     CHECK_FALSE(kinetra::switch_system(world.tick_pipeline(), evo::tick_systems, "weather", false));
     CHECK(world.tick_pipeline().all_enabled());

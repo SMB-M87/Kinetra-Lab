@@ -1,0 +1,10 @@
+{
+  "name": "rift-both",
+  "world": ["--graduates", "--settle", "--one-founder", "--habitat", "regions", "--start", "rift", "--ground", "on", "--seasons", "on"],
+  "seeds": "1-8",
+  "seconds": 2400,
+  "control": {
+    "name": "rift",
+    "world": ["--graduates", "--settle", "--one-founder", "--habitat", "regions", "--start", "rift", "--ground", "watch"]
+  }
+}
