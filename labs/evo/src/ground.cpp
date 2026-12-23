@@ -126,11 +126,14 @@ void Ground::wear(kinetra::Vec2 point, float amount) {
 
 void Ground::smoke(kinetra::Vec2 kiln, float reach) {
     const kinetra::Vec2 side{reach, reach};
+    const float half = settings_.cell / 2;
     const auto first = cell_at(kiln - side), last = cell_at(kiln + side);
     for (int column = first.first; column <= last.first; ++column)
         for (int row = first.second; row <= last.second; ++row) {
             const auto center = kinetra::grid_cell_center({.row = row, .column = column}, settings_.cell);
-            if (kinetra::distance(center, kiln) <= reach)
+            const kinetra::Vec2 nearest{std::clamp(kiln.x, center.x - half, center.x + half),
+                                        std::clamp(kiln.y, center.y - half, center.y + half)};
+            if (kinetra::distance(nearest, kiln) < reach)
                 change({column, row}, -second_ * settings_.smoke);
         }
 }

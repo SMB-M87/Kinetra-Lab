@@ -404,8 +404,9 @@ TEST_CASE("the smoke of a working kiln wears the cells it reaches (#632)") {
     const auto &ground = *smoking.ground();
     CHECK(ground.richness(here) == doctest::Approx(1 - 10 * (3 - 1) / 300.f).epsilon(0.01));
     CHECK(ground.richness(there) == ground.richness(here));
-    CHECK(ground.richness(beyond) == 1);
-    CHECK(ground.survey().worn == 5);
+    CHECK(ground.richness(beyond) == ground.richness(here));
+    CHECK(ground.richness({20, 4}) == 1);
+    CHECK(ground.survey().worn == 9);
     CHECK(plain.ground()->state().cells.empty());
 }
 
@@ -626,6 +627,27 @@ TEST_CASE("the smoke of a kiln wears the cell it stands in, whatever the size of
             CHECK(ground.richness(kiln) < 1);
         }
     }
+}
+
+TEST_CASE("smoke wears every cell its circle covers a part of, and no other, at any size of a cell (#632)") {
+    using Cells = std::vector<std::pair<int, int>>;
+    const auto worn = [](float cell, kinetra::Vec2 kiln) {
+        evo::GroundSettings settings;
+        settings.cell = cell;
+        auto ground = fresh(settings);
+        ground.smoke(kiln, 8);
+        Cells cells;
+        for (const auto &[at, richness] : ground.state().cells) {
+            CHECK(richness == doctest::Approx(1 - 1.5f / 300));
+            cells.push_back(at);
+        }
+        return cells;
+    };
+    CHECK(worn(32, {16, 16}) == Cells{{0, 0}});
+    CHECK(worn(32, {4, 16}) == Cells{{-1, 0}, {0, 0}});
+    CHECK(worn(32, {4, 4}) == Cells{{-1, -1}, {-1, 0}, {0, -1}, {0, 0}});
+    CHECK(worn(32, {6, 6}) == Cells{{-1, 0}, {0, -1}, {0, 0}});
+    CHECK(worn(8, {0, 0}) == Cells{{-1, -1}, {-1, 0}, {0, -1}, {0, 0}});
 }
 
 TEST_CASE("a field on fed ground ripens faster than one on ordinary ground (#632)") {
