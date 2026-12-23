@@ -370,6 +370,7 @@ class FactorySession final : public kinetra_lab::Session {
         const bool modal = settings_.update(editor_->for_settings(world), camera);
         gif_.follow(settings_);
         if (settings_.request() == SessionRequest::configurations) {
+            sound_.click_if(kinetra_lab::pointer_pressed(pointer));
             editor_.reset();
             renew_settings();
             explain_blueprint_screen(pointer, camera.viewport);
@@ -409,6 +410,8 @@ class FactorySession final : public kinetra_lab::Session {
             cards.leave = "i4sim.editor.leave";
         else if (place_ == Place::trial)
             cards.leave = "i4sim.editor.back";
+        if (place_ != Place::factory)
+            cards.exit = "i4sim.editor.exit";
         return cards;
     }
     HudContent hud_content() const {

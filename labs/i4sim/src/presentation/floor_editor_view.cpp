@@ -300,10 +300,11 @@ void draw_size(const Look &look, bool open, const std::string &counts) {
         pen.button(layout.size, "FLOOR " + std::to_string(size.columns) + " × " + std::to_string(size.rows),
                    body, look.lit(layout.size) || open, colors.bright);
     if (layout.wide || open) {
+        const float sign = std::max(1.f, unit);
         for (const Rect rect : {layout.narrower, layout.shallower})
-            ui::draw_sign_button(runtime, pen.theme(), rect, glyph('-'), unit, look.lit(rect));
+            ui::draw_sign_button(runtime, pen.theme(), rect, glyph('-'), sign, look.lit(rect));
         for (const Rect rect : {layout.wider, layout.deeper})
-            ui::draw_sign_button(runtime, pen.theme(), rect, glyph('+'), unit, look.lit(rect));
+            ui::draw_sign_button(runtime, pen.theme(), rect, glyph('+'), sign, look.lit(rect));
         pen.text(std::to_string(size.columns), layout.columns, body, colors.bright, Align::middle);
         pen.text("×", layout.times, body, colors.dim, Align::middle);
         pen.text(std::to_string(size.rows), layout.rows, body, colors.bright, Align::middle);

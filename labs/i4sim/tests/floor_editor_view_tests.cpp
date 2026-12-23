@@ -15,6 +15,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 using namespace i4sim;
 using kinetra::Color;
@@ -106,6 +107,45 @@ TEST_CASE("a selected piece, a refused cell and a problem each have their outlin
     picture.click(picture.at(cell(2, 0)));
     REQUIRE(picture.editor.draft().problems().size() == 1);
     CHECK(picture.shows(picture.at(cell(1, 1) + edge), danger));
+}
+
+TEST_CASE("the signs of the size buttons stay readable in a small window") {
+    for (const Vec2 size : {Vec2{1280, 720}, Vec2{800, 480}, Vec2{720, 480}, Vec2{320, 568}}) {
+        CAPTURE(size.x);
+        Picture picture(int(size.x), int(size.y));
+        picture.draw();
+        if (!picture.layout().wide)
+            picture.click(picture.layout().size.center());
+        const auto lit = [&](kinetra::ui::Rect rect) {
+            const auto &frame = picture.runtime.reader().frame();
+            const auto level = [&](Vec2 at) {
+                const auto pixel =
+                    (std::size_t(at.y) * std::size_t(frame.width) + std::size_t(at.x)) * std::size_t{4};
+                return int(frame.rgba.at(pixel)) + int(frame.rgba.at(pixel + 1)) +
+                       int(frame.rgba.at(pixel + 2));
+            };
+            const Vec2 middle = rect.center();
+            const int around = level({rect.left() + 4, rect.top() + 4});
+            int across = 0, down = 0;
+            for (int step = -4; step <= 4; ++step)
+                for (int side = -1; side <= 1; ++side) {
+                    const Vec2 along{float(step), float(side)}, upright{float(side), float(step)};
+                    across += level(middle + along) > around + 150 ? 1 : 0;
+                    down += level(middle + upright) > around + 150 ? 1 : 0;
+                }
+            return std::pair{across, down};
+        };
+        for (const auto rect : {picture.layout().narrower, picture.layout().shallower}) {
+            const auto [across, down] = lit(rect);
+            CHECK(across >= 4);
+            CHECK(down < across);
+        }
+        for (const auto rect : {picture.layout().wider, picture.layout().deeper}) {
+            const auto [across, down] = lit(rect);
+            CHECK(across >= 6);
+            CHECK(down >= 6);
+        }
+    }
 }
 
 TEST_CASE("the editor and its run draw through the session at both sizes") {

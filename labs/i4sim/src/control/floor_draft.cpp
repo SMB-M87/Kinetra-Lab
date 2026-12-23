@@ -217,8 +217,10 @@ void FloorDraft::drag(Vec2 position) {
     if (!grip_)
         return;
     if (grip_->action == Grip::Action::none) {
-        if (floor_cell(recorded(), position) == grip_->cell)
+        if (floor_cell(recorded(), position) == grip_->cell) {
+            grip_->last = position;
             return;
+        }
         begin_drag();
     }
     if (grip_->action == Grip::Action::move)

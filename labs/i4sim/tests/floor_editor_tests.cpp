@@ -680,7 +680,7 @@ TEST_CASE("after a zoom at any size the pointer edits the cell under it") {
     }
 }
 
-TEST_CASE("any row of clicks, fingers, keys and window sizes leaves a floor that runs and stays in sight") {
+TEST_CASE("any row of clicks, fingers, keys and window sizes leaves a valid floor that stays in sight") {
     enum class Hand { mouse, finger, both };
     for (const auto hand : {Hand::mouse, Hand::finger, Hand::both})
         for (const std::uint32_t seed : {1u, 2u}) {
@@ -758,7 +758,7 @@ TEST_CASE("any row of clicks, fingers, keys and window sizes leaves a floor that
         }
 }
 
-TEST_CASE("every card beside NEW FLOOR loads the floor that it names") {
+TEST_CASE("every card beside NEW FLOOR on the first page loads the floor that it names") {
     const auto cards = catalog_cards(catalog);
     const std::size_t scenes = count_shown(*Screen(desktop).session, "i4sim.screen.scene");
     REQUIRE(scenes > 1);
@@ -861,7 +861,7 @@ TEST_CASE("Delete, Backspace and Escape reach the editor through the session") {
     CHECK_FALSE(shows(*screen.session, "i4sim.editor.problems"));
 }
 
-TEST_CASE("each RUN starts the floor as it is now, from the beginning") {
+TEST_CASE("each RUN starts the floor as it is now") {
     Screen screen(desktop);
     screen.open_editor();
     for (const std::string_view piece : {"i4sim.editor.viper", "i4sim.editor.kuka"}) {
@@ -889,21 +889,107 @@ TEST_CASE("each RUN starts the floor as it is now, from the beginning") {
 TEST_CASE("SETTINGS, its panel and ? click in the editor as they do in a run") {
     for (const bool running : {true, false})
         for (const std::string_view press :
-             {"i4sim.settings.settings_button", "i4sim.settings.resume", "i4sim.hud.help"}) {
+             {"i4sim.settings.settings_button", "i4sim.settings.resume", "i4sim.hud.help", "leave"}) {
             CAPTURE(running);
             CAPTURE(press);
             Screen screen(desktop);
             screen.open_editor();
             if (running)
                 screen.click("i4sim.editor.run");
-            if (press == "i4sim.settings.resume") {
+            if (press == "i4sim.settings.resume" || press == "leave") {
                 screen.input.tap(Key::control);
                 screen.frames();
             }
             const auto before = screen.session->sounds().size();
-            screen.click(press);
+            if (press == "leave")
+                screen.click(running ? "i4sim.editor.back" : "i4sim.editor.leave");
+            else
+                screen.click(press);
             CHECK(screen.session->sounds().size() == before + 1);
         }
+}
+
+TEST_CASE("the editor goes on in a window of any size, down to one pixel") {
+    for (const Vec2 tiny :
+         {Vec2{1280, 24}, Vec2{1280, 25}, Vec2{1280, 1}, Vec2{1, 1}, Vec2{24, 1280}, Vec2{1, 1280}}) {
+        CAPTURE(tiny.x);
+        CAPTURE(tiny.y);
+        Screen screen(desktop);
+        screen.open_editor();
+        screen.click("i4sim.editor.kuka");
+        screen.camera.viewport = tiny;
+        CHECK_NOTHROW(screen.frames());
+        CHECK_NOTHROW(screen.input.move_to(tiny / 2).click());
+        CHECK_NOTHROW(screen.frames());
+        screen.camera.viewport = desktop;
+        screen.frames();
+        CHECK(screen.editing());
+        CHECK(shows(*screen.session, "i4sim.editor.run"));
+    }
+}
+
+TEST_CASE("a finger that lands while another lifts is followed") {
+    Desk desk{phone, true};
+    const auto tool = desk.control(EditorButton::tool, std::size_t(FloorTool::wall));
+    REQUIRE(tool);
+    desk.input.touch_down(1, tool->rect.center());
+    desk.frame();
+    desk.input.touch_up(1);
+    desk.input.touch_down(2, desk.at(cell(6, 2)));
+    desk.frame();
+    CHECK(desk.editor.draft().tool() == FloorTool::wall);
+    desk.input.touch_up(2);
+    desk.frame(2);
+    CHECK(desk.floor().zones.size() == 1);
+}
+
+TEST_CASE("the editor and its run have their own EXIT card, and only the run has DEBUG") {
+    Screen screen(desktop);
+    screen.open_editor();
+    CHECK(shows(*screen.session, "i4sim.settings.settings_button"));
+    CHECK_FALSE(shows(*screen.session, "i4sim.settings.debug_button"));
+    screen.input.tap(Key::control);
+    screen.frames();
+    CHECK(shows(*screen.session, "i4sim.editor.exit"));
+    CHECK_FALSE(shows(*screen.session, "i4sim.settings.exit"));
+    screen.input.tap(Key::control);
+    screen.frames();
+    screen.click("i4sim.editor.run");
+    CHECK(shows(*screen.session, "i4sim.settings.debug_button"));
+    screen.input.tap(Key::control);
+    screen.frames();
+    CHECK(shows(*screen.session, "i4sim.editor.exit"));
+}
+
+TEST_CASE("on a phone the card of a piece takes the place of the problems, and the line still counts them") {
+    Screen screen(phone);
+    screen.open_editor();
+    screen.click("i4sim.editor.viper");
+    screen.click("i4sim.editor.delete");
+    CHECK(shows(*screen.session, "i4sim.editor.problems"));
+    screen.click("i4sim.editor.kuka");
+    CHECK_FALSE(shows(*screen.session, "i4sim.editor.problems"));
+    CHECK(shows(*screen.session, "i4sim.editor.delete"));
+    Desk desk{phone};
+    desk.tap(desk.at(cell(5, 4)));
+    desk.push(EditorButton::remove);
+    desk.tap(desk.at(cell(1, 0)));
+    REQUIRE(desk.editor.draft().selected().has_value());
+    CHECK(desk.editor.counts() == "3 stations, 3 movers, 1 problem");
+}
+
+TEST_CASE(
+    "a finger on the second card and Enter load the first scene, at the places that the web check taps") {
+    for (const Vec2 viewport : {phone, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        Screen screen(viewport);
+        screen.input.touch_tap(1, viewport.x > viewport.y ? Vec2{viewport.x * 0.4f, viewport.y * 0.5f}
+                                                          : Vec2{viewport.x * 0.65f, viewport.y * 0.4f});
+        screen.frames(10);
+        screen.input.tap(Key::enter);
+        screen.frames(60);
+        CHECK(screen.session->status().starts_with(load_blueprint(catalog_cards(catalog).front().path).name));
+    }
 }
 
 TEST_CASE("a button of the editor clicks once, and a press on the floor is silent") {

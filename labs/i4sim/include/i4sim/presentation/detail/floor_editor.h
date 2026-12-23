@@ -113,6 +113,7 @@ class FloorEditor {
     void read_keys(const kinetra::Input &input);
     EditorEvent read_mouse(const kinetra::Input &input, const FloorEditorLayout &layout);
     EditorEvent read_fingers(const kinetra::Input &input, const FloorEditorLayout &layout);
+    EditorEvent read_finger(const kinetra::Finger &finger, float density, const FloorEditorLayout &layout);
     EditorEvent press(const EditorControl &control, const FloorEditorLayout &layout);
     void show_problem(std::size_t index, const FloorEditorLayout &layout);
     void zoom_to(float pixels_per_unit, kinetra::Vec2 at, const FloorEditorLayout &layout);
