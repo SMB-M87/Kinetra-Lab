@@ -208,7 +208,8 @@ void watch_tick(evo::World &world, evo::Stories &stories, Told &told,
         const bool caught = death.cause == evo::Cause::caught;
         const auto story = std::ranges::find_if(lives, [&](const evo::Story &one) {
             return caught ? one.kind == StoryKind::caught && one.other == death.id
-                          : one.kind != StoryKind::birth && one.subject == death.id;
+                          : one.kind != StoryKind::birth && one.kind != StoryKind::caught &&
+                                one.subject == death.id;
         });
         REQUIRE(story != lives.end());
         CHECK(story->tick == world.ticks());
@@ -280,6 +281,36 @@ double expected_score(std::span<const evo::Story> earlier, const evo::Story &sto
         if (twice)
             score *= 2;
     return score;
+}
+
+evo::WorldSettings quiet_nights(double day_seconds, float tick_seconds) {
+    auto settings = bare(1, 0);
+    settings.tick_seconds = tick_seconds;
+    settings.rest_cost = settings.speed_cost = settings.call_cost = 0;
+    settings.lifespan = 1e6f;
+    settings.night.on = true;
+    settings.night.edge = 2;
+    settings.night.night_seconds = 10;
+    settings.night.day_seconds = static_cast<float>(day_seconds) - settings.night.night_seconds;
+    return settings;
+}
+
+evo::World without_hunters(const evo::WorldSettings &settings) {
+    evo::World world(settings, 1, std::vector<evo::Founder>{{chaser(), 0}});
+    auto rules = world.rules();
+    rules.night_hunters = 0;
+    world.set_rules(rules);
+    return world;
+}
+
+evo::WorldSettings hunting_ground() {
+    auto settings = bare(60, 20);
+    settings.population_limit = 200;
+    return settings;
+}
+
+evo::World hunt(const evo::WorldSettings &settings, std::uint32_t seed) {
+    return {settings, seed, std::vector<evo::Founder>{{chaser(), 0}, {chaser(), 1, evo::Role::hunter}}};
 }
 
 }
@@ -593,4 +624,351 @@ TEST_CASE("telling stories leaves the world as it is without them (#647)") {
         }
         CHECK(stored(told) == stored(alone));
     }
+}
+
+TEST_CASE("the same kind of event shares its drama for 300 simulated seconds and then counts in full again, "
+          "at any length of a tick (#647)") {
+    struct Case {
+        double day_seconds;
+        std::vector<double> scores;
+    };
+    for (const float tick_seconds : {1.f / 60, 1.f / 30}) {
+        for (const auto &[day_seconds, scores] :
+             {Case{110, {6, 1.5, 1, 1, 1}}, Case{200, {6, 1.5, 1.5, 1.5}}, Case{310, {6, 3, 3}}}) {
+            CAPTURE(tick_seconds);
+            CAPTURE(day_seconds);
+            auto world = without_hunters(quiet_nights(day_seconds, tick_seconds));
+            const auto told = watch(world, day_seconds * static_cast<double>(scores.size()));
+            REQUIRE(told.stories.size() == scores.size());
+            for (std::size_t night = 0; night < scores.size(); ++night) {
+                CAPTURE(night);
+                CHECK(told.stories[night].kind == StoryKind::night_dark);
+                CHECK(told.stories[night].first == (night == 0));
+                CHECK(told.stories[night].score == doctest::Approx(scores[night]));
+            }
+        }
+    }
+}
+
+TEST_CASE("a story lasts ten simulated seconds, also in a world of longer ticks (#647)") {
+    auto world = without_hunters(quiet_nights(20, 1.f / 30));
+    evo::Stories stories;
+    stories.observe(world);
+    while (stories.recent().empty() && world.seconds() < 20) {
+        world.tick();
+        stories.observe(world);
+    }
+    REQUIRE(stories.recent().size() == 1);
+    const auto told = stories.recent().front();
+    CHECK(told.score == doctest::Approx(6));
+    CHECK(stories.score(told, told.tick + 75) == doctest::Approx(4.5));
+    CHECK(stories.score(told, told.tick + 150) == doctest::Approx(3));
+    CHECK(stories.score(told, told.tick + 299) > 0);
+    CHECK(stories.score(told, told.tick + 300) == 0);
+    for (int tick = 0; tick < 299; ++tick) {
+        world.tick();
+        stories.observe(world);
+    }
+    REQUIRE(stories.best(world.ticks()));
+    CHECK(stories.best(world.ticks())->tick == told.tick);
+    world.tick();
+    stories.observe(world);
+    CHECK_FALSE(stories.best(world.ticks()));
+}
+
+TEST_CASE("a watcher that begins in the middle of a run scores each event of the chronicle as one that saw "
+          "the whole run (#647)") {
+    evo::WorldSettings settings;
+    settings.settling = true;
+    auto world = line(settings, 4);
+    evo::Stories whole;
+    whole.observe(world);
+    std::vector<evo::Stories> late;
+    std::size_t compared = 0, repeated = 0;
+    while (world.seconds() < 150) {
+        world.tick();
+        whole.observe(world);
+        const auto fresh = [&](const evo::Stories &stories) {
+            std::vector<evo::Story> told;
+            std::ranges::copy_if(stories.recent(), std::back_inserter(told), [&](const evo::Story &story) {
+                return of_chronicle(story) && story.tick + 1 >= world.ticks();
+            });
+            return told;
+        };
+        const auto expected = fresh(whole);
+        for (auto &stories : late) {
+            stories.observe(world);
+            const auto told = fresh(stories);
+            REQUIRE(told.size() == expected.size());
+            for (std::size_t index = 0; index < told.size(); ++index) {
+                CHECK(told[index].kind == expected[index].kind);
+                CHECK(told[index].first == expected[index].first);
+                CHECK(told[index].score == doctest::Approx(expected[index].score));
+                ++compared;
+                repeated += told[index].first ? 0u : 1u;
+            }
+        }
+        if (world.ticks() % 2400 == 0)
+            late.emplace_back().observe(world);
+    }
+    CHECK(late.size() == 3);
+    CHECK(compared > repeated);
+    CHECK(repeated > 0);
+}
+
+TEST_CASE("a death after five children counts double, after four it does not (#647)") {
+    auto settings = bare(12, 0);
+    settings.food_at_start = 100;
+    settings.food_per_second = 40;
+    settings.birth_energy = 0.5f;
+    settings.breed_energy = 1.5f;
+    settings.lifespan = 12;
+    settings.population_limit = 60;
+    evo::World world(settings, 1, std::vector<evo::Founder>{{chaser(), 0}});
+    const auto told = watch(world, 60);
+    std::size_t deaths = 0, four = 0, five = 0, more = 0;
+    for (const auto &story : told.stories) {
+        if (story.kind != StoryKind::old_age)
+            continue;
+        const double alone = 2.0 / static_cast<double>(1 + deaths) * (deaths == 0 ? 2 : 1);
+        CAPTURE(story.children);
+        CHECK(story.score == doctest::Approx(story.children >= 5 ? 2 * alone : alone));
+        ++deaths;
+        four += story.children == 4 ? 1u : 0u;
+        five += story.children == 5 ? 1u : 0u;
+        more += story.children > 5 ? 1u : 0u;
+    }
+    CHECK(four > 0);
+    CHECK(five > 0);
+    CHECK(more > 0);
+}
+
+TEST_CASE("a catch between two named creatures counts double once, and a birth counts for a named parent "
+          "(#647)") {
+    auto settings = hunting_ground();
+    settings.food_at_start = 200;
+    settings.food_per_second = 40;
+    settings.breed_energy = 2.5f;
+    auto plain = hunt(settings, 2), named = hunt(settings, 2);
+    std::vector<std::uint32_t> founders;
+    for (const auto &creature : named.creatures())
+        founders.push_back(creature.id);
+    evo::Stories stories, with_names;
+    stories.observe(plain);
+    with_names.observe(named, founders);
+    Told told, told_named;
+    for (int tick = 0; tick < 60 * 8; ++tick) {
+        watch_tick(plain, stories, told);
+        watch_tick(named, with_names, told_named, founders);
+    }
+    REQUIRE(told.stories.size() == told_named.stories.size());
+    const auto founder = [&](std::optional<std::uint32_t> id) {
+        return id && std::ranges::find(founders, *id) != founders.end();
+    };
+    std::size_t catches = 0, births = 0, grandchildren = 0;
+    for (std::size_t index = 0; index < told.stories.size(); ++index) {
+        const auto &story = told_named.stories[index];
+        const bool known = founder(story.subject) || founder(story.other);
+        CHECK(story.named == known);
+        CHECK(story.score == doctest::Approx((known ? 2 : 1) * told.stories[index].score));
+        catches +=
+            story.kind == StoryKind::caught && founder(story.subject) && founder(story.other) ? 1u : 0u;
+        births += story.kind == StoryKind::birth && known ? 1u : 0u;
+        grandchildren += story.kind == StoryKind::birth && !known ? 1u : 0u;
+    }
+    CHECK(catches > 0);
+    CHECK(births > 0);
+    CHECK(grandchildren > 0);
+}
+
+TEST_CASE("hunters the hand releases are no births, and their catch in the first tick names one of them "
+          "(#647)") {
+    const auto settings = bare(200, 0);
+    evo::World world(settings, 1, std::vector<evo::Founder>{{chaser(), 0}});
+    evo::Stories stories;
+    stories.observe(world);
+    const Before before(world);
+    REQUIRE(world.release_hunters({}, {chaser(), 1, evo::Role::hunter}) > 0);
+    std::set<std::uint32_t> released;
+    for (const auto &creature : world.creatures())
+        if (creature.role == evo::Role::hunter)
+            released.insert(creature.id);
+    world.tick();
+    stories.observe(world);
+    const auto caught = world.tally().caught;
+    REQUIRE(caught > 0);
+    CHECK(stories.recent().size() == caught);
+    for (const auto &story : stories.recent()) {
+        CHECK(story.kind == StoryKind::caught);
+        REQUIRE((story.subject && story.other));
+        CHECK(released.contains(*story.subject));
+        const auto *prey = before.creature(*story.other);
+        REQUIRE(prey);
+        CHECK(story.place == prey->position);
+    }
+}
+
+TEST_CASE("a hunter that dies in the tick of its catch is still the subject of the catch (#647)") {
+    auto settings = hunting_ground();
+    settings.lifespan = 1000;
+    auto scout = hunt(settings, 2);
+    while (scout.tally().caught == 0 && scout.seconds() < 10)
+        scout.tick();
+    REQUIRE(scout.tally().caught > 0);
+    settings.lifespan = (static_cast<float>(scout.ticks()) - 0.5f) * settings.tick_seconds;
+    auto world = hunt(settings, 2);
+    std::set<std::uint32_t> hunters;
+    for (const auto &creature : world.creatures())
+        if (creature.role == evo::Role::hunter)
+            hunters.insert(creature.id);
+    const auto lives = world.creatures().size();
+    const auto told = watch(world, 10, [&](const Told &) { return world.creatures().empty(); });
+    REQUIRE(world.creatures().empty());
+    CHECK(world.ticks() == scout.ticks());
+    CHECK(told.count(StoryKind::caught) == scout.tally().caught);
+    CHECK(told.count(StoryKind::caught) + told.count(StoryKind::old_age) == lives);
+    for (const auto &story : told.stories) {
+        REQUIRE(story.subject);
+        if (story.kind == StoryKind::caught)
+            CHECK(hunters.contains(*story.subject));
+        else
+            CHECK((story.role == evo::Role::hunter) == hunters.contains(*story.subject));
+    }
+}
+
+TEST_CASE("each named line that walks in has its own story, also two in one tick, and only the first ever is "
+          "a first time (#647)") {
+    auto world = evo::stored_open_world();
+    auto founder = evo::graduate_founders(evo::stored_schools()).front();
+    founder.role = evo::Role::grazer;
+    const auto newcomers = [&](const evo::Stories &stories) {
+        std::vector<evo::Story> told;
+        std::ranges::copy_if(stories.recent(), std::back_inserter(told),
+                             [](const evo::Story &story) { return story.kind == StoryKind::newcomer; });
+        return told;
+    };
+    evo::Stories stories;
+    stories.observe(world);
+    const auto ada = world.admit_line(founder, "Ada");
+    stories.observe(world);
+    const auto bo = world.admit_line(founder, "Bo");
+    CHECK(newcomers(stories).empty());
+    world.tick();
+    stories.observe(world);
+    const auto both = newcomers(stories);
+    REQUIRE(both.size() == 2);
+    CHECK(both[0].tribe == ada);
+    CHECK(both[1].tribe == bo);
+    CHECK(both[0].subject != both[1].subject);
+    CHECK(both[0].first);
+    CHECK_FALSE(both[1].first);
+    CHECK(both[0].score == doctest::Approx(16));
+    CHECK(both[1].score == doctest::Approx(4));
+
+    evo::Stories late;
+    late.observe(world);
+    CHECK(newcomers(late).empty());
+    const auto cy = world.admit_line(founder, "Cy");
+    world.tick();
+    stories.observe(world);
+    late.observe(world);
+    REQUIRE(newcomers(late).size() == 1);
+    CHECK(newcomers(late)[0].tribe == cy);
+    CHECK_FALSE(newcomers(late)[0].first);
+    CHECK(newcomers(late)[0].score == doctest::Approx(8));
+    REQUIRE(newcomers(stories).size() == 3);
+    CHECK(newcomers(stories)[2].score == doctest::Approx(8.0 / 3));
+}
+
+TEST_CASE("another world starts the stories anew, also when its clock reads the same or one tick later "
+          "(#647)") {
+    int later = 0;
+    SUBCASE("the same tick") {
+    }
+    SUBCASE("one tick later") {
+        later = 1;
+    }
+    auto one = hunt(hunting_ground(), 2), other = hunt(hunting_ground(), 9);
+    evo::Stories stories;
+    stories.observe(one);
+    while (one.tally().caught < 5) {
+        one.tick();
+        stories.observe(one);
+    }
+    REQUIRE_FALSE(stories.recent().empty());
+    evo::testing::run(other, static_cast<int>(one.ticks()) + later);
+    stories.observe(other);
+    CHECK(stories.recent().empty());
+    evo::Stories fresh;
+    fresh.observe(other);
+    for (int tick = 0; tick < 30; ++tick) {
+        other.tick();
+        stories.observe(other);
+        fresh.observe(other);
+    }
+    REQUIRE_FALSE(fresh.recent().empty());
+    REQUIRE(stories.recent().size() == fresh.recent().size());
+    for (std::size_t index = 0; index < fresh.recent().size(); ++index) {
+        const auto &story = stories.recent()[index], &expected = fresh.recent()[index];
+        CHECK(story.kind == expected.kind);
+        CHECK(story.subject == expected.subject);
+        CHECK(story.place == expected.place);
+        CHECK(story.score == doctest::Approx(expected.score));
+    }
+}
+
+TEST_CASE("a craft is told of its finder, not of a grazer that a fire the hand lit taught in the same tick "
+          "(#647)") {
+    auto settings = settlers(8);
+    settings.sense.radii = evo::WorldSettings{}.sense.radii;
+    settings.half_extents = {24, 16};
+    settings.fire_wood_seconds = 0.5f;
+    settings.discovery_chance = 0.1f;
+    const auto make = [&] { return evo::World(settings, 106, std::vector<evo::Founder>{{chaser(), 0}}); };
+    const auto cold_hearths = [](const evo::World &world) {
+        std::vector<kinetra::Vec2> centers;
+        for (const auto &camp : world.camps())
+            if (camp.hearth && !camp.fire)
+                centers.push_back(camp.center);
+        return centers;
+    };
+    std::optional<std::uint64_t> found;
+    for (auto scout = make(); !found && scout.seconds() < 60;) {
+        const auto cold = cold_hearths(scout).size();
+        const auto events = scout.chronicle().size();
+        scout.tick();
+        if (cold > 0 && std::ranges::any_of(scout.chronicle().subspan(events), [](const evo::Event &event) {
+                return event.kind == EventKind::craft_found;
+            }))
+            found = scout.ticks();
+    }
+    REQUIRE(found);
+
+    auto world = make();
+    evo::testing::run(world, static_cast<int>(*found) - 1);
+    evo::Stories stories;
+    stories.observe(world);
+    const Before before(world);
+    const auto lit = cold_hearths(world);
+    for (const auto center : lit)
+        REQUIRE(world.light_camp_fire(center));
+    world.tick();
+    stories.observe(world);
+    std::vector<std::uint32_t> pupils, finders;
+    for (const auto &creature : world.creatures()) {
+        const auto *earlier = before.creature(creature.id);
+        REQUIRE(earlier);
+        if ((earlier->know_how & fire) != 0 || (creature.know_how & fire) == 0)
+            continue;
+        const bool taught = std::ranges::any_of(lit, [&](kinetra::Vec2 center) {
+            return kinetra::distance(center, earlier->position) <= settings.fire_glow;
+        });
+        (taught ? pupils : finders).push_back(creature.id);
+    }
+    REQUIRE(pupils.size() > 0);
+    REQUIRE(finders.size() == 1);
+    const auto story = std::ranges::find(stories.recent(), StoryKind::craft_found, &evo::Story::kind);
+    REQUIRE(story != stories.recent().end());
+    CHECK(story->subject == finders[0]);
+    CHECK(story->place == before.creature(finders[0])->position);
 }
