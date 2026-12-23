@@ -1558,7 +1558,7 @@ TEST_CASE("the GIF button in every lab saves one GIF and leaves the run and the 
         REQUIRE(pressed.size() == quiet.size());
         for (std::size_t frame = 0; frame < pressed.size(); ++frame) {
             CAPTURE(frame);
-            CHECK_MESSAGE(pressed[frame]->rgba() == quiet[frame]->rgba(),
+            CHECK_MESSAGE((pressed[frame]->rgba() == quiet[frame]->rgba()),
                           "the note is in a kept frame, or the press changed the run");
         }
     }
