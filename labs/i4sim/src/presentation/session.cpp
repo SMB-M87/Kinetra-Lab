@@ -106,10 +106,12 @@ class FactorySession final : public kinetra_lab::Session {
 
     void advance(double elapsed, const Input &raw, Camera2D &camera) override {
         const bool all_keys = settings_.visible() || (!editor_ && screen_.panel_open());
-        const Input pointer = all_keys ? raw : kinetra_lab::pointer_only(raw);
         const bool on_blueprint_screen = !controller_.loaded();
         const bool running = controller_.begin_frame(elapsed);
-        renew_settings();
+        const auto earlier_touches = std::exchange(touches_, raw.touch_events);
+        if (renew_settings())
+            touches_before_place_ = earlier_touches;
+        const Input pointer = without_earlier_fingers(all_keys ? raw : kinetra_lab::pointer_only(raw));
         if (!running) {
             close_report();
             leave_compare();
@@ -374,12 +376,19 @@ class FactorySession final : public kinetra_lab::Session {
             std::move(rows), edits ? nullptr : &debug_,
             {place_ == Place::trial ? "EDITOR" : "BLUEPRINTS", SessionRequest::configurations}));
     }
-    void renew_settings() {
+    bool renew_settings() {
         const auto place = !editor_ ? Place::factory : controller_.loaded() ? Place::trial : Place::editor;
         if (place == place_)
-            return;
+            return false;
         place_ = place;
         settings_ = settings_panel();
+        return true;
+    }
+    Input without_earlier_fingers(Input input) const {
+        std::erase_if(input.fingers, [this](const kinetra::Finger &finger) {
+            return finger.went_down <= touches_before_place_;
+        });
+        return input;
     }
     void advance_editor(double elapsed, const Input &pointer, Camera2D &camera) {
         if (my_data_.renewed(settings_, pointer))
@@ -392,7 +401,8 @@ class FactorySession final : public kinetra_lab::Session {
             desk_.put_away(*editor_);
             editor_.reset();
             screen_.renew(desk_.cards(), desk_.file());
-            renew_settings();
+            if (renew_settings())
+                touches_before_place_ = touches_;
             explain_blueprint_screen(pointer, camera.viewport);
             return;
         }
@@ -569,11 +579,11 @@ class FactorySession final : public kinetra_lab::Session {
         if (!editor_) {
             if (own_run_)
                 desk_.open_own(editor_, *own_run_);
-            else
-                open_copy([this] {
-                    return desk_.open_copy(editor_, controller_.simulation().blueprint(),
-                                           controller_.blueprint().plays_scenario());
-                });
+            else if (const auto refusal = open_copy([this] {
+                         return desk_.open_copy(editor_, controller_.simulation().blueprint(),
+                                                controller_.blueprint().plays_scenario());
+                     }))
+                controller_.show_for_a_while(*refusal);
         }
         if (editor_)
             stop_for_editor();
@@ -792,12 +802,11 @@ class FactorySession final : public kinetra_lab::Session {
         }
     }
 
-    template <typename Open> void open_copy(Open open) {
+    template <typename Open> static std::optional<std::string> open_copy(Open open) {
         try {
-            if (const std::optional<std::string> refusal = open())
-                controller_.report_error(*refusal);
+            return open();
         } catch (const std::exception &e) {
-            controller_.report_error(e.what());
+            return e.what();
         }
     }
     void rename(FloorFile floor, std::string_view name) {
@@ -838,7 +847,8 @@ class FactorySession final : public kinetra_lab::Session {
             desk_.open_own(editor_, *event.floor);
             break;
         case ScreenAction::edit_copy:
-            open_copy([&] { return desk_.open_copy(editor_, event.blueprint); });
+            if (const auto refusal = open_copy([&] { return desk_.open_copy(editor_, event.blueprint); }))
+                controller_.report_error(*refusal);
             break;
         case ScreenAction::rename:
             rename(*event.floor, event.name);
@@ -877,6 +887,7 @@ class FactorySession final : public kinetra_lab::Session {
     std::optional<FloorEditor> editor_;
     std::optional<FloorFile> own_run_;
     Place place_{Place::factory};
+    std::uint64_t touches_{}, touches_before_place_{};
     bool leave_{}, exit_{};
     DebugMenu menu_;
     InspectorView inspector_;
