@@ -73,6 +73,7 @@ if(BUILD_TESTING)
     kinetra_lab_label_long(kinetra_dotio_tests kinetra_dotio --test-suite=long)
     kinetra_add_doctest(kinetra_dotio_control_tests PREFIX kinetra_dotio_control
         SOURCES tests/control_tests.cpp LIBRARIES kinetra_dotio_logic Kinetra::Control)
+    kinetra_lab_label_long(kinetra_dotio_control_tests kinetra_dotio_control --test-suite=long)
     kinetra_add_doctest(kinetra_dotio_agent_tests PREFIX kinetra_dotio_agent
         SOURCES tests/agent_tests.cpp LIBRARIES kinetra_dotio_agent_logic kinetra_lab)
     kinetra_lab_label_long(kinetra_dotio_agent_tests kinetra_dotio_agent --test-suite=long)
