@@ -1,10 +1,10 @@
 {
   "lab": "demo",
-  "description": "Flow fields in every showcase (#247): each agent's own route against one flow field per destination group, thirty seeds of a minute that no value was chosen on (the group radius of 3 and leaving the field once the own goal is in sight were chosen on seeds 1 to 30 and checked on 31 to 60, the walk of 3 units on seeds 201 to 240); it passes when deep overlaps and contact episodes are not worse over all showcases together and legs per minute not worse than 5 % in each showcase by itself. Rally and Bottleneck keep their contact episodes near zero: read those in the rows per scenario of the report",
+  "description": "Flow fields in every showcase (#247): each agent's own route against one flow field per destination group, thirty seeds of a minute that no value was chosen on (the group radius of 3 and leaving the field once the own goal is in sight were chosen on seeds 1 to 30 and checked on 31 to 60, the walk of 3 units on seeds 201 to 240, and the gates passed on seeds 61 to 90 with an older engine whose avoidance has changed since; seeds 6001 to 6030 are judged once, with no rerun); it passes when deep overlaps and contact episodes are not worse over all showcases together and legs per minute not worse than 5 % in each showcase by itself. Rally and Bottleneck keep their contact episodes near zero: read those in the rows per scenario of the report",
   "seconds": 60,
   "budgetSeconds": 300,
   "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "rally"],
-  "seeds": {"from": 61, "count": 30},
+  "seeds": {"from": 6001, "count": 30},
   "baseline": "routes",
   "gates": [
     {"metric": "deep_overlaps_and_exhausted_sweeps", "rule": "not_worse", "floor": 1, "relative": 0},

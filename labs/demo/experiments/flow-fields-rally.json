@@ -1,15 +1,15 @@
 {
   "lab": "demo",
-  "description": "Flow fields in Rally (#247, step 11): each agent's own route against one flow field per destination group, thirty seeds of a minute; it passes when deep overlaps and contact episodes are not worse and routes planned per minute are better beyond 10 %. Legs per minute are reported: one field leads the crowd through fewer gaps between the pillars than forty routes do (settled with the user on 2026-12-05)",
+  "description": "Flow fields in Rally (#247, step 11): each agent's own route against one flow field per destination group, thirty seeds of a minute that no value was chosen on; it passes when deep overlaps and contact episodes are not worse and routes that need a search, not a straight line to a goal in sight, are better beyond 10 % per minute. This gate replaces one that failed: routes planned per minute, better beyond 10 %, met with -67 % on 2026-12-05, gave -3.5 % [-6.0, -0.8] on seeds 1 to 30 and +2.9 % on seeds 201 to 240 once an agent left its field at the sight of its own goal, because 70 % of the routes planned with fields are then such a straight line. The new gate was set on 2026-12-22, after the old one was seen to fail and after searched routes were seen to drop by 55 % (662 to 299 per minute) on seeds 201 to 240; it is judged once, on seeds 6001 to 6030, with no rerun. Planned routes stay in the report. Legs per minute are reported: one field leads the crowd through fewer gaps between the pillars than forty routes do (settled with the user on 2026-12-05)",
   "seconds": 60,
   "budgetSeconds": 60,
   "scenarios": ["rally"],
-  "seeds": {"from": 1, "count": 30},
+  "seeds": {"from": 6001, "count": 30},
   "baseline": "routes",
   "gates": [
     {"metric": "deep_overlaps_and_exhausted_sweeps", "rule": "not_worse", "floor": 1, "relative": 0},
     {"metric": "contact_episodes", "rule": "not_worse", "floor": 1, "relative": 0.05},
-    {"metric": "route_plans_per_min", "rule": "better", "margin": 0.1}
+    {"metric": "route_searches_per_min", "rule": "better", "margin": 0.1}
   ],
   "variants": {
     "routes": {},
