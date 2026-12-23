@@ -1,11 +1,14 @@
 #include "i4sim/simulation/deletion_forecast.h"
-#include "i4sim/simulation/detail/carried_pieces.h"
+#include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/simulation.h"
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
+#include <utility>
 #include <variant>
+#include <vector>
 
 namespace i4sim {
 namespace {
@@ -26,31 +29,91 @@ std::vector<std::uint64_t> orders_of(const Simulation &run, const Blueprint &flo
             orders.push_back(order.id);
     return orders;
 }
-OrderNext next_of(const detail::Production::Prospect &order, bool movers_work) {
-    if (!order.supported)
-        return OrderNext::no_station;
-    if (order.has_mover && order.cut_off)
-        return OrderNext::no_station_in_reach;
-    if (order.has_mover)
-        return order.station ? OrderNext::goes_to_station : OrderNext::waits_for_station;
-    return movers_work ? OrderNext::next_free_mover : OrderNext::no_mover;
-}
-detail::Fleet fleet_after(const Simulation &run, const Blueprint &wanted,
-                          const detail::CarriedUnits &movers) {
-    detail::Fleet fleet;
-    const auto standing = standing_floor(run, wanted);
-    for (std::size_t i = 0; i < wanted.movers.size(); ++i) {
-        auto &mover = fleet.movers.emplace_back();
-        mover.body.half_extents = mover_spec(wanted.movers[i].model).dimension * wanted.length_scale / 2;
-        mover.body.position = standing.movers[i].position + mover.body.half_extents;
-        mover.parking = wanted.movers[i].position + mover.body.half_extents;
+
+class Trial {
+  public:
+    explicit Trial(Simulation after)
+        : run_(std::move(after)),
+          step_(detail::per_tick_settings(run_.motion_settings(), run_.blueprint().length_scale)) {
+        run_.run();
     }
-    fleet.progress.resize(fleet.movers.size());
-    for (std::size_t i = 0; i < movers.numbers.size(); ++i)
-        if (const auto now = movers.numbers[i])
-            fleet.movers[*now].operator_held = run.fleet().movers[i].operator_held;
-    return fleet;
-}
+
+    std::vector<OrderForecast> forecast(const std::vector<std::uint64_t> &orders) {
+        std::vector<OrderForecast> forecast;
+        std::vector<bool> decided;
+        for (const auto id : orders) {
+            const auto next = without_a_tick(order(id));
+            forecast.push_back({id, next.value_or(OrderNext::waits_for_station), {}});
+            decided.push_back(next.has_value());
+        }
+        const auto longest = 2 * step_.replan;
+        for (std::uint64_t i = 0; i < longest && std::ranges::count(decided, false) > 0; ++i) {
+            run_.tick();
+            for (std::size_t j = 0; j < orders.size(); ++j)
+                if (const auto next = decided[j] ? std::nullopt : after_a_tick(order(orders[j]))) {
+                    decided[j] = true;
+                    forecast[j].next = *next;
+                    if (*next == OrderNext::goes_to_station)
+                        forecast[j].station = stations()[*order(orders[j]).producer].definition.id;
+                }
+        }
+        return forecast;
+    }
+
+  private:
+    const std::vector<Producer> &stations() const { return run_.production().producers(); }
+    const Product &order(std::uint64_t id) const {
+        return *std::ranges::find(run_.production().products(), id, &Product::id);
+    }
+    std::vector<std::size_t> able_stations(const Product &order) const {
+        std::vector<std::size_t> able;
+        for (std::size_t i = 0; i < stations().size(); ++i)
+            if (supports(stations()[i].definition.model, recipe(order.kind)[order.step]))
+                able.push_back(i);
+        return able;
+    }
+    bool reaches(std::size_t mover, std::size_t station) const {
+        const auto &floor = run_.floor_plan();
+        const auto stop = floor.processing_goal(stations()[station].definition.processing_position);
+        return !detail::plan_route(floor, run_.fleet(), step_, mover, stop).empty();
+    }
+
+    std::optional<OrderNext> without_a_tick(const Product &order) const {
+        const auto able = able_stations(order);
+        if (able.empty())
+            return OrderNext::no_station;
+        if (order.mover)
+            return std::nullopt;
+        const auto &movers = run_.fleet().movers;
+        if (std::ranges::all_of(movers, &Mover::operator_held))
+            return OrderNext::no_mover;
+        for (std::size_t i = 0; i < movers.size(); ++i)
+            if (!movers[i].operator_held &&
+                std::ranges::any_of(able, [&](std::size_t station) { return reaches(i, station); }))
+                return OrderNext::next_free_mover;
+        return OrderNext::no_station_in_reach;
+    }
+    std::optional<OrderNext> after_a_tick(const Product &order) const {
+        const auto &mover = run_.fleet().movers[*order.mover];
+        if (mover.operator_held)
+            return OrderNext::waits_for_repair;
+        if (order.producer)
+            return OrderNext::goes_to_station;
+        if (mover.goal_source == GoalKind::making_way)
+            return OrderNext::makes_way_first;
+        const auto able = able_stations(order);
+        std::vector<bool> skipped(stations().size());
+        for (const auto station : able)
+            skipped[station] = !reaches(*order.mover, station);
+        if (std::ranges::all_of(able, [&](std::size_t station) { return skipped[station]; }))
+            return OrderNext::no_station_in_reach;
+        const auto choice = run_.production().station_for(order, run_.floor_plan(), run_.fleet(), skipped);
+        return choice.station ? std::nullopt : std::optional{OrderNext::waits_for_station};
+    }
+
+    Simulation run_;
+    detail::PerTickSettings step_;
+};
 }
 
 std::optional<std::vector<OrderForecast>> deletion_forecast(const Simulation &run, const Blueprint &floor,
@@ -59,28 +122,9 @@ std::optional<std::vector<OrderForecast>> deletion_forecast(const Simulation &ru
     auto *edit = std::get_if<Edit>(&deleted);
     if (!edit || step_refusal(run, floor, edit->floor))
         return std::nullopt;
-    std::vector<OrderForecast> forecast;
     const auto orders = orders_of(run, floor, piece);
     if (orders.empty())
-        return forecast;
-    auto &wanted = edit->floor;
-    const auto pieces = detail::carried_pieces(run.blueprint(), wanted);
-    const auto fleet = fleet_after(run, wanted, pieces.movers);
-    detail::Production after(wanted, run.seed());
-    after.carry_over(run.production(), pieces);
-    detail::FloorPlan plan(wanted);
-    plan.carry_over(run.floor_plan());
-    const auto motion = detail::per_tick_settings(run.motion_settings(), wanted.length_scale);
-    const bool movers_work = !std::ranges::all_of(fleet.movers, &Mover::operator_held);
-    for (const auto &order : after.prospects(plan, fleet, motion)) {
-        if (std::ranges::find(orders, order.product) == orders.end())
-            continue;
-        const auto next = next_of(order, movers_work);
-        forecast.push_back({order.product, next,
-                            next == OrderNext::goes_to_station
-                                ? after.producers()[*order.station].definition.id
-                                : std::string()});
-    }
-    return forecast;
+        return std::vector<OrderForecast>{};
+    return Trial(trial_of_change(run, std::move(edit->floor))).forecast(orders);
 }
 }

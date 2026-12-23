@@ -42,4 +42,5 @@ std::optional<ChangeRefusal> step_refusal(const Simulation &run, const Blueprint
 Blueprint standing_floor(const Simulation &run, Blueprint floor);
 
 Simulation changed_floor(const Simulation &simulation, Blueprint floor);
+Simulation trial_of_change(const Simulation &simulation, Blueprint floor);
 }

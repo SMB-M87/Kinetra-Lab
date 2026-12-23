@@ -14,6 +14,8 @@ enum class OrderNext {
     waits_for_station,
     no_station,
     no_station_in_reach,
+    waits_for_repair,
+    makes_way_first,
     next_free_mover,
     no_mover,
 };

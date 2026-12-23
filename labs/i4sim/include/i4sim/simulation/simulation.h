@@ -110,6 +110,7 @@ class Simulation {
     }
     const std::vector<FloorChange> &floor_changes() const { return floor_changes_; }
     friend Simulation changed_floor(const Simulation &simulation, Blueprint floor);
+    friend Simulation trial_of_change(const Simulation &simulation, Blueprint floor);
     GoalResult move_to(std::size_t index, Vec2 destination);
     GoalResult shuttle(std::size_t index, Vec2 destination);
 
@@ -124,6 +125,9 @@ class Simulation {
     static Simulation restored(std::istream &in);
 
   private:
+    enum class Purpose { run, trial };
+    Simulation(Blueprint blueprint, std::uint32_t seed, Purpose purpose);
+    static Simulation changed(const Simulation &before, Blueprint floor, Purpose purpose);
     detail::Goals goals() { return {floor_, fleet_, traffic_, passing_, log_, step_, ticks_}; }
     std::uint64_t finishing_tick() const;
     void settle_previous_positions();

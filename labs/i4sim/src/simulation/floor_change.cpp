@@ -280,10 +280,6 @@ template <class Pipeline> void carry_switches(Pipeline &pipeline, const Pipeline
 }
 
 namespace detail {
-CarriedPieces carried_pieces(const Blueprint &running, Blueprint &wanted) {
-    return {put_after(running.movers, wanted.movers), put_after(running.producers, wanted.producers)};
-}
-
 void FloorPlan::carry_over(const FloorPlan &before) {
     for (int cell = 0; cell < cell_count(before.grid_); ++cell)
         if (const int now = same_cell(before.grid_, cell, grid_); now >= 0)
@@ -552,11 +548,20 @@ Blueprint standing_floor(const Simulation &run, Blueprint floor) {
 }
 
 Simulation changed_floor(const Simulation &before, Blueprint floor) {
+    return Simulation::changed(before, std::move(floor), Simulation::Purpose::run);
+}
+
+Simulation trial_of_change(const Simulation &before, Blueprint floor) {
+    return Simulation::changed(before, std::move(floor), Simulation::Purpose::trial);
+}
+
+Simulation Simulation::changed(const Simulation &before, Blueprint floor, Purpose purpose) {
     const auto &running = before.blueprint_;
     throw_if(settings_refusal(running, floor));
     check_blueprint(floor);
     auto change = count_walls(running, floor);
-    const auto pieces = carried_pieces(running, floor);
+    const CarriedPieces pieces{put_after(running.movers, floor.movers),
+                               put_after(running.producers, floor.producers)};
     count_units(change, pieces.movers);
     count_units(change, pieces.stations);
     if (change == FloorChange{} && floor.dimension == running.dimension) {
@@ -567,7 +572,7 @@ Simulation changed_floor(const Simulation &before, Blueprint floor) {
     change.tick = before.ticks_;
     throw_if(places_refusal(before, floor, pieces.movers));
 
-    Simulation after(std::move(floor), before.seed_);
+    Simulation after(std::move(floor), before.seed_, purpose);
     after.configure_motion(before.motion_);
     after.state_ = before.state_;
     after.workload_ = before.workload_;
@@ -575,7 +580,8 @@ Simulation changed_floor(const Simulation &before, Blueprint floor) {
     after.ups_ = before.ups_;
     after.ticks_ = before.ticks_;
     after.step_changes_ = before.step_changes_;
-    after.log_ = before.log_with_ends();
+    if (purpose == Purpose::run)
+        after.log_ = before.log_with_ends();
     after.floor_.carry_over(before.floor_);
     after.passing_.carry_over(before.passing_);
     const auto start_again = after.production_.carry_over(before.production_, pieces);
@@ -594,6 +600,8 @@ Simulation changed_floor(const Simulation &before, Blueprint floor) {
     };
     each_carried([&](Mover &mover, std::size_t i) {
         carry_mover(mover, before.fleet_.movers[i], pieces.movers.moved[i]);
+        if (purpose == Purpose::trial)
+            after.fleet_.enclosed[after.fleet_.index(mover)] = before.fleet_.enclosed[i];
     });
     after.floor_.update_heatmap(after.fleet_.movers, after.motion_.heatmap, route_ties(after.motion_));
     auto goals = after.goals();
