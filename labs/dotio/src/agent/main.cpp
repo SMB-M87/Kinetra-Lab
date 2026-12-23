@@ -24,8 +24,8 @@
 namespace {
 
 constexpr std::string_view usage =
-    "Usage: kinetra_dotio_agent [--policy idle|flee|rules] "
-    "[--weights FILE, rules only; default the committed weights-<difficulty>.json] "
+    "Usage: kinetra_dotio_agent [--policy idle|flee|rules|lookahead] "
+    "[--weights FILE, rules and lookahead only; default the committed weights-<difficulty>.json] "
     "[--difficulty easy|medium|hard|legendary] [--seeds A-B] [--cap-seconds N] [--decision-ticks N] "
     "[--jobs J] [--out DIR]";
 
@@ -67,8 +67,9 @@ Options parse(const std::vector<std::string> &arguments) {
         else
             throw std::invalid_argument(std::string(usage));
     }
-    if (options.weights && options.policy != dotio::AgentPolicy::rules)
-        throw std::invalid_argument("--weights FILE goes only with --policy rules");
+    if (options.weights && options.policy != dotio::AgentPolicy::rules &&
+        options.policy != dotio::AgentPolicy::lookahead)
+        throw std::invalid_argument("--weights FILE goes only with --policy rules or lookahead");
     return options;
 }
 
@@ -111,8 +112,9 @@ int run(const Options &options) {
         seeds.push_back(seed);
     const auto settings =
         dotio::agent_settings(seeds, options.cap_seconds, options.jobs, options.decision_ticks);
-    const auto results = kinetra::run_episodes(dotio::dotio_episodes(options.difficulty, options.policy),
-                                               dotio::agent_policy(options.policy, weights), settings);
+    const auto results = kinetra::run_episodes(
+        dotio::dotio_episodes(options.difficulty, options.policy),
+        dotio::agent_policy(options.policy, weights, {.hold_ticks = options.decision_ticks}), settings);
 
     std::vector<dotio::AgentScore> scores;
     std::ostringstream lines;

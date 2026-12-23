@@ -1,5 +1,5 @@
 #pragma once
-#include "capture/tour/canvas.h"
+#include "capture/walkthrough/canvas.h"
 
 #include <filesystem>
 

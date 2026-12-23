@@ -9,7 +9,7 @@ from story import SCENES
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
-from tour_voice import kokoro_synthesizer, write_wav  # noqa: E402
+from speech import kokoro_synthesizer, write_wav  # noqa: E402
 
 WORK = Path(os.environ["KINETRA_FILM_WORK"])
 VOICE = Path(os.environ.get("KINETRA_FILM_VOICE", "."))
