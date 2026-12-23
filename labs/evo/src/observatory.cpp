@@ -444,7 +444,12 @@ void Observatory::trips(const World &world) {
             .number("walked", trip.walked)
             .number("shortest", trip.shortest)
             .text("ford", trip.ford == Ford::narrow ? "narrow" : "wide")
-            .flag("knew", trip.knew);
+            .flag("knew", trip.knew)
+            .whole("turns", trip.turns);
+        if (trip.set_out)
+            line.whole("set_out_tick", trip.set_out->tick)
+                .number("set_out_walked", trip.set_out->walked)
+                .number("set_out_shortest", trip.set_out->shortest);
         if (!trip.path.empty())
             line.points("path", trip.path);
         write(*sink_, trips_file, line);

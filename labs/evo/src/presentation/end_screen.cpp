@@ -233,13 +233,14 @@ void EndCard::explain(ui::Frame &frame, const ui::EndScreenLayout &layout) const
     frame.explain(layout.action, won_ ? "evo.end.again" : "evo.end.try_again");
 }
 
-EndChoice EndCard::frame(ui::Frame &frame, Vec2 viewport, bool explaining) {
+EndChoice EndCard::frame(ui::Frame &frame, Vec2 viewport, const kinetra::SettingsOverlay &settings,
+                         bool explaining) {
     const ui::Rect area{{0, 0}, viewport};
     fit_end_screen(*screen_, frame, area);
     const auto layout = ui::end_screen_layout(frame, area, *screen_);
     const auto &input = frame.input();
     const auto point = kinetra::ui_actions(input).point;
-    const auto device = kinetra::ui_actions(input).device;
+    const auto device = ui::pointing_device(input);
     const bool locked_tap = std::ranges::any_of(input.fingers, [&](const kinetra::Finger &finger) {
         return finger.ended &&
                std::ranges::find(state_.locked_fingers, finger.id) != state_.locked_fingers.end();
@@ -247,7 +248,8 @@ EndChoice EndCard::frame(ui::Frame &frame, Vec2 viewport, bool explaining) {
     const std::array buttons{layout.action, layout.row[0], layout.row[1]};
     const auto hit = ui::touch_hit(buttons, point.position, ui::touch_minimum(device, input.density));
     const bool beside = hit && *hit > 0;
-    if (beside || kinetra::SettingsOverlay::toolbar_at(point.position, device, input.density))
+    if (beside || kinetra::SettingsOverlay::toolbar_at(point.position, device, input.density,
+                                                       settings.gif_button(), settings.debug_button()))
         frame.cover({point.position - Vec2{1, 1}, {2, 2}});
     const bool again = ui::end_screen(frame, area, *screen_, state_);
     if (frame.runtime())

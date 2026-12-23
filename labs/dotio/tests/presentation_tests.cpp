@@ -2195,6 +2195,38 @@ TEST_CASE("a click or tap on the dimmed SETTINGS button under Dotio's end screen
     CHECK_FALSE_MESSAGE(world.round_over(), "a click elsewhere still plays again");
 }
 
+TEST_CASE("under Dotio's end screen a click and a tap on GIF each save one GIF and keep the ending (#498)") {
+    for (const bool debug : {false, true}) {
+        CAPTURE(debug);
+        auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+        guide->gif = std::make_shared<kinetra_lab::GifPress>();
+        auto session = dotio::create_session(42, dotio::default_difficulty, guide);
+        session->application().debug = debug;
+        const auto &world = session->application().simulation();
+        auto camera = end_camera();
+        SyntheticInput input;
+        session->advance(end_frame, input.next_frame(), camera);
+        die(*session);
+        REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+        idle(*session, input, camera, 40);
+        CHECK_FALSE(guide->gif->take());
+        const auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).center();
+        session->advance(end_frame, input.move_to(gif).click().next_frame(), camera);
+        CHECK(guide->gif->take());
+        idle(*session, input, camera, 2);
+        session->advance(end_frame, input.touch_tap(3, gif).next_frame(), camera);
+        CHECK(guide->gif->take());
+        idle(*session, input, camera, 2);
+        CHECK_FALSE(guide->gif->take());
+        CHECK_MESSAGE(world.round_over(), "saving the end of a round does not start the next one");
+        CHECK(session->end_screen());
+        CHECK(session->request() == kinetra::SessionRequest::none);
+        session->advance(end_frame, input.move_to({640, 700}).click().next_frame(), camera);
+        CHECK_FALSE(guide->gif->take());
+        CHECK_FALSE_MESSAGE(world.round_over(), "a click elsewhere still plays again");
+    }
+}
+
 namespace {
 kinetra::ui::Rect launcher_on(const dotio::Session &session, const kinetra::Camera2D &camera) {
     SyntheticInput none;
@@ -2368,8 +2400,215 @@ TEST_CASE("after the lock, a click the guide's `?` holds does not continue the r
     session->advance(end_frame, input.move_to(help).click().next_frame(), camera);
     idle(*session, input, camera, 2);
     CHECK_MESSAGE(world.round_over(), "a click on ? does not continue");
+    CHECK(session->explaining());
+    session->advance(end_frame, input.move_to(help).click().next_frame(), camera);
+    idle(*session, input, camera, 2);
+    CHECK_FALSE(session->explaining());
     session->advance(end_frame, input.move_to({640, 700}).click().next_frame(), camera);
     CHECK_FALSE(world.round_over());
+}
+
+TEST_CASE(
+    "a press on a toolbar button above Dotio's end screen, touch target included, starts no round (#731)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto &world = session->application().simulation();
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.next_frame(), camera);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+    idle(*session, input, camera, 60);
+    const auto help = kinetra_lab::Guide::help_rect();
+    const kinetra::Vec2 below_help{help.center().x, kinetra::SettingsOverlay::toolbar_height + 6};
+    const kinetra::Vec2 below_settings{20, kinetra::SettingsOverlay::toolbar_height + 6};
+    REQUIRE(kinetra_lab::Guide::on_help(below_help, kinetra::Device::touch));
+    int finger = 0;
+    const auto tap = [&](kinetra::Vec2 at) {
+        session->advance(end_frame, input.touch_tap(++finger, at).next_frame(), camera);
+        idle(*session, input, camera, 2);
+    };
+    tap(below_settings);
+    CHECK(world.round_over());
+    CHECK_FALSE(session->explaining());
+    for (const auto at : {help.center(), below_help}) {
+        CAPTURE(at.y);
+        tap(at);
+        CHECK(session->explaining());
+        CHECK(world.round_over());
+        tap({640, 700});
+        CHECK_MESSAGE(world.round_over(), "a tap that reads a card starts no round");
+        tap(at);
+        CHECK_FALSE(session->explaining());
+        CHECK(world.round_over());
+    }
+    tap({640, 700});
+    CHECK_FALSE(world.round_over());
+}
+
+namespace {
+struct EndedRound {
+    explicit EndedRound(bool debug = true, const std::shared_ptr<kinetra_lab::GuideMemory> &guide = nullptr)
+        : session(dotio::create_session(42, dotio::default_difficulty, guide)) {
+        session->application().debug = debug;
+        frames(1);
+        die(*session);
+        REQUIRE(frames_until_end_screen(*session, input, camera) < 240);
+        frames(60);
+        REQUIRE(over());
+    }
+    void frames(int count) {
+        for (int frame = 0; frame < count; ++frame) {
+            auto now = input.next_frame();
+            now.density = density;
+            session->advance(end_frame, now, camera);
+        }
+    }
+    void tap(kinetra::Vec2 at) {
+        input.touch_tap(++finger, at);
+        frames(3);
+    }
+    bool over() const { return session->application().simulation().round_over(); }
+
+    std::unique_ptr<dotio::Session> session;
+    kinetra::Camera2D camera{end_camera()};
+    SyntheticInput input;
+    int finger{};
+    float density{1};
+};
+}
+
+TEST_CASE("a finger that just misses a toolbar button starts no round, with a key down and on a dense screen "
+          "(#731)") {
+    for (const float density : {1.f, 2.f}) {
+        const float inside = density * kinetra::min_touch_target / 2;
+        const float y = kinetra::SettingsOverlay::toolbar_height / 2 + inside - 2;
+        for (const float x : {20.f, kinetra_lab::Guide::help_rect().center().x, 112.f})
+            for (const bool key : {false, true}) {
+                CAPTURE(density);
+                CAPTURE(x);
+                CAPTURE(key);
+                EndedRound round;
+                round.density = density;
+                const auto aimed =
+                    kinetra::SettingsOverlay::toolbar_at({x, y}, kinetra::Device::touch, density);
+                REQUIRE(aimed);
+                if (key)
+                    round.input.press(Key::d);
+                round.tap({x, y});
+                CHECK(round.over());
+                CHECK(round.session->explaining() == (aimed == kinetra::ToolbarButton::help));
+            }
+    }
+}
+
+TEST_CASE("a click just below the toolbar and a tap below its touch targets start the next round (#731)") {
+    for (const float x : {20.f, kinetra_lab::Guide::help_rect().center().x, 112.f}) {
+        CAPTURE(x);
+        EndedRound clicked;
+        clicked.input.move_to({x, kinetra::SettingsOverlay::toolbar_height + 1}).click();
+        clicked.frames(1);
+        CHECK_FALSE(clicked.over());
+        EndedRound tapped;
+        tapped.tap({x, kinetra::SettingsOverlay::toolbar_height / 2 + kinetra::min_touch_target / 2 + 2});
+        CHECK_FALSE(tapped.over());
+    }
+}
+
+TEST_CASE("a press right of `?` starts the next round while DEBUG is not drawn there, and not while it is "
+          "(#731)") {
+    const kinetra::Vec2 at{112, kinetra::SettingsOverlay::toolbar_height / 2};
+    for (const bool debug : {false, true})
+        for (const bool touch : {false, true}) {
+            CAPTURE(debug);
+            CAPTURE(touch);
+            EndedRound round(debug);
+            if (touch) {
+                round.tap(at);
+            } else {
+                round.input.move_to(at).click();
+                round.frames(1);
+            }
+            CHECK(round.over() == debug);
+        }
+}
+
+TEST_CASE(
+    "beside GIF, DEBUG above Dotio's end screen keeps its presses at its moved place, and only while it "
+    "is drawn (#498, #731)") {
+    const auto at = kinetra::SettingsOverlay::debug_cell(kinetra::GifButton::shown).center();
+    for (const bool debug : {false, true})
+        for (const bool touch : {false, true}) {
+            CAPTURE(debug);
+            CAPTURE(touch);
+            auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+            guide->gif = std::make_shared<kinetra_lab::GifPress>();
+            EndedRound round(debug, guide);
+            if (touch) {
+                round.tap(at);
+            } else {
+                round.input.move_to(at).click();
+                round.frames(1);
+            }
+            CHECK(round.over() == debug);
+            CHECK_FALSE(guide->gif->take());
+        }
+}
+
+TEST_CASE("a slow tap on GIF, one that just misses it with a key down and a drag off it start no round "
+          "(#498, #731)") {
+    const auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown).center();
+    const kinetra::Vec2 missed{gif.x, gif.y + kinetra::min_touch_target / 2 - 2}, card{640, 700};
+    auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->gif = std::make_shared<kinetra_lab::GifPress>();
+    EndedRound round(true, guide);
+    round.input.touch_down(1, gif);
+    round.frames(30);
+    round.input.touch_up(1);
+    round.frames(3);
+    CHECK(guide->gif->take());
+    CHECK(round.over());
+    round.finger = 1;
+    round.input.press(Key::d);
+    round.tap(missed);
+    CHECK(guide->gif->take());
+    CHECK(round.over());
+    round.input.release(Key::d);
+    round.input.touch_down(3, gif);
+    round.frames(2);
+    round.input.touch_move(3, card);
+    round.frames(2);
+    round.input.touch_up(3);
+    round.frames(3);
+    CHECK_FALSE(guide->gif->take());
+    CHECK(round.over());
+    round.input.move_to(gif).press_button(kinetra::MouseButton::left);
+    round.frames(2);
+    round.input.move_to(card);
+    round.frames(2);
+    round.input.release_button(kinetra::MouseButton::left);
+    round.frames(3);
+    CHECK(guide->gif->take());
+    CHECK(round.over());
+}
+
+TEST_CASE("no key acts on Dotio's end screen while explain mode is open, and each does after it (#731)") {
+    for (const Key key : {Key::space, Key::enter, Key::escape}) {
+        CAPTURE(static_cast<int>(key));
+        EndedRound round;
+        round.tap(kinetra_lab::Guide::help_rect().center());
+        REQUIRE(round.session->explaining());
+        round.input.tap(key);
+        round.frames(3);
+        CHECK(round.over());
+        CHECK(round.session->request() != kinetra::SessionRequest::menu);
+        round.tap(kinetra_lab::Guide::help_rect().center());
+        REQUIRE_FALSE(round.session->explaining());
+        CHECK(round.over());
+        round.input.tap(key);
+        round.frames(1);
+        CHECK(round.over() == (key == Key::escape));
+        CHECK((round.session->request() == kinetra::SessionRequest::menu) == (key == Key::escape));
+    }
 }
 
 namespace {

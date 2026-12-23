@@ -441,6 +441,13 @@ why: The panel takes the whole screen, so the scene pauses behind it.
 try: Open it, turn STATISTICS off and close it again.
 ```
 
+```card id=demo.settings.gif_button
+title: GIF
+what: Saves the last ten seconds on screen as a GIF; F9 does the same.
+why: The lab keeps those frames while you play, so you press after something has happened.
+try: Press it and read in the note where the file is.
+```
+
 ```card id=demo.settings.debug_button
 title: Debug
 what: Shows or hides the debug menu; Shift+Ctrl does the same.
