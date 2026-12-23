@@ -199,6 +199,12 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "Unknown property in variants.a.geometry: rotationalSweep");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": {"guaranteedAvoidance": "on"}})"}}),
            "variants.a.geometry.guaranteedAvoidance must be true or false");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": true})"}}),
+           "variants.a.planning must be a JSON object");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"planonly": true}})"}}),
+           "Unknown property in variants.a.planning: planonly");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"planOnly": "on"}})"}}),
+           "variants.a.planning.planOnly must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": {"exactPredicates": 1}})"}}),
            "variants.a.geometry.exactPredicates must be true or false");
     const auto known = R"( must be one of "none", "drop_hard_constraint" or "minimax_relaxation")";
@@ -376,8 +382,9 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     result.ticks = 300;
     std::ostringstream out;
     bench.write_values(out, result);
-    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,,0,0,0,0,0,"
-                       "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0");
+    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,"
+                       "0,0,0,0,0,0,0,0,0,0,0,0,0,0"
+                       ",0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0");
     CHECK_FALSE(bench.violation(result));
     result.safety_cuts = 9;
     result.negligible_cuts = 4;
@@ -406,10 +413,27 @@ TEST_CASE("the result columns follow the compared header and write the movement 
                        .departures = 28,
                        .products = 4,
                        .empty_travel = 24.5};
+    result.plan_only.counts = {.goals = 21,
+                               .goals_without_plan = 22,
+                               .plans = 23,
+                               .start_taken = 24,
+                               .goal_taken = 25,
+                               .no_route = 26,
+                               .by_cause = {0, 31, 32, 33, 34, 35},
+                               .extend_failed = 36,
+                               .start_tight = 37,
+                               .goal_tight = 38,
+                               .arrivals = 27,
+                               .planned_seconds = 1.5,
+                               .driven_seconds = 2.5,
+                               .error_seconds = 0.5};
+    result.plan_only.conflicts = 28;
+    result.plan_only.ends_taken = 39;
     out.str("");
     bench.write_values(out, result);
-    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812,3,2,1,11,5,"
-                       "12.5,7,2,3.25,4,1,1.5,0.1,0.2,0.25,0.3,0.4,0.5,21,22,23,24,25,26,27,28,4,24.5");
+    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812,3,2,1,11,5,12."
+                       "5,7,2,3.25,4,1,1.5,0.1,0.2,0.25,0.3,0.4,0.5,21,22,23,24,25,26,27,28,4,24.5"
+                       ",21,22,23,24,25,26,28,27,1.5,2.5,0.5,31,32,33,34,35,36,37,38,39");
     CHECK(bench.violation(result) ==
           "overlap 2, conservation 1, first overlap at tick 812: 1 pair touching with SAFETY STOP on");
     std::size_t columns = 1, values = 1;
@@ -418,6 +442,28 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     for (const char c : out.str())
         values += c == ',';
     CHECK(values == columns - 3);
+}
+
+TEST_CASE("planning without following it leaves the run alone and keeps every plan clear") {
+    const auto bench =
+        adapter({"1680x960+", "3840x2400"}, {{"a", "{}"}, {"b", R"({"planning": {"planOnly": true}})"}}, 20);
+    CHECK_FALSE(bench.variants()[0].plan_only);
+    REQUIRE(bench.variants()[1].plan_only);
+    for (std::size_t floor = 0; floor < 2; ++floor) {
+        const auto without = bench.run({.variant = 0, .scenario = floor, .seed = 1}, std::nullopt);
+        auto with = bench.run({.variant = 1, .scenario = floor, .seed = 1}, std::nullopt);
+        CHECK(without.plan_only.counts.goals == 0);
+        CHECK(with.plan_only.counts.goals > 0);
+        CHECK(with.plan_only.counts.arrivals > 0);
+        CHECK(with.plan_only.conflicts == 0);
+        with.plan_only = {};
+        std::ostringstream first, second;
+        bench.write_values(first, without);
+        bench.write_values(second, with);
+        CHECK(first.str() == second.str());
+    }
+    CHECK_THROWS_WITH(parse_plan_only(R"({"follow": true})", "x"), "Unknown property in x: follow");
+    CHECK_THROWS_WITH(parse_plan_only(R"({"planOnly": 1})", "x"), "x.planOnly must be true or false");
 }
 
 TEST_CASE("the summary adds up and bounds the runs of each variant") {
@@ -537,14 +583,24 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
                                         "4",      "5",
                                         "6",      "7",
                                         "8",      "4",
-                                        "24.5",   "250",
+                                        "24.5",   "21",
+                                        "22",     "23",
+                                        "24",     "25",
+                                        "26",     "28",
+                                        "27",     "1.5",
+                                        "2.5",    "0.5",
+                                        "31",     "32",
+                                        "33",     "34",
+                                        "35",     "36",
+                                        "37",     "38",
+                                        "39",     "250",
                                         "288000", "kinetra_bench run x.json"};
     };
     const auto at_default = metrics.values(line("default"));
     REQUIRE(at_default.size() == BenchMetrics::metrics.size());
-    const std::vector<double> expected{0.75, 150, 180,    36,  1,    3,    57,  7,   2,   0.25, 0.5,       6,
-                                       4,    2.5, 288000, 0.2, 0.05, 0.1,  0.3, 0.2, 2,   0.3,  12.5,      7,
-                                       3.25, 4,   1.5,    0.1, 0.2,  0.25, 0.3, 0.4, 0.5, 36,   163.265306};
+    const std::vector<double> expected{
+        0.75, 150, 180, 36,  1,    3, 57,   7, 2,   0.25, 0.5, 6,    4,   2.5, 288000, 0.2, 0.05,       0.1,
+        0.3,  0.2, 2,   0.3, 12.5, 7, 3.25, 4, 1.5, 0.1,  0.2, 0.25, 0.3, 0.4, 0.5,    36,  163.265306, 28};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(at_default[m] == doctest::Approx(expected[m]));
@@ -573,11 +629,15 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     idle[20] = "0";
     CHECK(metrics.values(idle)[2] == 0);
     auto gridlocked = line("default");
-    REQUIRE(gridlocked[gridlocked.size() - 5] == "4");
-    gridlocked[gridlocked.size() - 5] = "0";
-    CHECK(metrics.values(gridlocked).back() == 0);
-    CHECK(BenchMetrics::metrics.back().name == "products_per_empty_km");
-    CHECK_FALSE(BenchMetrics::metrics.back().lower_is_better);
+    REQUIRE(gridlocked[51] == "4");
+    gridlocked[51] = "0";
+    const auto per_empty = std::size_t(
+        std::ranges::find(BenchMetrics::metrics, "products_per_empty_km", &BenchMetrics::Metric::name) -
+        BenchMetrics::metrics.begin());
+    REQUIRE(per_empty < BenchMetrics::metrics.size());
+    CHECK(at_default[per_empty] > 0);
+    CHECK(metrics.values(gridlocked)[per_empty] == 0);
+    CHECK_FALSE(BenchMetrics::metrics[per_empty].lower_is_better);
 
     auto unknown = line("other");
     CHECK_THROWS_AS(metrics.values(unknown), std::runtime_error);

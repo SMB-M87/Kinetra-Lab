@@ -277,7 +277,8 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                              "guarantee-mutation.json",
                              "guarantee-mutation-smoke.json",
                              "planning.json",
-                             "planning-shut-in.json"}) {
+                             "planning-shut-in.json",
+                             "plan-only.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
     }
@@ -442,7 +443,27 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                                        "passing_timers",
                                        "departure_timers",
                                        "measured_products",
-                                       "empty_travel_m"});
+                                       "empty_travel_m",
+                                       "plan_goals",
+                                       "plan_goals_without",
+                                       "plans",
+                                       "plans_start_taken",
+                                       "plans_goal_taken",
+                                       "plans_no_route",
+                                       "planned_conflicts",
+                                       "plan_arrivals",
+                                       "plan_promised_s",
+                                       "plan_driven_s",
+                                       "plan_error_s",
+                                       "plans_new_goal",
+                                       "plans_left",
+                                       "plans_retried",
+                                       "plans_extended",
+                                       "plans_displaced",
+                                       "plans_extend_failed",
+                                       "plans_start_tight",
+                                       "plans_goal_tight",
+                                       "plan_ends_taken"});
         CHECK_NOTHROW(bench::compare_recordings(
             i4sim::test::BenchAdapter::columns, line + '\n',
             bench::recording_header(i4sim::test::BenchAdapter::columns) + '\n', true));
