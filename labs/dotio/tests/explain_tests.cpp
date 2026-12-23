@@ -212,6 +212,34 @@ TEST_CASE("the hunter's warning, its arrow and the hunter each have their card (
     CHECK(shown("dotio.object.hunter") == 0);
 }
 
+TEST_CASE("a hunter's card answers on its whole ring, not on its body alone, and not beyond (#479)") {
+    constexpr float body_edge = dotio::Enemy::hunter_radius, ring = 33;
+    auto session = dotio::create_session(42, 0, std::make_shared<kinetra_lab::GuideMemory>());
+    auto &application = session->application();
+    auto &world = application.simulation();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera, 1);
+    application.time().set_paused(true);
+    const auto &hunter = dotio::testing::send_hunter(world, world.get_player().body.position + Vec2{100, 0});
+    run(*session, input, camera, 1);
+    auto drawn = camera;
+    drawn.position = drawn.position + dotio::drawn_camera_shift(application);
+    const auto answers = [&](Vec2 way, float reach) {
+        const Vec2 at = dotio::to_world(hunter.body.position + way * reach);
+        const auto *entry = kinetra::ui::explained_at(session->explained(), drawn.world_to_screen(at), drawn);
+        return entry && entry->card == "dotio.object.hunter";
+    };
+    for (const Vec2 way : {Vec2{1, 0}, Vec2{-1, 0}, Vec2{0, 1}, Vec2{0, -1}}) {
+        CAPTURE(way.x);
+        CAPTURE(way.y);
+        CHECK(answers(way, body_edge - 1));
+        CHECK(answers(way, ring - 1));
+        CHECK_FALSE(answers(way, ring + 2));
+    }
+}
+
 TEST_CASE("a cage, the ally and its bolt each have their card (#480)") {
     auto session = dotio::create_session(42, 0, std::make_shared<kinetra_lab::GuideMemory>());
     auto &world = session->application().simulation();
