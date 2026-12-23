@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -206,4 +207,55 @@ TEST_CASE("A park from outside gets a free name and file, and the same park is f
     mine.store->feels(MoodyStore::Mood::full);
     CHECK_FALSE(mine.shelf.bring(kept_field("New", 3)).done());
     CHECK(mine.shelf.parks().size() == 4);
+}
+
+TEST_CASE("The same file opened twice is one park in the list, also when it could not keep its own name") {
+    Shelf mine;
+    REQUIRE(mine.shelf.keep(kept_field("Line", 1)).done());
+    for (const std::string name : {"Line", "", "Plaza"}) {
+        CAPTURE(name);
+        const auto given = kept_field(name, 2);
+        const auto first = mine.shelf.bring(given);
+        REQUIRE(first.done());
+        const auto kept = mine.names();
+        const auto again = mine.shelf.bring(given);
+        CHECK(again.entry == first.entry);
+        CHECK(again.name == first.name);
+        CHECK(mine.names() == kept);
+    }
+}
+
+TEST_CASE("A park from outside leaves every file alone that its name would also give") {
+    Shelf mine;
+    REQUIRE(mine.shelf.keep(kept_field("Big line", 1)).done());
+    const std::string line = "skatepark/scenes/big-line.json", broken = "skatepark/scenes/big-line-2.json";
+    mine.store->write(broken, "{");
+    mine.look();
+    const auto text = mine.text(line);
+    const auto given = mine.shelf.bring(kept_field("BIG LINE!", 2));
+    REQUIRE(given.done());
+    CHECK(given.name == "BIG LINE!");
+    CHECK(given.entry == "skatepark/scenes/big-line-3.json");
+    CHECK(mine.text(line) == text);
+    CHECK(mine.text(broken) == "{");
+    CHECK(mine.shelf.open(given.entry).kept.park == field(2));
+}
+
+TEST_CASE(
+    "Different parks from outside with one name of the greatest length are all kept under readable names") {
+    std::string longest;
+    while (longest.size() < kinetra_lab::scene_name_longest)
+        longest += "\xE2\x82\xAC";
+    REQUIRE(longest.size() == kinetra_lab::scene_name_longest);
+    Shelf mine;
+    for (int blocks = 0; blocks < 11; ++blocks)
+        REQUIRE(mine.shelf.bring(kept_field(longest, blocks)).done());
+    const auto names = mine.names();
+    REQUIRE(names.size() == 11);
+    CHECK(std::set<std::string>(names.begin(), names.end()).size() == 11);
+    for (const auto &park : mine.shelf.parks()) {
+        CHECK(park.opens());
+        CHECK(kinetra_lab::valid_utf8(park.name));
+        CHECK(park.name.size() <= kinetra_lab::scene_name_longest);
+    }
 }
