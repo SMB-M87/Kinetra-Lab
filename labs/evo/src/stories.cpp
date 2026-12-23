@@ -62,7 +62,7 @@ Seen seen(const Creature &creature) {
             .role = creature.role,
             .eaten = creature.eaten,
             .know_how = creature.know_how,
-            .held = creature.carried[0] + creature.carried[1],
+            .held = static_cast<std::uint8_t>(creature.carried[0] + creature.carried[1]),
             .stone_across = creature.wayfare.stone_across};
 }
 
