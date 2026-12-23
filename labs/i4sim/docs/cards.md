@@ -952,7 +952,7 @@ try: Read the list of problems, then move the piece or the wall.
 
 ```card id=i4sim.editor.floor
 title: The floor
-what: Your floor from above. Click to place or select, drag to move, two fingers or the wheel to zoom.
+what: Your floor from above. Click to place or select, drag to move, two fingers or wheel to zoom.
 why: A station works only when a mover can drive to its stop.
 try: Drag a station to another cell.
 ```

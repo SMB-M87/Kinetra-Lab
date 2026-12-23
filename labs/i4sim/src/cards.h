@@ -97,7 +97,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.editor.floor",
             "The floor",
-            "Your floor from above. Click to place or select, drag to move, two fingers or the wheel to zoom.",
+            "Your floor from above. Click to place or select, drag to move, two fingers or wheel to zoom.",
             "A station works only when a mover can drive to its stop.",
             "Drag a station to another cell.",
             "labs/i4sim/docs/cards.md#the-floor-editor",
