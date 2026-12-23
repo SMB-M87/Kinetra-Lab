@@ -36,12 +36,12 @@ A version's videos do not hang on the release. They wait in a *draft*, *Video vX
 
 | Part | What it is | Made by |
 | --- | --- | --- |
-| `kinetra-lab-tour.mp4` | The [version's video](Tools-capture-video) | `tour.yml` |
-| Its title, description, transcript and thumbnail | What the upload to YouTube needs; the chapters are in the description | `tour.yml` |
+| `kinetra-lab-video.mp4` | The [version's video](Tools-capture-video); loose shots under their own names while it is unfinished | `video.yml` |
+| Its title, description, transcript and thumbnail | What the upload to YouTube needs; the chapters are in the description | `video.yml` |
 | `NN-slug.mp4` and `NN-slug-cover.png` | The [shorts](Tools-capture-shorts), each with a cover | `shorts.yml` |
 | The text | What to paste where, and the posting schedule | Both |
 
-Two workflows write the same draft. Each has a section of its own in the text and replaces only that and its own files, so they never overwrite each other. Each section names the commit it was rendered from. That is how the workflow recognizes, when the tag comes, that the approved video belongs to the tagged commit.
+Two workflows write the same draft. Each has a section of its own in the text and replaces only that and its own files, so they never overwrite each other. Each section names the commit it was rendered from. The sections are called `video` and `shorts`; in an older draft the first is still called `tour`, and is read as the video. The commit is how the workflow recognizes, when the tag comes, that the approved video belongs to the tagged commit.
 
 You may delete a draft. The next tag then simply renders the video again.
 

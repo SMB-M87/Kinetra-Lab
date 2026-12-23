@@ -11,7 +11,7 @@ Every change to this project is checked by GitHub's computers before it is merge
 - [after-ci.yml](#after-ciyml)
 - [site.yml](#siteyml)
 - [release.yml](#releaseyml)
-- [tour.yml and shorts.yml](#touryml-and-shortsyml)
+- [video.yml and shorts.yml](#videoyml-and-shortsyml)
 - [Housekeeping](#housekeeping)
 
 [Documentation index](Home) · [Agent rules](Work-agent-guide) · [Windows](Shared-windows) · [CI tools](Tools-ci) · [Release tools](Tools-release)
@@ -52,7 +52,7 @@ They are in [.github/workflows](https://github.com/SMB-M87/Kinetra-Lab/tree/main
 | `after-ci.yml` | When the tests of `main` have ended | [Puts the results to use](Work-ci-site) |
 | `site.yml` | Called by others, or by hand | [Publishes the website](Work-ci-site#one-site-one-publisher) |
 | `release.yml` | At a merge and at a tag | [Builds, and at a tag publishes](Work-ci-release) |
-| `tour.yml`, `shorts.yml` | At a tag, or by hand | [Render the films](Work-ci-release#touryml-the-video) |
+| `video.yml`, `shorts.yml` | At a tag, or by hand | [Render the films](Work-ci-release#videoyml-the-video) |
 | `record.yml` | At a pull request | [Checks its description](Work-ci-housekeeping#the-record) |
 | `labeler.yml` | At a pull request | [Gives labels](Work-ci-housekeeping#labels) |
 | `wiki-history.yml` | At a merge, and hourly | [Updates this wiki](Work-ci-housekeeping#keeping-the-wiki-current) |
@@ -88,9 +88,9 @@ Publishes the whole website: the labs, the progress page, the coverage report an
 
 Builds the program for Windows and the web page. At a merge that is only a trial; at a tag it becomes a release. [Release and video workflows](Work-ci-release#releaseyml-the-program).
 
-## tour.yml and shorts.yml
+## video.yml and shorts.yml
 
-Render the films about a version and put them in a draft that only we can see. The user watches them and posts them by hand. [Release and video workflows](Work-ci-release#touryml-the-video).
+Render the films about a version and put them in a draft that only we can see. The user watches them and posts them by hand. [Release and video workflows](Work-ci-release#videoyml-the-video).
 
 ## Housekeeping
 
