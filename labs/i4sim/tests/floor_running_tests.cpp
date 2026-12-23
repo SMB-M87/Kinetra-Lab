@@ -1049,6 +1049,29 @@ TEST_CASE("a finger below EDIT on the open chooser of COMPARE stops no run") {
     CHECK(screen.editing());
 }
 
+TEST_CASE("a finger below EDIT on the panel of a mover stops no run") {
+    for (const Vec2 window : {narrow, phone}) {
+        CAPTURE(window.x);
+        Screen screen(window);
+        screen.touch = true;
+        run_shipped(screen, plain);
+        const auto places = screen.session->explained().world_points();
+        for (const Vec2 at : places)
+            if (!shows(*screen.session, "i4sim.inspector.panel"))
+                screen.press_at(kinetra_lab::testing::pixel_at(screen.camera, {}, at));
+        const auto panel = rect_of(*screen.session, "i4sim.inspector.panel");
+        const auto edit = rect_of(*screen.session, "i4sim.hud.edit");
+        REQUIRE(panel.has_value());
+        REQUIRE(edit.has_value());
+        const Vec2 below{edit->center().x, edit->center().y + kinetra::min_touch_target / 2 - 1};
+        REQUIRE(panel->contains(below));
+        screen.press_at(below);
+        CHECK(screen.session->status().find(" | RUNNING") != std::string::npos);
+        screen.press_at(edit->center());
+        CHECK(screen.editing());
+    }
+}
+
 TEST_CASE("a floor of your own that is too large to edit says so on the start screen and stays as it is") {
     for (const Hand hand : hands) {
         CAPTURE(hand.viewport.x);
