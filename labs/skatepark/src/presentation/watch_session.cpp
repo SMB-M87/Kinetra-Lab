@@ -79,7 +79,7 @@ class ParkWatch final : public WatchSession {
 
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
         log_time(riders().ticks());
-        const kinetra::Input input = guide_.world_input(pointer, settings_.visible());
+        const kinetra::Input input = begun_.only(guide_.world_input(pointer, settings_.visible()));
         if (my_data_.renewed(settings_, input))
             settings_ = settings_panel();
         const bool modal = settings_.update(input, camera);
@@ -99,8 +99,10 @@ class ParkWatch final : public WatchSession {
         change_crowd();
         if (watches)
             run(elapsed);
-        if (controls.camera)
+        if (controls.camera) {
             next_view();
+            begun_.forget_fingers();
+        }
         if (controls.next && chosen_)
             choose((*chosen_ + 1) % crowd_->count());
         if (watches && !pressed)
@@ -292,8 +294,9 @@ class ParkWatch final : public WatchSession {
             const auto &[board, body, travel] = riders[rider];
             const float sky = skies_.at(rider);
             board_.show(board, sky, scene_.moving);
-            rider_model_.show(body, sky, scene_.moving,
-                              look::rider_shirts.at(rider % look::rider_shirts.size()));
+            if (!rider_fills_the_view(eye().place, body))
+                rider_model_.show(body, sky, scene_.moving,
+                                  look::rider_shirts.at(rider % look::rider_shirts.size()));
             if (watched_.appearance.shadows == ShadowDetail::off)
                 board_.show_shadow(watched_.place.scene, board, scene_.moving);
         }
@@ -398,6 +401,7 @@ class ParkWatch final : public WatchSession {
     WatchTouch touch_{watch_touch_controls(WatchView::drone)};
     WatchView touch_view_{WatchView::drone};
     WatchActions actions_{};
+    BegunHere begun_;
     WatchHands hands_;
     kinetra::TimeControl time_;
     kinetra::RunClock clock_{feel::ticks_per_second};

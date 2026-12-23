@@ -1,6 +1,7 @@
 #include "watch_helpers.h"
 
 #include "skatepark/presentation/ride_screen.h"
+#include "skatepark/presentation/rider_model.h"
 #include "skatepark/watch_look.h"
 
 #include <kinetra/simulation/geometry.h>
@@ -146,6 +147,166 @@ TEST_CASE("While the thumb steers the ride, another finger opens WATCH") {
     player.touch.input.touch_tap(other_finger, skatepark::button_rect(RideAction::watch, phone).center());
     player.touch.frames();
     CHECK(player.watching());
+}
+
+TEST_CASE("Opening WATCH while crouching gives no pop afterwards") {
+    Player player;
+    player.touch.input.press(Key::space);
+    player.touch.frames(10);
+    REQUIRE(player.session->rider().state().stance == skatepark::Stance::crouching);
+    player.tap(Key::v);
+    REQUIRE(player.watching());
+    player.touch.input.release(Key::space);
+    player.touch.frames(5);
+    CHECK(player.session->watch()->chosen() == 0);
+    player.tap(Key::v);
+    REQUIRE_FALSE(player.watching());
+    player.touch.frames(60);
+    CHECK(player.session->rider().state().pops == 0);
+}
+
+TEST_CASE("Opening WATCH with a controller gives no pop, whichever button of the three comes first") {
+    for (const int between : {1, 5, 15}) {
+        std::array order{Key::pad_a, Key::pad_b, Key::pad_up};
+        std::ranges::sort(order);
+        do {
+            CAPTURE(between);
+            CAPTURE(static_cast<int>(order[0]));
+            CAPTURE(static_cast<int>(order[1]));
+            CAPTURE(static_cast<int>(order[2]));
+            Player player;
+            player.touch.frames(10);
+            for (const Key key : order) {
+                player.touch.input.press(key);
+                player.touch.frames(between);
+            }
+            REQUIRE(player.watching());
+            CHECK(player.session->rider().state().pops == 0);
+            for (const Key key : order) {
+                player.touch.input.release(key);
+                player.touch.frames(between);
+            }
+            CHECK(player.session->watch()->view() == WatchView::drone);
+            CHECK(player.session->watch()->chosen() == 0);
+            CHECK_FALSE(player.session->watch()->paused());
+            player.tap(Key::v);
+            REQUIRE_FALSE(player.watching());
+            player.touch.frames(60);
+            CHECK(player.session->rider().state().pops == 0);
+        } while (std::ranges::next_permutation(order).found);
+    }
+}
+
+TEST_CASE("What is still held when WATCH opens moves nothing until it is pressed again") {
+    const auto opened = [](std::vector<Key> held) {
+        Player player;
+        for (const Key key : held)
+            player.touch.input.press(key);
+        player.touch.frames(5);
+        player.tap(Key::v);
+        REQUIRE(player.watching());
+        player.tap(Key::p);
+        player.touch.frames(20);
+        return player;
+    };
+    const auto calm = opened({});
+    const auto eye = calm.session->watch()->eye();
+    const auto rows = calm.session->watch()->strip().size();
+    for (const auto &held : {std::vector{Key::w}, std::vector{Key::a, Key::left}, std::vector{Key::e},
+                             std::vector{Key::pad_up, Key::pad_b}}) {
+        CAPTURE(static_cast<int>(held.front()));
+        auto player = opened(held);
+        CHECK(kinetra::length(player.session->watch()->eye().place - eye.place) < 0.05f);
+        CHECK(player.session->watch()->strip().size() == rows);
+        for (const Key key : held)
+            player.touch.input.release(key);
+        player.touch.frames(2);
+        CHECK(player.session->watch()->view() == WatchView::drone);
+        for (const Key key : held)
+            player.touch.input.press(key);
+        player.touch.frames(20);
+        CHECK(kinetra::length(player.session->watch()->eye().place - eye.place) > 0.2f);
+        CHECK(player.session->watch()->strip().size() < rows);
+    }
+}
+
+TEST_CASE("The thumb that steered the ride does not move the drone, and chooses nobody when it lifts") {
+    Player player(phone);
+    player.touch.show_controls();
+    player.touch.input.touch_down(thumb, stick_place);
+    player.touch.frames(5);
+    player.touch.input.touch_tap(other_finger, skatepark::button_rect(RideAction::watch, phone).center());
+    player.touch.frames(5);
+    REQUIRE(player.watching());
+    const auto rows = player.session->watch()->strip().size();
+    for (int step = 1; step <= 20; ++step) {
+        player.touch.input.touch_move(thumb, stick_place + Vec2{3.f * static_cast<float>(step), 0});
+        player.touch.frames(1);
+    }
+    player.touch.input.touch_up(thumb);
+    player.touch.frames(2);
+    CHECK(player.session->watch()->strip().size() == rows);
+    CHECK(player.session->watch()->chosen() == 0);
+    player.touch.input.touch_down(thumb, stick_place);
+    player.touch.frames(1);
+    player.touch.input.touch_move(thumb, stick_place + Vec2{60, 0});
+    player.touch.frames(2);
+    CHECK(player.session->watch()->strip().size() < rows);
+}
+
+TEST_CASE("CAMERA stays behind the rider while the thumb that flew still moves, until it is put down again") {
+    Flyer viewer;
+    viewer.touch.input.touch_tap(other_finger, viewer.button(WatchAction::camera));
+    viewer.touch.frames();
+    REQUIRE(viewer.session->view() == WatchView::behind);
+    for (int step = 0; step < 20; ++step) {
+        viewer.touch.frames(3);
+        viewer.touch.input.touch_move(thumb, stick_place + Vec2{static_cast<float>(step), 0});
+        viewer.touch.frames(1);
+    }
+    CHECK(viewer.session->view() == WatchView::behind);
+    viewer.touch.input.touch_up(thumb);
+    viewer.touch.frames(2);
+    CHECK(viewer.session->view() == WatchView::behind);
+    viewer.touch.input.touch_down(thumb, stick_place);
+    viewer.touch.frames(1);
+    viewer.touch.input.touch_move(thumb, stick_place + Vec2{60, 0});
+    viewer.touch.frames(2);
+    CHECK(viewer.session->view() == WatchView::drone);
+}
+
+TEST_CASE("Every button of WATCH clicks, RIDE too") {
+    for (const auto action :
+         {WatchAction::pause, WatchAction::next, WatchAction::camera, WatchAction::ride}) {
+        CAPTURE(static_cast<int>(action));
+        Player player;
+        player.tap(Key::v);
+        REQUIRE(player.session->sounds().empty());
+        player.touch.input.move_to(skatepark::watch_button_rect(action, desktop).center()).click();
+        player.touch.frames(1);
+        CHECK(player.watching() == (action != WatchAction::ride));
+        CHECK(player.session->sounds().size() == 1);
+    }
+}
+
+TEST_CASE("A rider the camera is inside of is left out of the picture") {
+    Viewer viewer;
+    viewer.stop();
+    viewer.show(WatchView::free);
+    const auto all = viewer.session->scene().moving.size();
+    int inside = 0;
+    viewer.touch.input.press(Key::w);
+    for (int frame = 0; frame < 600; ++frame) {
+        const auto chest = viewer.session->seen().front().body.at(Joint::chest);
+        viewer.touch.frames(1);
+        const auto riders = viewer.session->seen();
+        const bool fills = skatepark::rider_fills_the_view(viewer.session->eye().place, riders.front().body);
+        CHECK((viewer.session->scene().moving.size() < all) == fills);
+        inside += fills ? 1 : 0;
+        if (kinetra::length(viewer.session->eye().place - chest) > 20)
+            break;
+    }
+    CHECK(inside > 0);
 }
 
 TEST_CASE("The controller's way into WATCH and back does nothing else, in whatever order it is let go") {

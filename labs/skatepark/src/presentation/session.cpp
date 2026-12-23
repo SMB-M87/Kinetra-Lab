@@ -158,8 +158,10 @@ class ParkSession final : public RideSession {
         const auto asked = [&](RideAction action) {
             return live && (actions_[action].started || pressed == action);
         };
-        const bool in_a_trick = input.down(kinetra::Key::pad_b) && rider_.state().air_seconds > 0 &&
-                                rider_.state().stance != Stance::fallen;
+        const auto &ridden = rider_.state();
+        const bool hops = ridden.stance == Stance::crouching && ridden.air_seconds < feel::trick_air_seconds;
+        const bool in_a_trick = input.down(kinetra::Key::pad_b) && ridden.air_seconds > 0 && !hops &&
+                                ridden.stance != Stance::fallen;
         if (asked(RideAction::build) && !in_a_trick &&
             build_.enter({park_, place_, model_}, rider_.state(), camera_.view(), guide_.device(),
                          accessibility_->calm)) {
@@ -267,6 +269,7 @@ class ParkSession final : public RideSession {
     void open_watch() override {
         if (build_.open() || parks_.visible())
             return;
+        stand_up();
         ride_sound_.framed(false);
         watch_ =
             create_watch({park_, place_, model_, surroundings_, appearance_, frame_times_, scene_.murals},
@@ -289,6 +292,7 @@ class ParkSession final : public RideSession {
         actions_ = {};
         actions_.device = watch_->device();
         watched_riders_ = watch_->asked_riders();
+        sound_.click_if(!watch_->sounds().empty());
         watch_.reset();
         waiting_ = {};
         let_go_ = true;

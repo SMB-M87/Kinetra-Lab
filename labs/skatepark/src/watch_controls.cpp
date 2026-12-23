@@ -1,5 +1,6 @@
 #include "skatepark/watch_controls.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace skatepark {
@@ -44,6 +45,22 @@ const WatchBindings &watch_bindings() {
         return result;
     }();
     return watch;
+}
+
+kinetra::Input BegunHere::only(kinetra::Input input) {
+    for (std::size_t key = 0; key < keys_.size(); ++key) {
+        keys_[key] = input.pressed[key] || (keys_[key] && input.held[key]);
+        input.held[key] = input.held[key] && keys_[key];
+    }
+    std::vector<std::uint64_t> here;
+    std::erase_if(input.fingers, [&](const kinetra::Finger &finger) {
+        const bool begun = finger.started || std::ranges::count(fingers_, finger.went_down) > 0;
+        if (begun)
+            here.push_back(finger.went_down);
+        return !begun;
+    });
+    fingers_ = std::move(here);
+    return input;
 }
 
 WatchControls WatchHands::read(const WatchActions &actions, const kinetra::Input &input) {
