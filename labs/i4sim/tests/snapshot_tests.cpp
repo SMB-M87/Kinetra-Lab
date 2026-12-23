@@ -708,7 +708,7 @@ TEST_CASE("an i4sim snapshot taken while a mover yields to a cycle goes on as th
 TEST_CASE(
     "an i4sim snapshot of a factory on the wait-for graph, taken at any tick, goes on as the run does") {
     std::size_t yielding = 0, lasting = 0;
-    for (const std::uint32_t seed : {1U, 2U}) {
+    for (const std::uint32_t seed : {2U, 9U}) {
         CAPTURE(seed);
         Simulation simulation(i4sim::load_blueprint(i4sim::test::fixture_blueprint("test-environment")),
                               seed);

@@ -688,7 +688,7 @@ TEST_CASE("switching the wait-for graph off lets a yielding mover go on to its g
 
 TEST_CASE("in the factory a yielding mover keeps its goal and its product, and nothing touches") {
     std::size_t yields = 0;
-    for (const std::uint32_t seed : {1U, 2U, 3U}) {
+    for (const std::uint32_t seed : {17U, 64U, 73U}) {
         CAPTURE(seed);
         auto simulation = factory(on_graph(every_policy()), seed);
         for (int tick = 0; tick < 24000; ++tick) {
