@@ -1641,6 +1641,41 @@ TEST_CASE("the panel of an i4sim floor is in the GIF, and the GIF note is drawn 
     CHECK(kept_pixel(in_row) == shown_pixel(in_row));
 }
 
+TEST_CASE("F9 on a phone's size leaves an i4sim floor's panel open under the note and saves one GIF (#492)") {
+    Runtime runtime("GIF of a panel on a phone", 390, 844);
+    runtime.reader().read_back(true);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    const GifFolder folder;
+    GifRun run(runtime, folder, Variant::i4sim);
+    run.steps(2);
+    run.step(first_blueprint(*run.session, run.device, runtime.camera));
+    run.steps(12);
+    const auto rows = i4sim::FloorPanelLayout(runtime.camera.viewport, 2).rows;
+    const auto rows_shown = [&] {
+        std::vector<std::array<std::uint8_t, 4>> pixels;
+        for (const auto &row : rows)
+            for (float x = row.left() + 1; x < row.right() - 1; ++x)
+                pixels.push_back(runtime.reader().frame().pixel(int(x), int(row.center().y)));
+        return pixels;
+    };
+    const auto green = kinetra::ui::overlay_theme(runtime).colors.on;
+    const auto before = rows_shown();
+    run.device.tap(Key::f9);
+    run.steps(20);
+    REQUIRE(run.wrapper().note());
+    const auto note = launcher::gif_note_layout(kinetra::ui::overlay_theme(runtime), runtime.camera.viewport,
+                                                *run.wrapper().note());
+    const Aabb mark{note.mark.corner, note.mark.corner + note.mark.size};
+    CHECK(inked(runtime, mark, green) > 20);
+    run.steps(int(launcher::WithGif::note_seconds / GifRun::tick) + 2);
+    CHECK_FALSE(run.wrapper().note());
+    CHECK(inked(runtime, mark, green) == 0);
+    CHECK(rows_shown() == before);
+    CHECK(folder.gifs().size() == 1);
+}
+
 TEST_CASE("a run that keeps nothing keeps no frames either, and F9 says so in every lab (#498)") {
     Runtime runtime("GIF without data", 640, 480);
     runtime.pacer().fix_frame_times(GifRun::tick);

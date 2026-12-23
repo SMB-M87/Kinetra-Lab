@@ -266,6 +266,61 @@ TEST_CASE("after a rename that landed unchecked the old name may be another floo
     CHECK(shelf.files.open(theirs.entry)->name == "MY FLOOR 1");
 }
 
+TEST_CASE(
+    "a floor that waits for room after its rename landed unchecked never gets a name that is taken by then") {
+    for (const std::string_view taken : {"MY FLOOR 1", "my floor 1"}) {
+        CAPTURE(taken);
+        Shelf shelf;
+        auto file = shelf.keep();
+        shelf.store->fault = FailingStore::Fault::unread;
+        REQUIRE(shelf.files.rename(file, "LINE A"));
+        shelf.store->fault = FailingStore::Fault::full;
+        REQUIRE_FALSE(shelf.files.save(file, changed_floor(28)));
+        shelf.files.keep_unsaved(file);
+        shelf.store->fault = FailingStore::Fault::none;
+        FloorFiles other(shelf.store, [] { return noon; });
+        auto theirs = other.fresh(starting_floor("ANY"));
+        REQUIRE(other.save(theirs, changed_floor(6)));
+        REQUIRE_FALSE(other.rename(theirs, taken));
+        auto listed = shelf.files.list().floors;
+        REQUIRE(listed.size() == 2);
+        std::ranges::sort(listed, {}, &FloorFile::name);
+        CHECK(listed[0].name == "LINE A");
+        CHECK(listed[0].state == FloorState::saved);
+        CHECK(listed[0].floor->name == "LINE A");
+        CHECK(listed[0].floor->zones == changed_floor(28).zones);
+        CHECK(listed[1].name == taken);
+        CHECK(listed[1].floor->zones == changed_floor(6).zones);
+        CHECK(shelf.store->kept.size() == 2);
+    }
+}
+
+TEST_CASE("a save after a rename that was called not saved keeps the old name while nobody else has it") {
+    Shelf shelf;
+    auto file = shelf.keep();
+    shelf.store->fault = FailingStore::Fault::unread;
+    REQUIRE(shelf.files.rename(file, "LINE A") == "Not saved: the file cannot be written");
+    shelf.store->fault = FailingStore::Fault::none;
+    REQUIRE(shelf.files.save(file, changed_floor(28)));
+    CHECK(file.name == "MY FLOOR 1");
+    const auto listed = shelf.files.list().floors;
+    REQUIRE(listed.size() == 1);
+    CHECK(listed[0].name == "MY FLOOR 1");
+    CHECK(listed[0].floor->zones == changed_floor(28).zones);
+}
+
+TEST_CASE("a floor that could not be saved takes a rename of only the case of its own name") {
+    Shelf shelf;
+    auto file = shelf.keep();
+    REQUIRE_FALSE(shelf.files.rename(file, "caf\u00E9 a"));
+    shelf.store->fault = FailingStore::Fault::full;
+    REQUIRE_FALSE(shelf.files.save(file, changed_floor(28)));
+    shelf.files.keep_unsaved(file);
+    shelf.store->fault = FailingStore::Fault::none;
+    CHECK_FALSE(shelf.files.rename(file, "CAF\u00C9 A"));
+    CHECK(file.name == "CAF\u00C9 A");
+}
+
 TEST_CASE("the hundred and first floor is not saved, and none makes room for it") {
     Shelf shelf;
     for (std::size_t i = 0; i < most_kept_floors; ++i)
@@ -310,6 +365,23 @@ TEST_CASE("an unreadable and a newer floor are listed with the reason and never 
     CHECK(shelf.keep().name == "MY FLOOR 4");
     CHECK(shelf.store->kept.at(entry) == before.at(entry));
     CHECK(shelf.store->kept.at(late) == before.at(late));
+}
+
+TEST_CASE("a floor too small to draw has a card without a picture, and the floor beside it keeps its own") {
+    Shelf shelf;
+    const auto good = shelf.keep();
+    auto speck = nlohmann::json::parse(shelf.store->kept.at(good.entry));
+    auto &floor = speck.at("data").at("blueprint");
+    floor["dimension"] = floor["cellSize"] = {{"X", 1e-37}, {"Y", 1e-37}};
+    floor["producers"] = floor["movers"] = floor["forbiddenZones"] = nlohmann::json::array();
+    shelf.store->kept["i4sim/floors/speck.json"] = speck.dump();
+    const auto cards = own_cards(shelf.files);
+    REQUIRE(cards.size() == 3);
+    for (const auto &card : cards) {
+        CAPTURE(card.text);
+        CHECK(card.kind != StartCardKind::broken);
+        CHECK((card.picture == nullptr) == (card.floor && card.floor->entry == "i4sim/floors/speck.json"));
+    }
 }
 
 TEST_CASE("a floor that changed in another window is not written over") {

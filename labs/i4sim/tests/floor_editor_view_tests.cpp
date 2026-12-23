@@ -1,3 +1,4 @@
+#include "i4sim/presentation/detail/blueprint_screen.h"
 #include "i4sim/presentation/detail/floor_editor.h"
 #include "i4sim/presentation/detail/floor_editor_style.h"
 #include "i4sim/presentation/detail/floor_panel.h"
@@ -6,6 +7,7 @@
 #include "i4sim/presentation/end_report.h"
 #include "i4sim/presentation/floor_files.h"
 #include "i4sim/presentation/session.h"
+#include "i4sim/presentation/start_cards.h"
 #include "i4sim/presentation/theme.h"
 #include "i4sim/testing/failing_store.h"
 #include "i4sim/testing/floor_screen.h"
@@ -287,6 +289,77 @@ TEST_CASE("the longest name beside a long note stays as large as the note and en
         CHECK(longest.bottom - longest.top >= (letter.bottom - letter.top) * smallest - 2);
         if (size.x < size.y)
             CHECK(ends_in_dots(picture.runtime, line, bright));
+    }
+}
+
+TEST_CASE("a name beside a long note shrinks as far as the note's size, and only then ends in dots") {
+    const Color bright = i4sim::theme().colors.bright;
+    Picture picture(int(i4sim::testing::phone.x), int(i4sim::testing::phone.y));
+    const auto line = picture.layout().name;
+    const auto drawn = [&](std::size_t letters) {
+        picture.editor.label(
+            {std::string(letters, 'M'), "not saved: the file cannot be written", FloorKept::lost});
+        picture.draw();
+        return ink_in(picture.runtime, line, bright);
+    };
+    const Ink letter = drawn(1);
+    REQUIRE(letter.pixels > 0);
+    const float full = letter.bottom - letter.top,
+                smallest = full * editor_style::small / editor_style::heading;
+    int whole_and_smaller = 0, with_dots = 0;
+    for (std::size_t letters = 2; letters <= longest_floor_name; ++letters) {
+        CAPTURE(letters);
+        const Ink name = drawn(letters);
+        REQUIRE(name.pixels > 0);
+        const float height = name.bottom - name.top;
+        CHECK(height >= smallest - 2);
+        if (ends_in_dots(picture.runtime, line, bright)) {
+            ++with_dots;
+            CHECK(height <= smallest + 2);
+        } else {
+            CHECK(with_dots == 0);
+            whole_and_smaller += height <= full - 2;
+        }
+    }
+    CHECK(whole_and_smaller > 0);
+    CHECK(with_dots > 0);
+}
+
+TEST_CASE("a floor's panel stays in view under an error, and both go when there is neither") {
+    const auto files_with = [] {
+        FloorFiles files(std::make_shared<kinetra_lab::MemoryStore>());
+        auto file = files.fresh(starting_floor("ANY"));
+        REQUIRE(files.save(file, starting_floor("ANY")));
+        return std::pair{std::move(files), file.entry};
+    };
+    for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
+        CAPTURE(size.x);
+        auto [files, entry] = files_with();
+        Runtime runtime("i4sim panel under an error", int(size.x), int(size.y));
+        runtime.reader().read_back(true);
+        runtime.set_theme(i4sim::theme());
+        BlueprintScreen screen{KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR};
+        screen.refresh(own_cards(files));
+        const FloorPanelLayout panel(size, 4);
+        const std::string_view error = "This floor cannot run";
+        const auto drawn = [&](std::string_view message) {
+            for (int i = 0; i < 2; ++i) {
+                REQUIRE(runtime.poll(false));
+                screen.update(SyntheticInput().next_frame(), size, message);
+                screen.draw(runtime, message);
+            }
+            CHECK(glGetError() == GL_NO_ERROR);
+            return std::pair{pixels_in(runtime, panel.rows.back()), pixels_in(runtime, {{0, 0}, size})};
+        };
+        const auto plain = drawn("");
+        REQUIRE(screen.open_floor(entry));
+        const auto open = drawn("");
+        const auto under = drawn(error);
+        CHECK(open.first != plain.first);
+        CHECK(under.first == open.first);
+        CHECK(under.second != open.second);
+        CHECK(screen.panel_open());
+        CHECK(drawn("").second == open.second);
     }
 }
 
