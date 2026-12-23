@@ -418,9 +418,7 @@ void PursuitPlanner::plan(Simulation &world) {
         });
     if (!on_line) {
         const auto game = ranking_->with_rules(pursuit_rules(speeds, window_->capture()));
-        plan_ =
-            search_.search(game, game.start(*player_vertex, vertices), level,
-                           party_ == PursuitParty::hunter ? world.hunter_random() : world.search_random());
+        plan_ = search_.search(game, game.start(*player_vertex, vertices), level, world.search_random());
         key_ = key;
         planned_slots_.clear();
         for (const auto &candidate : candidates)
