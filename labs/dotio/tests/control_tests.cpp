@@ -831,12 +831,14 @@ TEST_CASE("a branch keeps the settings a program changed in the run") {
     }
 }
 
-TEST_CASE("a branch keeps the gifts, the crates, the wait for aid and the dice, and plays on as the run") {
+TEST_CASE("a branch keeps the gifts, the crates, the elites, the wait for aid and the dice, and plays on as "
+          "the run") {
     dotio::ControlledRun run(42, dotio::Difficulty::hard);
     kinetra::ControlInterpreter control(run.target());
     control.execute("view 1280 720");
     auto &world = run.application().simulation();
     world.settings().kill_gift_chance = 0.5f;
+    world.settings().first_elite_share = world.settings().later_elite_share = 0.5f;
     const auto home = world.get_player().body.position;
     const auto laid = std::ranges::find_if(
         world.gifts(), [](const dotio::Gift &gift) { return gift.kind == dotio::GiftKind::health; });
@@ -873,7 +875,12 @@ TEST_CASE("a branch keeps the gifts, the crates, the wait for aid and the dice, 
     world.add_gift({.kind = dotio::GiftKind::mana,
                     .position = home + kinetra::Vec2{100, 0},
                     .lasts = 900,
-                    .ticks_left = 600});
+                    .ticks_left = 600,
+                    .large = true});
+    auto &elite = world.get_enemies()[0];
+    elite.set_elite(true);
+    elite.reset();
+    elite.hits_remaining = 2;
 
     const auto branch = run.branch(77);
     kinetra::ControlInterpreter branch_control(branch->target());
@@ -884,6 +891,11 @@ TEST_CASE("a branch keeps the gifts, the crates, the wait for aid and the dice, 
     CHECK(copied.get_objects()[cracked].hits == 1);
     CHECK(copied.pickups().aid_pause() == world.pickups().aid_pause());
     CHECK(copied.pickups().low_mana_ticks() == world.pickups().low_mana_ticks());
+    CHECK(copied.gifts().back().large);
+    CHECK(copied.get_enemies()[0].elite());
+    CHECK(copied.get_enemies()[0].body.radius == elite.body.radius);
+    CHECK(copied.get_enemies()[0].full_hits() == elite.full_hits());
+    CHECK(copied.get_enemies()[0].hits_remaining == 2);
     world.roll_anew(77);
     const auto state = [](dotio::ControlledRun &each) {
         std::ostringstream out;
