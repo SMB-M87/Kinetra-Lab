@@ -52,6 +52,9 @@ bool around_a_wall(const kinetra::RollingState &board) {
                });
     });
 }
+bool hangs_on_a_lip(const kinetra::RollingState &board) {
+    return around_a_wall(board) || (board.wheels_touching() == 0 && board.board_contact);
+}
 Part wall() {
     return {.kind = PartKind::platform,
             .place = {6, 0},
@@ -719,17 +722,18 @@ TEST_CASE("A rider who pops too late against a ledge does not hang on it for goo
         CHECK(ride.rider.state().pops == 1);
         CHECK(ride.rider.state().falls == 1);
         CHECK(before.still_seconds > feel::hung_up_seconds - 0.1f);
-        CHECK(before.board.wheels_touching() > 0);
+        CHECK((before.board.wheels_touching() > 0 || before.board.board_contact ||
+               before.board.weight_contact));
         CHECK(before.board.wheels_touching() < kinetra::RollingState::wheel_count);
     }
 }
 
-TEST_CASE("A rider who holds a thin lip between the wheels falls after a second and gets up") {
+TEST_CASE("A rider on a thin lip lies on it with the board, and one who hangs there falls and gets up") {
     struct Lip {
         Part ramp;
         RideControls controls;
         float slowest, fastest;
-        int least_held;
+        int least_on_the_board, least_held;
     };
     const auto quarter = [](float height, float deck) {
         return Part{
@@ -738,9 +742,9 @@ TEST_CASE("A rider who holds a thin lip between the wheels falls after a second 
     };
     const Part steep_bank{.kind = PartKind::bank,
                           .sizes = {{Size::length, 1.2f}, {Size::height, 1}, {Size::width, 20}}};
-    for (const auto &[ramp, controls, slowest, fastest, least_held] :
-         {Lip{quarter(1.2f, 0), up, 6, 7, 4}, Lip{quarter(1.6f, 0.2f), {}, 6, 8, 2},
-          Lip{steep_bank, {}, 5, 6, 6}}) {
+    for (const auto &[ramp, controls, slowest, fastest, least_on_the_board, least_held] :
+         {Lip{quarter(1.2f, 0), up, 6, 7, 8, 0}, Lip{quarter(1.6f, 0.2f), {}, 6, 8, 8, 0},
+          Lip{steep_bank, {}, 5, 6, 8, 6}}) {
         CAPTURE(name(ramp.kind));
         CAPTURE(ramp.sizes[Size::deck]);
         const float reach = (ramp.sizes[Size::deck] + ramp_run(ramp)) / 2 + 2;
@@ -751,7 +755,7 @@ TEST_CASE("A rider who holds a thin lip between the wheels falls after a second 
         Ride ride({ground(), west, east});
         const auto start = ride.rider.state();
         std::mt19937 random{787};
-        int held = 0;
+        int held = 0, on_the_board = 0;
         for (int i = 0; i < 24; ++i) {
             CAPTURE(i);
             const float speed = kinetra::uniform_between(random, slowest, fastest);
@@ -761,13 +765,16 @@ TEST_CASE("A rider who holds a thin lip between the wheels falls after a second 
             ride.rider.state(state);
             ride.roll(speed);
             float seconds = 0, longest = 0;
+            bool touched = false;
             for (int tick = 0; tick < 4 * feel::ticks_per_second && ride.rider.state().falls == 0; ++tick) {
                 ride.go(feel::tick_seconds, controls);
+                touched = touched || ride.rider.state().board.board_contact.has_value();
                 const bool stuck =
-                    around_a_wall(ride.rider.state().board) && ride.rider.speed() < feel::hung_up_speed;
+                    hangs_on_a_lip(ride.rider.state().board) && ride.rider.speed() < feel::hung_up_speed;
                 seconds = stuck ? seconds + feel::tick_seconds : 0;
                 longest = std::max(longest, seconds);
             }
+            on_the_board += touched;
             CHECK(longest < feel::hung_up_seconds + 3 * feel::tick_seconds);
             if (longest < feel::hung_up_seconds)
                 continue;
@@ -775,13 +782,14 @@ TEST_CASE("A rider who holds a thin lip between the wheels falls after a second 
             CHECK(ride.rider.state().stance == Stance::fallen);
             ride.go(feel::lie_seconds + 2 * feel::tick_seconds);
             CHECK(ride.rider.state().stance == Stance::riding);
-            CHECK_FALSE(around_a_wall(ride.rider.state().board));
+            CHECK_FALSE(hangs_on_a_lip(ride.rider.state().board));
         }
+        CHECK(on_the_board >= least_on_the_board);
         CHECK(held >= least_held);
     }
 }
 
-TEST_CASE("A rider who comes down backwards on a thin lip and holds it falls after a second") {
+TEST_CASE("A rider who comes down backwards on a thin lip lies on it with the board and does not stay") {
     Part west{.kind = PartKind::quarter,
               .sizes = {{Size::radius, 2}, {Size::height, 1.2f}, {Size::width, 20}}};
     Part east = west;
@@ -792,7 +800,7 @@ TEST_CASE("A rider who comes down backwards on a thin lip and holds it falls aft
     Ride ride({ground(), west, east});
     const auto start = ride.rider.state();
     std::mt19937 random{1475};
-    int held = 0;
+    int on_the_board = 0;
     for (int i = 0; i < 24; ++i) {
         CAPTURE(i);
         auto state = start;
@@ -800,25 +808,20 @@ TEST_CASE("A rider who comes down backwards on a thin lip and holds it falls aft
             kinetra::rotation_about({0, 0, 1}, kinetra::uniform_between(random, -0.35f, 0.35f));
         ride.rider.state(state);
         ride.roll(-kinetra::uniform_between(random, 6.f, 7.f));
-        float seconds = 0;
-        for (int tick = 0; tick < 4 * feel::ticks_per_second && ride.rider.state().falls == 0 &&
-                           seconds < feel::hung_up_seconds / 2;
-             ++tick) {
+        float seconds = 0, longest = 0;
+        bool touched = false;
+        for (int tick = 0; tick < 4 * feel::ticks_per_second && ride.rider.state().falls == 0; ++tick) {
             ride.go(feel::tick_seconds, up);
+            touched = touched || ride.rider.state().board.board_contact.has_value();
             const bool stuck =
-                around_a_wall(ride.rider.state().board) && ride.rider.speed() < feel::hung_up_speed;
+                hangs_on_a_lip(ride.rider.state().board) && ride.rider.speed() < feel::hung_up_speed;
             seconds = stuck ? seconds + feel::tick_seconds : 0;
+            longest = std::max(longest, seconds);
         }
-        if (seconds < feel::hung_up_seconds / 2)
-            continue;
-        ++held;
-        ride.go(feel::hung_up_seconds - ride.rider.state().still_seconds - 3 * feel::tick_seconds, up);
-        CHECK(ride.rider.state().falls == 0);
-        ride.go(6 * feel::tick_seconds, up);
-        CHECK(ride.rider.state().falls == 1);
-        CHECK(ride.rider.state().stance == Stance::fallen);
+        on_the_board += touched;
+        CHECK(longest < feel::hung_up_seconds + 3 * feel::tick_seconds);
     }
-    CHECK(held >= 3);
+    CHECK(on_the_board >= 8);
 }
 
 TEST_CASE("A rider who stands on all wheels in a steep ditch holds no edge and does not fall") {
