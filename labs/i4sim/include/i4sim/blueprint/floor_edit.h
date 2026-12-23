@@ -27,6 +27,7 @@ enum class EditRefusal {
     no_free_side,
     not_a_station,
     floor_size,
+    cell_size,
     too_many_units,
 };
 struct Edit {
@@ -37,6 +38,7 @@ struct Edit {
 using EditResult = std::variant<Edit, EditRefusal>;
 
 inline constexpr int most_floor_cells = 10000;
+inline constexpr float shortest_cell_side = 1;
 
 EditResult open_floor(const Blueprint &blueprint);
 Blueprint starting_floor(std::string name);

@@ -34,6 +34,9 @@ std::uint64_t integer(const Json &v) {
         throw std::runtime_error("Expected a nonnegative integer");
     return v.get<std::uint64_t>();
 }
+std::string bounded_name(const Json &v) {
+    return std::string(first_characters(v.get<std::string>(), longest_text));
+}
 Model model(const Json &v) {
     const auto name = v.get<std::string>();
     for (std::size_t i = 0; i < names.size(); ++i)
@@ -41,11 +44,20 @@ Model model(const Json &v) {
             return static_cast<Model>(i);
     throw std::runtime_error("Unknown unit model: " + name);
 }
+Model mover_model(const Json &v) {
+    const auto m = model(v);
+    if (m >= Model::kuka)
+        throw std::runtime_error("Invalid mover model: " + model_name(m));
+    return m;
+}
 std::string identifier(const Json &v) {
     if (v.is_string()) {
         auto id = v.get<std::string>();
         if (id.empty())
             throw std::runtime_error("Empty unit ID");
+        if (first_characters(id, longest_text).size() < id.size())
+            throw std::runtime_error("A unit ID has more than " + std::to_string(longest_text) +
+                                     " characters");
         return id;
     }
     return std::to_string(integer(v));
@@ -79,6 +91,33 @@ void check_grid(const Blueprint &b) {
         throw std::runtime_error("dimension and cellSize must give 1 to 1000000 cells");
     }
 }
+void check_sides(const Blueprint &b) {
+    const auto [narrow, wide] = std::minmax(b.cell_size.x, b.cell_size.y);
+    if (wide > longest_side)
+        throw std::runtime_error("cellSize must be at most 10000 mm on each side");
+    if (wide / narrow > most_cell_stretch)
+        throw std::runtime_error("One side of cellSize must be at most 10000 times the other");
+    if (b.mover_max_extent > longest_side)
+        throw std::runtime_error("moverMaxExtent must be at most 10000 mm");
+}
+void check_crowding(const Blueprint &b) {
+    if (b.movers.size() > most_units || b.producers.size() > most_units)
+        throw std::runtime_error("Too many movers or producers");
+    if (b.zones.size() > most_units)
+        throw std::runtime_error("Too many walls");
+    double covered = 0;
+    for (const auto &zone : b.zones)
+        covered += double(zone.dimension.x) * double(zone.dimension.y);
+    if (covered > most_wall_layers * double(b.dimension.x) * double(b.dimension.y))
+        throw std::runtime_error("Walls cover the floor more than 10 times");
+}
+}
+std::string_view first_characters(std::string_view text, std::size_t count) {
+    std::size_t end = 0;
+    for (; end < text.size(); ++end)
+        if ((static_cast<unsigned char>(text[end]) & 0xc0U) != 0x80U && count-- == 0)
+            break;
+    return text.substr(0, end);
 }
 MoverSpec mover_spec(Model m) {
     static constexpr std::array<MoverSpec, 7> specs{{{{113, 113}, 0.6f},
@@ -112,7 +151,7 @@ Blueprint read_floor(const Json &root) {
     if (!root.is_object() || !root.contains("dimension"))
         throw std::runtime_error("This is not a blueprint");
     Blueprint b;
-    b.name = root.at("name").get<std::string>();
+    b.name = bounded_name(root.at("name"));
     if (b.name.empty())
         throw std::runtime_error("Blueprint name is empty");
     b.dimension = vector(root.at("dimension"));
@@ -129,6 +168,7 @@ Blueprint read_floor(const Json &root) {
     b.mover_max_extent = number(root.at("movermaxextent"));
     if (b.mover_max_extent <= 0)
         throw std::runtime_error("moverMaxExtent must be positive");
+    check_sides(b);
     const auto queue = integer(root.at("producermaxqueue"));
     if (queue == 0 || queue > 100000)
         throw std::runtime_error("producerMaxQueue must be in 1..100000");
@@ -155,35 +195,50 @@ class UnitReader {
         blueprint_.producers.push_back({qualified(id, model), model, position, processing, rectangular});
     }
     void add_mover_group(const Json &group) {
-        const auto m = model(group.at("model"));
+        const auto m = mover_model(group.at("model"));
         const auto size = mover_spec(m).dimension, p = vector(group.at("position")),
                    extent = vector(group.at("dimension"));
         const float spacing = group_spacing(group);
-        positive(extent, "group dimension");
+        check_group(extent, {size.x + spacing, size.y + spacing});
         auto id = integer(group.at("id"));
         bool first = true;
-        for (float y = p.y; y + (first ? 0 : size.y) < p.y + extent.y; y += size.y + spacing)
+        const auto &movers = blueprint_.movers;
+        for (float y = p.y; y + (first ? 0 : size.y) < p.y + extent.y; y += size.y + spacing) {
+            const auto before = movers.size();
             for (float x = p.x; x + (first ? 0 : size.x) < p.x + extent.x; x += size.x + spacing) {
                 add_mover(std::to_string(id++), m, {x, y});
                 first = false;
             }
+            if (movers.size() == before)
+                break;
+        }
     }
     void add_producer_group(const Json &group) {
         const auto m = model(group.at("model"));
         const auto p = vector(group.at("position")), extent = vector(group.at("dimension")),
                    processing = vector(group.at("processingpos"));
         const float spacing = group_spacing(group);
-        positive(extent, "group dimension");
         const auto cell = blueprint_.cell_size;
         const float size = std::max(cell.x, cell.y);
+        check_group(extent, {size + spacing, size + spacing});
         auto id = integer(group.at("id"));
-        for (float y = p.y; y + size + spacing <= p.y + extent.y; y += size + spacing)
+        const auto &producers = blueprint_.producers;
+        for (float y = p.y; y + size + spacing <= p.y + extent.y; y += size + spacing) {
+            const auto before = producers.size();
             for (float x = p.x; x + size + spacing <= p.x + extent.x; x += size + spacing)
                 add_producer(std::to_string(id++), m, {x, y},
                              processing + Vec2{x - cell.x / 2, y - cell.y / 2}, false);
+            if (producers.size() == before)
+                break;
+        }
     }
 
   private:
+    static void check_group(Vec2 extent, Vec2 step) {
+        positive(extent, "group dimension");
+        if (std::max(extent.x / step.x, extent.y / step.y) > float(most_units))
+            throw std::runtime_error("Too many units in a group");
+    }
     static float group_spacing(const Json &group) {
         const float spacing = group.contains("spacing") ? number(group.at("spacing")) : 0;
         if (spacing < 0)
@@ -203,6 +258,8 @@ class UnitReader {
 
 void read_zones(const Json &root, Blueprint &b) {
     for (const auto &v : list(root, "forbiddenzones")) {
+        if (b.zones.size() >= most_units)
+            throw std::runtime_error("Too many walls");
         const auto p = vector(v.at("position")), size = vector(v.at("dimension"));
         positive(size, "zone dimension");
         inside(p, size, b.dimension);
@@ -229,8 +286,6 @@ void check_blueprint(const Blueprint &b) {
         throw std::runtime_error("Invalid length scale or origin");
     if (b.producer_max_queue == 0 || b.producer_max_queue > 100000)
         throw std::runtime_error("producerMaxQueue must be in 1..100000");
-    if (b.movers.size() > most_units || b.producers.size() > most_units)
-        throw std::runtime_error("Too many movers or producers");
     std::set<std::string> ids;
     const auto unique = [&ids](const std::string &id) {
         if (id.empty() || !ids.insert(id).second)
@@ -254,6 +309,7 @@ void check_blueprint(const Blueprint &b) {
         positive(z.dimension, "zone dimension");
         inside(z.position, z.dimension, b.dimension);
     }
+    check_crowding(b);
 }
 
 namespace {
@@ -265,7 +321,7 @@ Blueprint read_blueprint(const Json &root) {
     Blueprint b = read_floor(root);
     UnitReader units(b);
     for (const auto &v : list(root, "movers"))
-        units.add_mover(identifier(v.at("id")), model(v.at("model")), vector(v.at("position")));
+        units.add_mover(identifier(v.at("id")), mover_model(v.at("model")), vector(v.at("position")));
     for (const auto &v : list(root, "producers"))
         units.add_producer(identifier(v.at("id")), model(v.at("model")), vector(v.at("position")),
                            vector(v.at("processingpos")), v.value("rect", false));
@@ -274,6 +330,7 @@ Blueprint read_blueprint(const Json &root) {
     for (const auto &group : list(root, "producergroups"))
         units.add_producer_group(group);
     read_zones(root, b);
+    check_crowding(b);
     return b;
 }
 }
@@ -292,8 +349,10 @@ Blueprint parse_blueprint(std::string_view text, std::string_view where) {
     try {
         check_size(text.size());
         return read_blueprint(normalize(Json::parse(text)));
+    } catch (const std::runtime_error &e) {
+        throw BlueprintError(where, e.what(), e.what());
     } catch (const std::exception &e) {
-        throw std::runtime_error(std::string(where) + ": " + e.what());
+        throw BlueprintError(where, e.what(), "a value is missing or is not what it should be");
     }
 }
 #ifndef __EMSCRIPTEN__

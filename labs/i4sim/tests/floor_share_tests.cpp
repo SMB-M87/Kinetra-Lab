@@ -9,6 +9,8 @@
 #include "i4sim/testing/page.h"
 #include "kinetra_lab/testing/explain_session.h"
 
+#include <kinetra/runtime/error_view.h>
+
 #include <doctest/doctest.h>
 #include <nlohmann/json.hpp>
 
@@ -200,7 +202,60 @@ TEST_CASE("a file that is no floor, or a damaged one, is refused in plain words 
     const std::size_t deep = 1 << 20;
     const std::string nested = R"({"format":"i4sim.floor","version":1,"data":{"blueprint":)" +
                                std::string(deep, '[') + std::string(deep, ']') + "}}";
+    const auto corner = [](double x, double y) { return nlohmann::json{{"X", x}, {"Y", y}}; };
+    const auto with_group = [&](std::string_view groups, std::string_view model, const nlohmann::json &size) {
+        return changed([&](auto &floor) {
+            floor[std::string(groups)] = {{{"id", 1},
+                                           {"model", model},
+                                           {"position", corner(0, 0)},
+                                           {"processingPos", corner(0, 0)},
+                                           {"dimension", size}}};
+        });
+    };
+    const auto with_walls = [&](int count, const nlohmann::json &size) {
+        return changed([&](auto &floor) {
+            for (int wall = 0; wall < count; ++wall)
+                floor["forbiddenZones"].push_back(
+                    {{"id", wall}, {"position", corner(0, 0)}, {"dimension", size}});
+        });
+    };
+    const auto with_cells = [&](double width) {
+        return changed([&](auto &floor) {
+            floor["dimension"] = corner(100 * width, 1200);
+            floor["cellSize"] = corner(width, 1200);
+        });
+    };
+    const std::string long_id(longest_text + 1, 'W');
     const std::vector<std::pair<std::string, std::string>> files{
+        {with_group("moverGroups", "APM4220", corner(1, 1e30)), damaged + "Too many units in a group"},
+        {with_group("moverGroups", "APM4220", corner(1e30, 1)), damaged + "Too many units in a group"},
+        {with_group("producerGroups", "Kuka", corner(1, 1e30)), damaged + "Too many units in a group"},
+        {with_group("producerGroups", "Kuka", corner(1e30, 1)), damaged + "Too many units in a group"},
+        {with_group("moverGroups", "Kuka", corner(240, 240)), damaged + "Invalid mover model: Kuka"},
+        {changed([](auto &floor) { floor["movers"][0]["model"] = "Kuka"; }),
+         damaged + "Invalid mover model: Kuka"},
+        {changed([&](auto &floor) { floor["movers"][0]["id"] = long_id; }),
+         damaged + "A unit ID has more than 100 characters"},
+        {changed([&](auto &floor) { floor["producers"][0]["id"] = long_id; }),
+         damaged + "A unit ID has more than 100 characters"},
+        {changed([&](auto &floor) {
+             floor["forbiddenZones"] = {
+                 {{"id", long_id}, {"position", corner(0, 0)}, {"dimension", corner(240, 240)}}};
+         }),
+         damaged + "A unit ID has more than 100 characters"},
+        {with_walls(int(most_units) + 1, corner(1, 1)), damaged + "Too many walls"},
+        {with_walls(11, corner(1680, 1200)), damaged + "Walls cover the floor more than 10 times"},
+        {with_cells(0.01), damaged + "One side of cellSize must be at most 10000 times the other"},
+        {changed([&](auto &floor) {
+             floor["movers"] = floor["producers"] = nlohmann::json::array();
+             floor["dimension"] = corner(1, 1);
+             floor["cellSize"] = corner(0.1, 0.1);
+         }),
+         "A cell of a floor is at least 1 mm on each side."},
+        {changed([&](auto &floor) { floor["dimension"] = floor["cellSize"] = corner(10001, 10001); }),
+         damaged + "cellSize must be at most 10000 mm on each side"},
+        {changed([](auto &floor) { floor["moverMaxExtent"] = 10001; }),
+         damaged + "moverMaxExtent must be at most 10000 mm"},
         {"", no_floor},
         {" \n", no_floor},
         {"{ broken", no_floor},
@@ -260,6 +315,70 @@ TEST_CASE("a file that is no floor, or a damaged one, is refused in plain words 
     }
 }
 
+TEST_CASE("a group whose places no longer grow ends, and one that is narrower than a unit gives one row") {
+    const auto text = [](std::string_view groups, std::string_view place) {
+        auto floor = nlohmann::json::parse(floor_named("GROUP"));
+        floor["movers"] = floor["producers"] = nlohmann::json::array();
+        floor[std::string(groups)] = nlohmann::json::array({nlohmann::json::parse(place)});
+        return floor.dump();
+    };
+    const auto far = parse_blueprint(text("producerGroups",
+                                          R"({"id":1,"model":"Kuka","position":{"X":0,"Y":1e12},)"
+                                          R"("processingPos":{"X":0,"Y":0},"dimension":{"X":1,"Y":1e6}})"),
+                                     "far");
+    CHECK(far.producers.empty());
+    const auto narrow =
+        parse_blueprint(text("moverGroups", R"({"id":1,"model":"APM4220","position":{"X":0,"Y":0},)"
+                                            R"("dimension":{"X":1,"Y":1000000}})"),
+                        "narrow");
+    CHECK(narrow.movers.size() == 1);
+}
+
+TEST_CASE("a floor at every limit opens, and is kept and listed") {
+    std::string accents;
+    for (std::size_t i = 0; i < longest_text; ++i)
+        accents += "é";
+    auto crowded = starting_floor("CROWDED");
+    crowded.movers[0].id = "APM4220_" + accents;
+    crowded.producers[0].id = "Kuka_" + accents;
+    for (int layer = 0; layer < int(most_wall_layers); ++layer)
+        crowded.zones.push_back({accents, {0, 0}, crowded.dimension});
+    auto posts = starting_floor("POSTS");
+    for (std::size_t post = 0; post < most_units; ++post)
+        posts.zones.push_back({"post", {0, 0}, {1, 1}});
+    auto fine = starting_floor("FINE"), coarse = fine;
+    fine.movers.clear();
+    fine.producers.clear();
+    coarse.movers.clear();
+    coarse.producers.clear();
+    fine.cell_size = {shortest_cell_side, longest_side};
+    fine.dimension = {100, longest_side};
+    coarse.cell_size = coarse.dimension = {longest_side, longest_side};
+    coarse.mover_max_extent = longest_side;
+    for (const auto &floor : {crowded, posts, fine, coarse}) {
+        CAPTURE(floor.name);
+        const auto store = std::make_shared<FailingStore>();
+        FloorFiles files(store);
+        const auto opened = files.take_in(format_blueprint(floor), "limit.json");
+        CHECK(opened.refusal.empty());
+        REQUIRE(opened.file.has_value());
+        CHECK((opened.file->floor == floor));
+        CHECK(kept_in(store)[0].state == FloorState::saved);
+    }
+}
+
+TEST_CASE("a name of any length is cut where a file is read") {
+    std::string accents;
+    for (std::size_t i = 0; i < longest_text; ++i)
+        accents += "é";
+    CHECK(parse_blueprint(floor_named(accents), "name").name == accents);
+    CHECK(parse_blueprint(floor_named(accents + std::string(1000, 'W')), "name").name == accents);
+    const auto opened =
+        FloorFiles(std::make_shared<FailingStore>()).take_in(floor_named(std::string(1000, 'W')), "name");
+    REQUIRE(opened.file.has_value());
+    CHECK(opened.file->name == std::string(longest_floor_name, 'W'));
+}
+
 TEST_CASE("a floor's file that is cut off anywhere says that it is damaged") {
     const auto store = std::make_shared<FailingStore>();
     const auto mine = keep_floor(store);
@@ -289,6 +408,9 @@ TEST_CASE("a damaged floor in the data folder says so on its card") {
     auto odd = mine.text;
     odd.replace(odd.find("cellSize"), 8, "cellSite");
     CHECK(card(odd) == kept + "This floor is damaged: a value is missing or is not what it should be.");
+    auto long_id = nlohmann::json::parse(mine.text);
+    long_id["data"]["blueprint"]["movers"][0]["id"] = std::string(longest_text + 1, 'W');
+    CHECK(card(long_id.dump()) == kept + "This floor is damaged: A unit ID has more than 100 characters.");
 }
 
 TEST_CASE("a floor's own file from the data folder opens too, and so does a file with a byte order mark") {
@@ -543,7 +665,16 @@ TEST_CASE("a dropped file that cannot be opened says why and changes nothing") {
     CHECK(status_after({large}) == "Loadscreen | large.json is larger than 8 MB.");
     CHECK(status_after({good + ".gone"}) == "Loadscreen | Could not read good.json.gone.");
     CHECK(store->kept.empty());
-    CHECK(status_after({broken, good, large}).ends_with("\nlarge.json is larger than 8 MB."));
+    const std::string refusals =
+        "broken.json: This file is not a floor, or it is damaged. large.json is larger than 8 MB. "
+        "Could not read good.json.gone.";
+    CHECK(status_after({broken, good, large, good + ".gone"}) == "Loadscreen | " + refusals);
+    for (const Vec2 viewport : {desktop, phone}) {
+        std::string drawn;
+        for (const auto &line : kinetra::error_panel::lines(refusals, viewport))
+            drawn += (drawn.empty() ? "" : " ") + line;
+        CHECK(drawn == refusals);
+    }
     CHECK(store->kept.size() == 1);
     CHECK(status_after({good}) == "Loadscreen");
     CHECK(store->kept.size() == 2);
@@ -962,6 +1093,41 @@ TEST_CASE("a floor dropped while the launcher's dialog is open stays when the di
     CHECK(screen.session->status() == "FRIEND | RUNNING");
 }
 
+TEST_CASE("a cancel of the launcher's dialog leaves alone what you did on the start screen meanwhile") {
+    const Folder folder;
+    const auto good = folder.put("good.json", floor_named("GOOD")),
+               broken = folder.put("broken.json", "{ broken");
+    enum class Meanwhile { refused_drop, closed_floor, closed_card, nothing };
+    for (const auto meanwhile :
+         {Meanwhile::refused_drop, Meanwhile::closed_floor, Meanwhile::closed_card, Meanwhile::nothing}) {
+        CAPTURE(int(meanwhile));
+        const auto store = std::make_shared<FailingStore>();
+        keep_floor(store);
+        const auto page = std::make_shared<Page>();
+        Screen screen(desktop, store, page);
+        screen.session = create_floor_session({.open_file = true}, 42, KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR,
+                                              200, screen.memory);
+        screen.frames();
+        REQUIRE(page->wanted.size() == 1);
+        if (meanwhile == Meanwhile::refused_drop || meanwhile == Meanwhile::closed_floor) {
+            screen.input.drop(meanwhile == Meanwhile::refused_drop ? broken : good);
+            screen.frames();
+        }
+        if (meanwhile == Meanwhile::closed_card)
+            screen.open("i4sim.screen.own");
+        if (meanwhile == Meanwhile::closed_floor || meanwhile == Meanwhile::closed_card)
+            screen.click("i4sim.floor.close");
+        const auto before = screen.session->status();
+        page->pick = {kinetra_lab::TakenIn::State::cancelled};
+        screen.frames();
+        CHECK(screen.session->request() == (meanwhile == Meanwhile::nothing
+                                                ? kinetra::SessionRequest::configurations
+                                                : kinetra::SessionRequest::none));
+        CHECK(screen.session->status() == before);
+        CHECK(before.starts_with("Loadscreen | broken.json: ") == (meanwhile == Meanwhile::refused_drop));
+    }
+}
+
 TEST_CASE("a refused file does not stand in the way of the floor you choose next") {
     const Folder folder;
     const auto broken = folder.put("broken.json", "{ broken");
@@ -1036,6 +1202,22 @@ TEST_CASE("a floor that would be too large as a file is not written, and what wa
     CHECK(store->kept == before);
     CHECK(files.save(mine, starting_floor("ANY")));
     CHECK(mine.trouble.empty());
+}
+
+TEST_CASE("a floor that could not be opened again is not saved as a file either") {
+    auto large = edited_floor();
+    large.zones.front().id = std::string(largest_blueprint_file, 'W');
+    const Folder folder;
+    Page page;
+    for (const kinetra_lab::HandoutPlace &place :
+         {kinetra_lab::HandoutPlace{&page, {}, {}},
+          kinetra_lab::HandoutPlace{nullptr, folder.path, "the Downloads folder"}}) {
+        const auto handed = hand_out_floor(large, place);
+        CHECK(handed.refused);
+        CHECK(handed.note == "Not saved: a floor's file is at most 8 MB");
+    }
+    CHECK(page.names.empty());
+    CHECK(folder.files() == 0);
 }
 
 TEST_CASE("Esc on a refusal closes the refusal, and only the next one leaves the start screen") {

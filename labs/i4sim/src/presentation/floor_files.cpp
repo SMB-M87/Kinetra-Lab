@@ -8,6 +8,7 @@
 #include <kinetra/runtime/font.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <ctime>
 #include <exception>
@@ -76,18 +77,10 @@ std::string_view trimmed(std::string_view text) {
     return text;
 }
 
-std::string_view first_points(std::string_view text, std::size_t count) {
-    std::size_t end = 0;
-    for (; end < text.size(); ++end)
-        if ((static_cast<unsigned char>(text[end]) & 0xc0U) != 0x80U && count-- == 0)
-            break;
-    return text.substr(0, end);
-}
-
 std::string shared_name(std::string name) {
     std::ranges::replace_if(
         name, [](char c) { return std::iscntrl(static_cast<unsigned char>(c)) != 0; }, ' ');
-    return std::string(trimmed(first_points(trimmed(name), longest_floor_name)));
+    return std::string(trimmed(first_characters(trimmed(name), longest_floor_name)));
 }
 
 void empty_below(nlohmann::json &value, int levels) {
@@ -125,12 +118,13 @@ FloorFile unreadable(std::string entry, std::string trouble) {
     return file;
 }
 
-std::string damage(std::string_view reason, std::string_view where) {
-    if (const auto place = std::string(where) + ": "; reason.starts_with(place))
-        reason.remove_prefix(place.size());
-    if (reason.starts_with("[json.exception."))
-        reason = "a value is missing or is not what it should be";
-    return "This floor is damaged: " + kinetra_lab::shortened(reason, longest_reason);
+std::string damage(const BlueprintError &error) {
+    return "This floor is damaged: " + kinetra_lab::shortened(error.reason, longest_reason);
+}
+
+std::optional<std::string> file_text(const Blueprint &floor) {
+    auto text = format_blueprint(floor);
+    return text.size() > largest_blueprint_file ? std::nullopt : std::optional(std::move(text));
 }
 
 FloorFile decoded(std::string entry, std::string text) {
@@ -150,8 +144,8 @@ FloorFile decoded(std::string entry, std::string text) {
     const auto name = file_name(entry);
     try {
         file.floor = parse_blueprint(document.data.at("blueprint").dump(), name);
-    } catch (const std::exception &error) {
-        return unreadable(std::move(entry), damage(error.what(), name));
+    } catch (const BlueprintError &error) {
+        return unreadable(std::move(entry), damage(error));
     }
     const auto changed = document.data.find("changed");
     if (changed != document.data.end() && changed->is_number_integer())
@@ -235,8 +229,10 @@ std::string floor_file_name(std::string_view floor_name) {
 kinetra_lab::HandedOut hand_out_floor(const Blueprint &floor, const kinetra_lab::HandoutPlace &place) {
     const auto name = floor_file_name(floor.name);
     try {
-        const auto text = format_blueprint(floor);
-        return kinetra_lab::hand_out({name, text, json_type}, place);
+        const auto text = file_text(floor);
+        if (!text)
+            return {"Not saved: " + std::string(too_large), true};
+        return kinetra_lab::hand_out({name, *text, json_type}, place);
     } catch (const std::exception &error) {
         report("A floor is not saved as a file", error);
         return {"Could not save " + name + ".", true};
@@ -378,7 +374,7 @@ std::string FloorFiles::free_name(std::string name, const FloorFile &by,
     }
     for (;; ++number) {
         const std::string tail = " " + std::to_string(number);
-        auto numbered = std::string(trimmed(first_points(base, longest_floor_name - tail.size()))) + tail;
+        auto numbered = std::string(trimmed(first_characters(base, longest_floor_name - tail.size()))) + tail;
         if (!name_taken(numbered, by, floors))
             return numbered;
     }
@@ -424,15 +420,15 @@ FloorFile FloorFiles::fresh(Blueprint floor) const {
 bool FloorFiles::write(FloorFile &file) {
     file.floor->name = file.name;
     file.trouble = no_room;
-    const auto blueprint = format_blueprint(*file.floor);
-    if (blueprint.size() > largest_blueprint_file) {
+    const auto blueprint = file_text(*file.floor);
+    if (!blueprint) {
         file.trouble = too_large;
         return false;
     }
     nlohmann::json data;
     if (file.changed)
         data["changed"] = file.changed->time_since_epoch().count();
-    data["blueprint"] = nlohmann::json::parse(blueprint);
+    data["blueprint"] = nlohmann::json::parse(*blueprint);
     if (!floor_format().write(*store_, file.entry, data))
         return false;
     file.unchecked = saved_text(data);
@@ -509,8 +505,8 @@ OpenedFloor FloorFiles::take_in(std::string_view text, std::string_view file_nam
     else {
         try {
             floor = parse_blueprint(text, where);
-        } catch (const std::exception &error) {
-            return refused(damage(error.what(), where));
+        } catch (const BlueprintError &error) {
+            return refused(damage(error));
         }
     }
     try {

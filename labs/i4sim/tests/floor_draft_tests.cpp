@@ -385,10 +385,11 @@ TEST_CASE("the oldest step goes when there are more than it keeps") {
 }
 
 TEST_CASE("every refusal has its own short line") {
-    const std::vector refusals{
-        EditRefusal::no_such_piece, EditRefusal::outside_floor,      EditRefusal::cell_occupied,
-        EditRefusal::station_stop,  EditRefusal::too_large_for_cell, EditRefusal::no_free_side,
-        EditRefusal::not_a_station, EditRefusal::floor_size,         EditRefusal::too_many_units};
+    const std::vector refusals{EditRefusal::no_such_piece,      EditRefusal::outside_floor,
+                               EditRefusal::cell_occupied,      EditRefusal::station_stop,
+                               EditRefusal::too_large_for_cell, EditRefusal::no_free_side,
+                               EditRefusal::not_a_station,      EditRefusal::floor_size,
+                               EditRefusal::cell_size,          EditRefusal::too_many_units};
     CHECK(refusal_message(EditRefusal::no_such_piece) == "That piece is gone.");
     CHECK(refusal_message(EditRefusal::outside_floor) == "That is outside the floor.");
     CHECK(refusal_message(EditRefusal::cell_occupied) == "Something already stands there.");
