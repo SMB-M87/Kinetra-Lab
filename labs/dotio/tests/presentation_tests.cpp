@@ -2229,11 +2229,10 @@ TEST_CASE("under Dotio's end screen a click and a tap on GIF each save one GIF a
 
 namespace {
 kinetra::ui::Rect launcher_on(const dotio::Session &session, const kinetra::Camera2D &camera) {
-    SyntheticInput none;
+    const auto none = SyntheticInput{}.next_frame();
     kinetra::ui::FrameState state;
     const auto theme = kinetra::ui::default_theme();
-    const kinetra::ui::Frame frame(none.next_frame(), theme, kinetra::DebugMenu::scale(camera.viewport),
-                                   state, nullptr);
+    const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(camera.viewport), state, nullptr);
     return dotio::launcher_layout(frame, {{0, 0}, camera.viewport}, *session.end_screen());
 }
 }
@@ -2286,8 +2285,9 @@ TEST_CASE("Escape while the seed is being typed ends the edit, not the end scree
     idle(*session, input, camera, 40);
     kinetra::ui::FrameState state;
     const auto theme = kinetra::ui::default_theme();
-    const kinetra::ui::Frame frame(input.next_frame(), theme, kinetra::DebugMenu::scale(camera.viewport),
-                                   state, nullptr);
+    const auto waiting = input.next_frame();
+    const kinetra::ui::Frame frame(waiting, theme, kinetra::DebugMenu::scale(camera.viewport), state,
+                                   nullptr);
     const auto rects = dotio::seed_entry_layout(frame, {{0, 0}, camera.viewport}, *session->end_screen());
     REQUIRE(rects);
     session->advance(end_frame, input.move_to(rects->field.center()).click().next_frame(), camera);
@@ -4192,7 +4192,8 @@ TEST_CASE("no note of Dotio's REPLAYS takes the room of the replays, however lon
             const auto input = SyntheticInput{}.next_frame();
             kinetra::ui::FrameState state;
             runtime.begin();
-            kinetra::ui::Frame frame(input, dotio::theme(), kinetra::DebugMenu::scale(size), state, &runtime);
+            const auto theme = dotio::theme();
+            kinetra::ui::Frame frame(input, theme, kinetra::DebugMenu::scale(size), state, &runtime);
             list.frame(frame, {{0, 0}, size}, true);
             runtime.end();
             const auto &entries = frame.explained().entries();
