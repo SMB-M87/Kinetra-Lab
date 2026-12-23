@@ -705,6 +705,78 @@ TEST_CASE("an i4sim snapshot taken while a mover yields to a cycle goes on as th
     CHECK(snapshot_of(back) == snapshot_of(going));
 }
 
+TEST_CASE(
+    "an i4sim snapshot of a factory on the wait-for graph, taken at any tick, goes on as the run does") {
+    std::size_t yielding = 0, lasting = 0;
+    for (const std::uint32_t seed : {1U, 2U}) {
+        CAPTURE(seed);
+        Simulation simulation(i4sim::load_blueprint(i4sim::test::fixture_blueprint("test-environment")),
+                              seed);
+        i4sim::MotionSettings motion;
+        motion.profile = i4sim::SteeringProfile::reciprocal;
+        motion.geometry.guaranteed_avoidance = true;
+        motion.heatmap = false;
+        motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic =
+            motion.predictive_passing = motion.make_way = motion.departure_check = motion.right_of_way = true;
+        motion.planning.wait_for_graph = motion.planning.detour_clearance = true;
+        simulation.configure_motion(motion);
+        simulation.run();
+        for (int tick = 0; tick < 12000; ++tick) {
+            simulation.tick();
+            const auto &fleet = simulation.fleet();
+            bool yields = false;
+            for (std::size_t i = 0; i < fleet.movers.size(); ++i)
+                yields = yields || fleet.yields_to_cycle(i);
+            if (tick % (yields ? 40 : 400) != 0)
+                continue;
+            CAPTURE(tick);
+            const auto text = snapshot_of(simulation);
+            yielding += yields ? 1U : 0U;
+            lasting += text.find("\nwait 1 ") != std::string::npos ? 1U : 0U;
+            auto again = restored(text);
+            REQUIRE(snapshot_of(again) == text);
+            auto ran_on = simulation;
+            for (int i = 0; i < 200; ++i) {
+                ran_on.tick();
+                again.tick();
+            }
+            REQUIRE(snapshot_of(again) == snapshot_of(ran_on));
+        }
+    }
+    CHECK(yielding > 0);
+    CHECK(lasting > 0);
+}
+
+TEST_CASE("an i4sim snapshot taken right after the wait-for graph goes off under a yielding mover goes on") {
+    auto simulation = yielding_pair();
+    auto motion = simulation.motion_settings();
+    motion.planning.wait_for_graph = false;
+    simulation.configure_motion(motion);
+    const auto text = snapshot_of(simulation);
+    CHECK(text.find("\ni4sim-state 6\n") != std::string::npos);
+    auto back = restored(text);
+    CHECK(snapshot_of(back) == text);
+    for (int tick = 0; tick < 2000; ++tick) {
+        simulation.tick();
+        back.tick();
+    }
+    CHECK(snapshot_of(back) == snapshot_of(simulation));
+}
+
+TEST_CASE("an i4sim snapshot keeps how often a lasting wait was tried") {
+    auto simulation = yielding_pair();
+    simulation.toggle_mover(simulation.fleet().yields_to_cycle(0) ? 0 : 1);
+    for (int tick = 0; tick < 2000; ++tick)
+        simulation.tick();
+    const auto text = snapshot_of(simulation);
+    const auto wait = text.find("\nwait 1 ");
+    REQUIRE(wait != std::string::npos);
+    const auto words = words_of_line(text.substr(wait), "wait");
+    REQUIRE(words.size() > 7);
+    REQUIRE(std::stoul(words[7]) >= 2);
+    CHECK(snapshot_of(restored(text)) == text);
+}
+
 TEST_CASE("the planning switches stand in an i4sim snapshot only when one is on") {
     auto simulation = showcase("h-crossing");
     const auto off = snapshot_of(simulation);
