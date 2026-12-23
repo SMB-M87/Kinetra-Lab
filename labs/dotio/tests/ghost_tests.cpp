@@ -332,3 +332,99 @@ TEST_CASE("the live round is the same with and without its ghost (#1120)") {
     }
     CHECK(ghost.shown());
 }
+
+TEST_CASE("the ghost keeps its place and its trail when the round goes on after a pause (#1120)") {
+    for (const double seconds : {1.0 / 60, 1.0 / 144, 1.0 / 240}) {
+        CAPTURE(seconds);
+        Round live(42);
+        Ghost ghost;
+        ghost.start(best().replay);
+        const auto follow = [&] {
+            live.idle(seconds);
+            ghost.follow(live.application);
+        };
+        const auto moves = [&] {
+            const auto tick = live.application.ticks_total();
+            return kinetra::length(best().at(double(tick)) - best().at(double(tick) - 1)) > 2;
+        };
+        while (live.application.ticks_total() < 40 || !moves())
+            follow();
+        const auto tick = live.application.ticks_total();
+        live.application.time().set_paused(true);
+        follow();
+        REQUIRE(near(ghost.position(), best().at(double(tick))));
+        const auto place = ghost.position();
+        const auto trail = ghost.trail().points().size();
+        REQUIRE(trail > 10);
+        live.application.time().set_paused(false);
+        follow();
+        CHECK(ghost.shown());
+        CHECK(ghost.trail().points().size() >= trail);
+        if (live.application.ticks_total() == tick)
+            CHECK(near(ghost.position(), place));
+    }
+}
+
+TEST_CASE("a kill of the best run counts at its own tick, also in a run of long frames (#1120)") {
+    constexpr std::uint32_t seed = 7;
+    Round run(seed);
+    ReplayRecorder recorder;
+    while (recorder.marks().kills.empty() && run.application.ticks_total() < 900) {
+        recorder.before_frame(run.application, seed, Difficulty::hard);
+        run.step(1.0 / 15, walk(run.application, run.frame * 4, true));
+        recorder.after_frame(run.application);
+    }
+    REQUIRE_FALSE(recorder.marks().kills.empty());
+    const auto killed = recorder.marks().kills.front();
+    const auto text = recorder.finish(run.application, "2026-12-22");
+    REQUIRE(text);
+    const auto opening = open_replay(*text);
+    REQUIRE(opening.replay);
+    Round live(seed);
+    Ghost ghost;
+    ghost.start(*opening.replay);
+    while (live.application.ticks_total() < killed) {
+        live.idle();
+        ghost.follow(live.application);
+        const auto tick = live.application.ticks_total();
+        CAPTURE(tick);
+        CAPTURE(killed);
+        REQUIRE(ghost.shown());
+        const int best_kills = tick < killed ? 0 : run.application.simulation().round_kills();
+        CHECK(ghost.kills_ahead() == live.application.simulation().round_kills() - best_kills);
+    }
+}
+
+TEST_CASE("the ghost runs on without a jump where the best run's window of the world moved (#1120)") {
+    constexpr std::uint32_t seed = 7;
+    constexpr kinetra::Vec2 out{-0.4f, -1}, aside{-1, -0.4f};
+    Round run(seed, Difficulty::easy);
+    ReplayRecorder recorder;
+    std::map<std::uint64_t, kinetra::Vec2> places;
+    auto &world = run.application.simulation();
+    while (run.application.ticks_total() < 1400 && !world.round_over()) {
+        recorder.before_frame(run.application, seed, Difficulty::easy);
+        run.step(1.0 / 60, {.direction = run.frame / 90 % 3 == 1 ? aside : out});
+        recorder.after_frame(run.application);
+        places[run.application.ticks_total()] = world.get_player().body.position + world.world_offset();
+    }
+    REQUIRE(kinetra::length(world.world_offset()) > 0);
+    const auto text = recorder.finish(run.application, "2026-12-22");
+    REQUIRE(text);
+    const auto opening = open_replay(*text);
+    REQUIRE(opening.replay);
+    Round live(seed, Difficulty::easy);
+    live.application.time().set_paused(true);
+    Ghost ghost;
+    ghost.start(*opening.replay);
+    while (live.application.ticks_total() < opening.replay->last_tick) {
+        live.application.time().request_step();
+        live.idle();
+        ghost.follow(live.application);
+        const auto tick = live.application.ticks_total();
+        CAPTURE(tick);
+        REQUIRE(ghost.shown());
+        REQUIRE(near(ghost.position(), places.at(tick)));
+    }
+    CHECK(kinetra::length(live.application.simulation().world_offset()) == 0);
+}

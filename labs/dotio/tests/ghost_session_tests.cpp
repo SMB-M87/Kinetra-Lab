@@ -212,3 +212,17 @@ TEST_CASE("the line over the round counts the kills ahead of or behind the best 
     CHECK(dotio::ghost_standing(-12) == "12 KILLS BEHIND YOUR BEST");
     CHECK(dotio::ghost_standing(0).empty());
 }
+
+TEST_CASE("a damaged number in the best run's file does not end the round (#1120)") {
+    for (const std::string number : {"7fc00000", "7f800000", "7f7fffff"}) {
+        CAPTURE(number);
+        auto damaged = kept_run();
+        const auto at = damaged.find("command 0 go ");
+        REQUIRE(at != std::string::npos);
+        damaged.replace(at + 13, 8, number);
+        Played played(store_with(damaged));
+        CHECK_NOTHROW(played.run(90));
+        CHECK_FALSE(played.shown());
+        CHECK(played.session->application().ticks_total() >= 80);
+    }
+}
