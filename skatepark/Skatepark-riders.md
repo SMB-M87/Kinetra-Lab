@@ -94,14 +94,19 @@ The budget and its prices are at the top of [riders.cpp](https://github.com/SMB-
 
 - **They do not see you.** In your own ride they can ride straight through you.
 - **They do no tricks,** only jumps.
-- **Some stand still too long.** The aim is that nobody stays within one metre for more than 5 seconds. In 80 random, crowded parks that failed once, with 6.0 seconds. On a narrow strip of 40 by 3 m it failed in 1 of 21 runs, with 6.2 seconds.
-- **Some parts are missed.** In 3 of 16 runs of ten minutes nobody rode one of the kinds of part: twice the down rail, once the bowl. With sixteen riders, 9 of 48 rode no part at all in two minutes.
+- **Some stand still too long.** The aim is that nobody stays within one metre for more than 5 seconds. In 80 random, crowded parks that failed once, with 6.0 seconds. On a narrow strip of 40 by 3 m it failed in 1 of 21 runs, with 6.2 seconds. In the ten [built parks](#tests) it failed in 1 of 50 rides of two minutes, with 5.25 seconds on a small floor.
+- **Some parts are missed.** In 3 of 16 runs of ten minutes nobody rode one of the kinds of part: twice the down rail, once the bowl. A single rider may ride no part at all in two minutes: 9 of 48 did when there were sixteen in the standard park, and 14 of 350 in the built parks, 8 of them in the park with a bowl.
 - **The prices are out of date.** They were fitted to an older version of the engine's board. A step that costs more than its price shows up as a slow one.
 
 ## Tests
 
-`riders_tests.cpp` checks lines, starts and that a rider has no more power than its controls. `riders_soak_tests.cpp` lets riders loose for up to ten minutes, in the standard park and in parks nobody drew, and refuses a fall, a touch and a long stay. Those runs carry the label `soak`.
+`riders_tests.cpp` checks lines, starts and that a rider has no more power than its controls. `riders_soak_tests.cpp` lets riders loose for up to ten minutes, in the standard park and in parks of random parts, and refuses a fall, a touch and a long stay.
+
+A park that a person builds is neither of those. So [built_parks.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/tests/built_parks.h) makes ten with the builder, from a small yard to the most parts a park may have. `built_parks_soak_tests.cpp` rides each for two minutes with as many riders as [WATCH](Skatepark-watch#how-many-riders) has room for there. It refuses a fall, a touch and a rider who rode no part, and only prints the longest stay. It rides one seed, so after a change to the riders try others too.
+
+The long runs carry the label `soak`. Those in the built parks are in the program of WATCH, which the last line starts:
 
 ```sh
 ctest --preset dev -R '^kinetra_skatepark(_riders)?:'
+ctest --preset dev -R '^kinetra_skatepark_watch_soak:.*built parks'
 ```
