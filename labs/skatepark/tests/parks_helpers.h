@@ -48,11 +48,15 @@ inline std::string newer_park(std::string_view name) {
 
 class MoodyStore final : public kinetra_lab::Store {
   public:
-    enum class Mood { fine, full, refuses_writing, refuses_removing, refuses_listing };
+    enum class Mood { fine, full, refuses_writing, refuses_removing, refuses_listing, refuses_reading };
     void feels(Mood mood) { mood_ = mood; }
 
   private:
-    std::optional<std::string> load(const std::string &name) const override { return inner_.read(name); }
+    std::optional<std::string> load(const std::string &name) const override {
+        if (mood_ == Mood::refuses_reading)
+            throw std::runtime_error("another program holds the file");
+        return inner_.read(name);
+    }
     bool save(const std::string &name, std::string_view text) override {
         if (mood_ == Mood::refuses_writing)
             throw std::runtime_error("the disk is read-only");
