@@ -487,6 +487,14 @@ inline kinetra::ui::CardCatalog skatepark_cards() {
             "labs/skatepark/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{
+            "skatepark.settings.gif_button",
+            "GIF",
+            "Saves the last ten seconds on screen as a GIF; F9 does the same.",
+            "The lab keeps those frames while you ride, so you press after a good trick, not before it.",
+            "Press it and read in the note where the file is.",
+            "labs/skatepark/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
             "skatepark.settings.hour",
             "Hour",
             "Sets the time of day: morning, noon, late in the afternoon or evening.",
