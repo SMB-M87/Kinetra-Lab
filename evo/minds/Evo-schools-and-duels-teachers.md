@@ -71,5 +71,5 @@ To compare pupils yourself, `--school-exam N` measures how far each one is from 
 
 - **The school only reads.** It never changes another lab. It is also the one part of Evo that may look into other labs at all ([Lab boundaries](Work-agent-guide#lab-boundaries)).
 - **One function describes a situation**, `sense()` in [senses.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/senses.h), for teachers and creatures alike. If they differed, a pupil would learn answers to questions it never gets.
-- **A seed gives the same pupil** on every computer. School can run on a thread of its own while the window waits, and the result does not depend on how fast that thread runs.
+- **A seed gives the same pupil** on every computer.
 - **i4sim's school needs its factory floors.** If you move the `kinetra_evo` program to another folder, bring the folder `i4sim-blueprints` along.
