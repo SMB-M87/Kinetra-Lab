@@ -1,5 +1,6 @@
 #include "evo/configuration.h"
 #include "evo/ground.h"
+#include "evo/observatory.h"
 #include "evo/regions.h"
 #include "evo/world.h"
 
@@ -13,11 +14,15 @@
 #include <cmath>
 #include <cstdint>
 #include <iomanip>
+#include <map>
+#include <numeric>
 #include <random>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -102,6 +107,38 @@ evo::WorldSettings camp_ground(evo::GroundMode mode = evo::GroundMode::on) {
     settings.material_per_second = 0;
     settings.rest_cost = settings.speed_cost = 0;
     return settings;
+}
+
+std::map<std::pair<int, int>, int> creatures_per_cell(const evo::World &world) {
+    std::map<std::pair<int, int>, int> cells;
+    for (const auto &creature : world.creatures())
+        ++cells[{static_cast<int>(std::floor(creature.position.x / 8)),
+                 static_cast<int>(std::floor(creature.position.y / 8))}];
+    return cells;
+}
+
+struct GroundLines final : evo::ObservationSink {
+    void open(std::string_view) override {}
+    void line(std::string_view file, std::string_view text) override {
+        if (file == "ground.jsonl")
+            lines.emplace_back(text);
+    }
+    void flush() override {}
+    void close() override {}
+
+    std::vector<std::string> lines;
+};
+
+std::string tribe_line(const evo::World &world) {
+    constexpr std::array<std::string_view, 1> schools{"meadow"};
+    GroundLines sink;
+    evo::Observatory observatory(sink, world, schools);
+    observatory.close(world);
+    const auto found = std::ranges::find_if(sink.lines, [](const std::string &line) {
+        return line.find("\"of\":\"tribe\"") != std::string::npos;
+    });
+    REQUIRE(found != sink.lines.end());
+    return *found;
 }
 
 void check_refused(const std::string &text, const std::string &reason) {
@@ -469,4 +506,158 @@ TEST_CASE("a world refuses a ground it cannot have (#632)") {
             settings.ground.mode = evo::GroundMode::off;
             CHECK_NOTHROW(evo::validate(settings));
         }
+}
+
+TEST_CASE(
+    "a point that dropped out is no poor ground: the ones left lose food only when they are poor (#632)") {
+    constexpr std::array places{here, there};
+    constexpr int pieces = 20000;
+    const auto refused = [&](float first, float second, std::size_t count) {
+        auto ground = fresh();
+        ground.enrich(here, first - 1);
+        ground.enrich(there, second - 1);
+        for (int piece = 0; piece < pieces; ++piece)
+            ground.choose(std::span(places).first(count));
+        return static_cast<double>(ground.state().barren) / pieces;
+    };
+    CHECK(refused(1, 1, 1) == 0);
+    CHECK(refused(1, 1, 2) == 0);
+    CHECK(refused(1.5f, 0.5f, 2) == 0);
+    CHECK(refused(0.25f, 1, 1) == doctest::Approx(0.75).epsilon(0.02));
+    CHECK(refused(0.25f, 0.75f, 2) == doctest::Approx(0.5).epsilon(0.02));
+}
+
+TEST_CASE("a patch on bare ground moves on after its pieces, though every one was refused (#632)") {
+    auto settings = untouched(with_ground(evo::with_patches(bare(1, 0)), evo::GroundMode::on));
+    settings.half_extents = {24, 20};
+    settings.food_patches = 1;
+    settings.patch_pieces = 20;
+    settings.food_per_second = 30;
+    settings.ground.recovery_seconds = 1e6f;
+    std::vector<std::array<int, 2>> all;
+    for (int column = -3; column < 3; ++column)
+        for (int row = -3; row < 3; ++row)
+            all.push_back({column, row});
+    auto world = restored(with_cells(stored(evo::World(settings, 4, still())), all, 0), settings);
+    REQUIRE(world.patches().size() == 1);
+    REQUIRE(world.patches()[0].grown == 0);
+    const auto first = world.patches()[0].center;
+    const auto until = [&](std::uint64_t refused) {
+        for (int tick = 0; tick < 600 && world.ground()->state().barren < refused; ++tick)
+            world.tick();
+        REQUIRE(world.ground()->state().barren == refused);
+    };
+    until(19);
+    CHECK(world.patches()[0].center == first);
+    CHECK(world.patches()[0].grown == 19);
+    until(20);
+    CHECK(world.patches()[0].center != first);
+    CHECK(world.patches()[0].grown == 0);
+    CHECK(world.food().empty());
+}
+
+TEST_CASE(
+    "every meal takes the same from the ground: what a second of even grazing at the balance gives back "
+    "(#632)") {
+    for (const auto mode : {evo::GroundMode::watch, evo::GroundMode::on}) {
+        CAPTURE(evo::ground_mode_name(mode));
+        auto settings = untouched(with_ground(bare(12, 0), mode));
+        settings.half_extents = {24, 20};
+        settings.food_at_start = 200;
+        settings.food_per_second = 6;
+        settings.ground.balance = 0.5f;
+        evo::World world(settings, 8, grazers());
+        const auto seconds = [&](int ticks) {
+            run(world, ticks);
+            const auto &cells = world.ground()->state().cells;
+            return std::accumulate(cells.begin(), cells.end(), 0.,
+                                   [](double sum, const auto &cell) { return sum + 1 - cell.second; });
+        };
+        const double worn = seconds(59);
+        REQUIRE(world.tally().eaten > 5);
+        constexpr double food_in_a_cell = 6. * 64 / (48 * 40);
+        CHECK(worn == doctest::Approx(static_cast<double>(world.tally().eaten) / (300 * food_in_a_cell * 0.5))
+                          .epsilon(1e-4));
+    }
+}
+
+TEST_CASE("every creature in a cell treads it, a hunter as much as a grazer (#632)") {
+    auto settings = untouched(with_ground(bare(6, 3), evo::GroundMode::watch));
+    settings.rest_cost = 0;
+    settings.ground.feet = 3;
+    const auto grazer = evo::testing::steady(0, 0);
+    const evo::World empty(settings, 2,
+                           std::vector<evo::Founder>{{grazer, 0}, {grazer, 1, evo::Role::hunter}});
+    auto world = empty;
+    run(world, 60);
+    const auto cells = creatures_per_cell(world);
+    REQUIRE(std::ranges::any_of(cells, [](const auto &cell) { return cell.second > 1; }));
+    REQUIRE(std::ranges::any_of(world.creatures(),
+                                [](const auto &creature) { return creature.role == evo::Role::hunter; }));
+    CHECK(world.ground()->state().cells.size() == cells.size());
+    for (const auto &[cell, creatures] : cells) {
+        const kinetra::Vec2 center{static_cast<float>(cell.first) * 8 + 4,
+                                   static_cast<float>(cell.second) * 8 + 4};
+        CHECK(world.ground()->richness(center) ==
+              doctest::Approx(1 - static_cast<float>(creatures * 3 - 1) / 300).epsilon(1e-5));
+    }
+}
+
+TEST_CASE("a camp gives and takes: ash and smoke of one second cancel in its cell and wear the cells around "
+          "(#632)") {
+    auto settings = camp_ground();
+    settings.ground.ash = settings.ground.smoke = 3;
+    auto world = with_camp(settings, {here, true, false, true});
+    run(world, 10 * 60);
+    REQUIRE(world.camps()[0].fire);
+    REQUIRE(world.camps()[0].kiln->working);
+    CHECK(world.ground()->richness(here) == doctest::Approx(1));
+    CHECK(world.ground()->richness(there) == doctest::Approx(1 - 10 * (3 - 1) / 300.f).epsilon(0.01));
+}
+
+TEST_CASE("the smoke of a kiln wears the cell it stands in, whatever the size of a cell (#632)") {
+    for (const float cell : {4.f, 8.f, 16.f, 32.f, 64.f}) {
+        CAPTURE(cell);
+        evo::GroundSettings settings;
+        settings.cell = cell;
+        for (const auto kiln : {here, kinetra::Vec2{cell / 2, cell / 2}}) {
+            auto ground = fresh(settings);
+            ground.smoke(kiln, evo::WorldSettings{}.smoke_reach);
+            CHECK(ground.richness(kiln) < 1);
+        }
+    }
+}
+
+TEST_CASE("a field on fed ground ripens faster than one on ordinary ground (#632)") {
+    const Site field{here, false, true};
+    auto ordinary = with_camp(camp_ground(), field), fed = with_camp(camp_ground(), field, 1.5f);
+    for (auto *world : {&ordinary, &fed})
+        run(*world, 10 * 60);
+    CHECK(ordinary.tally().ripened == 3);
+    CHECK(fed.tally().ripened == 4);
+}
+
+TEST_CASE(
+    "the observatory gives the ground at a tribe's camps, and null for what a tribe has none of (#632)") {
+    auto settings = camp_ground(evo::GroundMode::watch);
+    const auto worn = with_camp(settings, {here}, 0.25f);
+    CHECK(tribe_line(worn).find("\"camps\":0.25}") != std::string::npos);
+    CHECK(tribe_line(worn).find("\"grazers\":null") == std::string::npos);
+    const evo::World homeless(settings, 3, still());
+    CHECK(tribe_line(homeless).find("\"grazers\":1,\"camps\":null") != std::string::npos);
+    auto without = settings;
+    without.founders = 0;
+    without.hunters = 1;
+    const evo::World hunters(without, 3,
+                             std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0},
+                                                       {evo::testing::steady(0, 0), 0, evo::Role::hunter}});
+    REQUIRE(hunters.creatures().size() == 1);
+    GroundLines sink;
+    constexpr std::array<std::string_view, 1> schools{"meadow"};
+    evo::Observatory observatory(sink, hunters, schools);
+    observatory.close(hunters);
+    CHECK(std::ranges::none_of(sink.lines, [](const std::string &line) {
+        return line.find("\"of\":\"tribe\"") != std::string::npos &&
+               line.find("\"grazers\":null") == std::string::npos;
+    }));
 }
