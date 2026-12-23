@@ -95,13 +95,13 @@ class SolidBuilder {
         const auto placed = kinetra::tube_between(from + inset, to - inset, radius);
         add(placed.shape(), placed.pose(), surface);
     }
-    void curve(float foot_x, bool climbs_back, float radius, float height) {
+    void curve(float foot_x, float radius, float height) {
         const float width = size(Size::width);
         add(kinetra::Curve{{.radius = radius,
                             .height = height,
                             .width = width,
                             .arc = kinetra::arc_to_height(radius, height)}},
-            {{foot_x, 0, 0}, facing({climbs_back ? -1.f : 1.f, 0})});
+            {{foot_x, 0, 0}, facing({-1, 0})});
     }
     std::vector<PartSolid> taken() { return std::move(found_); }
 
@@ -164,7 +164,7 @@ void build_bowl(SolidBuilder &builder, kinetra::Aabb box) {
 void build_quarter(SolidBuilder &builder, kinetra::Aabb box) {
     const float height = builder.size(Size::height), deck = builder.size(Size::deck);
     const float lip = box.min.x + deck;
-    builder.curve(box.max.x, true, builder.size(Size::radius), height);
+    builder.curve(box.max.x, builder.size(Size::radius), height);
     if (deck > least_size)
         builder.box({box.min, {lip, box.max.y}}, 0, height);
     const float along = std::max(lip - coping_inset, box.min.x + coping_radius);
