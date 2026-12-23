@@ -25,6 +25,8 @@ class FloorDesk {
     void open_own(std::optional<FloorEditor> &editor, const FloorFile &file);
     std::optional<std::string> open_copy(std::optional<FloorEditor> &editor,
                                          const std::filesystem::path &shipped);
+    std::optional<std::string> open_copy(std::optional<FloorEditor> &editor, const Blueprint &shipped,
+                                         bool had_scenario);
     void follow(FloorEditor &editor);
     void put_away(const FloorEditor &editor);
     Blueprint named(Blueprint floor) const;

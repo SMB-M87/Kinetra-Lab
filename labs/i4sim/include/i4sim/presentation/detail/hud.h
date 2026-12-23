@@ -3,6 +3,7 @@
 #include "i4sim/simulation/simulation.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/status_strip.h>
 #include <kinetra/runtime/ui/touch_controls.h>
@@ -66,6 +67,11 @@ void draw_hud(kinetra::Runtime &runtime, const Simulation &simulation, const Hud
 void explain_hud(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, const Simulation &simulation,
                  const HudContent &content);
 void explain_start_button(kinetra::ui::Frame &frame, kinetra::Aabb box);
+
+inline constexpr std::string_view edit_button_card = "i4sim.hud.edit";
+kinetra::ui::Rect edit_button_rect(kinetra::GifButton gif = kinetra::GifButton::hidden);
+void draw_edit_button(kinetra::Runtime &runtime, bool lit,
+                      kinetra::GifButton gif = kinetra::GifButton::hidden);
 
 void draw_start_button(kinetra::Runtime &runtime, kinetra::Aabb box, bool lit);
 }

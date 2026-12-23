@@ -1,5 +1,6 @@
 #include "i4sim/presentation/detail/hud.h"
 
+#include "i4sim/presentation/detail/compare_view.h"
 #include "kinetra_lab/status.h"
 
 #include <kinetra/runtime/bitmap_text.h>
@@ -7,6 +8,7 @@
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/overlay_style.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/status_strip.h>
 
 #include <algorithm>
@@ -24,6 +26,7 @@ namespace {
 using namespace kinetra;
 
 constexpr int description_gap = 2;
+constexpr float edit_button_width = 46;
 constexpr std::string_view ups_card = "i4sim.hud.ups";
 
 template <typename... Parts> std::string counter(const Parts &...parts) {
@@ -310,6 +313,17 @@ void explain_hud(kinetra::ui::Frame &frame, Vec2 viewport, const Simulation &sim
 
 void explain_start_button(kinetra::ui::Frame &frame, Aabb box) {
     frame.explain({box.min, box.max - box.min}, "i4sim.hud.run");
+}
+
+kinetra::ui::Rect edit_button_rect(kinetra::GifButton gif) {
+    const auto compare = compare_button_rect(gif);
+    return {{compare.right() + 2 * kinetra::SettingsOverlay::toolbar_inset, compare.top()},
+            {edit_button_width, compare.size.y}};
+}
+
+void draw_edit_button(Runtime &runtime, bool lit, kinetra::GifButton gif) {
+    kinetra::ui::draw_text_button(runtime, kinetra::ui::overlay_theme(runtime), edit_button_rect(gif), "EDIT",
+                                  1, lit);
 }
 
 void draw_start_button(Runtime &runtime, Aabb box, bool lit) {

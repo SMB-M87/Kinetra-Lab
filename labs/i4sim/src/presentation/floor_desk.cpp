@@ -26,11 +26,16 @@ void FloorDesk::open_own(std::optional<FloorEditor> &editor, const FloorFile &fi
 
 std::optional<std::string> FloorDesk::open_copy(std::optional<FloorEditor> &editor,
                                                 const std::filesystem::path &shipped) {
-    auto copy = open_floor(load_blueprint(shipped));
+    return open_copy(editor, load_blueprint(shipped), load_scenario(shipped).has_value());
+}
+
+std::optional<std::string> FloorDesk::open_copy(std::optional<FloorEditor> &editor, const Blueprint &shipped,
+                                                bool had_scenario) {
+    auto copy = open_floor(shipped);
     if (const auto *refusal = std::get_if<EditRefusal>(&copy))
         return refusal_message(*refusal);
     open(editor, files_.fresh(std::get<Edit>(std::move(copy)).floor));
-    if (load_scenario(shipped))
+    if (had_scenario)
         editor->say("This copy leaves the scenario out");
     return std::nullopt;
 }

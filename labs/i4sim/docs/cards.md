@@ -237,6 +237,13 @@ why: A paused start lets you set layers and policies before the first tick.
 try: Turn on PATHS first, then press RUN.
 ```
 
+```card id=i4sim.hud.edit
+title: Edit button
+what: Stops this run and opens its floor in the editor. RUN there starts it again from 0:00.
+why: A shipped floor becomes a copy of yours at your first change, so the original stays as it is.
+try: Add a mover to a floor that runs, then press RUN.
+```
+
 ## Layers
 
 The LAYERS section of the debug menu switches what i4sim draws over the floor; keys 1 to 6 switch the first six. A layer lists its parts only while it is on.
@@ -887,6 +894,13 @@ why: Every change saves it by itself. When that fails, this line says why, and i
 try: Make one change and read what stands beside the name.
 ```
 
+```card id=i4sim.editor.stopped
+title: The run stopped
+what: When you stopped the run. Every mover is back at its start, and nothing of that run is kept.
+why: A changed floor is another floor, so its run starts at the beginning.
+try: Change one thing and press RUN FROM 0:00.
+```
+
 ```card id=i4sim.editor.pieces
 title: Pieces
 what: Everything you can put on the floor: four kinds of station, movers and walls.
@@ -996,7 +1010,7 @@ try: Press UNDO, then REDO, and watch the floor.
 title: Run
 what: Starts your floor. It reads RUN ANYWAY while the list shows problems.
 why: A floor without a problem in the list can still get stuck: the list does not find everything.
-try: Run it for a minute, then come back with SETTINGS, EDITOR.
+try: Run it for a minute, then come back with EDIT in the top bar.
 ```
 
 ```card id=i4sim.editor.piece

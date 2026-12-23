@@ -55,6 +55,7 @@ struct EditorControl {
 
 struct FloorEditorLayout {
     FloorEditorLayout(kinetra::Vec2 viewport, kinetra::GifButton gif);
+    void make_room_for_stopped(float label_width);
 
     bool wide{};
     float unit{};
@@ -63,6 +64,7 @@ struct FloorEditorLayout {
     std::array<kinetra::ui::Rect, floor_tools.size()> tools;
     kinetra::ui::Rect narrower, columns, wider, times, shallower, rows, deeper;
     kinetra::ui::Rect undo, redo, run;
+    std::optional<kinetra::ui::Rect> stopped;
 
   private:
     void place_wide(kinetra::Vec2 viewport);
@@ -107,6 +109,10 @@ class FloorEditor {
     const FloorLabel &label() const { return label_; }
     void label(FloorLabel label) { label_ = std::move(label); }
     void say(std::string message) { draft_.say(std::move(message)); }
+    void run_stopped(std::optional<double> seconds) { stopped_at_ = seconds; }
+    std::string stopped_text() const;
+    std::string_view run_label() const;
+    FloorEditorLayout layout(kinetra::Vec2 viewport, kinetra::GifButton gif) const;
 
     EditorEvent update(const kinetra::Input &input, kinetra::Vec2 viewport, kinetra::GifButton gif,
                        double elapsed, bool blocked = false);
@@ -139,6 +145,7 @@ class FloorEditor {
 
     FloorDraft draft_;
     FloorLabel label_;
+    std::optional<double> stopped_at_;
     std::optional<kinetra::Camera2D> moved_camera_;
     std::optional<Hold> hold_;
     std::optional<kinetra::Vec2> panned_from_;

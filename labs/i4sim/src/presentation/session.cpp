@@ -125,10 +125,11 @@ class FactorySession final : public kinetra_lab::Session {
         watch_compare_button(pointer);
         const Input world = guide_.world_input(pointer, settings_.visible());
         watch_chip(world, camera);
+        watch_edit_button(world);
         const bool choosing = compare_.chooser().shown();
         choose_compare(raw, world, camera.viewport);
         const Input input = choosing ? without_pointer(kinetra::without_keys(world))
-                                     : without_compare_button(without_chip(without_report_button(world)));
+                                     : without_toolbar_buttons(without_chip(world));
         sound_.click_if(kinetra_lab::pointer_pressed(pointer) && !kinetra_lab::pointer_pressed(input));
         advance_factory(elapsed, input, camera);
         if (!controller_.loaded()) {
@@ -141,6 +142,7 @@ class FactorySession final : public kinetra_lab::Session {
         follow_feedback(elapsed);
         follow_report(elapsed);
         follow_message(elapsed);
+        follow_edit();
         ui_frame(pointer, camera, elapsed, nullptr);
         take_report_choice();
         guide_registered_ = true;
@@ -192,8 +194,10 @@ class FactorySession final : public kinetra_lab::Session {
                                 frame_times_ ? &runtime.pacer().frame_times() : nullptr,
                                 kinetra_lab::statistics_space);
         settings_.draw(runtime);
-        if (toolbar_shown() && !compare_.comparing())
+        if (toolbar_shown() && !compare_.comparing()) {
             draw_report_button(runtime, report_lit_, gif_.button());
+            draw_edit_button(runtime, edit_lit_, gif_.button());
+        }
         if (toolbar_shown()) {
             draw_compare_button(runtime, compare_.comparing(), compare_lit_ || compare_.chooser().shown(),
                                 gif_.button());
@@ -239,7 +243,10 @@ class FactorySession final : public kinetra_lab::Session {
         const Input input = gif_.left_for_game(settings_, panels);
         controller_.suspend(settings_.visible() || report_.has_value());
         if (settings_.request() == SessionRequest::configurations) {
-            controller_.close_later();
+            if (editor_)
+                stop_for_editor();
+            else
+                controller_.close_later();
             settings_.clear_request();
         }
         const auto entries =
@@ -461,8 +468,10 @@ class FactorySession final : public kinetra_lab::Session {
                 return;
             }
             explain_screen(frame, entries, eye);
-            if (!settings_.visible() && !compare_.comparing())
+            if (!settings_.visible() && !compare_.comparing()) {
                 frame.explain(report_button_rect(gif_.button()), report_button_card);
+                frame.explain(edit_button_rect(gif_.button()), edit_button_card);
+            }
             if (!settings_.visible()) {
                 frame.explain(compare_button_rect(gif_.button()), compare_button_card);
                 if (compare_.chooser().shown())
@@ -539,8 +548,42 @@ class FactorySession final : public kinetra_lab::Session {
                       [&](const kinetra::Finger &finger) { return chip_at(finger.start).has_value(); });
         return chip_at(input.mouse) ? kinetra_lab::without_presses(input) : input;
     }
-    Input without_report_button(Input input) const {
-        const auto button = report_button_rect(gif_.button());
+    void watch_edit_button(const Input &world) {
+        const auto point = kinetra::ui_actions(world).point;
+        const bool shown = toolbar_shown() && !compare_.comparing() && !guide_.explaining();
+        const auto button = edit_button_rect(gif_.button());
+        edit_lit_ = shown && button.contains(world.mouse);
+        edit_asked_ = shown && point.started && button.contains(point.position);
+    }
+    void follow_edit() {
+        if (std::exchange(edit_asked_, false) && !report_)
+            edit_running_floor();
+    }
+    void edit_running_floor() {
+        if (!editor_) {
+            if (own_run_)
+                desk_.open_own(editor_, *own_run_);
+            else
+                open_copy([this] {
+                    return desk_.open_copy(editor_, controller_.simulation().blueprint(),
+                                           controller_.blueprint().plays_scenario());
+                });
+        }
+        if (editor_)
+            stop_for_editor();
+    }
+    void stop_for_editor() {
+        const auto &simulation = controller_.simulation();
+        editor_->run_stopped(simulation.ticks() > 0 ? std::optional{simulation.time()} : std::nullopt);
+        controller_.close_later();
+    }
+    Input without_toolbar_buttons(Input input) const {
+        for (const auto &button : {report_button_rect(gif_.button()), compare_button_rect(gif_.button()),
+                                   edit_button_rect(gif_.button())})
+            input = without_button(std::move(input), button);
+        return input;
+    }
+    static Input without_button(Input input, const ui::Rect &button) {
         std::erase_if(input.fingers,
                       [&](const kinetra::Finger &finger) { return button.contains(finger.start); });
         return button.contains(input.mouse) ? kinetra_lab::without_presses(input) : input;
@@ -556,12 +599,6 @@ class FactorySession final : public kinetra_lab::Session {
         compare_lit_ = shown && button.contains(pointer.mouse);
         if (shown && point.started && button.contains(point.position))
             compare_asked_ = true;
-    }
-    Input without_compare_button(Input input) const {
-        const auto button = compare_button_rect(gif_.button());
-        std::erase_if(input.fingers,
-                      [&](const kinetra::Finger &finger) { return button.contains(finger.start); });
-        return button.contains(input.mouse) ? kinetra_lab::without_presses(input) : input;
     }
     static Input without_pointer(Input input) {
         input.fingers.clear();
@@ -749,9 +786,9 @@ class FactorySession final : public kinetra_lab::Session {
         }
     }
 
-    void open_copy(const std::filesystem::path &shipped) {
+    template <typename Open> void open_copy(Open open) {
         try {
-            if (const auto refusal = desk_.open_copy(editor_, shipped))
+            if (const std::optional<std::string> refusal = open())
                 controller_.report_error(*refusal);
         } catch (const std::exception &e) {
             controller_.report_error(e.what());
@@ -780,6 +817,7 @@ class FactorySession final : public kinetra_lab::Session {
             exit_ = true;
             break;
         case ScreenAction::load:
+            own_run_.reset();
             controller_.load(event.blueprint);
             break;
         case ScreenAction::new_floor:
@@ -787,13 +825,14 @@ class FactorySession final : public kinetra_lab::Session {
             desk_.open_new(editor_);
             break;
         case ScreenAction::run_own:
-            controller_.run(*event.floor->floor);
+            if (controller_.run(*event.floor->floor))
+                own_run_ = event.floor;
             break;
         case ScreenAction::edit_own:
             desk_.open_own(editor_, *event.floor);
             break;
         case ScreenAction::edit_copy:
-            open_copy(event.blueprint);
+            open_copy([&] { return desk_.open_copy(editor_, event.blueprint); });
             break;
         case ScreenAction::rename:
             rename(*event.floor, event.name);
@@ -816,6 +855,7 @@ class FactorySession final : public kinetra_lab::Session {
     std::optional<RunReport> report_;
     ui::EndScreenState report_state_;
     bool report_asked_{}, report_closed_{}, report_lit_{}, finish_reported_{};
+    bool edit_lit_{}, edit_asked_{};
     CompareView compare_;
     Camera2D half_camera_{};
     bool compare_lit_{}, compare_asked_{}, compare_toggled_{};
@@ -829,6 +869,7 @@ class FactorySession final : public kinetra_lab::Session {
     BlueprintScreen screen_;
     FloorDesk desk_;
     std::optional<FloorEditor> editor_;
+    std::optional<FloorFile> own_run_;
     Place place_{Place::factory};
     bool leave_{}, exit_{};
     DebugMenu menu_;
