@@ -694,9 +694,11 @@ class RandomEditor {
         run_.run();
         const auto cells = run_.floor_plan().presence().size();
         const auto cell = below(cells);
-        if (!run_.fleet().movers.empty() && below(2) == 0)
-            run_.move_to(below(run_.fleet().movers.size()),
-                         run_.floor_plan().grid().center(int(below(cells))));
+        if (!run_.fleet().movers.empty() && below(2) == 0) {
+            const auto mover = below(run_.fleet().movers.size());
+            const auto goal = int(below(cells));
+            run_.move_to(mover, run_.floor_plan().grid().center(goal));
+        }
         if (run_.floor_plan().aisle_origin(int(cell)) && below(3) == 0)
             run_.disrupt({DisruptionKind::aisle_block, cell, !run_.floor_plan().aisle_closed(int(cell))});
         const auto ticks = 1 + below(1500);
