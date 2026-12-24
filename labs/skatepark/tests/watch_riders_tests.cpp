@@ -119,7 +119,7 @@ TEST_CASE("A rider who is not there cannot be clicked") {
     CHECK(clicked > 0);
 }
 
-TEST_CASE("A number picked under RIDERS wins over the frame time") {
+TEST_CASE("A number picked under RIDERS wins over the frame time" * doctest::test_suite("long")) {
     Chooser viewer;
     viewer.pick(Key::right);
     CHECK_FALSE(viewer.session->rides_by_frame_time());
@@ -132,7 +132,8 @@ TEST_CASE("A number picked under RIDERS wins over the frame time") {
     CHECK(viewer.session->asked_riders() == 4);
 }
 
-TEST_CASE("The frame time and a number picked by hand both hold after riding yourself") {
+TEST_CASE("The frame time and a number picked by hand both hold after riding yourself" *
+          doctest::test_suite("long")) {
     Player player;
     player.session->watch_by_frame_time();
     player.tap(Key::v);
