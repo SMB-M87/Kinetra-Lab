@@ -13,10 +13,14 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <random>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -130,7 +134,7 @@ struct Screen {
 };
 
 constexpr std::array screens{desktop, phone, phone_on_its_side, Vec2{320, 568}};
-constexpr int panels_and_words = 2, graph = 2, help_over_words = 1;
+constexpr int panels_and_words = 2, graph = 2, help_over_words = 1, words_under_a_panel = 2;
 
 struct Picture {
     std::vector<std::uint8_t> pixels;
@@ -139,10 +143,9 @@ struct Picture {
 
 using Drawing = std::function<void(ui::Frame &, ScreenWords &)>;
 
-Picture picture_of(Runtime &runtime, const Drawing &drawing) {
+Picture picture_of(Runtime &runtime, const Drawing &drawing, const ui::Theme &theme = skatepark::theme()) {
     const DrawCounter counter;
     const kinetra::Input input = kinetra::SyntheticInput{}.next_frame();
-    const auto theme = skatepark::theme();
     Picture picture;
     picture.draws = DrawCounter::draws([&] {
         runtime.begin({0.4f, 0.6f, 0.8f});
@@ -288,4 +291,274 @@ TEST_CASE("The strip, the stick and the toolbar look as Kinetra draws them, over
             CHECK(plain.pixels == waited.pixels);
             CHECK(waited.draws < plain.draws);
         }
+}
+
+namespace {
+
+struct Part {
+    Drawing whole, waiting;
+};
+
+class Heap {
+  public:
+    Heap(std::uint32_t seed, const ui::Theme &theme, Vec2 viewport)
+        : random_(seed), theme_(theme), viewport_(viewport) {}
+
+    std::vector<Part> parts() {
+        std::vector<Part> parts;
+        const int before = below(4), after = below(3);
+        for (int i = 0; i < before; ++i)
+            parts.push_back(below(3) ? button() : strip());
+        if (below(2))
+            parts.push_back(controls());
+        for (int i = 0; i < after; ++i)
+            parts.push_back(below(3) ? button() : strip());
+        if (below(2))
+            parts.push_back(toolbar());
+        return parts;
+    }
+
+  private:
+    int below(int count) { return static_cast<int>(random_() % static_cast<std::uint32_t>(count)); }
+    Vec2 somewhere() {
+        const int x = below(static_cast<int>(viewport_.x)), y = below(static_cast<int>(viewport_.y));
+        return {static_cast<float>(x), static_cast<float>(y)};
+    }
+
+    Part button() {
+        const std::array<std::string, 5> labels{"RIDE", "CAMERA", "", "8", "WIDER THAN ITS OWN BUTTON"};
+        const std::string label = labels.at(static_cast<std::size_t>(below(5)));
+        const Vec2 corner = somewhere();
+        const int wide = below(70), high = below(20);
+        const ui::Rect rect{corner, {static_cast<float>(12 + wide), static_cast<float>(12 + high)}};
+        const bool lit = below(2) == 1;
+        return {[=, this](ui::Frame &frame, ScreenWords &) {
+                    ui::draw_text_button(*frame.runtime(), theme_, rect, label, 1, lit);
+                },
+                [=](ui::Frame &frame, ScreenWords &words) {
+                    skatepark::draw_button(frame, rect, label, lit, words);
+                }};
+    }
+    Part strip() {
+        std::vector<ui::StatusRow> rows{{{"Speed", "12 km/h"}}};
+        if (below(2))
+            rows.front().push_back({.name = "", .value = "Running", .dot = theme_.colors.on});
+        if (below(2))
+            rows.push_back({{.name = "Full", .value = "47%", .meter = 0.47}});
+        if (below(4) == 0)
+            rows.clear();
+        const float scale = below(2) ? 1.f : 0.8f;
+        const float room = below(2) ? 260.f : 70.f;
+        const auto layout = ui::status_strip_layout(theme_, rows, somewhere(), room, scale);
+        return {[=, this](ui::Frame &frame, ScreenWords &) {
+                    ui::draw_status_strip(*frame.runtime(), theme_, rows, layout, scale);
+                },
+                [=](ui::Frame &frame, ScreenWords &words) {
+                    skatepark::draw_strip(frame, rows, layout, scale, words);
+                }};
+    }
+    Part controls() {
+        auto controls = skatepark::ride_touch_controls();
+        kinetra::SyntheticInput fingers;
+        fingers.touch_tap(1, viewport_ / 2);
+        auto actions = controls.read(fingers.next_frame(), skatepark::bindings(), {}, viewport_);
+        const Vec2 stick = controls.states()[0].center, pop = controls.states()[1].center;
+        fingers.touch_down(2, stick);
+        if (below(2))
+            fingers.touch_down(3, pop);
+        actions = controls.read(fingers.next_frame(), skatepark::bindings(), actions, viewport_);
+        fingers.touch_move(2, somewhere());
+        controls.read(fingers.next_frame(), skatepark::bindings(), actions, viewport_);
+        REQUIRE(controls.shown());
+        return {[=, this](ui::Frame &frame, ScreenWords &) { controls.draw(*frame.runtime(), theme_); },
+                [=, this](ui::Frame &frame, ScreenWords &words) {
+                    skatepark::draw_controls(frame, controls.states(), viewport_, words);
+                }};
+    }
+    Part toolbar() {
+        const auto settings = std::make_shared<kinetra::SettingsOverlay>(std::vector<kinetra::SettingsRow>{});
+        if (below(2))
+            settings->show_gif_button(kinetra::GifButton::shown);
+        const std::array<Vec2, 3> places{Vec2{20, 10}, Vec2{100, 10}, Vec2{160, 120}};
+        const Vec2 pointer = places.at(static_cast<std::size_t>(below(3)));
+        kinetra::SyntheticInput mouse;
+        mouse.move_to(pointer);
+        kinetra::Camera2D camera;
+        camera.viewport = viewport_;
+        settings->update(mouse.next_frame(), camera);
+        return {[=, this](ui::Frame &frame, ScreenWords &) { settings->draw(*frame.runtime(), theme_); },
+                [=](ui::Frame &frame, ScreenWords &words) {
+                    skatepark::draw_settings(frame, *settings, pointer, words);
+                }};
+    }
+
+    std::mt19937 random_;
+    const ui::Theme &theme_;
+    Vec2 viewport_;
+};
+
+std::vector<std::uint8_t> inside(const std::vector<std::uint8_t> &pixels, int width, ui::Rect area) {
+    std::vector<std::uint8_t> cut;
+    for (int y = static_cast<int>(area.top()); y < static_cast<int>(area.bottom()); ++y)
+        for (int x = static_cast<int>(area.left()); x < static_cast<int>(area.right()); ++x)
+            for (int channel = 0; channel < 3; ++channel)
+                cut.push_back(pixels.at(static_cast<std::size_t>((y * width + x) * 4 + channel)));
+    return cut;
+}
+
+}
+
+TEST_CASE("Whatever lies over what, the screen looks as if each part was drawn whole in its turn") {
+    constexpr Vec2 size{200, 160};
+    Runtime runtime("Skatepark heap", static_cast<int>(size.x), static_cast<int>(size.y));
+    runtime.reader().read_back(true);
+    ui::Theme theme = skatepark::theme();
+    SUBCASE("Skatepark's own look") {
+    }
+    SUBCASE("square panels with a shadow") {
+        theme.metrics.corner_radius = 0;
+        theme.metrics.shadow = {0, 0, 0, 0.5f};
+        theme.metrics.shadow_offset = {3, 4};
+        theme.metrics.shadow_blur = 6;
+    }
+    const auto drawn = [&](const std::vector<Part> &parts, Drawing Part::*how) {
+        return picture_of(
+            runtime,
+            [&](ui::Frame &frame, ScreenWords &words) {
+                for (const auto &part : parts)
+                    (part.*how)(frame, words);
+            },
+            theme);
+    };
+    int fewer = 0;
+    for (std::uint32_t seed = 1; seed <= 150; ++seed) {
+        CAPTURE(seed);
+        const auto parts = Heap(seed, theme, size).parts();
+        const auto whole = drawn(parts, &Part::whole), waiting = drawn(parts, &Part::waiting);
+        CHECK(whole.pixels == waiting.pixels);
+        CHECK(waiting.draws <= whole.draws);
+        fewer += waiting.draws < whole.draws;
+    }
+    CHECK(fewer > 0);
+}
+
+TEST_CASE("Words are drawn once, and nothing waiting takes no draw") {
+    Runtime runtime("Skatepark once", 200, 160);
+    runtime.reader().read_back(true);
+    int written = 0;
+    const auto twice = picture_of(runtime, [&](ui::Frame &frame, ScreenWords &words) {
+        words.add({{10, 10}, {20, 20}}, [&](Runtime &, const ui::Theme &) { ++written; });
+        words.draw(*frame.runtime(), frame.theme());
+        CHECK(written == 1);
+        words.draw(*frame.runtime(), frame.theme());
+    });
+    CHECK(written == 1);
+    const auto nothing = picture_of(runtime, [](ui::Frame &, ScreenWords &) {});
+    CHECK(twice.draws == nothing.draws);
+    CHECK(twice.pixels == nothing.pixels);
+}
+
+TEST_CASE("SETTINGS and GIF light up under the pointer as Kinetra lights them, on every screen") {
+    for (const Vec2 size : {desktop, phone}) {
+        CAPTURE(size.x);
+        Screen screen(size);
+        screen.runtime.reader().read_back(true);
+        const ui::Rect settings_cell = ui::inset(
+            kinetra::SettingsOverlay::toolbar_cell(0, kinetra::SettingsOverlay::settings_button_right), 6);
+        const ui::Rect gif_cell = ui::inset(kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown), 6);
+        const auto as_kinetra = [&](Vec2 pointer) {
+            kinetra::SettingsOverlay settings({});
+            settings.show_gif_button(kinetra::GifButton::shown);
+            settings.update(kinetra::SyntheticInput{}.move_to(pointer).next_frame(), screen.runtime.camera);
+            screen.runtime.begin({0, 0, 0});
+            settings.draw(screen.runtime, screen.runtime.theme());
+            screen.runtime.end();
+            return screen.runtime.reader().frame().rgba;
+        };
+        const auto check_toolbar = [&](Vec2 pointer) {
+            CAPTURE(pointer.x);
+            screen.input.move_to(pointer);
+            screen.frames();
+            screen.session->render(screen.runtime);
+            const auto shown = screen.runtime.reader().frame().rgba;
+            const auto wanted = as_kinetra(pointer);
+            const int width = static_cast<int>(size.x);
+            CHECK(inside(shown, width, settings_cell) == inside(wanted, width, settings_cell));
+            CHECK(inside(shown, width, gif_cell) == inside(wanted, width, gif_cell));
+        };
+        const auto check_all = [&] {
+            for (const Vec2 pointer : {settings_cell.center(), gif_cell.center(), size / 2})
+                check_toolbar(pointer);
+        };
+        check_all();
+        screen.tap(Key::v);
+        REQUIRE(screen.session->watch());
+        check_all();
+        screen.tap(Key::v);
+        screen.tap(Key::b);
+        REQUIRE(screen.session->build().open());
+        check_all();
+    }
+}
+
+TEST_CASE("A stick held over the strip costs two draws more, and none once it is let go") {
+    for (const Vec2 size : {phone, Vec2{320, 568}}) {
+        CAPTURE(size.x);
+        Screen screen(size);
+        screen.input.touch_tap(1, {size.x / 2, size.y / 3});
+        screen.frames();
+        REQUIRE(screen.session->device() == kinetra::Device::touch);
+        const auto entries = screen.session->explained().entries();
+        const auto strip = std::ranges::find(entries, "skatepark.hud.strip", &ui::ExplainEntry::card);
+        REQUIRE(strip != entries.end());
+        CHECK(screen.on_screen() == panels_and_words);
+        const Vec2 on_the_strip{strip->rect.left() + 2, strip->rect.center().y};
+        REQUIRE(on_the_strip.x < size.x / 2);
+        screen.input.touch_down(2, on_the_strip);
+        screen.frames();
+        CHECK(screen.on_screen() == panels_and_words + words_under_a_panel);
+        screen.input.touch_up(2);
+        screen.frames();
+        CHECK(screen.on_screen() == panels_and_words);
+    }
+}
+
+TEST_CASE("The mark of a watched rider costs two draws more only while it lies behind a button") {
+    Screen screen(desktop);
+    screen.tap(Key::v);
+    REQUIRE(screen.session->watch());
+    for (int i = 0; i < 3 && screen.session->watch()->view() != skatepark::WatchView::free; ++i)
+        screen.tap(Key::c);
+    REQUIRE(screen.session->watch()->view() == skatepark::WatchView::free);
+    screen.tap(Key::p);
+    REQUIRE(screen.session->watch()->paused());
+    const auto mark = [&] {
+        const auto &watch = *screen.session->watch();
+        return skatepark::mark_rect(skatepark::eye_camera(watch.eye(), desktop),
+                                    watch.seen().at(watch.chosen().value()));
+    };
+    REQUIRE(mark());
+    CHECK(screen.on_screen() == panels_and_words);
+    const ui::Rect button = skatepark::watch_button_rect(skatepark::WatchAction::next, desktop);
+    const auto behind_it = [&] {
+        const ui::Rect at = mark().value();
+        return kinetra::Aabb{at.corner, at.corner + at.size}.overlaps(
+            {button.corner + Vec2{1, 1}, button.corner + button.size - Vec2{1, 1}});
+    };
+    const auto turn = [&](Key key) {
+        screen.input.press(key);
+        screen.frames(1);
+        screen.input.release(key);
+        screen.frames(1);
+    };
+    for (int i = 0; i < 200 && mark() && !behind_it(); ++i) {
+        const Vec2 off = button.center() - mark()->center();
+        if (std::abs(off.x) > std::abs(off.y))
+            turn(off.x > 0 ? Key::left : Key::right);
+        else
+            turn(off.y > 0 ? Key::up : Key::down);
+    }
+    REQUIRE(mark());
+    REQUIRE(behind_it());
+    CHECK(screen.on_screen() == panels_and_words + words_under_a_panel);
 }
