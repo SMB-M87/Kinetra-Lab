@@ -204,22 +204,18 @@ std::optional<std::vector<OrderForecast>> FloorDraft::forecast() const {
 }
 
 std::optional<ChangeRefusal> FloorDraft::conflict(const Blueprint &from, const Edit &edit) const {
-    if (auto refusal = step_refusal(*run_, from, edit.floor))
-        return refusal;
-    if (!edit.piece || edit.piece->kind != PieceKind::mover)
-        return std::nullopt;
-    const auto grid = grid_of(edit.floor);
-    if (grid.cell(center_of(standing(edit.floor), *edit.piece)) ==
-        grid.cell(center_of(edit.floor, *edit.piece)))
-        return std::nullopt;
-    return ChangeRefusal{FloorConflict::mover_parks, piece_id(edit.floor, *edit.piece)};
+    if (edit.piece && edit.piece->kind == PieceKind::mover &&
+        floor_cell(edit.floor, center_of(standing(edit.floor), *edit.piece)) !=
+            floor_cell(edit.floor, center_of(edit.floor, *edit.piece)))
+        return ChangeRefusal{FloorConflict::mover_parks, piece_id(edit.floor, *edit.piece)};
+    return step_refusal(*run_, from, edit.floor);
 }
 
 FloorDraft::Attempt FloorDraft::attempt(const Blueprint &from, const Change &change) const {
     auto result = change(from);
     if (const auto *refusal = std::get_if<EditRefusal>(&result)) {
-        const bool only_parks = run_ && *refusal == EditRefusal::cell_occupied &&
-                                std::holds_alternative<Edit>(change(standing(from)));
+        const bool taken = *refusal == EditRefusal::cell_occupied || *refusal == EditRefusal::no_free_side;
+        const bool only_parks = run_ && taken && std::holds_alternative<Edit>(change(standing(from)));
         return only_parks ? Refusal{ChangeRefusal{FloorConflict::mover_parks, {}}} : Refusal{*refusal};
     }
     auto &edit = std::get<Edit>(result);
@@ -250,15 +246,15 @@ void FloorDraft::select(std::optional<Piece> piece) {
     say({});
 }
 
+std::optional<int> FloorDraft::refused_cell() const {
+    return grip_ && grip_->action == Grip::Action::move && grip_->refusal ? grip_->target : std::nullopt;
+}
+
 std::vector<Piece> FloorDraft::pieces_under(Vec2 position) const {
     if (run_)
         return pieces_at(standing(recorded()), position);
     const auto cell = floor_cell(recorded(), position);
     return cell ? pieces_in(recorded(), *cell) : std::vector<Piece>{};
-}
-
-std::optional<int> FloorDraft::refused_cell() const {
-    return grip_ && grip_->action == Grip::Action::move && grip_->refusal ? grip_->target : std::nullopt;
 }
 
 void FloorDraft::press(Vec2 position) {

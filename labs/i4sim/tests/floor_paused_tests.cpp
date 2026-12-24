@@ -203,6 +203,10 @@ TEST_CASE("a mover does not go back to its parking place by hand, only by UNDO")
     CHECK(draft.message().empty());
     CHECK(draft.standing().movers[0].position == small_mover("", away).position);
 
+    drag(draft, away, {1500, 900});
+    tap_with(draft, FloorTool::wall, away);
+    REQUIRE(draft.recorded().zones.size() == 1);
+    check_refused(draft, parks_there, [&] { drag(draft, {1500, 900}, home); });
     auto at_home = paused(idle_run(draft.recorded()));
     drag(at_home, home, {1500, 900});
     drag(at_home, {1500, 900}, home);
@@ -211,6 +215,21 @@ TEST_CASE("a mover does not go back to its parking place by hand, only by UNDO")
 }
 
 TEST_CASE("a copy of a mover comes beside the place where it is now") {
+TEST_CASE("a station whose only free side is a parking place is refused for the mover that parks there") {
+    auto floor = hall();
+    floor.movers = {small_mover("near", home)};
+    floor.zones = {{"wall_1", {0, 0}, {200, 200}}, {"wall_2", {400, 0}, {200, 200}}};
+    auto run = idle_run(floor);
+    REQUIRE(run.move_to(0, away));
+    tick(run, 1500);
+    auto draft = paused(run);
+    check_refused(draft, parks_there, [&] { tap_with(draft, FloorTool::kuka, {300, 100}); });
+    tap_with(draft, FloorTool::wall, {300, 500});
+    draft.leave_run();
+    check_refused(draft, "No free cell beside it for a mover to stop.",
+                  [&] { tap_with(draft, FloorTool::kuka, {300, 100}); });
+}
+
     auto draft = paused(mover_away_from_home());
     tap(draft, away);
     draft.copy();
