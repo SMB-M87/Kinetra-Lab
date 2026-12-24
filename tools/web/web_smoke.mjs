@@ -333,6 +333,7 @@ async function watch_check() {
       return new Set(new Uint32Array(context2d.getImageData(0, 0, image.width, image.height).data.buffer)).size;
     }, png.toString('base64'));
   const middle = { x: 120, y: 120, width: 400, height: 180 };
+  const beside_the_strip = { x: 280, y: 180, width: 240, height: 95 };
   const checks = {};
   const rode = (await until(async () => (await page.title()) === 'Skatepark')) && (await after_frames(5));
   await page.focus('#canvas');
@@ -340,12 +341,15 @@ async function watch_check() {
   const opened = rode && (await until(async () => (await page.title()) === 'Skatepark: watch'));
   const running = await after_frames(5);
   const first = await page.screenshot({ clip: middle });
-  await after_frames(5);
-  const moved = !first.equals(await page.screenshot({ clip: middle }));
+  const scenes = [];
+  while (scenes.length < 3 && (await after_frames(5))) {
+    scenes.push(await page.screenshot({ clip: beside_the_strip }));
+  }
+  const moved = scenes.length === 3 && scenes.every((scene, at) => at === 0 || !scene.equals(scenes[at - 1]));
   const seen = await colors(first);
   checks['watch: V opens WATCH'] = opened ? 'ok' : `title ${await page.title()}`;
-  checks['watch: the park is drawn'] = !opened ? 'not in WATCH' : running && seen >= 1000 ? 'ok' : `${seen} colors in the middle`;
-  checks['watch: the picture moves'] = !opened ? 'not in WATCH' : moved ? 'ok' : 'two frames 5 apart were the same';
+  checks['watch: the park is drawn'] = !opened ? 'not in WATCH' : running && seen >= 1500 ? 'ok' : `${seen} colors in the middle`;
+  checks['watch: the picture moves'] = !opened ? 'not in WATCH' : moved ? 'ok' : 'two pictures of the scene 5 frames apart were the same';
   checks['watch: no error'] = errors.length === 0 ? 'ok' : errors.join('; ');
   await page.close();
   console.log(`  watch: ${seen} colors in ${((Date.now() - start) / 1000).toFixed(1)} s`);
