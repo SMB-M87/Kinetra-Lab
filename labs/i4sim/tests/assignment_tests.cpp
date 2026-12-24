@@ -593,3 +593,60 @@ TEST_CASE("work at a station that stops goes over to one that is added in the sa
     CHECK(changed.production().producers()[0].queue.empty());
     CHECK(changed.production().producers()[2].queue == std::vector<std::uint64_t>{first, second});
 }
+
+namespace {
+struct Queued {
+    Simulation simulation;
+    std::uint64_t first{}, second{}, last{};
+};
+
+Queued two_movers_for_three_products(WorkAssignment assignment) {
+    const std::vector<Cell> movers{{4, 0}, {8, 2}, {12, 2}}, stations{{1, 0}};
+    Queued queued{working(with_last_station(hall({16, 3}, movers, stations), {15, 0}), assignment)};
+    auto &simulation = queued.simulation;
+    simulation.toggle_mover(2);
+    queued.first = simulation.add_product(ProductKind::trimmer);
+    queued.second = simulation.add_product(ProductKind::trimmer);
+    queued.last = simulation.add_product(ProductKind::trimmer);
+    for (int tick = 0; tick < 20000 && product(simulation, queued.first).state != ProductState::processing;
+         ++tick)
+        simulation.tick();
+    REQUIRE(product(simulation, queued.first).state == ProductState::processing);
+    REQUIRE(mover_of(simulation, queued.first) == 0U);
+    REQUIRE(mover_of(simulation, queued.second) == 1U);
+    REQUIRE_FALSE(mover_of(simulation, queued.last));
+    return queued;
+}
+}
+
+TEST_CASE("rushed work without a mover takes over in the next tick the one that waits for ordinary work") {
+    for (const auto assignment : {WorkAssignment::nearest, WorkAssignment::together}) {
+        CAPTURE(int(assignment));
+        auto [simulation, first, second, last] = two_movers_for_three_products(assignment);
+        const auto rush = [](std::uint64_t id) {
+            return Disruption{DisruptionKind::rush_order, std::size_t(id), true};
+        };
+        REQUIRE(simulation.disrupt(rush(last)));
+        REQUIRE(simulation.production().producers()[0].queue ==
+                std::vector<std::uint64_t>{first, last, second});
+        finishes_its_work(simulation, 3);
+        simulation.tick();
+        const bool together = assignment == WorkAssignment::together;
+        CHECK(mover_of(simulation, first) == 0U);
+        CHECK(mover_of(simulation, together ? last : second) == 1U);
+        CHECK_FALSE(mover_of(simulation, together ? second : last));
+        CHECK(simulation.fleet().movers[1].product == (together ? last : second));
+    }
+}
+
+TEST_CASE("a rush of work whose mover has left leaves every mover with the work it has") {
+    auto [simulation, first, second, last] = two_movers_for_three_products(WorkAssignment::together);
+    REQUIRE(simulation.disrupt({DisruptionKind::rush_order, std::size_t(first), true}));
+    finishes_its_work(simulation, 3);
+    for (int tick = 0; tick < 100; ++tick) {
+        simulation.tick();
+        REQUIRE(mover_of(simulation, first) == 0U);
+        REQUIRE(mover_of(simulation, second) == 1U);
+        REQUIRE_FALSE(mover_of(simulation, last));
+    }
+}

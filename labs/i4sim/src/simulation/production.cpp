@@ -100,6 +100,7 @@ std::optional<std::size_t> Production::rush(std::uint64_t product) {
         }
     }
     p->rush = true;
+    forget_matching();
     return overtaken;
 }
 
