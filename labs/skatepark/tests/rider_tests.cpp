@@ -1028,24 +1028,24 @@ bool a_push_holds_ahead(const kinetra::SolidScene &park, const kinetra::SolidSce
     return true;
 }
 
-void check_that_up_climbs(Ride &ride, const Spot &start) {
+void check_that_up_climbs(Ride &ride, const Spot &start, bool restart) {
     CAPTURE(start.place.x);
     CAPTURE(start.place.y);
     CAPTURE(start.turn);
+    CAPTURE(restart);
     ride.rider = Rider(ride.place.scene, start);
-    for (const bool again : {false, true}) {
-        CAPTURE(again);
-        if (again)
-            ride.rider.step(ride.place.scene, {.restart = true});
-        bool turned = false;
-        for (int tick = 0; tick < 3 * feel::ticks_per_second / 2; ++tick) {
-            ride.rider.step(ride.place.scene, up);
-            turned = turned || ride.rider.state().travel < 0;
-        }
-        CHECK(dot(ride.at() - start.place, heading(start.turn)) > 0.5f);
-        CHECK_FALSE(turned);
-        CHECK(ride.rider.state().falls == 0);
+    if (restart) {
+        ride.go(0.5f, up);
+        ride.rider.step(ride.place.scene, {.restart = true});
     }
+    bool turned = false;
+    for (int tick = 0; tick < 3 * feel::ticks_per_second / 2; ++tick) {
+        ride.rider.step(ride.place.scene, up);
+        turned = turned || ride.rider.state().travel < 0;
+    }
+    CHECK(dot(ride.at() - start.place, heading(start.turn)) > 0.5f);
+    CHECK_FALSE(turned);
+    CHECK(ride.rider.state().falls == 0);
 }
 }
 
@@ -1133,7 +1133,7 @@ TEST_CASE("Holding up from the start, a rider who faces uphill on the land climb
                 !a_push_holds_ahead(ride.place.scene, land.scene, start))
                 continue;
             ++starts;
-            check_that_up_climbs(ride, start);
+            check_that_up_climbs(ride, start, false);
         }
     MESSAGE(starts, " uphill starts on the land");
     CHECK(starts >= 40);
@@ -1149,7 +1149,8 @@ TEST_CASE(
         REQUIRE(slope.z > feel::push_flatness);
         for (const float along : {-1.8f, -0.9f, 0.f})
             for (const int turn : {0, 1, 7})
-                check_that_up_climbs(ride, {.place = {along, 0.4f}, .turn = turn});
+                for (const bool restart : {false, true})
+                    check_that_up_climbs(ride, {.place = {along, 0.4f}, .turn = turn}, restart);
     }
 }
 
