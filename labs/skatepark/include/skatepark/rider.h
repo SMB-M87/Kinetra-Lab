@@ -25,7 +25,7 @@ struct RiderState {
     float stopped_seconds{}, backing{};
     float still_seconds{}, air_seconds{}, safe_age{};
     kinetra::Pose safe{}, next_safe{};
-    bool proven{};
+    bool proven{}, slips{};
     std::uint64_t ticks{}, falls{}, pops{};
     TrickState tricks{};
 
@@ -65,6 +65,7 @@ class Rider {
     void slow_down(const RideControls &controls, kinetra::RollingControls &out);
     bool meets_an_edge(const kinetra::SolidScene &scene) const;
     void roll_back_from_an_edge(const kinetra::SolidScene &scene, const RideControls &controls);
+    bool slips_from_a_landing() const;
     void move_weight(const RideControls &controls, kinetra::RollingControls &out);
 
     kinetra::RollingBody body_;
