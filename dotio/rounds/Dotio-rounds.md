@@ -35,7 +35,7 @@ With CALM MODE on, the world stands still at once. ROUND OVER shows for the shor
 
 The card shows:
 
-- **what killed you**, an arrow or a kamikaze, and from which side;
+- **what killed you**, an arrow, a kamikaze or [the hunter](Dotio-hunter), and from which side;
 - **four figures**: how long you survived, your kills, the speed of your fastest shot, and the difficulty;
 - **your health in the last five seconds**, with the [killcam](Dotio-killcam) beside it, which plays those same seconds again;
 - **how this compares** with your record at this difficulty, or why the round does not count;
@@ -49,7 +49,7 @@ The settings and the debug menu do not open over the card. The card has its own 
 
 ## The same maze, or another
 
-PLAY AGAIN gives you the *same* maze, from its start. You know the first corridors now, and that is the point: you can do better. If you did exactly the same you would even get exactly the same round, because [one seed gives one run](Dotio-ticks).
+PLAY AGAIN gives you the *same* maze, from its start. You know the first corridors now, and that is the point: you can do better. If the round was your best, [its ghost](Dotio-ghost) plays beside you. If you did exactly the same you would even get exactly the same round, because [one seed gives one run](Dotio-ticks).
 
 For another maze press NEW, or empty the SEED field and press Enter: you get a random one. You can also type a seed, for instance one a friend sent you. It is a whole number from 0 to 4294967295; the card tells you when what you typed is not. While you type, the space bar types a space and does not start a round.
 

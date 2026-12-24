@@ -63,9 +63,9 @@ So the frozen enemies farthest from you leave the game to make room (`Simulation
 
 ## Crates
 
-Here and there stands a crate, one to a room. It is a loose thing that does nothing by itself: you and the enemies push it, and a shot gives it a knock. It stops arrows, so you can push one into a corridor and hide behind it.
+Here and there stands a crate, one to a room. It is a loose thing that does nothing by itself: you and the enemies push it, and a shot gives it a knock. It stops arrows, so you can push one into a corridor and hide behind it. One of three shows cracks: two of your shots break it, and [a gift](Dotio-gifts#where-gifts-come-from) lies there.
 
-A crate is only remembered while it is near. Leave it far behind and it is gone, and when you return it stands in its old place again. The same holds for everything that is not wall. The world is not saved.
+A crate is only remembered while it is near. Leave it far behind and it is gone, and when you return it stands in its old place again. The same holds for everything that is not wall, with one exception: what you broke, opened or took stays gone until the next round.
 
 ## One set of walls
 

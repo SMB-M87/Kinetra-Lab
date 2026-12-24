@@ -20,17 +20,20 @@ Both bars run from 0 to 100.
 | You shoot | | −10 |
 | An arrow hits you | −10 | |
 | A kamikaze reaches you | −30 | |
+| The hunter touches you, at most once a second | −20 | |
 | You shoot an enemy dead | +10 | |
 | You shoot a recovering enemy dead | +40 | +40 |
 | You shoot a kamikaze dead | +20 | +20 |
 | You walk into an enemy | | +20 |
 | You walk into a recovering enemy | +40 | +40 |
 
+[Gifts](Dotio-gifts#what-a-gift-gives) that lie in the maze or that a fallen enemy leaves fill the bars as well.
+
 Two things follow from this table.
 
 **Holding the fire button empties you.** You can shoot three times a second, which costs 30 mana, while only 6 comes back. A full bar is gone in a few seconds. After that you shoot about twice in three seconds.
 
-**The best target is the one that is running away.** An enemy that is reloading gives four times as much as one that is shooting at you. Touching it is as good as shooting it, and free: walk into any enemy except a kamikaze and it is gone. But a catch is not a kill. It does not make your shots faster, and it does not count on the end screen.
+**The best target is the one that is running away.** An enemy that is reloading gives four times as much as one that is shooting at you. Touching it is as good as shooting it, and free: walk into any enemy except a kamikaze or [the hunter](Dotio-hunter) and it is gone. But a catch is not a kill. It does not make your shots faster, and it does not count on the end screen.
 
 Your shots start slow and get faster with every kill, until after a hundred kills they fly more than twice as fast. A shot stops at the first thing it meets: a wall, a crate or an enemy.
 
@@ -38,11 +41,11 @@ An enemy has nine or ten arrows before it must reload. It shoots at most once pe
 
 ## The four difficulties
 
-The difficulty changes the enemies only. You, your shots and the maze are the same on all four.
+The difficulty changes the enemies, and [how often one leaves a gift](Dotio-gifts#where-gifts-come-from). You, your shots and the maze are the same on all four. How many enemies are elite and when a hunter comes has [a table of its own](Dotio-hunter#when-they-come).
 
 | | EASY | MEDIUM | HARD | LEGENDARY |
 | --- | --- | --- | --- | --- |
-| Hits to kill an enemy | 1 | 2 | 3 | 4 |
+| Hits to kill an ordinary enemy | 1 | 2 | 3 | 4 |
 | Enemies near you at most | 8 | 12 | 18 | 24 |
 | How fast new ones appear | 1 | 1.5 | 2 | 2.5 |
 | How much a crowd holds back new ones | 1 | 0.7 | 0.5 | 0.4 |

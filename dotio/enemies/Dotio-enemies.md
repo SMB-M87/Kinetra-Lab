@@ -24,7 +24,7 @@ And if you have wounded it so badly that the next hit kills it, it may stop cari
 
 ## The five states
 
-Each of these moods is a *state*: a set of behavior with its own way of moving and its own reasons to stop. An enemy is always in exactly one.
+Each of these moods is a *state*: a set of behavior with its own way of moving and its own reasons to stop. An enemy is always in exactly one. [The hunter](Dotio-hunter#how-it-hunts) has a sixth of its own, which no other enemy ever enters.
 
 ```mermaid
 stateDiagram-v2
@@ -51,7 +51,7 @@ An enemy looks and decides twenty times per second. In between it only moves. In
 
 ## Colors and signs
 
-In normal play you cannot see what an enemy is up to. Every enemy is orange-red with a cross, except a kamikaze, which is violet with an exclamation mark. You have to judge the rest from how it moves. Only when you take one down does the [ring around it](Dotio-playing#hits-rings-and-cleared-waves) show the color of the state it was in.
+In normal play you cannot see what an enemy is up to. Every enemy is orange-red with a cross, except a kamikaze, which is violet with an exclamation mark. [An elite and the hunter](Dotio-hunter) carry marks of their own. You have to judge the rest from how it moves. Only when you take one down does the [ring around it](Dotio-playing#hits-rings-and-cleared-waves) show the color of the state it was in.
 
 Debug mode shows each state:
 

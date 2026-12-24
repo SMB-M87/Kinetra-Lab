@@ -41,7 +41,7 @@ A *suite* is a group of tests with one name in CTest. The name in the second col
 
 | What it guards | Suite |
 | --- | --- |
-| The maze, routes, hiding, enemies, combat, difficulty, the end of a round, the group hunt, stepping aside, and recorded rounds that must stay the same | `kinetra_dotio` |
+| The maze, routes, hiding, enemies, elites, the hunter, gifts, cages, the ally, combat, difficulty, the end of a round, the group hunt, stepping aside, and recorded rounds that must stay the same | `kinetra_dotio` |
 | An enemy hunts the same when the world is turned or moved ([below](#metamorphic-relations)) | `kinetra_dotio_metamorphic` |
 | Which round becomes a record | `kinetra_dotio_record` |
 
@@ -50,7 +50,8 @@ A *suite* is a group of tests with one name in CTest. The name in the second col
 | What it guards | Suite |
 | --- | --- |
 | A stored round goes on exactly as the original, and so does the killcam | `kinetra_dotio_snapshot` |
-| A replay comes out as the round it was made from, also the one kept from an earlier version | `kinetra_dotio_replay` |
+| A replay comes out as the round it was made from, also the one kept in the repository | `kinetra_dotio_replay` |
+| The [ghost](Dotio-ghost) stays in step with the round and never changes it; when it comes and goes in a session | `kinetra_dotio_ghost`, `kinetra_dotio_ghost_session` |
 
 **What you see and what is saved**
 
@@ -60,7 +61,7 @@ A *suite* is a group of tests with one name in CTest. The name in the second col
 | The [rings, shakes and texts](Dotio-playing#hits-rings-and-cleared-waves): when they come, what counts as a wave, calm mode, and never a change to the round | `kinetra_dotio_feedback` |
 | Everything on screen has a help card; the map and moving the bars | `kinetra_dotio_explain` |
 | Everything that has to be drawn for real, with touch included; needs a graphics driver | `kinetra_dotio_graphics` |
-| The saved files: record, difficulty, places on screen and replays, also when a file is damaged | `kinetra_dotio_record_file`, `kinetra_dotio_settings_file`, `kinetra_dotio_hud_file`, `kinetra_dotio_replay_file` |
+| The saved files: record, difficulty, the ghost's switch, places on screen and replays, also when a file is damaged | `kinetra_dotio_record_file`, `kinetra_dotio_settings_file`, `kinetra_dotio_hud_file`, `kinetra_dotio_replay_file` |
 
 **Programs that play**
 

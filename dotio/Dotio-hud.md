@@ -45,12 +45,12 @@ Everything Dotio draws has such a card. A test plays every difficulty with all l
 
 Dotio plays five sounds:
 
-- **You are hit:** your health went down.
+- **You are hit** by an arrow, a kamikaze or the hunter.
 - **You catch an enemy** by walking into it, softly. If your mana is already full you hear nothing, because the game notices a catch by your mana going up.
 - **You die.**
-- **An enemy turns kamikaze:** a warning, at most once every two seconds. This is the one to listen for, since such an enemy comes straight at you.
+- **An enemy turns kamikaze:** a warning, at most once every two seconds. This is the one to listen for, since such an enemy comes straight at you. The same sound, a little louder, announces [a hunter](Dotio-hunter#the-hunter-is-announced).
 - **You press a button.** You can switch this one off in SETTINGS.
 
 A kill makes no sound. If you hold the fire button, it would drown out everything else.
 
-The rules of the game know nothing about sound. After each frame, `SoundMoments` in [sound.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/presentation/sound.h) compares the world with the frame before and decides from the difference what to play. Switching the sound off can therefore never change a round.
+The rules of the game know nothing about sound. After each frame, `SoundMoments` in [sound.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/presentation/sound.h) looks at what happened in it and how the world differs from the frame before, and decides from that what to play. Switching the sound off can therefore never change a round.

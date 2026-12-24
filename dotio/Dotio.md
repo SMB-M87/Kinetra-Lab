@@ -24,7 +24,7 @@ Dotio is a survival game. You walk through a maze that never ends while enemies 
 
 Subpages:
 
-- The game: [Playing Dotio](Dotio-playing) · [The map](Dotio-map) · [Bars, help and sound](Dotio-hud) · [How an enemy decides](Dotio-enemies) · [Combat and difficulty](Dotio-combat) · [When you die](Dotio-rounds) · [The killcam](Dotio-killcam) · [Watching a run again](Dotio-replay)
+- The game: [Playing Dotio](Dotio-playing) · [The map](Dotio-map) · [Bars, help and sound](Dotio-hud) · [How an enemy decides](Dotio-enemies) · [Combat and difficulty](Dotio-combat) · [Elites and the hunter](Dotio-hunter) · [Gifts, cages and allies](Dotio-gifts) · [When you die](Dotio-rounds) · [The killcam](Dotio-killcam) · [Watching a run again](Dotio-replay) · [The ghost of your best run](Dotio-ghost)
 - How it works: [The endless maze](Dotio-maze) · [Moving through the maze](Dotio-movement) · [Hunting as a group](Dotio-pursuit) · [One seed, one run](Dotio-ticks) · [Changing Dotio](Dotio-code) · [Tests](Dotio-tests)
 - Programs that play: [An agent that plays Dotio](Dotio-agent) · [Steering Dotio from a program](Dotio-agent-channel) · [Training the agent](Dotio-agent-training)
 
@@ -65,13 +65,13 @@ stateDiagram-v2
 
 *Takeaway:* breaking its line of sight is your best weapon, and an enemy with one hit left is the most dangerous one.
 
-In normal play all enemies look the same, except a kamikaze. In debug mode each state has a color and a sign. [How an enemy decides](Dotio-enemies) follows one enemy through its life and explains when it hides and when it charges. [Moving through the maze](Dotio-movement) tells how it gets there without walking into walls.
+In normal play all enemies look the same, except a kamikaze, an elite and [the hunter](Dotio-hunter), which comes for you every few minutes. In debug mode each state has a color and a sign. [How an enemy decides](Dotio-enemies) follows one enemy through its life and explains when it hides and when it charges. [Moving through the maze](Dotio-movement) tells how it gets there without walking into walls.
 
 ## Combat and difficulty
 
-Shooting costs mana, and mana comes back slowly, so you cannot hold the button for ever. Killing an enemy gives you some health. An enemy that is reloading gives the most, and you can even take it by walking into it.
+Shooting costs mana, and mana comes back slowly, so you cannot hold the button for ever. [Gifts](Dotio-gifts) in dead ends and from fallen enemies fill you up sooner. Killing an enemy gives you some health. An enemy that is reloading gives the most, and you can even take it by walking into it.
 
-The difficulties change only the enemies: how many there are, how fast they are, how well they aim and how many hits they take. You and the maze stay the same. [Combat and difficulty](Dotio-combat) has the numbers.
+The difficulties change the enemies: how many there are, how fast they are, how well they aim and how many hits they take. You and the maze stay the same. [Combat and difficulty](Dotio-combat) has the numbers.
 
 ## Pursuit search
 
@@ -81,13 +81,13 @@ This is off by default; the row STRENGTH in the debug menu turns it on. [Hunting
 
 ## The maze
 
-The maze is not stored anywhere. It is computed just ahead of you, and always the same way for the same seed. Only a square around you exists in memory, and it moves along when you walk. Come back to a place and the walls stand where they stood, but the enemies have changed.
+The maze is not stored anywhere. It is computed just ahead of you, and always the same way for the same seed. Only a square around you exists in memory, and it moves along when you walk. Come back to a place and the walls stand where they stood, but the enemies have changed. Its dead ends are worth the walk: each holds [a gift or a caged ally](Dotio-gifts).
 
 [The endless maze](Dotio-maze) tells how two pieces that know nothing of each other still fit together.
 
 ## When you die
 
-The world slows down and stops, and a card tells what hit you and how long you lasted. Beside it, a [killcam](Dotio-killcam) plays your last five seconds again. The longest round per difficulty is your record. Play again and you get the same maze, unless you ask for another.
+The world slows down and stops, and a card tells what hit you and how long you lasted. Beside it, a [killcam](Dotio-killcam) plays your last five seconds again. The longest round per difficulty is your record. Play again and you get the same maze, unless you ask for another; in the maze of your record its [ghost](Dotio-ghost) plays beside you.
 
 [When you die](Dotio-rounds) tells which rounds count. And if you want to see more than five seconds, [watch the whole run again](Dotio-replay), faster, slower or from above.
 
@@ -99,7 +99,7 @@ The same seed and the same input therefore always give exactly the same round. T
 
 ## An agent that plays
 
-Dotio can be played by a program too, without a window: it sends lines such as `go 0.6 -0.8` and asks what there is to see. There is a [ready-made player](Dotio-agent) that way. It survives EASY and usually MEDIUM until its limit of twenty minutes, but on LEGENDARY it usually lasts about half a minute. A slower player that [tries its moves first](Dotio-agent#looking-ahead) gets much further there.
+Dotio can be played by a program too, without a window: it sends lines such as `go 0.6 -0.8` and asks what there is to see. There is a [ready-made player](Dotio-agent) that way. It gets far on EASY and MEDIUM, but on LEGENDARY it usually lasts [about half a minute](Dotio-agent#how-far-it-gets). A slower player that [tries its moves first](Dotio-agent#looking-ahead) gets much further there.
 
 If you want to write your own, begin with [steering Dotio from a program](Dotio-agent-channel).
 
