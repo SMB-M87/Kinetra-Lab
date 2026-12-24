@@ -51,6 +51,14 @@ Closed closed_while_building(Way way = Way::keys, std::string name = "Mine") {
     return closed;
 }
 
+Closed closed_with_a_copy() {
+    Closed closed{.built = field(2), .file = skatepark::write_park(kept_field("Mine", 1)).text};
+    closed.store->write(mine, closed.file);
+    const std::string name = "Mine", entry(mine);
+    skatepark::UnsavedPark(closed.store, false).follow({closed.built, field_start, name, entry, true}, 0);
+    return closed;
+}
+
 bool copied(const MoodyStore &store) {
     return store.read(skatepark::unsaved_entry).has_value();
 }
@@ -315,6 +323,102 @@ TEST_CASE("The unsaved park of a saved one that is gone or renamed never overwri
         if (!gone)
             CHECK(closed.store->read(mine) == other);
     }
+}
+
+TEST_CASE("GO ON waits while the saved park cannot be read, and then still saves to that park" *
+          doctest::test_suite("long")) {
+    for (const auto mood : {MoodyStore::Mood::refuses_listing, MoodyStore::Mood::refuses_reading})
+        for (const auto way : ways) {
+            CAPTURE(static_cast<int>(mood));
+            CAPTURE(static_cast<int>(way));
+            const auto closed = closed_with_a_copy();
+            const auto text = closed.store->read(skatepark::unsaved_entry);
+            Player next(way, small_phone, closed.store);
+            closed.store->feels(mood);
+            for (int tries = 0; tries < 2; ++tries) {
+                next.press(ParksButton::yes);
+                REQUIRE(next.parks().visible());
+                CHECK(next.parks().page() == ParksPage::question);
+                CHECK(next.parks().told().find("\"Mine\" could not be read") != std::string::npos);
+                const auto &words = next.picture().words;
+                CHECK(std::ranges::any_of(
+                    words, [](const auto &line) { return line.text.find("again.") != std::string::npos; }));
+                CHECK(next.offers(ParksButton::other));
+                CHECK(next.session->park() == field());
+            }
+            closed.store->feels(MoodyStore::Mood::fine);
+            CHECK(closed.store->read(skatepark::unsaved_entry) == text);
+            next.press(ParksButton::yes);
+            CHECK_FALSE(next.parks().visible());
+            CHECK(next.session->park() == closed.built);
+            next.open_parks();
+            CHECK(next.parks().entry() == mine);
+            next.press(ParksButton::save);
+            next.touch.frames(1);
+            CHECK(skatepark::load_park(*closed.store, mine).kept.park == closed.built);
+            CHECK(closed.store->entries().size() == 1);
+        }
+}
+
+TEST_CASE("A list that could not be read when the question came does not make the saved park gone") {
+    const auto closed = closed_with_a_copy();
+    closed.store->feels(MoodyStore::Mood::refuses_listing);
+    Player next(Way::keys, desktop, closed.store);
+    REQUIRE(next.parks().page() == ParksPage::question);
+    closed.store->feels(MoodyStore::Mood::fine);
+    next.press(ParksButton::yes);
+    CHECK(next.session->park() == closed.built);
+    next.open_parks();
+    CHECK(next.parks().entry() == mine);
+}
+
+TEST_CASE("After a saved park that could not be read, NOT NOW keeps the copy and THROW IT AWAY removes it" *
+          doctest::test_suite("long")) {
+    for (const auto button : {ParksButton::no, ParksButton::other}) {
+        CAPTURE(static_cast<int>(button));
+        const auto closed = closed_with_a_copy();
+        Player next(Way::keys, desktop, closed.store);
+        closed.store->feels(MoodyStore::Mood::refuses_listing);
+        next.press(ParksButton::yes);
+        REQUIRE(next.parks().visible());
+        next.press(button);
+        CHECK_FALSE(next.parks().visible());
+        CHECK(copied(*closed.store) == (button == ParksButton::no));
+        closed.store->feels(MoodyStore::Mood::fine);
+        CHECK(closed.store->read(mine) == closed.file);
+        next.tap(Key::b);
+        CHECK(next.parks().visible() == (button == ParksButton::no));
+    }
+}
+
+TEST_CASE("A copy of no saved park goes on as a new park while the store cannot be read" *
+          doctest::test_suite("long")) {
+    const auto park = skatepark::write_park(kept_field("Mine", 1)).text;
+    for (const std::string entry : {"", "reversi/mine.json", "../mine.json"}) {
+        CAPTURE(entry);
+        auto store = std::make_shared<MoodyStore>();
+        store->write(skatepark::unsaved_entry,
+                     kinetra_lab::encode_scene(skatepark::unsaved_format, skatepark::unsaved_version, "Mine",
+                                               "", {{"entry", entry}, {"park", park}}));
+        Player next(Way::keys, desktop, store);
+        REQUIRE(next.parks().page() == ParksPage::question);
+        store->feels(MoodyStore::Mood::refuses_listing);
+        next.press(ParksButton::yes);
+        CHECK_FALSE(next.parks().visible());
+        CHECK(next.session->park() == field(1));
+        CHECK(next.parks().entry().empty());
+    }
+}
+
+TEST_CASE("A copy of a saved park that is damaged goes on as a new park, and the damaged file stays") {
+    const auto closed = closed_with_a_copy();
+    closed.store->write(mine, "{");
+    Player next(Way::keys, desktop, closed.store);
+    next.press(ParksButton::yes);
+    CHECK(next.session->park() == closed.built);
+    next.open_parks();
+    CHECK(next.parks().entry().empty());
+    CHECK(closed.store->read(mine) == "{");
 }
 
 TEST_CASE("A preview and a session without a store offer nothing and write nothing") {

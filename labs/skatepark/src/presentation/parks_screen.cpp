@@ -607,7 +607,7 @@ void ParksScreen::press(const ParksPress &on, const ParkNow &now, ParksStep &don
 void ParksScreen::go_back() {
     note_ = {};
     const bool offered = page_ == ParksPage::question && question_ == Question::resume;
-    if (offered && brought()) {
+    if (offered && waiting() && brought()) {
         files_.let_go();
         refused_.clear();
         tell("The file was not opened. Choose what happens to this park first, then open the file again.",
@@ -907,7 +907,7 @@ bool ParksScreen::offer(const Park &now, const kinetra::Input &input, kinetra::D
     begin(now, input, device);
     if (const auto &found = *copy_.waiting(); found.file.ridable()) {
         const auto saved = saved_before(found);
-        if (saved && saved->kept.park == found.file.kept.park) {
+        if (saved && saved->ridable() && saved->kept.park == found.file.kept.park) {
             copy_.drop();
             visible_ = false;
             return false;
@@ -932,10 +932,10 @@ void ParksScreen::close(const ParkNow &now) {
 }
 
 std::optional<ParkFile> ParksScreen::saved_before(const UnsavedFile &found) {
-    if (!shelf_.at(found.entry))
+    if (!ParkShelf::keeps(found.entry))
         return std::nullopt;
     auto saved = shelf_.open(found.entry);
-    if (!saved.ridable() || saved.kept.name != found.file.kept.name)
+    if (!saved.unread && (!saved.ridable() || saved.kept.name != found.file.kept.name))
         return std::nullopt;
     return saved;
 }
@@ -960,8 +960,14 @@ void ParksScreen::resume(ParksStep &done) {
         tell(too_many_shapes(copy_.waiting()->file.kept.name), true);
         return;
     }
+    const auto saved = saved_before(*copy_.waiting());
+    if (saved && saved->unread) {
+        tell(in_quotes(copy_.waiting()->file.kept.name) +
+                 " could not be read just now. Your changes still wait: try again.",
+             true);
+        return;
+    }
     auto found = copy_.resume();
-    const auto saved = saved_before(found);
     entry_ = saved ? found.entry : std::string();
     name_ = found.file.kept.name;
     kept_.reset();
