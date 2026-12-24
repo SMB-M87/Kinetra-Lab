@@ -853,7 +853,8 @@ class RandomEditor {
 };
 }
 
-TEST_CASE("what a random edit, UNDO or REDO of a paused run accepts is what CONTINUE accepts") {
+TEST_CASE("what a random edit, UNDO or REDO of a paused run accepts is what CONTINUE accepts" *
+          doctest::test_suite("long")) {
     std::map<std::string, std::size_t> lines;
     std::size_t accepted = 0, kept_movers = 0, forecasts = 0;
     for (const auto &file : test::shipped_floors()) {
@@ -1114,7 +1115,8 @@ TEST_CASE("a mover goes back to its parking place by hand when that is not the m
     CHECK(gone_on(draft).fleet().movers[0].body.position == home);
 }
 
-TEST_CASE("the forecast is what the run does with closed aisles and with failed and shut-in movers") {
+TEST_CASE("the forecast is what the run does with closed aisles and with failed and shut-in movers" *
+          doctest::test_suite("long")) {
     Seen seen;
     for (const auto &file : test::shipped_floors()) {
         const auto name = file.stem().string();
