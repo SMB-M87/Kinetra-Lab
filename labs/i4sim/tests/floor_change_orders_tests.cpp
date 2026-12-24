@@ -966,6 +966,50 @@ TEST_CASE("an order with a mover finds the station in reach beside several behin
     check_completes(more, 10 * minute);
 }
 
+TEST_CASE("without route planning an order with a mover takes the station its straight line reaches") {
+    struct Case {
+        Vec2 mover;
+        float lowest_wall;
+        std::vector<Vec2> stations;
+        bool arrives;
+    };
+    for (const auto &[place, lowest_wall, stations, arrives] :
+         {Case{{1700, 700}, 1100, {{300, 500}, {100, 500}, {3700, 500}}, true},
+          Case{{1700, 1100}, 1300, {{300, 500}, {100, 900}}, false}}) {
+        CAPTURE(arrives);
+        auto floor = hall({4000, 1400});
+        floor.movers = {small_mover("mover", place)};
+        for (float y = 100; y <= lowest_wall; y += 200)
+            if (y != 700)
+                floor = walled(floor, {1100, y});
+        auto run = hall_run(placed(floor, Model::kuka, {1700, 300}));
+        auto straight = run.motion_settings();
+        straight.path_planning = false;
+        run.configure_motion(straight);
+        run.add_product(ProductKind::trimmer);
+        run.tick();
+        REQUIRE(order(run, 1)->mover == 0);
+        auto changed = changed_floor(run, floor);
+        const auto cell = std::size_t(changed.floor_plan().grid().cell({1100, 700}));
+        REQUIRE(changed.disrupt({DisruptionKind::aisle_block, cell, true}));
+        tick(changed, 200);
+        REQUIRE_FALSE(changed.fleet().movers.front().moving());
+        auto wanted = floor;
+        for (const Vec2 station : stations)
+            wanted = placed(wanted, Model::kuka, station);
+        const auto reached = wanted.producers.back().id;
+        auto more = changed_floor(changed, wanted);
+        more.tick();
+        CHECK(order(more, 1)->mover == 0);
+        CHECK(station_named(more, reached)->queue == std::vector<std::uint64_t>{1});
+        check_restores(more, 1000);
+        if (!arrives)
+            continue;
+        run_until(more, [](const Simulation &at) { return order(at, 1)->step == 2; });
+        CHECK(station_named(more, reached)->interactions == 2);
+    }
+}
+
 TEST_CASE("many orders with a mover that are cut off at once look for a station a few in a tick") {
     auto floor = hall({4800, 2000});
     for (int i = 0; i < 12; ++i)

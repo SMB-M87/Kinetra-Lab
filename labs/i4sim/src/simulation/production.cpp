@@ -282,7 +282,7 @@ bool Production::join_in_reach(Product &product, Goals &goals, std::vector<Vec2>
         skipped_[station] = true;
         ++failed_searches_;
         if (carried && !searched) {
-            skip_out_of_reach(movers[*product.mover], goals.floor);
+            skip_out_of_reach(movers[*product.mover], goals);
             continue;
         }
         if (carried)
@@ -294,8 +294,10 @@ bool Production::join_in_reach(Product &product, Goals &goals, std::vector<Vec2>
     }
 }
 
-void Production::skip_out_of_reach(const Mover &m, const FloorPlan &floor) {
+void Production::skip_out_of_reach(const Mover &m, const Goals &goals) {
+    const auto &floor = goals.floor;
     const auto &grid = floor.grid();
+    const bool straight = !goals.motion.settings.path_planning;
     const auto inside = floor.closed_aisles_at(m.body.position);
     std::vector<bool> reached(std::size_t(grid.width()) * std::size_t(grid.height()));
     static_cast<void>(grid.search(
@@ -304,11 +306,14 @@ void Production::skip_out_of_reach(const Mover &m, const FloorPlan &floor) {
             reached[std::size_t(cell)] = true;
             return false;
         },
-        [&](int cell) { return !floor.closed_for(cell, inside); }, m.body.half_extents));
-    for (std::size_t i = 0; i < producers_.size(); ++i)
-        if (const int stop = grid.cell(floor.processing_goal(producers_[i].definition.processing_position));
-            stop < 0 || !reached[std::size_t(stop)])
+        [&](int cell) { return straight || !floor.closed_for(cell, inside); }, m.body.half_extents));
+    for (std::size_t i = 0; i < producers_.size(); ++i) {
+        const Vec2 stop = floor.processing_goal(producers_[i].definition.processing_position);
+        const int cell = grid.cell(stop);
+        if (cell < 0 || !reached[std::size_t(cell)] ||
+            (straight && floor.crosses_closed(m.body.position, {&stop, 1}, inside)))
             skipped_[i] = true;
+    }
 }
 
 bool Production::in_reach(Product &product, std::size_t station, Goals &goals, std::vector<Vec2> &departure) {
