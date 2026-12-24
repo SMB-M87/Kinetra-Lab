@@ -45,22 +45,37 @@ std::vector<Body> TerrainStreamer::unloaded(Aabb area) const {
 }
 
 bool TerrainStreamer::way_clear(float radius, Vec2 from, Vec2 to, const ContactSettings &contact) const {
+    return way_clear(radius, radius, from, to, contact);
+}
+
+bool TerrainStreamer::way_clear(float radius, float core, Vec2 from, Vec2 to,
+                                const ContactSettings &contact) const {
     Body sweep;
     sweep.shape = Shape::circle;
     sweep.position = from;
     sweep.radius = radius;
-    for (const auto index : loaded_near(swept_box_bounds(from, to, {radius, radius})))
-        if (sweep_circle(sweep, to, loaded_[index], contact))
+    for (const auto index : loaded_near(swept_box_bounds(from, to, {radius, radius}))) {
+        const auto hit = sweep_circle(sweep, to, loaded_[index], contact);
+        if (!hit)
+            continue;
+        const float beside = radius - hit->contact.penetration;
+        if (hit->fraction > 0 || beside <= core)
             return false;
+        Body narrowed = sweep;
+        narrowed.radius = beside - contact.penetration_slop;
+        if (sweep_circle(narrowed, to, loaded_[index], contact))
+            return false;
+    }
     return true;
 }
 
 BodySweep TerrainStreamer::body_clear(const Body &body, const ContactSettings &contact) const {
-    return {this, &contact, bounding_radius(body) - contact.penetration_slop};
+    return {this, &contact, bounding_radius(body) - contact.penetration_slop,
+            inner_radius(body) - contact.penetration_slop};
 }
 
 bool BodySweep::operator()(Vec2 from, Vec2 to) const {
-    return terrain->way_clear(radius, from, to, *contact);
+    return terrain->way_clear(radius, core, from, to, *contact);
 }
 
 void TerrainStreamer::index_loaded() {

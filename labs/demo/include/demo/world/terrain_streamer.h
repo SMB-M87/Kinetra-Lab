@@ -22,7 +22,7 @@ class TerrainStreamer;
 struct BodySweep {
     const TerrainStreamer *terrain{};
     const kinetra::ContactSettings *contact{};
-    float radius{};
+    float radius{}, core{};
     bool operator()(kinetra::Vec2 from, kinetra::Vec2 to) const;
 };
 
@@ -50,6 +50,8 @@ class TerrainStreamer {
     bool loads(Terrain::Coordinate chunk, std::size_t body) const;
     std::vector<kinetra::Body> unloaded(kinetra::Aabb area) const;
     bool way_clear(float radius, kinetra::Vec2 from, kinetra::Vec2 to,
+                   const kinetra::ContactSettings &contact) const;
+    bool way_clear(float radius, float core, kinetra::Vec2 from, kinetra::Vec2 to,
                    const kinetra::ContactSettings &contact) const;
     BodySweep body_clear(const kinetra::Body &body, const kinetra::ContactSettings &contact) const;
     std::vector<std::size_t> loaded_near(kinetra::Aabb area) const { return index_.query(area); }

@@ -28,6 +28,7 @@
 #include <cstdlib>
 #include <limits>
 #include <new>
+#include <numbers>
 #include <optional>
 #include <random>
 #include <set>
@@ -280,6 +281,79 @@ TEST_CASE("a body that touches a wall is clear along and off it, and not through
     const auto clear = terrain.body_clear(body, bodies.world().contact_settings);
     CHECK(clear(body.position, body.position + Vec2{0, 3}));
     CHECK(clear(body.position, body.position + Vec2{-3, 1}));
+    CHECK_FALSE(clear(body.position, body.position + Vec2{4, 0}));
+
+    for (const float angle : {0.f, 0.6f})
+        for (const float gap : {0.f, 0.2f, 0.35f}) {
+            CAPTURE(angle);
+            CAPTURE(gap);
+            auto wall = kinetra::box_body({0, 0}, {1, 6}, kinetra::Motion::fixed);
+            wall.angle = angle;
+            terrain.arrange({wall}, {{-20, -20}, {20, 20}});
+            auto box = at(0);
+            box.shape = kinetra::Shape::box;
+            box.half_extents = {0.4f, 0.65f};
+            box.position = kinetra::rotated(Vec2{-1.4f - gap, 0}, angle);
+            box.angle = angle;
+            const auto box_clear = terrain.body_clear(box, bodies.world().contact_settings);
+            const auto way = [&](Vec2 travel) {
+                return box_clear(box.position, box.position + kinetra::rotated(travel, angle));
+            };
+            CHECK(way({0, 3}));
+            CHECK(way({0, -3}));
+            CHECK(way({-3, 0}));
+            CHECK(way({-3, 1}));
+            CHECK_FALSE(way({4, 0}));
+            CHECK_FALSE(way({4, 3}));
+            CHECK_FALSE(way({0.5f, 3}));
+        }
+
+    terrain.arrange({kinetra::box_body({0, 0}, {1, 6}, kinetra::Motion::fixed)}, {{-20, -20}, {20, 20}});
+    auto triangle = kinetra::regular_polygon(3, 0.8f);
+    triangle.position = {-1.5f, 0};
+    triangle.angle = std::numbers::pi_v<float>;
+    const auto triangle_clear = terrain.body_clear(triangle, bodies.world().contact_settings);
+    CHECK(triangle_clear(triangle.position, triangle.position + Vec2{0, 3}));
+    CHECK(triangle_clear(triangle.position, triangle.position + Vec2{-3, 0}));
+    CHECK_FALSE(triangle_clear(triangle.position, triangle.position + Vec2{4, 0}));
+}
+
+TEST_CASE("a box beside a wall is not clear into a wall ahead that its corner or its turn reaches (#247)") {
+    BodyStore bodies;
+    const auto beside = kinetra::box_body({0, 0}, {1, 6}, kinetra::Motion::fixed);
+    auto box = at(-1.6f);
+    box.shape = kinetra::Shape::box;
+    box.half_extents = {0.4f, 0.65f};
+    const auto clear = [&](const Body &other, Vec2 travel) {
+        TerrainStreamer terrain(1);
+        terrain.arrange({beside, other}, {{-20, -20}, {20, 20}});
+        return terrain.body_clear(box, bodies.world().contact_settings)(box.position, box.position + travel);
+    };
+    const auto in_corner_way = kinetra::box_body({-2.9f, 3}, {1, 1}, kinetra::Motion::fixed);
+    const auto in_turning_way = kinetra::box_body({-3.2f, 3}, {1, 1}, kinetra::Motion::fixed);
+    const auto out_of_the_way = kinetra::box_body({-3.4f, 3}, {1, 1}, kinetra::Motion::fixed);
+    CHECK_FALSE(clear(in_corner_way, {0, 3}));
+    CHECK_FALSE(clear(in_turning_way, {0, 3}));
+    CHECK(clear(out_of_the_way, {0, 3}));
+    CHECK(clear(in_corner_way, {0, -3}));
+
+    const auto touched_ahead = kinetra::box_body({-2, 1.85f}, {3, 1}, kinetra::Motion::fixed);
+    CHECK_FALSE(clear(touched_ahead, {0, 3}));
+    CHECK_FALSE(clear(touched_ahead, {-1, 3}));
+    CHECK(clear(touched_ahead, {-3, 0}));
+    CHECK(clear(touched_ahead, {0, -3}));
+}
+
+TEST_CASE("a circle pressed deeper than the slop into a wall has no clear way (#247)") {
+    BodyStore bodies;
+    TerrainStreamer terrain(1);
+    terrain.arrange({kinetra::box_body({0, 0}, {1, 6}, kinetra::Motion::fixed)}, {{-20, -20}, {20, 20}});
+    auto body = at(-1.45f);
+    body.shape = kinetra::Shape::circle;
+    body.radius = 0.5f;
+    const auto clear = terrain.body_clear(body, bodies.world().contact_settings);
+    CHECK_FALSE(clear(body.position, body.position + Vec2{0, 3}));
+    CHECK_FALSE(clear(body.position, body.position + Vec2{-3, 0}));
     CHECK_FALSE(clear(body.position, body.position + Vec2{4, 0}));
 }
 
