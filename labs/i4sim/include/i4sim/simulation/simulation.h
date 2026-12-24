@@ -63,6 +63,9 @@ class Simulation {
     const detail::Fleet &fleet() const { return fleet_; }
     const detail::FloorPlan &floor_plan() const { return floor_; }
     const detail::Production &production() const { return production_; }
+    bool has_room(std::size_t mover, std::size_t station) {
+        return production_.has_room(fleet_.movers[mover], station, goals());
+    }
     const detail::Traffic &traffic() const { return traffic_; }
     const detail::PredictivePassing &passing() const { return passing_; }
     const detail::MotionStep &motion() const { return motion_step_; }

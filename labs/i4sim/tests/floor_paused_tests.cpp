@@ -10,6 +10,7 @@
 
 #include <doctest/doctest.h>
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/physics.h>
 
 #include <algorithm>
 #include <array>
@@ -364,16 +365,15 @@ namespace {
 const Product &order(const Simulation &run, std::uint64_t id) {
     return *std::ranges::find(run.production().products(), id, &Product::id);
 }
-std::vector<std::size_t> stations_with_room(const Simulation &run, const Product &order) {
+std::vector<std::size_t> stations_with_room(const Simulation &run, const Product &order, std::size_t mover) {
     std::vector<std::size_t> stations;
-    const float size = run.floor_plan().mover_max_extent();
+    const auto &floor = run.floor_plan();
+    const Vec2 room = run.fleet().movers[mover].body.half_extents + floor.clearance();
     for (std::size_t i = 0; i < run.production().producers().size(); ++i) {
         const auto &station = run.production().producers()[i];
-        const Vec2 corner = station.definition.processing_position;
-        const bool taken = std::ranges::any_of(run.fleet().movers, [&](const Mover &mover) {
-            return mover.operator_held && kinetra::Aabb{corner, corner + Vec2{size, size}}.overlaps(
-                                              {mover.body.position - mover.body.half_extents,
-                                               mover.body.position + mover.body.half_extents});
+        const Vec2 goal = floor.processing_goal(station.definition.processing_position);
+        const bool taken = std::ranges::any_of(run.fleet().movers, [&](const Mover &failed) {
+            return failed.operator_held && kinetra::swept_box_overlaps(goal, goal, room, failed.body);
         });
         if (!taken && !station.blocked && station.queue.size() < run.blueprint().producer_max_queue &&
             supports(station.definition.model, recipe(order.kind)[order.step]))
@@ -381,9 +381,15 @@ std::vector<std::size_t> stations_with_room(const Simulation &run, const Product
     }
     return stations;
 }
+bool has_room_for_a_mover(const Simulation &run, const Product &order) {
+    for (std::size_t i = 0; i < run.fleet().movers.size(); ++i)
+        if (!run.fleet().movers[i].operator_held && !stations_with_room(run, order, i).empty())
+            return true;
+    return false;
+}
 bool reaches_room(const Simulation &run, std::size_t mover, const Product &order, bool departs) {
     const auto motion = detail::per_tick_settings(run.motion_settings(), run.blueprint().length_scale);
-    return std::ranges::any_of(stations_with_room(run, order), [&](std::size_t station) {
+    return std::ranges::any_of(stations_with_room(run, order, mover), [&](std::size_t station) {
         const auto &place = run.production().producers()[station].definition.processing_position;
         return !detail::plan_route(run.floor_plan(), run.fleet(), motion, mover,
                                    run.floor_plan().processing_goal(place), departs)
@@ -596,7 +602,7 @@ TEST_CASE("the order of a deleted mover waits while a failed mover stands on the
         run.tick();
     run.toggle_mover(2);
     REQUIRE(order(run, 1).mover.has_value());
-    REQUIRE(stations_with_room(run, order(run, 1)).empty());
+    REQUIRE_FALSE(has_room_for_a_mover(run, order(run, 1)));
     const auto carrier = run.fleet().movers[*order(run, 1).mover].definition.id;
     auto draft = paused(run);
     CHECK(forecast_of(draft, carrier) == Forecast{{1, OrderNext::waits_for_station, ""}});
@@ -839,7 +845,7 @@ class RandomEditor {
                 REQUIRE(now.producer.has_value());
                 CHECK(after.production().producers()[*now.producer].definition.id == each.station);
             } else if (each.next == OrderNext::next_free_mover) {
-                CHECK((now.mover || !stations_with_room(after, now).empty()));
+                CHECK((now.mover || has_room_for_a_mover(after, now)));
             } else {
                 CHECK_FALSE(now.producer.has_value());
             }
@@ -957,7 +963,7 @@ void check_forecast(const Simulation &run, const Blueprint &floor, Piece piece, 
                 break;
             case OrderNext::next_free_mover:
                 if (i == 0)
-                    CHECK((at->mover || !stations_with_room(after, *at).empty()));
+                    CHECK((at->mover || has_room_for_a_mover(after, *at)));
                 if (i % 30 == 0)
                     passed_over[j] = !at->mover && could_start(after, *at) ? passed_over[j] + 1 : 0;
                 CHECK(passed_over[j] <= 3);
@@ -1061,6 +1067,122 @@ TEST_CASE("the forecast names no station while a failed mover stands on its stop
     const auto forecast = deletion_forecast(run, draft_of(run), deleted).value();
     CHECK(forecast.front().next == OrderNext::waits_for_station);
     check_forecast(run, draft_of(run), deleted, seen);
+}
+
+namespace {
+struct BesideTheStop {
+    Model mover;
+    float apart;
+    bool room;
+};
+const std::vector<BesideTheStop> beside_the_stop{{Model::apm4220, 114, false},
+                                                 {Model::apm4220, 150, true},
+                                                 {Model::apm4550, 150, false},
+                                                 {Model::apm4550, 180, true}};
+Simulation failed_beside_the_second_stop(const BesideTheStop &beside, Model carrier) {
+    auto floor = hall({2880, 1440});
+    floor.cell_size = {240, 240};
+    floor.mover_max_extent = 240;
+    const auto put = [&floor](std::string id, Model model, Vec2 center) {
+        floor.movers.push_back({std::move(id), model, center - mover_spec(model).dimension / 2});
+    };
+    const Vec2 first{600, 360}, second{2520, 360}, corner{120, 120};
+    put("carrier", carrier, {600, 840});
+    put("other", beside.mover, {1080, 840});
+    put("fails", Model::apm4220, second + Vec2{beside.apart, 0});
+    floor.producers = {{"KUKA_1", Model::kuka, {600, 120}, first - corner, false},
+                       {"KUKA_2", Model::kuka, {2520, 120}, second - corner, false}};
+    auto run = idle_run(floor);
+    run.toggle_mover(2);
+    run.toggle_producer(1);
+    run.add_product(ProductKind::trimmer);
+    run.add_product(ProductKind::trimmer);
+    tick(run, 5);
+    run.toggle_producer(1);
+    REQUIRE(order(run, 1).mover == 0);
+    REQUIRE(order(run, 2).mover == 1);
+    return run;
+}
+}
+
+TEST_CASE("the forecast names a station beside a failed mover when the mover of the order has room there") {
+    Seen seen;
+    for (const auto &beside : beside_the_stop) {
+        CAPTURE(int(beside.mover));
+        CAPTURE(beside.apart);
+        const auto run = failed_beside_the_second_stop(beside, beside.mover);
+        const auto floor = draft_of(run);
+        const Piece deleted{PieceKind::station, 0};
+        const auto next = beside.room ? OrderNext::goes_to_station : OrderNext::waits_for_station;
+        const std::string name = beside.room ? "KUKA_2" : "";
+        CHECK(deletion_forecast(run, floor, deleted) == Forecast{{1, next, name}, {2, next, name}});
+        check_forecast(run, floor, deleted, seen);
+
+        const auto beside_small = failed_beside_the_second_stop(beside, Model::apm4220);
+        const auto shut = shut_in(beside_small, draft_of(beside_small), 0);
+        CHECK(deletion_forecast(beside_small, shut, deleted) ==
+              Forecast{{1, OrderNext::no_station_in_reach, ""}, {2, next, name}});
+        check_forecast(beside_small, shut, deleted, seen);
+    }
+}
+
+TEST_CASE("the forecast of a deleted mover asks for room beside a failed mover for the mover that is left") {
+    Seen seen;
+    for (const auto &beside : beside_the_stop)
+        for (const auto carrier : {Model::apm4220, Model::apm4550}) {
+            CAPTURE(int(beside.mover));
+            CAPTURE(beside.apart);
+            CAPTURE(int(carrier));
+            auto run = failed_beside_the_second_stop(beside, carrier);
+            run.toggle_producer(0);
+            const auto floor = draft_of(run);
+            const Piece deleted{PieceKind::mover, 0};
+            CHECK(deletion_forecast(run, floor, deleted) ==
+                  Forecast{{1, beside.room ? OrderNext::next_free_mover : OrderNext::waits_for_station, ""}});
+            check_forecast(run, floor, deleted, seen);
+        }
+}
+
+TEST_CASE("without route planning the forecast goes by the straight line of the mover") {
+    auto floor = hall({4000, 1400});
+    for (const float y : {100.f, 300.f, 500.f, 900.f, 1100.f})
+        floor.zones.push_back({"wall_" + std::to_string(int(y)), {1000, y - 100}, {200, 200}});
+    floor.movers = {small_mover("carrier", {1700, 700}), small_mover("other", {2100, 700})};
+    floor.producers = {station("KUKA_1", Model::kuka, {1700, 100}, {1700, 300}),
+                       station("KUKA_2", Model::kuka, {300, 500}, {300, 700}),
+                       station("KUKA_3", Model::kuka, {100, 500}, {100, 700}),
+                       station("KUKA_4", Model::kuka, {3700, 500}, {3700, 700})};
+    auto run = idle_run(floor);
+    run.add_product(ProductKind::trimmer);
+    tick(run, 5);
+    REQUIRE(order(run, 1).mover == 0);
+    REQUIRE(order(run, 1).producer == 0);
+    const auto gap = std::size_t(run.floor_plan().grid().cell({1100, 700}));
+    REQUIRE(run.disrupt({DisruptionKind::aisle_block, gap, true}));
+    const auto only_behind_the_aisle = [](const Simulation &at) {
+        return edited(delete_piece(draft_of(at), {PieceKind::station, 3}));
+    };
+    const Piece first_station{PieceKind::station, 0}, carrier{PieceKind::mover, 0};
+    Seen seen;
+    const auto check = [&](const Simulation &at, const Blueprint &wanted, Piece deleted,
+                           const OrderForecast &forecast) {
+        CHECK(deletion_forecast(at, wanted, deleted) == Forecast{forecast});
+        check_forecast(at, wanted, deleted, seen);
+    };
+    auto straight = run;
+    auto motion = run.motion_settings();
+    motion.path_planning = false;
+    straight.configure_motion(motion);
+
+    check(run, draft_of(run), first_station, {1, OrderNext::goes_to_station, "KUKA_2"});
+    check(straight, draft_of(straight), first_station, {1, OrderNext::goes_to_station, "KUKA_4"});
+    check(run, only_behind_the_aisle(run), first_station, {1, OrderNext::goes_to_station, "KUKA_2"});
+    check(straight, only_behind_the_aisle(straight), first_station, {1, OrderNext::no_station_in_reach, ""});
+
+    run.toggle_producer(0);
+    straight.toggle_producer(0);
+    check(run, only_behind_the_aisle(run), carrier, {1, OrderNext::next_free_mover, ""});
+    check(straight, only_behind_the_aisle(straight), carrier, {1, OrderNext::waits_for_station, ""});
 }
 
 TEST_CASE("a mover that is shut in is no next free mover") {

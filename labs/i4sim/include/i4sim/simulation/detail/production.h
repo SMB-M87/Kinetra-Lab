@@ -25,7 +25,6 @@ class Production {
 
     std::uint64_t add_product(ProductKind kind, std::size_t movers, std::uint64_t tick);
     void generate(std::size_t movers, std::uint64_t tick);
-    bool occupied(std::size_t index) const { return index < occupied_.size() && occupied_[index]; }
     void toggle_producer(std::size_t index);
     void stop_producer(std::size_t index, bool stopped);
     void add_distance(std::uint64_t product, float moved);
@@ -39,6 +38,7 @@ class Production {
     };
     StationChoice station_for(const Product &product, const FloorPlan &floor, const Fleet &fleet,
                               const std::vector<bool> &skipped = {}) const;
+    bool has_room(const Mover &mover, std::size_t station, const Goals &goals) const;
     std::vector<std::uint64_t> carry_over(const Production &before, const CarriedPieces &pieces);
     void join_queues_with_a_mover() { joins_with_a_mover_ = true; }
     void look_at_reach_again() { reach_changed_ = true; }
@@ -84,7 +84,6 @@ class Production {
 
     void schedule(Product &product, Goals &goals);
     void give_up_places(const Goals &goals);
-    bool has_room(const Mover &mover, std::size_t station, const Goals &goals) const;
     bool can_be_brought(const Product &product, const Goals &goals) const;
     void skip_out_of_reach(const Mover &mover, const Goals &goals);
     bool join_in_reach(Product &product, Goals &goals, std::vector<Vec2> &departure);

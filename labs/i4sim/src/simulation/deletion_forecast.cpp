@@ -95,11 +95,13 @@ class Trial {
                 mover.body.position = mover.destination;
         return fleet;
     }
-    bool working_mover_reaches(const detail::Fleet &on_arrival, std::size_t station) const {
+    template <class Counts>
+    bool working_mover_reaches(const detail::Fleet &on_arrival, std::size_t station, Counts counts) const {
         const auto &movers = run_.fleet().movers;
         for (std::size_t i = 0; i < movers.size(); ++i)
-            if (!movers[i].operator_held && (reaches(run_.fleet(), i, station) ||
-                                             (movers[i].moving() && reaches(on_arrival, i, station))))
+            if (!movers[i].operator_held && counts(i) &&
+                (reaches(run_.fleet(), i, station) ||
+                 (movers[i].moving() && reaches(on_arrival, i, station))))
                 return true;
         return false;
     }
@@ -114,25 +116,25 @@ class Trial {
             return OrderNext::no_mover;
         return std::nullopt;
     }
-    OrderNext for_another_mover(const Product &order) const {
+    OrderNext for_another_mover(const Product &order) {
         if (order.mover)
             return OrderNext::next_free_mover;
         const auto on_arrival = arrived();
-        auto able = able_stations(order);
-        std::vector<bool> skipped(stations().size());
-        for (const auto station : able)
-            skipped[station] = run_.production().occupied(station);
-        while (const auto station = station_for(order, skipped)) {
-            if (working_mover_reaches(on_arrival, *station))
+        std::vector<bool> tried(stations().size());
+        while (const auto station = station_for(order, tried)) {
+            if (working_mover_reaches(on_arrival, *station,
+                                      [&](std::size_t mover) { return run_.has_room(mover, *station); }))
                 return OrderNext::next_free_mover;
-            skipped[*station] = true;
-            std::erase(able, *station);
+            tried[*station] = true;
         }
-        const bool in_reach = std::ranges::any_of(
-            able, [&](std::size_t station) { return working_mover_reaches(on_arrival, station); });
+        const bool in_reach = std::ranges::any_of(able_stations(order), [&](std::size_t station) {
+            return working_mover_reaches(on_arrival, station, [&](std::size_t mover) {
+                return !tried[station] || !run_.has_room(mover, station);
+            });
+        });
         return in_reach ? OrderNext::waits_for_station : OrderNext::no_station_in_reach;
     }
-    std::optional<OrderNext> after_a_tick(const Product &order, bool carried) const {
+    std::optional<OrderNext> after_a_tick(const Product &order, bool carried) {
         if (!carried)
             return for_another_mover(order);
         const auto &mover = run_.fleet().movers[*order.mover];
@@ -151,7 +153,7 @@ class Trial {
                        ? std::nullopt
                        : std::optional{OrderNext::no_station_in_reach};
         for (const auto station : able)
-            if (run_.production().occupied(station))
+            if (!run_.has_room(*order.mover, station))
                 skipped[station] = true;
         return station_for(order, skipped) ? std::nullopt : std::optional{OrderNext::waits_for_station};
     }
