@@ -70,7 +70,9 @@ The code is in [pursuit_search.h](https://github.com/SMB-M87/Kinetra-Lab/blob/ma
 
 Level 1 is made weaker on purpose. It sees you where you were a moment ago, and a little chance is added to its judgement of each first move.
 
-Level 0 costs nothing and plays exactly as the game did before the search existed. The other levels cost time. Levels 2 to 4 each have a limit on the time their search may add on HARD, and a test guards that: see [what it costs](Dotio-tests-search#what-it-costs). Whether the higher levels really hunt better has been measured: see [does group hunting work?](Dotio-tests-search)
+[The hunter](Dotio-hunter#how-it-hunts) does not belong to the group. It searches by itself, at level 2 or at the group's level if that is higher, also when the group is at 0.
+
+Level 0 costs the group nothing: each enemy takes its own shortest route. The other levels cost time. Levels 2 to 4 each have a limit on the time their search may add on HARD, and a test guards that: see [what it costs](Dotio-tests-search#what-it-costs). Whether the higher levels really hunt better has been measured: see [does group hunting work?](Dotio-tests-search)
 
 ## Looking at it
 

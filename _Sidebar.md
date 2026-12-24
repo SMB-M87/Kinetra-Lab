@@ -42,6 +42,7 @@
 - [How an enemy in Dotio decides](Dotio-enemies)
 - [Combat and difficulty in Dotio](Dotio-combat)
 - [How Dotio's enemies hunt as a group](Dotio-pursuit)
+- [Elites and the hunter in Dotio](Dotio-hunter)
 
 </details>
 
@@ -50,6 +51,7 @@
 
 - [How Dotio's endless maze is made](Dotio-maze)
 - [Moving through Dotio's maze](Dotio-movement)
+- [Gifts, cages and allies in Dotio's maze](Dotio-gifts)
 
 </details>
 
@@ -59,6 +61,7 @@
 - [When you die in Dotio](Dotio-rounds)
 - [How Dotio's killcam works](Dotio-killcam)
 - [Watching a round of Dotio again](Dotio-replay)
+- [Racing the ghost of your best run in Dotio](Dotio-ghost)
 
 </details>
 

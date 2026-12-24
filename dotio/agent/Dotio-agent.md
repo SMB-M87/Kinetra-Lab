@@ -71,6 +71,8 @@ These are the seconds each player survived in the same 32 mazes, 1001 to 1032, a
 
 On EASY the program always reaches the limit, and on MEDIUM in 30 of the 32 rounds. On LEGENDARY it does not come close.
 
+This table was measured in a maze without gifts, elites or [a hunter](Dotio-hunter), and has not been measured again with them. The player does not know any of the three: it takes a gift only when one lies in its way. With them it reaches ten minutes in about two of three rounds on MEDIUM (260 of 384), and on HARD it lasts 45.7 seconds (median of 128).
+
 Most of what it reaches on LEGENDARY comes from better rules and not from better numbers. Watching its mana and the wounded enemies helped a little; avoiding the paths of arrows doubled the time. Training for longer after that gained nothing.
 
 `lookahead` is not in the table, because it has not yet played these mazes. In fourteen others, 2001 to 2014, it lasted 332 seconds on LEGENDARY (median), against 42 for `rules` in the same fourteen. Its shortest round took 62 seconds, and one reached the limit of twenty minutes. That is promising, but fourteen rounds are few. The goal is one full round in the 32 mazes of the table, and that has still to be shown.

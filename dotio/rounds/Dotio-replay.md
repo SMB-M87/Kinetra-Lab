@@ -50,7 +50,7 @@ FRAME SCENE has one limit. It fits the largest screen the round was played on, u
 
 ## Which rounds are kept
 
-A round is kept when it [counts](Dotio-rounds#which-rounds-count) for the record, the debug menu stayed closed, and it lasted no longer than twenty minutes. Dotio keeps the newest ten and throws the oldest away. Your best round per difficulty stays apart from that, marked BEST.
+A round is kept when it [counts](Dotio-rounds#which-rounds-count) for the record, the debug menu stayed closed, and it lasted no longer than twenty minutes. Dotio keeps the newest ten and throws the oldest away. Your best round per difficulty stays apart from that, marked BEST; it is also the one whose [ghost](Dotio-ghost) you can race.
 
 In the browser there is room for 2 MB in all. If a replay no longer fits, you can still watch and download it until you play the next round, and Dotio tells you so.
 
@@ -94,8 +94,8 @@ A replay is only right as long as the game still follows the same rules. If an e
 
 **A check each second.** The file holds a fingerprint of the world for every second. If a replay differs from it, the studio stops at that second and puts a tall mark on the bar.
 
-**A version number.** Every file says for which version of the rules it was made. If that is another than this Dotio plays, it refuses the file and says so: `Made by Dotio replay version 7; this Dotio plays version 1.` The same goes for a damaged file, or one that is something else altogether.
+**A version number.** Every file says for which version of the rules it was made. If that is another than this Dotio plays, it refuses the file and says so: `Made by Dotio replay version 1; this Dotio plays version 2.` The list leaves out kept rounds of another version without a word. The same goes for a damaged file, or one that is something else altogether.
 
-For whoever changes the rules this is a contract. A test plays a kept replay, [replay-v1-seed-42.txt](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/tests/data/replay-v1-seed-42.txt), against every new version of the code. When it no longer comes out right, there are two possibilities. Either you broke something, or you changed the game on purpose. In the second case raise `replay_version` and record a new file with the test case `write the kept replay of this version`, which is normally skipped.
+For whoever changes the rules this is a contract. A test plays a kept replay, [replay-v2-seed-42.txt](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/tests/data/replay-v2-seed-42.txt), against every new version of the code. When it no longer comes out right, there are two possibilities. Either you broke something, or you changed the game on purpose. In the second case raise `replay_version` and record a new file with the test case `write the kept replay of this version`, which is normally skipped.
 
 Two things are not tested: a replay of the full twenty minutes, which would make the tests too slow, and the kept replay in the web version.

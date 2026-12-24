@@ -29,7 +29,7 @@ You can also start Dotio without the launcher, with its own program `kinetra_dot
 
 ## Saved difficulty
 
-Dotio remembers the difficulty you last started, and starts there when you name none. The first time that is MEDIUM. It is kept in `dotio/settings.json`, in the place where [every lab keeps its saved data](Shared-saved-data).
+Dotio remembers the difficulty you last started, and starts there when you name none. The first time that is MEDIUM. It is kept in `dotio/settings.json`, together with the switch of the [best run's ghost](Dotio-ghost), in the place where [every lab keeps its saved data](Shared-saved-data).
 
 ## Keyboard and mouse
 
@@ -67,7 +67,10 @@ In a busy corridor you cannot watch your bars as well. So the picture itself tel
 - **You are hit:** the view shakes and flashes red.
 - **You hit an enemy and it stays standing:** a white ring grows around it for a moment.
 - **You take an enemy down:** the ring has the [color of its state](Dotio-enemies#colors-and-signs), so you learn whether it was still wandering or already after you.
-- **You walk into an enemy** that is not a kamikaze: a blue ring, and your own dot swells.
+- **You walk into an enemy** that is not a kamikaze or [the hunter](Dotio-hunter): a blue ring, and your own dot swells.
+- **You take a [gift](Dotio-gifts):** a ring in its color, and a text such as `+30 MANA` above the place.
+- **Your ally falls:** its ring, and ALLY DOWN.
+- **A hunter is coming:** the seconds until then, and an arrow at the edge of the screen.
 - **You clear a wave:** WAVE CLEARED stands in the upper part of the screen for a second and a half.
 - **You die:** the hardest shake, a red flash, and ROUND OVER until the [card](Dotio-rounds#the-last-second) takes its place.
 

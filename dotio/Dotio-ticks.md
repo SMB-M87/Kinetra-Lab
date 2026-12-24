@@ -29,24 +29,24 @@ flowchart TD
     A["You move, and the maze<br/>shifts along if needed"] --> B["You shoot"]
     B --> C["Every third update:<br/>enemies look, decide and plan"]
     C --> D["Enemies move"]
-    D --> E["Crates move"]
+    D --> E["Crates move, then<br/>you take gifts"]
     E --> F["Your shots fly and hit"]
     F --> G["Arrows fly and hit"]
 ```
 
 *Takeaway:* moving happens 60 times per second and deciding 20 times, always in this order and on a single thread.
 
-Enemies decide less often than they move because looking and planning is the expensive part, and nobody notices a twentieth of a second.
+Your ally decides and moves together with the enemies. They decide less often than they move because looking and planning is the expensive part, and nobody notices a twentieth of a second.
 
 The order is written down in one place, the type `GameTick` in [tick.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/frame/tick.h). It is a list of steps for Kinetra's `Pipeline`, and the list *is* the order. You can switch single steps off in the debug menu, for instance to let the arrows hang in the air.
 
-One frame, with its input and all updates in it, is one call: `Application::run_frame`. It gets everything the world needs to know about that frame: the keys, the size of the window and the number of updates. The killcam and the replay make the same call again with the same values. If you add something that changes the world, it has to happen in there. Anything outside that call is missing when the round is played again.
+One frame, with its input and all updates in it, is one call: `Application::run_frame`. It gets everything the world needs to know about that frame: the keys, the size of the window and the number of updates. The killcam and the replay make the same call again with the same values. A frame in which no update fits, as happens on a fast screen, changes no enemy: only updates do. If you add something that changes the world, it has to happen in there. Anything outside that call is missing when the round is played again.
 
 ## Chance that repeats itself
 
 A computer's random numbers are computed from a starting number, the seed, so the same seed gives the same row of numbers. Two things can still go wrong, and Dotio guards against both.
 
-**One feature disturbs another.** If everything drew from the same row, an enemy that wanders a bit longer would change where the next enemy appears. So there are separate rows, all from the same seed: for new enemies, for wandering, for the enemies' behavior, for finding places and for the [group hunt](Dotio-pursuit). If you add a new kind of chance, give it a row of its own.
+**One feature disturbs another.** If everything drew from the same row, an enemy that wanders a bit longer would change where the next enemy appears. So there are separate rows, all from the same seed: for new enemies, for wandering, for the enemies' behavior, for finding places, for the [group hunt](Dotio-pursuit), for [dropped gifts](Dotio-gifts), for the ally, for elites and for [the hunter](Dotio-hunter). If you add a new kind of chance, give it a row of its own.
 
 **Another computer draws differently.** The ready-made distributions of the C++ library are not the same with every compiler. Dotio takes the raw numbers and turns them into what it needs with Kinetra's own functions. The [determinism rules](Labs#determinism) hold this and more for all labs.
 
