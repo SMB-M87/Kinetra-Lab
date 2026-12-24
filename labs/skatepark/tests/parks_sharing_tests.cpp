@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 using namespace skatepark::testing;
@@ -134,11 +135,13 @@ std::string on_the_screen(const Player &player) {
 
 std::vector<std::string> told_in_turn(Player &player, int seconds = 30) {
     std::vector<std::string> told;
+    const auto step = std::exchange(player.touch.step, 0.5);
     for (int second = 0; second < seconds; ++second) {
         if (auto text = on_the_screen(player); std::ranges::find(told, text) == told.end())
             told.push_back(std::move(text));
-        player.touch.frames(60);
+        player.touch.frames(2);
     }
+    player.touch.step = step;
     return told;
 }
 
@@ -612,9 +615,9 @@ TEST_CASE("Of files that wait, the reason of a refused one stays on the screen a
             CHECK(player.session->park() == (way == ParksButton::no ? built : field(2)));
             REQUIRE(player.parks().visible());
             CHECK(player.parks().page() == ParksPage::list);
-            CHECK(player.parks().told() == (two_refused
-                                                ? "2 files could not be opened: broken.json, wrong.json."
-                                                : "broken.json: This file is not a park, or it is damaged."));
+            CHECK(player.parks().told() ==
+                  (two_refused ? "This file is not a park, or it is damaged. (broken.json, wrong.json)"
+                               : "This file is not a park, or it is damaged. (broken.json)"));
             CHECK(std::ranges::any_of(player.picture().words, &skatepark::ParksWords::refused));
             CHECK(parks_of(*player.store).size() == 1);
         }
@@ -639,6 +642,26 @@ TEST_CASE("Several refused files with one reason name it once, on a small screen
         for (const auto *name : {"broken.json", "wrong.json", "half.json"})
             CHECK(has(told, name));
         CHECK(told_in_turn(player).size() == 1);
+    }
+}
+
+TEST_CASE("Several files that are gone, or too large, name that reason once with every name (#1573)") {
+    const Folder folder;
+    const std::string large(skatepark::park_file_limit + 1, ' ');
+    for (const bool gone : {false, true}) {
+        CAPTURE(gone);
+        Player player(Way::mouse, small_phone);
+        INFO(player.parks().told());
+        ask_about_changes(player);
+        for (const auto *name : {"first.json", "second.json"}) {
+            const auto path = folder.file(name, gone ? std::string_view() : large);
+            if (gone)
+                fs::remove(kinetra_lab::utf8_path(path));
+            drop(player, path);
+        }
+        let_go_of_the_question(player);
+        CHECK(on_the_screen(player) == (gone ? "Could not read this file. (first.json, second.json)"
+                                             : "This file is larger than 2 MB. (first.json, second.json)"));
     }
 }
 
@@ -715,11 +738,29 @@ TEST_CASE("The name of a refused file is shortened and shown without control cha
         const auto told = on_the_screen(player);
         CAPTURE(told);
         CHECK(has(told, newer));
-        CHECK(has(told, name == marked ? "a b   c.json" : "WWW"));
+        CHECK(has(told, name == marked ? "c.json" : "WWW"));
+        CHECK(has(player.parks().told(), name == marked ? "(a b   c.json)" : "W...)"));
         CHECK(std::ranges::none_of(player.parks().told(), [](char letter) {
             return static_cast<unsigned char>(letter) < ' ' || letter == '\x7f';
         }));
         CHECK_FALSE(has(player.parks().told(), "\xc2\x85"));
+    }
+}
+
+TEST_CASE("A lone file with a long name tells that it is too large on a small screen too (#1573)") {
+    for (const bool gone : {false, true}) {
+        CAPTURE(gone);
+        Player player(Way::mouse, small_phone, std::make_shared<MoodyStore>(), std::make_shared<GivenPage>());
+        INFO(player.parks().told());
+        player.open_parks();
+        player.press(ParksButton::open_file);
+        const std::string name(250, 'W');
+        player.browser->pick = gone ? kinetra_lab::taken_unread(name)
+                                    : kinetra_lab::taken_too_large(name, skatepark::park_file_limit);
+        player.touch.frames(3);
+        const auto told = on_the_screen(player);
+        CHECK(has(told, gone ? "Could not read this file." : "This file is larger than 2 MB."));
+        CHECK(has(told, "(WWW"));
     }
 }
 
@@ -744,7 +785,7 @@ TEST_CASE("A park that cannot be opened after all says so beside the file refuse
     const auto told = told_in_turn(player);
     CAPTURE(joined(told));
     CHECK(one_tells(told, "This park is no longer there."));
-    CHECK(one_tells(told, "Good"));
+    CHECK(one_tells(told, "(good)"));
     CHECK(one_tells(told, not_a_park));
     CHECK(one_tells(told, "broken.json"));
 }
@@ -833,7 +874,7 @@ TEST_CASE(
     CHECK(player.session->park() == field(1));
     player.touch.input.drop(folder.file("larger.json", text + ' '));
     player.touch.frames(2);
-    CHECK(player.parks().told() == "larger.json is larger than 2 MB.");
+    CHECK(player.parks().told() == "This file is larger than 2 MB. (larger.json)");
 
     skatepark::KeptPark full{"Full", {}, {.place = {-59, -31}}};
     full.park.push_back({.kind = skatepark::PartKind::ground,

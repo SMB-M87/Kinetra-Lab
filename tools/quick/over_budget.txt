@@ -227,12 +227,14 @@ kinetra_skatepark_play:A full or refusing disk says so, and the park stays in th
 kinetra_skatepark_play:A jump by key plays its pop and landing in the session, and a restart is silent
 kinetra_skatepark_play:A kickflip by key ends up in the strip, and a grind is told while it lasts
 kinetra_skatepark_play:A list that could not be read once does not make the builder forget which park it holds
+kinetra_skatepark_play:A lone file with a long name tells that it is too large on a small screen too (#1573)
 kinetra_skatepark_play:A mural turns and rises with its part, faces out of it and stands the right way up
 kinetra_skatepark_play:A new park does not get the name of one that cannot be opened
 kinetra_skatepark_play:A park can be emptied, ridden and filled again, and undo walks back through every visit
 kinetra_skatepark_play:A park from a file never takes the place of another, and the same park is not kept twice
 kinetra_skatepark_play:A park from a newer version that took the place of the one in the builder is not saved over
 kinetra_skatepark_play:A park goes on over several closed sessions and still saves to the same park
+kinetra_skatepark_play:A park that cannot be opened after all says so beside the file refused before it (#1573)
 kinetra_skatepark_play:A park without any floor cannot be saved and says why, and it stays in the builder
 kinetra_skatepark_play:A part put on the flag moves the start to level floor beside it, and says so
 kinetra_skatepark_play:A picture that gets no faster from less detail gets it back, and the strip tells that too
@@ -274,6 +276,8 @@ kinetra_skatepark_play:Explain mode names the part of the park under the pointer
 kinetra_skatepark_play:Explain mode names the rider over every piece of the body that is drawn, the helmet as well
 kinetra_skatepark_play:Explain mode names the rider under the pointer, and the ground beside the rider
 kinetra_skatepark_play:F9 while a park's name is typed leaves the name as it is
+kinetra_skatepark_play:Files dropped at once and a dialog that failed give their reason, not a file's name (#1573)
+kinetra_skatepark_play:Files refused for different reasons each tell their own, on a small screen too (#1573)
 kinetra_skatepark_play:Fingers ride on a phone held either way: the stick left, POP and TRICK right
 kinetra_skatepark_play:Frames that stay slow lower the picture's detail, and the strip tells it for a while
 kinetra_skatepark_play:G and R act on the highlighted part wherever on it the mouse points
@@ -311,6 +315,8 @@ kinetra_skatepark_play:Rolling stops with the ride: paused, in the settings and 
 kinetra_skatepark_play:SHARE gives the chosen park as its file is now, and changes nothing
 kinetra_skatepark_play:Saving first keeps both the changes and the park from the file, also when they were one park
 kinetra_skatepark_play:Saving first still opens the chosen park after another name or a replaced park
+kinetra_skatepark_play:Several files that are gone, or too large, name that reason once with every name (#1573)
+kinetra_skatepark_play:Several refused files with one reason name it once, on a small screen too (#1573)
 kinetra_skatepark_play:Slow frames count only while the park is drawn and in play
 kinetra_skatepark_play:Slow frames count while building, and the ride tells it afterwards
 kinetra_skatepark_play:Starting in WATCH offers the unsaved park once you go back to the ride
@@ -325,6 +331,7 @@ kinetra_skatepark_play:The list of parks says that an unread copy keeps this par
 kinetra_skatepark_play:The list of parks says that what is not saved cannot be kept on a full disk
 kinetra_skatepark_play:The map keeps a rider who leaves the park in view, on every screen and side
 kinetra_skatepark_play:The mouse slides the view with the right button and the wheel zooms toward the pointer
+kinetra_skatepark_play:The name of a refused file is shortened and shown without control characters (#1573)
 kinetra_skatepark_play:The offer stays on the screen, apart, and has a card, with the longest name too
 kinetra_skatepark_play:The other riders ride on when the player restarts, and wait while the player builds
 kinetra_skatepark_play:The other riders ride the park as built, and go on where they were when nothing changed

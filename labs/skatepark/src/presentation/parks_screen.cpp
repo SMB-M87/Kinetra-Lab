@@ -29,6 +29,7 @@ constexpr float edge = 8, gap = 4, widest_panel = 520, header_button = 74;
 constexpr float mouse_height = 24, touch_height = 44;
 constexpr std::string_view name_card = "skatepark.parks.name";
 constexpr std::size_t most_rows = 9, told_lines = 3;
+constexpr double reading_time = 6;
 constexpr std::array controller{Key::pad_a,    Key::pad_b,    Key::pad_up,
                                 Key::pad_down, Key::pad_left, Key::pad_right};
 
@@ -45,6 +46,14 @@ std::string in_quotes(std::string_view name) {
 
 std::string too_many_shapes(std::string_view name) {
     return in_quotes(name) + " has more shapes than a phone can draw, so it cannot be opened.";
+}
+
+std::string shown_name(std::string_view name) {
+    return kinetra_lab::shortened(without_controls(name), kinetra_lab::longest_shown_name);
+}
+
+std::string with_names(const std::string &reason, const std::string &names) {
+    return names.empty() ? reason : reason + " (" + names + ')';
 }
 
 std::optional<ParkModel> drawable(const Park &park) {
@@ -784,7 +793,7 @@ void ParksScreen::hand_out() {
 void ParksScreen::bring(const kinetra_lab::TakenIn &taken, ParksStep &done) {
     to_list({ParksButton::open_file});
     if (taken.state != kinetra_lab::TakenIn::State::chosen) {
-        refuse_file(taken.name, taken.refusal);
+        refuse_file(taken);
         return;
     }
     auto file = read_park_from_outside(taken.bytes);
@@ -810,24 +819,61 @@ void ParksScreen::bring(const kinetra_lab::TakenIn &taken, ParksStep &done) {
     ask_to_open(shelved.entry, changed ? shelf_.free_name(shelved.name) : std::string{}, done);
 }
 
-void ParksScreen::refuse_file(std::string name, std::string reason) {
-    if (files_.brought() && reason.find(name) == std::string::npos)
-        reason = name + ": " + reason;
-    refused_.push_back({std::move(name), std::move(reason)});
+void ParksScreen::refuse_file(const kinetra_lab::TakenIn &taken) {
+    auto reason = taken.refusal;
+    if (taken.state == kinetra_lab::TakenIn::State::too_large)
+        reason = kinetra_lab::taken_too_large("This file", park_file_limit).refusal;
+    else if (!taken.name.empty())
+        reason = kinetra_lab::taken_unread("this file").refusal;
+    refused_.push_back({shown_name(taken.name), std::move(reason), true});
+}
+
+void ParksScreen::refuse_file(std::string_view name, std::string reason) {
+    refused_.push_back({shown_name(name), std::move(reason), files_.brought()});
+}
+
+void ParksScreen::refuse_opening(std::string_view name, std::string reason) {
+    if (brought())
+        refuse_file(name, std::move(reason));
+    else
+        tell(std::move(reason), true);
 }
 
 void ParksScreen::tell_refused_files() {
     const auto refused = std::exchange(refused_, {});
     if (refused.empty())
         return;
-    auto text = refused.front().reason;
-    if (refused.size() > 1) {
-        text = std::to_string(refused.size()) + " files could not be opened:";
-        for (const auto &file : refused)
-            text += (&file == &refused.front() ? " " : ", ") + file.name;
-        text += '.';
+    if (refused.size() == 1) {
+        const auto &[name, reason, named] = refused.front();
+        tell(named ? with_names(reason, name) : reason, true);
+        return;
     }
-    tell(std::move(text), true);
+    std::vector<RefusedFile> reasons;
+    for (const auto &file : refused) {
+        const auto same = std::ranges::find(reasons, file.reason, &RefusedFile::reason);
+        if (same == reasons.end())
+            reasons.push_back(file);
+        else if (!file.name.empty())
+            same->name += (same->name.empty() ? "" : ", ") + file.name;
+    }
+    std::vector<std::string> texts;
+    for (const auto &[name, reason, named] : reasons) {
+        const auto turn = std::to_string(texts.size() + 1) + " of " + std::to_string(reasons.size()) + ": ";
+        texts.push_back((reasons.size() > 1 ? turn : "") + with_names(reason, name));
+    }
+    tell(texts.front(), true);
+    note_.others.assign(texts.begin() + 1, texts.end());
+}
+
+void ParksScreen::tell_the_next(double elapsed) {
+    if (note_.others.empty())
+        return;
+    note_.shown += elapsed;
+    if (note_.shown < reading_time)
+        return;
+    note_.shown = 0;
+    note_.others.push_back(std::exchange(note_.text, note_.others.front()));
+    note_.others.erase(note_.others.begin());
 }
 
 void ParksScreen::ask_to_open(std::string entry, std::string apart, ParksStep &done) {
@@ -861,12 +907,12 @@ void ParksScreen::open(std::string_view entry, ParksStep &done) {
     selected_ = entry;
     to_list({ParksButton::open});
     if (!file.ridable()) {
-        tell(file.message + '.', true);
+        refuse_opening(name_of(entry), file.message + '.');
         return;
     }
     auto model = drawable(file.kept.park);
     if (!model) {
-        tell(too_many_shapes(file.kept.name), true);
+        refuse_opening(name_of(entry), too_many_shapes(file.kept.name));
         return;
     }
     entry_ = entry;
@@ -925,6 +971,7 @@ UnsavedNow ParksScreen::unsaved_now(const ParkNow &now) const {
 
 void ParksScreen::follow(const ParkNow &now, double elapsed) {
     copy_.follow(unsaved_now(now), elapsed);
+    tell_the_next(elapsed);
 }
 
 void ParksScreen::close(const ParkNow &now) {
