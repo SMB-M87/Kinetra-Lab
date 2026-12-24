@@ -28,6 +28,22 @@ Part ledge(Vec2 place) {
             .sizes = {{Size::length, 2}, {Size::width, 0.5f}, {Size::height, 0.5f}}};
 }
 
+Part hill(float edge = 1) {
+    return {.kind = PartKind::terrain,
+            .surface = skatepark::Surface::grass,
+            .grid = {.across = {-15, 15}, .along = {-15, 15}, .heights = {0, edge, 0, edge}}};
+}
+
+Part floor_at(Vec2 place) {
+    return {.kind = PartKind::ground,
+            .surface = skatepark::Surface::asphalt,
+            .place = place,
+            .sizes = {{Size::length, 9}, {Size::width, 9}}};
+}
+
+constexpr Vec2 beside_the_hill{25, 0}, half_out{41, 0}, past_the_slope{50, 0};
+const std::string buried = "ground lies under the grass of the terrain";
+
 class Grass {
   public:
     explicit Grass(const skatepark::Park &park) {
@@ -123,6 +139,66 @@ TEST_CASE("A sunk part can be moved to a good place, and only undo puts it back 
     CHECK(builder.move(sunk, {15, 0}).refusal == reason);
     CHECK(builder.undo());
     CHECK(builder.park() == park);
+}
+
+TEST_CASE("A floor that lies wholly under the grass of a hill beside it is a problem of the park") {
+    const auto problems = skatepark::park_problems({hill(), floor_at(beside_the_hill)});
+    REQUIRE(problems.size() == 1);
+    CHECK(problems[0].text == buried);
+    CHECK(problems[0].part == 1);
+    CHECK(problems[0].other == 0);
+    const auto turned = [](Part part, int turn) {
+        part.place = skatepark::in_park({.turn = turn}, part.place);
+        part.turn = turn;
+        return part;
+    };
+    for (int turn = 0; turn < skatepark::turns; ++turn) {
+        CAPTURE(turn);
+        const auto found =
+            skatepark::park_problems({turned(floor_at(beside_the_hill), turn), turned(hill(), turn)});
+        REQUIRE(found.size() == 1);
+        CHECK(found[0].part == 0);
+        CHECK(found[0].other == 1);
+    }
+    const auto on_the_hill = skatepark::park_problems({hill(), floor_at({5, 0}), floor_at(half_out)});
+    REQUIRE(on_the_hill.size() == 1);
+    CHECK(on_the_hill[0].part == 1);
+}
+
+TEST_CASE("A floor of which a piece shows beside the grass stays valid, as in the reference park") {
+    const Grass grass({hill()});
+    REQUIRE(grass.height({half_out.x - 4, 0}) > skatepark::touching);
+    REQUIRE(grass.height({half_out.x + 4, 0}) < 0);
+    CHECK(skatepark::under_the_grass({hill()}, floor_at(half_out)));
+    CHECK(skatepark::park_problems({hill(), floor_at(half_out)}).empty());
+    CHECK(skatepark::park_problems({hill(), floor_at(past_the_slope)}).empty());
+    CHECK(skatepark::park_problems({hill(0), floor_at(beside_the_hill)}).empty());
+    CHECK(skatepark::park_problems({floor_at(beside_the_hill)}).empty());
+    const auto park = skatepark::reference_park();
+    CHECK(std::ranges::any_of(park, [&](const Part &part) {
+        return part.kind == PartKind::ground && skatepark::under_the_grass(park, part);
+    }));
+    CHECK(skatepark::park_problems(park).empty());
+}
+
+TEST_CASE("The builder does not lay a floor under the grass of a hill beside it") {
+    Builder builder({hill()});
+    CHECK_FALSE(builder.place(floor_at(beside_the_hill)).allowed());
+    CHECK(builder.place(floor_at(half_out)).refusal == reason);
+    REQUIRE(builder.place(floor_at(past_the_slope)).allowed());
+    CHECK_FALSE(builder.move(1, beside_the_hill).allowed());
+    CHECK_FALSE(builder.move(0, {20, 0}).allowed());
+    CHECK(builder.park() == skatepark::Park{hill(), floor_at(past_the_slope)});
+}
+
+TEST_CASE("The builder does not move a hill until it hides a floor that was partly under its grass") {
+    const skatepark::Park park{hill(), floor_at(half_out)};
+    Builder builder(park);
+    const auto refused = builder.move(0, {10, 0});
+    CHECK(refused.refusal == buried);
+    CHECK(refused.in_the_way == 1);
+    CHECK(builder.park() == park);
+    CHECK(builder.move(0, {-10, 0}).allowed());
 }
 
 TEST_CASE("What the builder says about the grass is what a ray down on it finds, for every part on offer" *
