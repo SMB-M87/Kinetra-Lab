@@ -102,7 +102,8 @@ class Riders {
     std::optional<Plan> plan_lined_up(const Planned &rider, const Rider &from);
     std::optional<Plan> plan_line(Planned &rider, kinetra::Vec2 place);
     bool looks_free(const Planned &rider, kinetra::Vec2 from, kinetra::Vec2 to, float speed) const;
-    std::optional<Plan> plan_escape(const Planned &rider, kinetra::Vec2 place);
+    bool clear_of_other_starts(const Planned &rider, kinetra::Vec2 place) const;
+    std::optional<Plan> plan_escape(const Planned &rider, const Rider &from);
     Plan plan_wriggle(std::uint64_t turn);
     bool restart_helps(const Planned &rider, const Rider &from) const;
     std::optional<Plan> idea(Planned &rider, const Rider &from);

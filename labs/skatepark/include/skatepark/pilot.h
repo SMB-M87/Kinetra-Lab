@@ -27,6 +27,8 @@ struct Plan {
 
 class Pilot {
   public:
+    static constexpr float reached = 0.8f;
+
     Pilot(const Lines &lines, Plan plan)
         : lines_(&lines), plan_(std::move(plan)), stage_(plan_.wriggle ? Stage::wriggle : Stage::back_off) {}
 

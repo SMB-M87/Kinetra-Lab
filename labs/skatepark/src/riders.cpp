@@ -26,14 +26,15 @@ constexpr std::uint64_t segment_ticks = 12, lead_ticks = 90, quick_ticks = 50, w
 constexpr std::uint64_t restless = 120, gives_up = 240, gives_up_surely = 300, too_long = 480,
                         leaves_within = 240, soon = 4, later_on = 40;
 constexpr float moved_on = 1, near_a_part = 1.8f, room_to_leave = 1.8f, off_the_start = 0.2f,
-                as_at_the_start = 0.9f, worth_going = 1.2f, clear_of_starts = 1.7f, clear_of_the_stuck = 1.3f;
+                as_at_the_start = 0.9f, clear_of_starts = 1.7f, clear_of_the_stuck = 1.3f;
 constexpr std::uint64_t looks_ahead = 8 * second, hurry = 2 * second;
 constexpr std::size_t longest = 18 * second;
 constexpr std::size_t longest_stop = 4 * second;
 constexpr int most_tries = 5, most_looks = 8, settling_ticks = 60, rolls_off_ticks = 72, warming_rounds = 80,
-              stops_ticks = 240;
-constexpr float far_enough = 5, last_stretch = 0.6f, on_the_run_up = 2, escape_reach = 8, near_enough = 20,
-                off_too_long = 0.3f;
+              stops_ticks = 240, wriggles = 10;
+constexpr float far_enough = 5, last_stretch = 0.6f, on_the_run_up = 2, nearest_escape = 2,
+                farthest_escape = 4, in_line = 0.7f, leaves_the_place = moved_on + Pilot::reached + 0.1f,
+                near_enough = 20, off_too_long = 0.3f, gets_going_seconds = 1, turns_back_seconds = 1;
 constexpr float at_rest = 0.05f, rest_long_enough = 0.3f, flat_enough = 0.97f, slow = 0.3f;
 constexpr float nearest_start = 0.8f, beyond_start = 1, widest_start = 0.35f, straight_enough = 0.8f;
 constexpr float miss_weight = 0.03f, metres_like_a_ride = 25;
@@ -244,28 +245,39 @@ bool Riders::looks_free(const Planned &rider, Vec2 from, Vec2 to, float speed) c
            !rider.others.conflicts(shape(), {from, to, begin, there});
 }
 
-std::optional<Plan> Riders::plan_escape(const Planned &rider, Vec2 place) {
+bool Riders::clear_of_other_starts(const Planned &rider, Vec2 place) const {
+    return std::ranges::none_of(riders_, [&rider, place](const Planned &other) {
+        return &other != &rider && kinetra::distance(other.start, place) < clear_of_starts;
+    });
+}
+
+std::optional<Plan> Riders::plan_escape(const Planned &rider, const Rider &from) {
+    const Vec2 place = place_of(from), way = direction_of(from);
     Plan plan{.speed = kinetra::uniform_between(random_, 1, 4)};
-    plan.seconds = kinetra::uniform_between(random_, 1.5f, 3);
-    const auto moves_on = [&rider, place](Vec2 goal) {
-        return kinetra::distance(goal, place) > worth_going &&
-               kinetra::distance(goal, rider.stay.place) > worth_going;
-    };
-    auto goal = lines_.resting_place(place, escape_reach, random_);
-    for (int look = 1;
-         goal && look < most_looks && (!moves_on(*goal) || !looks_free(rider, place, *goal, plan.speed));
-         ++look)
-        goal = lines_.resting_place(place, escape_reach, random_);
-    if (!goal || !moves_on(*goal))
-        return std::nullopt;
-    plan.route = lines_.route(place, *goal);
-    if (plan.route.empty())
-        return std::nullopt;
-    return plan;
+    for (int look = 0; look < most_looks; ++look) {
+        const float reach = kinetra::uniform_between(random_, nearest_escape, farthest_escape);
+        const auto goal = lines_.resting_place(place, reach, random_);
+        if (!goal)
+            return std::nullopt;
+        const float ahead = kinetra::dot(kinetra::normalized(*goal - place), way);
+        const bool leads_away = kinetra::distance(*goal, place) > leaves_the_place &&
+                                kinetra::distance(*goal, rider.stay.place) > leaves_the_place;
+        if (!leads_away || std::abs(ahead) < in_line || !clear_of_other_starts(rider, *goal) ||
+            !looks_free(rider, place, *goal, plan.speed))
+            continue;
+        plan.route = lines_.route(place, *goal);
+        if (plan.route.empty())
+            continue;
+        plan.back_off = ahead < 0;
+        plan.seconds = kinetra::distance(place, *goal) / plan.speed + gets_going_seconds +
+                       (plan.back_off ? turns_back_seconds : 0);
+        return plan;
+    }
+    return std::nullopt;
 }
 
 Plan Riders::plan_wriggle(std::uint64_t turn) {
-    constexpr std::array<float, 5> ways{0, 0.5f, -0.5f, 1, -1};
+    constexpr std::array<float, wriggles / 2> ways{0, 0.5f, -0.5f, 1, -1};
     Plan plan{.back_off = turn % 2 == 1, .wriggle = ways[turn / 2 % ways.size()]};
     plan.seconds = plan.back_off ? kinetra::uniform_between(random_, 1.8f, 3)
                                  : kinetra::uniform_between(random_, 0.5f, 1.2f);
@@ -328,13 +340,19 @@ std::optional<Plan> Riders::idea(Planned &rider, const Rider &from) {
     if (restart_helps(rider, from) &&
         kinetra::uniform_index(random_, held_up(rider) > gives_up_surely ? 4 : 2) != 0)
         return Plan{.restart = true};
-    if (from.speed() < slow && rider.setbacks % 2 == 1)
+    const bool stuck = held_up(rider) > restless;
+    if (!stuck && from.speed() < slow && rider.setbacks % 2 == 1)
         return plan_wriggle(rider.setbacks / 2);
-    if (kinetra::uniform_index(random_, held_up(rider) > restless ? 4 : late ? 2 : 1) == 0)
+    if (kinetra::uniform_index(random_, stuck ? 4 : late ? 2 : 1) == 0)
         if (auto plan = plan_lined_up(rider, from))
             return plan;
-    const bool escape = held_up(rider) > restless || (late && kinetra::uniform_index(random_, 2) == 0);
-    auto plan = escape ? plan_escape(rider, place) : plan_line(rider, place);
+    if (stuck || (late && kinetra::uniform_index(random_, 2) == 0)) {
+        auto plan = plan_escape(rider, from);
+        if (!plan && from.speed() < slow)
+            return plan_wriggle(static_cast<std::uint64_t>(kinetra::uniform_index(random_, wriggles)));
+        return plan;
+    }
+    auto plan = plan_line(rider, place);
     if (plan)
         choose_way(*plan, from);
     return plan;
@@ -417,12 +435,7 @@ bool Riders::room_for(const Planned &rider, const Rehearsal &thought) const {
     const auto &plan = thought.pilot.plan();
     const float clear = plan.restart ? room : room_to_leave;
     return (plan.restart || plan.line || lines_.level(rest.from)) &&
-           !rider.others.conflicts(shape(clear), rest) &&
-           std::ranges::none_of(riders_,
-                                [&](const Planned &other) {
-                                    return &other != &rider &&
-                                           kinetra::distance(other.start, rest.from) < clear_of_starts;
-                                }) &&
+           !rider.others.conflicts(shape(clear), rest) && clear_of_other_starts(rider, rest.from) &&
            std::ranges::none_of(riders_,
                                 [&](const Planned &other) {
                                     return &other != &rider && held_up(rider) <= restless &&
