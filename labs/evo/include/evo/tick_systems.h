@@ -17,12 +17,13 @@ inline constexpr std::array<kinetra::SystemSwitch, World::TickPipeline::size> ti
     {"BREED AND DIE", 5},
     {"GROW FOOD", 6},
     {"WORK CAMPS", 7},
-    {"WEAR GROUND", 8, false},
-    {"GROW MATERIALS", 9},
-    {"RESCUE", 10},
-    {"COUNT DROUGHT", 11},
-    {"ADVANCE CLOCK", 12, false},
-    {"TURN NIGHT", 13},
+    {"DECAY CARCASSES", 8, false},
+    {"WEAR GROUND", 9, false},
+    {"GROW MATERIALS", 10},
+    {"RESCUE", 11},
+    {"COUNT DROUGHT", 12},
+    {"ADVANCE CLOCK", 13, false},
+    {"TURN NIGHT", 14},
 }};
 
 }

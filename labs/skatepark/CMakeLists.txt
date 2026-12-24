@@ -48,11 +48,12 @@ if(KINETRA_BUILD_RUNTIME)
             SKATEPARK_TEST_RECORDS="${CMAKE_CURRENT_SOURCE_DIR}/tests/records")
         kinetra_lab_label_long(kinetra_skatepark_play_tests kinetra_skatepark_play --test-suite=long)
         kinetra_add_doctest(kinetra_skatepark_watch_tests PREFIX kinetra_skatepark_watch
-            SOURCES tests/watch_tests.cpp tests/watch_use_tests.cpp
+            SOURCES tests/built_parks_tests.cpp tests/watch_tests.cpp tests/watch_use_tests.cpp
             LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)
         kinetra_lab_label_long(kinetra_skatepark_watch_tests kinetra_skatepark_watch --test-suite=long)
         kinetra_add_doctest(kinetra_skatepark_watch_soak_tests PREFIX kinetra_skatepark_watch_soak
-            SOURCES tests/watch_soak_tests.cpp LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing
+            SOURCES tests/built_parks_soak_tests.cpp tests/watch_soak_tests.cpp
+            LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing
             LABELS soak TIMEOUT 2400)
     endif()
 endif()
