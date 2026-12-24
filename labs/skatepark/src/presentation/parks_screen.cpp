@@ -30,6 +30,9 @@ constexpr float mouse_height = 24, touch_height = 44;
 constexpr std::string_view name_card = "skatepark.parks.name";
 constexpr std::size_t most_rows = 9, told_lines = 3;
 constexpr double reading_time = 6;
+constexpr std::size_t names_in_a_turn = 36, reason_beside_a_name = 90;
+constexpr std::string_view cannot_be_drawn =
+    "This park has more shapes than a phone can draw, so it cannot be opened.";
 constexpr std::array controller{Key::pad_a,    Key::pad_b,    Key::pad_up,
                                 Key::pad_down, Key::pad_left, Key::pad_right};
 
@@ -53,7 +56,7 @@ std::string shown_name(std::string_view name) {
 }
 
 std::string with_names(const std::string &reason, const std::string &names) {
-    return names.empty() ? reason : reason + " (" + names + ')';
+    return names.empty() ? reason : kinetra_lab::shortened(reason, reason_beside_a_name) + " (" + names + ')';
 }
 
 std::optional<ParkModel> drawable(const Park &park) {
@@ -802,7 +805,7 @@ void ParksScreen::bring(const kinetra_lab::TakenIn &taken, ParksStep &done) {
         return;
     }
     if (!drawable(file.kept.park)) {
-        refuse_file(taken.name, too_many_shapes(file.kept.name));
+        refuse_file(taken.name, std::string(cannot_be_drawn));
         return;
     }
     file.kept.name = trimmed(file.kept.name);
@@ -848,18 +851,22 @@ void ParksScreen::tell_refused_files() {
         tell(named ? with_names(reason, name) : reason, true);
         return;
     }
-    std::vector<RefusedFile> reasons;
+    std::vector<RefusedFile> groups;
     for (const auto &file : refused) {
-        const auto same = std::ranges::find(reasons, file.reason, &RefusedFile::reason);
-        if (same == reasons.end())
-            reasons.push_back(file);
+        const auto same = std::ranges::find_if(groups, [&file](const RefusedFile &turn) {
+            const bool both = !file.name.empty() && !turn.name.empty();
+            return turn.reason == file.reason &&
+                   (!both || turn.name.size() + 2 + file.name.size() <= names_in_a_turn);
+        });
+        if (same == groups.end())
+            groups.push_back(file);
         else if (!file.name.empty())
             same->name += (same->name.empty() ? "" : ", ") + file.name;
     }
     std::vector<std::string> texts;
-    for (const auto &[name, reason, named] : reasons) {
-        const auto turn = std::to_string(texts.size() + 1) + " of " + std::to_string(reasons.size()) + ": ";
-        texts.push_back((reasons.size() > 1 ? turn : "") + with_names(reason, name));
+    for (const auto &[name, reason, named] : groups) {
+        const auto turn = std::to_string(texts.size() + 1) + " of " + std::to_string(groups.size()) + ": ";
+        texts.push_back((groups.size() > 1 ? turn : "") + with_names(reason, name));
     }
     tell(texts.front(), true);
     note_.others.assign(texts.begin() + 1, texts.end());
@@ -912,7 +919,7 @@ void ParksScreen::open(std::string_view entry, ParksStep &done) {
     }
     auto model = drawable(file.kept.park);
     if (!model) {
-        refuse_opening(name_of(entry), too_many_shapes(file.kept.name));
+        refuse_opening(name_of(entry), std::string(cannot_be_drawn));
         return;
     }
     entry_ = entry;

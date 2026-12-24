@@ -224,20 +224,15 @@ kinetra_skatepark_play:A file that is there in the first frame waits for the que
 kinetra_skatepark_play:A file with the name of the park that comes with Skatepark is one park, also opened twice
 kinetra_skatepark_play:A finger on the edge of GIF, just under the bar, saves one and leaves the park and the ride alone
 kinetra_skatepark_play:A full or refusing disk says so, and the park stays in the builder and in its file
-kinetra_skatepark_play:A good park among refused ones opens, and each refused one still tells its reason (#1573)
 kinetra_skatepark_play:A jump by key plays its pop and landing in the session, and a restart is silent
 kinetra_skatepark_play:A kickflip by key ends up in the strip, and a grind is told while it lasts
 kinetra_skatepark_play:A list that could not be read once does not make the builder forget which park it holds
-kinetra_skatepark_play:A lone file with a long name tells that it is too large on a small screen too (#1573)
 kinetra_skatepark_play:A mural turns and rises with its part, faces out of it and stands the right way up
-kinetra_skatepark_play:A name of exactly the longest shown length stays whole, and one letter more is shortened (#1573)
 kinetra_skatepark_play:A new park does not get the name of one that cannot be opened
 kinetra_skatepark_play:A park can be emptied, ridden and filled again, and undo walks back through every visit
 kinetra_skatepark_play:A park from a file never takes the place of another, and the same park is not kept twice
 kinetra_skatepark_play:A park from a newer version that took the place of the one in the builder is not saved over
 kinetra_skatepark_play:A park goes on over several closed sessions and still saves to the same park
-kinetra_skatepark_play:A park that cannot be opened after all says so beside the file refused before it (#1573)
-kinetra_skatepark_play:A park with a long name and too many shapes says that it cannot be opened, and which file (#1573)
 kinetra_skatepark_play:A park without any floor cannot be saved and says why, and it stays in the builder
 kinetra_skatepark_play:A part put on the flag moves the start to level floor beside it, and says so
 kinetra_skatepark_play:A picture that gets no faster from less detail gets it back, and the strip tells that too
@@ -282,6 +277,7 @@ kinetra_skatepark_play:F9 while a park's name is typed leaves the name as it is
 kinetra_skatepark_play:Files dropped at once and a dialog that failed give their reason, not a file's name (#1573)
 kinetra_skatepark_play:Files refused for different reasons each tell their own, on a small screen too (#1573)
 kinetra_skatepark_play:Fingers ride on a phone held either way: the stick left, POP and TRICK right
+kinetra_skatepark_play:Four files with long names refused for one reason are all named, on a small screen too (#1573)
 kinetra_skatepark_play:Frames that stay slow lower the picture's detail, and the strip tells it for a while
 kinetra_skatepark_play:G and R act on the highlighted part wherever on it the mouse points
 kinetra_skatepark_play:GIF lies clear of the parks, and a press on it changes nothing in them on any page
@@ -319,7 +315,6 @@ kinetra_skatepark_play:Rolling stops with the ride: paused, in the settings and 
 kinetra_skatepark_play:SHARE gives the chosen park as its file is now, and changes nothing
 kinetra_skatepark_play:Saving first keeps both the changes and the park from the file, also when they were one park
 kinetra_skatepark_play:Saving first still opens the chosen park after another name or a replaced park
-kinetra_skatepark_play:Several files that are gone, or too large, name that reason once with every name (#1573)
 kinetra_skatepark_play:Several refused files with one reason name it once, on a small screen too (#1573)
 kinetra_skatepark_play:Slow frames count only while the park is drawn and in play
 kinetra_skatepark_play:Slow frames count while building, and the ride tells it afterwards

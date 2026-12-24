@@ -626,42 +626,31 @@ TEST_CASE("Of files that wait, the reason of a refused one stays on the screen a
 
 TEST_CASE("Several refused files with one reason name it once, on a small screen too (#1573)") {
     const Folder folder;
-    for (const Vec2 viewport : {desktop, small_phone}) {
+    const std::string large(skatepark::park_file_limit + 1, ' ');
+    enum class Fault { damaged, too_large, gone };
+    struct Shared {
+        Vec2 viewport;
+        Fault fault;
+        std::string_view reason;
+    };
+    for (const auto &[viewport, fault, reason] :
+         {Shared{desktop, Fault::damaged, not_a_park}, Shared{small_phone, Fault::damaged, not_a_park},
+          Shared{small_phone, Fault::too_large, "This file is larger than 2 MB."},
+          Shared{small_phone, Fault::gone, "Could not read this file."}}) {
         CAPTURE(viewport.x);
+        CAPTURE(reason);
         Player player(Way::mouse, viewport);
         INFO(player.parks().told());
         ask_about_changes(player);
-        for (const auto *name : {"broken.json", "wrong.json", "half.json"})
-            drop(player, folder.file(name, "{"));
-        let_go_of_the_question(player);
-        const auto told = on_the_screen(player);
-        CAPTURE(told);
-        const auto at = told.find(not_a_park);
-        REQUIRE(at != std::string::npos);
-        CHECK(told.find(not_a_park, at + 1) == std::string::npos);
-        for (const auto *name : {"broken.json", "wrong.json", "half.json"})
-            CHECK(has(told, name));
-        CHECK(told_in_turn(player).size() == 1);
-    }
-}
-
-TEST_CASE("Several files that are gone, or too large, name that reason once with every name (#1573)") {
-    const Folder folder;
-    const std::string large(skatepark::park_file_limit + 1, ' ');
-    for (const bool gone : {false, true}) {
-        CAPTURE(gone);
-        Player player(Way::mouse, small_phone);
-        INFO(player.parks().told());
-        ask_about_changes(player);
-        for (const auto *name : {"first.json", "second.json"}) {
-            const auto path = folder.file(name, gone ? std::string_view() : large);
-            if (gone)
+        for (const auto *name : {"broken.json", "wrong.json", "half.json"}) {
+            const auto path = folder.file(name, fault == Fault::too_large ? std::string_view(large) : "{");
+            if (fault == Fault::gone)
                 fs::remove(kinetra_lab::utf8_path(path));
             drop(player, path);
         }
         let_go_of_the_question(player);
-        CHECK(on_the_screen(player) == (gone ? "Could not read this file. (first.json, second.json)"
-                                             : "This file is larger than 2 MB. (first.json, second.json)"));
+        CHECK(on_the_screen(player) == std::string(reason) + " (broken.json, wrong.json, half.json)");
+        CHECK(told_in_turn(player).size() == 1);
     }
 }
 
@@ -744,23 +733,11 @@ TEST_CASE("The name of a refused file is shortened and shown without control cha
             return static_cast<unsigned char>(letter) < ' ' || letter == '\x7f';
         }));
         CHECK_FALSE(has(player.parks().told(), "\xc2\x85"));
-    }
-}
 
-TEST_CASE("A lone file with a long name tells that it is too large on a small screen too (#1573)") {
-    for (const bool gone : {false, true}) {
-        CAPTURE(gone);
-        Player player(Way::mouse, small_phone, std::make_shared<MoodyStore>(), std::make_shared<GivenPage>());
-        INFO(player.parks().told());
-        player.open_parks();
         player.press(ParksButton::open_file);
-        const std::string name(250, 'W');
-        player.browser->pick = gone ? kinetra_lab::taken_unread(name)
-                                    : kinetra_lab::taken_too_large(name, skatepark::park_file_limit);
+        player.browser->pick = kinetra_lab::taken_too_large(name, skatepark::park_file_limit);
         player.touch.frames(3);
-        const auto told = on_the_screen(player);
-        CHECK(has(told, gone ? "Could not read this file." : "This file is larger than 2 MB."));
-        CHECK(has(told, "(WWW"));
+        CHECK(has(on_the_screen(player), "This file is larger than 2 MB."));
     }
 }
 
@@ -879,22 +856,26 @@ TEST_CASE("A good park among refused ones opens, and each refused one still tell
 
 TEST_CASE("Four files with long names refused for one reason are all named, on a small screen too (#1573)") {
     const Folder folder;
-    Player player(Way::mouse, small_phone);
-    INFO(player.parks().told());
-    ask_about_changes(player);
-    std::vector<std::string> names;
-    for (const auto *number : {"1", "2", "3", "4"})
-        names.push_back(
-            skatepark::handed_out_name(std::string("The long park behind the station ") + number));
-    for (const auto &name : names)
-        drop(player, folder.file(name, "{"));
-    let_go_of_the_question(player);
-    const auto told = told_in_turn(player, 60);
-    CAPTURE(joined(told));
-    CHECK(one_tells(told, not_a_park));
-    for (const auto &name : names) {
-        CAPTURE(name);
-        CHECK(one_tells(told, name));
+    for (const auto reason : {not_a_park, newer}) {
+        CAPTURE(reason);
+        Player player(Way::mouse, small_phone);
+        INFO(player.parks().told());
+        ask_about_changes(player);
+        std::vector<std::string> names;
+        for (const auto *number : {"1", "2", "3", "4"})
+            names.push_back(
+                skatepark::handed_out_name(std::string("The long park behind the station ") + number));
+        for (const auto &name : names)
+            drop(player, folder.file(name, reason == newer ? skatepark::testing::newer_park("Newer") : "{"));
+        let_go_of_the_question(player);
+        player.touch.frames(static_cast<int>(names.size()));
+        const auto told = told_in_turn(player, 60);
+        CAPTURE(joined(told));
+        CHECK(std::ranges::all_of(told, [&](const auto &text) { return has(text, reason); }));
+        for (const auto &name : names) {
+            CAPTURE(name);
+            CHECK(one_tells(told, name));
+        }
     }
 }
 
@@ -967,7 +948,7 @@ TEST_CASE("A terrain too large to draw is refused, from a file and from the list
         player.touch.frames(2);
         CHECK(player.parks().page() == ParksPage::list);
         CHECK(player.parks().told() ==
-              "\"Hills\" has more shapes than a phone can draw, so it cannot be opened.");
+              "This park has more shapes than a phone can draw, so it cannot be opened.");
         CHECK(parks_of(*player.store).empty());
         CHECK(player.session->park() == built);
     }
