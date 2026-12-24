@@ -4225,7 +4225,7 @@ TEST_CASE("a passage cell is free and closed on both sides along one axis") {
 }
 
 TEST_CASE("a free mover at an enclosed parking place counts one mover length farther") {
-    const auto allocated = [](float inner_x) {
+    const auto allocated = [](float inner_x, WorkAssignment assignment) {
         auto blueprint = fixture();
         blueprint.movers = {{"outer", Model::apm4220, {1000, 700}},
                             {"inner", Model::apm4220, {inner_x, 700}}};
@@ -4236,7 +4236,9 @@ TEST_CASE("a free mover at an enclosed parking place counts one mover length far
         detail::Traffic traffic(floor);
         detail::PredictivePassing passing;
         detail::EventLog log;
-        const auto step = detail::per_tick_settings(MotionSettings{});
+        MotionSettings motion;
+        motion.planning.assignment = assignment;
+        const auto step = detail::per_tick_settings(motion);
         detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
         detail::Production production(blueprint, 42);
         production.add_product(ProductKind::trimmer, fleet.movers.size(), 0);
@@ -4246,8 +4248,11 @@ TEST_CASE("a free mover at an enclosed parking place counts one mover length far
         REQUIRE(product.mover);
         return *product.mover;
     };
-    CHECK(allocated(880) == 0u);
-    CHECK(allocated(700) == 1u);
+    for (const auto assignment : {WorkAssignment::nearest, WorkAssignment::together}) {
+        CAPTURE(int(assignment));
+        CHECK(allocated(880, assignment) == 0u);
+        CHECK(allocated(700, assignment) == 1u);
+    }
 }
 
 TEST_CASE("a border contact is counted in a mover's first tick at a place and in every later one") {

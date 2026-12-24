@@ -650,3 +650,44 @@ TEST_CASE("a rush of work whose mover has left leaves every mover with the work 
         REQUIRE_FALSE(mover_of(simulation, last));
     }
 }
+
+TEST_CASE("a mover that waits for its turn at a station keeps its work when another mover frees") {
+    auto [simulation, first, second, last] = two_movers_for_three_products(WorkAssignment::together);
+    simulation.toggle_mover(2);
+    simulation.tick();
+    CHECK(mover_of(simulation, second) == 1U);
+    CHECK(simulation.fleet().movers[1].product == second);
+}
+
+TEST_CASE("work that loses its mover to a rush starts a new wait for a free way with the next one") {
+    const std::vector<Cell> movers{{3, 1}, {10, 0}, {5, 2}}, stations{{1, 1}};
+    std::vector<Cell> walls;
+    for (int column = 7; column < 12; ++column)
+        for (int row = 1; row < 3; ++row)
+            walls.push_back({column, row});
+    auto simulation = working(hall({12, 3}, movers, stations, walls));
+    REQUIRE(simulation.move_to(2, center({7, 0})));
+    const auto first = simulation.add_product(ProductKind::trimmer);
+    const auto second = simulation.add_product(ProductKind::trimmer);
+    const auto last = simulation.add_product(ProductKind::trimmer);
+    simulation.tick();
+    REQUIRE(mover_of(simulation, first) == 0U);
+    REQUIRE(mover_of(simulation, second) == 1U);
+    for (int tick = 0; tick < 4000 && simulation.fleet().movers[2].moving(); ++tick)
+        simulation.tick();
+    simulation.toggle_mover(2);
+    const auto waits = [&] {
+        const auto text = stored(simulation);
+        const auto start = text.find("\ndeparture_waits ") + 1;
+        return text.substr(start, text.find('\n', start) - start);
+    };
+    for (int tick = 0; tick < 20000 && waits() == "departure_waits 0"; ++tick)
+        simulation.tick();
+    REQUIRE(waits().starts_with("departure_waits 1 " + std::to_string(second) + ' '));
+    REQUIRE(mover_of(simulation, second) == 1U);
+    REQUIRE(simulation.disrupt({DisruptionKind::rush_order, std::size_t(last), true}));
+    simulation.tick();
+    CHECK(mover_of(simulation, last) == 1U);
+    CHECK_FALSE(mover_of(simulation, second));
+    CHECK(waits().starts_with("departure_waits 1 " + std::to_string(last) + ' '));
+}
