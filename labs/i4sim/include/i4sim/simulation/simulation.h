@@ -72,6 +72,10 @@ class Simulation {
         double total{};
     };
     MoverWait waiting(std::size_t index) const;
+    struct FleetTotals {
+        double distance{}, waiting{}, seconds{};
+    };
+    FleetTotals fleet_totals() const;
     const detail::EventLog &event_log() const { return log_; }
     const detail::Shuttle &shuttle() const { return shuttle_; }
 
@@ -125,6 +129,9 @@ class Simulation {
     void apply_scheduled();
     std::size_t reroute_for_aisles(bool opened);
     detail::EventLog log_with_ends() const;
+    void carry_disruptions(const Simulation &before, const detail::CarriedPieces &pieces);
+    void carry_waiting(const Simulation &before, const detail::CarriedPieces &pieces);
+    void store_floor_changes(kinetra::StateWriter &state) const;
     void restore_floor_changes(kinetra::StateReader &state);
     void restore_disruptions(kinetra::StateReader &state);
 
@@ -144,6 +151,9 @@ class Simulation {
     detail::StallDetector stalls_;
     kinetra::ProgressWindows waiting_;
     std::vector<kinetra::ProgressSample> waiting_samples_;
+    std::vector<std::size_t> waiting_tracks_;
+    std::size_t waiting_track_count_{};
+    double departed_distance_{}, fleet_seconds_offset_{};
     detail::MakeWay make_way_;
     std::uint32_t seed_;
     kinetra::RunClock run_{200};

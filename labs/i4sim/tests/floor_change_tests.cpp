@@ -247,35 +247,16 @@ TEST_CASE("an order that found no station takes the one that is added") {
     CHECK(changed.production().producers().back().interactions > 0);
 }
 
-TEST_CASE("moving, turning and deleting a piece, a smaller floor and other settings are refused") {
+TEST_CASE("other cells, scale, queues or time cap are refused") {
     auto run = factory();
     tick(run, 100);
     const auto draft = draft_of(run);
-    const auto &grid = run.floor_plan().grid();
-    std::optional<Blueprint> moved, moved_mover;
-    for (int cell = 0; cell < grid.width() * grid.height(); ++cell) {
-        if (auto result = move_piece(draft, {PieceKind::station, 0}, cell);
-            !moved && std::holds_alternative<Edit>(result) && edited(result) != draft)
-            moved = edited(result);
-        if (auto result = move_piece(draft, {PieceKind::mover, 0}, cell);
-            !moved_mover && std::holds_alternative<Edit>(result) && edited(result) != draft)
-            moved_mover = edited(result);
-    }
-    const std::string moving = "moving or turning a piece is not supported yet",
-                      deleting = "deleting a piece is not supported yet";
-    check_refused(run, moved.value(), moving);
-    check_refused(run, moved_mover.value(), moving);
-    auto turned = draft;
-    turned.producers[0].processing_position.x += 1;
-    check_refused(run, turned, moving);
-    check_refused(run, edited(delete_piece(draft, {PieceKind::station, 0})), deleting);
-    check_refused(run, edited(delete_piece(draft, {PieceKind::mover, 0})), deleting);
-    auto smaller = draft;
-    smaller.dimension.y -= 1;
-    check_refused(run, smaller, "a smaller floor is not supported yet");
-    auto queue = draft;
+    auto queue = draft, cap = draft, scale = draft;
     ++queue.producer_max_queue;
-    check_refused(run, queue, "stay as they are");
+    cap.time_cap += 1;
+    scale.length_scale *= 2;
+    for (const auto &wanted : {queue, cap, scale})
+        check_refused(run, wanted, "stay as they are");
 }
 
 TEST_CASE("a wall, station or mover is refused where a mover is or parks, a stop or a closed aisle") {
@@ -871,10 +852,10 @@ TEST_CASE("a session changes the floor of its run and raises the generation once
     REQUIRE(session.change_floor(wanted));
     CHECK(session.generation() == generation + 1);
     CHECK(session.simulation().ticks() == 500);
-    auto smaller = wanted;
-    smaller.dimension.x -= 240;
-    CHECK_FALSE(session.change_floor(smaller));
-    CHECK(session.message().find("a smaller floor") != std::string::npos);
+    auto queue = wanted;
+    ++queue.producer_max_queue;
+    CHECK_FALSE(session.change_floor(queue));
+    CHECK(session.message().find("stay as they are") != std::string::npos);
     CHECK(session.generation() == generation + 1);
     session.restart();
     CHECK(session.simulation().ticks() == 0);

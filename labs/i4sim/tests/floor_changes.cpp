@@ -1,10 +1,12 @@
 #include "i4sim/testing/floor_changes.h"
 #include "i4sim/simulation/floor_change.h"
+#include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/invariants.h"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <optional>
 #include <random>
 #include <sstream>
@@ -28,6 +30,8 @@ class Editor {
     void disturb(Simulation &run) {
         const auto &floor = run.floor_plan();
         const auto &grid = floor.grid();
+        if (run.fleet().movers.empty())
+            return;
         const auto mover = below(run.fleet().movers.size());
         const auto cell = below(std::size_t(grid.width()) * std::size_t(grid.height()));
         const auto kind = below(6);
@@ -44,7 +48,7 @@ class Editor {
 
   private:
     EditResult one(const Blueprint &floor) {
-        const auto kind = below(8);
+        const auto kind = below(14);
         const auto grid = detail::FloorPlan(floor).grid();
         const int cell = int(below(std::size_t(grid.width()) * std::size_t(grid.height())));
         if (kind < 3)
@@ -59,7 +63,19 @@ class Editor {
         }
         if (kind == 6)
             return place_unit(floor, Model(std::size_t(Model::kuka) + below(4)), cell);
-        return place_unit(floor, Model(below(std::size_t(Model::kuka))), cell);
+        if (kind == 7)
+            return place_unit(floor, Model(below(std::size_t(Model::kuka))), cell);
+        if (kind == 13)
+            return resize_floor(floor, std::max(1, grid.width() - int(below(3))),
+                                std::max(1, grid.height() - int(below(2))));
+        const bool station = kind % 2 == 0;
+        const auto count = station ? floor.producers.size() : floor.movers.size();
+        if (count < 2)
+            return EditRefusal::no_such_piece;
+        const Piece piece{station ? PieceKind::station : PieceKind::mover, below(count)};
+        if (kind >= 12)
+            return turn_station(floor, piece);
+        return kind >= 10 ? delete_piece(floor, piece) : move_piece(floor, piece, cell);
     }
     std::mt19937 &random_;
 };
@@ -125,66 +141,172 @@ OpenSpells open_spells(std::span<const SimulationEvent> events) {
     return spells;
 }
 
-std::vector<std::string> faults_of_change(const Simulation &before, const Simulation &after) {
-    std::vector<std::string> faults;
-    const auto expect = [&faults](bool holds, const std::string &what) {
+namespace {
+template <class Units> std::optional<std::size_t> place_of(const Units &units, const auto &definition) {
+    for (std::size_t i = 0; i < units.size(); ++i)
+        if (units[i].definition.id == definition.id && units[i].definition.model == definition.model)
+            return i;
+    return std::nullopt;
+}
+
+class ChangeCheck {
+  public:
+    ChangeCheck(const Simulation &before, const Simulation &after) : before_(before), after_(after) {}
+
+    void check_movers() {
+        const auto &movers = after_.fleet().movers;
+        for (std::size_t i = 0; i < before_.fleet().movers.size(); ++i) {
+            const auto &was = before_.fleet().movers[i];
+            const auto now = place_of(movers, was.definition);
+            if (!now)
+                continue;
+            const auto &is = movers[*now];
+            const auto &id = was.definition.id;
+            const Vec2 place = is.definition == was.definition
+                                   ? was.body.position
+                                   : is.definition.position + is.body.half_extents;
+            expect(is.body.position == place && is.previous_position == place, id + " jumped");
+            expect(is.parking == is.definition.position + is.body.half_extents, id + " parks elsewhere");
+            expect(is.body.velocity == Vec2{}, id + " does not stand still");
+            expect(is.product == was.product && is.operator_held == was.operator_held,
+                   id + " lost its order");
+            expect(is.distance == was.distance && is.idle_ticks == was.idle_ticks &&
+                       is.transport_ticks == was.transport_ticks && is.interactions == was.interactions &&
+                       is.collision_ticks == was.collision_ticks && is.contact_seconds == was.contact_seconds,
+                   id + " lost a count");
+            expect(after_.waiting(*now).total == before_.waiting(i).total &&
+                       after_.waiting(*now).current == before_.waiting(i).current,
+                   id + " lost waiting time");
+        }
+    }
+    void check_orders() {
+        const auto &old = before_.production(), &now = after_.production();
+        expect(now.products().size() == old.products().size(), "an open order is gone or new");
+        for (const auto &was : old.products())
+            check_order(was);
+        expect(now.completed() == old.completed() &&
+                   std::ranges::equal(now.completed_products(), old.completed_products(), {}, &Product::id,
+                                      &Product::id),
+               "a completed order is gone");
+    }
+    void check_stations() {
+        for (const auto &was : before_.production().producers()) {
+            const auto &id = was.definition.id;
+            const auto now = place_of(after_.production().producers(), was.definition);
+            if (!now)
+                continue;
+            const auto &is = after_.production().producers()[*now];
+            auto queue = was.queue;
+            std::erase_if(queue, [&](std::uint64_t order) {
+                const auto *open = find(after_.production().products(), order);
+                return !open || open->producer != now;
+            });
+            expect(is.queue == queue, id + " has another queue");
+            const bool goes_on = was.product && is.definition == was.definition &&
+                                 std::ranges::count(queue, *was.product) == 1 &&
+                                 !mover_moved(*find(before_.production().products(), *was.product));
+            expect(is.product == (goes_on ? was.product : std::nullopt) &&
+                       is.remaining == (goes_on ? was.remaining : 0),
+                   id + " has another step under way");
+            expect(is.blocked == was.blocked && is.interactions == was.interactions &&
+                       is.processing_ticks == was.processing_ticks && is.idle_ticks == was.idle_ticks,
+                   id + " lost a count");
+        }
+    }
+    void check_totals() {
+        const auto &motion = after_.motion(), &old_motion = before_.motion();
+        expect(motion.collisions() == old_motion.collisions() &&
+                   motion.contact_ticks() == old_motion.contact_ticks() &&
+                   motion.border_contact_ticks() == old_motion.border_contact_ticks() &&
+                   motion.contact_seconds() == old_motion.contact_seconds(),
+               "the contacts changed");
+        expect(motion.safety_stops() == old_motion.safety_stops() &&
+                   motion.safety_stop_ticks() == old_motion.safety_stop_ticks(),
+               "the safety stops changed");
+        expect(after_.stalls().stall_count() == before_.stalls().stall_count(), "the stalls changed");
+        const auto &grid = after_.floor_plan().grid(), &old_grid = before_.floor_plan().grid();
+        std::uint64_t present = 0, was_present = 0;
+        for (const auto ticks : after_.floor_plan().presence())
+            present += ticks;
+        for (int cell = 0; cell < old_grid.width() * old_grid.height(); ++cell)
+            if (grid.cell(old_grid.center(cell)) >= 0)
+                was_present += before_.floor_plan().presence()[std::size_t(cell)];
+        expect(present == was_present, "the busiest places lost ticks");
+        const auto report = run_report(after_), old_report = run_report(before_);
+        expect(near(report.distance, old_report.distance), "the report lost distance");
+        expect(near(report.waiting_share, old_report.waiting_share), "the report lost waiting time");
+        expect(report.disruptions.size() == old_report.disruptions.size(), "the report lost a disruption");
+        for (std::size_t i = 0; i < std::min(report.disruptions.size(), old_report.disruptions.size()); ++i)
+            expect(report.disruptions[i].target == old_report.disruptions[i].target &&
+                       (!old_report.disruptions[i].ended ||
+                        report.disruptions[i].ended == old_report.disruptions[i].ended),
+                   "a disruption has another target or end");
+    }
+    void expect(bool holds, const std::string &what) {
         if (!holds)
             faults.push_back(what);
-    };
+    }
+    std::vector<std::string> faults;
+
+  private:
+    static bool near(double a, double b) { return std::abs(a - b) <= 1e-9 * std::max(1.0, std::abs(b)); }
+    static const Product *find(const std::vector<Product> &orders, std::uint64_t id) {
+        const auto at = std::ranges::find(orders, id, &Product::id);
+        return at == orders.end() ? nullptr : &*at;
+    }
+    bool mover_moved(const Product &was) const {
+        if (!was.mover)
+            return false;
+        const auto &definition = before_.fleet().movers[*was.mover].definition;
+        const auto now = place_of(after_.fleet().movers, definition);
+        return !now || after_.fleet().movers[*now].definition != definition;
+    }
+    void check_order(const Product &was) {
+        const auto name = "order " + std::to_string(was.id);
+        const auto *is = find(after_.production().products(), was.id);
+        if (!is) {
+            faults.push_back(name + " is lost");
+            return;
+        }
+        expect(is->kind == was.kind && is->step == was.step && is->rush == was.rush &&
+                   is->created == was.created && is->transport_ticks == was.transport_ticks &&
+                   is->processing_ticks == was.processing_ticks && is->distance == was.distance,
+               name + " changed");
+        const auto mover =
+            was.mover ? place_of(after_.fleet().movers, before_.fleet().movers[*was.mover].definition)
+                      : std::nullopt;
+        expect(is->mover == mover, name + " has another mover");
+        const auto &stations = after_.production().producers();
+        const auto station =
+            was.producer && mover
+                ? place_of(stations, before_.production().producers()[*was.producer].definition)
+                : std::nullopt;
+        expect(is->producer == station, name + " has another station");
+        const bool gone = !mover || (was.producer && !station);
+        const bool starts_over =
+            !gone && was.producer &&
+            (mover_moved(was) ||
+             stations[*station].definition != before_.production().producers()[*was.producer].definition) &&
+            (was.state == ProductState::processing || was.state == ProductState::queued);
+        expect(is->state == (gone          ? ProductState::waiting
+                             : starts_over ? ProductState::transporting
+                                           : was.state),
+               name + " is in another state");
+    }
+    const Simulation &before_, &after_;
+};
+}
+
+std::vector<std::string> faults_of_change(const Simulation &before, const Simulation &after) {
+    ChangeCheck check(before, after);
+    const auto expect = [&check](bool holds, const std::string &what) { check.expect(holds, what); };
+    auto &faults = check.faults;
     expect(after.ticks() == before.ticks() && after.time() == before.time(), "the clock moved");
     expect(after.state() == before.state(), "the run state changed");
-    const auto &old_movers = before.fleet().movers, &movers = after.fleet().movers;
-    expect(movers.size() >= old_movers.size(), "a mover is gone");
-    for (std::size_t i = 0; i < std::min(movers.size(), old_movers.size()); ++i) {
-        const auto &was = old_movers[i], &is = movers[i];
-        const auto &id = was.definition.id;
-        expect(is.definition == was.definition, id + " is another mover");
-        expect(is.body.position == was.body.position && is.previous_position == was.body.position,
-               id + " jumped");
-        expect(is.body.velocity == Vec2{}, id + " does not stand still");
-        expect(is.product == was.product && is.operator_held == was.operator_held, id + " lost its order");
-        expect(is.distance == was.distance && is.idle_ticks == was.idle_ticks &&
-                   is.transport_ticks == was.transport_ticks && is.interactions == was.interactions &&
-                   is.collision_ticks == was.collision_ticks && is.contact_seconds == was.contact_seconds,
-               id + " lost a count");
-        expect(after.waiting(i).total == before.waiting(i).total, id + " lost waiting time");
-    }
-    const auto &old = before.production(), &now = after.production();
-    expect(now.products().size() == old.products().size(), "an open order is gone");
-    for (std::size_t i = 0; i < std::min(now.products().size(), old.products().size()); ++i) {
-        const auto &was = old.products()[i], &is = now.products()[i];
-        expect(is.id == was.id && is.kind == was.kind && is.state == was.state && is.step == was.step &&
-                   is.mover == was.mover && is.producer == was.producer && is.rush == was.rush &&
-                   is.created == was.created,
-               "order " + std::to_string(was.id) + " changed");
-    }
-    expect(now.completed() == old.completed() &&
-               now.completed_products().size() == old.completed_products().size(),
-           "a completed order is gone");
-    for (std::size_t i = 0; i < std::min(now.producers().size(), old.producers().size()); ++i) {
-        const auto &was = old.producers()[i], &is = now.producers()[i];
-        expect(is.definition == was.definition && is.queue == was.queue && is.product == was.product &&
-                   is.remaining == was.remaining && is.blocked == was.blocked &&
-                   is.interactions == was.interactions && is.processing_ticks == was.processing_ticks &&
-                   is.idle_ticks == was.idle_ticks,
-               was.definition.id + " changed");
-    }
-    const auto &motion = after.motion(), &old_motion = before.motion();
-    expect(motion.collisions() == old_motion.collisions() &&
-               motion.contact_ticks() == old_motion.contact_ticks() &&
-               motion.border_contact_ticks() == old_motion.border_contact_ticks() &&
-               motion.contact_seconds() == old_motion.contact_seconds(),
-           "the contacts changed");
-    expect(motion.safety_stops() == old_motion.safety_stops() &&
-               motion.safety_stop_ticks() == old_motion.safety_stop_ticks(),
-           "the safety stops changed");
-    expect(after.stalls().stall_count() == before.stalls().stall_count(), "the stalls changed");
-    std::uint64_t present = 0, was_present = 0;
-    for (const auto ticks : after.floor_plan().presence())
-        present += ticks;
-    for (const auto ticks : before.floor_plan().presence())
-        was_present += ticks;
-    expect(present == was_present, "the busiest places lost ticks");
+    check.check_movers();
+    check.check_orders();
+    check.check_stations();
+    check.check_totals();
     const auto events = after.event_log().events();
     if (before.event_log().recording()) {
         const auto spells = open_spells(events);
@@ -222,7 +344,7 @@ RandomOutcome run_random_edits(const RandomEdits &edits) {
     const auto fault = [&](const std::string &what) {
         outcome.faults.push_back("tick " + std::to_string(run.ticks()) + ": " + what);
     };
-    while (run.ticks() < edits.ticks && outcome.faults.empty()) {
+    while (run.ticks() < edits.ticks && run.state() == RunState::running && outcome.faults.empty()) {
         run.tick();
         checker->observe(run);
         if (checker->violations() > 0)
@@ -238,6 +360,8 @@ RandomOutcome run_random_edits(const RandomEdits &edits) {
                 run.tick();
                 checker->observe(run);
             }
+            if (checker->violations() > 0)
+                fault(checker->first_violation());
         }
         const auto wanted = editor.edit(draft_of(run));
         try {
@@ -246,8 +370,18 @@ RandomOutcome run_random_edits(const RandomEdits &edits) {
                 continue;
             for (const auto &what : faults_of_change(run, changed))
                 fault(what);
+            const auto &size = changed.blueprint().dimension, &old_size = run.blueprint().dimension;
+            outcome.moved += changed.floor_changes().back().moved > 0;
+            outcome.removed += changed.floor_changes().back().removed > 0;
+            outcome.smaller += size.x < old_size.x || size.y < old_size.y;
+            outcome.with_failed += std::ranges::any_of(
+                run.fleet().movers, [](const Mover &mover) { return mover.operator_held && mover.product; });
+            outcome.with_closed += run.floor_plan().any_closed();
             std::istringstream text(stored(changed));
             auto again = restored_snapshot(text);
+            for (const auto &station : run.production().producers())
+                if (!place_of(changed.production().producers(), station.definition))
+                    outcome.steps += station.interactions;
             run = std::move(changed);
             ++outcome.changes;
             checker.emplace(edits.motion, run.blueprint().dimension);

@@ -196,7 +196,9 @@ if(BUILD_TESTING)
     add_library(kinetra_i4sim_floor_changes STATIC tests/floor_changes.cpp tests/invariants.cpp)
     target_link_libraries(kinetra_i4sim_floor_changes PUBLIC kinetra_i4sim_testing)
     kinetra_add_doctest(kinetra_i4sim_floor_change_tests PREFIX kinetra_i4sim_floor_change
-        SOURCES tests/floor_change_tests.cpp tests/floor_change_contract_tests.cpp LIBRARIES kinetra_i4sim_floor_changes)
+        SOURCES tests/floor_change_tests.cpp tests/floor_change_contract_tests.cpp
+                tests/floor_change_orders_tests.cpp
+        LIBRARIES kinetra_i4sim_floor_changes)
     kinetra_add_doctest(kinetra_i4sim_floor_change_soak PREFIX kinetra_i4sim_floor_change_soak
         SOURCES tests/floor_change_soak.cpp LIBRARIES kinetra_i4sim_floor_changes LABELS soak TIMEOUT 900)
     kinetra_add_doctest(kinetra_i4sim_golden_tests PREFIX kinetra_i4sim_golden
