@@ -4268,6 +4268,78 @@ TEST_CASE("an order that waits behind a wall takes the first mover that comes to
     CHECK(product.mover == 7u);
 }
 
+namespace {
+constexpr float room_cell = 240;
+Vec2 room_place(int column, int row) {
+    return Vec2{float(column) + 0.5f, float(row) + 0.5f} * room_cell;
+}
+Blueprint two_rooms(std::optional<int> door = {}) {
+    Blueprint floor;
+    floor.name = "two rooms";
+    floor.time_cap = 18000;
+    floor.dimension = {15 * room_cell, 5 * room_cell};
+    floor.cell_size = {room_cell, room_cell};
+    floor.mover_max_extent = 235;
+    floor.producer_max_queue = 2;
+    for (int row = 0; row < 5; ++row)
+        if (row != door)
+            floor.zones.push_back(
+                {"wall_" + std::to_string(row), {7 * room_cell, float(row) * room_cell}, floor.cell_size});
+    return floor;
+}
+void add_room_mover(Blueprint &floor, int column, int row) {
+    floor.movers.push_back({"mover_" + std::to_string(floor.movers.size()), Model::apm4220,
+                            room_place(column, row) - mover_spec(Model::apm4220).dimension / 2});
+}
+void add_room_station(Blueprint &floor, int column) {
+    const Vec2 half_extent{117.5f, 117.5f};
+    floor.producers.push_back({"station_" + std::to_string(floor.producers.size()), Model::kuka,
+                               room_place(column, 0), room_place(column, 2) - half_extent});
+}
+Simulation order_run(const Blueprint &floor, int orders) {
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    for (int order = 0; order < orders; ++order)
+        simulation.add_product(ProductKind::trimmer);
+    simulation.run();
+    return simulation;
+}
+std::vector<std::optional<std::size_t>> order_movers(const Simulation &simulation) {
+    std::vector<std::optional<std::size_t>> movers;
+    for (const auto &product : simulation.production().products())
+        movers.push_back(product.mover);
+    return movers;
+}
+}
+
+TEST_CASE("the orders of one tick each take the nearest free mover on their station's side of a wall") {
+    auto floor = two_rooms();
+    add_room_station(floor, 6);
+    add_room_station(floor, 8);
+    add_room_mover(floor, 14, 4);
+    add_room_mover(floor, 0, 4);
+    add_room_mover(floor, 10, 2);
+    add_room_mover(floor, 4, 2);
+    auto simulation = order_run(floor, 4);
+    simulation.tick();
+    CHECK(order_movers(simulation) == std::vector<std::optional<std::size_t>>{3, 2, 1, 0});
+}
+
+TEST_CASE("an order that waits behind a closed aisle takes a mover once the aisle opens") {
+    auto floor = two_rooms(2);
+    add_room_station(floor, 13);
+    add_room_mover(floor, 0, 2);
+    auto simulation = order_run(floor, 1);
+    const auto door = std::size_t(simulation.floor_plan().grid().cell(room_place(7, 2)));
+    REQUIRE(simulation.disrupt({DisruptionKind::aisle_block, door, true}));
+    for (int tick = 0; tick < 50; ++tick)
+        simulation.tick();
+    CHECK(order_movers(simulation) == std::vector<std::optional<std::size_t>>{std::nullopt});
+    REQUIRE(simulation.disrupt({DisruptionKind::aisle_block, door, false}));
+    simulation.tick();
+    CHECK(order_movers(simulation) == std::vector<std::optional<std::size_t>>{0});
+}
+
 TEST_CASE("a full floor whose stations no mover reaches starts and runs" * doctest::timeout(20)) {
     Simulation simulation(i4sim::test::walled_floor(500, 337));
     CHECK(simulation.fleet().enclosed == std::vector<bool>(500, true));
