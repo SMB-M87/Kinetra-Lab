@@ -205,6 +205,7 @@ class PursuitPlanner {
     StrengthLevel level_in(const Simulation &world) const;
     bool searches_for(const Enemy &enemy) const;
     void clear_goals(Simulation &world);
+    void drop_plan();
     std::optional<math::GridEntry> seen_cell(const Simulation &world, int reaction) const;
 
     PursuitParty party_;

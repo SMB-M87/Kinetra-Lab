@@ -542,6 +542,55 @@ TEST_CASE("a dotio snapshot keeps an announced hunter, a living one and the wait
     goes_on(10);
 }
 
+TEST_CASE("a dotio snapshot restores while a hunter searches, once it lost the player and after its fall "
+          "(#479)") {
+    Application run(42);
+    auto &world = run.simulation();
+    auto &hunter =
+        dotio::testing::send_hunter(world, world.get_player().body.position + kinetra::Vec2{400, 0});
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = &enemy == &hunter;
+    auto &grid = world.grid();
+    grid.fill(1);
+    dotio::testing::carve(grid, 60, 60, 70, 70);
+    grid.set_cell(65, 65, 1);
+    dotio::testing::carve(grid, 100, 100, 100, 101);
+    const auto restores = [&run] {
+        std::unique_ptr<Application> again;
+        CHECK_NOTHROW(again = restored(snapshot_of(run)));
+        if (again)
+            CHECK(state_of(*again) == state_of(run));
+    };
+    const auto search = [&](kinetra::Vec2 player) {
+        world.get_player().body.position = player;
+        hunter.body.position = dotio::testing::cell_center(65, 67);
+        hunter.line_of_sight = false;
+        hunter.frozen = false;
+        world.plan_pursuits();
+    };
+    search(dotio::testing::cell_center(65, 63));
+    REQUIRE(world.hunter_search());
+    REQUIRE(hunter.pursuit_goal);
+    restores();
+    SUBCASE("the player is gone to a smaller place") {
+        search(dotio::testing::cell_center(100, 100));
+        REQUIRE(world.hunter());
+        REQUIRE_FALSE(world.hunter_search());
+        restores();
+    }
+    SUBCASE("the hunter fell") {
+        hunter.is_active = false;
+        world.plan_pursuits();
+        REQUIRE_FALSE(world.hunter_search());
+        restores();
+    }
+    SUBCASE("the window of the world moved") {
+        world.get_player().body.position = dotio::testing::cell_center(65, 30);
+        REQUIRE(world.stream_around_player() != kinetra::Vec2{});
+        restores();
+    }
+}
+
 TEST_CASE("a dotio snapshot keeps the wait between two touches of a hunter (#479)") {
     Application run(42);
     auto &world = run.simulation();

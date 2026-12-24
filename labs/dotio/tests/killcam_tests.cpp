@@ -439,3 +439,26 @@ TEST_CASE("an enemy that appeared during the killcam's window appears there agai
     }
     CHECK(appeared > 0);
 }
+
+TEST_CASE("a death after the fall of a hunter that searched its way has its killcam (#479)") {
+    Run run(42, Difficulty::medium);
+    auto &world = run.application.simulation();
+    run.application.debug = run.application.invulnerable = true;
+    dotio::testing::call_hunter(world);
+    dotio::testing::send_hunter(world, world.place_of(world.hunts().call()->from));
+    while (run.frame < 1200 && !world.hunter_search())
+        run.step();
+    REQUIRE(world.hunter_search());
+    world.hunter()->is_active = false;
+    world.get_player().health = 1;
+    const auto fell = run.application.ticks_total();
+    while (run.application.ticks_total() < fell + Killcam::window_ticks + 2 * Killcam::snapshot_ticks)
+        run.step();
+    run.application.invulnerable = false;
+    REQUIRE(run.until_death(60 * 120));
+    REQUIRE_FALSE(world.hunts().slot());
+    REQUIRE(run.killcam.start(run.application));
+    CHECK(run.killcam.first_tick() > fell);
+    run.killcam.advance(killcam_seconds + 1);
+    CHECK(run.killcam.shown()->fingerprint() == run.application.fingerprint());
+}

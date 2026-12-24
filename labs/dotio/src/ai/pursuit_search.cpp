@@ -285,10 +285,16 @@ void PursuitPlanner::forget(Simulation &world) {
     shift(world);
 }
 
-void PursuitPlanner::shift(Simulation &world) {
-    window_.reset();
+void PursuitPlanner::drop_plan() {
     ranking_.reset();
     key_.reset();
+    plan_ = {};
+    planned_slots_.clear();
+}
+
+void PursuitPlanner::shift(Simulation &world) {
+    window_.reset();
+    drop_plan();
     group_.reset();
     clear_goals(world);
 }
@@ -349,8 +355,7 @@ void PursuitPlanner::plan(Simulation &world) {
     const auto &grid = world.grid();
     if (!window_ || !window_->matches(grid, *seen)) {
         window_.emplace(grid, *seen);
-        ranking_.reset();
-        key_.reset();
+        drop_plan();
     }
     const auto player_vertex = window_->vertex(*seen);
     if (!player_vertex)

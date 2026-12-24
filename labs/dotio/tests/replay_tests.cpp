@@ -741,3 +741,38 @@ TEST_CASE("a run with gifts from kills and emergency aid replays to its end, als
     play_to_end(player);
     CHECK_FALSE(player.divergence());
 }
+
+TEST_CASE("a replay jumps back to after the fall of a hunter that searched its way (#479)") {
+    constexpr std::uint64_t fall = replay_snapshot_ticks - 60, last = replay_snapshot_ticks + 60;
+    bool searched = false;
+    const auto after_frame = [&searched](Application &application) {
+        auto &world = application.simulation();
+        world.get_player().health = world.get_player().max_health;
+        world.settings().first_hunter_seconds = 12;
+        searched = searched || world.hunter_search();
+        if (application.ticks_total() == fall)
+            world.hunter()->is_active = false;
+    };
+    Live live(16, Difficulty::easy);
+    live.fixed_seconds = 1.0 / 60;
+    while (live.application.ticks_total() < last) {
+        live.step();
+        after_frame(live.application);
+        REQUIRE_FALSE(live.application.simulation().round_over());
+    }
+    REQUIRE(searched);
+    REQUIRE_FALSE(live.application.simulation().hunter());
+    const auto text = live.recorder.finish(live.application, "2026-12-24");
+    REQUIRE(text);
+    ReplayPlayer player(opened(*text));
+    while (!player.finished()) {
+        player.step();
+        after_frame(player.shown());
+    }
+    CHECK_FALSE(player.divergence());
+    REQUIRE(player.shown().fingerprint() == live.application.fingerprint());
+    REQUIRE_NOTHROW(player.seek(last - 30));
+    CHECK(player.tick() < last - 30);
+    CHECK(player.tick() > fall);
+    CHECK_FALSE(player.shown().simulation().hunter());
+}
