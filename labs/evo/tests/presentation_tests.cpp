@@ -1225,6 +1225,17 @@ TEST_CASE("a recording holds nothing of the desktop's pointer, wherever it lies 
     }
 }
 
+TEST_CASE("a recording of an open brain holds nothing of the desktop's pointer beside its panel (#1681)") {
+    evo::Recording recording;
+    recording.seconds = 0.2;
+    recording.speed = 1;
+    recording.frames_per_second = 10;
+    recording.shrink = 2;
+    recording.brain = true;
+    const auto away = film(3, recording, Vec2{0, 0});
+    CHECK((film(3, recording, Vec2{120, 200}).file == away.file));
+}
+
 TEST_CASE("a recording that cannot be made is refused before a byte is written or the world moves") {
     kinetra::Runtime runtime("Evo refused recording", 640, 400);
     auto session = evo::create_session(3, wanderers(2));
@@ -2503,6 +2514,34 @@ TEST_CASE(
     session->advance(0, input.touch_down(1, pointer / 2).next_frame(), runtime.camera);
     session->render(runtime);
     CHECK(hand_ring_pixels(runtime, application, pointer) == 0);
+}
+
+TEST_CASE("the hand's ring lies at the pointer the session was given, not under the desktop's (#1681)") {
+    kinetra::Runtime runtime("Evo presentation", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(3, wanderers(1));
+    auto &application = session->application();
+    application.time().set_paused(true);
+    application.statistics = false;
+    REQUIRE(application.hand_tool == evo::HandTool::food);
+    const Vec2 desktop{420, 400}, given{860, 400};
+    point_on_desktop(runtime, SDL_GL_GetCurrentWindow(), desktop);
+    kinetra::SyntheticInput input;
+    const auto green_at_both = [&] {
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        return std::pair{hand_ring_pixels(runtime, application, desktop),
+                         hand_ring_pixels(runtime, application, given)};
+    };
+    const auto [bare_desktop, bare_given] = green_at_both();
+    input.move_to(given);
+    const auto [away, ring] = green_at_both();
+    CHECK(away == bare_desktop);
+    CHECK(ring > bare_given);
+    input.move_to(desktop);
+    const auto [moved_ring, left] = green_at_both();
+    CHECK(moved_ring > bare_desktop);
+    CHECK(left == bare_given);
 }
 
 TEST_CASE("on the desktop the hand's ring and the drought frame stay off the open statistics sheet, which "
