@@ -75,6 +75,7 @@ if(KINETRA_BUILD_RUNTIME)
 endif()
 kinetra_lab_add_smoke(skatepark kinetra_skatepark)
 kinetra_lab_add_smoke(skatepark-watch kinetra_skatepark --watch)
+kinetra_lab_add_smoke(skatepark-watch-by-frame-time kinetra_skatepark --watch --riders auto)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:frames-text kinetra_skatepark
     "^Invalid frame count" --frames abc)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:unknown kinetra_skatepark
@@ -85,6 +86,8 @@ kinetra_lab_add_argument_check(kinetra_skatepark_arguments:parts-watch kinetra_s
     "^--parts prints without a window" --parts --watch)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:parts-riders kinetra_skatepark
     "^--parts prints without a window" --parts --riders 3)
+kinetra_lab_add_argument_check(kinetra_skatepark_arguments:parts-riders-auto kinetra_skatepark
+    "^--parts prints without a window" --parts --riders auto)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:watch-riders kinetra_skatepark
     "^--watch brings its own riders" --watch --riders 3)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:riders-text kinetra_skatepark
@@ -95,6 +98,8 @@ kinetra_lab_add_argument_check(kinetra_skatepark_arguments:riders-crowd kinetra_
     "^Invalid number of riders" --riders 17)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:riders-replay kinetra_skatepark
     "^--control-port and --replay run without a window" --riders 3 --replay none)
+kinetra_lab_add_argument_check(kinetra_skatepark_arguments:riders-auto-replay kinetra_skatepark
+    "^--control-port and --replay run without a window" --riders auto --replay none)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:parts kinetra_skatepark
     "bowl: concrete.*Parts: 30" --parts)
 kinetra_lab_add_control_session(kinetra_skatepark_control_session kinetra_skatepark)
