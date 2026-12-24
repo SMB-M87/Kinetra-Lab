@@ -4,6 +4,7 @@
 #include "skatepark/offers.h"
 #include "skatepark/pieces.h"
 #include "skatepark/presentation/murals.h"
+#include "skatepark/presentation/ride_screen.h"
 #include "skatepark/presentation/rider_model.h"
 #include "skatepark/presentation/session.h"
 #include "skatepark/presentation/skateboard.h"
@@ -13,6 +14,7 @@
 
 #include <glad/glad.h>
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
@@ -1484,5 +1486,40 @@ TEST_CASE("In the played ride a flip turns the drawn board over, and one started
         }
         CHECK(upside_down > 0);
         CHECK(turned_low > 0);
+    }
+}
+
+TEST_CASE(
+    "FRAME TIMES is drawn below the second row of buttons on a narrow phone, and changes nothing else") {
+    for (const kinetra::Vec2 size : {kinetra::Vec2{320, 568}, kinetra::Vec2{360, 640}}) {
+        CAPTURE(size.x);
+        Looker looker(size);
+        for (const Key key : {Key::c, Key::p}) {
+            looker.input.tap(key);
+            looker.frame();
+            looker.frame();
+        }
+        const auto picture = [&] {
+            looker.input.move_to(size / 2);
+            looker.frame();
+            looker.session->render(looker.runtime);
+            return looker.runtime.reader().frame();
+        };
+        const auto without = picture();
+        looker.choose("skatepark.settings.frame_times", 26);
+        const auto with = picture();
+        kinetra::Vec2 low = size, high{};
+        for (int y = 0; y < static_cast<int>(size.y); ++y)
+            for (int x = 0; x < static_cast<int>(size.x); ++x)
+                if (with.pixel(x, y) != without.pixel(x, y)) {
+                    const kinetra::Vec2 at{static_cast<float>(x), static_cast<float>(y)};
+                    low = {std::min(low.x, at.x), std::min(low.y, at.y)};
+                    high = {std::max(high.x, at.x + 1), std::max(high.y, at.y + 1)};
+                }
+        const auto graph = kinetra::FrameTimeGraph::bounds(skatepark::ride_frame_times_origin(size));
+        CHECK(low == graph.corner);
+        CHECK(high == graph.corner + graph.size);
+        for (const auto action : skatepark::screen_actions)
+            CHECK(low.y >= skatepark::button_rect(action, size).bottom());
     }
 }

@@ -21,6 +21,7 @@ struct ScreenButton {
 };
 
 std::vector<kinetra::ui::Rect> button_rects(std::span<const ScreenButton> buttons, kinetra::Vec2 viewport);
+kinetra::Vec2 frame_times_origin(std::span<const kinetra::ui::Rect> buttons, kinetra::Vec2 viewport);
 std::optional<std::size_t> buttons_frame(kinetra::ui::Frame &frame, std::span<const ScreenButton> buttons,
                                          kinetra::Vec2 viewport);
 
