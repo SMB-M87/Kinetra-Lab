@@ -274,7 +274,10 @@ kinetra_skatepark_play:Explain mode names the part of the park under the pointer
 kinetra_skatepark_play:Explain mode names the rider over every piece of the body that is drawn, the helmet as well
 kinetra_skatepark_play:Explain mode names the rider under the pointer, and the ground beside the rider
 kinetra_skatepark_play:F9 while a park's name is typed leaves the name as it is
+kinetra_skatepark_play:Files dropped at once and a dialog that failed give their reason, not a file's name (#1573)
+kinetra_skatepark_play:Files refused for different reasons each tell their own, on a small screen too (#1573)
 kinetra_skatepark_play:Fingers ride on a phone held either way: the stick left, POP and TRICK right
+kinetra_skatepark_play:Four files with long names refused for one reason are all named, on a small screen too (#1573)
 kinetra_skatepark_play:Frames that stay slow lower the picture's detail, and the strip tells it for a while
 kinetra_skatepark_play:G and R act on the highlighted part wherever on it the mouse points
 kinetra_skatepark_play:GIF lies clear of the parks, and a press on it changes nothing in them on any page
@@ -304,6 +307,7 @@ kinetra_skatepark_play:PLACE puts the part where it was shown at rest, however s
 kinetra_skatepark_play:Push, brake and lean answer the letters, the arrows and the controller alike
 kinetra_skatepark_play:RENAME is there for who has a keyboard, also after a finger or a controller was used
 kinetra_skatepark_play:RENAME refuses the name of every other park in the list, also of one that cannot be opened
+kinetra_skatepark_play:Reasons that take turns stop once the player does something else or drops another file (#1573)
 kinetra_skatepark_play:Removing the park in the builder leaves it there, not saved
 kinetra_skatepark_play:Renaming or copying the park in the builder leaves its unsaved changes unsaved, for its own file
 kinetra_skatepark_play:Rolling is silent while BUILD is open, and sounds as the same ground after it came back
@@ -311,6 +315,7 @@ kinetra_skatepark_play:Rolling stops with the ride: paused, in the settings and 
 kinetra_skatepark_play:SHARE gives the chosen park as its file is now, and changes nothing
 kinetra_skatepark_play:Saving first keeps both the changes and the park from the file, also when they were one park
 kinetra_skatepark_play:Saving first still opens the chosen park after another name or a replaced park
+kinetra_skatepark_play:Several refused files with one reason name it once, on a small screen too (#1573)
 kinetra_skatepark_play:Slow frames count only while the park is drawn and in play
 kinetra_skatepark_play:Slow frames count while building, and the ride tells it afterwards
 kinetra_skatepark_play:Starting in WATCH offers the unsaved park once you go back to the ride
@@ -325,6 +330,7 @@ kinetra_skatepark_play:The list of parks says that an unread copy keeps this par
 kinetra_skatepark_play:The list of parks says that what is not saved cannot be kept on a full disk
 kinetra_skatepark_play:The map keeps a rider who leaves the park in view, on every screen and side
 kinetra_skatepark_play:The mouse slides the view with the right button and the wheel zooms toward the pointer
+kinetra_skatepark_play:The name of a refused file is shortened and shown without control characters (#1573)
 kinetra_skatepark_play:The offer stays on the screen, apart, and has a card, with the longest name too
 kinetra_skatepark_play:The other riders ride on when the player restarts, and wait while the player builds
 kinetra_skatepark_play:The other riders ride the park as built, and go on where they were when nothing changed
