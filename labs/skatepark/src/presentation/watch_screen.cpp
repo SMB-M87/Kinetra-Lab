@@ -4,9 +4,6 @@
 #include "skatepark/presentation/ride_screen.h"
 #include "skatepark/watch_look.h"
 
-#include <kinetra/runtime/engine.h>
-#include <kinetra/runtime/ui/draw.h>
-
 #include <algorithm>
 
 namespace skatepark {
@@ -48,8 +45,9 @@ ui::Rect watch_button_rect(WatchAction action, Vec2 viewport) {
                                         : rects[static_cast<std::size_t>(found - watch_buttons.begin())];
 }
 
-std::optional<WatchAction> watch_buttons_frame(ui::Frame &frame, Vec2 viewport, bool paused) {
-    const auto pressed = buttons_frame(frame, watch_screen_buttons(paused), viewport);
+std::optional<WatchAction> watch_buttons_frame(ui::Frame &frame, Vec2 viewport, bool paused,
+                                               ScreenWords &words) {
+    const auto pressed = buttons_frame(frame, watch_screen_buttons(paused), viewport, words);
     return pressed ? std::optional{watch_buttons[*pressed]} : std::nullopt;
 }
 
@@ -106,13 +104,14 @@ std::optional<ui::Rect> mark_rect(const kinetra::EyeCamera &eye, const SeenRider
     return seen ? std::optional{mark} : std::nullopt;
 }
 
-void mark_frame(ui::Frame &frame, const kinetra::EyeCamera &eye, const SeenRider &rider, std::size_t index) {
+void mark_frame(ui::Frame &frame, const kinetra::EyeCamera &eye, const SeenRider &rider, std::size_t index,
+                ScreenWords &words) {
     const auto mark = mark_rect(eye, rider);
     if (!mark)
         return;
     frame.explain(*mark, "skatepark.watch.mark");
     if (frame.runtime())
-        ui::draw_text_button(*frame.runtime(), frame.theme(), *mark, std::to_string(index + 1), 1, true);
+        draw_button(frame, *mark, std::to_string(index + 1), true, words);
 }
 
 }

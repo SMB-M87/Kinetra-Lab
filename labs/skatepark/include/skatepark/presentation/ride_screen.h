@@ -3,6 +3,7 @@
 #include "skatepark/controls.h"
 #include "skatepark/park.h"
 #include "skatepark/pieces.h"
+#include "skatepark/presentation/screen_words.h"
 #include "skatepark/rider.h"
 
 #include <kinetra/runtime/ui/frame.h>
@@ -27,7 +28,8 @@ inline constexpr std::array screen_actions{RideAction::build, RideAction::watch,
 
 kinetra::ui::Rect button_rect(RideAction action, kinetra::Vec2 viewport);
 
-std::optional<RideAction> buttons_frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, bool paused);
+std::optional<RideAction> buttons_frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, bool paused,
+                                        ScreenWords &words);
 
 struct Told {
     float speed{};
@@ -45,7 +47,7 @@ float told_speed(const Rider &rider);
 std::vector<kinetra::ui::StatusRow> status_rows(const kinetra::ui::Theme &theme, const Told &told);
 
 void strip_frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, const TouchControls &controls,
-                 const std::vector<kinetra::ui::StatusRow> &rows);
+                 const std::vector<kinetra::ui::StatusRow> &rows, ScreenWords &words);
 
 std::string card_of(PartKind kind);
 void explain_park(kinetra::ui::Frame &frame, const kinetra::EyeCamera &eye, const Park &park,

@@ -85,6 +85,7 @@ class ParkWatch final : public WatchSession {
         if (my_data_.renewed(settings_, panels))
             settings_ = settings_panel();
         const bool modal = settings_.update(panels, camera);
+        settings_pointer_ = kinetra::ui_actions(panels).point.position;
         gif_.follow(settings_);
         const kinetra::Input input = gif_.left_for_game(settings_, panels);
         const bool live = !modal && !guide_.explaining();
@@ -360,22 +361,25 @@ class ParkWatch final : public WatchSession {
     std::optional<WatchAction> screen_frame(const kinetra::Input &input, const kinetra::Camera2D &camera,
                                             double elapsed, kinetra::Runtime *runtime) {
         std::optional<WatchAction> pressed;
+        ScreenWords words;
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
             const auto eye = camera_.eye(camera.viewport);
             const auto riders = seen();
             if (guide_.explaining())
                 explain_world(frame, eye, riders);
             if (chosen_)
-                mark_frame(frame, eye, riders.at(*chosen_), *chosen_);
+                mark_frame(frame, eye, riders.at(*chosen_), *chosen_, words);
             strip_ = strip_frame(frame, camera.viewport, touch_.free_span(camera.viewport), strip(),
-                                 "skatepark.watch.strip");
-            if (runtime)
-                touch_.draw(*runtime, frame.theme());
+                                 "skatepark.watch.strip", words);
+            if (runtime && touch_.shown())
+                draw_controls(frame, touch_.states(), camera.viewport, words);
             touch_.explain(frame, std::array<std::string_view, 1>{"skatepark.watch.stick"});
             if (!settings_.visible())
-                pressed = watch_buttons_frame(frame, camera.viewport, paused());
+                pressed = watch_buttons_frame(frame, camera.viewport, paused(), words);
             if (runtime)
-                settings_.draw(*runtime);
+                draw_settings(frame, settings_, settings_pointer_, words);
+            if (runtime && guide_.explaining())
+                words.draw(*runtime, frame.theme());
             settings_.explain(frame, camera.viewport,
                               {.panel = "skatepark.settings.panel",
                                .settings_button = "skatepark.settings.settings_button",
@@ -384,6 +388,8 @@ class ParkWatch final : public WatchSession {
                                .resume = "skatepark.settings.resume",
                                .exit = "skatepark.settings.exit"});
         });
+        if (runtime)
+            words.draw(*runtime, guide_.theme());
         return settings_.pointer_taken() ? std::nullopt : pressed;
     }
 
@@ -427,6 +433,7 @@ class ParkWatch final : public WatchSession {
     kinetra_lab::SoundCues sound_;
     kinetra_lab::GifToolbar gif_;
     kinetra::SettingsOverlay settings_{settings_panel()};
+    kinetra::Vec2 settings_pointer_{-1, -1};
     kinetra_lab::Guide guide_;
 };
 

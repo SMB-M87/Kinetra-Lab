@@ -1293,12 +1293,14 @@ TEST_CASE("On a phone the strip with the longest trick stays on the screen, off 
         const auto strip = [&](const std::string &trick) {
             ui::FrameState state;
             ui::Frame frame(input, theme, 1, state);
+            skatepark::ScreenWords words;
             skatepark::strip_frame(frame, viewport, controls,
                                    skatepark::status_rows(theme, {.speed = 5,
                                                                   .doing = "In the air",
                                                                   .trick = trick,
                                                                   .started = true,
-                                                                  .device = kinetra::Device::touch}));
+                                                                  .device = kinetra::Device::touch}),
+                                   words);
             return frame.explained().entries().front().rect;
         };
         const auto full = strip(longest), without = strip("");
@@ -1587,13 +1589,15 @@ TEST_CASE(
             REQUIRE(controls.shown());
             ui::FrameState state;
             ui::Frame frame(input, theme, 1, state);
+            skatepark::ScreenWords words;
             skatepark::strip_frame(frame, viewport, controls,
                                    skatepark::status_rows(theme, {.speed = 5,
                                                                   .doing = "In the air",
                                                                   .trick = longest,
                                                                   .started = started,
                                                                   .notice = notice,
-                                                                  .device = kinetra::Device::touch}));
+                                                                  .device = kinetra::Device::touch}),
+                                   words);
             const auto strip = frame.explained().entries().front().rect;
             const ui::Rect screen{{0, 0}, viewport};
             CHECK(screen.contains(strip.corner));

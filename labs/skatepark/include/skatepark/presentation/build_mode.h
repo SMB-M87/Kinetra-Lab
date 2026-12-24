@@ -43,7 +43,7 @@ class BuildMode {
     bool open() const { return open_; }
     bool enter(const BuiltPark &built, const RiderState &ride, const kinetra::EyeView &from,
                kinetra::Device device, bool calm);
-    BarPress frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport);
+    BarPress frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, ScreenWords &words);
     BuildStep advance(const kinetra::Input &input, const BarPress &pressed, double elapsed,
                       kinetra::Vec2 viewport, BuiltPark built);
     void hold(const kinetra::Input &input);
