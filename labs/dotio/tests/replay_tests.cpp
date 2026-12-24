@@ -1,6 +1,7 @@
 #include "dotio/application.h"
 #include "dotio/difficulty.h"
 #include "dotio/ghost.h"
+#include "dotio/navigation/grid.h"
 #include "dotio/navigation/route.h"
 #include "dotio/replay.h"
 #include "dotio/round.h"
@@ -775,4 +776,98 @@ TEST_CASE("a replay jumps back to after the fall of a hunter that searched its w
     CHECK(player.tick() < last - 30);
     CHECK(player.tick() > fall);
     CHECK_FALSE(player.shown().simulation().hunter());
+}
+
+namespace {
+
+struct Beside {
+    static constexpr double frame_seconds = 1.0 / 144;
+    Application every{42, Balance(Difficulty::easy)}, kept{42, Balance(Difficulty::easy)};
+    kinetra::Camera2D camera;
+
+    Beside() {
+        both([](Simulation &world) { world.set_after_death(AfterDeath::wait); });
+    }
+
+    void both(const auto &change) {
+        change(every.simulation());
+        change(kept.simulation());
+    }
+
+    bool step(const Commands &commands) {
+        every.advance(frame_seconds, commands, camera);
+        if (every.last_frame().steps == 0)
+            return false;
+        kept.run_frame(every.last_frame());
+        both([](Simulation &world) {
+            REQUIRE_FALSE(world.round_over());
+            world.get_player().health = world.get_player().max_health;
+        });
+        return true;
+    }
+};
+
+}
+
+TEST_CASE("frames that run no tick change nothing for the call of the next hunter (#479)") {
+    Beside worlds;
+    worlds.camera.viewport = {1280, 720};
+    worlds.both([](Simulation &world) {
+        world.settings().first_hunter_seconds = 13;
+        world.settings().later_hunter_seconds = 14;
+    });
+    auto &world = worlds.every.simulation();
+    std::uint64_t came = 0, fell = 0, called = 0;
+    while (!called || worlds.every.ticks_total() < called + 60) {
+        REQUIRE(worlds.every.ticks_total() < 2000);
+        if (!worlds.step({}))
+            continue;
+        const auto now = worlds.every.ticks_total();
+        CAPTURE(now);
+        CAPTURE(fell);
+        REQUIRE(worlds.kept.fingerprint() == worlds.every.fingerprint());
+        if (!came && world.hunter())
+            came = now;
+        if (!fell && came && now == came + 30) {
+            worlds.both([](Simulation &each) { each.hunter()->is_active = false; });
+            fell = now;
+        }
+        if (fell && !called && world.hunts().call())
+            called = now;
+    }
+    CHECK(called > fell + 60);
+}
+
+TEST_CASE("frames that run no tick switch no enemy off behind a player who walks away (#477)") {
+    Beside worlds;
+    worlds.camera.viewport = {400, 700};
+    const float retained = worlds.camera.viewport.x * 6.25f;
+    while (!worlds.step({})) {
+    }
+    worlds.both([](Simulation &world) {
+        const auto cell = Grid::cell_of(world.get_player().body.position);
+        for (int column = cell.column; column < cell.column + 24; ++column)
+            world.grid().set_cell(cell.row, column, 0);
+    });
+    auto &world = worlds.every.simulation();
+    const float start = world.get_player().body.position.x;
+    std::size_t entered = 0;
+    Commands walk;
+    walk.direction = {1, 0};
+    while (worlds.every.ticks_total() < 240) {
+        if (!worlds.step(walk))
+            continue;
+        CAPTURE(worlds.every.ticks_total());
+        REQUIRE(worlds.kept.fingerprint() == worlds.every.fingerprint());
+        worlds.both([&](Simulation &each) {
+            auto &last = each.get_enemies()[0];
+            last.body.position = each.get_player().body.position - kinetra::Vec2{retained + 1, 0};
+            last.is_active = last.frozen = true;
+        });
+        entered = std::size_t(std::ranges::count_if(
+            std::span(world.get_enemies().get_instances(), world.get_enemies().get_size()),
+            &Enemy::is_active));
+    }
+    CHECK(entered > 1);
+    CHECK(world.get_player().body.position.x > start + 500);
 }

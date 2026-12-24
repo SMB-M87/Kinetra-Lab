@@ -1183,6 +1183,7 @@ TEST_CASE("the debug menu toggles a row once per click at every size") {
 TEST_CASE("debug teleport accepts only free targets in range and keeps absolute coordinates") {
     dotio::Application application(42);
     kinetra::Camera2D camera;
+    application.advance(1.0 / 60, {}, camera);
     auto &player = application.simulation().get_player();
     for (auto &enemy : application.simulation().get_enemies())
         enemy.is_active = false;
@@ -1955,7 +1956,7 @@ TEST_CASE("enemies freeze outside the activity window and release their state wh
             player_center +
             kinetra::Vec2{i == 0 ? 2000.f : camera.viewport.x * 4.5f + (i == 1 ? -1.f : 1.f), 0};
     }
-    application.advance(0, {}, camera);
+    application.advance(1.0 / 60, {}, camera);
     CHECK_MESSAGE((!population[0].frozen && !population[1].frozen && population[2].frozen),
                   "Agents did not stay active until 90 percent of maximum debug view in normal mode");
     population[2].route.follow({cell_center(80, 80)});
@@ -1963,7 +1964,7 @@ TEST_CASE("enemies freeze outside the activity window and release their state wh
     application.ghost = true;
     application.simulation().get_ghost().body.position =
         application.simulation().get_player().body.position + kinetra::Vec2{5000, 5000};
-    application.advance(0, commands, camera);
+    application.advance(1.0 / 60, commands, camera);
     for (const auto &agent : application.simulation().get_enemies())
         if (agent.is_active) {
             const auto delta = agent.body.position - application.simulation().get_player().body.position;
