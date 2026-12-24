@@ -54,7 +54,7 @@ Headers and sources have the same folders under `include/i4sim/` and `src/`:
 
 The class `Simulation` holds a number of parts, each with one responsibility, and runs them in a fixed order. You reach a part through a read-only view, such as `fleet()` or `production()`. To change something you call a command on the simulation itself: `move_to`, `disrupt`, `configure_motion`, `tick`. So nobody can change a mover's goal behind the back of the rest.
 
-- **Floor plan**: the grid, the walls, the junctions and corridors, and how often each cell was visited.
+- **Floor plan**: the grid, the walls, the junctions and corridors, how often each cell was visited, and which open cells are joined.
 - **Fleet**: the movers and what is remembered of each.
 - **Production**: stations, products and queues.
 - **Goals**: the only one that gives a mover a new goal. It ends whatever depended on the old one.
@@ -82,6 +82,8 @@ flowchart TD
 ```
 
 *Takeaway:* everything points down to the floor and the fleet, and nothing points back up.
+
+The joined cells spare a futile search. `FloorPlan::area()` gives places a number. Different numbers mean that no route exists between them; equal numbers promise nothing, for a gap can be too narrow or a mover in the way. Code that changes the blocked cells must work the areas out again, as restoring a snapshot does. A closed aisle blocks no cell.
 
 The parts do not store references to each other. The simulation passes along what a call needs. That is why a simulation can simply be copied: the copy is complete and shares nothing with the original. Tests use it to branch off a run halfway, the [comparison](I4sim-comparison) runs two simulations in one window, and a run can [go on over a changed floor](I4sim-floor-change).
 
