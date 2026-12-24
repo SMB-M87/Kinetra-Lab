@@ -87,7 +87,11 @@ With the mouse, a drag keeps the point you grabbed under the pointer. Arrow keys
 
 ## Tests that share one cursor
 
-Some graphics cases move the *real* mouse pointer, because the window reads it. On Windows all programs on a desktop share that pointer, so two such tests at the same time disturb each other. For that reason every case of `kinetra_evo_graphics:` holds the lock `os_cursor` and they run one after another. A separate test (`kinetra_evo_graphics_cursor_lock`) fails when a new case lacks it.
+A film may show nothing of the mouse that happens to lie over the window: two films of one world must stay the same file, wherever that mouse is. So Evo draws the hand's ring, and the frame of a drought, at the pointer in the input its session was last given, never at the desktop's. In play the two are the same mouse; a film is given no pointer, so it has no ring.
+
+A case about the ring therefore gives the session a pointer or a finger, and leaves the desktop alone. Only the cases that prove the rule move the *real* mouse pointer: they put it over the window and check that the picture does not follow it.
+
+On Windows all programs on a desktop share that pointer, so two such cases at the same time disturb each other. For that reason every case of `kinetra_evo_graphics:` holds the lock `os_cursor` and they run one after another. A separate test (`kinetra_evo_graphics_cursor_lock`) fails when a new case lacks it.
 
 Every place the pointer is sent to must lie on a desktop of 1024 by 768, the size of a GitHub Windows runner.
 
