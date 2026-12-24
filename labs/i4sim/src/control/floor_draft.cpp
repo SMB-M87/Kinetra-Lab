@@ -250,6 +250,13 @@ void FloorDraft::select(std::optional<Piece> piece) {
     say({});
 }
 
+std::vector<Piece> FloorDraft::pieces_under(Vec2 position) const {
+    if (run_)
+        return pieces_at(standing(recorded()), position);
+    const auto cell = floor_cell(recorded(), position);
+    return cell ? pieces_in(recorded(), *cell) : std::vector<Piece>{};
+}
+
 std::optional<int> FloorDraft::refused_cell() const {
     return grip_ && grip_->action == Grip::Action::move && grip_->refusal ? grip_->target : std::nullopt;
 }
@@ -260,7 +267,7 @@ void FloorDraft::press(Vec2 position) {
     grip_->cell = floor_cell(recorded(), position);
     if (!grip_->cell)
         return;
-    const auto pieces = pieces_at(standing(recorded()), position);
+    const auto pieces = pieces_under(position);
     if (selected_ && std::ranges::find(pieces, *selected_) != pieces.end())
         grip_->piece = selected_;
     else if (!pieces.empty())
@@ -363,7 +370,7 @@ void FloorDraft::tap(Vec2 position) {
         select(std::nullopt);
         return;
     }
-    const auto pieces = pieces_at(standing(recorded()), position);
+    const auto pieces = pieces_under(position);
     if (!pieces.empty()) {
         const auto at = selected_ ? std::ranges::find(pieces, *selected_) : pieces.end();
         select(at == pieces.end() || at + 1 == pieces.end() ? pieces.front() : *(at + 1));

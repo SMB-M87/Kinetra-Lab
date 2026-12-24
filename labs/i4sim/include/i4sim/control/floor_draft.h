@@ -116,6 +116,7 @@ class FloorDraft {
     void draw_walls_to(Vec2 position);
     void tap(Vec2 position);
     Blueprint standing(const Blueprint &floor) const;
+    std::vector<Piece> pieces_under(Vec2 position) const;
     Attempt attempt(const Blueprint &from, const Change &change) const;
     std::optional<ChangeRefusal> conflict(const Blueprint &from, const Edit &edit) const;
     static std::string line(const Refusal &refusal);
