@@ -420,6 +420,28 @@ void BuildMode::measure(const BuiltPark &built) {
     can_undo_ = builder_->can_undo();
 }
 
+std::size_t BuildMode::triangles_in(Part part) {
+    part.place = {};
+    part.turn = 0;
+    const auto known = std::ranges::find(counted_, part, &Counted::part);
+    if (known != counted_.end())
+        return known->triangles;
+    const auto triangles = triangles_of(part);
+    counted_.push_back({std::move(part), triangles});
+    return triangles;
+}
+
+std::size_t BuildMode::triangles_after(const Attempt &attempt) {
+    const auto &park = builder_->park();
+    std::size_t after = drawn_;
+    for (const auto &part : attempt.parts)
+        after += triangles_in(part);
+    for (const auto at : attempt.at)
+        if (at < park.size())
+            after -= triangles_in(park[at]);
+    return after;
+}
+
 void BuildMode::ask(const BuiltPark &built) {
     const Asked now{tool_, held_ ? held_place(built.park) : on_grid(marker_), held_ ? held_turn_ : turn_,
                     held_, changes_};
@@ -444,12 +466,9 @@ void BuildMode::ask(const BuiltPark &built) {
         part.place = marker_;
         part.turn = turn_;
         attempt_ = builder_->try_place(part);
-        auto &own = tool_triangles_[tool_];
-        if (own == 0)
-            own = triangles_of(part);
-        if (attempt_->allowed() && drawn_ + own > most_park_triangles)
-            attempt_->refusal = "the park is full: remove a part first";
     }
+    if (attempt_->allowed() && triangles_after(*attempt_) > most_park_triangles)
+        attempt_->refusal = "the park is full: remove a part first";
     removable_ = removable(built);
     holding_ = holding(built.park);
 }

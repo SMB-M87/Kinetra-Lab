@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <random>
@@ -200,6 +201,39 @@ std::size_t tool_of(PartKind kind) {
     return static_cast<std::size_t>(std::ranges::find(offers, kind, &skatepark::Part::kind) -
                                     offers.begin()) +
            1;
+}
+
+std::size_t triangles(const Park &park) {
+    return skatepark::ParkModel(park).triangles();
+}
+
+constexpr Vec2 beside_the_stage{10, 20}, stage{20, 20};
+
+Park filled_until(std::size_t room, Park park) {
+    std::vector<skatepark::Part> fillers;
+    for (const auto &part : skatepark::parts_on_offer())
+        if (part.sizes[Size::drop] == 0 && part.kind != PartKind::ground && part.kind != PartKind::funbox)
+            fillers.push_back(part);
+    std::ranges::sort(fillers, std::greater{}, skatepark::triangles_of);
+    std::vector<Vec2> bowls, others;
+    for (const float y : {-20.f, -10.f, 0.f})
+        for (const float x : {-21.f, -7.f, 7.f, 21.f})
+            bowls.push_back({x, y});
+    for (const float y : {13.f, 19.f, 25.f})
+        for (const float x : {-27.f, -21.f, -15.f, -9.f, -3.f, 3.f})
+            others.push_back({x, y});
+    std::size_t left = skatepark::most_park_triangles - room - triangles(park);
+    for (auto filler : fillers) {
+        auto &spots = filler.kind == PartKind::bowl ? bowls : others;
+        for (const auto each = skatepark::triangles_of(filler); each <= left; left -= each) {
+            REQUIRE_FALSE(spots.empty());
+            filler.place = spots.back();
+            spots.pop_back();
+            park.push_back(filler);
+        }
+    }
+    REQUIRE(skatepark::park_problems(park).empty());
+    return park;
 }
 
 bool as_built_whole(const skatepark::RideSession &session) {
@@ -981,6 +1015,129 @@ TEST_CASE("A full park says so before a part is refused, and stays within the bu
     shop.go({-24, -24}, Way::keys);
     shop.tap(Key::g);
     CHECK(shop.build().full() < full);
+}
+
+TEST_CASE(
+    "In a nearly full park a part goes on the ground, but not where it needs more shapes than are left" *
+    doctest::test_suite("long")) {
+    const auto funbox = offered(PartKind::funbox);
+    const auto on_the_ground = skatepark::triangles_of(funbox);
+    Workshop shop(filled_until(on_the_ground, {skatepark::testing::ground(), block(stage, 6)}));
+    shop.choose(tool_of(PartKind::funbox), Way::keys);
+    shop.go(stage, Way::keys);
+    const auto parts = shop.park().size();
+    REQUIRE(shop.build().attempt().has_value());
+    REQUIRE(shop.build().attempt()->parts.front().base == 1);
+    CHECK(shop.says() == "Not here: the park is full: remove a part first.");
+    shop.tap(Key::space);
+    CHECK(shop.park().size() == parts);
+    CHECK(triangles(shop.park()) <= skatepark::most_park_triangles);
+    shop.go(beside_the_stage, Way::keys);
+    shop.tap(Key::space);
+    CHECK(shop.park().size() == parts + 1);
+    CHECK(triangles(shop.park()) <= skatepark::most_park_triangles);
+}
+
+TEST_CASE("In a full park a part moves along the ground, but not to where it needs more shapes" *
+          doctest::test_suite("long")) {
+    auto funbox = offered(PartKind::funbox);
+    funbox.place = beside_the_stage;
+    Workshop shop(filled_until(0, {skatepark::testing::ground(), block(stage, 6), funbox}));
+    constexpr std::size_t moved = 2;
+    shop.choose(move_tool, Way::keys);
+    shop.go(beside_the_stage, Way::keys);
+    shop.tap(Key::space);
+    REQUIRE(shop.build().held() == moved);
+    shop.go(stage, Way::keys);
+    REQUIRE(shop.build().attempt().has_value());
+    REQUIRE(shop.build().attempt()->parts.front().base == 1);
+    CHECK(shop.says() == "Not here: the park is full: remove a part first.");
+    shop.tap(Key::space);
+    CHECK(shop.park()[moved] == funbox);
+    CHECK(triangles(shop.park()) <= skatepark::most_park_triangles);
+    REQUIRE(shop.build().held() == moved);
+    shop.go(beside_the_stage + Vec2{1, 0}, Way::keys);
+    shop.tap(Key::space);
+    CHECK_FALSE(shop.build().held().has_value());
+    CHECK(shop.park()[moved].place.x == beside_the_stage.x + 1);
+    CHECK(triangles(shop.park()) <= skatepark::most_park_triangles);
+}
+
+TEST_CASE("Whatever is put on the ground or on another part in a nearly full park, the park can be opened" *
+          doctest::test_suite("long")) {
+    const auto room = skatepark::triangles_of(offered(PartKind::platform));
+    Workshop shop(filled_until(room, {skatepark::testing::ground(), block(stage, 6)}));
+    int placed = 0, refused = 0;
+    for (std::size_t tool = 1; tool < shop.build().tools().size(); ++tool) {
+        CAPTURE(tool);
+        shop.choose(tool, Way::keys);
+        for (const Vec2 at : {stage, beside_the_stage}) {
+            shop.go(at, Way::keys);
+            const auto before = shop.park();
+            shop.tap(Key::space);
+            const auto now = triangles(shop.park());
+            CHECK(now <= skatepark::most_park_triangles);
+            CHECK(now == shop.session->model().triangles());
+            if (shop.park() == before) {
+                ++refused;
+                continue;
+            }
+            ++placed;
+            shop.tap(Key::u);
+            CHECK(shop.park() == before);
+        }
+    }
+    CHECK(placed > 10);
+    CHECK(refused > 5);
+}
+
+TEST_CASE("A part needs as many shapes wherever it lies and however it is turned") {
+    for (auto part : skatepark::parts_on_offer()) {
+        CAPTURE(name(part.kind));
+        for (const float base : {0.f, 1.f}) {
+            part.base = base;
+            part.place = {};
+            part.turn = 0;
+            const auto needed = skatepark::triangles_of(part);
+            for (int turn = 1; turn < skatepark::turns; ++turn) {
+                part.turn = turn;
+                part.place = Vec2{-23.5f, 11} * static_cast<float>(turn);
+                CHECK(skatepark::triangles_of(part) == needed);
+            }
+        }
+    }
+}
+
+TEST_CASE("Turning and removing never need more shapes, and undo needs as many as before") {
+    const auto standing = [](const Park &park) { return triangles({park.begin() + 1, park.end()}); };
+    std::mt19937 random{1610};
+    skatepark::Builder builder({skatepark::testing::wide_ground()});
+    int turned = 0, removed = 0, undone = 0;
+    for (int step = 0; step < 100; ++step) {
+        const auto last = builder.park();
+        const auto before = standing(last);
+        if (step % 3 != 0 || last.size() < 2) {
+            skatepark::testing::random_step(builder, random);
+        } else {
+            const auto others = static_cast<int>(last.size()) - 1;
+            const auto part = static_cast<std::size_t>(1 + kinetra::uniform_index(random, others));
+            if (step % 2 == 0) {
+                turned += builder.turn(part).allowed() ? 1 : 0;
+            } else {
+                builder.remove(part);
+                ++removed;
+            }
+            CHECK(standing(builder.park()) <= before);
+        }
+        if (step % 5 == 0 && builder.park() != last) {
+            REQUIRE(builder.undo());
+            CHECK(standing(builder.park()) == before);
+            ++undone;
+        }
+    }
+    CHECK(turned > 5);
+    CHECK(removed > 5);
+    CHECK(undone > 5);
 }
 
 TEST_CASE("After a change only the sky near it is worked out again, and the rest keeps its light") {
