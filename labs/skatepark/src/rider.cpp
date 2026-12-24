@@ -435,8 +435,9 @@ bool Rider::meets_an_edge(const kinetra::SolidScene &scene) const {
             steep(met, feel::edge_steepness) ||
             (steep(met, feel::edge_corner) &&
              steep(scene.cast({wheel, ahead}, reach + 2 * feel::edge_feeler), feel::edge_steepness));
-        return edge &&
-               steep(scene.sweep(over, over + ahead * (reach + feel::edge_climbed), feel::edge_feeler),
+        if (!edge || state_.stance == Stance::crouching)
+            return edge;
+        return steep(scene.sweep(over, over + ahead * (reach + feel::edge_climbed), feel::edge_feeler),
                      feel::edge_corner);
     });
 }
