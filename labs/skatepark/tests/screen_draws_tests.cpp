@@ -141,7 +141,7 @@ using Drawing = std::function<void(ui::Frame &, ScreenWords &)>;
 
 Picture picture_of(Runtime &runtime, const Drawing &drawing) {
     const DrawCounter counter;
-    const kinetra::Input input;
+    const kinetra::Input input = kinetra::SyntheticInput{}.next_frame();
     const auto theme = skatepark::theme();
     Picture picture;
     picture.draws = DrawCounter::draws([&] {
