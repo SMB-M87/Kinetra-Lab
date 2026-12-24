@@ -531,17 +531,17 @@ TEST_CASE("A steep bank is no edge: a rider who pushes rolls up it and comes bac
 
 TEST_CASE("In the first minute a beginner who pushes or steers stays on the board" *
           doctest::test_suite("long")) {
-    check_first_minutes(Mix::push_or_steer, 12);
+    check_first_minutes(Mix::push_or_steer, 11);
 }
 TEST_CASE("In the first minute a beginner who steers while pushing stays on the board" *
           doctest::test_suite("long")) {
-    check_first_minutes(Mix::push_and_steer, 12);
+    check_first_minutes(Mix::push_and_steer, 10);
 }
 TEST_CASE("In the first minute a beginner who pops as well stays on the board" *
           doctest::test_suite("long")) {
-    check_first_minutes(Mix::push_steer_and_pop, 20);
+    check_first_minutes(Mix::push_steer_and_pop, 10);
 }
 TEST_CASE("In the first minute a beginner who tries every key in turn stays on the board" *
           doctest::test_suite("long")) {
-    check_first_minutes(Mix::all_in_turn, 12);
+    check_first_minutes(Mix::all_in_turn, 10);
 }

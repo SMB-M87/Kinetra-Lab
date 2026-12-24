@@ -40,6 +40,7 @@ inline constexpr float grind_seconds = 0.15f, grind_lean = 0.2f, grind_catch = 1
                        grind_break_seconds = 0.15f, grind_slowest = 0.4f, slide_grip = 0.1f;
 inline constexpr float grind_pop_aside = 0.25f, edge_end_stand = 0.7f;
 inline constexpr float landing_air_seconds = 0.08f;
+inline constexpr float slip_speed = 1, slip_grip = 0.55f;
 
 inline constexpr float bump_speed = 2.5f, bump_lean = 0.6f;
 inline constexpr float edge_catch_speed = 5.5f, edge_seen = 0.02f, edge_feeler = 0.02f, edge_climbed = 0.15f,

@@ -123,6 +123,11 @@ bool flat_under(const kinetra::RollingState &board, float flatness) {
         board.wheels, [flatness](const auto &wheel) { return !wheel || wheel->normal.z >= flatness; });
 }
 
+bool slips_aside(const kinetra::RollingState &board) {
+    const Vec3 deck = board.velocity + cross(board.angular_velocity, board.pose().position - board.position);
+    return !board.sliding() && std::abs(dot(deck, cross(board.up(), board.forward()))) > feel::slip_speed;
+}
+
 float lean_at(float speed) {
     const float share = std::clamp(
         (speed - feel::turn_speed_slow) / (feel::turn_speed_fast - feel::turn_speed_slow), 0.f, 1.f);
@@ -279,7 +284,8 @@ void Rider::push(const RideControls &controls, kinetra::RollingControls &out) {
     const float speed = std::abs(board.forward_speed());
     if (holds_up(controls) && state_.push_left <= -feel::push_rest)
         state_.push_left = feel::push_seconds;
-    if (state_.push_left > 0 && speed < feel::push_top_speed && flat_under(board, feel::push_flatness))
+    if (state_.push_left > 0 && speed < feel::push_top_speed && flat_under(board, feel::push_flatness) &&
+        !slips_aside(board))
         out.push = feel::push_force * state_.travel;
 }
 
@@ -476,6 +482,10 @@ RideEvents Rider::step(const kinetra::SolidScene &scene, const RideControls &con
             on_the_ground(controls, out);
         move_weight(controls, out);
         roll_back_from_an_edge(scene, controls);
+        auto board = settings(help_);
+        if (slips_aside(state_.board))
+            board.grip = feel::slip_grip;
+        body_.settings(board);
     }
     const RiderState before = state_;
     body_.step(scene, out, feel::tick_seconds);
