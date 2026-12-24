@@ -26,7 +26,8 @@ constexpr std::uint64_t segment_ticks = 12, lead_ticks = 90, quick_ticks = 50, w
 constexpr std::uint64_t restless = 120, gives_up = 240, gives_up_surely = 300, too_long = 480,
                         leaves_within = 240, soon = 4, later_on = 40;
 constexpr float moved_on = 1, near_a_part = 1.8f, room_to_leave = 1.8f, off_the_start = 0.2f,
-                as_at_the_start = 0.9f, clear_of_starts = 1.7f, clear_of_the_stuck = 1.3f;
+                as_at_the_start = 0.9f, clear_of_starts = 1.7f, clear_of_the_stuck = 1.3f,
+                room_for_the_stuck = 4;
 constexpr std::uint64_t looks_ahead = 8 * second, hurry = 2 * second;
 constexpr std::size_t longest = 18 * second;
 constexpr std::size_t longest_stop = 4 * second;
@@ -251,6 +252,14 @@ bool Riders::clear_of_other_starts(const Planned &rider, Vec2 place) const {
     });
 }
 
+bool Riders::leaves_the_stuck_room(const Planned &rider, Vec2 rest) const {
+    return held_up(rider) > restless || std::ranges::none_of(riders_, [&](const Planned &other) {
+               return &other != &rider && held_up(other) > restless &&
+                      std::min(kinetra::distance(place_of(*other.next), rest),
+                               kinetra::distance(other.start, rest)) < room_for_the_stuck;
+           });
+}
+
 std::optional<Plan> Riders::plan_escape(const Planned &rider, const Rider &from) {
     const Vec2 place = place_of(from), way = direction_of(from);
     Plan plan{.speed = kinetra::uniform_between(random_, 1, 4)};
@@ -436,6 +445,7 @@ bool Riders::room_for(const Planned &rider, const Rehearsal &thought) const {
     const float clear = plan.restart ? room : room_to_leave;
     return (plan.restart || plan.line || lines_.level(rest.from)) &&
            !rider.others.conflicts(shape(clear), rest) && clear_of_other_starts(rider, rest.from) &&
+           (plan.restart || leaves_the_stuck_room(rider, rest.from)) &&
            std::ranges::none_of(riders_,
                                 [&](const Planned &other) {
                                     return &other != &rider && held_up(rider) <= restless &&
