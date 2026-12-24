@@ -38,6 +38,7 @@ class RideSession : public kinetra_lab::Session {
     virtual const ParkScene &place() const = 0;
     virtual const ParkModel &model() const = 0;
     virtual void open_watch() = 0;
+    virtual void watch_by_frame_time() = 0;
     virtual const WatchSession *watch() const = 0;
 };
 

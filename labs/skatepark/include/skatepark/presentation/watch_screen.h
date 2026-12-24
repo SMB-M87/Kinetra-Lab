@@ -33,6 +33,7 @@ std::optional<WatchAction> watch_buttons_frame(kinetra::ui::Frame &frame, kinetr
 struct Watched {
     const Riders *riders{};
     std::optional<std::size_t> chosen{};
+    std::size_t number{}, shown{};
     std::optional<std::size_t> room{};
     WatchView view{};
     bool paused{};
@@ -46,6 +47,6 @@ std::vector<kinetra::ui::StatusRow> watch_rows(const kinetra::ui::Theme &theme, 
 
 std::optional<kinetra::ui::Rect> mark_rect(const kinetra::EyeCamera &eye, const SeenRider &rider);
 void mark_frame(kinetra::ui::Frame &frame, const kinetra::EyeCamera &eye, const SeenRider &rider,
-                std::size_t index);
+                std::size_t number);
 
 }
