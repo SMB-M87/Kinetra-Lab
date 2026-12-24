@@ -86,6 +86,17 @@ float nose_rise_rate(const kinetra::RollingState &board, float travel) {
     return -kinetra::rotated(board.angular_velocity, kinetra::conjugate(board.rotation)).y * travel;
 }
 
+float calm_reach(const kinetra::RollingState &board) {
+    const float rising = std::max(0.f, board.weight_velocity.z);
+    return board.weight.z + rising * rising / (2 * feel::weight_acceleration);
+}
+
+bool only_lightly_off_the_ground(const RiderState &state) {
+    const float reach = calm_reach(state.board);
+    return state.air_seconds > 0 && state.air_seconds < feel::trick_air_seconds &&
+           state.board.up().z >= feel::push_flatness && reach > feel::stand && reach < feel::stretch;
+}
+
 std::array<std::size_t, 2> leading_wheels(float travel) {
     return travel > 0 ? std::array<std::size_t, 2>{0, 1} : std::array<std::size_t, 2>{2, 3};
 }
@@ -377,6 +388,8 @@ void Rider::move_weight(const RideControls &controls, kinetra::RollingControls &
     } else if (state_.backing == 0 && noses_down(board, state_.travel) &&
                flat_under(board, feel::push_flatness)) {
         out.weight = {-feel::lean_back * state_.travel, 0, feel::crouch};
+    } else if (only_lightly_off_the_ground(state_)) {
+        return;
     } else if (airborne()) {
         out.weight_speed = feel::tuck_speed;
         out.weight_acceleration = feel::pop_acceleration;
@@ -419,11 +432,12 @@ bool Rider::meets_an_edge(const kinetra::SolidScene &scene) const {
 void Rider::roll_back_from_an_edge(const kinetra::SolidScene &scene, const RideControls &controls) {
     const bool rolls = state_.stance == Stance::riding || state_.stance == Stance::crouching;
     auto &board = state_.board;
+    const bool comes_down = airborne() && board.velocity.z < 0;
     const bool stands = state_.stance == Stance::crouching
                             ? state_.air_seconds < feel::edge_crouch_lift
                             : board.wheels_touching() == kinetra::RollingState::wheel_count ||
                                   leads_on_level_ground(board, state_.travel);
-    if (!rolls || !stands || state_.backing != 0 || grinding() ||
+    if (!rolls || !(stands || comes_down) || state_.backing != 0 || grinding() ||
         nose_rise_rate(board, state_.travel) < -feel::edge_tipping)
         return;
     const float along = board.forward_speed() * state_.travel;

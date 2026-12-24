@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <numbers>
 #include <string>
+#include <vector>
 
 using namespace skatepark;
 using namespace skatepark::testing;
@@ -497,6 +498,103 @@ TEST_CASE("A rider who coasts off a bank just before a ledge rolls back from it 
 
 TEST_CASE("A rider who coasts backwards off a bank just before a ledge stays on the board too") {
     check_that_a_ledge_after_a_bank_throws_nobody({-3.3f, -3.6f, -3.9f});
+}
+
+namespace {
+
+struct LedgeRides {
+    int starts{}, falls{}, on_top{};
+};
+
+LedgeRides hold_up_off_a_bank_at_a_ledge(const std::vector<float> &slopes, const std::vector<float> &gaps,
+                                         const std::vector<float> &speeds) {
+    LedgeRides seen;
+    for (const float degrees : slopes)
+        for (const float gap : gaps) {
+            const float height = bank_run * std::tan(degrees * std::numbers::pi_v<float> / 180);
+            const Park park = bank_before_a_ledge(height, gap);
+            REQUIRE(park_problems(park).empty());
+            Ride ride(park);
+            const auto start = ride.rider.state();
+            for (const float speed : speeds) {
+                ride.rider.state(start);
+                roll_down_the_last_metre(ride, height, speed);
+                bool stood_on_top = false;
+                for (int tick = 0; tick < 4 * feel::ticks_per_second; ++tick) {
+                    ride.go(feel::tick_seconds, up);
+                    const auto &state = ride.rider.state();
+                    stood_on_top =
+                        stood_on_top ||
+                        (state.falls == 0 && ride.at().x > bank_foot + gap && ride.rider.height() > 0.35f &&
+                         state.board.wheels_touching() == kinetra::RollingState::wheel_count);
+                }
+                ++seen.starts;
+                seen.falls += ride.rider.state().falls > 0;
+                seen.on_top += stood_on_top;
+            }
+        }
+    MESSAGE(seen.starts, " starts, ", seen.falls, " with a fall, ", seen.on_top, " on top of the ledge");
+    return seen;
+}
+
+}
+
+TEST_CASE("Holding up, a rider who comes off a bank just before a ledge hops onto it or rolls back") {
+    const auto seen = hold_up_off_a_bank_at_a_ledge({15, 20, 25}, {0.6f, 0.95f, 1.3f}, {3.3f, 3.6f, 3.9f});
+    CHECK(seen.starts == 27);
+    CHECK(seen.falls == 0);
+    CHECK(seen.on_top >= 15);
+}
+
+TEST_CASE("Holding up, a rider who comes backwards off a bank just before a ledge does so too") {
+    const auto seen = hold_up_off_a_bank_at_a_ledge({15, 20, 25}, {0.6f, 0.95f, 1.3f}, {-3.3f, -3.6f, -3.9f});
+    CHECK(seen.starts == 27);
+    CHECK(seen.falls == 0);
+    CHECK(seen.on_top >= 17);
+}
+
+TEST_CASE("Holding up, riders off many banks still hop onto the ledge after it" *
+          doctest::test_suite("long")) {
+    const auto seen = hold_up_off_a_bank_at_a_ledge({15, 17.5f, 20, 22.5f, 25},
+                                                    {0.6f, 0.7f, 0.8f, 0.9f, 1, 1.1f, 1.2f, 1.3f},
+                                                    {3.3f, 3.4f, 3.5f, 3.6f, 3.7f, 3.8f, 3.9f});
+    CHECK(seen.starts == 280);
+    CHECK(seen.falls <= 1);
+    CHECK(seen.on_top >= 184);
+}
+
+TEST_CASE("Legs that stretch a little on level ground leave the wheels on it, and a full stretch hops") {
+    const auto hop = [](float stretching) {
+        Ride ride({ground()});
+        ride.roll(3);
+        auto state = ride.rider.state();
+        state.board.weight_velocity.z = state.board.velocity.z = stretching;
+        ride.rider.state(state);
+        ride.go(1, up);
+        CHECK(ride.rider.state().falls == 0);
+        return ride.highest;
+    };
+    for (const float stretching : {0.5f, 1.f, 1.5f, 2.f}) {
+        CAPTURE(stretching);
+        CHECK(hop(stretching) < 0.02f);
+    }
+    CHECK(hop(2.8f) > 0.15f);
+}
+
+TEST_CASE("A rider who comes down in front of an edge rolls back from it and stays on the board") {
+    for (const float height : {0.4f, 0.8f})
+        for (const float speed : {1.5f, 2.5f, 3.5f, -2.5f})
+            for (const float above : {0.05f, 0.15f, 0.25f}) {
+                CAPTURE(height);
+                CAPTURE(speed);
+                CAPTURE(above);
+                Ride ride(with_an_edge(height));
+                fly_at(ride, {face - 0.4f, 0, above + kinetra::RollingSettings{}.wheel_radius},
+                       {speed > 0 ? 1.f : -1.f, 0}, speed);
+                ride.go(2, up);
+                CHECK(ride.at().x < face);
+                CHECK(ride.rider.state().falls == 0);
+            }
 }
 
 TEST_CASE("A rider who comes off a bank turned aside before a ledge stays on the board") {
