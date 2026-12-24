@@ -16,7 +16,9 @@
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/recorder.h"
+#include "i4sim/testing/room_floor.h"
 #include "i4sim/testing/showcase.h"
+#include "i4sim/testing/walled_floor.h"
 #include "kinetra_lab/inspector_trace.h"
 #include "kinetra_lab/testing/test_support.h"
 
@@ -4160,6 +4162,194 @@ TEST_CASE("the movers test-environment's parking block shuts in have enclosed pa
         CHECK(fleet.enclosed[i] == (i < 3));
     }
     CHECK_FALSE(detail::enclosed(floor, fleet, 0, {}));
+}
+
+TEST_CASE("a mover is enclosed when no goal has a route, on floors cut into rooms") {
+    int enclosed = 0, open = 0;
+    for (const float scale : {1.f, 1e4f, 1e7f})
+        for (std::uint32_t seed = 1; seed <= 40; ++seed) {
+            CAPTURE(scale);
+            CAPTURE(seed);
+            auto blueprint = i4sim::test::room_floor(seed, scale);
+            const detail::FloorPlan floor(blueprint);
+            const Simulation simulation(blueprint);
+            CHECK(simulation.fleet().enclosed == parked_fleet(blueprint, floor).enclosed);
+            for (const bool flag : simulation.fleet().enclosed)
+                ++(flag ? enclosed : open);
+            blueprint.producers.clear();
+            CHECK(Simulation(blueprint).fleet().enclosed ==
+                  std::vector<bool>(blueprint.movers.size(), false));
+        }
+    CHECK(enclosed > 50);
+    CHECK(open > 50);
+}
+
+TEST_CASE("a mover too small to matter on its floor still slips between two walls that meet in a corner") {
+    const auto enclosed = [](float cell) {
+        Blueprint blueprint;
+        blueprint.name = "corner";
+        blueprint.time_cap = 18000;
+        blueprint.dimension = {4 * cell, 4 * cell};
+        blueprint.cell_size = {cell, cell};
+        blueprint.mover_max_extent = 235;
+        blueprint.producer_max_queue = 2;
+        blueprint.zones = {{"right", {cell, 0}, {cell, cell}}, {"above", {0, cell}, {cell, cell}}};
+        blueprint.movers = {{"APM4220_1", Model::apm4220,
+                             Vec2{cell / 2, cell / 2} - mover_spec(Model::apm4220).dimension / 2}};
+        blueprint.producers = {{"KUKA_1",
+                                Model::kuka,
+                                {3.5f * cell, 3.5f * cell},
+                                Vec2{1.5f * cell, 1.5f * cell} - Vec2{117.5f, 117.5f}}};
+        const Simulation simulation(blueprint);
+        const detail::FloorPlan floor(blueprint);
+        CHECK(simulation.fleet().enclosed == parked_fleet(blueprint, floor).enclosed);
+        return simulation.fleet().enclosed[0];
+    };
+    CHECK(enclosed(240));
+    CHECK_FALSE(enclosed(240e7f));
+}
+
+TEST_CASE("an order takes the cheapest mover with a route, on floors cut into rooms") {
+    int taken = 0, waiting = 0;
+    for (std::uint32_t seed = 1; seed <= 100; ++seed) {
+        CAPTURE(seed);
+        const auto blueprint = i4sim::test::room_floor(seed);
+        const detail::FloorPlan floor(blueprint);
+        auto fleet = parked_fleet(blueprint, floor);
+        detail::Traffic traffic(floor);
+        detail::PredictivePassing passing;
+        detail::EventLog log;
+        MotionSettings settings;
+        settings.numerics.route_ties_by_travel = seed % 4 < 2;
+        const auto step = detail::per_tick_settings(settings);
+        detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
+        detail::Production production(blueprint, 42);
+        production.add_product(seed % 5 == 0 ? ProductKind::personalized : ProductKind::trimmer,
+                               fleet.movers.size(), 0);
+        const auto before = fleet;
+        production.update(goals);
+        const auto &product = production.products()[0];
+        REQUIRE(product.producer);
+        const auto goal = floor.processing_goal(blueprint.producers[*product.producer].processing_position);
+        std::optional<std::pair<float, std::size_t>> cheapest;
+        for (std::size_t i = 0; i < before.movers.size(); ++i) {
+            const std::pair cost{kinetra::distance(before.movers[i].body.position, goal) +
+                                     (before.parks_enclosed(i) ? floor.mover_max_extent() : 0),
+                                 i};
+            if ((!cheapest || cost < *cheapest) &&
+                !detail::plan_route(floor, before, step, i, goal, true).empty())
+                cheapest = cost;
+        }
+        CHECK(product.mover == (cheapest ? std::optional{cheapest->second} : std::nullopt));
+        ++(cheapest ? taken : waiting);
+    }
+    CHECK(taken > 10);
+    CHECK(waiting > 10);
+}
+
+TEST_CASE("an order that waits behind a wall takes the first mover that comes to its side") {
+    const auto blueprint = i4sim::test::walled_floor(12, 9);
+    const detail::FloorPlan floor(blueprint);
+    auto fleet = parked_fleet(blueprint, floor);
+    detail::Traffic traffic(floor);
+    detail::PredictivePassing passing;
+    detail::EventLog log;
+    const auto step = detail::per_tick_settings(MotionSettings{});
+    detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
+    detail::Production production(blueprint, 42);
+    production.add_product(ProductKind::trimmer, fleet.movers.size(), 0);
+    const auto &product = production.products()[0];
+    production.update(goals);
+    REQUIRE(product.producer);
+    REQUIRE_FALSE(product.mover);
+    fleet.movers[7].body.position =
+        floor.processing_goal(blueprint.producers[*product.producer].processing_position);
+    production.update(goals);
+    CHECK(product.mover == 7u);
+}
+
+namespace {
+constexpr float room_cell = 240;
+Vec2 room_place(int column, int row) {
+    return Vec2{float(column) + 0.5f, float(row) + 0.5f} * room_cell;
+}
+Blueprint two_rooms(std::optional<int> door = {}) {
+    Blueprint floor;
+    floor.name = "two rooms";
+    floor.time_cap = 18000;
+    floor.dimension = {15 * room_cell, 5 * room_cell};
+    floor.cell_size = {room_cell, room_cell};
+    floor.mover_max_extent = 235;
+    floor.producer_max_queue = 2;
+    for (int row = 0; row < 5; ++row)
+        if (row != door)
+            floor.zones.push_back(
+                {"wall_" + std::to_string(row), {7 * room_cell, float(row) * room_cell}, floor.cell_size});
+    return floor;
+}
+void add_room_mover(Blueprint &floor, int column, int row) {
+    floor.movers.push_back({"mover_" + std::to_string(floor.movers.size()), Model::apm4220,
+                            room_place(column, row) - mover_spec(Model::apm4220).dimension / 2});
+}
+void add_room_station(Blueprint &floor, int column) {
+    const Vec2 half_extent{117.5f, 117.5f};
+    floor.producers.push_back({"station_" + std::to_string(floor.producers.size()), Model::kuka,
+                               room_place(column, 0), room_place(column, 2) - half_extent});
+}
+Simulation order_run(const Blueprint &floor, int orders) {
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    for (int order = 0; order < orders; ++order)
+        simulation.add_product(ProductKind::trimmer);
+    simulation.run();
+    return simulation;
+}
+std::vector<std::optional<std::size_t>> order_movers(const Simulation &simulation) {
+    std::vector<std::optional<std::size_t>> movers;
+    for (const auto &product : simulation.production().products())
+        movers.push_back(product.mover);
+    return movers;
+}
+}
+
+TEST_CASE("the orders of one tick each take the nearest free mover on their station's side of a wall") {
+    auto floor = two_rooms();
+    add_room_station(floor, 6);
+    add_room_station(floor, 8);
+    add_room_mover(floor, 14, 4);
+    add_room_mover(floor, 0, 4);
+    add_room_mover(floor, 10, 2);
+    add_room_mover(floor, 4, 2);
+    auto simulation = order_run(floor, 4);
+    simulation.tick();
+    CHECK(order_movers(simulation) == std::vector<std::optional<std::size_t>>{3, 2, 1, 0});
+}
+
+TEST_CASE("an order that waits behind a closed aisle takes a mover once the aisle opens") {
+    auto floor = two_rooms(2);
+    add_room_station(floor, 13);
+    add_room_mover(floor, 0, 2);
+    auto simulation = order_run(floor, 1);
+    const auto door = std::size_t(simulation.floor_plan().grid().cell(room_place(7, 2)));
+    REQUIRE(simulation.disrupt({DisruptionKind::aisle_block, door, true}));
+    for (int tick = 0; tick < 50; ++tick)
+        simulation.tick();
+    CHECK(order_movers(simulation) == std::vector<std::optional<std::size_t>>{std::nullopt});
+    REQUIRE(simulation.disrupt({DisruptionKind::aisle_block, door, false}));
+    simulation.tick();
+    CHECK(order_movers(simulation) == std::vector<std::optional<std::size_t>>{0});
+}
+
+TEST_CASE("a full floor whose stations no mover reaches starts and runs" * doctest::timeout(20)) {
+    Simulation simulation(i4sim::test::walled_floor(500, 337));
+    CHECK(simulation.fleet().enclosed == std::vector<bool>(500, true));
+    simulation.set_workload(true);
+    simulation.run();
+    for (int tick = 0; tick < 50; ++tick)
+        simulation.tick();
+    REQUIRE(simulation.production().products().size() == 50);
+    CHECK(std::ranges::none_of(simulation.production().products(),
+                               [](const Product &product) { return product.mover.has_value(); }));
 }
 
 TEST_CASE("a mover with a product waits clear of an enclosed parking place and of the processing goal") {

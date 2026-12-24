@@ -4,6 +4,7 @@
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/floors.h"
+#include "i4sim/testing/walled_floor.h"
 
 #include <doctest/doctest.h>
 
@@ -295,6 +296,15 @@ TEST_CASE("a stop is out of reach exactly when the simulation finds no route to 
     check({127, 118}, 3358);
     CHECK(unreachable > 100);
     CHECK(apart > 50);
+}
+
+TEST_CASE("a full row of walls between the movers and the stations puts every stop out of reach") {
+    const auto unreachable = [](const Blueprint &floor) {
+        return std::ranges::count(floor_problems(floor), FloorProblemKind::stop_unreachable,
+                                  &FloorProblem::kind);
+    };
+    CHECK(unreachable(test::walled_floor(12, 9)) == 9);
+    CHECK(unreachable(test::walled_floor(12, 9, false)) == 0);
 }
 
 TEST_CASE("the largest floor cut in two is judged without a search per mover and stop" *
