@@ -1,0 +1,201 @@
+#include "skatepark/riders_by_time.h"
+
+#include "skatepark/frame_room.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <optional>
+#include <vector>
+
+using skatepark::RidersByTime;
+
+namespace {
+
+constexpr double refresh = 1.0 / 60;
+
+struct Machine {
+    double processor{}, processor_each{}, picture{}, picture_each{};
+
+    double work(std::size_t riders) const { return processor + processor_each * static_cast<double>(riders); }
+    double interval(std::size_t riders) const {
+        const double drawn = picture + picture_each * static_cast<double>(riders);
+        return std::ceil(std::max(work(riders), drawn) / refresh) * refresh;
+    }
+};
+
+constexpr Machine fast{.processor = 0.001, .processor_each = 0.0003};
+constexpr Machine eight_cost_too_much_drawing{.processor = 0.001, .picture = 0.004, .picture_each = 0.002};
+constexpr Machine two_at_most{.processor = 0.001, .picture = 0.010, .picture_each = 0.003};
+constexpr Machine slow_whoever_rides{.processor = 0.002, .picture = 0.030};
+
+struct Watching {
+    RidersByTime riders;
+    double at{};
+    std::vector<double> changes{};
+
+    void frame(double interval, std::optional<double> work, bool counts = true) {
+        const auto before = riders.riders();
+        riders.frame({.interval = interval, .work = work, .counts = counts});
+        at += interval;
+        if (riders.riders() != before)
+            changes.push_back(at);
+    }
+    void watch(const Machine &machine, double seconds) {
+        for (const double end = at + seconds; at < end;)
+            frame(machine.interval(riders.riders()), machine.work(riders.riders()));
+    }
+};
+
+}
+
+TEST_CASE("A fast device goes from four riders to eight after some seconds with room, and stays there") {
+    Watching watching{{4, 8}};
+    watching.watch(fast, 5);
+    CHECK(watching.riders.riders() == 4);
+    watching.watch(fast, 5);
+    CHECK(watching.riders.riders() == 8);
+    watching.watch(fast, 600);
+    CHECK(watching.riders.riders() == 8);
+    CHECK(watching.changes.size() == 1);
+}
+
+TEST_CASE("Without half a frame to spare more riders are never tried, however steady the display is") {
+    Watching watching{{4, 8}};
+    constexpr Machine half_busy{.processor = 0.001, .processor_each = 0.002};
+    REQUIRE(half_busy.interval(4) == doctest::Approx(refresh));
+    watching.watch(half_busy, 600);
+    CHECK(watching.riders.riders() == 4);
+    CHECK(watching.changes.empty());
+}
+
+TEST_CASE("Frames on time without a measured work time bring no more riders") {
+    Watching watching{{4, 8}};
+    for (int frame = 0; frame < 3600; ++frame)
+        watching.frame(refresh, std::nullopt);
+    CHECK(watching.riders.riders() == 4);
+}
+
+TEST_CASE("A device that cannot draw eight settles on four and tries eight no more than twice") {
+    Watching watching{{4, 8}};
+    watching.watch(eight_cost_too_much_drawing, 180);
+    CHECK(watching.riders.riders() == 4);
+    REQUIRE(watching.changes.size() == 4);
+    CHECK(watching.changes[1] - watching.changes[0] < 8);
+    CHECK(watching.changes[2] - watching.changes[1] > 55);
+    watching.watch(eight_cost_too_much_drawing, 1800);
+    CHECK(watching.changes.size() == 4);
+}
+
+TEST_CASE("A device that cannot carry four settles on two") {
+    Watching watching{{4, 8}};
+    watching.watch(two_at_most, 8);
+    CHECK(watching.riders.riders() == 2);
+    watching.watch(two_at_most, 180);
+    const auto changes = watching.changes.size();
+    CHECK(changes <= 3);
+    watching.watch(two_at_most, 1800);
+    CHECK(watching.changes.size() == changes);
+    CHECK(watching.riders.riders() == 2);
+}
+
+TEST_CASE("Where fewer riders make no frame faster the first number comes back and stays") {
+    Watching watching{{4, 8}};
+    watching.watch(slow_whoever_rides, 600);
+    CHECK(watching.riders.riders() == 4);
+    CHECK(watching.changes.size() == 2);
+    watching.watch(fast, 60);
+    CHECK(watching.riders.riders() == 4);
+    watching.riders.start_over();
+    watching.watch(fast, 10);
+    CHECK(watching.riders.riders() == 8);
+}
+
+TEST_CASE("A single slow frame changes nothing: a tab in the background, loading, one hiccup") {
+    for (const double odd : {0.05, 0.4, 5.0, 3600.0}) {
+        CAPTURE(odd);
+        Watching steady{{4, 8}};
+        constexpr Machine near_its_limit{.processor = 0.012};
+        for (int minute = 0; minute < 5; ++minute) {
+            steady.watch(near_its_limit, 60);
+            steady.frame(odd, odd);
+        }
+        CHECK(steady.riders.riders() == 4);
+        CHECK(steady.changes.empty());
+
+        Watching rising{{4, 8}};
+        rising.watch(fast, 3);
+        rising.frame(odd, odd);
+        rising.watch(fast, 7);
+        CHECK(rising.riders.riders() == 8);
+        rising.frame(odd, odd);
+        rising.watch(fast, 60);
+        CHECK(rising.riders.riders() == 8);
+        CHECK(rising.changes.size() == 1);
+    }
+}
+
+TEST_CASE("A few late frames among many bring neither more riders nor fewer") {
+    Watching watching{{4, 8}};
+    for (int frame = 0; frame < 36000; ++frame)
+        watching.frame(frame % 10 == 0 ? 2 * refresh : refresh, 0.002);
+    CHECK(watching.riders.riders() == 4);
+    CHECK(watching.changes.empty());
+}
+
+TEST_CASE("Two seconds of late frames in a row take no rider away") {
+    Watching watching{{4, 8}};
+    for (int time = 0; time < 20; ++time) {
+        for (int frame = 0; frame < 60; ++frame)
+            watching.frame(2 * refresh, 0.030);
+        for (int frame = 0; frame < 360; ++frame)
+            watching.frame(refresh, 0.012);
+    }
+    CHECK(watching.changes.empty());
+}
+
+TEST_CASE("Frames that do not count change nothing and start the measurement again") {
+    Watching watching{{4, 8}};
+    for (int frame = 0; frame < 3600; ++frame)
+        watching.frame(2 * refresh, 0.030, false);
+    CHECK(watching.riders.riders() == 4);
+    for (int time = 0; time < 20; ++time) {
+        watching.watch(fast, 5);
+        watching.frame(refresh, 0.001, false);
+    }
+    CHECK(watching.changes.empty());
+}
+
+TEST_CASE("The park's limit is never passed, whatever the frames take") {
+    for (const std::size_t most : {0u, 1u, 2u, 3u, 4u, 6u, 8u}) {
+        CAPTURE(most);
+        Watching watching{{4, most}};
+        CHECK(watching.riders.riders() == std::min<std::size_t>(4, most));
+        for (const auto &machine : {fast, two_at_most, fast, slow_whoever_rides, fast}) {
+            for (int second = 0; second < 90; ++second) {
+                watching.watch(machine, 1);
+                REQUIRE(watching.riders.riders() <= most);
+            }
+        }
+        Watching rising{{4, most}};
+        rising.watch(fast, 60);
+        CHECK(rising.riders.riders() == most);
+    }
+}
+
+TEST_CASE("Riders who come by themselves never take the surroundings away") {
+    using skatepark::FrameRoom, skatepark::room_to_grow;
+    constexpr std::size_t limit = 150000, around = 14000, rider = 8000;
+    const auto room = [](std::size_t park) {
+        return room_to_grow({.park = park, .surroundings = around, .rider = rider}, 4);
+    };
+    CHECK(room(0) == FrameRoom{8, true});
+    CHECK(room(limit - around - 8 * rider) == FrameRoom{8, true});
+    CHECK(room(limit - around - 8 * rider + 1) == FrameRoom{4, true});
+    CHECK(room(limit - around - 4 * rider) == FrameRoom{4, true});
+    CHECK(room(limit - around - 4 * rider + 1) == FrameRoom{4, false});
+    CHECK(room(limit - 4 * rider + 1) == FrameRoom{2, true});
+    CHECK(room(limit) == FrameRoom{2, false});
+}

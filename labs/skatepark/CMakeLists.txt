@@ -1,7 +1,7 @@
 add_library(kinetra_skatepark_logic src/builder.cpp src/frame_room.cpp src/grass.cpp src/lines.cpp
     src/offers.cpp src/park.cpp src/park_change.cpp src/parts.cpp src/picture_detail.cpp
     src/pieces.cpp src/pilot.cpp src/reference_park.cpp src/rider.cpp src/rider_pose.cpp src/riders.cpp
-    src/surroundings.cpp src/tricks.cpp src/watch_controls.cpp)
+    src/riders_by_time.cpp src/shown_riders.cpp src/surroundings.cpp src/tricks.cpp src/watch_controls.cpp)
 target_compile_features(kinetra_skatepark_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_skatepark_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_skatepark_logic PUBLIC Kinetra::Simulation kinetra_lab)
@@ -12,7 +12,8 @@ if(BUILD_TESTING)
         SOURCES tests/builder_tests.cpp tests/control_tests.cpp tests/first_minute_tests.cpp
             tests/grass_tests.cpp tests/on_the_board_tests.cpp tests/park_change_tests.cpp tests/parts_tests.cpp tests/park_tests.cpp
             tests/picture_detail_tests.cpp tests/pieces_tests.cpp tests/reference_park_tests.cpp
-            tests/rider_pose_tests.cpp tests/rider_tests.cpp tests/riders_tests.cpp tests/trick_tests.cpp
+            tests/rider_pose_tests.cpp tests/rider_tests.cpp tests/riders_by_time_tests.cpp tests/riders_tests.cpp
+            tests/shown_riders_tests.cpp tests/trick_tests.cpp
         LIBRARIES kinetra_skatepark_logic Kinetra::Control)
     kinetra_lab_label_long(kinetra_skatepark_tests kinetra_skatepark --test-suite=long)
     kinetra_add_doctest(kinetra_skatepark_hole_tests PREFIX kinetra_skatepark_holes
