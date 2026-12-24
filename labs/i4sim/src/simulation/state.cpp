@@ -16,6 +16,7 @@
 #include <kinetra/simulation/random.h>
 #include <kinetra/simulation/state_text.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -284,6 +285,8 @@ void Production::store_reach(StateWriter &out) const {
         out << since;
 }
 void Production::restore_reach(StateReader &in) {
+    if (std::ranges::any_of(products_, [](const Product &p) { return p.producer && !p.mover; }))
+        throw std::runtime_error("i4sim state: an order at a station without a mover");
     in.line("out_of_reach") >> reach_changed_;
     for (auto &since : out_of_reach_since_)
         in >> since;

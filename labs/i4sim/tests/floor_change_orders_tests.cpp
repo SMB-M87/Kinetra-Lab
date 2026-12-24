@@ -1667,3 +1667,26 @@ TEST_CASE("a snapshot of a changed run refuses broken waiting tracks and totals"
                          std::runtime_error);
     CHECK_THROWS_AS(restored(broken("departed", 1, "nan")), std::runtime_error);
 }
+
+TEST_CASE("a snapshot of a changed run refuses an order with a station but no mover") {
+    const auto floor = starting_floor("factory");
+    auto run = small_factory(floor, 1);
+    run.tick();
+    const auto text = snapshot_of(changed_floor(run, walled(floor, {1560, 360})));
+    const std::string head = "\nproduct 1 0 1 0 ", mover = "1 0 ", station = "1 0 ";
+    const auto at = text.find(head + mover + station);
+    REQUIRE(at != std::string::npos);
+    CHECK(order(restored(text), 1)->mover == 0);
+    CHECK_THROWS_WITH_AS(
+        restored(text.substr(0, at) + head + "0 " + text.substr(at + head.size() + mover.size())),
+        doctest::Contains("without a mover"), std::runtime_error);
+
+    auto failed = small_factory(floor, 1);
+    for (std::size_t i = 0; i < floor.movers.size(); ++i)
+        failed.toggle_mover(i);
+    failed.tick();
+    REQUIRE_FALSE(order(failed, 1)->mover.has_value());
+    REQUIRE(order(failed, 1)->producer.has_value());
+    const auto unchanged = snapshot_of(failed);
+    CHECK(snapshot_of(restored(unchanged)) == unchanged);
+}
