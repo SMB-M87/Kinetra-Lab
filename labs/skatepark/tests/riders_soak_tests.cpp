@@ -75,6 +75,16 @@ TEST_CASE("Riders who fill a small floor keep moving, as on a large one") {
         }
 }
 
+TEST_CASE("Riders on a floor too narrow to turn on keep moving") {
+    for (const std::uint32_t seed : {1u, 84u, 93u, 116u}) {
+        CAPTURE(seed);
+        Watch watch({ground(40, 3)}, 8, seed);
+        REQUIRE(watch.riders.count() > 1);
+        watch.go(60);
+        watch.check_ride();
+    }
+}
+
 TEST_CASE("Eight riders keep moving between twelve parts nobody drew") {
     for (std::uint32_t seed = 31; seed <= 36; ++seed) {
         CAPTURE(seed);
