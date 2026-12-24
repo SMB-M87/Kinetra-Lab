@@ -566,6 +566,95 @@ TEST_CASE(
     check_completes(changed, 10 * minute);
 }
 
+namespace {
+MoverDefinition mover_at(const Blueprint &floor, std::string id, Model model, Vec2 center) {
+    return {std::move(id), model, center - mover_spec(model).dimension * floor.length_scale / 2};
+}
+Vec2 stop_of(const Blueprint &floor, std::size_t station) {
+    return floor.producers[station].processing_position +
+           Vec2{floor.mover_max_extent, floor.mover_max_extent} / 2;
+}
+}
+
+TEST_CASE("a failed mover beside a stop closes its station only while another has no room there") {
+    const auto floor = starting_floor("factory");
+    for (const auto &[apart, open] :
+         {std::pair{112.f, false}, {114.f, false}, {120.f, true}, {173.9f, true}, {240.f, true}}) {
+        CAPTURE(apart);
+        auto beside = floor;
+        beside.movers.back() =
+            mover_at(floor, floor.movers.back().id, Model::apm4220, stop_of(floor, 0) + Vec2{apart, 0});
+        auto run = small_factory(beside, 0);
+        run.toggle_mover(2);
+        run.tick();
+        auto changed = changed_floor(run, walled(beside, {1560, 360}));
+        for (int i = 0; i < 2; ++i)
+            changed.add_product(ProductKind::trimmer);
+        changed.tick();
+        CHECK(changed.production().producers().front().queue.size() == (open ? 2 : 0));
+        if (open)
+            check_completes(changed, 10 * minute);
+    }
+}
+
+TEST_CASE("the room beside a failed mover is judged by the size of the mover of each order") {
+    auto floor = placed(starting_floor("factory"), Model::kuka, {840, 120});
+    const auto kuka = floor.producers.front().id, other = floor.producers.back().id;
+    const auto stop = stop_of(floor, 0);
+    floor.movers = {mover_at(floor, "failed", Model::apm4220, {840, 840}),
+                    mover_at(floor, "large", Model::apm4550, {600, 600}),
+                    mover_at(floor, "small", Model::apm4220, {1080, 600})};
+    auto run = small_factory(floor, 0);
+    run.toggle_mover(0);
+    run.tick();
+    const auto with_failed_at = [&](float apart) {
+        auto wanted = floor;
+        wanted.movers.front() = mover_at(floor, "failed", Model::apm4220, stop + Vec2{apart, 0});
+        return changed_floor(run, wanted);
+    };
+    const auto last = floor.producers.size() - 1;
+    SUBCASE("an order without a mover gets one that has room at the stop") {
+        auto changed = with_failed_at(150);
+        changed.toggle_producer(last);
+        changed.add_product(ProductKind::trimmer);
+        changed.tick();
+        CHECK(order(changed, 1)->mover == 2);
+        CHECK(order(changed, 1)->producer == 0);
+        check_completes(changed, 10 * minute);
+    }
+    SUBCASE("an order without a mover goes at once to a station where a free mover has room") {
+        run.toggle_mover(2);
+        auto changed = with_failed_at(150);
+        changed.add_product(ProductKind::trimmer);
+        changed.tick();
+        CHECK(order(changed, 1)->mover == 1);
+        CHECK(order(changed, 1)->producer == last);
+        check_restores(changed, 1000);
+        check_completes(changed, 10 * minute);
+    }
+    SUBCASE("an order keeps its place only when its own mover has room at the stop") {
+        run.toggle_producer(last);
+        for (int i = 0; i < 2; ++i)
+            run.add_product(ProductKind::trimmer);
+        run.tick();
+        REQUIRE(order(run, 1)->mover == 1);
+        REQUIRE(order(run, 2)->mover == 2);
+        REQUIRE(station_named(run, kuka)->queue == std::vector<std::uint64_t>{1, 2});
+        auto too_close = with_failed_at(114);
+        too_close.tick();
+        CHECK(nobody_queues(too_close));
+        auto changed = with_failed_at(150);
+        tick(changed, 200);
+        CHECK_FALSE(order(changed, 1)->producer.has_value());
+        CHECK(station_named(changed, kuka)->queue == std::vector<std::uint64_t>{2});
+        changed.toggle_producer(last);
+        tick(changed, 200);
+        CHECK(station_named(changed, other)->queue == std::vector<std::uint64_t>{1});
+        check_restores(changed, 1000);
+        check_completes(changed, 10 * minute);
+    }
+}
+
 TEST_CASE("a mover that works again does not drive to the stop of a station that stopped meanwhile") {
     const auto floor = starting_floor("factory");
     const auto kuka = floor.producers.front().id;

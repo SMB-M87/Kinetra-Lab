@@ -5,13 +5,19 @@
 
 #include <algorithm>
 #include <limits>
+#include <ranges>
 #include <stdexcept>
 
 namespace i4sim::detail {
 using namespace kinetra;
+namespace {
+bool takes_an_order(const Mover &m) {
+    return !m.operator_held && !m.product && m.goal_source == GoalKind::automatic;
+}
+}
 
 Production::Production(const Blueprint &blueprint, std::uint32_t seed)
-    : max_queue_(blueprint.producer_max_queue), random_(seed),
+    : max_queue_(blueprint.producer_max_queue), random_(seed), failed_near_(blueprint.producers.size()),
       out_of_reach_since_(blueprint.producers.size()) {
     for (const auto &definition : blueprint.producers) {
         Producer p{};
@@ -194,17 +200,16 @@ Production::StationChoice Production::station_for(const Product &product, const 
 }
 
 void Production::give_up_places(const Goals &goals) {
-    occupied_.assign(producers_.size(), false);
-    for (const auto &m : goals.fleet.movers)
-        for (std::size_t i = 0; m.operator_held && i < producers_.size(); ++i) {
-            const Vec2 corner = producers_[i].definition.processing_position;
-            const float size = goals.floor.mover_max_extent();
-            const Aabb place{corner, corner + Vec2{size, size}};
-            if (place.overlaps(
-                    {m.body.position - m.body.half_extents, m.body.position + m.body.half_extents}))
-                occupied_[i] = true;
-        }
-    if (std::ranges::all_of(goals.fleet.movers, &Mover::operator_held))
+    const auto &movers = goals.fleet.movers;
+    const Vec2 most_room = goals.fleet.max_half + goals.floor.clearance();
+    for (std::size_t i = 0; i < producers_.size(); ++i) {
+        const Vec2 stop = goals.floor.processing_goal(producers_[i].definition.processing_position);
+        failed_near_[i].clear();
+        for (std::size_t j = 0; j < movers.size(); ++j)
+            if (movers[j].operator_held && swept_box_overlaps(stop, stop, most_room, movers[j].body))
+                failed_near_[i].push_back(j);
+    }
+    if (std::ranges::all_of(movers, &Mover::operator_held))
         return;
     for (auto &p : products_)
         if (p.producer && p.state != ProductState::processing && !can_be_brought(p, goals))
@@ -212,9 +217,17 @@ void Production::give_up_places(const Goals &goals) {
     reach_changed_ = false;
 }
 
+bool Production::has_room(const Mover &m, std::size_t station, const Goals &goals) const {
+    const Vec2 stop = goals.floor.processing_goal(producers_[station].definition.processing_position);
+    const Vec2 room = m.body.half_extents + goals.floor.clearance();
+    return std::ranges::none_of(failed_near_[station], [&](std::size_t failed) {
+        return swept_box_overlaps(stop, stop, room, goals.fleet.movers[failed].body);
+    });
+}
+
 bool Production::can_be_brought(const Product &product, const Goals &goals) const {
     const auto &m = goals.fleet.movers[*product.mover];
-    if (m.operator_held || occupied_[*product.producer])
+    if (m.operator_held || !has_room(m, *product.producer, goals))
         return false;
     const Vec2 stop =
         goals.floor.processing_goal(producers_[*product.producer].definition.processing_position);
@@ -237,10 +250,17 @@ bool Production::join_in_reach(Product &product, Goals &goals, std::vector<Vec2>
             return false;
         departure_waits_.erase(wait);
     }
-    skipped_ = occupied_;
-    for (std::size_t i = 0; !carried && i < producers_.size(); ++i)
-        if (out_of_reach_since_[i] && lately(*out_of_reach_since_[i]))
+    const auto &movers = goals.fleet.movers;
+    skipped_.assign(producers_.size(), false);
+    for (std::size_t i = 0; i < producers_.size(); ++i) {
+        const auto fits = [&](const Mover &m) { return has_room(m, i, goals); };
+        if (carried)
+            skipped_[i] = !fits(movers[*product.mover]);
+        else if (out_of_reach_since_[i] && lately(*out_of_reach_since_[i]))
             skipped_[i] = true;
+        else if (!failed_near_[i].empty())
+            skipped_[i] = std::ranges::none_of(movers | std::views::filter(takes_an_order), fits);
+    }
     for (bool searched = false;; searched = true) {
         const auto choice = station_for(product, goals.floor, goals.fleet, skipped_);
         if (!choice.any_available)
@@ -262,7 +282,7 @@ bool Production::join_in_reach(Product &product, Goals &goals, std::vector<Vec2>
         skipped_[station] = true;
         ++failed_searches_;
         if (carried && !searched) {
-            skip_out_of_reach(goals.fleet.movers[*product.mover], goals.floor);
+            skip_out_of_reach(movers[*product.mover], goals.floor);
             continue;
         }
         if (carried)
@@ -351,7 +371,7 @@ std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals 
     candidates.clear();
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         const auto &m = fleet.movers[i];
-        if (m.operator_held || m.product || m.goal_source != GoalKind::automatic)
+        if (!takes_an_order(m))
             continue;
         if (const float cost = distance(m.body.position, goal); cost < std::numeric_limits<float>::infinity())
             candidates.emplace_back(fleet.parks_enclosed(i) ? cost + enclosed_cost : cost, i);

@@ -59,7 +59,8 @@ class Production {
     std::map<std::uint64_t, std::uint64_t> departure_waits_;
     std::vector<std::pair<float, std::size_t>> candidates_;
     std::vector<Product *> turns_;
-    std::vector<bool> skipped_, occupied_;
+    std::vector<bool> skipped_;
+    std::vector<std::vector<std::size_t>> failed_near_;
     std::size_t failed_searches_{};
     std::vector<std::optional<std::uint64_t>> out_of_reach_since_;
     std::uint64_t availability_{1};
@@ -82,6 +83,7 @@ class Production {
 
     void schedule(Product &product, Goals &goals);
     void give_up_places(const Goals &goals);
+    bool has_room(const Mover &mover, std::size_t station, const Goals &goals) const;
     bool can_be_brought(const Product &product, const Goals &goals) const;
     void skip_out_of_reach(const Mover &mover, const FloorPlan &floor);
     bool join_in_reach(Product &product, Goals &goals, std::vector<Vec2> &departure);
