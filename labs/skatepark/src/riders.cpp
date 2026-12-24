@@ -35,7 +35,7 @@ constexpr int most_tries = 5, most_looks = 8, settling_ticks = 60, rolls_off_tic
 constexpr float far_enough = 5, last_stretch = 0.6f, on_the_run_up = 2, escape_reach = 8, near_enough = 20,
                 off_too_long = 0.3f;
 constexpr float at_rest = 0.05f, rest_long_enough = 0.3f, flat_enough = 0.97f, slow = 0.3f;
-constexpr float nearest_start = 0.8f, beyond_start = 1, widest_start = 0.35f, straight_enough = 0.8f;
+constexpr float nearest_start = 0.8f, beyond_start = 1, widest_start = 0.35f;
 constexpr float miss_weight = 0.03f, metres_like_a_ride = 25;
 
 kinetra::PlanningShape shape(float radius = Riders::room) {
@@ -200,11 +200,11 @@ void Riders::miss(Planned &rider, const Plan &plan) {
 
 std::optional<Plan> Riders::plan_lined_up(const Planned &rider, const Rider &from) {
     const Vec2 place = place_of(from), going = direction_of(from);
-    const Line *best = cheapest(rider, place, [place, going](const Line &line) {
+    const Line *best = cheapest(rider, place, [place](const Line &line) {
         const float behind = -line.along(place) - line.half_length;
         const float off = std::abs(line.aside(place)) - line.reach();
         return behind >= nearest_start && behind <= line.run_ups.back() + beyond_start &&
-               off <= behind * widest_start && std::abs(kinetra::dot(going, line.way)) >= straight_enough;
+               off <= behind * widest_start;
     });
     if (!best)
         return std::nullopt;

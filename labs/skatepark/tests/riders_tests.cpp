@@ -147,6 +147,41 @@ TEST_CASE("A rider who starts lined up crosses the part and says so") {
     CHECK(rider.speed() < 0.05f);
 }
 
+TEST_CASE("A rider who stands at a run-up and points across the line soon rides the part" *
+          doctest::test_suite("long")) {
+    const Park park{ground(10, 14),
+                    {.kind = PartKind::speed_bump,
+                     .sizes = {{Size::length, 1},
+                               {Size::width, 12},
+                               {Size::height, 0.1f},
+                               {Size::radius, 1},
+                               {Size::crest_radius, 0.1f}}}};
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    REQUIRE_FALSE(lines.lines().empty());
+    constexpr std::uint32_t runs = 16;
+    int rode = 0;
+    for (std::uint32_t seed = 1; seed <= runs; ++seed) {
+        CAPTURE(seed);
+        Riders riders(park, 1, seed);
+        REQUIRE(riders.count() == 1);
+        const auto start = place_of(riders.rider(0));
+        const auto forward = riders.rider(0).state().board.forward();
+        for (const auto &line : lines.lines())
+            REQUIRE(std::abs(kinetra::dot(kinetra::Vec2{forward.x, forward.y}, line.way)) < 0.1f);
+        REQUIRE(std::ranges::any_of(lines.lines(), [start](const Line &line) {
+            const float behind = -line.along(start) - line.half_length;
+            return behind > 1 && behind < line.run_ups.back() + 1 &&
+                   std::abs(line.aside(start)) < line.half_width;
+        }));
+        for (int tick = 0; tick < 4 * feel::ticks_per_second && riders.rides(0)[1] == 0; ++tick)
+            riders.step();
+        rode += riders.rides(0)[1] > 0 ? 1 : 0;
+    }
+    MESSAGE(rode << " of " << runs << " riders rode the part within 4 s");
+    CHECK(rode >= 6);
+}
+
 TEST_CASE("Riders ask for no more than a player's keys, buttons and stick can give") {
     const Park park{ground(12, 12)};
     Riders riders(park, 8, 2);
