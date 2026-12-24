@@ -515,7 +515,7 @@ TEST_CASE("pursuit's clear test costs an agent no allocation per tick (#247)") {
     const std::size_t without = allocations_with(false), with = allocations_with(true);
     CAPTURE(without);
     CAPTURE(with);
-    CHECK(with < without + agent_count * ticks / 2);
+    CHECK(with <= without);
 }
 
 TEST_CASE("a route counts as searched unless its goal is in sight of its start (#247)") {
