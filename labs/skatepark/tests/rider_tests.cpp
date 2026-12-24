@@ -1172,3 +1172,70 @@ TEST_CASE("A rider starts along a slope with every wheel down, and level where t
         }
     }
 }
+
+TEST_CASE("A rider who starts on a slope and holds nothing keeps every wheel down, whichever way they face") {
+    for (const float height : {0.3f, 0.7f, 1.4f}) {
+        CAPTURE(height);
+        Ride ride({ground(), bank(height, 4)});
+        for (int turn = 0; turn < 8; ++turn) {
+            CAPTURE(turn);
+            ride.rider = Rider(ride.place.scene, {.turn = turn});
+            std::size_t fewest = kinetra::RollingState::wheel_count;
+            for (int tick = 0; tick < feel::ticks_per_second / 2; ++tick) {
+                ride.rider.step(ride.place.scene, {});
+                fewest = std::min(fewest, ride.rider.state().board.wheels_touching());
+            }
+            CHECK(fewest == kinetra::RollingState::wheel_count);
+            CHECK(ride.rider.state().falls == 0);
+        }
+    }
+}
+
+TEST_CASE(
+    "Holding up from the start climbs the steepest bank a push holds on, whichever way the bank faces") {
+    constexpr float steepest = 1.45f;
+    for (int turn = 0; turn < 8; ++turn) {
+        auto slope = bank(steepest, 4);
+        slope.turn = turn;
+        Ride ride({ground(), slope});
+        const auto under = ride.place.scene.cast({{0, 0, 100}, {0, 0, -1}}, 200);
+        REQUIRE(under);
+        REQUIRE(under->surface.normal.z > feel::push_flatness);
+        REQUIRE(under->surface.normal.z < feel::push_flatness + 0.001f);
+        check_that_up_climbs(ride, {.turn = (turn + 4) % 8}, false);
+    }
+}
+
+TEST_CASE("A rider who falls on a slope before any safe place gets up along it, as at the start") {
+    Ride ride({ground(), bank(1, 4)});
+    for (int turn = 0; turn < 8; ++turn) {
+        CAPTURE(turn);
+        ride.rider = Rider(ride.place.scene, {.turn = turn});
+        const auto start = ride.rider.state().board;
+        auto fallen = ride.rider.state();
+        fallen.stance = Stance::fallen;
+        REQUIRE_FALSE(fallen.proven);
+        ride.rider.state(fallen);
+        int ticks = 0;
+        for (; ticks < 3 * feel::ticks_per_second && ride.rider.state().stance == Stance::fallen; ++ticks)
+            ride.rider.step(ride.place.scene, {});
+        REQUIRE(ride.rider.state().stance == Stance::riding);
+        const auto &again = ride.rider.state().board;
+        CHECK(kinetra::length(again.pose().position - start.pose().position) < 0.01f);
+        CHECK(dot(again.up(), normalized(kinetra::Vec3{-1, 0, 4})) > 0.999f);
+    }
+}
+
+TEST_CASE("A rider whose wheels stand on two parallel slopes of different height starts level") {
+    auto near = bank(1, 4), far = bank(1, 4);
+    near.place = {0, -3};
+    far.place = {0.08f, 3};
+    Ride ride({ground(), near, far});
+    for (const int turn : {0, 4}) {
+        CAPTURE(turn);
+        ride.rider = Rider(ride.place.scene, {.place = {0, 0.02f}, .turn = turn});
+        CHECK(ride.rider.state().board.up().z == Approx(1));
+        ride.rider = Rider(ride.place.scene, {.place = {0, 0.5f}, .turn = turn});
+        CHECK(ride.rider.state().board.up().z < 0.98f);
+    }
+}
