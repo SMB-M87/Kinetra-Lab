@@ -19,6 +19,7 @@
 #include "kinetra_lab/sound.h"
 #include "kinetra_lab/storage.h"
 #include "kinetra_lab/testing/scene_views.h"
+#include "kinetra_lab/testing/temporary_path.h"
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/effects.h>
 #include <kinetra/runtime/engine.h>
@@ -2229,11 +2230,10 @@ TEST_CASE("under Dotio's end screen a click and a tap on GIF each save one GIF a
 
 namespace {
 kinetra::ui::Rect launcher_on(const dotio::Session &session, const kinetra::Camera2D &camera) {
-    SyntheticInput none;
+    const auto none = SyntheticInput{}.next_frame();
     kinetra::ui::FrameState state;
     const auto theme = kinetra::ui::default_theme();
-    const kinetra::ui::Frame frame(none.next_frame(), theme, kinetra::DebugMenu::scale(camera.viewport),
-                                   state, nullptr);
+    const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(camera.viewport), state, nullptr);
     return dotio::launcher_layout(frame, {{0, 0}, camera.viewport}, *session.end_screen());
 }
 }
@@ -2286,8 +2286,9 @@ TEST_CASE("Escape while the seed is being typed ends the edit, not the end scree
     idle(*session, input, camera, 40);
     kinetra::ui::FrameState state;
     const auto theme = kinetra::ui::default_theme();
-    const kinetra::ui::Frame frame(input.next_frame(), theme, kinetra::DebugMenu::scale(camera.viewport),
-                                   state, nullptr);
+    const auto waiting = input.next_frame();
+    const kinetra::ui::Frame frame(waiting, theme, kinetra::DebugMenu::scale(camera.viewport), state,
+                                   nullptr);
     const auto rects = dotio::seed_entry_layout(frame, {{0, 0}, camera.viewport}, *session->end_screen());
     REQUIRE(rects);
     session->advance(end_frame, input.move_to(rects->field.center()).click().next_frame(), camera);
@@ -3742,9 +3743,7 @@ TEST_CASE("a page that refuses a download shows the refusal in the studio's note
 TEST_CASE("on the desktop, DOWNLOAD in Dotio's studio saves the kept replay in the Downloads folder, and a "
           "second one beside it (#475)") {
     namespace fs = std::filesystem;
-    const fs::path folder =
-        fs::temp_directory_path() /
-        ("dotio-downloads-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const fs::path folder = kinetra_lab::testing::unique_temporary_path("dotio-downloads");
     struct Downloads {
         explicit Downloads(const fs::path &path) : folder(path) {
             if (const char *old = std::getenv("XDG_DOWNLOAD_DIR"))
@@ -3859,10 +3858,7 @@ struct TemporaryReplay {
     void write(const std::string &bytes) const { std::ofstream(path, std::ios::binary) << bytes; }
     [[nodiscard]] std::string text() const { return kinetra_lab::utf8_text(path.u8string()); }
 
-    std::filesystem::path path =
-        std::filesystem::temp_directory_path() /
-        ("dotio-replay-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
-         ".txt");
+    std::filesystem::path path = kinetra_lab::testing::unique_temporary_path("dotio-replay", ".txt");
 };
 }
 
@@ -4192,7 +4188,8 @@ TEST_CASE("no note of Dotio's REPLAYS takes the room of the replays, however lon
             const auto input = SyntheticInput{}.next_frame();
             kinetra::ui::FrameState state;
             runtime.begin();
-            kinetra::ui::Frame frame(input, dotio::theme(), kinetra::DebugMenu::scale(size), state, &runtime);
+            const auto theme = dotio::theme();
+            kinetra::ui::Frame frame(input, theme, kinetra::DebugMenu::scale(size), state, &runtime);
             list.frame(frame, {{0, 0}, size}, true);
             runtime.end();
             const auto &entries = frame.explained().entries();
@@ -4326,9 +4323,7 @@ namespace {
 class DialogDesktop {
   public:
     explicit DialogDesktop(const std::string &script)
-        : folder_(std::filesystem::temp_directory_path() /
-                  ("dotio-dialog-" +
-                   std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
+        : folder_(kinetra_lab::testing::unique_temporary_path("dotio-dialog")) {
         std::filesystem::create_directory(folder_);
         const auto program = folder_ / "zenity";
         std::ofstream(program) << "#!/bin/sh\nhere='" << folder_.string() << "'\n" << script;

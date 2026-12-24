@@ -164,7 +164,7 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
         SOURCES tests/scripted_player_tests.cpp LIBRARIES kinetra_dotio_presentation)
     kinetra_lab_label_long(kinetra_dotio_scripted_player_tests kinetra_dotio_scripted_player --test-suite=long)
     kinetra_add_doctest(kinetra_dotio_hud_file_tests PREFIX kinetra_dotio_hud_file
-        SOURCES tests/hud_file_tests.cpp LIBRARIES kinetra_dotio_presentation nlohmann_json::nlohmann_json)
+        SOURCES tests/hud_file_tests.cpp LIBRARIES kinetra_dotio_presentation kinetra_lab_testing nlohmann_json::nlohmann_json)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_dotio_explain_tests PREFIX kinetra_dotio_explain

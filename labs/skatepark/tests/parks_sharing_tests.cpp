@@ -70,10 +70,8 @@ skatepark::KeptPark given_line() {
 }
 
 struct Folder {
-    fs::path path =
-        fs::temp_directory_path() /
-        ("skatepark-sharing-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-    Folder() { fs::create_directories(path); }
+    fs::path path = claimed();
+    Folder() = default;
     ~Folder() {
         std::error_code ignored;
         fs::remove_all(path, ignored);
@@ -83,8 +81,23 @@ struct Folder {
 
     std::string file(std::string_view name, std::string_view bytes) const {
         const auto at = path / kinetra_lab::utf8_path(name);
-        std::ofstream(at, std::ios::binary) << bytes;
-        return kinetra_lab::utf8_text(at.u8string());
+        std::ofstream out(at, std::ios::binary);
+        out << bytes;
+        out.close();
+        const auto written = kinetra_lab::utf8_text(at.u8string());
+        REQUIRE_MESSAGE(out.good(), "could not write ", written);
+        return written;
+    }
+
+  private:
+    static fs::path claimed() {
+        const auto now = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+        for (int next = 0;; ++next) {
+            auto wanted =
+                fs::temp_directory_path() / ("skatepark-sharing-" + now + '-' + std::to_string(next));
+            if (fs::create_directory(wanted))
+                return wanted;
+        }
     }
 };
 
@@ -352,6 +365,7 @@ TEST_CASE("A file that comes while something else is on the screen waits, and a 
     const Folder folder;
     const auto path = folder.file("given.json", text_of(kept_field("Given", 3)));
     Player player;
+    INFO(player.parks().told());
     player.build_something();
     player.open_parks();
     player.press(ParksButton::save);
@@ -391,6 +405,7 @@ TEST_CASE("A file dropped during the ride opens in the builder, and several at o
     const Folder folder;
     const auto path = folder.file("given.json", text_of(kept_field("Given", 3)));
     Player player;
+    INFO(player.parks().told());
     player.tap(Key::b);
     REQUIRE_FALSE(player.session->build().open());
     player.touch.input.drop(path).drop(path);
@@ -491,6 +506,7 @@ TEST_CASE("The question over the same file says under which name the changes are
 TEST_CASE("Of files dropped one after another while a question waits, none disappears without a word") {
     const Folder folder;
     Player player;
+    INFO(player.parks().told());
     player.build_something();
     const auto built = player.session->park();
     player.touch.input.drop(folder.file("a.json", text_of(kept_field("First", 1))));
@@ -522,6 +538,7 @@ TEST_CASE("Of files that wait, the reason of a refused one stays on the screen a
         for (const auto way : {ParksButton::no, ParksButton::other}) {
             CAPTURE(static_cast<int>(way));
             Player player;
+            INFO(player.parks().told());
             player.build_something();
             const auto built = player.session->park();
             player.leave();
@@ -580,9 +597,9 @@ TEST_CASE("A terrain too large to draw is refused, from a file and from the list
     const auto large = hills(200, 199);
     player.touch.input.drop(folder.file("large.json", text_of(large)));
     player.touch.frames(2);
+    INFO(player.parks().told());
     REQUIRE(player.parks().page() == ParksPage::question);
     player.press(ParksButton::other);
-    INFO(player.parks().told());
     CHECK(player.session->park() == large.park);
 }
 
@@ -625,6 +642,7 @@ TEST_CASE(
     "A dropped file of exactly 2 MB and one of 200 parts open, and one byte or one part more does not") {
     const Folder folder;
     Player player;
+    INFO(player.parks().told());
     auto text = text_of(kept_field("Large", 1));
     text.resize(skatepark::park_file_limit, ' ');
     player.touch.input.drop(folder.file("large.json", text));
@@ -662,6 +680,7 @@ TEST_CASE("A file dropped in WATCH goes back to the ride and opens in the builde
     const auto good = folder.file("given.json", text_of(kept_field("Given", 3)));
     const auto broken = folder.file("broken.json", "{");
     Player player;
+    INFO(player.parks().told());
     player.tap(kinetra::Key::b);
     const auto watch = [&] {
         player.tap(kinetra::Key::v);
@@ -704,6 +723,7 @@ TEST_CASE("A file dropped in WATCH goes back to the ride and opens in the builde
 TEST_CASE("A file dropped in WATCH asks first when your own park is not saved") {
     const Folder folder;
     Player player;
+    INFO(player.parks().told());
     player.build_something();
     const auto mine = player.session->park();
     player.tap(kinetra::Key::b);
@@ -765,6 +785,7 @@ TEST_CASE("A file that was kept but not opened is chosen and in sight in a long 
 TEST_CASE("A file dropped on the question before leaving is still there when the player stays") {
     const Folder folder;
     Player player;
+    INFO(player.parks().told());
     player.build_something();
     const auto built = player.session->park();
     player.leave();
@@ -829,6 +850,7 @@ TEST_CASE(
             const auto copy = store->read(skatepark::unsaved_entry);
             REQUIRE(copy);
             Player player(way, desktop, store);
+            INFO(player.parks().told());
             REQUIRE(player.parks().page() == ParksPage::question);
             player.touch.input.drop(file);
             player.touch.frames(3);
@@ -863,6 +885,7 @@ TEST_CASE("NOT NOW lets go of a dropped file with a word, and the question does 
         }
         const auto copy = store->read(skatepark::unsaved_entry);
         Player player(way, small_phone, store);
+        INFO(player.parks().told());
         player.press(ParksButton::no);
         REQUIRE_FALSE(player.parks().visible());
         player.touch.input.drop(file);
@@ -890,6 +913,7 @@ TEST_CASE("A file that is there in the first frame waits for the question, which
         player.build_something();
     }
     const auto session = skatepark::create_session(field(), field_start, Player::memory(store));
+    INFO(session->parks().told());
     kinetra_lab::testing::TouchSession touch{*session, {}};
     touch.camera.viewport = desktop;
     touch.input.drop(file);
