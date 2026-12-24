@@ -120,6 +120,15 @@ VariantPlanning parse_variant_planning(const std::string &json, const std::strin
         throw std::runtime_error(context + " must be a JSON object");
     VariantPlanning planning;
     for (const auto &item : object.items()) {
+        if (item.key() == "assignment") {
+            if (item.value() == "nearest")
+                planning.settings.assignment = WorkAssignment::nearest;
+            else if (item.value() == "together")
+                planning.settings.assignment = WorkAssignment::together;
+            else
+                throw std::runtime_error(context + ".assignment must be one of \"nearest\" or \"together\"");
+            continue;
+        }
         bool *flag = nullptr;
         if (item.key() == "waitForGraph")
             flag = &planning.settings.wait_for_graph;

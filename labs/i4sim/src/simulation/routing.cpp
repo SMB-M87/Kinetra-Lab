@@ -28,18 +28,25 @@ std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, const P
                              std::size_t mover, Vec2 target, bool require_departure) {
     const auto obstruction_steps = motion.obstruction;
     const auto &m = fleet.movers[mover];
+    const auto obstructs = [&](std::size_t j) {
+        const auto &other = fleet.movers[j];
+        return j != mover &&
+               (!other.moving() || other.operator_held || fleet.progress[j].no_progress >= obstruction_steps);
+    };
+    if (require_departure)
+        for (std::size_t j = 0; j < fleet.movers.size(); ++j)
+            if (obstructs(j) && swept_box_overlaps(target, target, m.body.half_extents + floor.clearance(),
+                                                   fleet.movers[j].body))
+                return {};
     auto route = floor.grid().path(m.body.position, target, m.body.half_extents, route_ties(motion.settings));
     if (route.empty() ||
         (!require_departure && distance(target, m.parking) > motion.same_point(target, m.parking) &&
          fleet.progress[mover].no_progress < obstruction_steps))
         return route;
     std::vector<const Body *> obstacles;
-    for (std::size_t j = 0; j < fleet.movers.size(); ++j) {
-        const auto &other = fleet.movers[j];
-        if (j != mover &&
-            (!other.moving() || other.operator_held || fleet.progress[j].no_progress >= obstruction_steps))
-            obstacles.push_back(&other.body);
-    }
+    for (std::size_t j = 0; j < fleet.movers.size(); ++j)
+        if (obstructs(j))
+            obstacles.push_back(&fleet.movers[j].body);
     auto refined = refine_route(floor, m, route, obstacles);
     if (refined.empty() && !require_departure)
         return route;

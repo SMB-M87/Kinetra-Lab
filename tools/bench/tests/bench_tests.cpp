@@ -420,6 +420,23 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
             CHECK(variant.settings.planning.wait_for_graph == (both || variant.name == "graph"));
             CHECK(variant.settings.planning.detour_clearance == (both || variant.name == "detour"));
         }
+        const auto [assignment, assignment_adapter] = load("planning-assignment.json");
+        CHECK(assignment.matrix.scenarios == planning.matrix.scenarios);
+        CHECK(assignment.matrix.seeds == planning.matrix.seeds);
+        CHECK(assignment.seconds == planning.seconds);
+        CHECK(assignment.warmup_seconds == planning.warmup_seconds);
+        REQUIRE(assignment.baseline);
+        CHECK(assignment.matrix.variants[*assignment.baseline] == "policies");
+        for (const auto &variant : assignment_adapter.variants()) {
+            CAPTURE(variant.name);
+            CHECK(i4sim::guaranteed_avoidance(variant.settings));
+            CHECK(variant.settings.make_way);
+            CHECK(variant.settings.planning.wait_for_graph);
+            CHECK(variant.settings.planning.detour_clearance);
+            CHECK(variant.settings.planning.assignment == (variant.name == "assigned"
+                                                               ? i4sim::WorkAssignment::together
+                                                               : i4sim::WorkAssignment::nearest));
+        }
         const auto [shut_in, shut_in_adapter] = load("planning-shut-in.json");
         CHECK(shut_in.matrix.seeds == std::vector<std::uint32_t>{93, 107});
         for (const auto &variant : shut_in_adapter.variants())

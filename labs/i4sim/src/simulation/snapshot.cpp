@@ -28,7 +28,8 @@ constexpr std::string_view state_heading = "i4sim-state 6", changed_state_headin
                            planning_state_heading = "i4sim-state 8";
 
 bool plans(const MotionSettings &motion) {
-    return motion.planning.wait_for_graph || motion.planning.detour_clearance;
+    return motion.planning.wait_for_graph || motion.planning.detour_clearance ||
+           motion.planning.assignment != WorkAssignment::nearest;
 }
 
 constexpr std::size_t most_units = 10000;
@@ -160,7 +161,8 @@ void Simulation::store(std::ostream &out) const {
     write_blueprint(state, blueprint_);
     write_motion(state, motion_);
     if (plans(motion_))
-        state.line("planning") << motion_.planning.wait_for_graph << motion_.planning.detour_clearance;
+        state.line("planning") << motion_.planning.wait_for_graph << motion_.planning.detour_clearance
+                               << motion_.planning.assignment;
     state.line("run") << state_ << workload_ << ups_ << ticks_ << step_changes_.size();
     for (const auto &change : step_changes_)
         state.line("step_change") << change.ticks << change.time << change.steps_before;
@@ -177,6 +179,8 @@ void Simulation::store(std::ostream &out) const {
     make_way_.store_state(state);
     if (motion_.planning.wait_for_graph)
         make_way_.store_waits(state, fleet_);
+    if (motion_.planning.assignment != WorkAssignment::nearest)
+        production_.store_matching(state);
     if (plans(motion_) || !floor_changes_.empty()) {
         state.line("floor_changes") << floor_changes_.size();
         for (const auto &change : floor_changes_)
@@ -206,6 +210,7 @@ Simulation Simulation::restored(std::istream &in) {
     auto motion = read_motion(state);
     if (heading == planning_state_heading) {
         state.line("planning") >> motion.planning.wait_for_graph >> motion.planning.detour_clearance;
+        motion.planning.assignment = state.choice(WorkAssignment::together);
         state.end_line();
         if (!plans(motion))
             throw std::runtime_error("i4sim state: a planning state without a planning switch");
@@ -249,6 +254,8 @@ Simulation Simulation::restored(std::istream &in) {
     s.make_way_.restore_state(state, s.fleet_.movers.size());
     if (motion.planning.wait_for_graph)
         s.make_way_.restore_waits(state, s.fleet_);
+    if (motion.planning.assignment != WorkAssignment::nearest)
+        s.production_.restore_matching(state, s.fleet_.movers.size());
     if (heading != state_heading)
         s.restore_floor_changes(state);
     if (heading == changed_state_heading && s.floor_changes_.empty())

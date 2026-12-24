@@ -215,6 +215,10 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "variants.a.planning.waitForGraph must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"planning": {"detourClearance": null}})"}}),
            "variants.a.planning.detourClearance must be true or false");
+    for (const auto *assignment : {R"("bidding")", R"("Together")", R"("")", "true", "null"})
+        expect(fault({"test-environment"},
+                     {{"a", std::string(R"({"planning": {"assignment": )") + assignment + "}}"}}),
+               R"(variants.a.planning.assignment must be one of "nearest" or "together")");
     const auto known = R"( must be one of "none", "drop_hard_constraint" or "minimax_relaxation")";
     for (const auto *mutation : {R"("drop")", "true"})
         expect(
@@ -264,13 +268,18 @@ TEST_CASE("a variant's planning object turns each of #246's switches on by itsel
         adapter({"test-environment"}, {{"graph", R"({"planning": {"waitForGraph": true}, "makeWay": true})"},
                                        {"detour", R"({"planning": {"detourClearance": true}})"},
                                        {"empty", R"({"planning": {}})"},
-                                       {"without", "{}"}});
+                                       {"without", "{}"},
+                                       {"nearest", R"({"planning": {"assignment": "nearest"}})"},
+                                       {"together", R"({"planning": {"assignment": "together"}})"}});
     CHECK(bench.variants()[0].settings.planning.wait_for_graph);
     CHECK_FALSE(bench.variants()[0].settings.planning.detour_clearance);
     CHECK(bench.variants()[0].settings.make_way);
     CHECK_FALSE(bench.variants()[1].settings.planning.wait_for_graph);
     CHECK(bench.variants()[1].settings.planning.detour_clearance);
-    for (const std::size_t off : {2U, 3U}) {
+    for (std::size_t i = 0; i < bench.variants().size(); ++i)
+        CHECK(bench.variants()[i].settings.planning.assignment ==
+              (i == 5 ? i4sim::WorkAssignment::together : i4sim::WorkAssignment::nearest));
+    for (const std::size_t off : {2U, 3U, 4U, 5U}) {
         CHECK_FALSE(bench.variants()[off].settings.planning.wait_for_graph);
         CHECK_FALSE(bench.variants()[off].settings.planning.detour_clearance);
     }

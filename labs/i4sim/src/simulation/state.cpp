@@ -16,9 +16,11 @@
 #include <kinetra/simulation/random.h>
 #include <kinetra/simulation/state_text.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -47,6 +49,11 @@ std::optional<std::size_t> checked(std::optional<std::size_t> index, std::size_t
     if (index)
         checked(*index, count, what);
     return index;
+}
+
+template <class T> void check_ascending(const std::vector<T> &values, const char *what) {
+    if (std::ranges::adjacent_find(values, std::ranges::greater_equal{}) != values.end())
+        throw std::runtime_error(std::string("i4sim state: ") + what + " not in ascending order");
 }
 
 StateWriter &operator<<(StateWriter &out, kinetra::Aabb box) {
@@ -276,6 +283,27 @@ void Production::restore_state(StateReader &in, std::size_t movers) {
             in >> at;
     }
     in.end_line();
+}
+
+void Production::store_matching(StateWriter &out) const {
+    out.line("matched_products") << matching_.solved << matching_.products.size();
+    for (const auto id : matching_.products)
+        out << id;
+    out.line("matched_movers") << matching_.movers.size();
+    for (const auto mover : matching_.movers)
+        out << mover;
+}
+void Production::restore_matching(StateReader &in, std::size_t movers) {
+    in.line("matched_products") >> matching_.solved;
+    matching_.products.resize(checked(in.value<std::size_t>(), products_.size() + 1, "matched products"));
+    for (auto &id : matching_.products)
+        in >> id;
+    matching_.movers.resize(in.count("matched_movers", movers));
+    for (auto &mover : matching_.movers)
+        mover = checked(in.value<std::size_t>(), movers, "matched mover");
+    in.end_line();
+    check_ascending(matching_.products, "matched products");
+    check_ascending(matching_.movers, "matched movers");
 }
 
 void Shuttle::store_state(StateWriter &out) const {
