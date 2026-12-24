@@ -75,7 +75,7 @@ cmake --preset tidy && python3 tools/tidy/tidy_changed.py --base origin/main
 cmake --workflow --preset fuzz
 ```
 
-The first looks for errors in memory and undefined behavior in the code without a window. The third checks only the C++ files you changed, and any finding fails; the `tidy` preset itself builds nothing. The last feeds i4sim's blueprint loaders with broken files. It needs Clang; other compilers skip it with a warning.
+The first looks for errors in memory, undefined behavior and [indexes outside a container](Work-ci-jobs#linux), in the code without a window. The third checks only the C++ files you changed, and any finding fails; the `tidy` preset itself builds nothing. The last feeds i4sim's blueprint loaders with broken files. It needs Clang; other compilers skip it with a warning.
 
 ## What CI runs
 
