@@ -1,5 +1,7 @@
 #include "skatepark/presentation/screen_parts.h"
 
+#include "kinetra_lab/gif_button.h"
+
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/draw.h>
@@ -72,6 +74,14 @@ std::optional<std::size_t> buttons_frame(ui::Frame &frame, std::span<const Scree
         for (std::size_t i = 0; i < rects.size(); ++i)
             ui::draw_text_button(*runtime, frame.theme(), rects[i], buttons[i].label, 1, lit == i);
     return pressed;
+}
+
+bool another_finger_taps_gif(const kinetra::SettingsOverlay &settings, const kinetra::Input &input) {
+    const float still = kinetra::GestureThresholds{}.tap_slop_at(input.density);
+    return !settings.gif_pressed() &&
+           std::ranges::any_of(
+               kinetra_lab::GifToolbar::only_on_button(settings, input).fingers,
+               [still](const kinetra::Finger &finger) { return finger.ended && finger.farthest <= still; });
 }
 
 std::string measured(float value, int decimals, std::string_view unit) {

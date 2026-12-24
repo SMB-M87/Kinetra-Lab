@@ -392,6 +392,7 @@ kinetra_skatepark_watch:Slow frames behind the panel and in explain mode do not 
 kinetra_skatepark_watch:The buttons answer a click and a finger, and a press on them reaches no rider behind them
 kinetra_skatepark_watch:The controller's way into WATCH and back does nothing else, in whatever order it is let go
 kinetra_skatepark_watch:The detail and the choice by hand go along from the ride to watching and back
+kinetra_skatepark_watch:The finger that steers asks for no GIF when it slides over the button or is let go there
 kinetra_skatepark_watch:The free camera flies and looks by letters, arrows, controller, drag and finger
 kinetra_skatepark_watch:The hour chosen while watching stays for the ride
 kinetra_skatepark_watch:The launcher is reached from WATCH as from the ride
@@ -415,6 +416,10 @@ kinetra_skatepark_watch:What is still held when WATCH opens moves nothing until 
 kinetra_skatepark_watch:While paused the riders stand still and the camera moves
 kinetra_skatepark_watch:While the settings are open a click in the picture and the keys change nothing in WATCH
 kinetra_skatepark_watch:While the thumb steers the ride, another finger opens WATCH
+kinetra_skatepark_watch:While the thumb steers, a finger dragged from GIF or onto it asks for no GIF
+kinetra_skatepark_watch:While the thumb steers, a tap of another finger on GIF asks for one GIF, and the thumb steers on
+kinetra_skatepark_watch:While the thumb steers, another finger between GIF and the button beside it never presses both
+kinetra_skatepark_watch:While the thumb steers, taps on GIF ask for none under the open settings, and later for one each
 
 # tools
 kinetra_capture_video_tools

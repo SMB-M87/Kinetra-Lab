@@ -1,8 +1,10 @@
 #pragma once
 
+#include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/status_strip.h>
 #include <kinetra/runtime/ui/touch_controls.h>
+#include <kinetra/view/input.h>
 #include <kinetra/view/ui/layout.h>
 
 #include <cstddef>
@@ -23,6 +25,7 @@ struct ScreenButton {
 std::vector<kinetra::ui::Rect> button_rects(std::span<const ScreenButton> buttons, kinetra::Vec2 viewport);
 std::optional<std::size_t> buttons_frame(kinetra::ui::Frame &frame, std::span<const ScreenButton> buttons,
                                          kinetra::Vec2 viewport);
+bool another_finger_taps_gif(const kinetra::SettingsOverlay &settings, const kinetra::Input &input);
 
 std::string measured(float value, int decimals, std::string_view unit);
 std::string speed_text(float metres_per_second);

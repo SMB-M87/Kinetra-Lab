@@ -11,6 +11,7 @@
 #include "skatepark/presentation/park_model.h"
 #include "skatepark/presentation/ride_screen.h"
 #include "skatepark/presentation/rider_model.h"
+#include "skatepark/presentation/screen_parts.h"
 #include "skatepark/presentation/skateboard.h"
 #include "skatepark/presentation/theme.h"
 #include "skatepark/presentation/watch_screen.h"
@@ -67,7 +68,7 @@ class ParkWatch final : public WatchSession {
           crowd_(std::in_place, watched.park, room_.riders, start.seed), camera_(watched.park, watched.place),
           accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
-          gif_(kinetra_lab::gif_press_of(guide)),
+          gif_press_(kinetra_lab::gif_press_of(guide)), gif_(gif_press_),
           guide_(ui::CardCatalog{skatepark_cards()}, guide, "skatepark.hud.help") {
         scene_.murals = watched.murals;
         dress(scene_, watched_.appearance);
@@ -86,6 +87,9 @@ class ParkWatch final : public WatchSession {
             settings_ = settings_panel();
         const bool modal = settings_.update(panels, camera);
         gif_.follow(settings_);
+        gif_beside_ = !modal && another_finger_taps_gif(settings_, panels);
+        if (gif_beside_)
+            gif_press_->ask();
         const kinetra::Input input = gif_.left_for_game(settings_, panels);
         const bool live = !modal && !guide_.explaining();
         auto controls = read(live ? input : nothing_pressed(input), camera.viewport);
@@ -125,8 +129,9 @@ class ParkWatch final : public WatchSession {
         if (shown_hour_ != watched_.appearance.hour)
             show_park();
         show_riders();
-        sound_.click_if((watches && pressed) || (kinetra_lab::pointer_pressed(pointer) &&
-                                                 (modal || !kinetra_lab::pointer_pressed(input))));
+        sound_.click_if(
+            gif_beside_ || (watches && pressed) ||
+            (kinetra_lab::pointer_pressed(pointer) && (modal || !kinetra_lab::pointer_pressed(input))));
     }
 
     void render(kinetra::Runtime &runtime) override {
@@ -384,7 +389,7 @@ class ParkWatch final : public WatchSession {
                                .resume = "skatepark.settings.resume",
                                .exit = "skatepark.settings.exit"});
         });
-        return settings_.pointer_taken() ? std::nullopt : pressed;
+        return settings_.pointer_taken() || gif_beside_ ? std::nullopt : pressed;
     }
 
     void explain_world(ui::Frame &frame, const kinetra::EyeCamera &eye,
@@ -425,7 +430,9 @@ class ParkWatch final : public WatchSession {
     std::shared_ptr<kinetra::Accessibility> accessibility_;
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
+    std::shared_ptr<kinetra_lab::GifPress> gif_press_;
     kinetra_lab::GifToolbar gif_;
+    bool gif_beside_{};
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra_lab::Guide guide_;
 };
