@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dotio/entities/enemy.h"
+#include "dotio/entities/hunts.h"
 #include "dotio/navigation/grid.h"
 #include "dotio/simulation.h"
 
@@ -14,12 +15,13 @@
 
 namespace dotio::testing {
 
-enum class AiState { wander, attack, pursue, recover, kamikaze };
+enum class AiState { wander, attack, pursue, recover, kamikaze, hunt };
 
 inline AiState state_of(const Enemy &enemy) {
     static_assert(EnemyStates::index_of<Wander> == 0 && EnemyStates::index_of<Attack> == 1 &&
                   EnemyStates::index_of<Pursue> == 2 && EnemyStates::index_of<Recover> == 3 &&
-                  EnemyStates::index_of<Kamikaze> == 4 && EnemyStates::size == 5);
+                  EnemyStates::index_of<Kamikaze> == 4 && EnemyStates::index_of<Hunt> == 5 &&
+                  EnemyStates::size == 6);
     return static_cast<AiState>(enemy.states().index());
 }
 
@@ -35,6 +37,8 @@ inline const char *name(AiState state) {
         return "recover";
     case AiState::kamikaze:
         return "kamikaze";
+    case AiState::hunt:
+        return "hunt";
     }
     throw std::invalid_argument("Unknown Dotio AI state");
 }
@@ -51,6 +55,8 @@ inline void enter(Enemy &enemy, AiState state) {
         return enemy.enter<Recover>();
     case AiState::kamikaze:
         return enemy.enter<Kamikaze>();
+    case AiState::hunt:
+        return enemy.hunt(enemy.body.position);
     }
     throw std::invalid_argument("Unknown Dotio AI state");
 }
@@ -123,6 +129,28 @@ inline std::unique_ptr<Simulation> walled_world(std::uint32_t seed = 42) {
     carve(world->grid(), 150, 150, 150, 150);
     world->get_player().body.position = cell_center(150, 150);
     return world;
+}
+
+inline void call_hunter(Simulation &world, kinetra::Vec2 half = {640, 360}) {
+    const float first = world.settings().first_hunter_seconds;
+    world.settings().first_hunter_seconds = 0;
+    world.stream_enemies(world.get_player().body.position, half, half * 9, half * 12.5f, 0);
+    world.settings().first_hunter_seconds = first;
+    if (!world.hunts().call())
+        throw std::logic_error("No hunter was announced");
+}
+
+inline Enemy &send_hunter(Simulation &world, kinetra::Vec2 position, kinetra::Vec2 half = {640, 360}) {
+    call_hunter(world, half);
+    const float wait = float(Hunts::notice_seconds) + 1;
+    world.stream_enemies(world.get_player().body.position, half, half * 9, half * 12.5f, wait);
+    if (!world.hunter())
+        throw std::logic_error("No hunter came");
+    auto &hunter = *world.hunter();
+    hunter.body.position = position;
+    hunter.target = world.get_player().body.position;
+    world.clear_moments();
+    return hunter;
 }
 
 inline Enemy &wake(Simulation &world, std::size_t slot, kinetra::Vec2 position) {
