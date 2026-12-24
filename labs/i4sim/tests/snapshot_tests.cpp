@@ -876,6 +876,33 @@ TEST_CASE("an i4sim snapshot refuses a broken line of the matched work") {
     CHECK(snapshot_of(simulation).find("matched") == std::string::npos);
 }
 
+TEST_CASE("an i4sim snapshot refuses matched work or movers that are not in ascending order") {
+    auto simulation = scene_named("factory");
+    auto motion = simulation.motion_settings();
+    motion.planning.assignment = i4sim::WorkAssignment::together;
+    simulation.configure_motion(motion);
+    simulation.set_workload(false);
+    simulation.run();
+    for (int i = 0; i < 2; ++i)
+        simulation.add_product(i4sim::ProductKind::trimmer);
+    simulation.tick();
+    const auto text = snapshot_of(simulation);
+    REQUIRE_NOTHROW(restored(text));
+    for (const std::string tag : {"matched_products", "matched_movers"}) {
+        CAPTURE(tag);
+        const auto words = words_of_line(text, tag);
+        REQUIRE(words.size() == (tag == "matched_products" ? 5U : 2U + simulation.fleet().movers.size()));
+        const auto &before_last = words[words.size() - 2], &last = words.back();
+        const auto end = text.find('\n', text.find('\n' + tag + ' ') + 1);
+        const auto length = before_last.size() + 1 + last.size();
+        for (const auto &wrong : {last + ' ' + before_last, last + ' ' + last}) {
+            auto broken = text;
+            broken.replace(end - length, length, wrong);
+            CHECK_THROWS_WITH_AS(restored(broken), doctest::Contains("ascending"), std::runtime_error);
+        }
+    }
+}
+
 TEST_CASE("an i4sim snapshot with a yielding mover refuses a word too many or too few on its lines") {
     const auto text = snapshot_of(yielding_pair());
     for (const std::string tag : {"planning", "waits", "wait", "yields", "yield"}) {
