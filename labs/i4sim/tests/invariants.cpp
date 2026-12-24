@@ -55,9 +55,11 @@ std::string cannot_be_brought(const Simulation &run, const Producer &station, co
         return "has a mover that is cut off from it";
     if (std::ranges::any_of(movers, [&](const Mover &mover) {
             const auto apart = mover.body.position - stop;
-            const float room = floor.mover_max_extent() / 2;
-            return mover.operator_held && std::abs(apart.x) < room + mover.body.half_extents.x &&
-                   std::abs(apart.y) < room + mover.body.half_extents.y;
+            const auto needed =
+                movers[*order.mover].body.half_extents + mover.body.half_extents + floor.clearance();
+            const float rounding = floor.same_point();
+            return mover.operator_held && std::abs(apart.x) + rounding < needed.x &&
+                   std::abs(apart.y) + rounding < needed.y;
         }))
         return "waits for a stop where a failed mover stands";
     return {};
