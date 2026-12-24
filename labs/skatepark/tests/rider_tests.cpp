@@ -115,7 +115,7 @@ int falls_at_a_back_edge(const RideControls &controls) {
                 auto state = ride.rider.state();
                 state.board.velocity.z = -falling;
                 ride.rider.state(state);
-                ride.go(1.5f, controls);
+                ride.go(2, controls);
                 CHECK(ride.at().x > length / 2);
                 fell += ride.rider.state().falls > 0;
             }
@@ -230,11 +230,6 @@ TEST_CASE("In the air left and right turn the board") {
 
 namespace {
 
-float aside_speed(const kinetra::RollingState &board) {
-    const auto deck = board.velocity + cross(board.angular_velocity, board.pose().position - board.position);
-    return std::abs(dot(deck, cross(board.up(), board.forward())));
-}
-
 void check_that_a_crosswise_landing_throws_nobody(const RideControls &controls) {
     Ride ride({ground()});
     const auto start = ride.rider.state();
@@ -252,11 +247,16 @@ void check_that_a_crosswise_landing_throws_nobody(const RideControls &controls) 
                 auto state = ride.rider.state();
                 state.board.velocity = {speed, 0, -falling};
                 ride.rider.state(state);
-                ride.go(1.5f, controls);
+                int slid = 0;
+                for (int tick = 0; tick < 3 * feel::ticks_per_second / 2; ++tick) {
+                    ride.go(feel::tick_seconds, controls);
+                    slid += ride.rider.state().slips;
+                }
                 ++landings;
                 falls += ride.rider.state().falls > 0;
                 CHECK(ride.rider.state().stance == Stance::riding);
-                CHECK(aside_speed(ride.rider.state().board) < 0.1f);
+                CHECK_FALSE(ride.rider.state().slips);
+                CHECK(slid > 0);
             }
     CHECK(landings == 30);
     CHECK(falls == 0);
@@ -281,20 +281,54 @@ TEST_CASE("Holding up, a rider who lands with the board across the way they fly 
     check_that_a_crosswise_landing_throws_nobody(up);
 }
 
-TEST_CASE("A rider who steers as hard as they can on the ground does not slide") {
-    for (const float speed : {2.f, 4.f, 6.f, 8.f, -4.f, -8.f})
-        for (const auto &controls : {left, right}) {
-            CAPTURE(speed);
-            Ride ride({ground()});
-            ride.roll(speed);
-            float across = 0;
-            for (int tick = 0; tick < 2 * feel::ticks_per_second; ++tick) {
-                ride.go(feel::tick_seconds, controls);
-                across = std::max(across, aside_speed(ride.rider.state().board));
+TEST_CASE("A rider who steers on the ground does not slide, also while pushing or swaying") {
+    for (const float speed : {2.f, 4.f, 5.f, 6.f, -4.f, -8.f})
+        for (const float ahead : {0.f, 0.5f, 1.f})
+            for (const float sway : {3.f, 0.4f}) {
+                CAPTURE(speed);
+                CAPTURE(ahead);
+                CAPTURE(sway);
+                Ride ride({ground()});
+                ride.roll(speed);
+                int slid = 0;
+                float side = 1;
+                for (float seconds = 0; seconds < 2; seconds += sway, side = -side)
+                    for (float rest = std::min(sway, 2.f); rest > 0; rest -= feel::tick_seconds) {
+                        ride.go(feel::tick_seconds, {.direction = {side, ahead}});
+                        slid += ride.rider.state().slips;
+                    }
+                CHECK(slid == 0);
+                CHECK(ride.rider.state().falls == 0);
             }
-            CHECK(across < feel::slip_speed / 2);
-            CHECK(ride.rider.state().falls == 0);
-        }
+}
+
+TEST_CASE(
+    "A rider who lands straight does not slide, and a ride stored in a slide goes on exactly the same") {
+    Ride ride({ground()});
+    const auto start = ride.rider.state();
+    fly_at(ride, {0, 0, 0.1f}, {1, 0}, 4);
+    ride.go(1);
+    REQUIRE(!ride.rider.airborne());
+    CHECK_FALSE(ride.rider.state().slips);
+
+    ride.rider.state(start);
+    fly_at(ride, {0, 0, 0.05f}, {0, 1}, 0);
+    auto state = ride.rider.state();
+    state.board.velocity = {4, 0, -2};
+    ride.rider.state(state);
+    for (int tick = 0; tick < feel::ticks_per_second && !ride.rider.state().slips; ++tick)
+        ride.go(feel::tick_seconds, left);
+    REQUIRE(ride.rider.state().slips);
+    std::stringstream text;
+    ride.rider.state().store(text);
+    Ride other({ground()});
+    other.rider.state(RiderState::restored(text));
+    for (int tick = 0; tick < feel::ticks_per_second; ++tick) {
+        ride.go(feel::tick_seconds, left);
+        other.go(feel::tick_seconds, left);
+        REQUIRE(ride.rider.state() == other.rider.state());
+    }
+    CHECK_FALSE(ride.rider.state().slips);
 }
 
 TEST_CASE("A rider drops in from the deck of a quarter and comes out at the other side of the hollow") {
@@ -723,6 +757,7 @@ TEST_CASE("Every part of a rider's state is in its fingerprint") {
     CHECK(changed([](RiderState &s) { s.still_seconds += 1; }));
     CHECK(changed([](RiderState &s) { s.air_seconds += 1; }));
     CHECK(changed([](RiderState &s) { s.safe_age += 1; }));
+    CHECK(changed([](RiderState &s) { s.slips = !s.slips; }));
     CHECK(changed([](RiderState &s) { s.tricks.now.kind = Trick::grab; }));
     CHECK(changed([](RiderState &s) { s.tricks.now.backwards = true; }));
     CHECK(changed([](RiderState &s) { s.tricks.seconds = 1; }));

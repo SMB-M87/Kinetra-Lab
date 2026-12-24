@@ -531,7 +531,7 @@ TEST_CASE("A steep bank is no edge: a rider who pushes rolls up it and comes bac
 
 TEST_CASE("In the first minute a beginner who pushes or steers stays on the board" *
           doctest::test_suite("long")) {
-    check_first_minutes(Mix::push_or_steer, 11);
+    check_first_minutes(Mix::push_or_steer, 10);
 }
 TEST_CASE("In the first minute a beginner who steers while pushing stays on the board" *
           doctest::test_suite("long")) {
