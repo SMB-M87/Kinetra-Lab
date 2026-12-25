@@ -48,8 +48,9 @@ ui::Rect watch_button_rect(WatchAction action, Vec2 viewport) {
                                         : rects[static_cast<std::size_t>(found - watch_buttons.begin())];
 }
 
-std::optional<WatchAction> watch_buttons_frame(ui::Frame &frame, Vec2 viewport, bool paused) {
-    const auto pressed = buttons_frame(frame, watch_screen_buttons(paused), viewport);
+std::optional<WatchAction> watch_buttons_frame(ui::Frame &frame, const kinetra::SettingsOverlay &settings,
+                                               Vec2 viewport, bool paused) {
+    const auto pressed = buttons_frame(frame, settings, watch_screen_buttons(paused), viewport);
     return pressed ? std::optional{watch_buttons[*pressed]} : std::nullopt;
 }
 

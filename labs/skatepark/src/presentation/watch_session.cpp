@@ -378,7 +378,7 @@ class ParkWatch final : public WatchSession {
                 touch_.draw(*runtime, frame.theme());
             touch_.explain(frame, std::array<std::string_view, 1>{"skatepark.watch.stick"});
             if (!settings_.visible())
-                pressed = watch_buttons_frame(frame, camera.viewport, paused());
+                pressed = watch_buttons_frame(frame, settings_, camera.viewport, paused());
             if (runtime)
                 settings_.draw(*runtime);
             settings_.explain(frame, camera.viewport,
@@ -389,7 +389,7 @@ class ParkWatch final : public WatchSession {
                                .resume = "skatepark.settings.resume",
                                .exit = "skatepark.settings.exit"});
         });
-        return settings_.pointer_taken() || gif_beside_ ? std::nullopt : pressed;
+        return pressed;
     }
 
     void explain_world(ui::Frame &frame, const kinetra::EyeCamera &eye,

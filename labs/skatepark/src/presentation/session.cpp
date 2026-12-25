@@ -479,10 +479,10 @@ class ParkSession final : public RideSession {
                 "skatepark.hud.stick", "skatepark.hud.pop", "skatepark.hud.trick"};
             controls_.explain(frame, control_cards);
             if (!settings_.visible())
-                pressed = buttons_frame(frame, camera.viewport, paused());
+                pressed = buttons_frame(frame, settings_, camera.viewport, paused());
             draw_settings(frame, camera.viewport, runtime);
         });
-        return settings_.pointer_taken() || gif_beside_ ? std::nullopt : pressed;
+        return pressed;
     }
 
     void draw_settings(ui::Frame &frame, kinetra::Vec2 viewport, kinetra::Runtime *runtime) {
