@@ -25,8 +25,13 @@ std::size_t target_count(const detail::Fleet &fleet, const detail::Production &p
 }
 }
 
+bool Simulation::has_target(const Disruption &disruption) const {
+    return disruption.target < target_count(fleet_, production_, floor_, disruption.kind) &&
+           (disruption.kind != DisruptionKind::aisle_block || floor_.aisle_origin(int(disruption.target)));
+}
+
 bool Simulation::disrupted(DisruptionKind kind, std::size_t target) const {
-    if (target >= target_count(fleet_, production_, floor_, kind))
+    if (!has_target({kind, target}))
         throw std::out_of_range("No such disruption target");
     switch (kind) {
     case DisruptionKind::mover_failure:
@@ -34,8 +39,6 @@ bool Simulation::disrupted(DisruptionKind kind, std::size_t target) const {
     case DisruptionKind::producer_stop:
         return production_.producers()[target].blocked;
     case DisruptionKind::aisle_block:
-        if (!floor_.aisle_origin(int(target)))
-            throw std::out_of_range("No such disruption target");
         return floor_.aisle_closed(int(target));
     case DisruptionKind::rush_order:
         return production_.rushed(target);
@@ -123,9 +126,7 @@ void Simulation::toggle_producer(std::size_t index) {
 
 void Simulation::schedule(std::vector<ScheduledDisruption> schedule) {
     for (const auto &entry : schedule) {
-        if (entry.disruption.target >= target_count(fleet_, production_, floor_, entry.disruption.kind) ||
-            (entry.disruption.kind == DisruptionKind::aisle_block &&
-             !floor_.aisle_origin(int(entry.disruption.target))))
+        if (!has_target(entry.disruption))
             throw std::out_of_range("No such disruption target");
         if (!(entry.seconds >= 0))
             throw std::invalid_argument("A scheduled disruption needs a time of zero or more seconds");

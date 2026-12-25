@@ -105,6 +105,7 @@ class Simulation {
     void toggle_producer(std::size_t index);
     bool disrupt(Disruption disruption);
     void schedule(std::vector<ScheduledDisruption> schedule);
+    bool has_target(const Disruption &disruption) const;
     bool disrupted(DisruptionKind kind, std::size_t target) const;
     const std::vector<AppliedDisruption> &disruptions() const { return disruptions_; }
     const std::vector<ScheduledDisruption> &scheduled() const { return scheduled_; }
