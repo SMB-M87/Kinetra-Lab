@@ -272,6 +272,7 @@ class WorldDrawing {
             draw_names();
         else
             draw_selected_name();
+        draw_newcomer_names();
         if (application_.one_line())
             draw_first_child();
     }
@@ -1040,11 +1041,20 @@ class WorldDrawing {
 
     void draw_selected_name() const {
         const auto name = application_.selected_name();
-        if (inspected_ && !name.empty())
+        if (inspected_ && !name.empty() && carried_name(world_, inspected_->id).empty())
             kinetra::draw_debug_label(
                 runtime_, eye_,
                 kinetra::at_height(inspected_->position, creature_rise(*inspected_, settings_).top()), name,
                 selection_color, name_offset);
+    }
+
+    void draw_newcomer_names() const {
+        each_newcomer_name(
+            application_, eye_,
+            [&](std::string_view name, const kinetra::Aabb &box, bool followed, std::uint32_t) {
+                kinetra::draw_text(runtime_, name, box.min, followed ? 2.f : 1.f,
+                                   runtime_.theme().colors.bright);
+            });
     }
 
     void draw_names() const {

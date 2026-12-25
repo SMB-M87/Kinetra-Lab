@@ -255,11 +255,13 @@ std::vector<kinetra::SettingsRow> settings_panel_rows(Application &application,
                                                       kinetra::Accessibility &accessibility,
                                                       kinetra::SoundSettings &sound,
                                                       std::vector<kinetra::ActionRow> my_data = {},
-                                                      std::optional<kinetra::ChoiceRow> view = std::nullopt);
+                                                      std::optional<kinetra::ChoiceRow> view = std::nullopt,
+                                                      std::function<void()> let_one_in = {});
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
                                        kinetra::SoundSettings &sound,
                                        std::vector<kinetra::ActionRow> my_data = {},
-                                       std::optional<kinetra::ChoiceRow> view = std::nullopt);
+                                       std::optional<kinetra::ChoiceRow> view = std::nullopt,
+                                       std::function<void()> let_one_in = {});
 
 void render(kinetra::Runtime &runtime, Application &application, kinetra::SceneView view, TerrainLook &look,
             const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,

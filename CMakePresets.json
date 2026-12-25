@@ -274,6 +274,9 @@
           "label": "^(soak|slow)$"
         }
       },
+      "output": {
+        "verbosity": "verbose"
+      },
       "execution": {
         "jobs": 4,
         "noTestsAction": "error"

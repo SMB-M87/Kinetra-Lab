@@ -3,9 +3,12 @@
 #include "../cards.h"
 #include "evo/application.h"
 #include "evo/configuration.h"
+#include "evo/destination.h"
 #include "evo/picking.h"
+#include "evo/presentation/creature_files.h"
 #include "evo/presentation/end_screen.h"
 #include "evo/presentation/lab_view.h"
+#include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/rule_panel.h"
 #include "evo/presentation/theme.h"
@@ -43,6 +46,7 @@ class EvoSession final : public Session {
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
     kinetra_lab::GifToolbar gif_;
+    CreatureFiles files_;
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra::ModalPause pause_;
     kinetra::DebugMenu menu_;
@@ -60,10 +64,11 @@ class EvoSession final : public Session {
     RuleGrips rule_grips_;
     EndCard end_card_;
     bool leave_{};
+    std::shared_ptr<kinetra_lab::Store> store_;
 
     kinetra::SettingsOverlay settings_panel() {
         return gif_.on(make_settings(application_, *accessibility_, sound_.settings(), my_data_.rows(),
-                                     kinetra::view_row(*chosen_view_)));
+                                     kinetra::view_row(*chosen_view_), [this] { files_.ask(); }));
     }
     kinetra::SceneCamera eye_of(const kinetra::Camera2D &camera) const {
         return kinetra::SceneCamera{camera, guide_.view()};
@@ -73,8 +78,13 @@ class EvoSession final : public Session {
         const auto map = map_layout(application_, theme_, camera.viewport);
         const auto sheet = statistics_sheet(application_, camera.viewport, &controls_, theme_);
         return (map && map->bounds.contains(at)) || (sheet && sheet->bounds.contains(at)) ||
-               stats_button(application_).contains(at) || on_legend(at, camera) ||
+               stats_button(application_).contains(at) || on_legend(at, camera) || on_newcomers(at, camera) ||
                on_debug_menu(at, camera.viewport);
+    }
+
+    bool on_newcomers(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
+        const auto panel = newcomer_panel(application_, eye_of(camera), &controls_, theme_);
+        return panel && panel->bounds.contains(at);
     }
 
     bool on_hand(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
@@ -132,6 +142,8 @@ class EvoSession final : public Session {
         commands.toggle_camera_lock = press.follow;
         if (press.rename)
             name_draft_ = std::string(application_.selected_name());
+        if (press.keep)
+            files_.keep(application_);
     }
 
     void make_room_for_panel(const Commands &commands, kinetra::Vec2 viewport) {
@@ -179,10 +191,12 @@ class EvoSession final : public Session {
                     if (runtime)
                         settings_.draw(*runtime);
                     explain_settings(frame, settings_, camera.viewport);
+                    show_file_note(frame, camera.viewport);
                     return;
                 }
                 explain_screen(frame, application_, settings_, menu_, eye_of(camera), look_,
                                name_draft_.has_value(), &live_, &controls_);
+                show_file_note(frame, camera.viewport);
             },
             [this](std::size_t index, const ui::ExplainEntry &entry) -> std::optional<ui::ExplainCard> {
                 const auto object = std::ranges::find(live_, index, &LiveObject::entry);
@@ -199,11 +213,48 @@ class EvoSession final : public Session {
         return choice;
     }
 
+    void show_file_note(ui::Frame &frame, kinetra::Vec2 viewport) const {
+        const float top = chrome_bottom(application_, viewport);
+        files_.frame(frame, {{0, top}, {viewport.x, viewport.y - top}});
+    }
+
     static kinetra::Input idle_input(const kinetra::Input &input) {
         kinetra::Input idle;
         idle.mouse = input.mouse;
         idle.density = input.density;
         return idle;
+    }
+
+    void send_line(kinetra::Camera2D &camera) {
+        const auto text = leaving_text(application_);
+        if (!text)
+            return;
+        const auto walked = walk_in(application_, *text, store_.get());
+        if (!walked.refused.empty()) {
+            end_card_.refuse(walked.refused);
+            return;
+        }
+        if (log())
+            log()->info("evo.world", "a line walked into the open world",
+                        {{"world", walked.entry.empty() ? std::string("open") : walked.entry},
+                         {"tick", application_.world().ticks()}});
+        rift_open_.reset();
+        settings_ = settings_panel();
+        look_at_newcomers(camera);
+    }
+
+    void look_at_newcomers(kinetra::Camera2D &camera) {
+        application_.advance(0, {}, camera);
+        camera.pixels_per_unit = Application::line_zoom;
+        application_.zoom.observe(camera);
+    }
+
+    void take_files(const kinetra::Input &input, kinetra::Camera2D &camera) {
+        if (!files_.take(input, application_))
+            return;
+        name_draft_.reset();
+        settings_ = settings_panel();
+        look_at_newcomers(camera);
     }
 
     void take(EndChoice choice, kinetra::Camera2D &camera) {
@@ -213,7 +264,12 @@ class EvoSession final : public Session {
             leave_ = true;
         else if (choice == EndChoice::lab)
             application_.set_view(View::lab);
-        else {
+        else if (choice == EndChoice::send)
+            send_line(camera);
+        else if (choice == EndChoice::go_on) {
+            application_.tell_line_end();
+            end_card_.clear();
+        } else {
             application_.play_again();
             application_.advance(0, {}, camera);
         }
@@ -310,6 +366,11 @@ class EvoSession final : public Session {
             commands.next_cluster = commands.next_cluster || map.next_cluster;
             return commands;
         }
+        if (const auto line = press_newcomers(application_, input, eye, &controls_, theme_); line.taken) {
+            if (line.follow)
+                commands.choose = Choice{line.follow};
+            return commands;
+        }
         const bool pressed = actions.point.started && (on_toolbar || !on_legend(at, camera));
         if (pressed && over_brain && panel.name_button.overlaps(pointer)) {
             name_draft_ = std::string(application_.selected_name());
@@ -353,8 +414,15 @@ class EvoSession final : public Session {
         if (pressed && !on_toolbar) {
             if (over_brain)
                 commands.toggle_camera_lock = panel.camera_button.overlaps(pointer);
-            else
-                commands.choose = Choice{creature_at(application_, look_, eye, at)};
+            else {
+                const auto creature = creature_at(application_, look_, eye, at);
+                const bool on_creature = creature && on_body(application_, eye, at);
+                const auto bearer = on_creature || !on_meadow(at, camera)
+                                        ? std::nullopt
+                                        : pressed_name(application_, eye, at,
+                                                       ui::touch_minimum(actions.device, input.density));
+                commands.choose = Choice{bearer ? bearer : creature};
+            }
         }
         if (input.right_clicked && !over_brain && !on_toolbar && !on_chrome(input.mouse, camera) &&
             !on_lab_chrome(application_, input.mouse, camera.viewport, &controls_, theme_))
@@ -371,7 +439,7 @@ class EvoSession final : public Session {
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help") {
-        prepare(std::move(hunter));
+        prepare(guide, std::move(hunter));
     }
     EvoSession(World world, const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
                std::optional<Founder> hunter)
@@ -380,12 +448,14 @@ class EvoSession final : public Session {
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help") {
-        prepare(std::move(hunter));
+        prepare(guide, std::move(hunter));
     }
     EvoSession(const EvoSession &) = delete;
     EvoSession &operator=(const EvoSession &) = delete;
 
-    void prepare(std::optional<Founder> hunter) {
+    void prepare(const std::shared_ptr<kinetra_lab::GuideMemory> &guide, std::optional<Founder> hunter) {
+        store_ = guide ? guide->store : nullptr;
+        files_ = CreatureFiles(guide ? guide->files : nullptr);
         application_.gif_button = gif_.button() == kinetra::GifButton::shown;
         if (hunter)
             application_.give_hunter_founder(std::move(*hunter));
@@ -418,6 +488,8 @@ class EvoSession final : public Session {
             return std::ranges::find(spent_touches_, finger.went_down) != spent_touches_.end();
         });
         log_time(application_.world().ticks());
+        files_.advance(elapsed, kinetra_lab::pointer_pressed(raw));
+        take_files(raw, camera);
         application_.stop_at_end = !runs_every_due_tick();
         const bool ended = application_.ended(), settings_open = settings_.visible();
         kinetra::Input panels = input;
@@ -489,6 +561,7 @@ class EvoSession final : public Session {
     }
     std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
     void render(kinetra::Runtime &runtime) override {
+        files_.render(runtime);
         kinetra_lab::apply_accessibility(runtime, *accessibility_, evo::theme());
         sound_.flush(runtime);
         application_.frame_rate_setting.apply(runtime.pacer());

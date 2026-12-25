@@ -3224,3 +3224,65 @@ TEST_CASE("the hand's ring lies on the floor around the pointer in every view") 
         CHECK(lit > corners * 3 / 4);
     }
 }
+
+TEST_CASE("a line from elsewhere shows its name, its color in the panel, and the card of its end (#615)") {
+    for (const auto window : {Vec2{390, 844}, Vec2{1280, 800}}) {
+        CAPTURE(window.x);
+        kinetra::Runtime runtime("Evo presentation", static_cast<int>(window.x), static_cast<int>(window.y));
+        runtime.reader().read_back(true);
+        evo::WorldSettings rules;
+        rules.lifespan = 5;
+        auto world = evo::stored_open_world(rules);
+        std::vector<float> still(evo::gene_count_of(evo::BrainKind::reflex), 0.f);
+        const auto tribe = world.admit_line(
+            {evo::Brain(evo::BrainKind::reflex, std::move(still)), 0, evo::Role::grazer}, "YARA");
+        auto session = evo::create_session(std::move(world));
+        auto &application = session->application();
+        kinetra::SyntheticInput input;
+        const auto frame = [&] {
+            REQUIRE(runtime.poll(false));
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+            session->render(runtime);
+        };
+        const auto place = [&](std::string_view card) -> kinetra::ui::Rect {
+            for (const auto &entry : session->explained().entries())
+                if (entry.card == card)
+                    return entry.rect;
+            FAIL("no " << card);
+            return {};
+        };
+        const auto pixels = [&](kinetra::ui::Rect rect, kinetra::Color color) {
+            const auto &shown = runtime.reader().frame();
+            const float scale = static_cast<float>(shown.width) / runtime.camera.viewport.x;
+            int found = 0;
+            for (int y = static_cast<int>(rect.top() * scale); y < static_cast<int>(rect.bottom() * scale);
+                 ++y)
+                for (int x = static_cast<int>(rect.left() * scale);
+                     x < static_cast<int>(rect.right() * scale); ++x)
+                    found += is_color(shown.pixel(x, y), color) ? 1 : 0;
+            return found;
+        };
+        application.time().set_paused(true);
+        frame();
+        application.follow(application.world().arrivals()[0]->first);
+        frame();
+        frame();
+        const auto &colors = runtime.theme().colors;
+        CHECK(pixels(place("evo.newcomer.name"), colors.bright) > 20);
+        const auto panel = place("evo.newcomer.panel");
+        CHECK(pixels(panel, colors.categories[tribe]) > 40);
+        CHECK(pixels(panel, colors.categories[tribe + 1]) == 0);
+        application.time().set_paused(false);
+        application.ups = 1200;
+        for (int count = 0; count < 6000 && !session->end_screen(); ++count) {
+            REQUIRE(runtime.poll(false));
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        }
+        REQUIRE(session->end_screen());
+        for (int count = 0; count < 60; ++count)
+            frame();
+        CHECK(session->end_screen()->title == "YARA'S LINE DIED OUT");
+        CHECK(pixels(place("evo.end.line_died_out"), colors.bright) > 200);
+        CHECK(pixels(place("evo.end.line_figures"), colors.bright) > 40);
+    }
+}

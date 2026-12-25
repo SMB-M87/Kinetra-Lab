@@ -20,7 +20,7 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 
 ## The worlds
 
-The launcher starts one large world at one of four places; each start's card says what that place asks of a line.
+The launcher starts one large world at one of four places; each start's card says what that place asks of a line. Its fifth card goes on with the world of the release, where the four tribes live and lines from elsewhere walk in.
 
 ```card id=evo.start.meadow
 title: One line
@@ -277,6 +277,48 @@ why: ONE LINE, MAZE, RIFT and RIVER each begin at another place, and two of them
 try: Start from MAZE: there the family wins by reaching the river.
 ```
 
+```card id=evo.end.send
+title: SEND
+what: The grazer that had the most children goes to the open world: eight of it walk in by this name.
+why: That world has families of its own, and nobody brings yours back: it lasts by its own strength.
+try: Send one of a long run and one of a short run: which still lives after five minutes?
+```
+
+```card id=evo.end.refused
+title: Not let in
+what: Why the open world did not let this line in. This run and that world are as they were.
+why: The open world takes four lines from elsewhere, so many creatures, and one kind of brain.
+try: Press AGAIN or LOOK IN LAB: every other button still works.
+```
+
+```card id=evo.end.line_lasted
+title: The line lasted
+what: A line sent into this world lived thirty minutes here. ALIVE NOW tells how much is left of it.
+why: Most lines from elsewhere die out within minutes, and nobody brings one back here.
+try: Press KEEP WATCHING: the world goes on, and the line's panel tells how it fares.
+```
+
+```card id=evo.end.line_died_out
+title: The line died out
+what: The last creature of a line that was sent into this world has died.
+why: The families of this world know its food and its hunters, and nobody brings a line back.
+try: Send one after a longer run: a family that had more children often lives longer here.
+```
+
+```card id=evo.end.line_figures
+title: The line in numbers
+what: Its time in this world, its newest generation, and the most of it alive at once.
+why: A line has lasted after thirty minutes: by then most lines from elsewhere are gone.
+try: Send another line, and compare its time and its most alive with these.
+```
+
+```card id=evo.end.go_on
+title: KEEP WATCHING
+what: Closes this card, and the open world goes on from here. Each line tells its end once.
+why: The end of a line is not the end of this world: its own families live on.
+try: Press Space, Enter, or anywhere beside the buttons.
+```
+
 ## The objects
 
 ```card id=evo.object.grazer
@@ -284,6 +326,13 @@ title: Grazer
 what: A creature that eats food: its own color, a rim in its tribe's color, brighter when fed.
 why: Its brain is a small neural network; its founder learned it in another lab's school.
 try: Click it to follow it, then press LAB to see its brain at work.
+```
+
+```card id=evo.newcomer.name
+title: Name of a line
+what: The name of a line sent into this world, over the one of it that has been here longest.
+why: When that one dies, the name goes to the next: while the line lives, you can find it.
+try: Click it to follow it, or press the line's panel to go to it from anywhere.
 ```
 
 ```card id=evo.object.hunter
@@ -931,6 +980,13 @@ why: Booms and crashes show here at a glance.
 try: Drop food and watch the curve rise a minute later.
 ```
 
+```card id=evo.newcomer.panel
+title: Lines from elsewhere
+what: Each line sent into this world, in its own color: how many of it live, and how long it is here.
+why: It has lasted after thirty minutes. A line that died out keeps the time it lived.
+try: Press a line to go to the one that carries its name and follow it.
+```
+
 ```card id=evo.hud.map
 title: Map
 what: Explored ground, a dot per group, the view in mint. A place fills once your line reaches it.
@@ -1475,6 +1531,20 @@ why: The world waits while you type, so the creature does not walk off.
 try: Press it, type a name and press Enter.
 ```
 
+```card id=evo.lab.keep
+title: KEEP
+what: Saves this creature as a small text file: its name and the code of its brain and body.
+why: A file outlives the run: give it to someone, or let it into the open world later.
+try: Keep one, then open OPEN WORLD and choose LET ONE IN in its settings.
+```
+
+```card id=evo.file.note
+title: The creature's file
+what: Where the file went, or why it could not be written or let in.
+why: A creature that is not let in changes nothing: the world is as it was.
+try: Press anywhere to put this note away.
+```
+
 ```card id=evo.lab.goal
 title: GOAL
 what: In words, what the creature is after now and what it carries there.
@@ -1878,6 +1948,13 @@ why: A browser may clear a page's data to make room, a phone's soonest, unless i
 try: Press it to read what this browser answered, then EXPORT a copy.
 ```
 
+```card id=evo.settings.let_one_in
+title: LET ONE IN
+what: Takes a file that KEEP made, also someone else's: eight of it walk into this open world.
+why: This world has families of its own, so the line must last by its own strength.
+try: Choose a file here, or drop it on the window.
+```
+
 ```card id=evo.settings.sim_controls
 title: Controls
 what: The keys and clicks of Evo: follow, pick and use the hand, pan, and the time keys of every lab.
@@ -1894,8 +1971,8 @@ try: Type a number into UPS.
 
 ```card id=evo.settings.habitats
 title: Habitats
-what: Back to the launcher's page of Evo, to start at another place.
-why: The four cards start the same world; where a line begins decides what it must solve first.
+what: Back to the launcher's page of Evo, to start at another place or in the open world.
+why: Four cards start one world, each at another place; OPEN WORLD goes on with the release's.
 try: Start RIVER after ONE LINE and compare where the line settles.
 ```
 
