@@ -35,6 +35,19 @@ ui::Rect with_shadow(const ui::Theme &theme, ui::Rect panel) {
     return ui::inset(panel, -(metrics.shadow_blur + metrics.shadow_offset.x + metrics.shadow_offset.y));
 }
 
+ui::Rect label_area(ui::Frame &frame, const ui::TouchControlState &control, float scale) {
+    const auto &theme = frame.theme();
+    const bool stick = control.kind == ui::TouchControlKind::stick;
+    const auto role = stick ? ui::TextRole::small : ui::TextRole::body;
+    const Vec2 size = Vec2{ui::drawn_text_width(*frame.runtime(), theme, role, control.label),
+                           ui::text_height(theme, role)} *
+                      scale;
+    const Vec2 middle =
+        stick ? control.origin - Vec2{0, control.radius + theme.metrics.gap * scale + size.y / 2}
+              : control.center;
+    return ui::inset({middle - size / 2, size}, -size.y / 2);
+}
+
 }
 
 void ScreenWords::make_way(ui::Frame &frame, ui::Rect panel) {
@@ -102,19 +115,17 @@ void draw_strip(ui::Frame &frame, const std::vector<ui::StatusRow> &rows, const 
 void draw_controls(ui::Frame &frame, std::span<const ui::TouchControlState> controls, Vec2 viewport,
                    ScreenWords &words) {
     const float scale = ui::touch_scale(viewport);
-    std::vector<ui::TouchControlState> panels(controls.begin(), controls.end());
-    for (auto &control : panels) {
+    for (const auto &control : controls) {
         const bool stick = control.kind == ui::TouchControlKind::stick;
         words.make_way(frame, around(stick ? control.origin : control.center, control.radius));
         if (stick)
             words.make_way(frame, around(control.origin + control.knob, control.radius / 2));
-        control.label.clear();
-    }
-    ui::draw_touch_controls(*frame.runtime(), frame.theme(), panels, scale);
-    for (const auto &control : controls) {
+        auto panel = control;
+        panel.label.clear();
+        ui::draw_touch_controls(*frame.runtime(), frame.theme(), {&panel, 1}, scale);
         if (control.label.empty())
             continue;
-        words.add(around(control.center, control.radius),
+        words.add(label_area(frame, control, scale),
                   [control, scale](Runtime &runtime, const ui::Theme &theme) {
                       ui::draw_touch_controls(runtime, theme, {&control, 1}, scale);
                   });
