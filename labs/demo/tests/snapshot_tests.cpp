@@ -451,6 +451,8 @@ TEST_CASE("a demo snapshot refuses doors that do not fit its walls and rules (#9
     refused("\ndoor 5 ", "\ndoor 4 ", "a door is not in its place");
     refused("\ndoor 5 ", "\ndoor 9 ", "Doors come in the order of their walls");
     refused("\ndoor 7 ", "\ndoor 700 ", "a door is not in its place");
+    refused("\ndoor 5 0\n", "\ndoor 5 1\n", "a door is not in its place");
+    refused("\ndoor 7 1\n", "\ndoor 7 0\n", "a door is not in its place");
     refused("\ndoors 2", "\ndoors 1", "");
 }
 

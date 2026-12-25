@@ -668,6 +668,20 @@ TEST_CASE("every mistake with a door is a problem with its place (#911)") {
         with(1, "expected text");
         with(nullptr, "expected text");
         with(std::string(61, 'x'), "is 61 bytes long, at most 60");
+        only(
+            [](json &data) {
+                while (data["walls"].size() <= demo::scene_most_walls)
+                    data["walls"].push_back({{"circle", {18, 10}}, {"radius", 1}});
+            },
+            "/data/walls", "has 201 elements, at most 200");
+    }
+    SUBCASE("how often") {
+        only(
+            [](json &data) {
+                data["rules"][0].erase("every");
+                data["rules"][0]["times"] = 2;
+            },
+            "/data/rules/0/times", "needs every: without it the rule runs once");
     }
     SUBCASE("for how long") {
         const auto with = [&](const json &seconds, std::string_view words) {
@@ -703,6 +717,12 @@ TEST_CASE("every mistake with a door is a problem with its place (#911)") {
     SUBCASE("who stands in it at the start") {
         only([](json &data) { data["player"] = {-0.9, 1}; }, "/data/player", "stands in the wall \"south\"");
         only([](json &data) { data["agents"][0] = {0.8, 1}; }, "/data/agents/0", "stands in the wall");
+        only(
+            [](json &data) {
+                data["player"] = "x";
+                data["walls"][1]["box"] = {-20, -12};
+            },
+            "/data/player", "is not a point");
         auto data = one_door();
         data["agents"][0] = {6, 2};
         CHECK(problems_of(data).empty());

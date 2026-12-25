@@ -20,6 +20,7 @@ constexpr float retry_seconds = 1;
 constexpr float beside_radii = 3;
 constexpr float same_stop = 0.5f;
 constexpr float home_step = 1.f / 64;
+constexpr float resting_slops = 2;
 
 std::uint64_t tick_at(double seconds, double ticks_per_second) {
     return seconds > 0 ? ticks_in(seconds, ticks_per_second) : 0;
@@ -114,9 +115,10 @@ bool entrance_open(const EnterPlan &enter, float radius, std::span<const Body> w
     return first_place(enter.area, radius, free).has_value();
 }
 
-RuleRunner::RuleRunner(std::vector<RulePlan> rules, std::vector<Door> doors, float radius, std::uint32_t seed)
-    : rules_(std::move(rules)), entered_(rules_.size()), doors_(std::move(doors)), radius_(radius),
-      seed_(seed) {
+RuleRunner::RuleRunner(std::vector<RulePlan> rules, std::vector<Door> doors, std::size_t walls, float radius,
+                       std::uint32_t seed)
+    : rules_(std::move(rules)), entered_(rules_.size()), doors_(std::move(doors)), walls_(walls),
+      radius_(radius), seed_(seed) {
     if (!rules_.empty() && !(std::isfinite(radius) && radius > 0))
         throw std::invalid_argument("Agents that enter need a finite, positive radius");
     require_doors(doors_);
@@ -155,12 +157,15 @@ std::size_t RuleRunner::place_of(const Door &door) const {
 }
 
 bool RuleRunner::fits(const TerrainStreamer &terrain) const {
+    if (doors_.empty())
+        return true;
     const auto walls = terrain.loaded();
-    return std::ranges::all_of(doors_, [&](const Door &door) {
-        const auto place = place_of(door);
-        return door.open ? place <= walls.size()
-                         : place < walls.size() && walls[place].position == door.body.position;
-    });
+    const auto open = std::size_t(std::ranges::count(doors_, true, &Door::open));
+    return walls.size() + open == walls_ && std::ranges::all_of(doors_, [&](const Door &door) {
+               const auto place = place_of(door);
+               return door.open ? place <= walls.size()
+                                : place < walls.size() && walls[place].position == door.body.position;
+           });
 }
 
 bool RuleRunner::move_doors(double ticks_per_second, const RuleWorld &world) {
@@ -171,42 +176,84 @@ bool RuleRunner::move_doors(double ticks_per_second, const RuleWorld &world) {
                    running_at(schedule_of(rule), tick, ticks_per_second);
         });
     };
+    const float resting = resting_slops * world.bodies.world().contact_settings.penetration_slop;
     const auto occupied = [&](const Door &door) {
         return std::ranges::any_of(world.bodies.movers(), [&](BodyHandle mover) {
-            return !clear_of(door.body, world.bodies.body(mover), 0);
+            return !clear_of(door.body, world.bodies.body(mover), resting);
         });
     };
-    bool moved = false, closed = false;
-    for (auto &door : doors_) {
-        const bool open = opened(door);
-        if (open == door.open || (!open && occupied(door)))
-            continue;
-        if (open)
-            world.terrain.remove(place_of(door), world.bodies);
-        else
-            world.terrain.insert(place_of(door), door.body, world.bodies);
-        door.open = open;
-        moved = true;
-        closed = closed || !open;
-    }
-    if (!moved)
+    std::vector<Door *> moving;
+    for (auto &door : doors_)
+        if (const bool open = opened(door); open != door.open && (open || !occupied(door)))
+            moving.push_back(&door);
+    if (moving.empty())
         return false;
+    const auto held = std::ranges::any_of(moving, &Door::open) ? holds(world) : std::vector<Hold>{};
+    for (auto *door : moving) {
+        if (door->open)
+            world.terrain.insert(place_of(*door), door->body, world.bodies);
+        else
+            world.terrain.remove(place_of(*door), world.bodies);
+        door->open = !door->open;
+    }
     world.terrain.rebuild_navigation();
     world.passing.end(world.population.agents());
     world.population.invalidate_routes();
     world.walker.invalidate();
-    if (closed)
-        unsettle_cut_off(world);
+    unsettle_cut_off(held, world);
     return true;
 }
 
-void RuleRunner::unsettle_cut_off(const RuleWorld &world) {
-    for (auto &traveller : travellers_)
-        if (traveller.arrived && !sees(world.bodies.body(traveller.body).position,
-                                       rules_[traveller.rule].enter.stops.back(), world)) {
-            traveller.arrived = false;
-            traveller.waited = retry_seconds;
+std::vector<bool> RuleRunner::joined(const RuleWorld &world) const {
+    std::vector<bool> reached(travellers_.size());
+    std::vector<std::size_t> found, apart;
+    for (std::size_t i = 0; i < travellers_.size(); ++i)
+        if (const auto &traveller = travellers_[i]; traveller.arrived) {
+            reached[i] = sees(position_of(traveller, world), last_stop(traveller), world);
+            (reached[i] ? found : apart).push_back(i);
         }
+    for (std::size_t next = 0; next < found.size() && !apart.empty(); ++next) {
+        const auto beside_it = std::ranges::stable_partition(apart, [&](std::size_t i) {
+            const auto &traveller = travellers_[i];
+            return !beside(position_of(traveller, world), last_stop(traveller), travellers_[found[next]],
+                           world);
+        });
+        for (const auto i : beside_it)
+            reached[i] = true;
+        found.insert(found.end(), beside_it.begin(), beside_it.end());
+        apart.erase(beside_it.begin(), beside_it.end());
+    }
+    return reached;
+}
+
+bool RuleRunner::has_way(const Traveller &traveller, const RuleWorld &world) const {
+    const Vec2 stop = last_stop(traveller);
+    const auto way = world.terrain.navigation().path(position_of(traveller, world), stop);
+    return !way.empty() && sees(way.back(), stop, world);
+}
+
+std::vector<RuleRunner::Hold> RuleRunner::holds(const RuleWorld &world) const {
+    const auto beside_stop = joined(world);
+    std::vector<Hold> held(travellers_.size(), Hold::none);
+    for (std::size_t i = 0; i < held.size(); ++i)
+        if (beside_stop[i])
+            held[i] = Hold::joined;
+        else if (travellers_[i].arrived && has_way(travellers_[i], world))
+            held[i] = Hold::way;
+    return held;
+}
+
+void RuleRunner::unsettle_cut_off(const std::vector<Hold> &held, const RuleWorld &world) {
+    if (std::ranges::all_of(held, [](Hold hold) { return hold == Hold::none; }))
+        return;
+    const auto still_joined = joined(world);
+    for (std::size_t i = 0; i < held.size(); ++i) {
+        auto &traveller = travellers_[i];
+        if (still_joined[i] || held[i] == Hold::none || (held[i] == Hold::way && has_way(traveller, world)))
+            continue;
+        traveller.arrived = false;
+        traveller.waited = retry_seconds;
+    }
 }
 
 bool RuleRunner::sees(Vec2 from, Vec2 to, const RuleWorld &world) const {
@@ -264,12 +311,24 @@ bool RuleRunner::send_on(float dt, const RuleWorld &world) {
     return true;
 }
 
+Vec2 RuleRunner::position_of(const Traveller &traveller, const RuleWorld &world) const {
+    return world.bodies.body(traveller.body).position;
+}
+
+Vec2 RuleRunner::last_stop(const Traveller &traveller) const {
+    return rules_[traveller.rule].enter.stops.back();
+}
+
+bool RuleRunner::beside(Vec2 position, Vec2 stop, const Traveller &settled, const RuleWorld &world) const {
+    if (distance(last_stop(settled), stop) >= same_stop)
+        return false;
+    const Vec2 settles = position_of(settled, world);
+    return distance(settles, position) < beside_radii * radius_ && sees(position, settles, world);
+}
+
 bool RuleRunner::beside_settled(Vec2 position, Vec2 stop, const RuleWorld &world) const {
     return std::ranges::any_of(travellers_, [&](const Traveller &other) {
-        if (!other.arrived || distance(rules_[other.rule].enter.stops.back(), stop) >= same_stop)
-            return false;
-        const Vec2 beside = world.bodies.body(other.body).position;
-        return distance(beside, position) < beside_radii * radius_ && sees(position, beside, world);
+        return other.arrived && beside(position, stop, other, world);
     });
 }
 

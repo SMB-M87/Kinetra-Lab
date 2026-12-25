@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <numeric>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -70,6 +71,15 @@ bool door_open(const Simulation &scene, std::size_t door = 0) {
     return scene.rules().doors()[door].open;
 }
 
+float depth_in(const Simulation &scene, kinetra::BodyHandle mover, const kinetra::Body &wall) {
+    const auto hit = kinetra::collide(scene.bodies().body(mover), wall);
+    return hit ? hit->penetration : 0;
+}
+
+float resting_depth(const Simulation &scene) {
+    return 2 * scene.bodies().world().contact_settings.penetration_slop;
+}
+
 float deepest_in_walls(const Simulation &scene) {
     float deepest = 0;
     for (const auto mover : scene.bodies().movers())
@@ -77,6 +87,38 @@ float deepest_in_walls(const Simulation &scene) {
             if (const auto hit = kinetra::collide(scene.bodies().body(mover), wall))
                 deepest = std::max(deepest, hit->penetration);
     return deepest;
+}
+
+std::vector<bool> settled_after_close(SceneLayout layout, const std::vector<Vec2> &places) {
+    layout.rules = {
+        {.at = 0,
+         .enter = {.agents = places.size(), .area = {{3, -1}, {6, 1}}, .stops = {{0.9f, 0}}, .leave = false}},
+        opens("door", 0, 4)};
+    auto settled = scene_of(layout);
+    run(settled, 120 * 4);
+    REQUIRE(door_open(settled));
+    REQUIRE(count(settled) == places.size());
+    std::vector<std::size_t> order(places.size());
+    std::iota(order.begin(), order.end(), std::size_t{});
+    std::vector<bool> first;
+    do {
+        auto scene = settled;
+        for (std::size_t i = 0; i < places.size(); ++i) {
+            const auto traveller = scene.rules().travellers()[order[i]];
+            REQUIRE(traveller.arrived);
+            scene.moving_body(traveller.body).position = places[i];
+            scene.moving_body(traveller.body).velocity = {};
+        }
+        run(scene, 1);
+        REQUIRE_FALSE(door_open(scene));
+        std::vector<bool> arrived;
+        for (const auto traveller : order)
+            arrived.push_back(scene.rules().travellers()[traveller].arrived);
+        if (first.empty())
+            first = arrived;
+        REQUIRE(arrived == first);
+    } while (std::ranges::next_permutation(order).found);
+    return first;
 }
 
 void require_walls_in_order(const Simulation &scene, const SceneLayout &layout) {
@@ -91,6 +133,69 @@ void require_walls_in_order(const Simulation &scene, const SceneLayout &layout) 
     for (std::size_t i = 0; i < loaded.size(); ++i) {
         REQUIRE(loaded[i].position == expected[i].position);
         REQUIRE(scene.bodies().body(scene.streamer().handles()[i]).position == expected[i].position);
+    }
+}
+
+void require_agents_wait_for_the_door(bool flow_fields) {
+    for (const bool passing : {false, true}) {
+        CAPTURE(passing);
+        auto scene = scene_of(split_by_door({wave(8, {{-4, 0}, {12, 0}}), opens("door", 40, 20)}));
+        scene.tuning().paths.flow_fields = flow_fields;
+        scene.set_passing(passing);
+        run(scene, 120 * 25);
+        REQUIRE(count(scene) == 8);
+        std::vector<Vec2> waiting;
+        for (std::size_t i = 0; i < 8; ++i)
+            waiting.push_back(position(scene, i));
+        for (int i = 0; i < 120 * 15; ++i) {
+            run(scene, 1);
+            REQUIRE(deepest_in_walls(scene) <= 0);
+        }
+        REQUIRE(count(scene) == 8);
+        for (std::size_t i = 0; i < 8; ++i) {
+            CHECK(position(scene, i).x < -0.8f);
+            CHECK(kinetra::distance(position(scene, i), waiting[i]) < 0.5f);
+        }
+        run(scene, 120 * 18);
+        CHECK(count(scene) == 0);
+    }
+}
+
+void require_stop_behind_a_door_waits_for_it(bool leave) {
+    for (const Vec2 stop : {Vec2{0.9f, 0}, {1.3f, 0}, {0.9f, 1.5f}, {0.9f, -2.5f}}) {
+        CAPTURE(stop.x);
+        CAPTURE(stop.y);
+        auto group = wave(3, {stop});
+        group.enter.leave = leave;
+        auto scene = scene_of(split_by_door({group, opens("door", 40, 40)}, 1.5f));
+        for (int i = 0; i < 120 * 40; ++i) {
+            run(scene, 1);
+            for (const auto &traveller : scene.rules().travellers())
+                REQUIRE_FALSE(traveller.arrived);
+        }
+        CHECK(count(scene) == 3);
+        run(scene, 120 * 38);
+        if (leave)
+            CHECK(count(scene) == 0);
+        else
+            CHECK(std::ranges::count(scene.rules().travellers(), true, &Traveller::arrived) >= 2);
+    }
+}
+
+void require_no_arrival_before_the_door(int rate, int seconds) {
+    const Vec2 stop{2.4f, 0};
+    auto settled = wave(12, {stop});
+    settled.enter.leave = false;
+    auto scene = scene_of(split_by_door({settled, opens("door", 1, 25), wave(8, {stop}, 24)}, 2, 0.05f));
+    run(scene, rate * 27, 1.f / float(rate));
+    REQUIRE_FALSE(door_open(scene));
+    REQUIRE(count(scene) == 20);
+    for (int i = 0; i < rate * seconds; ++i) {
+        run(scene, 1, 1.f / float(rate));
+        const auto travellers = scene.rules().travellers();
+        REQUIRE(travellers.size() == 20);
+        for (const auto &traveller : travellers)
+            REQUIRE_FALSE((traveller.arrived && scene.bodies().body(traveller.body).position.x < 0));
     }
 }
 
@@ -162,70 +267,31 @@ TEST_CASE("a named wall that no rule opens is a wall as any other (#911)") {
 }
 
 TEST_CASE("agents wait at a closed door without pressing against it and pass once it opens (#911)") {
-    for (const bool flow_fields : {false, true})
-        for (const bool passing : {false, true}) {
-            CAPTURE(flow_fields);
-            CAPTURE(passing);
-            auto scene = scene_of(split_by_door({wave(8, {{-4, 0}, {12, 0}}), opens("door", 40, 20)}));
-            scene.tuning().paths.flow_fields = flow_fields;
-            scene.set_passing(passing);
-            run(scene, 120 * 25);
-            REQUIRE(count(scene) == 8);
-            std::vector<Vec2> waiting;
-            for (std::size_t i = 0; i < 8; ++i)
-                waiting.push_back(position(scene, i));
-            for (int i = 0; i < 120 * 15; ++i) {
-                run(scene, 1);
-                REQUIRE(deepest_in_walls(scene) <= 0);
-            }
-            REQUIRE(count(scene) == 8);
-            for (std::size_t i = 0; i < 8; ++i) {
-                CHECK(position(scene, i).x < -0.8f);
-                CHECK(kinetra::distance(position(scene, i), waiting[i]) < 0.5f);
-            }
-            run(scene, 120 * 18);
-            CHECK(count(scene) == 0);
-        }
+    require_agents_wait_for_the_door(false);
+}
+
+TEST_CASE("agents on flow fields wait at a closed door and pass once it opens (#911)") {
+    require_agents_wait_for_the_door(true);
 }
 
 TEST_CASE("a stop right behind a closed door is reached only once the door is open (#911)") {
-    for (const bool leave : {true, false})
-        for (const Vec2 stop : {Vec2{0.9f, 0}, {1.3f, 0}, {0.9f, 1.5f}, {0.9f, -2.5f}}) {
-            CAPTURE(leave);
-            CAPTURE(stop.x);
-            CAPTURE(stop.y);
-            auto group = wave(3, {stop});
-            group.enter.leave = leave;
-            auto scene = scene_of(split_by_door({group, opens("door", 40, 40)}, 1.5f));
-            for (int i = 0; i < 120 * 40; ++i) {
-                run(scene, 1);
-                for (const auto &traveller : scene.rules().travellers())
-                    REQUIRE_FALSE(traveller.arrived);
-            }
-            CHECK(count(scene) == 3);
-            run(scene, 120 * 38);
-            if (leave)
-                CHECK(count(scene) == 0);
-            else
-                CHECK(std::ranges::count(scene.rules().travellers(), true, &Traveller::arrived) >= 2);
-        }
+    require_stop_behind_a_door_waits_for_it(true);
+}
+
+TEST_CASE("a group that stays settles right behind a closed door only once the door is open (#911)") {
+    require_stop_behind_a_door_waits_for_it(false);
 }
 
 TEST_CASE("a group that settled behind a door does not take in the one that waits before it (#911)") {
-    const Vec2 stop{2.4f, 0};
-    auto settled = wave(12, {stop});
-    settled.enter.leave = false;
-    auto scene = scene_of(split_by_door({settled, opens("door", 1, 25), wave(8, {stop}, 24)}, 2, 0.05f));
-    run(scene, 120 * 27);
-    REQUIRE_FALSE(door_open(scene));
-    REQUIRE(count(scene) == 20);
-    for (int i = 0; i < 120 * 40; ++i) {
-        run(scene, 1);
-        const auto travellers = scene.rules().travellers();
-        REQUIRE(travellers.size() == 20);
-        for (const auto &traveller : travellers)
-            REQUIRE_FALSE((traveller.arrived && scene.bodies().body(traveller.body).position.x < 0));
-    }
+    require_no_arrival_before_the_door(120, 20);
+}
+
+TEST_CASE("a group behind a door keeps out who waits before it for long, at 60 ticks a second (#911)") {
+    require_no_arrival_before_the_door(60, 40);
+}
+
+TEST_CASE("a group behind a door keeps out who waits before it for long, at 120 ticks a second (#911)") {
+    require_no_arrival_before_the_door(120, 40);
 }
 
 TEST_CASE("who settled before a door that closes behind its stop waits there for the door (#911)") {
@@ -247,6 +313,29 @@ TEST_CASE("who settled before a door that closes behind its stop waits there for
     CHECK(position(scene, 0).x > 0);
 }
 
+TEST_CASE("a door elsewhere unsettles nobody, whatever holds an agent at its stop (#911)") {
+    SceneLayout layout;
+    layout.radius = 0.45f;
+    layout.walls = {Wall::box({0, 0}, {0.1f, 1.5f}), named(Wall::box({20, 12}, {0.5f, 0.5f}), "door")};
+    const Vec2 sees_the_stop{0.6f, 1.9f}, beside_it{-0.6f, 1.7f}, beside_that{-0.7f, 0.6f},
+        beside_nobody{-1.2f, -2.5f};
+    CHECK(settled_after_close(layout, {sees_the_stop, beside_it, beside_that, beside_nobody}) ==
+          std::vector{true, true, true, true});
+    layout.walls[0].half_size.y = 14;
+    const Vec2 without_a_way{-3, 6};
+    CHECK(settled_after_close(layout, {{0.6f, 0}, without_a_way}) == std::vector{true, true});
+}
+
+TEST_CASE("a door that cuts settled agents off from their stop sends those again, and only those (#911)") {
+    auto layout = split_by_door({}, 2, 0.1f);
+    const Vec2 behind_the_door{0.6f, 2.4f}, sees_the_stop{-0.6f, 2.4f}, beside_it{-0.6f, 3.5f},
+        beside_that{-0.6f, 4.6f}, beside_nobody{-3, 10};
+    const std::vector places{behind_the_door, sees_the_stop, beside_it, beside_that, beside_nobody};
+    CHECK(settled_after_close(layout, places) == std::vector{true, false, false, false, false});
+    layout.walls.pop_back();
+    CHECK(settled_after_close(layout, places) == std::vector{true, false, false, false, true});
+}
+
 TEST_CASE("an agent takes another way round a closed door when there is one (#911)") {
     auto layout = split_by_door({wave(3, {{12, 0}}), opens("door", 100, 1)});
     layout.walls.pop_back();
@@ -266,8 +355,7 @@ TEST_CASE(
             leave_door(scene);
             const auto &door = scene.rules().doors()[0];
             const bool stands = std::ranges::any_of(scene.bodies().movers(), [&](kinetra::BodyHandle mover) {
-                const auto hit = kinetra::collide(scene.bodies().body(mover), door.body);
-                return hit && hit->penetration > 0;
+                return depth_in(scene, mover, door.body) > resting_depth(scene);
             });
             run(scene, 1);
             open = door_open(scene);
@@ -309,6 +397,65 @@ TEST_CASE(
         run(propped, 1);
         CHECK_FALSE(door_open(propped));
     }
+}
+
+TEST_CASE("a door closes on its tick behind whoever only leans on its face (#911)") {
+    auto rule = opens("door", 6, 1);
+    rule.every = 4;
+    auto layout = split_by_door({rule});
+    const auto closes_on_its_tick = [](Simulation &scene, kinetra::BodyHandle leaning) {
+        const auto door = scene.rules().doors()[0].body;
+        for (int i = 120 * 6; i < 120 * 16; ++i) {
+            CAPTURE(i);
+            REQUIRE(depth_in(scene, leaning, door) > 0);
+            REQUIRE(depth_in(scene, leaning, door) <= resting_depth(scene));
+            run(scene, 1);
+            REQUIRE(door_open(scene) == (i % 480 >= 240 && i % 480 < 360));
+        }
+    };
+    SUBCASE("the player") {
+        layout.player = {-5, 0};
+        auto scene = scene_of(layout);
+        run(scene, 120 * 4, tick, {.direction = {1, 0}});
+        run(scene, 120 * 2);
+        closes_on_its_tick(scene, scene.bodies().player());
+    }
+    SUBCASE("a prop that fell against it") {
+        layout.props = true;
+        layout.walls[0] = Wall::box({0, 5}, {0.35f, 0.5f});
+        auto scene = scene_of(layout);
+        const auto prop = scene.bodies().movers()[1];
+        scene.moving_body(prop).position = {-3, 0};
+        scene.moving_body(prop).velocity = {};
+        scene.moving_body(prop).angular_velocity = 0;
+        scene.moving_body(prop).restitution = 0;
+        scene.set_gravity({9.81f, 0});
+        run(scene, 120 * 4);
+        scene.set_gravity({});
+        run(scene, 120 * 2);
+        closes_on_its_tick(scene, prop);
+    }
+}
+
+TEST_CASE("a door waits for a body that is deeper in it than bodies rest against a wall (#911)") {
+    auto scene = scene_of(split_by_door({opens("door", 1, 1)}));
+    run(scene, 180);
+    REQUIRE(door_open(scene));
+    const auto player = scene.bodies().player();
+    const auto door = scene.rules().doors()[0].body;
+    const float slop = scene.bodies().world().contact_settings.penetration_slop;
+    const auto stands = [&](float depth) {
+        scene.moving_body(player).position = {-0.35f - 0.65f + depth, 0};
+        REQUIRE(depth_in(scene, player, door) == doctest::Approx(depth).epsilon(0.01));
+        run(scene, 1);
+        return door_open(scene);
+    };
+    run(scene, 60);
+    for (const float slops : {20.f, 5.f, 3.f, 2.1f}) {
+        CAPTURE(slops);
+        CHECK(stands(slops * slop));
+    }
+    CHECK_FALSE(stands(1.5f * slop));
 }
 
 TEST_CASE("the player's walk is planned anew when a door closes or opens (#911)") {
