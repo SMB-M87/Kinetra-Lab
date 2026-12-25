@@ -344,6 +344,7 @@ void BuildMode::put(BuiltPark &built, BuildStep &done) {
         resting_ = false;
         return;
     }
+    ask(built);
     if (!attempt_ || !attempt_->allowed())
         return;
     if (held_) {

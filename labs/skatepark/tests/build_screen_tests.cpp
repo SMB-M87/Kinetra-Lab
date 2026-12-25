@@ -1159,7 +1159,8 @@ TEST_CASE("Turning and removing never need more shapes, and undo needs as many a
             skatepark::testing::random_step(builder, random);
         } else {
             const auto others = static_cast<int>(last.size()) - 1;
-            const auto part = static_cast<std::size_t>(1 + kinetra::uniform_index(random, others));
+            const int chosen = 1 + kinetra::uniform_index(random, others);
+            const auto part = static_cast<std::size_t>(chosen);
             if (step % 2 == 0) {
                 turned += builder.turn(part).allowed() ? 1 : 0;
             } else {
@@ -1391,6 +1392,67 @@ TEST_CASE("Choosing another part and pressing PLACE in one frame adds nothing un
         CHECK(shop.park().size() == park.size());
         CHECK(triangles(shop.park()) <= skatepark::most_park_triangles);
     }
+}
+
+TEST_CASE("TURN and PLACE in one frame put down the part in hand only where the turned part fits") {
+    constexpr std::size_t moved = 2;
+    const auto kicker = put_at(offered(PartKind::kicker), {0, 10});
+    const Park park{skatepark::testing::ground(), block({10, 0}, 4), kicker};
+    const skatepark::Builder plain(park);
+    int refused = 0, turned = 0;
+    for (float x = 5; x <= 8; x += skatepark::placing_grid) {
+        const Vec2 to{x, 0};
+        CAPTURE(x);
+        if (!plain.try_move(moved, to).allowed())
+            continue;
+        const bool fits = plain.try_move(moved, to, 1).allowed();
+        Workshop shop(park);
+        shop.choose(move_tool, Way::keys);
+        shop.go(kicker.place, Way::keys);
+        shop.tap(Key::space);
+        REQUIRE(shop.build().held() == moved);
+        shop.go(to, Way::keys);
+        shop.slide(shop.button(BuildAction::turn));
+        REQUIRE(shop.build().attempt()->allowed());
+        shop.touch.input.click();
+        shop.touch.input.press(Key::space);
+        shop.touch.frames(1);
+        if (fits) {
+            ++turned;
+            CHECK(shop.says() == "Put down the kicker.");
+            CHECK(shop.park()[moved].place == to);
+            CHECK(shop.park()[moved].turn == 1);
+        } else {
+            ++refused;
+            CHECK(shop.says().starts_with("Not here: "));
+            CHECK(shop.build().held() == moved);
+            CHECK(shop.park() == park);
+        }
+    }
+    CHECK(refused > 0);
+    CHECK(turned > 0);
+}
+
+TEST_CASE("Choosing another part or turning it and pressing PLACE in one frame places what was chosen") {
+    Workshop shop;
+    shop.choose(tool_of(PartKind::kicker), Way::keys);
+    shop.go({10, 0}, Way::keys);
+    const auto click_and_place = [&](Vec2 button) {
+        shop.slide(button);
+        shop.touch.input.click();
+        shop.touch.input.press(Key::space);
+        shop.touch.frames(1);
+        shop.touch.input.release(Key::space);
+        shop.touch.frames(1);
+    };
+    const auto parts = shop.park().size();
+    click_and_place(shop.build().layout().tools.at(tool_of(PartKind::bank)).center());
+    REQUIRE(shop.park().size() == parts + 1);
+    CHECK(shop.park().back().kind == PartKind::bank);
+    shop.go({10, 15}, Way::keys);
+    click_and_place(shop.button(BuildAction::turn));
+    REQUIRE(shop.park().size() == parts + 2);
+    CHECK(shop.park().back().turn == 1);
 }
 
 TEST_CASE("The park that comes with Skatepark needs the shapes of its land and of each part by itself") {
