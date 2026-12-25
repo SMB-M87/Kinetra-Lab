@@ -130,6 +130,9 @@ class ParkSession final : public RideSession {
             settings_ = settings_panel();
         const bool modal = settings_.update(panels, camera);
         gif_.follow(settings_);
+        gif_beside_ = !modal && another_finger_taps_gif(settings_, panels);
+        if (gif_beside_)
+            kinetra_lab::gif_press_of(memory_)->ask();
         const kinetra::Input input = gif_.left_for_game(settings_, panels);
         parks_.follow({park_, build_.start()}, elapsed);
         if (const auto asked = settings_.request();
@@ -147,7 +150,7 @@ class ParkSession final : public RideSession {
         const auto pressed = screen_frame(pointer, camera, elapsed, nullptr);
         guide_.remember_shown(pointer);
         const bool heard =
-            (live && (pressed || parks_pressed_ || (build_.open() && bar_pressed_))) ||
+            gif_beside_ || (live && (pressed || parks_pressed_ || (build_.open() && bar_pressed_))) ||
             (kinetra_lab::pointer_pressed(pointer) && (modal || !kinetra_lab::pointer_pressed(input)));
         parks_.hear(pointer);
         if (live && parks_.brought() && !parks_.visible()) {
@@ -477,10 +480,10 @@ class ParkSession final : public RideSession {
                 "skatepark.hud.stick", "skatepark.hud.pop", "skatepark.hud.trick"};
             controls_.explain(frame, control_cards);
             if (!settings_.visible())
-                pressed = buttons_frame(frame, camera.viewport, paused());
+                pressed = buttons_frame(frame, settings_, camera.viewport, paused());
             draw_settings(frame, camera.viewport, runtime);
         });
-        return settings_.pointer_taken() ? std::nullopt : pressed;
+        return pressed;
     }
 
     void draw_settings(ui::Frame &frame, kinetra::Vec2 viewport, kinetra::Runtime *runtime) {
@@ -630,6 +633,7 @@ class ParkSession final : public RideSession {
     RideSound ride_sound_;
     TrickLine trick_line_;
     kinetra_lab::GifToolbar gif_;
+    bool gif_beside_{};
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra_lab::Guide guide_;
     std::size_t watched_riders_{WatchStart{}.riders};
