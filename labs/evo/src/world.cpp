@@ -340,6 +340,13 @@ void validate(const WorldSettings &s) {
         if (s.ecology == Ecology::flow)
             throw std::invalid_argument("--ecology flow knows no youth: leave --growth out");
     }
+    if (s.roads.mode != RoadMode::off) {
+        validate(s.roads);
+        if (s.ecology == Ecology::flow)
+            throw std::invalid_argument("--ecology flow is stored without roads: leave --roads out");
+        if (ticks_per_second(s) == 0)
+            throw std::invalid_argument("The roads need a whole number of ticks in a second");
+    }
     if (s.night.on &&
         !(positive(s.night.day_seconds) && positive(s.night.night_seconds) && s.night.pack >= 0 &&
           positive(s.night.pack_share) && s.night.pack_share <= 1 && s.night.pack_limit >= 1 &&
@@ -478,6 +485,8 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
     }
     if (settings_.ground.mode != GroundMode::off)
         ground_.emplace(settings_.ground, settings_.food_per_second, half, seed, has_regions());
+    if (settings_.roads.mode != RoadMode::off)
+        roads_.emplace(settings_.roads);
     if (settings_.climate.seasons)
         climate_.emplace(settings_.climate, ticks_per_second(settings_));
     if (settings_.carcasses.on)
@@ -847,11 +856,19 @@ std::optional<kinetra::Vec2> World::attractor_of(const Creature &creature) const
 
 std::optional<kinetra::Vec2> World::attractor_near(const Creature &creature, Places *places) const {
     const float smell = settings_.sense.radii * radius_of(creature) * settings_.smell_ranges;
+    if (places)
+        places->heads_home = false;
     if (const auto work = work_target(creature, smell))
         return work;
-    if (const auto target = settle_target(creature, settings_.sense.radii * settings_.creature_radius);
-        target && !walled_off(creature.position, *target))
-        return target;
+    if (const auto errand = settle_target(creature, settings_.sense.radii * settings_.creature_radius);
+        errand && !walled_off(creature.position, errand->at)) {
+        if (places)
+            places->heads_home = errand->heads_home;
+        if (roads_ && errand->to_camp && settings_.roads.mode == RoadMode::on)
+            return roads_->aim(creature.position, errand->at,
+                               [this](kinetra::Vec2 from, kinetra::Vec2 to) { return blocked(from, to); });
+        return errand->at;
+    }
     const bool hunter = creature.role == Role::hunter;
     std::optional<kinetra::Vec2> attractor;
     float nearest = smell;
@@ -914,7 +931,7 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
     sensor.facing = creature.facing;
     const auto scale = scale_of(creature, settings_);
     sensor.radius = radius_of(creature);
-    sensor.max_speed = settings_.max_speed * scale.speed;
+    sensor.max_speed = settings_.max_speed * scale.speed * pace_of(creature);
     sensor.hunger = std::clamp(1 - creature.energy / most_energy(creature, settings_), 0.f, 1.f);
     sensor.attractor = attractor_near(creature, places);
     std::vector<kinetra::ConvexShape> own_obstacles;
@@ -1007,8 +1024,10 @@ void World::decide() {
         auto &creature = creatures_[index];
         if (rewarded)
             earlier_minds_[index] = creature.mind;
+        creature.on_road = roads_ && roads_->carries(creature.position);
         creature.felt =
             senses_near(creature, &creature.heard_from, &places_, minds ? &creature.seen : nullptr);
+        creature.wears_road = roads_ && places_.heads_home && !in_camp(creature.position);
         creature.action = creature.learned.decide(
             creature.felt, creature.mind, mood_of(creature.temperament, settings_.diligence), creature.seen);
         if (creature.handicap == Handicap::mute)
@@ -1174,24 +1193,24 @@ void World::touch_region_gate(Creature &creature, float wanted, float radius) {
     creature.at_rift_gate = true;
 }
 
-void World::move(Creature &creature) {
+void World::move(Creature &creature, float pace) {
     const float dt = settings_.tick_seconds;
     const auto scale = scale_of(creature, settings_);
     if (settings_.movement == Movement::body) {
-        move_body(creature, scale);
+        move_body(creature, scale, pace);
         return;
     }
     const auto push = to_world(
         {creature.action.forward * scale.forward, creature.action.left * scale.sideways}, creature.facing);
-    creature.velocity = kinetra::limited(creature.velocity + push * (settings_.max_acceleration * dt),
-                                         settings_.max_speed * scale.speed);
+    creature.velocity = kinetra::limited(creature.velocity + push * (settings_.max_acceleration * pace * dt),
+                                         settings_.max_speed * scale.speed * pace);
     travel(creature, creature.velocity * dt);
 }
 
-void World::move_body(Creature &creature, const BodyScale &scale) {
+void World::move_body(Creature &creature, const BodyScale &scale, float pace) {
     const float dt = settings_.tick_seconds;
-    const float push = settings_.max_acceleration * scale.forward,
-                top_speed = settings_.max_speed * scale.speed;
+    const float push = settings_.max_acceleration * scale.forward * pace,
+                top_speed = settings_.max_speed * scale.speed * pace;
     const float drag = settings_.max_acceleration / settings_.max_speed;
     const float speed = kinetra::length(creature.velocity);
     const kinetra::HeadingLimits limits{.forward_drag = drag * scale.forward_drag,
@@ -1842,7 +1861,10 @@ void World::MoveAndEat::run(World &world) const {
 void World::live(Creature &creature) {
     const float dt = settings_.tick_seconds;
     const auto before = creature.position;
-    move(creature);
+    const float pace = pace_of(creature);
+    move(creature, pace);
+    if (creature.wears_road)
+        roads_->wear(before, creature.position, creature.cart ? settings_.roads.cart_weight : 1.f);
     if (river_ && settings_.settling && creature.role == Role::grazer)
         wayfare(creature);
     if (plants_ && open_)
@@ -1864,7 +1886,8 @@ void World::live(Creature &creature) {
             creature.mind.reward += rewards::warmth_per_second * dt;
     }
     const auto scale = scale_of(creature, settings_);
-    const float share = kinetra::length(creature.velocity) / (settings_.max_speed * scale.speed);
+    const float driven = kinetra::length(creature.velocity) / (settings_.max_speed * scale.speed * pace);
+    const float share = roads_ && settings_.roads.mode == RoadMode::on ? std::min(driven, 1.f) : driven;
     const float call = std::max(0.f, creature.action.call);
     const float rest =
         settings_.rest_cost * scale.kleiber * (lit(creature.position) ? settings_.fire_rest_share : 1);
@@ -1927,6 +1950,12 @@ void World::WearGround::run(World &world) const {
     if (world.ground_ &&
         (world.ticks_ + 1) % static_cast<std::uint64_t>(ticks_per_second(world.settings_)) == 0)
         world.wear_ground();
+}
+
+void World::FadeRoads::run(World &world) const {
+    if (world.roads_ &&
+        (world.ticks_ + 1) % static_cast<std::uint64_t>(ticks_per_second(world.settings_)) == 0)
+        world.roads_->fade();
 }
 
 void World::GrowMaterials::run(World &world) const {

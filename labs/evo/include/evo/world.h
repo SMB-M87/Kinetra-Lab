@@ -10,6 +10,7 @@
 #include "evo/open_terrain.h"
 #include "evo/regions.h"
 #include "evo/river.h"
+#include "evo/roads.h"
 #include "evo/rules.h"
 #include "evo/senses.h"
 #include "evo/settling.h"
@@ -131,6 +132,7 @@ struct WorldSettings {
     ClimateSettings climate{};
     CarcassSettings carcasses{};
     GrowthSettings growth{};
+    RoadSettings roads{};
     float imitation_rate{0};
     float experience_rate{0};
     float reward_rate{0};
@@ -203,6 +205,7 @@ struct Creature {
     bool at_rift_gate{};
     Crafting crafting;
     std::array<std::uint8_t, material_kinds> carried{};
+    bool wears_road{}, on_road{};
     Wayfare wayfare{};
     bool cart{};
     Body body;
@@ -305,6 +308,9 @@ class World {
     struct WearGround {
         void run(World &world) const;
     };
+    struct FadeRoads {
+        void run(World &world) const;
+    };
     struct GrowMaterials {
         void run(World &world) const;
     };
@@ -322,9 +328,10 @@ class World {
     };
 
   public:
-    using TickPipeline = kinetra::Pipeline<World, Decide, PrepareTick, MoveAndEat, PartBodies, OpenRift,
-                                           BreedAndDie, GrowFood, WorkCamps, DecayCarcasses, WearGround,
-                                           GrowMaterials, Rescue, CountDrought, AdvanceClock, TurnNight>;
+    using TickPipeline =
+        kinetra::Pipeline<World, Decide, PrepareTick, MoveAndEat, PartBodies, OpenRift, BreedAndDie, GrowFood,
+                          WorkCamps, DecayCarcasses, WearGround, FadeRoads, GrowMaterials, Rescue,
+                          CountDrought, AdvanceClock, TurnNight>;
 
     World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders);
 
@@ -370,6 +377,7 @@ class World {
     kinetra::Aabb bounds() const { return bounds_; }
     const Plants *plants() const { return plants_ ? &*plants_ : nullptr; }
     const Ground *ground() const { return ground_ ? &*ground_ : nullptr; }
+    const Roads *roads() const { return roads_ ? &*roads_ : nullptr; }
     const Carcasses *carcasses() const { return carcasses_ ? &*carcasses_ : nullptr; }
     std::optional<float> season(kinetra::Vec2 point) const;
     const OpenTerrain *open_terrain() const { return open_ ? &*open_ : nullptr; }
@@ -436,6 +444,7 @@ class World {
     std::optional<OpenTerrain> open_;
     std::optional<Plants> plants_;
     std::optional<Ground> ground_;
+    std::optional<Roads> roads_;
     std::optional<Climate> climate_;
     std::optional<Carcasses> carcasses_;
     std::optional<kinetra::Aabb> rift_gate_, beyond_rift_;
@@ -534,7 +543,11 @@ class World {
     void leave_camps();
     void drop_carried(const Creature &creature);
     bool can_settle(const Creature &creature) const;
-    std::optional<kinetra::Vec2> settle_target(const Creature &creature, float reach) const;
+    struct Errand {
+        kinetra::Vec2 at;
+        bool heads_home{}, to_camp{};
+    };
+    std::optional<Errand> settle_target(const Creature &creature, float reach) const;
     std::optional<std::size_t> home_of(const Creature &creature) const;
     kinetra::Vec2 disc_point(kinetra::Vec2 center, float radius, std::mt19937 &random);
     bool takes(const Camp &camp, std::size_t kind) const;
@@ -585,6 +598,7 @@ class World {
         std::vector<Neighbor> near;
         std::vector<kinetra::ConvexShape> obstacles_near;
         std::vector<kinetra::Vec2> fires;
+        bool heads_home{};
     };
     static constexpr float places_cell = 6;
     static constexpr float creatures_cell = 4, touch_cell = 2;
@@ -611,8 +625,11 @@ class World {
     bool part_lists_hold(const Parting &parting) const;
     void part_pass(Parting &parting);
     void live(Creature &creature);
-    void move(Creature &creature);
-    void move_body(Creature &creature, const BodyScale &scale);
+    void move(Creature &creature, float pace);
+    void move_body(Creature &creature, const BodyScale &scale, float pace);
+    float pace_of(const Creature &creature) const { return creature.on_road ? settings_.roads.faster : 1.f; }
+    bool in_camp(kinetra::Vec2 point) const;
+    bool blocked(kinetra::Vec2 from, kinetra::Vec2 to) const;
     void travel(Creature &creature, kinetra::Vec2 step);
     void eat(Creature &creature);
     void hunt(Creature &hunter);

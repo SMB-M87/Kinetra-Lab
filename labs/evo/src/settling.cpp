@@ -227,6 +227,14 @@ bool World::walled_off(kinetra::Vec2 from, kinetra::Vec2 to) const {
     return has_regions() && region_wall_between(from, to);
 }
 
+bool World::blocked(kinetra::Vec2 from, kinetra::Vec2 to) const {
+    const auto crossed = [&](const kinetra::Aabb &wall) {
+        return kinetra::swept_box_overlaps(from, to, {}, kinetra::box_body(wall));
+    };
+    return walled_off(from, to) || std::ranges::any_of(walls_, crossed) ||
+           (rift_gate_ && crossed(*rift_gate_));
+}
+
 bool World::clear(kinetra::Vec2 center, float radius) const {
     const kinetra::Vec2 reach{radius, radius};
     if (open_) {
@@ -396,7 +404,7 @@ bool World::mine_stone(Creature &creature, int stone_needed) {
     return true;
 }
 
-std::optional<kinetra::Vec2> World::settle_target(const Creature &creature, float reach) const {
+std::optional<World::Errand> World::settle_target(const Creature &creature, float reach) const {
     if (!can_settle(creature))
         return std::nullopt;
     const auto home_index = home_of(creature);
@@ -404,40 +412,47 @@ std::optional<kinetra::Vec2> World::settle_target(const Creature &creature, floa
     const bool near = home && kinetra::distance(home->center, creature.position) < home_range(creature);
     if (near && hunter_in_sight(creature)) {
         if (home->fire && knows(creature, Craft::fire))
-            return home->center;
+            return Errand{home->center};
         const auto huts = huts_of(*home);
         if (!huts.empty() && knows(creature, Craft::building))
-            return *std::min_element(huts.begin(), huts.end(), [&](kinetra::Vec2 left, kinetra::Vec2 right) {
-                return kinetra::distance(left, creature.position) <
-                       kinetra::distance(right, creature.position);
-            });
+            return Errand{
+                *std::min_element(huts.begin(), huts.end(), [&](kinetra::Vec2 left, kinetra::Vec2 right) {
+                    return kinetra::distance(left, creature.position) <
+                           kinetra::distance(right, creature.position);
+                })};
     }
     const auto demand = demand_of(creature.tribe);
     const int carrying = held(creature);
     if (carrying < load_limit(creature)) {
         const float work_reach = creature.cart ? haul_reach() : reach;
         if (const auto mine = mine_for(creature, work_reach, demand[stone]))
-            return camps_[*mine].mine->center;
+            return Errand{camps_[*mine].mine->center};
         if (const auto piece = wanted_piece(creature.position, work_reach, demand))
-            return materials_[*piece].position;
+            return Errand{materials_[*piece].position};
     }
     if (river_)
         if (const auto way = way_across(creature, carrying, demand[stone]))
-            return way;
+            return Errand{*way, carrying > 0};
     if (carrying > 0)
         if (const auto camp = camp_for(creature))
-            return camps_[*camp].center;
+            return Errand{camps_[*camp].center, true, true};
     if (carrying >= carry_limit && !has_regions())
-        return bounds_.center();
+        return Errand{bounds_.center()};
     if (creature.cart)
-        return home ? std::optional(home->center) : std::nullopt;
+        return home ? std::optional(Errand{home->center}) : std::nullopt;
     if (near && home->carts > 0 && knows(creature, Craft::wheel) &&
         wanted_piece(creature.position, haul_reach(), demand))
-        return home->center;
+        return Errand{home->center};
     if (near && home->field && knows(creature, Craft::farming) &&
         home->field->seeds + settings_.sow_seeds <= settings_.field_seeds)
-        return home->field->center;
+        return Errand{home->field->center};
     return std::nullopt;
+}
+
+bool World::in_camp(kinetra::Vec2 point) const {
+    return std::ranges::any_of(camps_, [&](const Camp &camp) {
+        return kinetra::distance(camp.center, point) <= settings_.roads.camp_edge;
+    });
 }
 
 void World::settle(Creature &creature) {
