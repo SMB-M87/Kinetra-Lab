@@ -10,9 +10,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <random>
 #include <string>
+#include <vector>
 
 using kinetra::Vec2;
 using skatepark::Builder;
@@ -183,6 +185,109 @@ TEST_CASE("A floor of which a piece shows beside the grass stays valid, as in th
     CHECK(skatepark::park_problems(park).empty());
 }
 
+TEST_CASE("A floor in a hill shows through a hole in the grass above it, and not through one beside it") {
+    constexpr float apart = 3, reach = 4.5f;
+    constexpr int outermost = 5;
+    Part holed{.kind = PartKind::terrain, .surface = skatepark::Surface::grass};
+    for (int line = -outermost; line <= outermost; ++line)
+        holed.grid.across.push_back(apart * static_cast<float>(line));
+    holed.grid.along = holed.grid.across;
+    const auto lines = holed.grid.across.size();
+    for (const int turn : {0, 3}) {
+        holed.turn = turn;
+        auto floor = floor_at({0, 0});
+        floor.turn = turn;
+        for (std::size_t row = 0; row < lines; ++row)
+            for (std::size_t column = 0; column < lines; ++column) {
+                CAPTURE(turn);
+                CAPTURE(row);
+                CAPTURE(column);
+                holed.grid.heights.assign(lines * lines, 1);
+                holed.grid.heights[row * lines + column] = -0.5f;
+                const bool above =
+                    std::abs(holed.grid.across[column]) < reach && std::abs(holed.grid.along[row]) < reach;
+                CHECK(skatepark::park_problems({holed, floor}).empty() == above);
+            }
+    }
+}
+
+TEST_CASE("Grass that only touches a floor does not hide it, and grass just above that does") {
+    auto lawn = hill(skatepark::touching);
+    lawn.grid.heights.assign(4, skatepark::touching);
+    CHECK(skatepark::park_problems({lawn, floor_at({0, 0})}).empty());
+    lawn.grid.heights.assign(4, 2 * skatepark::touching);
+    const auto problems = skatepark::park_problems({lawn, floor_at({0, 0})});
+    REQUIRE(problems.size() == 1);
+    CHECK(problems[0].text == buried);
+}
+
+TEST_CASE("Only the floors asked about are told as hidden, and new grass asks about every floor") {
+    const skatepark::Park park{floor_at({25, 0}), hill(), floor_at(past_the_slope), floor_at({25, 9.5f}),
+                               ledge({-60, 0})};
+    using Parts = std::vector<std::size_t>;
+    const auto told = [&](const Parts &changed) {
+        Parts found;
+        for (const auto &problem : skatepark::park_problems(park, changed)) {
+            CHECK(problem.text == buried);
+            CHECK(problem.other == 1);
+            found.push_back(problem.part);
+        }
+        CHECK(found == skatepark::floors_hidden_by_the_grass(park, changed));
+        return found;
+    };
+    CHECK(told({}) == Parts{});
+    CHECK(told({2, 4}) == Parts{});
+    CHECK(told({3}) == Parts{3});
+    CHECK(told({3, 2, 0}) == Parts{0, 3});
+    CHECK(told({1}) == Parts{0, 3});
+    CHECK(told({4, 3, 1}) == Parts{0, 3});
+}
+
+TEST_CASE("A floor is hidden exactly when no ray down on it finds the grass below it") {
+    constexpr int lines = 9, steps = 10;
+    constexpr float apart = 4, rough = 0.3f, unsure = 0.15f;
+    std::mt19937 random{1615};
+    int hidden = 0, shown = 0;
+    for (int hills = 0; hills < 8; ++hills) {
+        Part rolling{
+            .kind = PartKind::terrain,
+            .surface = skatepark::Surface::grass,
+            .place = {kinetra::uniform_between(random, -40, 40), kinetra::uniform_between(random, -40, 40)},
+            .turn = hills};
+        for (int line = 0; line < lines; ++line)
+            rolling.grid.across.push_back(apart * static_cast<float>(line));
+        rolling.grid.along = rolling.grid.across;
+        for (int crossing = 0; crossing < lines * lines; ++crossing)
+            rolling.grid.heights.push_back(kinetra::uniform_between(random, -rough / 3, rough));
+        const Grass grass({rolling});
+        for (int round = 0; round < 24; ++round) {
+            CAPTURE(hills);
+            CAPTURE(round);
+            auto floor = floor_at(skatepark::in_park(rolling, {kinetra::uniform_between(random, -8, 40),
+                                                               kinetra::uniform_between(random, -8, 40)}));
+            floor.sizes[Size::length] = kinetra::uniform_between(random, 1, 5);
+            floor.sizes[Size::width] = kinetra::uniform_between(random, 1, 5);
+            floor.turn = kinetra::uniform_index(random, skatepark::turns);
+            float lowest = 1;
+            for (int i = 1; i < steps; ++i)
+                for (int j = 1; j < steps; ++j) {
+                    const Vec2 local{floor.sizes[Size::length] * (static_cast<float>(i) / steps - 0.5f),
+                                     floor.sizes[Size::width] * (static_cast<float>(j) / steps - 0.5f)};
+                    lowest = std::min(lowest, grass.height(skatepark::in_park(floor, local)));
+                }
+            const bool told = !skatepark::park_problems({rolling, floor}).empty();
+            CAPTURE(lowest);
+            if (lowest < skatepark::touching)
+                CHECK_FALSE(told);
+            if (lowest > unsure)
+                CHECK(told);
+            ++(told ? hidden : shown);
+        }
+    }
+    CHECK(hidden > 30);
+    CHECK(shown > 30);
+}
+
 TEST_CASE("A floor past the end of the land is not under its grass") {
     auto far_hill = hill();
     far_hill.grid.across = {-500, -470};
@@ -238,6 +343,14 @@ TEST_CASE("The builder does not lay a floor under the grass of a hill beside it"
     CHECK_FALSE(builder.move(1, beside_the_hill).allowed());
     CHECK_FALSE(builder.move(0, {20, 0}).allowed());
     CHECK(builder.park() == skatepark::Park{hill(), floor_at(past_the_slope)});
+}
+
+TEST_CASE("The builder gives a floor the same reason wherever the grass stands above it") {
+    Builder builder({hill()});
+    for (const Vec2 place : {Vec2{5, 0}, beside_the_hill, half_out}) {
+        CAPTURE(place.x);
+        CHECK(builder.place(floor_at(place)).refusal == reason);
+    }
 }
 
 TEST_CASE("The builder does not move a hill until it hides a floor that was partly under its grass") {
