@@ -68,7 +68,7 @@ class Production {
     std::vector<std::optional<std::uint64_t>> out_of_reach_since_;
     std::vector<std::pair<int, std::size_t>> movers_by_area_;
     std::uint64_t availability_{1};
-    bool joins_with_a_mover_{}, reach_changed_{};
+    bool joins_with_a_mover_{}, reach_changed_{}, more_orders_than_looks_{};
     using PerStep = std::array<std::vector<std::uint64_t>, product_kind_count>;
     PerStep unavailable_at_, none_in_reach_at_;
     std::size_t stations_looked_at_{};
@@ -91,6 +91,8 @@ class Production {
     void give_up_places(const Goals &goals);
     bool can_be_brought(const Product &product, const Goals &goals) const;
     void skip_out_of_reach(const Mover &mover, const Goals &goals);
+    bool takes_orders(std::size_t station, const FloorPlan &floor) const;
+    std::optional<std::size_t> reached_in_turn(Product &product, Goals &goals, std::vector<Vec2> &departure);
     bool join_in_reach(Product &product, Goals &goals, std::vector<Vec2> &departure);
     bool in_reach(Product &product, std::size_t station, Goals &goals, std::vector<Vec2> &departure);
     void look_further(Product &product, Mover &mover, Goals &goals);

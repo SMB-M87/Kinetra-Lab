@@ -163,11 +163,21 @@ void Production::update(Goals &goals) {
     turns_.clear();
     for (auto &p : products_)
         turns_.push_back(&p);
+    const auto waiting =
+        std::ranges::count_if(products_, [](const Product &p) { return p.mover && !p.producer; });
+    more_orders_than_looks_ = producers_.size() + std::size_t(waiting) > goals.motion.replan;
     if (joins_with_a_mover_)
         std::ranges::stable_sort(turns_, {}, [](const Product *p) { return p->mover ? 0 : p->rush ? 1 : 2; });
     for (auto *p : turns_)
         update_product(*p, goals);
     std::erase_if(products_, [](const Product &p) { return p.state == ProductState::completed; });
+}
+
+bool Production::takes_orders(std::size_t station, const FloorPlan &floor) const {
+    const auto &p = producers_[station];
+    const auto &grid = floor.grid();
+    return !p.blocked && p.queue.size() < max_queue_ &&
+           !grid.blocked(grid.cell(floor.processing_goal(p.definition.processing_position)));
 }
 
 Production::StationChoice Production::station_for(const Product &product, const FloorPlan &floor,
@@ -181,14 +191,12 @@ Production::StationChoice Production::station_for(const Product &product, const 
     for (const std::size_t i : supporting_[std::size_t(steps[product.step])]) {
         const auto &p = producers_[i];
         ++choice.looked_at;
-        if (p.blocked || p.queue.size() >= max_queue_)
-            continue;
-        const auto goal = floor.processing_goal(p.definition.processing_position);
-        if (floor.grid().blocked(floor.grid().cell(goal)))
+        if (!takes_orders(i, floor))
             continue;
         choice.any_available = true;
         if (!skipped.empty() && skipped[i])
             continue;
+        const auto goal = floor.processing_goal(p.definition.processing_position);
         const double transport =
             product.mover ? 1 + distance(fleet.movers[*product.mover].body.position, goal) : 1;
         const std::size_t ahead =
@@ -267,6 +275,11 @@ bool Production::join_in_reach(Product &product, Goals &goals, std::vector<Vec2>
             *none_in_reach = availability_;
     };
     const auto &movers = goals.fleet.movers;
+    const auto join = [&](std::size_t station) {
+        product.producer = station;
+        enqueue(producers_[station], product.id);
+        return true;
+    };
     skipped_.assign(producers_.size(), false);
     stations_looked_at_ += producers_.size();
     for (std::size_t i = 0; i < producers_.size(); ++i) {
@@ -291,28 +304,47 @@ bool Production::join_in_reach(Product &product, Goals &goals, std::vector<Vec2>
             return false;
         }
         const auto station = *choice.station;
-        if (in_reach(product, station, goals, departure)) {
-            product.producer = station;
-            enqueue(producers_[station], product.id);
-            return true;
-        }
+        if (in_reach(product, station, goals, departure))
+            return join(station);
         if (!carried && std::ranges::none_of(movers, takes_an_order)) {
             none_for_the_next();
             return false;
         }
         skipped_[station] = true;
+        if (carried && searched) {
+            failed_searches_ += !more_orders_than_looks_;
+            if (const auto reached = reached_in_turn(product, goals, departure))
+                return join(*reached);
+            departure_waits_[product.id] = goals.tick;
+            return false;
+        }
         ++failed_searches_;
-        if (carried && !searched) {
+        if (carried) {
             skip_out_of_reach(movers[*product.mover], goals);
             continue;
         }
-        if (carried)
-            departure_waits_[product.id] = goals.tick;
-        else
-            out_of_reach_since_[station] = goals.tick;
-        if (carried || failed_searches_ >= most_failures)
+        out_of_reach_since_[station] = goals.tick;
+        if (failed_searches_ >= most_failures)
             return false;
     }
+}
+
+std::optional<std::size_t> Production::reached_in_turn(Product &product, Goals &goals,
+                                                       std::vector<Vec2> &departure) {
+    constexpr int tries_in_a_look = 2;
+    const auto &able = supporting_[std::size_t(recipe(product.kind)[product.step])];
+    const auto first = goals.tick / goals.motion.replan;
+    int tries = 0;
+    for (std::size_t i = 0; i < able.size() && tries < tries_in_a_look; ++i) {
+        const auto station = able[(first + i) % able.size()];
+        ++stations_looked_at_;
+        if (skipped_[station] || !takes_orders(station, goals.floor))
+            continue;
+        if (in_reach(product, station, goals, departure))
+            return station;
+        ++tries;
+    }
+    return std::nullopt;
 }
 
 void Production::skip_out_of_reach(const Mover &m, const Goals &goals) {

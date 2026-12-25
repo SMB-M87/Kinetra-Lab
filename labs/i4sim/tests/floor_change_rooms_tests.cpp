@@ -246,6 +246,77 @@ TEST_CASE("a carried order goes on to a stop in reach whose cell has no room for
         }
 }
 
+namespace {
+Blueprint floor_with_alcoves(int alcoves) {
+    const int columns = 8 + 3 * alcoves;
+    Blueprint floor;
+    floor.name = "alcoves";
+    floor.dimension = {float(columns) * cell, 6 * cell};
+    floor.cell_size = {cell, cell};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.movers = {mover_at("carrier", middle(1, 2))};
+    const auto station = [&](std::string id, Model model, Vec2 body, Vec2 stop) {
+        floor.producers.push_back({std::move(id), model, body, stop - Vec2{155, 155} / 2});
+    };
+    station("KUKA_NEAR", Model::kuka, middle(0, 5), middle(4, 0));
+    for (int i = 0; i < alcoves; ++i)
+        station("KUKA_ALCOVE_" + std::to_string(i), Model::kuka, middle(5 + 3 * i, 5),
+                middle(5 + 3 * i, 4) + Vec2{60, 0});
+    station("KUKA_FAR", Model::kuka, middle(columns - 1, 5), middle(columns - 1, 0));
+    station("STAUBLI", Model::staubli, middle(1, 5), middle(columns - 1, 1));
+    station("MANUEL", Model::manuel, middle(2, 5), middle(columns - 1, 2));
+    for (int column = 0; column < columns; ++column) {
+        const int place = (column - 5) % 3, alcove = (column - 5) / 3;
+        const bool inside = column >= 5 && alcove < alcoves;
+        for (const auto &[row, wall] : {std::pair{3, !inside || place != 0}, {4, !inside || place == 2}})
+            if (wall)
+                floor.zones.push_back({"wall_" + std::to_string(row) + "_" + std::to_string(column),
+                                       {float(column) * cell, float(row) * cell},
+                                       floor.cell_size});
+    }
+    return floor;
+}
+Blueprint near_station_walled_in(Blueprint floor) {
+    for (const Vec2 corner : {Vec2{3, 0}, {3, 1}, {4, 1}, {5, 1}, {5, 0}})
+        floor.zones.push_back({"ring_" + std::to_string(floor.zones.size()), corner * cell, floor.cell_size});
+    return floor;
+}
+void check_order_gets_past_the_alcoves(int alcoves) {
+    const auto floor = floor_with_alcoves(alcoves);
+    auto run = started(floor);
+    run.add_product(ProductKind::trimmer);
+    tick(run, 1);
+    REQUIRE(run.production().products().at(0).producer == 0);
+    auto changed = changed_floor(run, near_station_walled_in(floor));
+
+    const auto &plan = changed.floor_plan();
+    const auto motion = detail::per_tick_settings(changed.motion_settings(), floor.length_scale);
+    std::vector<Vec2> stops;
+    for (int i = 1; i <= alcoves; ++i)
+        stops.push_back(plan.processing_goal(floor.producers[std::size_t(i)].processing_position));
+    const auto in_reach = detail::stops_in_reach(plan, changed.fleet().movers[0], motion, stops);
+    for (std::size_t i = 0; i < stops.size(); ++i) {
+        REQUIRE(in_reach[i]);
+        REQUIRE(detail::plan_route(plan, changed.fleet(), motion, 0, stops[i]).empty());
+    }
+
+    tick(changed, 150);
+    CHECK(goes_on_as_restored(changed));
+    tick(changed, 20000);
+    CHECK(changed.production().completed() == 1);
+    CHECK(changed.production().producers()[std::size_t(alcoves) + 1].interactions > 0);
+}
+}
+
+TEST_CASE("a carried order reaches the third station when the second in its choice has no route") {
+    check_order_gets_past_the_alcoves(1);
+}
+
+TEST_CASE("a carried order gets past more stations without a route than one look can try") {
+    check_order_gets_past_the_alcoves(12);
+}
+
 TEST_CASE("the forecast of a deletion sends a carried order to a stop beside a wall, as the run does") {
     auto floor = without_the_near_station(fine_floor({2050, 590}));
     floor.producers.insert(floor.producers.begin(),
