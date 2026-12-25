@@ -107,7 +107,7 @@ A new folder with targets needs its own line in the root `CMakeLists.txt`: `kine
 
 ## Writing tests
 
-Kinetra's [rules for tests](https://github.com/SMB-M87/Kinetra/wiki/Tools-testing#rules-for-tests) hold in Lab. Two of them matter here most: every `Input` comes from a `kinetra::SyntheticInput`, and a click on a row takes its point from the panel (`row_point`, `screen_point`). CI checks these folders for it, and you do the same after a change to them:
+Kinetra's [rules for tests](https://github.com/SMB-M87/Kinetra/wiki/Tools-testing#rules-for-tests) hold in Lab. Two of them matter here most: every `Input` comes from a `kinetra::SyntheticInput`, and a click on a row takes its point from the panel (`row_point`, `screen_point`). CI checks these folders for the first, and [`verify_impact.py`](Tools-verify#what-it-prints) prints the same command for every change above the Docs level:
 
 ```sh
 python3 external/Kinetra/tools/check_test_input.py launcher/tests labs/demo/tests labs/dotio/tests \

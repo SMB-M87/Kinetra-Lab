@@ -36,9 +36,11 @@ python3 tools/verify/verify_impact.py --files labs/dotio/src/simulation.cpp   # 
 
 For each file it names the rows of the table that apply. Then follow the *level* and the commands. There are three levels:
 
-- **Docs**: only text changed. Check the links.
+- **Docs**: only text changed. Nothing is built.
 - **Targeted**: one part changed. Build and test that part.
 - **Full**: more than one part changed, or something that everything rests on. Also wait for CI.
+
+Before the builds and tests come the checks that only read files and take little time. Every change gets those on links, on repeated texts, on comments in code, and on files and streams in a lab's logic. Above the Docs level comes the check that no test [fills in an `Input` by hand](Work-agent-guide-verification#writing-tests), over the same folders as in CI. Run each one as printed: CI stops on it too, and then costs you a round.
 
 Most changes get one `ctest` command per preset, which selects the tests of all matching rows with one pattern. A change that touches many areas can get several commands for the same preset: CTest refuses a pattern with more than 31 groups in parentheses, so the tool splits it there. Run all of them. A test that two of the commands select runs twice, which does no harm.
 
@@ -77,13 +79,14 @@ Those run in the checkout of Kinetra, not in Lab's build, because Lab does not b
 | --- | --- |
 | A new program, test or part | A row in the [table](Tools-verify-impact), in the same commit |
 | When a level applies | `classify` in `verify_impact.py`, the table's [reading rules](Tools-verify-impact#reading-the-table) and [Verification in Lab](Work-agent-guide#verification-in-lab) |
+| The folders whose tests may not fill in an `Input` | `TEST_INPUT` in `verify_impact.py` and the command in `ci.yml`, in the same commit |
 | What counts as only text | `needs_build.sh`, and nothing here |
 
 If you rename one of the four lists in `needs_build.sh`, change `PATTERN_NAMES` too. The tests fail until both agree.
 
 ## Tests
 
-`kinetra_verify_impact` (Linux) checks the decisions on made-up changes, and also the table itself:
+`kinetra_verify_impact` (Linux) checks the decisions on made-up changes, and that the test input check covers the same folders as in `ci.yml`. It also checks the table itself:
 
 - **Nothing is forgotten.** Every target the table names must exist, every program and test of Lab must be in it, and in a finished build every test except the soak tests must be reached by some row.
 - **A row selects only the test suites it builds.** The commands of a row must pass in a fresh build tree. A suite that is selected but not built fails there, although nothing is wrong with the change.
