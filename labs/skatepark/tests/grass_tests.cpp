@@ -355,6 +355,31 @@ TEST_CASE("The builder gives a floor the same reason wherever the grass stands a
     }
 }
 
+TEST_CASE("The builder gives the same reason when a move or a turn hides a floor wholly under the grass") {
+    auto partly = floor_at({33, 0});
+    partly.sizes = {{Size::length, 20}, {Size::width, 3}};
+    const skatepark::Park park{hill(), partly};
+    Builder builder(park);
+    const auto moved = builder.move(1, {24, 0}), turned = builder.turn(1, skatepark::turns / 4);
+    for (const auto &attempt : {moved, turned}) {
+        REQUIRE(attempt.parts.size() == 1);
+        const skatepark::Park tried{hill(), attempt.parts.front()};
+        CHECK(skatepark::floors_hidden_by_the_grass(tried, std::array{std::size_t{1}}).size() == 1);
+        CHECK(attempt.refusal == reason);
+        CHECK_FALSE(attempt.in_the_way);
+    }
+    CHECK(builder.park() == park);
+}
+
+TEST_CASE("A floor in the grass that also takes another floor's place is refused for that place") {
+    Builder builder({hill(), floor_at(half_out)});
+    const Vec2 over_both{33, 0};
+    REQUIRE(skatepark::park_problems({hill(), floor_at(over_both)}).size() == 1);
+    const auto refused = builder.place(floor_at(over_both));
+    CHECK(refused.refusal == "ground and ground take the same place");
+    CHECK(refused.in_the_way == 1);
+}
+
 TEST_CASE("The builder does not move a hill until it hides a floor that was partly under its grass") {
     const skatepark::Park park{hill(), floor_at(half_out)};
     Builder builder(park);
