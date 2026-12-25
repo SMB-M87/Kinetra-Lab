@@ -76,6 +76,12 @@ So the [test](Dotio-tests#suites) that guards the cost does not look at the shar
 | 3 | 70% |
 | 4 | 95% |
 
-A level that adds less than 5 percent fails too, because then it is probably not searching at all. Whoever makes the search several times faster has to lower that bound. The test is a coarse guard: a search that does half as much work again can still pass, and a slower level 0 goes unnoticed. It is in [strength_speed.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/tests/strength_speed.cpp), and only a build with optimization measures anything.
+A computer that is busy for a second would spoil a single timing. So the test plays the same four mazes twelve times over, and takes the best time of each maze from anywhere in the run. One slow stretch then no longer decides the result.
+
+A level that adds less than 5 percent fails too, because then it does not play as a level that searches. This bound does not show that the search does anything: one that returns at once still adds about 11 percent, for the work around it. That the search finds its moves is what [the other suites](Dotio-tests#suites) check. The test is a coarse guard in the other direction as well: a search that does half as much work again can still pass, and a slower level 0 goes unnoticed.
+
+For each level the test prints the share it measured, and the lowest and highest share that one of the twelve repeats alone would have given. They [stay in the log](Work-ci-jobs#linux) of each run of `main` that builds the code, so you can look up when a share changed. To compare two versions on your own computer, run them in turns: on a busy machine the fixed work slows down more than the game, and the search then looks cheaper than it is.
+
+The test is in [strength_speed.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/tests/strength_speed.cpp), and only a build with optimization measures anything.
 
 All tables, with the date and the machine, are in the [measurement history](https://github.com/SMB-M87/Kinetra-Lab/wiki/History-dotio-measurements#levels-3-and-4-2026-12-05). The experiments are listed under [the experiments](Dotio-tests-experiments#the-experiments).
