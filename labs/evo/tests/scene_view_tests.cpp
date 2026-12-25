@@ -4,6 +4,7 @@
 #include "evo/ground.h"
 #include "evo/open_world.h"
 #include "evo/picking.h"
+#include "evo/presentation/ground_look.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
@@ -608,6 +609,54 @@ TEST_CASE("a camp's own ground lies over worn soil, and the pale soil shows arou
         const auto worn = picture(evo::testing::with_richness(village, cells, 0));
         CHECK(worn.second == fresh.second);
         CHECK(changed_in_the_world(worn.first, fresh.first) > 5000);
+    }
+}
+
+TEST_CASE(
+    "in LAB the layer GROUND draws a percentage in each cell, in the color of its richness, in every view, "
+    "and with the layer off the picture is the one before (#632)") {
+    Window window;
+    window.runtime.renderer().force_text_fallback(true);
+    auto settings = evo::testing::bare(1, 0);
+    settings.half_extents = {40, 32};
+    const std::vector<evo::Founder> founders{{evo::testing::steady(0, 0), 0}};
+    const evo::World plain(settings, 3, founders);
+    const int side = plain.creatures()[0].position.x < 0 ? 1 : -2;
+    const Vec2 center{8 * float(side) + 4, 4};
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        for (const auto &[richness, color] : {std::pair{0.4f, evo::ground_look::worn_number},
+                                              std::pair{1.f, evo::ground_look::ordinary_number},
+                                              std::pair{1.4f, evo::ground_look::rich_number}}) {
+            CAPTURE(richness);
+            Played played(evo::testing::with_richness(plain,
+                                                      richness == 1 ? std::vector<std::array<int, 2>>{}
+                                                                    : std::vector{std::array{side, 0}},
+                                                      richness),
+                          view);
+            played.pause();
+            played.application().set_view(evo::View::lab);
+            played.look_at({}, 12);
+            const auto state = played.state();
+            const auto pixel = kinetra_lab::testing::pixel_at(played.camera, view, center);
+            REQUIRE(clear_of_panels(pixel));
+            const auto numbered = [&, wanted = color] {
+                int found = 0;
+                for (int y = -6; y <= 6; ++y)
+                    for (int x = -14; x <= 14; ++x)
+                        found += window.shows(pixel + Vec2{float(x), float(y)}, wanted);
+                return found;
+            };
+            const auto before = played.picture(window.runtime);
+            CHECK(numbered() == 0);
+            played.application().toggle(evo::SeeLayer::ground);
+            static_cast<void>(played.picture(window.runtime));
+            CHECK(numbered() > 15);
+            played.application().toggle(evo::SeeLayer::ground);
+            const bool same = played.picture(window.runtime) == before;
+            CHECK(same);
+            CHECK(played.state() == state);
+        }
     }
 }
 

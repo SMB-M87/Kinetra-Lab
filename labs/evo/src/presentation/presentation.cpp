@@ -2296,6 +2296,8 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         box(*beyond, "evo.object.rift_beyond");
     for (const auto &patch : world.patches())
         circle(patch.center, rules.patch_radius, "evo.object.patch");
+    if (const auto cells = ground_cells(application, eye))
+        box(on_land(world, cells->bounds()), "evo.overlay.ground");
     if (overlays_shown(application)) {
         const auto shown = overlay_view(application, visible_floor(eye));
         const auto cells = [&box](const Grid &grid, std::string_view card) {

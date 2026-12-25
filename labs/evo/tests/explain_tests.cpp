@@ -4,9 +4,11 @@
 #include "evo/configuration.h"
 #include "evo/ecology.h"
 #include "evo/graduates.h"
+#include "evo/ground.h"
 #include "evo/hand.h"
 #include "evo/open_world.h"
 #include "evo/overlays.h"
+#include "evo/presentation/ground_look.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/rule_panel.h"
@@ -114,8 +116,10 @@ evo::WorldSettings settings_of(evo::Configuration configuration) {
 }
 
 std::unique_ptr<evo::Session> session_of(evo::Configuration configuration,
-                                         const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
-    const auto settings = settings_of(configuration);
+                                         const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
+                                         evo::GroundMode ground = evo::GroundMode::off) {
+    auto settings = settings_of(configuration);
+    settings.ground.mode = ground;
     if (configuration == evo::Configuration::open_world)
         return evo::create_session(evo::stored_open_world(settings), guide, evo::stored_open_world_hunter());
     std::mt19937 random(7);
@@ -4753,6 +4757,93 @@ TEST_CASE(
                             application.follow(application.world().creatures().front().id);
                         check_chrome(seen, screen);
                     }
+}
+
+namespace {
+std::unique_ptr<evo::Session> on_ground(evo::Configuration configuration, evo::GroundMode mode) {
+    return session_of(configuration, std::make_shared<kinetra_lab::GuideMemory>(), mode);
+}
+}
+
+TEST_CASE("a world whose food follows the ground has a sixth SEE button, GROUND, that by mouse and by finger "
+          "turns on its own layer, legend and cards, and every other world keeps its five (#632)") {
+    for (const auto &screen : screens) {
+        CAPTURE(screen.viewport.x);
+        for (const auto mode : evo::ground_modes) {
+            CAPTURE(evo::ground_mode_name(mode));
+            Window seen(on_ground(evo::Configuration::meadow_with_camps, mode), screen);
+            auto &application = seen.application();
+            seen.open_lab();
+            application.see_scroll = 1000;
+            seen.frames();
+            const bool on = mode == evo::GroundMode::on;
+            const auto see = [&] {
+                return evo::see_row(application, screen.viewport, nullptr, evo::theme());
+            };
+            CHECK(see()->buttons.size() == (on ? 6u : 5u));
+            CHECK(evo::see_row_layers(application).size() == (on ? 6u : 5u));
+            CHECK(seen.sees("evo.lab.see_ground") == on);
+            CHECK_FALSE(seen.sees("evo.overlay.ground"));
+            if (!on)
+                continue;
+            std::array<bool, evo::see_layers.size()> before{};
+            for (std::size_t layer = 0; layer < before.size(); ++layer)
+                before[layer] = application.sees(evo::see_layers[layer]);
+            const auto ticks = application.world().ticks();
+            for (const bool lit : {true, false}) {
+                seen.press("evo.lab.see_ground");
+                CHECK(application.sees(evo::SeeLayer::ground) == lit);
+                CHECK(see()->ground.has_value() == lit);
+                CHECK(seen.sees("evo.overlay.ground") == lit);
+                CHECK(shows(*seen.session, "evo.overlay.ground", true) == lit);
+                CHECK(unexplained(*seen.session) == 0);
+                for (std::size_t layer = 0; layer < before.size(); ++layer)
+                    CHECK(application.sees(evo::see_layers[layer]) == before[layer]);
+                if (lit) {
+                    const auto row = *see();
+                    CHECK(row.ground->marks.size() == evo::ground_look::marks.size());
+                    CHECK(inside(row.ground->bounds, row.bounds));
+                    for (const auto &button : row.buttons)
+                        CHECK_FALSE(overlap(button, row.ground->bounds));
+                }
+            }
+            CHECK(application.world().ticks() == ticks);
+        }
+    }
+}
+
+TEST_CASE("with GROUND on nothing in LAB lies over anything else and nothing lacks a card (#632)") {
+    for (const auto &screen : screens)
+        for (const auto configuration : {evo::Configuration::one_line, evo::Configuration::open_world})
+            for (const bool statistics : {false, true}) {
+                CAPTURE(evo::configuration_label(configuration));
+                Window seen(on_ground(configuration, evo::GroundMode::on), screen);
+                auto &application = seen.application();
+                application.set_view(evo::View::lab);
+                application.toggle(evo::SeeLayer::ground);
+                application.statistics = statistics;
+                check_chrome(seen, screen);
+            }
+}
+
+TEST_CASE("the ground's look: soil pales from ordinary to worn out, and a number is a rounded percentage in "
+          "the color of worn, ordinary or rich soil (#632)") {
+    namespace look = evo::ground_look;
+    CHECK(look::pallor(1.5f) == 0);
+    CHECK(look::pallor(1) == 0);
+    CHECK(look::pallor(0) == look::strength);
+    CHECK(look::pallor(0.25f) > look::pallor(0.75f));
+    CHECK(look::percent(0) == "0");
+    CHECK(look::percent(0.334f) == "33");
+    CHECK(look::percent(0.996f) == "100");
+    CHECK(look::percent(1.5f) == "150");
+    CHECK(look::number_color(0.99f).r == look::worn_number.r);
+    CHECK(look::number_color(1).r == look::ordinary_number.r);
+    CHECK(look::number_color(1.01f).r == look::rich_number.r);
+    std::vector<std::string> marks;
+    for (const auto &mark : look::marks)
+        marks.push_back(look::percent(mark.richness));
+    CHECK(marks == std::vector<std::string>{"0", "33", "67", "100", "150"});
 }
 
 TEST_CASE("the hand holds three tools in PLAY and six in LAB, in debug mode too, on a phone in a second "

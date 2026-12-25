@@ -1215,6 +1215,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-lab-view",
         },
         kinetra::ui::ExplainCard{
+            "evo.lab.see_ground",
+            "GROUND",
+            "How rich the soil is, a percentage per square: 100 is ordinary, 0 is worn out.",
+            "Eating, feet and smoke wear it, ash feeds it, and food grows best on the richest of it.",
+            "Compare the squares around a busy camp with those where nobody comes.",
+            "labs/evo/docs/cards.md#the-lab-view",
+        },
+        kinetra::ui::ExplainCard{
             "evo.lab.see_senses",
             "SENSES",
             "A circle per creature: how far it sees kin, rocks and hunters.",
@@ -1701,6 +1709,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Food decides where creatures go and where tribes grow.",
             "Drop food with the hand and watch the square light up, then empty.",
             "labs/evo/docs/cards.md#the-debug-menu",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.overlay.ground",
+            "Ground",
+            "How rich this soil is in percent; the paler, the more worn. Zoomed out, a square is an average.",
+            "Less food grows on worn soil; left alone it returns to what its place gives.",
+            "Come back to a square after a camp has left it.",
+            "labs/evo/docs/cards.md#the-lab-view",
         },
         kinetra::ui::ExplainCard{
             "evo.overlay.hearing",

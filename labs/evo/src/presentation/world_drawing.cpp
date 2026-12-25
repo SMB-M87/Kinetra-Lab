@@ -20,6 +20,7 @@
 #include <initializer_list>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -31,15 +32,15 @@ using kinetra::Runtime;
 using kinetra::Vec2;
 
 namespace {
-constexpr Color border{0.25f, 0.30f, 0.22f}, floor_color{0.07f, 0.11f, 0.08f},
-    rock_color{0.30f, 0.31f, 0.34f}, eye_color{0.96f, 0.97f, 0.92f}, range_color{0.45f, 0.55f, 0.70f},
-    graph_color{0.40f, 0.75f, 0.95f}, hunter_core{0.06f, 0.02f, 0.03f}, rift_color{0.78f, 0.54f, 0.99f},
-    rift_floor{0.19f, 0.10f, 0.25f}, stone_color{0.94f, 0.71f, 0.36f}, wedge_color{1.f, 0.92f, 0.57f},
-    patch_color{0.11f, 0.20f, 0.11f}, camp_floor{0.13f, 0.12f, 0.09f}, glow_floor{0.20f, 0.13f, 0.06f},
-    soil_color{0.21f, 0.15f, 0.08f}, sprout_color{0.55f, 0.78f, 0.30f}, hut_wall{0.56f, 0.38f, 0.20f},
-    hut_roof{0.36f, 0.22f, 0.11f}, wheel_color{0.20f, 0.15f, 0.10f}, smoke_floor{0.11f, 0.11f, 0.12f},
-    smoke_color{0.52f, 0.52f, 0.56f}, brick_color{0.62f, 0.26f, 0.17f}, metal_color{0.66f, 0.72f, 0.80f},
-    water_color{0.11f, 0.27f, 0.42f}, shallow_color{0.25f, 0.47f, 0.60f}, far_floor{0.08f, 0.15f, 0.10f};
+constexpr Color border{0.25f, 0.30f, 0.22f}, rock_color{0.30f, 0.31f, 0.34f}, eye_color{0.96f, 0.97f, 0.92f},
+    range_color{0.45f, 0.55f, 0.70f}, graph_color{0.40f, 0.75f, 0.95f}, hunter_core{0.06f, 0.02f, 0.03f},
+    rift_color{0.78f, 0.54f, 0.99f}, rift_floor{0.19f, 0.10f, 0.25f}, stone_color{0.94f, 0.71f, 0.36f},
+    wedge_color{1.f, 0.92f, 0.57f}, patch_color{0.11f, 0.20f, 0.11f}, camp_floor{0.13f, 0.12f, 0.09f},
+    glow_floor{0.20f, 0.13f, 0.06f}, soil_color{0.21f, 0.15f, 0.08f}, sprout_color{0.55f, 0.78f, 0.30f},
+    hut_wall{0.56f, 0.38f, 0.20f}, hut_roof{0.36f, 0.22f, 0.11f}, wheel_color{0.20f, 0.15f, 0.10f},
+    smoke_floor{0.11f, 0.11f, 0.12f}, smoke_color{0.52f, 0.52f, 0.56f}, brick_color{0.62f, 0.26f, 0.17f},
+    metal_color{0.66f, 0.72f, 0.80f}, water_color{0.11f, 0.27f, 0.42f}, shallow_color{0.25f, 0.47f, 0.60f},
+    far_floor{0.08f, 0.15f, 0.10f};
 constexpr float ford_stone = 0.28f;
 constexpr float mark_brightness = 0.35f;
 constexpr float limb_shade = 0.55f;
@@ -142,6 +143,24 @@ OverlayView overlay_view(const Application &application, kinetra::Aabb view) {
     return shown;
 }
 
+kinetra::Aabb on_land(const World &world, const kinetra::Aabb &area) {
+    if (world.open_terrain())
+        return area;
+    const auto land = world.bounds();
+    return {{std::max(area.min.x, land.min.x), std::max(area.min.y, land.min.y)},
+            {std::min(area.max.x, land.max.x), std::min(area.max.y, land.max.y)}};
+}
+
+std::optional<Grid> ground_cells(const Application &application, const kinetra::SceneCamera &eye) {
+    if (!application.sees(SeeLayer::ground))
+        return std::nullopt;
+    const auto &world = application.world();
+    float cell = world.settings().ground.cell;
+    while (cell * eye.camera().pixels_per_unit < ground_look::narrowest_cell)
+        cell *= 2;
+    return richness_grid(world, visible_floor(eye), cell);
+}
+
 OverlayColors overlay_colors(const kinetra::ui::Theme &theme) {
     const auto &category = theme.colors.categories;
     return {category[2], category[3], category[7], category[1], theme.colors.danger, theme.colors.on};
@@ -207,7 +226,8 @@ class WorldDrawing {
           world_(application.world()), settings_(world_.settings()), eye_(eye),
           flat_(eye.view().mode == kinetra::ViewMode::flat),
           floor_(visible_floor(eye, flat_ ? 0 : tallest_solid(settings_))), look_(look), overlays_(overlays),
-          layers_(shown_layers(application)), inspected_(application.inspected()),
+          layers_(shown_layers(application)), ground_(ground_cells(application, eye)),
+          inspected_(application.inspected()),
           solids_(flat_ ? revealed_solids(world_, floor_, pixels(soft_edge))
                         : ground_solids(world_, look, floor_)),
           camp_parts_(camp_parts(world_, flat_ ? CampLook::from_above : CampLook::standing,
@@ -218,6 +238,8 @@ class WorldDrawing {
             const auto scene = runtime_.scene(eye_.view());
             for (const Run run : drawing_runs(eye_.view())) {
                 draw_ground(run);
+                if (run.floor && ground_)
+                    draw_ground_lines();
                 for (const auto &creature : world_.creatures())
                     draw_creature(run, creature);
                 draw_debug_layers(run);
@@ -231,6 +253,8 @@ class WorldDrawing {
                     draw_split_ring();
             }
         }
+        if (ground_)
+            draw_ground_numbers();
         if (application_.one_line())
             draw_names();
         else
@@ -357,6 +381,41 @@ class WorldDrawing {
         if (const auto *river = world_.river())
             box(river->far_bank(), ground_by_night(world_, far_floor));
         draw_plants(bounds);
+    }
+
+    void draw_ground_lines() const {
+        const auto area = on_land(world_, ground_->bounds());
+        const auto first = ground_->bounds().min;
+        const float cell = ground_->cell_size(), width = pixels(ground_look::line_pixels);
+        for (int column = 0; column <= ground_->columns(); ++column) {
+            const float x = std::clamp(first.x + static_cast<float>(column) * cell, area.min.x, area.max.x);
+            renderer_.line({x, area.min.y}, {x, area.max.y}, width, ground_look::cell_line);
+        }
+        for (int row = 0; row <= ground_->rows(); ++row) {
+            const float y = std::clamp(first.y + static_cast<float>(row) * cell, area.min.y, area.max.y);
+            renderer_.line({area.min.x, y}, {area.max.x, y}, width, ground_look::cell_line);
+        }
+    }
+
+    void draw_ground_numbers() const {
+        const float half = ground_->cell_size() / 2;
+        const Vec2 side{half, 0};
+        for (std::size_t index = 0; index < ground_->size(); ++index) {
+            const auto whole = ground_->center(ground_->cell(index));
+            const auto center =
+                on_land(world_, {whole - Vec2{half, half}, whole + Vec2{half, half}}).center();
+            const auto left = eye_.screen(kinetra::at_height(center - side, 0)),
+                       right = eye_.screen(kinetra::at_height(center + side, 0)),
+                       middle = eye_.screen(kinetra::at_height(center, 0));
+            if (!left || !right || !middle ||
+                kinetra::distance(*left, *right) < ground_look::narrowest_number)
+                continue;
+            const float richness = ground_->values()[index];
+            const auto number = ground_look::percent(richness);
+            const Vec2 size = Vec2{kinetra::text_width(number), 7} * ground_look::number_scale;
+            kinetra::draw_text(runtime_, number, kinetra::overlay::snapped(*middle - size / 2),
+                               ground_look::number_scale, ground_look::number_color(richness));
+        }
     }
 
     void draw_patches() const {
@@ -915,6 +974,7 @@ class WorldDrawing {
     TerrainLook &look_;
     const OverlayView *overlays_;
     DebugLayers layers_;
+    std::optional<Grid> ground_;
     const Creature *inspected_;
     std::vector<GroundSolid> solids_;
     std::vector<CampPart> camp_parts_;

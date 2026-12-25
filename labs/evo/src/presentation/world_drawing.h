@@ -18,9 +18,10 @@
 
 namespace evo {
 
-inline constexpr kinetra::Color background{0.02f, 0.03f, 0.04f}, food_color{0.45f, 0.85f, 0.30f},
-    selection_color{1, 1, 1}, call_color{0.80f, 0.95f, 1.00f}, wood_color{0.66f, 0.44f, 0.24f},
-    cobble_color{0.72f, 0.74f, 0.78f}, flame_color{1.00f, 0.55f, 0.10f}, flame_core{1.00f, 0.90f, 0.45f};
+inline constexpr kinetra::Color background{0.02f, 0.03f, 0.04f}, floor_color{0.07f, 0.11f, 0.08f},
+    food_color{0.45f, 0.85f, 0.30f}, selection_color{1, 1, 1}, call_color{0.80f, 0.95f, 1.00f},
+    wood_color{0.66f, 0.44f, 0.24f}, cobble_color{0.72f, 0.74f, 0.78f}, flame_color{1.00f, 0.55f, 0.10f},
+    flame_core{1.00f, 0.90f, 0.45f};
 inline constexpr float listener_ring = 1.65f, listener_arrow = 2.5f;
 inline constexpr float call_circle = 1.6f, call_spread = 1.6f;
 inline constexpr float trail_width = 0.5f;
@@ -70,6 +71,8 @@ struct OverlayView {
     std::optional<Grid> food, light, smoke, density;
     std::vector<HeardCall> calls;
 };
+kinetra::Aabb on_land(const World &world, const kinetra::Aabb &area);
+std::optional<Grid> ground_cells(const Application &application, const kinetra::SceneCamera &eye);
 OverlayView overlay_view(const Application &application, kinetra::Aabb view);
 
 struct OverlayColors {

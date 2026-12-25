@@ -1258,6 +1258,13 @@ why: A crowd eats its ground bare, and hunters go where the crowd is.
 try: Drop food in an empty corner and watch the squares light up.
 ```
 
+```card id=evo.lab.see_ground
+title: GROUND
+what: How rich the soil is, a percentage per square: 100 is ordinary, 0 is worn out.
+why: Eating, feet and smoke wear it, ash feeds it, and food grows best on the richest of it.
+try: Compare the squares around a busy camp with those where nobody comes.
+```
+
 ```card id=evo.lab.rules
 title: RULES
 what: Opens and closes the world's four rules: food, mutation, night hunters and speed.
@@ -1340,6 +1347,13 @@ title: Family line
 what: Joins a living parent and its living child; gold for the followed creature's own.
 why: Children start beside their parent and carry a changed copy of its brain.
 try: Follow a creature and count its gold lines.
+```
+
+```card id=evo.overlay.ground
+title: Ground
+what: How rich this soil is in percent; the paler, the more worn. Zoomed out, a square is an average.
+why: Less food grows on worn soil; left alone it returns to what its place gives.
+try: Come back to a square after a camp has left it.
 ```
 
 ```card id=evo.overlay.density
