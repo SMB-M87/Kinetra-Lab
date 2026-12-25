@@ -62,15 +62,17 @@ class Planning {
         std::optional<kinetra::WeightedGrid> closed;
     };
     struct Trip {
-        const kinetra::Roadmap *roadmap;
-        std::size_t start, goal;
+        kinetra::Roadmap *roadmap;
+        std::size_t start, goal, known;
     };
 
     void build(const FloorPlan &floor, const Fleet &fleet);
     void close(const FloorPlan &floor);
     void reroute(const Fleet &fleet, double now);
-    const FloorRoadmap &roadmap_from(Vec2 half_extents, Vec2 from);
+    FloorRoadmap &roadmap_from(Vec2 half_extents, Vec2 from);
     Trip trip(Vec2 half_extents, Vec2 from, Vec2 to);
+    std::optional<kinetra::PlannedRoute> route(const Trip &trip, const kinetra::ReservationTable &table,
+                                               const kinetra::RouteRequest &request) const;
     void watch(const Fleet &fleet, const PerTickSettings &motion, double now);
     void stand(const Fleet &fleet, std::size_t index, double now);
     bool plan(const Fleet &fleet, const PerTickSettings &motion, std::size_t index, double now);
@@ -83,7 +85,6 @@ class Planning {
     std::vector<int> closed_;
     std::vector<std::vector<int>> aisles_;
     std::vector<FloorRoadmap> roadmaps_, detours_;
-    kinetra::Roadmap extended_;
     kinetra::ReservationSettings reservation_;
     kinetra::ReservationTable table_;
     std::vector<std::uint8_t> ignored_;
