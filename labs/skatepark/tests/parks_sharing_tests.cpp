@@ -1314,6 +1314,33 @@ TEST_CASE("CLOSE opens a dropped file when the unsaved park could not be thrown 
         }
 }
 
+TEST_CASE("CLOSE keeps the reason of a refused file when the unsaved park could not be thrown away" *
+          doctest::test_suite("long")) {
+    const Folder folder;
+    for (const bool good_too : {false, true}) {
+        CAPTURE(good_too);
+        const auto store = store_with_a_copy();
+        Player player(Way::mouse, small_phone, store);
+        INFO(player.parks().told());
+        REQUIRE(player.parks().page() == ParksPage::question);
+        store->feels(MoodyStore::Mood::refuses_removing);
+        drop(player, folder.file("broken.json", "{"));
+        if (good_too)
+            drop(player, folder.file("good.json", text_of(kept_field("Good", 3))));
+        player.press(ParksButton::other);
+        REQUIRE_FALSE(player.parks().waiting());
+        player.press(ParksButton::no);
+        player.touch.frames(3);
+        CHECK(player.session->park() == (good_too ? field(3) : field()));
+        REQUIRE(player.parks().visible());
+        CHECK(player.parks().page() == ParksPage::list);
+        const auto told = told_in_turn(player);
+        CAPTURE(joined(told));
+        CHECK(one_tells(told, not_a_park));
+        CHECK(one_tells(told, "(broken.json)") == good_too);
+    }
+}
+
 TEST_CASE("A dropped file waits while the saved park cannot be read, and opens after the answer" *
           doctest::test_suite("long")) {
     const Folder folder;
