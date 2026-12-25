@@ -6748,6 +6748,42 @@ TEST_CASE("each cause of death has its own cards, end, color and mark, as writte
     CHECK(cards.size() == 2 * evo::testing::deaths_told.size());
 }
 
+TEST_CASE(
+    "each of the census's three numbers counts the deaths of its own cause over the same minute (#637)") {
+    using evo::Cause;
+    evo::Application application(
+        evo::testing::with_last_days(evo::testing::with_every_death(), {{0, Cause::starved},
+                                                                        {1, Cause::aged},
+                                                                        {2, Cause::starved},
+                                                                        {3, Cause::aged},
+                                                                        {4, Cause::starved},
+                                                                        {5, Cause::starved}}));
+    auto camera = window();
+    std::vector<evo::Tally> each_second{application.world().tally()};
+    for (int second = 1; second <= 75; ++second) {
+        for (int tick = 0; tick < 60; ++tick)
+            application.advance(1.0 / 60, {}, camera);
+        REQUIRE(application.world().ticks() == std::uint64_t(second * 60));
+        each_second.push_back(application.world().tally());
+        const int minute = std::min(second, 60);
+        const auto &now = each_second.back(), &then = each_second[std::size_t(second - minute)];
+        const auto per_minute = [&](std::uint64_t evo::Tally::*cause) {
+            return doctest::Approx(float(now.*cause - then.*cause) * 60 / float(minute));
+        };
+        CAPTURE(second);
+        const auto shown = evo::census_panel(application).ends_per_minute;
+        CHECK(shown[0] == per_minute(&evo::Tally::starved));
+        CHECK(shown[1] == per_minute(&evo::Tally::aged));
+        CHECK(shown[2] == per_minute(&evo::Tally::caught));
+        if (second == 20) {
+            CHECK(now.starved != now.aged);
+            CHECK(now.starved != now.caught);
+            CHECK(now.aged != now.caught);
+            CHECK(now.caught > 0);
+        }
+    }
+}
+
 TEST_CASE("the chronicle names a birth and a death of a creature with a name, each with its card, and moves "
           "neither the flows nor the census (#637)") {
     for (const bool flowing : {false, true}) {

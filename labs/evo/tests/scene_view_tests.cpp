@@ -1604,3 +1604,30 @@ TEST_CASE("a body that others have eaten empty still shows its rim and its mark,
         }
     }
 }
+
+TEST_CASE("the census draws each cause's number in the color of that cause, in its own place (#637)") {
+    Window window;
+    Played played(evo::testing::with_every_death());
+    played.run(600);
+    played.pause();
+    played.application().statistics = played.application().debug = true;
+    played.run(1, 0);
+    static_cast<void>(played.picture(window.runtime));
+    const auto sheet = evo::statistics_sheet(played.application(), desktop, nullptr, evo::theme());
+    REQUIRE(sheet.has_value());
+    REQUIRE(sheet->census.has_value());
+    const auto colored = [&](const kinetra::ui::Rect &place, Color color) {
+        int found = 0;
+        for (float y = place.top(); y < place.bottom(); ++y)
+            for (float x = place.left(); x < place.right(); ++x)
+                found += window.shows({x, y}, color);
+        return found;
+    };
+    for (std::size_t place = 0; place < evo::testing::deaths_told.size(); ++place)
+        for (std::size_t cause = 0; cause < evo::testing::deaths_told.size(); ++cause) {
+            CAPTURE(place);
+            CAPTURE(cause);
+            const int found = colored(sheet->census->ends[place], evo::testing::deaths_told[cause].color);
+            CHECK((found > 5) == (place == cause));
+        }
+}
