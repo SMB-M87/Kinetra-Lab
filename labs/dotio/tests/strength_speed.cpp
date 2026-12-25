@@ -115,7 +115,8 @@ int main() {
         const double share = (played[i] - idle) / fixed;
         std::printf("kinetra_dotio_strength_speed: level %d adds %.1f %% of the reference work on Hard "
                     "(%.3f s over level 0's %.3f s, the reference takes %.3f s; the limit is %.0f %%, and "
-                    "below %.0f %% nothing was searched; one repeat alone gave %.1f to %.1f %%)\n",
+                    "below %.0f %% the level did not play as one that searches; one repeat alone gave %.1f "
+                    "to %.1f %%)\n",
                     limits[i].level, 100 * share, played[i] - idle, idle, fixed, 100 * limits[i].share,
                     100 * least_share, 100 * lowest[i], 100 * highest[i]);
         kept = kept && share >= least_share && share <= limits[i].share;
