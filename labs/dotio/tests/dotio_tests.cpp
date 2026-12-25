@@ -429,6 +429,8 @@ int fingerprint_code(AiState state) {
         return 4;
     case AiState::kamikaze:
         return 8;
+    case AiState::hunt:
+        return 16;
     }
     throw std::invalid_argument("Unknown Dotio AI state");
 }
@@ -929,7 +931,7 @@ TEST_CASE("a pursuer whose target moved where no route leads keeps the route it 
 TEST_CASE("a game tick runs all its systems and the enemies decide in every third one") {
     dotio::GameTick tick;
     CHECK(tick.all_enabled());
-    static_assert(dotio::GameTick::size == 11);
+    static_assert(dotio::GameTick::size == 12);
     static_assert(std::remove_cvref_t<decltype(tick.system<4>())>::interval == 3);
     static_assert(std::is_same_v<std::remove_cvref_t<decltype(tick.system<5>())>, dotio::PassEnemies>);
     auto world = std::make_unique<dotio::Simulation>();
@@ -962,8 +964,8 @@ TEST_CASE("a seeded run with deaths reproduces its recorded characterization in 
           doctest::test_suite("long")) {
     Coverage coverage;
     const auto hash = scripted_run(42, 180, &coverage, dotio::Difficulty::hard);
-    CHECK(coverage.resets == 16);
-    CHECK(hash == 0xb4cfe9d66b94bfddull);
+    CHECK(coverage.resets == 17);
+    CHECK(hash == 0xb5535532ddd43c73ull);
 }
 
 TEST_CASE("a seeded game reproduces its recorded fingerprint" * doctest::test_suite("long")) {
@@ -990,8 +992,8 @@ TEST_CASE("a seeded game with passing and path wander reproduces its recorded ch
     CHECK_MESSAGE((coverage.waypoints > 0 && coverage.passing_targets > 0 && coverage.passing_events > 0 &&
                    coverage.arrows > 0 && coverage.bolts > 0 && coverage.props > 0),
                   "The run must exercise every part its hash mixes");
-    CHECK(first == 0x6ba8cd83429dc836ull);
-    CHECK(second == 0x8e16f4c83013cf2aull);
+    CHECK(first == 0x6bff49f92dc53b1full);
+    CHECK(second == 0x93578d31953923full);
 }
 
 TEST_CASE("passing off and the passing system off give the same run" * doctest::test_suite("long")) {
@@ -1013,8 +1015,20 @@ TEST_CASE("passing off and the passing system off give the same run" * doctest::
     CHECK(setting_off.second == 0);
     CHECK(system_off == setting_off);
     CHECK(both_off == setting_off);
-    CHECK(run({}).first == 0x6ba8cd83429dc836ull);
-    CHECK(setting_off.first != 0x6ba8cd83429dc836ull);
+    CHECK(run({}).first == 0x6bff49f92dc53b1full);
+    CHECK(setting_off.first != 0x6bff49f92dc53b1full);
+}
+
+TEST_CASE("without elites the seeded runs are those of before there were any (#479)" *
+          doctest::test_suite("long")) {
+    const auto no_elites = [](dotio::Application &application) {
+        auto &settings = application.simulation().settings();
+        settings.first_elite_share = settings.later_elite_share = 0;
+    };
+    Coverage coverage;
+    CHECK(scripted_run(42, 180, &coverage, dotio::Difficulty::hard, no_elites) == 0xb4cfe9d66b94bfddull);
+    CHECK(scripted_run(7, 30, &coverage, dotio::Difficulty::hard, no_elites) == 0x6ba8cd83429dc836ull);
+    CHECK(scripted_run(8, 30, &coverage, dotio::Difficulty::hard, no_elites) == 0x8e16f4c83013cf2aull);
 }
 
 TEST_CASE("two worlds keep their own grids") {
@@ -1169,6 +1183,7 @@ TEST_CASE("the debug menu toggles a row once per click at every size") {
 TEST_CASE("debug teleport accepts only free targets in range and keeps absolute coordinates") {
     dotio::Application application(42);
     kinetra::Camera2D camera;
+    application.advance(1.0 / 60, {}, camera);
     auto &player = application.simulation().get_player();
     for (auto &enemy : application.simulation().get_enemies())
         enemy.is_active = false;
@@ -1368,17 +1383,18 @@ TEST_CASE("the enemies and spawning sections change the world's balance within t
     const auto preset = world.difficulty_settings();
     menu_row(application, "ENEMIES").action();
     CHECK(menu_labels(application) ==
-          std::vector<std::string>{"SIMULATION",     "LAYERS",        "ENEMIES",        "WANDER",
-                                   "MOVE SPEED",     "FIRE INTERVAL", "ARROW SPEED",    "PREDICTION",
-                                   "PURSUIT CYCLES", "HITS",          "WANDER FORCE",   "ATTACK FORCE",
-                                   "PURSUE FORCE",   "RECOVER FORCE", "KAMIKAZE FORCE", "STRENGTH",
-                                   "PASSING",        "SPAWNING",      "SYSTEMS",        "RESET PARAMETERS"});
+          std::vector<std::string>{"SIMULATION",      "LAYERS",        "ENEMIES",        "WANDER",
+                                   "MOVE SPEED",      "FIRE INTERVAL", "ARROW SPEED",    "PREDICTION",
+                                   "PURSUIT CYCLES",  "HITS",          "WANDER FORCE",   "ATTACK FORCE",
+                                   "PURSUE FORCE",    "RECOVER FORCE", "KAMIKAZE FORCE", "HUNT FORCE",
+                                   "STRENGTH",        "PASSING",       "SPAWNING",       "SYSTEMS",
+                                   "RESET PARAMETERS"});
     CHECK(menu_row(application, "WANDER").value() == "STEERING");
     menu_row(application, "WANDER").action();
     menu_row(application, "PATH").action();
     CHECK(world.enemy_tuning().wander == dotio::WanderMode::path);
     CHECK(menu_row(application, "WANDER").value() == "PATH");
-    CHECK_MESSAGE(menu_labels(application).size() == 20, "choosing a value closes the list");
+    CHECK_MESSAGE(menu_labels(application).size() == 21, "choosing a value closes the list");
     const auto passing = menu_row(application, "PASSING");
     CHECK((passing.kind == kinetra::DebugEntryKind::check && passing.depth == 1 && !passing.active()));
     passing.action();
@@ -1394,9 +1410,9 @@ TEST_CASE("the enemies and spawning sections change the world's balance within t
     CHECK(menu_row(application, "STRENGTH").value() == "0");
     menu_row(application, "STRENGTH").increase();
     CHECK(world.enemy_tuning().strength == 1);
-    for (const char *label :
-         {"MOVE SPEED", "FIRE INTERVAL", "ARROW SPEED", "PREDICTION", "PURSUIT CYCLES", "HITS",
-          "WANDER FORCE", "ATTACK FORCE", "PURSUE FORCE", "RECOVER FORCE", "KAMIKAZE FORCE", "STRENGTH"})
+    for (const char *label : {"MOVE SPEED", "FIRE INTERVAL", "ARROW SPEED", "PREDICTION", "PURSUIT CYCLES",
+                              "HITS", "WANDER FORCE", "ATTACK FORCE", "PURSUE FORCE", "RECOVER FORCE",
+                              "KAMIKAZE FORCE", "HUNT FORCE", "STRENGTH"})
         for (const bool up : {true, false}) {
             for (int click = 0; click < 200; ++click)
                 up ? menu_row(application, label).increase() : menu_row(application, label).decrease();
@@ -1940,7 +1956,7 @@ TEST_CASE("enemies freeze outside the activity window and release their state wh
             player_center +
             kinetra::Vec2{i == 0 ? 2000.f : camera.viewport.x * 4.5f + (i == 1 ? -1.f : 1.f), 0};
     }
-    application.advance(0, {}, camera);
+    application.advance(1.0 / 60, {}, camera);
     CHECK_MESSAGE((!population[0].frozen && !population[1].frozen && population[2].frozen),
                   "Agents did not stay active until 90 percent of maximum debug view in normal mode");
     population[2].route.follow({cell_center(80, 80)});
@@ -1948,7 +1964,7 @@ TEST_CASE("enemies freeze outside the activity window and release their state wh
     application.ghost = true;
     application.simulation().get_ghost().body.position =
         application.simulation().get_player().body.position + kinetra::Vec2{5000, 5000};
-    application.advance(0, commands, camera);
+    application.advance(1.0 / 60, commands, camera);
     for (const auto &agent : application.simulation().get_enemies())
         if (agent.is_active) {
             const auto delta = agent.body.position - application.simulation().get_player().body.position;
@@ -1984,7 +2000,8 @@ TEST_CASE("a world starts with the preset of its difficulty and the default enem
     const dotio::EnemyTuning defaults;
     CHECK_MESSAGE((defaults.wander == dotio::WanderMode::steering && defaults.wander_force == 0.75f &&
                    defaults.attack_force == 0.85f && defaults.pursue_force == 0.85f &&
-                   defaults.recover_force == 1.1f && defaults.kamikaze_force == 1.3f),
+                   defaults.recover_force == 1.1f && defaults.kamikaze_force == 1.3f &&
+                   defaults.hunt_force == 0.5f),
                   "Default enemy tuning lost steering wander or a force of the original game");
 }
 
@@ -2045,6 +2062,12 @@ TEST_CASE("validation accepts the presets and rejects balance a world cannot run
         {"a shot per decision", [](Settings &s) { s.fire_interval_multiplier = 0; }},
         {"no prediction", [](Settings &s) { s.prediction = 0; }},
         {"one pursuit cycle and one hit", [](Settings &s) { s.pursuit_cycles = s.enemy_hits = 1; }},
+        {"no gifts from kills", [](Settings &s) { s.kill_gift_chance = 0; }},
+        {"a gift from each kill", [](Settings &s) { s.kill_gift_chance = 1; }},
+        {"no elites", [](Settings &s) { s.first_elite_share = s.later_elite_share = 0; }},
+        {"a hunter from the start, and the next at once",
+         [](Settings &s) { s.first_hunter_seconds = s.later_hunter_seconds = 0; }},
+        {"only elites", [](Settings &s) { s.first_elite_share = s.later_elite_share = 1; }},
     };
     for (const auto &[what, change] : accepted_settings) {
         auto settings = dotio::settings_for(dotio::Difficulty::medium);
@@ -2074,6 +2097,19 @@ TEST_CASE("validation accepts the presets and rejects balance a world cannot run
         {"nonfinite prediction", [](Settings &s) { s.prediction = std::nanf(""); }},
         {"no pursuit cycle", [](Settings &s) { s.pursuit_cycles = 0; }},
         {"no hit point", [](Settings &s) { s.enemy_hits = 0; }},
+        {"negative gift chance", [](Settings &s) { s.kill_gift_chance = -0.1f; }},
+        {"gift chance past one", [](Settings &s) { s.kill_gift_chance = 1.1f; }},
+        {"nonfinite gift chance", [](Settings &s) { s.kill_gift_chance = std::nanf(""); }},
+        {"negative first elite share", [](Settings &s) { s.first_elite_share = -0.1f; }},
+        {"first elite share past one", [](Settings &s) { s.first_elite_share = 1.1f; }},
+        {"nonfinite first elite share", [](Settings &s) { s.first_elite_share = std::nanf(""); }},
+        {"negative later elite share", [](Settings &s) { s.later_elite_share = -0.1f; }},
+        {"later elite share past one", [](Settings &s) { s.later_elite_share = 1.1f; }},
+        {"negative first hunter time", [](Settings &s) { s.first_hunter_seconds = -1; }},
+        {"nonfinite first hunter time", [](Settings &s) { s.first_hunter_seconds = std::nanf(""); }},
+        {"negative later hunter time", [](Settings &s) { s.later_hunter_seconds = -1; }},
+        {"nonfinite later hunter time", [](Settings &s) { s.later_hunter_seconds = std::nanf(""); }},
+        {"nonfinite later elite share", [](Settings &s) { s.later_elite_share = std::nanf(""); }},
     };
     for (const auto &[what, change] : rejected_settings) {
         auto settings = dotio::settings_for(dotio::Difficulty::medium);
@@ -2081,7 +2117,7 @@ TEST_CASE("validation accepts the presets and rejects balance a world cannot run
         CHECK_THROWS_AS_MESSAGE(dotio::validate(settings), std::invalid_argument, what);
     }
     for (const auto force : {&Tuning::wander_force, &Tuning::attack_force, &Tuning::pursue_force,
-                             &Tuning::recover_force, &Tuning::kamikaze_force}) {
+                             &Tuning::recover_force, &Tuning::kamikaze_force, &Tuning::hunt_force}) {
         for (const float accepted : {0.f, dotio::max_state_force}) {
             Tuning tuning;
             tuning.*force = accepted;
@@ -2707,6 +2743,7 @@ TEST_CASE("each difficulty is at least as hard as the one before it on every val
         CHECK(harder.projectile_speed > easier.projectile_speed);
         CHECK(harder.prediction >= easier.prediction);
         CHECK(harder.pursuit_cycles > easier.pursuit_cycles);
+        CHECK(harder.kill_gift_chance <= easier.kill_gift_chance);
     }
 }
 

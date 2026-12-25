@@ -74,6 +74,7 @@ kinetra::Vec2 parking(std::size_t slot) {
 std::unique_ptr<Simulation> late_round(std::size_t enemies) {
     auto world = std::make_unique<Simulation>();
     world->initialize(42, dotio::Difficulty::legendary);
+    world->settings().first_hunter_seconds = 1e9f;
     stream(*world, 0);
     open_map(world->grid());
     stream(*world, 300);
