@@ -200,6 +200,10 @@ TEST_CASE("a tick that is no whole part of a second leaves the picture of a deat
     for (int tick = 0; tick < 100; ++tick) {
         world.tick();
         watched.observe(world, {});
+        for (const auto &body : watched.bodies(world)) {
+            CHECK(body.laid == 1);
+            CHECK((body.left >= 0 && body.left <= body.laid));
+        }
     }
     CHECK(watched.bodies(world).empty());
 }

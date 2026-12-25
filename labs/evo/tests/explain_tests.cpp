@@ -7077,7 +7077,7 @@ TEST_CASE(
             Pointed pointed(std::move(world), view);
             pointed.live(1);
             REQUIRE(pointed.application().bodies().size() == 3);
-            int over_water = 0;
+            int marks = 0, over_water = 0;
             for (std::size_t body = 0; body < 3; ++body) {
                 CAPTURE(body);
                 const auto lying = pointed.application().bodies()[body];
@@ -7090,9 +7090,11 @@ TEST_CASE(
                         continue;
                     REQUIRE(fallen.mark.has_value());
                     CHECK(pointed.card_on_floor(fallen.mark->center) == told(lying.cause).card);
+                    ++marks;
                     over_water += !river.ford_at(fallen.mark->center);
                 }
             }
+            CHECK(marks == 3);
             CHECK(over_water >= 1);
         }
 }

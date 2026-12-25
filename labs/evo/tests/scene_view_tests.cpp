@@ -17,6 +17,7 @@
 #include "kinetra_lab/testing/scene_views.h"
 #include "test_worlds.h"
 
+#include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/frame_reader.h>
 #include <kinetra/runtime/renderer.h>
@@ -1733,11 +1734,15 @@ TEST_CASE("the census draws each cause's number in the color of that cause, in i
                 found += window.shows({x, y}, color);
         return found;
     };
+    const float mark = 6 * kinetra::DebugMenu::scale(desktop);
     for (std::size_t place = 0; place < evo::testing::deaths_told.size(); ++place)
         for (std::size_t cause = 0; cause < evo::testing::deaths_told.size(); ++cause) {
             CAPTURE(place);
             CAPTURE(cause);
-            const int found = colored(sheet->census->ends[place], evo::testing::deaths_told[cause].color);
-            CHECK((found > 5) == (place == cause));
+            const auto whole = sheet->census->ends[place];
+            const kinetra::ui::Rect number{whole.corner + Vec2{mark, 0}, whole.size - Vec2{mark, 0}};
+            const auto color = evo::testing::deaths_told[cause].color;
+            CHECK((colored(whole, color) > 5) == (place == cause));
+            CHECK((colored(number, color) > 5) == (place == cause));
         }
 }
