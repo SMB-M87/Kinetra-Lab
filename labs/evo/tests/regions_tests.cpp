@@ -20,6 +20,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <set>
 #include <span>
@@ -520,6 +521,29 @@ TEST_CASE("the night's pack enters on clear ground beside a living grazer, where
             }
             CHECK(pack == 8);
         }
+}
+
+TEST_CASE("without carcasses the line of each start lives the life recorded before the launcher's worlds had "
+          "them, also stored and opened again under today's settings (#637)") {
+    const std::map<Region, std::uint64_t> recorded{{Region::meadow, 4202698888050051260u},
+                                                   {Region::river, 18133075189401539342u},
+                                                   {Region::maze, 5581818962719277128u},
+                                                   {Region::rift, 11728660944339755233u}};
+    for (const auto start : evo::all_regions) {
+        CAPTURE(evo::region_name(start));
+        auto settings = evo::regions_settings(start);
+        settings.carcasses.on = false;
+        evo::World world(settings, 5, evo::graduate_founders(evo::stored_schools()));
+        evo::testing::run(world, 120 * 60);
+        auto opened = again(evo::testing::stored(world), evo::regions_settings());
+        CHECK_FALSE(opened.settings().carcasses.on);
+        evo::testing::run(world, 60 * 60);
+        evo::testing::run(opened, 60 * 60);
+        CHECK(world.tally().starved + world.tally().aged + world.tally().caught > 0);
+        CHECK(world.carcasses() == nullptr);
+        CHECK(world.fingerprint() == recorded.at(start));
+        CHECK(opened.fingerprint() == recorded.at(start));
+    }
 }
 
 TEST_CASE("the same seed lives the same life from each start, and another start another") {
