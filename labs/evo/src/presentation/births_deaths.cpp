@@ -4,10 +4,12 @@
 
 #include <kinetra/simulation/fingerprint.h>
 #include <kinetra/simulation/geometry.h>
+#include <kinetra/simulation/random.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <random>
 
 namespace evo {
 namespace look = births_deaths_look;
@@ -148,16 +150,15 @@ std::vector<Blade> grass_blades(const World &world, const kinetra::SceneCamera &
         const int count = static_cast<int>(share * static_cast<float>(look::most_blades) + 0.999f);
         kinetra::Fingerprint of_cell;
         of_cell.add(center);
+        std::mt19937 random(static_cast<std::uint32_t>(of_cell.value()));
         for (int blade = 0; blade < count; ++blade) {
-            auto hash = of_cell;
-            hash.add(blade);
-            const auto unit = [&](int byte) {
-                return static_cast<float>((hash.value() >> (8 * byte)) & 0xffffu) / 65536.f;
-            };
-            const Vec2 at = center + Vec2{unit(0) - 0.5f, unit(2) - 0.5f} * cell;
+            const float along = kinetra::uniform_signed_unit(random),
+                        across = kinetra::uniform_signed_unit(random),
+                        leaning = kinetra::uniform_signed_unit(random);
+            const Vec2 at = center + Vec2{along, across} * (cell / 2);
             if (!visible.overlaps({at, at}) || !land.overlaps({at, at}))
                 continue;
-            const auto lean = axes.right * ((2 * unit(4) - 1) * look::blade_lean);
+            const auto lean = axes.right * (leaning * look::blade_lean);
             blades.push_back({at, at + (axes.up + lean) * look::blade_length,
                               std::max(look::blade_width, look::least_blade_pixels / pixels)});
         }
