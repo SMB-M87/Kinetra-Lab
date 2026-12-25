@@ -160,6 +160,38 @@ void Planning::add_ring(FloorRoadmap &floor, Vec2 center, Vec2 reach) const {
     }
 }
 
+void Planning::add_ways_out(FloorRoadmap &floor, Vec2 place) const {
+    const auto near = nodes_near(floor, place);
+    const auto at =
+        std::ranges::find(near, place, [&](std::size_t node) { return floor.roadmap.position(node); });
+    if (at == near.end())
+        return;
+    std::vector<Vec2> corners;
+    for (const std::size_t node : near) {
+        const Vec2 other = floor.roadmap.position(node);
+        for (const Vec2 corner : {Vec2{place.x, other.y}, Vec2{other.x, place.y}})
+            if (corner != place && std::ranges::find(corners, corner) == corners.end())
+                corners.push_back(corner);
+    }
+    const std::size_t from = *at;
+    for (const Vec2 corner : corners) {
+        if (!grid_->clear(place, corner, floor.half_extents))
+            continue;
+        const auto around = nodes_near(floor, corner);
+        if (std::ranges::any_of(around,
+                                [&](std::size_t node) { return floor.roadmap.position(node) == corner; }))
+            continue;
+        const std::size_t added = floor.roadmap.add_node(corner);
+        floor.roadmap.add_edge(from, added);
+        for (const std::size_t node : around)
+            if (const Vec2 other = floor.roadmap.position(node);
+                node != from && (other.x == corner.x || other.y == corner.y) &&
+                grid_->clear(corner, other, floor.half_extents))
+                floor.roadmap.add_edge(added, node);
+        floor.cells[std::size_t(grid_->cell(corner))].push_back(added);
+    }
+}
+
 void Planning::build(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion) {
     grid_ = floor.grid();
     const int cells = grid_->width() * grid_->height();
@@ -179,6 +211,8 @@ void Planning::build(const FloorPlan &floor, const Fleet &fleet, const PerTickSe
         for (std::size_t node = 0; node < built.roadmap.node_count(); ++node)
             if (const int cell = grid_->cell(built.roadmap.position(node)); cell >= 0)
                 built.cells[std::size_t(cell)].push_back(node);
+        for (const Vec2 place : places)
+            add_ways_out(built, place);
         for (const Vec2 station : floor.processing_goals())
             for (const Vec2 standing : bodies)
                 add_ring(built, station, half_extents + standing + Vec2{room, room});

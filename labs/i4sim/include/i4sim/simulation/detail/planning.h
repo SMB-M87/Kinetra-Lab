@@ -71,6 +71,7 @@ class Planning {
     };
 
     void build(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion);
+    void add_ways_out(FloorRoadmap &floor, Vec2 place) const;
     void add_ring(FloorRoadmap &floor, Vec2 center, Vec2 reach) const;
     std::vector<std::size_t> nodes_near(const FloorRoadmap &floor, Vec2 position) const;
     void close(const FloorPlan &floor);

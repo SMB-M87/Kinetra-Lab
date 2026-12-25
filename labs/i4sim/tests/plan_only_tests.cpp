@@ -963,6 +963,25 @@ TEST_CASE("a neighbour that will go on lets a mover beside it at its goal, as a 
     CHECK(set.needs(0) == doctest::Approx(set.straight(from, goal)).epsilon(0.01));
 }
 
+TEST_CASE("every mover that is not parked in has a way out of its place while all others are parked") {
+    int ways = 0;
+    for (const std::string_view floor : {"test-environment", "1680x960+"}) {
+        CAPTURE(floor);
+        const auto movers = SetFloor(load_blueprint(floor_file(floor))).fleet.movers.size();
+        for (std::size_t mover = 0; mover < movers; ++mover) {
+            CAPTURE(mover);
+            SetFloor set(load_blueprint(floor_file(floor)));
+            if (set.fleet.parks_enclosed(mover))
+                continue;
+            ++ways;
+            set.send(mover, set.floor.processing_goals().front());
+            set.step();
+            CHECK(set.plan(mover).planned);
+        }
+    }
+    CHECK(ways > 10);
+}
+
 namespace {
 using Held = std::tuple<std::size_t, double, double, float, float, float, float, float, float, float>;
 
