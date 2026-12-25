@@ -444,7 +444,7 @@ class Heap {
 
     Part button() {
         const std::array<std::string, 5> labels{"RIDE", "CAMERA", "", "8", "WIDER THAN ITS OWN BUTTON"};
-        const std::string label = labels.at(static_cast<std::size_t>(below(5)));
+        const std::string &label = labels.at(static_cast<std::size_t>(below(5)));
         const Vec2 corner = somewhere();
         const int wide = below(70), high = below(20);
         const ui::Rect rect{corner, {static_cast<float>(12 + wide), static_cast<float>(12 + high)}};
@@ -496,7 +496,7 @@ class Heap {
         const std::array<std::string, 4> labels{"POP", "TRICK", "", "STEER AND LOOK"};
         std::vector<ui::TouchControlState> states;
         for (int left = 1 + below(3); left > 0; --left) {
-            const std::string label = labels.at(static_cast<std::size_t>(below(4)));
+            const std::string &label = labels.at(static_cast<std::size_t>(below(4)));
             const Vec2 at = somewhere();
             const float radius = static_cast<float>(14 + below(20));
             const float reach = below(2) ? radius : -radius;
@@ -536,11 +536,13 @@ class Heap {
 };
 
 std::vector<std::uint8_t> inside(const std::vector<std::uint8_t> &pixels, int width, ui::Rect area) {
+    constexpr std::size_t channels = 4, colors = 3;
+    const auto row = static_cast<std::size_t>(width);
     std::vector<std::uint8_t> cut;
-    for (int y = static_cast<int>(area.top()); y < static_cast<int>(area.bottom()); ++y)
-        for (int x = static_cast<int>(area.left()); x < static_cast<int>(area.right()); ++x)
-            for (int channel = 0; channel < 3; ++channel)
-                cut.push_back(pixels.at(static_cast<std::size_t>((y * width + x) * 4 + channel)));
+    for (auto y = static_cast<std::size_t>(area.top()); y < static_cast<std::size_t>(area.bottom()); ++y)
+        for (auto x = static_cast<std::size_t>(area.left()); x < static_cast<std::size_t>(area.right()); ++x)
+            for (std::size_t channel = 0; channel < colors; ++channel)
+                cut.push_back(pixels.at((y * row + x) * channels + channel));
     return cut;
 }
 
