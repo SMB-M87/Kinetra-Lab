@@ -2286,7 +2286,10 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         const std::array core{center};
         frame.explain_world(core, radius, card);
     };
-    box(world.open_terrain() ? floor : world.bounds(), world_card(rules));
+    const auto land = world.open_terrain() ? floor : world.bounds();
+    box(land, world_card(rules));
+    if (application.sees(SeeLayer::ground))
+        box(land, "evo.overlay.ground");
     if (const auto *terrain = world.open_terrain())
         each_shown_tile(*terrain, look, eye, floor, [&](const OpenTile &tile) {
             if (tile.shaded)

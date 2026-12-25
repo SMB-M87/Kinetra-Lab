@@ -4,8 +4,10 @@
 #include "evo/configuration.h"
 #include "evo/inspection.h"
 #include "evo/ladder.h"
+#include "evo/presentation/ground_look.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/rule_panel.h"
+#include "world_drawing.h"
 
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/frame_time_graph.h>
@@ -40,9 +42,15 @@ constexpr float text = 1.4f, text_height = 7 * text;
 constexpr float strip_least_top = 36, strip_height = 30, see_gap = 6, see_pad = 8, see_label_width = 32;
 constexpr float see_inset = 8, see_button_height = 28, strip_button_height = 24;
 constexpr std::string_view see_hint = "Tap a creature: senses, goal, brain";
-constexpr std::array<std::string_view, see_layers.size()> see_cards{
-    "evo.lab.see_senses", "evo.lab.see_goals", "evo.lab.see_trails", "evo.lab.see_family",
-    "evo.lab.see_density"};
+constexpr auto layers_with_ground = [] {
+    std::array<SeeLayer, see_layers.size() + 1> layers{};
+    std::ranges::copy(see_layers, layers.begin());
+    layers.back() = SeeLayer::ground;
+    return layers;
+}();
+constexpr std::array<std::string_view, layers_with_ground.size()> see_cards{
+    "evo.lab.see_senses", "evo.lab.see_goals",   "evo.lab.see_trails",
+    "evo.lab.see_family", "evo.lab.see_density", "evo.lab.see_ground"};
 
 constexpr float panel_pad = 14, panel_top = 72, panel_margin = 10, panel_gap = 6, close_size = 24;
 constexpr float full_least = 520, tabbed_least = 168, sheet_least = 150, sheet_grip = 6;
@@ -291,7 +299,7 @@ std::optional<Rect> see_hint_rect(const Application &application, Vec2 viewport,
     if (!row || row->strip || touched(controls))
         return std::nullopt;
     const Vec2 size{kinetra::text_width(see_hint), 8};
-    const Vec2 corner{row->bounds.right() + edge, row->bounds.center().y - size.y / 2};
+    const Vec2 corner{row->bounds.right() + edge, row->buttons.front().center().y - size.y / 2};
     if (corner.x + size.x + edge > placed_hand(application, viewport, controls, theme, sheet).bounds().min.x)
         return std::nullopt;
     return Rect{corner, size};
@@ -378,9 +386,45 @@ TopBar top_bar(const Application &application, Vec2 viewport) {
     return bar;
 }
 
+std::span<const SeeLayer> see_row_layers(const Application &application) {
+    const bool with_ground = application.world().settings().ground.mode == GroundMode::on;
+    return std::span(layers_with_ground).first(with_ground ? layers_with_ground.size() : see_layers.size());
+}
+
+namespace {
+std::string mark_words(const ground_look::Mark &mark) {
+    return std::string(mark.name) + ' ' + ground_look::percent(mark.richness);
+}
+
+std::optional<GroundLegend> ground_legend(const Application &application, float room) {
+    if (!application.sees(SeeLayer::ground))
+        return std::nullopt;
+    GroundLegend legend;
+    Vec2 at{kinetra::text_width(ground_look::legend_title) + ground_look::mark_gap, 0};
+    float widest = at.x;
+    for (const auto &mark : ground_look::marks) {
+        const float width =
+            ground_look::swatch_size + ground_look::swatch_gap + kinetra::text_width(mark_words(mark));
+        if (at.x > 0 && at.x + width > room)
+            at = {0, at.y + ground_look::mark_line};
+        legend.marks.push_back(at);
+        widest = std::max(widest, at.x + width);
+        at.x += width + ground_look::mark_gap;
+    }
+    legend.bounds.size = {widest, at.y + ground_look::mark_line};
+    return legend;
+}
+
+float strip_legend_height(const Application &application, Vec2 viewport) {
+    const auto legend = ground_legend(application, viewport.x - 2 * see_gap);
+    return legend ? ground_look::strip_legend_gap + legend->bounds.size.y : 0;
+}
+}
+
 float chrome_bottom(const Application &application, Vec2 viewport) {
     const auto bar = top_bar(application, viewport);
-    return application.lab() && bar.two_rows ? std::max(bar.bottom, strip_least_top) + strip_height
+    return application.lab() && bar.two_rows ? std::max(bar.bottom, strip_least_top) + strip_height +
+                                                   strip_legend_height(application, viewport)
                                              : bar.bottom;
 }
 
@@ -397,34 +441,43 @@ std::optional<SeeRow> see_row(const Application &application, Vec2 viewport, con
         return std::nullopt;
     SeeRow row;
     row.strip = top_bar(application, viewport).two_rows;
+    const auto layers = see_row_layers(application);
     float width = see_label_width;
-    std::array<float, see_layers.size()> widths{};
-    for (std::size_t index = 0; index < see_layers.size(); ++index) {
-        widths[index] = kinetra::text_width(see_label(see_layers[index])) * text + 2 * see_pad;
+    std::vector<float> widths(layers.size());
+    for (std::size_t index = 0; index < layers.size(); ++index) {
+        widths[index] = kinetra::text_width(see_label(layers[index])) * text + 2 * see_pad;
         width += widths[index] + (index > 0 ? see_gap : 0);
     }
     const float button = row.strip ? strip_button_height : see_button_height;
     Vec2 at{};
     if (row.strip) {
-        const float bottom = chrome_bottom(application, viewport);
-        row.bounds = {{0, bottom - strip_height}, {viewport.x, strip_height}};
+        const float below = strip_legend_height(application, viewport);
+        const float top = chrome_bottom(application, viewport) - below - strip_height;
+        row.bounds = {{0, top}, {viewport.x, strip_height + below}};
+        row.ground = ground_legend(application, viewport.x - 2 * see_gap);
+        if (row.ground)
+            row.ground->bounds.corner = {see_gap, top + strip_height + ground_look::strip_legend_gap};
         row.longest_scroll = std::max(0.f, width + 2 * see_gap - viewport.x);
         at = {see_gap - std::clamp(application.see_scroll, 0.f, row.longest_scroll),
-              row.bounds.center().y - button / 2};
+              top + (strip_height - button) / 2};
     } else {
-        const Vec2 size{width + 2 * see_inset, button + 2 * see_inset};
+        row.ground = ground_legend(application, width);
+        const float above = row.ground ? row.ground->bounds.size.y + see_gap : 0;
+        const Vec2 size{width + 2 * see_inset, above + button + 2 * see_inset};
         const float floor = sheet ? sheet->bounds.top() : viewport.y;
         const float left = touched(controls) ? thumbs(viewport).left : HandToolbar::margin;
         row.bounds = {{left, std::max(chrome_bottom(application, viewport) + HandToolbar::margin,
                                       floor - HandToolbar::margin - size.y)},
                       size};
-        at = row.bounds.corner + Vec2{see_inset, see_inset};
+        if (row.ground)
+            row.ground->bounds.corner = row.bounds.corner + Vec2{see_inset, see_inset};
+        at = row.bounds.corner + Vec2{see_inset, see_inset + above};
     }
     row.label = {at.x, at.y + (button - text_height) / 2};
     at.x += see_label_width;
-    for (std::size_t index = 0; index < widths.size(); ++index) {
-        row.buttons[index] = {at, {widths[index], button}};
-        at.x += widths[index] + see_gap;
+    for (const float wide : widths) {
+        row.buttons.push_back({at, {wide, button}});
+        at.x += wide + see_gap;
     }
     return row;
 }
@@ -517,8 +570,10 @@ LabPress press_lab(const Application &application, Vec2 at, float minimum, Vec2 
     LabPress press;
     press.taken = on_lab_chrome(application, at, viewport, controls, theme);
     if (const auto row = see_row(application, viewport, controls, theme); row && row->bounds.contains(at)) {
+        if (row->ground && row->ground->bounds.contains(at))
+            return press;
         if (const auto hit = ui::touch_hit(row->buttons, at, minimum))
-            press.see = see_layers[*hit];
+            press.see = see_row_layers(application)[*hit];
         return press;
     }
     if (const auto panel = lab_panel(application, viewport, controls, theme);
@@ -559,6 +614,27 @@ void draw_view_switch(Runtime &runtime, const Application &application) {
         draw_cell(runtime, bar.views[view], view_labels[view], 1, application.lab() == (view == 1));
 }
 
+namespace {
+void draw_ground_legend(Runtime &runtime, const GroundLegend &legend) {
+    const auto corner = legend.bounds.corner;
+    kinetra::draw_text(runtime, ground_look::legend_title, kinetra::overlay::snapped(corner), 1,
+                       runtime.theme().colors.dim);
+    for (std::size_t index = 0; index < legend.marks.size(); ++index) {
+        const auto &mark = ground_look::marks[index];
+        const Vec2 at = corner + legend.marks[index],
+                   swatch{ground_look::swatch_size, ground_look::swatch_size};
+        kinetra::overlay::draw_rectangle(runtime, at, swatch, floor_color);
+        kinetra::overlay::draw_rectangle(runtime, at, swatch,
+                                         see_through(ground_look::pale, ground_look::pallor(mark.richness)));
+        kinetra::overlay::draw_outline(runtime, at, swatch, 1, runtime.theme().colors.border);
+        kinetra::draw_text(
+            runtime, mark_words(mark),
+            kinetra::overlay::snapped(at + Vec2{ground_look::swatch_size + ground_look::swatch_gap, 0}), 1,
+            ground_look::number_color(mark.richness));
+    }
+}
+}
+
 void draw_see_row(Runtime &runtime, const Application &application, const HandControls *controls) {
     const auto viewport = runtime.camera.viewport;
     const auto &theme = ui::overlay_theme(runtime);
@@ -573,9 +649,12 @@ void draw_see_row(Runtime &runtime, const Application &application, const HandCo
     if (!row->strip)
         kinetra::overlay::draw_outline(runtime, row->bounds.corner, row->bounds.size, 1, colors.border);
     kinetra::draw_text(runtime, "SEE", kinetra::overlay::snapped(row->label), text, colors.dim);
-    for (std::size_t index = 0; index < see_layers.size(); ++index)
-        draw_cell(runtime, row->buttons[index], see_label(see_layers[index]), text,
-                  application.sees(see_layers[index]));
+    const auto layers = see_row_layers(application);
+    for (std::size_t index = 0; index < layers.size(); ++index)
+        draw_cell(runtime, row->buttons[index], see_label(layers[index]), text,
+                  application.sees(layers[index]));
+    if (row->ground)
+        draw_ground_legend(runtime, *row->ground);
     if (const auto hint = see_hint_rect(application, viewport, controls, theme)) {
         const Vec2 around{see_pad, see_pad};
         kinetra::overlay::draw_rectangle(runtime, hint->corner - around, hint->size + around * 2,
@@ -654,13 +733,15 @@ void explain_see_row(ui::Frame &frame, const Application &application, Vec2 view
     if (!row)
         return;
     frame.explain(row->bounds, "evo.lab.see");
-    for (std::size_t index = 0; index < see_layers.size(); ++index) {
+    for (std::size_t index = 0; index < row->buttons.size(); ++index) {
         const auto &button = row->buttons[index];
         const float left = std::max(button.left(), row->bounds.left()),
                     right = std::min(button.right(), row->bounds.right());
         if (right > left)
             frame.explain({{left, button.top()}, {right - left, button.size.y}}, see_cards[index]);
     }
+    if (row->ground)
+        frame.explain(row->ground->bounds, "evo.overlay.ground");
     if (const auto hint = see_hint_rect(application, viewport, controls, frame.theme()))
         frame.explain(*hint, "evo.lab.hint");
 }
