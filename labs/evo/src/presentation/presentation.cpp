@@ -1687,7 +1687,7 @@ void explain_births_deaths(kinetra::ui::Frame &frame, const Application &applica
     for (const auto &blade : grass_blades(application.world(), eye, floor))
         segment(blade.from, blade.to, blade.width, "evo.object.grass");
     for (const auto &body : fallen_bodies(application, eye, floor)) {
-        const auto card = body_card(body.carcass.cause);
+        const auto card = body_card(body.carcass.cause, body.eaten_empty);
         frame.explain_world(body.core(), body.half_width, card);
         if (const auto &mark = body.mark) {
             const std::array box{mark->at({-1, -1}), mark->at({1, -1}), mark->at({1, 1}), mark->at({-1, 1})};

@@ -11,7 +11,7 @@ namespace evo::births_deaths_look {
 
 inline constexpr float faintest = 0.2f, whole_until = 0.75f;
 constexpr float strength(float share_left) {
-    return share_left <= 0 ? 0 : std::clamp(share_left / whole_until, faintest, 1.f);
+    return std::clamp(share_left / whole_until, faintest, 1.f);
 }
 
 inline constexpr float half_length = 1.3f, half_width = 0.82f, rim = 0.18f;

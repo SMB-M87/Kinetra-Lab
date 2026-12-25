@@ -321,6 +321,27 @@ why: The hunter swallows what it has room for; in a world with carcasses the res
 try: Follow a hunter by the scratches it leaves behind.
 ```
 
+```card id=evo.object.empty_body_starved
+title: Body: starved, nothing left
+what: A creature starved here, as the empty circle says. Its body lies here for a minute.
+why: Others ate what was left of it, so nothing is left to eat or to feed the ground.
+try: Look for those who ate here: they are often still close by.
+```
+
+```card id=evo.object.empty_body_aged
+title: Body: died of old age, nothing left
+what: A creature died of old age here, as the hourglass says. Its body lies here for a minute.
+why: Others ate what was left of it, so nothing is left to eat or to feed the ground.
+try: Compare it with a body that is brighter: that one still holds food.
+```
+
+```card id=evo.object.empty_body_caught
+title: Body: caught, nothing left
+what: A hunter caught a grazer here, as the scratches say. Its body lies here for a minute.
+why: The hunter, or others after it, ate what was left, so nothing is left to eat here.
+try: Follow a hunter: where it is not hungry, it leaves more on the body.
+```
+
 ```card id=evo.object.birth_ring
 title: Birth
 what: A child was born here: the ring fades in three seconds. It is drawn small until it is grown.

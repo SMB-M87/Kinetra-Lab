@@ -6821,3 +6821,46 @@ TEST_CASE("the chronicle's feed sorts named births and deaths between the world'
     REQUIRE(named_above > 0);
     REQUIRE(world_above > 0);
 }
+
+TEST_CASE("a body that others have eaten empty has a card that says so beside its cause, in every view, and "
+          "one that still holds something keeps its own (#637)") {
+    auto settings = evo::testing::calm(3, 3);
+    settings.carcasses.on = true;
+    const evo::World idle(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    const std::array<Vec2, 2> places{Vec2{-6, 0}, Vec2{6, 0}};
+    auto world =
+        evo::testing::with_creature_at(evo::testing::with_creature_at(idle, 0, places[0]), 1, places[1]);
+    world = evo::testing::with_last_days(evo::testing::with_energy(world, 1, 0.1f),
+                                         {{0, evo::Cause::starved}, {1, evo::Cause::aged}});
+    world.tick();
+    REQUIRE(world.creatures().size() == 1);
+    for (const std::size_t eaten : {0u, 1u}) {
+        const auto cause = eaten == 0 ? evo::Cause::starved : evo::Cause::aged;
+        const auto card = evo::body_card(cause, true);
+        CHECK(card != evo::body_card(cause));
+        CAPTURE(card);
+        const auto beside = evo::testing::with_energy(
+            evo::testing::with_creature_at(world, 0, places[eaten] + Vec2{0.6f, 0}), 0, 0.1f);
+        for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+            CAPTURE(view_name);
+            const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+            guide->view = view;
+            Window seen(evo::create_session(evo::World(beside), guide), screens[0]);
+            seen.application().time().set_paused(false);
+            run(*seen.session, seen.input, seen.camera, 10 * 60);
+            seen.application().time().set_paused(true);
+            REQUIRE(seen.application().bodies().size() == 2);
+            for (std::size_t body = 0; body < places.size(); ++body) {
+                const auto &lying = seen.application().bodies()[body];
+                REQUIRE((lying.left == 0) == (body == eaten));
+                seen.application().clear_selection();
+                seen.camera.position = lying.position;
+                seen.camera.pixels_per_unit = 60;
+                seen.frames();
+                CHECK(unexplained(*seen.session) == 0);
+                CHECK(shows(*seen.session, evo::body_card(lying.cause, body == eaten), true));
+                CHECK(shows(*seen.session, evo::body_card(lying.cause, body != eaten), true) == false);
+            }
+        }
+    }
+}

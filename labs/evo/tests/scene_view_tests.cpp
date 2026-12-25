@@ -1551,3 +1551,55 @@ TEST_CASE("grass colors only the cells richer than ordinary, in every view, and 
         CHECK(astray == 0);
     }
 }
+
+TEST_CASE("a body that others have eaten empty still shows its rim and its mark, in every view, until its "
+          "minute is over (#637)") {
+    Window window;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        auto settings = evo::testing::calm(2, 2);
+        settings.carcasses.on = true;
+        const evo::World idle(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+        const auto fallen = idle.creatures()[0].position;
+        auto world =
+            evo::testing::with_last_days(evo::testing::with_energy(idle, 0, 0.1f), {{0, evo::Cause::aged}});
+        world.tick();
+        REQUIRE(world.creatures().size() == 1);
+        world = evo::testing::with_energy(world, 0, 0.1f);
+        world = evo::testing::with_creature_at(world, 0, fallen + Vec2{0.6f, 0});
+        for (int second = 0; second < 5; ++second)
+            evo::testing::run(world, 60);
+        REQUIRE(world.carcasses()->lying().size() == 1);
+        REQUIRE(world.carcasses()->lying()[0].left == 0);
+        Played played(evo::testing::with_creature_at(world, 0, fallen + Vec2{9, 7}), view);
+        const auto changed = [&] {
+            played.look_at(fallen, 90);
+            const auto body = bodies_seen(played, view);
+            const auto with = played.picture(window.runtime);
+            const auto pixels = [&](Vec2 at) {
+                const auto pixel = kinetra_lab::testing::pixel_at(played.camera, view, at);
+                return 4 * (std::size_t(pixel.y) * std::size_t(desktop.x) + std::size_t(pixel.x));
+            };
+            const auto rim_at = [&](const evo::FallenBody &one) {
+                return pixels(one.carcass.position -
+                              one.side * (one.half_width - 0.5f * evo::births_deaths_look::rim * one.radius));
+            };
+            return std::tuple{body, with, body.empty() ? std::size_t{} : pixels(body[0].mark->center),
+                              body.empty() ? std::size_t{} : rim_at(body[0])};
+        };
+        const auto [bodies, with, mark, rim] = changed();
+        REQUIRE(bodies.size() == 1);
+        CHECK(bodies[0].eaten_empty);
+        CHECK(bodies[0].strength == evo::births_deaths_look::faintest);
+        played.run(56 * 60);
+        REQUIRE(played.application().bodies().empty());
+        const auto [none, without, nowhere, nothing] = changed();
+        REQUIRE(none.empty());
+        for (const auto at : {mark, rim}) {
+            int apart = 0;
+            for (std::size_t part = at; part < at + 3; ++part)
+                apart = std::max(apart, std::abs(int(with[part]) - int(without[part])));
+            CHECK(apart > 12);
+        }
+    }
+}

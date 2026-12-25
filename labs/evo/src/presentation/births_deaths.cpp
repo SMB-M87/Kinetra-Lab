@@ -28,17 +28,17 @@ LifeEnd life_end(Cause cause) {
     return LifeEnd::alive;
 }
 
-std::string_view body_card(Cause cause) {
+std::string_view body_card(Cause cause, bool eaten_empty) {
     switch (cause) {
     case Cause::starved:
-        return "evo.object.body_starved";
+        return eaten_empty ? "evo.object.empty_body_starved" : "evo.object.body_starved";
     case Cause::aged:
-        return "evo.object.body_aged";
+        return eaten_empty ? "evo.object.empty_body_aged" : "evo.object.body_aged";
     case Cause::caught:
     case Cause::left:
         break;
     }
-    return "evo.object.body_caught";
+    return eaten_empty ? "evo.object.empty_body_caught" : "evo.object.body_caught";
 }
 
 namespace {
@@ -73,7 +73,7 @@ std::vector<FallenBody> fallen_bodies(const Application &application, const kine
         const float radius =
             settings.creature_radius * carcass.body.size * application.births_deaths().shown_grown(carcass);
         const float across = 2 * radius * pixels;
-        if (strength <= 0 || !(across >= look::drawn_from_pixels))
+        if (!(across >= look::drawn_from_pixels))
             continue;
         const auto scale = scale_of(carcass.body);
         FallenBody body{.carcass = carcass,
@@ -83,6 +83,7 @@ std::vector<FallenBody> fallen_bodies(const Application &application, const kine
                         .half_length = look::half_length * radius * scale.length,
                         .half_width = look::half_width * radius * scale.width,
                         .strength = strength,
+                        .eaten_empty = carcass.left <= 0,
                         .detailed = across >= look::detailed_from_pixels,
                         .mark = {}};
         const float longest = std::max(body.half_length, body.half_width);

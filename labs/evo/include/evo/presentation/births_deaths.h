@@ -17,7 +17,7 @@
 namespace evo {
 
 LifeEnd life_end(Cause cause);
-std::string_view body_card(Cause cause);
+std::string_view body_card(Cause cause, bool eaten_empty = false);
 
 struct CauseMark {
     kinetra::Vec2 center, right, up;
@@ -31,7 +31,7 @@ struct FallenBody {
     kinetra::Vec2 along, side;
     float half_length{}, half_width{};
     float strength{};
-    bool detailed{};
+    bool eaten_empty{}, detailed{};
     std::optional<CauseMark> mark;
 
     std::array<kinetra::Vec2, 2> core() const {
