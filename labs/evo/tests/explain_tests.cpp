@@ -6547,8 +6547,9 @@ TEST_CASE("in every world and every view each body has the card of its cause, an
     }
 }
 
-TEST_CASE("a birth's ring and the line to its parent have cards in every view, for as long as each is drawn; "
-          "with FAMILY on LAB's own line stands alone (#637)") {
+TEST_CASE(
+    "a birth's ring and the line to its parent have cards in every view for as long as each is drawn, and "
+    "with FAMILY on LAB's own line stands alone (#637)") {
     for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
         CAPTURE(view_name);
         const auto guide = std::make_shared<kinetra_lab::GuideMemory>();

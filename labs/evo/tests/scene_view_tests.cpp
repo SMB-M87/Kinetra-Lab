@@ -202,14 +202,14 @@ const std::vector<Named> &all_worlds() {
              settings.tools = true;
              return evo::World{settings, 7, evo::graduate_founders(evo::stored_schools())};
          }},
-        {"open with plants", [] { return habitat(evo::Habitat::open, true); }},
-        {"births and deaths", [] { return evo::testing::with_every_death(); }}};
+        {"open with plants", [] { return habitat(evo::Habitat::open, true); }}};
     return worlds;
 }
 
 std::vector<Named> all_worlds_with_and_without_ground() {
     auto worlds = all_worlds();
-    for (const auto &[name, make] : all_worlds())
+    worlds.push_back({"births and deaths", [] { return evo::testing::with_every_death(); }});
+    for (const auto &[name, make] : std::vector(worlds))
         if (name != "open with plants")
             worlds.push_back(
                 {name + " with ground", [make] { return evo::testing::with_richness(make(), {}, 1); }});
