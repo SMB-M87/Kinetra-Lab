@@ -8,8 +8,10 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -370,4 +372,337 @@ TEST_CASE("the rules tell how long until the next group enters and how large it 
     }
     CHECK_FALSE(next(120));
     CHECK_FALSE(scene.rules().next_group(1, 120));
+}
+
+TEST_CASE("doors that open and close on one tick each keep their own place among the walls (#911)") {
+    SceneLayout layout;
+    layout.radius = 0.45f;
+    layout.props = true;
+    for (int i = 0; i < 5; ++i)
+        layout.walls.push_back(named(Wall::box({-18 + 4 * float(i), -10}, {0.5f, 3}), std::to_string(i)));
+    layout.walls[2] = named(Wall::circle({-10, -10}, 1.5f), "2");
+    const auto alternating = [](std::string wall, float at) {
+        auto rule = opens(std::move(wall), at, 1);
+        rule.every = 2;
+        return rule;
+    };
+    layout.rules = {alternating("3", 0), alternating("0", 1), alternating("2", 1), alternating("4", 0)};
+    auto scene = scene_of(layout);
+    for (int i = 0; i < 120 * 6; ++i) {
+        CAPTURE(i);
+        run(scene, 1);
+        const bool even = i / 120 % 2 == 0;
+        const auto doors = scene.rules().doors();
+        REQUIRE(doors.size() == 4);
+        for (const auto &door : doors)
+            REQUIRE(door.open == ((door.name == "3" || door.name == "4") == even));
+        require_walls_in_order(scene, layout);
+    }
+}
+
+TEST_CASE("a door whose openings follow each other without a pause stays open (#911)") {
+    auto whole = opens("door", 1, 1.1f);
+    whole.every = 1.1f;
+    whole.times = 3;
+    const auto first = opens("door", 1, 1.5f), second = opens("door", 2.5f, 1.8f);
+    for (const auto &rules : {std::vector{whole}, std::vector{first, second}}) {
+        CAPTURE(rules.size());
+        auto scene = scene_of(split_by_door(rules));
+        run(scene, 120);
+        REQUIRE_FALSE(door_open(scene));
+        const auto before = scene.streamer().navigation_revision();
+        for (int i = 120; i < 516; ++i) {
+            CAPTURE(i);
+            run(scene, 1);
+            REQUIRE(door_open(scene));
+        }
+        CHECK(scene.streamer().navigation_revision() == before + 1);
+        run(scene, 1);
+        CHECK_FALSE(door_open(scene));
+    }
+}
+
+TEST_CASE("a door keeps its seconds when the tick rate changes while it is open or closed (#911)") {
+    auto rule = opens("door", 1, 1.5f);
+    rule.every = 3;
+    auto scene = scene_of(split_by_door({rule}));
+    constexpr int rates[]{120, 50, 240, 33, 90};
+    double elapsed = 0;
+    int moves = 0;
+    for (int i = 0; i < 1600; ++i) {
+        const int rate = rates[std::size_t(i / 37) % std::size(rates)];
+        CAPTURE(i);
+        CAPTURE(elapsed);
+        const bool before = door_open(scene);
+        run(scene, 1, 1.f / float(rate));
+        moves += before != door_open(scene);
+        const double phase = std::fmod(elapsed - 1 + 3, 3);
+        const double nearest = std::min({phase, std::abs(phase - 1.5), 3 - phase});
+        if (nearest > 0.51 / rate)
+            REQUIRE(door_open(scene) == (elapsed > 1 && phase < 1.5));
+        elapsed += 1.0 / rate;
+    }
+    CHECK(moves >= 10);
+}
+
+TEST_CASE("a door that opens at the start is open from the first tick, for one tick at the least (#911)") {
+    auto scene = scene_of(split_by_door({opens("door", 0, 1), opens("door", 2, 0.0001f)}));
+    CHECK_FALSE(door_open(scene));
+    for (int i = 0; i < 360; ++i) {
+        CAPTURE(i);
+        run(scene, 1);
+        REQUIRE(door_open(scene) == (i < 120 || i == 240));
+    }
+}
+
+TEST_CASE("a prop that rests on a door falls once it opens (#911)") {
+    SceneLayout layout;
+    layout.props = true;
+    layout.walls = {named(Wall::box({-12, 3}, {2, 0.35f}), "floor")};
+    layout.rules = {opens("floor", 6, 2)};
+    auto scene = scene_of(layout);
+    scene.set_gravity({0, -9.81f});
+    const auto prop = scene.bodies().movers()[1];
+    scene.moving_body(prop).restitution = 0;
+    scene.moving_body(prop).angular_velocity = 0;
+    run(scene, 120 * 6);
+    REQUIRE_FALSE(door_open(scene));
+    const float rests = scene.bodies().body(prop).position.y;
+    REQUIRE(rests == doctest::Approx(4.2f).epsilon(0.02));
+    run(scene, 40);
+    REQUIRE(door_open(scene));
+    CHECK(rests - scene.bodies().body(prop).position.y == doctest::Approx(9.81f / 18).epsilon(0.04));
+}
+
+TEST_CASE("agents under way take the way that is open from the moment a door moves (#911)") {
+    const auto after_move = [](float opens_at, float seconds) {
+        auto layout = split_by_door({wave(4, {{12, 0}}), opens("door", opens_at, seconds)});
+        layout.walls.pop_back();
+        layout.walls.push_back(Wall::box({0, -6}, {0.35f, 4}));
+        auto scene = scene_of(layout);
+        run(scene, 120 * 3);
+        REQUIRE(count(scene) == 4);
+        const auto planned_length = [&] {
+            float length = 0;
+            Vec2 from = position(scene, 0);
+            for (const auto point : scene.population().agents()[0].route()) {
+                length += kinetra::distance(from, point);
+                from = point;
+            }
+            return length;
+        };
+        const bool open = door_open(scene);
+        const float before = planned_length();
+        run(scene, 2);
+        REQUIRE(door_open(scene) != open);
+        const float change = planned_length() - before;
+        for (int i = 0; i < 120 * 10; ++i) {
+            run(scene, 1);
+            REQUIRE(deepest_in_walls(scene) <= demo::testing::max_penetration);
+        }
+        CHECK(count(scene) == 0);
+        return change;
+    };
+    CHECK(after_move(0, 3) > 3);
+    CHECK(after_move(3, 20) < -3);
+}
+
+TEST_CASE("a passing plan ends when a door moves, and both agents still arrive (#911)") {
+    auto layout = split_by_door({opens("door", 3000, 1)});
+    layout.walls.erase(layout.walls.begin());
+    layout.homes = {{-10, 9}, {10, 9}};
+    const auto two = [&] {
+        auto scene = scene_of(layout);
+        scene.set_passing(true);
+        run(scene, 1);
+        scene.command_agent(0, {10, 9});
+        scene.command_agent(1, {-10, 9});
+        return scene;
+    };
+    auto undisturbed = two();
+    int formed = 0;
+    while (undisturbed.passing().plans().empty()) {
+        REQUIRE(++formed < 120 * 20);
+        run(undisturbed, 1);
+    }
+    run(undisturbed, 21);
+    REQUIRE(undisturbed.passing().plans().size() == 1);
+    const auto plan = undisturbed.passing().plans()[0].id;
+
+    layout.rules[0].at = float(formed + 21) / 120;
+    auto scene = two();
+    run(scene, formed + 20);
+    REQUIRE_FALSE(door_open(scene));
+    REQUIRE(scene.passing().plans().size() == 1);
+    REQUIRE(scene.passing().plans()[0].id == plan);
+    run(scene, 1);
+    REQUIRE(door_open(scene));
+    for (const auto &now : scene.passing().plans())
+        CHECK(now.id != plan);
+    std::vector<float> nearest(2, 20);
+    for (int i = 0; i < 120 * 10; ++i) {
+        run(scene, 1);
+        nearest[0] = std::min(nearest[0], kinetra::distance(position(scene, 0), {10, 9}));
+        nearest[1] = std::min(nearest[1], kinetra::distance(position(scene, 1), {-10, 9}));
+    }
+    CHECK(nearest[0] < 0.5f);
+    CHECK(nearest[1] < 0.5f);
+}
+
+TEST_CASE("a group whose entrance lies in a doorway enters while the door is open and holds it (#911)") {
+    auto group = wave(2, {{12, 0}}, 0);
+    group.enter.area = {{-0.2f, -1.5f}, {0.2f, 1.5f}};
+    auto scene = scene_of(split_by_door({group, opens("door", 2, 0.25f)}));
+    run(scene, 240);
+    REQUIRE(count(scene) == 0);
+    run(scene, 1);
+    REQUIRE(door_open(scene));
+    REQUIRE(count(scene) == 2);
+    bool closed = false;
+    for (int i = 0; i < 120 * 10; ++i) {
+        run(scene, 1);
+        REQUIRE(deepest_in_walls(scene) <= demo::testing::max_penetration);
+        closed = closed || !door_open(scene);
+    }
+    CHECK(closed);
+    CHECK(count(scene) == 0);
+}
+
+TEST_CASE("placing the agents by code leaves a door as it is and ends its rule (#911)") {
+    for (const bool open : {false, true}) {
+        CAPTURE(open);
+        auto layout = split_by_door({opens("door", 1, 1)});
+        layout.homes = {{-5, 0}};
+        auto scene = scene_of(layout);
+        run(scene, open ? 150 : 60);
+        REQUIRE(door_open(scene) == open);
+        const auto walls = scene.streamer().loaded().size();
+        scene.place_agents(scene.bodies().movers().subspan(1), 7);
+        run(scene, 120 * 3);
+        CHECK(scene.rules().doors().empty());
+        CHECK(scene.streamer().loaded().size() == walls);
+        CHECK(scene.streamer().navigation().path({-3, 0}, {3, 0}).empty() != open);
+    }
+}
+
+TEST_CASE("a stop on this side of a door is reached whether the door is open or closed (#911)") {
+    for (const float at : {0.f, 100.f}) {
+        CAPTURE(at);
+        auto scene = scene_of(split_by_door({wave(3, {{-3, 0}, {-3, 6}, {-12, 6}}), opens("door", at, 100)}));
+        run(scene, 120 * 25);
+        CHECK(count(scene) == 0);
+    }
+}
+
+TEST_CASE("an agent beside a wall has not reached the stop behind it, be it a door or not (#911)") {
+    for (const float height : {0.f, 9.f}) {
+        CAPTURE(height);
+        auto scene = scene_of(
+            split_by_door({wave(1, {{-4, height}, {0.9f, height}, {-12, 6}}), opens("door", 40, 30)}));
+        run(scene, 120 * 20);
+        REQUIRE(count(scene) == 1);
+        const auto body = scene.rules().travellers()[0].body;
+        scene.moving_body(body).position = {-0.9f, height};
+        for (int i = 0; i < 10; ++i) {
+            run(scene, 1);
+            REQUIRE(kinetra::distance(position(scene, 0), {0.9f, height}) < 1.9f);
+            REQUIRE(scene.rules().travellers()[0].next == 1);
+        }
+        run(scene, 120 * 18);
+        REQUIRE(scene.rules().travellers()[0].next == 1);
+        run(scene, 120 * 25);
+        CHECK(count(scene) == 0);
+    }
+}
+
+TEST_CASE("agents that a script or the player sends through a door wait for it and go on (#911)") {
+    auto layout = split_by_door({opens("door", 12, 12)});
+    layout.homes = {{-5, 0}};
+    SUBCASE("the script") {
+        layout.script = ShuttlePlan{.stops = {{{5, 0}, {5, 3}}}, .turn = Turn::alone, .pause = 1};
+        auto scene = scene_of(layout);
+        run(scene, 120 * 12);
+        REQUIRE(position(scene, 0).x < -0.8f);
+        run(scene, 120 * 11);
+        CHECK(position(scene, 0).x > 0.8f);
+    }
+    SUBCASE("the player") {
+        auto scene = scene_of(layout);
+        run(scene, 1);
+        scene.command_agent(0, {5, 0});
+        run(scene, 120 * 12 - 1);
+        REQUIRE(position(scene, 0).x < -0.8f);
+        float nearest = 10;
+        for (int i = 0; i < 120 * 6; ++i) {
+            run(scene, 1);
+            nearest = std::min(nearest, kinetra::distance(position(scene, 0), {5, 0}));
+        }
+        CHECK(nearest < 0.5f);
+    }
+}
+
+TEST_CASE("waves both ways through doors lose nobody, stay out of the walls and repeat bit for bit (#911)" *
+          doctest::test_suite("long")) {
+    auto layout = split_by_door({});
+    layout.walls.push_back(named(Wall::circle({6, 0}, 1.5f), "round"));
+    auto east = wave(8, {{-6, 0}, {18, 2}}), back = wave(6, {{6, -4}, {-18, -4}}, 2);
+    back.enter.area = {{17, -3}, {21, 3}};
+    auto door = opens("door", 3, 4), round = opens("round", 2, 3);
+    east.every = 9;
+    east.times = back.times = 4;
+    back.every = 8;
+    door.every = 7;
+    round.every = 5;
+    layout.rules = {east, door, back, round};
+    for (const bool flow_fields : {false, true}) {
+        CAPTURE(flow_fields);
+        auto first = scene_of(layout), second = scene_of(layout);
+        for (auto *scene : {&first, &second}) {
+            scene->set_passing(true);
+            scene->tuning().paths.flow_fields = flow_fields;
+        }
+        std::size_t most = 0;
+        for (int i = 0; i < 120 * 90; ++i) {
+            CAPTURE(i);
+            run(first, 1);
+            run(second, 1);
+            demo::testing::require_crowd_invariants(first, i);
+            REQUIRE(deepest_in_walls(first) <= demo::testing::max_penetration);
+            if (i % 60 == 0)
+                REQUIRE(first.fingerprint() == second.fingerprint());
+            const int since = i % 840;
+            if (since >= 360)
+                REQUIRE(door_open(first));
+            most = std::max(most, count(first));
+        }
+        CHECK(first.fingerprint() == second.fingerprint());
+        CHECK(most > 8);
+        CHECK(count(first) == 0);
+    }
+}
+
+TEST_CASE("the time until the next group is the same at every tick rate and ends with the last one (#911)") {
+    auto rule = wave(4, {{20, 0}}, 0);
+    rule.every = 2.5f;
+    rule.times = 2;
+    auto once = wave(2, {{20, 0}}, 1);
+    auto scene = scene_of(split_by_door({rule, once}));
+    for (const double rate : {30.0, 120.0, 1000.0}) {
+        REQUIRE(scene.rules().next_group(0, rate));
+        CHECK(scene.rules().next_group(0, rate)->seconds == 0);
+        CHECK(scene.rules().next_group(0, rate)->agents == 4);
+        CHECK(scene.rules().next_group(1, rate)->seconds == doctest::Approx(1));
+        CHECK(scene.rules().next_group(1, rate)->agents == 2);
+    }
+    run(scene, 90);
+    for (const double rate : {60.0, 120.0, 1000.0}) {
+        CHECK(scene.rules().next_group(0, rate)->seconds == doctest::Approx(1.75));
+        CHECK(scene.rules().next_group(1, rate)->seconds == doctest::Approx(0.25));
+    }
+    run(scene, 60);
+    CHECK_FALSE(scene.rules().next_group(1, 120));
+    REQUIRE(scene.rules().next_group(0, 120));
+    run(scene, 160);
+    CHECK_FALSE(scene.rules().next_group(0, 120));
+    CHECK_THROWS_AS(scene.rules().next_group(2, 120), std::out_of_range);
 }
