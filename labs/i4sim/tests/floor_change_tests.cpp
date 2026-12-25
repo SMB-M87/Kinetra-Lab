@@ -299,6 +299,34 @@ TEST_CASE("an order that waits behind a wall takes the mover that a change adds 
     CHECK(changed.fleet().movers[12].product.has_value());
 }
 
+TEST_CASE("orders that wait after a change do not each look through the stations again in every tick") {
+    constexpr int stations = 60, half_a_second = 100;
+    constexpr std::size_t kinds_of_order = 2;
+    for (const int movers : {40, 240}) {
+        const auto floor = test::walled_floor(movers, stations);
+        Simulation run(floor, 7);
+        run.run();
+        tick(run, movers);
+        auto changed = changed_floor(run, edited(delete_piece(floor, {PieceKind::mover, 0})));
+        const auto most_looks_in_a_tick = [&] {
+            std::size_t most = 0;
+            for (int i = 0; i < 3 * half_a_second; ++i) {
+                changed.tick();
+                REQUIRE(carried_orders(changed) == 0);
+                most = std::max(most, changed.production().stations_looked_at());
+            }
+            return most;
+        };
+        CAPTURE(movers);
+        REQUIRE(changed.production().products().size() == std::size_t(movers));
+        CHECK(most_looks_in_a_tick() <= 2 * kinds_of_order * stations);
+        for (std::size_t i = 0; i < changed.fleet().movers.size(); ++i)
+            changed.toggle_mover(i);
+        tick(changed, half_a_second);
+        CHECK(most_looks_in_a_tick() <= 2 * kinds_of_order * stations);
+    }
+}
+
 TEST_CASE("other cells, scale, queues or time cap are refused") {
     auto run = factory();
     tick(run, 100);
