@@ -317,6 +317,31 @@ TEST_CASE("a carried order gets past more stations without a route than one look
     check_order_gets_past_the_alcoves(12);
 }
 
+TEST_CASE("a carried order gets past a station without a route while a failed mover holds its mover up") {
+    auto floor = floor_with_alcoves(1);
+    floor.movers.push_back(mover_at("failed", middle(0, 2)));
+    auto run = started(floor);
+    run.add_product(ProductKind::trimmer);
+    tick(run, 160);
+    REQUIRE(run.production().products().at(0).mover == 0);
+    run.toggle_producer(2);
+    auto changed = changed_floor(run, near_station_walled_in(floor));
+    tick(changed, 5);
+    REQUIRE(changed.move_to(1, middle(1, 2)));
+    tick(changed, 100);
+    changed.toggle_mover(1);
+    tick(changed, 1000);
+    const auto &carrier = changed.fleet().movers[0];
+    const auto &order = changed.production().products().at(0);
+    REQUIRE(!order.producer);
+    REQUIRE(carrier.moving());
+    REQUIRE(changed.fleet().progress[0].no_progress > 0);
+
+    changed.toggle_producer(2);
+    tick(changed, 1000);
+    CHECK(order.producer == 2);
+}
+
 TEST_CASE("the forecast of a deletion sends a carried order to a stop beside a wall, as the run does") {
     auto floor = without_the_near_station(fine_floor({2050, 590}));
     floor.producers.insert(floor.producers.begin(),

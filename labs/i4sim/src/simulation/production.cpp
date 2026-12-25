@@ -313,8 +313,12 @@ bool Production::join_in_reach(Product &product, Goals &goals, std::vector<Vec2>
         skipped_[station] = true;
         if (carried && searched) {
             failed_searches_ += !more_orders_than_looks_;
-            if (const auto reached = reached_in_turn(product, goals, departure))
-                return join(*reached);
+            const auto &m = movers[*product.mover];
+            const bool gets_on =
+                m.moving() && goals.fleet.progress[*product.mover].no_progress < goals.motion.obstruction;
+            if (!gets_on)
+                if (const auto reached = reached_in_turn(product, goals, departure))
+                    return join(*reached);
             departure_waits_[product.id] = goals.tick;
             return false;
         }
