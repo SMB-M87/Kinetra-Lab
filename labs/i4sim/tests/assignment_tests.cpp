@@ -5,6 +5,7 @@
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/floor_changes.h"
 #include "i4sim/testing/invariants.h"
+#include "i4sim/testing/walled_floor.h"
 
 #include <doctest/doctest.h>
 #include <kinetra/simulation/math.h>
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <random>
@@ -329,6 +331,147 @@ TEST_CASE("work and a mover kept apart by a closed aisle are matched within 0.15
     CHECK(waited == retry / 2 + 1);
 }
 
+TEST_CASE("work assigned together goes on at once on a full floor whose stations no mover reaches" *
+          doctest::timeout(20)) {
+    auto simulation = working(test::walled_floor(500, 337));
+    simulation.set_workload(true);
+    for (int tick = 0; tick < 50; ++tick)
+        simulation.tick();
+    REQUIRE(simulation.production().products().size() == 50);
+    CHECK(std::ranges::none_of(simulation.production().products(),
+                               [](const Product &product) { return product.mover.has_value(); }));
+}
+
+TEST_CASE("on a floor cut in two the movers of each part get the work of that part, however much is left "
+          "over in the other" *
+          doctest::timeout(20)) {
+    constexpr int wall = 30, rows = 30;
+    std::vector<Cell> movers, stations{{15, 13}, {21, 7}}, walls;
+    for (int row = 0; row < rows; ++row)
+        walls.push_back({wall, row});
+    for (int row = 0; row < rows; row += 3)
+        for (int column = 0; column < wall; column += 2)
+            movers.push_back({column, row});
+    movers.push_back({33, 1});
+    movers.push_back({33, 27});
+    for (int row = 2; row < rows; row += 3)
+        for (int column = 36; column < 50; column += 3)
+            stations.push_back({column, row});
+    auto simulation = working(hall({51, rows}, movers, stations, walls));
+    for (std::size_t i = 0; i < stations.size(); ++i)
+        simulation.add_product(ProductKind::trimmer);
+    const auto retry = steps_in(0.15, simulation.motion_settings());
+    for (std::uint64_t tick = 0; tick < 20 * retry; ++tick) {
+        simulation.tick();
+        std::vector<std::uint64_t> served;
+        for (const auto &p : simulation.production().products()) {
+            REQUIRE(p.producer == std::size_t(p.id - 1));
+            if (!p.mover)
+                continue;
+            served.push_back(p.id);
+            REQUIRE((movers[*p.mover].column < wall) == (stations[*p.producer].column < wall));
+        }
+        REQUIRE(served == std::vector<std::uint64_t>{1, 2, 3, 4});
+    }
+}
+
+TEST_CASE("a floor cut in three serves the stations each part serves alone, with the same total way") {
+    constexpr int wall = 8, idle_part = 18;
+    const Cell size{idle_part + 1, 6};
+    std::mt19937 random(1734);
+    std::size_t served_in_both = 0, left_over = 0;
+    for (int round = 0; round < 60; ++round) {
+        CAPTURE(round);
+        std::vector<Cell> walls, movers, stations;
+        for (int row = 0; row < size.row; ++row)
+            for (const int column : {wall, idle_part - 1})
+                walls.push_back({column, row});
+        for (const int first : {0, wall + 1}) {
+            std::vector<Cell> cells;
+            for (int row = 0; row < size.row; ++row)
+                for (int column = first; column < first + wall; ++column)
+                    cells.push_back({column, row});
+            for (std::size_t i = cells.size() - 1; i > 0; --i)
+                std::swap(cells[i], cells[random() % (i + 1)]);
+            const auto next = cells.begin();
+            movers.insert(movers.end(), next, next + (first == 0 ? 2 : 4));
+            stations.insert(stations.end(), next + 4, next + 7);
+            walls.insert(walls.end(), next + 7, next + 17);
+        }
+        for (std::size_t i = stations.size() - 1; i > 0; --i)
+            std::swap(stations[i], stations[random() % (i + 1)]);
+        for (int row = 0; row < size.row; ++row)
+            movers.push_back({idle_part, row});
+
+        struct Served {
+            std::vector<std::pair<int, int>> stations;
+            double travel{};
+        };
+        const auto serve = [&](const auto &here) {
+            std::vector<Cell> some_movers, some_stations;
+            std::ranges::copy_if(movers, std::back_inserter(some_movers), here);
+            std::ranges::copy_if(stations, std::back_inserter(some_stations), here);
+            auto simulation = working(hall(size, some_movers, some_stations, walls));
+            const auto before = simulation;
+            for (std::size_t i = 0; i < some_stations.size(); ++i)
+                simulation.add_product(ProductKind::trimmer);
+            simulation.tick();
+            Served served;
+            for (const auto &p : simulation.production().products()) {
+                REQUIRE(p.producer == std::size_t(p.id - 1));
+                if (!p.mover)
+                    continue;
+                const Cell station = some_stations[*p.producer];
+                const auto route = detail::plan_route(before.floor_plan(), before.fleet(),
+                                                      detail::per_tick_settings(before.motion_settings()),
+                                                      *p.mover, center(station), true);
+                REQUIRE_FALSE(route.empty());
+                served.stations.emplace_back(station.column, station.row);
+                served.travel += kinetra::polyline_length(center(some_movers[*p.mover]), route);
+            }
+            std::ranges::sort(served.stations);
+            return served;
+        };
+        const auto left = serve([](Cell cell) { return cell.column < wall || cell.column == idle_part; });
+        const auto right = serve([](Cell cell) { return cell.column > wall; });
+        const auto whole = serve([](Cell) { return true; });
+        auto apart = left.stations;
+        apart.insert(apart.end(), right.stations.begin(), right.stations.end());
+        std::ranges::sort(apart);
+        CHECK(whole.stations == apart);
+        CHECK(whole.travel == doctest::Approx(left.travel + right.travel).epsilon(1e-6));
+        served_in_both += !left.stations.empty() && !right.stations.empty() ? 1U : 0U;
+        left_over += apart.size() < stations.size() ? 1U : 0U;
+    }
+    CHECK(served_in_both > 30);
+    CHECK(left_over > 30);
+}
+
+TEST_CASE("rushed work behind a wall takes no mover from the ordinary work on this side") {
+    const std::vector<Cell> movers{{4, 0}, {8, 2}, {17, 0}, {17, 2}}, stations{{1, 0}, {15, 0}},
+        walls{{12, 0}, {12, 1}, {12, 2}, {16, 0}, {16, 1}, {16, 2}};
+    auto simulation = working(hall({18, 3}, movers, stations, walls));
+    std::vector<std::uint64_t> here, behind;
+    for (int pair = 0; pair < 2; ++pair) {
+        here.push_back(simulation.add_product(ProductKind::trimmer));
+        behind.push_back(simulation.add_product(ProductKind::trimmer));
+    }
+    simulation.tick();
+    REQUIRE(simulation.production().producers()[0].queue == here);
+    REQUIRE(simulation.production().producers()[1].queue == behind);
+    REQUIRE(mover_of(simulation, here[0]) == 0U);
+    REQUIRE(mover_of(simulation, here[1]) == 1U);
+    REQUIRE(simulation.disrupt({DisruptionKind::rush_order, std::size_t(behind[1]), true}));
+    const auto retry = steps_in(0.15, simulation.motion_settings());
+    for (std::uint64_t tick = 0; tick < 3 * retry; ++tick) {
+        simulation.tick();
+        REQUIRE(mover_of(simulation, here[0]) == 0U);
+        REQUIRE(mover_of(simulation, here[1]) == 1U);
+        REQUIRE_FALSE(mover_of(simulation, behind[0]));
+        REQUIRE_FALSE(mover_of(simulation, behind[1]));
+    }
+}
+
 TEST_CASE("when movers are scarce an older product is not passed over for a nearer newer one, and one that "
           "cannot be served keeps no mover from a newer one") {
     const std::vector<Cell> movers{{5, 1}, {10, 0}, {11, 1}}, stations{{1, 1}, {7, 1}, {14, 1}},
@@ -524,6 +667,30 @@ TEST_CASE("a wall that comes between work and its mover gives the work to anothe
         CHECK(changed.production().producers()[0].queue == std::vector<std::uint64_t>{first, second});
         simulation.tick();
         CHECK(mover_of(simulation, second) == 1U);
+    }
+}
+
+TEST_CASE("work behind a wall gets its mover within 0.15 s of the wall's removal") {
+    const std::vector<Cell> movers{{2, 1}}, stations{{10, 1}}, walls{{6, 0}, {6, 1}, {6, 2}};
+    for (const auto assignment : {WorkAssignment::nearest, WorkAssignment::together}) {
+        CAPTURE(int(assignment));
+        auto simulation =
+            working(with_last_station(hall({13, 3}, movers, stations, walls), {0, 0}), assignment);
+        const auto id = simulation.add_product(ProductKind::trimmer);
+        const auto retry = steps_in(0.15, simulation.motion_settings());
+        for (std::uint64_t tick = 0; tick < 2 * retry + retry / 2; ++tick) {
+            simulation.tick();
+            REQUIRE_FALSE(mover_of(simulation, id));
+        }
+        auto opened = simulation.blueprint();
+        opened.zones.erase(opened.zones.begin() + 1);
+        auto changed = changed_floor(simulation, std::move(opened));
+        finishes_its_work(changed, 1);
+        for (std::uint64_t tick = 0; tick < retry && !mover_of(changed, id); ++tick)
+            changed.tick();
+        CHECK(mover_of(changed, id) == 0U);
+        simulation.tick();
+        CHECK_FALSE(mover_of(simulation, id));
     }
 }
 
