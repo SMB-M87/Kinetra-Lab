@@ -316,8 +316,7 @@ void Planning::release(std::size_t index, const MoverPlan &old, double now) {
 bool Planning::plan(const Fleet &fleet, const PerTickSettings &motion, std::size_t index, double now) {
     ++counts_.plans;
     auto &plan = plans_[index];
-    if (!plan.blocked)
-        stand(fleet, index, now);
+    stand(fleet, index, now);
     plan.tried = now;
     const auto others = obstacles(fleet, index, now);
     const float margin = braking_distance(motion.speed, motion.acceleration_limit);
@@ -456,6 +455,10 @@ void Planning::update(const FloorPlan &floor, const Fleet &fleet, const PerTickS
         const bool still_blocked = mover.blocked;
         const MoverPlan old = mover;
         const bool found = plan(fleet, motion, *next, now);
+        if (!found && still_blocked) {
+            mover.position = old.position;
+            mover.segments = old.segments;
+        }
         if (found || !still_blocked)
             claim(*next);
         pending_[*next] = PlanCause::none;

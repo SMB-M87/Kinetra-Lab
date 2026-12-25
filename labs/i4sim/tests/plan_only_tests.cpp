@@ -513,6 +513,27 @@ TEST_CASE("a mover without a plan that stops elsewhere is planned from there, an
     CHECK(set.planning.counts().plans == plans);
 }
 
+TEST_CASE("a mover that drives on without a plan keeps its claim, and its next plan starts where it is") {
+    const Vec2 from = cell(2, 6), taken = cell(8, 6), later = from + Vec2{100, 0};
+    SetFloor set({from, taken, cell(10, 10)});
+    set.send(0, taken);
+    set.step();
+    auto &body = set.fleet.movers[0].body;
+    body.position = later;
+    body.velocity = {set.motion.speed, 0};
+    set.step(2 * detail::plan_interval_seconds);
+    set.send(1, cell(10, 10));
+    set.step();
+    REQUIRE_FALSE(set.plan(0).planned);
+    CHECK(set.plan(0).position == from);
+    set.send(1, cell(8, 2));
+    for (int tick = 0; tick < 240 && !set.plan(0).planned; ++tick)
+        set.step();
+    REQUIRE(set.plan(0).planned);
+    CHECK(set.plan(0).position == later);
+    CHECK(set.plan(0).segments.front().from == later);
+}
+
 TEST_CASE("a mover held by the operator claims the place it stands on and has a plan again when let go") {
     const Vec2 west = cell(2, 6), east = cell(10, 6), middle = cell(6, 6);
     SetFloor set({west, middle});
