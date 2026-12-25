@@ -1,4 +1,5 @@
 #include "dotio/testing/bench_adapter.h"
+#include "dotio/testing/worlds.h"
 
 #include <doctest/doctest.h>
 #include <nlohmann/json.hpp>
@@ -11,6 +12,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <numeric>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -439,23 +441,71 @@ TEST_CASE("a run's event log lists the events it counted and does not change the
     std::filesystem::remove_all(directory);
 }
 
+TEST_CASE("a hunter that lives is counted in its own column and changes no other count (#479)" *
+          doctest::test_suite("long")) {
+    const auto bench = adapter(
+        {"legendary:evader"},
+        {{"still", R"({"forces": {"wander": 0, "attack": 0, "pursue": 0, "recover": 0, "kamikaze": 0}})"}},
+        126);
+    const auto directory = std::filesystem::temp_directory_path() / "kinetra_dotio_bench_adapter_hunter";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    const std::vector<kinetra::ExperimentRun> runs{{.variant = 0, .scenario = 0, .seed = 1}};
+    const auto log = directory / "still-1.csv";
+    const std::vector<BehaviorRun> results{bench.run(runs[0], log)};
+    const auto &result = results[0];
+    CHECK(result.state_ticks[EnemyStates::index_of<Hunt>] > 300);
+    CHECK(std::accumulate(result.state_ticks.begin(), result.state_ticks.end(), std::uint64_t{0}) ==
+          result.enemy_ticks);
+
+    std::istringstream events(read(log));
+    std::uint64_t spawns = 0;
+    for (std::string line; std::getline(events, line);)
+        spawns += line.find(",spawn,") != std::string::npos;
+    CHECK(result.spawns == spawns);
+
+    std::ostringstream out;
+    bench.report(out, directory, runs, results);
+    CHECK(out.str().find("| Time in hunt (%) |") != std::string::npos);
+    std::istringstream csv(read(directory / "statistics.csv"));
+    std::string header, line;
+    REQUIRE(std::getline(csv, header));
+    REQUIRE(std::getline(csv, line));
+    const auto columns = fields(header), shares = fields(line);
+    double all = 0;
+    for (std::size_t state = 0; state < EnemyStates::size; ++state) {
+        const auto column = std::string(name(AiState(state))) + "_percent";
+        CAPTURE(column);
+        const auto found = std::ranges::find(columns, column);
+        REQUIRE(found != columns.end());
+        all += std::stod(shares[std::size_t(found - columns.begin())]);
+    }
+    CHECK(all == doctest::Approx(100).epsilon(0.005));
+    std::filesystem::remove_all(directory);
+}
+
 TEST_CASE("runs.csv holds a value for every result column, the fingerprint in sixteen digits") {
     const auto bench = adapter({"medium"}, {{"steering", "{}"}}, 5);
     const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     const auto row = fields(values(bench, result));
     const auto header = fields(std::string(BenchAdapter::columns));
-    REQUIRE(header.size() == 43);
+    REQUIRE(header.size() == 44);
     REQUIRE(row.size() == header.size() - 3);
+    REQUIRE(header[6 + EnemyStates::size] == "spawns");
+    for (std::size_t state = 0; state < EnemyStates::size; ++state) {
+        CHECK(header[6 + state] == std::string(name(AiState(state))) + "_ticks");
+        CHECK(row[3 + state] == std::to_string(result.state_ticks[state]));
+    }
     CHECK(row.front() == std::to_string(result.ticks));
-    CHECK(row[31].size() == 16);
-    CHECK(row[31].find_first_not_of("0123456789abcdef") == std::string::npos);
-    CHECK(std::stod(row[13]) == result.damage);
-    CHECK(std::stod(row[29]) == result.attack_distance);
-    CHECK(std::stod(row[32]) == result.turning_per_cell);
-    CHECK(std::stod(row[33]) == result.peak_curvature);
-    CHECK(std::stod(row[34]) == result.path_length_ratio);
-    CHECK(row[35] == std::to_string(result.measured_legs));
-    CHECK(row[36] == "0");
+    CHECK(row[32].size() == 16);
+    CHECK(row[32].find_first_not_of("0123456789abcdef") == std::string::npos);
+    CHECK(std::stod(row[14]) == result.damage);
+    CHECK(std::stod(row[30]) == result.attack_distance);
+    CHECK(std::stod(row[33]) == result.turning_per_cell);
+    CHECK(std::stod(row[34]) == result.peak_curvature);
+    CHECK(std::stod(row[35]) == result.path_length_ratio);
+    CHECK(row[36] == std::to_string(result.measured_legs));
+    CHECK(row[37] == "0");
     CHECK(std::vector(row.end() - 3, row.end()) == std::vector<std::string>{"0", "0", "0"});
 }
 

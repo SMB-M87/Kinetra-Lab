@@ -58,7 +58,7 @@ if(WIN32)
 endif()
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_lab_storage_tests PREFIX kinetra_lab_storage
-        SOURCES shared/tests/storage_tests.cpp LIBRARIES kinetra_lab_storage kinetra_lab_testing)
+        SOURCES shared/tests/storage_tests.cpp LIBRARIES kinetra_lab_storage kinetra_lab_testing Threads::Threads)
     kinetra_add_doctest(kinetra_lab_saved_settings_tests PREFIX kinetra_lab_saved_settings
         SOURCES shared/tests/saved_settings_tests.cpp LIBRARIES kinetra_lab_storage)
     kinetra_add_doctest(kinetra_lab_scene_file_tests PREFIX kinetra_lab_scene_file
@@ -77,7 +77,7 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_lab_explain_session_tests PREFIX kinetra_lab_explain_session
         SOURCES shared/tests/explain_session_tests.cpp LIBRARIES kinetra_lab_testing kinetra_lab Kinetra::Runtime)
     kinetra_add_doctest(kinetra_lab_file_picker_tests PREFIX kinetra_lab_file_picker
-        SOURCES shared/tests/file_picker_tests.cpp LIBRARIES kinetra_lab_storage Kinetra::Runtime)
+        SOURCES shared/tests/file_picker_tests.cpp LIBRARIES kinetra_lab_storage kinetra_lab_testing Kinetra::Runtime)
     if(KINETRA_TEST_GRAPHICS)
         kinetra_add_doctest(kinetra_lab_guide_graphics_tests PREFIX kinetra_lab_guide_graphics
             SOURCES shared/tests/guide_graphics_tests.cpp LIBRARIES kinetra_lab_storage Kinetra::Runtime

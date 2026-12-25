@@ -46,6 +46,9 @@ struct MoveEnemies {
 struct MoveCrates {
     void run(TickContext &tick);
 };
+struct TakeGifts {
+    void run(TickContext &tick);
+};
 struct MoveBolts {
     void run(TickContext &tick);
 };
@@ -57,8 +60,8 @@ struct ClampPlayer {
 };
 
 using GameTick = kinetra::Pipeline<TickContext, MovePlayer, StreamWindow, ConstrainPlayer, ShootBolt,
-                                   kinetra::Every<3, Decide>, PassEnemies, MoveEnemies, MoveCrates, MoveBolts,
-                                   MoveArrows, ClampPlayer>;
+                                   kinetra::Every<3, Decide>, PassEnemies, MoveEnemies, MoveCrates, TakeGifts,
+                                   MoveBolts, MoveArrows, ClampPlayer>;
 
 inline constexpr std::array<kinetra::SystemSwitch, GameTick::size> game_systems{{
     {"MOVE PLAYER", 0},
@@ -69,9 +72,10 @@ inline constexpr std::array<kinetra::SystemSwitch, GameTick::size> game_systems{
     {"PASS ENEMIES", 5, false},
     {"MOVE ENEMIES", 6},
     {"MOVE CRATES", 7},
-    {"MOVE BOLTS", 8},
-    {"MOVE ARROWS", 9},
-    {"CLAMP PLAYER", 10},
+    {"TAKE GIFTS", 8, false},
+    {"MOVE BOLTS", 9},
+    {"MOVE ARROWS", 10},
+    {"CLAMP PLAYER", 11},
 }};
 
 inline constexpr std::size_t decide_system = 4;

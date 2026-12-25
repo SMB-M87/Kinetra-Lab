@@ -81,6 +81,7 @@ void add_enemy_entries(Application &application, std::vector<kinetra::DebugEntry
     entries.push_back(debug_number("PURSUE FORCE", tuning.pursue_force, tuning_step::state_force));
     entries.push_back(debug_number("RECOVER FORCE", tuning.recover_force, tuning_step::state_force));
     entries.push_back(debug_number("KAMIKAZE FORCE", tuning.kamikaze_force, tuning_step::state_force));
+    entries.push_back(debug_number("HUNT FORCE", tuning.hunt_force, tuning_step::state_force));
     entries.push_back(kinetra::debug_count("STRENGTH", tuning.strength, 0, max_strength));
     entries.push_back(
         {.label = "PASSING",

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
 namespace evo {
 
@@ -68,9 +69,13 @@ std::optional<LineGenes> genes_from(std::span<const float> genes) {
     return read;
 }
 
+float lifetime_of(const Body &body) {
+    return std::sqrt(body.size);
+}
+
 BodyScale scale_of(const Body &body) {
-    const float root = std::sqrt(body.size), stretch = std::sqrt(body.elongation);
-    const float slower = 1 / root, length = std::sqrt(stretch);
+    const float stretch = std::sqrt(body.elongation), length = std::sqrt(stretch);
+    const float root = lifetime_of(body), slower = 1 / root;
     const float speed = slower * length, forward = slower * length;
     const float forward_drag = forward / speed;
     return {.mass = body.size * body.size,
@@ -85,6 +90,25 @@ BodyScale scale_of(const Body &body) {
             .turn_rate = 1 / body.elongation,
             .length = stretch,
             .width = 1 / stretch};
+}
+
+void validate(const GrowthSettings &settings) {
+    const auto share = [](float value) { return value > 0 && value <= 1; };
+    if (!share(settings.youth) || !share(settings.smallest) || !share(settings.slowest))
+        throw std::invalid_argument("Invalid settings of the growth");
+}
+
+float grown_size(const GrowthSettings &settings, float grown_up) {
+    return kinetra::lerp(settings.smallest, 1.f, grown_up);
+}
+
+BodyScale young(BodyScale scale, const GrowthSettings &settings, float grown_up) {
+    const float pace = kinetra::lerp(settings.slowest, 1.f, grown_up);
+    scale.grown = grown_size(settings, grown_up);
+    scale.speed *= pace;
+    scale.forward *= pace;
+    scale.sideways *= pace;
+    return scale;
 }
 
 Body drifted(const Body &body, std::mt19937 &random, float drift) {

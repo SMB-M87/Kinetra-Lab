@@ -1,3 +1,4 @@
+#include "demo/input/commands.h"
 #include "demo/presentation/session.h"
 #include "dotio/presentation/session.h"
 #include "evo/application.h"
@@ -12,12 +13,14 @@
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/testing/page_storage.h"
+#include "kinetra_lab/testing/temporary_path.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
 #include "launcher/attract.h"
 #include "launcher/gif.h"
 #include "launcher/my_data.h"
 #include "launcher/notice.h"
+#include "skatepark/feel.h"
 #include <SDL2/SDL.h>
 #include <glad/glad.h>
 #include <kinetra/runtime/debug_menu.h>
@@ -27,13 +30,13 @@
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/overlay_style.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/simulation/log.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -1439,10 +1442,7 @@ TEST_CASE("the Enter that stops an attract scene starts no lab, and the menu is 
 
 namespace {
 struct GifFolder {
-    std::filesystem::path path =
-        std::filesystem::temp_directory_path() /
-        ("kinetra-lab-gif-window-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::path path = kinetra_lab::testing::unique_temporary_path("kinetra-lab-gif-window");
     GifFolder() { std::filesystem::create_directories(path); }
     GifFolder(const GifFolder &) = delete;
     GifFolder &operator=(const GifFolder &) = delete;
@@ -1478,6 +1478,7 @@ struct GifRun {
         session = launcher::applications(options)
                       .at(selection.application)
                       .create(runtime.camera, selection.configuration);
+        dynamic_cast<kinetra_lab::Session &>(wrapper().lab()).run_every_due_tick();
     }
     void step(const Input &input) {
         session->advance(tick, input, runtime.camera);
@@ -1554,7 +1555,7 @@ TEST_CASE("the GIF button in every lab saves one GIF and leaves the run and the 
         REQUIRE(pressed.size() == quiet.size());
         for (std::size_t frame = 0; frame < pressed.size(); ++frame) {
             CAPTURE(frame);
-            CHECK_MESSAGE(pressed[frame]->rgba() == quiet[frame]->rgba(),
+            CHECK_MESSAGE((pressed[frame]->rgba() == quiet[frame]->rgba()),
                           "the note is in a kept frame, or the press changed the run");
         }
     }
@@ -1752,4 +1753,117 @@ TEST_CASE("two GIFs after each other are two whole files, and the second has the
     const auto second = both.front() == first.front() ? both.back() : both.front();
     CHECK(size(first.front()) == first_size);
     CHECK_MESSAGE(size(second) > first_size, "the second GIF has no more frames than the first");
+}
+
+namespace {
+constexpr double i4sim_ticks_per_second = 200;
+
+struct TickedLab {
+    Variant variant;
+    std::string_view name;
+    double ticks_per_second;
+};
+constexpr std::array ticked_labs{
+    TickedLab{Variant::demo, "demo", double(demo::real_time_ups)},
+    TickedLab{Variant::dotio, "dotio", double(dotio::Application::real_time_ups)},
+    TickedLab{Variant::i4sim, "i4sim", i4sim_ticks_per_second},
+    TickedLab{Variant::evo, "evo", double(evo::Application::real_time_ups)},
+    TickedLab{Variant::skatepark, "skatepark", double(skatepark::feel::ticks_per_second)}};
+
+struct LoggedTicks {
+    GifRun &run;
+    kinetra::Log log{};
+    explicit LoggedTicks(GifRun &played) : run(played) { lab().attach_log(&log); }
+    LoggedTicks(const LoggedTicks &) = delete;
+    LoggedTicks &operator=(const LoggedTicks &) = delete;
+    ~LoggedTicks() { lab().attach_log(nullptr); }
+    [[nodiscard]] kinetra_lab::Session &lab() const {
+        return dynamic_cast<kinetra_lab::Session &>(run.wrapper().lab());
+    }
+    [[nodiscard]] std::uint64_t now() {
+        run.session->advance(0, run.device.next_frame(), run.runtime.camera);
+        return log.time().tick;
+    }
+};
+}
+
+TEST_CASE("a GIF run plays every tick a long frame owes, in each lab that otherwise drops ticks (#1644)") {
+    constexpr double long_frame = 2;
+    Runtime runtime("GIF run ticks", 640, 480);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    for (const auto &[variant, name, ticks_per_second] : ticked_labs) {
+        CAPTURE(name);
+        const Camera2D before = runtime.camera;
+        {
+            GifRun run(runtime, std::make_shared<kinetra_lab::MemoryStore>(), variant);
+            run.open_blueprint(variant);
+            if (variant == Variant::i4sim)
+                run.session->advance(0, run.device.tap(Key::space).next_frame(), runtime.camera);
+            LoggedTicks ticks(run);
+            const auto start = ticks.now();
+            const auto owed = std::uint64_t(std::llround(long_frame * ticks_per_second));
+            for (std::uint64_t frame = 1; frame <= 2; ++frame) {
+                CAPTURE(frame);
+                run.session->advance(long_frame, run.device.next_frame(), runtime.camera);
+                CHECK(ticks.now() - start == frame * owed);
+            }
+        }
+        runtime.camera = before;
+    }
+}
+
+TEST_CASE("the GIF button leaves a running Demo and a running i4sim factory as they were, tick for tick and "
+          "frame for frame (#1644)") {
+    using Kind = launcher::GifNote::Kind;
+    Runtime runtime("GIF button in a running lab", 640, 480);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    for (int frame = 0; frame < 2; ++frame) {
+        runtime.begin({0, 0, 0, 1});
+        runtime.end();
+    }
+    struct Played {
+        std::uint64_t ticks{};
+        KeptFrames kept{};
+    };
+    for (const Variant variant : {Variant::demo, Variant::i4sim}) {
+        CAPTURE(int(variant));
+        const auto play = [&](bool pressed) {
+            const Camera2D before = runtime.camera;
+            const GifFolder folder;
+            Played played;
+            {
+                GifRun run(runtime, folder, variant);
+                run.open_blueprint(variant);
+                if (variant == Variant::i4sim)
+                    run.step(run.device.tap(Key::space).next_frame());
+                LoggedTicks ticks(run);
+                const auto start = ticks.now();
+                run.device.move_to(gif_place);
+                run.steps(12);
+                if (pressed)
+                    run.device.click();
+                run.steps(24);
+                CHECK(run.note() == (pressed ? std::optional(Kind::saved) : std::nullopt));
+                CHECK_FALSE(paused(ticks.lab()));
+                played = {ticks.now() - start, runtime.history().frames()};
+            }
+            runtime.camera = before;
+            return played;
+        };
+        const auto pressed = play(true), quiet = play(false);
+        CHECK(quiet.ticks > 0);
+        CHECK(pressed.ticks == quiet.ticks);
+        REQUIRE_FALSE(quiet.kept.empty());
+        REQUIRE(pressed.kept.size() == quiet.kept.size());
+        CHECK_MESSAGE((quiet.kept.front()->rgba() != quiet.kept.back()->rgba()), "the lab stood still");
+        for (std::size_t frame = 0; frame < quiet.kept.size(); ++frame) {
+            CAPTURE(frame);
+            CHECK_MESSAGE((pressed.kept[frame]->rgba() == quiet.kept[frame]->rgba()),
+                          "the press changed this frame");
+        }
+    }
 }
