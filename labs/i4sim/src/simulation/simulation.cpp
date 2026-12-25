@@ -25,7 +25,9 @@ bool Simulation::stalled(std::size_t index) const {
     return fleet_.progress[index].no_progress >= step_.stall && !m.coordination.corridor_retreating &&
            !m.coordination.corridor_waiting && !m.coordination.passing;
 }
-Simulation::Simulation(Blueprint b, std::uint32_t seed)
+Simulation::Simulation(Blueprint b, std::uint32_t seed) : Simulation(std::move(b), seed, Purpose::run) {
+}
+Simulation::Simulation(Blueprint b, std::uint32_t seed, Purpose purpose)
     : blueprint_(std::move(b)), floor_(blueprint_), traffic_(floor_), production_(blueprint_, seed),
       stalls_(blueprint_.movers.size()),
       waiting_(kinetra::ProgressWindowSettings{FlowLimits{}.waiting_window,
@@ -59,7 +61,7 @@ Simulation::Simulation(Blueprint b, std::uint32_t seed)
     }
     for (std::size_t i = 0; i < fleet_.movers.size(); ++i) {
         const auto near = goals.find(floor_.area(fleet_.movers[i].body.position));
-        fleet_.enclosed.push_back(!goals.empty() &&
+        fleet_.enclosed.push_back(purpose == Purpose::run && !goals.empty() &&
                                   (near == goals.end() || enclosed(floor_, fleet_, i, near->second)));
     }
     floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));

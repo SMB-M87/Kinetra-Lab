@@ -28,8 +28,25 @@ using kinetra::Segment;
 using kinetra::WeightedGrid;
 
 namespace {
-[[noreturn]] void refuse(const std::string &why) {
-    throw std::invalid_argument("The floor of a run cannot change: " + why);
+std::string reason(const ChangeRefusal &refusal) {
+    switch (refusal.conflict) {
+    case FloorConflict::mover_there:
+    case FloorConflict::mover_outside:
+        return refusal.mover + " is there now";
+    case FloorConflict::mover_parks:
+        return refusal.mover + " parks there";
+    case FloorConflict::mover_without_room:
+        return refusal.mover + " has no room there";
+    case FloorConflict::station_stop:
+        return "a station's stop is there";
+    case FloorConflict::aisle_closed:
+        return "it would change an aisle that is closed; open it first";
+    case FloorConflict::aisle_scheduled:
+        return "an aisle there is still to be closed or opened";
+    case FloorConflict::settings:
+        return "its cells, scale, queues and time cap stay as they are";
+    }
+    throw std::invalid_argument("Unknown conflict of a floor with a run");
 }
 
 int cell_count(const WeightedGrid &grid) {
@@ -84,11 +101,14 @@ void count_units(FloorChange &change, const CarriedUnits &units) {
         change.removed += !number;
 }
 
-void check_settings(const Blueprint &running, const Blueprint &wanted) {
+using Refusal = std::optional<ChangeRefusal>;
+
+Refusal settings_refusal(const Blueprint &running, const Blueprint &wanted) {
     if (wanted.cell_size != running.cell_size || wanted.origin != running.origin ||
         wanted.length_scale != running.length_scale || wanted.mover_max_extent != running.mover_max_extent ||
         wanted.producer_max_queue != running.producer_max_queue || wanted.time_cap != running.time_cap)
-        refuse("its cells, scale, queues and time cap stay as they are");
+        return ChangeRefusal{FloorConflict::settings, {}};
+    return std::nullopt;
 }
 
 FloorPlan walls_alone(Blueprint floor) {
@@ -113,35 +133,40 @@ FloorChange count_walls(const Blueprint &running, const Blueprint &wanted) {
 bool stays_put(const CarriedUnits &movers, std::size_t mover) {
     return movers.numbers[mover] && !movers.moved[mover];
 }
-void check_free(const Simulation &run, const CarriedUnits &movers, Aabb taken) {
-    for (std::size_t i = 0; i < run.fleet().movers.size(); ++i) {
-        const auto &mover = run.fleet().movers[i];
-        if (!stays_put(movers, i))
-            continue;
-        if (taken.overlaps(box_at(mover, mover.body.position)))
-            refuse(mover.definition.id + " is there now");
-        if (taken.overlaps(box_at(mover, mover.parking)))
-            refuse(mover.definition.id + " parks there");
-    }
+Refusal mover_in(const Simulation &run, const CarriedUnits &movers, Aabb taken) {
+    for (const auto conflict : {FloorConflict::mover_there, FloorConflict::mover_parks})
+        for (std::size_t i = 0; i < run.fleet().movers.size(); ++i) {
+            const auto &mover = run.fleet().movers[i];
+            const Vec2 place = conflict == FloorConflict::mover_there ? mover.body.position : mover.parking;
+            if (stays_put(movers, i) && taken.overlaps(box_at(mover, place)))
+                return ChangeRefusal{conflict, mover.definition.id};
+        }
+    return std::nullopt;
 }
-void check_covered(const Simulation &run, const FloorPlan &plan, const CarriedUnits &movers) {
+Refusal covered_refusal(const Simulation &run, const FloorPlan &plan, const CarriedUnits &movers) {
     const auto &was = run.floor_plan().grid(), &is = plan.grid();
     const float gap = border_gap_mm * plan.length_scale();
     for (int cell = 0; cell < cell_count(was); ++cell)
         if (same_cell(was, cell, is) < 0)
-            check_free(run, movers, cell_box(was, cell).expanded({gap, gap}));
+            if (auto refusal = mover_in(run, movers, cell_box(was, cell).expanded({gap, gap}))) {
+                if (refusal->conflict == FloorConflict::mover_there)
+                    refusal->conflict = FloorConflict::mover_outside;
+                return refusal;
+            }
     for (int cell = 0; cell < cell_count(is); ++cell) {
         const int old = same_cell(is, cell, was);
         if (!is.blocked(cell) || (old >= 0 && was.blocked(old)))
             continue;
-        check_free(run, movers, cell_box(is, cell).expanded({gap, gap}));
+        if (auto refusal = mover_in(run, movers, cell_box(is, cell).expanded({gap, gap})))
+            return refusal;
         const float slack = plan.same_point();
         if (!plan.processing_clear(cell_box(is, cell).expanded({-slack, -slack})))
-            refuse("a station's stop is there");
+            return ChangeRefusal{FloorConflict::station_stop, {}};
     }
+    return std::nullopt;
 }
-void check_new_places(const Simulation &run, const Blueprint &wanted, const FloorPlan &plan,
-                      const CarriedUnits &movers) {
+Refusal new_places_refusal(const Simulation &run, const Blueprint &wanted, const FloorPlan &plan,
+                           const CarriedUnits &movers) {
     std::vector<bool> placed(wanted.movers.size(), true);
     for (std::size_t i = 0; i < movers.numbers.size(); ++i)
         if (stays_put(movers, i))
@@ -154,9 +179,11 @@ void check_new_places(const Simulation &run, const Blueprint &wanted, const Floo
         if (!placed[i])
             continue;
         if (!plan.grid().clear(center, center, size / 2 - Vec2{slack, slack}))
-            refuse(mover.id + " has no room there");
-        check_free(run, movers, {mover.position, mover.position + size});
+            return ChangeRefusal{FloorConflict::mover_without_room, mover.id};
+        if (auto refusal = mover_in(run, movers, {mover.position, mover.position + size}))
+            return refusal;
     }
+    return std::nullopt;
 }
 bool same_aisle(const FloorPlan &before, const FloorPlan &after, int origin) {
     auto cells = before.aisle_cells(origin);
@@ -165,16 +192,27 @@ bool same_aisle(const FloorPlan &before, const FloorPlan &after, int origin) {
     const int moved = same_cell(before.grid(), origin, after.grid());
     return after.aisle_origin(moved) && after.aisle_cells(moved) == cells;
 }
-void check_aisles(const Simulation &run, const FloorPlan &plan, std::size_t next_scheduled) {
+Refusal aisles_refusal(const Simulation &run, const FloorPlan &plan) {
     for (const int origin : run.floor_plan().closed_aisles())
         if (!same_aisle(run.floor_plan(), plan, origin))
-            refuse("it would change an aisle that is closed; open it first");
-    for (std::size_t i = next_scheduled; i < run.scheduled().size(); ++i) {
-        const auto &disruption = run.scheduled()[i].disruption;
+            return ChangeRefusal{FloorConflict::aisle_closed, {}};
+    for (const auto &[disruption, time] : run.still_scheduled())
         if (disruption.kind == DisruptionKind::aisle_block &&
             !same_aisle(run.floor_plan(), plan, int(disruption.target)))
-            refuse("an aisle there is still to be closed or opened");
-    }
+            return ChangeRefusal{FloorConflict::aisle_scheduled, {}};
+    return std::nullopt;
+}
+Refusal places_refusal(const Simulation &run, const Blueprint &wanted, const CarriedUnits &movers) {
+    const FloorPlan plan(wanted);
+    if (auto refusal = covered_refusal(run, plan, movers))
+        return refusal;
+    if (auto refusal = new_places_refusal(run, wanted, plan, movers))
+        return refusal;
+    return aisles_refusal(run, plan);
+}
+void throw_if(const Refusal &refusal) {
+    if (refusal)
+        throw FloorChangeRefused(*refusal);
 }
 
 Vec2 destination_after(const Goals &goals, const Mover &mover, const Production &production) {
@@ -469,9 +507,58 @@ void Simulation::carry_waiting(const Simulation &before, const CarriedPieces &pi
     }
 }
 
+FloorChangeRefused::FloorChangeRefused(ChangeRefusal why)
+    : std::invalid_argument("The floor of a run cannot change: " + reason(why)), refusal(std::move(why)) {
+}
+
+std::optional<ChangeRefusal> change_refusal(const Simulation &run, Blueprint wanted) {
+    if (auto refusal = settings_refusal(run.blueprint(), wanted))
+        return refusal;
+    const auto movers = put_after(run.blueprint().movers, wanted.movers);
+    return places_refusal(run, wanted, movers);
+}
+
+std::optional<ChangeRefusal> step_refusal(const Simulation &run, const Blueprint &from,
+                                          const Blueprint &wanted) {
+    const WeightedGrid was(from.dimension, from.cell_size), is(wanted.dimension, wanted.cell_size);
+    if (is.width() < was.width() || is.height() < was.height()) {
+        auto old_movers = from.movers, new_movers = wanted.movers;
+        const auto before = put_after(run.blueprint().movers, old_movers),
+                   after = put_after(run.blueprint().movers, new_movers);
+        for (std::size_t i = 0; i < before.numbers.size(); ++i) {
+            if (!before.numbers[i] || after.numbers[i])
+                continue;
+            const auto &mover = run.fleet().movers[i];
+            const auto body = box_at(mover, mover.body.position);
+            const bool only_parks = stays_put(before, i) && on_floor(wanted, body.min, body.max - body.min);
+            return ChangeRefusal{only_parks ? FloorConflict::mover_parks : FloorConflict::mover_outside,
+                                 mover.definition.id};
+        }
+    }
+    return change_refusal(run, wanted);
+}
+
+Blueprint standing_floor(const Simulation &run, Blueprint floor) {
+    std::map<std::string, const Mover *> running;
+    for (const auto &mover : run.fleet().movers)
+        running.emplace(mover.definition.id, &mover);
+    for (auto &mover : floor.movers)
+        if (const auto at = running.find(mover.id); at != running.end() && at->second->definition == mover)
+            mover.position = at->second->body.position - at->second->body.half_extents;
+    return floor;
+}
+
 Simulation changed_floor(const Simulation &before, Blueprint floor) {
+    return Simulation::changed(before, std::move(floor), Simulation::Purpose::run);
+}
+
+Simulation trial_of_change(const Simulation &before, Blueprint floor) {
+    return Simulation::changed(before, std::move(floor), Simulation::Purpose::trial);
+}
+
+Simulation Simulation::changed(const Simulation &before, Blueprint floor, Purpose purpose) {
     const auto &running = before.blueprint_;
-    check_settings(running, floor);
+    throw_if(settings_refusal(running, floor));
     check_blueprint(floor);
     auto change = count_walls(running, floor);
     const CarriedPieces pieces{put_after(running.movers, floor.movers),
@@ -484,14 +571,9 @@ Simulation changed_floor(const Simulation &before, Blueprint floor) {
         return same;
     }
     change.tick = before.ticks_;
-    {
-        const FloorPlan plan(floor);
-        check_covered(before, plan, pieces.movers);
-        check_new_places(before, floor, plan, pieces.movers);
-        check_aisles(before, plan, before.next_scheduled_);
-    }
+    throw_if(places_refusal(before, floor, pieces.movers));
 
-    Simulation after(std::move(floor), before.seed_);
+    Simulation after(std::move(floor), before.seed_, purpose);
     after.configure_motion(before.motion_);
     after.state_ = before.state_;
     after.workload_ = before.workload_;
@@ -499,7 +581,8 @@ Simulation changed_floor(const Simulation &before, Blueprint floor) {
     after.ups_ = before.ups_;
     after.ticks_ = before.ticks_;
     after.step_changes_ = before.step_changes_;
-    after.log_ = before.log_with_ends();
+    if (purpose == Purpose::run)
+        after.log_ = before.log_with_ends();
     after.floor_.carry_over(before.floor_);
     after.passing_.carry_over(before.passing_);
     const auto start_again = after.production_.carry_over(before.production_, pieces);

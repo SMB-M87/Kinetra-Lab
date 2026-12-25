@@ -54,7 +54,7 @@ The five originals are the top-level files; discovery does not descend into subd
 
 ## Showcase scenes
 
-The files in [showcase/](showcase/) are small traffic scenes that double as test fixtures. The blueprint screen lists them on the page behind its first row, SHOWCASE, sorted by file name; `--blueprint FILE` and the batch mode `--ticks` apply them the same way.
+The files in [showcase/](showcase/) are small traffic scenes that double as test fixtures. The blueprint screen lists them as cards of their own, sorted by file name: after NEW FLOOR, OPEN A FILE and your own floors, and before the five originals; `--blueprint FILE` and the batch mode `--ticks` apply them the same way.
 
 | File | Shows | Scenario | Repeat |
 | --- | --- | --- | --- |
