@@ -69,7 +69,8 @@ Simulation::MoverWait Simulation::waiting(std::size_t index) const {
             double(waiting_.waiting_windows(index)) * window};
 }
 kinetra::WaitForGraph Simulation::wait_graph() const {
-    return detail::wait_graph(fleet_, traffic_, passing_, motion_step_, step_);
+    return detail::wait_graph(fleet_, traffic_, passing_, motion_step_, step_,
+                              plans_drive(motion_) ? &planning_ : nullptr);
 }
 double Simulation::time() const {
     return time_at(ticks_);

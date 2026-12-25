@@ -50,6 +50,8 @@ class Planning {
     void update(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion, double now);
     void steer(Goals &goals);
     void hold(Fleet &fleet) const;
+    bool waits_until_departure(std::size_t index) const;
+    std::vector<std::size_t> waits_for(const Fleet &fleet, std::size_t index) const;
 
     std::span<const MoverPlan> plans() const { return plans_; }
     const kinetra::ReservationTable &reservations() const { return table_; }
@@ -90,6 +92,7 @@ class Planning {
     void release(std::size_t index, const MoverPlan &old, double now);
     void claim(std::size_t index);
     kinetra::ReservationFilter obstacles(const Fleet &fleet, std::size_t index, double now);
+    bool gives_way(const Fleet &fleet, std::size_t other, std::size_t index) const;
 
     std::optional<kinetra::WeightedGrid> grid_;
     std::vector<int> closed_;

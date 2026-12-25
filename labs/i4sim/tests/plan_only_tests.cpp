@@ -1,6 +1,8 @@
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/simulation/detail/motion_step.h"
 #include "i4sim/simulation/detail/planning.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
+#include "i4sim/simulation/detail/wait_graph.h"
 #include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/snapshot.h"
@@ -1045,6 +1047,108 @@ Simulation with_a_wall_and_a_mover(const Simulation &run) {
     const auto next = test::draft_of(walled);
     return changed(walled, [&](int cell) { return place_unit(next, Model::apm4220, cell); });
 }
+}
+
+namespace {
+Blueprint crossing_lanes(const std::vector<Vec2> &places) {
+    auto result = open_floor(places);
+    for (const Vec2 corner : {Vec2{0, 0}, Vec2{1400, 0}, Vec2{0, 1400}, Vec2{1400, 1400}})
+        result.zones.push_back({"wall", corner, {1200, 1200}});
+    return result;
+}
+
+struct DrivenFloor : SetFloor {
+    explicit DrivenFloor(Blueprint blueprint) : SetFloor(std::move(blueprint)) {
+        motion.settings.profile = SteeringProfile::reciprocal;
+        motion.settings.geometry.guaranteed_avoidance = true;
+        motion.settings.planning.wait_for_graph = motion.settings.planning.reservations = true;
+        REQUIRE(plans_drive(motion.settings));
+    }
+
+    void send_along(std::size_t mover, Vec2 goal) {
+        send(mover, goal);
+        fleet.movers[mover].route.follow({goal});
+    }
+
+    void hold() {
+        fleet.controls.assign(fleet.movers.size(), std::nullopt);
+        planning.hold(fleet);
+    }
+
+    std::vector<std::size_t> holders(std::size_t mover) const {
+        const auto graph = detail::wait_graph(fleet, traffic, passing, motion_step, motion, &planning);
+        const auto found = graph.holders(mover);
+        return {found.begin(), found.end()};
+    }
+
+    detail::Traffic traffic{floor};
+    detail::PredictivePassing passing;
+    detail::MotionStep motion_step;
+};
+}
+
+TEST_CASE("a mover that waits for its departure waits for no other mover, and does not stall") {
+    DrivenFloor set(crossing_lanes({cell(1, 6), cell(6, 1), cell(6, 0)}));
+    set.send_along(0, cell(11, 6));
+    set.send_along(1, cell(6, 11));
+    set.step();
+    int stood = 0;
+    for (const double until = set.now + 10; set.now < until && set.fleet.movers[1].moving(); set.drive()) {
+        const bool waits = set.planning.waits_until_departure(1);
+        set.fleet.progress[1].no_progress = 7;
+        set.hold();
+        REQUIRE(set.fleet.progress[1].no_progress == (waits ? 0u : 7u));
+        if (!waits)
+            continue;
+        ++stood;
+        const auto &waiting = set.fleet.movers[1].body;
+        auto &ahead = set.fleet.movers[2].body;
+        const Vec2 parked = ahead.position;
+        ahead.position = waiting.position + Vec2{0, 2 * waiting.half_extents.y + 5};
+        REQUIRE(detail::nearest_on_route(set.fleet, set.motion, 1) == 2);
+        REQUIRE(set.holders(1).empty());
+        ahead.position = parked;
+    }
+    CHECK(stood > 20);
+    CHECK_FALSE(set.fleet.movers[1].moving());
+}
+
+TEST_CASE("a mover at the end of its claim waits for the mover whose claim is in its way") {
+    DrivenFloor set(one_lane({cell(2, 6), cell(8, 6)}));
+    set.fleet.movers[1].product = 1;
+    set.step();
+    set.send(0, cell(11, 6));
+    set.step();
+    for (const double until = set.now + 6; set.now < until;)
+        set.drive();
+    REQUIRE(set.plan(0).planned);
+    REQUIRE_FALSE(set.planning.waits_until_departure(0));
+    REQUIRE_FALSE(detail::nearest_on_route(set.fleet, set.motion, 0));
+    CHECK(set.holders(0) == std::vector<std::size_t>{1});
+    CHECK(set.holders(1).empty());
+}
+
+TEST_CASE("no mover waits for one that gives way to it") {
+    auto lanes = open_floor({cell(0, 6), cell(10, 3)});
+    for (const Vec2 corner : {Vec2{0, 0}, Vec2{0, 1400}})
+        lanes.zones.push_back({"wall", corner, {2000, 1200}});
+    DrivenFloor set(std::move(lanes));
+    set.send(0, cell(12, 6));
+    set.send(1, cell(10, 9));
+    set.step();
+    REQUIRE(set.plan(0).planned);
+    REQUIRE(set.plan(1).planned);
+    CHECK(set.planning.waits_for(set.fleet, 0).empty());
+    set.fleet.movers[1].product = 1;
+    CHECK(set.planning.waits_for(set.fleet, 0) == std::vector<std::size_t>{1});
+}
+
+TEST_CASE("a mover without a plan waits for the mover on the place it needs") {
+    DrivenFloor set(open_floor({cell(2, 6), cell(8, 6), cell(10, 10)}));
+    set.send(0, cell(8, 6));
+    set.step();
+    REQUIRE_FALSE(set.plan(0).planned);
+    CHECK(set.holders(0) == std::vector<std::size_t>{1});
 }
 
 TEST_CASE("the planner's reservations are the claims of all plans after every tick, whatever stops a mover") {

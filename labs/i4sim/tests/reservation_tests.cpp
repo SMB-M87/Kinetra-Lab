@@ -210,6 +210,29 @@ TEST_CASE("a mover drives to a stop at full speed and stands on it when the plan
     CHECK(late * 10 <= stops);
 }
 
+TEST_CASE("on a factory floor a mover that waits for its departure has no edge, one at its claim's end has") {
+    auto simulation = on_floor("8640x4800");
+    int timed = 0, for_others = 0;
+    for (int tick = 0; tick < 16000; ++tick) {
+        simulation.tick();
+        const auto &planning = simulation.planning();
+        const auto graph = simulation.wait_graph();
+        for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i) {
+            const auto holders = graph.holders(i);
+            if (planning.waits_until_departure(i)) {
+                ++timed;
+                REQUIRE(holders.empty());
+            } else if (!holders.empty() && planning.plans()[i].planned) {
+                for (const std::size_t owner : planning.waits_for(simulation.fleet(), i))
+                    REQUIRE(std::ranges::find(holders, owner) != holders.end());
+                for_others += !planning.waits_for(simulation.fleet(), i).empty();
+            }
+        }
+    }
+    CHECK(timed > 1000);
+    CHECK(for_others > 100);
+}
+
 TEST_CASE("a route on which its mover can wait nowhere is no plan") {
     auto simulation = on_floor("8640x4800");
     while (simulation.planning().counts().no_place_to_wait == 0) {

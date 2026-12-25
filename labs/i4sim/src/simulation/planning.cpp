@@ -386,11 +386,15 @@ void Planning::claim(std::size_t index) {
         table_.reserve(index, claim.shape, claim.segments);
 }
 
+bool Planning::gives_way(const Fleet &fleet, std::size_t other, std::size_t index) const {
+    return other == index || (plans_[other].planned && rank(fleet, other) > rank(fleet, index));
+}
+
 ReservationFilter Planning::obstacles(const Fleet &fleet, std::size_t index, double now) {
     for (std::size_t other = 0; other < plans_.size(); ++other) {
         const auto &plan = plans_[other];
-        ignored_[other] = other == index || (pending_[other] != PlanCause::none && !plan.blocked) ||
-                          (plan.planned && rank(fleet, other) > rank(fleet, index));
+        ignored_[other] =
+            (pending_[other] != PlanCause::none && !plan.blocked) || gives_way(fleet, other, index);
     }
     return {ignored_, now};
 }
@@ -629,6 +633,8 @@ void Planning::hold(Fleet &fleet) const {
         const auto &mover = fleet.movers[index];
         if (!plan.planned || !mover.moving() || mover.operator_held)
             continue;
+        if (waits_until_departure(index))
+            fleet.progress[index].no_progress = 0;
         const auto stop = std::ranges::find_if(plan.claimed, [&](const TrajectorySegment &segment) {
             return !moves(segment) && segment.end > now_;
         });
@@ -637,6 +643,47 @@ void Planning::hold(Fleet &fleet) const {
         if (moves_after > 0 && std::ssize(mover.route.route()) <= moves_after + 1)
             fleet.controls[index] = TrafficControl{plan_control, stop->to, false};
     }
+}
+
+bool Planning::waits_until_departure(std::size_t index) const {
+    const auto &plan = plans_[index];
+    if (!plan.planned)
+        return false;
+    const auto current = std::ranges::find_if(
+        plan.claimed, [this](const TrajectorySegment &segment) { return segment.end > now_; });
+    return current != plan.claimed.end() && !moves(*current) && std::next(current) != plan.claimed.end();
+}
+
+std::vector<std::size_t> Planning::waits_for(const Fleet &fleet, std::size_t index) const {
+    const auto &plan = plans_[index];
+    std::vector<std::size_t> result;
+    const auto add_owners = [&](const TrajectorySegment &segment) {
+        std::vector<std::uint8_t> ignored(plans_.size(), 1);
+        for (std::size_t other = 0; other < plans_.size(); ++other) {
+            if (gives_way(fleet, other, index))
+                continue;
+            ignored[other] = 0;
+            if (table_.conflicts(shape_at(plan, segment), segment, {ignored, now_}))
+                result.push_back(other);
+            ignored[other] = 1;
+        }
+    };
+    if (!plan.planned) {
+        if (plan.awaited)
+            add_owners({*plan.awaited, *plan.awaited, now_, forever});
+        return result;
+    }
+    double from = now_;
+    for (const auto &segment : after_the_claim(plan)) {
+        if (!moves(segment))
+            continue;
+        const double until = from + segment.end - segment.start;
+        add_owners({segment.from, segment.to, from, until});
+        if (!result.empty() || until > now_ + planning_horizon_seconds)
+            break;
+        from = until;
+    }
+    return result;
 }
 
 PlanCheck Planning::check(const Fleet &fleet) const {
