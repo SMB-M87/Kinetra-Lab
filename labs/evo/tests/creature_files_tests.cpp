@@ -75,6 +75,27 @@ std::string file_of(std::string_view name) {
     return evo::newcomer_text(name, *grazer);
 }
 
+class Files {
+  public:
+    explicit Files(const std::string &name) : folder_(kinetra_lab::testing::unique_temporary_path(name)) {
+        std::filesystem::create_directories(folder_);
+    }
+    Files(const Files &) = delete;
+    Files &operator=(const Files &) = delete;
+    ~Files() {
+        std::error_code ignored;
+        std::filesystem::remove_all(folder_, ignored);
+    }
+    std::string written(std::string_view name, std::string_view bytes) const {
+        const auto path = folder_ / name;
+        std::ofstream(path, std::ios::binary) << bytes;
+        return kinetra_lab::utf8_text(path.u8string());
+    }
+
+  private:
+    std::filesystem::path folder_;
+};
+
 struct Play {
     explicit Play(bool open, Vec2 viewport = {1280, 800}) {
         auto guide = std::make_shared<kinetra_lab::GuideMemory>();
@@ -355,18 +376,13 @@ TEST_CASE("a creature's file dropped on the window walks into the open world, an
 
 TEST_CASE("of five files dropped at once four walk in, in their order, and the fifth is refused by name "
           "(#615)") {
-    namespace fs = std::filesystem;
-    const fs::path folder = kinetra_lab::testing::unique_temporary_path("evo-five-files");
-    fs::create_directories(folder);
+    const Files folder("evo-five-files");
     const std::vector<std::string> names{"Ann", "Bo", "Cy", "Di", "Ed"};
     Play play(true);
     evo::CreatureFiles files(play.page);
     kinetra::Input input;
-    for (const auto &name : names) {
-        const auto path = folder / (name + ".txt");
-        std::ofstream(path, std::ios::binary) << file_of(name);
-        input.dropped.push_back(kinetra_lab::utf8_text(path.u8string()));
-    }
+    for (const auto &name : names)
+        input.dropped.push_back(folder.written(name + ".txt", file_of(name)));
     CHECK(files.take(input, play.application()));
     const auto &arrivals = play.application().world().arrivals();
     for (std::size_t line = 0; line < evo::newcomer_lines; ++line) {
@@ -375,40 +391,22 @@ TEST_CASE("of five files dropped at once four walk in, in their order, and the f
     }
     CHECK(files.note() == "Ed cannot walk in: this world has no tribe left for another line.");
     CHECK(play.application().selected_name() == "Di");
-    std::error_code ignored;
-    fs::remove_all(folder, ignored);
 }
 
 TEST_CASE("a file that walks in later takes the note of an earlier refusal away (#615)") {
-    namespace fs = std::filesystem;
-    const fs::path folder = kinetra_lab::testing::unique_temporary_path("evo-second-try");
-    fs::create_directories(folder);
-    const auto written = [&](std::string_view name, std::string_view bytes) {
-        const auto path = folder / name;
-        std::ofstream(path, std::ios::binary) << bytes;
-        return kinetra_lab::utf8_text(path.u8string());
-    };
+    const Files folder("evo-second-try");
     Play play(true);
-    play.input.drop(written("wrong.txt", "Dear diary"));
+    play.input.drop(folder.written("wrong.txt", "Dear diary"));
     play.frames(30);
     REQUIRE(play.rect(note_card));
-    play.input.drop(written("yara.txt", file_of("Yara")));
+    play.input.drop(folder.written("yara.txt", file_of("Yara")));
     play.frames(2);
     REQUIRE(play.application().world().arrivals()[0]);
     CHECK_MESSAGE(!play.rect(note_card), "NOT LET IN stands over a line that walked in");
-    std::error_code ignored;
-    fs::remove_all(folder, ignored);
 }
 
 TEST_CASE("a file dropped on the card of a line's end walks in, and KEEP WATCHING goes on with it (#615)") {
-    namespace fs = std::filesystem;
-    const fs::path folder = kinetra_lab::testing::unique_temporary_path("evo-file-on-card");
-    fs::create_directories(folder);
-    const auto written = [&](std::string_view name, std::string_view bytes) {
-        const auto path = folder / name;
-        std::ofstream(path, std::ios::binary) << bytes;
-        return kinetra_lab::utf8_text(path.u8string());
-    };
+    const Files folder("evo-file-on-card");
     evo::WorldSettings brief;
     brief.lifespan = 5;
     auto first = evo::read_newcomer(file_of("Yara"));
@@ -423,11 +421,11 @@ TEST_CASE("a file dropped on the card of a line's end walks in, and KEEP WATCHIN
     application.ups = evo::Application::real_time_ups;
     REQUIRE(play.session->end_screen());
     const auto ended = application.world().ticks();
-    play.input.drop(written("diary.txt", "Dear diary"));
+    play.input.drop(folder.written("diary.txt", "Dear diary"));
     play.frames(2);
     CHECK_MESSAGE(play.rect(note_card), "the reason shows over the card");
     CHECK(play.explained());
-    play.input.drop(written("zed.txt", file_of("Zed")));
+    play.input.drop(folder.written("zed.txt", file_of("Zed")));
     play.frames(40);
     REQUIRE(play.session->end_screen());
     CHECK(play.session->end_screen()->title == "YARA'S LINE DIED OUT");
@@ -441,8 +439,6 @@ TEST_CASE("a file dropped on the card of a line's end walks in, and KEEP WATCHIN
     CHECK(application.world().ticks() > ended + 30);
     REQUIRE(application.newcomers().size() == 2);
     CHECK(application.newcomers()[1].living == evo::newcomer_count);
-    std::error_code ignored;
-    fs::remove_all(folder, ignored);
 }
 
 TEST_CASE("without a file window LET ONE IN says to drop the file on this one (#615)") {
