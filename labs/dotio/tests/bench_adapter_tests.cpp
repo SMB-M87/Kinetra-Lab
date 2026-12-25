@@ -1,5 +1,6 @@
 #include "dotio/testing/bench_adapter.h"
 #include "dotio/testing/worlds.h"
+#include "kinetra_lab/testing/temporary_path.h"
 
 #include <doctest/doctest.h>
 #include <nlohmann/json.hpp>
@@ -297,8 +298,8 @@ TEST_CASE("a run with an event log plays its variant's weights and preset too (#
         {{"weights", R"({"strength": 2, "weights": {"territory": 8}})"},
          {"preset", R"({"strength": 2, "presets": {"hard": {"movement": 1.3, "pursuitCycles": 1}}})"}},
         10);
-    const auto directory = std::filesystem::temp_directory_path() / "kinetra_dotio_bench_adapter_variant_log";
-    std::filesystem::remove_all(directory);
+    const auto directory =
+        kinetra_lab::testing::unique_temporary_path("kinetra_dotio_bench_adapter_variant_log");
     std::filesystem::create_directories(directory);
     for (std::size_t variant = 0; variant < bench.variants().size(); ++variant) {
         CAPTURE(variant);
@@ -407,8 +408,7 @@ TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal a gam
 TEST_CASE("a run's event log lists the events it counted and does not change the run" *
           doctest::test_suite("long")) {
     const auto bench = adapter({"hard"}, {{"steering", "{}"}}, 20);
-    const auto directory = std::filesystem::temp_directory_path() / "kinetra_dotio_bench_adapter_events";
-    std::filesystem::remove_all(directory);
+    const auto directory = kinetra_lab::testing::unique_temporary_path("kinetra_dotio_bench_adapter_events");
     std::filesystem::create_directories(directory);
     const kinetra::ExperimentRun run{.variant = 0, .scenario = 0, .seed = 3};
     const auto log = directory / "hard-3.csv";
@@ -452,8 +452,7 @@ TEST_CASE("a hunter that lives is counted in its own column and changes no other
         {"legendary:evader"},
         {{"still", R"({"forces": {"wander": 0, "attack": 0, "pursue": 0, "recover": 0, "kamikaze": 0}})"}},
         126);
-    const auto directory = std::filesystem::temp_directory_path() / "kinetra_dotio_bench_adapter_hunter";
-    std::filesystem::remove_all(directory);
+    const auto directory = kinetra_lab::testing::unique_temporary_path("kinetra_dotio_bench_adapter_hunter");
     std::filesystem::create_directories(directory);
     const std::vector<kinetra::ExperimentRun> runs{{.variant = 0, .scenario = 0, .seed = 1}};
     const auto log = directory / "still-1.csv";
@@ -648,8 +647,7 @@ TEST_CASE("the statistics sum the seeds of each variant and difficulty, and comb
               (1469598103934665603ull * 31 + first.fingerprint) * 31 + second.fingerprint);
     }
 
-    const auto directory = std::filesystem::temp_directory_path() / "kinetra_dotio_bench_adapter_report";
-    std::filesystem::remove_all(directory);
+    const auto directory = kinetra_lab::testing::unique_temporary_path("kinetra_dotio_bench_adapter_report");
     std::filesystem::create_directories(directory);
     std::ostringstream out;
     bench.report(out, directory, runs, results);
@@ -987,8 +985,7 @@ TEST_CASE("a capture run takes no fewer rounds than the exact value, and is the 
     CHECK_THROWS_AS(play_capture(1, 0), std::invalid_argument);
     CHECK_THROWS_AS(play_capture(1, 1, 5), std::invalid_argument);
     const auto bench = adapter({"capture-2"}, {{"today", R"({"strength": 0})"}});
-    const auto directory = std::filesystem::temp_directory_path() / "kinetra_dotio_bench_adapter_capture";
-    std::filesystem::remove_all(directory);
+    const auto directory = kinetra_lab::testing::unique_temporary_path("kinetra_dotio_bench_adapter_capture");
     std::filesystem::create_directories(directory);
     const auto run = bench.run({.variant = 0, .scenario = 0, .seed = 1}, directory / "capture-2-1.csv");
     CHECK(read(directory / "capture-2-1.csv") == "tick,slot,event,detail\n");
