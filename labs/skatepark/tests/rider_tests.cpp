@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <limits>
+#include <numbers>
 #include <random>
 #include <set>
 #include <sstream>
@@ -944,6 +945,93 @@ TEST_CASE("A rider who rolls slowly off a low ledge leans back and stays on the 
             ride.go(4);
             CHECK(ride.rider.state().falls == 0);
             CHECK(ride.rider.height() < 0.31f);
+        }
+}
+
+namespace {
+
+constexpr float block_edge = 2;
+
+Park block(float height) {
+    return {ground(),
+            {.kind = PartKind::platform,
+             .sizes = {{Size::length, 2 * block_edge}, {Size::width, 20}, {Size::height, height}}}};
+}
+
+float longest_creep(Ride &ride, float seconds) {
+    float creeping = 0, longest = 0;
+    for (float left = seconds; left > 0; left -= feel::tick_seconds) {
+        ride.go(feel::tick_seconds, up);
+        creeping = ride.rider.speed() < 0.1f ? creeping + feel::tick_seconds : 0;
+        longest = std::max(longest, creeping);
+    }
+    return longest;
+}
+
+struct OverTheEdge {
+    float past, turn;
+};
+
+void check_that_up_gets_the_rider_off_an_edge(float rest, std::initializer_list<OverTheEdge> starts) {
+    for (const float height : {0.2f, 0.3f, 0.4f, 0.5f, 0.6f}) {
+        Ride ride(block(height));
+        auto state = ride.rider.state();
+        for (const auto &[past, turn] : starts)
+            for (const float way : {1.f, -1.f}) {
+                CAPTURE(height);
+                CAPTURE(past);
+                CAPTURE(turn);
+                CAPTURE(way);
+                const float facing = way > 0 ? turn : turn + std::numbers::pi_v<float>;
+                state.board = kinetra::rolling_state_at(
+                    {{block_edge + past, 0, height + kinetra::RollingSettings{}.wheel_radius},
+                     kinetra::rotation_about({0, 0, 1}, facing)},
+                    {0, 0, feel::stand});
+                state.travel = way;
+                ride.rider.state(state);
+                ride.go(rest);
+                const auto &board = ride.rider.state().board;
+                CHECK((rest == 0 || (board.board_contact && board.wheels_touching() == 2)));
+                CHECK((rest == 0 || ride.rider.speed() < feel::hung_up_speed));
+                CHECK(longest_creep(ride, 2.5f) < feel::hung_up_seconds);
+                CHECK(ride.rider.speed() > 1);
+                CHECK(ride.rider.state().falls == 0);
+            }
+    }
+}
+
+constexpr float inward = std::numbers::pi_v<float>, outward = 0;
+
+}
+
+TEST_CASE("A rider who rests with the board on an edge and one axle down rides off it when up is held") {
+    check_that_up_gets_the_rider_off_an_edge(1.5f, {{0, inward}});
+}
+
+TEST_CASE("A rider who holds up while the board tips over an edge does not stay on it") {
+    check_that_up_gets_the_rider_off_an_edge(0, {{-0.1f, inward}, {0.05f, outward + 0.3f}});
+}
+
+TEST_CASE("A rider whose short pop leaves one axle on an edge rides on when up is held") {
+    struct Start {
+        float height, before, aside;
+    };
+    for (const auto &[height, before, aside] :
+         {Start{0.3f, 0.95f, 0.3f}, Start{0.4f, 0.65f, 0}, Start{0.6f, 0.95f, 0}})
+        for (const bool backwards : {false, true}) {
+            CAPTURE(height);
+            CAPTURE(before);
+            CAPTURE(backwards);
+            Ride ride(block(height), {.place = {-block_edge - before, 0}});
+            auto state = ride.rider.state();
+            state.board.rotation =
+                kinetra::rotation_about({0, 0, 1}, backwards ? aside + std::numbers::pi_v<float> : aside);
+            ride.rider.state(state);
+            ride.roll(backwards ? -1.f : 1.f);
+            ride.go(0.1f, {.direction = up.direction, .pop = true});
+            CHECK(longest_creep(ride, 5) < feel::hung_up_seconds);
+            CHECK(ride.rider.state().pops == 1);
+            CHECK(ride.rider.state().falls == 0);
         }
 }
 
