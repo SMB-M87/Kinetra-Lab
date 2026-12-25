@@ -243,6 +243,13 @@ void NewcomerWatch::observe(const World &world) {
     }
 }
 
+NewcomerEnd as_it_is_now(NewcomerEnd end, std::span<const NewcomerLine> lines, std::uint64_t tick) {
+    const auto now = std::ranges::find(lines, end.line.tribe, &NewcomerLine::tribe);
+    if (!end.lasted() || now == lines.end())
+        return end;
+    return {*now, now->ended.value_or(tick)};
+}
+
 void NewcomerWatch::tell() {
     if (!untold_.empty())
         untold_.erase(untold_.begin());

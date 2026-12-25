@@ -450,3 +450,88 @@ TEST_CASE("the card of a line's end waits while LAB is open, and LAUNCHER on it 
     play.frames(1);
     CHECK(play.session->request() == kinetra::SessionRequest::menu);
 }
+
+TEST_CASE("a lasted card that waited in LAB counts the line as it is, alive or died out since (#615)") {
+    const auto rules = lifespan(5);
+    const auto figures = [](const Play &play) {
+        std::vector<std::string> shown;
+        for (const auto &figure :
+             std::get<ui::EndFigures>(play.session->end_screen()->sections.at(0)).figures)
+            shown.push_back(figure.label + " " + figure.value);
+        return shown;
+    };
+    for (const bool dies : {false, true})
+        for (const bool card_first : {false, true}) {
+            CAPTURE(dies);
+            CAPTURE(card_first);
+            Play play(dies ? aged(with_lines({"YARA"}, still(), rules), 107'940, rules)
+                           : aged(with_lines({"YARA"}, graduate()), 107'940));
+            auto &application = play.application();
+            if (card_first)
+                play.to_card();
+            application.set_view(evo::View::lab);
+            application.ups = 1200;
+            for (int frame = 0; frame < 600 && !application.line_end(); ++frame)
+                play.frames(1);
+            REQUIRE(application.line_end());
+            const auto then = application.line_end()->line.living;
+            REQUIRE(then > 0);
+            const auto &line = application.newcomers()[0];
+            for (int frame = 0; frame < 6000 && (dies ? !line.ended : line.living == then); ++frame)
+                play.frames(1);
+            REQUIRE(line.ended.has_value() == dies);
+            REQUIRE(line.living != then);
+            CHECK_FALSE(play.session->end_screen());
+            application.ups = evo::Application::real_time_ups;
+            play.frames(120);
+            application.set_view(evo::View::play);
+            play.to_card(120);
+            const auto time = evo::run_time(line.ended.value_or(play.world().ticks()) - line.arrival.tick,
+                                            play.world().settings().tick_seconds);
+            const auto &screen = *play.session->end_screen();
+            CHECK(screen.title == "YARA'S LINE LASTED");
+            CHECK(screen.card == "evo.end.line_lasted");
+            CHECK(screen.subtitle ==
+                  (dies ? "Yara's line lasted 30 minutes by its own strength. It has died out since, after " +
+                              time + " in the open world."
+                        : "Yara's line has lived " + time + " in the open world by its own strength."));
+            CHECK(figures(play) == std::vector<std::string>{"TIME " + time,
+                                                            "GENERATIONS " + std::to_string(line.generation),
+                                                            "MOST ALIVE " + std::to_string(line.most),
+                                                            "ALIVE NOW " + std::to_string(line.living)});
+            CHECK(play.explained());
+            play.input.tap(Key::space);
+            play.frames(200);
+            CHECK_FALSE(play.session->end_screen());
+        }
+}
+
+TEST_CASE("the card of a line that lasted and died out since fits from 360 wide up (#615)") {
+    for (const auto viewport : windows)
+        for (const auto &name : {std::string("YARA"), std::string(24, 'W')}) {
+            CAPTURE(viewport.x);
+            CAPTURE(name);
+            const kinetra::Input input;
+            ui::FrameState state;
+            const auto theme = evo::theme();
+            const ui::Frame frame(input, theme, kinetra::DebugMenu::scale(viewport), state);
+            const ui::Rect area{{0, 0}, viewport};
+            auto end = ended(name, true);
+            end.line.watched = 60'600;
+            end.line.living = 0;
+            end.line.ended = end.tick = 360'600;
+            auto screen = evo::line_end_screen(end, {});
+            auto buttons = evo::line_end_buttons();
+            evo::fit_line_end(screen, frame, area, end, buttons);
+            const auto layout = ui::end_screen_layout(frame, area, screen);
+            CHECK(screen.subtitle.find("died out since, after 100:00") != std::string::npos);
+            CHECK(layout.card.left() >= 0);
+            CHECK(layout.card.top() >= 0);
+            CHECK(layout.card.right() <= viewport.x);
+            CHECK(layout.card.bottom() <= viewport.y);
+            CHECK(layout.subtitle.size.y > 0);
+            for (const auto &section : layout.sections)
+                CHECK(section.size.y > 0);
+            CHECK(layout.subtitle.bottom() <= layout.sections.front().top());
+        }
+}

@@ -441,9 +441,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.end.line_lasted",
             "The line lasted",
-            "A line sent into this world has lived thirty minutes here, and part of it still lives.",
+            "A line sent into this world lived thirty minutes here. ALIVE NOW tells how much is left of it.",
             "Most lines from elsewhere die out within minutes, and nobody brings one back here.",
-            "Press KEEP WATCHING: the line goes on, and its panel keeps counting.",
+            "Press KEEP WATCHING: the world goes on, and the line's panel tells how it fares.",
             "labs/evo/docs/cards.md#the-end-of-a-run",
         },
         kinetra::ui::ExplainCard{

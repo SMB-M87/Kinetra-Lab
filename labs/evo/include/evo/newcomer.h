@@ -62,8 +62,9 @@ struct NewcomerLine {
 struct NewcomerEnd {
     NewcomerLine line;
     std::uint64_t tick{};
-    bool lasted() const { return !line.ended; }
+    bool lasted() const { return line.lasted; }
 };
+NewcomerEnd as_it_is_now(NewcomerEnd end, std::span<const NewcomerLine> lines, std::uint64_t tick);
 
 class NewcomerWatch {
   public:

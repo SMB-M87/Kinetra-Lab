@@ -293,9 +293,9 @@ try: Press AGAIN or LOOK IN LAB: every other button still works.
 
 ```card id=evo.end.line_lasted
 title: The line lasted
-what: A line sent into this world has lived thirty minutes here, and part of it still lives.
+what: A line sent into this world lived thirty minutes here. ALIVE NOW tells how much is left of it.
 why: Most lines from elsewhere die out within minutes, and nobody brings one back here.
-try: Press KEEP WATCHING: the line goes on, and its panel keeps counting.
+try: Press KEEP WATCHING: the world goes on, and the line's panel tells how it fares.
 ```
 
 ```card id=evo.end.line_died_out

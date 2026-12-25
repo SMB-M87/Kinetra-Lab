@@ -272,6 +272,9 @@ std::string line_end_title(const NewcomerEnd &end, bool brief) {
 std::string line_end_reason(const NewcomerEnd &end, const WorldSettings &settings) {
     const auto family = family_of(end.line.arrival.name);
     const auto lived = run_time(end.tick - end.line.arrival.tick, settings.tick_seconds);
+    if (end.lasted() && end.line.ended)
+        return family + " lasted " + std::to_string(newcomer_line_seconds / 60) +
+               " minutes by its own strength. It has died out since, after " + lived + " in the open world.";
     return end.lasted() ? family + " has lived " + lived + " in the open world by its own strength."
                         : family + " lived " + lived + " in the open world, and none of it is left.";
 }

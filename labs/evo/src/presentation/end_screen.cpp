@@ -207,8 +207,9 @@ void EndCard::follow(const Application &application, double elapsed, bool modal)
         return;
     const auto &settings = application.world().settings();
     if (!end) {
-        newcomer_ = *line;
-        screen_ = line_end_screen(*line, settings);
+        const auto &world = application.world();
+        newcomer_ = as_it_is_now(*line, application.newcomers(), world.ticks());
+        screen_ = line_end_screen(*newcomer_, settings);
         buttons_ = line_end_buttons();
         state_ = {};
         state_.lock = end_lock_seconds;
