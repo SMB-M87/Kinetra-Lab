@@ -227,7 +227,7 @@ try: Right-click a busy producer to block it and watch the movers reroute.
 title: Scene description
 what: What the showcase scene shows.
 why: A showcase scene is a small blueprint with its own setup that plays and repeats.
-try: Pick another in BLUEPRINTS: the showcase scenes come after NEW FLOOR, OPEN A FILE and your own floors.
+try: Pick another in BLUEPRINTS: the scenes come after NEW FLOOR, OPEN A FILE and your own floors.
 ```
 
 ```card id=i4sim.hud.run

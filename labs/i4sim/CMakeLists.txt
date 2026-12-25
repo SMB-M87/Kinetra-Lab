@@ -3,7 +3,7 @@ add_library(kinetra_i4sim_logic src/controller.cpp src/control/blueprint_session
     src/blueprint/blueprint.cpp src/blueprint/blueprint_format.cpp src/blueprint/floor_edit.cpp
     src/blueprint/floor_problems.cpp src/blueprint/scenario.cpp
     src/simulation/contact_resolver.cpp src/simulation/floor_plan.cpp
-    src/simulation/floor_change.cpp src/simulation/flow_metrics.cpp src/simulation/geometry.cpp src/simulation/goals.cpp
+    src/simulation/deletion_forecast.cpp src/simulation/floor_change.cpp src/simulation/flow_metrics.cpp src/simulation/geometry.cpp src/simulation/goals.cpp
     src/simulation/inspector.cpp src/simulation/make_way.cpp src/simulation/model.cpp
     src/simulation/motion_step.cpp
     src/simulation/mover_motion.cpp src/simulation/mover_steering.cpp
@@ -197,8 +197,10 @@ if(BUILD_TESTING)
     target_link_libraries(kinetra_i4sim_floor_changes PUBLIC kinetra_i4sim_testing)
     kinetra_add_doctest(kinetra_i4sim_floor_change_tests PREFIX kinetra_i4sim_floor_change
         SOURCES tests/floor_change_tests.cpp tests/floor_change_contract_tests.cpp
-                tests/floor_change_orders_tests.cpp
+                tests/floor_change_orders_tests.cpp tests/floor_paused_tests.cpp
+                tests/floor_paused_contract_tests.cpp
         LIBRARIES kinetra_i4sim_floor_changes)
+    kinetra_lab_label_long(kinetra_i4sim_floor_change_tests kinetra_i4sim_floor_change --test-suite=long)
     kinetra_add_doctest(kinetra_i4sim_floor_change_soak PREFIX kinetra_i4sim_floor_change_soak
         SOURCES tests/floor_change_soak.cpp LIBRARIES kinetra_i4sim_floor_changes LABELS soak TIMEOUT 900)
     kinetra_add_doctest(kinetra_i4sim_golden_tests PREFIX kinetra_i4sim_golden

@@ -45,6 +45,7 @@ Blueprint starting_floor(std::string name);
 
 std::optional<int> floor_cell(const Blueprint &floor, Vec2 position);
 std::vector<Piece> pieces_in(const Blueprint &floor, int cell);
+std::vector<Piece> pieces_at(const Blueprint &floor, Vec2 position);
 const std::string &piece_id(const Blueprint &floor, Piece piece);
 
 EditResult place_unit(const Blueprint &floor, Model model, int cell);
