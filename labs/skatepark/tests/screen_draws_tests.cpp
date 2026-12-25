@@ -203,6 +203,43 @@ TEST_CASE("A finger's stick, POP and TRICK come in the same two draws") {
     }
 }
 
+TEST_CASE(
+    "With FRAME TIMES on, a thumb that steers and a finger on GIF cost no draw more, in one row or two") {
+    constexpr auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown);
+    for (const Vec2 size : {Vec2{320, 568}, Vec2{360, 640}, phone}) {
+        CAPTURE(size.x);
+        Screen screen(size);
+        screen.tap(Key::control);
+        screen.click("skatepark.settings.frame_times");
+        screen.tap(Key::control);
+        const auto steered = [&] {
+            screen.input.touch_tap(3, {size.x / 2, size.y / 3});
+            screen.frames();
+            REQUIRE(screen.session->device() == kinetra::Device::touch);
+            CHECK(screen.on_screen() == panels_and_words + graph);
+            screen.input.touch_down(1, {90, size.y - 104});
+            screen.frames();
+            CHECK(screen.on_screen() == panels_and_words + graph);
+            screen.input.touch_down(2, gif.center());
+            screen.frames();
+            CHECK(screen.on_screen() == panels_and_words + graph);
+            screen.input.touch_up(2);
+            screen.frames(1);
+            CHECK(screen.on_screen() == panels_and_words + graph);
+            screen.input.touch_up(1);
+            screen.frames();
+        };
+        steered();
+        screen.tap(Key::v);
+        REQUIRE(screen.session->watch());
+        steered();
+        screen.tap(Key::v);
+        screen.tap(Key::b);
+        REQUIRE(screen.session->build().open());
+        CHECK(screen.on_screen() == panels_and_words + graph);
+    }
+}
+
 TEST_CASE("The help costs one draw more before its card comes") {
     for (const Vec2 size : {desktop, phone}) {
         CAPTURE(size.x);

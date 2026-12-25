@@ -1,5 +1,7 @@
+#include "build_helpers.h"
 #include "parks_player.h"
 
+#include "skatepark/presentation/park_model.h"
 #include "skatepark/unsaved_park.h"
 
 #include <kinetra/runtime/settings_view.h>
@@ -92,6 +94,37 @@ std::vector<std::string> longest_names() {
             names.back()[at] = ' ';
     }
     return names;
+}
+
+constexpr skatepark::Spot free_corner{.place = {-55, -15}, .turn = 0};
+
+skatepark::Park beside_a_hill_with_room_for_one(skatepark::PartKind kind) {
+    using skatepark::PartKind;
+    using skatepark::testing::offered;
+    skatepark::Builder builder({{.kind = PartKind::terrain,
+                                 .surface = skatepark::Surface::grass,
+                                 .grid = {.across = {-15, 15}, .along = {-15, 15}, .heights = {0, 1, 0, 1}}},
+                                {.kind = PartKind::ground,
+                                 .surface = skatepark::Surface::asphalt,
+                                 .place = {-40, 0},
+                                 .sizes = {{skatepark::Size::length, 40}, {skatepark::Size::width, 40}}}});
+    std::vector<Vec2> spots;
+    for (float x = -57; x > -140; x -= 14)
+        for (float y = 70; y > 20; y -= 10)
+            spots.push_back({x, y});
+    const auto need = skatepark::triangles_of(offered(kind));
+    auto left = skatepark::most_park_triangles - skatepark::ParkModel(builder.park()).triangles();
+    for (const auto filling : {PartKind::bowl, PartKind::quarter, PartKind::pad}) {
+        auto part = offered(filling);
+        for (const auto each = skatepark::triangles_of(part); each + need <= left; left -= each) {
+            REQUIRE_FALSE(spots.empty());
+            part.place = spots.back();
+            spots.pop_back();
+            REQUIRE(builder.place(part).allowed());
+        }
+    }
+    REQUIRE(left < 2 * need);
+    return builder.park();
 }
 
 bool copied(const MoodyStore &store) {
@@ -780,4 +813,117 @@ TEST_CASE("A copy too large to draw is refused, stays until it is thrown away, a
     CHECK_FALSE(copied(*store));
     player.tap(Key::b);
     CHECK(player.session->build().open());
+}
+
+TEST_CASE("A park built full beside a hill comes back after a store that fails, still full, and opens again" *
+          doctest::test_suite("long")) {
+    constexpr auto kind = skatepark::PartKind::funbox;
+    const auto saved = beside_a_hill_with_room_for_one(kind);
+    const auto store = std::make_shared<MoodyStore>();
+    store->write(mine, skatepark::write_park({"Mine", saved, free_corner}).text);
+    const auto offers = skatepark::parts_on_offer();
+    const int tool =
+        1 + static_cast<int>(std::ranges::find(offers, kind, &skatepark::Part::kind) - offers.begin());
+    const auto opens = [&](Player &player) {
+        player.open_parks();
+        player.choose(mine);
+        player.press(ParksButton::open);
+        REQUIRE_FALSE(player.parks().visible());
+    };
+    skatepark::Park built;
+    {
+        Player player(Way::keys, desktop, store);
+        opens(player);
+        REQUIRE(player.session->park() == saved);
+        player.build_something(tool);
+        built = player.session->park();
+        REQUIRE(built.size() == saved.size() + 1);
+    }
+    Player next(Way::keys, desktop, store);
+    REQUIRE(next.parks().page() == ParksPage::question);
+    store->feels(MoodyStore::Mood::refuses_reading);
+    next.press(ParksButton::yes);
+    REQUIRE(next.parks().told().find("try again") != std::string::npos);
+    store->feels(MoodyStore::Mood::fine);
+    next.press(ParksButton::yes);
+    REQUIRE_FALSE(next.parks().visible());
+    CHECK(next.session->park() == built);
+
+    while (static_cast<int>(next.session->build().tool()) != tool)
+        next.tap(Key::e);
+    int full = 0;
+    for (int tries = 0; tries < 60; ++tries) {
+        full += next.session->build().told().message.find("the park is full") != std::string::npos;
+        next.tap(Key::space);
+        next.tap(tries % 7 < 4 ? Key::up : Key::left);
+    }
+    CHECK(full > 0);
+    CHECK(next.session->park() == built);
+
+    next.open_parks();
+    CHECK(next.parks().entry() == mine);
+    next.press(ParksButton::save);
+    next.touch.frames(1);
+    CHECK_FALSE(copied(*store));
+    CHECK(store->entries().size() == 1);
+    Player last(Way::keys, desktop, store);
+    opens(last);
+    CHECK(last.session->park() == built);
+}
+
+TEST_CASE("While GO ON waits for the saved park, GIF beside a resting finger saves one and answers nothing") {
+    constexpr auto gif = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown);
+    const auto closed = closed_with_a_copy();
+    const auto text = closed.store->read(skatepark::unsaved_entry);
+    Player next(Way::finger, small_phone, closed.store);
+    closed.store->feels(MoodyStore::Mood::refuses_reading);
+    next.press(ParksButton::yes);
+    const auto told = next.parks().told();
+    REQUIRE(told.find("try again") != std::string::npos);
+    REQUIRE_FALSE(next.guide->gif->take());
+    for (const auto resting : {ParksButton::yes, ParksButton::other, ParksButton::no}) {
+        CAPTURE(static_cast<int>(resting));
+        next.touch.input.touch_down(1, next.cell({resting}).rect.center());
+        next.touch.frames(2);
+        next.touch.input.touch_tap(2, gif.center());
+        int asked = 0;
+        for (int frame = 0; frame < 4; ++frame) {
+            next.touch.frames(1);
+            asked += next.guide->gif->take();
+        }
+        CHECK(asked == 1);
+        next.touch.input.touch_move(1, {small_phone.x / 2, small_phone.y - 4});
+        next.touch.frames(2);
+        next.touch.input.touch_up(1);
+        next.touch.frames(2);
+        CHECK_FALSE(next.guide->gif->take());
+        REQUIRE(next.parks().visible());
+        CHECK(next.parks().told() == told);
+    }
+    CHECK(next.session->park() == field());
+    closed.store->feels(MoodyStore::Mood::fine);
+    CHECK(closed.store->read(skatepark::unsaved_entry) == text);
+    next.press(ParksButton::yes);
+    CHECK(next.session->park() == closed.built);
+}
+
+TEST_CASE("A copy of a saved park whose floor the grass hides goes on as a new park, and that file stays") {
+    const auto closed = closed_with_a_copy();
+    const auto hidden = skatepark::testing::file_with_a_hidden_floor("Mine");
+    closed.store->write(mine, hidden);
+    REQUIRE(skatepark::load_park(*closed.store, mine).message == skatepark::testing::hidden_floor_told);
+    Player next(Way::finger, phone, closed.store);
+    REQUIRE(next.parks().page() == ParksPage::question);
+    next.press(ParksButton::yes);
+    CHECK_FALSE(next.parks().visible());
+    CHECK(next.session->park() == closed.built);
+    next.open_parks();
+    CHECK(next.parks().entry().empty());
+    next.press(ParksButton::save);
+    next.touch.frames(1);
+    CHECK_FALSE(next.parks().unsaved(closed.built));
+    CHECK(closed.store->read(mine) == hidden);
+    REQUIRE(next.parks().entry() != mine);
+    CHECK(skatepark::load_park(*closed.store, next.parks().entry()).kept.park == closed.built);
+    CHECK_FALSE(copied(*closed.store));
 }

@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace skatepark::testing {
@@ -50,7 +51,7 @@ inline std::string newer_park(std::string_view name) {
 inline const std::string hidden_floor_told =
     "This park cannot be ridden: ground lies under the grass of the terrain (parts 2 and 1)";
 
-inline std::string copy_with_a_hidden_floor() {
+inline std::string file_with_a_hidden_floor(std::string name) {
     const Park park{{.kind = PartKind::terrain,
                      .surface = Surface::grass,
                      .grid = {.across = {-15, 15}, .along = {-15, 15}, .heights = {0, 1, 0, 1}}},
@@ -58,9 +59,12 @@ inline std::string copy_with_a_hidden_floor() {
                      .surface = Surface::asphalt,
                      .place = {25, 0},
                      .sizes = {{Size::length, 9}, {Size::width, 9}}}};
-    const auto written = write_built_park({"Hill", park, {.place = {25, 0}, .turn = 0}});
+    return write_built_park({std::move(name), park, {.place = {25, 0}, .turn = 0}}).text;
+}
+
+inline std::string copy_with_a_hidden_floor() {
     return kinetra_lab::encode_scene(unsaved_format, unsaved_version, "Hill", "",
-                                     {{"entry", ""}, {"park", written.text}});
+                                     {{"entry", ""}, {"park", file_with_a_hidden_floor("Hill")}});
 }
 
 class MoodyStore final : public kinetra_lab::Store {
