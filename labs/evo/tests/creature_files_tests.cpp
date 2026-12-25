@@ -485,3 +485,18 @@ TEST_CASE("a dropped folder and a file that is gone are refused by name and chan
     }
     CHECK(play.application().world().fingerprint() == before);
 }
+
+TEST_CASE("after an earlier refusal, a file that walks in still leaves the refusal of one dropped with it "
+          "(#615)") {
+    const Files folder("evo-mixed-after-refusal");
+    Play play(true);
+    evo::CreatureFiles files(play.page);
+    kinetra::Input wrong, mixed;
+    wrong.dropped = {folder.written("large.txt", std::string(evo::newcomer_text_limit + 1, 'E'))};
+    mixed.dropped = {folder.written("diary.txt", "Dear diary"), folder.written("ann.txt", file_of("Ann"))};
+    CHECK_FALSE(files.take(wrong, play.application()));
+    CHECK(files.note() == "large.txt is larger than 4096 bytes.");
+    CHECK(files.take(mixed, play.application()));
+    CHECK(files.note() ==
+          "This creature cannot walk in: this holds no creature code, which starts with EVO.");
+}
