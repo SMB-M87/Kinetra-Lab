@@ -6,6 +6,7 @@
 
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/gestures.h>
+#include <kinetra/view/ui/touch_target.h>
 
 #include <doctest/doctest.h>
 
@@ -380,5 +381,50 @@ TEST_CASE("Two fingers that tap GIF and PAUSE in one frame while the thumb steer
         hands.touch.input.touch_up(other_finger).touch_up(third_finger);
         CHECK(hands.gifs(4) == 1);
         CHECK((where == Place::ride ? hands.session->paused() : hands.session->watch()->paused()));
+    }
+}
+
+TEST_CASE("A tap between GIF and the button beside it leaves PAUSE its press in the same frame") {
+    constexpr float density = 2, near = kinetra::min_touch_target * density;
+    Hands hands(Place::ride, small_phone);
+    for (const bool rides : {true, false}) {
+        CAPTURE(rides);
+        if (!rides)
+            hands.tap(Key::v);
+        REQUIRE((hands.session->watch() == nullptr) == rides);
+        const auto beside = rides ? skatepark::button_rect(RideAction::camera, small_phone)
+                                  : skatepark::watch_button_rect(WatchAction::ride, small_phone);
+        const Vec2 pause = rides ? hands.button(RideAction::pause) : hands.button(WatchAction::pause);
+        const auto paused = [&] {
+            return rides ? hands.session->paused() : hands.session->watch()->paused();
+        };
+        const Vec2 between{(gif.right() + beside.left()) / 2, gif.center().y};
+        REQUIRE(kinetra::ui::touch_target(gif, near).contains(between));
+        REQUIRE(kinetra::ui::touch_target(beside, near).contains(between));
+        for (const bool gif_first : {true, false}) {
+            CAPTURE(gif_first);
+            const bool before = paused();
+            hands.touch.input.touch_down(other_finger, gif_first ? between : pause)
+                .touch_down(third_finger, gif_first ? pause : between)
+                .touch_up(other_finger)
+                .touch_up(third_finger);
+            CHECK(hands.gifs_at(density) + hands.gifs(2) == 1);
+            REQUIRE((hands.session->watch() == nullptr) == rides);
+            CHECK(paused() != before);
+            CHECK(hands.session->view() == RideView::behind);
+        }
+    }
+}
+
+TEST_CASE("Two quick taps in one frame, on GIF and on PAUSE, each get their answer whichever is last") {
+    Hands hands(Place::ride);
+    const Vec2 pause = hands.button(RideAction::pause);
+    for (const bool gif_first : {true, false}) {
+        CAPTURE(gif_first);
+        const bool before = hands.session->paused();
+        hands.touch.input.touch_tap(other_finger, gif_first ? gif.center() : pause)
+            .touch_tap(third_finger, gif_first ? pause : gif.center());
+        CHECK(hands.gifs(3) == 1);
+        CHECK(hands.session->paused() != before);
     }
 }
