@@ -70,6 +70,10 @@ void draw_ring(Runtime &runtime, Vec2 center, float radius, float part, float wi
     }
 }
 
+float top_of(const Door &door) {
+    return door.open ? 0 : height_of(door.body, false);
+}
+
 void draw_door(Runtime &runtime, const Door &door) {
     const Color color = door.open ? rule_color::open : rule_color::shut;
     if (door.body.shape == Shape::circle)
@@ -356,7 +360,7 @@ class WorldDrawing {
     void draw_doors(bool open) const {
         for (const auto &door : simulation_.rules().doors())
             if (door.open == open) {
-                const auto on_top = runtime_.raised(open ? 0 : height_of(door.body, false));
+                const auto on_top = runtime_.raised(top_of(door));
                 draw_door(runtime_, door);
             }
     }
@@ -638,7 +642,7 @@ void explain_screen(kinetra::ui::Frame &frame, const Application &application, c
     const auto groups = groups_of(simulation);
     const auto explain_rules = [&] {
         for (const auto &door : simulation.rules().doors())
-            kinetra::ui::explain(frame, kinetra::convex_shape(door.body), {0, height_of(door.body, false)},
+            kinetra::ui::explain(frame, kinetra::convex_shape(door.body), {0, top_of(door)},
                                  "demo.object.door");
         for (const auto &ring : entrance_rings(simulation))
             frame.explain_world(std::array{ring.at}, EntranceRing::radius, "demo.object.entrance");
