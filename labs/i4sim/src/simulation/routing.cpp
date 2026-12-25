@@ -118,8 +118,6 @@ std::vector<bool> stops_in_reach(const FloorPlan &floor, const Mover &m, const P
         const int own = grid.cell(stop);
         if (own < 0 || !open(own) || (straight && floor.crosses_closed(position, {&stop, 1}, inside)))
             return false;
-        if (entered[std::size_t(own)])
-            return true;
         const auto around = open_cells_around(grid, stop, rounding, 1);
         const auto touched = open_cells_around(grid, stop, rounding, 0);
         return (std::ranges::find_first_of(beside, touched) != beside.end() && clear(position, stop)) ||
