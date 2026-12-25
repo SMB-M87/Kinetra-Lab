@@ -12,7 +12,6 @@ kinetra_demo_bench_adapter:the clearance shortfall is the clearance once two age
 kinetra_demo_bench_adapter:the guarantee keeps the variant's own clearance at every tick rate, and a fault in it does not
 kinetra_demo_characterization:Bottleneck reproduces its recorded characterization
 kinetra_demo_effects:the last action and its ring keep their place when walking moves the world's origin
-kinetra_demo_scene_file:Rush Hour from its file runs as the code's world while its door opens and shuts (#911)
 kinetra_demo_scene_file:a file with walls, props, a script and rules is written as it was read, and runs the same (#911)
 kinetra_demo_scene_file:every authored scene written as a file and read back runs as the code's world
 kinetra_demo_scene_file:the waves of a scene file enter and leave at their seconds (#911)
