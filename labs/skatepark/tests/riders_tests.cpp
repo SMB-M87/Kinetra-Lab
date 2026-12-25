@@ -196,6 +196,51 @@ TEST_CASE("A rider alone rides the only part within 20 s, wherever the rider sta
     }
 }
 
+TEST_CASE("A rider pops before the front wheels are at the edge, with time left for the push to build up" *
+          doctest::test_suite("long")) {
+    const Park park{
+        ground(16, 16),
+        {.kind = PartKind::pad, .sizes = {{Size::length, 2.5f}, {Size::width, 2.5f}, {Size::height, 0.2f}}}};
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    REQUIRE_FALSE(lines.lines().empty());
+    constexpr float front_wheels =
+        kinetra::RollingSettings{}.wheelbase / 2 + kinetra::RollingSettings{}.wheel_radius;
+    constexpr float builds_up = feel::pop_speed / feel::pop_acceleration;
+    int pops = 0;
+    for (const std::uint32_t seed : {1u, 2u}) {
+        CAPTURE(seed);
+        Riders riders(park, 2, seed);
+        REQUIRE(riders.count() == 2);
+        std::vector<bool> crouched(riders.count());
+        for (int tick = 0; tick < 12 * feel::ticks_per_second; ++tick) {
+            std::vector<Rider> before;
+            for (std::size_t i = 0; i < riders.count(); ++i)
+                before.push_back(riders.rider(i));
+            riders.step();
+            for (std::size_t i = 0; i < riders.count(); ++i) {
+                const bool pops_now = crouched[i] && !riders.controls(i).pop;
+                crouched[i] = riders.controls(i).pop;
+                if (!pops_now)
+                    continue;
+                const auto place = place_of(before[i]);
+                const auto velocity = before[i].state().board.velocity;
+                const float speed = before[i].speed();
+                const auto line = std::ranges::max_element(lines.lines(), {}, [velocity](const Line &found) {
+                    return kinetra::dot({velocity.x, velocity.y}, found.way);
+                });
+                ++pops;
+                CAPTURE(tick);
+                CAPTURE(i);
+                CAPTURE(speed);
+                CHECK(-line->along(place) - line->half_length - front_wheels >=
+                      speed * (builds_up - 2 * feel::tick_seconds));
+            }
+        }
+    }
+    CHECK(pops >= 4);
+}
+
 TEST_CASE("Riders ask for no more than a player's keys, buttons and stick can give") {
     const Park park{ground(12, 12)};
     Riders riders(park, 8, 2);

@@ -35,7 +35,10 @@ constexpr int most_tries = 5, most_looks = 8, settling_ticks = 60, rolls_off_tic
 constexpr float far_enough = 5, last_stretch = 0.6f, on_the_run_up = 2, escape_reach = 8, near_enough = 20,
                 off_too_long = 0.3f;
 constexpr float at_rest = 0.05f, rest_long_enough = 0.3f, flat_enough = 0.97f, slow = 0.3f;
-constexpr float nearest_start = 0.8f, beyond_start = 1, widest_start = 0.35f;
+constexpr float nearest_start = 0.8f, beyond_start = 1, widest_start = 0.35f, farthest_pop = 1.2f;
+constexpr float front_wheels =
+                    kinetra::RollingSettings{}.wheelbase / 2 + kinetra::RollingSettings{}.wheel_radius,
+                pop_builds_up = feel::pop_speed / feel::pop_acceleration;
 constexpr float miss_weight = 0.03f, metres_like_a_ride = 25;
 
 kinetra::PlanningShape shape(float radius = Riders::room) {
@@ -210,8 +213,9 @@ std::optional<Plan> Riders::plan_lined_up(const Planned &rider, const Rider &fro
         return std::nullopt;
     Plan plan{.line = *best, .aside = std::clamp(best->aside(place), -best->reach(), best->reach())};
     plan.pop = best->hop || kinetra::uniform_index(random_, 3) == 0;
-    plan.pop_before = kinetra::uniform_between(random_, 0, 1.2f);
     plan.speed = kinetra::uniform_between(random_, 3, 7);
+    plan.pop_before =
+        kinetra::uniform_between(random_, front_wheels + plan.speed * pop_builds_up, farthest_pop);
     plan.back_off = kinetra::dot(going, best->way) < 0;
     return plan;
 }
