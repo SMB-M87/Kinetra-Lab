@@ -54,7 +54,7 @@ inline void run(World &world, int ticks) {
         world.tick();
 }
 
-inline World industry() {
+inline World craftsmen() {
     auto settings = bare(3, 0);
     settings.settling = true;
     settings.rest_cost = settings.speed_cost = 0;
@@ -66,7 +66,11 @@ inline World industry() {
     std::uint8_t all = 0;
     for (const auto craft : ladder)
         all |= static_cast<std::uint8_t>(craft);
-    World world(settings, 5, std::vector<Founder>{{chaser(), 2, Role::grazer, Handicap::none, all}});
+    return {settings, 5, std::vector<Founder>{{chaser(), 2, Role::grazer, Handicap::none, all}}};
+}
+
+inline World industry() {
+    auto world = craftsmen();
     const auto complete = [&] {
         if (world.camps().empty())
             return false;

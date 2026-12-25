@@ -10,6 +10,7 @@
 #include "i4sim/testing/floor_changes.h"
 #include "i4sim/testing/floors.h"
 #include "i4sim/testing/invariants.h"
+#include "i4sim/testing/walled_floor.h"
 
 #include <doctest/doctest.h>
 #include <kinetra/simulation/math.h>
@@ -52,6 +53,10 @@ std::string snapshot_of(const Simulation &run) {
 Simulation restored(const std::string &text) {
     std::istringstream in(text);
     return restored_snapshot(in);
+}
+std::ptrdiff_t carried_orders(const Simulation &run) {
+    return std::ranges::count_if(run.production().products(),
+                                 [](const Product &order) { return order.mover.has_value(); });
 }
 int cell_at(const Blueprint &floor, Vec2 position) {
     return floor_cell(floor, position).value();
@@ -245,6 +250,53 @@ TEST_CASE("an order that found no station takes the one that is added") {
     CHECK(changed.production().producers().back().queue.size() == whole.producer_max_queue);
     tick(changed, minute);
     CHECK(changed.production().producers().back().interactions > 0);
+}
+
+TEST_CASE("orders that wait behind a wall are carried once a change takes one of its cells away") {
+    const auto floor = test::walled_floor(12, 9);
+    Simulation run(floor, 7);
+    run.run();
+    tick(run, 20);
+    REQUIRE(run.production().products().size() == 12);
+    REQUIRE(carried_orders(run) == 0);
+    auto open = changed_floor(run, edited(delete_piece(floor, {PieceKind::wall, 0})));
+    REQUIRE(open.floor_changes().back() == FloorChange{20, 0, 0, 1});
+    auto again = restored(snapshot_of(open));
+    tick(open, 1);
+    CHECK(carried_orders(open) > 0);
+    tick(open, 200);
+    tick(again, 201);
+    CHECK(snapshot_of(again) == snapshot_of(open));
+    tick(run, 1);
+    CHECK(carried_orders(run) == 0);
+}
+
+TEST_CASE("orders that come after a change shuts the stations off wait") {
+    const auto floor = test::walled_floor(12, 9, false);
+    Simulation run(floor, 7);
+    run.run();
+    auto shut = changed_floor(run, test::walled_floor(12, 9));
+    tick(run, 20);
+    CHECK(carried_orders(run) > 0);
+    tick(shut, 20);
+    CHECK(shut.production().products().size() == 12);
+    CHECK(carried_orders(shut) == 0);
+}
+
+TEST_CASE("an order that waits behind a wall takes the mover that a change adds on its side") {
+    const auto floor = test::walled_floor(12, 9);
+    Simulation run(floor, 7);
+    run.run();
+    tick(run, 20);
+    REQUIRE(carried_orders(run) == 0);
+    auto wanted = floor;
+    const Vec2 corner{120, floor.dimension.y - 120};
+    wanted.movers.push_back({"added", Model::apm4220, corner - mover_spec(Model::apm4220).dimension / 2});
+    auto changed = changed_floor(run, wanted);
+    REQUIRE(changed.fleet().movers.size() == 13);
+    tick(changed, 1);
+    REQUIRE(carried_orders(changed) == 1);
+    CHECK(changed.fleet().movers[12].product.has_value());
 }
 
 TEST_CASE("other cells, scale, queues or time cap are refused") {

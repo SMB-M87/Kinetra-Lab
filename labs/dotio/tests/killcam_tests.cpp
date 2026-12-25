@@ -2,15 +2,18 @@
 #include "dotio/difficulty.h"
 #include "dotio/killcam.h"
 #include "dotio/round.h"
+#include "dotio/testing/worlds.h"
 
 #include <kinetra/view/camera.h>
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 using namespace dotio;
@@ -191,6 +194,110 @@ TEST_CASE("a cleared killcam, or one that saw no frame, has nothing to show (#47
     CHECK(run.killcam.snapshots() == 0);
 }
 
+TEST_CASE("the killcam shows a gift until the tick the player took it (#478)") {
+    Run run(42, Difficulty::medium);
+    auto &world = run.application.simulation();
+    world.add_gift(
+        {.kind = GiftKind::mana, .position = world.get_player().body.position + kinetra::Vec2{90, 0}});
+    const auto laid = world.gifts().size();
+    while (world.gifts().size() == laid && run.frame < 120)
+        run.step();
+    REQUIRE(world.gifts().size() + 1 == laid);
+    const std::uint64_t taken = run.application.ticks_total();
+    REQUIRE(taken > 10);
+    while (run.application.ticks_total() < taken + 30)
+        run.step();
+    REQUIRE(run.killcam.start(run.application));
+    REQUIRE(run.killcam.shown() != nullptr);
+    CHECK(run.killcam.shown()->simulation().gifts().size() == laid);
+    std::uint64_t gone = 0;
+    while (run.killcam.progress() < 1) {
+        run.killcam.advance(1.0 / 60);
+        if (gone == 0 && run.killcam.shown()->simulation().gifts().size() < laid)
+            gone = run.killcam.shown()->ticks_total();
+    }
+    CHECK(gone >= taken);
+    CHECK(gone <= taken + 2);
+}
+
+TEST_CASE("the killcam runs a dropped gift out again, tick by tick (#478)") {
+    Run run(42, Difficulty::medium);
+    auto &world = run.application.simulation();
+    world.add_gift({.kind = GiftKind::mana,
+                    .position = world.get_player().body.position + kinetra::Vec2{0, -700},
+                    .lasts = 900,
+                    .ticks_left = 200});
+    const auto left = [](const Simulation &shown) {
+        const auto found =
+            std::ranges::find_if(shown.gifts(), [](const Gift &gift) { return gift.runs_out(); });
+        return found == shown.gifts().end() ? 0 : found->ticks_left;
+    };
+    const auto expected = [](const Application &shown) {
+        return 200 - int(std::min<std::uint64_t>(shown.ticks_total(), 200));
+    };
+    while (run.application.ticks_total() < 230) {
+        run.step();
+        REQUIRE(left(world) == expected(run.application));
+    }
+    REQUIRE(run.killcam.start(run.application));
+    CHECK(left(run.killcam.shown()->simulation()) > 0);
+    while (run.killcam.progress() < 1) {
+        run.killcam.advance(1.0 / 60);
+        auto &shown = *run.killcam.shown();
+        REQUIRE(left(shown.simulation()) == expected(shown));
+    }
+    CHECK(left(run.killcam.shown()->simulation()) == 0);
+}
+
+TEST_CASE("the killcam shows the player free an ally again, in the same tick (#480)") {
+    Run run(42, Difficulty::medium);
+    auto &world = run.application.simulation();
+    const auto cage = world.cages().all().front();
+    world.get_player().body.position = cage.position;
+    std::uint64_t freed = 0;
+    while (run.application.ticks_total() < 200) {
+        run.step();
+        if (!freed && world.ally().is_active)
+            freed = run.application.ticks_total();
+    }
+    REQUIRE(freed > 0);
+    REQUIRE(run.killcam.start(run.application));
+    CHECK_FALSE(run.killcam.shown()->simulation().cages().all().front().opened);
+    std::uint64_t shown_free = 0;
+    while (run.killcam.progress() < 1) {
+        run.killcam.advance(1.0 / 60);
+        const auto &shown = run.killcam.shown()->simulation();
+        if (!shown_free && shown.ally().is_active)
+            shown_free = run.killcam.shown()->ticks_total();
+    }
+    CHECK(shown_free >= freed);
+    CHECK(shown_free <= freed + 2);
+    CHECK(run.killcam.shown()->fingerprint() == run.application.fingerprint());
+}
+
+TEST_CASE("the killcam shows the hunter come and the touch that ends the round (#479)") {
+    std::optional<Run> run;
+    for (std::uint32_t seed = 1; seed < 40; ++seed) {
+        run.emplace(seed, Difficulty::hard);
+        auto &world = run->application.simulation();
+        world.settings().active_spawn_limit = 0;
+        world.settings().first_hunter_seconds = 13;
+        world.get_player().health = 25;
+        if (run->until_death(60 * 60) && world.round_over()->cause == DeathCause::hunter)
+            break;
+    }
+    REQUIRE(run->application.simulation().round_over());
+    REQUIRE(run->application.simulation().round_over()->cause == DeathCause::hunter);
+    REQUIRE(run->killcam.start(run->application));
+    int seen = 0;
+    while (run->killcam.progress() < 1) {
+        run->killcam.advance(1.0 / 60);
+        seen += run->killcam.shown()->simulation().hunter() != nullptr;
+    }
+    CHECK(seen > 30);
+    CHECK(run->killcam.shown()->fingerprint() == run->application.fingerprint());
+}
+
 TEST_CASE("starting and playing the killcam leaves the live run as it was at the death (#477)" *
           doctest::test_suite("long")) {
     Run run(42, Difficulty::medium);
@@ -331,4 +438,27 @@ TEST_CASE("an enemy that appeared during the killcam's window appears there agai
             }
     }
     CHECK(appeared > 0);
+}
+
+TEST_CASE("a death after the fall of a hunter that searched its way has its killcam (#479)") {
+    Run run(42, Difficulty::medium);
+    auto &world = run.application.simulation();
+    run.application.debug = run.application.invulnerable = true;
+    dotio::testing::call_hunter(world);
+    dotio::testing::send_hunter(world, world.place_of(world.hunts().call()->from));
+    while (run.frame < 1200 && !world.hunter_search())
+        run.step();
+    REQUIRE(world.hunter_search());
+    world.hunter()->is_active = false;
+    world.get_player().health = 1;
+    const auto fell = run.application.ticks_total();
+    while (run.application.ticks_total() < fell + Killcam::window_ticks + 2 * Killcam::snapshot_ticks)
+        run.step();
+    run.application.invulnerable = false;
+    REQUIRE(run.until_death(60 * 120));
+    REQUIRE_FALSE(world.hunts().slot());
+    REQUIRE(run.killcam.start(run.application));
+    CHECK(run.killcam.first_tick() > fell);
+    run.killcam.advance(killcam_seconds + 1);
+    CHECK(run.killcam.shown()->fingerprint() == run.application.fingerprint());
 }

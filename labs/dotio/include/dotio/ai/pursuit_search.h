@@ -20,6 +20,7 @@
 #include <vector>
 
 namespace dotio {
+class Enemy;
 class Grid;
 class Simulation;
 
@@ -177,8 +178,13 @@ struct PursuitGroup {
     bool monte_carlo{};
 };
 
+enum class PursuitParty { horde, hunter };
+
+inline constexpr int hunter_strength = 2;
+
 class PursuitPlanner {
   public:
+    explicit PursuitPlanner(PursuitParty party = PursuitParty::horde) : party_(party) {}
     void plan(Simulation &world);
     void forget(Simulation &world);
     void shift(Simulation &world);
@@ -196,9 +202,13 @@ class PursuitPlanner {
         StrengthLevel level{};
         bool operator==(const Key &) const = default;
     };
+    StrengthLevel level_in(const Simulation &world) const;
+    bool searches_for(const Enemy &enemy) const;
     void clear_goals(Simulation &world);
+    void drop_plan();
     std::optional<math::GridEntry> seen_cell(const Simulation &world, int reaction) const;
 
+    PursuitParty party_;
     std::vector<std::optional<math::GridEntry>> ring_;
     std::optional<SearchWindow> window_;
     std::optional<kinetra::PursuitGame> ranking_;

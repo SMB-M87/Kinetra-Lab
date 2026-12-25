@@ -3,13 +3,13 @@
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/pressure.h"
 #include "i4sim/testing/recorder.h"
+#include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <functional>
 #include <iomanip>
 #include <iterator>
@@ -25,6 +25,7 @@ namespace {
 using namespace i4sim;
 
 using i4sim::test::at_goal;
+using i4sim::test::fixture_blueprint;
 using i4sim::test::passing_contacts;
 using i4sim::test::plan_summary;
 using i4sim::test::PressureScenario;
@@ -80,8 +81,7 @@ std::string outcome(const Recorder &recorder, const Simulation &simulation, cons
 
 Outcome run(const PressureScenario &scenario, SteeringProfile profile, unsigned steps_per_second,
             const NumericsSettings &numerics, const Watch &watch, const GeometrySettings &geometry = {}) {
-    Simulation simulation(load_blueprint(std::filesystem::path(__FILE__).parent_path() /
-                                         (std::string(scenario.fixture) + ".json")));
+    Simulation simulation(load_blueprint(fixture_blueprint(scenario.fixture)));
     REQUIRE(simulation.fleet().movers.size() == scenario.goals.size());
     simulation.set_workload(false);
     MotionSettings motion;

@@ -173,6 +173,7 @@ void FloorPlan::store_state(StateWriter &out) const {
 }
 void FloorPlan::restore_state(StateReader &in) {
     grid_.restore_state(in);
+    areas_ = kinetra::GridAreas(grid_);
     auto presence = in.list<std::uint64_t>("presence", presence_.size());
     if (presence.size() != presence_.size())
         throw std::runtime_error("i4sim state: presence does not match the floor");

@@ -1755,8 +1755,8 @@ TEST_CASE(
         REQUIRE_FALSE(application.clusters().empty());
         kinetra::ui::FrameState state;
         const kinetra::Input none{};
-        const kinetra::ui::Frame frame(none, kinetra::ui::default_theme(),
-                                       kinetra::DebugMenu::scale(viewport), state);
+        const kinetra::ui::Theme theme = kinetra::ui::default_theme();
+        const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(viewport), state);
         const auto fit = kinetra::ui::minimap_fit(frame, layout->map, content.world);
         const auto target = application.clusters().back().center;
         input.move_to(fit.to_screen(target)).click();
@@ -5410,7 +5410,8 @@ TEST_CASE(
             REQUIRE(legend.has_value());
             const kinetra::Input none{};
             kinetra::ui::FrameState state;
-            const kinetra::ui::Frame frame(none, evo::theme(), kinetra::DebugMenu::scale(viewport), state);
+            const kinetra::ui::Theme theme = evo::theme();
+            const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(viewport), state);
             CHECK(legend->size.y >= kinetra::ui::legend_height(frame, 1, {}));
             check_cells_pick(*session, input, camera);
             if (!lab)

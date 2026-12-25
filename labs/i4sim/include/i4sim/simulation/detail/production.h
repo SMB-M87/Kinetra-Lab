@@ -63,6 +63,7 @@ class Production {
     std::vector<std::vector<std::size_t>> failed_near_;
     std::size_t failed_searches_{};
     std::vector<std::optional<std::uint64_t>> out_of_reach_since_;
+    std::vector<std::pair<int, std::size_t>> movers_by_area_;
     std::uint64_t availability_{1};
     bool joins_with_a_mover_{}, reach_changed_{};
     std::array<std::vector<std::uint64_t>, product_kind_count> unavailable_at_;
@@ -90,6 +91,7 @@ class Production {
     bool in_reach(Product &product, std::size_t station, Goals &goals, std::vector<Vec2> &departure);
     void look_further(Product &product, Mover &mover, Goals &goals);
     void clear_the_stop(const Product &product, Goals &goals);
+    void group_movers(const Goals &goals);
     std::vector<Vec2> allocate_mover(Product &product, Vec2 goal, Goals &goals);
     inline void update_product(Product &product, Goals &goals);
     bool approach(Product &product, Mover &mover, Producer &producer, Goals &goals);

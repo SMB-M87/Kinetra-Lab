@@ -198,7 +198,8 @@ PanelEvent FloorPanel::press(PanelRow row) {
 
 PanelEvent FloorPanel::read_name(const Input &input, Vec2 viewport) {
     const auto layout = this->layout(viewport);
-    ui::Frame frame(input, theme(), field_scale * layout.unit, state_);
+    const ui::Theme theme = i4sim::theme();
+    ui::Frame frame(input, theme, field_scale * layout.unit, state_);
     const auto edit = ui::text_field(frame, field_rect(layout), "NAME", *field_, "i4sim.floor.name");
     if (edit == ui::TextFieldEvent::changed)
         said_.clear();
