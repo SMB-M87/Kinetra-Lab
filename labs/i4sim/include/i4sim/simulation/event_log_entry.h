@@ -12,6 +12,12 @@ inline constexpr std::string_view events_category = "i4sim.events";
 inline kinetra::LogEntry log_entry(const SimulationEvent &event) {
     kinetra::LogEntry entry{std::string(name(event.kind)), {}};
     auto &fields = entry.fields;
+    if (event.floor_change) {
+        fields.emplace_back("added", static_cast<std::uint64_t>(event.floor_change->added));
+        fields.emplace_back("moved", static_cast<std::uint64_t>(event.floor_change->moved));
+        fields.emplace_back("removed", static_cast<std::uint64_t>(event.floor_change->removed));
+        return entry;
+    }
     fields.emplace_back("mover", static_cast<std::uint64_t>(event.movers[0]));
     switch (event.kind) {
     case EventKind::stall_started:

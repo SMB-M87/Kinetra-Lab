@@ -2,7 +2,9 @@
 
 #include "evo/configuration.h"
 #include "evo/inspection.h"
+#include "evo/presentation/creature_files.h"
 #include "evo/presentation/lab_view.h"
+#include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/rule_panel.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
@@ -941,9 +943,8 @@ void draw_tool_column(Runtime &runtime, const Application &application, const Ha
     });
 }
 
-bool pointer_on_world(Runtime &runtime, const Application &application, const HandControls *controls,
-                      bool brain_shown) {
-    const auto mouse = runtime.input().mouse;
+bool pointer_on_world(Runtime &runtime, const Application &application, Vec2 mouse,
+                      const HandControls *controls, bool brain_shown) {
     const kinetra::Aabb pointer{mouse, mouse};
     const auto &theme = kinetra::ui::overlay_theme(runtime);
     const auto sheet = statistics_sheet(application, runtime.camera.viewport, controls, theme);
@@ -1047,9 +1048,9 @@ bool pointer_known(const kinetra::Input &input) {
 }
 
 void draw_hand_preview(Runtime &runtime, const Application &application, const kinetra::SceneCamera &eye,
-                       const HandControls *controls, bool brain_shown) {
-    const auto mouse = runtime.input().mouse;
-    if (!pointer_known(runtime.input()) || !pointer_on_world(runtime, application, controls, brain_shown))
+                       const kinetra::Input &input, const HandControls *controls, bool brain_shown) {
+    const auto mouse = input.mouse;
+    if (!pointer_known(input) || !pointer_on_world(runtime, application, mouse, controls, brain_shown))
         return;
     const auto preview = application.hand_preview(eye.ground(mouse));
     const auto color =
@@ -1384,11 +1385,14 @@ std::string_view rung_card(Rung rung) {
     return cards.at(static_cast<std::size_t>(rung));
 }
 
-std::vector<kinetra::SettingsRow> settings_panel_rows(Application &application,
-                                                      kinetra::Accessibility &accessibility,
-                                                      kinetra::SoundSettings &sound,
-                                                      std::vector<kinetra::ActionRow> my_data,
-                                                      std::optional<kinetra::ChoiceRow> view) {
+std::vector<kinetra::SettingsRow>
+settings_panel_rows(Application &application, kinetra::Accessibility &accessibility,
+                    kinetra::SoundSettings &sound, std::vector<kinetra::ActionRow> my_data,
+                    std::optional<kinetra::ChoiceRow> view, std::function<void()> let_one_in) {
+    if (takes_creatures(application))
+        my_data.push_back({.label = std::string(let_one_in_label),
+                           .on_press = let_one_in ? std::move(let_one_in) : [] {},
+                           .info = "FROM A FILE"});
     std::vector<std::string> sim_controls{"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
                                           "RIGHT CLICK  USE HAND TOOL", "DRAG  FREE CAMERA", "G  NEXT GROUP"};
     return kinetra_lab::with_cards(kinetra_lab::settings_rows(application.statistics, application.debug,
@@ -1400,15 +1404,18 @@ std::vector<kinetra::SettingsRow> settings_panel_rows(Application &application,
 
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
                                        kinetra::SoundSettings &sound, std::vector<kinetra::ActionRow> my_data,
-                                       std::optional<kinetra::ChoiceRow> view) {
-    return kinetra::SettingsOverlay(
-        settings_panel_rows(application, accessibility, sound, std::move(my_data), std::move(view)),
-        &application.debug, {"HABITATS", kinetra::SessionRequest::configurations});
+                                       std::optional<kinetra::ChoiceRow> view,
+                                       std::function<void()> let_one_in) {
+    return kinetra::SettingsOverlay(settings_panel_rows(application, accessibility, sound, std::move(my_data),
+                                                        std::move(view), std::move(let_one_in)),
+                                    &application.debug,
+                                    {"HABITATS", kinetra::SessionRequest::configurations});
 }
 
 void render(Runtime &runtime, Application &application, kinetra::SceneView view, TerrainLook &look,
             const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
-            kinetra::ui::FrameState &census, std::optional<std::string_view> name_draft, bool explaining,
+            kinetra::ui::FrameState &census, const kinetra::Input &input,
+            std::optional<std::string_view> name_draft, bool explaining,
             const std::function<void(const kinetra::Camera2D &)> &on_top, const HandControls *controls,
             std::optional<LiveRule> chosen_rule) {
     runtime.begin(background);
@@ -1423,7 +1430,7 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
     draw_drought_mark(runtime, application,
                       hand_shown && application.hand_tool == HandTool::drought &&
                           application.world().drought_ticks() == 0 &&
-                          pointer_on_world(runtime, application, controls, whole != nullptr));
+                          pointer_on_world(runtime, application, input.mouse, controls, whole != nullptr));
     const bool toolbar = !touch_shown(controls);
     if (application.statistics && toolbar)
         draw_statistics(runtime, application, controls, census);
@@ -1432,7 +1439,7 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
     draw_lab_panel(runtime, application, controls, name_draft);
     draw_rule_panel(runtime, application, controls, chosen_rule);
     if (hand_shown)
-        draw_hand_preview(runtime, application, eye, controls, whole != nullptr);
+        draw_hand_preview(runtime, application, eye, input, controls, whole != nullptr);
     if (!settings.visible()) {
         draw_stats_button(runtime, application);
         draw_rules_button(runtime, application, controls);
@@ -1444,6 +1451,7 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
     } else
         draw_habitat_title(runtime, application);
     draw_map(runtime, application, eye);
+    draw_newcomers(runtime, application, eye, controls);
     if (shown)
         draw_overlay_legend(runtime, application, *shown, controls);
     if (!settings.visible())
@@ -2411,7 +2419,11 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                             creature.role == Role::hunter ? "evo.object.hunter" : "evo.object.grazer");
         explain_carried(frame, application, creature, radius, core);
     }
-    if (chosen && !of_line)
+    each_newcomer_name(application, eye,
+                       [&](std::string_view, const kinetra::Aabb &name_box, bool, std::uint32_t) {
+                           frame.explain(rect_of(name_box), "evo.newcomer.name");
+                       });
+    if (chosen && !of_line && carried_name(world, chosen->id).empty())
         if (const auto name = application.selected_name(); !name.empty())
             if (const auto top =
                     eye.screen(kinetra::at_height(chosen->position, creature_rise(*chosen, rules).top())))
@@ -2456,6 +2468,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             frame.explain(map->button, "evo.hud.next_group");
         }
     }
+    explain_newcomers(frame, application, eye, controls);
     if (auto rows = overlay_legend_rows(application, frame.theme(), visible_floor(eye)); !rows.empty()) {
         const auto legend = overlay_legend_rect(application, frame.theme(), viewport, rows, controls);
         frame.explain(legend, "evo.overlay.legend");

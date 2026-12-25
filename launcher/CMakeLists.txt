@@ -12,11 +12,12 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     target_include_directories(kinetra_sessions PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_include_directories(kinetra_sessions PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     if(BUILD_TESTING)
+        find_package(Threads REQUIRED)
         kinetra_add_doctest(kinetra_menu_tests PREFIX kinetra_menu
             SOURCES tests/menu_tests.cpp tests/attract_tests.cpp tests/png_reader_tests.cpp
-            LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::TestArtifacts)
+            LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::TestArtifacts Threads::Threads)
         kinetra_add_doctest(kinetra_gif_tests PREFIX kinetra_gif
-            SOURCES tests/gif_tests.cpp LIBRARIES kinetra_sessions Kinetra::Film)
+            SOURCES tests/gif_tests.cpp LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::Film)
         kinetra_i4sim_bundle_blueprints(kinetra_gif_tests)
         kinetra_lab_label_long(kinetra_menu_tests kinetra_menu --test-suite=long)
         target_compile_definitions(kinetra_menu_tests PRIVATE KINETRA_LAB_PREVIEWS="${preview_dir}")
@@ -70,6 +71,7 @@ if(KINETRA_LAB_BUILD_RUNTIME)
                 PASS_REGULAR_EXPRESSION "World seed: 42\nStart: ${place}\n.*120 frames")
         endif()
     endforeach()
+    kinetra_lab_add_smoke(launcher-evo-release-world kinetra --habitat release-world --after 2 --seed 42)
     kinetra_lab_add_smoke(launcher-evo-start-rift kinetra --start rift --after 5 --seed 42)
     if(TEST kinetra_smoke:launcher-evo-start-rift)
         set_tests_properties(kinetra_smoke:launcher-evo-start-rift PROPERTIES
@@ -107,7 +109,7 @@ if(KINETRA_LAB_BUILD_RUNTIME)
         kinetra_lab_add_argument_check(kinetra_launcher:agents-too-many kinetra
             "Kinetra: Argument outside supported range" --agents 301)
         kinetra_lab_add_argument_check(kinetra_launcher:habitat-unknown kinetra
-            "Kinetra: Habitat must be one-line, maze, rift or river" --habitat lake)
+            "Kinetra: Habitat must be one-line, maze, rift, river or release-world" --habitat lake)
         kinetra_lab_add_argument_check(kinetra_launcher:habitat-and-variant kinetra
             "Kinetra: --habitat is available for Evo" --variant dotio --habitat river)
         kinetra_lab_add_argument_check(kinetra_launcher:opponent-unknown kinetra

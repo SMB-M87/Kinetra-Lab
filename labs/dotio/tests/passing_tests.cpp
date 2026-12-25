@@ -104,6 +104,21 @@ TEST_CASE("two enemies head-on in an open room pass in agreed lanes and both arr
     CHECK(run.contact_updates == 0);
 }
 
+TEST_CASE("elites head-on in an open room keep their larger bodies apart as they pass (#479)") {
+    for (const std::size_t elites : {1u, 2u}) {
+        CAPTURE(elites);
+        Arena arena({{23, 14, 23, 46}, {23, 46, 23, 14}}, true);
+        arena.carve(10, 10, 36, 50);
+        for (std::size_t i = 0; i < elites; ++i)
+            arena.world->get_enemies()[i].set_elite(true);
+        arena.wake();
+        const auto run = arena.run(2400);
+        CHECK(run.formed >= 1);
+        CHECK(run.all_arrived());
+        CHECK(run.contact_updates == 0);
+    }
+}
+
 TEST_CASE("without passing the same two enemies run into each other") {
     Arena arena({{23, 14, 23, 46}, {23, 46, 23, 14}}, false);
     arena.carve(20, 10, 26, 50);

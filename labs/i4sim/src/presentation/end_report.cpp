@@ -8,6 +8,7 @@
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/frame.h>
+#include <kinetra/view/gestures.h>
 #include <limits>
 #include <optional>
 #include <string>
@@ -21,7 +22,8 @@ namespace {
 
 namespace ui = kinetra::ui;
 
-constexpr float report_button_width = 56;
+constexpr float report_button_width = 50, compare_button_width = 70, edit_button_width = 46;
+constexpr float tight_report_width = 44, tight_compare_width = 54, tight_gap = 2;
 
 std::string number(double value) {
     char text[32];
@@ -223,11 +225,27 @@ ui::EndScreen fitted_report_screen(const ui::Frame &frame, ui::Rect area, const 
     return full;
 }
 
-ui::Rect report_button_rect(kinetra::GifButton gif) {
+RunToolbar run_toolbar(kinetra::GifButton gif, float window_width) {
     using Overlay = kinetra::SettingsOverlay;
-    return {{Overlay::debug_cell(gif).right() + Overlay::toolbar_inset, Overlay::toolbar_inset},
-            {report_button_width - 2 * Overlay::toolbar_inset,
-             Overlay::toolbar_height - 2 * Overlay::toolbar_inset}};
+    constexpr float inset = Overlay::toolbar_inset;
+    const auto row = [gif](float lead, float gap, float report, float compare, float edit) {
+        const auto button = [](float left, float width) {
+            return ui::Rect{{left, inset}, {width, Overlay::toolbar_height - 2 * inset}};
+        };
+        RunToolbar toolbar;
+        toolbar.report = button(Overlay::debug_cell(gif).right() + lead, report);
+        toolbar.compare = button(toolbar.report.right() + gap, compare);
+        toolbar.edit = button(toolbar.compare.right() + gap, edit);
+        return toolbar;
+    };
+    const auto roomy = row(inset, 2 * inset, report_button_width, compare_button_width, edit_button_width);
+    if (roomy.edit.right() + inset <= window_width)
+        return roomy;
+    return row(tight_gap, tight_gap, tight_report_width, tight_compare_width, kinetra::min_touch_target);
+}
+
+ui::Rect report_button_rect(kinetra::GifButton gif, float window_width) {
+    return run_toolbar(gif, window_width).report;
 }
 
 std::optional<ui::Rect> busiest_view(const ui::Frame &frame, ui::Rect area, const ui::EndScreen &screen) {
@@ -241,8 +259,8 @@ std::optional<ui::Rect> busiest_view(const ui::Frame &frame, ui::Rect area, cons
 }
 
 void draw_report_button(kinetra::Runtime &runtime, bool lit, kinetra::GifButton gif) {
-    ui::draw_text_button(runtime, ui::overlay_theme(runtime), report_button_rect(gif), report_button_label, 1,
-                         lit);
+    ui::draw_text_button(runtime, ui::overlay_theme(runtime),
+                         report_button_rect(gif, runtime.camera.viewport.x), report_button_label, 1, lit);
 }
 
 void draw_busiest(ui::Frame &frame, ui::Rect view, const Presence &presence, float opacity) {

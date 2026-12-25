@@ -1,11 +1,11 @@
 #include "kinetra_lab/file_picker.h"
 #include "kinetra_lab/storage.h"
+#include "kinetra_lab/testing/temporary_path.h"
 
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
-#include <chrono>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
@@ -24,10 +24,7 @@ constexpr std::size_t limit = 8;
 
 struct TemporaryFolder {
     fs::path path;
-    TemporaryFolder()
-        : path(fs::temp_directory_path() /
-               ("kinetra-lab-file-picker-" +
-                std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
+    TemporaryFolder() : path(kinetra_lab::testing::unique_temporary_path("kinetra-lab-file-picker")) {
         fs::create_directories(path);
     }
     ~TemporaryFolder() {

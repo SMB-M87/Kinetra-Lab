@@ -1,6 +1,7 @@
 #include "i4sim/presentation/detail/floor_editor.h"
 
 #include "i4sim/presentation/detail/floor_editor_style.h"
+#include "i4sim/presentation/detail/pen.h"
 #include "i4sim/presentation/detail/world_view.h"
 
 #include <kinetra/runtime/bitmap_text.h>
@@ -16,18 +17,16 @@
 namespace i4sim {
 namespace {
 using namespace kinetra;
+using editor_style::stop_share;
 using ui::Rect;
 
 constexpr Color grid_color{0.215f, 0.24f, 0.275f};
 constexpr Color piece_selection = mover_color::selection;
-constexpr float stop_share = 0.65f;
 constexpr int dashes = 7;
 constexpr std::array hatch{0.25f, 0.5f, 0.75f, 1.f};
 constexpr std::array hatch_beyond{0.25f, 0.5f, 0.75f};
 constexpr float smallest_label = 0.7f, smallest_drawn_cell = 10;
 constexpr double shown_seconds = 1.5;
-
-enum class Align { left, middle };
 
 FloorTool tool_of(const Blueprint &floor, Piece piece) {
     if (piece.kind == PieceKind::wall)
@@ -73,40 +72,6 @@ std::string upper(std::string text) {
             c = char(c - 'a' + 'A');
     return text;
 }
-
-class Pen {
-  public:
-    explicit Pen(Runtime &runtime) : runtime_(runtime), theme_(runtime.theme()) {}
-
-    const ui::Theme &theme() const { return theme_; }
-    float text(std::string_view text, Rect box, float scale, Color color, Align align = Align::left) const {
-        const float width = drawn_text_width(runtime_, text);
-        const float fitting = width > 0 ? std::min(scale, box.size.x / width) : scale;
-        const float left = align == Align::left ? box.left() : box.center().x - width * fitting / 2;
-        draw_text(runtime_, text, {left, box.center().y - font::cap_height * fitting / 2}, fitting, color);
-        return left + width * fitting;
-    }
-    void frame(Rect rect, Color fill, Color border, float width = 1) const {
-        ui::draw_frame(runtime_, rect, {.fill = fill, .border = border, .border_width = width}, 1);
-    }
-    void panel(Rect rect, std::string_view title, float unit) const {
-        const auto &colors = theme_.colors;
-        frame(rect, colors.surface, colors.border);
-        const Rect bar{rect.corner, {rect.size.x, editor_style::title_bar * unit}};
-        frame(bar, colors.title_bar, colors.border);
-        text(title, ui::inset(bar, {10 * unit, 0}), editor_style::body * unit, colors.bright);
-    }
-    void button(Rect rect, std::string_view label, float scale, bool lit, Color color) const {
-        const auto &colors = theme_.colors;
-        frame(rect, colors.button, lit ? colors.accent : colors.border);
-        text(label, ui::inset(rect, {4, 0}), scale, color, Align::middle);
-    }
-    void chosen(Rect rect) const { frame(rect, theme_.colors.band, theme_.colors.accent); }
-
-  private:
-    Runtime &runtime_;
-    const ui::Theme &theme_;
-};
 
 struct Brush {
     Runtime &runtime;
@@ -175,11 +140,13 @@ Footprint footprint(const Blueprint &floor, Piece piece) {
     return {zone.position + zone.dimension / 2, zone.dimension / 2};
 }
 
-void draw_plan(Runtime &runtime, const Blueprint &floor, float unit) {
+}
+
+void draw_plan(Runtime &runtime, const Blueprint &floor, PlanLook look, float unit) {
     const Brush brush{runtime};
     const Vec2 size = floor.dimension, cell = floor.cell_size;
     brush.box(size / 2, size / 2, plan_color::floor);
-    const auto cells = floor_size(floor);
+    const auto cells = look == PlanLook::editor ? floor_size(floor) : FloorSize{};
     for (int column = 1; column < cells.columns; ++column)
         brush.line({cell.x * float(column), 0}, {cell.x * float(column), size.y}, 1, grid_color);
     for (int row = 1; row < cells.rows; ++row)
@@ -205,6 +172,8 @@ void draw_plan(Runtime &runtime, const Blueprint &floor, float unit) {
         brush.box(mover.position + half, half, mover_color::normal);
     }
     brush.outline(size / 2, size / 2 + Vec2{1, 1} * runtime.camera.world_length(1), 2, plan_color::border);
+    if (look == PlanLook::picture)
+        return;
     const float room = cell.x * runtime.camera.pixels_per_unit;
     for (const auto &station : floor.producers) {
         const float width = drawn_text_width(runtime, station.id);
@@ -220,6 +189,7 @@ void draw_plan(Runtime &runtime, const Blueprint &floor, float unit) {
     }
 }
 
+namespace {
 void draw_swatch(Runtime &runtime, FloorTool tool, Vec2 center, float radius) {
     const auto square = [&](float half, Color color) {
         ui::draw_frame(runtime, {center - Vec2{half, half}, Vec2{half, half} * 2}, {.fill = color}, 1);
@@ -317,7 +287,7 @@ void draw_size(const Look &look, bool open, const std::string &counts) {
         pen.text(counts, layout.size_text, editor_style::small * unit, colors.dim);
 }
 
-void draw_commands(const Look &look) {
+void draw_commands(const Look &look, std::string_view run) {
     const auto &[pen, runtime, layout, draft, unit, pointer] = look;
     const auto &colors = look.colors();
     const float body = editor_style::body * unit;
@@ -326,8 +296,28 @@ void draw_commands(const Look &look) {
     pen.button(layout.redo, "REDO", body, draft.can_redo() && look.lit(layout.redo),
                draft.can_redo() ? colors.bright : colors.dim);
     pen.chosen(layout.run);
-    pen.text(draft.problems().empty() ? "RUN" : "RUN ANYWAY", ui::inset(layout.run, {6 * unit, 0}),
-             editor_style::large * unit, look.lit(layout.run) ? colors.bright : colors.accent, Align::middle);
+    pen.text(run, ui::inset(layout.run, {6 * unit, 0}), editor_style::large * unit,
+             look.lit(layout.run) ? colors.bright : colors.accent, Align::middle);
+}
+
+void draw_stopped(const Look &look, Rect box, const std::string &stopped) {
+    constexpr std::string_view back = "Movers are back at their start.";
+    const auto &pen = look.pen;
+    const auto &colors = look.colors();
+    const float unit = look.unit, body = editor_style::body * unit;
+    pen.frame(box, colors.surface, colors.accent, 1.5f);
+    const Rect inside = ui::inset(box, {11 * unit, 0});
+    const float beside =
+        (drawn_text_width(look.runtime, stopped) + drawn_text_width(look.runtime, back)) * body;
+    if (look.layout.wide && beside + 24 * unit <= inside.size.x) {
+        pen.text(stopped, inside, body, colors.accent);
+        pen.text(back, inside, body, colors.text, Align::right);
+        return;
+    }
+    const float scale = look.layout.wide ? editor_style::small * unit : body;
+    const float line = (look.layout.wide ? 14 : 19) * unit, top = box.center().y - line;
+    pen.text(stopped, {{inside.left(), top}, {inside.size.x, line}}, scale, colors.accent);
+    pen.text(back, {{inside.left(), top + line}, {inside.size.x, line}}, scale, colors.text);
 }
 
 void draw_piece_card(const Look &look, const PieceCard &card) {
@@ -396,6 +386,18 @@ void draw_problems(const Look &look, const ProblemList &list) {
                  editor_style::small * unit, colors.dim);
 }
 
+Color note_color(const ui::Palette &colors, FloorKept kept) {
+    switch (kept) {
+    case FloorKept::untouched:
+        return colors.dim;
+    case FloorKept::saved:
+        return colors.on;
+    case FloorKept::lost:
+        break;
+    }
+    return colors.warning;
+}
+
 Rect clipped(Rect rect, Rect area) {
     const Vec2 low{std::max(rect.left(), area.left()), std::max(rect.top(), area.top())};
     const Vec2 high{std::min(rect.right(), area.right()), std::min(rect.bottom(), area.bottom())};
@@ -404,9 +406,11 @@ Rect clipped(Rect rect, Rect area) {
 }
 
 void FloorEditor::explain(ui::Frame &frame, Vec2 viewport, GifButton gif) const {
-    const FloorEditorLayout layout(viewport, gif);
+    const auto layout = this->layout(viewport, gif);
     frame.explain(layout.edit, "i4sim.editor.edit");
     frame.explain(layout.name, "i4sim.editor.name");
+    if (layout.stopped)
+        frame.explain(*layout.stopped, "i4sim.editor.stopped");
     frame.explain(layout.floor, "i4sim.editor.floor");
     const auto &floor = draft_.shown();
     const Camera2D view = camera(layout);
@@ -446,7 +450,7 @@ void FloorEditor::explain(ui::Frame &frame, Vec2 viewport, GifButton gif) const 
 }
 
 void FloorEditor::draw(Runtime &runtime, GifButton gif, std::optional<Vec2> pointer) const {
-    const FloorEditorLayout layout(runtime.camera.viewport, gif);
+    const auto layout = this->layout(runtime.camera.viewport, gif);
     const Pen pen(runtime);
     const float unit = layout.unit;
     const auto &colors = pen.theme().colors;
@@ -456,7 +460,7 @@ void FloorEditor::draw(Runtime &runtime, GifButton gif, std::optional<Vec2> poin
         runtime.begin(world_background);
         const Brush brush{runtime};
         const auto &floor = draft_.shown();
-        draw_plan(runtime, floor, unit);
+        draw_plan(runtime, floor, PlanLook::editor, unit);
         const Vec2 half = floor.cell_size / 2;
         const Vec2 shrink = Vec2{1, 1} * runtime.camera.world_length(2.5f);
         for (const auto &problem : draft_.problems())
@@ -486,15 +490,20 @@ void FloorEditor::draw(Runtime &runtime, GifButton gif, std::optional<Vec2> poin
         pen.frame(layout.edit, colors.band, colors.accent);
         pen.text("EDIT", layout.edit, 1, colors.accent, Align::middle);
     }
+    const float gap = 10 * unit, note_scale = editor_style::small * unit;
+    const float note_width =
+        std::min(layout.name.size.x, drawn_text_width(runtime, label_.note) * note_scale);
+    const Rect name_box{layout.name.corner, {layout.name.size.x - note_width - gap, layout.name.size.y}};
     const float name_right =
-        pen.text(draft_.recorded().name, layout.name, editor_style::heading * unit, colors.bright);
-    const float note_left = name_right + 10 * unit;
-    pen.text(floor_not_kept,
-             {{note_left, layout.name.top() + unit}, {layout.name.right() - note_left, layout.name.size.y}},
-             editor_style::small * unit, colors.warning);
+        pen.name(label_.name, name_box, editor_style::heading * unit, note_scale, colors.bright);
+    const float note_left = std::min(name_right + gap, layout.name.right() - note_width);
+    pen.text(label_.note, {{note_left, layout.name.top() + unit}, {note_width, layout.name.size.y}},
+             note_scale, note_color(colors, label_.kept));
+    if (layout.stopped)
+        draw_stopped(look, *layout.stopped, stopped_text());
     draw_tools(look);
     draw_size(look, size_open_, counts());
-    draw_commands(look);
+    draw_commands(look, run_label());
     if (const auto card = piece_card(layout, draft_))
         draw_piece_card(look, *card);
     if (const auto list = problem_list(layout, draft_))
