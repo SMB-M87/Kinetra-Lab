@@ -1124,7 +1124,7 @@ TEST_CASE("tick snapshots show a body exactly once a removal moved it to another
     CHECK(snapshots.presented(world, moved, 0.5f).position == Vec2{6, 0});
 }
 
-TEST_CASE("aid trails follow the aided bodies where they are drawn, by their homes, and forget the rest") {
+TEST_CASE("aid trails follow the aided bodies where they are drawn, and forget the rest") {
     auto scene = demo::testing::arena({{-5, 0}, {5, 0}});
     const auto &agents = scene.population().agents();
     const auto player = scene.bodies().player();

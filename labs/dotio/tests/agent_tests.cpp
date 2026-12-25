@@ -1,5 +1,6 @@
 #include "dotio/agent.h"
 #include "dotio/control.h"
+#include "dotio/ghost.h"
 #include "dotio/replay.h"
 #include "kinetra_lab/record.h"
 
@@ -9,15 +10,20 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -79,8 +85,9 @@ TEST_CASE("rule weights read back what they write, and refuse an unknown or a mi
     }
 }
 
-TEST_CASE("a policy is named idle, flee or rules") {
-    for (const auto policy : {dotio::AgentPolicy::idle, dotio::AgentPolicy::flee, dotio::AgentPolicy::rules})
+TEST_CASE("a policy is named idle, flee, rules or lookahead") {
+    for (const auto policy : {dotio::AgentPolicy::idle, dotio::AgentPolicy::flee, dotio::AgentPolicy::rules,
+                              dotio::AgentPolicy::lookahead})
         CHECK(dotio::parse_agent_policy(dotio::agent_policy_word(policy)) == policy);
     CHECK_THROWS_AS(dotio::parse_agent_policy("random"), std::invalid_argument);
 }
@@ -186,6 +193,62 @@ TEST_CASE("the replay of an episode opens in Dotio's replay window and plays to 
     CHECK_FALSE(player.divergence());
     CHECK(dotio::round_outcome(player.shown().simulation()).number("seconds") ==
           result.outcome.number("seconds"));
+}
+
+TEST_CASE(
+    "a round with a hunter in it replays to its end, also after a jump back over its coming, and plays as "
+    "the ghost of the best run (#479)" *
+    doctest::test_suite("long")) {
+    constexpr auto difficulty = dotio::Difficulty::medium;
+    const double first = dotio::settings_for(difficulty).first_hunter_seconds;
+    const auto results = episodes(dotio::AgentPolicy::rules, difficulty, {2001}, first + 5);
+    const auto lasting = std::ranges::find_if(
+        results, [first](const auto &each) { return *each.outcome.number("seconds") > first + 1; });
+    REQUIRE(lasting != results.end());
+    const auto text = dotio::watchable_replay(*lasting, difficulty);
+    const auto opened = [&text] {
+        auto opening = dotio::open_replay(text);
+        REQUIRE(opening.replay);
+        return std::move(*opening.replay);
+    };
+    dotio::ReplayPlayer player(opened());
+    std::uint64_t called = 0, came = 0;
+    const auto to_the_end = [&] {
+        for (int frame = 0; frame < 100000 && !player.finished(); ++frame) {
+            player.step();
+            const auto &world = player.shown().simulation();
+            if (!called && world.hunts().call())
+                called = player.shown().ticks_total();
+            if (!came && world.hunter())
+                came = player.shown().ticks_total();
+        }
+        CHECK(player.finished());
+        CHECK_FALSE(player.divergence());
+    };
+    to_the_end();
+    REQUIRE(called > 0);
+    CHECK(double(came - called) / 60 == doctest::Approx(12).epsilon(0.02));
+    const auto fingerprint = player.shown().fingerprint();
+    player.seek(called - 1);
+    while (player.seeking())
+        player.advance(0);
+    CHECK_FALSE(player.shown().simulation().hunts().call());
+    CHECK_FALSE(player.shown().simulation().hunter());
+    to_the_end();
+    CHECK(player.shown().fingerprint() == fingerprint);
+
+    dotio::Ghost ghost;
+    ghost.start(opened());
+    dotio::Application beside(std::uint32_t(lasting->seed), dotio::Balance(difficulty));
+    beside.simulation().set_after_death(dotio::AfterDeath::wait);
+    beside.debug = beside.invulnerable = true;
+    kinetra::Camera2D view;
+    view.viewport = {1280, 720};
+    while (beside.ticks_total() < came + 60) {
+        beside.advance(1.0 / 60, {}, view);
+        ghost.follow(beside);
+    }
+    CHECK(ghost.shown());
 }
 
 TEST_CASE("an episode's score and the summary name the seconds, the reason and the seeds") {
@@ -572,10 +635,15 @@ TEST_CASE("training refuses no seeds and no generations") {
                          std::invalid_argument);
 }
 
-TEST_CASE("the recorded check table names every difficulty on the four check seeds") {
+TEST_CASE(
+    "the recorded check table names every difficulty on the four check seeds, and one that looks ahead") {
     const auto lines = dotio::committed_check_lines();
-    REQUIRE(lines.size() == dotio::difficulty_count * dotio::agent_check_seeds.size());
-    for (std::size_t i = 0; i < lines.size(); ++i) {
+    const auto ruled = dotio::difficulty_count * dotio::agent_check_seeds.size();
+    REQUIRE(lines.size() == ruled + 1);
+    CHECK(kinetra::parse_json(lines.back()).at("policy").text() == "lookahead");
+    CHECK(kinetra::parse_json(lines.back()).at("ticks").integer() ==
+          std::int64_t(dotio::agent_check_lookahead_seconds * 60));
+    for (std::size_t i = 0; i < ruled; ++i) {
         const auto value = kinetra::parse_json(lines[i]);
         const auto difficulty = static_cast<dotio::Difficulty>(i / dotio::agent_check_seeds.size());
         CHECK(value.at("difficulty").text() == dotio::difficulty_word(difficulty));
@@ -666,4 +734,431 @@ TEST_CASE("an observation without walls turns as one that sees no walls") {
     REQUIRE(without.find("walls") == nullptr);
     CHECK(dotio::rule_turn(without, weights, {}) ==
           dotio::rule_turn(seen_with_walls(enemies, {}), weights, {}));
+}
+
+namespace {
+
+kinetra::ControlValue with(const kinetra::ControlValue &value, kinetra::ControlObject more) {
+    auto fields = value.object();
+    for (auto &field : more)
+        fields.push_back(std::move(field));
+    return kinetra::ControlValue(std::move(fields));
+}
+
+kinetra::ControlValue seen_as(kinetra::ControlArray enemies, kinetra::ControlObject player,
+                              kinetra::ControlArray spots = {}) {
+    const auto me = with(body(0, 0, 0, 0), std::move(player));
+    return kinetra::ControlObject{{"player", with(me, {{"bolt_speed", 0.25}})},
+                                  {"enemies", std::move(enemies)},
+                                  {"arrows", kinetra::ControlArray{}},
+                                  {"spots", std::move(spots)}};
+}
+
+kinetra::ControlValue spot_at(double x, double y, int watchers) {
+    return kinetra::ControlObject{{"x", x}, {"y", y}, {"watchers", watchers}};
+}
+
+}
+
+TEST_CASE("the rules player holds its fire at an enemy behind a wall, unless it is within blind_range") {
+    dotio::RuleWeights weights;
+    weights.blind_range = 0;
+    const auto hidden = with(enemy(4, 0, 0, 0), {{"sight", false}});
+    CHECK_FALSE(dotio::rule_turn(seen({hidden}, {}), weights, {}).shoot);
+    CHECK(dotio::rule_turn(seen({with(enemy(4, 0, 0, 0), {{"sight", true}})}, {}), weights, {}).shoot);
+    weights.blind_range = 5;
+    CHECK(dotio::rule_turn(seen({hidden}, {}), weights, {}).shoot);
+}
+
+TEST_CASE("the rules player prefers a wounded enemy over a nearer healthy one, by wounded_first") {
+    dotio::RuleWeights weights;
+    const kinetra::ControlArray enemies{with(enemy(4, 0, 0, 0), {{"hits", 4}}),
+                                        with(enemy(0, 6, 0, 0), {{"hits", 1}})};
+    weights.wounded_first = 1;
+    const auto wounded = dotio::rule_turn(seen(enemies, {}), weights, {});
+    REQUIRE(wounded.shoot);
+    CHECK(wounded.shoot->y == doctest::Approx(6));
+    weights.wounded_first = 0;
+    const auto nearest = dotio::rule_turn(seen(enemies, {}), weights, {});
+    REQUIRE(nearest.shoot);
+    CHECK(nearest.shoot->x == doctest::Approx(4));
+}
+
+TEST_CASE("under mana_reserve the rules player only takes a finishing shot") {
+    dotio::RuleWeights weights;
+    weights.mana_reserve = 30;
+    const auto turn = [&](double mana, int hits) {
+        return dotio::rule_turn(
+            seen_as({with(enemy(4, 0, 0, 0), {{"hits", hits}})}, {{"mana", mana}, {"max_mana", 100}}),
+            weights, {});
+    };
+    CHECK_FALSE(turn(29, 2).shoot);
+    CHECK(turn(29, 1).shoot);
+    CHECK(turn(30, 2).shoot);
+}
+
+TEST_CASE("the rules player steps to the spot fewer enemies watch, more so with little mana") {
+    auto weights = still_weights();
+    weights.urgency = 0.1f;
+    weights.crowd_reach = 0;
+    weights.enemy_reach = 0;
+    weights.cover_push = 1;
+    weights.cover_low = 2;
+    const auto turn = [&](double mana, int watchers) {
+        return dotio::rule_turn(
+            seen_as({enemy(20, 0, 0, 0)}, {{"mana", mana}, {"max_mana", 100}}, {spot_at(0, 4, watchers)}),
+            weights, {});
+    };
+    CHECK(turn(100, 0).go.y == doctest::Approx(0.1));
+    CHECK(turn(0, 0).go.y == doctest::Approx(0.3));
+    CHECK(turn(100, 1).go == kinetra::Vec2{});
+}
+
+TEST_CASE("a hurt rules player goes to a RECOVER enemy, a healthy one does not") {
+    auto weights = still_weights();
+    weights.urgency = 0.1f;
+    weights.crowd_reach = 0;
+    weights.enemy_reach = 0;
+    weights.recover_pull = 10;
+    const auto turn = [&](double health, const std::string &state) {
+        return dotio::rule_turn(
+            seen_as({enemy(5, 0, 0, 0, state)}, {{"health", health}, {"max_health", 100}}), weights, {});
+    };
+    CHECK(turn(50, "RECOVER").go.x == doctest::Approx(0.1));
+    CHECK(turn(100, "RECOVER").go == kinetra::Vec2{});
+    CHECK(turn(50, "PURSUE").go == kinetra::Vec2{});
+}
+
+namespace {
+
+kinetra::ControlValue shot_at(kinetra::ControlArray arrows, kinetra::ControlArray spots) {
+    const auto me = with(body(0, 0, 0, 0), {{"bolt_speed", 0.25}, {"top_speed", 0.16}, {"settle_ticks", 4}});
+    return kinetra::ControlObject{{"player", me},
+                                  {"enemies", kinetra::ControlArray{}},
+                                  {"arrows", std::move(arrows)},
+                                  {"spots", std::move(spots)}};
+}
+
+dotio::RuleWeights only_paths() {
+    auto weights = still_weights();
+    weights.arrow_push = 0;
+    return weights;
+}
+
+}
+
+TEST_CASE("the rules player leaves an arrow's path towards the side that is open") {
+    const auto arrow = body(-12, 0, 0.68f, 0);
+    const auto up = dotio::rule_turn(shot_at({arrow}, {spot_at(0, 4, 0)}), only_paths(), {});
+    CHECK(up.go.x == doctest::Approx(0));
+    CHECK(up.go.y == doctest::Approx(1));
+    const auto down =
+        dotio::rule_turn(shot_at({arrow}, {spot_at(0, -4, 0), spot_at(4, 0, 0)}), only_paths(), {});
+    CHECK(down.go.y == doctest::Approx(-1));
+}
+
+TEST_CASE("the rules player stands while no arrow's path meets it, and with nowhere to go") {
+    const kinetra::ControlArray open{spot_at(0, 4, 0), spot_at(0, -4, 0)};
+    CHECK(dotio::rule_turn(shot_at({body(-12, 3, 0.68f, 0)}, open), only_paths(), {}).go == kinetra::Vec2{});
+    CHECK(dotio::rule_turn(shot_at({body(-12, 0, -0.68f, 0)}, open), only_paths(), {}).go == kinetra::Vec2{});
+    CHECK(dotio::rule_turn(shot_at({body(-12, 0, 0.68f, 0)}, {}), only_paths(), {}).go == kinetra::Vec2{});
+}
+
+TEST_CASE("without path_push the rules player does not weigh its directions") {
+    auto weights = only_paths();
+    weights.path_push = 0;
+    const auto turn = dotio::rule_turn(shot_at({body(-12, 0, 0.68f, 0)}, {spot_at(0, 4, 0)}), weights, {});
+    CHECK(turn.go == kinetra::Vec2{});
+}
+
+TEST_CASE("a diagonal way out holds the stick in its corner, where Dotio's player is at top speed") {
+    const auto side = std::sqrt(0.5);
+    const auto turn = dotio::rule_turn(shot_at({body(-12, 0, 0.68f, 0)}, {spot_at(4 * side, 4 * side, 0)}),
+                                       only_paths(), {});
+    CHECK(turn.go.x == doctest::Approx(1));
+    CHECK(turn.go.y == doctest::Approx(1));
+}
+
+namespace {
+
+kinetra::ControlValue round_state(double health, double mana, int kills, bool over) {
+    return kinetra::ControlObject{{"player", kinetra::ControlObject{{"health", health},
+                                                                    {"max_health", 100.0},
+                                                                    {"mana", mana},
+                                                                    {"max_mana", 100.0}}},
+                                  {"round", kinetra::ControlObject{{"kills", kills}, {"over", over}}}};
+}
+
+kinetra::ControlValue sighted(float x, float y, bool sight) {
+    auto fields = enemy(x, y, 0, 0).object();
+    fields.push_back({"sight", sight});
+    return kinetra::ControlValue(std::move(fields));
+}
+
+}
+
+TEST_CASE("a future is worth more alive than dead, later than sooner, and with more health, mana and kills") {
+    const dotio::LookAhead look;
+    const auto now = round_state(50, 50, 4, false);
+    const auto worth = [&](const kinetra::ControlValue &after, std::uint64_t ticks) {
+        return dotio::branch_worth(now, after, ticks, look);
+    };
+    const auto all = look.horizon_ticks;
+    CHECK(worth(round_state(1, 0, 4, false), all) > worth(round_state(0, 100, 9, true), all));
+    CHECK(worth(round_state(0, 0, 4, true), all / 2) > worth(round_state(0, 0, 4, true), all / 3));
+    const auto plain = worth(round_state(50, 50, 4, false), all);
+    CHECK(worth(round_state(60, 50, 4, false), all) > plain);
+    CHECK(worth(round_state(50, 60, 4, false), all) > plain);
+    CHECK(worth(round_state(50, 50, 5, false), all) > plain);
+}
+
+TEST_CASE("the tried moves are standing still and the eight directions at full stick") {
+    const auto moves = dotio::tried_moves();
+    REQUIRE(moves.size() == 9);
+    CHECK(moves.front() == kinetra::Vec2{});
+    for (std::size_t i = 1; i < moves.size(); ++i)
+        CHECK(std::max(std::abs(moves[i].x), std::abs(moves[i].y)) == doctest::Approx(1));
+}
+
+TEST_CASE("the tried shots are at the enemies in sight, the soonest hit first, up to the number asked") {
+    const auto view =
+        seen({sighted(6, 0, true), sighted(1, 0, false), sighted(0, 3, true), sighted(-9, 0, true)}, {});
+    const auto aims = dotio::tried_shots(view, 2);
+    REQUIRE(aims.size() == 2);
+    CHECK(aims[0].y == doctest::Approx(3));
+    CHECK(aims[1].x == doctest::Approx(6));
+    CHECK(dotio::tried_shots(view, 9).size() == 3);
+    CHECK(dotio::tried_shots(view, 0).empty());
+}
+
+TEST_CASE("a player that looks ahead plays the same round on one thread or two, and its record replays" *
+          doctest::test_suite("long")) {
+    const auto one = episodes(dotio::AgentPolicy::lookahead, dotio::Difficulty::legendary, {5, 6}, 3);
+    CHECK(episodes(dotio::AgentPolicy::lookahead, dotio::Difficulty::legendary, {5, 6}, 3, 2) == one);
+    REQUIRE(one[0].ticks == 180);
+    CHECK_FALSE(dotio::watchable_replay(one[0], dotio::Difficulty::legendary).empty());
+}
+
+TEST_CASE("looking ahead without dice, a move or a horizon is refused") {
+    for (const auto &look : {dotio::LookAhead{.dice = 0}, dotio::LookAhead{.hold_ticks = 0},
+                             dotio::LookAhead{.horizon_ticks = 0}}) {
+        const auto seeds = std::vector<std::uint64_t>{1};
+        CHECK_THROWS_AS(kinetra::run_episodes(
+                            dotio::dotio_episodes(dotio::Difficulty::easy, dotio::AgentPolicy::lookahead),
+                            dotio::agent_policy(dotio::AgentPolicy::lookahead, {}, look),
+                            dotio::agent_settings(seeds, 1, 1)),
+                        std::invalid_argument);
+    }
+}
+
+namespace {
+
+struct ToyLife {
+    kinetra::Vec2 go{};
+    std::optional<kinetra::Vec2> aim{};
+    std::uint64_t tick{};
+};
+
+struct ToyFirst {
+    kinetra::Vec2 go{};
+    std::optional<kinetra::Vec2> aim{};
+};
+
+struct ToyState {
+    double health = 50;
+    double mana = 50;
+    int kills{};
+    bool over{};
+};
+
+using ToyFuture = std::function<ToyState(const ToyFirst &first, std::uint64_t tick, std::uint64_t dice)>;
+
+class ToyRound final : public kinetra::EpisodeChannel {
+  public:
+    ToyRound(ToyFuture future, kinetra::ControlArray enemies, ToyLife life = {}, std::uint64_t dice = 0)
+        : future_(std::move(future)), enemies_(std::move(enemies)), life_(life), dice_(dice) {}
+
+    std::string execute(std::string_view line) override {
+        std::istringstream words{std::string(line)};
+        std::string command;
+        words >> command;
+        if (command == "go")
+            words >> life_.go.x >> life_.go.y;
+        else if (command == "shoot")
+            words >> life_.aim.emplace().x >> life_.aim->y;
+        else if (command == "cease")
+            life_.aim.reset();
+        else if (command == "step")
+            step(words);
+        else
+            throw std::runtime_error("no such command in the toy round: " + command);
+        return R"({"ok":true})";
+    }
+    kinetra::ControlValue query(std::string_view) const override {
+        const auto now = first_ ? future_(*first_, life_.tick, dice_) : ToyState{};
+        const auto state = round_state(now.health, now.mana, now.kills, now.over);
+        return kinetra::ControlObject{
+            {"player", with(body(0, 0, 0, 0), with(state.at("player"), {{"bolt_speed", 0.25}}).object())},
+            {"enemies", enemies_},
+            {"arrows", kinetra::ControlArray{}},
+            {"round", state.at("round")}};
+    }
+    std::uint64_t seed() const override { return 1; }
+    std::uint64_t tick() const override { return life_.tick; }
+    std::unique_ptr<kinetra::EpisodeChannel> branch(std::uint64_t dice) const override {
+        auto made = std::make_unique<ToyRound>(future_, enemies_, life_, dice);
+        made->steps_ = std::make_shared<std::vector<std::uint64_t>>();
+        branches_->push_back(made->steps_);
+        return made;
+    }
+
+    const std::vector<std::shared_ptr<std::vector<std::uint64_t>>> &branches() const { return *branches_; }
+
+  private:
+    void step(std::istringstream &words) {
+        std::uint64_t ticks{};
+        words >> ticks;
+        if (!first_)
+            first_ = ToyFirst{life_.go, life_.aim};
+        life_.tick += ticks;
+        steps_->push_back(ticks);
+    }
+
+    using Steps = std::shared_ptr<std::vector<std::uint64_t>>;
+    ToyFuture future_;
+    kinetra::ControlArray enemies_;
+    ToyLife life_;
+    std::uint64_t dice_;
+    std::optional<ToyFirst> first_{};
+    Steps steps_ = std::make_shared<std::vector<std::uint64_t>>();
+    std::shared_ptr<std::vector<Steps>> branches_ = std::make_shared<std::vector<Steps>>();
+};
+
+dotio::AgentTurn looked(const ToyRound &round, const std::vector<std::uint64_t> &dice = {1},
+                        const dotio::LookAhead &look = {},
+                        const std::optional<dotio::AgentTurn> &held = std::nullopt) {
+    return dotio::look_ahead_turn(round, round.query("observe"), still_weights(), held, look, dice);
+}
+
+constexpr kinetra::Vec2 east{1, 0}, west{-1, 0};
+
+}
+
+TEST_CASE("looking ahead takes the one move of the nine that survives") {
+    for (const auto way_out : dotio::tried_moves()) {
+        CAPTURE(way_out.x);
+        CAPTURE(way_out.y);
+        const ToyRound round([way_out](const ToyFirst &first, std::uint64_t,
+                                       std::uint64_t) { return ToyState{.over = first.go != way_out}; },
+                             {});
+        CHECK(looked(round).go == way_out);
+    }
+}
+
+TEST_CASE("looking ahead weighs a move over every future it was given dice for") {
+    const ToyRound round(
+        [](const ToyFirst &first, std::uint64_t, std::uint64_t dice) {
+            if (first.go == east)
+                return ToyState{.health = 100, .mana = 100, .over = dice == 2};
+            return first.go == west ? ToyState{.health = 60} : ToyState{.over = true};
+        },
+        {});
+    CHECK(looked(round, {1}).go == east);
+    CHECK(looked(round, {1, 2}).go == west);
+    CHECK(looked(round, {2, 1}).go == west);
+}
+
+TEST_CASE("looking ahead plays each future to its horizon and no further, the tried move held first") {
+    struct Lengths {
+        std::uint64_t hold, horizon;
+        std::vector<std::uint64_t> steps;
+    };
+    for (const auto &each : {Lengths{6, 60, std::vector<std::uint64_t>(10, 6)}, Lengths{6, 20, {6, 6, 6, 2}},
+                             Lengths{30, 10, {10}}, Lengths{1, 1, {1}}, Lengths{12, 18, {12, 6}},
+                             Lengths{12, 42, {12, 12, 12, 6}}, Lengths{3, 10, {3, 3, 3, 1}}}) {
+        CAPTURE(each.hold);
+        CAPTURE(each.horizon);
+        const ToyRound round([](const ToyFirst &, std::uint64_t, std::uint64_t) { return ToyState{}; }, {});
+        looked(round, {1}, {.hold_ticks = each.hold, .horizon_ticks = each.horizon});
+        REQUIRE(round.branches().size() >= dotio::tried_moves().size());
+        for (const auto &steps : round.branches())
+            CHECK(*steps == each.steps);
+    }
+}
+
+TEST_CASE(
+    "when every future is lost, looking ahead takes the one that lives longest and counts no next life") {
+    const ToyRound round(
+        [](const ToyFirst &first, std::uint64_t tick, std::uint64_t) {
+            const bool over = tick >= (first.go == east ? 48u : 12u);
+            return ToyState{.health = over ? 100. : 50., .kills = over ? 9 : 0, .over = over};
+        },
+        {});
+    CHECK(looked(round).go == east);
+    for (const auto &steps : round.branches()) {
+        std::uint64_t lived = 0;
+        for (const auto ticks : *steps)
+            lived += ticks;
+        CHECK((lived == 12 || lived == 48));
+    }
+}
+
+TEST_CASE("looking ahead starts each future from what the player holds, and lets go of it") {
+    const dotio::AgentTurn held{.go = east, .shoot = kinetra::Vec2{3, 3}};
+    for (const auto way_out : {east, west, kinetra::Vec2{}}) {
+        CAPTURE(way_out.x);
+        const ToyRound round(
+            [way_out](const ToyFirst &first, std::uint64_t, std::uint64_t) {
+                return ToyState{.over = first.go != way_out || first.aim.has_value()};
+            },
+            {}, {.go = held.go, .aim = held.shoot});
+        const auto turn = looked(round, {1}, {}, held);
+        CHECK(turn.go == way_out);
+        CHECK_FALSE(turn.shoot);
+    }
+}
+
+TEST_CASE("looking ahead holds its fire where the shot is not worth its mana, and shoots who it can kill") {
+    const kinetra::ControlArray enemies{sighted(3, 0, true), sighted(0, 5, true)};
+    const ToyRound costly([](const ToyFirst &first, std::uint64_t,
+                             std::uint64_t) { return ToyState{.mana = first.aim ? 40. : 50.}; },
+                          enemies);
+    CHECK_FALSE(looked(costly).shoot);
+
+    const ToyRound second(
+        [](const ToyFirst &first, std::uint64_t, std::uint64_t) {
+            return ToyState{.kills = first.aim && first.aim->y > 4 ? 1 : 0};
+        },
+        enemies);
+    const auto turn = looked(second);
+    REQUIRE(turn.shoot);
+    CHECK(turn.shoot->x == doctest::Approx(0));
+    CHECK(turn.shoot->y == doctest::Approx(5));
+}
+
+TEST_CASE("the rules player does not run into an arrow's path that misses it where it stands") {
+    auto weights = only_paths();
+    weights.momentum = 1;
+    weights.urgency = 1;
+    weights.calm = 0;
+    const auto turn = [&](kinetra::ControlArray arrows) {
+        return dotio::rule_turn(shot_at(std::move(arrows), {spot_at(4, 0, 0)}), weights, east);
+    };
+    CHECK(turn({}).go == east);
+    CHECK(turn({body(2.56f, 12.8f, 0, -0.64f)}).go == kinetra::Vec2{});
+}
+
+TEST_CASE("the rules player takes no cover from an enemy that stands frozen") {
+    auto weights = still_weights();
+    weights.urgency = 0.1f;
+    weights.crowd_reach = 0;
+    weights.enemy_reach = 0;
+    weights.cover_push = 1;
+    const auto turn = [&](bool frozen) {
+        return dotio::rule_turn(seen_as({with(enemy(20, 0, 0, 0), {{"sight", true}, {"frozen", frozen}})},
+                                        {{"mana", 100}, {"max_mana", 100}}, {spot_at(0, 4, 0)}),
+                                weights, {});
+    };
+    CHECK(turn(false).go.y == doctest::Approx(0.1));
+    CHECK(turn(true).go == kinetra::Vec2{});
 }

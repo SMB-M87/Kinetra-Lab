@@ -4,7 +4,7 @@
 
 # Kinetra-Lab
 
-Five labs built on the reusable Kinetra core library. Demo illustrates physics, navigation and steering. Dotio is a survival game with an AI experiment, i4sim simulates a factory, Evo simulates evolution, and Reversi is the board game against an opponent. The bundled launcher `kinetra` starts all five. The engine itself lives in [Kinetra](https://github.com/SMB-M87/Kinetra); this repository holds only what the labs add.
+Six labs built on the reusable Kinetra core library. Demo illustrates physics, navigation and steering. Dotio is a survival game with an AI experiment, i4sim simulates a factory, Evo simulates evolution, Reversi is the board game against an opponent, and Skatepark is a ride through a concrete park in 3D. The bundled launcher `kinetra` starts all six. The engine itself lives in [Kinetra](https://github.com/SMB-M87/Kinetra); this repository holds only what the labs add.
 
 ## Table of contents
 
@@ -14,6 +14,7 @@ Five labs built on the reusable Kinetra core library. Demo illustrates physics, 
   - [i4sim](#i4sim)
   - [Evo](#evo)
   - [Reversi](#reversi)
+  - [Skatepark](#skatepark)
 - [Quick start](#quick-start)
 - [Applications](#applications)
 - [Visual overview](#visual-overview)
@@ -103,7 +104,7 @@ The meadow and maze clips use the same seed and follow the three tribes for 96 s
 | **Camps, fire and a village**. Grazers carry wood and stone to camps of their tribe and find fire, shown as the lit ground where no hunter catches them. By the fire come huts, a field and the wheel, each step written in the chronicle at the right: eight simulated minutes in twelve seconds. | ![Evo meadow in which camps with fires and huts appear among orange grazers and red-ringed hunters](docs/media/evo-camps-clip.gif) |
 | **Brain inspector**. A circle marks a green creature's sensing range. The amber and blue squares in the panel show how its neural activations change as it steers. | ![Evo brain inspector with a selected green creature on the left and its neural network on the right](docs/media/evo-brain-clip.gif) |
 
-The capture tool renders the Demo, Dotio, i4sim and Reversi captures, the tour and the shared UI GIFs. Evo records its own clips. [Media guide](docs/media/README.md)
+The capture tool renders the Demo, Dotio, i4sim and Reversi captures and the shared UI GIFs, and films the versions' videos. Evo records its own clips. [Media guide](docs/media/README.md)
 
 ### Reversi
 
@@ -115,9 +116,15 @@ It also teaches why a move is good. LOOK INSIDE shows what the opponent looked a
 | --- | --- | --- |
 | ![Reversi: a disc beside a corner loses that corner to Strategist, TAKE BACK undoes it, and another move is played](docs/media/reversi-clip.gif) | ![Reversi with every move judged: values on the squares, numbered discs for the expected moves, a frame around the hint, and bars for what the value is made of](docs/media/reversi-look-inside.png) | ![YOUR GAMES in Reversi: a game lost by four discs, at move 50, where another square was better by 26 discs](docs/media/reversi-games.png) |
 
+### Skatepark
+
+A ride on a skateboard through a park of asphalt and concrete, seen from behind the board. Push, brake and lean with the keys, a controller or a thumb; hold POP to crouch and let go to jump. The banks, quarter pipes and the bowl carry you as far as your speed reaches. The camera follows where the board goes, and C shows the whole park as a map. Press B to build your own park, and P there to open the parks you keep. It is the lab's first ride: a rider stands on the board, the board turns under their feet in a trick, and the wheels, pop, grinds, landings and falls sound. `kinetra_skatepark --parts` lists what a park is built from. With `kinetra_skatepark --riders 8` other riders share the park and find their own lines.
+
+![Skatepark: the board in the air above a concrete pad, quarter pipes and banks behind it](launcher/previews/skatepark-the-park.png)
+
 ## Quick start
 
-**Play it in your browser:** [smb-m87.github.io/Kinetra-Lab](https://smb-m87.github.io/Kinetra-Lab/) runs the launcher with Demo, Dotio, i4sim, Evo and Reversi in a browser tab, with nothing to install. Since v0.2.2 every lab also plays by touch: touch the window, and sticks and buttons appear in the bottom corners. So a phone or a tablet can play the page as well, and add it to its home screen, after which it runs offline. CI tests the page in a desktop browser only, so a phone's browser is not checked. A link can open one world, such as [Dotio with seed 2026](https://smb-m87.github.io/Kinetra-Lab/?arg=--variant&arg=dotio&arg=--seed&arg=2026). The page shows `main`'s newest merge, with its commit in the corner; each version keeps its own page as a zip on its release ([the web page](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-release#the-web-page)).
+**Play it in your browser:** [smb-m87.github.io/Kinetra-Lab](https://smb-m87.github.io/Kinetra-Lab/) runs the launcher with Demo, Dotio, i4sim, Evo, Reversi and Skatepark in a browser tab, with nothing to install. Since v0.2.2 every lab also plays by touch: touch the window, and sticks and buttons appear in the bottom corners. So a phone or a tablet can play the page as well, and add it to its home screen, after which it runs offline. What a phone cannot do yet is type: a park you keep in Skatepark gets its name by itself there ([Kinetra#841](https://github.com/SMB-M87/Kinetra/issues/841)). CI tests the page in a desktop browser only, so a phone's browser is not checked. A link can open one world, such as [Dotio with seed 2026](https://smb-m87.github.io/Kinetra-Lab/?arg=--variant&arg=dotio&arg=--seed&arg=2026). The page shows `main`'s newest merge, with its commit in the corner; each version keeps its own page as a zip on its release ([the web page](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-release#the-web-page)).
 
 **Try it on Windows without building:** download [Kinetra-Lab-windows-x64.zip](https://github.com/SMB-M87/Kinetra-Lab/releases/latest/download/Kinetra-Lab-windows-x64.zip) of the newest version, unzip it and start `kinetra.exe`. It needs Windows 10 or later with an OpenGL 3.3 driver and nothing else; the i4sim blueprints are included. Every version is on the [releases page](https://github.com/SMB-M87/Kinetra-Lab/releases) with its zip, a video of what changed since the version before and a text that explains it; `main` between two versions is not published. How the zip is made is in the [release tool](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-release).
 
@@ -143,10 +150,11 @@ Kinetra-Lab/
 │   ├── evo/
 │   ├── i4sim/
 │   ├── reversi/
+│   ├── skatepark/
 │   └── shared/          # shared Lab policy and test helpers (kinetra_lab/)
 ├── tools/
 │   ├── bench/           # kinetra_bench: experiments over seeds, the optimization harness
-│   ├── capture/         # media capture tool, the tour and the versions' videos
+│   ├── capture/         # media capture tool and the versions' videos
 │   ├── coverage/        # the coverage report of the logic
 │   ├── evo_observe/     # Evo observed on many seeds at once
 │   ├── math_check/      # CI's check that keeps mathematics out of the applications
@@ -191,11 +199,12 @@ ctest --test-dir build --output-on-failure
 ./build/kinetra_i4sim
 ./build/kinetra_evo --seed 1
 ./build/kinetra_reversi --opponent strategist --color white
+./build/kinetra_skatepark
 ```
 
 `cmake --workflow --preset dev` is a local Debug build and test run, and `tools/build.sh` builds and tests Kinetra and Lab together. The other presets, CI's gate on Ubuntu and on Windows with GCC and Clang, and the smoke runs are in [Verification in Lab](https://github.com/SMB-M87/Kinetra-Lab/wiki/Work-agent-guide#verification-in-lab) · [CI](.github/workflows/ci.yml) · [Windows CI](https://github.com/SMB-M87/Kinetra-Lab/wiki/Shared-windows#continuous-integration) · [Presets](https://github.com/SMB-M87/Kinetra/wiki/Work-development#presets).
 
-In every lab, Ctrl or the SETTINGS button opens the shared settings panel and pauses the run ([its rows](https://github.com/SMB-M87/Kinetra-Lab/wiki/Launcher-overlays#settings-policy)). The full controls are in the [Demo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo#controls), [Dotio](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#controls), [i4sim](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim#controls) and [Evo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo#controls) guides.
+In every lab, Ctrl or the SETTINGS button opens the shared settings panel and pauses the run ([its rows](https://github.com/SMB-M87/Kinetra-Lab/wiki/Launcher-overlays#settings-policy)). Demo, Dotio, i4sim and Evo each show their flat world in three ways: from straight above (2D), tilted (2.5D) or in perspective (3D). TAB goes to the next view without stopping the world, the VIEW row in the settings panel picks one, and each lab remembers its choice ([how views work](https://github.com/SMB-M87/Kinetra-Lab/wiki/Shared-views)). The full controls are in the [Demo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo#controls), [Dotio](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#controls), [i4sim](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim#controls) and [Evo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo#controls) guides.
 
 ## Applications
 
@@ -209,6 +218,7 @@ See the [Labs overview](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) for ap
 | [labs/dotio](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio) | `kinetra_dotio`, `kinetra_dotio_presentation`, `kinetra_dotio_logic` | Survival game and AI experiment |
 | [labs/evo](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo) | `kinetra_evo`, `kinetra_evo_presentation`, `kinetra_evo_school`, `kinetra_evo_logic` | Evolution lab: creatures with a neural network learn from Demo's agents, Dotio's enemies and i4sim's movers and then evolve, in the launcher, in a window of its own or filmed as a GIF |
 | [labs/reversi](https://github.com/SMB-M87/Kinetra-Lab/wiki/Reversi) | `kinetra_reversi`, `kinetra_reversi_presentation`, `kinetra_reversi_logic` | The board game by mouse and tap, against six opponents |
+| [labs/skatepark](https://github.com/SMB-M87/Kinetra-Lab/wiki/Skatepark) | `kinetra_skatepark`, `kinetra_skatepark_presentation`, `kinetra_skatepark_logic` | A ride through a skatepark in 3D by key, controller and finger |
 
 ## Visual overview
 
@@ -222,6 +232,7 @@ flowchart TD
     Launcher --> Evo["Evo presentation"]
     Launcher --> School["Evo school"]
     Launcher --> Reversi["Reversi presentation"]
+    Launcher --> Skatepark["Skatepark presentation"]
     Launcher --> Host["Kinetra::Launcher"]
     Factory --> Host
     Demo --> DemoLogic["Demo application"]
@@ -229,6 +240,7 @@ flowchart TD
     Factory --> FactoryLogic["i4sim simulation"]
     Evo --> EvoLogic["Evo logic"]
     Reversi --> ReversiLogic["Reversi logic"]
+    Skatepark --> SkateparkLogic["Skatepark logic"]
     School --> EvoLogic
     School -->|reads| DemoLogic
     School -->|reads| DotioLogic
@@ -238,11 +250,13 @@ flowchart TD
     FactoryLogic --> Simulation
     EvoLogic --> Simulation
     ReversiLogic --> Simulation
+    SkateparkLogic --> Simulation
     Demo --> Runtime["Kinetra::Runtime"]
     Dotio --> Runtime
     Factory --> Runtime
     Evo --> Runtime
     Reversi --> Runtime
+    Skatepark --> Runtime
     Host --> Runtime
 ```
 

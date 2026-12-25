@@ -1,3 +1,4 @@
+#include "demo/input/commands.h"
 #include "demo/presentation/session.h"
 #include "dotio/presentation/session.h"
 #include "evo/application.h"
@@ -7,16 +8,19 @@
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/presentation/detail/floor_panel.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/testing/page_storage.h"
+#include "kinetra_lab/testing/temporary_path.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
 #include "launcher/attract.h"
 #include "launcher/gif.h"
 #include "launcher/my_data.h"
 #include "launcher/notice.h"
+#include "skatepark/feel.h"
 #include <SDL2/SDL.h>
 #include <glad/glad.h>
 #include <kinetra/runtime/debug_menu.h>
@@ -26,19 +30,20 @@
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/overlay_style.h>
 #include <kinetra/runtime/settings_view.h>
+#include <kinetra/simulation/log.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -59,10 +64,12 @@ std::size_t showcase_scenes() {
 Input first_blueprint(Session &session, SyntheticInput &input, Camera2D &camera) {
     constexpr std::size_t page = MenuLayout::page_size;
     const MenuLayout shelf(camera.viewport, 2 * page);
-    const std::size_t card = showcase_scenes();
+    constexpr std::size_t new_floor = 1;
+    const std::size_t card = new_floor + showcase_scenes();
     for (std::size_t turned = 0; turned < card / page; ++turned)
         session.advance(0, input.move_to(shelf.next_page.center()).click().next_frame(), camera);
-    return input.move_to(shelf.card(card % page).center()).next_frame();
+    session.advance(0, input.move_to(shelf.card(card % page).center()).next_frame(), camera);
+    return input.tap(Key::enter).next_frame();
 }
 
 std::unique_ptr<Session> start(Variant variant, Camera2D &camera,
@@ -123,7 +130,8 @@ std::size_t actions_of(Variant variant) {
 }
 
 bool has_view(Variant variant) {
-    return variant == Variant::demo || variant == Variant::dotio || variant == Variant::i4sim;
+    return variant == Variant::demo || variant == Variant::dotio || variant == Variant::i4sim ||
+           variant == Variant::evo;
 }
 
 struct PanelLayout {
@@ -411,7 +419,7 @@ TEST_CASE("every launch creates a clean session with its own camera") {
         const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
         const auto &i4sim_lab = registrations.at(std::size_t(Variant::i4sim));
         REQUIRE(i4sim_lab.choice.entries.size() > 1);
-        session = i4sim_lab.create(runtime.camera, *i4sim_lab.choice.entries.front().configuration);
+        session = i4sim_lab.create(runtime.camera, *i4sim_lab.choice.entries.at(1).configuration);
         session->advance(0, input.next_frame(), runtime.camera);
         CHECK_MESSAGE(status(*session).find("RUNNING") != std::string::npos,
                       "the card of i4sim's first scene did not load it running");
@@ -859,8 +867,8 @@ TEST_CASE(
         options.page_files = std::make_shared<RefusingFiles>();
         options.my_data = true;
         const auto registrations = launcher::applications(options);
-        for (const auto variant :
-             {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo, Variant::reversi})
+        for (const auto variant : {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo,
+                                   Variant::reversi, Variant::skatepark})
             for (const auto keeping : {Keeping::may_clear, Keeping::kept}) {
                 CAPTURE(size.x);
                 CAPTURE(static_cast<int>(variant));
@@ -881,9 +889,11 @@ TEST_CASE(
                 show(input.move_to({1, size.y - 1}).next_frame());
                 const auto panel = panel_rect(lab, ".settings.panel");
                 const auto row = panel_rect(lab, ".settings.this_browser");
-                const auto next = panel_rect(lab, variant == Variant::dotio     ? ".settings.reset_hud"
-                                                  : variant == Variant::reversi ? ".settings.controls"
-                                                                                : ".settings.sim_controls");
+                const auto next =
+                    panel_rect(lab, variant == Variant::dotio ? ".settings.reset_hud"
+                                    : variant == Variant::reversi || variant == Variant::skatepark
+                                        ? ".settings.controls"
+                                        : ".settings.sim_controls");
                 REQUIRE(panel);
                 REQUIRE(row);
                 REQUIRE(next);
@@ -1228,8 +1238,8 @@ TEST_CASE("on a page that cannot end the program, a lab left through EXIT starts
 
 TEST_CASE("a lab started alone is the only entry of its menu, and starts fresh from it") {
     Runtime runtime("Alone registration", 160, 120);
-    for (const auto variant :
-         {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo, Variant::reversi}) {
+    for (const auto variant : {Variant::demo, Variant::dotio, Variant::i4sim, Variant::evo, Variant::reversi,
+                               Variant::skatepark}) {
         CAPTURE(static_cast<int>(variant));
         const launcher::Options options{0, 42, dotio::default_difficulty};
         const auto all = launcher::applications(options);
@@ -1432,10 +1442,7 @@ TEST_CASE("the Enter that stops an attract scene starts no lab, and the menu is 
 
 namespace {
 struct GifFolder {
-    std::filesystem::path path =
-        std::filesystem::temp_directory_path() /
-        ("kinetra-lab-gif-window-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::path path = kinetra_lab::testing::unique_temporary_path("kinetra-lab-gif-window");
     GifFolder() { std::filesystem::create_directories(path); }
     GifFolder(const GifFolder &) = delete;
     GifFolder &operator=(const GifFolder &) = delete;
@@ -1471,6 +1478,7 @@ struct GifRun {
         session = launcher::applications(options)
                       .at(selection.application)
                       .create(runtime.camera, selection.configuration);
+        dynamic_cast<kinetra_lab::Session &>(wrapper().lab()).run_every_due_tick();
     }
     void step(const Input &input) {
         session->advance(tick, input, runtime.camera);
@@ -1498,7 +1506,8 @@ constexpr std::array gif_labs{std::pair{Variant::demo, std::string_view("-demo.g
                               std::pair{Variant::dotio, std::string_view("-dotio.gif")},
                               std::pair{Variant::i4sim, std::string_view("-i4sim.gif")},
                               std::pair{Variant::evo, std::string_view("-evo.gif")},
-                              std::pair{Variant::reversi, std::string_view("-reversi.gif")}};
+                              std::pair{Variant::reversi, std::string_view("-reversi.gif")},
+                              std::pair{Variant::skatepark, std::string_view("-skatepark.gif")}};
 const Vec2 gif_place = SettingsOverlay::gif_cell(GifButton::shown).center();
 }
 
@@ -1546,7 +1555,7 @@ TEST_CASE("the GIF button in every lab saves one GIF and leaves the run and the 
         REQUIRE(pressed.size() == quiet.size());
         for (std::size_t frame = 0; frame < pressed.size(); ++frame) {
             CAPTURE(frame);
-            CHECK_MESSAGE(pressed[frame]->rgba() == quiet[frame]->rgba(),
+            CHECK_MESSAGE((pressed[frame]->rgba() == quiet[frame]->rgba()),
                           "the note is in a kept frame, or the press changed the run");
         }
     }
@@ -1575,6 +1584,33 @@ TEST_CASE("F9 saves a GIF in every lab, also with the settings panel open, and a
     }
 }
 
+TEST_CASE("the frames Skatepark keeps for a GIF show its 3D ride while it moves (#1521)") {
+    Runtime runtime("GIF of a ride", 640, 480);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    const GifFolder folder;
+    GifRun run(runtime, folder, Variant::skatepark);
+    run.device.press(Key::w);
+    run.steps(30);
+    const auto kept = runtime.history().frames();
+    REQUIRE(kept.size() >= 10);
+    const auto pixels = [](const auto &frame) {
+        const auto bytes = frame->rgba();
+        std::vector<std::array<int, 3>> colors;
+        for (std::size_t at = 0; at + 3 < bytes.size(); at += 4)
+            colors.push_back({int(bytes[at]), int(bytes[at + 1]), int(bytes[at + 2])});
+        return colors;
+    };
+    const auto first = pixels(kept.front()), last = pixels(kept.back());
+    REQUIRE(first.size() == last.size());
+    CHECK(std::set(last.begin(), last.end()).size() > 100);
+    std::size_t moved = 0;
+    for (std::size_t at = 0; at < last.size(); ++at)
+        moved += first[at] != last[at];
+    CHECK(moved > last.size() / 10);
+}
+
 TEST_CASE("the GIF note is drawn over the lab and goes away by itself (#498)") {
     Runtime runtime("GIF note", 640, 480);
     runtime.reader().read_back(true);
@@ -1595,6 +1631,79 @@ TEST_CASE("the GIF note is drawn over the lab and goes away by itself (#498)") {
     run.steps(int(launcher::WithGif::note_seconds / GifRun::tick) + 2);
     CHECK_FALSE(run.wrapper().note());
     CHECK(inked(runtime, mark, green) == 0);
+}
+
+TEST_CASE("the panel of an i4sim floor is in the GIF, and the GIF note is drawn over it (#492)") {
+    Runtime runtime("GIF of a panel", 640, 480);
+    runtime.reader().read_back(true);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    const GifFolder folder;
+    GifRun run(runtime, folder, Variant::i4sim);
+    run.steps(12);
+    const auto kept_pixel = [&](Vec2 point) {
+        const auto frame = runtime.history().frames().back();
+        const Vec2 place = point * (float(frame->width()) / runtime.camera.viewport.x);
+        const auto rgba = frame->rgba();
+        const auto at = (std::size_t(place.y) * std::size_t(frame->width()) + std::size_t(place.x)) * 4;
+        return std::array{int(rgba.at(at)), int(rgba.at(at + 1)), int(rgba.at(at + 2))};
+    };
+    const auto shown_pixel = [&](Vec2 point) {
+        const auto pixel = runtime.reader().frame().pixel(int(point.x), int(point.y));
+        return std::array{int(pixel[0]), int(pixel[1]), int(pixel[2])};
+    };
+    const auto row = i4sim::FloorPanelLayout(runtime.camera.viewport, 2).rows.front();
+    const Vec2 in_row{row.right() - 20, row.center().y};
+    const auto without = shown_pixel(in_row);
+    run.step(first_blueprint(*run.session, run.device, runtime.camera));
+    run.steps(12);
+    CHECK(shown_pixel(in_row) != without);
+    CHECK_MESSAGE(kept_pixel(in_row) == shown_pixel(in_row), "the panel is not in the kept frames");
+    const auto green = kinetra::ui::overlay_theme(runtime).colors.on;
+    run.device.tap(Key::f9);
+    run.steps(20);
+    REQUIRE(run.wrapper().note());
+    const auto note = launcher::gif_note_layout(kinetra::ui::overlay_theme(runtime), runtime.camera.viewport,
+                                                *run.wrapper().note());
+    CHECK_MESSAGE(inked(runtime, {note.mark.corner, note.mark.corner + note.mark.size}, green) > 20,
+                  "the panel hides the GIF note");
+    CHECK(kept_pixel(in_row) == shown_pixel(in_row));
+}
+
+TEST_CASE("F9 on a phone's size leaves an i4sim floor's panel open under the note and saves one GIF (#492)") {
+    Runtime runtime("GIF of a panel on a phone", 390, 844);
+    runtime.reader().read_back(true);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    const GifFolder folder;
+    GifRun run(runtime, folder, Variant::i4sim);
+    run.steps(2);
+    run.step(first_blueprint(*run.session, run.device, runtime.camera));
+    run.steps(12);
+    const auto rows = i4sim::FloorPanelLayout(runtime.camera.viewport, 2).rows;
+    const auto rows_shown = [&] {
+        std::vector<std::array<std::uint8_t, 4>> pixels;
+        for (const auto &row : rows)
+            for (float x = row.left() + 1; x < row.right() - 1; ++x)
+                pixels.push_back(runtime.reader().frame().pixel(int(x), int(row.center().y)));
+        return pixels;
+    };
+    const auto green = kinetra::ui::overlay_theme(runtime).colors.on;
+    const auto before = rows_shown();
+    run.device.tap(Key::f9);
+    run.steps(20);
+    REQUIRE(run.wrapper().note());
+    const auto note = launcher::gif_note_layout(kinetra::ui::overlay_theme(runtime), runtime.camera.viewport,
+                                                *run.wrapper().note());
+    const Aabb mark{note.mark.corner, note.mark.corner + note.mark.size};
+    CHECK(inked(runtime, mark, green) > 20);
+    run.steps(int(launcher::WithGif::note_seconds / GifRun::tick) + 2);
+    CHECK_FALSE(run.wrapper().note());
+    CHECK(inked(runtime, mark, green) == 0);
+    CHECK(rows_shown() == before);
+    CHECK(folder.gifs().size() == 1);
 }
 
 TEST_CASE("a run that keeps nothing keeps no frames either, and F9 says so in every lab (#498)") {
@@ -1644,4 +1753,117 @@ TEST_CASE("two GIFs after each other are two whole files, and the second has the
     const auto second = both.front() == first.front() ? both.back() : both.front();
     CHECK(size(first.front()) == first_size);
     CHECK_MESSAGE(size(second) > first_size, "the second GIF has no more frames than the first");
+}
+
+namespace {
+constexpr double i4sim_ticks_per_second = 200;
+
+struct TickedLab {
+    Variant variant;
+    std::string_view name;
+    double ticks_per_second;
+};
+constexpr std::array ticked_labs{
+    TickedLab{Variant::demo, "demo", double(demo::real_time_ups)},
+    TickedLab{Variant::dotio, "dotio", double(dotio::Application::real_time_ups)},
+    TickedLab{Variant::i4sim, "i4sim", i4sim_ticks_per_second},
+    TickedLab{Variant::evo, "evo", double(evo::Application::real_time_ups)},
+    TickedLab{Variant::skatepark, "skatepark", double(skatepark::feel::ticks_per_second)}};
+
+struct LoggedTicks {
+    GifRun &run;
+    kinetra::Log log{};
+    explicit LoggedTicks(GifRun &played) : run(played) { lab().attach_log(&log); }
+    LoggedTicks(const LoggedTicks &) = delete;
+    LoggedTicks &operator=(const LoggedTicks &) = delete;
+    ~LoggedTicks() { lab().attach_log(nullptr); }
+    [[nodiscard]] kinetra_lab::Session &lab() const {
+        return dynamic_cast<kinetra_lab::Session &>(run.wrapper().lab());
+    }
+    [[nodiscard]] std::uint64_t now() {
+        run.session->advance(0, run.device.next_frame(), run.runtime.camera);
+        return log.time().tick;
+    }
+};
+}
+
+TEST_CASE("a GIF run plays every tick a long frame owes, in each lab that otherwise drops ticks (#1644)") {
+    constexpr double long_frame = 2;
+    Runtime runtime("GIF run ticks", 640, 480);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    for (const auto &[variant, name, ticks_per_second] : ticked_labs) {
+        CAPTURE(name);
+        const Camera2D before = runtime.camera;
+        {
+            GifRun run(runtime, std::make_shared<kinetra_lab::MemoryStore>(), variant);
+            run.open_blueprint(variant);
+            if (variant == Variant::i4sim)
+                run.session->advance(0, run.device.tap(Key::space).next_frame(), runtime.camera);
+            LoggedTicks ticks(run);
+            const auto start = ticks.now();
+            const auto owed = std::uint64_t(std::llround(long_frame * ticks_per_second));
+            for (std::uint64_t frame = 1; frame <= 2; ++frame) {
+                CAPTURE(frame);
+                run.session->advance(long_frame, run.device.next_frame(), runtime.camera);
+                CHECK(ticks.now() - start == frame * owed);
+            }
+        }
+        runtime.camera = before;
+    }
+}
+
+TEST_CASE("the GIF button leaves a running Demo and a running i4sim factory as they were, tick for tick and "
+          "frame for frame (#1644)") {
+    using Kind = launcher::GifNote::Kind;
+    Runtime runtime("GIF button in a running lab", 640, 480);
+    runtime.pacer().fix_frame_times(GifRun::tick);
+    runtime.pacer().limit_frames(false);
+    runtime.poll(false);
+    for (int frame = 0; frame < 2; ++frame) {
+        runtime.begin({0, 0, 0, 1});
+        runtime.end();
+    }
+    struct Played {
+        std::uint64_t ticks{};
+        KeptFrames kept{};
+    };
+    for (const Variant variant : {Variant::demo, Variant::i4sim}) {
+        CAPTURE(int(variant));
+        const auto play = [&](bool pressed) {
+            const Camera2D before = runtime.camera;
+            const GifFolder folder;
+            Played played;
+            {
+                GifRun run(runtime, folder, variant);
+                run.open_blueprint(variant);
+                if (variant == Variant::i4sim)
+                    run.step(run.device.tap(Key::space).next_frame());
+                LoggedTicks ticks(run);
+                const auto start = ticks.now();
+                run.device.move_to(gif_place);
+                run.steps(12);
+                if (pressed)
+                    run.device.click();
+                run.steps(24);
+                CHECK(run.note() == (pressed ? std::optional(Kind::saved) : std::nullopt));
+                CHECK_FALSE(paused(ticks.lab()));
+                played = {ticks.now() - start, runtime.history().frames()};
+            }
+            runtime.camera = before;
+            return played;
+        };
+        const auto pressed = play(true), quiet = play(false);
+        CHECK(quiet.ticks > 0);
+        CHECK(pressed.ticks == quiet.ticks);
+        REQUIRE_FALSE(quiet.kept.empty());
+        REQUIRE(pressed.kept.size() == quiet.kept.size());
+        CHECK_MESSAGE((quiet.kept.front()->rgba() != quiet.kept.back()->rgba()), "the lab stood still");
+        for (std::size_t frame = 0; frame < quiet.kept.size(); ++frame) {
+            CAPTURE(frame);
+            CHECK_MESSAGE((pressed.kept[frame]->rgba() == quiet.kept[frame]->rgba()),
+                          "the press changed this frame");
+        }
+    }
 }

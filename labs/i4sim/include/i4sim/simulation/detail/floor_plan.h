@@ -3,6 +3,7 @@
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/model.h"
 
+#include <kinetra/simulation/grid_areas.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/spatial_grid.h>
@@ -27,6 +28,7 @@ class FloorPlan {
     explicit FloorPlan(const Blueprint &blueprint);
 
     const kinetra::WeightedGrid &grid() const { return grid_; }
+    int area(Vec2 position) const { return areas_told_apart_ ? areas_.area(position) : 0; }
     std::span<const kinetra::Segment> borders() const { return borders_; }
     const kinetra::SpatialGrid &border_index() const { return border_index_; }
     std::span<const kinetra::Aabb> border_boxes() const { return border_boxes_; }
@@ -69,6 +71,7 @@ class FloorPlan {
     void update_heatmap(std::span<const Mover> movers, bool enabled, kinetra::RouteTies ties);
     void count_presence(std::span<const Mover> movers);
     std::span<const std::uint64_t> presence() const { return presence_; }
+    void carry_over(const FloorPlan &before);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in);
@@ -76,6 +79,8 @@ class FloorPlan {
   private:
     kinetra::WeightedGrid grid_;
     kinetra::WeightedGrid closed_grid_;
+    bool areas_told_apart_{};
+    kinetra::GridAreas areas_;
     kinetra::SpatialGrid zone_index_, border_index_;
     std::vector<kinetra::Segment> borders_;
     std::vector<kinetra::Aabb> border_boxes_;

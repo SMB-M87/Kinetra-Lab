@@ -14,6 +14,7 @@
 #include "reversi/presentation/game_files.h"
 #include "reversi/presentation/ladder_file.h"
 #include "reversi/presentation/session.h"
+#include "skatepark/presentation/session.h"
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/runtime/settings_view.h>
@@ -38,8 +39,8 @@ using kinetra::Key;
 using kinetra::MouseButton;
 using kinetra::Vec2;
 
-Vec2 shown_row(const kinetra::ui::ExplainRegistry &shown, std::string_view label) {
-    const auto rows = kinetra_lab::with_cards({kinetra::HelpSection{std::string(label), {}}}, "reversi");
+Vec2 shown_row(const kinetra::ui::ExplainRegistry &shown, std::string_view lab, std::string_view label) {
+    const auto rows = kinetra_lab::with_cards({kinetra::HelpSection{std::string(label), {}}}, lab);
     const std::string &card = std::get<kinetra::HelpSection>(rows.front()).card;
     for (const auto &entry : shown.entries())
         if (entry.card == card)
@@ -269,18 +270,19 @@ void Stage::point_at(Vec2 point) {
 
 Vec2 Stage::settings_point(std::string_view label) const {
     if (const auto *played = dynamic_cast<const reversi::Session *>(session_.get()))
-        return shown_row(played->explained(), label);
+        return shown_row(played->explained(), "reversi", label);
+    if (const auto *ride = dynamic_cast<const skatepark::RideSession *>(session_.get()))
+        return shown_row(ride->explained(), "skatepark", label);
     const std::size_t actions = settings_actions_;
     bool statistics{}, debug{}, frame_times{};
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
     kinetra::ViewSettings view;
-    const bool with_view = !dynamic_cast<const evo::Session *>(session_.get());
     const kinetra::SettingsOverlay panel(kinetra_lab::settings_rows(
         statistics, debug, frame_times, accessibility, sound, {"LINE"}, {"LINE"},
         std::vector<kinetra::ActionRow>(actions, kinetra::ActionRow{"ACTION", [] {}}),
-        with_view ? std::optional(kinetra::view_row(view)) : std::nullopt));
-    return panel.row_point(viewport(), kinetra_lab::settings_row(label, actions, with_view));
+        kinetra::view_row(view)));
+    return panel.row_point(viewport(), kinetra_lab::settings_row(label, actions, true));
 }
 
 void Stage::toggle_debug_menu() {

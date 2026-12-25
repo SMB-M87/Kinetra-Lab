@@ -47,21 +47,19 @@ void draw_tag(Runtime &runtime, Vec2 corner, std::string_view letter, std::strin
 }
 }
 
-ui::Rect compare_button_rect(kinetra::GifButton gif) {
-    const auto report = report_button_rect(gif);
-    return {{report.right() + 2 * Overlay::toolbar_inset, Overlay::toolbar_inset},
-            {compare_button_width - 2 * Overlay::toolbar_inset,
-             Overlay::toolbar_height - 2 * Overlay::toolbar_inset}};
+ui::Rect compare_button_rect(kinetra::GifButton gif, float window_width) {
+    return run_toolbar(gif, window_width).compare;
 }
 
 void draw_compare_button(Runtime &runtime, bool comparing, bool lit, kinetra::GifButton gif) {
-    ui::draw_text_button(runtime, ui::overlay_theme(runtime), compare_button_rect(gif),
+    ui::draw_text_button(runtime, ui::overlay_theme(runtime),
+                         compare_button_rect(gif, runtime.camera.viewport.x),
                          comparing ? end_label : compare_label, 1, lit || comparing);
 }
 
 ChooserLayout chooser_layout(Vec2 viewport, kinetra::GifButton gif) {
     const float width = std::max(0.f, std::min(compare_panel_width, viewport.x - 2 * compare_panel_margin));
-    const float left = std::clamp(compare_button_rect(gif).left(), compare_panel_margin,
+    const float left = std::clamp(compare_button_rect(gif, viewport.x).left(), compare_panel_margin,
                                   std::max(compare_panel_margin, viewport.x - compare_panel_margin - width));
     const float top = Overlay::toolbar_height + 4;
     const auto count = float(compare_choices.size());
@@ -119,7 +117,8 @@ std::optional<CompareChoice> CompareChooser::update(const kinetra::Input &input,
         show(false);
         return choice();
     }
-    if (!layout.panel.contains(point.position) && !compare_button_rect(gif_).contains(point.position))
+    if (!layout.panel.contains(point.position) &&
+        !compare_button_rect(gif_, viewport.x).contains(point.position))
         show(false);
     return std::nullopt;
 }

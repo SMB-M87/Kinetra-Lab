@@ -14,12 +14,16 @@
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/blueprint/floor_edit.h"
+#include "i4sim/presentation/floor_files.h"
 #include "i4sim/presentation/theme.h"
 #include "kinetra_lab/scene_file.h"
 #include "kinetra_lab/session.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/storage.h"
+#include "kinetra_lab/testing/explain_session.h"
 #include "kinetra_lab/testing/page_storage.h"
+#include "kinetra_lab/testing/temporary_path.h"
 #include "launcher/alone.h"
 #include "launcher/applications.h"
 #include "launcher/my_data.h"
@@ -31,6 +35,8 @@
 #include "reversi/presentation/layout.h"
 #include "reversi/presentation/session.h"
 #include "reversi/presentation/theme.h"
+#include "skatepark/presentation/session.h"
+#include "skatepark/presentation/theme.h"
 
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/log.h>
@@ -44,7 +50,6 @@
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -79,6 +84,7 @@ constexpr std::size_t dotio_row = static_cast<std::size_t>(Variant::dotio);
 constexpr std::size_t demo_row = static_cast<std::size_t>(Variant::demo);
 constexpr std::size_t evo_row = static_cast<std::size_t>(Variant::evo);
 constexpr std::size_t reversi_row = static_cast<std::size_t>(Variant::reversi);
+constexpr std::size_t skatepark_row = static_cast<std::size_t>(Variant::skatepark);
 constexpr std::size_t i4sim_row = static_cast<std::size_t>(Variant::i4sim);
 kinetra::Vec2 card_point(const kinetra::LaunchMenu &menu, kinetra::Vec2 viewport, std::size_t slot) {
     return menu.layout(viewport).card(slot).center();
@@ -101,17 +107,19 @@ bool same(kinetra::Color first, kinetra::Color second) {
 
 TEST_CASE("the registrations follow the variant order") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
-    REQUIRE(registrations.size() == 5);
+    REQUIRE(registrations.size() == 6);
     CHECK(registrations[std::size_t(Variant::demo)].choice.name == "DEMO");
     CHECK(registrations[std::size_t(Variant::dotio)].choice.name == "DOTIO");
     CHECK(registrations[std::size_t(Variant::i4sim)].choice.name == "I4SIM");
     CHECK(registrations[std::size_t(Variant::evo)].choice.name == "EVO");
     CHECK(registrations[std::size_t(Variant::reversi)].choice.name == "REVERSI");
+    CHECK(registrations[std::size_t(Variant::skatepark)].choice.name == "SKATEPARK");
 }
 
 TEST_CASE("every lab registers its own look, Calm with an accent of its own") {
     namespace ui = kinetra::ui;
-    const std::array looks{demo::theme(), dotio::theme(), i4sim::theme(), evo::theme(), reversi::theme()};
+    const std::array looks{demo::theme(), dotio::theme(),   i4sim::theme(),
+                           evo::theme(),  reversi::theme(), skatepark::theme()};
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
     REQUIRE(registrations.size() == looks.size());
     std::array<kinetra::Color, looks.size()> accents{};
@@ -215,6 +223,10 @@ void check_card_stills(const kinetra::LaunchChoice &choice, std::string_view lab
             const auto name = launcher::still_name(lab, choice.configurations.at(*entry.configuration));
             CAPTURE(name);
             REQUIRE(entry.preview);
+            if (entry.name == "NEW FLOOR") {
+                CHECK_MESSAGE(!launcher::still(name), "i4sim paints this card itself");
+                continue;
+            }
             CHECK(entry.preview == launcher::still(name));
             CHECK(entry.preview->width() == 480);
             CHECK(entry.preview->height() == 270);
@@ -227,7 +239,7 @@ void check_card_stills(const kinetra::LaunchChoice &choice, std::string_view lab
 
 TEST_CASE("every card of a lab's pages shows its own still, and every still has a card") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
-    constexpr std::array<std::string_view, 5> labs{"demo", "dotio", "i4sim", "evo", "reversi"};
+    constexpr std::array<std::string_view, 6> labs{"demo", "dotio", "i4sim", "evo", "reversi", "skatepark"};
     std::vector<std::string> names;
     for (std::size_t lab = 0; lab < labs.size(); ++lab) {
         const auto &choice = registrations.at(lab).choice;
@@ -333,6 +345,26 @@ TEST_CASE("REVERSI is on the menu's second page, and its page starts a game agai
     const auto session = registrations[reversi_row].create(camera, picked->configuration);
     REQUIRE(session);
     CHECK(session->title() == "Reversi");
+}
+
+TEST_CASE("SKATEPARK is on the menu's second page, and its card starts the ride") {
+    const launcher::Options options{0, 42, dotio::default_difficulty};
+    const auto registrations = launcher::applications(options);
+    const kinetra::Vec2 viewport{1280, 800};
+    kinetra::LaunchMenu menu(kinetra::SessionHost(launcher::applications(options)).choices());
+    kinetra::SyntheticInput input;
+    CHECK_FALSE(pick(menu, input, viewport, skatepark_row));
+    CHECK(menu.page_title() == "SKATEPARK");
+    const auto picked = pick(menu, input, viewport, 0);
+    REQUIRE(picked);
+    CHECK(picked->application == skatepark_row);
+    CHECK(launcher::selection(Variant::skatepark, options).application == skatepark_row);
+    kinetra::Camera2D camera;
+    camera.viewport = viewport;
+    const auto session = registrations[skatepark_row].create(camera, picked->configuration);
+    const auto *ride = dynamic_cast<const skatepark::RideSession *>(session.get());
+    REQUIRE(ride);
+    CHECK(ride->view() == skatepark::RideView::behind);
 }
 
 TEST_CASE("REVERSI plays the seed the launcher was given, with Black for you, at every start") {
@@ -551,7 +583,7 @@ TEST_CASE("the place that is filled on the map from the start is the one its car
 
 TEST_CASE("every card of a lab's page starts a configuration and says what") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
-    for (const auto app : {demo_row, dotio_row, i4sim_row, evo_row, reversi_row}) {
+    for (const auto app : {demo_row, dotio_row, i4sim_row, evo_row, reversi_row, skatepark_row}) {
         const auto &choice = registrations[app].choice;
         CAPTURE(choice.name);
         REQUIRE_FALSE(choice.entries.empty());
@@ -570,22 +602,83 @@ TEST_CASE("every card of a lab's page starts a configuration and says what") {
     CHECK_MESSAGE(dotio_cards[0].text != dotio_cards[2].text, "EASY and HARD say the same");
 }
 
-TEST_CASE("i4sim's page is a card per showcase scene, then per blueprint, the screen's own cards") {
+TEST_CASE("i4sim's page is NEW FLOOR, then a card per showcase scene, then per blueprint") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
     const auto &choice = registrations[i4sim_row].choice;
     const auto catalog = i4sim::catalog_cards(i4sim::default_blueprint_directory());
     REQUIRE(catalog.size() == 11);
     CHECK(std::count_if(catalog.begin(), catalog.end(), [](const auto &card) { return card.showcase; }) == 6);
     CHECK(catalog.front().showcase);
-    REQUIRE(choice.configurations.size() == catalog.size() + 1);
-    REQUIRE(choice.entries.size() == catalog.size());
+    REQUIRE(choice.configurations.size() == catalog.size() + 2);
+    REQUIRE(choice.entries.size() == catalog.size() + 1);
+    CHECK(choice.entries[0].name == "NEW FLOOR");
+    CHECK(choice.entries[0].configuration == catalog.size() + 1);
     for (std::size_t card = 0; card < catalog.size(); ++card) {
         CAPTURE(card);
-        CHECK(choice.entries[card].configuration == card + 1);
+        CHECK(choice.entries[card + 1].configuration == card + 1);
         CHECK(choice.configurations[card + 1] == catalog[card].name);
     }
     INFO("configuration 0, on no card, opens the blueprint screen, as `kinetra --i4sim` does");
     CHECK(launcher::selection(Variant::i4sim, {0, 42, 0}).configuration == 0);
+}
+
+TEST_CASE("i4sim's page lists your floors after NEW FLOOR, and again after each visit") {
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.store = std::make_shared<kinetra_lab::MemoryStore>();
+    i4sim::FloorFiles files(options.store);
+    const auto keep = [&files] {
+        auto file = files.fresh(i4sim::starting_floor("ANY"));
+        const auto floor = *file.floor;
+        REQUIRE(files.save(file, floor));
+        return file;
+    };
+    const auto first = keep();
+    REQUIRE(options.store->write("i4sim/floors/broken.json", "{ broken"));
+    const auto registrations = launcher::applications(options);
+    const auto &registration = registrations[i4sim_row];
+    REQUIRE(registration.refresh);
+    const auto names = [](const kinetra::LaunchChoice &choice) {
+        std::vector<std::string> result;
+        for (std::size_t card = 0; card < 4; ++card)
+            result.push_back(choice.entries.at(card).name);
+        return result;
+    };
+    CHECK(names(registration.choice) ==
+          std::vector<std::string>{"NEW FLOOR", "MY FLOOR 1", "broken.json", ""});
+    CHECK_FALSE(registration.choice.entries[2].configuration);
+    CHECK(registration.choice.entries[1].preview);
+    const auto mine = registration.choice.entries[1].configuration.value();
+    CHECK(registration.choice.configurations.at(mine) == "MY FLOOR 1");
+    kinetra::Camera2D camera;
+    const auto status = [](const std::unique_ptr<kinetra::Session> &session) {
+        return dynamic_cast<kinetra_lab::Session &>(*session).status();
+    };
+    CHECK(status(registration.create(camera, registration.choice.entries[0].configuration.value())) ==
+          "Editing | MY FLOOR 2");
+    CHECK(status(registration.create(camera, mine)) == "Loadscreen");
+    CHECK(status(registration.preview(camera, mine)) == "MY FLOOR 1 | RUNNING");
+    CHECK_FALSE(registration.preview(camera, registration.choice.entries[0].configuration.value()));
+
+    keep();
+    auto now = registration.refresh();
+    CHECK(std::ranges::count(names(now), "MY FLOOR 2") == 1);
+    CHECK(std::ranges::find(now.entries, "MY FLOOR 1", &kinetra::LaunchEntry::name)->configuration == mine);
+    auto visit = registration.create(camera, mine);
+    auto &session = dynamic_cast<kinetra_lab::Session &>(*visit);
+    kinetra::SyntheticInput input;
+    camera.viewport = {1280, 720};
+    kinetra_lab::testing::run(session, input, camera, 2);
+    for (const auto *row : {"i4sim.floor.delete", "i4sim.floor.delete_it"}) {
+        const auto place = kinetra_lab::testing::rect_of(session, row);
+        REQUIRE(place.has_value());
+        input.move_to(place->center()).click();
+        kinetra_lab::testing::run(session, input, camera, 3);
+    }
+    CHECK_FALSE(options.store->read(first.entry));
+    now = registration.refresh();
+    CHECK(names(now) == std::vector<std::string>{"NEW FLOOR", "MY FLOOR 2", "broken.json", ""});
+    CHECK(status(registration.create(camera, mine)).starts_with("Loadscreen | This floor is gone"));
+    CHECK_FALSE(registration.preview(camera, mine));
 }
 
 TEST_CASE("difficulty names parse and unknown names are rejected") {
@@ -727,9 +820,7 @@ TEST_CASE("a newcomer picks every card with the mouse, at resized viewports") {
 
 TEST_CASE("a restart keeps CALM MODE, SOUND and Dotio's last difficulty") {
     namespace fs = std::filesystem;
-    const fs::path folder =
-        fs::temp_directory_path() /
-        ("kinetra-restart-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const fs::path folder = kinetra_lab::testing::unique_temporary_path("kinetra-restart");
     fs::remove_all(folder);
     kinetra::Camera2D camera;
     {
@@ -891,6 +982,38 @@ TEST_CASE("a run on a memory store, as a capture's, lists no scene of a person")
     CHECK(mine->text.find("No scene files yet") == 0);
 }
 
+TEST_CASE("MY SCENES starts a version 1 scene and one with waves, and says when a file is newer (#911)") {
+    launcher::Options options{0, 42, 0};
+    options.scene_files = true;
+    auto store = std::make_shared<kinetra_lab::MemoryStore>();
+    options.store = store;
+    const auto file = [](int version, std::string_view name, const nlohmann::json &rules) {
+        return kinetra_lab::encode_scene(demo::scene_format, version, name, "",
+                                         {{"agents", {{-8, 0}}}, {"rules", rules}});
+    };
+    const nlohmann::json wave{
+        {"enter", {{"agents", 3}, {"area", {{-21, -6}, {-17, 0}}}, {"stops", {{19, -2}}}}}};
+    (void)store->write(
+        "demo/scenes/a.json",
+        R"({"format": "demo.scene", "version": 1, "name": "A", "data": {"agents": [[-8, 0]]}})");
+    (void)store->write("demo/scenes/b.json", file(2, "B", nlohmann::json::array({wave})));
+    (void)store->write("demo/scenes/c.json", file(3, "C", nlohmann::json::array()));
+    (void)store->write("demo/scenes/d.json", file(2, "D", nlohmann::json::array({{{"at", 2}}})));
+    const auto registrations = launcher::applications(options);
+    const auto *mine = row_named(demo_build(registrations), launcher::my_scenes_row);
+    REQUIRE(mine);
+    REQUIRE(mine->entries.size() == 4);
+    for (std::size_t scene = 0; scene < 2; ++scene) {
+        CAPTURE(mine->entries[scene].text);
+        REQUIRE(mine->entries[scene].configuration);
+        CHECK_FALSE(notice(start(registrations[demo_row], *mine->entries[scene].configuration)));
+    }
+    CHECK_FALSE(mine->entries[2].configuration);
+    CHECK(mine->entries[2].text.find("3 is newer than this build reads (2)") != std::string::npos);
+    CHECK_FALSE(mine->entries[3].configuration);
+    CHECK(mine->entries[3].text.find("/data/rules/0: needs an action") != std::string::npos);
+}
+
 TEST_CASE("a scene file given to the launcher starts its lab") {
     launcher::Options options{0, 42, 0};
     CHECK_THROWS_AS(launcher::scene_selection(options, launcher::applications(options)),
@@ -912,9 +1035,7 @@ TEST_CASE("a scene file given to the launcher starts its lab") {
 
 TEST_CASE("a scene saved in one run is listed in the next") {
     namespace fs = std::filesystem;
-    const fs::path folder =
-        fs::temp_directory_path() /
-        ("kinetra-scenes-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const fs::path folder = kinetra_lab::testing::unique_temporary_path("kinetra-scenes");
     fs::remove_all(folder);
     {
         launcher::Options first{0, 42, 0};
@@ -1567,8 +1688,8 @@ TEST_CASE("MY DATA's IMPORT puts a scene file of Demo under its scenes (#502, st
     CHECK(again.added == std::vector<std::string>{"demo/scenes/big-maze-2-2.json"});
     CHECK(store.read("demo/scenes/big-maze-2.json") == demo_text);
 
-    const auto demo_scenes =
-        kinetra_lab::user_scenes(store, "demo", demo::scene_format, {}, demo::read_scene_data);
+    const auto demo_scenes = kinetra_lab::user_scenes(store, "demo", demo::scene_format,
+                                                      demo::scene_migrations(), demo::read_scene_data);
     REQUIRE(demo_scenes.size() == 2);
     CHECK(demo_scenes[0].problems.empty());
 
@@ -1778,8 +1899,8 @@ TEST_CASE("MY DATA's IMPORT takes a file that starts with a byte-order mark (#47
     const auto scene = demo::scene_json(demo::builtin_layout(demo::Scenario::corridor), "Marked", "");
     CHECK(launcher::import_file(store, mark + scene).added ==
           std::vector<std::string>{"demo/scenes/marked.json"});
-    const auto scenes =
-        kinetra_lab::user_scenes(store, "demo", demo::scene_format, {}, demo::read_scene_data);
+    const auto scenes = kinetra_lab::user_scenes(store, "demo", demo::scene_format, demo::scene_migrations(),
+                                                 demo::read_scene_data);
     REQUIRE(scenes.size() == 1);
     CHECK(scenes[0].problems.empty());
 
@@ -1819,8 +1940,8 @@ TEST_CASE("MY DATA's EXPORT names the file a browser refused, keeps the data and
     CHECK(files->downloads[0].second == kinetra_lab::export_bundle(*store).text);
 }
 
-TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing, and Evo and Reversi keep "
-          "their stills" *
+TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing, and Evo, Reversi "
+          "and Skatepark keep their stills" *
           doctest::test_suite("long")) {
     launcher::Options options{0, 42, 0};
     options.scene_files = true;
@@ -1830,7 +1951,7 @@ TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing,
         demo::scene_json(demo::builtin_layout(demo::Scenario::gravity), "Mine", "A person's scene"));
     const auto before = options.store->entries();
     const auto registrations = launcher::applications(options);
-    REQUIRE(registrations.size() == reversi_row + 1);
+    REQUIRE(registrations.size() == skatepark_row + 1);
     kinetra::SyntheticInput input;
     for (std::size_t application = 0; application < registrations.size(); ++application) {
         const auto &registration = registrations[application];
@@ -1842,8 +1963,10 @@ TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing,
             kinetra::Camera2D camera;
             camera.viewport = {640, 360};
             auto preview = registration.preview(camera, index);
-            const bool plays = (application == demo_row && index < demo::scenario_labels().size()) ||
-                               application == dotio_row || (application == i4sim_row && index > 0);
+            const bool plays =
+                (application == demo_row && index < demo::scenario_labels().size()) ||
+                application == dotio_row ||
+                (application == i4sim_row && index > 0 && configurations[index] != "NEW FLOOR");
             REQUIRE(static_cast<bool>(preview) == plays);
             if (!preview)
                 continue;
@@ -1903,7 +2026,7 @@ TEST_CASE("previews that play for seconds in the menu leave the run's store and 
     const auto before = options.store->entries();
     const auto played = play_every_preview(launcher::applications(options), 240);
     CHECK(played == demo::scenario_labels().size() + dotio::difficulty_names().size() +
-                        launcher::applications(options)[i4sim_row].choice.configurations.size() - 1);
+                        launcher::applications(options)[i4sim_row].choice.configurations.size() - 2);
     CHECK(options.store->entries() == before);
     CHECK(options.settings->writes() == 0);
 }
@@ -1982,7 +2105,7 @@ TEST_CASE("every lab's settings panel has MY DATA, whose notice shows in the lab
     launcher::Options options{0, 42, 0};
     options.my_data = true;
     auto registrations = launcher::applications(options);
-    REQUIRE(registrations.size() == 5);
+    REQUIRE(registrations.size() == 6);
     const std::vector<std::pair<std::size_t, std::size_t>> starts{{std::size_t(Variant::demo), 0},
                                                                   {std::size_t(Variant::dotio), 0},
                                                                   {std::size_t(Variant::i4sim), 1},
@@ -2034,11 +2157,13 @@ kinetra_lab::Session *lab_session(kinetra::Session &session) {
     return dynamic_cast<kinetra_lab::Session *>(lab);
 }
 
-const std::vector<std::tuple<std::size_t, std::size_t, std::string>> lab_starts{{demo_row, 0, "demo"},
-                                                                                {dotio_row, 0, "dotio"},
-                                                                                {i4sim_row, 1, "i4sim"},
-                                                                                {evo_row, 0, "evo"},
-                                                                                {reversi_row, 0, "reversi"}};
+bool has_views(std::string_view lab) {
+    return lab == "demo" || lab == "dotio" || lab == "i4sim" || lab == "evo";
+}
+
+const std::vector<std::tuple<std::size_t, std::size_t, std::string>> lab_starts{
+    {demo_row, 0, "demo"}, {dotio_row, 0, "dotio"},     {i4sim_row, 1, "i4sim"},
+    {evo_row, 0, "evo"},   {reversi_row, 0, "reversi"}, {skatepark_row, 0, "skatepark"}};
 }
 
 TEST_CASE("every lab has an explain card for each row of its settings panel, VOLUME included (#355)") {
@@ -2066,12 +2191,13 @@ TEST_CASE("every lab has an explain card for each row of its settings panel, VOL
             CAPTURE(label);
             CHECK(shown.contains(lab + ".settings." + label));
         }
-        CHECK(shown.contains(lab + ".settings.view") ==
-              (row == demo_row || row == dotio_row || row == i4sim_row));
+        CHECK(shown.contains(lab + ".settings.view") == has_views(lab));
         const auto debug_rows = {"statistics", "debug_mode", "frame_times", "sim_controls", "debug_controls"};
         for (const auto *label : debug_rows) {
             CAPTURE(label);
-            CHECK(shown.contains(lab + ".settings." + label) == (row != reversi_row));
+            const bool has =
+                row == skatepark_row ? std::string_view(label) == "frame_times" : row != reversi_row;
+            CHECK(shown.contains(lab + ".settings." + label) == has);
         }
     }
 }
@@ -2079,9 +2205,7 @@ TEST_CASE("every lab has an explain card for each row of its settings panel, VOL
 TEST_CASE("VOLUME set with the keys in a lab's settings panel is the run's, keeps SOUND on and "
           "lasts a restart (#355)") {
     namespace fs = std::filesystem;
-    const fs::path folder =
-        fs::temp_directory_path() /
-        ("kinetra-volume-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const fs::path folder = kinetra_lab::testing::unique_temporary_path("kinetra-volume");
     fs::remove_all(folder);
     {
         launcher::Options first{0, 42, 0};
@@ -2350,17 +2474,13 @@ struct LabPage {
 };
 
 std::vector<std::string> help_sections(std::string_view lab) {
-    if (lab == "reversi")
+    if (lab == "reversi" || lab == "skatepark")
         return {"controls"};
     return {"sim_controls", "debug_controls"};
 }
 }
 
 namespace {
-bool has_views(std::string_view lab) {
-    return lab == "demo" || lab == "dotio" || lab == "i4sim";
-}
-
 kinetra::Vec2 view_option(const LabPage &page, std::size_t option) {
     kinetra::ViewSettings view;
     const kinetra::SettingsOverlay row({kinetra::view_row(view)});
@@ -2381,6 +2501,11 @@ RunState run_state(const LabPage &page) {
         return {demo->application().simulation().fingerprint(), 0, page.camera, {}};
     if (auto *dotio = dynamic_cast<dotio::Session *>(lab))
         return {dotio->application().fingerprint(), dotio->application().ticks_run(), page.camera, {}};
+    if (auto *played = dynamic_cast<evo::Session *>(lab))
+        return {played->application().world().fingerprint(),
+                played->application().world().ticks(),
+                page.camera,
+                {}};
     return {0, 0, page.camera, lab->explained().world_points()};
 }
 }
@@ -2546,6 +2671,7 @@ TEST_CASE("with the settings panel open a lab's own keys move neither its camera
         page.toggle_with_the_key();
         REQUIRE(page.shown("panel"));
         const auto before = run_state(page);
+        const std::uint64_t still_ticks = page.lab == "evo" ? before.ticks : 0;
         using kinetra::Key;
         for (const Key key :
              {Key::left, Key::right, Key::up, Key::down, Key::w, Key::a, Key::s, Key::d, Key::f, Key::g,
@@ -2559,7 +2685,7 @@ TEST_CASE("with the settings panel open a lab's own keys move neither its camera
             const auto now = run_state(page);
             CHECK(page.shown("panel"));
             CHECK(now.fingerprint == before.fingerprint);
-            CHECK(now.ticks == 0);
+            CHECK(now.ticks == still_ticks);
             CHECK(now.camera.position == before.camera.position);
             CHECK(now.camera.pixels_per_unit == before.camera.pixels_per_unit);
             CHECK(std::ranges::equal(now.movers, before.movers));
@@ -2887,7 +3013,11 @@ TEST_CASE("every lab's cards page explains MY DATA's rows") {
     options.my_data = true;
     auto registrations = launcher::applications(options);
     const std::vector<std::tuple<std::size_t, std::size_t, std::string>> labs{
-        {demo_row, 0, "demo"}, {dotio_row, 0, "dotio"}, {i4sim_row, 1, "i4sim"}, {reversi_row, 0, "reversi"}};
+        {demo_row, 0, "demo"},
+        {dotio_row, 0, "dotio"},
+        {i4sim_row, 1, "i4sim"},
+        {reversi_row, 0, "reversi"},
+        {skatepark_row, 0, "skatepark"}};
     for (const auto &[lab, configuration, name] : labs) {
         CAPTURE(name);
         kinetra::Camera2D camera;

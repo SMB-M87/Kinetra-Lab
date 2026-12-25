@@ -14,6 +14,7 @@
 #include "i4sim/simulation/detail/traffic.h"
 #include "i4sim/simulation/disruption.h"
 #include "i4sim/simulation/events.h"
+#include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/model.h"
 #include "i4sim/simulation/motion_aids.h"
 #include <istream>
@@ -100,6 +101,8 @@ class Simulation {
     bool disrupted(DisruptionKind kind, std::size_t target) const;
     const std::vector<AppliedDisruption> &disruptions() const { return disruptions_; }
     const std::vector<ScheduledDisruption> &scheduled() const { return scheduled_; }
+    const std::vector<FloorChange> &floor_changes() const { return floor_changes_; }
+    friend Simulation changed_floor(const Simulation &simulation, Blueprint floor);
     GoalResult move_to(std::size_t index, Vec2 destination);
     GoalResult shuttle(std::size_t index, Vec2 destination);
 
@@ -121,6 +124,8 @@ class Simulation {
     void turn_shuttle();
     void apply_scheduled();
     std::size_t reroute_for_aisles(bool opened);
+    detail::EventLog log_with_ends() const;
+    void restore_floor_changes(kinetra::StateReader &state);
     void restore_disruptions(kinetra::StateReader &state);
 
     RunState state_{RunState::paused};
@@ -153,5 +158,6 @@ class Simulation {
     std::vector<AppliedDisruption> disruptions_;
     std::vector<ScheduledDisruption> scheduled_;
     std::size_t next_scheduled_{};
+    std::vector<FloorChange> floor_changes_;
 };
 }

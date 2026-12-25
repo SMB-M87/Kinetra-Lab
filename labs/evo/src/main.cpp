@@ -5,6 +5,7 @@
 #include "evo/crowd.h"
 #include "evo/ladder.h"
 #include "evo/lessons.h"
+#include "evo/newcomer.h"
 #include "evo/open_world.h"
 #include "evo/saves.h"
 #include "evo/school/curricula.h"
@@ -56,7 +57,10 @@ constexpr const char *usage =
     "[--patches] [--no-bodies] [--body-drift X] "
     "[--temperament-drift X] "
     "[--evolve-mutation] [--brain-kind reflex|mind [--reward X]] [--movement glide|body] [--ecology "
-    "pieces|flow] [--one-founder] [--night on|unsheltered|off [--night-pack N]] [--settle [--crafts "
+    "pieces|flow] [--ground on|watch|off] [--seasons on|off] "
+    "[--carcasses on|off] [--growth on|off] [--one-founder] "
+    "[--night on|unsheltered|off [--night-pack N]] "
+    "[--settle [--crafts "
     "N] "
     "[--diligence X] "
     "[--drift X]] "
@@ -82,8 +86,10 @@ constexpr const char *usage =
     "--frames N [--observe DIR] | --record FILE.gif] [--imitation] [--experience] [--no-bodies] "
     "[--body-drift X] "
     "[--temperament-drift X] [--evolve-mutation] [--brain-kind reflex|mind] [--reward X] "
-    "[--movement glide|body] [--ecology pieces|flow]\n"
+    "[--movement glide|body] [--ecology pieces|flow] [--ground on|watch|off] "
+    "[--seasons on|off] [--carcasses on|off] [--growth on|off]\n"
     "       kinetra_evo --open-world --seconds N --save-world [FILE] --admit-graduates\n"
+    "       kinetra_evo --load-world FILE | --open-world --send FILE [the options above]\n"
     "       kinetra_evo --control-port N [--record FILE] [--observe DIR] [the options that found a world, "
     "--load-world FILE "
     "or --open-world]\n"
@@ -118,6 +124,10 @@ constexpr auto founding_options = std::to_array<std::string_view>({
     "--reward",
     "--movement",
     "--ecology",
+    "--ground",
+    "--seasons",
+    "--carcasses",
+    "--growth",
     "--one-founder",
     "--night",
     "--night-pack",
@@ -168,10 +178,15 @@ constexpr auto stored_world_options = std::to_array<std::string_view>({
     "--reward",
     "--movement",
     "--ecology",
+    "--ground",
+    "--seasons",
+    "--carcasses",
+    "--growth",
     "--data",
     "--log",
     "--log-level",
     "--control-port",
+    "--send",
 });
 
 void refuse_others(std::span<const std::string_view> given, std::span<const std::string_view> allowed,
@@ -198,7 +213,7 @@ constexpr std::uint32_t max_exam_seeds = 100;
 void print_heading(TribeNames tribes) {
     const auto cells = [](TribeNames names) {
         for (const auto name : names)
-            std::cout << std::setw(column_width) << name;
+            std::cout << std::setw(column_width) << name.substr(0, column_width - 1);
     };
     cells(first_columns);
     cells(tribes);
@@ -231,6 +246,28 @@ void print_census(const evo::World &world, TribeNames tribes) {
     cell(count.mutation_chance);
     cell(count.mutation_strength);
     std::cout << '\n';
+}
+
+void print_ground(evo::GroundMode mode) {
+    if (mode == evo::GroundMode::on)
+        std::cout << "Ground: on, food falls where it is rich, and meals and feet wear it\n";
+    else if (mode == evo::GroundMode::watch)
+        std::cout << "Ground: watch, meals and feet wear it and food ignores it\n";
+}
+
+void print_seasons(const evo::ClimateSettings &climate) {
+    if (climate.seasons)
+        std::cout << "Seasons: on, a year of " << climate.year_seconds << " s, half a year apart over "
+                  << climate.half_year_distance << " units from south to north\n";
+}
+
+void print_bodies(const evo::WorldSettings &settings) {
+    if (settings.carcasses.on)
+        std::cout << "Carcasses: on, the dead lie for " << settings.carcasses.seconds
+                  << " s, are eaten from and return to the ground\n";
+    if (settings.growth.on)
+        std::cout << "Growth: on, a child is born at " << settings.growth.smallest
+                  << " of its size and is grown after " << settings.growth.youth << " of its life\n";
 }
 
 void print_ladder(const evo::Ladder &ladder, float tick_seconds) {
@@ -875,10 +912,7 @@ void print_speed_table(std::uint32_t seed, std::uint64_t seconds, evo::BrainKind
 }
 
 void print_code(const evo::World &world) {
-    const evo::Creature *best = nullptr;
-    for (const auto &creature : world.creatures())
-        if (!best || creature.children > best->children)
-            best = &creature;
+    const auto *best = evo::most_children(world.creatures());
     if (!best) {
         std::cout << "No creature lives to give a code\n";
         return;
@@ -887,6 +921,30 @@ void print_code(const evo::World &world) {
               << (best->role == evo::Role::hunter ? "hunter" : "grazer") << ", generation "
               << best->generation << ", " << best->children << " children):\n"
               << evo::encode(best->brain, best->role, best->body, best->temperament, best->mutation) << '\n';
+}
+
+void send_newcomer(evo::World &world, const std::string &path) {
+    std::ifstream file(kinetra_lab::utf8_path(path), std::ios::binary);
+    std::string text(evo::newcomer_text_limit + 1, '\0');
+    file.read(text.data(), static_cast<std::streamsize>(text.size()));
+    text.resize(static_cast<std::size_t>(file.gcount()));
+    if (text.empty())
+        throw std::runtime_error("Cannot read " + path);
+    const auto newcomer = evo::read_newcomer(text);
+    const auto tribe = world.admit_line(newcomer.founder, newcomer.name);
+    std::cout << newcomer.name << " walks in at tick " << world.ticks() << ", " << evo::newcomer_count
+              << " of tribe " << static_cast<unsigned>(tribe) << '\n';
+}
+
+std::vector<std::string> tribe_columns(TribeNames founders, const evo::World *world) {
+    std::vector<std::string> columns(founders.begin(), founders.end());
+    for (std::size_t slot = 0; world && slot < evo::newcomer_lines; ++slot)
+        if (const auto &arrival = world->arrivals()[slot]) {
+            for (auto tribe = columns.size(); tribe < evo::first_newcomer_tribe + slot; ++tribe)
+                columns.push_back("tribe " + std::to_string(tribe));
+            columns.push_back(arrival->name);
+        }
+    return columns;
 }
 
 class Saves {
@@ -939,11 +997,11 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     auto next_report = report, next_keep = keep_every;
     std::uint64_t kept = 0;
     bool rift_reported = false;
-    const auto configuration = evo::configuration_of(world.settings());
-    const bool one_line = configuration == evo::Configuration::one_line ||
-                          configuration == evo::Configuration::river || world.has_regions();
+    const bool one_line = evo::tells_one_line(world.settings());
     evo::Ladder ladder;
     ladder.observe(world);
+    evo::NewcomerWatch newcomers;
+    newcomers.observe(world);
     while (world.seconds() < end) {
         log.set_time({world.ticks(), 0});
         kinetra_lab::guarded_tick(
@@ -951,6 +1009,7 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
             [&world] { world.tick(); });
         if (one_line || world.settings().settling)
             ladder.observe(world);
+        newcomers.observe(world);
         if (observed)
             observed->tick(world);
         if (!rift_reported && world.beyond_rift()) {
@@ -994,6 +1053,8 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
         print_settling(world, ladder);
     if (one_line)
         print_ladder(ladder, world.settings().tick_seconds);
+    for (const auto &line : newcomers.lines())
+        std::cout << evo::line_report(line, world) << '\n';
     return world;
 }
 
@@ -1039,6 +1100,8 @@ int main(int argc, char **argv) {
         std::optional<evo::BrainKind> brain_kind;
         std::optional<evo::Movement> movement;
         std::optional<evo::Ecology> ecology;
+        std::optional<evo::GroundMode> ground;
+        std::optional<bool> seasons, carcasses, growth;
         std::optional<std::array<std::string, 2>> duel;
         std::optional<std::vector<std::string>> tournament;
         std::optional<Schools> schools;
@@ -1046,7 +1109,7 @@ int main(int argc, char **argv) {
         std::optional<int> hunter_count;
         auto habitat = evo::Habitat::meadow;
         std::optional<evo::Region> start_region;
-        std::optional<std::string> record;
+        std::optional<std::string> record, send;
         std::optional<int> speed;
         std::optional<std::string> load, keep, school_file, hunter_file, observe;
         std::optional<int> classes;
@@ -1143,7 +1206,9 @@ int main(int argc, char **argv) {
                 tournament.emplace();
                 while (i + 1 < arguments.size() && !std::string_view(arguments[i + 1]).starts_with("--"))
                     tournament->emplace_back(arguments[++i]);
-            } else if (option == "--code")
+            } else if (option == "--send" && i + 1 < arguments.size())
+                send = arguments[++i];
+            else if (option == "--code")
                 code = true;
             else if (option == "--imitation")
                 imitation = true;
@@ -1198,6 +1263,20 @@ int main(int argc, char **argv) {
                 ecology = evo::ecology_named(arguments[++i]);
                 if (!ecology)
                     throw std::invalid_argument("Invalid ecology: pass pieces or flow");
+            } else if (option == "--ground" && i + 1 < arguments.size()) {
+                ground = evo::ground_mode_named(arguments[++i]);
+                if (!ground)
+                    throw std::invalid_argument("Invalid ground: pass on, watch or off");
+            } else if (option == "--seasons" && i + 1 < arguments.size()) {
+                const auto &given_seasons = arguments[++i];
+                if (given_seasons != "on" && given_seasons != "off")
+                    throw std::invalid_argument("Invalid seasons: pass on or off");
+                seasons = given_seasons == "on";
+            } else if ((option == "--carcasses" || option == "--growth") && i + 1 < arguments.size()) {
+                const auto &switched = arguments[++i];
+                if (switched != "on" && switched != "off")
+                    throw std::invalid_argument("Invalid " + option.substr(2) + ": pass on or off");
+                (option == "--growth" ? growth : carcasses) = switched == "on";
             } else if (option == "--handicap" && i + 1 < arguments.size())
                 handicap = handicap_of(arguments[++i]);
             else if (i + 1 < arguments.size() &&
@@ -1317,16 +1396,20 @@ int main(int argc, char **argv) {
         if (from_world && open_world)
             throw std::invalid_argument("--open-world is the stored world of the release and --load-world "
                                         "one of a file: pass one of them");
+        if (send && !from_world && !open_world)
+            throw std::invalid_argument("--send FILE sends a creature into a stored world: pass "
+                                        "--open-world or --load-world FILE");
         if (from_world || open_world)
-            refuse_others(given, stored_world_options,
-                          "--load-world and --open-world go on with a stored world, which has "
-                          "its own seed, habitat, founders and shape: they only take "
-                          "--seconds, --report, "
-                          "--save, --save-every, --save-world, --admit-graduates, --observe, --code, "
-                          "--frames, --record, --speed, --brain, --imitation, --experience, "
-                          "--no-bodies, --body-drift, --temperament-drift, "
-                          "--evolve-mutation, --brain-kind, --reward, --movement, --ecology, "
-                          "--data, --log, --log-level and --control-port");
+            refuse_others(
+                given, stored_world_options,
+                "--load-world and --open-world go on with a stored world, which has "
+                "its own seed, habitat, founders and shape: they only take "
+                "--seconds, --report, "
+                "--save, --save-every, --save-world, --admit-graduates, --observe, --code, "
+                "--frames, --record, --speed, --brain, --imitation, --experience, "
+                "--no-bodies, --body-drift, --temperament-drift, "
+                "--evolve-mutation, --brain-kind, --reward, --movement, --ecology, --ground, "
+                "--seasons, --carcasses, --growth, --data, --log, --log-level, --control-port and --send");
         if (!record && (speed || brain))
             throw std::invalid_argument("--speed and --brain are for --record FILE.gif");
         if (record && (frames || report))
@@ -1374,6 +1457,14 @@ int main(int argc, char **argv) {
                 rules.reward_rate = *reward;
             if (movement)
                 rules.movement = *movement;
+            if (ground)
+                rules.ground.mode = *ground;
+            if (seasons)
+                rules.climate.seasons = *seasons;
+            if (carcasses)
+                rules.carcasses.on = *carcasses;
+            if (growth)
+                rules.growth.on = *growth;
         };
         const auto live_kind = brain_kind.value_or(evo::BrainKind::reflex);
         std::optional<evo::World> stored;
@@ -1396,6 +1487,20 @@ int main(int argc, char **argv) {
                                             std::string(evo::ecology_name(stored->settings().ecology)) +
                                             ", which it keeps: leave --ecology out, or pass --ecology " +
                                             std::string(evo::ecology_name(stored->settings().ecology)));
+            if (const auto kept = stored->settings().ground.mode; ground && *ground != kept)
+                throw std::invalid_argument("This world is of --ground " +
+                                            std::string(evo::ground_mode_name(kept)) +
+                                            ", which it keeps: leave --ground out, or pass --ground " +
+                                            std::string(evo::ground_mode_name(kept)));
+            if (seasons == false && stored->settings().climate.seasons)
+                throw std::invalid_argument("This world has --seasons on, which it keeps: leave --seasons "
+                                            "out, or pass --seasons on");
+            if (carcasses == false && stored->settings().carcasses.on)
+                throw std::invalid_argument("This world has --carcasses on, which it keeps: leave "
+                                            "--carcasses out, or pass --carcasses on");
+            if (growth == false && stored->settings().growth.on)
+                throw std::invalid_argument("This world has --growth on, which it keeps: leave --growth "
+                                            "out, or pass --growth on");
             std::cout << "Loaded the " << evo::habitat_name(stored->settings().habitat)
                       << (stored->settings().habitat == evo::Habitat::open ? " world" : "") << " of seed "
                       << stored->seed() << " at tick " << stored->ticks() << " with "
@@ -1405,6 +1510,11 @@ int main(int argc, char **argv) {
                 std::cout << "Movement: bodies\n";
             if (stored->settings().ecology == evo::Ecology::flow)
                 std::cout << "Ecology: flow, a star and plants that bear the food\n";
+            print_ground(stored->settings().ground.mode);
+            print_seasons(stored->settings().climate);
+            print_bodies(stored->settings());
+            if (send)
+                send_newcomer(*stored, *send);
         } else {
             start =
                 duel   ? read_duel(*duel)
@@ -1456,6 +1566,9 @@ int main(int argc, char **argv) {
             start.settings.ecology = ecology.value_or(evo::Ecology::pieces);
             if (start.settings.ecology == evo::Ecology::flow)
                 std::cout << "Ecology: flow, a star and plants that bear the food\n";
+            print_ground(start.settings.ground.mode);
+            print_seasons(start.settings.climate);
+            print_bodies(start.settings);
             start.settings.crafts = crafts.value_or(start.settings.crafts);
             if (start.settings.night.on && !night &&
                 (start.settings.hunters > 0 || start.settings.ecology == evo::Ecology::flow)) {
@@ -1516,7 +1629,11 @@ int main(int argc, char **argv) {
                                                                           founder.tribe >= lab_schools.size();
                                                                })
                                          : graduates;
-        const auto tribes = of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools};
+        const auto columns =
+            tribe_columns(of_graduates ? TribeNames{habitat_schools} : TribeNames{lab_schools},
+                          stored ? &*stored : nullptr);
+        const std::vector<std::string_view> tribe_names(columns.begin(), columns.end());
+        const TribeNames tribes{tribe_names};
         const auto observed = observe ? std::make_shared<evo::saves::ObservedRuns>(
                                             kinetra_lab::utf8_path(*observe), tribes, &run_log.log())
                                       : nullptr;
@@ -1565,7 +1682,7 @@ int main(int argc, char **argv) {
             if (admit_graduates) {
                 const auto admitted = evo::admit_release_graduates(world);
                 std::cout << "Admitted " << admitted << " school graduates at tick " << world.ticks() << '\n';
-                print_census(world, habitat_schools);
+                print_census(world, tribes);
             }
             if (code)
                 print_code(world);

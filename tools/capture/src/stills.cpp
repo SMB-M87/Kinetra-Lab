@@ -14,18 +14,22 @@
 #include <optional>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 
 namespace capture {
 namespace {
-constexpr std::array<std::string_view, 5> lab_names{"demo", "dotio", "i4sim", "evo", "reversi"};
+constexpr std::array<std::string_view, 6> lab_names{"demo", "dotio", "i4sim", "evo", "reversi", "skatepark"};
 
 void add_cards(const kinetra::LaunchChoice &choice, const std::vector<kinetra::LaunchEntry> &entries,
                launcher::Variant variant, std::vector<StillCard> &cards) {
     for (const auto &entry : entries) {
-        if (entry.configuration)
-            cards.push_back({launcher::still_name(lab_names[static_cast<std::size_t>(variant)],
-                                                  choice.configurations.at(*entry.configuration)),
-                             variant, *entry.configuration});
+        if (entry.configuration) {
+            auto name = launcher::still_name(lab_names[static_cast<std::size_t>(variant)],
+                                             choice.configurations.at(*entry.configuration));
+            const bool paints_its_own = entry.preview && !launcher::still(name);
+            if (!paints_its_own)
+                cards.push_back({std::move(name), variant, *entry.configuration});
+        }
         add_cards(choice, entry.entries, variant, cards);
     }
 }
@@ -50,6 +54,8 @@ Framing framing(launcher::Variant variant) {
         return {2, 1, 5};
     case launcher::Variant::reversi:
         return {1, 1, 1};
+    case launcher::Variant::skatepark:
+        return {1, 1, 0};
     }
     throw std::logic_error("No lab has that variant");
 }
@@ -81,6 +87,18 @@ std::vector<std::uint8_t> grab(Stage &stage) {
     return rgb;
 }
 
+void ride_skatepark(Stage &stage) {
+    using kinetra::Key;
+    const auto ride = [&stage](double seconds, std::initializer_list<Key> keys) {
+        stage.play(static_cast<int>(seconds * Stage::clip_fps), [&](int) { stage.hold(keys); });
+    };
+    ride(1.0, {Key::w});
+    ride(0.3, {Key::d});
+    ride(1.2, {Key::w});
+    ride(0.25, {Key::space});
+    ride(0.3, {});
+}
+
 void stage_card(Stage &stage, const StillCard &card, const Framing &look) {
     stage.start(card.variant, card.configuration);
     if (look.run)
@@ -90,6 +108,8 @@ void stage_card(Stage &stage, const StillCard &card, const Framing &look) {
         stage.step();
         play_reversi_until(stage, moves);
     }
+    if (card.variant == launcher::Variant::skatepark)
+        ride_skatepark(stage);
     stage.wait(look.seconds);
     stage.render();
     auto &camera = stage.runtime().camera;

@@ -1,0 +1,197 @@
+name: Video
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version whose video to render, such as v0.3.0 (tools/capture/releases/v0_3_0)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: video-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      kept: ${{ steps.source.outputs.kept }}
+      preview: ${{ steps.source.outputs.preview }}
+      copied: ${{ steps.source.outputs.copied }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check the version
+        run: |
+          if [[ ! $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error title=Not a version::\"$VERSION\" is not of the form v1.2.3."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            tools/release
+            tools/capture
+
+      - name: Keep the approved video, copy the released one, or check that there is one to render
+        id: source
+        run: |
+          if [[ $GITHUB_REF_TYPE == tag && ! $VERSION =~ ^v[0-9]+\.[0-9]+\.0$ ]]; then
+            echo "::notice title=Preview, no video::$VERSION is a preview (its patch number is not 0); a preview gets no video, so nothing is rendered."
+            echo "preview=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            if [[ $(tools/release/video_draft.sh commit "$VERSION" video) == "$GITHUB_SHA" ]]; then
+              echo "::notice title=Preview kept::The draft's video was rendered from ${GITHUB_SHA::7}; it is $VERSION's video."
+              echo "kept=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::notice title=Video rendered::The draft has no video of ${GITHUB_SHA::7}; the tagged commit is rendered."
+          elif [[ $(gh release view "$VERSION" --json isDraft --jq .isDraft 2> /dev/null) == false ]] &&
+              gh release download "$VERSION" --dir dist --pattern "kinetra-lab-video*" --pattern "kinetra-lab-tour*" &&
+              compgen -G "dist/*.mp4" > /dev/null; then
+            echo "::notice title=Video copied::$VERSION is released with its video; its files are copied into the draft."
+            echo "copied=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! problem=$(tools/capture/capture_video.sh --check "$VERSION" 2>&1); then
+            echo "::error title=No video::$problem; nothing is rendered."
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: steps.source.outputs.copied == 'true'
+        with:
+          name: video
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  render:
+    needs: source
+    if: >-
+      needs.source.outputs.kept != 'true' && needs.source.outputs.copied != 'true' &&
+      needs.source.outputs.preview != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install the build tools, software OpenGL, ffmpeg and the fonts
+        timeout-minutes: 15
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential ccache cmake ninja-build nlohmann-json3-dev zlib1g-dev \
+            libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 \
+            ffmpeg python3 python3-venv curl fonts-inter fonts-jetbrains-mono
+
+      - name: Build the capture tool
+        run: |
+          cmake --preset graphics
+          cmake --build --preset graphics --target kinetra_capture kinetra_evo
+
+      - name: Set up the voice
+        timeout-minutes: 15
+        run: tools/capture/setup_voice.sh
+
+      - name: Render the version's video
+        run: tools/capture/capture_video.sh "$VERSION" build-graphics dist
+
+      - name: List the files
+        run: ls -l dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: video
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [source, render]
+    if: >-
+      !cancelled() && needs.source.result == 'success' && needs.source.outputs.kept != 'true' &&
+      needs.source.outputs.preview != 'true' &&
+      (needs.render.result == 'success' || needs.source.outputs.copied == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    concurrency:
+      group: video-draft
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      COPIED: ${{ needs.source.outputs.copied }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            tools/release
+            docs/releases
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: video
+          path: dist
+
+      - name: Add the video to the version's video draft
+        run: |
+          cd dist
+          {
+            echo "## Video"
+            echo
+            if [[ $COPIED == true ]]; then
+              echo "The video of $VERSION, copied from its release."
+            else
+              echo "The video of $VERSION, rendered from \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA::7}."
+            fi
+            title=$(compgen -G "*-title.txt" || true) description=$(compgen -G "*-description.txt" || true)
+            if [[ -n $title && -n $description ]]; then
+              echo "Download the .mp4 below; the title and the description for the upload follow, and are attached as text files too."
+              echo
+              echo "**Title**"
+              echo
+              echo '```text'
+              cat "$title"
+              echo '```'
+              echo
+              echo "**Description**"
+              echo
+              echo '```text'
+              cat "$description"
+              echo '```'
+            else
+              echo "It is footage only, not a finished video: these are the version's shots, without an edit or a voice."
+            fi
+            if [[ $GITHUB_REF_TYPE != tag && $COPIED != true ]] &&
+                ../tools/release/release_text.sh "$VERSION" > ../text.md 2> /dev/null; then
+              echo
+              echo "**Release text of $VERSION** (\`docs/releases/$VERSION.md\`)"
+              echo
+              cat ../text.md
+            fi
+          } > ../notes.md
+          url=$(../tools/release/video_draft.sh put "$VERSION" video ../notes.md * | tail -1)
+          echo "::notice title=Video draft::$url"
+          echo "Video draft: $url" >> "$GITHUB_STEP_SUMMARY"

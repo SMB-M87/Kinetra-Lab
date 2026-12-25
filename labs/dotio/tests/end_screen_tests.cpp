@@ -159,6 +159,16 @@ TEST_CASE("Dotio's card names the cause without a side when the hit came from th
     CHECK(subtitle.find("the right") != std::string::npos);
 }
 
+TEST_CASE("the end screen names the hunter whose touch ended the round, and its side (#479)") {
+    auto end = counted_round();
+    end.cause = dotio::DeathCause::hunter;
+    end.from = {1, 0};
+    const auto subtitle = dotio::end_screen_of(end, {}).subtitle;
+    CHECK(subtitle.find("hunter") != std::string::npos);
+    CHECK(subtitle.find("the right") != std::string::npos);
+    CHECK(subtitle.find("kamikaze") == std::string::npos);
+}
+
 TEST_CASE("Dotio's card of a round that does not count lists every reason, the session's included") {
     auto end = counted_round();
     end.balance_changed = true;

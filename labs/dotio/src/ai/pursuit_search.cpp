@@ -116,31 +116,47 @@ NoisyPursuitGame::NoisyPursuitGame(const kinetra::PursuitGame &game,
                                     " rows of offsets for " + std::to_string(game.pursuer_count()) +
                                     " pursuers");
     for (const auto &row : offsets_)
-        for (const int offset : row)
+        for (const int offset : row) {
             if (offset < -most_offset || offset > most_offset)
                 throw std::invalid_argument("NoisyPursuitGame: offset " + std::to_string(offset) +
                                             " is beyond " + std::to_string(most_offset));
+            quiet_ = quiet_ && offset == 0;
+        }
+}
+
+bool NoisyPursuitGame::caught_by_move(const State &before, const kinetra::PursuitState &after,
+                                      std::size_t who) const {
+    if (who == 0 || before.capture != CaptureCheck::open)
+        return game_->captured(after);
+    const auto &capture = game_->rules().capture;
+    const std::size_t pursuer = after.pursuers[who - 1];
+    return capture ? capture(pursuer, after.evader) : pursuer == after.evader;
 }
 
 NoisyPursuitState NoisyPursuitGame::apply(const State &state, Move move) const {
     State next{game_->apply(state.inner, move), state.noise, state.moved};
     const std::size_t who = game_->mover(state.inner.step);
+    next.capture = caught_by_move(state, next.inner, who) ? CaptureCheck::caught : CaptureCheck::open;
     if (who == 0)
         return next;
     const auto bit = std::uint8_t(1u << (who - 1));
     if ((state.moved & bit) != 0)
+        return next;
+    next.moved = std::uint8_t(state.moved | bit);
+    if (quiet_)
         return next;
     const std::size_t from = state.inner.pursuers[who - 1];
     const auto linked = game_->neighbors(from);
     const std::size_t k =
         move == from ? 0
                      : 1 + std::size_t(std::lower_bound(linked.begin(), linked.end(), move) - linked.begin());
-    next.moved = std::uint8_t(state.moved | bit);
     next.noise += offsets_[who - 1].at(k);
     return next;
 }
 
 std::optional<kinetra::GameValue> NoisyPursuitGame::terminal_value(const State &state) const {
+    if (state.capture == CaptureCheck::open)
+        return std::nullopt;
     const auto value = game_->terminal_value(state.inner);
     return value ? std::optional<kinetra::GameValue>(*value + state.noise) : std::nullopt;
 }
@@ -252,8 +268,16 @@ void PursuitPlanner::clear_goals(Simulation &world) {
     if (!goals_set_)
         return;
     for (auto &enemy : world.get_enemies())
-        enemy.pursuit_goal.reset();
+        if (enemy.is<Hunt>() == (party_ == PursuitParty::hunter))
+            enemy.pursuit_goal.reset();
     goals_set_ = false;
+}
+
+void PursuitPlanner::join(const Grid &grid) {
+    if (window_)
+        window_.emplace(grid, window_->center(), window_->revision());
+    ranking_.reset();
+    search_ = {};
 }
 
 void PursuitPlanner::forget(Simulation &world) {
@@ -261,10 +285,16 @@ void PursuitPlanner::forget(Simulation &world) {
     shift(world);
 }
 
-void PursuitPlanner::shift(Simulation &world) {
-    window_.reset();
+void PursuitPlanner::drop_plan() {
     ranking_.reset();
     key_.reset();
+    plan_ = {};
+    planned_slots_.clear();
+}
+
+void PursuitPlanner::shift(Simulation &world) {
+    window_.reset();
+    drop_plan();
     group_.reset();
     clear_goals(world);
 }
@@ -283,9 +313,26 @@ std::optional<math::GridEntry> PursuitPlanner::seen_cell(const Simulation &world
     return cell;
 }
 
+StrengthLevel PursuitPlanner::level_in(const Simulation &world) const {
+    if (override_)
+        return *override_;
+    const int strength = world.enemy_tuning().strength;
+    if (party_ == PursuitParty::horde)
+        return strength_levels.at(std::size_t(strength));
+    return world.hunter() ? strength_levels.at(std::size_t(std::max(strength, hunter_strength)))
+                          : strength_levels.front();
+}
+
+bool PursuitPlanner::searches_for(const Enemy &enemy) const {
+    if (!enemy.is_active || enemy.frozen)
+        return false;
+    if (party_ == PursuitParty::hunter)
+        return enemy.hunter() && !enemy.line_of_sight;
+    return enemy.is<Pursue>() || (enemy.is<Kamikaze>() && !enemy.line_of_sight);
+}
+
 void PursuitPlanner::plan(Simulation &world) {
-    const StrengthLevel level =
-        override_ ? *override_ : strength_levels.at(std::size_t(world.enemy_tuning().strength));
+    const StrengthLevel level = level_in(world);
     if (level.group_size == 0) {
         if (goals_set_ || !ring_.empty())
             forget(world);
@@ -308,19 +355,12 @@ void PursuitPlanner::plan(Simulation &world) {
     const auto &grid = world.grid();
     if (!window_ || !window_->matches(grid, *seen)) {
         window_.emplace(grid, *seen);
-        ranking_.reset();
-        key_.reset();
+        drop_plan();
     }
     const auto player_vertex = window_->vertex(*seen);
     if (!player_vertex)
         return;
     const std::size_t n = window_->vertex_count();
-    if (!ranking_) {
-        kinetra::PursuitRules rules;
-        rules.weights = {.territory = 0, .exits = 0, .distance = 1};
-        rules.distance_cap = n;
-        ranking_.emplace(n, window_->links(), window_->exits(), rules);
-    }
 
     struct Candidate {
         std::size_t distance, slot, vertex;
@@ -329,12 +369,17 @@ void PursuitPlanner::plan(Simulation &world) {
     auto &enemies = world.get_enemies();
     for (std::size_t slot = 0; slot < enemies.get_size(); ++slot) {
         const auto &enemy = enemies[slot];
-        if (!enemy.is_active || enemy.frozen ||
-            !(enemy.is<Pursue>() || (enemy.is<Kamikaze>() && !enemy.line_of_sight)))
+        if (!searches_for(enemy))
             continue;
         const auto vertex = window_->vertex(Grid::cell_of(enemy.body.position));
         if (!vertex)
             continue;
+        if (!ranking_) {
+            kinetra::PursuitRules rules;
+            rules.weights = {.territory = 0, .exits = 0, .distance = 1};
+            rules.distance_cap = n;
+            ranking_.emplace(n, window_->links(), window_->exits(), rules);
+        }
         const std::array at{*vertex};
         const auto distance = std::size_t(ranking_->evaluate(ranking_->start(*player_vertex, at)));
         if (distance < n)
@@ -356,7 +401,9 @@ void PursuitPlanner::plan(Simulation &world) {
     std::vector<std::array<std::size_t, 3>> identities;
     for (const auto &candidate : candidates) {
         const auto &enemy = enemies[candidate.slot];
-        const float force = enemy.is<Kamikaze>() ? tuning.kamikaze_force : tuning.pursue_force;
+        const float force = enemy.is<Kamikaze>() ? tuning.kamikaze_force
+                            : enemy.is<Hunt>()   ? tuning.hunt_force
+                                                 : tuning.pursue_force;
         speeds.push_back(speed_quarters(enemy.settling_speed(force * multiplier), player_speed));
         vertices.push_back(candidate.vertex);
         identities.push_back({candidate.slot, std::size_t(enemy.generation()), speeds.back()});

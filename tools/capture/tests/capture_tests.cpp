@@ -4,11 +4,9 @@
 #include "capture/scenes/showcase.h"
 #include "capture/stage.h"
 #include "capture/stills.h"
-#include "capture/tour/canvas.h"
-#include "capture/tour/clip_recorder.h"
-#include "capture/tour/narration.h"
-#include "capture/tour/pointer_path.h"
-#include "capture/tour/tour.h"
+#include "capture/walkthrough/canvas.h"
+#include "capture/walkthrough/clip_recorder.h"
+#include "capture/walkthrough/pointer_path.h"
 
 #include "demo/application.h"
 #include "demo/debug/menu.h"
@@ -20,6 +18,7 @@
 #include "i4sim/controller.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/simulation/simulation.h"
+#include "kinetra_lab/testing/temporary_path.h"
 #include "launcher/png_reader.h"
 
 #include <zlib.h>
@@ -27,7 +26,6 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -46,9 +44,7 @@
 
 namespace {
 std::filesystem::path temporary_file(const std::string &name) {
-    return std::filesystem::temp_directory_path() /
-           (name + "-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
-            ".png");
+    return kinetra_lab::testing::unique_temporary_path(name, ".png");
 }
 
 std::vector<std::uint8_t> read_file(const std::filesystem::path &path) {
@@ -335,7 +331,7 @@ TEST_CASE("the tool writes Kinetra's scenes into their own subdirectory") {
     CHECK(capture::output_subdirectory(capture::Gallery::kinetra) == "kinetra");
 }
 
-TEST_CASE("every capture and the tour keep a store in memory, never a person's data folder") {
+TEST_CASE("every capture keeps a store in memory, never a person's data folder") {
     const auto options = capture::capture_options();
     REQUIRE(options.store);
     CHECK(dynamic_cast<kinetra_lab::MemoryStore *>(options.store.get()) != nullptr);
@@ -415,7 +411,7 @@ TEST_CASE("kinetra_capture --stills renders a committed still for every card of 
         CHECK(std::filesystem::is_regular_file(std::filesystem::path(KINETRA_LAB_SOURCE_DIR) / "launcher" /
                                                "previews" / (card.name + ".png")));
     }
-    CHECK(labs.size() == 5);
+    CHECK(labs.size() == 6);
     CHECK_THROWS_AS(
         capture::write_stills(std::filesystem::temp_directory_path(), std::vector<std::string>{"no-card"}),
         std::invalid_argument);
@@ -727,15 +723,6 @@ TEST_CASE("a keycap is as wide as its label needs and fades with its strength") 
     CHECK_MESSAGE(full.pixel(4, 4 + capture::keycap_height).b == 0, "nothing below its height");
 }
 
-TEST_CASE("dimming scales the brightness of every pixel") {
-    capture::Canvas canvas(4, 4);
-    capture::fill(canvas, {0, 0}, {4, 4}, white);
-    capture::dim(canvas, 0.5f);
-    CHECK(is_gray(canvas.pixel(3, 3), 0.5f));
-    capture::dim(canvas, 0);
-    CHECK(is_gray(canvas.pixel(0, 0), 0));
-}
-
 TEST_CASE("the minimum jerk profile starts and ends at rest and never goes back") {
     CHECK(capture::minimum_jerk(0) == 0);
     CHECK(capture::minimum_jerk(1) == 1);
@@ -807,9 +794,7 @@ static capture::Canvas numbered_frame(int width, std::uint8_t value) {
 }
 
 TEST_CASE("a clip recorder keeps every n-th frame from its start, numbered from 1, with the rate") {
-    const auto directory =
-        std::filesystem::temp_directory_path() /
-        ("clip-recorder-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto directory = kinetra_lab::testing::unique_temporary_path("clip-recorder");
     {
         capture::ClipRecorder recorder(directory, 4, 15);
         int rate = 0;
@@ -848,134 +833,6 @@ TEST_CASE("a clip recorder keeps every n-th frame from its start, numbered from 
     std::filesystem::remove_all(directory);
 }
 
-TEST_CASE("speech_seconds leaves room for a voice of fifteen characters a second, and a second for a word") {
-    CHECK(capture::speech_seconds("Hi.") == 1);
-    const std::string line(150, 'a');
-    CHECK(capture::speech_seconds(line) > 150 / 15.0);
-    CHECK(capture::speech_seconds(line) < 150 / 13.0);
-    CHECK(capture::speech_seconds(line + line) > 2 * 150 / 15.0);
-}
-
-TEST_CASE("drawable takes printable ASCII and refuses a character outside it") {
-    CHECK(capture::drawable("Demo: a world that walks"));
-    CHECK(capture::drawable("i4sim: profiles, planners and traffic"));
-    CHECK(capture::drawable(""));
-    CHECK(capture::drawable("What is next?"));
-    CHECK(capture::drawable("100% deterministic"));
-    CHECK_FALSE(capture::drawable("caf\xC3\xA9"));
-    CHECK_FALSE(capture::drawable("two\tcolumns"));
-}
-
-TEST_CASE("a narration keeps a line's frames free for the voice and knows when it is free again") {
-    capture::Narration narration(60);
-    CHECK(narration.voice_free() == 0);
-    const std::string text = "Three small worlds, built on one engine.";
-    const long frames = narration.speak(30, text);
-    CHECK(frames == static_cast<long>(std::ceil(capture::speech_seconds(text) * 60)));
-    CHECK(narration.voice_free() == 30 + frames);
-    CHECK_THROWS_AS(narration.speak(30 + frames - 1, "Too early."), std::logic_error);
-    CHECK_NOTHROW(narration.speak(30 + frames, "On time."));
-
-    const auto transcript = narration.partial(2000);
-    REQUIRE(transcript.lines.size() == 2);
-    CHECK(transcript.lines[0].frame == 30);
-    CHECK(transcript.lines[0].frames == frames);
-    CHECK(transcript.lines[0].text == text);
-    CHECK(transcript.lines[1].frame == 30 + frames);
-}
-
-TEST_CASE("a narration rejects text a voice or the font cannot handle, and chapters out of order") {
-    using capture::Audience;
-    CHECK_THROWS_AS(capture::Narration(0), std::invalid_argument);
-    capture::Narration narration(60);
-    CHECK_THROWS_AS(narration.speak(0, ""), std::invalid_argument);
-    CHECK_THROWS_AS(narration.speak(0, "caf\xC3\xA9"), std::invalid_argument);
-    CHECK_THROWS_AS(narration.speak(0, "two\nlines"), std::invalid_argument);
-    CHECK_THROWS_AS(narration.begin_chapter(0, "", "No title.", Audience::everyone), std::invalid_argument);
-    CHECK_THROWS_AS(narration.begin_chapter(0, "Caf\xC3\xA9", "", Audience::everyone), std::invalid_argument);
-    CHECK_THROWS_AS(narration.begin_chapter(0, "Opening", "caf\xC3\xA9", Audience::everyone),
-                    std::invalid_argument);
-    CHECK_MESSAGE(narration.partial(1).chapters.empty(), "A rejected chapter is not kept");
-
-    narration.begin_chapter(600, "Opening", "What the video shows.", Audience::everyone);
-    CHECK_THROWS_AS(narration.begin_chapter(599, "Earlier", "", Audience::everyone), std::logic_error);
-    narration.begin_chapter(1200, "Deeper", "", Audience::programmers);
-    const auto transcript = narration.partial(1800);
-    REQUIRE(transcript.chapters.size() == 2);
-    CHECK(transcript.chapters[0].title == "Opening");
-    CHECK(transcript.chapters[0].summary == "What the video shows.");
-    CHECK(transcript.chapters[0].audience == Audience::everyone);
-    CHECK(transcript.chapters[1].frame == 1200);
-    CHECK(transcript.chapters[1].audience == Audience::programmers);
-}
-
-static capture::Narration narration_with_chapters(std::initializer_list<long> starts) {
-    capture::Narration narration(60);
-    for (const long start : starts)
-        narration.begin_chapter(start, "Chapter", "", capture::Audience::everyone);
-    return narration;
-}
-
-TEST_CASE("a finished narration makes a chapter list: three chapters from frame 0 of ten seconds each") {
-    const auto transcript = narration_with_chapters({0, 600, 1200}).finish(1800);
-    CHECK(transcript.frames_per_second == 60);
-    CHECK(transcript.frames == 1800);
-    CHECK(transcript.chapters.size() == 3);
-
-    CHECK_THROWS_AS(narration_with_chapters({}).finish(1800), std::runtime_error);
-    CHECK_THROWS_AS(narration_with_chapters({0, 600}).finish(1800), std::runtime_error);
-    CHECK_THROWS_AS(narration_with_chapters({1, 601, 1201}).finish(1801), std::runtime_error);
-    CHECK_THROWS_AS(narration_with_chapters({0, 599, 1200}).finish(1800), std::runtime_error);
-    CHECK_THROWS_AS(narration_with_chapters({0, 600, 1200}).finish(1799), std::runtime_error);
-    CHECK(narration_with_chapters({0, 600}).partial(700).chapters.size() == 2);
-
-    auto spoken = narration_with_chapters({0, 600, 1200});
-    const long frames = spoken.speak(1700, "The voice needs more than the hundred frames that are left.");
-    REQUIRE(frames > 100);
-    CHECK_THROWS_AS(spoken.finish(1800), std::runtime_error);
-    CHECK_NOTHROW(spoken.finish(1700 + frames));
-}
-
-TEST_CASE("to_json writes the chapters and lines with their seconds, and escapes quotes and backslashes") {
-    capture::Narration narration(60);
-    narration.begin_chapter(0, "Opening", "It says \"hello\".", capture::Audience::everyone);
-    narration.begin_chapter(90, "Deeper", "A back\\slash.", capture::Audience::programmers);
-    narration.speak(30, "Hi.");
-    CHECK(capture::to_json(narration.partial(120)) == R"({
-  "frames_per_second": 60,
-  "frames": 120,
-  "chapters": [
-    {"frame": 0, "seconds": 0.000, "title": "Opening", "audience": "everyone", "summary": "It says \"hello\"."},
-    {"frame": 90, "seconds": 1.500, "title": "Deeper", "audience": "programmers", "summary": "A back\\slash."}
-  ],
-  "lines": [
-    {"frame": 30, "seconds": 0.500, "slot_seconds": 1.000, "text": "Hi."}
-  ]
-}
-)");
-    CHECK(capture::to_json(capture::Narration(30).partial(1)) == R"({
-  "frames_per_second": 30,
-  "frames": 1,
-  "chapters": [
-  ],
-  "lines": [
-  ]
-}
-)");
-}
-
-TEST_CASE("the tour's parts are the expected list, and a name outside it is rejected") {
-    const auto parts = capture::tour_parts();
-    const std::vector<std::string> names(parts.begin(), parts.end());
-    CHECK(names ==
-          std::vector<std::string>{"opening", "demo", "scenarios", "dotio", "i4sim", "evo", "closing"});
-    CHECK_NOTHROW(capture::require_tour_parts(names));
-    CHECK_NOTHROW(capture::require_tour_parts({}));
-    const std::vector<std::string> unknown{"demo", "credits"};
-    CHECK_THROWS_WITH_AS(capture::require_tour_parts(unknown), "The tour has no part credits",
-                         std::invalid_argument);
-}
-
 namespace {
 constexpr double long_frame = 2;
 constexpr std::uint64_t first_budget = 64;
@@ -991,51 +848,6 @@ std::uint64_t dotio_frame_ticks(dotio::Session &session) {
     session.advance(long_frame, {}, camera);
     return session.application().ticks_run();
 }
-}
-
-TEST_CASE("lasting_evo_creature takes the highest ranked creature that outlives the given time" *
-          doctest::test_suite("long")) {
-    evo::WorldSettings settings;
-    settings.rest_cost = settings.speed_cost = settings.call_cost = 0;
-    std::mt19937 random(7);
-    const std::vector<evo::Founder> founders{{.brain = evo::Brain::random(random, 0.6f)}};
-    evo::World world(settings, 7, founders);
-    constexpr float lived = 80, explained = 30;
-    const auto ticks = [&](float seconds) { return static_cast<int>(seconds / settings.tick_seconds); };
-    for (int tick = 0; tick < ticks(lived); ++tick)
-        world.tick();
-    const auto by_age = [](const evo::Creature &creature) { return std::optional(creature.age); };
-    const auto creature = [&](std::uint32_t id) -> const evo::Creature * {
-        const auto found = std::ranges::find(world.creatures(), id, &evo::Creature::id);
-        return found == world.creatures().end() ? nullptr : &*found;
-    };
-
-    const auto oldest = capture::lasting_evo_creature(world, 0, by_age);
-    REQUIRE(oldest);
-    REQUIRE(creature(*oldest));
-    CHECK(creature(*oldest)->age + explained > settings.lifespan);
-    const auto lasting = capture::lasting_evo_creature(world, explained, by_age);
-    REQUIRE(lasting);
-    REQUIRE(creature(*lasting));
-    CHECK(*lasting != *oldest);
-    CHECK(creature(*lasting)->age + explained < settings.lifespan);
-    const float chosen_age = creature(*lasting)->age;
-    std::vector<std::uint32_t> older;
-    for (const auto &other : world.creatures())
-        if (other.age > chosen_age)
-            older.push_back(other.id);
-    CHECK_FALSE(older.empty());
-
-    for (int tick = 0; tick < ticks(explained); ++tick)
-        world.tick();
-    CHECK(creature(*lasting));
-    CHECK_FALSE(creature(*oldest));
-    for (const auto id : older)
-        CHECK_FALSE(creature(id));
-
-    CHECK_FALSE(capture::lasting_evo_creature(world, 5,
-                                              [](const evo::Creature &) { return std::optional<float>(); }));
-    CHECK_THROWS_AS(capture::lasting_evo_creature(world, -1, by_age), std::invalid_argument);
 }
 
 TEST_CASE("a captured session runs every tick that falls due, not what its tick budget guesses") {

@@ -1,3 +1,4 @@
+#include "evo/picking.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/regions.h"
@@ -280,6 +281,13 @@ MapContent map_content(const Application &application, const kinetra::ui::Theme 
     return content;
 }
 
+namespace {
+kinetra::Aabb part_on_map(const kinetra::Aabb &floor, const kinetra::Aabb &map) {
+    return {{std::max(floor.min.x, map.min.x), std::max(floor.min.y, map.min.y)},
+            {std::min(floor.max.x, map.max.x), std::min(floor.max.y, map.max.y)}};
+}
+}
+
 MapPress press_map(const Application &application, const kinetra::Input &input,
                    const kinetra::Camera2D &camera, const kinetra::ui::Theme &theme, MapState &state) {
     MapPress press;
@@ -314,13 +322,14 @@ MapPress press_map(const Application &application, const kinetra::Input &input,
     return press;
 }
 
-void draw_map(kinetra::Runtime &runtime, const Application &application) {
+void draw_map(kinetra::Runtime &runtime, const Application &application, const kinetra::SceneCamera &eye) {
     const auto &theme = kinetra::ui::overlay_theme(runtime);
     const auto viewport = runtime.camera.viewport;
     const auto layout = map_layout(application, theme, viewport);
     if (!layout)
         return;
     const auto content = map_content(application, theme, camera_view(runtime.camera));
+    const auto shown = part_on_map(visible_floor(eye), content.world);
     const kinetra::Input none{};
     const float scale = map_scale(theme, viewport);
     kinetra::ui::FrameState state;
@@ -336,7 +345,7 @@ void draw_map(kinetra::Runtime &runtime, const Application &application) {
     if (application.world().has_regions() && application.world().reached(Region::river))
         for (const auto &water : region_water(content.world))
             areas.push_back({water, place_colors.at(static_cast<std::size_t>(Region::river))});
-    const kinetra::ui::MinimapView view{content.world, areas, content.marks, content.camera};
+    const kinetra::ui::MinimapView view{content.world, areas, content.marks, shown};
     kinetra::ui::minimap(frame, layout->map, view, map_card);
     const auto fit = kinetra::ui::minimap_fit(frame, layout->map, content.world);
     const float name_scale = map_name_scale(theme, viewport);

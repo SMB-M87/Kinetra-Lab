@@ -12,11 +12,12 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     target_include_directories(kinetra_sessions PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_include_directories(kinetra_sessions PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     if(BUILD_TESTING)
+        find_package(Threads REQUIRED)
         kinetra_add_doctest(kinetra_menu_tests PREFIX kinetra_menu
             SOURCES tests/menu_tests.cpp tests/attract_tests.cpp tests/png_reader_tests.cpp
-            LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::TestArtifacts)
+            LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::TestArtifacts Threads::Threads)
         kinetra_add_doctest(kinetra_gif_tests PREFIX kinetra_gif
-            SOURCES tests/gif_tests.cpp LIBRARIES kinetra_sessions Kinetra::Film)
+            SOURCES tests/gif_tests.cpp LIBRARIES kinetra_sessions kinetra_lab_testing Kinetra::Film)
         kinetra_i4sim_bundle_blueprints(kinetra_gif_tests)
         kinetra_lab_label_long(kinetra_menu_tests kinetra_menu --test-suite=long)
         target_compile_definitions(kinetra_menu_tests PRIVATE KINETRA_LAB_PREVIEWS="${preview_dir}")
@@ -24,9 +25,10 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     endif()
     target_link_libraries(kinetra_sessions
         PUBLIC kinetra_demo_presentation kinetra_dotio_presentation kinetra_i4sim_presentation
-            kinetra_evo_presentation kinetra_evo_school kinetra_reversi_presentation Kinetra::Launcher
+            kinetra_evo_presentation kinetra_evo_school kinetra_reversi_presentation
+            kinetra_skatepark_presentation Kinetra::Launcher
         PRIVATE Kinetra::Film)
-    foreach(lab IN ITEMS kinetra_demo kinetra_dotio kinetra_i4sim kinetra_evo kinetra_reversi)
+    foreach(lab IN ITEMS kinetra_demo kinetra_dotio kinetra_i4sim kinetra_evo kinetra_reversi kinetra_skatepark)
         target_link_libraries(${lab} PRIVATE kinetra_sessions)
     endforeach()
     add_executable(kinetra src/main.cpp)
@@ -46,9 +48,12 @@ if(KINETRA_LAB_BUILD_RUNTIME)
     kinetra_lab_add_smoke(launcher-i4sim kinetra --variant i4sim --seed 42)
     kinetra_lab_add_smoke(launcher-evo kinetra --variant evo --seed 42)
     kinetra_lab_add_smoke(launcher-reversi kinetra --variant reversi --seed 42)
+    kinetra_lab_add_smoke(launcher-skatepark kinetra --variant skatepark)
     kinetra_lab_add_smoke(launcher-reversi-choice kinetra --opponent strategist --color white --seed 42)
     kinetra_lab_add_smoke(launcher-scene-demo kinetra --scene
         "${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data/two-groups.json" --seed 42)
+    kinetra_lab_add_smoke(launcher-scene-waves kinetra --scene
+        "${CMAKE_CURRENT_SOURCE_DIR}/../labs/demo/tests/data/waves.json" --seed 42)
     kinetra_lab_add_smoke(launcher-dotio-legendary kinetra --variant dotio --difficulty legendary --seed 42)
     kinetra_lab_add_smoke(launcher-seed kinetra --variant dotio --seed 4294967295)
     if(TEST kinetra_smoke:launcher-seed)
@@ -117,9 +122,9 @@ if(KINETRA_LAB_BUILD_RUNTIME)
             "Kinetra: --opponent and --color are available for Reversi" --habitat river --color white)
         foreach(value bad Demo dem demos)
             kinetra_lab_add_argument_check(kinetra_launcher:variant-unknown-${value} kinetra
-                "Kinetra: Variant must be demo, dotio, i4sim, evo or reversi" --variant ${value})
+                "Kinetra: Variant must be demo, dotio, i4sim, evo, reversi or skatepark" --variant ${value})
         endforeach()
-        foreach(variant demo i4sim reversi)
+        foreach(variant demo i4sim reversi skatepark)
             kinetra_lab_add_argument_check(kinetra_launcher:variant-${variant}-is-not-evo kinetra
                 "Kinetra: --habitat is available for Evo" --variant ${variant} --habitat river)
         endforeach()

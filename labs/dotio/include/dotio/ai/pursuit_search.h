@@ -20,6 +20,7 @@
 #include <vector>
 
 namespace dotio {
+class Enemy;
 class Grid;
 class Simulation;
 
@@ -94,10 +95,13 @@ class SearchWindow {
 
 inline constexpr std::size_t cell_moves = 9;
 
+enum class CaptureCheck : std::uint8_t { unknown, open, caught };
+
 struct NoisyPursuitState {
     kinetra::PursuitState inner;
     kinetra::GameValue noise{};
     std::uint8_t moved{};
+    CaptureCheck capture{};
 };
 
 class NoisyPursuitGame {
@@ -131,10 +135,13 @@ class NoisyPursuitGame {
   private:
     static constexpr int most_noise = int(kinetra::pursuit_max_pursuers) * most_offset;
 
+    bool caught_by_move(const State &before, const kinetra::PursuitState &after, std::size_t who) const;
+
     const kinetra::PursuitGame *game_;
     std::vector<std::array<int, cell_moves>> offsets_;
     kinetra::GameValue reward_scale_;
     kinetra::ZobristKeys keys_;
+    bool quiet_ = true;
 };
 
 struct PursuitPlan {
@@ -171,13 +178,19 @@ struct PursuitGroup {
     bool monte_carlo{};
 };
 
+enum class PursuitParty { horde, hunter };
+
+inline constexpr int hunter_strength = 2;
+
 class PursuitPlanner {
   public:
+    explicit PursuitPlanner(PursuitParty party = PursuitParty::horde) : party_(party) {}
     void plan(Simulation &world);
     void forget(Simulation &world);
     void shift(Simulation &world);
     const std::optional<PursuitGroup> &group() const { return group_; }
     void override_level(std::optional<StrengthLevel> level) { override_ = level; }
+    void join(const Grid &grid);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in, const Grid &grid, std::size_t enemy_slots);
@@ -189,9 +202,13 @@ class PursuitPlanner {
         StrengthLevel level{};
         bool operator==(const Key &) const = default;
     };
+    StrengthLevel level_in(const Simulation &world) const;
+    bool searches_for(const Enemy &enemy) const;
     void clear_goals(Simulation &world);
+    void drop_plan();
     std::optional<math::GridEntry> seen_cell(const Simulation &world, int reaction) const;
 
+    PursuitParty party_;
     std::vector<std::optional<math::GridEntry>> ring_;
     std::optional<SearchWindow> window_;
     std::optional<kinetra::PursuitGame> ranking_;
