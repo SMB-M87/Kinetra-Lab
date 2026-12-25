@@ -14,6 +14,7 @@
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
+#include "evo/saves.h"
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/floor_edit.h"
 #include "i4sim/presentation/floor_files.h"
@@ -632,6 +633,51 @@ TEST_CASE("the OPEN WORLD card goes on with the release's stored world by a pres
     const auto &world = dynamic_cast<evo::Session &>(*later).application().world();
     CHECK(world.ticks() == evo::stored_open_world().ticks() +
                                static_cast<std::uint64_t>(evo::ticks_per_second(world.settings())));
+}
+
+TEST_CASE("with a stored open world of your own SEND goes there, and the card still opens the release's "
+          "(#615)") {
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    auto own = evo::stored_open_world();
+    for (int tick = 0; tick < 7; ++tick)
+        own.tick();
+    REQUIRE_FALSE(evo::saves::save_world(*options.store, own, "20261225-120000").empty());
+    const auto registrations = launcher::applications(options);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    const auto card =
+        registrations[evo_row].create(camera, static_cast<std::size_t>(launcher::EvoHabitat::open_world));
+    CHECK(dynamic_cast<evo::Session &>(*card).application().world().fingerprint() ==
+          evo::stored_open_world().fingerprint());
+
+    const auto session =
+        registrations[evo_row].create(camera, static_cast<std::size_t>(launcher::EvoHabitat::one_line));
+    auto &lab = dynamic_cast<evo::Session &>(*session);
+    auto &application = lab.application();
+    kinetra::SyntheticInput input;
+    const auto frames = [&](int count) {
+        for (int frame = 0; frame < count; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), camera);
+    };
+    frames(1);
+    application.set_view(evo::View::lab);
+    application.touch(evo::HandTool::hunters,
+                      application.world().creatures().front().position + kinetra::Vec2{2, 0});
+    application.set_view(evo::View::play);
+    application.ups = 1200;
+    for (int frame = 0; frame < 3000 && !lab.end_screen(); ++frame)
+        frames(1);
+    REQUIRE_MESSAGE(lab.end_screen(), "the pack did not end the line");
+    application.ups = evo::Application::real_time_ups;
+    frames(60);
+    const auto &entries = lab.explained().entries();
+    const auto send =
+        std::ranges::find_if(entries, [](const auto &entry) { return entry.card == "evo.end.send"; });
+    REQUIRE(send != entries.end());
+    input.move_to(send->rect.center()).click();
+    frames(1);
+    REQUIRE(application.world().arrivals()[0]);
+    CHECK_MESSAGE(application.world().arrivals()[0]->tick == own.ticks(), "the line is in your own world");
 }
 
 TEST_CASE("SEND at the end of a run from an Evo card arrives in the open world with the line in it (#615)") {
