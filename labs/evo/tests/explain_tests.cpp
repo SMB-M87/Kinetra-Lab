@@ -1030,6 +1030,54 @@ TEST_CASE("a followed creature's reach keeps its card over a patch of food") {
     CHECK(unexplained(*session) == 0);
 }
 
+TEST_CASE("the goal line of whoever follows a road home with a load ends at its camp (#580)") {
+    evo::WorldSettings settings;
+    settings.settling = true;
+    settings.movement = evo::Movement::body;
+    settings.sense.radii = 32;
+    settings.roads.mode = evo::RoadMode::on;
+    settings.roads.road_from = 1;
+    settings.roads.most_counted = 2;
+    evo::World world(settings, 1, evo::graduate_founders(evo::stored_schools()));
+    const auto turned_aside = [&] {
+        return std::ranges::find_if(world.creatures(), [&](const evo::Creature &creature) {
+            const auto goal = world.goal_of(creature), aim = world.attractor_of(creature);
+            return goal && aim && kinetra::distance(creature.position, *goal) > 8 &&
+                   kinetra::distance(*goal, *aim) > 3;
+        });
+    };
+    while (world.seconds() < 300 && turned_aside() == world.creatures().end())
+        for (int tick = 0; tick < 30; ++tick)
+            world.tick();
+    REQUIRE(turned_aside() != world.creatures().end());
+    const auto id = turned_aside()->id;
+    const auto goal = *world.goal_of(*turned_aside()), aim = *world.attractor_of(*turned_aside());
+    REQUIRE(std::ranges::find(world.camps(), goal, &evo::Camp::center) != world.camps().end());
+
+    auto session = evo::create_session(std::move(world), std::make_shared<kinetra_lab::GuideMemory>());
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    application.time().set_paused(true);
+    application.follow(id);
+    application.debug = true;
+    application.layers = {.goals = true};
+    run(*session, input, camera, 1);
+    for (const std::string_view card : {"evo.object.goal", "evo.layer.goals"}) {
+        CAPTURE(card);
+        const auto reaches = [&](Vec2 point) {
+            return std::ranges::any_of(session->explained().entries(), [&](const auto &entry) {
+                return entry.card == card &&
+                       kinetra::ui::explains_point(session->explained(), entry, camera.world_to_screen(point),
+                                                   camera);
+            });
+        };
+        CHECK(reaches(goal));
+        CHECK_FALSE(reaches(aim));
+    }
+}
+
 TEST_CASE("a camp with every craft, a grazer that carries and the open world's squares keep their cards") {
     const auto settings = settings_of(evo::Configuration::open_world);
     auto [crafted, camp] = crafted_world(settings);

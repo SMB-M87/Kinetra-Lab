@@ -23,7 +23,7 @@ constexpr std::array<Recorded, 2> native_open_world{
 
 constexpr std::uint64_t native_layered_world = 18098372406199639121U,
                         native_turning_world = 4292678029309211415U, native_large_world = 491955238074850076U,
-                        native_mortal_world = 15252995289405984486U;
+                        native_mortal_world = 15252995289405984486U, native_road_world = 4640413177354175190U;
 
 std::string stored(const evo::World &world) {
     std::ostringstream out;
@@ -85,6 +85,14 @@ evo::WorldSettings with_layers(evo::WorldSettings settings, bool seasons) {
 
 evo::WorldSettings with_births_and_deaths(evo::WorldSettings settings) {
     settings.carcasses.on = settings.growth.on = true;
+    return settings;
+}
+
+evo::WorldSettings with_early_roads(evo::WorldSettings settings) {
+    settings.roads.mode = evo::RoadMode::on;
+    settings.roads.half_life_seconds = 60;
+    settings.roads.road_from = 0.5f;
+    settings.roads.most_counted = 1;
     return settings;
 }
 
@@ -204,6 +212,9 @@ int main() {
                     evo::stored_open_world(with_births_and_deaths(with_layers({}, true))),
                     native_mortal_world, "open world with carcasses and growth") &&
                 holds;
+        const auto on_roads = evo::stored_open_world(with_early_roads({}));
+        holds =
+            layered_world_goes_on_as_native(on_roads, native_road_world, "open world with roads") && holds;
         for (const int before : {0, 50, 900})
             holds = meadow_goes_on(before) && holds;
         for (const unsigned drawn : {0U, 1U, 624U, 1000U})

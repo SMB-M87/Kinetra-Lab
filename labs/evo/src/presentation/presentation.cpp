@@ -1616,7 +1616,7 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
     }
     for (const auto *creature : overlays.drawn) {
         if (layers.goals)
-            if (const auto goal = world.attractor_of(*creature))
+            if (const auto goal = world.goal_of(*creature))
                 segment(creature->position, *goal, "evo.layer.goals");
         if (layers.velocity) {
             const float own = overlays.reach * creature->body.size;
@@ -1642,8 +1642,8 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
         each_family(application,
                     [&](Vec2 parent, Vec2 child, bool) { segment(parent, child, "evo.object.family"); });
     if (chosen && overlays.inspected)
-        if (const auto attractor = world.attractor_of(*chosen))
-            segment(*overlays.at, *attractor, "evo.object.goal");
+        if (const auto goal = world.goal_of(*chosen))
+            segment(*overlays.at, *goal, "evo.object.goal");
     if (application.whole_brain()) {
         const auto state = brain_state(application.world(), *chosen);
         if (state.mind)

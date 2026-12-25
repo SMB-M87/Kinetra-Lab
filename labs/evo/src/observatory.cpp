@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <vector>
 
 namespace evo {
 
@@ -205,7 +206,8 @@ class Line {
 constexpr std::string_view run_file = "run.json", tribes_file = "tribes.jsonl", camps_file = "camps.jsonl",
                            events_file = "events.jsonl", lineage_file = "lineage.jsonl",
                            ledger_file = "ledger.jsonl", trips_file = "trips.jsonl",
-                           ground_file = "ground.jsonl", carcasses_file = "carcasses.jsonl";
+                           ground_file = "ground.jsonl", carcasses_file = "carcasses.jsonl",
+                           roads_file = "roads.jsonl";
 
 void write(ObservationSink &sink, std::string_view file, const Line &line) {
     sink.line(file, line.done());
@@ -359,6 +361,20 @@ Observatory::Observatory(ObservationSink &sink, const World &world, std::span<co
                                  .number("youth", settings.growth.youth)
                                  .number("smallest", settings.growth.smallest)
                                  .number("slowest", settings.growth.slowest));
+    if (const auto *roads = world.roads()) {
+        run.object("roads", Line()
+                                .text("mode", road_mode_name(settings.roads.mode))
+                                .number("square", settings.roads.square)
+                                .number("half_life_seconds", settings.roads.half_life_seconds)
+                                .number("road_from", settings.roads.road_from)
+                                .number("most_counted", settings.roads.most_counted)
+                                .number("faster", settings.roads.faster)
+                                .number("cart_weight", settings.roads.cart_weight)
+                                .number("camp_edge", settings.roads.camp_edge));
+        sink.open(roads_file);
+        walked_at_ = roads->state().walked;
+        walked_on_road_at_ = roads->state().walked_on_road;
+    }
     if (const auto own = own_rules(settings); rules_at_ != own) {
         Line changed;
         for (const auto rule : live_rules)
@@ -645,7 +661,36 @@ void Observatory::observation(const World &world) {
         ground(world);
     if (world.carcasses())
         carcasses(world);
+    if (world.roads())
+        roads(world);
     sink_->flush();
+}
+
+void Observatory::roads(const World &world) {
+    const auto &state = world.roads()->state();
+    std::vector<kinetra::Vec2> camps;
+    for (const auto &camp : world.camps())
+        camps.push_back(camp.center);
+    const auto survey = world.roads()->survey(camps);
+    const auto share = [](double part, double whole) {
+        return whole > 0 ? part / whole : std::numeric_limits<double>::quiet_NaN();
+    };
+    const double walked = state.walked - walked_at_, on_road = state.walked_on_road - walked_on_road_at_;
+    write(*sink_, roads_file,
+          Line()
+              .whole("tick", world.ticks())
+              .number("seconds", world.seconds())
+              .whole("worn", survey.worn)
+              .whole("road", survey.road)
+              .whole("largest", survey.largest)
+              .whole("camps", camps.size())
+              .whole("linked", survey.linked)
+              .number("linked_share",
+                      share(static_cast<double>(survey.linked), static_cast<double>(camps.size())))
+              .number("loaded_distance", walked)
+              .number("on_road_share", share(on_road, walked)));
+    walked_at_ = state.walked;
+    walked_on_road_at_ = state.walked_on_road;
 }
 
 void Observatory::carcasses(const World &world) {
