@@ -88,6 +88,7 @@ Application::Application(World world)
     : seed_(world.seed()), founders_(world.founders().begin(), world.founders().end()),
       settings_(world.settings()), began_(world), world_(std::move(world)) {
     walks_.observe(world_);
+    newcomers_.observe(world_);
     sample();
     turn_minute();
 }
@@ -180,16 +181,11 @@ const Creature *Application::selected() const {
 
 std::string_view Application::name_of(std::uint32_t id) const {
     const auto found = names_.find(id);
-    return found == names_.end() ? std::string_view{} : std::string_view{found->second};
+    return found == names_.end() ? carried_name(world_, id) : std::string_view{found->second};
 }
 
 std::string_view Application::selected_name() const {
-    if (selected_) {
-        const auto found = names_.find(*selected_);
-        if (found != names_.end())
-            return found->second;
-    }
-    return {};
+    return selected_ ? name_of(*selected_) : std::string_view{};
 }
 
 void Application::rename_selected(std::string_view text) {
@@ -232,6 +228,7 @@ void Application::take_up_line(kinetra::Camera2D &camera) {
     line_began_ = world_.ticks();
     ladder_.observe(world_);
     lineage_.observe(world_);
+    leaver_.observe(world_);
     follow(founder.id);
     following_line_ = true;
     line_name_ = evo::line_name(seed_);
@@ -327,6 +324,10 @@ void Application::play_again() {
 void Application::begin_again(World begun, std::uint32_t seed) {
     begun.tick_pipeline() = world_.tick_pipeline();
     begun.set_rules(world_.rules());
+    begin(std::move(begun), seed);
+}
+
+void Application::begin(World begun, std::uint32_t seed) {
     if (watcher_)
         watcher_->restart(world_, begun);
     seed_ = seed;
@@ -339,6 +340,9 @@ void Application::begin_again(World begun, std::uint32_t seed) {
     names_.clear();
     ladder_.clear();
     lineage_.clear();
+    leaver_.clear();
+    newcomers_ = {};
+    newcomers_.observe(world_);
     run_end_.reset();
     line_taken_ = false;
     line_name_ = {};
@@ -577,6 +581,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
             watcher_->tick(world_);
         if (line_taken_) {
             ladder_.observe(world_);
+            leaver_.observe(world_);
             find_first_child();
             if (!run_end_ && has_ending(world_.settings())) {
                 lineage_.observe(world_);
@@ -585,6 +590,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         }
         territory_.observe(world_);
         walks_.observe(world_);
+        newcomers_.observe(world_);
         if (world_.ticks() >= next_sample_tick_)
             sample();
         turn_minute();
@@ -747,8 +753,24 @@ std::string Application::touch_refusal(HandTool tool, kinetra::Vec2 point) const
 
 void Application::send(const Newcomer &newcomer) {
     world_.admit_line(newcomer.founder, newcomer.name);
+    newcomers_.observe(world_);
     if (executed)
         executed(send_command(newcomer));
+}
+
+void Application::send_to(World world, std::optional<Founder> hunter, const Newcomer &newcomer) {
+    World(world).admit_line(newcomer.founder, newcomer.name);
+    founders_.assign(world.founders().begin(), world.founders().end());
+    settings_ = world.settings();
+    const auto seed = world.seed();
+    begin(std::move(world), seed);
+    hunter_founder_.reset();
+    if (hunter)
+        give_hunter_founder(std::move(*hunter));
+    send(newcomer);
+    began_ = world_;
+    if (const auto *arrival = newest_arrival(world_))
+        follow(arrival->first);
 }
 
 std::string hand_command(HandTool tool, kinetra::Vec2 point) {
