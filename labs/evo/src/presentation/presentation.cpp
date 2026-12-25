@@ -2,7 +2,9 @@
 
 #include "evo/configuration.h"
 #include "evo/inspection.h"
+#include "evo/presentation/creature_files.h"
 #include "evo/presentation/lab_view.h"
+#include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/rule_panel.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
@@ -1383,11 +1385,14 @@ std::string_view rung_card(Rung rung) {
     return cards.at(static_cast<std::size_t>(rung));
 }
 
-std::vector<kinetra::SettingsRow> settings_panel_rows(Application &application,
-                                                      kinetra::Accessibility &accessibility,
-                                                      kinetra::SoundSettings &sound,
-                                                      std::vector<kinetra::ActionRow> my_data,
-                                                      std::optional<kinetra::ChoiceRow> view) {
+std::vector<kinetra::SettingsRow>
+settings_panel_rows(Application &application, kinetra::Accessibility &accessibility,
+                    kinetra::SoundSettings &sound, std::vector<kinetra::ActionRow> my_data,
+                    std::optional<kinetra::ChoiceRow> view, std::function<void()> let_one_in) {
+    if (takes_creatures(application))
+        my_data.push_back({.label = std::string(let_one_in_label),
+                           .on_press = let_one_in ? std::move(let_one_in) : [] {},
+                           .info = "FROM A FILE"});
     std::vector<std::string> sim_controls{"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
                                           "RIGHT CLICK  USE HAND TOOL", "DRAG  FREE CAMERA", "G  NEXT GROUP"};
     return kinetra_lab::with_cards(kinetra_lab::settings_rows(application.statistics, application.debug,
@@ -1399,10 +1404,12 @@ std::vector<kinetra::SettingsRow> settings_panel_rows(Application &application,
 
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
                                        kinetra::SoundSettings &sound, std::vector<kinetra::ActionRow> my_data,
-                                       std::optional<kinetra::ChoiceRow> view) {
-    return kinetra::SettingsOverlay(
-        settings_panel_rows(application, accessibility, sound, std::move(my_data), std::move(view)),
-        &application.debug, {"HABITATS", kinetra::SessionRequest::configurations});
+                                       std::optional<kinetra::ChoiceRow> view,
+                                       std::function<void()> let_one_in) {
+    return kinetra::SettingsOverlay(settings_panel_rows(application, accessibility, sound, std::move(my_data),
+                                                        std::move(view), std::move(let_one_in)),
+                                    &application.debug,
+                                    {"HABITATS", kinetra::SessionRequest::configurations});
 }
 
 void render(Runtime &runtime, Application &application, kinetra::SceneView view, TerrainLook &look,
@@ -1444,6 +1451,7 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
     } else
         draw_habitat_title(runtime, application);
     draw_map(runtime, application, eye);
+    draw_newcomers(runtime, application, eye, controls);
     if (shown)
         draw_overlay_legend(runtime, application, *shown, controls);
     if (!settings.visible())
@@ -2411,7 +2419,11 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                             creature.role == Role::hunter ? "evo.object.hunter" : "evo.object.grazer");
         explain_carried(frame, application, creature, radius, core);
     }
-    if (chosen && !of_line)
+    each_newcomer_name(application, eye,
+                       [&](std::string_view, const kinetra::Aabb &name_box, bool, std::uint32_t) {
+                           frame.explain(rect_of(name_box), "evo.newcomer.name");
+                       });
+    if (chosen && !of_line && carried_name(world, chosen->id).empty())
         if (const auto name = application.selected_name(); !name.empty())
             if (const auto top =
                     eye.screen(kinetra::at_height(chosen->position, creature_rise(*chosen, rules).top())))
@@ -2456,6 +2468,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             frame.explain(map->button, "evo.hud.next_group");
         }
     }
+    explain_newcomers(frame, application, eye, controls);
     if (auto rows = overlay_legend_rows(application, frame.theme(), visible_floor(eye)); !rows.empty()) {
         const auto legend = overlay_legend_rect(application, frame.theme(), viewport, rows, controls);
         frame.explain(legend, "evo.overlay.legend");

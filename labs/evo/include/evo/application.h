@@ -28,6 +28,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -182,7 +183,11 @@ class Application {
 
     bool stop_at_end{};
     const std::optional<RunEnd> &run_end() const { return run_end_; }
-    bool ended() const { return stop_at_end && run_end_ && !lab(); }
+    bool ended() const { return stop_at_end && (run_end_ || line_end()) && !lab(); }
+
+    std::span<const NewcomerLine> newcomers() const { return newcomers_.lines(); }
+    const NewcomerEnd *line_end() const { return newcomers_.untold(); }
+    void tell_line_end() { newcomers_.tell(); }
 
     const World &world() const { return world_; }
     std::uint32_t seed() const { return seed_; }
@@ -191,6 +196,8 @@ class Application {
     std::string_view selected_name() const;
     void rename_selected(std::string_view text);
     void send(const Newcomer &newcomer);
+    const Creature *leaver() const { return line_taken_ ? leaver_.of(world_) : nullptr; }
+    void send_to(World world, std::optional<Founder> hunter, const Newcomer &newcomer);
     bool camera_locked() const { return camera_locked_; }
     void clear_selection() {
         selected_.reset();
@@ -247,9 +254,12 @@ class Application {
     std::unordered_map<std::uint32_t, std::string> names_;
     Ladder ladder_;
     Lineage lineage_;
+    Leaver leaver_;
+    NewcomerWatch newcomers_;
     std::optional<RunEnd> run_end_;
     std::uint64_t line_began_{};
     void begin_again(World begun, std::uint32_t seed);
+    void begin(World begun, std::uint32_t seed);
     bool line_taken_{}, following_line_{};
     std::uint32_t line_founder_{};
     std::string_view line_name_;
