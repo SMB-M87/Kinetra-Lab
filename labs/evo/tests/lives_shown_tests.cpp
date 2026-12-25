@@ -355,3 +355,40 @@ TEST_CASE("who was not born here is shown full-grown from its first tick, with g
             CHECK(evo::shown_size(founder, settings) == founder.body.size);
     }
 }
+
+TEST_CASE("the count of a creature's children goes on after sixteen newer events pushed its line out of the "
+          "chronicle, and after the world was stored and opened again (#637)") {
+    constexpr std::size_t others = evo::BirthsDeaths::told_limit;
+    auto settings = evo::testing::calm(int(others) + 1, 100);
+    settings.birth_energy = 0.5f;
+    settings.breed_energy = 1.5f;
+    settings.lifespan = 1e5f;
+    auto world = evo::testing::with_energy(idle(settings), 0, 3 * settings.birth_energy + 1.4f);
+    for (std::size_t other = 1; other <= others; ++other)
+        world = evo::testing::with_energy(world, other, settings.breed_energy * 1.1f);
+    Watched watched(std::move(world));
+    const auto parent = watched.world().creatures()[0].id;
+    for (std::size_t creature = 0; creature <= others; ++creature) {
+        watched.application.follow(watched.world().creatures()[creature].id);
+        watched.application.rename_selected("Tom");
+    }
+    const auto of_the_parent = [&](const Watched &seen) {
+        const auto told = seen.application.births_deaths().told();
+        return std::ranges::count(told, parent, &evo::LifeEvent::id);
+    };
+    watched.run(1);
+    REQUIRE(watched.world().tally().births == others + 1);
+    REQUIRE(watched.world().creatures()[0].children == 1);
+    REQUIRE(watched.application.births_deaths().told().size() == evo::BirthsDeaths::told_limit);
+    REQUIRE(of_the_parent(watched) == 0);
+    Watched opened(evo::testing::stores::restored(stored(watched.world()), settings));
+    opened.application.follow(parent);
+    opened.application.rename_selected("Tom");
+    for (auto *seen : {&watched, &opened}) {
+        seen->run(1);
+        REQUIRE(seen->world().tally().births == others + 2);
+        REQUIRE(of_the_parent(*seen) == 1);
+        CHECK(seen->application.births_deaths().told().back().id == parent);
+        CHECK(seen->application.births_deaths().told().back().children == 2);
+    }
+}

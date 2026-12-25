@@ -14,6 +14,16 @@ float shown_size(const Creature &creature, const WorldSettings &settings) {
     return creature.body.size * grown_size(settings.growth, youth_of(creature, settings));
 }
 
+namespace {
+std::uint32_t children_of(const World &world, std::uint32_t parent) {
+    if (const auto *living = creature_with(world.creatures(), parent))
+        return living->children;
+    const auto deaths = world.deaths();
+    const auto dead = std::ranges::find(deaths, parent, &Death::id);
+    return dead == deaths.end() ? 1 : dead->children;
+}
+}
+
 BirthsDeaths::BirthsDeaths(const World &world)
     : pictured_(world.settings().carcasses, ticks_per_second(world.settings())),
       last_id_(world.creatures().empty() ? 0 : world.creatures().back().id) {
@@ -65,19 +75,14 @@ void BirthsDeaths::welcome(const World &world, const Names &names) {
         const auto parent = names.find(child.parent);
         if (child.parent == child.id || parent == names.end())
             continue;
-        const auto earlier = std::ranges::find_if(
-            told_, [&](const LifeEvent &event) { return event.id == child.parent && !event.death; });
-        std::uint32_t children = 1;
-        if (earlier != told_.end()) {
-            children += earlier->children;
-            told_.erase(earlier);
-        }
+        std::erase_if(told_,
+                      [&](const LifeEvent &event) { return event.id == child.parent && !event.death; });
         const auto name = names.find(child.id);
         tell({.tick = world.ticks(),
               .id = child.parent,
               .tribe = child.tribe,
               .name = parent->second,
-              .children = children,
+              .children = children_of(world, child.parent),
               .child = name == names.end() ? std::string() : name->second});
     }
 }
