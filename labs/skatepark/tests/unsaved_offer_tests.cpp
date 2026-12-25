@@ -302,6 +302,27 @@ TEST_CASE("A copy that cannot be opened is told, and it goes only when the playe
     }
 }
 
+TEST_CASE(
+    "A copy with a floor hidden by the grass is told with its reason, and it goes only when thrown away") {
+    auto store = std::make_shared<MoodyStore>();
+    const auto text = skatepark::testing::copy_with_a_hidden_floor();
+    store->write(skatepark::unsaved_entry, text);
+    Player player(Way::keys, desktop, store);
+    REQUIRE(player.parks().visible());
+    CHECK_FALSE(player.offers(ParksButton::yes));
+    CHECK(player.parks().told().find(skatepark::testing::hidden_floor_told) != std::string::npos);
+    CHECK(player.session->park() == field());
+    player.press(ParksButton::no);
+    CHECK_FALSE(player.parks().visible());
+    CHECK(store->read(skatepark::unsaved_entry) == text);
+    player.tap(Key::b);
+    REQUIRE(player.parks().visible());
+    CHECK_FALSE(player.session->build().open());
+    player.press(ParksButton::other);
+    CHECK_FALSE(copied(*store));
+    CHECK_FALSE(player.parks().visible());
+}
+
 TEST_CASE("A copy that cannot be thrown away does not keep the player from building") {
     const auto closed = closed_while_building();
     closed.store->feels(MoodyStore::Mood::refuses_removing);
