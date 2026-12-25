@@ -310,6 +310,85 @@ TEST_CASE("a line is followed to its end, and a dead line stays dead while the w
     CHECK(world.admit_line(graduate(), "Zed") == tribe + 1);
 }
 
+TEST_CASE("the first of a line carries its name, then the one here longest, also after a restore (#615)") {
+    evo::WorldSettings rules;
+    rules.lifespan = 20;
+    auto world = evo::stored_open_world(rules);
+    CHECK(evo::name_bearer(world, 4) == nullptr);
+    const auto tribe = world.admit_line(graduate(), "Yara");
+    const auto first = world.arrivals()[0]->first;
+    REQUIRE(evo::name_bearer(world, tribe));
+    CHECK(evo::name_bearer(world, tribe)->id == first);
+    CHECK(evo::carried_name(world, first) == "Yara");
+    CHECK(evo::carried_name(world, first + 1).empty());
+    CHECK(evo::carried_name(world, world.creatures().front().id).empty());
+    std::uint32_t bearer = first;
+    int passed = 0;
+    for (int tick = 0; tick < 60 * 120 && passed < 3; ++tick) {
+        world.tick();
+        const auto *now = evo::name_bearer(world, tribe);
+        REQUIRE(now);
+        if (now->id == bearer)
+            continue;
+        ++passed;
+        CHECK(now->id > bearer);
+        bearer = now->id;
+        for (const auto &creature : of_tribe(world, tribe))
+            CHECK(creature.id >= bearer);
+        const auto again = restored(stored(world), rules);
+        REQUIRE(evo::name_bearer(again, tribe));
+        CHECK(evo::name_bearer(again, tribe)->id == bearer);
+        CHECK(evo::carried_name(again, bearer) == "Yara");
+    }
+    CHECK(passed == 3);
+}
+
+TEST_CASE("a watched line tells its end once: when it lasts, or when it dies out before that (#615)") {
+    evo::WorldSettings rules;
+    rules.lifespan = 5;
+    auto text = stored(evo::stored_open_world(rules));
+    swap_once(text, "\nticks 36000\n", "\nticks 360000\n");
+    auto world = restored(text, rules);
+    const auto still = heavy(evo::BrainKind::reflex, 0);
+    for (const char *name : {"Yara", "Zed", "Sami"})
+        world.admit_line(still, name);
+    text = stored(world);
+    swap_once(text, "newcomer_4 360000", "newcomer_4 252030");
+    swap_once(text, "newcomer_5 360000", "newcomer_5 252000");
+    world = restored(text, rules);
+    evo::NewcomerWatch watch;
+    watch.observe(world);
+    CHECK_MESSAGE(watch.untold() == nullptr, "Zed's thirty minutes were over before anyone watched");
+    const auto over = [&] {
+        return std::ranges::all_of(watch.lines(), [](const auto &line) { return line.ended.has_value(); });
+    };
+    for (int tick = 0; tick < 60 * 60 && !over(); ++tick) {
+        world.tick();
+        watch.observe(world);
+    }
+    REQUIRE(over());
+    REQUIRE(watch.untold());
+    CHECK(watch.untold()->line.arrival.name == "Yara");
+    CHECK(watch.untold()->lasted());
+    CHECK(watch.untold()->tick == 360'030);
+    CHECK(watch.untold()->line.watched == 360'000);
+    CHECK(watch.untold()->line.living == 8);
+    watch.tell();
+    REQUIRE(watch.untold());
+    CHECK(watch.untold()->line.arrival.name == "Sami");
+    CHECK_FALSE(watch.untold()->lasted());
+    CHECK(watch.untold()->tick == watch.lines()[2].ended);
+    CHECK(watch.untold()->line.most == 8);
+    watch.tell();
+    CHECK(watch.untold() == nullptr);
+    watch.tell();
+    evo::NewcomerWatch late;
+    late.observe(world);
+    world.tick();
+    late.observe(world);
+    CHECK_MESSAGE(late.untold() == nullptr, "a line dead or done when the world is loaded stays silent");
+}
+
 TEST_CASE("a line that lives thirty minutes has lasted (#615)") {
     auto later = stored(evo::stored_open_world());
     swap_once(later, "\nticks 36000\n", "\nticks 360000\n");

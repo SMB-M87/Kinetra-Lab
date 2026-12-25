@@ -135,6 +135,24 @@ std::string refusal(std::string_view name, std::string_view reason) {
     return std::string(name) + " cannot walk in: " + std::string(reason) + '.';
 }
 
+const Creature *name_bearer(const World &world, std::uint8_t tribe) {
+    const Creature *bearer = nullptr;
+    for (const auto &creature : world.creatures())
+        if (creature.tribe == tribe && (!bearer || creature.id < bearer->id))
+            bearer = &creature;
+    return bearer;
+}
+
+std::string_view carried_name(const World &world, std::uint32_t id) {
+    for (std::size_t slot = 0; slot < newcomer_lines; ++slot)
+        if (const auto &arrival = world.arrivals()[slot])
+            if (const auto *bearer =
+                    name_bearer(world, static_cast<std::uint8_t>(first_newcomer_tribe + slot));
+                bearer && bearer->id == id)
+                return arrival->name;
+    return {};
+}
+
 std::uint8_t World::admit_line(const Founder &founder, const std::string &name) {
     if (name.empty() || newcomer_name(name) != name)
         refuse("its name is not one of letters, digits, spaces and hyphens");
@@ -194,8 +212,11 @@ void NewcomerWatch::observe(const World &world) {
         const auto tribe = static_cast<std::uint8_t>(first_newcomer_tribe + slot);
         auto line = std::ranges::find(lines_, tribe, &NewcomerLine::tribe);
         const bool fresh = line == lines_.end();
-        if (fresh)
+        if (fresh) {
             line = lines_.insert(lines_.end(), NewcomerLine{tribe, *arrival});
+            line->watched = world.ticks();
+        }
+        const bool told = line->lasted;
         const auto before = line->living;
         line->living = 0;
         for (const auto &creature : world.creatures())
@@ -210,7 +231,14 @@ void NewcomerWatch::observe(const World &world) {
         } else if (seconds_between(world, arrival->tick, world.ticks()) >=
                    static_cast<double>(newcomer_line_seconds))
             line->lasted = true;
+        if (!fresh && !told && (line->lasted || (before > 0 && line->living == 0)))
+            untold_.push_back({*line, world.ticks()});
     }
+}
+
+void NewcomerWatch::tell() {
+    if (!untold_.empty())
+        untold_.erase(untold_.begin());
 }
 
 std::string line_report(const NewcomerLine &line, const World &world) {

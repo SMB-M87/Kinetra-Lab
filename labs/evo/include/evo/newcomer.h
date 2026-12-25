@@ -45,6 +45,9 @@ class Leaver {
 const Arrival *newest_arrival(const World &world);
 std::string refusal(std::string_view name, std::string_view reason);
 
+const Creature *name_bearer(const World &world, std::uint8_t tribe);
+std::string_view carried_name(const World &world, std::uint32_t id);
+
 struct NewcomerLine {
     std::uint8_t tribe{};
     Arrival arrival;
@@ -52,15 +55,25 @@ struct NewcomerLine {
     std::uint32_t generation{};
     bool lasted{};
     std::optional<std::uint64_t> ended{};
+    std::uint64_t watched{};
+};
+
+struct NewcomerEnd {
+    NewcomerLine line;
+    std::uint64_t tick{};
+    bool lasted() const { return !line.ended; }
 };
 
 class NewcomerWatch {
   public:
     void observe(const World &world);
     std::span<const NewcomerLine> lines() const { return lines_; }
+    const NewcomerEnd *untold() const { return untold_.empty() ? nullptr : &untold_.front(); }
+    void tell();
 
   private:
     std::vector<NewcomerLine> lines_;
+    std::vector<NewcomerEnd> untold_;
 };
 
 std::string line_report(const NewcomerLine &line, const World &world);
