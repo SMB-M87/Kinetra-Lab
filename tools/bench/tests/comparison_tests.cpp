@@ -1534,14 +1534,14 @@ TEST_CASE("a gate per scenario names the scenarios it covers that did not run") 
         {&each, "not judged: medium, large (did not run)"}};
     for (const auto &[gated, missing] : gates) {
         CAPTURE(missing);
-        const auto same = compared(*gated, baseline_values);
-        CHECK(same.at(0).verdict == bench::Verdict::equivalent);
-        CHECK(bench::verdict_status(same) == 0);
-        const auto passed = bench::report_markdown(*gated, same, {"Test", {}});
+        const auto judged = compared(*gated, baseline_values);
+        CHECK(judged.at(0).verdict == bench::Verdict::equivalent);
+        CHECK(bench::verdict_status(judged) == 0);
+        const auto passed = bench::report_markdown(*gated, judged, {"Test", {}});
         CHECK(passed.find("| every gate passes; products per scenario, a gate, " + missing + " |") !=
               std::string::npos);
         CHECK(passed.find("Of this gate's scenarios " + missing + ".\n") != std::string::npos);
-        const auto csv = bench::comparison_csv(*gated, same);
+        const auto csv = bench::comparison_csv(*gated, judged);
         CHECK(csv.find("\ncandidate,base,products_per_hour,medium,,0,,,,,,,,,,,,,,,,,,not judged,,,\n") !=
               std::string::npos);
         CHECK(csv.find("\ncandidate,base,products_per_hour,large,,0,") != std::string::npos);
