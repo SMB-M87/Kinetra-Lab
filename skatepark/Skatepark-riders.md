@@ -36,6 +36,8 @@ Skaters speak of a *line*: a run-up, and then over a ramp or along a ledge. The 
 
 A rider picks the line that was ridden least, by itself and by all together, with some chance in it. A line that keeps going wrong becomes less attractive. So every kind of part gets its turn, and a line that nobody can ride is left alone.
 
+At a run-up the rider may point any way, even across the line. It tries the line all the same: whether it can still turn in time shows in the rehearsal that follows, where a failed try costs nothing you can see.
+
 ## First rehearse, then ride
 
 A person who misjudges a jump falls. These riders try it out first, where nobody sees it:
@@ -94,15 +96,17 @@ The budget and its prices are at the top of [riders.cpp](https://github.com/SMB-
 
 - **They do not see you.** In your own ride they can ride straight through you.
 - **They do no tricks,** only jumps.
-- **Some stand still too long.** The aim is that nobody stays within one metre for more than 5 seconds. In 80 random, crowded parks that failed once, with 6.0 seconds. On a narrow strip of 40 by 3 m it failed in 1 of 21 runs, with 6.2 seconds. In the ten [built parks](#tests) it failed in 1 of 50 rides of two minutes, with 5.25 seconds on a small floor.
-- **Some parts are missed.** In 3 of 16 runs of ten minutes nobody rode one of the kinds of part: twice the down rail, once the bowl. A single rider may ride no part at all in two minutes: 9 of 48 did when there were sixteen in the standard park, and 14 of 350 in the built parks, 8 of them in the park with a bowl.
+- **Some stand still too long.** The aim is that nobody stays within one metre for more than 5 seconds. In the ten [built parks](#tests) that failed in 1 of 150 rides of two minutes, with 5.65 seconds: others had booked paths over the start that the rider wanted to go back to. It can also happen on a narrow strip, or where several riders share one part. In 80 random, crowded parks the longest stay was 4.6 seconds.
+- **Some riders ride no part.** In two minutes that was 14 of 1050 riders in the built parks, 9 of them in the park with a bowl, and 4 of 48 with sixteen riders in the standard park. Some parts have no line, such as a bowl whose sides are too high to jump, so all riders share the few parts that do. Others may then have booked the place each time a rider wants it. In a longer run, too, a kind of part may stay unridden.
 - **The prices are out of date.** They were fitted to an older version of the engine's board. A step that costs more than its price shows up as a slow one.
 
 ## Tests
 
 `riders_tests.cpp` checks lines, starts and that a rider has no more power than its controls. `riders_soak_tests.cpp` lets riders loose for up to ten minutes, in the standard park and in parks of random parts, and refuses a fall, a touch and a long stay.
 
-A park that a person builds is neither of those. So [built_parks.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/tests/built_parks.h) makes ten with the builder, from a small yard to the most parts a park may have. `built_parks_soak_tests.cpp` rides each for two minutes with as many riders as [WATCH](Skatepark-watch#how-many-riders) has room for there. It refuses a fall, a touch and a rider who rode no part, and only prints the longest stay. It rides one seed, so after a change to the riders try others too.
+A park that a person builds is neither of those. So [built_parks.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/tests/built_parks.h) makes ten with the builder, from a small yard to the most parts a park may have. `built_parks_soak_tests.cpp` rides each for two minutes with as many riders as [WATCH](Skatepark-watch#how-many-riders) has room for there. It refuses a fall, a touch and a rider on the grass, and prints the longest stay of one ride per park.
+
+It also counts the riders who rode no part, over five seeds. Seven parks allow none. The yard, the park with quarters all around and the bowl have few lines, so they allow 1, 2 and 3 in the five rides together. Those limits are exact counts: any change to the ride can shift them without making it worse on average. When one fails, count over more seeds and look for the cause before you touch the limit.
 
 The long runs carry the label `soak`. Those in the built parks are in the program of WATCH, which the last line starts:
 
