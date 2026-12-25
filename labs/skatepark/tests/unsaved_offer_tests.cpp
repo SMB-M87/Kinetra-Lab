@@ -51,10 +51,10 @@ Closed closed_while_building(Way way = Way::keys, std::string name = "Mine") {
     return closed;
 }
 
-Closed closed_with_a_copy() {
-    Closed closed{.built = field(2), .file = skatepark::write_park(kept_field("Mine", 1)).text};
+Closed closed_with_a_copy(const std::string &name = "Mine", skatepark::Park built = field(2)) {
+    Closed closed{.built = std::move(built), .file = skatepark::write_park(kept_field(name, 1)).text};
     closed.store->write(mine, closed.file);
-    const std::string name = "Mine", entry(mine);
+    const std::string entry(mine);
     skatepark::UnsavedPark(closed.store, false).follow({closed.built, field_start, name, entry, true}, 0);
     return closed;
 }
@@ -419,6 +419,122 @@ TEST_CASE("A copy of a saved park that is damaged goes on as a new park, and the
     next.open_parks();
     CHECK(next.parks().entry().empty());
     CHECK(closed.store->read(mine) == "{");
+}
+
+TEST_CASE(
+    "The reason why GO ON waits stays on the screen and apart from the answers, with the longest name too" *
+    doctest::test_suite("long")) {
+    const std::string longest(60, 'W');
+    for (const Vec2 viewport : screens)
+        for (const auto way : {Way::finger, Way::mouse}) {
+            CAPTURE(viewport.x);
+            const auto closed = closed_with_a_copy(longest);
+            Player player(way, viewport, closed.store);
+            REQUIRE(player.parks().page() == ParksPage::question);
+            closed.store->feels(MoodyStore::Mood::refuses_reading);
+            player.press(ParksButton::yes);
+            REQUIRE(player.parks().told().find("try again") != std::string::npos);
+            const auto &picture = player.picture();
+            CHECK(picture.panel.left() >= 0);
+            CHECK(picture.panel.right() <= viewport.x);
+            CHECK(picture.panel.top() >= kinetra::SettingsOverlay::toolbar_height);
+            CHECK(picture.panel.bottom() <= viewport.y);
+            CHECK(picture.cells.size() == 3);
+            for (const auto &cell : picture.cells) {
+                CHECK_FALSE(kinetra_lab::testing::covers(cell.rect, picture.told));
+                CHECK(cell.rect.bottom() <= picture.panel.bottom());
+                CHECK(cell.rect.size.y >= 44);
+            }
+            std::string shown;
+            for (const auto &words : picture.words) {
+                CHECK(words.at.y <= picture.told.bottom());
+                shown += words.text + ' ';
+            }
+            CAPTURE(shown);
+            CHECK(shown.find("try again.") != std::string::npos);
+        }
+}
+
+TEST_CASE("A copy equal to a saved park that could not be read goes on with nothing left to save") {
+    const auto closed = closed_with_a_copy("Mine", field(1));
+    closed.store->feels(MoodyStore::Mood::refuses_listing);
+    Player next(Way::keys, desktop, closed.store);
+    REQUIRE(next.parks().page() == ParksPage::question);
+    CHECK(copied(*closed.store));
+    closed.store->feels(MoodyStore::Mood::fine);
+    next.press(ParksButton::yes);
+    next.touch.frames(2);
+    CHECK(next.session->park() == closed.built);
+    CHECK(next.parks().entry() == mine);
+    CHECK_FALSE(next.parks().unsaved(next.session->park()));
+    CHECK_FALSE(copied(*closed.store));
+    CHECK(closed.store->read(mine) == closed.file);
+}
+
+TEST_CASE("A saved park found gone, renamed, newer or damaged after GO ON waited is never written over" *
+          doctest::test_suite("long")) {
+    const auto other = skatepark::write_park(kept_field("Other", 3)).text;
+    for (const auto &now_there :
+         {std::string(), other, skatepark::testing::newer_park("Mine"), std::string("{")}) {
+        CAPTURE(now_there);
+        const auto closed = closed_with_a_copy();
+        Player next(Way::keys, desktop, closed.store);
+        closed.store->feels(MoodyStore::Mood::refuses_reading);
+        next.press(ParksButton::yes);
+        REQUIRE(next.parks().waiting());
+        closed.store->feels(MoodyStore::Mood::fine);
+        if (now_there.empty())
+            closed.store->remove(mine);
+        else
+            closed.store->write(mine, now_there);
+        next.press(ParksButton::yes);
+        REQUIRE_FALSE(next.parks().visible());
+        CHECK(next.session->park() == closed.built);
+        CHECK(next.parks().entry().empty());
+        CHECK(next.parks().unsaved(closed.built));
+        next.open_parks();
+        next.press(ParksButton::save);
+        REQUIRE(next.parks().page() == ParksPage::name);
+        next.press(ParksButton::keep);
+        next.touch.frames(2);
+        CHECK_FALSE(next.parks().unsaved(closed.built));
+        CHECK(skatepark::load_park(*closed.store, next.parks().entry()).kept.park == closed.built);
+        if (!now_there.empty())
+            CHECK(closed.store->read(mine) == now_there);
+    }
+}
+
+TEST_CASE("After GO ON waited, the next BUILD and the next start still go on with the saved park" *
+          doctest::test_suite("long")) {
+    for (const bool closes : {false, true}) {
+        CAPTURE(closes);
+        const auto closed = closed_with_a_copy();
+        const auto text = closed.store->read(skatepark::unsaved_entry);
+        auto next = std::make_unique<Player>(Way::keys, desktop, closed.store);
+        closed.store->feels(MoodyStore::Mood::refuses_reading);
+        next->press(ParksButton::yes);
+        REQUIRE(next->parks().waiting());
+        next->touch.frames(60 * 5);
+        if (closes) {
+            next.reset();
+            closed.store->feels(MoodyStore::Mood::fine);
+            CHECK(closed.store->read(skatepark::unsaved_entry) == text);
+            next = std::make_unique<Player>(Way::keys, desktop, closed.store);
+        } else {
+            next->press(ParksButton::no);
+            REQUIRE_FALSE(next->parks().visible());
+            closed.store->feels(MoodyStore::Mood::fine);
+            CHECK(closed.store->read(skatepark::unsaved_entry) == text);
+            next->tap(Key::b);
+        }
+        REQUIRE(next->parks().visible());
+        REQUIRE(next->parks().page() == ParksPage::question);
+        CHECK(next->parks().told().find("Go on with") != std::string::npos);
+        next->press(ParksButton::yes);
+        CHECK(next->session->park() == closed.built);
+        CHECK(next->parks().entry() == mine);
+        CHECK(next->parks().told().find("could not be read") == std::string::npos);
+    }
 }
 
 TEST_CASE("A preview and a session without a store offer nothing and write nothing") {
