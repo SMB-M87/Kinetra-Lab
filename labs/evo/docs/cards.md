@@ -285,9 +285,9 @@ try: Send one of a long run and one of a short run: which still lives after five
 ```
 
 ```card id=evo.end.refused
-title: No room in the open world
+title: Not let in
 what: Why the open world did not let this line in. This run and that world are as they were.
-why: The open world has room for so many creatures, and for four lines from elsewhere.
+why: The open world takes four lines from elsewhere, so many creatures, and one kind of brain.
 try: Press AGAIN or LOOK IN LAB: every other button still works.
 ```
 

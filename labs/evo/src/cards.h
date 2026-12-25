@@ -448,9 +448,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         },
         kinetra::ui::ExplainCard{
             "evo.end.refused",
-            "No room in the open world",
+            "Not let in",
             "Why the open world did not let this line in. This run and that world are as they were.",
-            "The open world has room for so many creatures, and for four lines from elsewhere.",
+            "The open world takes four lines from elsewhere, so many creatures, and one kind of brain.",
             "Press AGAIN or LOOK IN LAB: every other button still works.",
             "labs/evo/docs/cards.md#the-end-of-a-run",
         },
