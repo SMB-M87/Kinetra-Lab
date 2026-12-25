@@ -144,9 +144,9 @@ class ParkWatch final : public WatchSession {
         runtime.begin(scene_.light.horizon);
         runtime.draw(scene_, camera_.eye(runtime.camera.viewport));
         if (watched_.frame_times) {
-            const auto times = kinetra::FrameTimeGraph::origin(runtime.camera.viewport);
+            const auto viewport = runtime.camera.viewport;
             kinetra::draw_frame_times(runtime, runtime.pacer().frame_times(),
-                                      times + kinetra::Vec2{0, kinetra::SettingsOverlay::toolbar_height});
+                                      watch_frame_times_origin(viewport));
         }
         screen_frame(guide_.shown_input(), runtime.camera, 0, &runtime);
         runtime.end();

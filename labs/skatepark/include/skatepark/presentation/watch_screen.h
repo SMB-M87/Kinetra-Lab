@@ -28,6 +28,7 @@ inline constexpr std::array watch_buttons{WatchAction::ride, WatchAction::camera
 
 std::array<ScreenButton, watch_buttons.size()> watch_screen_buttons(bool paused);
 kinetra::ui::Rect watch_button_rect(WatchAction action, kinetra::Vec2 viewport);
+kinetra::Vec2 watch_frame_times_origin(kinetra::Vec2 viewport);
 std::optional<WatchAction> watch_buttons_frame(kinetra::ui::Frame &frame,
                                                const kinetra::SettingsOverlay &settings,
                                                kinetra::Vec2 viewport, bool paused, ScreenWords &words);

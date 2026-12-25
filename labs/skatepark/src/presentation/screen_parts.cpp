@@ -1,5 +1,6 @@
 #include "skatepark/presentation/screen_parts.h"
 
+#include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/view/gestures.h>
 #include <kinetra/view/ui/touch_target.h>
@@ -65,6 +66,13 @@ std::vector<ui::Rect> button_rects(std::span<const ScreenButton> buttons, Vec2 v
         right -= width + button_gap;
     }
     return rects;
+}
+
+Vec2 frame_times_origin(std::span<const ui::Rect> buttons, Vec2 viewport) {
+    float top = kinetra::SettingsOverlay::toolbar_height;
+    for (const auto &button : buttons)
+        top = std::max(top, button.bottom() + kinetra::SettingsOverlay::toolbar_inset);
+    return kinetra::FrameTimeGraph::origin(viewport) + Vec2{0, top};
 }
 
 std::optional<std::size_t> buttons_frame(ui::Frame &frame, const kinetra::SettingsOverlay &settings,

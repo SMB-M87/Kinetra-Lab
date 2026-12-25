@@ -68,6 +68,10 @@ ui::Rect button_rect(RideAction action, Vec2 viewport) {
                                          : rects[static_cast<std::size_t>(found - screen_actions.begin())];
 }
 
+Vec2 ride_frame_times_origin(Vec2 viewport) {
+    return frame_times_origin(button_rects(screen_buttons(false), viewport), viewport);
+}
+
 std::optional<RideAction> buttons_frame(ui::Frame &frame, const kinetra::SettingsOverlay &settings,
                                         Vec2 viewport, bool paused, ScreenWords &words) {
     const auto pressed = buttons_frame(frame, settings, screen_buttons(paused), viewport, words);

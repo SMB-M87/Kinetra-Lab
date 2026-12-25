@@ -256,9 +256,10 @@ class ParkSession final : public RideSession {
             draw_rider(runtime.renderer(), rider_, {at.x, at.y}, above_ground(rider_), pixel);
         }
         if (frame_times_) {
-            const auto times = kinetra::FrameTimeGraph::origin(runtime.camera.viewport);
+            const auto viewport = runtime.camera.viewport;
             kinetra::draw_frame_times(runtime, runtime.pacer().frame_times(),
-                                      times + kinetra::Vec2{0, kinetra::SettingsOverlay::toolbar_height});
+                                      build_.open() ? frame_times_origin({}, viewport)
+                                                    : ride_frame_times_origin(viewport));
         }
         screen_frame(guide_.shown_input(), runtime.camera, 0, &runtime);
         runtime.end();
