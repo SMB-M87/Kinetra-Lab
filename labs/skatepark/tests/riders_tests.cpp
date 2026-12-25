@@ -182,6 +182,20 @@ TEST_CASE("A rider who stands at a run-up and points across the line soon rides 
     CHECK(rode >= 6);
 }
 
+TEST_CASE("A rider alone rides the only part within 20 s, wherever the rider starts" *
+          doctest::test_suite("long")) {
+    const auto park = bump_aslant(12);
+    REQUIRE(park_problems(park).empty());
+    for (std::uint32_t seed = 1; seed <= 8; ++seed) {
+        CAPTURE(seed);
+        Riders riders(park, 1, seed);
+        REQUIRE(riders.count() == 1);
+        for (int tick = 0; tick < 20 * feel::ticks_per_second && riders.rides(0)[1] == 0; ++tick)
+            riders.step();
+        CHECK(riders.rides(0)[1] > 0);
+    }
+}
+
 TEST_CASE("Riders ask for no more than a player's keys, buttons and stick can give") {
     const Park park{ground(12, 12)};
     Riders riders(park, 8, 2);

@@ -64,6 +64,9 @@ void ride_five_times(std::size_t which, std::size_t may_only_go_down) {
         Watch watch(kept.park, wanted, seed);
         REQUIRE(watch.riders.count() == wanted);
         watch.go(120);
+        CHECK(watch.falls() == 0);
+        CHECK(watch.nearest >= 2 * Riders::room);
+        CHECK(watch.on_the_grass == 0);
         const auto here = riders_without_a_part(watch);
         MESSAGE(kept.name << ", seed " << seed << ": " << here << " of " << wanted
                           << " riders without a part, fingerprint " << watch.riders.fingerprint());
