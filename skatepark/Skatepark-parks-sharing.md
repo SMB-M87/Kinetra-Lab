@@ -33,9 +33,14 @@ Nothing of yours is ever replaced:
 - **You changed the park since, and open its file again.** SAVE FIRST keeps your changes under a new name, which the question tells you. Then the file opens as it came.
 - **The file has no name for the park, or "Standard park".** It becomes the first free "Park 1", or "Standard park copy".
 
-A file that is broken, comes from a newer version, is over 2 MB or [is too much to draw](Skatepark-parks#when-something-goes-wrong) is refused with the reason, and nothing is kept. Drop one file at a time, because several at once are refused together.
+A file that is broken, comes from a newer version, is over 2 MB or [is too much to draw](Skatepark-parks#when-something-goes-wrong) is refused, and nothing is kept. The screen gives the reason first and the name of the file behind it, because a long name is cut off at the end and the advice has to stay.
 
-Files wait for their turn. One that you drop while a question is open comes after your answer. This also holds for the question about [a park you did not save](Skatepark-parks#after-closing-without-saving) at the start: GO ON WITH IT and THROW IT AWAY both open the file next. NOT NOW lets go of the file and says so, and the question stays; press it once more to ride.
+Drop one file at a time: several at once are refused together, without their names. Files that you drop one after another, while a question is open, wait for their turn and are opened after your answer. When more than one of those is refused, you read the reason of each:
+
+- **They share a reason.** You read it once, with the names behind it: "This file is not a park, or it is damaged. (broken.json, wrong.json)".
+- **The reasons differ, or the names are too long to stand together.** The messages take turns, because a phone has no room for all of them. Each stays for six seconds and begins with its number, such as "1 of 3:". After the last the first comes back, until you do something else or drop another file.
+
+Files also wait for the question about [a park you did not save](Skatepark-parks#after-closing-without-saving) at the start: GO ON WITH IT and THROW IT AWAY both open the file next. NOT NOW lets go of the file and says so, and the question stays; press it once more to ride.
 
 ## Who does what
 
