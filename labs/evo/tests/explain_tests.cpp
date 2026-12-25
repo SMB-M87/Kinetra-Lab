@@ -4914,6 +4914,86 @@ TEST_CASE("no point of GROUND's legend belongs to a button's touch target, howev
         }
 }
 
+namespace {
+evo::World opened_rift_with_ground() {
+    auto settings = settings_of(evo::Configuration::rift);
+    settings.ground.mode = evo::GroundMode::on;
+    settings.rocks = settings.food_at_start = settings.rescue_below = 0;
+    settings.founders = 96;
+    settings.mutate_founders = false;
+    settings.food_per_second = settings.rest_cost = settings.speed_cost = 0;
+    evo::Genome genome{};
+    genome[(evo::senses::count + 1) * evo::hidden_count + evo::hidden_count] = 4;
+    evo::World world(settings, 7, std::vector<evo::Founder>{{evo::Brain(genome), 0}});
+    for (int tick = 0; tick < 60 * 60 && !world.beyond_rift(); ++tick)
+        world.tick();
+    REQUIRE(world.beyond_rift());
+    return world;
+}
+
+evo::World patches_with_ground() {
+    auto settings = evo::with_patches(settings_of(evo::Configuration::meadow));
+    settings.ground.mode = evo::GroundMode::on;
+    std::mt19937 random(7);
+    return {settings, 7, std::vector<evo::Founder>{{evo::Brain::random(random, 0.6f), 0}}};
+}
+
+evo::World open_world_with_ground() {
+    auto settings = settings_of(evo::Configuration::open_world);
+    settings.ground.mode = evo::GroundMode::on;
+    return evo::stored_open_world(settings);
+}
+}
+
+TEST_CASE("with GROUND on, help names everything else as before in every view: food patches, squares of the "
+          "open world and the ground beyond the rift too, and GROUND only where the bare world was (#632)") {
+    struct Place {
+        std::string_view card;
+        evo::World world;
+        Vec2 at;
+    };
+    const auto patches = patches_with_ground(), rift = opened_rift_with_ground();
+    const std::vector<Place> places{
+        {"evo.object.patch", patches, patches.patches().front().center},
+        {"evo.object.square", open_world_with_ground(), {}},
+        {"evo.object.rift_beyond", rift, {rift.beyond_rift()->min.x, rift.beyond_rift()->center().y}}};
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views)
+        for (const auto &[card, world, at] : places) {
+            CAPTURE(view_name);
+            CAPTURE(card);
+            const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+            guide->view = view;
+            Window seen(evo::create_session(evo::World(world), guide), {{1280, 800}, false});
+            auto &application = seen.application();
+            application.set_view(evo::View::lab);
+            seen.camera.position = at;
+            seen.camera.pixels_per_unit = 24;
+            const auto names = [&] {
+                seen.frames();
+                std::vector<std::string> cards;
+                const kinetra::SceneCamera eye{seen.camera, view};
+                for (float y = 70; y < 690; y += 20)
+                    for (float x = 360; x < 1260; x += 20) {
+                        const auto *top = kinetra::ui::explained_at(seen.session->explained(), {x, y}, eye);
+                        cards.emplace_back(top ? top->card : std::string_view{});
+                    }
+                return cards;
+            };
+            const auto bare = names();
+            application.toggle(evo::SeeLayer::ground);
+            REQUIRE(application.sees(evo::SeeLayer::ground));
+            const auto layered = names();
+            CHECK(std::ranges::count(bare, card) >= 10);
+            CHECK(std::ranges::count(layered, "evo.overlay.ground") >= 10);
+            int wrong = 0;
+            for (std::size_t point = 0; point < bare.size(); ++point)
+                wrong += layered[point] != (bare[point] == evo::world_card(world.settings())
+                                                ? std::string("evo.overlay.ground")
+                                                : bare[point]);
+            CHECK(wrong == 0);
+        }
+}
+
 TEST_CASE("in a window of any size the sixth SEE button and GROUND's legend push nothing over anything else, "
           "and every button stays within reach (#632)") {
     for (const bool touch : {false, true})
