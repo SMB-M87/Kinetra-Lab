@@ -758,6 +758,47 @@ TEST_CASE("a new world rounds its routes, which keep their goal and the enemy's 
     CHECK_MESSAGE(rounded > turned / 2, "Most routes with a square corner kept one");
 }
 
+TEST_CASE("the rounded route of an elite and of a hunter leaves room for its own size (#247, #479)") {
+    int tighter = 0;
+    for (const AiState state : {AiState::pursue, AiState::hunt})
+        for (const std::uint32_t seed : {1u, 7u, 42u}) {
+            CAPTURE(int(state));
+            CAPTURE(seed);
+            auto world = std::make_unique<dotio::Simulation>();
+            world->initialize(seed);
+            const auto &navigation = world->grid().navigation();
+            std::mt19937 random(seed);
+            for (int pair = 0; pair < 40; ++pair) {
+                const auto from = free_cell(*world, random), to = free_cell(*world, random);
+                auto &enemy = wake(*world, 0, from);
+                const auto planned = dotio::plan_route(world->grid(), from, to);
+                enemy.set_elite(false);
+                const auto ordinary = enemy.smoothed(planned);
+                if (state == AiState::hunt)
+                    enter(enemy, state);
+                else
+                    enemy.set_elite(true);
+                REQUIRE(enemy.body.radius > dotio::Enemy::radius);
+                const auto touches = [&](std::span<const kinetra::Vec2> route) {
+                    auto previous = from;
+                    for (const auto waypoint : route) {
+                        if (!navigation.clear(previous, waypoint, {enemy.body.radius, enemy.body.radius}))
+                            return true;
+                        previous = waypoint;
+                    }
+                    return false;
+                };
+                const auto route = enemy.smoothed(planned);
+                REQUIRE_FALSE(route.empty());
+                CHECK(route.back() == to);
+                CHECK_FALSE_MESSAGE(touches(route), "A large enemy on a rounded leg touches a wall");
+                tighter += touches(ordinary);
+                enter(enemy, AiState::pursue);
+            }
+        }
+    CHECK_MESSAGE(tighter > 0, "No route told a large enemy from an ordinary one");
+}
+
 TEST_CASE("an enemy plans a route at every force and speed that validation accepts (#247)") {
     for (const float force : {0.f, std::numeric_limits<float>::min(), 1e-6f, 0.05f, dotio::max_state_force})
         for (const float multiplier : {0.f, 0.25f, 1.f, dotio::max_movement_multiplier}) {

@@ -1165,6 +1165,55 @@ TEST_CASE("a hunter that searches anew or sees the player leaves the horde's pla
     CHECK_FALSE(other.pursuit_goal);
 }
 
+TEST_CASE("a hunter that searches beside the horde is no part of the horde's expected pursuit (#248, #479)") {
+    const auto expected = [](int strength, bool hunts) {
+        auto world = block_between(strength);
+        auto &hunter = *world->hunter();
+        hunter.line_of_sight = !hunts;
+        for (const std::size_t slot : {100u, 101u}) {
+            auto &other = testing::wake(*world, slot, cell_center(26, 20 + int(slot - 100)));
+            other.reset();
+            testing::enter(other, testing::AiState::pursue);
+        }
+        world->plan_pursuits();
+        CHECK(world->hunter_search().has_value() == hunts);
+        return world->expected_pursuit();
+    };
+    for (const int strength : {0, 1, 2, 4}) {
+        CAPTURE(strength);
+        const auto beside = expected(strength, true);
+        CHECK(beside.has_value() == (strength > 0));
+        CHECK(beside == expected(strength, false));
+        if (!beside)
+            continue;
+        CHECK(beside->pursuers.size() == std::size_t(std::min(strength, 2)));
+        for (const auto &track : beside->pursuers)
+            CHECK((track.slot == 100 || track.slot == 101));
+    }
+}
+
+TEST_CASE("a level set for the horde's search leaves the hunter's as it is (#248, #479)") {
+    const auto searched = [](std::optional<StrengthLevel> level) {
+        auto world = block_between(2);
+        auto &other = testing::wake(*world, 100, cell_center(26, 23));
+        other.reset();
+        testing::enter(other, testing::AiState::pursue);
+        world->override_strength_level(level);
+        world->plan_pursuits();
+        REQUIRE(world->hunter_search());
+        CHECK(world->pursuit_group().has_value() == (!level || level->group_size > 0));
+        const auto &found = *world->hunter_search();
+        return std::tuple{found.goals, found.depth, found.nodes};
+    };
+    auto shallow = strength_levels[2];
+    shallow.budget = 20;
+    shallow.set_weights({.territory = 0, .exits = 0, .distance = 1});
+    const auto usual = searched(std::nullopt);
+    CHECK(std::get<2>(usual) > shallow.budget);
+    CHECK(searched(strength_levels[0]) == usual);
+    CHECK(searched(shallow) == usual);
+}
+
 TEST_CASE("the hunter's search counts on the hunter's own pace, not on a pursuer's (#479)") {
     const auto goals = [](float hunt, float pursue) {
         std::vector<std::pair<int, int>> chosen;

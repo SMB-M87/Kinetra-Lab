@@ -1,4 +1,5 @@
 #include "dotio/application.h"
+#include "dotio/navigation/route.h"
 #include "dotio/snapshot.h"
 #include "dotio/testing/worlds.h"
 
@@ -828,6 +829,85 @@ TEST_CASE("a dotio snapshot restores while a hunter searches, once it lost the p
         world.get_player().body.position = dotio::testing::cell_center(65, 30);
         REQUIRE(world.stream_around_player() != kinetra::Vec2{});
         restores();
+    }
+}
+
+TEST_CASE("a dotio run restored or copied while the horde and a hunter both search keeps the two plans apart "
+          "(#247, #479)" *
+          doctest::test_suite("long")) {
+    auto view = camera();
+    auto run = busy_run(7, 3);
+    const auto played = [](Application &each, kinetra::Camera2D &seen, int at) {
+        each.simulation().get_player().health = each.simulation().get_player().max_health;
+        frame(each, seen, at);
+    };
+    auto &world = run->simulation();
+    world.settings().first_hunter_seconds = 13;
+    int at = 0;
+    const auto both = [](Simulation &each) {
+        const auto plan = each.expected_pursuit();
+        return plan && plan->player.size() > 1 && each.hunter_search() &&
+               !each.hunter_search()->goals.empty();
+    };
+    for (; at < 6000 && !both(world); ++at)
+        played(*run, view, at);
+    REQUIRE(both(world));
+
+    const auto same = [](Simulation &one, Simulation &other) {
+        CHECK(one.expected_pursuit() == other.expected_pursuit());
+        REQUIRE(one.hunter_search().has_value() == other.hunter_search().has_value());
+        if (one.hunter_search()) {
+            CHECK(one.hunter_search()->slots == other.hunter_search()->slots);
+            CHECK(one.hunter_search()->goals == other.hunter_search()->goals);
+            CHECK(one.hunter_search()->nodes == other.hunter_search()->nodes);
+        }
+    };
+    const auto again = restored(snapshot_of(*run, std::uint64_t(at)));
+    const auto copy = run->copy();
+    auto again_view = view, copy_view = view;
+    int searched = 0;
+    for (const int end = at + 600; at < end; ++at) {
+        CAPTURE(at);
+        same(world, again->simulation());
+        same(world, copy->simulation());
+        searched += both(world);
+        played(*run, view, at);
+        played(*again, again_view, at);
+        played(*copy, copy_view, at);
+    }
+    CHECK(searched > 5);
+    CHECK(state_of(*again) == state_of(*run));
+    CHECK(state_of(*copy) == state_of(*run));
+}
+
+TEST_CASE("a hunter restored on its way goes on with the plan it had, instead of searching anew (#479)") {
+    Application run(42);
+    auto &world = run.simulation();
+    auto &hunter = dotio::testing::send_hunter(world, world.get_player().body.position);
+    for (auto &enemy : world.get_enemies())
+        enemy.is_active = &enemy == &hunter;
+    auto &grid = world.grid();
+    grid.fill(1);
+    dotio::testing::carve(grid, 60, 60, 66, 66);
+    for (int row = 61; row <= 65; ++row)
+        for (int column = 61; column <= 65; ++column)
+            grid.set_cell(row, column, 1);
+    world.get_player().body.position = dotio::testing::cell_center(60, 60);
+    hunter.body.position = dotio::testing::cell_center(66, 66);
+    hunter.line_of_sight = false;
+    world.plan_pursuits();
+    REQUIRE(hunter.pursuit_goal);
+    const auto goal = *hunter.pursuit_goal;
+    const auto nodes = world.hunter_search()->nodes;
+    const auto way = plan_route(grid, hunter.body.position, goal);
+    REQUIRE_FALSE(way.empty());
+    hunter.body.position = way.front();
+    const auto again = restored(snapshot_of(run));
+    for (auto *each : {&world, &again->simulation()}) {
+        each->plan_pursuits();
+        REQUIRE(each->hunter_search());
+        CHECK(each->hunter_search()->nodes == nodes);
+        CHECK(each->hunter()->pursuit_goal == goal);
     }
 }
 
