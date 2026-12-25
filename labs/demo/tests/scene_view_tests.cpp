@@ -300,9 +300,9 @@ Clicks clicked_everywhere(Runtime &runtime, const demo::Simulation &simulation, 
             const bool entrance_mark = std::ranges::any_of(rings, [&](const demo::EntranceRing &ring) {
                 return shows(pixel, ring.color) && on_entrance_mark(runtime, eye, at, ring);
             });
-            if (entrance_mark && !pointed.body && !body_under(simulation, eye, at)) {
+            if (entrance_mark && !body_under(simulation, eye, at)) {
                 ++clicks.marks;
-                clicks.wrong += distance(pointed.at, eye.ground(at)) > 0;
+                clicks.wrong += pointed.body || distance(pointed.at, eye.ground(at)) > 0;
                 continue;
             }
             clicks.in_marks += entrance_mark;
