@@ -231,8 +231,10 @@ bool World::blocked(kinetra::Vec2 from, kinetra::Vec2 to) const {
     const auto crossed = [&](const kinetra::Aabb &wall) {
         return kinetra::swept_box_overlaps(from, to, {}, kinetra::box_body(wall));
     };
-    return walled_off(from, to) || std::ranges::any_of(walls_, crossed) ||
-           (rift_gate_ && crossed(*rift_gate_));
+    if (has_regions() &&
+        std::ranges::any_of(region_walls(kinetra::Aabb{from, from}.merged({to, to})), crossed))
+        return true;
+    return std::ranges::any_of(walls_, crossed) || (rift_gate_ && crossed(*rift_gate_));
 }
 
 bool World::clear(kinetra::Vec2 center, float radius) const {

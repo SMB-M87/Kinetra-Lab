@@ -3,6 +3,7 @@
 #include "evo/inspection.h"
 #include "evo/observatory.h"
 #include "evo/open_world.h"
+#include "evo/regions.h"
 #include "evo/roads.h"
 #include "evo/world.h"
 #include "record_lines.h"
@@ -21,6 +22,7 @@
 #include <iterator>
 #include <optional>
 #include <random>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -149,6 +151,7 @@ evo::World of(const Scene &scene, evo::RoadMode mode) {
                 for (std::size_t hut = 0; hut < evo::hut_limit; ++hut)
                     line += ' ' + hex(0) + ' ' + hex(0);
                 line += " 0 0 0 " + hex(0) + " 0 0 0 0";
+                line += empty.river() ? " 0" : "";
             }
         } else if (line == "roads 0" && !scene.squares.empty()) {
             line = scene.squares;
@@ -656,6 +659,17 @@ evo::Creature loaded_at(const evo::World &world, kinetra::Vec2 at) {
     creature.position = at;
     return creature;
 }
+
+bool enters(std::span<const kinetra::Aabb> walls, kinetra::Vec2 from, kinetra::Vec2 to) {
+    return std::ranges::any_of(walls, [&](const kinetra::Aabb &wall) {
+        for (int part = 0; part <= 64; ++part) {
+            const auto point = from + (to - from) * (static_cast<float>(part) / 64);
+            if (point.x > wall.min.x && point.x < wall.max.x && point.y > wall.min.y && point.y < wall.max.y)
+                return true;
+        }
+        return false;
+    });
+}
 }
 
 TEST_CASE("the wear on the ground is the distance walked over it, wherever and in whatever strides (#580)") {
@@ -844,16 +858,7 @@ TEST_CASE("in a maze no load is drawn to a road behind a wall, and one in the op
             const auto aim = world.attractor_of(loaded_at(world, at));
             REQUIRE(aim);
             const auto crosses = [&](kinetra::Vec2 goal) {
-                const auto to = at + kinetra::normalized(goal - at) * 4;
-                return std::ranges::any_of(world.walls(), [&](const kinetra::Aabb &wall) {
-                    for (int part = 0; part <= 64; ++part) {
-                        const auto point = at + (to - at) * (static_cast<float>(part) / 64);
-                        if (point.x > wall.min.x && point.x < wall.max.x && point.y > wall.min.y &&
-                            point.y < wall.max.y)
-                            return true;
-                    }
-                    return false;
-                });
+                return enters(world.walls(), at, at + kinetra::normalized(goal - at) * 4);
             };
             if (*aim != east) {
                 ++bent;
@@ -863,6 +868,72 @@ TEST_CASE("in a maze no load is drawn to a road behind a wall, and one in the op
         }
     CHECK(bent > 20);
     CHECK(kept_by_a_wall > 5);
+}
+
+TEST_CASE(
+    "no load is drawn to a road behind water, stone or a shut gate, wherever a world keeps them (#580)") {
+    struct Place {
+        std::string_view name;
+        evo::Habitat habitat;
+        kinetra::Vec2 camp;
+        kinetra::Aabb area;
+    };
+    const auto river = evo::region_river();
+    const std::array places{
+        Place{"the river of the large world",
+              evo::Habitat::regions,
+              {river.near_x - 3, 30},
+              {{river.near_x - 6, -20}, {river.near_x, 20}}},
+        Place{"the maze of the large world", evo::Habitat::regions, {-49, 110}, {{-90, 70}, {-6, 154}}},
+        Place{"the gate of the large world", evo::Habitat::regions, {-92, 30}, {{-96, -20}, {-90, 20}}},
+        Place{"the gate of the rift", evo::Habitat::rift, {44, 20}, {{40, -20}, {48, 14}}},
+    };
+    for (const auto &place : places) {
+        CAPTURE(place.name);
+        const auto around = place.area.expanded({6, 6});
+        const Scene scene{
+            .walkers = {{place.area.center()}}, .camps = {place.camp}, .habitat = place.habitat};
+        const auto bare_world = of(scene, evo::RoadMode::on);
+        auto walls = evo::region_walls(around);
+        if (!bare_world.has_regions())
+            walls.assign(bare_world.walls().begin(), bare_world.walls().end());
+        REQUIRE(bare_world.rift_gate());
+        walls.push_back(*bare_world.rift_gate());
+        std::string worn;
+        int count = 0;
+        for (int column = static_cast<int>(around.min.x) / 2; column < static_cast<int>(around.max.x) / 2;
+             ++column)
+            for (int row = static_cast<int>(around.min.y) / 2; row < static_cast<int>(around.max.y) / 2;
+                 ++row) {
+                const kinetra::Vec2 center{static_cast<float>(2 * column + 1),
+                                           static_cast<float>(2 * row + 1)};
+                if ((column + row) % 2 != 0 || enters(walls, center, center))
+                    continue;
+                worn += "\no " + std::to_string(column) + ' ' + std::to_string(row) + ' ' + hex(6);
+                ++count;
+            }
+        auto trodden = scene;
+        trodden.squares = "roads " + std::to_string(count) + worn;
+        const auto world = of(trodden, evo::RoadMode::on);
+        int bent = 0, kept_by_a_wall = 0, drawn_into_a_wall = 0;
+        for (float x = place.area.min.x + 0.25f; x < place.area.max.x; x += 0.5f)
+            for (float y = place.area.min.y + 0.25f; y < place.area.max.y; y += 0.5f) {
+                const kinetra::Vec2 at{x, y};
+                const auto aim = world.attractor_of(loaded_at(world, at));
+                if (!aim || enters(walls, at, at))
+                    continue;
+                const auto crosses = [&](kinetra::Vec2 goal) {
+                    return enters(walls, at, at + kinetra::normalized(goal - at) * 4);
+                };
+                const auto free_way = world.roads()->aim(at, place.camp, open_ground);
+                bent += *aim != place.camp ? 1 : 0;
+                drawn_into_a_wall += *aim != place.camp && crosses(*aim) ? 1 : 0;
+                kept_by_a_wall += free_way != place.camp && crosses(free_way) ? 1 : 0;
+            }
+        CHECK(drawn_into_a_wall == 0);
+        CHECK(bent > 20);
+        CHECK(kept_by_a_wall > 5);
+    }
 }
 
 TEST_CASE("the river's way home wears the ground but bends to no road (#580)") {
