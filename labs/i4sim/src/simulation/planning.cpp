@@ -350,6 +350,7 @@ void Planning::invalidate(const Fleet &fleet, std::size_t index, double now) {
 
 void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double now) {
     const double behind = motion.settings.speed * plan_interval_seconds;
+    const double braking = braking_distance(motion.speed, motion.acceleration_limit);
     for (std::size_t index = 0; index < plans_.size(); ++index) {
         const auto &mover = fleet.movers[index];
         auto &plan = plans_[index];
@@ -373,6 +374,10 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
             continue;
         }
         const Vec2 goal = planned_goal(fleet, motion, index);
+        const double off = distance(mover.body.position, planned_position(plan, now));
+        const bool stopped_elsewhere = !plan.planned && off > braking &&
+                                       length(mover.body.velocity) < motion.stop_speed &&
+                                       now - plan.tried >= plan_interval_seconds;
         if (!plan.moving || goal != plan.destination) {
             ++counts_.goals;
             plan.moving = true;
@@ -381,7 +386,7 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
             plan.promised.reset();
             plan.blocked = false;
             pending_[index] = PlanCause::goal;
-        } else if (distance(mover.body.position, planned_position(plan, now)) > behind) {
+        } else if (off > behind || stopped_elsewhere) {
             plan.blocked = false;
             pending_[index] = PlanCause::left;
         } else if (plan.planned && now >= plan.tried + planning_horizon_seconds / 2) {

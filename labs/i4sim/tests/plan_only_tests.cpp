@@ -465,6 +465,27 @@ TEST_CASE("a mover whose goal is taken gets no plan, tries nothing while it is, 
     CHECK(set.planning.check(set.fleet).conflicts == 0);
 }
 
+TEST_CASE("a mover without a plan that stops elsewhere is planned from there, and not while it drives") {
+    const Vec2 from = cell(2, 6), taken = cell(8, 6), stop = from + Vec2{50, 0};
+    SetFloor set({from, taken});
+    set.send(0, taken);
+    set.step();
+    REQUIRE_FALSE(set.plan(0).planned);
+    auto &body = set.fleet.movers[0].body;
+    body.position = stop;
+    body.velocity = {set.motion.speed, 0};
+    set.step(2 * detail::plan_interval_seconds);
+    CHECK(set.plan(0).position == from);
+    body.velocity = {};
+    set.step();
+    CHECK(set.plan(0).position == stop);
+    CHECK(set.caused(PlanCause::left) == 1);
+    const auto plans = set.planning.counts().plans;
+    body.position = stop + Vec2{5, 0};
+    set.step(2 * detail::plan_interval_seconds);
+    CHECK(set.planning.counts().plans == plans);
+}
+
 TEST_CASE("a mover held by the operator claims the place it stands on and has a plan again when let go") {
     const Vec2 west = cell(2, 6), east = cell(10, 6), middle = cell(6, 6);
     SetFloor set({west, middle});
