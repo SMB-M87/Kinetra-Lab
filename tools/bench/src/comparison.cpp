@@ -643,6 +643,8 @@ void write_scenario_gates(std::ostream &out, const Objective &objective, const C
                 << (row.verdict ? verdict_name(*row.verdict) : "left out, zero in every run")
                 << (row.evidence == Evidence::one_side ? ", zero in every run on one side" : "") << " |\n";
         }
+        if (const auto unjudged = unjudged_scenarios(objective, gate, result); !unjudged.empty())
+            out << "\nOf this gate's scenarios " << unjudged_text(unjudged) << ".\n";
     }
 }
 
@@ -731,8 +733,10 @@ std::string scenario_gate_text(const Objective &objective, std::size_t g, const 
     for (const auto *row : failing_scenarios(gate, result))
         names += (names.empty() ? "" : ", ") + row->scenario + " (" +
                  std::string(verdict_name(*row->verdict)) + ", " + change_text(*row) + ")";
+    const auto unjudged = unjudged_scenarios(objective, gate, result);
     return objective.metrics[gate.metric].label +
-           " per scenario, a gate: " + (names.empty() ? "no scenario to judge" : names);
+           " per scenario, a gate: " + (names.empty() ? "no scenario to judge" : names) +
+           (unjudged.empty() ? "" : ", " + unjudged_text(unjudged));
 }
 
 void write_descriptive(std::ostream &out, const Objective &objective, const CandidateResult &result) {
@@ -794,6 +798,11 @@ bool ScenarioGate::covers(std::string_view scenario) const {
 
 bool Objective::gated(std::size_t t) const {
     return std::find(gates.begin(), gates.end(), t) != gates.end();
+}
+
+bool CandidateResult::scenario_gate_failed(std::size_t g) const {
+    return std::find(failed_scenario_gates.begin(), failed_scenario_gates.end(), g) !=
+           failed_scenario_gates.end();
 }
 
 namespace {
@@ -972,6 +981,28 @@ std::vector<const ComparisonRow *> failing_scenarios(const ScenarioGate &gate,
     return failing;
 }
 
+std::vector<std::string> unjudged_scenarios(std::span<const std::string> gate,
+                                            std::span<const std::string> experiment,
+                                            std::span<const std::string> ran) {
+    std::vector<std::string> unjudged;
+    for (const auto &scenario : gate.empty() ? experiment : gate)
+        if (std::find(ran.begin(), ran.end(), scenario) == ran.end())
+            unjudged.push_back(scenario);
+    return unjudged;
+}
+
+std::vector<std::string> unjudged_scenarios(const Objective &objective, const ScenarioGate &gate,
+                                            const CandidateResult &result) {
+    std::vector<std::string> ran;
+    for (const auto r : covered_rows(gate, result))
+        ran.push_back(result.rows[r].scenario);
+    return unjudged_scenarios(gate.scenarios, objective.scenarios, ran);
+}
+
+std::string unjudged_text(std::span<const std::string> scenarios) {
+    return scenarios.empty() ? "" : "not judged: " + listed(scenarios) + " (did not run)";
+}
+
 int verdict_status(std::span<const CandidateResult> results) {
     const auto any = [&](Verdict verdict) {
         return std::any_of(results.begin(), results.end(),
@@ -989,7 +1020,7 @@ std::string comparison_csv(const Objective &objective, std::span<const Candidate
            "low,"
            "high,confidence,relative_change,relative_low,relative_high,effect_size,wins,ties,losses,"
            "correlation,p_value,margin,verdict,worst_seed,worst_value,worst_replay\n";
-    for (const auto &result : results)
+    for (const auto &result : results) {
         for (const auto &row : result.rows) {
             write_csv_field(out, result.candidate);
             out << ',';
@@ -1012,6 +1043,16 @@ std::string comparison_csv(const Objective &objective, std::span<const Candidate
             write_csv_field(out, row.worst_replay);
             out << '\n';
         }
+        for (const auto &gate : objective.scenario_gates)
+            for (const auto &scenario : unjudged_scenarios(objective, gate, result)) {
+                write_csv_field(out, result.candidate);
+                out << ',';
+                write_csv_field(out, result.baseline);
+                out << ',' << objective.metrics[gate.metric].name << ',';
+                write_csv_field(out, scenario);
+                out << ",,0" << std::string(18, ',') << "not judged,,,\n";
+            }
+    }
     return out.str();
 }
 
@@ -1067,6 +1108,13 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
                     out << " or left out";
                     break;
                 }
+        }
+        for (std::size_t g = 0; g < objective.scenario_gates.size(); ++g) {
+            const auto &gate = objective.scenario_gates[g];
+            const auto unjudged = unjudged_scenarios(objective, gate, result);
+            if (!unjudged.empty() && !result.scenario_gate_failed(g))
+                out << "; " << objective.metrics[gate.metric].label << " per scenario, a gate, "
+                    << unjudged_text(unjudged);
         }
         out << " |\n";
     }

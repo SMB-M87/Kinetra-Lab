@@ -375,6 +375,19 @@ std::string validation_experiment(const TuningFile &tuning, const ExperimentFile
     return experiment.dump(2) + "\n";
 }
 
+std::vector<std::string> unjudged_gates(const ExperimentFile &experiment, const ExperimentFile &training) {
+    std::vector<std::string> gates;
+    for (const auto &gate : experiment.gates) {
+        if (!gate.scenarios)
+            continue;
+        const auto unjudged =
+            unjudged_scenarios(*gate.scenarios, experiment.matrix.scenarios, training.matrix.scenarios);
+        if (!unjudged.empty())
+            gates.push_back("`" + gate.metric + "` per scenario, " + unjudged_text(unjudged));
+    }
+    return gates;
+}
+
 Score score_runs(std::span<const RunValues> baseline, std::span<const RunValues> candidate,
                  std::size_t metric, Direction direction) {
     if (candidate.empty())
@@ -608,6 +621,9 @@ std::string tuning_markdown(const TuningReport &report) {
             << " |\n";
     }
     out << '\n';
+    std::string unjudged;
+    for (const auto &gate : report.unjudged_gates)
+        unjudged += "; " + gate;
     if (report.gate_status)
         out << "The comparison of `tuned` with `" << report.baseline
             << "` on these seeds, by the experiment's "
@@ -615,7 +631,7 @@ std::string tuning_markdown(const TuningReport &report) {
             << (*report.gate_status == 0   ? "passes"
                 : *report.gate_status == 3 ? "is inconclusive"
                                            : "fails")
-            << ": `" << report.validation_report << "`.\n\n";
+            << ": `" << report.validation_report << "`" << unjudged << ".\n\n";
     else
         out << "The experiment has nothing to compare by (Dotio without gates), so only the worst seeds "
                "decide.\n\n";
@@ -624,7 +640,8 @@ std::string tuning_markdown(const TuningReport &report) {
         << (status != 0 ? "the tuned variant does not pass"
             : report.gate_status
                 ? "the tuned variant passes: every constraint in training, a better worst "
-                  "held-out seed in every scored scenario and the comparison on held-out seeds."
+                  "held-out seed in every scored scenario and the comparison on held-out seeds" +
+                      unjudged + "."
                 : "the tuned variant passes: every constraint in training and a better worst "
                   "held-out seed in every scored scenario.")
         << (status == 0                    ? ""
@@ -632,8 +649,8 @@ std::string tuning_markdown(const TuningReport &report) {
             : !unmeasured.empty() ? ": it measures nothing of the tuned metric on the held-out seeds."
             : !worst_seeds_better(report.validation_baseline, report.validation_tuned, direction)
                 ? ": its worst held-out seed is not better in every scored scenario, or worse in another."
-            : status == 3 ? ": the comparison on held-out seeds is inconclusive."
-                          : ": the comparison on held-out seeds fails.")
+            : status == 3 ? ": the comparison on held-out seeds is inconclusive" + unjudged + "."
+                          : ": the comparison on held-out seeds fails" + unjudged + ".")
         << "\n\n## The tuned variant\n\n```json\n"
         << Json::parse(report.tuned_settings).dump(2) << "\n```\n";
     return out.str();

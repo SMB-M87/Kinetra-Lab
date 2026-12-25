@@ -45,8 +45,10 @@ template <class Metrics> std::vector<Metric> metrics_of(double seconds) {
     return metrics;
 }
 
-template <class Metrics> Objective objective_of(std::span<const Gate> gates, double seconds) {
+template <class Metrics>
+Objective objective_of(std::span<const Gate> gates, double seconds, std::vector<std::string> scenarios = {}) {
     Objective objective;
+    objective.scenarios = std::move(scenarios);
     objective.metrics = metrics_of<Metrics>(seconds);
     for (const auto &tier : Metrics::objective) {
         const auto match = std::find_if(objective.metrics.begin(), objective.metrics.end(),

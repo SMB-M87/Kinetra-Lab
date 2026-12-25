@@ -1504,3 +1504,80 @@ TEST_CASE("a report without tiers has no empty table, and a gate per scenario is
                                  {"Test", {}})
               .find("the tiers' at the confidence Holm's correction") != std::string::npos);
 }
+
+TEST_CASE("a gate per scenario names the scenarios it covers that did not run") {
+    auto declared = objective();
+    declared.scenarios = {"small", "medium", "large"};
+    const auto listed = bench::with_scenario_gate(declared, "products_per_hour", 0.05,
+                                                  bench::Rule::equivalent, 0, {"large", "small", "medium"});
+    const auto each = bench::with_scenario_gate(declared, "products_per_hour", 0.05);
+    const auto small_runs = [](const std::string &variant, const Values &values) {
+        auto list = runs(variant, values);
+        std::erase_if(list, [](const bench::RunValues &run) { return run.scenario != "small"; });
+        return list;
+    };
+    const auto compared = [&](const bench::Objective &gated, const Values &candidate) {
+        auto all = small_runs("base", baseline_values);
+        const auto others = small_runs("candidate", candidate);
+        all.insert(all.end(), others.begin(), others.end());
+        return bench::compare(gated, bench::pair_variants(all, "base"));
+    };
+    const auto lines_with = [](const std::string &text, const std::string &part) {
+        std::size_t count = 0;
+        for (auto at = text.find(part); at != std::string::npos; at = text.find(part, at + 1))
+            ++count;
+        return count;
+    };
+
+    const std::pair<const bench::Objective *, std::string> gates[]{
+        {&listed, "not judged: large, medium (did not run)"},
+        {&each, "not judged: medium, large (did not run)"}};
+    for (const auto &[gated, missing] : gates) {
+        CAPTURE(missing);
+        const auto same = compared(*gated, baseline_values);
+        CHECK(same.at(0).verdict == bench::Verdict::equivalent);
+        CHECK(bench::verdict_status(same) == 0);
+        const auto passed = bench::report_markdown(*gated, same, {"Test", {}});
+        CHECK(passed.find("| every gate passes; products per scenario, a gate, " + missing + " |") !=
+              std::string::npos);
+        CHECK(passed.find("Of this gate's scenarios " + missing + ".\n") != std::string::npos);
+        const auto csv = bench::comparison_csv(*gated, same);
+        CHECK(csv.find("\ncandidate,base,products_per_hour,medium,,0,,,,,,,,,,,,,,,,,,not judged,,,\n") !=
+              std::string::npos);
+        CHECK(csv.find("\ncandidate,base,products_per_hour,large,,0,") != std::string::npos);
+        CHECK(lines_with(csv, "not judged") == 2);
+
+        const auto loss = compared(
+            *gated, changed([](std::vector<double> &v, std::size_t, std::uint32_t) { v[1] *= 0.8; }));
+        CHECK(bench::verdict_status(loss) == 1);
+        CHECK(bench::report_markdown(*gated, loss, {"Test", {}})
+                  .find("products per scenario, a gate: small (worse, -20.0 %), " + missing + " |") !=
+              std::string::npos);
+    }
+
+    const auto elsewhere =
+        bench::with_scenario_gate(declared, "products_per_hour", 0.05, bench::Rule::equivalent, 0, {"large"});
+    const auto none = compared(elsewhere, baseline_values);
+    CHECK(bench::verdict_status(none) == 3);
+    CHECK(
+        bench::report_markdown(elsewhere, none, {"Test", {}})
+            .find("products per scenario, a gate: no scenario to judge, not judged: large (did not run) |") !=
+        std::string::npos);
+}
+
+TEST_CASE("a gate per scenario whose scenarios all ran says nothing of scenarios that did not") {
+    auto declared = objective();
+    declared.scenarios = {"small", "large"};
+    const auto pairs = paired(baseline_values, {baseline_values});
+    for (const auto &scenarios : {std::vector<std::string>{}, std::vector<std::string>{"large"}}) {
+        const auto undeclared = bench::with_scenario_gate(objective(), "products_per_hour", 0.05,
+                                                          bench::Rule::equivalent, 0, scenarios);
+        const auto gated = bench::with_scenario_gate(declared, "products_per_hour", 0.05,
+                                                     bench::Rule::equivalent, 0, scenarios);
+        const auto results = bench::compare(gated, pairs);
+        const auto report = bench::report_markdown(gated, results, {"Test", {}});
+        CHECK(report.find("not judged") == std::string::npos);
+        CHECK(report == bench::report_markdown(undeclared, bench::compare(undeclared, pairs), {"Test", {}}));
+        CHECK(bench::comparison_csv(gated, results).find("not judged") == std::string::npos);
+    }
+}

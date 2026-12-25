@@ -61,15 +61,6 @@ std::string seconds_text(double seconds) {
     return out.str();
 }
 
-template <class Metrics>
-bench::Objective gated_objective(const bench::ExperimentFile &experiment, const std::filesystem::path &file) {
-    try {
-        return bench::objective_of<Metrics>(experiment.gates, experiment.seconds);
-    } catch (const std::invalid_argument &e) {
-        throw std::runtime_error(file.string() + ": " + e.what());
-    }
-}
-
 int write_comparison(const bench::Objective &objective, std::span<const bench::Pairing> pairings,
                      const bench::ReportContext &context, const std::optional<std::filesystem::path> &output);
 
@@ -80,11 +71,22 @@ struct RunOptions {
     unsigned jobs = kinetra::default_jobs();
     bool events = false;
     kinetra::ExperimentFilter filter;
+    std::optional<bench::ExperimentFile> gates_of;
 
     bool filtered() const {
         return !filter.variants.empty() || !filter.scenarios.empty() || !filter.seeds.empty();
     }
 };
+
+template <class Metrics>
+bench::Objective gated_objective(const bench::ExperimentFile &experiment, const RunOptions &options) {
+    const auto &declared = options.gates_of ? *options.gates_of : experiment;
+    try {
+        return bench::objective_of<Metrics>(declared.gates, experiment.seconds, declared.matrix.scenarios);
+    } catch (const std::invalid_argument &e) {
+        throw std::runtime_error(options.file.string() + ": " + e.what());
+    }
+}
 
 template <typename Number> Number number(std::string_view text, const char *option) {
     return kinetra_lab::number_argument<Number>(text, std::string(option) +
@@ -387,7 +389,7 @@ int run_experiment_file(const RunOptions &options, const std::filesystem::path &
                                              experiment.seconds, base, experiment.warmup_seconds);
         });
         const i4sim::test::BenchMetrics metrics(experiment.matrix.variants, experiment.variant_settings);
-        const auto objective = gated_objective<i4sim::test::BenchMetrics>(experiment, options.file);
+        const auto objective = gated_objective<i4sim::test::BenchMetrics>(experiment, options);
         return run_with(adapter, experiment, options, &metrics, &objective);
     }
     if (experiment.lab == "dotio") {
@@ -401,7 +403,7 @@ int run_experiment_file(const RunOptions &options, const std::filesystem::path &
         if (experiment.gates.empty())
             return run_with(adapter, experiment, options);
         const dotio::testing::BenchMetrics metrics;
-        const auto objective = gated_objective<dotio::testing::BenchMetrics>(experiment, options.file);
+        const auto objective = gated_objective<dotio::testing::BenchMetrics>(experiment, options);
         return run_with(adapter, experiment, options, &metrics, &objective);
     }
     if (experiment.lab == "demo") {
@@ -413,7 +415,7 @@ int run_experiment_file(const RunOptions &options, const std::filesystem::path &
                                                experiment.seconds);
         });
         const demo::testing::BenchMetrics metrics;
-        const auto objective = gated_objective<demo::testing::BenchMetrics>(experiment, options.file);
+        const auto objective = gated_objective<demo::testing::BenchMetrics>(experiment, options);
         return run_with(adapter, experiment, options, &metrics, &objective);
     }
     if (experiment.lab == "evo") {
@@ -427,7 +429,7 @@ int run_experiment_file(const RunOptions &options, const std::filesystem::path &
         if (experiment.gates.empty())
             return run_with(adapter, experiment, options);
         const evo::testing::BenchMetrics metrics;
-        const auto objective = gated_objective<evo::testing::BenchMetrics>(experiment, options.file);
+        const auto objective = gated_objective<evo::testing::BenchMetrics>(experiment, options);
         return run_with(adapter, experiment, options, &metrics, &objective);
     }
     throw std::runtime_error(options.file.string() + ": Unknown lab " + experiment.lab +
@@ -456,12 +458,17 @@ int write_comparison(const bench::Objective &objective, std::span<const bench::P
         const auto print_scenario_gate = [&](std::size_t g) {
             const auto &gate = objective.scenario_gates[g];
             const auto failing = bench::failing_scenarios(gate, result);
+            const auto unjudged = bench::unjudged_text(bench::unjudged_scenarios(objective, gate, result));
+            const bool failed = result.scenario_gate_failed(g);
+            if (!failed && unjudged.empty())
+                return;
             std::cout << "; gate " << objective.metrics[gate.metric].name << " per scenario: ";
             for (const auto *row : failing)
                 std::cout << (row == failing.front() ? "" : ", ") << row->scenario << ' '
                           << bench::verdict_name(*row->verdict);
-            if (failing.empty())
+            if (failed && failing.empty())
                 std::cout << "no scenario to judge";
+            std::cout << (failed && !unjudged.empty() ? ", " : "") << unjudged;
         };
         if (result.deciding_scenario_gate)
             print_scenario_gate(*result.deciding_scenario_gate);
@@ -472,6 +479,9 @@ int write_comparison(const bench::Objective &objective, std::span<const bench::P
         }
         for (const auto g : result.failed_scenario_gates)
             if (g != result.deciding_scenario_gate)
+                print_scenario_gate(g);
+        for (std::size_t g = 0; g < objective.scenario_gates.size(); ++g)
+            if (!result.scenario_gate_failed(g))
                 print_scenario_gate(g);
         for (const auto t : result.findings) {
             const auto &row = result.rows.at(objective.tiers[t].metric);
@@ -512,8 +522,9 @@ int compare_outputs(const Metrics &metrics, const bench::ExperimentFile &experim
         bench::run_values(metrics, Adapter::columns, baseline.runs, directories[0].string() + "/runs.csv"),
         bench::run_values(metrics, Adapter::columns, candidate.runs, directories[1].string() + "/runs.csv"),
         "the baseline output");
-    return write_comparison(bench::objective_of<Metrics>(experiment.gates, experiment.seconds), pairings,
-                            context, output);
+    return write_comparison(
+        bench::objective_of<Metrics>(experiment.gates, experiment.seconds, experiment.matrix.scenarios),
+        pairings, context, output);
 }
 
 int compare_command(int argc, char **argv) {
@@ -867,6 +878,8 @@ template <class Adapter, class Metrics, class MakeAdapter, class MakeMetrics> cl
         run.file = file;
         run.output = output;
         run.jobs = options_.jobs;
+        run.gates_of = bench::load_experiment_file(experiment_path_);
+        report.unjudged_gates = bench::unjudged_gates(*run.gates_of, training_);
         const int status = run_experiment_file(run, experiment_path_.parent_path());
         const auto held_out =
             bench::run_values(make_metrics_(bench::load_experiment_file(file)), Adapter::columns,

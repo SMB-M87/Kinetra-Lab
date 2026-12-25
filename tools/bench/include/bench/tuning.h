@@ -70,6 +70,8 @@ struct Score {
     std::size_t worst{};
 };
 
+std::vector<std::string> unjudged_gates(const ExperimentFile &experiment, const ExperimentFile &training);
+
 Score score_runs(std::span<const RunValues> baseline, std::span<const RunValues> candidate,
                  std::size_t metric, Direction direction);
 
@@ -121,6 +123,7 @@ struct TuningReport {
     Score validation_baseline, validation_tuned;
     std::optional<int> gate_status;
     std::string validation_report;
+    std::vector<std::string> unjudged_gates{};
 };
 
 bool worst_seeds_better(const Score &baseline, const Score &tuned, Direction direction);

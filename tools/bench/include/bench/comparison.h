@@ -61,6 +61,7 @@ struct Objective {
     std::vector<Tier> tiers;
     std::vector<std::size_t> gates;
     std::vector<ScenarioGate> scenario_gates{};
+    std::vector<std::string> scenarios{};
 
     bool gated(std::size_t t) const;
     bool has_gates() const { return !gates.empty() || !scenario_gates.empty(); }
@@ -152,6 +153,8 @@ struct CandidateResult {
     std::vector<std::optional<Verdict>> scenario_gate_verdicts;
     std::optional<std::size_t> deciding_scenario_gate;
     std::vector<std::size_t> failed_scenario_gates;
+
+    bool scenario_gate_failed(std::size_t g) const;
 };
 
 struct ComparisonSettings {
@@ -163,6 +166,15 @@ std::vector<CandidateResult> compare(const Objective &objective, std::span<const
                                      const ComparisonSettings &settings = {});
 
 std::vector<const ComparisonRow *> failing_scenarios(const ScenarioGate &gate, const CandidateResult &result);
+
+std::vector<std::string> unjudged_scenarios(std::span<const std::string> gate,
+                                            std::span<const std::string> experiment,
+                                            std::span<const std::string> ran);
+
+std::vector<std::string> unjudged_scenarios(const Objective &objective, const ScenarioGate &gate,
+                                            const CandidateResult &result);
+
+std::string unjudged_text(std::span<const std::string> scenarios);
 
 int verdict_status(std::span<const CandidateResult> results);
 

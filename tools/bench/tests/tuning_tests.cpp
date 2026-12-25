@@ -417,6 +417,19 @@ TEST_CASE("tuning.csv holds every candidate exactly, and the report concludes fr
     CHECK(passed.find("| hard | 1 | 3 | 1 | 1.5 | yes |") != std::string::npos);
     CHECK(passed.find("**Conclusion:** the tuned variant passes") != std::string::npos);
     CHECK(passed.find("\"pursue\": 0.3") != std::string::npos);
+    CHECK(passed.find("not judged") == std::string::npos);
+    report.unjudged_gates = {"`stuck` per scenario, not judged: easy (did not run)"};
+    const auto partly = bench::tuning_markdown(report);
+    CHECK(partly.find("passes: `validation/report.md`; `stuck` per scenario, not judged: easy (did not "
+                      "run).\n") != std::string::npos);
+    CHECK(partly.find("and the comparison on held-out seeds; `stuck` per scenario, not judged: easy (did not "
+                      "run).\n") != std::string::npos);
+    CHECK(bench::tuning_status(report) == 0);
+    report.gate_status = 3;
+    CHECK(bench::tuning_markdown(report).find(
+              "held-out seeds is inconclusive; `stuck` per scenario, not judged: easy (did not run).\n") !=
+          std::string::npos);
+    report.unjudged_gates.clear();
     report.gate_status = 3;
     CHECK(bench::tuning_status(report) == 3);
     report.gate_status = 1;
@@ -542,6 +555,14 @@ TEST_CASE("a constraint per scenario names scenarios of the tuning, and the vali
         const auto training = bench::training_experiment(each, bench::parse_experiment_file(text));
         return bench::parse_experiment_file(bench::validation_experiment(each, training, text, "{}")).gates;
     };
+    const auto unjudged = [&](const std::string &scenarios) {
+        const auto whole = bench::parse_experiment_file(gated(scenarios));
+        return bench::unjudged_gates(whole, bench::training_experiment(each, whole));
+    };
+    const std::vector<std::string> easy{"`stuck` per scenario, not judged: easy (did not run)"};
+    CHECK(unjudged(R"(["easy", "hard"])") == easy);
+    CHECK(unjudged(R"("each")") == easy);
+    CHECK(unjudged(R"(["hard"])").empty());
     const auto kept = validated(R"(["easy", "hard"])");
     REQUIRE(kept.size() == 2);
     CHECK_FALSE(kept[0].scenarios);
