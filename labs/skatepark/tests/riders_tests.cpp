@@ -198,9 +198,7 @@ TEST_CASE("A rider alone rides the only part within 20 s, wherever the rider sta
 
 TEST_CASE("A rider pops before the front wheels are at the edge, with time left for the push to build up" *
           doctest::test_suite("long")) {
-    const Park park{
-        ground(16, 16),
-        {.kind = PartKind::pad, .sizes = {{Size::length, 2.5f}, {Size::width, 2.5f}, {Size::height, 0.2f}}}};
+    const auto park = one_pad();
     REQUIRE(park_problems(park).empty());
     const Lines lines(park, park_scene(park));
     REQUIRE_FALSE(lines.lines().empty());
@@ -239,6 +237,39 @@ TEST_CASE("A rider pops before the front wheels are at the edge, with time left 
         }
     }
     CHECK(pops >= 4);
+}
+
+TEST_CASE("A rolling rider stays within half the spare room of the ride that is booked" *
+          doctest::test_suite("long")) {
+    const auto park = one_pad();
+    REQUIRE(park_problems(park).empty());
+    int rolls = 0;
+    for (const std::uint32_t seed : {1u, 2u}) {
+        CAPTURE(seed);
+        Riders riders(park, 2, seed);
+        REQUIRE(riders.count() == 2);
+        for (int tick = 0; tick < 8 * feel::ticks_per_second; ++tick) {
+            riders.step();
+            const double now = static_cast<double>(riders.ticks()) / feel::ticks_per_second;
+            for (std::size_t i = 0; i < riders.count(); ++i) {
+                const auto here = place_of(riders.rider(i));
+                float off = std::numeric_limits<float>::max();
+                bool rolling = false;
+                for (const auto &stretch : riders.booked(i))
+                    if (stretch.start <= now && now <= stretch.end) {
+                        off = std::min(off, kinetra::distance(here, kinetra::position_at(stretch, now)));
+                        rolling = rolling || stretch.from != stretch.to;
+                    }
+                if (!rolling)
+                    continue;
+                ++rolls;
+                CAPTURE(tick);
+                CAPTURE(i);
+                CHECK(off <= Riders::spare_room / 2 + 0.001f);
+            }
+        }
+    }
+    CHECK(rolls > feel::ticks_per_second);
 }
 
 TEST_CASE("Riders ask for no more than a player's keys, buttons and stick can give") {

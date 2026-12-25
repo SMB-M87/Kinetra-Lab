@@ -26,7 +26,7 @@ constexpr std::uint64_t segment_ticks = 12, lead_ticks = 90, quick_ticks = 50, w
 constexpr std::uint64_t restless = 120, gives_up = 240, gives_up_surely = 300, too_long = 480,
                         leaves_within = 240, soon = 4, later_on = 40;
 constexpr float moved_on = 1, near_a_part = 1.8f, room_to_leave = 1.8f, off_the_start = 0.2f,
-                clear_of_starts = 1.7f, clear_of_the_stuck = 1.3f;
+                clear_of_starts = 1.7f, clear_of_the_stuck = 1.3f, may_stray = Riders::spare_room / 2;
 constexpr std::uint64_t looks_ahead = 8 * second, hurry = 2 * second;
 constexpr std::size_t longest = 18 * second;
 constexpr std::size_t longest_stop = 4 * second;
@@ -424,6 +424,25 @@ bool Riders::room_for(const Planned &rider, const Rehearsal &thought) const {
            });
 }
 
+void Riders::book(Rehearsal &thought, std::uint64_t now) {
+    const auto place_at = [&thought](std::uint64_t tick) {
+        return place_of(thought.script[static_cast<std::size_t>(tick - thought.begin) - 1].after);
+    };
+    const Vec2 from = thought.from, to = place_at(now);
+    const std::uint64_t since = thought.since, ticks = now - since;
+    std::uint64_t step = ticks;
+    for (std::uint64_t tick = 1; tick < ticks; ++tick) {
+        const float share = static_cast<float>(tick) / static_cast<float>(ticks);
+        if (kinetra::distance(kinetra::lerp(from, to, share), place_at(since + tick)) > may_stray)
+            step = 1;
+    }
+    for (; thought.since < now; thought.since += step) {
+        const Vec2 next = place_at(thought.since + step);
+        thought.path.push_back({thought.from, next, seconds(thought.since), seconds(thought.since + step)});
+        thought.from = next;
+    }
+}
+
 Riders::Verdict Riders::rehearse(const Planned &rider, Rehearsal &thought) const {
     if (thought.pilot.finished() && !thought.handed_over && !hand_over(rider, thought))
         return Verdict::failed;
@@ -443,11 +462,12 @@ Riders::Verdict Riders::rehearse(const Planned &rider, Rehearsal &thought) const
         thought.from = place;
     if (now - thought.since < segment_ticks)
         return Verdict::going;
-    thought.path.push_back({thought.from, place, seconds(thought.since), seconds(now)});
-    if (rider.others.conflicts(shape(), thought.path.back()))
+    const auto booked = static_cast<std::ptrdiff_t>(thought.path.size());
+    book(thought, now);
+    if (std::ranges::any_of(thought.path | std::views::drop(booked), [&rider](const auto &segment) {
+            return rider.others.conflicts(shape(), segment);
+        }))
         return Verdict::failed;
-    thought.from = place;
-    thought.since = now;
     if (thought.rest_seconds <= rest_long_enough)
         return Verdict::going;
     thought.path.push_back({place, place, seconds(now), std::numeric_limits<double>::infinity()});

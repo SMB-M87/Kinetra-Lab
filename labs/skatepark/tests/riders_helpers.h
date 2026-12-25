@@ -127,6 +127,12 @@ inline Park bump_aslant(float side) {
                        {Size::crest_radius, 0.1f}}}};
 }
 
+inline Park one_pad() {
+    return {
+        ground(16, 16),
+        {.kind = PartKind::pad, .sizes = {{Size::length, 2.5f}, {Size::width, 2.5f}, {Size::height, 0.2f}}}};
+}
+
 inline Park random_park(std::uint32_t seed, int parts, float side = 34) {
     std::mt19937 random(seed);
     Park park{ground(side, side)};

@@ -30,6 +30,9 @@ class Riders {
     const Rider &rider(std::size_t index) const { return riders_.at(index).rider; }
     const RideControls &controls(std::size_t index) const { return riders_.at(index).given; }
     std::span<const std::uint32_t> rides(std::size_t index) const { return riders_.at(index).rides; }
+    std::span<const kinetra::TrajectorySegment> booked(std::size_t index) const {
+        return riders_.at(index).path;
+    }
     const kinetra::SolidScene &scene() const { return place_.scene; }
     std::uint64_t ticks() const { return tick_; }
     std::uint64_t fingerprint() const;
@@ -117,6 +120,7 @@ class Riders {
     bool hand_over(const Planned &rider, Rehearsal &thought) const;
     bool goes_well(Rehearsal &thought) const;
     bool room_for(const Planned &rider, const Rehearsal &thought) const;
+    static void book(Rehearsal &thought, std::uint64_t now);
     Verdict rehearse(const Planned &rider, Rehearsal &thought) const;
     void agree(std::size_t index, Rehearsal thought);
     void tell_others(std::size_t index);
