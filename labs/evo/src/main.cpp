@@ -58,7 +58,7 @@ constexpr const char *usage =
     "[--temperament-drift X] "
     "[--evolve-mutation] [--brain-kind reflex|mind [--reward X]] [--movement glide|body] [--ecology "
     "pieces|flow] [--ground on|watch|off] [--seasons on|off] "
-    "[--carcasses on|off] [--growth on|off] [--one-founder] "
+    "[--carcasses on|off] [--growth on|off] [--roads on|watch|off] [--one-founder] "
     "[--night on|unsheltered|off [--night-pack N]] "
     "[--settle [--crafts "
     "N] "
@@ -87,7 +87,7 @@ constexpr const char *usage =
     "[--body-drift X] "
     "[--temperament-drift X] [--evolve-mutation] [--brain-kind reflex|mind] [--reward X] "
     "[--movement glide|body] [--ecology pieces|flow] [--ground on|watch|off] "
-    "[--seasons on|off] [--carcasses on|off] [--growth on|off]\n"
+    "[--seasons on|off] [--carcasses on|off] [--growth on|off] [--roads on|watch|off]\n"
     "       kinetra_evo --open-world --seconds N --save-world [FILE] --admit-graduates\n"
     "       kinetra_evo --load-world FILE | --open-world --send FILE [the options above]\n"
     "       kinetra_evo --control-port N [--record FILE] [--observe DIR] [the options that found a world, "
@@ -128,6 +128,7 @@ constexpr auto founding_options = std::to_array<std::string_view>({
     "--seasons",
     "--carcasses",
     "--growth",
+    "--roads",
     "--one-founder",
     "--night",
     "--night-pack",
@@ -182,6 +183,7 @@ constexpr auto stored_world_options = std::to_array<std::string_view>({
     "--seasons",
     "--carcasses",
     "--growth",
+    "--roads",
     "--data",
     "--log",
     "--log-level",
@@ -253,6 +255,13 @@ void print_ground(evo::GroundMode mode) {
         std::cout << "Ground: on, food falls where it is rich, and meals and feet wear it\n";
     else if (mode == evo::GroundMode::watch)
         std::cout << "Ground: watch, meals and feet wear it and food ignores it\n";
+}
+
+void print_roads(evo::RoadMode mode) {
+    if (mode == evo::RoadMode::on)
+        std::cout << "Roads: on, loads on their way home wear the ground, which is faster and is followed\n";
+    else if (mode == evo::RoadMode::watch)
+        std::cout << "Roads: watch, loads on their way home wear the ground and nobody minds it\n";
 }
 
 void print_seasons(const evo::ClimateSettings &climate) {
@@ -1101,6 +1110,7 @@ int main(int argc, char **argv) {
         std::optional<evo::Movement> movement;
         std::optional<evo::Ecology> ecology;
         std::optional<evo::GroundMode> ground;
+        std::optional<evo::RoadMode> roads;
         std::optional<bool> seasons, carcasses, growth;
         std::optional<std::array<std::string, 2>> duel;
         std::optional<std::vector<std::string>> tournament;
@@ -1267,6 +1277,10 @@ int main(int argc, char **argv) {
                 ground = evo::ground_mode_named(arguments[++i]);
                 if (!ground)
                     throw std::invalid_argument("Invalid ground: pass on, watch or off");
+            } else if (option == "--roads" && i + 1 < arguments.size()) {
+                roads = evo::road_mode_named(arguments[++i]);
+                if (!roads)
+                    throw std::invalid_argument("Invalid roads: pass on, watch or off");
             } else if (option == "--seasons" && i + 1 < arguments.size()) {
                 const auto &given_seasons = arguments[++i];
                 if (given_seasons != "on" && given_seasons != "off")
@@ -1400,16 +1414,16 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("--send FILE sends a creature into a stored world: pass "
                                         "--open-world or --load-world FILE");
         if (from_world || open_world)
-            refuse_others(
-                given, stored_world_options,
-                "--load-world and --open-world go on with a stored world, which has "
-                "its own seed, habitat, founders and shape: they only take "
-                "--seconds, --report, "
-                "--save, --save-every, --save-world, --admit-graduates, --observe, --code, "
-                "--frames, --record, --speed, --brain, --imitation, --experience, "
-                "--no-bodies, --body-drift, --temperament-drift, "
-                "--evolve-mutation, --brain-kind, --reward, --movement, --ecology, --ground, "
-                "--seasons, --carcasses, --growth, --data, --log, --log-level, --control-port and --send");
+            refuse_others(given, stored_world_options,
+                          "--load-world and --open-world go on with a stored world, which has "
+                          "its own seed, habitat, founders and shape: they only take "
+                          "--seconds, --report, "
+                          "--save, --save-every, --save-world, --admit-graduates, --observe, --code, "
+                          "--frames, --record, --speed, --brain, --imitation, --experience, "
+                          "--no-bodies, --body-drift, --temperament-drift, "
+                          "--evolve-mutation, --brain-kind, --reward, --movement, --ecology, --ground, "
+                          "--seasons, --carcasses, --growth, --roads, --data, --log, --log-level, "
+                          "--control-port and --send");
         if (!record && (speed || brain))
             throw std::invalid_argument("--speed and --brain are for --record FILE.gif");
         if (record && (frames || report))
@@ -1459,6 +1473,8 @@ int main(int argc, char **argv) {
                 rules.movement = *movement;
             if (ground)
                 rules.ground.mode = *ground;
+            if (roads)
+                rules.roads.mode = *roads;
             if (seasons)
                 rules.climate.seasons = *seasons;
             if (carcasses)
@@ -1492,6 +1508,11 @@ int main(int argc, char **argv) {
                                             std::string(evo::ground_mode_name(kept)) +
                                             ", which it keeps: leave --ground out, or pass --ground " +
                                             std::string(evo::ground_mode_name(kept)));
+            if (const auto kept = stored->settings().roads.mode; roads && *roads != kept)
+                throw std::invalid_argument("This world is of --roads " +
+                                            std::string(evo::road_mode_name(kept)) +
+                                            ", which it keeps: leave --roads out, or pass --roads " +
+                                            std::string(evo::road_mode_name(kept)));
             if (seasons == false && stored->settings().climate.seasons)
                 throw std::invalid_argument("This world has --seasons on, which it keeps: leave --seasons "
                                             "out, or pass --seasons on");
@@ -1513,6 +1534,7 @@ int main(int argc, char **argv) {
             print_ground(stored->settings().ground.mode);
             print_seasons(stored->settings().climate);
             print_bodies(stored->settings());
+            print_roads(stored->settings().roads.mode);
             if (send)
                 send_newcomer(*stored, *send);
         } else {
@@ -1569,6 +1591,7 @@ int main(int argc, char **argv) {
             print_ground(start.settings.ground.mode);
             print_seasons(start.settings.climate);
             print_bodies(start.settings);
+            print_roads(start.settings.roads.mode);
             start.settings.crafts = crafts.value_or(start.settings.crafts);
             if (start.settings.night.on && !night &&
                 (start.settings.hunters > 0 || start.settings.ecology == evo::Ecology::flow)) {
