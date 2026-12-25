@@ -498,6 +498,12 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:carcasses-tournament kinetr
     "^--tournament only takes" --tournament a b c --seconds 5 --carcasses on)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:growth-school kinetra_evo
     "^--hold-school only takes" --hold-school x.school --growth on)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:roads-unknown kinetra_evo
+    "^Invalid roads" --unschooled --roads paved --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:roads-flow kinetra_evo
+    "\n--ecology flow is stored without roads: leave --roads out" --unschooled --ecology flow --roads watch --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:roads-tournament kinetra_evo
+    "^--tournament only takes" --tournament a b c --seconds 5 --roads on)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:reward-reflex kinetra_evo
     "^--reward needs --brain-kind mind" --unschooled --reward 0.05 --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:reward-invalid kinetra_evo
