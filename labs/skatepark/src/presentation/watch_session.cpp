@@ -14,6 +14,7 @@
 #include "skatepark/presentation/skateboard.h"
 #include "skatepark/presentation/theme.h"
 #include "skatepark/presentation/watch_screen.h"
+#include "skatepark/riders_by_time.h"
 #include "skatepark/watch_controls.h"
 
 #include <kinetra/runtime/engine.h>
@@ -63,10 +64,14 @@ class ParkWatch final : public WatchSession {
     ParkWatch(const WatchedPark &watched, const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
               const WatchStart &start)
         : watched_(watched), start_(start), load_(load_of(watched, board_, rider_model_)),
-          room_(room_for(load_, start.riders)), wanted_(room_.riders),
-          crowd_(std::in_place, watched.park, room_.riders, start.seed), camera_(watched.park, watched.place),
-          accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
-          sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
+          room_(start.by_frame_time ? room_to_grow(load_, start.riders) : room_for(load_, start.riders)),
+          wanted_(room_.riders), crowd_(std::in_place, watched.park, room_.riders, start.seed),
+          by_time_(start.by_frame_time
+                       ? std::optional<RidersByTime>(std::in_place, start.riders, crowd_->count())
+                       : std::nullopt),
+          shown_(crowd_->count(), by_time_ ? by_time_->riders() : crowd_->count()),
+          camera_(watched.park, watched.place), accessibility_(kinetra_lab::accessibility_of(guide)),
+          my_data_(guide), sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{skatepark_cards()}, guide, "skatepark.hud.help") {
         scene_.murals = watched.murals;
@@ -80,6 +85,7 @@ class ParkWatch final : public WatchSession {
     ParkWatch &operator=(const ParkWatch &) = delete;
 
     void advance(double elapsed, const kinetra::Input &pointer, kinetra::Camera2D &camera) override {
+        begun_at_ = std::chrono::steady_clock::now();
         log_time(riders().ticks());
         const kinetra::Input panels = begun_.only(guide_.world_input(pointer, settings_.visible()));
         if (my_data_.renewed(settings_, panels))
@@ -92,9 +98,14 @@ class ParkWatch final : public WatchSession {
         const auto pressed = screen_frame(pointer, camera, elapsed, nullptr);
         guide_.remember_shown(pointer);
         const bool watches = live && !guide_.explaining();
-        watched_.appearance.detail.frame(elapsed, {.counts = watches && !runs_every_due_tick(),
-                                                   .shading = !watched_.model.shaded(),
-                                                   .reads = watches});
+        const bool measures = watches && !runs_every_due_tick();
+        const bool usual_crowd = !by_time_ || count_riders(elapsed, measures);
+        watched_.appearance.detail.frame(
+            elapsed,
+            {.counts = measures && usual_crowd, .shading = !watched_.model.shaded(), .reads = watches});
+        const auto level = watched_.appearance.detail.level();
+        if (std::exchange(detail_, level) != level && by_time_)
+            by_time_->start_over();
         if (!watches)
             controls = {};
         left_ = controls.ride || (watches && pressed == WatchAction::ride);
@@ -111,12 +122,14 @@ class ParkWatch final : public WatchSession {
             begun_.forget_fingers();
         }
         if (controls.next && chosen_)
-            choose((*chosen_ + 1) % crowd_->count());
+            choose(shown_.next(*chosen_));
         if (watches && !pressed)
             pick(input, camera.viewport);
         if (pushes(controls))
             knows_.at(static_cast<std::size_t>(camera_.shows())) = true;
         film(controls, watches ? elapsed : 0, camera.viewport);
+        if (by_time_ && watches && !paused())
+            come_and_go(elapsed, camera.viewport);
         if (std::exchange(touch_view_, camera_.shows()) != camera_.shows())
             touch_ = watch_touch_controls(camera_.shows());
         watched_.appearance.suit(guide_.device());
@@ -143,6 +156,7 @@ class ParkWatch final : public WatchSession {
                                       times + kinetra::Vec2{0, kinetra::SettingsOverlay::toolbar_height});
         }
         screen_frame(guide_.shown_input(), runtime.camera, 0, &runtime);
+        worked(std::chrono::duration<double>(std::chrono::steady_clock::now() - begun_at_).count());
         runtime.end();
     }
 
@@ -152,15 +166,18 @@ class ParkWatch final : public WatchSession {
         if (!chosen_)
             return "No riders";
         const auto &rider = riders().rider(*chosen_);
-        return "Rider " + std::to_string(*chosen_ + 1) + " | " + speed_text(told_speed(rider)) + " | " +
-               (paused() ? "Paused" : doing(rider));
+        return "Rider " + std::to_string(shown_.number(*chosen_)) + " | " + speed_text(told_speed(rider)) +
+               " | " + (paused() ? "Paused" : doing(rider));
     }
     bool left() const override { return left_; }
     std::size_t asked_riders() const override { return start_.riders; }
+    bool rides_by_frame_time() const override { return start_.by_frame_time; }
+    void worked(double seconds) override { work_ = seconds; }
     const Riders &riders() const override { return crowd_->riders(); }
     std::vector<SeenRider> seen() const override {
         return crowd_->seen(static_cast<float>(clock_.interpolation()));
     }
+    const ShownRiders &shown() const override { return shown_; }
     std::optional<std::size_t> chosen() const override { return chosen_; }
     bool paused() const override { return time_.paused(); }
     WatchView view() const override { return camera_.shows(); }
@@ -170,6 +187,8 @@ class ParkWatch final : public WatchSession {
         return watch_rows(guide_.theme(),
                           {.riders = &riders(),
                            .chosen = chosen_,
+                           .number = chosen_ ? shown_.number(*chosen_) : 0,
+                           .shown = shown_.count(),
                            .room = most_riders() < look::rider_choices.front() ? std::optional{most_riders()}
                                                                                : std::nullopt,
                            .view = camera_.shows(),
@@ -222,8 +241,38 @@ class ParkWatch final : public WatchSession {
         const float reach = device() == kinetra::Device::touch
                                 ? look::finger_reach * ui::clamp_density(input.density)
                                 : look::click_reach;
-        if (const auto rider = rider_at(camera_.eye(viewport), watched_.place.scene, seen(), at, reach))
+        if (const auto rider = rider_under(camera_.eye(viewport), seen(), at, reach))
             choose(*rider);
+    }
+
+    std::optional<std::size_t> rider_under(const kinetra::EyeCamera &eye, std::span<const SeenRider> riders,
+                                           kinetra::Vec2 at, float reach) const {
+        const auto here = shown_.all();
+        std::vector<SeenRider> there;
+        for (const auto rider : here)
+            there.push_back(riders[rider]);
+        const auto found = rider_at(eye, watched_.place.scene, there, at, reach);
+        return found ? std::optional{here[*found]} : std::nullopt;
+    }
+
+    bool count_riders(double elapsed, bool measures) {
+        const auto before = by_time_->riders();
+        by_time_->frame(
+            {.interval = elapsed,
+             .work = std::exchange(work_, std::nullopt),
+             .counts = measures && !paused() && watched_.model.shaded() && shown_.settled(before)});
+        const auto now = by_time_->riders();
+        if (now != before && log())
+            log()->info("skatepark.watch", "riders", {{"before", before}, {"now", now}});
+        return shown_.settled(now) && now <= start_.riders;
+    }
+
+    void come_and_go(double elapsed, kinetra::Vec2 viewport) {
+        const auto eye = camera_.eye(viewport);
+        std::vector<bool> watched;
+        for (const auto &rider : seen())
+            watched.push_back(in_view(eye, rider));
+        shown_.advance(by_time_->riders(), chosen_, watched, elapsed);
     }
 
     void choose_first() { chosen_ = crowd_->count() > 0 ? std::optional<std::size_t>{0} : std::nullopt; }
@@ -236,11 +285,14 @@ class ParkWatch final : public WatchSession {
     }
 
     void change_crowd() {
-        if (room_.riders == wanted_)
+        const bool picked = by_time_ && !start_.by_frame_time;
+        if (room_.riders == wanted_ && !picked)
             return;
+        by_time_.reset();
         room_ = room_for(load_, wanted_);
         show_park();
         crowd_.emplace(watched_.park, room_.riders, start_.seed);
+        shown_ = ShownRiders(crowd_->count(), crowd_->count());
         choose_first();
         if (chosen_)
             camera_.film_another(seen().front().filmed(), true);
@@ -303,7 +355,11 @@ class ParkWatch final : public WatchSession {
         const auto riders = seen();
         look_up(riders);
         for (std::size_t rider = 0; rider < riders.size(); ++rider) {
+            const float share = shown_.share(rider);
+            if (share <= 0)
+                continue;
             const auto &[board, body, travel] = riders[rider];
+            const auto first = scene_.moving.size();
             const float sky = skies_.at(rider);
             board_.show(board, sky, scene_.moving);
             if (!rider_fills_the_view(eye().place, body))
@@ -311,6 +367,8 @@ class ParkWatch final : public WatchSession {
                                   look::rider_shirts.at(rider % look::rider_shirts.size()));
             if (watched_.appearance.shadows == ShadowDetail::off || !device_casts_shadows_)
                 board_.show_shadow(watched_.place.scene, board, scene_.moving);
+            for (auto &piece : std::span(scene_.moving).subspan(first))
+                piece.surface.color.a *= share;
         }
     }
 
@@ -326,14 +384,18 @@ class ParkWatch final : public WatchSession {
         std::vector<std::string> options;
         for (const auto riders : choices)
             options.push_back(std::to_string(riders));
-        return {
-            .label = "RIDERS",
-            .options = options,
-            .chosen =
-                [this, choices] {
-                    return static_cast<std::size_t>(std::ranges::find(choices, wanted_) - choices.begin());
-                },
-            .choose = [this, choices](std::size_t choice) { start_.riders = wanted_ = choices.at(choice); }};
+        return {.label = "RIDERS",
+                .options = options,
+                .chosen =
+                    [this, choices] {
+                        const auto now = by_time_ ? by_time_->choice() : wanted_;
+                        return static_cast<std::size_t>(std::ranges::find(choices, now) - choices.begin());
+                    },
+                .choose =
+                    [this, choices](std::size_t choice) {
+                        start_.riders = wanted_ = choices.at(choice);
+                        start_.by_frame_time = false;
+                    }};
     }
 
     kinetra::SettingsOverlay settings_panel() {
@@ -366,7 +428,7 @@ class ParkWatch final : public WatchSession {
             if (guide_.explaining())
                 explain_world(frame, eye, riders);
             if (chosen_)
-                mark_frame(frame, eye, riders.at(*chosen_), *chosen_);
+                mark_frame(frame, eye, riders.at(*chosen_), shown_.number(*chosen_));
             strip_ = strip_frame(frame, camera.viewport, touch_.free_span(camera.viewport), strip(),
                                  "skatepark.watch.strip");
             if (runtime)
@@ -391,7 +453,7 @@ class ParkWatch final : public WatchSession {
                        std::span<const SeenRider> riders) const {
         explain_park(frame, eye, watched_.park, watched_.place);
         const auto at = kinetra::ui_actions(frame.input()).point.position;
-        if (const auto rider = rider_at(eye, watched_.place.scene, riders, at, look::click_reach))
+        if (const auto rider = rider_under(eye, riders, at, look::click_reach))
             if (const auto box = rider_on_screen(eye, riders[*rider].body))
                 frame.explain(*box, "skatepark.watch.rider");
     }
@@ -404,6 +466,11 @@ class ParkWatch final : public WatchSession {
     FrameRoom room_;
     std::size_t wanted_;
     std::optional<Crowd> crowd_;
+    std::optional<RidersByTime> by_time_;
+    ShownRiders shown_;
+    std::optional<double> work_;
+    std::chrono::steady_clock::time_point begun_at_{};
+    DetailLevel detail_{watched_.appearance.detail.level()};
     std::optional<std::size_t> chosen_;
     WatchCamera camera_;
     kinetra::LitScene scene_;

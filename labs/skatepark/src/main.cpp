@@ -74,7 +74,7 @@ int main(int argc, char **argv) {
     try {
         const auto arguments = kinetra_lab::utf8_arguments(argc, argv);
         int frames = 0, riders = 0;
-        bool parts = false, watch = false;
+        bool parts = false, watch = false, by_frame_time = false;
         std::optional<std::string> data;
         kinetra_lab::ControlOptions control_options;
         kinetra_lab::RecordOptions record_options;
@@ -87,7 +87,10 @@ int main(int argc, char **argv) {
                 watch = true;
             else if (option == "--frames" && i + 1 < arguments.size())
                 frames = kinetra_lab::number_argument<int>(arguments[++i], "Invalid frame count", 1);
-            else if (option == "--riders" && i + 1 < arguments.size())
+            else if (option == "--riders" && i + 1 < arguments.size() && arguments[i + 1] == "auto") {
+                by_frame_time = true;
+                ++i;
+            } else if (option == "--riders" && i + 1 < arguments.size())
                 riders = kinetra_lab::number_argument<int>(arguments[++i], "Invalid number of riders", 1,
                                                            most_riders);
             else if (option == "--data" && i + 1 < arguments.size()) {
@@ -99,19 +102,19 @@ int main(int argc, char **argv) {
                 ++i;
             else
                 throw std::invalid_argument(
-                    "Usage: kinetra_skatepark [--parts | [--watch | --riders N] [--frames N]] "
+                    "Usage: kinetra_skatepark [--parts | [--watch] [--riders N|auto] [--frames N]] "
                     "[--data DIR|memory] " +
                     std::string(kinetra_lab::control_usage) + ' ' + std::string(kinetra_lab::record_usage) +
                     ' ' + std::string(kinetra_lab::log_usage));
         }
-        if (parts && (frames || watch || riders))
+        if (parts && (frames || watch || riders || by_frame_time))
             throw std::invalid_argument(
                 "--parts prints without a window: it takes no --frames, no --watch and no --riders");
         if (watch && riders)
-            throw std::invalid_argument("--watch brings its own riders: it takes no --riders");
+            throw std::invalid_argument("--watch brings its own riders: it takes no --riders but auto");
         const bool headless = control_options.port || record_options.replay;
         kinetra_lab::check_record_options(record_options, control_options.port.has_value());
-        if (headless && (parts || frames || watch || riders || data))
+        if (headless && (parts || frames || watch || riders || by_frame_time || data))
             throw std::invalid_argument("--control-port and --replay run without a window: they take no "
                                         "--parts, --frames, --watch, --riders or --data");
         const auto park = skatepark::reference_park();
@@ -132,7 +135,8 @@ int main(int argc, char **argv) {
                             {"parts", park.size()},
                             {"frames", frames},
                             {"watch", watch},
-                            {"riders", riders}});
+                            {"riders", riders},
+                            {"riders_by_frame_time", by_frame_time}});
         kinetra::Runtime runtime("Skatepark", kinetra_lab::window_width, kinetra_lab::window_height,
                                  &run_log.log());
         const auto store = kinetra_lab::run_store(data);
@@ -141,6 +145,8 @@ int main(int argc, char **argv) {
                                         .log = &run_log.log()};
         auto session = skatepark::create_session(park, skatepark::reference_start(), options.guide,
                                                  static_cast<std::size_t>(riders));
+        if (by_frame_time)
+            session->watch_by_frame_time();
         if (watch)
             session->open_watch();
         launcher::run_alone(runtime, launcher::Variant::skatepark, options, std::move(session), frames);

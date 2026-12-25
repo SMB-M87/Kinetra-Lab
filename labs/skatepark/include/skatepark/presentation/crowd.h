@@ -47,6 +47,8 @@ class Crowd {
     std::vector<Shown> shown_;
 };
 
+bool in_view(const kinetra::EyeCamera &eye, const SeenRider &rider);
+
 std::optional<std::size_t> rider_at(const kinetra::EyeCamera &eye, const kinetra::SolidScene &park,
                                     std::span<const SeenRider> riders, kinetra::Vec2 pixel, float reach);
 

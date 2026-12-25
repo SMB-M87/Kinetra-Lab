@@ -15,5 +15,6 @@ struct FrameRoom {
 };
 
 FrameRoom room_for(const FrameLoad &load, std::size_t wanted);
+FrameRoom room_to_grow(const FrameLoad &load, std::size_t first);
 
 }

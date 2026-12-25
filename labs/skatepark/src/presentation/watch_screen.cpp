@@ -69,10 +69,9 @@ std::string name(WatchView view) {
 std::vector<ui::StatusRow> watch_rows(const ui::Theme &theme, const Watched &watched) {
     std::vector<ui::StatusRow> rows;
     if (watched.chosen) {
-        const auto &riders = *watched.riders;
-        const auto &rider = riders.rider(*watched.chosen);
+        const auto &rider = watched.riders->rider(*watched.chosen);
         const auto &state = rider.state();
-        rows = {{{"Rider", std::to_string(*watched.chosen + 1) + " of " + std::to_string(riders.count())},
+        rows = {{{"Rider", std::to_string(watched.number) + " of " + std::to_string(watched.shown)},
                  {"Speed", speed_text(told_speed(rider))},
                  {"Height", measured(rider.height(), 1, "m")}},
                 {kinetra_lab::running_item(theme, !watched.paused),
@@ -106,13 +105,13 @@ std::optional<ui::Rect> mark_rect(const kinetra::EyeCamera &eye, const SeenRider
     return seen ? std::optional{mark} : std::nullopt;
 }
 
-void mark_frame(ui::Frame &frame, const kinetra::EyeCamera &eye, const SeenRider &rider, std::size_t index) {
+void mark_frame(ui::Frame &frame, const kinetra::EyeCamera &eye, const SeenRider &rider, std::size_t number) {
     const auto mark = mark_rect(eye, rider);
     if (!mark)
         return;
     frame.explain(*mark, "skatepark.watch.mark");
     if (frame.runtime())
-        ui::draw_text_button(*frame.runtime(), frame.theme(), *mark, std::to_string(index + 1), 1, true);
+        ui::draw_text_button(*frame.runtime(), frame.theme(), *mark, std::to_string(number), 1, true);
 }
 
 }

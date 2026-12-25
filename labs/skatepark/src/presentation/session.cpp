@@ -299,10 +299,11 @@ class ParkSession final : public RideSession {
             return;
         stand_up();
         ride_sound_.framed(false);
-        watch_ =
-            create_watch({park_, place_, model_, surroundings_, appearance_, frame_times_, scene_.murals},
-                         memory_, {.riders = watched_riders_, .device = guide_.device()});
+        watch_ = create_watch(
+            {park_, place_, model_, surroundings_, appearance_, frame_times_, scene_.murals}, memory_,
+            {.riders = watched_riders_, .device = guide_.device(), .by_frame_time = watched_by_frame_time_});
     }
+    void watch_by_frame_time() override { watched_by_frame_time_ = true; }
     const WatchSession *watch() const override { return watch_.get(); }
 
     std::span<const kinetra_lab::SoundCues::Cue> sounds() const override {
@@ -322,6 +323,7 @@ class ParkSession final : public RideSession {
         actions_ = {};
         actions_.device = watch_->device();
         watched_riders_ = watch_->asked_riders();
+        watched_by_frame_time_ = watch_->rides_by_frame_time();
         sound_.click_if(!watch_->sounds().empty());
         watch_.reset();
         waiting_ = {};
@@ -631,6 +633,7 @@ class ParkSession final : public RideSession {
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra_lab::Guide guide_;
     std::size_t watched_riders_{WatchStart{}.riders};
+    bool watched_by_frame_time_{};
     std::unique_ptr<WatchSession> watch_;
 };
 

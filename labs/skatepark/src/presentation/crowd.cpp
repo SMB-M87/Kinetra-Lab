@@ -16,7 +16,7 @@ using kinetra::Vec2;
 using kinetra::Vec3;
 
 constexpr Vec3 board_half{0.40f, 0.117f, 0.076f}, board_middle{0, 0, 0.049f};
-constexpr float ring_apart = 2;
+constexpr float ring_apart = 2, reach_of_a_shadow = 3;
 
 struct Part {
     Vec3 from, to;
@@ -116,6 +116,15 @@ std::vector<SeenRider> Crowd::seen(float share) const {
         all.push_back(
             {shown_[i].board.seen(share), shown_[i].body.seen(share), riders_.rider(i).state().travel});
     return all;
+}
+
+bool in_view(const kinetra::EyeCamera &eye, const SeenRider &rider) {
+    return std::ranges::any_of(rider.body.joints, [&eye](Vec3 joint) {
+        const auto at = eye.screen(joint);
+        const float around = eye.pixels_per_unit(joint) * reach_of_a_shadow;
+        return at && at->x > -around && at->x < eye.viewport().x + around && at->y > -around &&
+               at->y < eye.viewport().y + around;
+    });
 }
 
 std::optional<std::size_t> rider_at(const kinetra::EyeCamera &eye, const kinetra::SolidScene &park,
