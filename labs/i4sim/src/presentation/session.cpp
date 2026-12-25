@@ -944,7 +944,7 @@ class FactorySession final : public kinetra_lab::Session {
             ask_for_file();
         const auto event = screen_.update(input, viewport, controller_.message());
         sound_.click_if(event.clicked);
-        from_launcher_ = from_launcher_ && event.action == ScreenAction::none;
+        from_launcher_ = from_launcher_ && event.action == ScreenAction::none && !event.clicked;
         switch (event.action) {
         case ScreenAction::leave:
             leave_ = true;

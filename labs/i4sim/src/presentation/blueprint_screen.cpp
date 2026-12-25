@@ -208,7 +208,7 @@ void BlueprintScreen::open_panel(std::size_t card, Vec2 mouse) {
                        mouse, touched_);
 }
 
-ScreenEvent BlueprintScreen::choose(std::size_t card, const Input &input) {
+ScreenEvent BlueprintScreen::choose(std::size_t card, const Input &input, std::string_view message) {
     menu_->show_configurations({0, card});
     if (cards_.at(card).kind == StartCardKind::new_floor)
         return {.action = ScreenAction::new_floor, .clicked = true};
@@ -219,7 +219,7 @@ ScreenEvent BlueprintScreen::choose(std::size_t card, const Input &input) {
     } catch (const std::exception &) {
         return {.action = ScreenAction::load, .blueprint = cards_.at(card).path, .clicked = true};
     }
-    return {.action = ScreenAction::dismiss, .clicked = true};
+    return {.action = message.empty() ? ScreenAction::none : ScreenAction::dismiss, .clicked = true};
 }
 
 ScreenEvent BlueprintScreen::read_panel(const Input &input, Vec2 viewport) {
@@ -276,7 +276,7 @@ ScreenEvent BlueprintScreen::update(const Input &input, Vec2 viewport, std::stri
     if (menu_->error_closed())
         return {.action = ScreenAction::dismiss};
     if (choice)
-        return choose(choice->configuration, input);
+        return choose(choice->configuration, input, message);
     if (menu_->exit_requested())
         return {.action = ScreenAction::exit};
     if (menu_->launcher_requested())
@@ -284,7 +284,7 @@ ScreenEvent BlueprintScreen::update(const Input &input, Vec2 viewport, std::stri
     const auto overlay = menu_->overlay_card();
     if (overlay && message.empty() && actions.point.started && !input.fingers.empty() &&
         has_panel(cards_.at(*overlay)))
-        return choose(*overlay, input);
+        return choose(*overlay, input, message);
     return {};
 }
 

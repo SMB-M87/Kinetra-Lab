@@ -73,7 +73,7 @@ class BlueprintScreen {
     void paint_shipped();
     void relist(std::vector<StartCard> own, const FloorFile &floor);
     void open_panel(std::size_t card, kinetra::Vec2 mouse);
-    ScreenEvent choose(std::size_t card, const kinetra::Input &input);
+    ScreenEvent choose(std::size_t card, const kinetra::Input &input, std::string_view message);
     ScreenEvent read_panel(const kinetra::Input &input, kinetra::Vec2 viewport);
 
     std::filesystem::path directory_;
