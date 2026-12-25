@@ -13,7 +13,13 @@
 namespace i4sim::detail {
 using namespace kinetra;
 double claimed_until(const MoverPlan &plan) {
-    return plan.planned ? plan.tried + planning_horizon_seconds : std::numeric_limits<double>::infinity();
+    return plan.claimed.back().end;
+}
+
+Vec2 planned_position(const MoverPlan &plan, double time) {
+    const auto next = std::ranges::find_if(
+        plan.claimed, [time](const TrajectorySegment &segment) { return segment.start > time; });
+    return next == plan.claimed.begin() ? plan.position : position_at(*std::prev(next), time);
 }
 
 namespace {
@@ -22,12 +28,6 @@ constexpr double forever = std::numeric_limits<double>::infinity();
 auto rank(const Fleet &fleet, std::size_t index) {
     const auto &product = fleet.movers[index].product;
     return std::tuple{!product, product.value_or(0), index};
-}
-
-Vec2 planned_position(const MoverPlan &plan, double now) {
-    const auto next = std::ranges::find_if(
-        plan.segments, [now](const TrajectorySegment &segment) { return segment.start > now; });
-    return next == plan.segments.begin() ? plan.position : position_at(*std::prev(next), now);
 }
 
 struct Claim {
@@ -40,20 +40,45 @@ bool in_tight_place(const MoverPlan &plan, const TrajectorySegment &segment) {
     return (plan.start_tight && touches(plan.position)) || (plan.goal_tight && touches(plan.destination));
 }
 
+PlanningShape shape_at(const MoverPlan &plan, const TrajectorySegment &segment) {
+    return {plan.shape.shape, in_tight_place(plan, segment) ? 0 : plan.shape.margin};
+}
+
 std::array<Claim, 2> claims(const MoverPlan &plan, double now) {
     std::array<Claim, 2> result{Claim{plan.shape, {}}, Claim{{plan.shape.shape, 0}, {}}};
-    const double until = claimed_until(plan);
-    for (TrajectorySegment segment : plan.segments) {
-        if (segment.end < now || segment.start >= until)
-            continue;
-        auto &claim = result[in_tight_place(plan, segment) ? 1 : 0];
-        if (segment.end > until) {
-            segment.to = segment.from == segment.to ? segment.to : position_at(segment, until);
-            segment.end = until;
-        }
-        claim.segments.push_back(segment);
-    }
+    for (const TrajectorySegment &segment : plan.claimed)
+        if (segment.end >= now)
+            result[in_tight_place(plan, segment) ? 1 : 0].segments.push_back(segment);
     return result;
+}
+
+bool moves(const TrajectorySegment &segment) {
+    return segment.from != segment.to;
+}
+
+std::span<const TrajectorySegment> after_the_claim(const MoverPlan &plan) {
+    auto next = plan.segments.begin();
+    for (auto driven = std::ranges::count_if(plan.claimed, moves); driven > 0; ++next)
+        driven -= moves(*next);
+    return {next, plan.segments.end()};
+}
+
+bool waits(const MoverPlan &plan, double now) {
+    const auto current = std::ranges::find_if(
+        plan.claimed, [now](const TrajectorySegment &segment) { return segment.end > now; });
+    return current != plan.claimed.end() && !moves(*current) && current->to != plan.destination;
+}
+
+double waits_until(double now) {
+    return now + planning_horizon_seconds + plan_wait_seconds;
+}
+
+bool due(const MoverPlan &plan, double now) {
+    return waits_until(now) >= claimed_until(plan) + planning_horizon_seconds / 2;
+}
+
+bool keeps_standing(const Mover &mover) {
+    return mover.operator_held || (!mover.moving() && !mover.product);
 }
 
 Vec2 planned_goal(const Fleet &fleet, const PerTickSettings &motion, std::size_t index) {
@@ -73,12 +98,8 @@ std::vector<Vec2> places_ahead(const MoverPlan &plan) {
 }
 
 Claim wait_at_end(const MoverPlan &plan) {
-    const double until = claimed_until(plan);
-    const auto last = std::ranges::find_if(
-        plan.segments, [until](const TrajectorySegment &segment) { return segment.end >= until; });
-    const Vec2 place = planned_position(plan, until);
-    return {{plan.shape.shape, in_tight_place(plan, *last) ? 0 : plan.shape.margin},
-            {{place, place, until, forever}}};
+    const TrajectorySegment &last = plan.claimed.back();
+    return {shape_at(plan, last), {{last.to, last.to, last.end, forever}}};
 }
 
 ReservationTable table_of(const ReservationSettings &settings, std::size_t owner, const MoverPlan &plan,
@@ -213,13 +234,15 @@ void Planning::reroute(const Fleet &fleet, double now) {
         const auto &closed = roadmap_from(plan.half_extents, from).closed;
         if (closed && !closed->clear(from, planned_position(plan, now)))
             pending_[index] = PlanCause::displaced;
-        for (const auto &segment : plan.segments) {
-            if (segment.end < now)
-                continue;
+        const auto look = [&](const TrajectorySegment &segment) {
             if (closed && !closed->clear(from, segment.to))
                 pending_[index] = PlanCause::displaced;
             from = segment.to;
-        }
+        };
+        for (const auto &segment : plan.claimed)
+            if (segment.end >= now)
+                look(segment);
+        std::ranges::for_each(after_the_claim(plan), look);
     }
 }
 
@@ -274,6 +297,53 @@ void Planning::stand(const Fleet &fleet, std::size_t index, double now) {
     body.position = {};
     plan.shape = {convex_shape(body), 0};
     plan.segments = {{plan.position, plan.position, now, forever}};
+    plan.claimed = plan.segments;
+    if (!keeps_standing(fleet.movers[index]))
+        plan.claimed.back().end = waits_until(now);
+}
+
+bool Planning::end_where_it_can_wait(MoverPlan &plan, std::span<const TrajectorySegment> way, double now,
+                                     const ReservationFilter &others) const {
+    const auto first =
+        std::ranges::find_if(way, [now](const TrajectorySegment &segment) { return segment.end >= now; });
+    auto end = std::find_if(first, way.end(), [now](const TrajectorySegment &segment) {
+        return moves(segment) && segment.end > now + planning_horizon_seconds;
+    });
+    for (;; --end) {
+        const bool here = end == first;
+        if (here && moves(*first) && first->start < now)
+            return false;
+        if (!here && !moves(*std::prev(end)))
+            continue;
+        const Vec2 place = here ? first->from : std::prev(end)->to;
+        const TrajectorySegment wait{place, place, here ? first->start : std::prev(end)->end,
+                                     waits_until(now)};
+        if (!table_.conflicts(shape_at(plan, wait), wait, others)) {
+            std::vector<TrajectorySegment> claimed(way.begin(), end);
+            claimed.push_back(wait);
+            plan.claimed = std::move(claimed);
+            return true;
+        }
+        if (here)
+            return false;
+    }
+}
+
+bool Planning::keep(const Fleet &fleet, std::size_t index, PlanCause cause, double now) {
+    auto &plan = plans_[index];
+    if (!plan.planned || (cause != PlanCause::extend && cause != PlanCause::displaced))
+        return false;
+    const auto others = obstacles(fleet, index, now);
+    std::vector<TrajectorySegment> way = plan.claimed;
+    const auto taken = std::ranges::find_if(way, [&](TrajectorySegment segment) {
+        if (segment.end < now)
+            return false;
+        if (segment.start < now)
+            segment = {position_at(segment, now), segment.to, now, segment.end};
+        return table_.conflicts(shape_at(plan, segment), segment, others);
+    });
+    way.erase(taken, way.end());
+    return !way.empty() && way.back().end >= now && end_where_it_can_wait(plan, way, now, others);
 }
 
 void Planning::claim(std::size_t index) {
@@ -331,8 +401,11 @@ bool Planning::plan(const Fleet &fleet, const PerTickSettings &motion, std::size
             plan.free_at = free;
             return false;
         }
-    const bool goal_tight = !free_at_last(table_, wide, plan.destination, others);
-    if (goal_tight && !free_at_last(table_, tight, plan.destination, others)) {
+    const TrajectorySegment stay{plan.destination, plan.destination, now, forever};
+    const bool wide_at_last = free_at_last(table_, wide, plan.destination, others);
+    const bool goal_tight =
+        !wide_at_last || (table_.conflicts(wide, stay, others) && !table_.conflicts(tight, stay, others));
+    if (!wide_at_last && !free_at_last(table_, tight, plan.destination, others)) {
         ++counts_.goal_taken;
         plan.awaited = plan.destination;
         return false;
@@ -356,14 +429,20 @@ bool Planning::plan(const Fleet &fleet, const PerTickSettings &motion, std::size
         ++counts_.no_route;
         return false;
     }
-    counts_.start_tight += start_tight;
-    counts_.goal_tight += goal_tight;
+    const MoverPlan standing = plan;
     plan.planned = true;
     plan.shape = wide;
     plan.start_tight = start_tight;
     plan.goal_tight = goal_tight;
     plan.segments = std::move(found->segments);
     plan.segments.push_back({plan.destination, plan.destination, found->arrival, forever});
+    if (!end_where_it_can_wait(plan, plan.segments, now, others)) {
+        ++counts_.no_place_to_wait;
+        plan = standing;
+        return false;
+    }
+    counts_.start_tight += start_tight;
+    counts_.goal_tight += goal_tight;
     return true;
 }
 
@@ -390,15 +469,23 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
                 counts_.driven_seconds += now - plan.given;
                 counts_.error_seconds += std::abs(now - *plan.promised);
             }
-            if (plan.moving || plan.segments.empty() || mover.body.position != plan.position) {
+            const bool stands_anew =
+                plan.moving || plan.segments.empty() || mover.body.position != plan.position;
+            const bool for_ever = !plan.segments.empty() && claimed_until(plan) == forever;
+            if (stands_anew || for_ever != keeps_standing(mover) || due(plan, now)) {
                 plan.moving = plan.blocked = false;
                 const MoverPlan old = plan;
                 stand(fleet, index, now);
                 claim(index);
-                release(index, old, now);
+                if (stands_anew || for_ever)
+                    release(index, old, now);
                 invalidate(fleet, index, now);
             }
             continue;
+        }
+        if (plan.moving && !plan.planned && due(plan, now)) {
+            plan.claimed.back().end = waits_until(now);
+            claim(index);
         }
         const Vec2 goal = planned_goal(fleet, motion, index);
         const double off = distance(mover.body.position, planned_position(plan, now));
@@ -416,7 +503,8 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
         } else if (off > behind || stopped_elsewhere) {
             plan.blocked = false;
             pending_[index] = PlanCause::left;
-        } else if (plan.planned && now >= plan.tried + planning_horizon_seconds / 2) {
+        } else if (plan.planned &&
+                   (due(plan, now) || (waits(plan, now) && now - plan.asked >= plan_interval_seconds))) {
             pending_[index] = PlanCause::extend;
         } else if (!plan.planned && (plan.freed || now >= plan.free_at) &&
                    now - plan.tried >= plan_interval_seconds) {
@@ -456,20 +544,30 @@ void Planning::update(const FloorPlan &floor, const Fleet &fleet, const PerTickS
         const bool still_blocked = mover.blocked;
         const MoverPlan old = mover;
         const bool found = plan(fleet, motion, *next, now);
-        if (!found && still_blocked) {
-            mover.position = old.position;
-            mover.segments = old.segments;
+        bool kept = false;
+        if (!found) {
+            const MoverPlan standing = std::exchange(mover, old);
+            kept = keep(fleet, *next, cause, now);
+            if (!kept && !still_blocked) {
+                mover = standing;
+            } else if (!kept) {
+                mover.tried = now;
+                mover.awaited = standing.awaited;
+                mover.free_at = standing.free_at;
+            }
         }
-        if (found || !still_blocked)
+        mover.asked = now;
+        const bool claims_anew = found || kept || !still_blocked;
+        if (claims_anew)
             claim(*next);
         pending_[*next] = PlanCause::none;
         if (mover.given == now)
             mover.promised = found ? std::optional(mover.segments.back().start) : std::nullopt;
         counts_.extend_failed += cause == PlanCause::extend && !found;
         found_[*next] = found;
-        mover.blocked = !found;
+        mover.blocked = !found && !kept;
         mover.freed = false;
-        if (found || !still_blocked) {
+        if (claims_anew) {
             invalidate(fleet, *next, now);
             release(*next, old, now);
         }
@@ -495,13 +593,11 @@ void Planning::hold(Fleet &fleet) const {
         const auto &mover = fleet.movers[index];
         if (!plan.planned || !mover.moving() || mover.operator_held)
             continue;
-        const auto stop = std::ranges::find_if(plan.segments, [&](const TrajectorySegment &segment) {
-            return segment.from == segment.to && segment.end > now_;
+        const auto stop = std::ranges::find_if(plan.claimed, [&](const TrajectorySegment &segment) {
+            return !moves(segment) && segment.end > now_;
         });
-        const auto moves_after =
-            std::ranges::count_if(stop, plan.segments.end(), [](const TrajectorySegment &segment) {
-                return segment.from != segment.to;
-            });
+        const auto moves_after = std::count_if(stop, plan.claimed.end(), moves) +
+                                 std::ranges::count_if(after_the_claim(plan), moves);
         if (moves_after > 0 && std::ssize(mover.route.route()) <= moves_after + 1)
             fleet.controls[index] = TrafficControl{plan_control, stop->to, false};
     }

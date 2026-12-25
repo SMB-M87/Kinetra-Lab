@@ -21,7 +21,7 @@ struct PlanningCounts {
     std::uint64_t goals{}, goals_without_plan{};
     std::uint64_t plans{}, start_taken{}, goal_taken{}, no_route{};
     std::array<std::uint64_t, 6> by_cause{};
-    std::uint64_t extend_failed{};
+    std::uint64_t extend_failed{}, no_place_to_wait{};
     std::uint64_t start_tight{}, goal_tight{};
     std::uint64_t arrivals{};
     double planned_seconds{}, driven_seconds{}, error_seconds{};
@@ -31,13 +31,14 @@ struct MoverPlan {
     bool moving{}, planned{}, blocked{}, freed{}, start_tight{}, goal_tight{};
     Vec2 position, destination, half_extents;
     kinetra::PlanningShape shape;
-    std::vector<kinetra::TrajectorySegment> segments;
-    double given{}, tried{}, free_at{};
+    std::vector<kinetra::TrajectorySegment> segments, claimed;
+    double given{}, tried{}, asked{}, free_at{};
     std::optional<double> promised;
     std::optional<Vec2> awaited;
 };
 
 double claimed_until(const MoverPlan &plan);
+Vec2 planned_position(const MoverPlan &plan, double time);
 
 struct PlanCheck {
     std::size_t conflicts{};
@@ -80,6 +81,9 @@ class Planning {
                                                const kinetra::RouteRequest &request) const;
     void watch(const Fleet &fleet, const PerTickSettings &motion, double now);
     void stand(const Fleet &fleet, std::size_t index, double now);
+    bool end_where_it_can_wait(MoverPlan &plan, std::span<const kinetra::TrajectorySegment> way, double now,
+                               const kinetra::ReservationFilter &others) const;
+    bool keep(const Fleet &fleet, std::size_t index, PlanCause cause, double now);
     bool plan(const Fleet &fleet, const PerTickSettings &motion, std::size_t index, double now);
     void invalidate(const Fleet &fleet, std::size_t index, double now);
     void release(std::size_t index, const MoverPlan &old, double now);

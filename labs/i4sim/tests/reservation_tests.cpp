@@ -182,6 +182,43 @@ TEST_CASE("a mover is told to stop only once the stop is the next place on its r
     CHECK(told > 100);
 }
 
+TEST_CASE("a mover drives to a stop at full speed and stands on it when the plan does") {
+    auto simulation = on_floor("4320x2400");
+    const auto braking = detail::braking_distance(float(simulation.motion_settings().speed),
+                                                  float(simulation.motion_settings().acceleration_limit));
+    std::vector<double> driven_to(simulation.fleet().movers.size());
+    int stops = 0, late = 0;
+    for (int tick = 0; tick < 16000; ++tick) {
+        simulation.tick();
+        const double now = simulation.time_at(simulation.ticks());
+        for (std::size_t i = 0; i < driven_to.size(); ++i) {
+            const auto &plan = simulation.planning().plans()[i];
+            if (!plan.planned || !simulation.fleet().movers[i].moving())
+                continue;
+            for (std::size_t part = 1; part + 1 < plan.claimed.size(); ++part) {
+                const auto &stop = plan.claimed[part];
+                if (stop.from != stop.to || stop.start == driven_to[i] || now < stop.start + 0.02 ||
+                    now > stop.start + 0.03 || stop.end < now + 0.02)
+                    continue;
+                driven_to[i] = stop.start;
+                ++stops;
+                late += kinetra::distance(simulation.fleet().movers[i].body.position, stop.to) > braking;
+            }
+        }
+    }
+    CHECK(stops > 10);
+    CHECK(late * 10 <= stops);
+}
+
+TEST_CASE("a route on which its mover can wait nowhere is no plan") {
+    auto simulation = on_floor("8640x4800");
+    while (simulation.planning().counts().no_place_to_wait == 0) {
+        REQUIRE(simulation.time() < 30);
+        simulation.tick();
+        REQUIRE(simulation.planning().check(simulation.fleet()).conflicts == 0);
+    }
+}
+
 TEST_CASE("plans are made before the movers move, at the time of the places they stand on") {
     auto simulation = on_floor("3840x2400");
     simulation.add_product(ProductKind::trimmer);
