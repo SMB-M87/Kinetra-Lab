@@ -89,21 +89,21 @@ std::optional<Grid> richness_grid(const World &world, kinetra::Aabb area, float 
     const auto *ground = world.ground();
     if (!ground || world.settings().ground.mode != GroundMode::on)
         return std::nullopt;
-    const float inside = -cell / 256;
+    const float ground_cell = world.settings().ground.cell, inside = -ground_cell / 256;
     const auto land = world.open_terrain() ? area : world.bounds().expanded({inside, inside});
     auto grid = grid_over(area, land, cell);
+    const auto soil = world.open_terrain() ? grid.bounds() : whole_cells(land.min, land.max, ground_cell);
     const kinetra::Vec2 half{cell / 2, cell / 2};
-    const bool one_by_one = cell == world.settings().ground.cell;
     for (std::size_t index = 0; index < grid.size(); ++index) {
         const auto center = grid.center(grid.cell(index));
-        if (one_by_one) {
+        if (cell == ground_cell) {
             grid.values()[index] = ground->richness(center);
             continue;
         }
         const kinetra::Vec2 low = center - half, high = center + half;
         grid.values()[index] =
-            ground->mean_richness({{std::max(low.x, land.min.x), std::max(low.y, land.min.y)},
-                                   {std::min(high.x, land.max.x), std::min(high.y, land.max.y)}});
+            ground->mean_richness({{std::max(low.x, soil.min.x), std::max(low.y, soil.min.y)},
+                                   {std::min(high.x, soil.max.x), std::min(high.y, soil.max.y)}});
     }
     return grid;
 }

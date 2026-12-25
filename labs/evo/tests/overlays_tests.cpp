@@ -344,6 +344,35 @@ TEST_CASE("a square of the ground keeps its number when the view moves and cuts 
     }
 }
 
+TEST_CASE("a joined square of the ground is the mean of the numbers its cells show one by one, on every edge "
+          "and corner of the land and in a view that cuts through it (#632)") {
+    auto settings = bare(1, 0);
+    settings.half_extents = {34, 17};
+    const evo::World plain(settings, 2, wanderers(1));
+    const auto world = evo::testing::with_richness(
+        plain, {{-5, -3}, {-5, 0}, {-1, -3}, {0, 1}, {2, 2}, {4, -1}, {4, 2}}, 0.25f);
+    const auto single = evo::richness_grid(world, world.bounds(), 8);
+    REQUIRE(single);
+    CHECK(single->size() == 60);
+    for (const float cell : {16.f, 32.f, 64.f})
+        for (const kinetra::Aabb view : {world.bounds(), kinetra::Aabb{{-30, -9}, {-3, 13}}}) {
+            CAPTURE(cell);
+            const auto joined = evo::richness_grid(world, view, cell);
+            REQUIRE(joined);
+            std::vector<double> sums(joined->size()), counts(joined->size());
+            for (std::size_t index = 0; index < single->size(); ++index)
+                if (const auto at = joined->cell_of(single->center(single->cell(index)))) {
+                    sums[joined->index(*at)] += static_cast<double>(single->values()[index]);
+                    counts[joined->index(*at)] += 1;
+                }
+            for (std::size_t index = 0; index < joined->size(); ++index) {
+                CAPTURE(index);
+                REQUIRE(counts[index] > 0);
+                CHECK(joined->values()[index] == doctest::Approx(sums[index] / counts[index]));
+            }
+        }
+}
+
 TEST_CASE("the walks keep the last six seconds of each living creature's places, and nothing in the world "
           "(#1202)") {
     evo::World world(bare(4, 0), 2, wanderers(1)), alone(bare(4, 0), 2, wanderers(1));
