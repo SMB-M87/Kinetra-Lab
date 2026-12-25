@@ -47,7 +47,7 @@ At the start the launcher draws a random *seed*, the number that all chance in a
 - **Demo** has eleven small scenes, each built around one mechanism, such as a doorway that everybody wants through. Terrain, the open world, comes last.
 - **Dotio** has its four difficulties, EASY to LEGENDARY, each with one line about what it means. A pick starts a round. Without one, it is the difficulty you played last.
 - **i4sim** begins with NEW FLOOR, where you [draw a factory](I4sim-editor), and [the floors you made](I4sim-floors). Then come its showcases, short scenes that each show one behavior, and its factory floors.
-- **Evo** has four places to start in one large world: ONE LINE, MAZE, RIFT and RIVER. They start at once, because the creature that founds each family has been to school before the program was built.
+- **Evo** has four places to start in one large world: ONE LINE, MAZE, RIFT and RIVER. They start at once, because the creature that founds each family has been to school before the program was built. Behind `>` is OPEN WORLD, a [world of four tribes](Evo-schools-and-duels-world) that already has a past.
 - **Reversi** has a card for each opponent, with one line about how it chooses its moves. There are six, from RANDOM to SOLVER, each stronger than the one before. Once you have finished a game against one, its card also shows [your results](Reversi-ladder).
 - **Skatepark** has one card, THE PARK, which starts the ride. From there you can also [watch other riders](Skatepark-watch).
 
@@ -61,13 +61,13 @@ A card shows a still picture until you point at it. Then, for most cards, the la
 
 That is the real lab, running without your input, and it must leave no trace. It gets a memory of its own that forgets everything. So a preview is silent, writes no file, and does not become "the difficulty you played last". It is gone before the lab you pick is started.
 
-Some cards keep their still picture: Evo's four starts, Reversi's opponents, Skatepark's park, a scene you wrote yourself, i4sim's NEW FLOOR and its own screen for choosing a floor. The same goes for any lab whose preview cannot start, so a fault there costs you a moving picture and nothing more.
+Some cards keep their still picture: Evo's five cards, Reversi's opponents, Skatepark's park, a scene you wrote yourself, i4sim's NEW FLOOR and its own screen for choosing a floor. The same goes for any lab whose preview cannot start, so a fault there costs you a moving picture and nothing more.
 
 ## When nobody is there
 
 Leave the menu alone for a minute and the labs start to play by themselves, 20 seconds each, over the whole window. So whoever passes a screen at a meeting, or opens the web page and waits, sees what is in here.
 
-Demo shows its CIRCLE, Dotio a round on MEDIUM, i4sim a crossing, and Evo its [world of four tribes](Evo-schools-and-duels-world), which has no card; then it starts over. In Dotio a small program walks, aims and fires, and a death starts the next round at once. Reversi has no scene, because its opponents only answer a person's moves and the board would stand still. Skatepark has none either, although [its riders](Skatepark-riders) could ride there by themselves.
+Demo shows its CIRCLE, Dotio a round on MEDIUM, i4sim a crossing, and Evo its [world of four tribes](Evo-schools-and-duels-world), the one behind OPEN WORLD; then it starts over. In Dotio a small program walks, aims and fires, and a death starts the next round at once. Reversi has no scene, because its opponents only answer a person's moves and the board would stand still. Skatepark has none either, although [its riders](Skatepark-riders) could ride there by themselves.
 
 A bar at the bottom names the lab. Any key, click or tap, or a turn of the wheel, brings back the menu and does nothing else; moving the mouse is not enough. Like the cards, the scenes are silent and save nothing, and they follow your calm mode. A [lab on its own](#one-lab-on-its-own) has no such scenes.
 

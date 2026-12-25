@@ -39,7 +39,7 @@ A *registration* holds everything the menu needs to know about a lab: its name a
 
 Whenever a lab starts, its function puts the camera back at the origin, at the zoom that lab wants, and makes a new session from the options and the number of the chosen card. Evo is an exception: it leaves the zoom alone, because its session fits the camera to the world in its first frame.
 
-Evo's cards start at once, because the schooling of their founder is compiled into the program. Each card stands for a place (`evo::Region`) in the [large world](Evo-habitats-regions); `evo_starts` in `applications.cpp` ties the two together. Four cards fill the page, so a fifth would open a second one.
+Evo's cards start at once, because the schooling of their founder is compiled into the program. The first four stand for a place (`evo::Region`) in the [large world](Evo-habitats-regions); the fifth, OPEN WORLD, has no place and opens the [release's stored world](Evo-schools-and-duels-world). `evo_starts` in `applications.cpp` ties each card to its place and to its name for `--habitat`. Four cards fill a page, so OPEN WORLD is on the second.
 
 The engine destroys the old session before it asks for the next. Dotio depends on that, because its world exists once in the program. The same holds for a preview, which is gone before a session starts.
 

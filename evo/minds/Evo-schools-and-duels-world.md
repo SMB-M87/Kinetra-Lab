@@ -1,6 +1,6 @@
 # Where Evo's open world comes from
 
-When you leave the launcher's menu alone, Evo does not show a new world. It opens one that already has a past: ten simulated minutes in which four tribes spread, met and built their first camps. This page tells where that world comes from, how a creature of your own can join it, and how it lives on from one release to the next.
+The launcher's card OPEN WORLD does not found a new world. It opens one that already has a past: ten simulated minutes in which four tribes spread, met and built their first camps. This page tells where that world comes from, how a creature of your own can join it, and how it lives on from one release to the next.
 
 ## Table of contents
 
@@ -24,13 +24,13 @@ The tribes do not stay together. On most seeds one of them holds the whole world
 
 The world as it stood after ten minutes is a text file, [open.world](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/worlds/open.world), compiled into the program. It holds 114 creatures in 50 camps. The rift's tribe has 84 of them, the meadow's 13, the maze's 11 and the open world's 6. They are in generation 15 on average. Some have found fire; nobody has built a hut yet.
 
-`--open-world` in the lab's own program opens it. No card of the launcher does, but its [untouched menu](Launcher#when-nobody-is-there) plays it. RESTART in the debug menu goes back to this same moment.
+The launcher's card OPEN WORLD opens it, and so does `--open-world` in the lab's own program. The launcher's [untouched menu](Launcher#when-nobody-is-there) plays it too. RESTART in the debug menu goes back to this same moment.
 
 The file holds the world but not its rules. Those are the rules of the program that reads it. That is on purpose: a world from one release can go on living under the rules of the next.
 
 ## Send a creature of your own
 
-Say a creature did well in a meadow of yours. Can its family also hold out among four tribes that were there first? Keep its [code](Evo-schools-and-duels#codes-duels-and-tournaments) in a file with a name before it, and send it in:
+Say a creature did well in a meadow of yours. Can its family also hold out among four tribes that were there first? In the window you [press SEND or let in a file](Evo-playing-newcomer). On the command line you keep its [code](Evo-schools-and-duels#codes-duels-and-tournaments) in a file with a name before it:
 
 ```sh
 echo "Yara $(kinetra_evo --seed 1 --seconds 900 --code | tail -1)" > yara.evo
@@ -51,7 +51,7 @@ The eight arrive scattered over the land where the world began, outside every ca
 
 **Who may come in.** Only a grazer, because the report follows families and a hunter's line cannot be followed. A mind needs a world of [minds](Evo-minds). A world takes four such lines in its whole life, also when an earlier one has died out, and needs room for eight more creatures. A world that tells the story of one line, such as the [large world](Evo-habitats-regions), refuses a second: its feed, camera and closing card would take the strangers for the family. A refusal gives its reason and leaves the world as it was.
 
-You can send a line into any other stored world with `--load-world`, store the result with `--save-world`, and send the next one into that. In a window the creatures walk in too, but nothing there tells yet which line is yours or how it fares.
+You can send a line into any other stored world with `--load-world`, store the result with `--save-world`, and send the next one into that. With a window instead of `--seconds`, you [follow the line](Evo-playing-newcomer#following-the-line) by its name.
 
 ## On to the next release
 

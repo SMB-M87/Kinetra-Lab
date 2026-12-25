@@ -51,6 +51,8 @@ Before a release, tribes that have become too small get new members. The cases t
 
 A file from someone else goes into a world you want to keep, so the tests ask what it could break ([newcomer_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/newcomer_tests.cpp)). A damaged or oversized file is refused with its reason, and every refusal leaves the world unchanged. The heaviest brain a file may hold must leave every creature at a finite place. The same creature, world and moment give the same run, also through a stored world. The report is held to a line that lasts, one that dies out, and one that does both.
 
+The [ways in from the window](Evo-playing-newcomer) have tests of their own. [destination_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/destination_tests.cpp) picks the world to go to, also from a store that fails while it is read. [creature_files_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/creature_files_tests.cpp) keeps a creature and lets it in again, and [newcomer_view_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/newcomer_view_tests.cpp) holds the name, the panel and the line's card.
+
 ## Recording and observing
 
 **A recorded run replays** to a chosen tick with the same fingerprints. When a replay goes wrong on purpose, it names the frame and the reason ([record_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/record_tests.cpp)).
@@ -72,4 +74,4 @@ The cases named `kinetra_evo_arguments:` start the real program. Most check that
 
 `kinetra_evo_duel` prints a creature's code and lets it fight itself, once as text and once from a file. `kinetra_smoke:evo` opens the window for 120 frames, `kinetra_smoke:evo-observe` observes one, `kinetra_smoke:evo-send` sends a creature into one, and `kinetra_smoke:evo-record` films six simulated seconds.
 
-The launcher has [its own tests](Launcher), which hold its four Evo cards, that each starts one line at its own place, and that the older names of `--habitat` still work.
+The launcher has [its own tests](Launcher), which hold its five Evo cards, that four start one line at their own place and the fifth opens the release's world, that SEND leads from a finished run into it, and that the older names of `--habitat` still work.

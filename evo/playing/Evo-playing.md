@@ -4,7 +4,7 @@ You follow a family of small creatures and try to help it become a village. Nobo
 
 ## Table of contents
 
-- [Four places to start](#four-places-to-start)
+- [Where to start](#where-to-start)
 - [One line](#one-line)
 - [Two views: PLAY and LAB](#two-views-play-and-lab)
 - [Moving around](#moving-around)
@@ -15,18 +15,20 @@ You follow a family of small creatures and try to help it become a village. Nobo
 
 [Evo](Evo) · [Documentation index](Home)
 
-Subpages: [How a run ends](Evo-playing-end) · [The hand](Evo-hand) · [Reading the world](Evo-window) · [Statistics and map](Evo-panels) · [Changing the rules while it runs](Evo-rules)
+Subpages: [How a run ends](Evo-playing-end) · [Sending a creature into the open world](Evo-playing-newcomer) · [The hand](Evo-hand) · [Reading the world](Evo-window) · [Statistics and map](Evo-panels) · [Changing the rules while it runs](Evo-rules)
 
-## Four places to start
+## Where to start
 
-Start the [launcher](Launcher) and choose EVO. Each of its four cards begins with a single creature, in the same [large world](Evo-habitats-regions) but at another place.
+Start the [launcher](Launcher) and choose EVO. Four of its five cards begin with a single creature, in the same [large world](Evo-habitats-regions) but at another place.
 
 - **ONE LINE** begins in a sparse meadow. Begin here.
 - **MAZE** begins between walls, where food may lie out of reach behind one.
 - **RIFT** begins before a closed gate. Twelve bumps open it, and food lies behind it.
 - **RIVER** begins on the near bank of a river, with all the stone on the far side ([the river](Evo-habitats-river)).
 
-You can skip the menu: `kinetra --variant evo` starts ONE LINE, and `kinetra --habitat maze`, `rift` or `river` another. `kinetra_evo` can found [many more worlds](Evo-reference).
+The fifth, **OPEN WORLD**, is behind `>`. It goes on with [the world of the release](Evo-schools-and-duels-world), where four tribes already live and to which you can [send a creature of your own](Evo-playing-newcomer).
+
+You can skip the menu: `kinetra --variant evo` starts ONE LINE, and `kinetra --habitat maze`, `rift`, `river` or `release-world` another card. `kinetra_evo` can found [many more worlds](Evo-reference).
 
 ## One line
 
@@ -85,7 +87,7 @@ A click selects at the moment you let go, and only if the pointer hardly moved. 
 
 In PLAY the creature you follow gets a ring, and its name if it has one. In LAB a panel opens as well, with its goal, its senses and [its brain at work](Evo-window#a-brain-at-work). Going to LAB while you already follow a creature opens its panel at once. The `×` closes the panel and you keep following; the next click on a creature opens it again.
 
-Dragging the ground releases the camera and leaves the panel open. FOLLOW in the panel is lit while the camera follows, and switches that on and off. RENAME gives the creature a name.
+Dragging the ground releases the camera and leaves the panel open. FOLLOW in the panel is lit while the camera follows, and switches that on and off. RENAME gives the creature a name, and KEEP saves a grazer [as a file](Evo-playing-newcomer#a-creature-as-a-file).
 
 When you let go of a creature in a walled world, the camera returns to the overview if that is where you came from, unless you moved it in between.
 
@@ -99,7 +101,7 @@ Typing a name needs a keyboard. If you pressed RENAME without one, a tap beside 
 
 ## Settings and debug mode
 
-Ctrl or SETTINGS opens the panel that every lab has, with the [view](Shared-views), sound, calm mode and the way back. HABITATS there returns to Evo's page in the launcher.
+Ctrl or SETTINGS opens the panel that every lab has, with the [view](Shared-views), sound, calm mode and the way back. HABITATS there returns to Evo's page in the launcher. In an open world, LET ONE IN takes [a creature from a file](Evo-playing-newcomer#a-creature-as-a-file).
 
 Debug mode is for whoever works on Evo. It works in PLAY and in LAB and adds:
 

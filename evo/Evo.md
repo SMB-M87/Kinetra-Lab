@@ -32,7 +32,7 @@ Two habits run through everything. The same seed always gives the same world, on
 
 ## Run it
 
-Start the [launcher](Launcher), choose EVO and take the first card, **ONE LINE**. You get one creature in a sparse meadow and follow her family, until it lays out its first field or dies out. The other cards, **MAZE**, **RIFT** and **RIVER**, start the same [large world](Evo-habitats-regions) at another place.
+Start the [launcher](Launcher), choose EVO and take the first card, **ONE LINE**. You get one creature in a sparse meadow and follow her family, until it lays out its first field or dies out. The other cards, **MAZE**, **RIFT** and **RIVER**, start the same [large world](Evo-habitats-regions) at another place. **OPEN WORLD** goes on with a world in which four tribes already live, and to which you can [send a creature of your own](Evo-playing-newcomer).
 
 The lab also has a program of its own, which can do much more:
 

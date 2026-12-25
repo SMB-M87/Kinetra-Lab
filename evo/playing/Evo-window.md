@@ -35,7 +35,7 @@ At high speed a creature may move farther than its own width between two picture
 - **A pale circle** around a creature: it is [calling](Evo-habitats-night#calls), the wider and brighter the louder.
 - **Wood or stone** above it: what it carries.
 - **A spark** on its back: it knows fire. Watch these to see a discovery spread through a tribe.
-- **A name**: in ONE LINE the members of the family you follow have names, and you can name any creature yourself.
+- **A name**: in ONE LINE the members of the family you follow have names, and you can name any creature yourself. In the open world [a line that was sent in](Evo-playing-newcomer#following-the-line) has its name over one of its members.
 - **A mint ring** that fills up: the energy of the creature you follow in ONE LINE. When it is full, a child is born.
 
 ## The ground

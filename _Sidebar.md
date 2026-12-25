@@ -98,6 +98,7 @@
 
 - [Playing Evo](Evo-playing)
 - [How a run of Evo ends](Evo-playing-end)
+- [Sending a creature into Evo's open world](Evo-playing-newcomer)
 - [Helping Evo's creatures with the hand](Evo-hand)
 - [Reading what you see in Evo's world](Evo-window)
 - [Evo's statistics and map](Evo-panels)
