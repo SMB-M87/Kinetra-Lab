@@ -19,7 +19,7 @@ int main() {
 namespace {
 constexpr std::uint32_t seeds = 4;
 constexpr std::uint64_t ticks = std::uint64_t{60} * 60;
-constexpr int repeats = 3;
+constexpr int repeats = 12;
 constexpr std::uint64_t reference_rounds = 4'400'000;
 
 constexpr double least_share = 0.05;
@@ -74,33 +74,50 @@ double play(std::uint32_t seed, int level) {
 }
 
 int main() {
+    constexpr double never = std::numeric_limits<double>::infinity();
+    struct Best {
+        double fixed = never, idle = never;
+        std::array<double, limits.size()> played{never, never, never};
+    };
     Reference reference;
-    double idle = 0, fixed = 0;
-    std::array<double, limits.size()> played{};
-    for (std::uint32_t seed = 1; seed <= seeds; ++seed) {
-        constexpr double never = std::numeric_limits<double>::infinity();
-        double best_idle = never, best_fixed = never;
-        std::array<double, limits.size()> best;
-        best.fill(never);
-        for (int repeat = 0; repeat < repeats; ++repeat) {
-            best_fixed = std::min(best_fixed, reference.seconds());
-            best_idle = std::min(best_idle, play(seed, 0));
+    std::array<Best, seeds> best;
+    std::array<double, limits.size()> lowest{never, never, never}, highest{-never, -never, -never};
+    for (int repeat = 0; repeat < repeats; ++repeat) {
+        double fixed = 0, idle = 0;
+        std::array<double, limits.size()> played{};
+        for (std::uint32_t seed = 1; seed <= seeds; ++seed) {
+            auto &least = best[seed - 1];
+            const auto keep = [](double &lowest_time, double &sum, double seconds) {
+                lowest_time = std::min(lowest_time, seconds);
+                sum += seconds;
+            };
+            keep(least.fixed, fixed, reference.seconds());
+            keep(least.idle, idle, play(seed, 0));
             for (std::size_t i = 0; i < limits.size(); ++i)
-                best[i] = std::min(best[i], play(seed, limits[i].level));
+                keep(least.played[i], played[i], play(seed, limits[i].level));
         }
-        idle += best_idle;
-        fixed += best_fixed;
+        for (std::size_t i = 0; i < limits.size(); ++i) {
+            const double share = (played[i] - idle) / fixed;
+            lowest[i] = std::min(lowest[i], share);
+            highest[i] = std::max(highest[i], share);
+        }
+    }
+    double fixed = 0, idle = 0;
+    std::array<double, limits.size()> played{};
+    for (const auto &least : best) {
+        fixed += least.fixed;
+        idle += least.idle;
         for (std::size_t i = 0; i < limits.size(); ++i)
-            played[i] += best[i];
+            played[i] += least.played[i];
     }
     bool kept = std::isfinite(reference.result());
     for (std::size_t i = 0; i < limits.size(); ++i) {
         const double share = (played[i] - idle) / fixed;
         std::printf("kinetra_dotio_strength_speed: level %d adds %.1f %% of the reference work on Hard "
                     "(%.3f s over level 0's %.3f s, the reference takes %.3f s; the limit is %.0f %%, and "
-                    "below %.0f %% nothing was searched)\n",
+                    "below %.0f %% nothing was searched; one repeat alone gave %.1f to %.1f %%)\n",
                     limits[i].level, 100 * share, played[i] - idle, idle, fixed, 100 * limits[i].share,
-                    100 * least_share);
+                    100 * least_share, 100 * lowest[i], 100 * highest[i]);
         kept = kept && share >= least_share && share <= limits[i].share;
     }
     return kept ? 0 : 1;
