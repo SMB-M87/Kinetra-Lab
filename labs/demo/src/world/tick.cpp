@@ -2,25 +2,13 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <kinetra/simulation/math.h>
 #include <optional>
 
 namespace demo {
 using namespace kinetra;
 namespace {
-bool way_clear(const Body &body, Vec2 waypoint, const TickContext &tick) {
-    Body sweep;
-    sweep.shape = Shape::circle;
-    sweep.position = body.position;
-    sweep.radius = bounding_radius(body) + tick.tuning.motion.clearance;
-    const Vec2 extent{sweep.radius, sweep.radius};
-    const auto &terrain = tick.terrain;
-    for (const auto index : terrain.loaded_near(swept_box_bounds(body.position, waypoint, extent)))
-        if (sweep_circle(sweep, waypoint, terrain.loaded()[index], tick.bodies.world().contact_settings))
-            return false;
-    return true;
-}
-
 constexpr float legacy_neighbor_range = 6;
 constexpr float turning_speed = 0.1f;
 constexpr std::uint64_t terrain_avoidance_ids = std::uint64_t{1} << 32;
@@ -255,7 +243,11 @@ RoutePlanning planning_of(TickContext &tick) {
 
 void NavigateAgents::run(TickContext &tick) {
     tick.targets.assign(tick.agents.size(), Vec2{});
-    const RoutePlanning planning = planning_of(tick);
+    const ContactSettings &contact = tick.bodies.world().contact_settings;
+    BodySweep sweep;
+    RoutePlanning planning = planning_of(tick);
+    if (planning.pursuit)
+        planning.body_clear = std::cref(sweep);
     const PathSettings &paths = tick.tuning.paths;
     std::vector<std::optional<FlowGuide>> guides;
     std::vector<std::size_t> traveller_of(tick.agents.size(), tick.agents.size());
@@ -281,8 +273,12 @@ void NavigateAgents::run(TickContext &tick) {
         }
         tick.bodies.wake(agent.body());
         const auto &body = tick.bodies.body(agent.body());
-        if (!agent.route().empty() && !way_clear(body, agent.route().front(), tick))
+        if (!agent.route().empty() &&
+            !tick.terrain.way_clear(bounding_radius(body) + tick.tuning.motion.clearance, body.position,
+                                    agent.route().front(), contact))
             agent.replan_off_route();
+        if (planning.pursuit)
+            sweep = tick.terrain.body_clear(body, contact);
         const FlowGuide *guide =
             traveller_of[i] < guides.size() && guides[traveller_of[i]] ? &*guides[traveller_of[i]] : nullptr;
         tick.targets[i] = agent.advance_navigation(tick.dt, body, planning, tick.tuning, guide);
@@ -316,7 +312,10 @@ void SteerPlayer::run(TickContext &tick) {
     auto &p = tick.bodies.body(tick.bodies.player());
     tick.walker.yield_to(control);
     if (tick.walker.walking()) {
-        const Vec2 target = tick.walker.advance(p.position, tick.dt, planning_of(tick));
+        RoutePlanning planning = planning_of(tick);
+        if (planning.pursuit)
+            planning.body_clear = tick.terrain.body_clear(p, tick.bodies.world().contact_settings);
+        const Vec2 target = tick.walker.advance(p.position, tick.dt, planning);
         const auto &steered = tick.steered.emplace_back(
             SteeredBody{tick.bodies.mover_index(tick.bodies.player()), target, false});
         p.acceleration = local_acceleration(tick, steered).acceleration;

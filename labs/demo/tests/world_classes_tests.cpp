@@ -1,5 +1,6 @@
 #include "demo/input/commands.h"
 #include "demo/simulation.h"
+#include "demo/testing/smoothed_paths.h"
 #include "demo/world/agent.h"
 #include "demo/world/body_store.h"
 #include "demo/world/flow_fields.h"
@@ -21,9 +22,13 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
+#include <new>
+#include <numbers>
 #include <optional>
 #include <random>
 #include <set>
@@ -31,6 +36,23 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+
+namespace {
+std::atomic<std::size_t> allocations{};
+}
+
+[[gnu::noinline]] void *operator new(std::size_t size) {
+    ++allocations;
+    if (void *memory = std::malloc(size > 0 ? size : 1))
+        return memory;
+    throw std::bad_alloc{};
+}
+[[gnu::noinline]] void operator delete(void *memory) noexcept {
+    std::free(memory);
+}
+[[gnu::noinline]] void operator delete(void *memory, std::size_t) noexcept {
+    std::free(memory);
+}
 
 namespace {
 using demo::BodyStore;
@@ -194,6 +216,306 @@ TEST_CASE("a trip's planner smooths its route as the path settings ask, clear of
     CHECK(walker.route().back() == route.back());
     const Vec2 target = walker.advance(from, 0.1f, pursuit);
     CHECK(kinetra::length(target - from) <= 2.0001f);
+}
+
+TEST_CASE("an agent's steering point is where its next tick steers to, on smoothed and on cell-by-cell "
+          "routes (#1587)") {
+    for (const auto &paths : {demo::testing::smoothed_paths, demo::PathSettings{}}) {
+        CAPTURE(paths.pursuit);
+        demo::Simulation scene(0, 1, demo::Scenario::maze);
+        scene.tuning().paths = paths;
+        scene.record_aids(kinetra::AidedBodies::all);
+        const auto agents = scene.population().agents();
+        std::size_t compared = 0, bends = 0;
+        for (int tick = 0; tick < 1200; ++tick) {
+            std::vector<std::optional<Vec2>> headings(agents.size());
+            std::vector<std::optional<float>> plans(agents.size());
+            for (std::size_t i = 0; i < agents.size(); ++i) {
+                if (agents[i].route().empty())
+                    continue;
+                const Vec2 from = scene.bodies().body(agents[i].body()).position;
+                headings[i] = kinetra::normalized(scene.steering_point(agents[i]) - from);
+                plans[i] = agents[i].replan_in();
+                bends += dot(*headings[i], kinetra::normalized(agents[i].route().front() - from)) < 0.8f;
+            }
+            scene.update(1.f / 120, PlayerControl{});
+            for (std::size_t i = 0; i < agents.size(); ++i) {
+                const auto *aids = scene.record().aids(agents[i].body());
+                const bool same_plan =
+                    headings[i] && agents[i].replan_in() && plans[i] && *agents[i].replan_in() < *plans[i];
+                if (!same_plan || !aids || length(aids->wanted) < 0.1f)
+                    continue;
+                ++compared;
+                CHECK(distance(kinetra::normalized(aids->wanted), *headings[i]) < 1e-3f);
+            }
+        }
+        CHECK(compared > 2000);
+        if (paths.pursuit)
+            CHECK(bends > 200);
+    }
+}
+
+TEST_CASE("pursuit drops a passed waypoint only when the body has a clear way to the next one (#247)") {
+    kinetra::Navigation navigation;
+    navigation.rebuild({{-10, -10}, {10, 10}},
+                       {kinetra::box_body({0, -8.5f}, {0.7f, 5.5f}, kinetra::Motion::fixed)});
+    const Vec2 pressed{-1.25f, -3.6f}, escape{-1.25f, -1.6f}, goal{9, -1.8f};
+    bool clear = false;
+    demo::RoutePlanning planning{.navigation = navigation, .pursuit = true};
+    planning.body_clear = [&](Vec2, Vec2) { return clear; };
+    std::vector<Vec2> route{escape, goal};
+    CHECK(kinetra::distance(demo::route_target(planning)(pressed, route), escape) < 1e-5f);
+    CHECK(route == std::vector<Vec2>{escape, goal});
+    clear = true;
+    CHECK(demo::route_target(planning)(pressed, route).x > pressed.x + 1.9f);
+    CHECK(route == std::vector<Vec2>{goal});
+}
+
+TEST_CASE("a body that touches a wall is clear along and off it, and not through it (#247)") {
+    BodyStore bodies;
+    TerrainStreamer terrain(1);
+    terrain.arrange({kinetra::box_body({0, 0}, {1, 6}, kinetra::Motion::fixed)}, {{-20, -20}, {20, 20}});
+    auto body = at(-1.5f);
+    body.shape = kinetra::Shape::circle;
+    body.radius = 0.5f;
+    const auto clear = terrain.body_clear(body, bodies.world().contact_settings);
+    CHECK(clear(body.position, body.position + Vec2{0, 3}));
+    CHECK(clear(body.position, body.position + Vec2{-3, 1}));
+    CHECK_FALSE(clear(body.position, body.position + Vec2{4, 0}));
+
+    for (const float angle : {0.f, 0.6f})
+        for (const float gap : {0.f, 0.2f, 0.35f}) {
+            CAPTURE(angle);
+            CAPTURE(gap);
+            auto wall = kinetra::box_body({0, 0}, {1, 6}, kinetra::Motion::fixed);
+            wall.angle = angle;
+            terrain.arrange({wall}, {{-20, -20}, {20, 20}});
+            auto box = at(0);
+            box.shape = kinetra::Shape::box;
+            box.half_extents = {0.4f, 0.65f};
+            box.position = kinetra::rotated(Vec2{-1.4f - gap, 0}, angle);
+            box.angle = angle;
+            const auto box_clear = terrain.body_clear(box, bodies.world().contact_settings);
+            const auto way = [&](Vec2 travel) {
+                return box_clear(box.position, box.position + kinetra::rotated(travel, angle));
+            };
+            CHECK(way({0, 3}));
+            CHECK(way({0, -3}));
+            CHECK(way({-3, 0}));
+            CHECK(way({-3, 1}));
+            CHECK_FALSE(way({4, 0}));
+            CHECK_FALSE(way({4, 3}));
+            CHECK_FALSE(way({0.5f, 3}));
+        }
+
+    terrain.arrange({kinetra::box_body({0, 0}, {1, 6}, kinetra::Motion::fixed)}, {{-20, -20}, {20, 20}});
+    auto triangle = kinetra::regular_polygon(3, 0.8f);
+    triangle.position = {-1.5f, 0};
+    triangle.angle = std::numbers::pi_v<float>;
+    const auto triangle_clear = terrain.body_clear(triangle, bodies.world().contact_settings);
+    CHECK(triangle_clear(triangle.position, triangle.position + Vec2{0, 3}));
+    CHECK(triangle_clear(triangle.position, triangle.position + Vec2{-3, 0}));
+    CHECK_FALSE(triangle_clear(triangle.position, triangle.position + Vec2{4, 0}));
+}
+
+TEST_CASE("a box beside a wall is not clear into a wall ahead that its corner or its turn reaches (#247)") {
+    BodyStore bodies;
+    const auto beside = kinetra::box_body({0, 0}, {1, 6}, kinetra::Motion::fixed);
+    auto box = at(-1.6f);
+    box.shape = kinetra::Shape::box;
+    box.half_extents = {0.4f, 0.65f};
+    const auto clear = [&](const Body &other, Vec2 travel) {
+        TerrainStreamer terrain(1);
+        terrain.arrange({beside, other}, {{-20, -20}, {20, 20}});
+        return terrain.body_clear(box, bodies.world().contact_settings)(box.position, box.position + travel);
+    };
+    const auto in_corner_way = kinetra::box_body({-2.9f, 3}, {1, 1}, kinetra::Motion::fixed);
+    const auto in_turning_way = kinetra::box_body({-3.2f, 3}, {1, 1}, kinetra::Motion::fixed);
+    const auto out_of_the_way = kinetra::box_body({-3.4f, 3}, {1, 1}, kinetra::Motion::fixed);
+    CHECK_FALSE(clear(in_corner_way, {0, 3}));
+    CHECK_FALSE(clear(in_turning_way, {0, 3}));
+    CHECK(clear(out_of_the_way, {0, 3}));
+    CHECK(clear(in_corner_way, {0, -3}));
+
+    const auto touched_ahead = kinetra::box_body({-2, 1.85f}, {3, 1}, kinetra::Motion::fixed);
+    CHECK_FALSE(clear(touched_ahead, {0, 3}));
+    CHECK_FALSE(clear(touched_ahead, {-1, 3}));
+    CHECK(clear(touched_ahead, {-3, 0}));
+    CHECK(clear(touched_ahead, {0, -3}));
+}
+
+TEST_CASE("a circle pressed deeper than the slop into a wall has no clear way (#247)") {
+    BodyStore bodies;
+    TerrainStreamer terrain(1);
+    terrain.arrange({kinetra::box_body({0, 0}, {1, 6}, kinetra::Motion::fixed)}, {{-20, -20}, {20, 20}});
+    auto body = at(-1.45f);
+    body.shape = kinetra::Shape::circle;
+    body.radius = 0.5f;
+    const auto clear = terrain.body_clear(body, bodies.world().contact_settings);
+    CHECK_FALSE(clear(body.position, body.position + Vec2{0, 3}));
+    CHECK_FALSE(clear(body.position, body.position + Vec2{-3, 0}));
+    CHECK_FALSE(clear(body.position, body.position + Vec2{4, 0}));
+}
+
+TEST_CASE("a clear way is as wide as the body, for every wall along it (#247)") {
+    BodyStore bodies;
+    TerrainStreamer terrain(1);
+    terrain.arrange({kinetra::box_body({-6, 5}, {1, 4}, kinetra::Motion::fixed),
+                     kinetra::box_body({-6, -5}, {1, 4}, kinetra::Motion::fixed),
+                     kinetra::box_body({6, 4.75f}, {1, 4}, kinetra::Motion::fixed),
+                     kinetra::box_body({6, -4.75f}, {1, 4}, kinetra::Motion::fixed)},
+                    {{-20, -20}, {20, 20}});
+    const auto &contact = bodies.world().contact_settings;
+    const Vec2 west{-10, 0}, between{0, 0}, east{10, 0};
+    CHECK(terrain.way_clear(0.95f, west, between, contact));
+    CHECK_FALSE(terrain.way_clear(1.05f, west, between, contact));
+    CHECK(terrain.way_clear(0.7f, west, east, contact));
+    CHECK(terrain.way_clear(0.7f, east, west, contact));
+    CHECK_FALSE(terrain.way_clear(0.8f, west, east, contact));
+    CHECK_FALSE(terrain.way_clear(0.8f, east, west, contact));
+    auto box = at(0);
+    box.shape = kinetra::Shape::box;
+    box.half_extents = {0.6f, 0.3f};
+    CHECK(terrain.body_clear(box, contact)(west, east));
+    box.half_extents = {0.6f, 0.6f};
+    CHECK(terrain.body_clear(box, contact)(west, between));
+    CHECK_FALSE(terrain.body_clear(box, contact)(west, east));
+}
+
+TEST_CASE(
+    "a diagonal way is blocked by the wall on it and not by the wall beside it, in either order (#247)") {
+    BodyStore bodies;
+    const auto beside = kinetra::box_body({8, 2}, {1, 1}, kinetra::Motion::fixed);
+    const auto across = kinetra::box_body({5, 5}, {1, 1}, kinetra::Motion::fixed);
+    const auto clear = [&](std::vector<Body> walls) {
+        TerrainStreamer terrain(1);
+        terrain.arrange(std::move(walls), {{-20, -20}, {20, 20}});
+        return terrain.way_clear(0.5f, {0, 0}, {10, 10}, bodies.world().contact_settings);
+    };
+    CHECK(clear({beside}));
+    CHECK_FALSE(clear({beside, across}));
+    CHECK_FALSE(clear({across, beside}));
+}
+
+TEST_CASE("a body pressed into a wall within the slop is clear along and off it at every scale (#247)") {
+    for (const float scale : {1.f, 1024.f}) {
+        CAPTURE(scale);
+        BodyStore bodies(scale);
+        TerrainStreamer terrain(1, scale);
+        terrain.arrange({kinetra::box_body({0, 0}, Vec2{1, 6} * scale, kinetra::Motion::fixed)},
+                        {Vec2{-20, -20} * scale, Vec2{20, 20} * scale});
+        const auto &contact = bodies.world().contact_settings;
+        auto body = at(-1.5f * scale + 0.5f * contact.penetration_slop);
+        body.shape = kinetra::Shape::circle;
+        body.radius = 0.5f * scale;
+        const auto clear = terrain.body_clear(body, contact);
+        CHECK(clear(body.position, body.position + Vec2{0, 3} * scale));
+        CHECK(clear(body.position, body.position + Vec2{-3, 1} * scale));
+        CHECK_FALSE(clear(body.position, body.position + Vec2{1, 1} * scale));
+    }
+}
+
+TEST_CASE("a player pressed against a doorway's wall walks off it and arrives at every tick rate (#247)") {
+    const Vec2 pressed{-1.25f, -3.8f}, goal{9, -1.8f};
+    for (const int rate : {60, 120, 240}) {
+        CAPTURE(rate);
+        auto player = at(0);
+        player.shape = kinetra::Shape::circle;
+        player.radius = 0.55f;
+        player.motion = kinetra::Motion::controlled;
+        player.friction = 0;
+        player.position = pressed;
+        demo::Simulation scene(0, 1);
+        scene.tuning().paths = demo::testing::smoothed_paths;
+        scene.arrange({player}, 0,
+                      {kinetra::box_body({0, -8.5f}, {0.7f, 5.5f}, kinetra::Motion::fixed),
+                       kinetra::box_body({0, 8.5f}, {0.7f, 5.5f}, kinetra::Motion::fixed)},
+                      {{-22, -14}, {22, 14}});
+        REQUIRE(scene.walk_to(goal));
+        int ticks = 0;
+        for (; ticks < 10 * rate && scene.walker().walking(); ++ticks)
+            scene.update(1.f / float(rate), PlayerControl{});
+        CHECK(kinetra::distance(scene.bodies().body(scene.bodies().player()).position, goal) < 0.5f);
+        CHECK(double(ticks) / rate < 4);
+    }
+}
+
+TEST_CASE("an agent on a flow field has its steering point where the field sends it (#247)") {
+    demo::Simulation scene(0, 1, demo::Scenario::bottleneck);
+    scene.tuning().paths.flow_fields = true;
+    scene.record_aids(kinetra::AidedBodies::all);
+    const auto agents = scene.population().agents();
+    std::size_t compared = 0, astray = 0;
+    for (int tick = 0; tick < 1200; ++tick) {
+        std::vector<std::optional<Vec2>> headings(agents.size());
+        for (std::size_t i = 0; i < agents.size(); ++i)
+            if (agents[i].on_field())
+                headings[i] = kinetra::normalized(scene.steering_point(agents[i]) -
+                                                  scene.bodies().body(agents[i].body()).position);
+        scene.update(1.f / 120, PlayerControl{});
+        for (std::size_t i = 0; i < agents.size(); ++i) {
+            const auto *aids = scene.record().aids(agents[i].body());
+            if (!headings[i] || !agents[i].on_field() || !aids || length(aids->wanted) < 0.1f)
+                continue;
+            ++compared;
+            astray += dot(kinetra::normalized(aids->wanted), *headings[i]) < 0.9f;
+        }
+    }
+    REQUIRE(compared > 1000);
+    CAPTURE(compared);
+    CHECK(double(astray) / double(compared) < 0.05);
+}
+
+TEST_CASE("an agent pressed against a doorway's wall steers off it and arrives at every tick rate (#247)") {
+    for (const int rate : {60, 120, 240}) {
+        CAPTURE(rate);
+        demo::SceneLayout layout;
+        layout.player = {-17, 9};
+        layout.radius = 0.55f;
+        layout.walls = {demo::Wall::box({0, -8.5f}, {0.7f, 5.5f}), demo::Wall::box({0, 8.5f}, {0.7f, 5.5f})};
+        layout.homes = {{-1.25f, -3.6f}};
+        layout.script = demo::ShuttlePlan{{{{-1.25f, -3.6f}, {9, -1.8f}}}, demo::Turn::alone, 0};
+        demo::Simulation scene(layout, 1, "Pressed");
+        scene.tuning().paths = demo::testing::smoothed_paths;
+        const auto &agent = scene.population().agents()[0];
+        int ticks = 0;
+        const auto position = [&] { return scene.bodies().body(agent.body()).position; };
+        for (; ticks < 10 * rate && kinetra::distance(position(), {9, -1.8f}) > 0.7f; ++ticks)
+            scene.update(1.f / float(rate), PlayerControl{});
+        CHECK(double(ticks) / rate < 3.5);
+    }
+}
+
+TEST_CASE("pursuit's clear test costs an agent no allocation per tick (#247)") {
+    constexpr std::size_t agent_count = 4, ticks = 240;
+    const auto allocations_with = [&](bool pursuit) {
+        demo::SceneLayout layout;
+        layout.player = {-17, 12};
+        layout.radius = 0.55f;
+        demo::ShuttlePlan plan;
+        for (std::size_t i = 0; i < agent_count; ++i) {
+            const float y = -10 + 6 * float(i);
+            layout.homes.push_back({-9, y});
+            plan.stops.push_back({{-9, y}, {9, y}});
+        }
+        plan.turn = demo::Turn::alone;
+        layout.script = plan;
+        demo::Simulation scene(layout, 1, "Open");
+        scene.tuning().paths.pursuit = pursuit;
+        const std::size_t before = allocations;
+        for (std::size_t tick = 0; tick < ticks; ++tick)
+            scene.update(1.f / 120, PlayerControl{});
+        const std::size_t during = allocations - before;
+        for (const auto &agent : scene.population().agents()) {
+            CHECK(agent.active());
+            CHECK_FALSE(agent.route().empty());
+        }
+        return during;
+    };
+    const std::size_t without = allocations_with(false), with = allocations_with(true);
+    CAPTURE(without);
+    CAPTURE(with);
+    CHECK(with <= without);
 }
 
 TEST_CASE("a route counts as searched unless its goal is in sight of its start (#247)") {
@@ -1236,6 +1558,34 @@ TEST_CASE("a showcase that directs the first agents ends their passing plans for
     CHECK(agents[0].replan_in() == 0);
     CHECK(agents[1].goal() == Vec2{-8, 0});
     CHECK(agents[1].replan_in() == 0);
+}
+
+TEST_CASE("an agent on its way to its slot follows where the slot goes, with assigned slots too (#247)") {
+    for (const auto &paths : {demo::testing::smoothed_paths, demo::PathSettings{}}) {
+        CAPTURE(paths.slot_assignment);
+        demo::SceneLayout layout;
+        layout.player = {0, 13};
+        layout.homes = {{-18, -10}};
+        layout.script =
+            demo::FollowPlan{{{{{10, -10}, {10, 10}, {-6, 10}, {-6, -10}}, 2, 0}}, {{0, {}}}, false};
+        demo::Simulation scene(layout, 42, "Far from its slot");
+        scene.tuning().paths = paths;
+        const auto &agent = scene.population().agents()[0];
+        const auto &showcase = *scene.showcase().showcase();
+        float farthest_goal = 0;
+        int arrived = 0;
+        for (int tick = 0; tick < 120 * 12; ++tick) {
+            scene.update(1.f / 120, PlayerControl{});
+            const Vec2 slot = showcase.slot_position(0);
+            if (!agent.holding())
+                farthest_goal = std::max(farthest_goal, kinetra::distance(agent.goal(), slot));
+            if (arrived == 0 && kinetra::distance(scene.bodies().body(agent.body()).position, slot) < 0.8f)
+                arrived = tick;
+        }
+        CHECK(farthest_goal < 1.1f);
+        CHECK(arrived > 0);
+        CHECK(arrived < 120 * 10);
+    }
 }
 
 TEST_CASE("a population spawns once per chunk, behind the movers, and again in a chunk it forgot") {

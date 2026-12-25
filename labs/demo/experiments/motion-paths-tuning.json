@@ -1,0 +1,21 @@
+{
+  "lab": "demo",
+  "description": "The experiment behind tuning/motion-paths.json (#248, step 4): every showcase with smoothed routes and assigned slots, and today's MotionTuning; flow fields stay off. Its gates judge the tuning's own validation, against the same paths with today's values, on seeds no verdict uses. The verdict against today's game is in verdict-motion.json and verdict-motion-paths.json. The round's values were not taken: today's MotionTuning stayed, and so did the default paths after the verdict of 2026-12-23 (run 51402481928). Every variant names its paths and motion, so a later default does not move them",
+  "seconds": 60,
+  "budgetSeconds": 600,
+  "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "rally"],
+  "seeds": {"from": 1, "count": 60},
+  "baseline": "paths",
+  "gates": [
+    {"metric": "deep_overlaps_and_exhausted_sweeps", "rule": "at_most", "limit": 0},
+    {"metric": "contact_episodes", "rule": "better", "margin": 0.05},
+    {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.05, "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "rally"]},
+    {"metric": "slot_error", "rule": "not_worse", "floor": 0, "relative": 0.05, "scenarios": ["fleet", "swarm"]},
+    {"metric": "turning_per_unit", "rule": "not_worse", "floor": 0, "relative": 0.01},
+    {"metric": "peak_curvature", "rule": "not_worse", "floor": 0, "relative": 0.01},
+    {"metric": "path_length_ratio", "rule": "not_worse", "floor": 0, "relative": 0.01}
+  ],
+  "variants": {
+    "paths": {"paths": {"pathSmoothing": "funnel_catmull_rom", "pathFollowing": "pursuit", "slotAssignment": true}, "motion": {"responseTime": 0.25, "horizon": 1.5, "clearance": 0.05, "passingBias": 0.05}}
+  }
+}

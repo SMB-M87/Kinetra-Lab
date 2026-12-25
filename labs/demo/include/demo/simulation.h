@@ -75,6 +75,7 @@ class Simulation {
     static constexpr kinetra::Aabb scenario_area{{-22, -14}, {22, 14}};
     kinetra::Vec2 origin() const { return streamer_.origin(); }
     std::optional<kinetra::BodyHandle> selected_body() const;
+    kinetra::Vec2 steering_point(const Agent &agent) const;
     bool following() const { return following_; }
     kinetra::Aabb view() const { return view_; }
     std::vector<kinetra::Body> unloaded_terrain() const;

@@ -247,6 +247,8 @@ void Agent::store_state(StateWriter &out) const {
         out << wandering->leg_left;
     else if (const auto *travelling = activity_.get_if<Travelling>())
         out << travelling->time_left << travelling->hold_after;
+    if (on_field_)
+        out << field_heading_;
     trip_.store_state(out);
     kinetra::store_state(out, "agent.random", random_);
 }
@@ -273,6 +275,8 @@ Agent Agent::restored_state(StateReader &in) {
     default:
         invalid("an agent's activity");
     }
+    if (agent.on_field_)
+        in >> agent.field_heading_;
     in.end_line();
     agent.trip_.restore_state(in);
     kinetra::restore_state(in, "agent.random", agent.random_);

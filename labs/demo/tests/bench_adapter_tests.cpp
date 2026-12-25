@@ -1,4 +1,5 @@
 #include "demo/testing/bench_adapter.h"
+#include "demo/testing/smoothed_paths.h"
 
 #include "demo/application.h"
 #include "demo/zoom.h"
@@ -861,7 +862,7 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
                             json.at("baseline").get<std::string>()) != experiment.variants.end());
         ++files;
     }
-    CHECK(files == 16);
+    CHECK(files == 20);
     for (const char *name : {"convergence.json", "convergence-smoke.json"}) {
         CAPTURE(name);
         std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / name);
@@ -883,33 +884,70 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
     }
 }
 
-TEST_CASE("the motion tuning's parameters are valid variants at both ends of their ranges (#248)") {
+TEST_CASE("each motion tuning's parameters are valid variants at both ends of their ranges (#248)") {
     const auto directory = std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR);
-    std::ifstream tuning_in(directory / "tuning" / "motion.json");
-    const auto tuning = nlohmann::json::parse(tuning_in);
-    std::ifstream experiment_in(directory / "tuning" / tuning.at("experiment").get<std::string>());
-    const auto experiment = nlohmann::json::parse(experiment_in);
-    const auto &parameters = tuning.at("parameters");
-    for (std::size_t corner = 0; corner < (std::size_t{1} << parameters.size()); ++corner) {
-        auto variant = experiment.at("variants").at(tuning.at("baseline").get<std::string>());
-        for (std::size_t i = 0; i < parameters.size(); ++i) {
-            const auto &parameter = parameters[i];
-            variant[nlohmann::json::json_pointer(parameter.at("path").get<std::string>())] =
-                parameter.at((corner >> i) & 1 ? "max" : "min");
+    for (const char *file : {"motion.json", "motion-paths.json"}) {
+        CAPTURE(file);
+        std::ifstream tuning_in(directory / "tuning" / file);
+        const auto tuning = nlohmann::json::parse(tuning_in);
+        std::ifstream experiment_in(directory / "tuning" / tuning.at("experiment").get<std::string>());
+        const auto experiment = nlohmann::json::parse(experiment_in);
+        const auto &parameters = tuning.at("parameters");
+        for (std::size_t corner = 0; corner < (std::size_t{1} << parameters.size()); ++corner) {
+            auto variant = experiment.at("variants").at(tuning.at("baseline").get<std::string>());
+            for (std::size_t i = 0; i < parameters.size(); ++i) {
+                const auto &parameter = parameters[i];
+                variant[nlohmann::json::json_pointer(parameter.at("path").get<std::string>())] =
+                    parameter.at((corner >> i) & 1 ? "max" : "min");
+            }
+            CAPTURE(variant.dump());
+            CHECK(fault(tuning.at("scenarios").get<std::vector<std::string>>(),
+                        {{"candidate", variant.dump()}}) == "");
         }
-        CAPTURE(variant.dump());
-        CHECK(fault(tuning.at("scenarios").get<std::vector<std::string>>(),
-                    {{"candidate", variant.dump()}}) == "");
+        const MotionTuning today;
+        for (const auto &[name, value] :
+             {std::pair{"responseTime", today.response_time}, std::pair{"horizon", today.horizon},
+              std::pair{"clearance", today.clearance}, std::pair{"passingBias", today.passing_bias}}) {
+            CAPTURE(name);
+            const auto match = std::find_if(parameters.begin(), parameters.end(), [&](const auto &parameter) {
+                return parameter.at("name") == name;
+            });
+            REQUIRE(match != parameters.end());
+            CHECK(match->at("start").template get<float>() == value);
+        }
     }
-    const MotionTuning today;
-    for (const auto &[name, value] :
-         {std::pair{"responseTime", today.response_time}, std::pair{"horizon", today.horizon},
-          std::pair{"clearance", today.clearance}, std::pair{"passingBias", today.passing_bias}}) {
+}
+
+TEST_CASE("the motion verdicts judge the tuned paths, without flow fields, on seeds the tuning never saw") {
+    const auto read = [](const char *name) {
+        std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / name);
+        return nlohmann::json::parse(in);
+    };
+    const auto tuning = read("tuning/motion-paths.json");
+    const auto paths = read("motion-paths-tuning.json").at("variants").at("paths").at("paths");
+    CHECK(paths == nlohmann::json::parse(R"({"pathSmoothing": "funnel_catmull_rom",
+        "pathFollowing": "pursuit", "slotAssignment": true})"));
+    const auto held_out = nlohmann::json::parse(R"({"from": 101, "count": 30})");
+    const auto rally_held_out = nlohmann::json::parse(R"({"from": 101, "count": 120})");
+    for (const char *key : {"seeds", "validationSeeds"}) {
+        CAPTURE(key);
+        const auto from = tuning.at(key).at("from").get<int>(), count = tuning.at(key).at("count").get<int>();
+        CHECK((from + count <= 101 || from > 220));
+    }
+    const auto motion = read("verdict-motion.json").at("variants").at("tuned").at("motion");
+    for (const char *name :
+         {"verdict-motion.json", "verdict-motion-paths.json", "verdict-motion-rally.json"}) {
         CAPTURE(name);
-        const auto match = std::find_if(parameters.begin(), parameters.end(),
-                                        [&](const auto &parameter) { return parameter.at("name") == name; });
-        REQUIRE(match != parameters.end());
-        CHECK(match->at("start").template get<float>() == value);
+        const auto verdict = read(name);
+        CHECK(verdict.at("seeds") ==
+              (std::string_view{name} == "verdict-motion-rally.json" ? rally_held_out : held_out));
+        CHECK(verdict.at("baseline") == "today");
+        CHECK(verdict.at("variants").size() == 2);
+        CHECK(verdict.at("variants").at("today").at("paths") ==
+              nlohmann::json::parse(
+                  R"({"pathSmoothing": "none", "pathFollowing": "visible", "slotAssignment": false})"));
+        CHECK(verdict.at("variants").at("tuned").at("paths") == paths);
+        CHECK(verdict.at("variants").at("tuned").at("motion") == motion);
     }
 }
 
@@ -1124,4 +1162,17 @@ TEST_CASE("Doorway at 60 ticks per second completes the rounds of 480" * doctest
         return play_crowd(doorway, variant, 1, std::uint64_t(60) * ticks_per_second, nullptr).legs;
     };
     CHECK(legs(60) == legs(480));
+}
+
+TEST_CASE("Doorway on smoothed routes completes 42 legs at 60 and at 480 ticks per second (#247)" *
+          doctest::test_suite("long")) {
+    const BenchScenario doorway{"doorway", Scenario::doorway, 0};
+    for (const unsigned ticks_per_second : {60u, 480u}) {
+        CAPTURE(ticks_per_second);
+        BenchVariant variant;
+        variant.name = "smoothed";
+        variant.paths = smoothed_paths;
+        variant.ticks_per_second = ticks_per_second;
+        CHECK(play_crowd(doorway, variant, 1, std::uint64_t(60) * ticks_per_second, nullptr).legs == 42);
+    }
 }
