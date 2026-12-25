@@ -663,9 +663,14 @@ std::vector<std::size_t> Planning::waits_for(const Fleet &fleet, std::size_t ind
     const auto &plan = plans_[index];
     std::vector<std::size_t> result;
     const auto add_owners = [&](const TrajectorySegment &segment) {
-        std::vector<std::uint8_t> ignored(plans_.size(), 1);
+        std::vector<std::uint8_t> ignored(plans_.size());
+        for (std::size_t other = 0; other < plans_.size(); ++other)
+            ignored[other] = gives_way(fleet, other, index);
+        if (!table_.conflicts(shape_at(plan, segment), segment, {ignored, now_}))
+            return;
+        const auto giving_way = std::exchange(ignored, std::vector<std::uint8_t>(plans_.size(), 1));
         for (std::size_t other = 0; other < plans_.size(); ++other) {
-            if (gives_way(fleet, other, index))
+            if (giving_way[other])
                 continue;
             ignored[other] = 0;
             if (table_.conflicts(shape_at(plan, segment), segment, {ignored, now_}))
