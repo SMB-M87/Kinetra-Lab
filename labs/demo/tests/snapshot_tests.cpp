@@ -356,6 +356,106 @@ TEST_CASE("a demo snapshot taken in the middle of a wave goes on as the run does
     }
 }
 
+namespace {
+
+Simulation doors() {
+    SceneLayout layout;
+    layout.radius = 0.45f;
+    layout.walls = {Wall::box({0, 5}, {0.35f, 9}), Wall::box({0, -6}, {0.35f, 2}),
+                    Wall::box({0, -11}, {0.35f, 3}), Wall::circle({8, 6}, 1)};
+    layout.walls[1].name = "south";
+    layout.walls[3].name = "round";
+    layout.rules = {
+        {.at = 0.5f, .every = 4, .enter = {.agents = 5, .area = {{-21, -8}, {-17, 0}}, .stops = {{12, -6}}}},
+        {.at = 3, .every = 5, .open = OpenPlan{"south", 2.5f}},
+        {.at = 1, .every = 3, .times = 4, .open = OpenPlan{"round", 1}}};
+    Simulation simulation(layout, 11, "Doors");
+    simulation.set_passing(true);
+    simulation.tuning().paths.flow_fields = true;
+    return simulation;
+}
+
+}
+
+TEST_CASE("a demo snapshot keeps the doors that are open and when they close (#911)") {
+    auto simulation = doors();
+    std::size_t open = 0;
+    for (int at = 0; at < 1500; ++at) {
+        frame(simulation, walk(at));
+        if (at % 150 != 75)
+            continue;
+        CAPTURE(at);
+        open += std::size_t(std::ranges::count(simulation.rules().doors(), true, &Door::open));
+        auto again = restored(snapshot_of(simulation, std::uint64_t(at)));
+        REQUIRE(state_of(again) == state_of(simulation));
+        auto ran_on = simulation;
+        for (int i = 1; i <= 400; ++i) {
+            CAPTURE(i);
+            frame(ran_on, walk(at + i));
+            frame(again, walk(at + i));
+            REQUIRE(again.fingerprint() == ran_on.fingerprint());
+        }
+        REQUIRE(state_of(again) == state_of(ran_on));
+    }
+    CHECK(open >= 5);
+}
+
+TEST_CASE("a demo snapshot of a door that waits for somebody closes it on the tick of the run (#911)") {
+    SceneLayout layout;
+    layout.walls = {Wall::box({0, 8}, {0.35f, 6}), Wall::box({0, 0}, {0.35f, 2}),
+                    Wall::box({0, -8}, {0.35f, 6})};
+    layout.walls[1].name = "a door \"with\" spaces\n";
+    layout.rules = {{.at = 0.5f, .open = OpenPlan{layout.walls[1].name, 0.5f}}};
+    Simulation simulation(layout, 11, "Waits");
+    for (int at = 0; at < 90; ++at)
+        frame(simulation, {});
+    REQUIRE(simulation.teleport({0, 0}));
+    for (int at = 0; at < 120; ++at)
+        frame(simulation, {});
+    REQUIRE(simulation.rules().doors()[0].open);
+    auto again = restored(snapshot_of(simulation));
+    REQUIRE(state_of(again) == state_of(simulation));
+    CHECK(again.rules().doors()[0].name == layout.walls[1].name);
+    int closed = 0;
+    for (int at = 1; at <= 240; ++at) {
+        CAPTURE(at);
+        frame(simulation, {1, 0});
+        frame(again, {1, 0});
+        REQUIRE(state_of(again) == state_of(simulation));
+        if (!closed && !again.rules().doors()[0].open)
+            closed = at;
+    }
+    CHECK(closed > 1);
+}
+
+TEST_CASE("a demo snapshot refuses doors that do not fit its walls and rules (#911)") {
+    auto simulation = doors();
+    for (int at = 0; at < 200; ++at)
+        frame(simulation, {});
+    const auto snapshot = snapshot_of(simulation);
+    const auto refused = [&](std::string_view from, std::string_view to, std::string_view words) {
+        CAPTURE(from);
+        const auto start = snapshot.find(from);
+        REQUIRE(start != std::string::npos);
+        auto changed = snapshot;
+        changed.replace(start, from.size(), to);
+        try {
+            restored(changed);
+            FAIL("the snapshot was restored");
+        } catch (const std::runtime_error &error) {
+            CHECK(std::string(error.what()).find(words) != std::string::npos);
+        }
+    };
+    REQUIRE_FALSE(simulation.rules().doors()[0].open);
+    REQUIRE(simulation.rules().doors()[1].open);
+    refused("\ndoor 5 ", "\ndoor 4 ", "a door is not in its place");
+    refused("\ndoor 5 ", "\ndoor 9 ", "Doors come in the order of their walls");
+    refused("\ndoor 7 ", "\ndoor 700 ", "a door is not in its place");
+    refused("\ndoor 5 0\n", "\ndoor 5 1\n", "a door is not in its place");
+    refused("\ndoor 7 1\n", "\ndoor 7 0\n", "a door is not in its place");
+    refused("\ndoors 2", "\ndoors 1", "");
+}
+
 TEST_CASE("a demo snapshot refuses rules that do not fit its agents (#911)") {
     auto simulation = waves();
     for (int at = 0; at < 200; ++at)

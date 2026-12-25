@@ -1,6 +1,7 @@
 #include "demo/world/terrain_streamer.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <utility>
 
 namespace demo {
@@ -118,6 +119,27 @@ void TerrainStreamer::arrange(std::vector<Body> obstacles, Aabb navigation_area)
     sources_.assign(loaded_.size(), std::nullopt);
     handles_.assign(loaded_.size(), BodyHandle{});
     index_loaded();
+}
+
+void TerrainStreamer::insert(std::size_t index, const Body &body, BodyStore &bodies) {
+    const auto at = std::ptrdiff_t(index);
+    loaded_.insert(loaded_.begin() + at, body);
+    sources_.insert(sources_.begin() + at, std::nullopt);
+    handles_.insert(handles_.begin() + at, bodies.insert_terrain(body));
+}
+
+void TerrainStreamer::remove(std::size_t index, BodyStore &bodies) {
+    const auto at = std::ptrdiff_t(index);
+    bodies.remove_terrain(handles_[index]);
+    loaded_.erase(loaded_.begin() + at);
+    sources_.erase(sources_.begin() + at);
+    handles_.erase(handles_.begin() + at);
+}
+
+void TerrainStreamer::rebuild_navigation() {
+    index_loaded();
+    navigation_.rebuild(navigation_area_, loaded_);
+    ++navigation_revision_;
 }
 
 void TerrainStreamer::place(BodyStore &bodies) {

@@ -48,8 +48,9 @@ using kinetra::StateWriter;
 namespace {
 
 constexpr std::string_view state_tag = "demo-state";
-constexpr std::uint32_t state_version = 2;
+constexpr std::uint32_t state_version = 3;
 constexpr std::size_t most_stored_rules = 4096;
+constexpr std::size_t most_text = 4096;
 
 [[noreturn]] void invalid(const std::string &what) {
     throw std::runtime_error("Invalid demo state: " + what);
@@ -70,6 +71,13 @@ kinetra::BodyHandle read_handle(StateReader &in) {
     kinetra::BodyHandle handle;
     in >> handle.slot >> handle.generation;
     return handle;
+}
+void write_text(StateWriter &out, std::string_view tag, const std::string &text) {
+    out.list(tag, std::vector<unsigned char>(text.begin(), text.end()));
+}
+std::string read_text(StateReader &in, std::string_view tag) {
+    const auto text = in.list<unsigned char>(tag, most_text);
+    return {text.begin(), text.end()};
 }
 void write(StateWriter &out, kinetra::Aabb area) {
     out << area.min << area.max;
@@ -533,13 +541,24 @@ void ShowcaseRunner::restore_state(StateReader &in) {
 }
 
 void RuleRunner::store_state(StateWriter &out) const {
-    out.line("rules") << radius_ << seed_ << elapsed_ << rules_.size();
+    out.line("rules") << radius_ << seed_ << elapsed_ << rules_.size() << walls_;
     for (std::size_t i = 0; i < rules_.size(); ++i) {
-        const auto &[at, every, times, enter] = rules_[i];
+        const auto &[at, every, times, enter, open] = rules_[i];
         out.line("rule") << at << every << times << entered_[i] << enter.agents;
         write(out, enter.area);
         out << enter.leave;
         out.list("rule.stops", enter.stops);
+        out.line("rule.opens") << open.has_value();
+        if (open) {
+            out << open->seconds;
+            write_text(out, "rule.wall", open->wall);
+        }
+    }
+    out.count("doors", doors_.size());
+    for (const auto &door : doors_) {
+        out.line("door") << door.wall << door.open;
+        write_text(out, "door.name", door.name);
+        kinetra::store_state(out, door.body);
     }
     out.count("travellers", travellers_.size());
     for (const auto &traveller : travellers_) {
@@ -553,6 +572,7 @@ void RuleRunner::restore_state(StateReader &in) {
     const auto seed = in.value<std::uint32_t>();
     const auto elapsed = in.value<double>();
     const auto count = in.value<std::size_t>();
+    const auto walls = in.value<std::size_t>();
     if (!std::isfinite(elapsed) || elapsed < 0)
         invalid("the time of the rules");
     if (count > most_stored_rules)
@@ -560,13 +580,24 @@ void RuleRunner::restore_state(StateReader &in) {
     std::vector<RulePlan> rules(count);
     std::vector<std::uint64_t> entered(count);
     for (std::size_t i = 0; i < count; ++i) {
-        auto &[at, every, times, enter] = rules[i];
+        auto &[at, every, times, enter, open] = rules[i];
         in.line("rule") >> at >> every >> times >> entered[i] >> enter.agents;
         enter.area = read_area(in);
         in >> enter.leave;
         enter.stops = in.list<kinetra::Vec2>("rule.stops");
+        if (in.line("rule.opens").value<bool>()) {
+            open.emplace().seconds = in.value<float>();
+            open->wall = read_text(in, "rule.wall");
+        }
     }
-    auto runner = checked("rules", [&] { return RuleRunner(std::move(rules), radius, seed); });
+    std::vector<Door> doors(in.count("doors"));
+    for (auto &door : doors) {
+        in.line("door") >> door.wall >> door.open;
+        door.name = read_text(in, "door.name");
+        kinetra::restore_state(in, door.body);
+    }
+    auto runner =
+        checked("rules", [&] { return RuleRunner(std::move(rules), std::move(doors), walls, radius, seed); });
     runner.elapsed_ = elapsed;
     runner.entered_ = std::move(entered);
     runner.travellers_.resize(in.count("travellers"));
@@ -589,7 +620,7 @@ Simulation::Simulation(float length_scale, std::uint32_t seed)
 void Simulation::store(std::ostream &out) const {
     StateWriter state(out);
     state.line(state_tag) << state_version << length_scale_ << streamer_.terrain().seed() << scenario_;
-    state.list("name", std::vector<unsigned char>(name_.begin(), name_.end()));
+    write_text(state, "name", name_);
     store_tuning(state, tuning_);
     state.line("settings") << reciprocal_avoidance_ << following_;
     write(state, view_);
@@ -622,10 +653,10 @@ Simulation Simulation::restored(std::istream &in) {
         invalid("length scale");
     if (scenario && std::size_t(*scenario) > std::size_t(Scenario::rally))
         invalid("scenario");
-    const auto name = state.list<unsigned char>("name", 4096);
+    auto name = read_text(state, "name");
     Simulation s(scale, seed);
     s.scenario_ = scenario;
-    s.name_.assign(name.begin(), name.end());
+    s.name_ = std::move(name);
     s.tuning_ = restore_tuning(state);
     state.line("settings") >> s.reciprocal_avoidance_ >> s.following_;
     s.view_ = read_area(state);
@@ -652,6 +683,8 @@ Simulation Simulation::restored(std::istream &in) {
     for (const auto handle : s.streamer_.handles())
         if (handle != kinetra::BodyHandle{} && !world.contains(handle))
             invalid("a loaded body names no body");
+    if (!s.rules_.fits(s.streamer_))
+        invalid("a door is not in its place among the walls");
     if (scenario == Scenario::terrain && !s.rules_.rules().empty())
         invalid("Terrain's streaming changes its agents, so it cannot run rules");
     if (scenario == Scenario::terrain && s.showcase_runner().showcase())
