@@ -188,6 +188,22 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("a tick that is no whole part of a second leaves the picture of a death without a fault (#637)") {
+    auto settings = evo::testing::calm(2, 2);
+    settings.tick_seconds = 0.03f;
+    REQUIRE(evo::ticks_per_second(settings) == 0);
+    auto world = with_last_days(idle(settings), {LastDay{0, evo::Cause::aged}});
+    evo::BirthsDeaths watched(world);
+    world.tick();
+    watched.observe(world, {});
+    REQUIRE(watched.bodies(world).size() == 1);
+    for (int tick = 0; tick < 100; ++tick) {
+        world.tick();
+        watched.observe(world, {});
+    }
+    CHECK(watched.bodies(world).empty());
+}
+
 TEST_CASE(
     "the chronicle's births and deaths are those of creatures with a name, children counted in one line "
     "(#637)") {

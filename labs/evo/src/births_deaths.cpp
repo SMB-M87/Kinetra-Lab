@@ -25,7 +25,7 @@ std::uint32_t children_of(const World &world, std::uint32_t parent) {
 }
 
 BirthsDeaths::BirthsDeaths(const World &world)
-    : pictured_(world.settings().carcasses, ticks_per_second(world.settings())),
+    : pictured_(world.settings().carcasses, std::max(1, ticks_per_second(world.settings()))),
       last_id_(world.creatures().empty() ? 0 : world.creatures().back().id) {
 }
 
