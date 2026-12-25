@@ -302,7 +302,7 @@ void Simulation::tick() {
         planning_.update(floor_, fleet_, step_, time_at(ticks_ - 1));
         planning_.steer(goals_now);
     }
-    motion_step_.run(goals_now, production_);
+    motion_step_.run(goals_now, production_, plans_drive(motion_) ? &planning_ : nullptr);
     production_.update(goals_now);
     turn_shuttle();
     stalls_.observe(fleet_, step_, ticks_, log_);

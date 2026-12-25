@@ -18,6 +18,7 @@ struct TrafficControl {
 };
 inline constexpr std::size_t passing_control = std::numeric_limits<std::size_t>::max();
 inline constexpr std::size_t yield_control = passing_control - 1;
+inline constexpr std::size_t plan_control = passing_control - 2;
 
 struct Yield {
     kinetra::RouteFollower route{route_settings};

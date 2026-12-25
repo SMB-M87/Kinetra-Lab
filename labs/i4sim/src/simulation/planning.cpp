@@ -426,6 +426,7 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
 }
 
 void Planning::update(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion, double now) {
+    now_ = now;
     const bool built = !roadmaps_.empty();
     if (!built) {
         reservation_.clearance = motion.scaled(clearance_mm);
@@ -485,6 +486,24 @@ void Planning::steer(Goals &goals) {
         mover.route.follow(places_ahead(plans_[index]));
         goals.fleet.progress[index].best_remaining =
             polyline_length(mover.body.position, mover.route.route());
+    }
+}
+
+void Planning::hold(Fleet &fleet) const {
+    for (std::size_t index = 0; index < plans_.size(); ++index) {
+        const auto &plan = plans_[index];
+        const auto &mover = fleet.movers[index];
+        if (!plan.planned || !mover.moving() || mover.operator_held)
+            continue;
+        const auto stop = std::ranges::find_if(plan.segments, [&](const TrajectorySegment &segment) {
+            return segment.from == segment.to && segment.end > now_;
+        });
+        const auto moves_after =
+            std::ranges::count_if(stop, plan.segments.end(), [](const TrajectorySegment &segment) {
+                return segment.from != segment.to;
+            });
+        if (moves_after > 0 && std::ssize(mover.route.route()) <= moves_after + 1)
+            fleet.controls[index] = TrafficControl{plan_control, stop->to, false};
     }
 }
 

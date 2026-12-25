@@ -14,9 +14,12 @@
 #include <vector>
 
 namespace i4sim::detail {
+class Planning;
+
 struct MotionTick {
     Goals &goals;
     Production &production;
+    const Planning *planning{};
 
     bool routes_prepared{};
     const kinetra::RightOfWay *right_of_way{};

@@ -48,6 +48,7 @@ class Planning {
   public:
     void update(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion, double now);
     void steer(Goals &goals);
+    void hold(Fleet &fleet) const;
 
     std::span<const MoverPlan> plans() const { return plans_; }
     const kinetra::ReservationTable &reservations() const { return table_; }
@@ -97,5 +98,6 @@ class Planning {
     std::vector<std::uint8_t> found_;
     std::vector<float> node_margins_;
     PlanningCounts counts_;
+    double now_{};
 };
 }

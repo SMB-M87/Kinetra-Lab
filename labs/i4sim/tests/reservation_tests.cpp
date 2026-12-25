@@ -45,6 +45,28 @@ Simulation on_floor(std::string_view floor, const MotionSettings &settings = dri
     simulation.run();
     return simulation;
 }
+
+Simulation crossing() {
+    constexpr float lane = 200, side = 13 * lane;
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    Blueprint floor;
+    floor.name = "crossing";
+    floor.dimension = {side, side};
+    floor.cell_size = {lane, lane};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    for (const Vec2 corner : {Vec2{0, 0}, Vec2{7 * lane, 0}, Vec2{0, 7 * lane}, Vec2{7 * lane, 7 * lane}})
+        floor.zones.push_back({"wall", corner, {6 * lane, 6 * lane}});
+    floor.movers = {{"0", Model::apm4220, Vec2{100, 6.5f * lane} - half},
+                    {"1", Model::apm4220, Vec2{6.5f * lane, 300} - half}};
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(driving());
+    REQUIRE(simulation.move_to(0, {side - 100, 6.5f * lane}));
+    REQUIRE(simulation.move_to(1, {6.5f * lane, side - 100}));
+    simulation.run();
+    return simulation;
+}
 }
 
 TEST_CASE("driving by plans needs path planning, the wait-for graph and the guarantee") {
@@ -109,6 +131,55 @@ TEST_CASE("a mover's route leads over the places of its plan") {
         }
     }
     CHECK(seen > 50);
+}
+
+TEST_CASE("a mover stops where its plan stops, within the braking distance, and leaves at its departure") {
+    auto simulation = crossing();
+    simulation.tick();
+    const auto &body = simulation.fleet().movers[1].body;
+    const auto braking = detail::braking_distance(float(simulation.motion_settings().speed),
+                                                  float(simulation.motion_settings().acceleration_limit));
+    int stood = 0;
+    double left = 0, departure = 0;
+    Vec2 stop;
+    while (simulation.fleet().movers[1].moving() && simulation.ticks() < 6000) {
+        const double now = simulation.time_at(simulation.ticks() - 1);
+        const auto &segments = simulation.planning().plans()[1].segments;
+        const auto here = std::ranges::find_if(
+            segments, [&](const kinetra::TrajectorySegment &segment) { return segment.end > now; });
+        if (here != segments.end() && here->from == here->to && here->end < 1e6 && now > here->start + 0.05) {
+            ++stood;
+            stop = here->to;
+            departure = here->end;
+            REQUIRE(kinetra::distance(body.position, stop) < braking);
+        }
+        simulation.tick();
+        if (departure > 0 && left == 0 && kinetra::distance(body.position, stop) > braking)
+            left = simulation.time();
+    }
+    CHECK(stood > 20);
+    CHECK(left > departure);
+    CHECK(left < departure + 0.05);
+    CHECK_FALSE(simulation.fleet().movers[1].moving());
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("a mover is told to stop only once the stop is the next place on its route") {
+    auto simulation = on_floor("4320x2400");
+    std::size_t told = 0;
+    for (int tick = 0; tick < 8000; ++tick) {
+        simulation.tick();
+        for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i) {
+            const auto &control = simulation.fleet().controls[i];
+            const auto route = simulation.fleet().movers[i].route.route();
+            if (!control || control->zone != detail::plan_control || route.empty())
+                continue;
+            ++told;
+            const bool passed = std::ranges::find(route, control->target) == route.end();
+            REQUIRE((passed || route.front() == control->target));
+        }
+    }
+    CHECK(told > 100);
 }
 
 TEST_CASE("plans are made before the movers move, at the time of the places they stand on") {
