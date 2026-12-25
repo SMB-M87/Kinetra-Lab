@@ -496,7 +496,7 @@ class WorldDrawing {
         const float half = body.half_width - inset;
         const auto ends = body.core();
         const kinetra::Rotation step{kinetra::radians(180.f / look::cap_parts)};
-        std::array<Vec2, 2 * (look::cap_parts + 1)> outline;
+        std::array<Vec2, 2 * std::size_t{look::cap_parts + 1}> outline;
         std::size_t corner = 0;
         for (const float way : {1.f, -1.f}) {
             auto arm = body.side * (-half * way);

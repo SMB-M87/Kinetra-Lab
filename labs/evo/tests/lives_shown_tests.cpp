@@ -13,7 +13,6 @@
 #include <vector>
 
 namespace {
-using evo::testing::bare;
 using evo::testing::LastDay;
 using evo::testing::stored;
 using evo::testing::with_last_days;
