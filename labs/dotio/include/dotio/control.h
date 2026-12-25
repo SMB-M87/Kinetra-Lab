@@ -122,6 +122,69 @@ inline kinetra::ControlArray observed_walls(Simulation &world, kinetra::Vec2 off
     return walls;
 }
 
+inline constexpr float observed_gift_reach = 32;
+
+inline kinetra::ControlArray observed_gifts(const Simulation &world, kinetra::Vec2 from,
+                                            kinetra::Vec2 offset) {
+    kinetra::ControlArray gifts;
+    for (const auto &gift : world.gifts()) {
+        if (kinetra::length(gift.position - from) > observed_gift_reach * world_units)
+            continue;
+        const auto position = to_world(gift.position + offset);
+        gifts.emplace_back(kinetra::ControlObject{{"kind", traits_of(gift.kind).name},
+                                                  {"x", position.x},
+                                                  {"y", position.y},
+                                                  {"radius", world_length(gift.radius())}});
+    }
+    return gifts;
+}
+
+inline kinetra::ControlArray observed_cages(const Simulation &world, kinetra::Vec2 from,
+                                            kinetra::Vec2 offset) {
+    kinetra::ControlArray cages;
+    for (const auto &cage : world.cages().all()) {
+        if (kinetra::length(cage.position - from) > observed_gift_reach * world_units)
+            continue;
+        const auto position = to_world(cage.position + offset);
+        cages.emplace_back(kinetra::ControlObject{{"x", position.x},
+                                                  {"y", position.y},
+                                                  {"radius", world_length(Cages::radius)},
+                                                  {"empty", cage.opened}});
+    }
+    return cages;
+}
+
+inline kinetra::ControlValue observed_ally(const Ally &ally, kinetra::Vec2 offset) {
+    if (!ally.is_active)
+        return nullptr;
+    auto seen = observed_body(ally.body, offset);
+    seen.push_back({"state", ally.label()});
+    seen.push_back({"health", ally.hits_left()});
+    seen.push_back({"max_health", Ally::full_hits});
+    return seen;
+}
+
+inline kinetra::ControlValue observed_hunter(const Simulation &world, kinetra::Vec2 offset) {
+    const auto &call = world.hunts().call();
+    if (!call)
+        return nullptr;
+    const auto from = to_world(world.place_of(call->from) + offset);
+    return kinetra::ControlObject{
+        {"x", from.x}, {"y", from.y}, {"seconds", call->arrives - world.survival_seconds()}};
+}
+
+inline std::string_view death_reason(DeathCause cause) {
+    switch (cause) {
+    case DeathCause::arrow:
+        return "arrow";
+    case DeathCause::kamikaze:
+        return "kamikaze";
+    case DeathCause::hunter:
+        return "hunter";
+    }
+    throw std::invalid_argument("Unknown Dotio death cause");
+}
+
 inline kinetra::ControlValue observation(Application &application, bool over) {
     auto &world = application.simulation();
     const auto offset = world.world_offset();
@@ -145,6 +208,7 @@ inline kinetra::ControlValue observation(Application &application, bool over) {
         each.insert(each.begin(), {"id", std::to_string(slot) + "-" + std::to_string(enemy.generation())});
         each.push_back({"state", enemy.state_traits().label});
         each.push_back({"frozen", enemy.frozen});
+        each.push_back({"elite", enemy.elite()});
         each.push_back({"hits", enemy.hits_remaining});
         each.push_back({"sight", sees(world, player.body.position, enemy.body.position)});
         enemies.emplace_back(std::move(each));
@@ -158,6 +222,10 @@ inline kinetra::ControlValue observation(Application &application, bool over) {
                                   {"arrows", std::move(arrows)},
                                   {"walls", observed_walls(world, offset)},
                                   {"spots", observed_spots(world, offset)},
+                                  {"gifts", observed_gifts(world, player.body.position, offset)},
+                                  {"cages", observed_cages(world, player.body.position, offset)},
+                                  {"ally", observed_ally(world.ally(), offset)},
+                                  {"hunter", observed_hunter(world, offset)},
                                   {"round", kinetra::ControlObject{{"seconds", world.survival_seconds()},
                                                                    {"kills", world.round_kills()},
                                                                    {"over", over}}}};
@@ -172,7 +240,7 @@ inline kinetra::ControlOutcome round_outcome(const Simulation &world) {
                             {"kills", double(world.round_kills())},
                             {"counts", world.round_counts() ? 1.0 : 0.0}}};
     return {.ended = true,
-            .reason = last->cause == DeathCause::arrow ? "arrow" : "kamikaze",
+            .reason = std::string(death_reason(last->cause)),
             .numbers = {{"seconds", double(last->numbers.seconds_survived)},
                         {"kills", double(last->numbers.kills)},
                         {"counts", last->counts() ? 1.0 : 0.0}}};

@@ -268,7 +268,8 @@ void PursuitPlanner::clear_goals(Simulation &world) {
     if (!goals_set_)
         return;
     for (auto &enemy : world.get_enemies())
-        enemy.pursuit_goal.reset();
+        if (enemy.is<Hunt>() == (party_ == PursuitParty::hunter))
+            enemy.pursuit_goal.reset();
     goals_set_ = false;
 }
 
@@ -284,10 +285,16 @@ void PursuitPlanner::forget(Simulation &world) {
     shift(world);
 }
 
-void PursuitPlanner::shift(Simulation &world) {
-    window_.reset();
+void PursuitPlanner::drop_plan() {
     ranking_.reset();
     key_.reset();
+    plan_ = {};
+    planned_slots_.clear();
+}
+
+void PursuitPlanner::shift(Simulation &world) {
+    window_.reset();
+    drop_plan();
     group_.reset();
     clear_goals(world);
 }
@@ -306,9 +313,26 @@ std::optional<math::GridEntry> PursuitPlanner::seen_cell(const Simulation &world
     return cell;
 }
 
+StrengthLevel PursuitPlanner::level_in(const Simulation &world) const {
+    if (override_)
+        return *override_;
+    const int strength = world.enemy_tuning().strength;
+    if (party_ == PursuitParty::horde)
+        return strength_levels.at(std::size_t(strength));
+    return world.hunter() ? strength_levels.at(std::size_t(std::max(strength, hunter_strength)))
+                          : strength_levels.front();
+}
+
+bool PursuitPlanner::searches_for(const Enemy &enemy) const {
+    if (!enemy.is_active || enemy.frozen)
+        return false;
+    if (party_ == PursuitParty::hunter)
+        return enemy.hunter() && !enemy.line_of_sight;
+    return enemy.is<Pursue>() || (enemy.is<Kamikaze>() && !enemy.line_of_sight);
+}
+
 void PursuitPlanner::plan(Simulation &world) {
-    const StrengthLevel level =
-        override_ ? *override_ : strength_levels.at(std::size_t(world.enemy_tuning().strength));
+    const StrengthLevel level = level_in(world);
     if (level.group_size == 0) {
         if (goals_set_ || !ring_.empty())
             forget(world);
@@ -331,8 +355,7 @@ void PursuitPlanner::plan(Simulation &world) {
     const auto &grid = world.grid();
     if (!window_ || !window_->matches(grid, *seen)) {
         window_.emplace(grid, *seen);
-        ranking_.reset();
-        key_.reset();
+        drop_plan();
     }
     const auto player_vertex = window_->vertex(*seen);
     if (!player_vertex)
@@ -346,8 +369,7 @@ void PursuitPlanner::plan(Simulation &world) {
     auto &enemies = world.get_enemies();
     for (std::size_t slot = 0; slot < enemies.get_size(); ++slot) {
         const auto &enemy = enemies[slot];
-        if (!enemy.is_active || enemy.frozen ||
-            !(enemy.is<Pursue>() || (enemy.is<Kamikaze>() && !enemy.line_of_sight)))
+        if (!searches_for(enemy))
             continue;
         const auto vertex = window_->vertex(Grid::cell_of(enemy.body.position));
         if (!vertex)
@@ -379,7 +401,9 @@ void PursuitPlanner::plan(Simulation &world) {
     std::vector<std::array<std::size_t, 3>> identities;
     for (const auto &candidate : candidates) {
         const auto &enemy = enemies[candidate.slot];
-        const float force = enemy.is<Kamikaze>() ? tuning.kamikaze_force : tuning.pursue_force;
+        const float force = enemy.is<Kamikaze>() ? tuning.kamikaze_force
+                            : enemy.is<Hunt>()   ? tuning.hunt_force
+                                                 : tuning.pursue_force;
         speeds.push_back(speed_quarters(enemy.settling_speed(force * multiplier), player_speed));
         vertices.push_back(candidate.vertex);
         identities.push_back({candidate.slot, std::size_t(enemy.generation()), speeds.back()});
