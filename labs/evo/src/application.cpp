@@ -4,10 +4,13 @@
 
 #include "kinetra_lab/debug.h"
 
+#include <kinetra/view/motion.h>
+
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -209,6 +212,7 @@ void Application::rename_selected(std::string_view text) {
 }
 
 void Application::follow(std::uint32_t id) {
+    give_camera_back();
     following_line_ = false;
     panel_open_ = true;
     selected_.reset();
@@ -237,8 +241,10 @@ void Application::take_up_line(kinetra::Camera2D &camera) {
     ladder_.observe(world_);
     lineage_.observe(world_);
     leaver_.observe(world_);
-    follow(founder.id);
-    following_line_ = true;
+    if (!documentary_) {
+        follow(founder.id);
+        following_line_ = true;
+    }
     line_name_ = evo::line_name(seed_);
     names_.insert_or_assign(founder.id, std::string(line_name_));
     camera.pixels_per_unit = line_zoom;
@@ -374,6 +380,9 @@ void Application::begin(World begun, std::uint32_t seed) {
     clusters_.clear();
     next_cluster_tick_ = 0;
     next_cluster_ = 0;
+    director_.clear();
+    if (documentary_)
+        director_.observe(world_, named_creatures());
     sample();
     turn_minute();
 }
@@ -513,6 +522,74 @@ kinetra::Vec2 dragged_floor(const kinetra::Camera2D &camera, const Commands &com
 }
 }
 
+namespace {
+bool asks_for_camera(const Commands &commands) {
+    return commands.pan != kinetra::Vec2{} || commands.drag != kinetra::Vec2{} || commands.select ||
+           commands.choose || commands.hand || commands.pick || commands.toggle_camera_lock ||
+           commands.next_cluster || commands.look_at;
+}
+}
+
+std::string documentary_command(bool on) {
+    return on ? "documentary on" : "documentary off";
+}
+
+void Application::set_documentary(bool on) {
+    if (on == documentary_)
+        return;
+    documentary_ = on;
+    director_.clear();
+    if (on) {
+        camera_locked_ = following_line_ = return_to_overview_ = false;
+        director_.observe(world_, named_creatures());
+    }
+    if (executed)
+        executed(documentary_command(on));
+}
+
+const Creature *Application::scene_subject() const {
+    const auto *scene = director_.scene();
+    return scene ? living_subject(world_, scene->story) : nullptr;
+}
+
+std::vector<NamedCreature> Application::named_creatures() const {
+    std::vector<NamedCreature> named;
+    for (const auto &[id, name] : names_)
+        named.push_back({id, name});
+    for (std::size_t slot = 0; slot < newcomer_lines; ++slot)
+        if (world_.arrivals().at(slot))
+            if (const auto *bearer =
+                    name_bearer(world_, static_cast<std::uint8_t>(first_newcomer_tribe + slot)))
+                named.push_back({bearer->id, std::string(name_of(bearer->id))});
+    return named;
+}
+
+void Application::film(double elapsed, kinetra::Camera2D &camera) {
+    if (!documentary_)
+        return;
+    if (!time_.paused() && !ended()) {
+        glided_ += elapsed;
+        if (director_.advance(elapsed, world_, camera_view(camera))) {
+            glide_from_ = camera;
+            glided_ = director_.scene()->cuts ? glide_seconds : 0;
+            scene_place_ = director_.scene()->story.place;
+        }
+    }
+    if (!director_.scene())
+        return;
+    if (const auto *subject = scene_subject())
+        scene_place_ = drawn(*subject).position;
+    camera.position = scene_place_;
+    camera.pixels_per_unit = line_zoom;
+    if (glided_ < glide_seconds) {
+        const float share = kinetra::ease_in_out_cubic(static_cast<float>(glided_ / glide_seconds));
+        camera.pixels_per_unit =
+            1 / kinetra::lerp(glide_from_.world_length(1), camera.world_length(1), share);
+        camera.position = kinetra::lerp(glide_from_.position, scene_place_, share);
+    }
+    zoom.observe(camera);
+}
+
 void Application::advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera) {
     if (ups == 0)
         throw std::invalid_argument("UPS must be at least one");
@@ -526,8 +603,10 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         camera.position = overview_position(fit);
         camera.pixels_per_unit = fit;
     }
-    kinetra::zoom(camera, commands.zoom_steps + zoom.take_steps(),
-                  {std::min(fit / 2, closest_zoom), std::max(fit, closest_zoom)});
+    const float zoom_steps = commands.zoom_steps + zoom.take_steps();
+    if (zoom_steps != 0 || asks_for_camera(commands))
+        give_camera_back();
+    kinetra::zoom(camera, zoom_steps, {std::min(fit / 2, closest_zoom), std::max(fit, closest_zoom)});
     zoom.observe(camera);
     take_up_line(camera);
     const bool from_overview =
@@ -589,6 +668,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
             remember_older();
         if (tick + 1 == ticks)
             remember_poses();
+        auto named = documentary_ ? named_creatures() : std::vector<NamedCreature>{};
         world_.tick();
         if (watcher_)
             watcher_->tick(world_);
@@ -605,6 +685,10 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         territory_.observe(world_);
         walks_.observe(world_);
         newcomers_.observe(world_);
+        if (documentary_) {
+            std::ranges::move(named_creatures(), std::back_inserter(named));
+            director_.observe(world_, named);
+        }
         if (world_.ticks() >= next_sample_tick_)
             sample();
         turn_minute();
@@ -644,6 +728,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         camera.position = overview_position(camera.pixels_per_unit);
         zoom.observe(camera);
     }
+    film(elapsed, camera);
     if (world_.open_terrain()) {
         constexpr float limit = OpenTerrain::coordinate_limit - OpenTerrain::tile_size;
         camera.position.x = std::clamp(camera.position.x, -limit, limit);
@@ -741,6 +826,7 @@ bool Application::use_hand(HandTool tool, kinetra::Vec2 point) {
 }
 
 void Application::touch(HandTool tool, kinetra::Vec2 point) {
+    give_camera_back();
     if (!touch_refusal(tool, point).empty()) {
         if (tool == HandTool::fire && tool_available(tool) && charges_.left(tool) > 0)
             fire_lit_by_hand_ = false;
@@ -767,6 +853,7 @@ std::string Application::touch_refusal(HandTool tool, kinetra::Vec2 point) const
 
 void Application::send(const Newcomer &newcomer) {
     world_.admit_line(newcomer.founder, newcomer.name);
+    give_camera_back();
     newcomers_.observe(world_);
     if (executed)
         executed(send_command(newcomer));
@@ -848,12 +935,15 @@ void Application::change_rule(LiveRule rule, float value) {
         throw std::invalid_argument("hunters: this world has no nights");
     if (value == this->rule(rule))
         return;
+    if (rule != LiveRule::speed)
+        give_camera_back();
     set_rule(rule, value);
     if (executed)
         executed(rule_command(rule, value));
 }
 
 void Application::reset_rules() {
+    give_camera_back();
     bool changed = false;
     for (const auto rule : live_rules) {
         const auto own = own_rule(rule);

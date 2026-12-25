@@ -46,6 +46,7 @@ struct Scene {
     kinetra::Vec2 place;
     std::optional<std::uint32_t> subject{}, other{};
     std::uint32_t children{};
+    bool guessed{};
 };
 
 struct Catch {
@@ -159,11 +160,11 @@ class Moment {
         case EventKind::craft_found:
             return found(event);
         case EventKind::fire_lit:
-            return risen(event.tribe, Craft::fire);
+            return risen(event, Craft::fire);
         case EventKind::fire_out:
             return out(event.tribe);
         case EventKind::built:
-            return risen(event.tribe, event.craft);
+            return risen(event, event.craft);
         case EventKind::camp_left:
             return left(event.tribe);
         case EventKind::night_lit:
@@ -173,7 +174,7 @@ class Moment {
         case EventKind::died_in_night:
             return last_caught(event.tribe);
         case EventKind::crossed:
-            return crossed(event.tribe);
+            return crossed(event);
         case EventKind::reached:
             return reached(event.region);
         }
@@ -238,6 +239,7 @@ class Moment {
                               .other = one->prey->id,
                               .children = one->prey->children};
             one->scene->subject = eater->hunter->id;
+            one->scene->guessed = hunters.size() > 1;
             --eater->meals;
         }
     }
@@ -297,7 +299,8 @@ class Moment {
         return named_if_certain(std::move(scenes), times(event));
     }
 
-    template <class Had> std::vector<Scene> done_and_left(std::uint8_t tribe, Had had) const {
+    template <class Had> std::vector<Scene> done_and_left(const Event &event, Had had) const {
+        const auto tribe = event.tribe;
         std::vector<Scene> scenes, unattended;
         for (const auto &camp : camps_before_) {
             if (camp.tribe != tribe || had(camp))
@@ -308,9 +311,13 @@ class Moment {
             });
             (attended ? scenes : unattended).push_back({.place = camp.center});
         }
-        for (const auto &camp : founded_and_left(tribe))
-            scenes.push_back({.place = camp.place});
+        if (times({.kind = EventKind::camp_founded, .tribe = tribe}) > 0)
+            for (const auto &camp : founded_and_left(tribe))
+                scenes.push_back({.place = camp.place});
         scenes.insert(scenes.end(), unattended.begin(), unattended.end());
+        const auto told_once = scenes.size(), told = times(event);
+        for (std::size_t again = 0; told_once > 0 && scenes.size() < told; ++again)
+            scenes.push_back(Scene(scenes[again]));
         return scenes;
     }
 
@@ -386,9 +393,10 @@ class Moment {
         return sure;
     }
 
-    std::vector<Scene> risen(std::uint8_t tribe, Craft craft) const {
+    std::vector<Scene> risen(const Event &event, Craft craft) const {
+        const auto tribe = event.tribe;
         if (all_left(tribe))
-            return done_and_left(tribe, [&](const Camp &camp) {
+            return done_and_left(event, [&](const Camp &camp) {
                 return craft != Craft::building && site_of(camp, craft).count > 0;
             });
         std::vector<Scene> scenes;
@@ -467,9 +475,10 @@ class Moment {
         return scenes;
     }
 
-    std::vector<Scene> crossed(std::uint8_t tribe) const {
+    std::vector<Scene> crossed(const Event &event) const {
+        const auto tribe = event.tribe;
         if (all_left(tribe))
-            return done_and_left(tribe, [](const Camp &camp) { return camp.ford.has_value(); });
+            return done_and_left(event, [](const Camp &camp) { return camp.ford.has_value(); });
         std::vector<Scene> scenes;
         for (const auto &camp : world_.camps()) {
             const auto *earlier = before(camp);
@@ -507,6 +516,7 @@ Story story_at(std::uint64_t tick, StoryKind kind, const Scene &scene, std::uint
     story.other = scene.other;
     story.tribe = tribe;
     story.children = scene.children;
+    story.guessed = scene.guessed;
     return story;
 }
 
@@ -660,13 +670,16 @@ void Stories::pass_over(const Story &story) {
 
 void Stories::observe(const World &world, std::span<const std::uint32_t> named) {
     const bool same = same_world(world);
-    if (same && world.ticks() == tick_)
+    if (same && world.ticks() == tick_) {
+        kept_ = recent_.size();
         return;
+    }
     if (!same || world.ticks() != tick_ + 1) {
         begin(world);
         return;
     }
     std::erase_if(recent_, [&](const Story &story) { return story.tick + fade_ <= world.ticks(); });
+    kept_ = recent_.size();
     const auto events = world.chronicle().subspan(chronicle_read_);
     const Moment moment(world, creatures_, camps_, events, world.tally().hand_fires != hand_fires_);
     for (std::size_t index = 0; index < events.size(); ++index) {
