@@ -353,6 +353,98 @@ TEST_CASE("a creature's file dropped on the window walks into the open world, an
     fs::remove_all(folder, ignored);
 }
 
+TEST_CASE("of five files dropped at once four walk in, in their order, and the fifth is refused by name "
+          "(#615)") {
+    namespace fs = std::filesystem;
+    const fs::path folder = kinetra_lab::testing::unique_temporary_path("evo-five-files");
+    fs::create_directories(folder);
+    const std::vector<std::string> names{"Ann", "Bo", "Cy", "Di", "Ed"};
+    Play play(true);
+    evo::CreatureFiles files(play.page);
+    kinetra::Input input;
+    for (const auto &name : names) {
+        const auto path = folder / (name + ".txt");
+        std::ofstream(path, std::ios::binary) << file_of(name);
+        input.dropped.push_back(kinetra_lab::utf8_text(path.u8string()));
+    }
+    CHECK(files.take(input, play.application()));
+    const auto &arrivals = play.application().world().arrivals();
+    for (std::size_t line = 0; line < evo::newcomer_lines; ++line) {
+        REQUIRE(arrivals[line]);
+        CHECK(arrivals[line]->name == names[line]);
+    }
+    CHECK(files.note() == "Ed cannot walk in: this world has no tribe left for another line.");
+    CHECK(play.application().selected_name() == "Di");
+    std::error_code ignored;
+    fs::remove_all(folder, ignored);
+}
+
+TEST_CASE("a file that walks in later takes the note of an earlier refusal away (#615)") {
+    namespace fs = std::filesystem;
+    const fs::path folder = kinetra_lab::testing::unique_temporary_path("evo-second-try");
+    fs::create_directories(folder);
+    const auto written = [&](std::string_view name, std::string_view bytes) {
+        const auto path = folder / name;
+        std::ofstream(path, std::ios::binary) << bytes;
+        return kinetra_lab::utf8_text(path.u8string());
+    };
+    Play play(true);
+    play.input.drop(written("wrong.txt", "Dear diary"));
+    play.frames(30);
+    REQUIRE(play.rect(note_card));
+    play.input.drop(written("yara.txt", file_of("Yara")));
+    play.frames(2);
+    REQUIRE(play.application().world().arrivals()[0]);
+    CHECK_MESSAGE(!play.rect(note_card), "NOT LET IN stands over a line that walked in");
+    std::error_code ignored;
+    fs::remove_all(folder, ignored);
+}
+
+TEST_CASE("a file dropped on the card of a line's end walks in, and KEEP WATCHING goes on with it (#615)") {
+    namespace fs = std::filesystem;
+    const fs::path folder = kinetra_lab::testing::unique_temporary_path("evo-file-on-card");
+    fs::create_directories(folder);
+    const auto written = [&](std::string_view name, std::string_view bytes) {
+        const auto path = folder / name;
+        std::ofstream(path, std::ios::binary) << bytes;
+        return kinetra_lab::utf8_text(path.u8string());
+    };
+    evo::WorldSettings brief;
+    brief.lifespan = 5;
+    auto first = evo::read_newcomer(file_of("Yara"));
+    first.founder.brain = evo::Brain(evo::BrainKind::reflex,
+                                     std::vector<float>(evo::gene_count_of(evo::BrainKind::reflex), 0.f));
+    Play play(true);
+    auto &application = play.application();
+    application.send_to(evo::stored_open_world(brief), std::nullopt, first);
+    application.ups = 1200;
+    for (int frame = 0; frame < 3000 && !play.session->end_screen(); ++frame)
+        play.frames(1);
+    application.ups = evo::Application::real_time_ups;
+    REQUIRE(play.session->end_screen());
+    const auto ended = application.world().ticks();
+    play.input.drop(written("diary.txt", "Dear diary"));
+    play.frames(2);
+    CHECK_MESSAGE(play.rect(note_card), "the reason shows over the card");
+    CHECK(play.explained());
+    play.input.drop(written("zed.txt", file_of("Zed")));
+    play.frames(40);
+    REQUIRE(play.session->end_screen());
+    CHECK(play.session->end_screen()->title == "YARA'S LINE DIED OUT");
+    CHECK(application.world().ticks() == ended);
+    REQUIRE(application.world().arrivals()[1]);
+    CHECK(application.world().arrivals()[1]->tick == ended);
+    CHECK(application.selected_name() == "Zed");
+    play.input.tap(kinetra::Key::space);
+    play.frames(40);
+    CHECK_FALSE(play.session->end_screen());
+    CHECK(application.world().ticks() > ended + 30);
+    REQUIRE(application.newcomers().size() == 2);
+    CHECK(application.newcomers()[1].living == evo::newcomer_count);
+    std::error_code ignored;
+    fs::remove_all(folder, ignored);
+}
+
 TEST_CASE("without a file window LET ONE IN says to drop the file on this one (#615)") {
     evo::Application application(evo::stored_open_world());
     evo::CreatureFiles files;

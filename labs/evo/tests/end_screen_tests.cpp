@@ -1,6 +1,7 @@
 #include "evo/application.h"
 #include "evo/configuration.h"
 #include "evo/graduates.h"
+#include "evo/newcomer.h"
 #include "evo/open_world.h"
 #include "evo/presentation/end_screen.h"
 #include "evo/presentation/presentation.h"
@@ -427,6 +428,77 @@ TEST_CASE("a refusal stands on the card with its reason, and every other button 
         play.frames(1);
         CHECK(play.began_again());
     }
+}
+
+TEST_CASE("a full world of your own refuses with its numbers, in sight beside every button (#615)") {
+    evo::WorldSettings crowded;
+    crowded.habitat = evo::Habitat::open;
+    crowded.founders = evo::WorldSettings{}.population_limit - 7;
+    const evo::World full(crowded, 3, line_founders());
+    REQUIRE(full.creatures().size() == static_cast<std::size_t>(crowded.founders));
+    for (const auto viewport : windows) {
+        CAPTURE(viewport.x);
+        auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+        REQUIRE_FALSE(evo::saves::save_world(*guide->store, full, "20261225-120000").empty());
+        Play play(viewport, guide);
+        play.to_open_card();
+        play.input.move_to(play.button("evo.end.send").center()).click();
+        play.frames(2);
+        REQUIRE(play.session->end_screen());
+        const auto &lines = std::get<ui::EndNotes>(play.session->end_screen()->sections.back()).lines;
+        REQUIRE(lines.size() == 1);
+        CHECK(lines.front() ==
+              std::string(play.session->application().line_name()) +
+                  " cannot walk in: this world has no room for 8 more: " + std::to_string(crowded.founders) +
+                  " of at most " + std::to_string(crowded.population_limit) + " live here.");
+        const auto reason = play.button("evo.end.refused");
+        CHECK(reason.size.y > 0);
+        for (const std::string_view card :
+             {"evo.end.try_again", "evo.end.lab", "evo.end.launcher", "evo.end.send"}) {
+            CAPTURE(card);
+            const auto button = play.button(card);
+            CHECK(button.left() >= 0);
+            CHECK(button.right() <= viewport.x);
+            CHECK(button.bottom() <= viewport.y);
+            CHECK(reason.bottom() <= button.top());
+        }
+        CHECK(play.session->application().one_line());
+    }
+}
+
+TEST_CASE("after SEND the line's own end has its own card, and it starts nothing again (#615)") {
+    Play play;
+    play.to_open_card();
+    auto &application = play.session->application();
+    evo::WorldSettings brief;
+    brief.lifespan = 5;
+    auto newcomer = evo::read_newcomer(evo::newcomer_text("Yara", *application.leaver()));
+    newcomer.founder.brain = evo::Brain(evo::BrainKind::reflex,
+                                        std::vector<float>(evo::gene_count_of(evo::BrainKind::reflex), 0.f));
+    application.send_to(evo::stored_open_world(brief), evo::stored_open_world_hunter(), newcomer);
+    play.frames(1);
+    CHECK_FALSE(play.session->end_screen());
+    application.ups = 1200;
+    for (int frame = 0; frame < 3000 && !play.session->end_screen(); ++frame)
+        play.frames(1);
+    application.ups = evo::Application::real_time_ups;
+    REQUIRE(play.session->end_screen());
+    CHECK(play.session->end_screen()->title == "YARA'S LINE DIED OUT");
+    play.frames(40);
+    CHECK(play.shows("evo.end.go_on"));
+    CHECK(play.shows("evo.end.launcher"));
+    for (const std::string_view card : {"evo.end.send", "evo.end.lab", "evo.end.try_again"}) {
+        CAPTURE(card);
+        CHECK_FALSE(play.shows(card));
+    }
+    CHECK(ui::unexplained(play.session->explained(), play.session->cards()).empty());
+    const auto ended = application.world().ticks();
+    play.input.tap(Key::enter);
+    play.frames(60);
+    CHECK_FALSE(play.session->end_screen());
+    CHECK(application.world().ticks() > ended + 50);
+    REQUIRE(application.newcomers().size() == 1);
+    CHECK(application.newcomers()[0].ended == ended);
 }
 
 TEST_CASE("the tree marks the living, and the cross stands at the last of the shown to die (#1206)") {

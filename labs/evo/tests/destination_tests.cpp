@@ -286,3 +286,160 @@ TEST_CASE("the selected creature is kept under its own name, its line's or its n
     hunted.follow(hunter->id);
     CHECK_FALSE(evo::kept_creature(hunted));
 }
+
+TEST_CASE("the open world goes on as the release's, whatever place, rules and speed the run had (#615)") {
+    const auto text = evo::newcomer_text("Yara", evo::stored_open_world().creatures().front());
+    auto expected = evo::stored_open_world();
+    expected.admit_line(evo::read_newcomer(text).founder, "Yara");
+    const auto began = stored(expected);
+    for (int tick = 0; tick < 120; ++tick)
+        expected.tick();
+    const auto later = stored(expected);
+    for (const auto start : {evo::Region::meadow, evo::Region::maze, evo::Region::rift, evo::Region::river}) {
+        CAPTURE(evo::region_name(start));
+        evo::Application application(7, line_founders(), evo::regions_settings(start));
+        application.change_rule(evo::LiveRule::food, 0.5f);
+        application.change_rule(evo::LiveRule::mutation, 0.25f);
+        application.change_rule(evo::LiveRule::hunters, 3);
+        application.change_rule(evo::LiveRule::speed, 4);
+        run(application, 90);
+        CHECK(evo::walk_in(application, text, nullptr).refused.empty());
+        CHECK(stored(application.world()) == began);
+        for (const auto rule : {evo::LiveRule::food, evo::LiveRule::mutation, evo::LiveRule::hunters})
+            CHECK(application.rule(rule) == application.own_rule(rule));
+        while (application.world().ticks() < expected.ticks())
+            run(application, 1);
+        CHECK(application.world().ticks() == expected.ticks());
+        CHECK(stored(application.world()) == later);
+    }
+}
+
+TEST_CASE("a line joins the earlier ones in the newest world of your own, which stays as stored (#615)") {
+    evo::Application application(7, line_founders(), short_line());
+    run_out(application);
+    const auto text = evo::leaving_text(application);
+    REQUIRE(text);
+    const std::string name(application.line_name());
+    auto own = visited(2);
+    for (int tick = 0; tick < 30; ++tick)
+        own.tick();
+    kinetra_lab::MemoryStore store;
+    evo::saves::save_world(store, evo::stored_open_world(), "20261224-120000");
+    const auto entry = evo::saves::save_world(store, own, "20261225-120000");
+    const auto walked = evo::walk_in(application, *text, &store);
+    CHECK(walked.refused.empty());
+    CHECK(walked.entry == entry);
+    const auto &world = application.world();
+    CHECK(world.ticks() == own.ticks());
+    CHECK(world.creatures().size() == own.creatures().size() + evo::newcomer_count);
+    REQUIRE(world.arrivals()[2]);
+    CHECK(world.arrivals()[0]->name == "Zed");
+    CHECK(world.arrivals()[1]->name == "Zed");
+    CHECK(world.arrivals()[2]->name == name);
+    CHECK(world.arrivals()[2]->tick == own.ticks());
+    REQUIRE(application.selected());
+    CHECK(application.selected()->id == world.arrivals()[2]->first);
+    CHECK(application.selected()->tribe == evo::first_newcomer_tribe + 2);
+    CHECK(application.selected_name() == name);
+    REQUIRE(application.newcomers().size() == 3);
+    CHECK(application.newcomers()[0].watched == own.ticks());
+    run(application, 60);
+    CHECK(store.read(entry) == stored(own));
+    CHECK(store.entries().size() == 2);
+}
+
+TEST_CASE("RESTART goes back to before a file came in, and the file can come in again (#615)") {
+    const auto text = evo::newcomer_text("Yara", evo::stored_open_world().creatures().front());
+    evo::Application application(evo::stored_open_world());
+    run(application, 30);
+    const auto moment = application.world().ticks();
+    REQUIRE(evo::let_in(application, text).empty());
+    const auto entered = stored(application.world());
+    run(application, 60);
+    application.restart();
+    CHECK(stored(application.world()) == stored(evo::stored_open_world()));
+    CHECK(application.newcomers().empty());
+    CHECK(application.line_end() == nullptr);
+    CHECK_FALSE(application.selected());
+    while (application.world().ticks() < moment)
+        run(application, 1);
+    REQUIRE(application.world().ticks() == moment);
+    CHECK(evo::let_in(application, text).empty());
+    CHECK(stored(application.world()) == entered);
+    REQUIRE(application.newcomers().size() == 1);
+    CHECK(application.newcomers()[0].most == evo::newcomer_count);
+}
+
+TEST_CASE("a line's end stops the world at its own tick at any speed, and after RESTART it is told anew "
+          "(#615)") {
+    evo::WorldSettings brief;
+    brief.lifespan = 5;
+    auto founder = line_founders().front();
+    founder.brain = evo::Brain(evo::BrainKind::reflex,
+                               std::vector<float>(evo::gene_count_of(evo::BrainKind::reflex), 0.f));
+    auto world = evo::stored_open_world(brief);
+    world.admit_line(founder, "Yara");
+    auto alone = world;
+    const auto of_line = [&] {
+        return std::ranges::any_of(alone.creatures(), [](const evo::Creature &creature) {
+            return creature.tribe == evo::first_newcomer_tribe;
+        });
+    };
+    while (of_line())
+        alone.tick();
+    evo::Application application(std::move(world));
+    application.stop_at_end = true;
+    for (const std::uint64_t speed : {evo::Application::real_time_ups, std::uint64_t{17 * 60}}) {
+        CAPTURE(speed);
+        application.ups = speed;
+        for (int frame = 0; frame < 6000 && !application.line_end(); ++frame)
+            run(application, 1);
+        REQUIRE(application.line_end());
+        CHECK(application.ended());
+        CHECK(application.line_end()->tick == alone.ticks());
+        CHECK(application.world().ticks() == alone.ticks());
+        CHECK(application.line_end()->line.ended == alone.ticks());
+        CHECK(application.line_end()->line.living == 0);
+        run(application, 30);
+        CHECK(application.world().ticks() == alone.ticks());
+        application.restart();
+        CHECK(application.line_end() == nullptr);
+        CHECK_FALSE(application.ended());
+        REQUIRE(application.newcomers().size() == 1);
+        CHECK(application.newcomers()[0].living == evo::newcomer_count);
+        CHECK_FALSE(application.newcomers()[0].ended);
+    }
+}
+
+TEST_CASE("a kept creature let in and kept again is the same file, under the name you gave it (#615)") {
+    evo::Application application(evo::stored_open_world());
+    run(application, 2);
+    const auto &creatures = application.world().creatures();
+    const auto grazer = std::ranges::find(creatures, evo::Role::grazer, &evo::Creature::role);
+    REQUIRE(grazer != creatures.end());
+    application.follow(grazer->id);
+    application.rename_selected("Big Bob-2");
+    const auto first = evo::kept_creature(application);
+    REQUIRE(first);
+    CHECK(first->file_name == "evo-big-bob-2.txt");
+    CHECK(first->text.starts_with("Big Bob-2 EVO"));
+    REQUIRE(evo::let_in(application, first->text).empty());
+    CHECK(application.selected_name() == "Big Bob-2");
+    const auto line = evo::first_newcomer_tribe;
+    std::size_t copies = 0;
+    for (const auto &creature : application.world().creatures())
+        if (creature.tribe == line) {
+            ++copies;
+            CHECK(evo::newcomer_text("Big Bob-2", creature) == first->text);
+        }
+    CHECK(copies == evo::newcomer_count);
+    const auto again = evo::kept_creature(application);
+    REQUIRE(again);
+    CHECK(again->file_name == first->file_name);
+    CHECK(again->text == first->text);
+    application.rename_selected("Ann");
+    CHECK(evo::kept_creature(application)->text.starts_with("Ann EVO"));
+    application.rename_selected("");
+    CHECK_MESSAGE(application.selected_name() == "Big Bob-2",
+                  "without a name of its own it carries the line's");
+}
