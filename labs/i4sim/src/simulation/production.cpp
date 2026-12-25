@@ -207,11 +207,15 @@ Production::StationChoice Production::station_for(const Product &product, const 
 void Production::give_up_places(const Goals &goals) {
     const auto &movers = goals.fleet.movers;
     const Vec2 most_room = goals.fleet.max_half + goals.floor.clearance();
+    std::vector<std::size_t> failed;
+    for (std::size_t j = 0; j < movers.size(); ++j)
+        if (movers[j].operator_held)
+            failed.push_back(j);
     for (std::size_t i = 0; i < producers_.size(); ++i) {
         const Vec2 stop = goals.floor.processing_goal(producers_[i].definition.processing_position);
         failed_near_[i].clear();
-        for (std::size_t j = 0; j < movers.size(); ++j)
-            if (movers[j].operator_held && swept_box_overlaps(stop, stop, most_room, movers[j].body))
+        for (const auto j : failed)
+            if (swept_box_overlaps(stop, stop, most_room, movers[j].body))
                 failed_near_[i].push_back(j);
     }
     if (std::ranges::all_of(movers, &Mover::operator_held))
