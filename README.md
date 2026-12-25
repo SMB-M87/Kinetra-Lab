@@ -92,7 +92,7 @@ The [showcase scenes](labs/i4sim/blueprints/README.md#showcase-scenes), each one
 
 ### Evo
 
-Creatures imitate Demo's agents, Dotio's enemies or i4sim's movers before competing for food and passing on their brains with mutations. Each tribe wears its school's color: orange for Demo, sky blue for Dotio and green for i4sim. EVO in the launcher opens four cards, ONE LINE, MAZE, RIFT and RIVER, each a place where one large world starts ([how to run it](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo#run-it)). [Evo guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo)
+Creatures imitate Demo's agents, Dotio's enemies or i4sim's movers before competing for food and passing on their brains with mutations. Each tribe wears its school's color: orange for Demo, sky blue for Dotio and green for i4sim. EVO in the launcher opens five cards: ONE LINE, MAZE, RIFT and RIVER, each a place where one large world starts, and OPEN WORLD, the release's own world, which goes on and takes in creatures from elsewhere ([how to run it](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo#run-it)). [Evo guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo)
 
 The meadow and maze clips use the same seed and follow the three tribes for 96 simulated seconds; the census panel at the left counts each tribe.
 
