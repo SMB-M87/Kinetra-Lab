@@ -560,10 +560,10 @@ TEST_CASE(
 }
 
 TEST_CASE("the line of each start of the launcher lives its recorded life (#637)") {
-    const std::map<Region, std::uint64_t> recorded{{Region::meadow, 4202698888050051260u},
-                                                   {Region::river, 18133075189401539342u},
-                                                   {Region::maze, 5581818962719277128u},
-                                                   {Region::rift, 11728660944339755233u}};
+    const std::map<Region, std::uint64_t> recorded{{Region::meadow, 13178837208410348907u},
+                                                   {Region::river, 4072798326743675653u},
+                                                   {Region::maze, 12000890872593060149u},
+                                                   {Region::rift, 8443397610163521903u}};
     for (const auto start : evo::all_regions) {
         CAPTURE(evo::region_name(start));
         auto world = line_from(start, 5);

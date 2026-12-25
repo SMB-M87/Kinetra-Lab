@@ -44,7 +44,7 @@ std::string_view world_card(const WorldSettings &settings);
 kinetra::ui::ExplainCard world_explain_card(const WorldSettings &settings);
 
 void found_one_line(WorldSettings &settings);
-inline constexpr bool launcher_carcasses = false;
+inline constexpr bool launcher_carcasses = true;
 void live_as_in_the_launcher(WorldSettings &settings);
 WorldSettings one_line_settings();
 WorldSettings river_settings();
