@@ -421,7 +421,7 @@ class Heap {
     Heap(std::uint32_t seed, const ui::Theme &theme, Vec2 viewport)
         : random_(seed), theme_(theme), viewport_(viewport) {}
 
-    std::vector<Part> parts() {
+    std::vector<Part> parts() & {
         std::vector<Part> parts;
         const int before = below(4), after = below(3);
         for (int i = 0; i < before; ++i)
@@ -573,7 +573,8 @@ TEST_CASE("Whatever lies over what, the screen looks as if each part was drawn w
     int fewer = 0;
     for (std::uint32_t seed = 1; seed <= 150; ++seed) {
         CAPTURE(seed);
-        const auto parts = Heap(seed, theme, size).parts();
+        Heap heap(seed, theme, size);
+        const auto parts = heap.parts();
         const auto whole = drawn(parts, &Part::whole), waiting = drawn(parts, &Part::waiting);
         CHECK(whole.pixels == waiting.pixels);
         CHECK(waiting.draws <= whole.draws);
