@@ -7,6 +7,9 @@ The explain cards of everything the skatepark draws, as `card` blocks: Kinetra's
 - [The park](#the-park)
 - [The rider](#the-rider)
 - [The screen](#the-screen)
+- [Watching](#watching)
+- [The builder](#the-builder)
+- [Your parks](#your-parks)
 - [The settings panel](#the-settings-panel)
 
 [Parent guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Labs) · [Documentation index](https://github.com/SMB-M87/Kinetra-Lab/wiki/Home)
@@ -38,7 +41,7 @@ try: Roll down one of the banks beside it without pushing.
 title: Bowl
 what: A pool with round walls and a metal edge, the coping.
 why: The walls turn speed into height and back, so a ride can go on without a push.
-try: Drop in and hold up: the rider pumps the walls to keep the height.
+try: Drop in and hold up: the rider pumps the walls and gains height each time, up to the edge.
 ```
 
 ```card id=skatepark.park.bank
@@ -150,6 +153,13 @@ why: Speed is what every ramp and jump lives on.
 try: See the speed fall on the way up a wall and return on the way down.
 ```
 
+```card id=skatepark.hud.watch
+title: Watch
+what: Shows riders who use this park on their own; also V, or up with A and B on a controller.
+why: They ride with the same controls as you, so what they do you can do too.
+try: Press it, click a rider and come back with RIDE.
+```
+
 ```card id=skatepark.hud.camera
 title: Next camera
 what: Switches between behind the board and the map; C does the same.
@@ -188,11 +198,297 @@ try: Hold it on the way to a ledge and let go just before the edge.
 ```card id=skatepark.hud.trick
 title: TRICK
 what: In the air, hold it with left, right or down for a flip, or with up for a grab.
-why: The board turns under your feet; the trick counts once it is round before the wheels land.
+why: The board turns under your feet; the trick counts if the turn is done before the wheels land.
 try: Pop at speed, then hold TRICK and left; land too early and you fall.
 ```
 
+```card id=skatepark.hud.build
+title: Build
+what: Opens the builder, where you place, move, turn and remove parts; B does the same.
+why: The ride waits where it is and goes on in the park you changed.
+try: Place a kicker in front of you and ride over it.
+```
+
+## Watching
+
+```card id=skatepark.watch.strip
+title: The chosen rider
+what: Which rider you follow, its speed and height, what it does, and its jumps and falls.
+why: Every rider uses the same controls as you do, so these are numbers you can reach yourself.
+try: Pick another rider and compare their speed in the bowl.
+```
+
+```card id=skatepark.watch.mark
+title: The chosen rider's number
+what: Hangs over the head of the rider in the strip.
+why: In the free camera it shows where that rider is, also behind concrete.
+try: Press NEXT and see the number jump to another rider.
+```
+
+```card id=skatepark.watch.rider
+title: A rider
+what: One of the riders in this park, who finds a line alone.
+why: Each rehearses the next line first, so they rarely fall and keep out of each other's way.
+try: Click this rider to follow the ride.
+```
+
+```card id=skatepark.watch.ride
+title: Ride yourself
+what: Goes back to your own ride; V does the same, or up with A and B on a controller.
+why: Your ride stood still while you watched and goes on where you left it.
+try: Watch a rider take the stairs, press it and take them yourself.
+```
+
+```card id=skatepark.watch.camera
+title: Next camera
+what: Goes from the drone to the free camera, to behind the rider, and back; C does the same.
+why: The drone shows the line, the free camera the park, and behind the rider you feel the speed.
+try: Fly to the bowl with the free camera and wait for a rider.
+```
+
+```card id=skatepark.watch.next
+title: Next rider
+what: Chooses the next rider; SPACE and the controller's A do the same.
+why: A rider who is far away is hard to click.
+try: Press it until you find a rider in the bowl.
+```
+
+```card id=skatepark.watch.pause
+title: Pause
+what: Stops the riders and lets them go on; P does the same.
+why: The camera still moves, so you can look at a jump from every side.
+try: Pause in the middle of a jump and turn the drone.
+```
+
+```card id=skatepark.watch.stick
+title: Flying stick
+what: Put your thumb down on the left and push it where you want to fly.
+why: Up flies where you look, so look down to come down.
+try: Hold it up and drag with the other thumb.
+```
+
+## The builder
+
+```card id=skatepark.build.strip
+title: What you hold and how full the park is
+what: The part in your hand, the number of parts, how full the park is, and why a place is refused.
+why: A phone can only draw so much, so a park has room for a limited number of parts and shapes.
+try: Hold a part over another one and read why it cannot stand there.
+```
+
+```card id=skatepark.build.move
+title: Move
+what: Picks up a part that already stands in the park; put it down in another place.
+why: What stands on a part goes along, so a platform keeps its rail.
+try: Pick up a platform with a rail on it and turn it before you put it down.
+```
+
+```card id=skatepark.build.parts
+title: More parts
+what: Shows the parts that do not fit on the screen; Q and E go through all of them.
+why: There are more parts than a small screen can show at once.
+try: Go on until you reach the bowl.
+```
+
+```card id=skatepark.build.place
+title: Place
+what: Puts the part where you see it; a click in the park or SPACE does the same.
+why: Blue fits, red does not, and the line above the buttons says why.
+try: Place a bank against a platform of the same height.
+```
+
+```card id=skatepark.build.turn
+title: Turn
+what: Turns the part 45 degrees; R does the same.
+why: Eight directions are enough to build corners, and the parts still line up.
+try: Turn a quarter pipe until it faces another one.
+```
+
+```card id=skatepark.build.remove
+title: Remove
+what: Takes the part you point at out of the park; G does the same.
+why: What stood on it goes along, because nothing can hang in the air.
+try: Remove a platform, then bring all of it back with UNDO.
+```
+
+```card id=skatepark.build.undo
+title: Undo
+what: Takes back your last change; U does the same.
+why: Every change since you opened the park can be taken back, one at a time.
+try: Press it until it turns grey: the park is as it was.
+```
+
+```card id=skatepark.build.view
+title: Turn the view
+what: Turns the camera 45 degrees around the place you look at; C does the same.
+why: A high part can hide what stands behind it.
+try: Look at your park from all eight sides.
+```
+
+```card id=skatepark.build.zoom
+title: Zoom
+what: Goes from near to far in three steps; V, the wheel and two fingers zoom as well.
+why: Near is for placing exactly, far is for the plan of the whole park.
+try: Zoom out before you place a bowl.
+```
+
+```card id=skatepark.build.parks
+title: Parks
+what: Opens the list with your parks, where you save this one and open another; P does the same.
+why: A park you save is still there the next time you play.
+try: Save your park, change it, then open the saved one again.
+```
+
+```card id=skatepark.build.ride
+title: Ride
+what: Closes the builder and rides on in the park as it is now; B does the same.
+why: When a part now stands where you were, you begin at the flag, the start.
+try: Change one part and ride the same line again.
+```
+
+## Your parks
+
+```card id=skatepark.parks.panel
+title: Your parks
+what: Here you save the park you build, and open, rename, copy, share or remove your parks.
+why: They are files on this device, or in this browser when you play on a web page.
+try: Save a park before you try something wild in it.
+```
+
+```card id=skatepark.parks.save
+title: Save
+what: Keeps the park in the builder under the name it has; a new park gets a name of its own.
+why: Riding never saves by itself, so you decide which version stays.
+try: Save, change one part, and see that SAVE lights up again.
+```
+
+```card id=skatepark.parks.save_as
+title: Save as
+what: Keeps the park in the builder as a second park, with another name.
+why: The park you opened stays as it was.
+try: Open a park, change it, and keep both.
+```
+
+```card id=skatepark.parks.list
+title: A park
+what: A park you can choose: the one that comes with Skatepark, or one of yours.
+why: A file that cannot be opened stays in the list, because only you decide what goes.
+try: Choose one and read below the list what it holds.
+```
+
+```card id=skatepark.parks.told
+title: About this park
+what: What you just did, or what the chosen park holds and why it cannot be opened.
+why: A park from a newer version of Skatepark opens once this one is up to date.
+try: Choose another park and watch this line.
+```
+
+```card id=skatepark.parks.open
+title: Open
+what: Puts the chosen park in the builder; the ride begins at its flag.
+why: It takes the place of the park you have now, so you are asked first when that one is not saved.
+try: Open the park that comes with Skatepark and ride it as new.
+```
+
+```card id=skatepark.parks.rename
+title: Rename
+what: Gives the chosen park another name.
+why: It needs a keyboard; on a phone or with a controller a park keeps the name it got.
+try: Name a park after the line you like most in it.
+```
+
+```card id=skatepark.parks.copy
+title: Copy
+what: Keeps a second one of the chosen park, with copy behind its name.
+why: You can change the copy freely; the first stays as it is.
+try: Copy the park that comes with Skatepark and rebuild it.
+```
+
+```card id=skatepark.parks.hand_out
+title: Share
+what: Saves the chosen park as a file, in your downloads. Send that file to somebody else.
+why: It holds the parts and the start, and opens on any phone or computer with Skatepark.
+try: Send a friend your park and ask which line they like most.
+```
+
+```card id=skatepark.parks.remove
+title: Remove
+what: Takes the chosen park off this device, after a question.
+why: It cannot be brought back; the park in the builder stays where it is.
+try: Remove a copy you no longer need.
+```
+
+```card id=skatepark.parks.more
+title: More parks
+what: Shows the parks that do not fit in the list; the wheel or a drag does the same.
+why: A small screen shows only a few parks at once.
+try: Drag the list with your finger.
+```
+
+```card id=skatepark.parks.open_file
+title: Open a file
+what: Opens a park file that somebody gave you, and keeps it with your parks.
+why: Nothing of yours is replaced; a park with a name you already have gets a number behind it.
+try: On a computer you can also drop the file on this window.
+```
+
+```card id=skatepark.parks.back
+title: Back
+what: Goes back to the builder; P, ESC or B on a controller do the same.
+why: Nothing in your park changes by looking here.
+try: Press P twice: you are back where you were.
+```
+
+```card id=skatepark.parks.name
+title: The name
+what: The name this park gets.
+why: Every park gets a name by itself, such as Park 3; with a keyboard you can choose another.
+try: Type the name of the line you like most in it.
+```
+
+```card id=skatepark.parks.keep
+title: Keep
+what: Saves the park under this name; ENTER does the same.
+why: When you already have a park with this name, you are asked first.
+try: Type nothing, and the park gets the name you see in the field.
+```
+
+```card id=skatepark.parks.cancel
+title: Cancel
+what: Goes back without a new name; ESC or B on a controller do the same.
+why: Nothing is saved or changed.
+try: Press it and see that your park is as it was.
+```
+
+```card id=skatepark.parks.question
+title: A question
+what: Something could be lost here, so nothing happens before you choose.
+why: A park that is gone cannot be brought back.
+try: Take the first answer when you are not sure.
+```
+
+```card id=skatepark.parks.unsaved
+title: A park you did not save
+what: Skatepark kept what you built and did not save last time: go on, throw it away or choose later.
+why: A park you saved under the same name stays as it was until you save again.
+try: Close Skatepark in the middle of building and start it again.
+```
+
 ## The settings panel
+
+```card id=skatepark.settings.riders
+title: Riders
+what: How many riders use the park: eight, four or two. It starts with four.
+why: Eight fill the park but are more work for the device, and a big park leaves room for fewer.
+try: Turn on FRAME TIMES and compare the first number with the last.
+```
+
+```card id=skatepark.settings.watch_controls
+title: Watch controls
+what: The keys, buttons and touches of watching.
+why: The controller has a stick and two buttons here, so holding B gives the stick a second job.
+try: Open it and read the lines.
+```
 
 ```card id=skatepark.settings.panel
 title: Settings panel
@@ -206,6 +502,13 @@ title: Settings
 what: Opens the settings panel; Ctrl does the same.
 why: Calm mode, the frame times and the way back to the launcher are in it.
 try: Open it and read the controls.
+```
+
+```card id=skatepark.settings.gif_button
+title: GIF
+what: Saves the last ten seconds on screen as a GIF; F9 does the same.
+why: The lab keeps those frames while you ride, so you press after a good trick, not before it.
+try: Press it and read in the note where the file is.
 ```
 
 ```card id=skatepark.settings.calm_mode
@@ -241,6 +544,13 @@ title: Hour
 what: Sets the time of day: morning, noon, late in the afternoon or evening.
 why: A low sun throws long shadows and turns the concrete warm; the ride is the same at any hour.
 try: Choose 20 and look at the houses beyond the trees.
+```
+
+```card id=skatepark.settings.detail
+title: Detail
+what: Sets how many pixels the park is drawn with: all, three quarters each way, or half.
+why: Fewer pixels are faster but hide the ground's grain; a slow device lowers it until you choose.
+try: Turn on FRAME TIMES and compare FULL with LOW.
 ```
 
 ```card id=skatepark.settings.shadows
@@ -290,6 +600,13 @@ title: Controls
 what: The keys, buttons and touches of the ride.
 why: The controller has a stick and two buttons here; the rest are keys and screen buttons.
 try: Open it and read the lines.
+```
+
+```card id=skatepark.settings.building
+title: Building
+what: The keys and controller buttons that change the park.
+why: Everything has its own key, so building goes fast once you know them.
+try: Open the row, close the panel and press R while a part follows the pointer.
 ```
 
 ```card id=skatepark.settings.launcher

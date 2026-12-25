@@ -31,12 +31,17 @@ struct ParkFile {
     KeptPark kept;
     std::string message;
     std::vector<kinetra_lab::SceneProblem> problems;
+    bool newer{};
 
     [[nodiscard]] bool ridable() const { return message.empty(); }
 };
 
 [[nodiscard]] ParkText write_park(const KeptPark &kept);
+[[nodiscard]] ParkText write_built_park(const KeptPark &kept);
 [[nodiscard]] ParkFile read_park(std::string_view text);
+[[nodiscard]] ParkFile read_park_from_outside(std::string_view bytes);
+[[nodiscard]] std::string without_controls(std::string_view text);
+[[nodiscard]] std::string handed_out_name(std::string_view name);
 
 [[nodiscard]] std::string park_entry(std::string_view name);
 [[nodiscard]] std::string save_park(kinetra_lab::Store &store, std::string_view entry, const KeptPark &kept);

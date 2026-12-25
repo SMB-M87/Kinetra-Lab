@@ -10,6 +10,7 @@
 #include "evo/presentation/theme.h"
 #include "evo/regions.h"
 #include "kinetra_lab/guide.h"
+#include "kinetra_lab/testing/scene_views.h"
 #include "test_worlds.h"
 
 #include <kinetra/film/gif.h>
@@ -19,6 +20,9 @@
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/sound.h>
 #include <kinetra/runtime/ui/draw.h>
+#include <kinetra/simulation/math.h>
+#include <kinetra/simulation/math3.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <SDL2/SDL.h>
@@ -81,8 +85,40 @@ struct Film {
     kinetra::FramePixels last;
 };
 
-Film film(std::uint32_t seed, const evo::Recording &recording) {
+void warp_on_desktop(SDL_Window *window, Vec2 point) {
+    REQUIRE(window != nullptr);
+    int left = 0;
+    int top = 0;
+    SDL_GetWindowPosition(window, &left, &top);
+    SDL_Rect desktop{};
+    REQUIRE(SDL_GetDisplayBounds(SDL_GetWindowDisplayIndex(window), &desktop) == 0);
+    const SDL_Point on_screen{left + static_cast<int>(point.x), top + static_cast<int>(point.y)};
+    INFO("warp target on screen: ", on_screen.x, ",", on_screen.y, " desktop: ", desktop.w, "x", desktop.h);
+    REQUIRE(SDL_PointInRect(&on_screen, &desktop));
+    SDL_WarpMouseInWindow(window, static_cast<int>(point.x), static_cast<int>(point.y));
+}
+
+void point_on_desktop(kinetra::Runtime &runtime, SDL_Window *window, Vec2 point) {
+    const auto arrived = [&] {
+        const auto mouse = runtime.input().mouse;
+        return static_cast<int>(mouse.x) == static_cast<int>(point.x) &&
+               static_cast<int>(mouse.y) == static_cast<int>(point.y);
+    };
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        warp_on_desktop(window, point);
+        REQUIRE(runtime.poll(false));
+        if (arrived())
+            return;
+        SDL_Delay(10);
+    }
+    REQUIRE_MESSAGE(arrived(), "the desktop's pointer never reached the point the test moved it to");
+}
+
+Film film(std::uint32_t seed, const evo::Recording &recording,
+          std::optional<Vec2> desktop_pointer = std::nullopt) {
     kinetra::Runtime runtime("Evo film", 640, 400);
+    if (desktop_pointer)
+        point_on_desktop(runtime, SDL_GL_GetCurrentWindow(), *desktop_pointer);
     auto session = evo::create_session(seed, wanderers(2));
     std::ostringstream out;
     Film result;
@@ -1174,6 +1210,30 @@ TEST_CASE("a recording of the same world gives the same bytes, and a longer one 
     CHECK(longer.pictures == 11);
     REQUIRE(longer.file.size() > first.file.size());
     CHECK((longer.file.substr(0, first.file.size() - 1) == first.file.substr(0, first.file.size() - 1)));
+}
+
+TEST_CASE("a recording holds nothing of the desktop's pointer, wherever it lies over the window (#1681)") {
+    evo::Recording recording;
+    recording.seconds = 0.5;
+    recording.speed = 1;
+    recording.frames_per_second = 10;
+    recording.shrink = 2;
+    const auto away = film(3, recording, Vec2{0, 0});
+    for (const Vec2 over : {Vec2{320, 200}, Vec2{200, 260}}) {
+        CAPTURE(over.x);
+        CHECK((film(3, recording, over).file == away.file));
+    }
+}
+
+TEST_CASE("a recording of an open brain holds nothing of the desktop's pointer beside its panel (#1681)") {
+    evo::Recording recording;
+    recording.seconds = 0.2;
+    recording.speed = 1;
+    recording.frames_per_second = 10;
+    recording.shrink = 2;
+    recording.brain = true;
+    const auto away = film(3, recording, Vec2{0, 0});
+    CHECK((film(3, recording, Vec2{120, 200}).file == away.file));
 }
 
 TEST_CASE("a recording that cannot be made is refused before a byte is written or the world moves") {
@@ -2381,39 +2441,6 @@ TEST_CASE("Evo clicks for a press its settings toolbar takes, not for one on the
     CHECK(session->sounds()[0].effect.tones[0].start_hz == kinetra::sounds::ui::click().tones[0].start_hz);
 }
 
-namespace {
-
-void warp_on_desktop(SDL_Window *window, Vec2 point) {
-    REQUIRE(window != nullptr);
-    int left = 0;
-    int top = 0;
-    SDL_GetWindowPosition(window, &left, &top);
-    SDL_Rect desktop{};
-    REQUIRE(SDL_GetDisplayBounds(SDL_GetWindowDisplayIndex(window), &desktop) == 0);
-    const SDL_Point on_screen{left + static_cast<int>(point.x), top + static_cast<int>(point.y)};
-    INFO("warp target on screen: ", on_screen.x, ",", on_screen.y, " desktop: ", desktop.w, "x", desktop.h);
-    REQUIRE(SDL_PointInRect(&on_screen, &desktop));
-    SDL_WarpMouseInWindow(window, static_cast<int>(point.x), static_cast<int>(point.y));
-}
-
-void point_on_desktop(kinetra::Runtime &runtime, SDL_Window *window, Vec2 point) {
-    const auto arrived = [&] {
-        const auto mouse = runtime.input().mouse;
-        return static_cast<int>(mouse.x) == static_cast<int>(point.x) &&
-               static_cast<int>(mouse.y) == static_cast<int>(point.y);
-    };
-    for (int attempt = 0; attempt < 100; ++attempt) {
-        warp_on_desktop(window, point);
-        REQUIRE(runtime.poll(false));
-        if (arrived())
-            return;
-        SDL_Delay(10);
-    }
-    REQUIRE_MESSAGE(arrived(), "the desktop's pointer never reached the point the test moved it to");
-}
-
-}
-
 TEST_CASE(
     "the hand's ring waits for a pointer: no green ring at the screen's corner before the mouse moves") {
     kinetra::Runtime runtime("Evo presentation", 960, 600);
@@ -2423,13 +2450,10 @@ TEST_CASE(
     application.time().set_paused(true);
     application.statistics = false;
     kinetra::SyntheticInput input;
-    warp_on_desktop(SDL_GL_GetCurrentWindow(), {0, 0});
     REQUIRE(runtime.poll(false));
     session->advance(0, input.next_frame(), runtime.camera);
     session->render(runtime);
     REQUIRE(application.hand_tool == evo::HandTool::food);
-    REQUIRE(runtime.input().mouse.x == 0);
-    REQUIRE(runtime.input().mouse.y == 0);
     const auto &frame = runtime.reader().frame();
     const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
     const auto corner = runtime.camera.screen_to_world({0, 0});
@@ -2483,27 +2507,41 @@ TEST_CASE(
     REQUIRE(runtime.poll(false));
     REQUIRE(application.hand_tool == evo::HandTool::food);
     const Vec2 pointer = runtime.camera.viewport / 2;
-    SDL_Window *window = SDL_GL_GetCurrentWindow();
-    REQUIRE(window != nullptr);
-    warp_on_desktop(window, pointer);
-    REQUIRE(runtime.poll(false));
-    REQUIRE(runtime.input().mouse.x == doctest::Approx(pointer.x));
-    REQUIRE(runtime.input().mouse.y == doctest::Approx(pointer.y));
-    session->advance(0, input.next_frame(), runtime.camera);
+    session->advance(0, input.move_to(pointer).next_frame(), runtime.camera);
     session->render(runtime);
     CHECK(hand_ring_pixels(runtime, application, pointer) > 0);
-    SDL_Event finger{};
-    finger.type = SDL_FINGERDOWN;
-    finger.tfinger.fingerId = 1;
-    finger.tfinger.x = 0.25f;
-    finger.tfinger.y = 0.25f;
-    REQUIRE(SDL_PushEvent(&finger) == 1);
     REQUIRE(runtime.poll(false));
-    REQUIRE(runtime.input().touch_events > 0);
-    REQUIRE(runtime.input().mouse.x == doctest::Approx(pointer.x));
-    session->advance(0, input.next_frame(), runtime.camera);
+    session->advance(0, input.touch_down(1, pointer / 2).next_frame(), runtime.camera);
     session->render(runtime);
     CHECK(hand_ring_pixels(runtime, application, pointer) == 0);
+}
+
+TEST_CASE("the hand's ring lies at the pointer the session was given, not under the desktop's (#1681)") {
+    kinetra::Runtime runtime("Evo presentation", 1280, 800);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(3, wanderers(1));
+    auto &application = session->application();
+    application.time().set_paused(true);
+    application.statistics = false;
+    REQUIRE(application.hand_tool == evo::HandTool::food);
+    const Vec2 desktop{420, 400}, given{860, 400};
+    point_on_desktop(runtime, SDL_GL_GetCurrentWindow(), desktop);
+    kinetra::SyntheticInput input;
+    const auto green_at_both = [&] {
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        return std::pair{hand_ring_pixels(runtime, application, desktop),
+                         hand_ring_pixels(runtime, application, given)};
+    };
+    const auto [bare_desktop, bare_given] = green_at_both();
+    input.move_to(given);
+    const auto [away, ring] = green_at_both();
+    CHECK(away == bare_desktop);
+    CHECK(ring > bare_given);
+    input.move_to(desktop);
+    const auto [moved_ring, left] = green_at_both();
+    CHECK(moved_ring > bare_desktop);
+    CHECK(left == bare_given);
 }
 
 TEST_CASE("on the desktop the hand's ring and the drought frame stay off the open statistics sheet, which "
@@ -2516,10 +2554,9 @@ TEST_CASE("on the desktop the hand's ring and the drought frame stay off the ope
     application.set_view(evo::View::lab);
     kinetra::SyntheticInput input;
     REQUIRE(runtime.poll(false));
-    SDL_Window *window = SDL_GL_GetCurrentWindow();
     const auto frame_at = [&](Vec2 pointer) {
-        point_on_desktop(runtime, window, pointer);
-        session->advance(0, input.next_frame(), runtime.camera);
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.move_to(pointer).next_frame(), runtime.camera);
         session->render(runtime);
     };
     const auto edge_at = [&](float y) {
@@ -3144,4 +3181,46 @@ TEST_CASE("the map shows a group that stands under a place's name, over that nam
         for (float y = rect.top() + 1; y < rect.bottom(); ++y)
             named += is_color(pixel({x, y}), theme.colors.bright);
     CHECK(named > 0);
+}
+
+TEST_CASE("the hand's ring lies on the floor around the pointer in every view") {
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(name);
+        kinetra::Runtime runtime("Evo presentation", 960, 600);
+        runtime.reader().read_back(true);
+        runtime.renderer().smooth_edges(false);
+        const auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+        memory->view = view;
+        auto session = evo::create_session(3, wanderers(1), {}, memory);
+        auto &application = session->application();
+        application.time().set_paused(true);
+        application.set_view(evo::View::lab);
+        kinetra::SyntheticInput input;
+        REQUIRE(runtime.poll(false));
+        const Vec2 pointer{560, 330};
+        session->advance(0, input.move_to(pointer).next_frame(), runtime.camera);
+        session->render(runtime);
+        const kinetra::SceneCamera eye{runtime.camera, view};
+        const auto preview = application.hand_preview(eye.ground(pointer));
+        REQUIRE(preview.radius > 0);
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        const kinetra::Color ring{0.45f, 0.85f, 0.30f};
+        constexpr int corners = 32;
+        int lit = 0;
+        for (int corner = 0; corner < corners; ++corner) {
+            const Vec2 around =
+                kinetra::rotated(Vec2{preview.radius, 0},
+                                 static_cast<float>(corner) * 2 * std::numbers::pi_v<float> / corners);
+            const Vec2 pixel = eye.screen(kinetra::at_height(preview.center + around, 0)).value() * scale;
+            bool green = false;
+            for (int y = -2; y <= 2; ++y)
+                for (int x = -2; x <= 2; ++x)
+                    green = green || is_color(frame.pixel(static_cast<int>(pixel.x) + x,
+                                                          static_cast<int>(pixel.y) + y),
+                                              ring);
+            lit += green;
+        }
+        CHECK(lit > corners * 3 / 4);
+    }
 }

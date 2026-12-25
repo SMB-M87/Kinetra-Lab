@@ -95,7 +95,7 @@ std::string goal_words(const World &world, const Creature &creature) {
 std::array<SenseBar, sense_bar_count> sense_bars(const World &world, const Creature &creature,
                                                  const Senses &felt) {
     const auto &settings = world.settings();
-    const float radius = settings.creature_radius * creature.body.size;
+    const float radius = body_radius(creature, settings);
     const float reach = settings.sense.radii * radius + radius;
     const auto within = [&](kinetra::Vec2 at, float size) {
         return kinetra::distance(at, creature.position) - size < reach;
@@ -117,7 +117,7 @@ std::array<SenseBar, sense_bar_count> sense_bars(const World &world, const Creat
             continue;
         if (hunter && other.role == Role::grazer)
             offer(other.position);
-        if (other.role == Role::hunter && within(other.position, settings.creature_radius * other.body.size))
+        if (other.role == Role::hunter && within(other.position, body_radius(other, settings)))
             ++hunters;
     }
     const auto disc = [](kinetra::Vec2 at, float size) {

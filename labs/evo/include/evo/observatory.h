@@ -65,11 +65,14 @@ class Observatory {
     void chronicle(const World &world);
     void trips(const World &world);
     void observation(const World &world);
+    void ground(const World &world);
+    void carcasses(const World &world);
     std::string_view tribe_name(std::uint8_t tribe) const;
 
     ObservationSink *sink_;
     std::span<const std::string_view> tribes_;
     std::optional<Ledger> ledger_at_;
+    CarcassAccount carcasses_at_{};
     WorldRules rules_at_;
     std::uint32_t last_id_{};
     std::size_t events_written_{}, trips_written_{};

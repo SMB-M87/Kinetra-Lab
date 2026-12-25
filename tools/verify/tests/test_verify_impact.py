@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import os
 import re
 import shutil
@@ -8,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.dont_write_bytecode = True
@@ -27,6 +31,26 @@ def table(*rows: str) -> str:
 
 def plan_for(paths, rows=LAB_ROWS, pointer=None, kinetra_rows=None) -> vi.Plan:
     return vi.classify(list(paths), rows, PATTERNS, pointer, kinetra_rows)
+
+
+def preset_runs(name: str, labels: set[str]) -> bool:
+    presets = {p["name"]: p for p in json.loads((ROOT / "CMakePresets.json").read_text(encoding="utf-8"))["testPresets"]}
+
+    def label_filter(preset: str, kind: str) -> str | None:
+        own = presets[preset].get("filter", {}).get(kind, {}).get("label")
+        if own is not None:
+            return own
+        parents = presets[preset].get("inherits", [])
+        for parent in [parents] if isinstance(parents, str) else parents:
+            inherited = label_filter(parent, kind)
+            if inherited is not None:
+                return inherited
+        return None
+
+    include, exclude = label_filter(name, "include"), label_filter(name, "exclude")
+    return (include is None or any(re.search(include, label) for label in labels)) and not (
+        exclude is not None and any(re.search(exclude, label) for label in labels)
+    )
 
 
 class GlobTests(unittest.TestCase):
@@ -226,13 +250,69 @@ class CommandTests(unittest.TestCase):
         self.assertEqual([c.label for c in commands], ["docs", "copies", "comments", "logic io"])
         self.assertEqual(commands[1].argv[-2:], ["--term", "old word"])
 
-    def test_graphics_tests_are_optional_unless_asked(self):
-        plan = plan_for(["labs/dotio/src/presentation/renderer.cpp"])
+    def test_code_runs_the_test_input_check_as_ci_does(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        in_ci = re.search(r"python3 \S*check_test_input\.py[^\n]*(?:\n {10}\S[^\n]*)*", workflow)
+        self.assertIsNotNone(in_ci)
+        for path in ("labs/dotio/tests/session_tests.cpp", "tools/capture/capture.cpp", "unknown/file.cpp"):
+            with self.subTest(path=path):
+                commands = vi.commands_for(plan_for([path]), "origin/main", [], "dev", False)
+                checks = [c for c in commands if c.label == "test input"]
+                self.assertEqual([c.argv for c in checks], [in_ci.group().split()])
+                self.assertEqual(checks[0].optional, "")
+
+    def test_the_test_input_check_follows_the_level_and_not_the_preset(self):
+        source = vi.Pointer("a" * 40, "b" * 40, ["src/ui/frame.cpp"])
+        pages = vi.Pointer("a" * 40, "b" * 40, ["docs/architecture.md"])
+        for paths, pointer, count in (
+            (["AGENTS.md", "labs/dotio/tests/session_tests.cpp"], None, 1),
+            (["labs/dotio/src/presentation/renderer.cpp"], None, 1),
+            (["labs/dotio/tests/session_tests.cpp", "labs/i4sim/tests/new_tests.cpp"], None, 1),
+            ([vi.KINETRA], source, 1),
+            ([vi.KINETRA], pages, 0),
+            (["AGENTS.md"], None, 0),
+        ):
+            with self.subTest(paths=paths, pointer=pointer):
+                commands = vi.commands_for(plan_for(paths, pointer=pointer), "origin/main", [], "dev", False)
+                checks = [c for c in commands if any(a.endswith("check_test_input.py") for a in c.argv)]
+                self.assertEqual([c.optional for c in checks], [""] * count)
+
+    @unittest.skipIf(os.name == "nt", "needs a POSIX shell")
+    def test_a_run_reports_the_test_input_check_and_the_build_when_either_fails(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(ROOT)
+        commands = vi.commands_for(plan_for(["labs/dotio/tests/session_tests.cpp"]), "HEAD", [], "dev", False)
+        for failing in ("check_test_input", "cmake"):
+            with self.subTest(failing=failing), tempfile.TemporaryDirectory() as directory:
+                calls = Path(directory, "calls")
+                for tool in ("python3", "cmake", "ctest"):
+                    fake = Path(directory, tool)
+                    fake.write_text(
+                        f'#!/bin/sh\necho "{tool} $*" >> "{calls}"\ncase "{tool} $*" in *{failing}*) exit 1;; esac\n',
+                        encoding="utf-8",
+                    )
+                    fake.chmod(0o755)
+                path = directory + os.pathsep + os.environ["PATH"]
+                with mock.patch.dict(os.environ, {"PATH": path}), contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(vi.run(commands), 1)
+                called = calls.read_text(encoding="utf-8").splitlines()
+                self.assertEqual(sum("check_test_input.py" in line for line in called), 1)
+                self.assertTrue(any(line.startswith("cmake ") for line in called))
+                self.assertEqual(any(line.startswith("ctest ") for line in called), failing != "cmake")
+                self.assertEqual(output.getvalue().count("| failed |"), 1)
+
+    def test_graphics_rows_run_only_when_asked(self):
+        rows = [row for row in LAB_ROWS if row.applies("labs/dotio/src/presentation/renderer.cpp")]
         for graphics in (False, True):
-            commands = vi.commands_for(plan, "origin/main", [], "dev", graphics)
-            test = [c for c in commands if c.label == "test graphics"][0]
-            self.assertEqual(test.optional, "" if graphics else "--graphics")
-            self.assertEqual(test.argv[:5], ["ctest", "--preset", "graphics", "-L", "graphics"])
+            with self.subTest(graphics=graphics), tempfile.TemporaryDirectory() as directory:
+                commands = vi.build_and_test(rows, directory, "dev", graphics)
+                drawn = [c for c in commands if c.label.endswith(" graphics")]
+                self.assertEqual([c.label for c in drawn], ["configure graphics", "build graphics", "test graphics"])
+                self.assertEqual({c.optional for c in drawn}, {"" if graphics else "--graphics"})
+                self.assertEqual(drawn[-1].argv[:5], ["ctest", "--preset", "graphics", "-L", "graphics"])
+                dev = [c for c in commands if c.label.endswith(" dev")]
+                self.assertEqual([c.label for c in dev], ["configure dev", "build dev", "test dev"])
+                self.assertEqual({c.optional for c in dev}, {""})
 
     def test_fuzz_rows_run_only_when_asked(self):
         plan = plan_for(["labs/i4sim/src/blueprint/blueprint.cpp"])
@@ -250,12 +330,179 @@ class CommandTests(unittest.TestCase):
         dotio = plan.lab_rows()[0].regex
         self.assertIn(["ctest", "--preset", "release", "-R", dotio], [c.argv for c in commands])
 
+    def test_a_change_to_what_evo_records_plays_every_seed_before_the_push(self):
+        for path in (
+            "labs/evo/src/wayfaring.cpp",
+            "labs/evo/include/evo/world.h",
+            "labs/evo/experiments/standard.json",
+            "labs/evo/experiments/standard.recording.csv",
+            "labs/evo/tests/bench_adapter.cpp",
+        ):
+            with self.subTest(path=path):
+                commands = vi.commands_for(plan_for([path]), "origin/main", [], "dev", False)
+                build = [c for c in commands if c.label == "build dev"][0]
+                self.assertIn("kinetra_bench", build.argv)
+                test = [c for c in commands if c.label == "test dev"][0]
+                self.assertEqual(test.optional, "")
+                preset = test.argv[test.argv.index("--preset") + 1]
+                self.assertRegex("kinetra_evo_bench_standard", test.argv[test.argv.index("-R") + 1])
+                self.assertTrue(preset_runs(preset, {"soak"}))
+
     def test_several_regexes_are_joined(self):
         plan = plan_for(["labs/dotio/src/simulation.cpp", "launcher/src/applications.cpp"])
         rows = [row for row in plan.lab_rows() if row.preset == "dev"]
         dotio, menu = (row.regex for row in rows)
         self.assertEqual(menu, "^kinetra_menu:")
-        self.assertEqual(vi.joined_regex(rows), f"({dotio})|({menu})")
+        self.assertEqual(vi.joined_regexes(rows), [f"{dotio}|{menu}"])
+
+    def test_regexes_past_the_group_limit_take_several_commands(self):
+        regexes = [f"^kinetra_area{i}(_a|_b)$" for i in range(2 * vi.CTEST_GROUP_LIMIT + 1)]
+        rows = [vi.Row(f"area{i}", ("x",), (), "Targeted", "dev", (), regex, "") for i, regex in enumerate(regexes)]
+        commands = [c for c in vi.build_and_test(rows, ".", "dev", False) if c.label == "test dev"]
+        parts = [c.argv[c.argv.index("-R") + 1] for c in commands]
+        self.assertEqual([re.compile(part).groups for part in parts], [vi.CTEST_GROUP_LIMIT] * 2 + [1])
+        self.assertEqual("|".join(parts), "|".join(regexes))
+        self.assert_ctest_compiles(parts)
+
+    def test_every_row_together_stays_under_the_group_limit(self):
+        tables = {"Lab": LAB_ROWS}
+        kinetra = ROOT / vi.KINETRA / vi.KINETRA_TABLE
+        if kinetra.exists():
+            tables["Kinetra"] = vi.parse_table(kinetra.read_text(encoding="utf-8"), str(kinetra))
+        for name, rows in tables.items():
+            with self.subTest(table=name):
+                commands = vi.build_and_test(rows, ".", "dev", True, True)
+                tests = [c.argv for c in commands if c.argv[0] == "ctest"]
+                self.assertTrue(tests)
+                parts = [argv[argv.index("-R") + 1] for argv in tests]
+                for part in parts:
+                    self.assertLessEqual(re.compile(part).groups, vi.CTEST_GROUP_LIMIT)
+                self.assertEqual(
+                    {r for part in parts for r in part.split("|")},
+                    {r for row in rows if row.regex and row.level != "Docs" for r in row.regex.split("|")},
+                )
+                self.assert_ctest_compiles(parts)
+
+    def split_rows(self, preset="dev", patterns=None):
+        patterns = patterns or [f"^kinetra_area{i}(_a|_b)$" for i in range(vi.CTEST_GROUP_LIMIT + 1)]
+        return [vi.Row(f"area{i}", ("x",), (), "Targeted", preset, (), p, "") for i, p in enumerate(patterns)]
+
+    def test_a_pattern_of_several_groups_moves_whole_to_the_next_command(self):
+        single = [f"^one{i}(_a|_b)$" for i in range(vi.CTEST_GROUP_LIMIT - 1)]
+        double = "^two(_a|_b)(_c|_d)$"
+        literal = r"^three\(x\)[(]y$"
+        self.assertEqual(
+            vi.joined_regexes(self.split_rows(patterns=[*single, double, literal])),
+            ["|".join(single), f"{double}|{literal}"],
+        )
+        self.assertEqual(
+            vi.joined_regexes(self.split_rows(patterns=[*single[1:], double, literal])),
+            ["|".join([*single[1:], double, literal])],
+        )
+
+    def test_split_commands_select_the_tests_that_the_rows_select(self):
+        ctest = os.environ.get("KINETRA_VERIFY_CTEST") or shutil.which("ctest")
+        if not ctest:
+            self.skipTest("needs ctest")
+        areas = range(vi.CTEST_GROUP_LIMIT + 2)
+        patterns = ["^start:", "end$", *(f"^area{i}:(a|b)$" for i in areas), "middle"]
+        wanted = {"start:x", "x:end", "a_middle_b", *(f"area{i}:{c}" for i in areas for c in "ab")}
+        others = {"x:start:", "end:x", *(f"area{i}:c" for i in areas), *(f"x:area{i}:a" for i in areas)}
+        commands = vi.build_and_test(self.split_rows(patterns=patterns), ".", "dev", False)
+        parts = [c.argv[c.argv.index("-R") + 1] for c in commands if c.label == "test dev"]
+        self.assertEqual(len(parts), 2)
+        selected = set()
+        with tempfile.TemporaryDirectory() as directory:
+            lines = "".join(f'add_test("{name}" sample)\n' for name in sorted(wanted | others))
+            Path(directory, "CTestTestfile.cmake").write_text(lines, encoding="utf-8")
+            for part in parts:
+                listing = subprocess.run([ctest, "-N", "-R", part], cwd=directory, capture_output=True, text=True)
+                selected |= set(re.findall(r"Test +#\d+: (\S+)", listing.stdout))
+        self.assertEqual(selected, wanted)
+
+    def test_every_split_command_keeps_the_options_of_its_preset(self):
+        for preset, option in (("graphics", "--graphics"), ("fuzz", "--fuzz")):
+            for asked in (False, True):
+                with self.subTest(preset=preset, asked=asked):
+                    commands = vi.build_and_test(self.split_rows(preset), vi.KINETRA, "dev", asked, asked)
+                    tests = [c for c in commands if c.label == f"test {preset}"]
+                    self.assertEqual(len(tests), 2)
+                    for command in tests:
+                        self.assertEqual(command.argv[:3], ["ctest", "--preset", preset])
+                        self.assertEqual("-L" in command.argv, preset == "graphics")
+                        self.assertEqual(command.optional, "" if asked else option)
+                        self.assertEqual(command.cwd, vi.KINETRA)
+
+    @unittest.skipIf(os.name == "nt", "needs a POSIX shell")
+    def test_a_run_starts_only_the_presets_asked_for(self):
+        rows = [
+            vi.Row("area", ("x",), (), "Targeted", preset, (f"{preset}_target",), f"^{preset}:", "")
+            for preset in vi.PRESETS
+        ]
+        for graphics, fuzz, started in (
+            (False, False, ["dev"]),
+            (True, False, ["dev", "graphics"]),
+            (False, True, ["dev", "fuzz"]),
+            (True, True, ["dev", "graphics", "fuzz"]),
+        ):
+            with self.subTest(graphics=graphics, fuzz=fuzz), tempfile.TemporaryDirectory() as directory:
+                for tool in ("cmake", "ctest"):
+                    fake = Path(directory, tool)
+                    fake.write_text(f'#!/bin/sh\necho "{tool} $*" >> calls\n', encoding="utf-8")
+                    fake.chmod(0o755)
+                commands = vi.build_and_test(rows, directory, "dev", graphics, fuzz)
+                path = directory + os.pathsep + os.environ["PATH"]
+                with mock.patch.dict(os.environ, {"PATH": path}), contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(vi.run(commands), 0)
+                expected = []
+                for preset in started:
+                    label = "-L graphics " if preset == "graphics" else ""
+                    expected += [
+                        f"cmake --preset {preset}",
+                        f"cmake --build --preset {preset} --target {preset}_target",
+                        f"ctest --preset {preset} {label}-R ^{preset}:",
+                    ]
+                self.assertEqual(Path(directory, "calls").read_text(encoding="utf-8").splitlines(), expected)
+                self.assertEqual(output.getvalue().count("| not run |"), 3 * (len(vi.PRESETS) - len(started)))
+
+    def test_the_graphics_option_reaches_every_graphics_command_of_the_plan(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        for options in ([], ["--graphics"], ["--fuzz"]):
+            with self.subTest(options=options), mock.patch.object(vi, "git", return_value=str(ROOT)):
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    argv = ["--base", "HEAD", "--files", "labs/dotio/src/presentation/renderer.cpp", *options]
+                    self.assertEqual(vi.main(argv), 0)
+                drawn = [line for line in output.getvalue().splitlines() if "--preset graphics" in line]
+                self.assertGreaterEqual(len(drawn), 2)
+                for line in drawn:
+                    self.assertEqual("# optional, --graphics runs it" in line, "--graphics" not in options)
+
+    @unittest.skipIf(os.name == "nt", "needs a POSIX shell")
+    def test_a_failing_split_command_does_not_hide_the_next_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "build-dev").mkdir()
+            Path(directory, "build-dev", "CMakeCache.txt").touch()
+            fake = Path(directory, "ctest")
+            fake.write_text('#!/bin/sh\necho run >> calls\ntest "$(wc -l < calls)" -gt 1\n', encoding="utf-8")
+            fake.chmod(0o755)
+            commands = vi.build_and_test(self.split_rows(), directory, "dev", False)
+            path = directory + os.pathsep + os.environ["PATH"]
+            with mock.patch.dict(os.environ, {"PATH": path}), contextlib.redirect_stdout(io.StringIO()) as output:
+                status = vi.run(commands)
+            self.assertEqual(status, 1)
+            self.assertEqual(Path(directory, "calls").read_text(encoding="utf-8"), "run\nrun\n")
+            self.assertEqual(output.getvalue().count("| failed |"), 1)
+            self.assertEqual(output.getvalue().count("| passed |"), 1)
+
+    def assert_ctest_compiles(self, regexes):
+        ctest = os.environ.get("KINETRA_VERIFY_CTEST") or shutil.which("ctest")
+        if not ctest:
+            return
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "CTestTestfile.cmake").write_text("add_test(sample sample)\n", encoding="utf-8")
+            for regex in regexes:
+                listing = subprocess.run([ctest, "-N", "-R", regex], cwd=directory, capture_output=True, text=True)
+                self.assertNotIn("RegularExpression", listing.stdout + listing.stderr)
 
 
 @unittest.skipUnless(shutil.which("git"), "needs git")
@@ -427,6 +674,39 @@ class LabTableTests(unittest.TestCase):
             and not any(row.regex and re.search(row.regex, name) for row in LAB_ROWS)
         ]
         self.assertEqual(unselected, [])
+
+    @unittest.skipUnless(os.environ.get("KINETRA_VERIFY_BUILD_DIR"), "needs KINETRA_VERIFY_BUILD_DIR")
+    def test_ci_plays_every_run_of_evos_standard_recording(self):
+        build = os.environ["KINETRA_VERIFY_BUILD_DIR"]
+        if not any(Path(build, "kinetra_bench" + suffix).exists() for suffix in ("", ".exe")):
+            self.skipTest("ctest lists no command of a test whose program is not built")
+        ctest = os.environ.get("KINETRA_VERIFY_CTEST", "ctest")
+        listing = subprocess.run(
+            [ctest, "--test-dir", build, "--show-only=json-v1"],
+            capture_output=True,
+            text=True,
+        )
+        if listing.returncode != 0:
+            self.skipTest("cannot list the tests of the build tree")
+        experiments = ROOT / "labs" / "evo" / "experiments"
+        whole = []
+        for test in json.loads(listing.stdout)["tests"]:
+            command = test.get("command", [])
+            if "--recorded" not in command or not Path(command[0]).name.startswith("kinetra_bench"):
+                continue
+            recorded = Path(command[command.index("--recorded") + 1])
+            if (
+                recorded.resolve() == (experiments / "standard.recording.csv").resolve()
+                and Path(command[2]).resolve() == (experiments / "standard.json").resolve()
+                and not {"--seed", "--scenario", "--variant"} & set(command)
+            ):
+                properties = {p["name"]: p["value"] for p in test["properties"]}
+                self.assertFalse(properties.get("DISABLED", False))
+                whole.append(set(properties.get("LABELS", [])))
+        self.assertTrue(whole)
+        for fast, slow in (("ci", "ci-slow"), ("windows-native", "windows-native-slow")):
+            with self.subTest(preset=slow):
+                self.assertTrue(any(preset_runs(fast, labels) or preset_runs(slow, labels) for labels in whole))
 
 
 if __name__ == "__main__":

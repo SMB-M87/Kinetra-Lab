@@ -240,6 +240,43 @@ TEST_CASE("a goal inside a closed aisle is unreachable until it opens") {
     CHECK(s.move_to(outside, middle));
 }
 
+TEST_CASE("a mover that a closed aisle cuts off and that then fails goes on when it is repaired and open") {
+    Blueprint floor;
+    floor.name = "one lane";
+    floor.cell_size = {200, 200};
+    floor.dimension = {1600, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.movers = {{"mover", Model::apm4220, {40, 40}}};
+    for (const bool opens_first : {true, false}) {
+        CAPTURE(opens_first);
+        Simulation s(floor, 3);
+        s.set_workload(false);
+        s.run();
+        const Vec2 goal{1500, 100};
+        const auto aisle = std::size_t(s.floor_plan().grid().cell({1100, 100}));
+        REQUIRE(s.move_to(0, goal));
+        for (int i = 0; i < 50; ++i)
+            s.tick();
+        s.disrupt({DisruptionKind::aisle_block, aisle, true});
+        REQUIRE(s.fleet().movers[0].lifecycle == MoverLifecycle::unreachable);
+        s.toggle_mover(0);
+        const auto stopped = s.fleet().movers[0].body.position;
+        if (!opens_first)
+            s.toggle_mover(0);
+        s.disrupt({DisruptionKind::aisle_block, aisle, false});
+        if (opens_first) {
+            for (int i = 0; i < 50; ++i)
+                s.tick();
+            CHECK(s.fleet().movers[0].body.position == stopped);
+            s.toggle_mover(0);
+        }
+        for (int i = 0; i < 3000; ++i)
+            s.tick();
+        CHECK(kinetra::distance(s.fleet().movers[0].body.position, goal) < 1);
+    }
+}
+
 TEST_CASE("a rushed product goes to the front of a queue, behind the product in process and earlier rushes") {
     auto s = warmed(5, 0);
     REQUIRE(s.production().producers().size() > 0);

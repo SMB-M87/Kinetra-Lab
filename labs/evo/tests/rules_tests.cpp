@@ -535,7 +535,7 @@ TEST_CASE("a snapshot that switches off a system the world cannot do without is 
                             restored(without_rules_values(text, "rules hunters 6", line), world.settings())),
                         std::runtime_error);
     }
-    CHECK(needed == 2);
+    CHECK(needed == 4);
 }
 
 TEST_CASE("the speed is no part of the world: the same ticks give the same world and snapshot (#1203)") {

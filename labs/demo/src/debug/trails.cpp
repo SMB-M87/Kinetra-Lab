@@ -17,14 +17,12 @@ void AidTrails::update(kinetra::AidedBodies aids, const Simulation &simulation, 
     const auto selected = simulation.selected_body();
     for (const auto &agent : simulation.population().agents())
         if (aids == kinetra::AidedBodies::all ? agent.active() : selected && agent.body() == *selected)
-            aided.push_back({agent.home(), agent.body(), kinetra::Trail{seconds_}});
+            aided.push_back({agent.body(), kinetra::Trail{seconds_}});
     if (aids == kinetra::AidedBodies::all)
-        aided.push_back({std::nullopt, simulation.bodies().player(), kinetra::Trail{seconds_}});
+        aided.push_back({simulation.bodies().player(), kinetra::Trail{seconds_}});
     for (auto &kept : aided) {
-        const auto same = std::find_if(trails_.begin(), trails_.end(), [&](const Kept &old) {
-            return old.home.has_value() == kept.home.has_value() &&
-                   (!kept.home || length(*old.home - *kept.home) < 0.001f);
-        });
+        const auto same = std::find_if(trails_.begin(), trails_.end(),
+                                       [&](const Kept &old) { return old.body == kept.body; });
         if (same != trails_.end())
             kept.trail = std::move(same->trail);
         const auto times = kept.trail.times();

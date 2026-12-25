@@ -45,7 +45,7 @@ float clearance_under(const kinetra::SolidScene &scene, const kinetra::Pose &boa
     return std::max(clearance, 0.f);
 }
 
-void BoardTurn::ticked(const TrickState &tricks, float clearance) {
+void BoardTurn::ticked(const TrickState &tricks, const std::function<float()> &clearance) {
     const auto asked = tricks.now.kind;
     const bool turns = asked != Trick::none && asked != Trick::grab;
     if (turns && asked != trick_.now.kind)
@@ -60,7 +60,7 @@ void BoardTurn::ticked(const TrickState &tricks, float clearance) {
         turned_ = std::min(turned_ + feel::tick_seconds / let_go_seconds, 1.f);
     }
     before_ = now_;
-    now_ = pose(clearance);
+    now_ = pose(turned_ < 1 ? clearance() : far_above_ground);
 }
 
 kinetra::Pose BoardTurn::pose(float clearance) const {

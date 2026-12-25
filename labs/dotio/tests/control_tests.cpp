@@ -1,4 +1,5 @@
 #include "dotio/control.h"
+#include "dotio/testing/worlds.h"
 #include "kinetra_lab/record.h"
 
 #include <kinetra/control/interpreter.h>
@@ -9,9 +10,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -431,6 +434,158 @@ TEST_CASE("observe answers every length in the frame of its positions") {
     CHECK(player.at("y").number() == doctest::Approx(position.y));
 }
 
+TEST_CASE("observe names the gifts near the player, in the frame of its positions (#478)") {
+    dotio::ControlledRun run(7, dotio::Difficulty::easy);
+    kinetra::ControlInterpreter control(run.target());
+    auto &world = run.application().simulation();
+    const auto gifts = [&] {
+        return kinetra::parse_json(*control.execute("observe")).at("data").at("gifts").array();
+    };
+    const auto laid = gifts().size();
+    const auto near = [&](const dotio::Gift &gift) {
+        return kinetra::length(gift.position - world.get_player().body.position) <= 800;
+    };
+    CHECK(laid == std::size_t(std::ranges::count_if(world.gifts(), near)));
+    CHECK(laid < world.gifts().size());
+    world.get_player().body.position.x += 4000;
+    REQUIRE(world.stream_around_player().x != 0);
+    const auto player = world.get_player().body.position;
+    const auto before = gifts().size();
+    world.add_gift({.kind = dotio::GiftKind::mana, .position = player + kinetra::Vec2{100, 0}});
+    world.add_gift({.kind = dotio::GiftKind::health, .position = player + kinetra::Vec2{0, 799}});
+    world.add_gift({.kind = dotio::GiftKind::health, .position = player + kinetra::Vec2{0, 801}});
+    const auto seen = gifts();
+    REQUIRE(seen.size() == before + 2);
+    const auto at = dotio::to_world(player + kinetra::Vec2{100, 0} + world.world_offset());
+    CHECK(seen[before].at("kind").text() == "mana");
+    CHECK(seen[before].at("x").number() == doctest::Approx(at.x));
+    CHECK(seen[before].at("y").number() == doctest::Approx(at.y));
+    CHECK(seen[before].at("radius").number() == doctest::Approx(0.92));
+    CHECK(seen[before + 1].at("kind").text() == "health");
+}
+
+TEST_CASE("observe says which enemies are elites, and the reach of a large gift (#479)") {
+    dotio::ControlledRun run(7, dotio::Difficulty::hard);
+    kinetra::ControlInterpreter control(run.target());
+    auto &world = run.application().simulation();
+    for (const std::size_t slot : {0u, 1u}) {
+        auto &enemy = world.get_enemies()[slot];
+        enemy.set_elite(slot == 1);
+        enemy.reset();
+    }
+    world.add_gift(
+        {.kind = dotio::GiftKind::mana, .position = world.get_player().body.position, .large = true});
+    const auto seen = kinetra::parse_json(*control.execute("observe")).at("data");
+    const auto &enemies = seen.at("enemies").array();
+    REQUIRE(enemies.size() == 2);
+    CHECK_FALSE(enemies[0].at("elite").boolean());
+    CHECK(enemies[0].at("radius").number() == doctest::Approx(0.8));
+    CHECK(enemies[1].at("elite").boolean());
+    CHECK(enemies[1].at("radius").number() == doctest::Approx(1.12));
+    CHECK(seen.at("gifts").array().back().at("radius").number() == doctest::Approx(1.4 * 0.92));
+}
+
+TEST_CASE("observe names the ally with its state and health, and the cages near the player (#480)") {
+    dotio::ControlledRun run(7, dotio::Difficulty::hard);
+    kinetra::ControlInterpreter control(run.target());
+    auto &world = run.application().simulation();
+    const auto seen = [&] { return kinetra::parse_json(*control.execute("observe")).at("data"); };
+    CHECK(seen().at("ally").is_null());
+    world.get_player().body.position.x += 4000;
+    REQUIRE(world.stream_around_player().x != 0);
+    const auto cage = world.cages().all().front();
+    const auto at = dotio::to_world(cage.position + world.world_offset());
+    for (const float away : {799.f, 801.f}) {
+        world.get_player().body.position = cage.position + kinetra::Vec2{0, away};
+        const auto cages = seen().at("cages").array();
+        CHECK(cages.size() ==
+              std::size_t(std::ranges::count_if(world.cages().all(), [&](const dotio::Cage &each) {
+                  return kinetra::length(each.position - world.get_player().body.position) <= 800;
+              })));
+        const auto found = std::ranges::find_if(
+            cages, [&](const auto &each) { return each.at("x").number() == doctest::Approx(at.x); });
+        REQUIRE((found != cages.end()) == (away < 800));
+        if (away > 800)
+            continue;
+        CHECK(found->at("y").number() == doctest::Approx(at.y));
+        CHECK(found->at("radius").number() == doctest::Approx(1.52));
+        CHECK_FALSE(found->at("empty").boolean());
+    }
+    world.get_player().body.position = cage.position;
+    world.free_ally(cage);
+    world.ally().hit();
+    const auto after = seen();
+    const auto &ally = after.at("ally");
+    CHECK(ally.at("x").number() == doctest::Approx(at.x));
+    CHECK(ally.at("y").number() == doctest::Approx(at.y));
+    CHECK(ally.at("state").text() == "FOLLOW");
+    CHECK(ally.at("health").integer() == dotio::Ally::full_hits - 1);
+    CHECK(ally.at("max_health").integer() == dotio::Ally::full_hits);
+    CHECK(after.at("cages").array().front().at("empty").boolean());
+}
+
+TEST_CASE("observe tells where an announced hunter comes from and in how many seconds, then the hunter "
+          "itself (#479)") {
+    dotio::ControlledRun run(7, dotio::Difficulty::hard);
+    kinetra::ControlInterpreter control(run.target());
+    auto &world = run.application().simulation();
+    const auto seen = [&] { return kinetra::parse_json(*control.execute("observe")).at("data"); };
+    CHECK(seen().at("hunter").is_null());
+    world.get_player().body.position.x += 4000;
+    REQUIRE(world.stream_around_player().x != 0);
+    world.get_player().body.position = world.cages().all().front().position;
+    dotio::testing::call_hunter(world);
+    const auto from = dotio::to_world(world.place_of(world.hunts().call()->from) + world.world_offset());
+    const auto called = seen().at("hunter");
+    CHECK(called.at("x").number() == doctest::Approx(from.x));
+    CHECK(called.at("y").number() == doctest::Approx(from.y));
+    CHECK(called.at("seconds").number() == doctest::Approx(12));
+    dotio::testing::send_hunter(world, world.get_player().body.position + kinetra::Vec2{300, 0});
+    const auto after = seen();
+    CHECK(after.at("hunter").is_null());
+    const auto &enemies = after.at("enemies").array();
+    const auto hunter =
+        std::ranges::find_if(enemies, [](const auto &enemy) { return enemy.at("state").text() == "HUNT"; });
+    REQUIRE(hunter != enemies.end());
+    CHECK(hunter->at("hits").integer() == 6 * dotio::difficulty_presets[2].enemy_hits);
+    CHECK(hunter->at("radius").number() == doctest::Approx(1.08));
+}
+
+TEST_CASE("a round that the hunter ends has the reason hunter (#479)") {
+    dotio::ControlledRun run(7, dotio::Difficulty::hard);
+    auto &world = run.application().simulation();
+    world.end_round(dotio::DeathCause::hunter, {1, 0});
+    CHECK(dotio::round_outcome(world).reason == "hunter");
+}
+
+TEST_CASE("a branch keeps an announced hunter and a living one, and its search plays on as the run's "
+          "(#479)") {
+    for (const bool lives : {false, true}) {
+        CAPTURE(lives);
+        dotio::ControlledRun run(42, dotio::Difficulty::hard);
+        run.application().debug = run.application().invulnerable = true;
+        kinetra::ControlInterpreter control(run.target());
+        control.execute("view 1280 720");
+        auto &world = run.application().simulation();
+        dotio::testing::call_hunter(world);
+        if (lives)
+            dotio::testing::send_hunter(world, world.place_of(world.hunts().call()->from)).hits_remaining = 4;
+        const auto branch = run.branch(77);
+        auto &copied = branch->application().simulation();
+        CHECK(copied.hunts().call() == world.hunts().call());
+        CHECK(copied.hunts().slot() == world.hunts().slot());
+        CHECK(bool(copied.hunter()) == lives);
+        CHECK(copied.hunter() == (lives ? &copied.get_enemies()[*copied.hunts().slot()] : nullptr));
+        world.roll_anew(77);
+        for (int frame = 0; frame < 900; ++frame) {
+            run.frame();
+            branch->frame();
+        }
+        CHECK(world.hunter());
+        CHECK(branch->fingerprint() == run.fingerprint());
+    }
+}
+
 TEST_CASE("observe and a held shoot stay in one frame when the world recenters under the player") {
     dotio::ControlledRun run(7, dotio::Difficulty::easy);
     run.application().debug = true;
@@ -777,6 +932,143 @@ TEST_CASE("a branch keeps the settings a program changed in the run") {
         }
         CHECK(told(*branch, branch_control) == told(run, control));
     }
+}
+
+TEST_CASE("observe shows an ally fall for half a second at no health, and then no ally (#480)") {
+    dotio::ControlledRun run(7, dotio::Difficulty::hard);
+    kinetra::ControlInterpreter control(run.target());
+    auto &world = run.application().simulation();
+    const auto seen = [&] { return kinetra::parse_json(*control.execute("observe")).at("data").at("ally"); };
+    world.free_ally(world.cages().all().front());
+    for (int hit = 0; hit < dotio::Ally::full_hits; ++hit)
+        world.ally().hit();
+    for (int tick = 0; tick < 30; ++tick) {
+        CAPTURE(tick);
+        REQUIRE_FALSE(seen().is_null());
+        CHECK(seen().at("state").text() == "FALL");
+        CHECK(seen().at("health").integer() == 0);
+        world.ally().update(1);
+    }
+    CHECK(seen().is_null());
+}
+
+TEST_CASE("a branch keeps the gifts, the crates, the elites, the ally, the cages, the wait for aid and the "
+          "dice, and plays on as the run") {
+    dotio::ControlledRun run(42, dotio::Difficulty::hard);
+    kinetra::ControlInterpreter control(run.target());
+    control.execute("view 1280 720");
+    auto &world = run.application().simulation();
+    world.settings().kill_gift_chance = 0.5f;
+    world.settings().first_elite_share = world.settings().later_elite_share = 0.5f;
+    const auto home = world.get_player().body.position;
+    const auto laid = std::ranges::find_if(
+        world.gifts(), [](const dotio::Gift &gift) { return gift.kind == dotio::GiftKind::health; });
+    REQUIRE(laid != world.gifts().end());
+    world.get_player().body.position = laid->position;
+    world.get_player().health = 10;
+    world.take_gifts();
+    REQUIRE(world.taken_gifts().size() == 1);
+    world.get_player().body.position = home;
+    const auto strike = [&](std::size_t crate) {
+        world.add_bolt(world.get_objects()[crate].body.position - kinetra::Vec2{40, 0}, {30, 0});
+        world.update_bolts(1);
+    };
+    const auto whole = [&] {
+        const auto &crates = world.get_objects();
+        const auto found = std::ranges::find_if(
+            crates, [](const auto &crate) { return crate.gift.has_value() && crate.hits == 0; });
+        REQUIRE(found != crates.end());
+        return std::size_t(found - crates.begin());
+    };
+    const auto broken = whole();
+    strike(broken);
+    strike(broken);
+    REQUIRE(world.crates().broken().size() == 1);
+    const auto cracked = whole();
+    strike(cracked);
+    REQUIRE(world.get_objects()[cracked].hits == 1);
+    for (int tick = 0; tick < 700; ++tick) {
+        world.get_player().mana = 0;
+        world.take_gifts();
+    }
+    REQUIRE(world.pickups().aid_pause() > 0);
+    REQUIRE(world.pickups().low_mana_ticks() > 0);
+    world.add_gift({.kind = dotio::GiftKind::mana,
+                    .position = home + kinetra::Vec2{100, 0},
+                    .lasts = 900,
+                    .ticks_left = 600,
+                    .large = true});
+    auto &elite = world.get_enemies()[0];
+    elite.set_elite(true);
+    elite.reset();
+    elite.hits_remaining = 2;
+    auto &ally = world.ally();
+    world.free_ally(world.cages().all().front());
+    ally.free(home + kinetra::Vec2{0, 40});
+    ally.hit();
+    ally.enter<dotio::Fight>();
+    ally.shoot(elite);
+
+    const auto branch = run.branch(77);
+    kinetra::ControlInterpreter branch_control(branch->target());
+    auto &copied = branch->application().simulation();
+    CHECK(kinetra::to_json(observed(branch_control)) == kinetra::to_json(observed(control)));
+    CHECK(copied.taken_gifts() == world.taken_gifts());
+    CHECK(copied.crates().broken() == world.crates().broken());
+    CHECK(copied.get_objects()[cracked].hits == 1);
+    CHECK(copied.pickups().aid_pause() == world.pickups().aid_pause());
+    CHECK(copied.pickups().low_mana_ticks() == world.pickups().low_mana_ticks());
+    CHECK(copied.gifts().back().large);
+    CHECK(copied.get_enemies()[0].elite());
+    CHECK(copied.get_enemies()[0].body.radius == elite.body.radius);
+    CHECK(copied.get_enemies()[0].full_hits() == elite.full_hits());
+    CHECK(copied.get_enemies()[0].hits_remaining == 2);
+    const auto seen = observed(branch_control);
+    CHECK(seen.at("ally").at("state").text() == "FIGHT");
+    CHECK(seen.at("ally").at("health").integer() == dotio::Ally::full_hits - 1);
+    CHECK(copied.cages().opened() == world.cages().opened());
+    CHECK(copied.ally().shot_wait() == dotio::Ally::ticks_per_shot);
+    CHECK(copied.ally().gift_wait() == ally.gift_wait());
+    const auto &bolts = copied.get_ally_bolts();
+    CHECK(std::ranges::count_if(std::span(bolts.get_instances(), bolts.get_size()),
+                                &dotio::Bolt::is_active) == 1);
+    world.roll_anew(77);
+    const auto state = [](dotio::ControlledRun &each) {
+        std::ostringstream out;
+        each.application().store(out);
+        return out.str();
+    };
+    CHECK(state(*branch) == state(run));
+
+    for (int frame = 0; frame < 600; ++frame) {
+        circle(control, frame);
+        circle(branch_control, frame);
+        for (auto *each : {&run, branch.get()}) {
+            auto &played = each->application().simulation();
+            played.get_player().mana = std::min(played.get_player().mana, 5.f);
+            if (frame % 20 == 0) {
+                auto &enemy = played.get_enemies()[0];
+                enemy.is_active = true;
+                enemy.hits_remaining = 1;
+                enemy.body.position = played.get_player().body.position + kinetra::Vec2{200, 0};
+                played.add_bolt(enemy.body.position - kinetra::Vec2{60, 0}, {60, 0});
+                played.update_bolts(1);
+            }
+            each->frame();
+        }
+        if (frame % 60 == 0)
+            REQUIRE(told(*branch, branch_control) == told(run, control));
+    }
+    CHECK(world.round_kills() > 0);
+    CHECK(state(*branch) == state(run));
+
+    const auto before = state(run);
+    copied.reset();
+    CHECK(copied.taken_gifts().empty());
+    CHECK(copied.crates().broken().empty());
+    CHECK(copied.cages().opened().empty());
+    CHECK_FALSE(copied.ally().is_active);
+    CHECK(state(run) == before);
 }
 
 TEST_CASE("a branch of a round that cannot be lost cannot be lost either") {
