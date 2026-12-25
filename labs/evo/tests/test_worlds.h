@@ -101,7 +101,7 @@ inline World restored(const std::string &text, const WorldSettings &rules) {
 inline std::string changed(std::string text, const std::string &from, const std::string &to) {
     const auto at = text.find(from);
     if (at == std::string::npos)
-        throw std::runtime_error("The stored world has no: " + from);
+        throw std::logic_error("The stored world has no: " + from);
     return text.replace(at, from.size(), to);
 }
 

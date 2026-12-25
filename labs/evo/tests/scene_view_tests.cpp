@@ -204,6 +204,15 @@ const std::vector<Named> &all_worlds() {
     return worlds;
 }
 
+std::vector<Named> all_worlds_with_and_without_ground() {
+    auto worlds = all_worlds();
+    for (const auto &[name, make] : all_worlds())
+        if (name != "open with plants")
+            worlds.push_back(
+                {name + " with ground", [make] { return evo::testing::with_richness(make(), {}, 1); }});
+    return worlds;
+}
+
 const evo::Creature &middle_creature(const evo::World &world) {
     REQUIRE_FALSE(world.creatures().empty());
     return world.creatures()[world.creatures().size() / 2];
@@ -294,7 +303,7 @@ TEST_CASE("every world of Evo draws with every layer in every view, and a layer 
           doctest::test_suite("long")) {
     Window window;
     std::set<std::string> compared;
-    for (const auto &[name, make] : all_worlds()) {
+    for (const auto &[name, make] : all_worlds_with_and_without_ground()) {
         CAPTURE(name);
         std::map<std::string, int> in_2d;
         for (const auto &[view_name, view] : scene_views) {
@@ -303,6 +312,9 @@ TEST_CASE("every world of Evo draws with every layer in every view, and a layer 
             played.run(240);
             played.pause();
             auto &application = played.application();
+            const auto layers = evo::see_row_layers(application);
+            const bool on_ground = application.world().settings().ground.mode == evo::GroundMode::on;
+            CHECK(layers.size() == evo::see_layers.size() + (on_ground ? 1 : 0));
             played.look_at(middle_creature(played.world()).position, 12);
             Picture bare;
             const auto look = [&](const std::string &layer) {
@@ -316,16 +328,18 @@ TEST_CASE("every world of Evo draws with every layer in every view, and a layer 
                 }
             };
             application.set_view(evo::View::lab);
-            for (const auto layer : evo::see_layers)
+            for (const auto layer : layers)
                 if (application.sees(layer))
                     application.toggle(layer);
             played.run(1, 0);
             bare = played.picture(window.runtime);
-            for (const auto layer : evo::see_layers) {
+            for (const auto layer : layers) {
                 application.toggle(layer);
                 look(std::string(evo::see_label(layer)));
                 application.toggle(layer);
             }
+            if (on_ground)
+                CHECK(in_2d.at("GROUND") >= 200);
             application.set_view(evo::View::play);
             application.debug = true;
             application.layers = {false, false, false, false};
@@ -348,7 +362,7 @@ TEST_CASE("every world of Evo draws with every layer in every view, and a layer 
             }
             application.layers = {true, true, true, true};
             application.overlays = {true, true, true, true, true, true};
-            for (const auto layer : evo::see_layers)
+            for (const auto layer : layers)
                 if (!application.sees(layer))
                     application.toggle(layer);
             const auto &creatures = played.world().creatures();
@@ -364,7 +378,8 @@ TEST_CASE("every world of Evo draws with every layer in every view, and a layer 
                 }
         }
     }
-    CHECK(compared.size() == 15);
+    CHECK(compared.size() == 16);
+    CHECK(compared.contains("GROUND"));
 }
 
 TEST_CASE("Evo draws every solid of the list that a click will read, in its own color and at its top") {
@@ -585,30 +600,69 @@ TEST_CASE("worn soil is paler than untouched soil in every view, blended between
     }
 }
 
-TEST_CASE("a camp's own ground lies over worn soil, and the pale soil shows around it (#632)") {
+TEST_CASE(
+    "a camp's own ground, the glow of its fire and its kiln's smoke lie over worn soil, and the pale soil "
+    "shows around them (#632)") {
     Window window;
     const auto village = evo::testing::industry();
     REQUIRE_FALSE(village.camps().empty());
-    const auto camp = village.camps()[0].center;
+    REQUIRE_FALSE(village.night());
+    REQUIRE_FALSE(village.plants());
+    const auto &camp = village.camps()[0];
+    const auto &rules = village.settings();
+    REQUIRE(camp.fire);
+    REQUIRE(camp.kiln);
+    REQUIRE(camp.kiln->working);
     std::vector<std::array<int, 2>> cells;
-    for (int column = -3; column <= 2; ++column)
-        for (int row = -3; row <= 2; ++row)
+    for (int column = -5; column <= 4; ++column)
+        for (int row = -5; row <= 4; ++row)
             cells.push_back({column, row});
+    struct Ground {
+        std::string name;
+        Color color;
+        std::vector<Vec2> points;
+        int least;
+    };
+    std::vector<Ground> grounds{{"camp", {0.13f, 0.12f, 0.09f}, {}, 5},
+                                {"glow", {0.20f, 0.13f, 0.06f}, {}, 5},
+                                {"smoke", {0.11f, 0.11f, 0.12f}, {}, 5},
+                                {"bare floor", {0.07f, 0.11f, 0.08f}, {}, 5}};
+    for (int turn = 0; turn < 16; ++turn) {
+        const float angle = float(turn) * 6.2831853f / 16;
+        const Vec2 direction{std::cos(angle), std::sin(angle)};
+        grounds[0].points.push_back(camp.center + direction * (rules.camp_radius * 0.7f));
+        grounds[1].points.push_back(camp.center + direction * (rules.fire_glow * 0.8f));
+        const auto in_smoke = camp.kiln->center + direction * (rules.smoke_reach * 0.85f);
+        if (kinetra::distance(in_smoke, camp.center) > rules.fire_glow + 0.5f)
+            grounds[2].points.push_back(in_smoke);
+        const auto outside = camp.kiln->center + direction * (rules.smoke_reach + 2);
+        if (kinetra::distance(outside, camp.center) > rules.fire_glow + 0.5f)
+            grounds[3].points.push_back(outside);
+    }
     for (const auto &[view_name, view] : scene_views) {
         CAPTURE(view_name);
-        const auto picture = [&](evo::World world) {
-            Played played(std::move(world), view);
-            played.pause();
-            played.look_at(camp, 14);
-            const auto drawn = played.picture(window.runtime);
-            const auto pixel = kinetra_lab::testing::pixel_at(played.camera, view, camp);
-            const auto at = 4 * (std::size_t(pixel.y) * std::size_t(desktop.x) + std::size_t(pixel.x));
-            return std::pair{drawn, std::array{drawn[at], drawn[at + 1], drawn[at + 2]}};
-        };
-        const auto fresh = picture(evo::testing::with_richness(village, {}, 1));
-        const auto worn = picture(evo::testing::with_richness(village, cells, 0));
-        CHECK(worn.second == fresh.second);
-        CHECK(changed_in_the_world(worn.first, fresh.first) > 5000);
+        Played fresh(evo::testing::with_richness(village, {}, 1), view),
+            worn(evo::testing::with_richness(village, cells, 0), view);
+        for (auto *played : {&fresh, &worn}) {
+            played->pause();
+            played->look_at(camp.center, 14);
+        }
+        for (const auto &[name, color, points, least] : grounds) {
+            CAPTURE(name);
+            const auto shown = [&](const Played &played, Vec2 at) {
+                const auto pixel = kinetra_lab::testing::pixel_at(played.camera, view, at);
+                return clear_of_panels(pixel) && window.shows(pixel, color);
+            };
+            static_cast<void>(fresh.picture(window.runtime));
+            std::vector<Vec2> seen;
+            for (const auto point : points)
+                if (shown(fresh, point))
+                    seen.push_back(point);
+            CHECK(int(seen.size()) >= least);
+            static_cast<void>(worn.picture(window.runtime));
+            const auto kept = std::ranges::count_if(seen, [&](Vec2 point) { return shown(worn, point); });
+            CHECK(kept == (name == "bare floor" ? 0 : std::ptrdiff_t(seen.size())));
+        }
     }
 }
 
@@ -656,6 +710,106 @@ TEST_CASE(
             const bool same = played.picture(window.runtime) == before;
             CHECK(same);
             CHECK(played.state() == state);
+        }
+    }
+}
+
+TEST_CASE("in LAB the layer GROUND draws thin lines on the edges of the cells, in every view (#632)") {
+    Window window;
+    window.runtime.renderer().smooth_edges(true);
+    auto settings = evo::testing::bare(1, 0);
+    settings.half_extents = {40, 32};
+    const evo::World plain(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    const float side = plain.creatures()[0].position.x < 0 ? 1.f : -1.f;
+    const std::array on_edges{Vec2{8 * side, 2},  Vec2{8 * side, -10}, Vec2{16 * side, 6},
+                              Vec2{10 * side, 0}, Vec2{14 * side, 8},  Vec2{6 * side, -8}};
+    const std::array inside{Vec2{10 * side, 2}, Vec2{14 * side, 6}, Vec2{6 * side, -10}};
+    const Color bare{0.07f, 0.11f, 0.08f};
+    const auto &line = evo::ground_look::cell_line;
+    const Color lined{kinetra::lerp(bare.r, line.r, line.a), kinetra::lerp(bare.g, line.g, line.a),
+                      kinetra::lerp(bare.b, line.b, line.a)};
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        Played played(evo::testing::with_richness(plain, {}, 1), view);
+        played.pause();
+        played.application().set_view(evo::View::lab);
+        played.look_at({}, 14);
+        const auto green = [&](Vec2 at) {
+            const auto pixel = kinetra_lab::testing::pixel_at(played.camera, view, at);
+            REQUIRE(clear_of_panels(pixel));
+            int most = 0;
+            for (int y = -1; y <= 1; ++y)
+                for (int x = -1; x <= 1; ++x)
+                    most = std::max(most, int(window.runtime.reader().frame().pixel(int(pixel.x) + x,
+                                                                                    int(pixel.y) + y)[1]));
+            return most;
+        };
+        const int floor = int(std::lround(bare.g * 255)), line_green = int(std::lround(lined.g * 255));
+        for (const bool on : {false, true}) {
+            CAPTURE(on);
+            if (on)
+                played.application().toggle(evo::SeeLayer::ground);
+            static_cast<void>(played.picture(window.runtime));
+            for (const auto at : on_edges) {
+                CAPTURE(at.x);
+                CAPTURE(at.y);
+                const int seen = green(at);
+                CHECK((seen >= floor + (line_green - floor) / 5) == on);
+                CHECK(seen <= line_green + 1);
+                if (on && view.mode == kinetra::ViewMode::flat)
+                    CHECK(seen >= line_green - 1);
+            }
+            for (const auto at : inside) {
+                CHECK(std::abs(green(at) - floor) <= 1);
+            }
+        }
+    }
+}
+
+TEST_CASE("the SEE row draws GROUND's legend: a swatch in the color of the soil and its words beside it for "
+          "each mark, on a desktop and on a phone (#632)") {
+    namespace look = evo::ground_look;
+    for (const Vec2 size : {desktop, phone}) {
+        CAPTURE(size.x);
+        Window window(size);
+        window.runtime.renderer().force_text_fallback(true);
+        const evo::World plain(evo::testing::bare(1, 0), 3,
+                               std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+        Played played(evo::testing::with_richness(plain, {}, 1), {}, size);
+        played.pause();
+        played.application().set_view(evo::View::lab);
+        played.run(1, 0);
+        played.application().toggle(evo::SeeLayer::ground);
+        const auto row = evo::see_row(played.application(), size, nullptr, evo::theme());
+        REQUIRE(row);
+        REQUIRE(row->ground);
+        REQUIRE(row->ground->marks.size() == look::marks.size());
+        const Color bare{0.07f, 0.11f, 0.08f};
+        for (const bool on : {true, false}) {
+            CAPTURE(on);
+            if (!on)
+                played.application().toggle(evo::SeeLayer::ground);
+            static_cast<void>(played.picture(window.runtime));
+            for (std::size_t index = 0; index < look::marks.size(); ++index) {
+                const auto &mark = look::marks[index];
+                CAPTURE(mark.name);
+                const float pale = look::pallor(mark.richness);
+                const Color soil{kinetra::lerp(bare.r, look::pale.r, pale),
+                                 kinetra::lerp(bare.g, look::pale.g, pale),
+                                 kinetra::lerp(bare.b, look::pale.b, pale)};
+                const auto at = row->ground->bounds.corner + row->ground->marks[index];
+                int swatch = 0, words = 0;
+                for (int y = 0; y < 9; ++y) {
+                    for (int x = 0; x < 9; ++x)
+                        swatch += window.shows(at + Vec2{float(x), float(y)}, soil);
+                    for (int x = 12; x < 60; ++x)
+                        words +=
+                            window.shows(at + Vec2{float(x), float(y)}, look::number_color(mark.richness));
+                }
+                if (on || pale > 0)
+                    CHECK((swatch >= 36) == on);
+                CHECK((words >= 30) == on);
+            }
         }
     }
 }
