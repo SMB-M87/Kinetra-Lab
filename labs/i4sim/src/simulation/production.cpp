@@ -325,11 +325,18 @@ std::vector<Production::Handed> Production::assign_together(OpenWork work, const
     std::vector<Candidate> candidates;
     const float enclosed_cost = goals.floor.mover_max_extent();
     for (const std::size_t i : work.movers) {
-        auto &c = candidates.emplace_back(Candidate{i, {}, {}});
-        c.routes.resize(producers.size());
-        for (const std::size_t producer : producers)
-            c.costs.push_back(distance(fleet.movers[i].body.position, processing_goal(producer, goals)) +
-                              (fleet.parks_enclosed(i) ? enclosed_cost : 0));
+        const Vec2 from = fleet.movers[i].body.position;
+        const int area = goals.floor.area(from);
+        std::vector<double> costs;
+        costs.reserve(producers.size());
+        for (const std::size_t producer : producers) {
+            const Vec2 goal = processing_goal(producer, goals);
+            costs.push_back(goals.floor.area(goal) == area
+                                ? distance(from, goal) + (fleet.parks_enclosed(i) ? enclosed_cost : 0)
+                                : excluded_pair);
+        }
+        if (std::ranges::any_of(costs, [](double cost) { return cost != excluded_pair; }))
+            candidates.emplace_back(Candidate{i, std::move(costs), {}}).routes.resize(producers.size());
     }
     std::ranges::sort(candidates, {}, [&](const Candidate &c) {
         return std::tie(c.costs, fleet.movers[c.mover].definition.id);

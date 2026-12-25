@@ -5,6 +5,7 @@
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/floor_changes.h"
 #include "i4sim/testing/invariants.h"
+#include "i4sim/testing/walled_floor.h"
 
 #include <doctest/doctest.h>
 #include <kinetra/simulation/math.h>
@@ -327,6 +328,50 @@ TEST_CASE("work and a mover kept apart by a closed aisle are matched within 0.15
     }
     CHECK(mover_of(simulation, id) == 0U);
     CHECK(waited == retry / 2 + 1);
+}
+
+TEST_CASE("work assigned together goes on at once on a full floor whose stations no mover reaches" *
+          doctest::timeout(20)) {
+    auto simulation = working(test::walled_floor(500, 337));
+    simulation.set_workload(true);
+    for (int tick = 0; tick < 50; ++tick)
+        simulation.tick();
+    REQUIRE(simulation.production().products().size() == 50);
+    CHECK(std::ranges::none_of(simulation.production().products(),
+                               [](const Product &product) { return product.mover.has_value(); }));
+}
+
+TEST_CASE("on a floor cut in two the movers of each part get the work of that part, however much is left "
+          "over in the other" *
+          doctest::timeout(20)) {
+    constexpr int wall = 30, rows = 30;
+    std::vector<Cell> movers, stations{{15, 13}, {21, 7}}, walls;
+    for (int row = 0; row < rows; ++row)
+        walls.push_back({wall, row});
+    for (int row = 0; row < rows; row += 3)
+        for (int column = 0; column < wall; column += 2)
+            movers.push_back({column, row});
+    movers.push_back({33, 1});
+    movers.push_back({33, 27});
+    for (int row = 2; row < rows; row += 3)
+        for (int column = 36; column < 50; column += 3)
+            stations.push_back({column, row});
+    auto simulation = working(hall({51, rows}, movers, stations, walls));
+    for (std::size_t i = 0; i < stations.size(); ++i)
+        simulation.add_product(ProductKind::trimmer);
+    const auto retry = steps_in(0.15, simulation.motion_settings());
+    for (std::uint64_t tick = 0; tick < 20 * retry; ++tick) {
+        simulation.tick();
+        std::vector<std::uint64_t> served;
+        for (const auto &p : simulation.production().products()) {
+            REQUIRE(p.producer == std::size_t(p.id - 1));
+            if (!p.mover)
+                continue;
+            served.push_back(p.id);
+            REQUIRE((movers[*p.mover].column < wall) == (stations[*p.producer].column < wall));
+        }
+        REQUIRE(served == std::vector<std::uint64_t>{1, 2, 3, 4});
+    }
 }
 
 TEST_CASE("when movers are scarce an older product is not passed over for a nearer newer one, and one that "
