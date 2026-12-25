@@ -941,6 +941,8 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
     const auto scale = scale_of(creature, settings_);
     sensor.radius = radius_of(creature);
     sensor.max_speed = settings_.max_speed * scale.speed * pace_of(creature);
+    if (settings_.roads.mode == RoadMode::on)
+        sensor.max_speed = std::max(sensor.max_speed, kinetra::length(creature.velocity));
     sensor.hunger = std::clamp(1 - creature.energy / most_energy(creature, settings_), 0.f, 1.f);
     sensor.attractor = attractor_near(creature, places);
     std::vector<kinetra::ConvexShape> own_obstacles;

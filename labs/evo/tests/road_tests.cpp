@@ -419,6 +419,46 @@ TEST_CASE("who leaves a road at its speed spends no more a unit than beside it (
     }
 }
 
+TEST_CASE("who leaves a road at its speed feels it as its full speed, never as more (#580)") {
+    for (const auto movement : {evo::Movement::glide, evo::Movement::body}) {
+        CAPTURE(evo::movement_name(movement));
+        auto world = of({.walkers = {{{-31, 1}}},
+                         .camps = {{-9, 1}},
+                         .squares = squares(-20, -8, {0}, 100),
+                         .brain = steady(1, 0),
+                         .movement = movement},
+                        evo::RoadMode::on);
+        const auto &walker = world.creatures()[0];
+        const float top = world.settings().max_speed;
+        while (world.roads()->is_road(walker.position)) {
+            world.tick();
+            REQUIRE(walker.felt[evo::senses::speed] <= 1);
+        }
+        REQUIRE(kinetra::length(walker.velocity) > 1.3f * top);
+        int faster = 0, neared = 0;
+        for (int tick = 0; tick < 90; ++tick) {
+            const float speed = kinetra::length(walker.velocity);
+            evo::Objects objects;
+            const auto felt = world.senses_of(walker, nullptr, &objects);
+            CAPTURE(tick);
+            CAPTURE(speed);
+            if (!walker.on_road) {
+                CHECK(felt[evo::senses::speed] == doctest::Approx(std::min(speed / top, 1.f)));
+                faster += speed > 1.05f * top ? 1 : 0;
+            }
+            for (const auto &object : objects)
+                if (object[evo::objects::food] > 0) {
+                    CHECK(object[evo::objects::closing] <= 1.0001f);
+                    neared += object[evo::objects::closing] > 0.9f ? 1 : 0;
+                }
+            world.tick();
+            CHECK(walker.felt[evo::senses::speed] <= 1);
+        }
+        CHECK(neared > 0);
+        CHECK((faster > 0) == (movement == evo::Movement::body));
+    }
+}
+
 TEST_CASE(
     "in every habitat watched roads wear, and the world is the one without them, tick for tick (#580)") {
     for (const auto habitat : evo::all_habitats) {
