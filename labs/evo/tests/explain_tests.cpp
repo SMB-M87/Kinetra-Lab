@@ -9,6 +9,7 @@
 #include "evo/hand.h"
 #include "evo/open_world.h"
 #include "evo/overlays.h"
+#include "evo/presentation/births_deaths.h"
 #include "evo/presentation/ground_look.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
@@ -23,6 +24,7 @@
 #include "kinetra_lab/testing/menu_ids.h"
 #include "kinetra_lab/testing/scene_views.h"
 #include "kinetra_lab/testing/touch_session.h"
+#include "test_worlds.h"
 
 #include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/settings_view.h>
@@ -6456,4 +6458,239 @@ TEST_CASE("the large world's rows, clock, map, panel and hand keep clear of one 
     CHECK_FALSE(shows(*seen.session, "evo.object.river", true));
     stands(evo::region_rift_gate().center(), "evo.object.rift_gate");
     stands(evo::region_rift_gate().max, "evo.object.wall");
+}
+
+namespace {
+constexpr std::array death_cards{std::string_view{"evo.object.body_starved"},
+                                 std::string_view{"evo.object.body_aged"},
+                                 std::string_view{"evo.object.body_caught"}};
+
+bool of_the_floor(std::string_view card, const evo::World &world) {
+    return card == evo::world_card(world.settings()) || card == "evo.object.square" ||
+           card == "evo.layer.senses" || card == "evo.object.grass" || card.starts_with("evo.overlay.") ||
+           card == "evo.camp.smoke" || card == "evo.camp.glow" || card == "evo.camp.ground" ||
+           card == "evo.camp.shelter" || card == "evo.camp.field";
+}
+
+std::vector<std::string> names_in_window(Window &seen, kinetra::SceneView view, float every) {
+    std::vector<std::string> cards;
+    const kinetra::SceneCamera eye{seen.camera, view};
+    for (float y = 0; y < seen.camera.viewport.y; y += every)
+        for (float x = 0; x < seen.camera.viewport.x; x += every) {
+            const auto *top = kinetra::ui::explained_at(seen.session->explained(), {x, y}, eye);
+            cards.emplace_back(top ? top->card : std::string_view{});
+        }
+    return cards;
+}
+}
+
+TEST_CASE("in every world and every view each body has the card of its cause, and it hides no card but the "
+          "floor's (#637)") {
+    for (const auto &[configuration, ground] : worlds_with_and_without_ground()) {
+        CAPTURE(evo::configuration_label(configuration));
+        CAPTURE((ground == evo::GroundMode::on));
+        auto settings = settings_of(configuration);
+        settings.ground.mode = ground;
+        auto begun =
+            settings.founders == 1
+                ? evo::World(settings, 4, evo::graduate_founders(evo::stored_schools()))
+                : session_with(settings, std::make_shared<kinetra_lab::GuideMemory>())->application().world();
+        for (int tick = 0; tick < 200 * 60 && begun.creatures().size() < 4; ++tick)
+            begun.tick();
+        REQUIRE(begun.creatures().size() >= 4);
+        begun = evo::testing::with_last_days(begun, {{0, evo::Cause::starved}, {1, evo::Cause::aged}});
+        for (const auto &[view_name, view] : kinetra_lab::testing::scene_views)
+            for (const bool lab : {false, true}) {
+                CAPTURE(view_name);
+                CAPTURE(lab);
+                const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+                guide->view = view;
+                Window lived(evo::create_session(evo::World(begun), guide), screens[0]);
+                lived.application().time().set_paused(false);
+                for (int frame = 0; frame < 60 && lived.application().bodies().size() < 2; ++frame)
+                    lived.frames(1);
+                lived.application().time().set_paused(true);
+                REQUIRE(lived.application().bodies().size() >= 2);
+                Window bare(evo::create_session(evo::World(lived.application().world()), guide), screens[0]);
+                REQUIRE(bare.application().bodies().empty());
+                const std::vector<evo::Carcass> bodies(lived.application().bodies().begin(),
+                                                       lived.application().bodies().end());
+                for (const auto &body : bodies) {
+                    for (auto *seen : {&lived, &bare}) {
+                        auto &application = seen->application();
+                        application.set_view(lab ? evo::View::lab : evo::View::play);
+                        for (const auto layer : evo::see_row_layers(application))
+                            if (application.sees(layer) != lab)
+                                application.toggle(layer);
+                        application.clear_selection();
+                        seen->camera.position = body.position;
+                        seen->camera.pixels_per_unit = 60;
+                        seen->frames();
+                    }
+                    CHECK(unexplained(*lived.session) == 0);
+                    CHECK(shows(*lived.session, evo::body_card(body.cause), true));
+                    const auto with = names_in_window(lived, view, 7),
+                               without = names_in_window(bare, view, 7);
+                    int named = 0;
+                    std::set<std::string> hidden;
+                    for (std::size_t point = 0; point < with.size(); ++point) {
+                        if (std::ranges::find(death_cards, with[point]) == death_cards.end())
+                            continue;
+                        ++named;
+                        if (!of_the_floor(without[point], begun))
+                            hidden.insert(without[point]);
+                    }
+                    CHECK(named > 0);
+                    CHECK(hidden == std::set<std::string>{});
+                }
+            }
+    }
+}
+
+TEST_CASE("a birth's ring and the line to its parent have cards in every view, for as long as each is drawn; "
+          "with FAMILY on LAB's own line stands alone (#637)") {
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(view_name);
+        const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+        guide->view = view;
+        Window seen(evo::create_session(evo::testing::with_a_birth(), guide), screens[0]);
+        auto &application = seen.application();
+        CHECK_FALSE(shows(*seen.session, "evo.object.birth_ring", true));
+        application.time().set_paused(false);
+        for (int frame = 0; frame < 5 && application.world().creatures().size() < 2; ++frame)
+            seen.frames(1);
+        REQUIRE(application.world().creatures().size() == 2);
+        for (int second = 0; second < 20; ++second) {
+            CAPTURE(second);
+            const auto age = application.world().creatures()[1].age;
+            if (std::abs(age - evo::births_deaths_look::ring_seconds) > 0.1f)
+                CHECK(shows(*seen.session, "evo.object.birth_ring", true) ==
+                      (age < evo::births_deaths_look::ring_seconds));
+            if (std::abs(age - 18) > 0.1f)
+                CHECK(shows(*seen.session, "evo.object.parent_line", true) == (age < 18));
+            CHECK(unexplained(*seen.session) == 0);
+            if (second == 1) {
+                application.set_view(evo::View::lab);
+                if (!application.sees(evo::SeeLayer::family))
+                    application.toggle(evo::SeeLayer::family);
+                seen.frames(1);
+                CHECK_FALSE(shows(*seen.session, "evo.object.parent_line", true));
+                application.toggle(evo::SeeLayer::family);
+                application.set_view(evo::View::play);
+            }
+            run(*seen.session, seen.input, seen.camera, 60);
+        }
+    }
+}
+
+TEST_CASE("grass stands only on ground richer than ordinary, denser with more, the same at each look, and "
+          "never in a world without the ground (#637)") {
+    auto settings = evo::testing::bare(1, 0);
+    settings.half_extents = {40, 32};
+    const evo::World plain(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    const std::vector<std::array<int, 2>> cell{{0, 0}};
+    auto camera = window();
+    camera.position = {4, 4};
+    camera.pixels_per_unit = 30;
+    const auto blades = [&](const evo::World &world, float zoom = 30) {
+        camera.pixels_per_unit = zoom;
+        const kinetra::SceneCamera eye{camera, {}};
+        return evo::grass_blades(world, eye, evo::visible_floor(eye, 1));
+    };
+    CHECK(blades(plain).empty());
+    CHECK(blades(evo::testing::with_richness(plain, cell, 1.4f, evo::GroundMode::watch)).empty());
+    std::size_t before = 0;
+    for (const float richness : {0.f, 0.5f, 1.f, 1.1f, 1.25f, 1.5f}) {
+        CAPTURE(richness);
+        const auto world = evo::testing::with_richness(plain, cell, richness);
+        const auto stored = evo::testing::stored(world);
+        const auto seen = blades(world), again = blades(world);
+        CHECK((richness > 1 ? seen.size() > before : seen.empty()));
+        CHECK(seen.size() <= std::size_t(evo::births_deaths_look::most_blades));
+        REQUIRE(seen.size() == again.size());
+        for (std::size_t blade = 0; blade < seen.size(); ++blade) {
+            CHECK(seen[blade].from == again[blade].from);
+            CHECK(seen[blade].to == again[blade].to);
+            CHECK(kinetra::Aabb{{0, 0}, {8, 8}}.overlaps({seen[blade].from, seen[blade].from}));
+        }
+        CHECK(evo::testing::stored(world) == stored);
+        CHECK(blades(world, 0.5f).empty());
+        before = seen.size();
+    }
+}
+
+TEST_CASE("in debug mode the census splits its deaths by cause: the three add up, keep inside the panel and "
+          "clear of the words (#637)") {
+    for (const float scale : {1.f, 1.5f}) {
+        Window seen(evo::create_session(evo::testing::with_every_death(),
+                                        std::make_shared<kinetra_lab::GuideMemory>()),
+                    screens[0]);
+        auto &application = seen.application();
+        application.time().set_paused(false);
+        run(*seen.session, seen.input, seen.camera, 20 * 60);
+        const auto &tally = application.world().tally();
+        REQUIRE(tally.caught > 0);
+        const auto panel = evo::census_panel(application);
+        CHECK(panel.ends_per_minute[0] > 0);
+        CHECK(panel.ends_per_minute[1] > 0);
+        CHECK(panel.ends_per_minute[2] > 0);
+        CHECK(panel.ends_per_minute[0] + panel.ends_per_minute[1] + panel.ends_per_minute[2] ==
+              doctest::Approx(panel.deaths_per_minute));
+        const auto layout = evo::census_layout(panel, evo::theme(), scale, {12, 700});
+        for (std::size_t end = 0; end < layout.ends.size(); ++end) {
+            CHECK(inside(layout.ends[end], layout.bounds));
+            CHECK_FALSE(overlap(layout.ends[end], layout.rates[1]));
+            if (end > 0)
+                CHECK_FALSE(overlap(layout.ends[end], layout.ends[end - 1]));
+        }
+    }
+}
+
+TEST_CASE("the chronicle names a birth and a death of a creature with a name, each with its card, and moves "
+          "neither the flows nor the census (#637)") {
+    for (const bool flowing : {false, true}) {
+        CAPTURE(flowing);
+        const auto begun = flowing ? flowing_open_world() : evo::testing::with_every_death();
+        const auto show = [&](bool named) {
+            auto seen =
+                Window(evo::create_session(evo::testing::with_last_days(
+                                               begun, {{0, evo::Cause::starved}, {1, evo::Cause::aged}}),
+                                           std::make_shared<kinetra_lab::GuideMemory>()),
+                       {{1920, 1080}, false});
+            auto &application = seen.application();
+            if (named) {
+                application.follow(application.world().creatures()[0].id);
+                application.rename_selected("Tom");
+                application.clear_selection();
+            }
+            application.time().set_paused(false);
+            run(*seen.session, seen.input, seen.camera, 6);
+            application.time().set_paused(true);
+            application.statistics = application.debug = true;
+            seen.frames();
+            return seen;
+        };
+        auto named = show(true), nameless = show(false);
+        CHECK(shows(*named.session, "evo.chronicle.named_death"));
+        CHECK_FALSE(shows(*nameless.session, "evo.chronicle.named_death"));
+        CHECK_FALSE(shows(*nameless.session, "evo.chronicle.named_birth"));
+        CHECK(unexplained(*named.session) == 0);
+        const auto feed = evo::chronicle_feed(named.application(), kinetra::ui::Motion{});
+        REQUIRE_FALSE(feed.empty());
+        const auto line = std::ranges::find(feed, "evo.chronicle.named_death", &evo::FeedEntry::card);
+        REQUIRE(line != feed.end());
+        CHECK(line->teller == evo::written_name("Tom"));
+        CHECK(line->words.find("starved") != std::string::npos);
+        const auto with = sheet_of(named.application(), {1920, 1080}),
+                   without = sheet_of(nameless.application(), {1920, 1080});
+        REQUIRE(with.census.has_value());
+        REQUIRE(without.census.has_value());
+        CHECK(with.census->bounds.left() == without.census->bounds.left());
+        CHECK(with.census->bounds.top() == without.census->bounds.top());
+        CHECK(with.flows.has_value() == flowing);
+        CHECK(without.flows.has_value() == flowing);
+        CHECK(with.chronicle.has_value());
+        if (with.chronicle && with.flows)
+            CHECK_FALSE(overlap(with.chronicle->bounds, rect_from(with.flows->bounds)));
+    }
 }

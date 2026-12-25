@@ -300,6 +300,48 @@ why: Others within reach hear the loudest call as a direction; nobody taught wha
 try: In debug mode, click a caller: HEARD BY counts who heard it.
 ```
 
+```card id=evo.object.body_starved
+title: Body: starved
+what: A creature starved here: its energy ran out. An empty circle marks it; the body fades in a minute.
+why: A body holds flesh and what energy was left; in a world with carcasses the hungry eat from it.
+try: Count the empty circles around a camp whose food has run out.
+```
+
+```card id=evo.object.body_aged
+title: Body: died of old age
+what: A creature reached the end of its life here. An hourglass marks it; the body fades in a minute.
+why: It often dies with energy left: in a world with carcasses that feeds whoever touches the body.
+try: Look for hourglasses where food is plentiful: few creatures starve there.
+```
+
+```card id=evo.object.body_caught
+title: Body: caught
+what: A hunter caught a grazer here. Three scratches mark it; the body fades in a minute.
+why: The hunter swallows what it has room for; in a world with carcasses the rest stays on the body.
+try: Follow a hunter by the scratches it leaves behind.
+```
+
+```card id=evo.object.birth_ring
+title: Birth
+what: A child was born here: the ring fades in three seconds. The child is drawn small until it is grown.
+why: Its parent gave it part of its energy and a changed copy of its brain.
+try: Watch a well-fed grazer: it splits as soon as it holds enough energy.
+```
+
+```card id=evo.object.parent_line
+title: Child to parent
+what: Joins a child to its living parent until the child is grown, a fifth of its life.
+why: A child starts beside its parent, but its own brain leads it away.
+try: See which families stay together and which scatter.
+```
+
+```card id=evo.object.grass
+title: Grass
+what: Soil richer than this place gives by itself: the more blades, the richer.
+why: Bodies left lying and the ash of fires feed the soil, and more food grows where it is rich.
+try: Come back to a place of many deaths and look for food.
+```
+
 ```card id=evo.object.trail
 title: Trail
 what: Where a creature was at the start of this frame, when it moved farther than its width.
@@ -569,7 +611,7 @@ try: Compare it with DEATHS: the living grow while births lead.
 
 ```card id=evo.hud.deaths
 title: Deaths per minute
-what: Creatures that starved, died of age or were caught, over the last simulated minute.
+what: Deaths in the last simulated minute; beside it starved, old age and caught, as on the bodies.
 why: Deaths that outrun births shrink the world until food piles up again.
 try: Watch it climb after a boom.
 ```
@@ -751,7 +793,7 @@ try: Drop wood near a grazer and wait for its first camp.
 
 ```card id=evo.hud.chronicle
 title: Chronicle
-what: The last five things the tribes did, newest on top, each with its simulated second.
+what: The last five things that happened, newest on top, each with its simulated second.
 why: The world's history as it happens; older entries fade, so the new one is easy to find.
 try: In debug mode, open STATS and wait for a craft: discoveries stand out in the accent color.
 ```
@@ -831,6 +873,20 @@ title: Brought stone across
 what: A grazer of the tribe carried the first stone from the far bank of the river back to a camp.
 why: Stone grows only across the river; from now on the camp keeps the ford of its fastest trip.
 try: Watch which ford the next grazers take.
+```
+
+```card id=evo.chronicle.named_birth
+title: A named creature had a child
+what: A creature with a name had a child; its later children count up in the same line.
+why: Only those with a name are told, so the chronicle does not fill with every birth.
+try: Name a creature and count its children here.
+```
+
+```card id=evo.chronicle.named_death
+title: A named creature died
+what: How a creature with a name died: it starved, died of old age or was caught by a hunter.
+why: A name makes its end worth telling; the others only count in the census.
+try: Look for its body: the mark on it says the same.
 ```
 
 ```card id=evo.chronicle.reached
