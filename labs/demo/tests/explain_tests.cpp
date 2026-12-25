@@ -384,3 +384,79 @@ TEST_CASE("Demo hides its touch controls for digits typed into its debug menu, t
     REQUIRE_MESSAGE(seen.shown_with_finger, "the controls show while a finger rests on the menu");
     CHECK_FALSE_MESSAGE(seen.shown_after_digit, "a digit the debug menu kept still hides them");
 }
+
+namespace {
+demo::RulePlan wave(float at, float every, std::size_t agents, kinetra::Aabb area) {
+    return {.at = at, .every = every, .enter = {.agents = agents, .area = area, .stops = {{0, 12}}}};
+}
+
+void play(demo::Application &application, double seconds) {
+    auto camera = demo::testing::session_camera();
+    for (int frame = 0; frame < int(seconds / demo::testing::frame_seconds); ++frame)
+        application.advance(demo::testing::frame_seconds, {}, camera);
+}
+}
+
+TEST_CASE("a ring at the entrance runs out in the last five seconds, with the number of agents (#911)") {
+    demo::SceneLayout layout;
+    layout.walls = {demo::Wall::box({15, 0}, {1, 1})};
+    layout.walls.back().name = "door";
+    layout.rules = {{.at = 1, .open = demo::OpenPlan{"door", 2}},
+                    wave(8, 6, 7, {{-20, -8}, {-16, -4}}),
+                    wave(9, 0, 3, {{16, -8}, {20, -4}})};
+    demo::Application application(42, layout, "Rings");
+    play(application, 2.5);
+    CHECK(demo::entrance_rings(application.simulation()).empty());
+    play(application, 3);
+    const auto rings = demo::entrance_rings(application.simulation());
+    REQUIRE(rings.size() == 2);
+    CHECK(rings[0].at.x == doctest::Approx(-18));
+    CHECK(rings[0].at.y == doctest::Approx(-6));
+    CHECK(rings[0].agents == 7);
+    CHECK(rings[0].left == doctest::Approx(0.5).epsilon(0.02));
+    CHECK(rings[1].agents == 3);
+    CHECK(rings[1].left == doctest::Approx(0.7).epsilon(0.02));
+    constexpr auto colors = kinetra::ui::default_theme().colors.categories;
+    for (std::size_t group = 0; group < rings.size(); ++group) {
+        CHECK(rings[group].color.r == colors[group].r);
+        CHECK(rings[group].color.g == colors[group].g);
+        CHECK(rings[group].color.b == colors[group].b);
+    }
+    play(application, 2.6);
+    REQUIRE(application.simulation().rules().travellers().size() == 7);
+    REQUIRE(demo::entrance_rings(application.simulation()).size() == 1);
+    CHECK(demo::entrance_rings(application.simulation())[0].agents == 3);
+    play(application, 1.4);
+    REQUIRE(demo::entrance_rings(application.simulation()).size() == 1);
+    CHECK(demo::entrance_rings(application.simulation())[0].agents == 7);
+    CHECK(demo::entrance_rings(application.simulation())[0].left == doctest::Approx(0.9).epsilon(0.02));
+}
+
+TEST_CASE("two groups at one entrance show the ring of the sooner one (#911)") {
+    demo::SceneLayout layout;
+    layout.rules = {wave(5, 0, 4, {{-20, -8}, {-16, -4}}), wave(3, 0, 9, {{-19, -8}, {-15, -4}})};
+    demo::Application application(42, layout, "One entrance");
+    play(application, 1);
+    REQUIRE(demo::entrance_rings(application.simulation()).size() == 1);
+    CHECK(demo::entrance_rings(application.simulation())[0].agents == 9);
+    play(application, 2.5);
+    REQUIRE(demo::entrance_rings(application.simulation()).size() == 1);
+    CHECK(demo::entrance_rings(application.simulation())[0].agents == 4);
+}
+
+TEST_CASE("Rush Hour's rings, groups and doors have their cards, the door open and shut (#911)") {
+    auto session = demo::create_session(0, 42, demo::Scenario::rush_hour);
+    auto camera = demo::testing::session_camera();
+    SyntheticInput input;
+    run(*session, input, camera);
+    CHECK(shows(*session, "demo.object.entrance"));
+    CHECK(shows(*session, "demo.object.door"));
+    CHECK_FALSE(shows(*session, "demo.object.group"));
+    CHECK(unexplained(*session) == 0);
+    run(*session, input, camera, 13 * 60);
+    REQUIRE(session->application().simulation().rules().doors().front().open);
+    CHECK(shows(*session, "demo.object.group"));
+    CHECK(shows(*session, "demo.object.door"));
+    CHECK_FALSE(shows(*session, "demo.object.agent"));
+    CHECK(unexplained(*session) == 0);
+}

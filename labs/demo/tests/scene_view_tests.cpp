@@ -50,7 +50,7 @@ using kinetra_lab::testing::tilted_views;
 
 namespace {
 constexpr Vec2 desktop{1280, 800}, phone{390, 844};
-constexpr std::size_t scenario_count = 12;
+constexpr std::size_t scenario_count = 13;
 using Pixel = std::array<std::uint8_t, 4>;
 using Picture = std::vector<std::uint8_t>;
 
@@ -249,6 +249,7 @@ Clicks clicked_everywhere(const Runtime &runtime, const demo::Simulation &simula
     const auto &world = simulation.bodies().world();
     const kinetra::SceneCamera eye{runtime.camera, view};
     const Pixel background = commonest(frame);
+    const auto rings = demo::entrance_rings(simulation);
     Clicks clicks;
     for (int y = 2; y < frame.height - 2; y += 5)
         for (int x = 2; x < frame.width - 2; x += 5) {
@@ -261,6 +262,14 @@ Clicks clicked_everywhere(const Runtime &runtime, const demo::Simulation &simula
             if (pixel == background) {
                 ++clicks.floors;
                 clicks.wrong += pointed.body || distance(pointed.at, eye.ground(at)) > 0;
+                continue;
+            }
+            const bool entrance_mark = std::ranges::any_of(rings, [&](const demo::EntranceRing &ring) {
+                return shows(pixel, ring.color) &&
+                       distance(eye.ground(at), ring.at) < demo::EntranceRing::radius + 0.2f;
+            });
+            if (entrance_mark && !pointed.body) {
+                clicks.wrong += distance(pointed.at, eye.ground(at)) > 0;
                 continue;
             }
             ++clicks.bodies;

@@ -1119,3 +1119,104 @@ TEST_CASE("Demo's pointer keeps pointing ahead at and above the horizon of the t
             }
     }
 }
+
+namespace {
+bool near(std::array<std::uint8_t, 4> pixel, Color color) {
+    const std::array wanted{color.r, color.g, color.b};
+    for (std::size_t i = 0; i < wanted.size(); ++i)
+        if (std::abs(int(pixel[i]) - int(std::lround(wanted[i] * 255))) > 24)
+            return false;
+    return true;
+}
+
+void play_rush_hour(demo::Application &application, Camera2D &camera, double seconds, SceneView view) {
+    for (int frame = 0; frame < int(seconds * 60); ++frame)
+        application.advance(1.0 / 60, {}, camera, view);
+}
+}
+
+TEST_CASE("Rush Hour's ring, number, doors and groups show in their colors, on a phone too (#911)") {
+    for (const Vec2 window : {Vec2{1280, 720}, Vec2{390, 844}}) {
+        CAPTURE(window.x);
+        Runtime runtime("Rush Hour", int(window.x), int(window.y));
+        runtime.reader().read_back(true);
+        runtime.poll(false);
+        for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+            CAPTURE(name);
+            runtime.camera = {};
+            runtime.camera.viewport = window;
+            runtime.camera.pixels_per_unit = demo::initial_zoom;
+            demo::Application application(0, 42, demo::Scenario::rush_hour);
+            const auto &rules = application.simulation().rules();
+            const auto &door = rules.doors().front();
+            const auto drawn = [&](Vec2 at, float height) {
+                const auto pixel = SceneCamera{runtime.camera, view}.screen(at_height(at, height));
+                REQUIRE(pixel);
+                REQUIRE(pixel->x > 0);
+                REQUIRE(pixel->x < window.x);
+                return runtime.reader().frame().pixel(int(pixel->x), int(pixel->y));
+            };
+            const float door_side = door.body.half_extents.y;
+
+            play_rush_hour(application, runtime.camera, 1.5, view);
+            demo::render(runtime, application, {}, {}, view);
+            const auto rings = demo::entrance_rings(application.simulation());
+            REQUIRE(rings.size() == 2);
+            const auto &ring = rings[1];
+            REQUIRE(ring.left == doctest::Approx(0.5).epsilon(0.02));
+            const auto colored = [&](float side) {
+                for (float off = -0.12f; off <= 0.12f; off += 0.04f)
+                    if (near(drawn(ring.at + Vec2{side + off, 0}, 0), ring.color))
+                        return true;
+                return false;
+            };
+            CHECK(colored(demo::EntranceRing::radius));
+            CHECK_FALSE(colored(-demo::EntranceRing::radius));
+            int inked = 0;
+            for (float x = -0.8f; x <= 0.8f; x += 0.05f)
+                for (float y = -0.6f; y <= 0.6f; y += 0.05f)
+                    inked += near(drawn(ring.at + Vec2{x, y}, 0), ring.color);
+            CHECK(inked > 40);
+            REQUIRE_FALSE(door.open);
+            const float height = demo::height_of(door.body, false);
+            CHECK(near(drawn(door.body.position - Vec2{0, door_side}, height), demo::rule_color::shut));
+
+            play_rush_hour(application, runtime.camera, 1.5, view);
+            demo::render(runtime, application, {}, {}, view);
+            REQUIRE(rules.travellers().size() == 10);
+            for (const auto &traveller : rules.travellers()) {
+                const auto &body = application.simulation().bodies().body(traveller.body);
+                const Vec2 at = application.presented_pose(traveller.body).position - Vec2{0, 0.25f};
+                CHECK(
+                    near(drawn(at, demo::height_of(body, false)), demo::group_color(rules, traveller.rule)));
+            }
+
+            play_rush_hour(application, runtime.camera, 9.5, view);
+            demo::render(runtime, application, {}, {}, view);
+            REQUIRE(door.open);
+            CHECK(near(drawn(door.body.position - Vec2{0, door_side}, 0), demo::rule_color::open));
+            CHECK_FALSE(near(drawn(door.body.position, 0), demo::motion_color::fixed));
+        }
+    }
+}
+
+TEST_CASE("drawing Rush Hour's rings and doors never changes the run (#911)") {
+    Runtime runtime("Rush Hour runs", 320, 200);
+    runtime.poll(false);
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(name);
+        demo::Application drawn(0, 42, demo::Scenario::rush_hour), alone(0, 42, demo::Scenario::rush_hour);
+        Camera2D camera;
+        camera.pixels_per_unit = demo::initial_zoom;
+        for (int frame = 0; frame < 60 * 14; ++frame) {
+            drawn.advance(1.0 / 60, {}, camera);
+            alone.advance(1.0 / 60, {}, camera);
+            if (frame % 10 == 0) {
+                runtime.camera = camera;
+                demo::render(runtime, drawn, {}, {}, view);
+                REQUIRE(drawn.simulation().fingerprint() == alone.simulation().fingerprint());
+            }
+        }
+        CHECK(drawn.simulation().rules().doors().front().open);
+    }
+}

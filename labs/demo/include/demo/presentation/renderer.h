@@ -28,8 +28,26 @@ inline constexpr std::array all{fixed, controlled, dynamic, player};
 inline constexpr std::array rings{controlled, player, refused};
 }
 
+namespace rule_color {
+inline constexpr kinetra::Color open{0.5f, 1, 0.45f}, shut{1, 0.4f, 0.35f}, track{1, 1, 1, 0.25f},
+    outline{0.02f, 0.03f, 0.05f};
+}
+
 inline constexpr float arrow_reference = 1.5f;
 inline constexpr float action_ring_radius = 0.5f;
+
+struct EntranceRing {
+    static constexpr float radius = 1.5f;
+    static constexpr double seconds = 5;
+
+    kinetra::Vec2 at{};
+    float left{};
+    std::size_t agents{};
+    kinetra::Color color{};
+};
+
+kinetra::Color group_color(const RuleRunner &rules, std::size_t rule);
+std::vector<EntranceRing> entrance_rings(const Simulation &simulation);
 
 struct FrameOverlays {
     const kinetra::DebugMenu *menu{};
