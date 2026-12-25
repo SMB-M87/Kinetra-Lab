@@ -197,10 +197,13 @@ TEST_CASE("weights are whole numbers from 0 to 1000, not all 0, and every level 
 
 TEST_CASE("the group searches with its level's weights, and new weights search again (#248)") {
     auto world = loop_world(2);
-    pursuer(*world, 0, top, left + 3);
-    pursuer(*world, 1, top, left + 4);
-    const SearchWindow window(world->grid(), {top + 2, left + 5});
-    const std::array pursuers{*window.vertex({top, left + 3}), *window.vertex({top, left + 4})};
+    carve(world->grid(), top - 6, left + 2, top, left + 2);
+    const math::GridEntry player{top + 2, left + 4};
+    world->get_player().body.position = cell_center(player.row, player.column);
+    pursuer(*world, 0, top, left + 1);
+    pursuer(*world, 1, top, left + 3);
+    const SearchWindow window(world->grid(), player);
+    const std::array pursuers{*window.vertex({top, left + 1}), *window.vertex({top, left + 3})};
     const auto searched = [&](const StrengthLevel &level) {
         world->override_strength_level(level);
         world->plan_pursuits();
@@ -213,11 +216,16 @@ TEST_CASE("the group searches with its level's weights, and new weights search a
         const kinetra::PursuitGame game(window.vertex_count(), window.links(), window.exits(),
                                         pursuit_rules({speed, speed}, window.capture(), level.weights()));
         std::mt19937 noise(1);
-        const auto plan = PursuitSearch{}.search(
-            game, game.start(*window.vertex({top + 2, left + 5}), pursuers), level, noise);
+        const auto plan =
+            PursuitSearch{}.search(game, game.start(*window.vertex(player), pursuers), level, noise);
         CHECK(world->pursuit_group()->nodes == plan.nodes);
         CHECK(world->pursuit_group()->depth == plan.depth);
-        return std::pair(plan.value, plan.nodes);
+        CHECK(world->pursuit_group()->slots == std::vector<std::size_t>{0, 1});
+        std::vector<kinetra::Vec2> goals;
+        for (const auto goal : plan.goals)
+            goals.push_back(Grid::center_of(window.cell(goal)));
+        CHECK(world->pursuit_group()->goals == goals);
+        return world->pursuit_group()->goals;
     };
     auto level = strength_levels[2];
     const auto today = searched(level);

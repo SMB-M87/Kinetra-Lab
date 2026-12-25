@@ -236,9 +236,10 @@ TEST_CASE("today's weights written out play as none, and other weights play anot
                      {"scaled", variant(R"(, "weights": {"distance": 32})")},
                      {"territory", variant(R"(, "weights": {"territory": 8})")}},
                     20);
-        bool differs = false;
+        bool capture_differs = false;
         for (std::size_t scenario = 0; scenario < bench.scenarios().size(); ++scenario) {
-            CAPTURE(scenario);
+            const auto &name = bench.scenarios()[scenario];
+            CAPTURE(name);
             const auto play = [&](std::size_t variant_index) {
                 return values(bench, bench.run({.variant = variant_index, .scenario = scenario, .seed = 3},
                                                std::nullopt));
@@ -246,9 +247,13 @@ TEST_CASE("today's weights written out play as none, and other weights play anot
             const auto plain = play(0);
             CHECK(play(1) == plain);
             CHECK(play(2) == plain);
-            differs = differs || play(3) != plain;
+            const bool differs = play(3) != plain;
+            if (name.starts_with("hard"))
+                CHECK(differs);
+            else
+                capture_differs = capture_differs || differs;
         }
-        CHECK(differs);
+        CHECK(capture_differs);
     }
 }
 
