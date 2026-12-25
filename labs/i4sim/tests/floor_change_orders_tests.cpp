@@ -1131,7 +1131,8 @@ TEST_CASE("without a mover every order waits, and the movers that come later fin
     check_completes(back, 40 * minute);
 }
 
-TEST_CASE("every order open at a change completes, whatever busy pieces are moved, turned or deleted") {
+TEST_CASE("every order open at a change completes, whatever busy pieces are moved, turned or deleted" *
+          doctest::test_suite("long")) {
     for (const auto &motion : {MotionSettings{}, test::every_switch()}) {
         CAPTURE(motion.make_way);
         auto run = factory("1680x960+", motion);
@@ -1578,7 +1579,8 @@ TEST_CASE("every count of the pieces that stay goes on as in the run that was ke
     }
 }
 
-TEST_CASE("the report keeps the distance, waiting and time of a mover that went") {
+TEST_CASE("the report keeps the distance, waiting and time of a mover that went" *
+          doctest::test_suite("long")) {
     auto run = factory("3840x2400", test::every_switch());
     tick(run, 2 * minute);
     const auto before = run_report(run);

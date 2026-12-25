@@ -171,7 +171,8 @@ TEST_CASE("the file name comes from the floor's name and is safe on every system
           "i4sim-" + std::string(longest_floor_name, 'w') + ".json");
 }
 
-TEST_CASE("a file that is no floor, or a damaged one, is refused in plain words and nothing is kept") {
+TEST_CASE("a file that is no floor, or a damaged one, is refused in plain words and nothing is kept" *
+          doctest::test_suite("long")) {
     const std::string no_floor = "This file is not a floor, or it is damaged",
                       damaged = "This floor is damaged: ",
                       odd = damaged + "a value is missing or is not what it should be";
@@ -890,7 +891,8 @@ TEST_CASE("OPEN A FILE in the launcher asks at once, and a cancel goes back to t
     CHECK_MESSAGE(opened.session->request() == kinetra::SessionRequest::none, "a later cancel stays here");
 }
 
-TEST_CASE("the largest floor there can be still fits in a file and opens the same") {
+TEST_CASE("the largest floor there can be still fits in a file and opens the same" *
+          doctest::test_suite("long")) {
     constexpr int side = 100;
     static_assert(std::size_t{side} * side == most_units);
     auto floor = starting_floor("LARGEST");
