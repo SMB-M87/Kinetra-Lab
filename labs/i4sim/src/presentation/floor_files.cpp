@@ -83,6 +83,58 @@ std::string shared_name(std::string name) {
     return std::string(trimmed(first_characters(trimmed(name), longest_floor_name)));
 }
 
+class TopLevelReader final : public nlohmann::json_sax<nlohmann::json> {
+  public:
+    nlohmann::json take() { return std::move(top_); }
+
+    bool null() override { return add(nullptr); }
+    bool boolean(bool value) override { return add(value); }
+    bool number_integer(number_integer_t value) override { return add(value); }
+    bool number_unsigned(number_unsigned_t value) override { return add(value); }
+    bool number_float(number_float_t value, const string_t &) override { return add(value); }
+    bool string(string_t &value) override { return add(std::move(value)); }
+    bool binary(binary_t &) override { return false; }
+    bool key(string_t &name) override {
+        if (depth_ == 1)
+            name_ = std::move(name);
+        return true;
+    }
+    bool start_object(std::size_t) override { return open(nlohmann::json::value_t::object); }
+    bool start_array(std::size_t) override { return open(nlohmann::json::value_t::array); }
+    bool end_object() override { return close(); }
+    bool end_array() override { return close(); }
+    bool parse_error(std::size_t, const std::string &, const nlohmann::json::exception &) override {
+        return false;
+    }
+
+  private:
+    template <class Value> bool add(Value &&value) {
+        if (depth_ == 1 && top_.is_object())
+            top_[name_] = std::forward<Value>(value);
+        return true;
+    }
+    bool open(nlohmann::json::value_t kind) {
+        if (depth_ == 0)
+            top_ = kind;
+        add(nullptr);
+        ++depth_;
+        return true;
+    }
+    bool close() {
+        --depth_;
+        return true;
+    }
+
+    std::size_t depth_{};
+    std::string name_;
+    nlohmann::json top_;
+};
+
+nlohmann::json top_level(std::string_view text) {
+    TopLevelReader reader;
+    return nlohmann::json::sax_parse(text, &reader) ? reader.take() : nlohmann::json();
+}
+
 void empty_below(nlohmann::json &value, int levels) {
     if (!value.is_structured())
         return;
@@ -431,12 +483,21 @@ bool FloorFiles::write(FloorFile &file) {
     data["blueprint"] = nlohmann::json::parse(*blueprint);
     if (!floor_format().write(*store_, file.entry, data))
         return false;
-    file.unchecked = saved_text(data);
-    auto text = store_->read(file.entry);
-    if (!text)
+    std::optional<std::string> text;
+    try {
+        text = store_->read(file.entry);
+    } catch (const std::exception &) {
+        file.unchecked = saved_text(data);
+        throw;
+    }
+    if (!text) {
         file.unchecked.clear();
-    if (!text || decoded(file.entry, *text).floor != file.floor)
         return false;
+    }
+    if (decoded(file.entry, *text).floor != file.floor) {
+        file.unchecked = saved_text(data);
+        return false;
+    }
     file.text = std::move(*text);
     file.unchecked.clear();
     file.state = FloorState::saved;
@@ -493,7 +554,7 @@ OpenedFloor FloorFiles::take_in(std::string_view text, std::string_view file_nam
     };
     if (text.size() > largest_blueprint_file)
         return refused("This file is larger than 8 MB");
-    const auto document = nlohmann::json::parse(text, nullptr, false);
+    const auto document = top_level(text);
     std::optional<Blueprint> floor;
     if (kept_floor(document)) {
         auto kept = decoded(std::string(floors_folder) + where, std::string(text));

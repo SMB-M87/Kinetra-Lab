@@ -987,6 +987,15 @@ TEST_CASE("a floor's file opens with whatever else stands in it, however deep") 
     CHECK(opened.file->text.find("notes") == std::string::npos);
 }
 
+TEST_CASE("a file with two properties whose names differ only in capitals is refused") {
+    auto text = floor_named("TWICE");
+    text.insert(text.find('{') + 1, R"("notes":[{"By":"me","bY":"you"}],)");
+    const auto store = std::make_shared<FailingStore>();
+    CHECK(FloorFiles(store).take_in(text, "twice.json").refusal ==
+          "twice.json: This floor is damaged: Duplicate case-insensitive property: by");
+    CHECK(store->kept.empty());
+}
+
 TEST_CASE("an opened floor is the one changed last, whatever day its file holds") {
     const auto theirs = std::make_shared<FailingStore>();
     const FloorTime long_ago{std::chrono::seconds{1'000'000'000}}, today{std::chrono::seconds{1'800'000'000}};
