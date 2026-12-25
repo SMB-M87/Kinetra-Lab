@@ -342,6 +342,44 @@ TEST_CASE("a carried order gets past a station without a route while a failed mo
     CHECK(order.producer == 2);
 }
 
+TEST_CASE("an order in reach of its station gets it behind more orders without a route than looks") {
+    constexpr int cut_off = 14;
+    auto floor = floor_with_alcoves(2);
+    floor.producer_max_queue = cut_off + 1;
+    std::erase_if(floor.producers, [](const auto &station) { return station.model != Model::kuka; });
+    floor.movers.clear();
+    for (int i = 0; i < cut_off; ++i)
+        floor.movers.push_back(mover_at("cut_off_" + std::to_string(i), middle(i % 7, 1 + i / 7)));
+    floor.movers.push_back(mover_at("in_reach", middle(13, 2)));
+    Simulation run(floor, 7);
+    MotionSettings motion;
+    motion.steps_per_second = 20;
+    run.configure_motion(motion);
+    run.set_workload(false);
+    run.run();
+    for (const std::size_t station : {1u, 2u, 3u})
+        run.toggle_producer(station);
+    for (int i = 0; i <= cut_off; ++i)
+        run.add_product(ProductKind::trimmer);
+    tick(run, 2);
+    auto after = floor;
+    after.producers.erase(after.producers.begin());
+    for (int row = 0; row < 3; ++row)
+        after.zones.push_back(
+            {"divide_" + std::to_string(row), Vec2{11, float(row)} * cell, floor.cell_size});
+    auto changed = changed_floor(run, after);
+    for (const std::size_t station : {0u, 1u, 2u})
+        changed.toggle_producer(station);
+    const auto &orders = changed.production().products();
+    REQUIRE(orders.size() == cut_off + 1);
+    REQUIRE(std::ranges::all_of(orders, [](const Product &order) { return order.mover && !order.producer; }));
+    REQUIRE(orders.back().mover == cut_off);
+
+    tick(changed, 20);
+    CHECK(orders.back().producer == 2);
+    CHECK(std::ranges::count_if(orders, [](const Product &order) { return !order.producer; }) == cut_off);
+}
+
 TEST_CASE("the forecast of a deletion sends a carried order to a stop beside a wall, as the run does") {
     auto floor = without_the_near_station(fine_floor({2050, 590}));
     floor.producers.insert(floor.producers.begin(),
@@ -391,8 +429,8 @@ TEST_CASE("every stop that the route planner finds a way to is in the mover's re
         floor.movers = {{"mover", Model::apm4330, place() - half}};
         const Simulation run(floor, 7);
         const auto &fleet = run.fleet();
-        if (const int cell = below(columns * rows); each % 5 == 0 && plan.aisle_origin(cell))
-            plan.close_aisle(cell, true);
+        if (const int aisle = below(columns * rows); each % 5 == 0 && plan.aisle_origin(aisle))
+            plan.close_aisle(aisle, true);
         MotionSettings settings;
         settings.path_planning = each % 7 != 0;
         const bool by_travel = settings.numerics.route_ties_by_travel = each % 2 == 1;
