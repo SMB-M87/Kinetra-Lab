@@ -4,6 +4,7 @@
 #include "evo/configuration.h"
 #include "evo/inspection.h"
 #include "evo/ladder.h"
+#include "evo/newcomer.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/rule_panel.h"
 
@@ -91,8 +92,12 @@ Thumbs thumbs(Vec2 viewport) {
 
 void lay_buttons(LabPanel &panel, float top) {
     const float left = panel.bounds.left() + panel_pad;
-    panel.follow = Rect{{left, top}, {button_width, button_height}};
-    panel.rename = Rect{{left + button_width + panel_gap, top}, {button_width, button_height}};
+    const float most = (panel.bounds.size.x - 2 * panel_pad - 2 * panel_gap) / 3;
+    const float width = panel.kept ? std::min(button_width, most) : button_width;
+    panel.follow = Rect{{left, top}, {width, button_height}};
+    panel.rename = Rect{{left + width + panel_gap, top}, {width, button_height}};
+    if (panel.kept)
+        panel.keep = Rect{{left + 2 * (width + panel_gap), top}, {width, button_height}};
     panel.name_field = Rect{{left, top}, {panel.bounds.size.x - 2 * panel_pad, button_height}};
 }
 
@@ -462,6 +467,7 @@ std::optional<LabPanel> lab_panel(const Application &application, Vec2 viewport,
     if (!application.panel_creature())
         return std::nullopt;
     LabPanel panel;
+    panel.kept = application.panel_creature()->role == Role::grazer;
     panel.sheet = touched(controls) && top_bar(application, viewport).two_rows;
     const auto room = panel.sheet ? lab_sheet_room(application, viewport)
                                   : side_room(application, viewport, controls, theme, sheet);
@@ -483,6 +489,9 @@ std::optional<LabPanel> lab_panel(const Application &application, Vec2 viewport,
 
 std::string lab_panel_title(const Application &application, const Creature &creature, float width) {
     auto name = std::string(application.name_of(creature.id));
+    if (const auto line = newcomer_line_name(application.world(), creature.tribe);
+        name.empty() && !line.empty())
+        name = std::string(line) + "'S LINE";
     if (name.empty())
         name = (creature.role == Role::hunter ? "HUNTER " : "GRAZER ") + std::to_string(creature.id);
     const auto &settings = application.world().settings();
@@ -524,14 +533,15 @@ LabPress press_lab(const Application &application, Vec2 at, float minimum, Vec2 
     if (const auto panel = lab_panel(application, viewport, controls, theme);
         panel && panel->bounds.contains(at)) {
         std::vector<Rect> targets{panel->close, panel->follow.value_or(Rect{}),
-                                  panel->rename.value_or(Rect{})};
+                                  panel->rename.value_or(Rect{}), panel->keep.value_or(Rect{})};
         targets.insert(targets.end(), panel->tabs.begin(), panel->tabs.end());
         if (const auto hit = ui::touch_hit(targets, at, minimum)) {
             press.close = *hit == 0;
             press.follow = *hit == 1;
             press.rename = *hit == 2;
-            if (*hit > 2)
-                press.tab = static_cast<LabTab>(*hit - 3);
+            press.keep = *hit == 3;
+            if (*hit > 3)
+                press.tab = static_cast<LabTab>(*hit - 4);
         }
         return press;
     }
@@ -607,8 +617,11 @@ void draw_lab_panel(Runtime &runtime, const Application &application, const Hand
             draw_cell(runtime, panel->tabs[tab], tab_labels[tab], text,
                       application.lab_tab == static_cast<LabTab>(tab));
     if (panel->follow && !name_draft) {
-        draw_cell(runtime, *panel->follow, "FOLLOW", text, application.camera_locked());
-        draw_cell(runtime, *panel->rename, "RENAME", text, false);
+        const float size = fitting("FOLLOW", panel->follow->size.x - see_pad);
+        draw_cell(runtime, *panel->follow, "FOLLOW", size, application.camera_locked());
+        draw_cell(runtime, *panel->rename, "RENAME", size, false);
+        if (panel->keep)
+            draw_cell(runtime, *panel->keep, "KEEP", size, false);
     } else if (panel->follow) {
         const Rect field = *panel->name_field;
         const auto draft = "NAME  " + std::string(*name_draft) + "_";
@@ -686,6 +699,8 @@ void explain_lab_panel(ui::Frame &frame, const Application &application, Vec2 vi
     } else if (panel->follow) {
         frame.explain(*panel->follow, "evo.lab.follow");
         frame.explain(*panel->rename, "evo.lab.rename");
+        if (panel->keep)
+            frame.explain(*panel->keep, "evo.lab.keep");
     }
     if (panel->goal)
         frame.explain({panel->goal->corner + Vec2{0, naming ? 12.f : 0.f},

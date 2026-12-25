@@ -529,4 +529,11 @@ std::optional<std::uint32_t> creature_at(const Application &application, Terrain
     return application.creature_near(floor);
 }
 
+bool on_body(const Application &application, const kinetra::SceneCamera &eye, Vec2 pixel) {
+    kinetra::SolidPicker picker;
+    for (const auto &creature : application.world().creatures())
+        stand(picker, creature_shape(application, creature));
+    return picker.nearest(eye, pixel).has_value();
+}
+
 }
