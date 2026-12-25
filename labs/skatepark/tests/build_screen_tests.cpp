@@ -1396,45 +1396,38 @@ TEST_CASE("Choosing another part and pressing PLACE in one frame adds nothing un
 
 TEST_CASE("TURN and PLACE in one frame put down the part in hand only where the turned part fits") {
     constexpr std::size_t moved = 2;
-    const auto kicker = put_at(offered(PartKind::kicker), {0, 10});
-    const Park park{skatepark::testing::ground(), block({10, 0}, 4), kicker};
-    const skatepark::Builder plain(park);
-    int refused = 0, turned = 0;
-    for (float x = 5; x <= 8; x += skatepark::placing_grid) {
-        const Vec2 to{x, 0};
-        CAPTURE(x);
-        if (!plain.try_move(moved, to).allowed())
-            continue;
-        const bool fits = plain.try_move(moved, to, 1).allowed();
-        Workshop shop(park);
-        shop.choose(move_tool, Way::keys);
-        shop.go(kicker.place, Way::keys);
-        shop.tap(Key::space);
-        REQUIRE(shop.build().held() == moved);
-        shop.go(to, Way::keys);
+    constexpr Vec2 against_the_block{7, 0}, clear_of_it{6, 0};
+    const auto kicker = put_at(offered(PartKind::kicker), {5, 0});
+    const Park park{skatepark::testing::ground(30, 12), block({10, 0}), kicker};
+    REQUIRE_FALSE(skatepark::Builder(park).try_move(moved, against_the_block, 1).allowed());
+    Workshop shop(park);
+    shop.tap(Key::q);
+    REQUIRE(shop.build().tool() == move_tool);
+    shop.go(kicker.place, Way::keys);
+    shop.tap(Key::space);
+    REQUIRE(shop.build().held() == moved);
+    const auto turn_and_place = [&](Vec2 at) {
+        shop.go(at, Way::keys);
         shop.slide(shop.button(BuildAction::turn));
         REQUIRE(shop.build().attempt()->allowed());
         shop.touch.input.click();
         shop.touch.input.press(Key::space);
         shop.touch.frames(1);
-        if (fits) {
-            ++turned;
-            CHECK(shop.says() == "Put down the kicker.");
-            CHECK(shop.park()[moved].place == to);
-            CHECK(shop.park()[moved].turn == 1);
-        } else {
-            ++refused;
-            CHECK(shop.says().starts_with("Not here: "));
-            CHECK(shop.build().held() == moved);
-            CHECK(shop.park() == park);
-        }
-    }
-    CHECK(refused > 0);
-    CHECK(turned > 0);
+        shop.touch.input.release(Key::space);
+    };
+    turn_and_place(against_the_block);
+    CHECK(shop.says().starts_with("Not here: "));
+    CHECK(shop.build().held() == moved);
+    CHECK(shop.park() == park);
+    shop.touch.frames(1);
+    turn_and_place(clear_of_it);
+    CHECK(shop.says() == "Put down the kicker.");
+    CHECK(shop.park()[moved].place == clear_of_it);
+    CHECK(shop.park()[moved].turn == 2);
 }
 
 TEST_CASE("Choosing another part or turning it and pressing PLACE in one frame places what was chosen") {
-    Workshop shop;
+    Workshop shop({skatepark::testing::ground(30, 20)});
     shop.choose(tool_of(PartKind::kicker), Way::keys);
     shop.go({10, 0}, Way::keys);
     const auto click_and_place = [&](Vec2 button) {
@@ -1449,7 +1442,7 @@ TEST_CASE("Choosing another part or turning it and pressing PLACE in one frame p
     click_and_place(shop.build().layout().tools.at(tool_of(PartKind::bank)).center());
     REQUIRE(shop.park().size() == parts + 1);
     CHECK(shop.park().back().kind == PartKind::bank);
-    shop.go({10, 15}, Way::keys);
+    shop.go({10, 6}, Way::keys);
     click_and_place(shop.button(BuildAction::turn));
     REQUIRE(shop.park().size() == parts + 2);
     CHECK(shop.park().back().turn == 1);
