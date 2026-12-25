@@ -316,25 +316,13 @@ bool Production::join_in_reach(Product &product, Goals &goals, std::vector<Vec2>
 }
 
 void Production::skip_out_of_reach(const Mover &m, const Goals &goals) {
-    const auto &floor = goals.floor;
-    const auto &grid = floor.grid();
-    const bool straight = !goals.motion.settings.path_planning;
-    const auto inside = floor.closed_aisles_at(m.body.position);
-    std::vector<bool> reached(std::size_t(grid.width()) * std::size_t(grid.height()));
-    static_cast<void>(grid.search(
-        m.body.position,
-        [&reached](int cell) {
-            reached[std::size_t(cell)] = true;
-            return false;
-        },
-        [&](int cell) { return straight || !floor.closed_for(cell, inside); }, m.body.half_extents));
-    for (std::size_t i = 0; i < producers_.size(); ++i) {
-        const Vec2 stop = floor.processing_goal(producers_[i].definition.processing_position);
-        const int cell = grid.cell(stop);
-        if (cell < 0 || !reached[std::size_t(cell)] ||
-            (straight && floor.crosses_closed(m.body.position, {&stop, 1}, inside)))
+    std::vector<Vec2> stops;
+    for (const auto &station : producers_)
+        stops.push_back(goals.floor.processing_goal(station.definition.processing_position));
+    const auto reached = stops_in_reach(goals.floor, m, goals.motion, stops);
+    for (std::size_t i = 0; i < producers_.size(); ++i)
+        if (!reached[i])
             skipped_[i] = true;
-    }
 }
 
 bool Production::in_reach(Product &product, std::size_t station, Goals &goals, std::vector<Vec2> &departure) {

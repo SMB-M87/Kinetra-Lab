@@ -1,3 +1,4 @@
+#include "i4sim/simulation/deletion_forecast.h"
 #include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/floor_change.h"
@@ -199,6 +200,124 @@ TEST_CASE("a station in a half without a free mover is tried again within half a
     tick(changed, half_a_second + 1);
     CHECK(changed.production().products().at(0).mover == 0);
     CHECK(changed.production().products().at(0).producer == 0);
+}
+
+namespace {
+Blueprint fine_floor(Vec2 far_stop) {
+    const Vec2 corner = Vec2{235, 235} / 2;
+    Blueprint floor;
+    floor.name = "fine";
+    floor.dimension = {2400, 1200};
+    floor.cell_size = {100, 100};
+    floor.mover_max_extent = 235;
+    floor.producer_max_queue = 2;
+    floor.movers = {{"carrier", Model::apm4330, Vec2{1050, 850} - mover_spec(Model::apm4330).dimension / 2}};
+    floor.producers = {{"KUKA_NEAR", Model::kuka, {350, 1150}, Vec2{450, 850} - corner},
+                       {"KUKA_FAR", Model::kuka, {2050, 1150}, far_stop - corner}};
+    floor.zones = {{"ledge", {1600, 0}, {800, 500}}};
+    return floor;
+}
+Blueprint without_the_near_station(Blueprint floor) {
+    floor.zones.push_back({"wall", {700, 0}, {100, 1200}});
+    return floor;
+}
+}
+
+TEST_CASE("a carried order goes on to a stop in reach whose cell has no room for its mover at the centre") {
+    for (const bool by_travel : {false, true})
+        for (const float height : {590.f, 650.f}) {
+            CAPTURE(by_travel);
+            CAPTURE(height);
+            const auto floor = fine_floor({2050, height});
+            Simulation run(floor, 7);
+            MotionSettings motion;
+            motion.numerics.route_ties_by_travel = by_travel;
+            run.configure_motion(motion);
+            run.set_workload(false);
+            run.run();
+            run.add_product(ProductKind::trimmer);
+            tick(run, 2);
+            REQUIRE(run.production().products().at(0).producer == 0);
+            auto changed = changed_floor(run, without_the_near_station(floor));
+            tick(changed, 1);
+            const auto &order = changed.production().products().at(0);
+            REQUIRE(order.mover == 0);
+            CHECK(order.producer == 1);
+        }
+}
+
+TEST_CASE("the forecast of a deletion sends a carried order to a stop beside a wall, as the run does") {
+    auto floor = without_the_near_station(fine_floor({2050, 590}));
+    floor.producers.insert(floor.producers.begin(),
+                           {"KUKA_FIRST", Model::kuka, {1050, 1150}, Vec2{1050, 850} - Vec2{235, 235} / 2});
+    auto run = started(floor);
+    run.add_product(ProductKind::trimmer);
+    tick(run, 1);
+    REQUIRE(run.production().products().at(0).producer == 0);
+    const auto forecast = deletion_forecast(run, floor, {PieceKind::station, 0}).value();
+    REQUIRE(forecast.size() == 1);
+    CHECK(forecast[0].next == OrderNext::goes_to_station);
+    CHECK(forecast[0].station == "KUKA_FAR");
+    auto wanted = floor;
+    wanted.producers.erase(wanted.producers.begin());
+    auto changed = changed_floor(run, wanted);
+    tick(changed, 1);
+    CHECK(changed.production().products().at(0).producer == 1);
+}
+
+TEST_CASE("every stop that the route planner finds a way to is in the mover's reach") {
+    constexpr int columns = 8, rows = 6, floors = 1200, stops_per_floor = 8;
+    const Vec2 size = mover_spec(Model::apm4330).dimension, half = size / 2;
+    std::mt19937 random(1719);
+    const auto below = [&random](int count) { return int(random() % std::uint32_t(count)); };
+    std::map<bool, std::size_t> reached, cut_off, in_vain;
+    for (int each = 0; each < floors; ++each) {
+        CAPTURE(each);
+        Blueprint floor;
+        floor.name = "random";
+        floor.cell_size = each % 3 == 0 ? Vec2{100, 100} : each % 3 == 1 ? size : Vec2{240, 300};
+        floor.dimension = {columns * floor.cell_size.x, rows * floor.cell_size.y};
+        floor.mover_max_extent = 235;
+        floor.producer_max_queue = 2;
+        const auto corner = [&] {
+            return Vec2{float(below(columns)) * floor.cell_size.x, float(below(rows)) * floor.cell_size.y};
+        };
+        for (int wall = 0; wall < 7; ++wall)
+            floor.zones.push_back({"wall_" + std::to_string(wall), corner(), floor.cell_size});
+        detail::FloorPlan plan(floor);
+        const Vec2 offsets[]{floor.cell_size / 2, half, floor.cell_size - half, {}};
+        const auto place = [&] {
+            Vec2 at{};
+            while (!plan.grid().clear(at, at, half))
+                at = corner() + Vec2{offsets[below(4)].x, offsets[below(4)].y};
+            return at;
+        };
+        floor.movers = {{"mover", Model::apm4330, place() - half}};
+        const Simulation run(floor, 7);
+        const auto &fleet = run.fleet();
+        if (const int cell = below(columns * rows); each % 5 == 0 && plan.aisle_origin(cell))
+            plan.close_aisle(cell, true);
+        MotionSettings settings;
+        settings.path_planning = each % 7 != 0;
+        const bool by_travel = settings.numerics.route_ties_by_travel = each % 2 == 1;
+        const auto motion = detail::per_tick_settings(settings, floor.length_scale);
+        std::vector<Vec2> stops;
+        for (int stop = 0; stop < stops_per_floor; ++stop)
+            stops.push_back(place());
+        const auto in_reach = detail::stops_in_reach(plan, fleet.movers[0], motion, stops);
+        for (std::size_t i = 0; i < stops.size(); ++i) {
+            CAPTURE(i);
+            const bool found = !detail::plan_route(plan, fleet, motion, 0, stops[i]).empty();
+            CHECK((in_reach[i] || !found));
+            ++(found ? reached : cut_off)[by_travel];
+            in_vain[by_travel] += in_reach[i] && !found;
+        }
+    }
+    for (const bool by_travel : {false, true}) {
+        CHECK(reached[by_travel] >= 1000);
+        CHECK(cut_off[by_travel] >= 500);
+        CHECK(10 * in_vain[by_travel] < cut_off[by_travel]);
+    }
 }
 
 TEST_CASE("a changed run leaves no order waiting for a station that it can reach, on floors cut into rooms" *
