@@ -115,9 +115,10 @@ bool entrance_open(const EnterPlan &enter, float radius, std::span<const Body> w
     return first_place(enter.area, radius, free).has_value();
 }
 
-RuleRunner::RuleRunner(std::vector<RulePlan> rules, std::vector<Door> doors, float radius, std::uint32_t seed)
-    : rules_(std::move(rules)), entered_(rules_.size()), doors_(std::move(doors)), radius_(radius),
-      seed_(seed) {
+RuleRunner::RuleRunner(std::vector<RulePlan> rules, std::vector<Door> doors, std::size_t walls, float radius,
+                       std::uint32_t seed)
+    : rules_(std::move(rules)), entered_(rules_.size()), doors_(std::move(doors)), walls_(walls),
+      radius_(radius), seed_(seed) {
     if (!rules_.empty() && !(std::isfinite(radius) && radius > 0))
         throw std::invalid_argument("Agents that enter need a finite, positive radius");
     require_doors(doors_);
@@ -156,12 +157,15 @@ std::size_t RuleRunner::place_of(const Door &door) const {
 }
 
 bool RuleRunner::fits(const TerrainStreamer &terrain) const {
+    if (doors_.empty())
+        return true;
     const auto walls = terrain.loaded();
-    return std::ranges::all_of(doors_, [&](const Door &door) {
-        const auto place = place_of(door);
-        return door.open ? place <= walls.size()
-                         : place < walls.size() && walls[place].position == door.body.position;
-    });
+    const auto open = std::size_t(std::ranges::count(doors_, true, &Door::open));
+    return walls.size() + open == walls_ && std::ranges::all_of(doors_, [&](const Door &door) {
+               const auto place = place_of(door);
+               return door.open ? place <= walls.size()
+                                : place < walls.size() && walls[place].position == door.body.position;
+           });
 }
 
 bool RuleRunner::move_doors(double ticks_per_second, const RuleWorld &world) {

@@ -303,14 +303,15 @@ void Simulation::arrange_layout(const SceneLayout &layout, std::uint32_t seed) {
     std::optional<Showcase> showcase;
     if (layout.script)
         showcase.emplace(build_showcase(*layout.script, layout.homes.size(), seed));
-    RuleRunner rules(layout.rules, scene_doors(layout), layout.radius, seed);
+    auto walls = scene_walls(layout);
+    RuleRunner rules(layout.rules, scene_doors(layout), walls.size(), layout.radius, seed);
     std::vector movers{player_body(layout.player)};
     for (const auto &prop : scene_props(layout))
         movers.push_back(prop);
     const std::size_t first_agent = movers.size();
     for (const auto home : layout.homes)
         movers.push_back(agent_body(home, layout.radius));
-    arrange(std::move(movers), 0, scene_walls(layout), scenario_area);
+    arrange(std::move(movers), 0, std::move(walls), scenario_area);
     for (std::size_t i = 0; i < layout.homes.size(); ++i)
         population_.add(first_agent + i, layout.homes[i], seed, bodies_);
     population_.wake(scenario_area, bodies_);

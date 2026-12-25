@@ -51,7 +51,8 @@ class RuleRunner {
     static constexpr std::size_t most_agents = 200;
 
     RuleRunner() = default;
-    RuleRunner(std::vector<RulePlan> rules, std::vector<Door> doors, float radius, std::uint32_t seed);
+    RuleRunner(std::vector<RulePlan> rules, std::vector<Door> doors, std::size_t walls, float radius,
+               std::uint32_t seed);
 
     std::span<const RulePlan> rules() const { return rules_; }
     std::span<const Traveller> travellers() const { return travellers_; }
@@ -72,6 +73,7 @@ class RuleRunner {
     std::vector<std::uint64_t> entered_;
     std::vector<Traveller> travellers_;
     std::vector<Door> doors_;
+    std::size_t walls_{};
     float radius_{};
     std::uint32_t seed_{};
     double elapsed_{};

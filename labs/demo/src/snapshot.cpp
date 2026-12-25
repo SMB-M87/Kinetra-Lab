@@ -541,7 +541,7 @@ void ShowcaseRunner::restore_state(StateReader &in) {
 }
 
 void RuleRunner::store_state(StateWriter &out) const {
-    out.line("rules") << radius_ << seed_ << elapsed_ << rules_.size();
+    out.line("rules") << radius_ << seed_ << elapsed_ << rules_.size() << walls_;
     for (std::size_t i = 0; i < rules_.size(); ++i) {
         const auto &[at, every, times, enter, open] = rules_[i];
         out.line("rule") << at << every << times << entered_[i] << enter.agents;
@@ -572,6 +572,7 @@ void RuleRunner::restore_state(StateReader &in) {
     const auto seed = in.value<std::uint32_t>();
     const auto elapsed = in.value<double>();
     const auto count = in.value<std::size_t>();
+    const auto walls = in.value<std::size_t>();
     if (!std::isfinite(elapsed) || elapsed < 0)
         invalid("the time of the rules");
     if (count > most_stored_rules)
@@ -596,7 +597,7 @@ void RuleRunner::restore_state(StateReader &in) {
         kinetra::restore_state(in, door.body);
     }
     auto runner =
-        checked("rules", [&] { return RuleRunner(std::move(rules), std::move(doors), radius, seed); });
+        checked("rules", [&] { return RuleRunner(std::move(rules), std::move(doors), walls, radius, seed); });
     runner.elapsed_ = elapsed;
     runner.entered_ = std::move(entered);
     runner.travellers_.resize(in.count("travellers"));
