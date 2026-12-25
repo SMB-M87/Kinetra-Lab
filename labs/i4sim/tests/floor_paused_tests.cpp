@@ -7,6 +7,7 @@
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/floor_changes.h"
 #include "i4sim/testing/floors.h"
+#include "i4sim/testing/room_floor.h"
 
 #include <doctest/doctest.h>
 #include <kinetra/simulation/math.h>
@@ -1287,4 +1288,31 @@ TEST_CASE("the forecast is what the run does with closed aisles and with failed 
     }
     CAPTURE(seen.started);
     CHECK(seen.started >= 5);
+}
+
+TEST_CASE("the forecast is what the run does on floors cut into rooms" * doctest::test_suite("long")) {
+    Seen seen;
+    for (std::uint32_t seed = 1; seed <= 16; ++seed) {
+        CAPTURE(seed);
+        std::mt19937 random(seed);
+        const auto below = [&random](std::size_t count) { return std::size_t(random()) % count; };
+        Simulation run(test::busy_rooms(seed), seed);
+        run.run();
+        tick(run, 200 + int(below(3000)));
+        for (std::size_t i = 0; seed % 2 == 0 && i < run.fleet().movers.size(); ++i)
+            if (below(3) == 0)
+                run.toggle_mover(i);
+        tick(run, 1 + int(below(200)));
+        for (const auto piece : busy_pieces(run, run.blueprint())) {
+            CAPTURE(piece_id(run.blueprint(), piece));
+            check_forecast(run, run.blueprint(), piece, seen);
+        }
+    }
+    for (const auto next :
+         {OrderNext::goes_to_station, OrderNext::waits_for_station, OrderNext::no_station_in_reach,
+          OrderNext::waits_for_repair, OrderNext::next_free_mover}) {
+        CAPTURE(int(next));
+        CAPTURE(seen.answers[next]);
+        CHECK(seen.answers[next] >= 5);
+    }
 }

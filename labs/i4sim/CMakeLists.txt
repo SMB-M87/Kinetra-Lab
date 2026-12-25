@@ -198,7 +198,8 @@ if(BUILD_TESTING)
     target_link_libraries(kinetra_i4sim_floor_changes PUBLIC kinetra_i4sim_testing)
     kinetra_add_doctest(kinetra_i4sim_floor_change_tests PREFIX kinetra_i4sim_floor_change
         SOURCES tests/floor_change_tests.cpp tests/floor_change_contract_tests.cpp
-                tests/floor_change_orders_tests.cpp tests/floor_paused_tests.cpp
+                tests/floor_change_orders_tests.cpp tests/floor_change_rooms_tests.cpp
+                tests/floor_paused_tests.cpp
                 tests/floor_paused_contract_tests.cpp
         LIBRARIES kinetra_i4sim_floor_changes)
     kinetra_lab_label_long(kinetra_i4sim_floor_change_tests kinetra_i4sim_floor_change --test-suite=long)
