@@ -129,8 +129,12 @@ std::vector<std::size_t> floors_hidden_by_the_grass(const Park &park, std::span<
         return hidden;
     const auto land = all_land(park, *terrain);
     std::erase_if(hidden, [&](std::size_t at) {
-        return std::ranges::any_of(places(park[at]),
-                                   [&](const Place &place) { return lies_over(land, place, Side::below); });
+        const auto taken = places(park[at]);
+        const auto lies_on = [&](Side side) {
+            return std::ranges::any_of(taken,
+                                       [&](const Place &place) { return lies_over(land, place, side); });
+        };
+        return lies_on(Side::below) || !lies_on(Side::above);
     });
     return hidden;
 }

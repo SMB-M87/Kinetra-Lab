@@ -9,6 +9,8 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <random>
 #include <string>
 
@@ -179,6 +181,53 @@ TEST_CASE("A floor of which a piece shows beside the grass stays valid, as in th
         return part.kind == PartKind::ground && skatepark::under_the_grass(park, part);
     }));
     CHECK(skatepark::park_problems(park).empty());
+}
+
+TEST_CASE("A floor past the end of the land is not under its grass") {
+    auto far_hill = hill();
+    far_hill.grid.across = {-500, -470};
+    CHECK(skatepark::park_problems({far_hill, floor_at({450, 0})}).empty());
+    Builder builder({far_hill});
+    CHECK(builder.place(floor_at({450, 0})).allowed());
+}
+
+TEST_CASE("No floor that was placed, moved or turned while building is hidden by the grass") {
+    constexpr int steps = 40;
+    std::size_t hidden = 0;
+    for (unsigned seed = 1; seed <= 3; ++seed) {
+        CAPTURE(seed);
+        std::mt19937 random{seed};
+        auto start = skatepark::reference_park();
+        const auto first_new = start.size();
+        if (seed == 3)
+            start = {hill()};
+        Builder builder(start);
+        for (int step = 0; step < steps; ++step) {
+            auto floor = skatepark::testing::offered(PartKind::ground);
+            floor.place = {kinetra::uniform_between(random, -60, 60),
+                           kinetra::uniform_between(random, -95, 60)};
+            floor.turn = kinetra::uniform_index(random, skatepark::turns);
+            const auto &park = builder.park();
+            const auto last = park.size() - 1;
+            const auto attempt = step % 3 == 0 || park[last].kind != PartKind::ground
+                                     ? builder.place(floor)
+                                     : builder.move(last, floor.place, floor.turn);
+            if (attempt.allowed())
+                continue;
+            auto tried = builder.park();
+            tried.push_back(attempt.parts.front());
+            if (skatepark::floors_hidden_by_the_grass(tried, std::array{tried.size() - 1}).empty())
+                continue;
+            ++hidden;
+            CHECK(skatepark::under_the_grass(tried, tried.back()));
+        }
+        CHECK(builder.park().size() > (seed == 3 ? 1 : first_new));
+        CHECK(skatepark::park_problems(builder.park()).empty());
+        while (builder.undo()) {
+        }
+        CHECK(builder.park() == start);
+    }
+    CHECK(hidden > 0);
 }
 
 TEST_CASE("The builder does not lay a floor under the grass of a hill beside it") {
