@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -812,7 +813,7 @@ TEST_CASE(
         Runtime runtime("i4sim first draw", int(size.x), int(size.y));
         runtime.reader().read_back(true);
         runtime.set_theme(i4sim::theme());
-        const ShippedCards expected(size, 1);
+        const ShippedCards expected(size, 2);
         for (std::size_t page = 0; page < expected.layout.pages; ++page) {
             CAPTURE(page);
             FloorFiles files(std::make_shared<kinetra_lab::MemoryStore>());
@@ -918,9 +919,14 @@ TEST_CASE("the first frame of the blueprint screen after a run shows the shipped
         for (int i = 0; i < 5 && screen.session->status() != "Loadscreen"; ++i)
             frame();
         REQUIRE(screen.session->status() == "Loadscreen");
-        const ShippedCards expected(size, 1);
+        const ShippedCards expected(size, 2);
         const auto drawn = expected.pictures(runtime, 0);
         CHECK((drawn == expected.painted(runtime, 0)));
+        screen.input.move_to(expected.layout.next_page.center()).click();
+        for (int i = 0; i < 2; ++i)
+            frame();
+        const auto next = expected.pictures(runtime, 1);
+        CHECK((next == expected.painted(runtime, 1)));
         CHECK(glGetError() == GL_NO_ERROR);
     }
 }
@@ -935,7 +941,7 @@ TEST_CASE("a shipped floor's picture shows its file at the first draw, and stays
     const auto small = [&] { floors.put("floor.json", "1680x960+.json"); };
     const auto large = [&] { floors.put("floor.json", "3840x2400.json"); };
     small();
-    const ShippedCards shipped(size, 1, floors.path());
+    const ShippedCards shipped(size, 2, floors.path());
     const auto small_picture = shipped.painted(runtime, 0);
     large();
     const auto large_picture = shipped.painted(runtime, 0);
@@ -971,18 +977,25 @@ TEST_CASE("a shipped floor that cannot be read has no picture at the first draw,
         floors.write("a.json", "{ \"name\": ");
         floors.put("b.json", "1680x960+.json");
         floors.put("c.json", "3840x2400.json");
-        const ShippedCards shipped(size, 1, floors.path());
-        REQUIRE(shipped.layout.pages == 1);
+        const ShippedCards shipped(size, 2, floors.path());
+        REQUIRE(shipped.layout.pages == 2);
 
         FloorFiles files(std::make_shared<kinetra_lab::MemoryStore>());
-        BlueprintScreen screen{floors.path()};
-        screen.refresh(own_cards(files));
+        BlueprintScreen first{floors.path()}, second{floors.path()};
+        first.refresh(own_cards(files));
+        second.refresh(own_cards(files));
+        turn_to(second, 1, size);
         floors.remove("b.json");
-        REQUIRE_NOTHROW(screen.draw(runtime, ""));
-        const auto drawn = shipped.pictures(runtime, 0);
-        const auto wanted = shipped.drawn(runtime, 0, [](const CatalogCard &card) {
+        REQUIRE_NOTHROW(first.draw(runtime, ""));
+        auto drawn = shipped.pictures(runtime, 0);
+        REQUIRE(drawn.size() == 2);
+        REQUIRE_NOTHROW(second.draw(runtime, ""));
+        std::ranges::copy(shipped.pictures(runtime, 1), std::back_inserter(drawn));
+        const auto only_c = [](const CatalogCard &card) {
             return card.name == "c" ? floor_picture(load_blueprint(card.path)) : nullptr;
-        });
+        };
+        auto wanted = shipped.drawn(runtime, 0, only_c);
+        std::ranges::copy(shipped.drawn(runtime, 1, only_c), std::back_inserter(wanted));
         REQUIRE(drawn.size() == 3);
         REQUIRE(wanted.size() == 3);
         for (std::size_t card = 0; card < drawn.size(); ++card) {
@@ -991,15 +1004,16 @@ TEST_CASE("a shipped floor that cannot be read has no picture at the first draw,
         }
 
         const auto press = [&](std::size_t slot) {
-            return screen.update(
+            return first.update(
                 SyntheticInput().move_to(shipped.layout.card(slot).center()).click().next_frame(), size);
         };
-        const auto unreadable = press(1);
+        const auto unreadable = press(2);
         CHECK(unreadable.action == ScreenAction::load);
         CHECK(unreadable.blueprint == floors.path() / "a.json");
-        CHECK_FALSE(screen.panel_open());
-        CHECK(press(3).action == ScreenAction::none);
-        CHECK(screen.panel_open());
+        CHECK_FALSE(first.panel_open());
+        turn_to(first, 1, size);
+        CHECK(press(0).action == ScreenAction::none);
+        CHECK(first.panel_open());
         CHECK(glGetError() == GL_NO_ERROR);
     }
 }
@@ -1029,26 +1043,33 @@ TEST_CASE("your floors that change before the first draw leave each shipped floo
             CHECK((drawn == shipped.painted(runtime, page)));
         }
     };
-    check(2);
+    check(3);
 
+    BlueprintScreen further{KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR};
     screen.refresh(own_cards(files));
+    further.refresh(own_cards(files));
     keep();
     keep();
     screen.renew(own_cards(files));
+    further.renew(own_cards(files));
     turn_to(screen, 1, size);
     screen.draw(runtime, "");
-    const ShippedCards more(size, 4);
+    const ShippedCards more(size, 5);
     const auto with_more = more.pictures(runtime, 1);
     CHECK((with_more == more.painted(runtime, 1)));
+    turn_to(further, 2, size);
+    further.draw(runtime, "");
+    const auto with_more_further = more.pictures(runtime, 2);
+    CHECK((with_more_further == more.painted(runtime, 2)));
 
     screen.refresh(own_cards(files));
     REQUIRE(screen.open_floor(first));
     REQUIRE_FALSE(files.remove(first).has_value());
     screen.removed(own_cards(files));
     screen.draw(runtime, "");
-    const ShippedCards fewer(size, 3);
-    const auto with_fewer = fewer.pictures(runtime, 0);
-    CHECK((with_fewer == fewer.painted(runtime, 0)));
+    const ShippedCards fewer(size, 4);
+    const auto with_fewer = fewer.pictures(runtime, 1);
+    CHECK((with_fewer == fewer.painted(runtime, 1)));
     CHECK(glGetError() == GL_NO_ERROR);
 }
 
@@ -1068,7 +1089,7 @@ TEST_CASE("floors found again after a failed search show their pictures in the f
     screen.frames(1);
     REQUIRE(screen.session->status() == "Loadscreen");
     screen.session->render(runtime);
-    const ShippedCards shipped(size, 1, floors.path());
+    const ShippedCards shipped(size, 2, floors.path());
     const auto drawn = shipped.pictures(runtime, 0);
     CHECK((drawn == shipped.painted(runtime, 0)));
     CHECK(glGetError() == GL_NO_ERROR);
