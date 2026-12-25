@@ -95,6 +95,8 @@ constexpr const char *usage =
     "or --open-world]\n"
     "       kinetra_evo --replay FILE [--to TICK] [--record FILE] [--observe DIR]\n"
     "       and with --seconds N: [--save-world [FILE]]\n"
+    "       --one-founder with --habitat regions has carcasses, as the launcher's worlds do; --carcasses off "
+    "leaves them out\n"
     "       --save and --save-world without a directory or file keep it in the run's store (--data), "
     "under evo/, within 200 MB, the oldest removed first";
 
@@ -1554,6 +1556,7 @@ int main(int argc, char **argv) {
                 }))
                 start.settings.brain_kind = evo::BrainKind::mind;
             start.settings.movement = evo::default_movement;
+            evo::live_as_in_the_launcher(start.settings);
             lives_on(start.settings);
             if (start.settings.brain_kind == evo::BrainKind::mind)
                 std::cout << "Brains: minds\n";

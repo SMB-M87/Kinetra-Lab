@@ -101,6 +101,11 @@ void found_one_line(WorldSettings &settings) {
     settings.hunter_rescue_below = 0;
 }
 
+void live_as_in_the_launcher(WorldSettings &settings) {
+    if (settings.habitat == Habitat::regions && settings.founders == 1)
+        settings.carcasses.on = launcher_carcasses;
+}
+
 WorldSettings one_line_settings() {
     WorldSettings settings;
     settings.habitat = Habitat::meadow;
@@ -120,6 +125,7 @@ WorldSettings regions_settings(Region start) {
     auto settings = one_line_settings();
     settings.habitat = Habitat::regions;
     settings.start = start;
+    live_as_in_the_launcher(settings);
     return settings;
 }
 

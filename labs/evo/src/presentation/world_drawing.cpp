@@ -2,6 +2,7 @@
 
 #include "evo/inspection.h"
 #include "evo/overlays.h"
+#include "evo/presentation/births_deaths.h"
 #include "evo/presentation/ground_look.h"
 #include "evo/presentation/lab_view.h"
 
@@ -111,11 +112,6 @@ std::span<const Run> drawing_runs(kinetra::SceneView view) {
     return by_height;
 }
 
-const Creature *creature_with(const World &world, std::uint32_t id) {
-    const auto &creatures = world.creatures();
-    const auto found = std::ranges::find(creatures, id, &Creature::id);
-    return found == creatures.end() ? nullptr : &*found;
-}
 }
 
 DebugLayers shown_layers(const Application &application) {
@@ -199,8 +195,8 @@ std::optional<kinetra::Aabb> line_name_box(const kinetra::SceneCamera &eye, cons
     if (!pixel)
         return std::nullopt;
     const float scale = followed ? 2.f : 1.f;
-    const float radius =
-        settings.creature_radius * creature.body.size * line_ring_radii * eye.pixels_per_unit(top);
+    const float radius = settings.creature_radius * shown_size(creature, settings) * line_ring_radii *
+                         eye.pixels_per_unit(top);
     const Vec2 size{kinetra::text_width(name) * scale, 7 * scale};
     const auto corner = kinetra::overlay::snapped(*pixel - Vec2{size.x / 2, radius + size.y + 8});
     return kinetra::Aabb{corner, corner + size};
@@ -219,7 +215,7 @@ std::optional<kinetra::Aabb> first_child_text(const kinetra::SceneCamera &eye, c
 
 float first_child_height(const Application &application) {
     const auto &world = application.world();
-    const auto *child = creature_with(world, application.first_child()->id);
+    const auto *child = creature_with(world.creatures(), application.first_child()->id);
     return child ? creature_rise(*child, world.settings()).top() : 0;
 }
 
@@ -333,6 +329,7 @@ class WorldDrawing {
         if (run.floor && with_soil) {
             draw_patches();
             draw_soil();
+            draw_grass();
         }
         draw_solids(run, {GroundKind::gate});
         if (run.floor) {
@@ -351,6 +348,8 @@ class WorldDrawing {
                     box(water, water_color);
             if (world_.river())
                 draw_fords();
+            draw_bodies();
+            draw_births();
         }
         draw_solids(run, {GroundKind::food});
         draw_solids(run, {GroundKind::tool_stone});
@@ -484,6 +483,106 @@ class WorldDrawing {
                                                               kinetra::lerp(corners[2], corners[3], share.x),
                                                               share.y)));
             }
+    }
+
+    void draw_grass() const {
+        const auto color = ground_by_night(world_, births_deaths_look::grass_color);
+        for (const auto &blade : grass_blades(world_, eye_, floor_))
+            renderer_.line(blade.from, blade.to, blade.width, color);
+    }
+
+    void draw_capsule(const FallenBody &body, float inset, Color color) const {
+        namespace look = births_deaths_look;
+        const float half = body.half_width - inset;
+        const auto ends = body.core();
+        const kinetra::Rotation step{kinetra::radians(180.f / look::cap_parts)};
+        std::array<Vec2, 2 * std::size_t{look::cap_parts + 1}> outline;
+        std::size_t corner = 0;
+        for (const float way : {1.f, -1.f}) {
+            auto arm = body.side * (-half * way);
+            for (int part = 0; part <= look::cap_parts; ++part, arm = kinetra::rotated(arm, step))
+                outline[corner++] = ends[way > 0 ? 1 : 0] + arm;
+        }
+        renderer_.polygon(outline, color);
+    }
+
+    void draw_mark(const FallenBody &body, Color color) const {
+        namespace look = births_deaths_look;
+        const auto &mark = *body.mark;
+        const auto strokes = [&](std::span<const look::Stroke> lines) {
+            for (const auto &line : lines)
+                renderer_.line(mark.at(line.from), mark.at(line.to), mark.width, color);
+        };
+        switch (body.carcass.cause) {
+        case Cause::starved: {
+            const kinetra::Rotation step{kinetra::radians(360.f / look::circle_parts)};
+            Vec2 arm{look::circle_radius, 0};
+            for (int part = 0; part < look::circle_parts; ++part) {
+                const auto next = kinetra::rotated(arm, step);
+                renderer_.line(mark.at(arm), mark.at(next), mark.width, color);
+                arm = next;
+            }
+            return;
+        }
+        case Cause::aged:
+            strokes(look::hourglass);
+            return;
+        case Cause::caught:
+        case Cause::left:
+            strokes(look::scratches);
+            return;
+        }
+    }
+
+    void draw_bodies() const {
+        namespace look = births_deaths_look;
+        const auto bodies = fallen_bodies(application_, eye_, floor_);
+        for (const auto &body : bodies) {
+            const auto &carcass = body.carcass;
+            const auto rim = see_through(life_mark_color(life_end(carcass.cause)), body.strength);
+            if (body.detailed)
+                for (const float ahead : {look::leg_ahead, -look::leg_ahead}) {
+                    const auto hip =
+                        carcass.position + body.along * (ahead * body.half_length / look::half_length);
+                    renderer_.line(hip + body.side * body.half_width,
+                                   hip + body.side * (body.half_width + look::leg_length * body.radius),
+                                   look::leg_width * body.radius, rim);
+                }
+            draw_capsule(body, 0, rim);
+            const auto flesh = by_night(
+                world_, carcass.position,
+                scaled(mixed(creature_color(carcass.tribe, carcass.body), look::bone, look::paleness),
+                       look::dimness));
+            draw_capsule(body, look::rim * body.radius,
+                         see_through(flesh, look::body_opacity * body.strength));
+            if (!body.detailed)
+                continue;
+            if (carcass.role == Role::hunter)
+                draw_capsule(body, look::hollow * body.radius, see_through(hunter_core, body.strength));
+            const auto eye =
+                carcass.position + body.along * (body.half_length - body.half_width) +
+                body.along * ((look::eye_ahead - look::half_length + look::half_width) * body.radius);
+            const auto across = (body.along + body.side) * (look::eye_half * body.radius);
+            renderer_.line(eye - across, eye + across, look::eye_width * body.radius,
+                           see_through(look::closed_eye, body.strength));
+        }
+        for (const auto &body : bodies)
+            if (body.mark)
+                draw_mark(body, see_through(life_mark_color(life_end(body.carcass.cause)), body.strength));
+    }
+
+    void draw_births() const {
+        namespace look = births_deaths_look;
+        const bool lines = !application_.sees(SeeLayer::family);
+        for (const auto &child : young_children(application_, floor_)) {
+            if (lines && child.parent)
+                renderer_.line(*child.parent, child.at, pixels(look::parent_line_pixels),
+                               see_through(tribe_color(child.tribe), look::parent_line_opacity));
+            if (child.ring)
+                renderer_.ellipse_outline(child.at, {look::ring_radius, look::ring_radius}, 0,
+                                          pixels(look::ring_pixels),
+                                          see_through(look::ring_color, *child.ring));
+        }
     }
 
     void draw_plants(kinetra::Aabb area) const {
@@ -757,7 +856,7 @@ class WorldDrawing {
         for (const auto &creature : world_.creatures()) {
             if (!visible.overlaps({creature.position, creature.position}))
                 continue;
-            const float own = reach * creature.body.size;
+            const float own = reach * creature.body.size * scale_of(creature, settings_).grown;
             if (run.over && layers_.velocity) {
                 const auto on_top = runtime_.raised(creature_rise(creature, settings_).top());
                 kinetra::draw_debug_arrow(
@@ -883,7 +982,7 @@ class WorldDrawing {
             if (share < 0.5f ? low_off : full_off)
                 continue;
             const auto on_top = runtime_.raised(creature_rise(creature, settings_).top());
-            disc(application_.drawn(creature).position, 0.4f * radius * creature.body.size,
+            disc(application_.drawn(creature).position, 0.4f * radius * shown_size(creature, settings_),
                  mixed(colors.low, colors.full, share));
         }
     }
@@ -891,17 +990,19 @@ class WorldDrawing {
     void draw_inspected(Run run) const {
         const auto at = application_.drawn(*inspected_).position;
         const float radius = settings_.creature_radius * inspected_->body.size;
+        const float shown = settings_.creature_radius * shown_size(*inspected_, settings_);
         if (application_.lab() || application_.debug) {
             draw_listeners(run);
             if (run.floor) {
                 if (const auto attractor = world_.attractor_of(*inspected_))
                     renderer_.line(at, *attractor, pixels(1.5f), attractor_color);
-                circle_line(at, radius * (1 + settings_.sense.radii), range_color);
+                circle_line(at, radius * scale_of(*inspected_, settings_).grown * (1 + settings_.sense.radii),
+                            range_color);
             }
         }
         if (run.over) {
             const auto on_top = runtime_.raised(creature_rise(*inspected_, settings_).top());
-            circle_line(at, radius * selection_ring, selection_color);
+            circle_line(at, shown * selection_ring, selection_color);
         }
     }
 
@@ -932,7 +1033,7 @@ class WorldDrawing {
         const auto &colors = runtime_.theme().colors;
         const auto on_top = runtime_.raised(creature_rise(*ringed, settings_).top());
         draw_ring(runtime_, application_.drawn(*ringed).position,
-                  settings_.creature_radius * ringed->body.size * line_ring_radii,
+                  settings_.creature_radius * shown_size(*ringed, settings_) * line_ring_radii,
                   split_share(settings_, *ringed), line_ring_pixels, colors.accent,
                   scaled(colors.border, 0.8f));
     }

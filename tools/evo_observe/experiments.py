@@ -5,8 +5,10 @@ An experiment file (JSON) names a world's options, seeds and simulated seconds, 
 control or a sensitivity sweep. Every run is observed as observe_seeds.py observes it, the runs of
 all files share one pool of `--jobs`, and a run that two files describe alike runs once. The
 findings go to `OUTPUT/findings.md` and `OUTPUT/findings.jsonl` (distill.py); each run's own files
-to `OUTPUT/runs/<name>/`. Exit codes: 0 every run done, 1 a run failed or ran out of time (the rest
-are distilled), 2 invalid input.
+to `OUTPUT/runs/<name>/`, with the settings it really had in `setup.json`. A new large world
+(`--habitat regions`) whose options leave `--carcasses` out runs without them, whatever the
+launcher's worlds have; it is the same run as one that says `--carcasses off`. Exit codes: 0 every
+run done, 1 a run failed or ran out of time (the rest are distilled), 2 invalid input.
 
 Example (issue 649):
     tools/evo_observe/experiments.py --output /tmp/findings tools/evo_observe/examples/sweep.json
@@ -20,7 +22,7 @@ import os
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -63,6 +65,13 @@ def vary(world: list[str], option: str, value: str | bool) -> list[str]:
     elif value is not False:
         result += [option, str(value)]
     return result
+
+
+def stated(world: tuple[str, ...]) -> list[str]:
+    if "regions" not in world:
+        return list(world)
+    given = [value for option, value in zip(world, world[1:]) if option == "--carcasses"]
+    return vary(list(world), "--carcasses", given[-1] if given else "off")
 
 
 def label(option: str, value: str | bool) -> str:
@@ -129,6 +138,15 @@ def load(path: Path) -> Experiment:
     return experiment
 
 
+def as_run(experiment: Experiment) -> Experiment:
+    def run(setup: Setup) -> Setup:
+        return replace(setup, world=tuple(stated(setup.world)))
+
+    control = experiment.control and (experiment.control[0], run(experiment.control[1]))
+    return replace(experiment, setup=run(experiment.setup), control=control,
+                   variants=[(variant, run(setup)) for variant, setup in experiment.variants])
+
+
 def slug(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "-", text).strip("-") or "run"
 
@@ -186,7 +204,7 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("experiments", nargs="+", type=Path, help="experiment files (JSON)")
     options = parser.parse_args(arguments)
     try:
-        experiments = [load(path) for path in options.experiments]
+        experiments = [as_run(load(path)) for path in options.experiments]
     except (ValueError, OSError, json.JSONDecodeError) as error:
         print(f"experiments: {error}", file=sys.stderr)
         return 2

@@ -1,9 +1,11 @@
+#include "deaths_told.h"
 #include "evo/application.h"
 #include "evo/configuration.h"
 #include "evo/graduates.h"
 #include "evo/ground.h"
 #include "evo/open_world.h"
 #include "evo/picking.h"
+#include "evo/presentation/births_deaths.h"
 #include "evo/presentation/ground_look.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
@@ -39,6 +41,7 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -206,7 +209,8 @@ const std::vector<Named> &all_worlds() {
 
 std::vector<Named> all_worlds_with_and_without_ground() {
     auto worlds = all_worlds();
-    for (const auto &[name, make] : all_worlds())
+    worlds.push_back({"births and deaths", [] { return evo::testing::with_every_death(); }});
+    for (const auto &[name, make] : std::vector(worlds))
         if (name != "open with plants")
             worlds.push_back(
                 {name + " with ground", [make] { return evo::testing::with_richness(make(), {}, 1); }});
@@ -1319,4 +1323,421 @@ TEST_CASE("the map's frame has its four sides in every view, also where the floo
         }
     }
     CHECK(checked >= 24);
+}
+
+namespace {
+std::vector<evo::Carcass> one_open_body_of_each_cause(Played &played) {
+    std::map<evo::Cause, evo::Carcass> open;
+    for (int frame = 0; frame < 800; ++frame) {
+        open.clear();
+        for (const auto &body : played.application().bodies())
+            if (std::ranges::none_of(played.world().creatures(), [&](const evo::Creature &creature) {
+                    return kinetra::distance(creature.position, body.position) < 2;
+                }))
+                open.emplace(body.cause, body);
+        if (open.size() == 3)
+            break;
+        played.run(1);
+    }
+    REQUIRE(open.size() == 3);
+    played.pause();
+    std::vector<evo::Carcass> bodies;
+    for (const auto &[cause, body] : open)
+        bodies.push_back(body);
+    return bodies;
+}
+
+std::vector<evo::FallenBody> bodies_seen(const Played &played, SceneView view) {
+    const SceneCamera eye{played.camera, view};
+    return evo::fallen_bodies(played.application(), eye,
+                              evo::visible_floor(eye, evo::tallest_solid(played.world().settings())));
+}
+
+int most_apart(const Picture &one, const Picture &other) {
+    int most = 0;
+    for (std::size_t part = 0; part < one.size(); ++part)
+        most = std::max(most, std::abs(int(one[part]) - int(other[part])));
+    return most;
+}
+}
+
+TEST_CASE(
+    "each cause of death has its own mark on its body, in the statistics' color of that cause, in every "
+    "view (#637)") {
+    Window window;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        Played played(evo::testing::with_every_death(), view);
+        for (const auto &body : one_open_body_of_each_cause(played)) {
+            played.look_at(body.position, 90);
+            static_cast<void>(played.picture(window.runtime));
+            const auto seen = bodies_seen(played, view);
+            const auto fallen = std::ranges::find_if(
+                seen, [&](const evo::FallenBody &one) { return one.carcass.id == body.id; });
+            REQUIRE(fallen != seen.end());
+            REQUIRE(fallen->mark.has_value());
+            CHECK(fallen->strength == 1);
+            const auto color = evo::testing::told(body.cause).color;
+            const auto drawn = [&](Vec2 share) {
+                return window.shows(
+                    kinetra_lab::testing::pixel_at(played.camera, view, fallen->mark->at(share)), color);
+            };
+            CAPTURE(int(body.cause));
+            CHECK(drawn({0, 0}) == (body.cause != evo::Cause::starved));
+            CHECK(drawn({0.6f, 1}) == (body.cause == evo::Cause::aged));
+            CHECK(drawn({evo::births_deaths_look::circle_radius, 0}) == (body.cause == evo::Cause::starved));
+            CHECK(drawn({0.7f, 0}) == (body.cause == evo::Cause::caught));
+        }
+    }
+}
+
+TEST_CASE("a picture-only body is drawn as a real one, fresh and fading, in every view (#637)") {
+    Window window;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        auto settings = evo::testing::calm(6, 6);
+        const auto shown = [&, seen = view](bool carcasses) {
+            settings.carcasses.on = carcasses;
+            const evo::World idle(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+            return Played(
+                evo::testing::with_last_days(idle, {{0, evo::Cause::starved}, {1, evo::Cause::aged}}), seen);
+        };
+        Played pictured = shown(false), real = shown(true);
+        for (const int seconds : {1, 30, 25}) {
+            for (auto *played : {&pictured, &real}) {
+                played->run(seconds * 60);
+                played->look_at(played->application().bodies()[0].position, 40);
+            }
+            REQUIRE(pictured.application().bodies().size() == 2);
+            REQUIRE(real.world().carcasses() != nullptr);
+            CHECK(most_apart(pictured.picture(window.runtime), real.picture(window.runtime)) <= 3);
+        }
+    }
+}
+
+namespace {
+void a_body_lies_under_what_stands_on_it(SceneView view) {
+    Window window;
+    for (int way = 0; way < 4; ++way) {
+        CAPTURE(way);
+        Vec2 fallen;
+        const auto after_the_death = [&](bool carcasses) {
+            auto settings = evo::testing::calm(2, 2);
+            settings.carcasses.on = carcasses;
+            const evo::World idle(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+            fallen = idle.creatures()[0].position;
+            auto world = evo::testing::with_last_days(idle, {{0, evo::Cause::aged}});
+            world.tick();
+            const Vec2 aside{1.2f * settings.creature_radius, 0};
+            return evo::testing::with_creature_at(world, 0,
+                                                  fallen + kinetra::rotated(aside, float(way) * 1.5708f));
+        };
+        Played lived(after_the_death(true), view), bare(after_the_death(false), view);
+        for (auto *played : {&lived, &bare})
+            played->pause();
+        REQUIRE(lived.application().bodies().size() == 1);
+        REQUIRE(bare.application().bodies().empty());
+        for (auto *played : {&lived, &bare})
+            played->look_at(fallen, 80);
+        const auto with = lived.picture(window.runtime), without = bare.picture(window.runtime);
+        const auto &creature = lived.world().creatures()[0];
+        const auto body = bodies_seen(lived, view)[0];
+        const SceneCamera eye{lived.camera, view};
+        kinetra::SolidPicker picker;
+        evo::stand(picker, evo::creature_shape(lived.application(), creature));
+        int over = 0, standing = 0, wrong = 0, far = 0, changed = 0;
+        for (int y = 100; y < 600; ++y)
+            for (int x = 420; x < 860; ++x) {
+                const Vec2 pixel{float(x) + 0.5f, float(y) + 0.5f};
+                const auto at = 4 * (std::size_t(y) * std::size_t(desktop.x) + std::size_t(x));
+                const bool same =
+                    std::equal(with.begin() + std::ptrdiff_t(at), with.begin() + std::ptrdiff_t(at) + 3,
+                               without.begin() + std::ptrdiff_t(at));
+                changed += !same;
+                const auto floor = eye.ground(pixel);
+                if (!same && kinetra::distance(floor, body.carcass.position) > 4 * body.radius)
+                    ++far;
+                bool inside = true;
+                for (const Vec2 step : {Vec2{-3, 0}, Vec2{3, 0}, Vec2{0, -3}, Vec2{0, 3}})
+                    inside = inside && picker.nearest(eye, pixel + step).has_value();
+                if (!inside)
+                    continue;
+                over += kinetra::distance(floor, body.carcass.position) < body.half_width;
+                wrong += !same;
+                ++standing;
+            }
+        CHECK(changed > 500);
+        CHECK(over > 50);
+        CHECK(100 * wrong < standing);
+        CHECK(far == 0);
+    }
+}
+static_assert(scene_views.size() == 3);
+}
+
+TEST_CASE("a body, its legs and its mark change no pixel of a creature or a camp's part that lies over it, "
+          "and nothing outside its own place, in 2D (#637)") {
+    a_body_lies_under_what_stands_on_it(scene_views[0].view);
+}
+
+TEST_CASE("a body, its legs and its mark change no pixel of a creature or a camp's part that lies over it, "
+          "and nothing outside its own place, in 2.5D (#637)") {
+    a_body_lies_under_what_stands_on_it(scene_views[1].view);
+}
+
+TEST_CASE("a body, its legs and its mark change no pixel of a creature or a camp's part that lies over it, "
+          "and nothing outside its own place, in 3D (#637)") {
+    a_body_lies_under_what_stands_on_it(scene_views[2].view);
+}
+
+TEST_CASE(
+    "a new child stands in a ring at the end of a line from its parent, in every view, and the ring goes "
+    "after its seconds (#637)") {
+    Window window;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        Played played(evo::testing::with_a_birth(), view);
+        for (int frame = 0; frame < 5 && played.world().creatures().size() < 2; ++frame)
+            played.run(1);
+        REQUIRE(played.world().creatures().size() == 2);
+        const auto ringed = [&] {
+            const auto drawn = [&](std::size_t index) {
+                return played.application().drawn(played.world().creatures()[index]).position;
+            };
+            const Vec2 child = drawn(1), parent = drawn(0);
+            played.look_at(child, 90);
+            static_cast<void>(played.picture(window.runtime));
+            const auto pale = [&](Vec2 pixel) {
+                const auto shown = window.runtime.reader().frame().pixel(int(pixel.x), int(pixel.y));
+                return int(shown[0]) > 110 && int(shown[1]) > 100 && int(shown[2]) < int(shown[0]);
+            };
+            int found = 0;
+            for (int corner = 0; corner < 32; ++corner) {
+                const Vec2 at = child + kinetra::rotated(Vec2{evo::births_deaths_look::ring_radius, 0},
+                                                         float(corner) * 0.19634954f);
+                if (kinetra::distance(at, parent) < 1.2f)
+                    continue;
+                const auto pixel = kinetra_lab::testing::pixel_at(played.camera, view, at);
+                found += pale(pixel) || pale(pixel + Vec2{1, 0}) || pale(pixel + Vec2{0, 1});
+            }
+            return found;
+        };
+        played.run(20);
+        CHECK(ringed() > 12);
+        played.run(int(evo::births_deaths_look::ring_seconds * 60) + 5);
+        CHECK(ringed() < 3);
+    }
+}
+
+TEST_CASE("grass colors only the cells richer than ordinary, in every view, and drawing it changes no world "
+          "(#637)") {
+    Window window;
+    auto settings = evo::testing::bare(1, 0);
+    settings.half_extents = {40, 32};
+    const evo::World plain(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    const int side = plain.creatures()[0].position.x < 0 ? 1 : -2;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        Played ordinary(evo::testing::with_richness(plain, {}, 1), view),
+            rich(evo::testing::with_richness(plain, {{side, 0}}, 1.5f), view);
+        for (auto *played : {&ordinary, &rich}) {
+            played->pause();
+            played->look_at({8 * float(side) + 4, 4}, 30);
+        }
+        const auto state = rich.state();
+        const auto without = ordinary.picture(window.runtime), with = rich.picture(window.runtime);
+        CHECK(rich.state() == state);
+        const SceneCamera eye{rich.camera, view};
+        const float reach = evo::births_deaths_look::blade_length;
+        int green = 0, astray = 0;
+        for (int y = 60; y < 700; ++y)
+            for (int x = 0; x < int(desktop.x); ++x) {
+                const auto at = 4 * (std::size_t(y) * std::size_t(desktop.x) + std::size_t(x));
+                if (with[at] == without[at] && with[at + 1] == without[at + 1] &&
+                    with[at + 2] == without[at + 2])
+                    continue;
+                ++green;
+                const auto floor = eye.ground({float(x), float(y)});
+                astray += floor.x < 8 * float(side) - reach || floor.x > 8 * float(side) + 8 + reach ||
+                          floor.y < -reach || floor.y > 8 + reach;
+            }
+        CHECK(green > 200);
+        CHECK(astray == 0);
+    }
+}
+
+TEST_CASE("a body that others have eaten empty still shows its rim and its mark, in every view, until its "
+          "minute is over (#637)") {
+    Window window;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        auto settings = evo::testing::calm(2, 2);
+        settings.carcasses.on = true;
+        const evo::World idle(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+        const auto fallen = idle.creatures()[0].position;
+        auto world =
+            evo::testing::with_last_days(evo::testing::with_energy(idle, 0, 0.1f), {{0, evo::Cause::aged}});
+        world.tick();
+        REQUIRE(world.creatures().size() == 1);
+        world = evo::testing::with_energy(world, 0, 0.1f);
+        world = evo::testing::with_creature_at(world, 0, fallen + Vec2{0.6f, 0});
+        for (int second = 0; second < 5; ++second)
+            evo::testing::run(world, 60);
+        REQUIRE(world.carcasses()->lying().size() == 1);
+        REQUIRE(world.carcasses()->lying()[0].left == 0);
+        Played played(evo::testing::with_creature_at(world, 0, fallen + Vec2{9, 7}), view);
+        const auto changed = [&] {
+            played.look_at(fallen, 90);
+            const auto body = bodies_seen(played, view);
+            const auto with = played.picture(window.runtime);
+            const auto pixels = [&](Vec2 at) {
+                const auto pixel = kinetra_lab::testing::pixel_at(played.camera, view, at);
+                return 4 * (std::size_t(pixel.y) * std::size_t(desktop.x) + std::size_t(pixel.x));
+            };
+            const auto rim_at = [&](const evo::FallenBody &one) {
+                return pixels(one.carcass.position -
+                              one.side * (one.half_width - 0.5f * evo::births_deaths_look::rim * one.radius));
+            };
+            return std::tuple{body, with, body.empty() ? std::size_t{} : pixels(body[0].mark->center),
+                              body.empty() ? std::size_t{} : rim_at(body[0])};
+        };
+        const auto [bodies, with, mark, rim] = changed();
+        REQUIRE(bodies.size() == 1);
+        CHECK(bodies[0].eaten_empty);
+        CHECK(bodies[0].strength == evo::births_deaths_look::faintest);
+        played.run(56 * 60);
+        REQUIRE(played.application().bodies().empty());
+        const auto [none, without, nowhere, nothing] = changed();
+        REQUIRE(none.empty());
+        for (const auto at : {mark, rim}) {
+            int apart = 0;
+            for (std::size_t part = at; part < at + 3; ++part)
+                apart = std::max(apart, std::abs(int(with[part]) - int(without[part])));
+            CHECK(apart > 12);
+        }
+    }
+}
+
+namespace {
+evo::World with_a_child_aside(float age) {
+    auto settings = evo::testing::calm(1, 2);
+    settings.lifespan = 90;
+    auto world = evo::testing::with_a_birth(settings);
+    world.tick();
+    REQUIRE(world.creatures().size() == 2);
+    world = evo::testing::with_creature_at(evo::testing::with_creature_at(world, 0, {-4, -1}), 1, {4, 1});
+    return evo::testing::with_age(world, 1, age);
+}
+constexpr float ringless = 4, grown = 18;
+}
+
+TEST_CASE(
+    "the line from a child to its parent is drawn in the tribe's color all the way between them, in every "
+    "view, until the child is grown (#637)") {
+    Window window;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        Played young(with_a_child_aside(ringless), view), old(with_a_child_aside(grown), view);
+        for (auto *played : {&young, &old}) {
+            played->pause();
+            played->look_at({}, 60);
+        }
+        const auto with = young.picture(window.runtime), without = old.picture(window.runtime);
+        const auto &creatures = young.world().creatures();
+        const auto parent = young.application().drawn(creatures[0]).position,
+                   child = young.application().drawn(creatures[1]).position;
+        const auto tribe = evo::tribe_color(creatures[1].tribe);
+        const auto drawn = [&](Vec2 pixel) {
+            const auto at = 4 * (std::size_t(pixel.y) * std::size_t(desktop.x) + std::size_t(pixel.x));
+            const std::array wanted{tribe.r, tribe.g, tribe.b};
+            bool line = true, floor = true;
+            for (std::size_t part = 0; part < wanted.size(); ++part) {
+                const float under = float(without[at + part]),
+                            over = under + (wanted[part] * 255 - under) *
+                                               evo::births_deaths_look::parent_line_opacity;
+                line = line && std::abs(float(with[at + part]) - over) <= 3;
+                floor = floor && with[at + part] == without[at + part];
+            }
+            return std::pair{line, floor};
+        };
+        int on_the_line = 0, beside = 0;
+        constexpr int points = 40;
+        for (int point = 0; point < points; ++point) {
+            const Vec2 at = kinetra::lerp(parent, child, 0.2f + 0.6f * float(point) / float(points - 1));
+            const auto pixel = kinetra_lab::testing::pixel_at(young.camera, view, at);
+            bool seen = false;
+            for (int y = -1; y <= 1; ++y)
+                for (int x = -1; x <= 1; ++x)
+                    seen = seen || drawn(pixel + Vec2{float(x), float(y)}).first;
+            on_the_line += seen;
+            beside += drawn(pixel + Vec2{0, 6}).second && drawn(pixel - Vec2{0, 6}).second;
+        }
+        CHECK(on_the_line == points);
+        CHECK(beside == points);
+    }
+}
+
+TEST_CASE("a young child covers as few pixels as its size says, beside the same child grown, in every view "
+          "(#637)") {
+    Window window;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        const auto covered = [&, seen = view](float age) {
+            Played played(with_a_child_aside(age), seen);
+            Played gone(evo::testing::with_creature_at(with_a_child_aside(age), 1, {-9, 7}), seen);
+            for (auto *one : {&played, &gone}) {
+                one->pause();
+                one->look_at({6, 1.5f}, 90);
+            }
+            const auto child = played.application().drawn(played.world().creatures()[1]).position,
+                       parent = played.application().drawn(played.world().creatures()[0]).position;
+            const auto away = kinetra::normalized(child - parent);
+            const auto with = played.picture(window.runtime), without = gone.picture(window.runtime);
+            const SceneCamera eye{played.camera, seen};
+            int pixels = 0;
+            for (int y = 100; y < 700; ++y)
+                for (int x = 420; x < 1000; ++x) {
+                    const auto at = 4 * (std::size_t(y) * std::size_t(desktop.x) + std::size_t(x));
+                    if (std::equal(with.begin() + std::ptrdiff_t(at), with.begin() + std::ptrdiff_t(at) + 3,
+                                   without.begin() + std::ptrdiff_t(at)))
+                        continue;
+                    const auto floor = eye.ground({float(x), float(y)});
+                    pixels += kinetra::dot(floor - child, away) > 0.05f;
+                }
+            return pixels;
+        };
+        const int small = covered(ringless), full = covered(grown);
+        CAPTURE(small);
+        CAPTURE(full);
+        CHECK(full > 1000);
+        CHECK(small > full / 5);
+        CHECK(small < full / 2);
+    }
+}
+
+TEST_CASE("the census draws each cause's number in the color of that cause, in its own place (#637)") {
+    Window window;
+    Played played(evo::testing::with_every_death());
+    played.run(600);
+    played.pause();
+    played.application().statistics = played.application().debug = true;
+    played.run(1, 0);
+    static_cast<void>(played.picture(window.runtime));
+    const auto sheet = evo::statistics_sheet(played.application(), desktop, nullptr, evo::theme());
+    REQUIRE(sheet.has_value());
+    REQUIRE(sheet->census.has_value());
+    const auto colored = [&](const kinetra::ui::Rect &place, Color color) {
+        int found = 0;
+        for (float y = place.top(); y < place.bottom(); ++y)
+            for (float x = place.left(); x < place.right(); ++x)
+                found += window.shows({x, y}, color);
+        return found;
+    };
+    for (std::size_t place = 0; place < evo::testing::deaths_told.size(); ++place)
+        for (std::size_t cause = 0; cause < evo::testing::deaths_told.size(); ++cause) {
+            CAPTURE(place);
+            CAPTURE(cause);
+            const int found = colored(sheet->census->ends[place], evo::testing::deaths_told[cause].color);
+            CHECK((found > 5) == (place == cause));
+        }
 }
