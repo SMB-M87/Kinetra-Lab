@@ -552,6 +552,8 @@ void Planning::update(const FloorPlan &floor, const Fleet &fleet, const PerTickS
     const bool built = !roadmaps_.empty();
     if (!built) {
         reservation_.clearance = motion.scaled(clearance_mm);
+        reservation_.geometry.touching_distance =
+            motion.scaled(kinetra::GeometrySettings{}.touching_distance);
         build(floor, fleet, motion);
         plans_.assign(fleet.movers.size(), {});
         table_ = ReservationTable(reservation_);
