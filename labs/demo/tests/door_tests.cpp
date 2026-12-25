@@ -70,6 +70,15 @@ bool door_open(const Simulation &scene, std::size_t door = 0) {
     return scene.rules().doors()[door].open;
 }
 
+float depth_in(const Simulation &scene, kinetra::BodyHandle mover, const kinetra::Body &wall) {
+    const auto hit = kinetra::collide(scene.bodies().body(mover), wall);
+    return hit ? hit->penetration : 0;
+}
+
+float resting_depth(const Simulation &scene) {
+    return 2 * scene.bodies().world().contact_settings.penetration_slop;
+}
+
 float deepest_in_walls(const Simulation &scene) {
     float deepest = 0;
     for (const auto mover : scene.bodies().movers())
@@ -266,8 +275,7 @@ TEST_CASE(
             leave_door(scene);
             const auto &door = scene.rules().doors()[0];
             const bool stands = std::ranges::any_of(scene.bodies().movers(), [&](kinetra::BodyHandle mover) {
-                const auto hit = kinetra::collide(scene.bodies().body(mover), door.body);
-                return hit && hit->penetration > 0;
+                return depth_in(scene, mover, door.body) > resting_depth(scene);
             });
             run(scene, 1);
             open = door_open(scene);
@@ -309,6 +317,65 @@ TEST_CASE(
         run(propped, 1);
         CHECK_FALSE(door_open(propped));
     }
+}
+
+TEST_CASE("a door closes on its tick behind whoever only leans on its face (#911)") {
+    auto rule = opens("door", 6, 1);
+    rule.every = 4;
+    auto layout = split_by_door({rule});
+    const auto closes_on_its_tick = [](Simulation &scene, kinetra::BodyHandle leaning) {
+        const auto door = scene.rules().doors()[0].body;
+        for (int i = 120 * 6; i < 120 * 16; ++i) {
+            CAPTURE(i);
+            REQUIRE(depth_in(scene, leaning, door) > 0);
+            REQUIRE(depth_in(scene, leaning, door) <= resting_depth(scene));
+            run(scene, 1);
+            REQUIRE(door_open(scene) == (i % 480 >= 240 && i % 480 < 360));
+        }
+    };
+    SUBCASE("the player") {
+        layout.player = {-5, 0};
+        auto scene = scene_of(layout);
+        run(scene, 120 * 4, tick, {.direction = {1, 0}});
+        run(scene, 120 * 2);
+        closes_on_its_tick(scene, scene.bodies().player());
+    }
+    SUBCASE("a prop that fell against it") {
+        layout.props = true;
+        layout.walls[0] = Wall::box({0, 5}, {0.35f, 0.5f});
+        auto scene = scene_of(layout);
+        const auto prop = scene.bodies().movers()[1];
+        scene.moving_body(prop).position = {-3, 0};
+        scene.moving_body(prop).velocity = {};
+        scene.moving_body(prop).angular_velocity = 0;
+        scene.moving_body(prop).restitution = 0;
+        scene.set_gravity({9.81f, 0});
+        run(scene, 120 * 4);
+        scene.set_gravity({});
+        run(scene, 120 * 2);
+        closes_on_its_tick(scene, prop);
+    }
+}
+
+TEST_CASE("a door waits for a body that is deeper in it than bodies rest against a wall (#911)") {
+    auto scene = scene_of(split_by_door({opens("door", 1, 1)}));
+    run(scene, 180);
+    REQUIRE(door_open(scene));
+    const auto player = scene.bodies().player();
+    const auto door = scene.rules().doors()[0].body;
+    const float slop = scene.bodies().world().contact_settings.penetration_slop;
+    const auto stands = [&](float depth) {
+        scene.moving_body(player).position = {-0.35f - 0.65f + depth, 0};
+        REQUIRE(depth_in(scene, player, door) == doctest::Approx(depth).epsilon(0.01));
+        run(scene, 1);
+        return door_open(scene);
+    };
+    run(scene, 60);
+    for (const float slops : {20.f, 5.f, 3.f, 2.1f}) {
+        CAPTURE(slops);
+        CHECK(stands(slops * slop));
+    }
+    CHECK_FALSE(stands(1.5f * slop));
 }
 
 TEST_CASE("the player's walk is planned anew when a door closes or opens (#911)") {

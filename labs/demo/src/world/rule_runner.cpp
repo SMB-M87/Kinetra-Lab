@@ -20,6 +20,7 @@ constexpr float retry_seconds = 1;
 constexpr float beside_radii = 3;
 constexpr float same_stop = 0.5f;
 constexpr float home_step = 1.f / 64;
+constexpr float resting_slops = 2;
 
 std::uint64_t tick_at(double seconds, double ticks_per_second) {
     return seconds > 0 ? ticks_in(seconds, ticks_per_second) : 0;
@@ -171,9 +172,10 @@ bool RuleRunner::move_doors(double ticks_per_second, const RuleWorld &world) {
                    running_at(schedule_of(rule), tick, ticks_per_second);
         });
     };
+    const float resting = resting_slops * world.bodies.world().contact_settings.penetration_slop;
     const auto occupied = [&](const Door &door) {
         return std::ranges::any_of(world.bodies.movers(), [&](BodyHandle mover) {
-            return !clear_of(door.body, world.bodies.body(mover), 0);
+            return !clear_of(door.body, world.bodies.body(mover), resting);
         });
     };
     bool moved = false, closed = false;
