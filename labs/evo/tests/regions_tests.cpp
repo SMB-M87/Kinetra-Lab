@@ -3,6 +3,7 @@
 #include "evo/inspection.h"
 #include "evo/ladder.h"
 #include "evo/observatory.h"
+#include "evo/open_world.h"
 #include "evo/regions.h"
 #include "evo/saves.h"
 #include "evo/tick_systems.h"
@@ -521,6 +522,29 @@ TEST_CASE("the night's pack enters on clear ground beside a living grazer, where
             }
             CHECK(pack == 8);
         }
+}
+
+TEST_CASE(
+    "the launcher's worlds share one switch for carcasses and never have growth, and no other world has "
+    "either (#637)") {
+    for (const auto start : evo::all_regions) {
+        const auto settings = evo::regions_settings(start);
+        CHECK(settings.carcasses.on == evo::launcher_carcasses);
+        CHECK_FALSE(settings.growth.on);
+        auto founded = evo::WorldSettings{};
+        evo::found_one_line(founded);
+        founded.habitat = evo::Habitat::regions;
+        founded.start = start;
+        evo::live_as_in_the_launcher(founded);
+        CHECK(founded.carcasses.on == evo::launcher_carcasses);
+        CHECK_FALSE(founded.growth.on);
+    }
+    for (auto settings : {evo::WorldSettings{}, evo::one_line_settings(), evo::river_settings(),
+                          evo::stored_open_world().settings()}) {
+        evo::live_as_in_the_launcher(settings);
+        CHECK_FALSE(settings.carcasses.on);
+        CHECK_FALSE(settings.growth.on);
+    }
 }
 
 TEST_CASE("without carcasses the line of each start lives the life recorded before the launcher's worlds had "

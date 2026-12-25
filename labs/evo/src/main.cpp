@@ -1554,6 +1554,7 @@ int main(int argc, char **argv) {
                 }))
                 start.settings.brain_kind = evo::BrainKind::mind;
             start.settings.movement = evo::default_movement;
+            evo::live_as_in_the_launcher(start.settings);
             lives_on(start.settings);
             if (start.settings.brain_kind == evo::BrainKind::mind)
                 std::cout << "Brains: minds\n";

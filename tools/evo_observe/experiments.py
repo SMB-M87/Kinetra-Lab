@@ -5,7 +5,8 @@ An experiment file (JSON) names a world's options, seeds and simulated seconds, 
 control or a sensitivity sweep. Every run is observed as observe_seeds.py observes it, the runs of
 all files share one pool of `--jobs`, and a run that two files describe alike runs once. The
 findings go to `OUTPUT/findings.md` and `OUTPUT/findings.jsonl` (distill.py); each run's own files
-to `OUTPUT/runs/<name>/`. Exit codes: 0 every run done, 1 a run failed or ran out of time (the rest
+to `OUTPUT/runs/<name>/`. A new large world (`--habitat regions`) whose options leave `--carcasses` out runs
+without them, whatever the launcher's worlds have. Exit codes: 0 every run done, 1 a run failed or ran out of time (the rest
 are distilled), 2 invalid input.
 
 Example (issue 649):
@@ -177,6 +178,11 @@ def findings_of(experiments: list[Experiment], measured: dict[Setup, dict[str, l
     return findings
 
 
+def stated(world: tuple[str, ...]) -> list[str]:
+    """The options a run gets: a large world that names no carcasses says so."""
+    return [*world, "--carcasses", "off"] if "regions" in world and "--carcasses" not in world else [*world]
+
+
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--program", type=Path, default=observe_seeds.DEFAULT_PROGRAM, help="kinetra_evo to run")
@@ -202,7 +208,7 @@ def main(arguments: list[str] | None = None) -> int:
     work = [(setup, seed) for setup in names for seed in setup.seeds]
     with ThreadPoolExecutor(max_workers=options.jobs) as pool:
         done = list(pool.map(lambda item: observe_seeds.run_seed(
-            options.program, item[1], item[0].seconds, list(item[0].world), runs_root / names[item[0]],
+            options.program, item[1], item[0].seconds, stated(item[0].world), runs_root / names[item[0]],
             options.limit), work))
     failed = []
     measured: dict[Setup, dict[str, list[float]]] = {}
