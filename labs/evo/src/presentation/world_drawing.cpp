@@ -1,6 +1,8 @@
 #include "world_drawing.h"
 
 #include "evo/inspection.h"
+#include "evo/overlays.h"
+#include "evo/presentation/ground_look.h"
 #include "evo/presentation/lab_view.h"
 
 #include <kinetra/runtime/bitmap_text.h>
@@ -13,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
@@ -285,10 +288,15 @@ class WorldDrawing {
             if (const auto beyond = world_.beyond_rift())
                 box(*beyond, world_.has_regions() ? ground_by_night(world_, rift_floor) : rift_floor);
         }
+        const bool with_soil = world_.ground() && settings_.ground.mode == GroundMode::on;
+        if (run.floor && with_soil) {
+            draw_patches();
+            draw_soil();
+        }
         draw_solids(run, {GroundKind::gate});
         if (run.floor) {
-            for (const auto &patch : world_.patches())
-                disc(patch.center, settings_.patch_radius, patch_color);
+            if (!with_soil)
+                draw_patches();
             draw_camp_grounds();
         }
         draw_solids(run, {GroundKind::rock});
@@ -349,6 +357,62 @@ class WorldDrawing {
         if (const auto *river = world_.river())
             box(river->far_bank(), ground_by_night(world_, far_floor));
         draw_plants(bounds);
+    }
+
+    void draw_patches() const {
+        for (const auto &patch : world_.patches())
+            disc(patch.center, settings_.patch_radius, patch_color);
+    }
+
+    void draw_soil() const {
+        const float cell = settings_.ground.cell;
+        const auto soil = richness_grid(world_, floor_.expanded({cell, cell}), cell);
+        if (!soil)
+            return;
+        const auto pallor = [&](int row, int column) {
+            return ground_look::pallor(soil->at({.row = std::clamp(row, 0, soil->rows() - 1),
+                                                 .column = std::clamp(column, 0, soil->columns() - 1)}));
+        };
+        const auto land = world_.open_terrain() ? floor_ : world_.bounds();
+        const auto pale = ground_by_night(world_, ground_look::pale);
+        const Vec2 first = soil->bounds().min - Vec2{cell / 2, cell / 2};
+        for (int row = 0; row <= soil->rows(); ++row)
+            for (int column = 0; column <= soil->columns(); ++column) {
+                const Vec2 corner = first + Vec2{static_cast<float>(column), static_cast<float>(row)} * cell;
+                blend_soil({corner, corner + Vec2{cell, cell}}, land, pale,
+                           {pallor(row - 1, column - 1), pallor(row - 1, column), pallor(row, column - 1),
+                            pallor(row, column)});
+            }
+    }
+
+    void blend_soil(const kinetra::Aabb &area, const kinetra::Aabb &land, Color pale,
+                    const std::array<float, 4> &corners) const {
+        if (std::ranges::max(corners) <= 0 || !area.overlaps(land))
+            return;
+        const auto size = area.max - area.min;
+        const auto steps_over = [&](float one, float other) {
+            const float useful =
+                std::min(std::max(std::abs(one), std::abs(other)) / ground_look::blend_step,
+                         size.x * runtime_.camera.pixels_per_unit / ground_look::blend_pixels);
+            return 1 + static_cast<int>(std::min(useful, ground_look::finest_blend - 1.f));
+        };
+        const int across = steps_over(corners[1] - corners[0], corners[3] - corners[2]),
+                  up = steps_over(corners[2] - corners[0], corners[3] - corners[1]);
+        const Vec2 step{size.x / static_cast<float>(across), size.y / static_cast<float>(up)};
+        for (int row = 0; row < up; ++row)
+            for (int column = 0; column < across; ++column) {
+                const Vec2 low =
+                    area.min + Vec2{static_cast<float>(column) * step.x, static_cast<float>(row) * step.y};
+                const Vec2 share{(static_cast<float>(column) + .5f) / static_cast<float>(across),
+                                 (static_cast<float>(row) + .5f) / static_cast<float>(up)};
+                const kinetra::Aabb part{
+                    {std::max(low.x, land.min.x), std::max(low.y, land.min.y)},
+                    {std::min(low.x + step.x, land.max.x), std::min(low.y + step.y, land.max.y)}};
+                if (part.min.x < part.max.x && part.min.y < part.max.y)
+                    box(part, see_through(pale, kinetra::lerp(kinetra::lerp(corners[0], corners[1], share.x),
+                                                              kinetra::lerp(corners[2], corners[3], share.x),
+                                                              share.y)));
+            }
     }
 
     void draw_plants(kinetra::Aabb area) const {

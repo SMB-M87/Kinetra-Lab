@@ -1,6 +1,7 @@
 #include "evo/application.h"
 #include "evo/configuration.h"
 #include "evo/graduates.h"
+#include "evo/ground.h"
 #include "evo/open_world.h"
 #include "evo/picking.h"
 #include "evo/presentation/lab_view.h"
@@ -521,6 +522,92 @@ TEST_CASE("a rock on ground nobody saw is there from the first picture, in every
                 CHECK(equal);
             }
         }
+    }
+}
+
+TEST_CASE("worn soil is paler than untouched soil in every view, blended between its cells, and drawing it "
+          "changes nothing in the world (#632)") {
+    Window window;
+    auto settings = evo::testing::bare(1, 0);
+    settings.half_extents = {40, 32};
+    const std::vector<evo::Founder> founders{{evo::testing::steady(0, 0), 0}};
+    const evo::World plain(settings, 3, founders);
+    const int side = plain.creatures()[0].position.x < 0 ? 1 : -3;
+    const Vec2 worn{8 * float(side) + 8, 0}, untouched{-worn.x, 0};
+    const std::vector<std::array<int, 2>> cells{{side, -1}, {side, 0}, {side + 1, -1}, {side + 1, 0}};
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        const auto brightness = [&](const Played &played, Vec2 at) {
+            const auto pixel = kinetra_lab::testing::pixel_at(played.camera, view, at);
+            REQUIRE(clear_of_panels(pixel));
+            const auto drawn = window.runtime.reader().frame().pixel(int(pixel.x), int(pixel.y));
+            return int(drawn[0]) + int(drawn[1]) + int(drawn[2]);
+        };
+        const auto shown = [&](evo::World world) {
+            auto played = std::make_unique<Played>(std::move(world), view);
+            played->pause();
+            played->look_at({}, 10);
+            return played;
+        };
+        const auto fresh = shown(evo::testing::with_richness(plain, {}, 1));
+        const auto before = fresh->picture(window.runtime);
+        const int green = brightness(*fresh, worn);
+        CHECK(brightness(*fresh, untouched) == green);
+
+        int last = green;
+        for (const float richness : {0.7f, 0.4f, 0.f}) {
+            CAPTURE(richness);
+            const auto used = shown(evo::testing::with_richness(plain, cells, richness));
+            const auto state = used->state();
+            const auto fingerprint = used->world().fingerprint();
+            static_cast<void>(used->picture(window.runtime));
+            CHECK(brightness(*used, worn) > last + 20);
+            CHECK(brightness(*used, untouched) == green);
+            last = brightness(*used, worn);
+            CHECK(used->state() == state);
+            CHECK(used->world().fingerprint() == fingerprint);
+        }
+        const auto used = shown(evo::testing::with_richness(plain, cells, 0));
+        static_cast<void>(used->picture(window.runtime));
+        const int edge = brightness(*used, worn + Vec2{0, 8});
+        CHECK(edge > green + 20);
+        CHECK(edge < last - 20);
+
+        for (const auto mode : {evo::GroundMode::off, evo::GroundMode::watch}) {
+            CAPTURE(evo::ground_mode_name(mode));
+            const auto other =
+                shown(mode == evo::GroundMode::off ? evo::World(settings, 3, founders)
+                                                   : evo::testing::with_richness(plain, cells, 0, mode));
+            const bool same = other->picture(window.runtime) == before;
+            CHECK(same);
+        }
+    }
+}
+
+TEST_CASE("a camp's own ground lies over worn soil, and the pale soil shows around it (#632)") {
+    Window window;
+    const auto village = evo::testing::industry();
+    REQUIRE_FALSE(village.camps().empty());
+    const auto camp = village.camps()[0].center;
+    std::vector<std::array<int, 2>> cells;
+    for (int column = -3; column <= 2; ++column)
+        for (int row = -3; row <= 2; ++row)
+            cells.push_back({column, row});
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        const auto picture = [&](evo::World world) {
+            Played played(std::move(world), view);
+            played.pause();
+            played.look_at(camp, 14);
+            const auto drawn = played.picture(window.runtime);
+            const auto pixel = kinetra_lab::testing::pixel_at(played.camera, view, camp);
+            const auto at = 4 * (std::size_t(pixel.y) * std::size_t(desktop.x) + std::size_t(pixel.x));
+            return std::pair{drawn, std::array{drawn[at], drawn[at + 1], drawn[at + 2]}};
+        };
+        const auto fresh = picture(evo::testing::with_richness(village, {}, 1));
+        const auto worn = picture(evo::testing::with_richness(village, cells, 0));
+        CHECK(worn.second == fresh.second);
+        CHECK(changed_in_the_world(worn.first, fresh.first) > 5000);
     }
 }
 

@@ -4,11 +4,14 @@
 
 #include "kinetra_lab/testing/test_support.h"
 
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iomanip>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -87,6 +90,42 @@ inline std::string stored(const World &world) {
     std::ostringstream out;
     world.store(out);
     return out.str();
+}
+
+namespace stores {
+inline World restored(const std::string &text, const WorldSettings &rules) {
+    std::istringstream in(text);
+    return World::restored(in, rules);
+}
+
+inline std::string changed(std::string text, const std::string &from, const std::string &to) {
+    const auto at = text.find(from);
+    if (at == std::string::npos)
+        throw std::runtime_error("The stored world has no: " + from);
+    return text.replace(at, from.size(), to);
+}
+
+inline std::string hex(float value) {
+    std::ostringstream out;
+    out << std::hex << std::setw(8) << std::setfill('0') << std::bit_cast<std::uint32_t>(value);
+    return out.str();
+}
+
+inline std::string with_cells(const std::string &text, const std::vector<std::array<int, 2>> &cells,
+                              float richness) {
+    std::string lines = "\nground " + std::to_string(cells.size()) + "\n";
+    for (const auto &[column, row] : cells)
+        lines += "g " + std::to_string(column) + ' ' + std::to_string(row) + ' ' + hex(richness) + '\n';
+    return changed(text, "\nground 0\n", lines);
+}
+}
+
+inline World with_richness(const World &world, const std::vector<std::array<int, 2>> &cells, float richness,
+                           GroundMode mode = GroundMode::on) {
+    auto settings = world.settings();
+    settings.ground.mode = mode;
+    const auto fresh = stored(stores::restored(stored(world), settings));
+    return stores::restored(cells.empty() ? fresh : stores::with_cells(fresh, cells, richness), settings);
 }
 
 inline std::uint64_t pulse(const World &world) {

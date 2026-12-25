@@ -254,6 +254,31 @@ TEST_CASE("the density grid counts the living per cell of the area (#1202)") {
     CHECK(evo::largest(evo::density_grid(world, {{20, 20}, {30, 30}}, 4)) == 0);
 }
 
+TEST_CASE("the richness grid gives each cell the ground's own richness, a larger cell their mean, and only a "
+          "world whose food follows the ground has one (#632)") {
+    auto settings = bare(1, 0);
+    settings.half_extents = {24, 16};
+    const evo::World plain(settings, 2, wanderers(1));
+    CHECK_FALSE(evo::richness_grid(plain, plain.bounds(), 8));
+    const std::vector<std::array<int, 2>> cells{{0, 0}, {2, 1}};
+    CHECK_FALSE(evo::richness_grid(evo::testing::with_richness(plain, cells, 0.25f, evo::GroundMode::watch),
+                                   plain.bounds(), 8));
+    const auto world = evo::testing::with_richness(plain, cells, 0.25f);
+    const auto grid = evo::richness_grid(world, world.bounds().expanded({50, 50}), 8);
+    REQUIRE(grid);
+    CHECK(grid->columns() == 6);
+    CHECK(grid->rows() == 4);
+    for (std::size_t index = 0; index < grid->size(); ++index)
+        CHECK(grid->values()[index] == world.ground()->richness(grid->center(grid->cell(index))));
+    CHECK(grid->at(*grid->cell_of({4, 4})) == 0.25f);
+    CHECK(grid->at(*grid->cell_of({20, 12})) == 0.25f);
+    CHECK(grid->at(*grid->cell_of({12, 4})) == 1);
+    const auto coarse = evo::richness_grid(world, world.bounds(), 16);
+    REQUIRE(coarse);
+    CHECK(coarse->at(*coarse->cell_of({4, 4})) == 0.8125f);
+    CHECK(coarse->at(*coarse->cell_of({20, 12})) == 0.625f);
+}
+
 TEST_CASE("the walks keep the last six seconds of each living creature's places, and nothing in the world "
           "(#1202)") {
     evo::World world(bare(4, 0), 2, wanderers(1)), alone(bare(4, 0), 2, wanderers(1));
