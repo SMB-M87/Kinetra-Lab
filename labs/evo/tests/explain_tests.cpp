@@ -4826,6 +4826,107 @@ TEST_CASE("with GROUND on nothing in LAB lies over anything else and nothing lac
             }
 }
 
+TEST_CASE("a tap or a click on GROUND's legend turns no layer on or off (#632)") {
+    for (const auto &screen : screens) {
+        CAPTURE(screen.viewport.x);
+        Window seen(on_ground(evo::Configuration::meadow_with_camps, evo::GroundMode::on), screen);
+        auto &application = seen.application();
+        seen.open_lab();
+        application.toggle(evo::SeeLayer::ground);
+        seen.frames();
+        const auto lit = [&] {
+            std::vector<bool> layers;
+            for (const auto layer : evo::see_row_layers(application))
+                layers.push_back(application.sees(layer));
+            return layers;
+        };
+        const auto before = lit();
+        const auto row = evo::see_row(application, screen.viewport, nullptr, evo::theme());
+        REQUIRE(row);
+        REQUIRE(row->ground);
+        const auto corner =
+            rect_of(*seen.session, "evo.lab.see")->corner - row->bounds.corner + row->ground->bounds.corner;
+        for (std::size_t mark = 0; mark < row->ground->marks.size(); ++mark) {
+            CAPTURE(evo::ground_look::marks[mark].name);
+            seen.press(corner + row->ground->marks[mark] + Vec2{4, 4});
+            const bool same = lit() == before;
+            CHECK(same);
+        }
+    }
+}
+
+TEST_CASE("in a window of any size the sixth SEE button and GROUND's legend push nothing over anything else, "
+          "and every button stays within reach (#632)") {
+    for (const bool touch : {false, true})
+        for (const bool chosen : {false, true}) {
+            CAPTURE(touch);
+            CAPTURE(chosen);
+            const Screen start{{1280, 800}, touch};
+            Window without(on_ground(evo::Configuration::open_world, evo::GroundMode::off), start),
+                with(on_ground(evo::Configuration::open_world, evo::GroundMode::on), start);
+            for (auto *seen : {&without, &with}) {
+                seen->application().set_view(evo::View::lab);
+                if (chosen)
+                    seen->application().follow(seen->application().world().creatures().front().id);
+            }
+            with.application().toggle(evo::SeeLayer::ground);
+            for (const float height : {390.f, 480.f, 600.f, 844.f, 1080.f})
+                for (float width = 360; width <= 1920; width += 60) {
+                    const Vec2 viewport{width, height};
+                    CAPTURE(width);
+                    CAPTURE(height);
+                    for (auto *seen : {&without, &with}) {
+                        seen->camera.viewport = viewport;
+                        seen->frames(2);
+                    }
+                    const auto see = rect_of(*with.session, "evo.lab.see");
+                    REQUIRE(see);
+                    CHECK(inside(*see, {{}, viewport}));
+                    const auto row = evo::see_row(with.application(), viewport, nullptr, evo::theme());
+                    REQUIRE(row);
+                    REQUIRE(row->ground);
+                    CHECK(inside(row->ground->bounds, row->bounds));
+                    for (const auto &button : row->buttons) {
+                        CHECK(button.top() >= row->bounds.top());
+                        CHECK(button.bottom() <= row->bounds.bottom());
+                    }
+                    const auto &last = row->buttons.back();
+                    CHECK(last.right() - row->longest_scroll <= row->bounds.right());
+                    for (std::size_t one = 0; one < std::size(chrome); ++one)
+                        for (std::size_t two = one + 1; two < std::size(chrome); ++two) {
+                            const auto a = rect_of(*with.session, chrome[one]),
+                                       b = rect_of(*with.session, chrome[two]);
+                            if (!a || !b || !overlap(*a, *b))
+                                continue;
+                            const auto plain_a = rect_of(*without.session, chrome[one]),
+                                       plain_b = rect_of(*without.session, chrome[two]);
+                            if (plain_a && plain_b && overlap(*plain_a, *plain_b))
+                                continue;
+                            CAPTURE(chrome[one]);
+                            CAPTURE(chrome[two]);
+                            CHECK_FALSE(overlap(*a, *b));
+                        }
+                }
+        }
+}
+
+TEST_CASE("a ground's number has the color of ordinary soil exactly where it reads 100 (#632)") {
+    namespace look = evo::ground_look;
+    for (int thousandth = 0; thousandth <= 1500; ++thousandth) {
+        const float richness = static_cast<float>(thousandth) / 1000;
+        const auto number = look::percent(richness);
+        const int read = std::stoi(number);
+        const auto wanted = read < 100    ? look::worn_number
+                            : read == 100 ? look::ordinary_number
+                                          : look::rich_number;
+        const auto color = look::number_color(richness);
+        CAPTURE(richness);
+        CAPTURE(number);
+        CHECK(color.r == wanted.r);
+        CHECK(std::abs(static_cast<float>(read) - richness * 100) <= 0.5001f);
+    }
+}
+
 TEST_CASE("the ground's look: soil pales from ordinary to worn out, and a number is a rounded percentage in "
           "the color of worn, ordinary or rich soil (#632)") {
     namespace look = evo::ground_look;

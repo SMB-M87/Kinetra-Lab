@@ -660,6 +660,88 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("in the large world the maze's soil is pale before anyone wore it, the meadow's and the rift's are "
+          "not, and the river's water lies over worn soil (#632)") {
+    Window window;
+    const evo::World off(evo::regions_settings(), 42, evo::graduate_founders(evo::stored_schools()));
+    const auto on = evo::testing::with_richness(off, {}, 1);
+    const bool same_food = std::ranges::equal(on.food(), off.food());
+    REQUIRE(same_food);
+    const Vec2 maze{-60, 110}, rift{-128, 0};
+    const auto river = evo::region_water({{0, -40}, {200, 40}});
+    REQUIRE_FALSE(river.empty());
+    const Vec2 water = river[river.size() / 2].center();
+    std::vector<std::array<int, 2>> wet;
+    const int column = int(std::floor(water.x / 8)), line = int(std::floor(water.y / 8));
+    for (int x = -3; x <= 3; ++x)
+        for (int y = -3; y <= 3; ++y)
+            wet.push_back({column + x, line + y});
+    const auto worn = evo::testing::with_richness(on, wet, 0);
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        const auto changed = [&](const evo::World &one, const evo::World &other, Vec2 place) {
+            const auto picture = [&](const evo::World &world) {
+                Played played(world, view);
+                played.pause();
+                played.look_at(place, 14);
+                return played.picture(window.runtime);
+            };
+            return changed_in_the_world(picture(one), picture(other));
+        };
+        CHECK(changed(on, off, maze) > 100000);
+        CHECK(changed(on, off, rift) == 0);
+        CHECK(changed(on, off, {0, 0}) == 0);
+
+        const auto color = [&](const evo::World &world) {
+            Played played(world, view);
+            played.pause();
+            played.look_at(water, 14);
+            const auto drawn = played.picture(window.runtime);
+            const auto pixel = kinetra_lab::testing::pixel_at(played.camera, view, water);
+            const auto at = 4 * (std::size_t(pixel.y) * std::size_t(desktop.x) + std::size_t(pixel.x));
+            return std::array{drawn[at], drawn[at + 1], drawn[at + 2]};
+        };
+        CHECK(color(worn) == color(on));
+        CHECK(changed(worn, on, water) > 5000);
+    }
+}
+
+TEST_CASE(
+    "zoomed out, GROUND joins its cells and still writes a number in each square, in every view (#632)") {
+    Window window;
+    window.runtime.renderer().force_text_fallback(true);
+    auto settings = evo::testing::bare(1, 0);
+    settings.half_extents = {128, 96};
+    const std::vector<evo::Founder> founders{{evo::testing::steady(0, 0), 0}};
+    const evo::World plain(settings, 3, founders);
+    std::vector<std::array<int, 2>> cells;
+    for (int column = 4; column < 8; ++column)
+        for (int row = 0; row < 4; ++row)
+            cells.push_back({column, row});
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        Played played(evo::testing::with_richness(plain, cells, 0.5f), view);
+        played.pause();
+        played.application().set_view(evo::View::lab);
+        played.look_at({}, 2);
+        REQUIRE(played.camera.pixels_per_unit == 2);
+        const auto numbered = [&](Vec2 at, Color wanted) {
+            const auto pixel = kinetra_lab::testing::pixel_at(played.camera, view, at);
+            REQUIRE(clear_of_panels(pixel));
+            int found = 0;
+            for (int y = -6; y <= 6; ++y)
+                for (int x = -14; x <= 14; ++x)
+                    found += window.shows(pixel + Vec2{float(x), float(y)}, wanted);
+            return found;
+        };
+        played.application().toggle(evo::SeeLayer::ground);
+        static_cast<void>(played.picture(window.runtime));
+        CHECK(numbered({48, 16}, evo::ground_look::worn_number) > 15);
+        CHECK(numbered({-48, 16}, evo::ground_look::ordinary_number) > 15);
+        CHECK(numbered({-48, 16}, evo::ground_look::worn_number) == 0);
+    }
+}
+
 TEST_CASE("nothing in Evo is missing for one frame while the view changes, nor in calm mode" *
           doctest::test_suite("long")) {
     Window window;

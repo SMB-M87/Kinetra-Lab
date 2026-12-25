@@ -6,6 +6,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numeric>
 #include <random>
@@ -277,6 +278,70 @@ TEST_CASE("the richness grid gives each cell the ground's own richness, a larger
     REQUIRE(coarse);
     CHECK(coarse->at(*coarse->cell_of({4, 4})) == 0.8125f);
     CHECK(coarse->at(*coarse->cell_of({20, 12})) == 0.625f);
+}
+
+TEST_CASE(
+    "zoomed out, the ground's number counts the worn soil along the edge of the land, also where the edge "
+    "cuts its cells in half (#632)") {
+    auto settings = bare(1, 0);
+    settings.half_extents = {32, 20};
+    const evo::World plain(settings, 2, wanderers(1));
+    std::vector<std::array<int, 2>> edge;
+    for (int column = -4; column < 4; ++column)
+        edge.push_back({column, 2});
+    const auto world = evo::testing::with_richness(plain, edge, 0);
+    const auto single = evo::richness_grid(world, world.bounds(), 8);
+    REQUIRE(single);
+    CHECK(single->at(*single->cell_of({4, 18})) == 0);
+    const auto joined = evo::richness_grid(world, world.bounds(), 32);
+    REQUIRE(joined);
+    const float by_cell = 2.f / 3, by_area = 0.8f;
+    const float worn = joined->at(*joined->cell_of({4, 4}));
+    CHECK(worn >= by_cell - 1e-4f);
+    CHECK(worn <= by_area + 1e-4f);
+    CHECK(joined->at(*joined->cell_of({4, -4})) == 1);
+}
+
+namespace {
+evo::World large_world_with_ground() {
+    auto settings = evo::regions_settings();
+    settings.ground.mode = evo::GroundMode::on;
+    return {settings, 2, wanderers(1)};
+}
+
+float number_at(const evo::World &world, kinetra::Aabb view, float cell, kinetra::Vec2 point) {
+    const auto grid = evo::richness_grid(world, view, cell);
+    REQUIRE(grid);
+    const auto found = grid->cell_of(point);
+    REQUIRE(found);
+    return grid->at(*found);
+}
+}
+
+TEST_CASE("in the large world the ground's numbers are those of each place, and a joined square that holds "
+          "several places averages them (#632)") {
+    const auto world = large_world_with_ground();
+    const kinetra::Aabb view{{-256, -128}, {128, 256}};
+    for (const float cell : {8.f, 16.f, 32.f}) {
+        CAPTURE(cell);
+        CHECK(number_at(world, view, cell, {-50, 100}) == doctest::Approx(0.6));
+        CHECK(number_at(world, view, cell, {-120, 10}) == doctest::Approx(1.5));
+        CHECK(number_at(world, view, cell, {-50, 10}) == doctest::Approx(1));
+    }
+    const double maze = 12 * 8, rift = 4 * 4, all = 16 * 16;
+    CHECK(number_at(world, view, 128, {-50, 100}) ==
+          doctest::Approx((maze * 0.6 + rift * 1.5 + (all - maze - rift)) / all));
+}
+
+TEST_CASE("a square of the ground keeps its number when the view moves and cuts through it (#632)") {
+    const auto world =
+        evo::testing::with_richness(large_world_with_ground(), {{-7, 5}, {-2, 1}, {0, 4}}, 0.25f);
+    const kinetra::Aabb view{{-150, -10}, {20, 140}}, moved{{-139, 3}, {31, 153}};
+    for (const float cell : {8.f, 16.f, 32.f, 64.f}) {
+        CAPTURE(cell);
+        for (const kinetra::Vec2 point : {kinetra::Vec2{-52, 44}, {-12, 12}, {4, 36}, {-60, 90}})
+            CHECK(number_at(world, view, cell, point) == number_at(world, moved, cell, point));
+    }
 }
 
 TEST_CASE("the walks keep the last six seconds of each living creature's places, and nothing in the world "
