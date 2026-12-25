@@ -47,6 +47,27 @@ std::vector<kinetra::Body> scene_walls(const SceneLayout &layout) {
     return walls;
 }
 
+std::vector<kinetra::Body> scene_props(const SceneLayout &layout) {
+    std::vector<kinetra::Body> props;
+    if (!layout.props)
+        return props;
+    for (int i = 0; i < 6; ++i) {
+        const kinetra::Vec2 position{-12.f + 4.8f * static_cast<float>(i), 6.f + static_cast<float>(i % 3)};
+        auto prop = kinetra::box_body(position, {0.8f, 0.65f}, kinetra::Motion::dynamic);
+        if (i % 3 == 0) {
+            prop.shape = kinetra::Shape::circle;
+            prop.radius = 0.85f;
+        } else if (i % 3 == 2) {
+            prop = kinetra::regular_polygon(5, 0.95f);
+            prop.position = position;
+        }
+        prop.restitution = 0.65f;
+        prop.angular_velocity = 0.5f;
+        props.push_back(prop);
+    }
+    return props;
+}
+
 std::vector<Door> scene_doors(const SceneLayout &layout) {
     const auto opens = [&](const Wall &wall) {
         return std::ranges::any_of(

@@ -17,6 +17,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -725,6 +726,40 @@ TEST_CASE("who only touches a door at the start stands outside it, and a default
     INFO(joined(lines));
     CHECK(lines.size() == 1);
     CHECK(has_problem(lines, "/data/player", "stands in the wall \"door\""));
+}
+
+TEST_CASE("a door over the starting place of a prop is a problem of the props (#911)") {
+    auto data = json::parse(R"({"props": true, "player": [-20, -12],
+        "walls": [{"box": [18, -10], "half": [0.25, 0.25], "name": "door"}],
+        "rules": [{"at": 1, "for": 1, "open": "door"}]})");
+    REQUIRE(problems_of(data).empty());
+    const demo::Simulation simulation(file_of(data).layout, seed, "Test");
+    const auto movers = simulation.bodies().movers();
+    REQUIRE(movers.size() == 7);
+    for (std::size_t i = 1; i < movers.size(); ++i) {
+        CAPTURE(i);
+        const auto place = simulation.bodies().body(movers[i]).position;
+        data["props"] = true;
+        data["walls"][0]["box"] = {place.x, place.y};
+        const auto lines = problems_of(data);
+        INFO(joined(lines));
+        CHECK(lines.size() == 1);
+        CHECK(has_problem(lines, "/data/props", "in the wall \"door\", which opens and closes"));
+        data["walls"][0]["box"] = {place.x, place.y + 1.5};
+        CHECK(problems_of(data).empty());
+        data["walls"][0]["box"] = {place.x, place.y};
+        data["props"] = false;
+        CHECK(problems_of(data).empty());
+        data["props"] = true;
+        const auto rules = std::exchange(data["rules"], json::array());
+        CHECK(problems_of(data).empty());
+        data["rules"] = rules;
+    }
+
+    data["walls"][0]["box"] = {-12, 4.9};
+    CHECK(problems_of(data).empty());
+    data["walls"][0]["box"] = {-12, 5};
+    CHECK(has_problem(problems_of(data), "/data/props", "puts a prop at [-12,6] in the wall"));
 }
 
 TEST_CASE("every rule of a file may open a door at the limits of its fields, and the file runs (#911)") {

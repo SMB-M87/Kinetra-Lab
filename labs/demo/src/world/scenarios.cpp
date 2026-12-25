@@ -11,28 +11,7 @@
 
 namespace demo {
 namespace {
-using kinetra::Body;
-using kinetra::box_body;
-using kinetra::Motion;
-using kinetra::Shape;
 using kinetra::Vec2;
-
-void add_gravity_props(std::vector<Body> &movers) {
-    for (int i = 0; i < 6; ++i) {
-        const Vec2 position{-12.f + 4.8f * static_cast<float>(i), 6.f + static_cast<float>(i % 3)};
-        Body prop = box_body(position, {0.8f, 0.65f}, Motion::dynamic);
-        if (i % 3 == 0) {
-            prop.shape = Shape::circle;
-            prop.radius = 0.85f;
-        } else if (i % 3 == 2) {
-            prop = kinetra::regular_polygon(5, 0.95f);
-            prop.position = position;
-        }
-        prop.restitution = 0.65f;
-        prop.angular_velocity = 0.5f;
-        movers.push_back(prop);
-    }
-}
 
 template <typename Mirror>
 std::vector<std::vector<Vec2>> there_and_back(const SceneLayout &layout, Mirror mirror) {
@@ -326,8 +305,8 @@ void Simulation::arrange_layout(const SceneLayout &layout, std::uint32_t seed) {
         showcase.emplace(build_showcase(*layout.script, layout.homes.size(), seed));
     RuleRunner rules(layout.rules, scene_doors(layout), layout.radius, seed);
     std::vector movers{player_body(layout.player)};
-    if (layout.props)
-        add_gravity_props(movers);
+    for (const auto &prop : scene_props(layout))
+        movers.push_back(prop);
     const std::size_t first_agent = movers.size();
     for (const auto home : layout.homes)
         movers.push_back(agent_body(home, layout.radius));

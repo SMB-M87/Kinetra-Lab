@@ -92,6 +92,8 @@ kinetra::Body player_body(kinetra::Vec2 at);
 
 std::vector<kinetra::Body> scene_walls(const SceneLayout &layout);
 
+std::vector<kinetra::Body> scene_props(const SceneLayout &layout);
+
 std::vector<Door> scene_doors(const SceneLayout &layout);
 
 Showcase build_showcase(const ScriptPlan &plan, std::size_t agents, std::uint32_t seed);

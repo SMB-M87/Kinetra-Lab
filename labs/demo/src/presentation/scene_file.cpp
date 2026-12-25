@@ -319,15 +319,17 @@ read_names(const SceneValue &list, const std::vector<SceneValue> &values, const 
 void require_outside_doors(SceneFields &fields, const SceneLayout &layout) {
     constexpr float touching = kinetra::ContactSettings{}.penetration_slop;
     const auto doors = scene_doors(layout);
-    const auto check = [&](const SceneValue &value, const kinetra::Body &body) {
+    const auto check = [&](const SceneValue &value, const kinetra::Body &body, const std::string &what) {
         for (const auto &door : doors)
             if (!clear_of(door.body, body, touching))
-                value.problem("stands in the wall " + json(door.name).dump() + ", which opens and closes");
+                value.problem(what + " in the wall " + json(door.name).dump() + ", which opens and closes");
     };
-    check(fields.field("player"), player_body(layout.player));
+    check(fields.field("player"), player_body(layout.player), "stands");
+    for (const auto &prop : scene_props(layout))
+        check(fields.field("props"), prop, "puts a prop at " + point(prop.position).dump());
     const auto agents = fields.array("agents", 0, scene_most_agents);
     for (std::size_t i = 0; i < agents.size(); ++i)
-        check(agents[i], agent_body(layout.homes[i], layout.radius));
+        check(agents[i], agent_body(layout.homes[i], layout.radius), "stands");
 }
 }
 
