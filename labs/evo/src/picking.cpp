@@ -26,7 +26,8 @@ constexpr float lean_shift = 0.3f, tail_bend = 0.8f;
 }
 
 CreatureRise creature_rise(const Creature &creature, const WorldSettings &settings) {
-    const float radius = settings.creature_radius * creature.body.size * scale_of(creature.body).width;
+    const float radius =
+        settings.creature_radius * shown_size(creature, settings) * scale_of(creature.body).width;
     const float step =
         solid_height::lowest_creature_step +
         solid_height::between_creatures * static_cast<float>(creature.id % solid_height::creature_steps);
@@ -88,8 +89,9 @@ CreatureShape creature_shape(const Application &application, const Creature &cre
     shape.pose = application.drawn(creature);
     shape.hunter = creature.role == Role::hunter;
     const float phase = application.gait_phase(creature.id).value_or(0);
-    shape.radius = settings.creature_radius * creature.body.size * scale.width;
-    shape.core = settings.creature_radius * creature.body.size * scale.length - shape.radius;
+    const float shown = settings.creature_radius * shown_size(creature, settings);
+    shape.radius = shown * scale.width;
+    shape.core = shown * scale.length - shape.radius;
     shape.spine = body_spine(shape.pose, shape.core, shape.radius, phase);
     shape.limbs = limbs(shape.pose, shape.core, shape.radius, phase);
     shape.back = back_of(shape.spine, shape.core, shape.pose.facing);

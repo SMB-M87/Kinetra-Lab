@@ -1,5 +1,6 @@
 #pragma once
 
+#include "evo/births_deaths.h"
 #include "evo/clusters.h"
 #include "evo/hand.h"
 #include "evo/ladder.h"
@@ -28,6 +29,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -96,6 +98,7 @@ struct HistorySample {
     float mean_generation{};
     std::uint16_t hunters{}, night_hunters{};
     std::uint64_t births{}, deaths{};
+    std::array<std::uint64_t, 3> ends{};
 };
 
 struct MinuteFlows {
@@ -188,6 +191,8 @@ class Application {
     std::uint32_t seed() const { return seed_; }
     const Creature *selected() const;
     std::string_view name_of(std::uint32_t id) const;
+    const BirthsDeaths &births_deaths() const { return births_deaths_; }
+    std::span<const Carcass> bodies() const { return births_deaths_.bodies(world_); }
     std::string_view selected_name() const;
     void rename_selected(std::string_view text);
     void send(const Newcomer &newcomer);
@@ -244,7 +249,8 @@ class Application {
     bool use_hand(HandTool tool, kinetra::Vec2 point);
     kinetra::DebugFolds folds_;
     std::optional<std::uint32_t> selected_;
-    std::unordered_map<std::uint32_t, std::string> names_;
+    Names names_;
+    BirthsDeaths births_deaths_;
     Ladder ladder_;
     Lineage lineage_;
     std::optional<RunEnd> run_end_;

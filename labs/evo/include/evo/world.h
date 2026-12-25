@@ -219,6 +219,7 @@ struct Creature {
     std::optional<std::uint32_t> heard_from{};
 };
 
+float youth_of(const Creature &creature, const WorldSettings &settings);
 float grown_up(const Creature &creature, const WorldSettings &settings);
 BodyScale scale_of(const Creature &creature, const WorldSettings &settings);
 inline float body_radius(const Creature &creature, const WorldSettings &settings) {
@@ -235,6 +236,9 @@ struct Death {
     std::uint8_t tribe{};
     Role role{Role::grazer};
     Cause cause{Cause::starved};
+    kinetra::Vec2 position, facing{1, 0};
+    Body body{};
+    float grown{1};
     float age{};
     std::uint32_t eaten{}, children{};
     std::uint8_t know_how{};

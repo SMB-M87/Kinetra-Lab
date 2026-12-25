@@ -80,7 +80,8 @@ kinetra::Aabb camera_view(const kinetra::Camera2D &camera) {
 }
 
 Application::Application(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings)
-    : seed_(seed), founders_(std::move(founders)), settings_(settings), world_(settings_, seed_, founders_) {
+    : seed_(seed), founders_(std::move(founders)), settings_(settings), world_(settings_, seed_, founders_),
+      births_deaths_(world_) {
     walks_.observe(world_);
     sample();
     turn_minute();
@@ -88,7 +89,7 @@ Application::Application(std::uint32_t seed, std::vector<Founder> founders, cons
 
 Application::Application(World world)
     : seed_(world.seed()), founders_(world.founders().begin(), world.founders().end()),
-      settings_(world.settings()), began_(world), world_(std::move(world)) {
+      settings_(world.settings()), began_(world), world_(std::move(world)), births_deaths_(world_) {
     walks_.observe(world_);
     sample();
     turn_minute();
@@ -312,9 +313,13 @@ void Application::sample() {
     };
     if (history_.size() == history_limit)
         history_.erase(history_.begin());
-    history_.push_back({held(count.population), count.mean_generation, held(count.hunters),
-                        held(night_hunters), world_.tally().births,
-                        world_.tally().starved + world_.tally().aged + world_.tally().caught});
+    history_.push_back({held(count.population),
+                        count.mean_generation,
+                        held(count.hunters),
+                        held(night_hunters),
+                        world_.tally().births,
+                        world_.tally().starved + world_.tally().aged + world_.tally().caught,
+                        {world_.tally().starved, world_.tally().aged, world_.tally().caught}});
     next_sample_tick_ = world_.ticks() + real_time_ups;
 }
 
@@ -344,6 +349,7 @@ void Application::begin_again(World begun, std::uint32_t seed) {
     walks_.observe(world_);
     return_to_overview_ = false;
     names_.clear();
+    births_deaths_ = BirthsDeaths(world_);
     ladder_.clear();
     lineage_.clear();
     run_end_.reset();
@@ -590,6 +596,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
                 run_end_ = evo::run_end(world_, ladder_, lineage_, line_began_);
             }
         }
+        births_deaths_.observe(world_, names_);
         territory_.observe(world_);
         walks_.observe(world_);
         if (world_.ticks() >= next_sample_tick_)

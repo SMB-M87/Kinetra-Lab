@@ -367,12 +367,16 @@ WorldSettings with_patches(WorldSettings settings) {
     return settings;
 }
 
-float grown_up(const Creature &creature, const WorldSettings &settings) {
+float youth_of(const Creature &creature, const WorldSettings &settings) {
     const float youth = settings.growth.youth * settings.lifespan;
-    if (!settings.growth.on || creature.parent == creature.id ||
-        creature.age >= youth * std::max(1.f, creature.body.size))
+    const bool born = creature.parent != 0 && creature.parent != creature.id;
+    if (!born || creature.age >= youth * std::max(1.f, creature.body.size))
         return 1;
     return std::min(1.f, creature.age / (youth * lifetime_of(creature.body)));
+}
+
+float grown_up(const Creature &creature, const WorldSettings &settings) {
+    return settings.growth.on ? youth_of(creature, settings) : 1;
 }
 
 BodyScale scale_of(const Creature &creature, const WorldSettings &settings) {
@@ -1474,6 +1478,10 @@ void World::record_death(const Creature &creature, Cause cause) {
                        .tribe = creature.tribe,
                        .role = creature.role,
                        .cause = cause,
+                       .position = creature.position,
+                       .facing = creature.facing,
+                       .body = creature.body,
+                       .grown = grown_size(settings_.growth, youth_of(creature, settings_)),
                        .age = creature.age,
                        .eaten = creature.eaten,
                        .children = creature.children,

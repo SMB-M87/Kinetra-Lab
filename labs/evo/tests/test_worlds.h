@@ -128,6 +128,79 @@ inline World with_richness(const World &world, const std::vector<std::array<int,
     return stores::restored(cells.empty() ? fresh : stores::with_cells(fresh, cells, richness), settings);
 }
 
+template <class Change> World with_creature_words(const World &world, Change change) {
+    std::istringstream in(stored(world));
+    std::ostringstream out;
+    std::size_t creature = 0;
+    for (std::string line; std::getline(in, line);) {
+        if (line.starts_with("c ")) {
+            std::istringstream split(line);
+            std::vector<std::string> words;
+            for (std::string word; split >> word;)
+                words.push_back(word);
+            change(creature++, words);
+            line.clear();
+            for (const auto &word : words)
+                line += (line.empty() ? "" : " ") + word;
+        }
+        out << line << '\n';
+    }
+    return stores::restored(out.str(), world.settings());
+}
+
+inline World with_creature_at(const World &world, std::size_t moved, kinetra::Vec2 place) {
+    return with_creature_words(world, [&](std::size_t creature, std::vector<std::string> &words) {
+        if (creature != moved)
+            return;
+        words[15] = stores::hex(place.x);
+        words[16] = stores::hex(place.y);
+    });
+}
+
+inline World with_energy(const World &world, std::size_t fed, float energy) {
+    const std::size_t word = world.settings().movement == Movement::body ? 22 : 21;
+    return with_creature_words(world, [&](std::size_t creature, std::vector<std::string> &words) {
+        if (creature == fed)
+            words[word] = stores::hex(energy);
+    });
+}
+
+inline WorldSettings calm(int grazers, int most) {
+    auto settings = bare(grazers, 0);
+    settings.rest_cost = 1e-4f;
+    settings.speed_cost = settings.call_cost = 0;
+    settings.population_limit = most;
+    return settings;
+}
+
+inline World with_a_birth(WorldSettings settings = calm(1, 2)) {
+    const World world{settings, 3, std::vector<Founder>{{steady(0, 0), 0}}};
+    return with_energy(world, 0, settings.breed_energy * 1.1f);
+}
+
+struct LastDay {
+    std::size_t creature{};
+    Cause cause{Cause::aged};
+};
+
+inline World with_last_days(const World &world, const std::vector<LastDay> &ends) {
+    const std::size_t energy = world.settings().movement == Movement::body ? 22 : 21;
+    return with_creature_words(world, [&](std::size_t creature, std::vector<std::string> &words) {
+        for (const auto &end : ends)
+            if (end.creature == creature)
+                words[end.cause == Cause::starved ? energy : energy + 1] =
+                    stores::hex(end.cause == Cause::starved ? 1e-6f : 1e6f);
+    });
+}
+
+inline World with_every_death(bool carcasses = false) {
+    auto settings = bare(12, 4);
+    settings.population_limit = 16;
+    settings.carcasses.on = carcasses;
+    const World world{settings, 5, std::vector<Founder>{{steady(0, 0), 0}, {chaser(), 1, Role::hunter}}};
+    return with_last_days(world, {{0, Cause::starved}, {1, Cause::aged}});
+}
+
 inline std::uint64_t pulse(const World &world) {
     kinetra::Fingerprint hash;
     for (const auto &creature : world.creatures()) {
