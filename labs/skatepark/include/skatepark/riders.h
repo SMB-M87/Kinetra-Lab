@@ -121,7 +121,7 @@ class Riders {
     std::optional<Plan> idea(Planned &rider, const Rider &from);
     std::uint64_t held_up(const Planned &rider) const;
     std::uint64_t waiting() const;
-    std::pair<int, double> urgency(const Planned &rider) const;
+    std::pair<int, double> urgency(const Planned &rider, bool all_rode) const;
     void choose_way(Plan &plan, const Rider &from);
     int stand_on(Planned &rider, std::uint64_t until, int steps);
     void postpone(Planned &rider);

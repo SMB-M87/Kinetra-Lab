@@ -341,12 +341,15 @@ std::uint64_t Riders::waiting() const {
         std::ranges::count_if(riders_, [this](const Planned &rider) { return held_up(rider) > restless; }));
 }
 
-std::pair<int, double> Riders::urgency(const Planned &rider) const {
+std::pair<int, double> Riders::urgency(const Planned &rider, bool all_rode) const {
+    const bool stuck = held_up(rider) > restless;
     const auto left = static_cast<double>(rider.handover - tick_);
-    if (held_up(rider) > restless)
-        return {2, static_cast<double>(held_up(rider)) - 2 * left};
-    return {rider.yet_to_ride ? 1 : 0,
-            -left - static_cast<double>(std::min(rider.setbacks, most_setbacks) * setback_ticks)};
+    const double need =
+        stuck ? static_cast<double>(held_up(rider)) - 2 * left
+              : -left - static_cast<double>(std::min(rider.setbacks, most_setbacks) * setback_ticks);
+    if (all_rode)
+        return {0, need};
+    return {stuck ? 2 : rider.yet_to_ride ? 1 : 0, need};
 }
 
 void Riders::begin(Planned &rider) {
@@ -575,8 +578,9 @@ void Riders::think() {
         if (rider.handover < tick_ + looks_ahead)
             order.push_back(i);
     }
+    const bool all_rode = std::ranges::none_of(riders_, &Planned::yet_to_ride);
     std::ranges::stable_sort(order, std::ranges::greater{},
-                             [this](std::size_t i) { return urgency(riders_[i]); });
+                             [this, all_rode](std::size_t i) { return urgency(riders_[i], all_rode); });
     const auto idle = std::ranges::find_if(order, [this](std::size_t i) {
         return !riders_[i].thought.has_value() && riders_[i].looks_again <= tick_;
     });
