@@ -44,6 +44,18 @@ constexpr float tile = evo::OpenTerrain::tile_size;
 evo::World line_from(Region start, std::uint32_t seed) {
     return {evo::regions_settings(start), seed, evo::graduate_founders(evo::stored_schools())};
 }
+evo::World line_from(Region start, std::uint32_t seed, bool carcasses) {
+    auto settings = evo::regions_settings(start);
+    settings.carcasses.on = carcasses;
+    return {settings, seed, evo::graduate_founders(evo::stored_schools())};
+}
+std::vector<std::pair<Region, bool>> starts_with_and_without_carcasses() {
+    std::vector<std::pair<Region, bool>> starts;
+    for (const bool carcasses : {false, true})
+        for (const auto start : evo::all_regions)
+            starts.emplace_back(start, carcasses);
+    return starts;
+}
 
 evo::World again(const std::string &text, const evo::WorldSettings &rules) {
     std::istringstream in(text);
@@ -547,8 +559,21 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("the line of each start of the launcher lives its recorded life (#637)") {
+    const std::map<Region, std::uint64_t> recorded{{Region::meadow, 4202698888050051260u},
+                                                   {Region::river, 18133075189401539342u},
+                                                   {Region::maze, 5581818962719277128u},
+                                                   {Region::rift, 11728660944339755233u}};
+    for (const auto start : evo::all_regions) {
+        CAPTURE(evo::region_name(start));
+        auto world = line_from(start, 5);
+        evo::testing::run(world, 180 * 60);
+        CHECK(world.fingerprint() == recorded.at(start));
+    }
+}
+
 TEST_CASE("without carcasses the line of each start lives the life recorded before the launcher's worlds had "
-          "them, also stored and opened again under today's settings (#637)") {
+          "them, also stored and opened again (#637)") {
     const std::map<Region, std::uint64_t> recorded{{Region::meadow, 4202698888050051260u},
                                                    {Region::river, 18133075189401539342u},
                                                    {Region::maze, 5581818962719277128u},
@@ -559,7 +584,8 @@ TEST_CASE("without carcasses the line of each start lives the life recorded befo
         settings.carcasses.on = false;
         evo::World world(settings, 5, evo::graduate_founders(evo::stored_schools()));
         evo::testing::run(world, 120 * 60);
-        auto opened = again(evo::testing::stored(world), evo::regions_settings());
+        CHECK_FALSE(again(evo::testing::stored(world), {}).settings().carcasses.on);
+        auto opened = again(evo::testing::stored(world), settings);
         CHECK_FALSE(opened.settings().carcasses.on);
         evo::testing::run(world, 60 * 60);
         evo::testing::run(opened, 60 * 60);
@@ -583,21 +609,25 @@ TEST_CASE("the same seed lives the same life from each start, and another start 
 }
 
 TEST_CASE("a large world stored mid-life goes on tick for tick, with its rules, its start and its places") {
-    for (const auto start : evo::all_regions) {
-        auto world = line_from(start, 2);
+    for (const auto &[start, carcasses] : starts_with_and_without_carcasses()) {
+        CAPTURE(carcasses);
+        auto world = line_from(start, 2, carcasses);
         auto rules = world.rules();
         rules.food_share = 1.5f;
         rules.night_hunters = 3;
         world.set_rules(rules);
         evo::testing::run(world, 60 * 60);
         const auto text = stored(world);
-        CHECK(text.starts_with("evo-world 11\n"));
+        CHECK(text.starts_with(carcasses ? "evo-world 12\n" : "evo-world 11\n"));
         CHECK(text.find("\nregions " + std::to_string(evo::region_layout) + " " +
                         std::string(evo::region_name(start)) + '\n') != std::string::npos);
         CHECK(text.find("\nsquares 0\n") != std::string::npos);
-        auto back = again(text, evo::regions_settings());
+        auto unnamed = evo::regions_settings();
+        unnamed.carcasses.on = false;
+        auto back = again(text, unnamed);
         CAPTURE(evo::region_name(start));
         CHECK(back.settings().start == start);
+        CHECK(back.settings().carcasses.on == carcasses);
         CHECK(back.rules() == rules);
         CHECK(back.fingerprint() == world.fingerprint());
         for (const auto region : evo::all_regions)
@@ -665,7 +695,7 @@ TEST_CASE("only ground a creature has been near counts as explored, not where fo
 
 TEST_CASE("a stored large world of another layout, version or habitat is refused with the reason") {
     const auto settings = evo::regions_settings();
-    const auto text = stored(line_from(Region::maze, 1));
+    auto text = stored(line_from(Region::maze, 1, false));
     const auto refusal = [&](const std::string &changed) {
         try {
             again(changed, settings);
@@ -688,6 +718,15 @@ TEST_CASE("a stored large world of another layout, version or habitat is refused
     CHECK(refusal(swapped("habitat regions", "habitat open")).find("must be the large world") !=
           std::string::npos);
     CHECK(refusal(swapped("evo-world 11", "evo-world 13")).find("versions 2 to 12") != std::string::npos);
+    text = stored(line_from(Region::maze, 1, true));
+    CHECK(refusal(text).empty());
+    CHECK(refusal(swapped("regions 4 maze", "regions 3 maze")).find("layout 3") != std::string::npos);
+    CHECK(refusal(swapped("regions 4 maze", "regions 4 desert")).find("names no place") != std::string::npos);
+    CHECK(refusal(swapped("evo-world 12", "evo-world 10")).find("cannot be the large world") !=
+          std::string::npos);
+    CHECK_FALSE(refusal(swapped("evo-world 12", "evo-world 11")).empty());
+    CHECK_FALSE(refusal(swapped("habitat regions", "habitat open")).empty());
+    CHECK(refusal(swapped("evo-world 12", "evo-world 13")).find("versions 2 to 12") != std::string::npos);
 }
 
 TEST_CASE("the chronicle tells once when a grazer comes in sight of a place, and never of its start") {
