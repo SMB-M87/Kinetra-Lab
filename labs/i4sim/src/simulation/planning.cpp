@@ -105,13 +105,50 @@ bool free_at_last(const ReservationTable &table, const PlanningShape &shape, Vec
 }
 }
 
-void Planning::build(const FloorPlan &floor, const Fleet &fleet) {
+std::vector<std::size_t> Planning::nodes_near(const FloorRoadmap &floor, Vec2 position) const {
+    std::vector<std::size_t> nodes;
+    const int cell = grid_->cell(position), width = grid_->width(), height = grid_->height();
+    if (cell < 0)
+        return nodes;
+    for (int y = std::max(0, cell / width - 1); y <= std::min(height - 1, cell / width + 1); ++y)
+        for (int x = std::max(0, cell % width - 1); x <= std::min(width - 1, cell % width + 1); ++x)
+            for (const std::size_t node : floor.cells[std::size_t(y) * std::size_t(width) + std::size_t(x)])
+                nodes.push_back(node);
+    return nodes;
+}
+
+void Planning::add_ring(FloorRoadmap &floor, Vec2 center, Vec2 reach) const {
+    const std::array corners{center - reach, center + Vec2{reach.x, -reach.y}, center + reach,
+                             center + Vec2{-reach.x, reach.y}};
+    std::array<std::optional<std::size_t>, 4> ring;
+    const auto link = [&](std::size_t a, std::size_t b) {
+        if (grid_->clear(floor.roadmap.position(a), floor.roadmap.position(b), floor.half_extents))
+            floor.roadmap.add_edge(a, b);
+    };
+    for (std::size_t corner = 0; corner < corners.size(); ++corner)
+        if (grid_->clear(corners[corner], corners[corner], floor.half_extents)) {
+            ring[corner] = floor.roadmap.add_node(corners[corner]);
+            for (const std::size_t node : nodes_near(floor, corners[corner]))
+                link(*ring[corner], node);
+        }
+    for (std::size_t corner = 0; corner < corners.size(); ++corner) {
+        if (const auto next = ring[(corner + 1) % ring.size()]; ring[corner] && next)
+            link(*ring[corner], *next);
+        if (ring[corner])
+            floor.cells[std::size_t(grid_->cell(corners[corner]))].push_back(*ring[corner]);
+    }
+}
+
+void Planning::build(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion) {
     grid_ = floor.grid();
     const int cells = grid_->width() * grid_->height();
-    for (const auto &mover : fleet.movers) {
-        const Vec2 half_extents = mover.body.half_extents;
-        if (std::ranges::find(roadmaps_, half_extents, &FloorRoadmap::half_extents) != roadmaps_.end())
-            continue;
+    const float room = reservation_.clearance + braking_distance(motion.speed, motion.acceleration_limit) +
+                       motion.scaled(same_point_mm);
+    std::vector<Vec2> bodies;
+    for (const auto &mover : fleet.movers)
+        if (std::ranges::find(bodies, mover.body.half_extents) == bodies.end())
+            bodies.push_back(mover.body.half_extents);
+    for (const Vec2 half_extents : bodies) {
         std::vector<Vec2> places = floor.processing_goals();
         for (const auto &other : fleet.movers)
             if (other.body.half_extents == half_extents)
@@ -121,6 +158,9 @@ void Planning::build(const FloorPlan &floor, const Fleet &fleet) {
         for (std::size_t node = 0; node < built.roadmap.node_count(); ++node)
             if (const int cell = grid_->cell(built.roadmap.position(node)); cell >= 0)
                 built.cells[std::size_t(cell)].push_back(node);
+        for (const Vec2 station : floor.processing_goals())
+            for (const Vec2 standing : bodies)
+                add_ring(built, station, half_extents + standing + Vec2{room, room});
         roadmaps_.push_back(std::move(built));
     }
 }
@@ -186,22 +226,10 @@ void Planning::reroute(const Fleet &fleet, double now) {
 Planning::Trip Planning::trip(Vec2 half_extents, Vec2 from, Vec2 to) {
     auto &base = roadmap_from(half_extents, from);
     auto &roadmap = base.roadmap;
-    const int width = grid_->width(), height = grid_->height();
-    const auto near = [&](Vec2 position) {
-        std::vector<std::size_t> nodes;
-        const int cell = grid_->cell(position);
-        if (cell < 0)
-            return nodes;
-        for (int y = std::max(0, cell / width - 1); y <= std::min(height - 1, cell / width + 1); ++y)
-            for (int x = std::max(0, cell % width - 1); x <= std::min(width - 1, cell % width + 1); ++x)
-                for (const std::size_t node :
-                     base.cells[std::size_t(y) * std::size_t(width) + std::size_t(x)])
-                    nodes.push_back(node);
-        return nodes;
-    };
+    const int width = grid_->width();
     const std::size_t known = roadmap.node_count();
     const auto place = [&](Vec2 position) {
-        const auto nodes = near(position);
+        const auto nodes = nodes_near(base, position);
         for (const std::size_t node : nodes)
             if (roadmap.position(node) == position)
                 return node;
@@ -401,9 +429,9 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
 void Planning::update(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion, double now) {
     const bool built = !roadmaps_.empty();
     if (!built) {
-        build(floor, fleet);
-        plans_.assign(fleet.movers.size(), {});
         reservation_.clearance = motion.scaled(clearance_mm);
+        build(floor, fleet, motion);
+        plans_.assign(fleet.movers.size(), {});
         table_ = ReservationTable(reservation_);
         ignored_.assign(plans_.size(), 0);
     }

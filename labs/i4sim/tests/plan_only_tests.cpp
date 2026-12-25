@@ -186,6 +186,33 @@ TEST_CASE("a mover leaves and enters a parking place between neighbours with the
     CHECK(run.planning.counts().goal_tight > 0);
 }
 
+TEST_CASE("a mover passes a station where another stands when there is room for both") {
+    const PlannedRun run("test-environment");
+    const Vec2 west{600, 600}, east{1080, 600};
+    const auto &movers = run.simulation.fleet().movers;
+    for (const Vec2 station : run.simulation.floor_plan().processing_goals()) {
+        if (station.y > 600 || station.x < west.x || station.x > east.x)
+            continue;
+        for (std::size_t passing = 0; passing < movers.size(); ++passing)
+            for (std::size_t standing = 0; standing < movers.size(); ++standing) {
+                const Vec2 half = movers[standing].body.half_extents;
+                if (passing == standing || half.y + movers[passing].body.half_extents.y > 140)
+                    continue;
+                CAPTURE(passing);
+                CAPTURE(standing);
+                detail::Fleet fleet = run.simulation.fleet();
+                detail::Planning planning;
+                fleet.movers[standing].body.position = station;
+                fleet.movers[passing].body.position = west;
+                fleet.movers[passing].lifecycle = MoverLifecycle::moving;
+                fleet.movers[passing].destination = east;
+                planning.update(run.simulation.floor_plan(), fleet, run.motion, 0);
+                CHECK(planning.plans()[passing].planned);
+                CHECK(planning.check(fleet).conflicts == 0);
+            }
+    }
+}
+
 TEST_CASE("every mover can reach every processing goal and its own parking") {
     for (const std::string_view floor : {"test-environment", "1680x960+"}) {
         CAPTURE(floor);

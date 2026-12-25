@@ -68,7 +68,9 @@ class Planning {
         std::size_t start, goal, known;
     };
 
-    void build(const FloorPlan &floor, const Fleet &fleet);
+    void build(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion);
+    void add_ring(FloorRoadmap &floor, Vec2 center, Vec2 reach) const;
+    std::vector<std::size_t> nodes_near(const FloorRoadmap &floor, Vec2 position) const;
     void close(const FloorPlan &floor);
     void reroute(const Fleet &fleet, double now);
     FloorRoadmap &roadmap_from(Vec2 half_extents, Vec2 from);
