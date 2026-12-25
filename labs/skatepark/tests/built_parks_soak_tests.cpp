@@ -14,6 +14,14 @@ using namespace skatepark::testing;
 
 namespace {
 
+std::uint32_t parts_ridden(const Watch &watch, std::size_t rider) {
+    std::uint32_t over_parts = 0;
+    for (std::size_t part = 0; part < watch.park.size(); ++part)
+        if (watch.park[part].kind != PartKind::ground)
+            over_parts += watch.riders.rides(rider)[part];
+    return over_parts;
+}
+
 void ride_there(std::size_t which) {
     const auto parks = built_parks();
     const auto &kept = parks.at(which);
@@ -31,23 +39,15 @@ void ride_there(std::size_t which) {
     CHECK(watch.on_the_grass == 0);
     for (std::size_t rider = 0; rider < wanted; ++rider) {
         CAPTURE(rider);
-        std::uint32_t over_parts = 0;
-        for (std::size_t part = 0; part < kept.park.size(); ++part)
-            if (kept.park[part].kind != PartKind::ground)
-                over_parts += watch.riders.rides(rider)[part];
-        CHECK(over_parts > 0);
+        CHECK(parts_ridden(watch, rider) > 0);
     }
 }
 
 std::size_t riders_without_a_part(const Watch &watch) {
     std::size_t without = 0;
-    for (std::size_t rider = 0; rider < watch.riders.count(); ++rider) {
-        std::uint32_t over_parts = 0;
-        for (std::size_t part = 0; part < watch.park.size(); ++part)
-            if (watch.park[part].kind != PartKind::ground)
-                over_parts += watch.riders.rides(rider)[part];
-        without += over_parts == 0 ? 1 : 0;
-    }
+    for (std::size_t rider = 0; rider < watch.riders.count(); ++rider)
+        if (parts_ridden(watch, rider) == 0)
+            ++without;
     return without;
 }
 
