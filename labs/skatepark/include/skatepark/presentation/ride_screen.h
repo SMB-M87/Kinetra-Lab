@@ -27,6 +27,7 @@ inline constexpr std::array screen_actions{RideAction::build, RideAction::watch,
                                            RideAction::restart, RideAction::pause};
 
 kinetra::ui::Rect button_rect(RideAction action, kinetra::Vec2 viewport);
+kinetra::Vec2 ride_frame_times_origin(kinetra::Vec2 viewport);
 
 std::optional<RideAction> buttons_frame(kinetra::ui::Frame &frame, const kinetra::SettingsOverlay &settings,
                                         kinetra::Vec2 viewport, bool paused);

@@ -10,9 +10,12 @@
 #include "skatepark/presentation/ride_camera.h"
 #include "skatepark/presentation/ride_screen.h"
 #include "skatepark/presentation/rider_model.h"
+#include "skatepark/presentation/screen_parts.h"
 #include "skatepark/presentation/session.h"
 #include "skatepark/presentation/skateboard.h"
+#include "skatepark/presentation/watch_screen.h"
 
+#include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/explain_mode.h>
@@ -1705,4 +1708,139 @@ TEST_CASE("The ride with a detail that steps down is the ride with the full pict
     CHECK(kept == std::set<float>{1});
     CHECK(lowered == std::set<float>{0.5f, 0.75f, 1});
     CHECK(full == stepped);
+}
+
+namespace {
+
+bool apart_on(Vec2 viewport, const std::vector<kinetra::ui::Rect> &rects) {
+    const kinetra::ui::Rect screen{{0, 0}, viewport};
+    for (auto one = rects.begin(); one != rects.end(); ++one)
+        if (!screen.contains(one->corner) || !screen.contains(one->corner + one->size) ||
+            std::any_of(one + 1, rects.end(),
+                        [&](const auto &other) { return kinetra_lab::testing::covers(*one, other); }))
+            return false;
+    return true;
+}
+
+}
+
+TEST_CASE("On every phone the buttons, the sticks and the strip of the ride keep off FRAME TIMES") {
+    namespace ui = kinetra::ui;
+    const auto theme = ui::default_theme();
+    constexpr auto settings =
+        kinetra::SettingsOverlay::toolbar_cell(0, kinetra::SettingsOverlay::help_button_right);
+    std::vector<Vec2> screens{{568, 320}, {640, 360}, phone, phone_on_its_side, {768, 1024}, desktop};
+    for (float width = 320; width <= 480; ++width)
+        screens.push_back({width, 568});
+    for (const Vec2 viewport : screens) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        auto controls = skatepark::ride_touch_controls();
+        kinetra::SyntheticInput fingers;
+        fingers.touch_tap(90, {viewport.x / 2, viewport.y / 3});
+        const auto actions = controls.read(fingers.next_frame(), skatepark::bindings(), {}, viewport);
+        const auto input = fingers.next_frame();
+        controls.read(input, skatepark::bindings(), actions, viewport);
+        REQUIRE(controls.shown());
+        ui::FrameState state;
+        ui::Frame frame(input, theme, 1, state);
+        skatepark::strip_frame(frame, viewport, controls,
+                               skatepark::status_rows(theme, {.device = kinetra::Device::touch}));
+        auto ride = controls.areas(theme);
+        ride.insert(ride.end(),
+                    {settings, gif_button, frame.explained().entries().front().rect,
+                     kinetra::FrameTimeGraph::bounds(skatepark::ride_frame_times_origin(viewport))});
+        for (const auto action : skatepark::screen_actions)
+            ride.push_back(skatepark::button_rect(action, viewport));
+        CHECK(apart_on(viewport, ride));
+        std::vector watch{settings, gif_button,
+                          kinetra::FrameTimeGraph::bounds(skatepark::watch_frame_times_origin(viewport))};
+        for (const auto action : skatepark::watch_buttons)
+            watch.push_back(skatepark::watch_button_rect(action, viewport));
+        CHECK(apart_on(viewport, watch));
+    }
+}
+
+TEST_CASE("Turning FRAME TIMES on moves nothing in RIDE, WATCH and BUILD, and all keeps off the graph") {
+    using kinetra::ui::Rect;
+    constexpr std::array screens{Vec2{320, 568}, Vec2{360, 640}, Vec2{371, 568},    Vec2{372, 568},
+                                 Vec2{480, 854}, Vec2{568, 320}, phone_on_its_side, desktop};
+    Player player(desktop, {skatepark::testing::ground(8, 8)}, {.place = {-2, 0}}, with_gif_button());
+    player.tap(Key::p);
+    const auto placed = [&](Key mode) {
+        if (mode != Key::p)
+            player.tap(mode);
+        if (mode == Key::v)
+            player.tap(Key::p);
+        player.finger({640, 300});
+        REQUIRE((player.session->watch() != nullptr) == (mode == Key::v));
+        REQUIRE(player.session->build().open() == (mode == Key::b));
+        std::vector<std::vector<Rect>> all;
+        for (const Vec2 screen : screens) {
+            player.touch.camera.viewport = screen;
+            player.touch.frames(1);
+            all.emplace_back();
+            for (const auto &entry : player.session->explained().entries())
+                if (entry.card != "skatepark.watch.mark")
+                    all.back().push_back(entry.rect);
+        }
+        if (mode != Key::p)
+            player.tap(mode);
+        return all;
+    };
+    constexpr std::array modes{Key::p, Key::v, Key::b};
+    std::array<std::vector<std::vector<Rect>>, modes.size()> off, on;
+    std::ranges::transform(modes, off.begin(), placed);
+    press_along(player, "skatepark.settings.frame_times", 26);
+    std::ranges::transform(modes, on.begin(), placed);
+    for (std::size_t mode = 0; mode < modes.size(); ++mode)
+        for (std::size_t each = 0; each < screens.size(); ++each) {
+            const Vec2 viewport = screens[each];
+            CAPTURE(mode);
+            CAPTURE(viewport.x);
+            auto rects = on[mode][each];
+            CHECK(rects.size() >= 7);
+            CHECK(std::ranges::equal(off[mode][each], rects, [](const Rect &one, const Rect &other) {
+                return one.corner == other.corner && one.size == other.size;
+            }));
+            const Vec2 origin = modes[mode] == Key::p   ? skatepark::ride_frame_times_origin(viewport)
+                                : modes[mode] == Key::v ? skatepark::watch_frame_times_origin(viewport)
+                                                        : skatepark::frame_times_origin({}, viewport);
+            rects.push_back(kinetra::FrameTimeGraph::bounds(origin));
+            CHECK(apart_on(viewport, rects));
+        }
+}
+
+TEST_CASE("FRAME TIMES makes room for a second row of buttons only, and else stays right under the bar") {
+    for (float width = 320; width <= 1280; ++width) {
+        CAPTURE(width);
+        const Vec2 viewport{width, 568};
+        const Vec2 under_the_bar =
+            kinetra::FrameTimeGraph::origin(viewport) + Vec2{0, kinetra::SettingsOverlay::toolbar_height};
+        const bool two_rows = skatepark::button_rect(RideAction::build, viewport).top() >
+                              skatepark::button_rect(RideAction::pause, viewport).top();
+        CHECK((skatepark::ride_frame_times_origin(viewport) == under_the_bar) != two_rows);
+        CHECK(skatepark::watch_frame_times_origin(viewport) == under_the_bar);
+        CHECK(skatepark::frame_times_origin({}, viewport) == under_the_bar);
+    }
+}
+
+TEST_CASE(
+    "On a screen narrower than a phone FRAME TIMES is right under the lowest button of RIDE and WATCH") {
+    constexpr float gap = kinetra::SettingsOverlay::toolbar_inset;
+    bool watch_has_two_rows = false;
+    for (float width = 240; width < 320; ++width) {
+        CAPTURE(width);
+        const Vec2 viewport{width, 568};
+        float ride = 0, watch = 0;
+        for (const auto action : skatepark::screen_actions)
+            ride = std::max(ride, skatepark::button_rect(action, viewport).bottom());
+        for (const auto action : skatepark::watch_buttons)
+            watch = std::max(watch, skatepark::watch_button_rect(action, viewport).bottom());
+        const Vec2 under_nothing = kinetra::FrameTimeGraph::origin(viewport);
+        CHECK(skatepark::ride_frame_times_origin(viewport) == under_nothing + Vec2{0, ride + gap});
+        CHECK(skatepark::watch_frame_times_origin(viewport) == under_nothing + Vec2{0, watch + gap});
+        watch_has_two_rows = watch_has_two_rows || watch > kinetra::SettingsOverlay::toolbar_height;
+    }
+    CHECK(watch_has_two_rows);
 }
