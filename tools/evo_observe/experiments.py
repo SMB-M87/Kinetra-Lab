@@ -179,7 +179,6 @@ def findings_of(experiments: list[Experiment], measured: dict[Setup, dict[str, l
 
 
 def stated(world: tuple[str, ...]) -> list[str]:
-    """The options a run gets: a large world that names no carcasses says so."""
     return [*world, "--carcasses", "off"] if "regions" in world and "--carcasses" not in world else [*world]
 
 
