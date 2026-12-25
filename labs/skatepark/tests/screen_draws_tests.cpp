@@ -297,19 +297,23 @@ TEST_CASE("The strip, the stick and the toolbar look as Kinetra draws them, over
 
 namespace {
 
-ui::TouchControlState touch_button(std::string label, Vec2 center, float radius = 26) {
-    return {
-        .kind = ui::TouchControlKind::button, .label = std::move(label), .center = center, .radius = radius};
+ui::TouchControlState touch_button(std::string label, Vec2 center, float radius = 26, bool held = false) {
+    return {.kind = ui::TouchControlKind::button,
+            .label = std::move(label),
+            .center = center,
+            .radius = radius,
+            .held = held};
 }
 
-ui::TouchControlState touch_stick(std::string label, Vec2 origin, Vec2 knob, float radius = 40) {
+ui::TouchControlState touch_stick(std::string label, Vec2 origin, Vec2 knob, float radius = 40,
+                                  bool held = true) {
     return {.kind = ui::TouchControlKind::stick,
             .label = std::move(label),
             .center = origin,
             .origin = origin,
             .radius = radius,
             .knob = knob,
-            .held = true};
+            .held = held};
 }
 
 struct Compared {
@@ -495,12 +499,11 @@ class Heap {
             const std::string label = labels.at(static_cast<std::size_t>(below(4)));
             const Vec2 at = somewhere();
             const float radius = static_cast<float>(14 + below(20));
-            const int across = below(2);
             const float reach = below(2) ? radius : -radius;
-            states.push_back(below(2)
-                                 ? touch_button(label, at, radius)
-                                 : touch_stick(label, at, across ? Vec2{reach, 0} : Vec2{0, reach}, radius));
-            states.back().held = below(2) == 1;
+            const Vec2 knob = below(2) ? Vec2{reach, 0} : Vec2{0, reach};
+            const bool stick = below(2) == 1, held = below(2) == 1;
+            states.push_back(stick ? touch_stick(label, at, knob, radius, held)
+                                   : touch_button(label, at, radius, held));
         }
         const float scale = ui::touch_scale(viewport_);
         return {[=, this](ui::Frame &frame, ScreenWords &) {
