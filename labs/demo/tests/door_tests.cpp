@@ -290,6 +290,10 @@ TEST_CASE("a group behind a door keeps out who waits before it for long, at 60 t
     require_no_arrival_before_the_door(60, 40);
 }
 
+TEST_CASE("a group behind a door keeps out who waits before it for long, at 120 ticks a second (#911)") {
+    require_no_arrival_before_the_door(120, 40);
+}
+
 TEST_CASE("who settled before a door that closes behind its stop waits there for the door (#911)") {
     auto group = wave(1, {{0.9f, 0}});
     group.enter.leave = false;
