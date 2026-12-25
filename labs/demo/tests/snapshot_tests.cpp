@@ -1,5 +1,6 @@
 #include "demo/snapshot.h"
 #include "demo/testing/scenes.h"
+#include "demo/testing/smoothed_paths.h"
 
 #include <kinetra/simulation/snapshot.h>
 #include <kinetra/simulation/state_text.h>
@@ -16,6 +17,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace demo;
@@ -376,6 +378,40 @@ TEST_CASE("a demo snapshot taken while agents steer by a flow field goes on as t
     CHECK(simulation.route_searches() > before);
     CHECK(again.route_searches() == simulation.route_searches());
     CHECK(again.fingerprint() == simulation.fingerprint());
+}
+
+TEST_CASE("a demo run with smoothed routes, assigned slots and flow fields at once goes on from a snapshot "
+          "as the run does (#247)") {
+    for (const auto &[scenario, has_fields] :
+         {std::pair{Scenario::fleet, false}, std::pair{Scenario::rally, true},
+          std::pair{Scenario::bottleneck, true}}) {
+        Simulation simulation(0, 11, scenario);
+        CAPTURE(simulation.name());
+        simulation.set_passing(true);
+        auto &paths = simulation.tuning().paths;
+        paths = demo::testing::smoothed_paths;
+        paths.flow_fields = true;
+        std::ptrdiff_t steered = 0;
+        for (int at = 0; at < 900; ++at) {
+            frame(simulation, {});
+            const auto &agents = simulation.population().agents();
+            steered += std::ranges::count_if(agents, &Agent::on_field);
+            if (at % 150 != 149)
+                continue;
+            CAPTURE(at);
+            auto again = restored(snapshot_of(simulation, std::uint64_t(at)));
+            REQUIRE(state_of(again) == state_of(simulation));
+            auto ran_on = simulation;
+            for (int i = 1; i <= 150; ++i) {
+                frame(ran_on, {});
+                frame(again, {});
+                CAPTURE(i);
+                REQUIRE(again.fingerprint() == ran_on.fingerprint());
+            }
+            REQUIRE(state_of(again) == state_of(ran_on));
+        }
+        CHECK((steered > 0) == has_fields);
+    }
 }
 
 TEST_CASE("the demo fingerprint changes with what decides how the simulation goes on") {

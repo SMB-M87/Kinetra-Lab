@@ -274,6 +274,7 @@ struct ScaledRun {
     std::vector<Vec2> positions, velocities, accelerations, steering_points;
     std::vector<float> angles, turns;
     std::vector<kinetra::PassingEvent> events;
+    std::ptrdiff_t on_field{};
 };
 
 struct ScaledModel {
@@ -335,6 +336,7 @@ ScaledRun run_scaled(const Scene &scene, const ScaledModel &model, float factor)
         result.steering_points.push_back(world.bodies().body(world.bodies().player()).position);
         for (const auto &agent : world.population().agents())
             result.steering_points.push_back(world.steering_point(agent));
+        result.on_field += std::ranges::count_if(world.population().agents(), &demo::Agent::on_field);
         const auto events = world.passing().events();
         result.events.insert(result.events.end(), events.begin(), events.end());
     }
@@ -383,6 +385,7 @@ void check_scaling(const Scene &scene, const ScaledModel &model) {
         report(first_unscaled(other.steering_points, base.steering_points, factor), "scaled steering point");
         report(first_changed(other.angles, base.angles), "angle");
         report(first_changed(other.turns, base.turns), "turn");
+        CHECK(other.on_field == base.on_field);
         REQUIRE(other.events.size() == base.events.size());
         for (std::size_t i = 0; i < base.events.size(); ++i) {
             const auto &a = base.events[i];
@@ -390,6 +393,7 @@ void check_scaling(const Scene &scene, const ScaledModel &model) {
             CHECK((b.kind == a.kind && b.plan == a.plan && b.movers == a.movers && b.outcome == a.outcome));
         }
     }
+    CHECK((base.on_field > 0) == model.paths.flow_fields);
 }
 }
 
@@ -408,6 +412,14 @@ TEST_CASE("scenes on smoothed routes and pursuit scaled by a power of two run bi
         for (const bool mixed_shapes : {false, true})
             check_scaling(scene, {.mixed_shapes = mixed_shapes, .paths = demo::testing::smoothed_paths});
     check_scaling(doorway(), {.wander = demo::WanderMode::route, .paths = demo::testing::smoothed_paths});
+}
+
+TEST_CASE("a doorway on flow fields scaled by a power of two runs bit for bit scaled (#247)" *
+          doctest::test_suite("long")) {
+    auto paths = demo::testing::smoothed_paths;
+    paths.flow_fields = true;
+    check_scaling(doorway(), {.paths = {.flow_fields = true}});
+    check_scaling(doorway(), {.mixed_shapes = true, .paths = paths});
 }
 
 TEST_CASE("finding: the doorway under legacy steering parts under every turn and a reorder" *
