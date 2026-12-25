@@ -210,7 +210,20 @@ TEST_CASE("Rush Hour's doors, stops and entrances leave room for a crowd (#911)"
     const auto doors = demo::scene_doors(layout);
     REQUIRE(doors.size() == 1);
     const auto &door = doors.front().body;
-    CHECK(2 * std::max(door.half_extents.x, door.half_extents.y) >= 1.7f);
+    constexpr float passable_everywhere = 2.8f;
+    CHECK(2 * std::max(door.half_extents.x, door.half_extents.y) >= passable_everywhere);
+    auto across = layout.walls;
+    std::ranges::sort(across, {}, [](const demo::Wall &wall) { return wall.center.x; });
+    int gaps = 0;
+    for (std::size_t i = 1; i < across.size(); ++i) {
+        const float gap =
+            across[i].center.x - across[i].half_size.x - (across[i - 1].center.x + across[i - 1].half_size.x);
+        if (gap > 0.01f) {
+            ++gaps;
+            CHECK(gap >= passable_everywhere);
+        }
+    }
+    CHECK(gaps == 1);
     std::size_t groups = 0;
     for (const auto &rule : layout.rules) {
         if (rule.open)
@@ -225,21 +238,38 @@ TEST_CASE("Rush Hour's doors, stops and entrances leave room for a crowd (#911)"
     CHECK(groups == 2);
 }
 
-TEST_CASE("Rush Hour lets everyone through for three minutes, by both ways, and never fills up (#911)" *
-          doctest::test_suite("long")) {
-    for (const bool reciprocal : {true, false}) {
+TEST_CASE(
+    "Rush Hour lets everyone through by both ways, never fills up, and its door keeps its seconds (#911)" *
+    doctest::test_suite("long")) {
+    struct Run {
+        bool reciprocal;
+        int rate, seconds, openings;
+    };
+    for (const auto &[reciprocal, rate, seconds, openings] :
+         {Run{true, 120, 180, 7}, Run{false, 120, 180, 7}, Run{true, 60, 360, 15}}) {
         CAPTURE(reciprocal);
+        CAPTURE(rate);
         demo::Simulation scene(0, 42, demo::Scenario::rush_hour);
         scene.set_reciprocal_avoidance(reciprocal);
+        const float standing_in = 2 * scene.bodies().world().contact_settings.penetration_slop;
         std::map<std::pair<std::uint32_t, std::uint32_t>, int> since;
         std::size_t most = 0;
         int longest = 0, opened = 0, through_door = 0, through_gap = 0;
+        int off_schedule = 0, held = 0, longest_held = 0;
         bool open = false;
-        for (int at = 0; at < 120 * 180; ++at) {
-            scene.update(demo::testing::tick, {});
+        for (int at = 0; at < rate * seconds; ++at) {
             const auto &door = scene.rules().doors().front();
+            const bool occupied =
+                std::ranges::any_of(scene.bodies().movers(), [&](kinetra::BodyHandle mover) {
+                    return !demo::clear_of(door.body, scene.bodies().body(mover), standing_in);
+                });
+            scene.update(1 / float(rate), {});
             opened += door.open && !open;
             open = door.open;
+            const bool due = at >= 12 * rate && (at - 12 * rate) % (24 * rate) < 12 * rate;
+            held = open && !due ? held + 1 : 0;
+            longest_held = std::max(longest_held, held);
+            off_schedule += open != due && !(open && occupied);
             std::map<std::pair<std::uint32_t, std::uint32_t>, int> inside;
             for (const auto &traveller : scene.rules().travellers()) {
                 const auto key = std::pair{traveller.body.slot, traveller.body.generation};
@@ -253,10 +283,12 @@ TEST_CASE("Rush Hour lets everyone through for three minutes, by both ways, and 
             most = std::max(most, inside.size());
             since = std::move(inside);
         }
-        CHECK(opened == 7);
+        CHECK(opened == openings);
+        CHECK(off_schedule == 0);
+        CHECK(longest_held < rate * 5);
         CHECK(through_door > 0);
         CHECK(through_gap > 0);
         CHECK(most <= 60);
-        CHECK(longest < 120 * 40);
+        CHECK(longest < rate * 40);
     }
 }

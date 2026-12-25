@@ -222,7 +222,7 @@ SceneLayout rush_hour() {
     layout.walls = {Wall::box({-15.25f, 0}, {6.75f, 0.6f}), Wall::box({-0.25f, 0}, {3.75f, 0.6f}),
                     Wall::box({14.75f, 0}, {7.25f, 0.6f}), Wall::box({-6.25f, 0}, {2.25f, 0.35f})};
     layout.walls.back().name = "west";
-    const EnterPlan north{6, {{1, 9}, {8, 13}}, {{5.75f, 3}, {6, -12}}};
+    const EnterPlan north{6, {{1, 9}, {8, 13}}, {{6, -12}}};
     const EnterPlan south{10, {{-6.5f, -13}, {0.5f, -9}}, {{-3, 12}}};
     layout.rules = {{.at = 4, .every = 7, .enter = north},
                     {.at = 2, .every = 7, .enter = south},
