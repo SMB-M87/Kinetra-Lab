@@ -849,9 +849,10 @@ void MakeWay::forget_waits(Goals &goals) {
 }
 
 void MakeWay::steer_yields(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion) {
+    const bool planned = plans_drive(motion.settings);
     for (std::size_t i = 0; i < fleet.yields.size(); ++i) {
         auto &yield = fleet.yields[i];
-        if (!yield || fleet.controls[i])
+        if (!yield || (!planned && fleet.controls[i]))
             continue;
         const auto &m = fleet.movers[i];
         if (finite(m.body.position))
@@ -864,8 +865,11 @@ void MakeWay::steer_yields(const FloorPlan &floor, Fleet &fleet, const PerTickSe
         yield->arrived = yield->arrived || (distance(m.body.position, yield->route.route().back()) <
                                                 motion.scaled(final_approach_mm) &&
                                             length(m.body.velocity) < motion.stop_speed);
-        fleet.controls[i] =
-            TrafficControl{yield_control, yield->route.route().front(), yield->route.route().size() == 1};
+        if (!fleet.controls[i])
+            fleet.controls[i] =
+                TrafficControl{yield_control, yield->route.route().front(), yield->route.route().size() == 1};
+        if (planned)
+            continue;
         const auto &follower = fleet.movers[yield->beneficiary];
         const Vec2 ahead = limited(
             follower.route.route().empty() ? Vec2{} : follower.route.route().front() - follower.body.position,

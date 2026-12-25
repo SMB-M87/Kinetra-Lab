@@ -621,6 +621,10 @@ void Planning::steer(Goals &goals) {
         if (!found_[index])
             continue;
         auto &mover = goals.fleet.movers[index];
+        if (goals.fleet.yields_to_cycle(index)) {
+            goals.fleet.yields[index]->route.follow(places_ahead(plans_[index]));
+            continue;
+        }
         mover.route.follow(places_ahead(plans_[index]));
         goals.fleet.progress[index].best_remaining =
             polyline_length(mover.body.position, mover.route.route());
@@ -635,12 +639,13 @@ void Planning::hold(Fleet &fleet) const {
             continue;
         if (waits_until_departure(index))
             fleet.progress[index].no_progress = 0;
+        const auto &way = fleet.yields_to_cycle(index) ? fleet.yields[index]->route : mover.route;
         const auto stop = std::ranges::find_if(plan.claimed, [&](const TrajectorySegment &segment) {
             return !moves(segment) && segment.end > now_;
         });
         const auto moves_after = std::count_if(stop, plan.claimed.end(), moves) +
                                  std::ranges::count_if(after_the_claim(plan), moves);
-        if (moves_after > 0 && std::ssize(mover.route.route()) <= moves_after + 1)
+        if (moves_after > 0 && std::ssize(way.route()) <= moves_after + 1)
             fleet.controls[index] = TrafficControl{plan_control, stop->to, false};
     }
 }

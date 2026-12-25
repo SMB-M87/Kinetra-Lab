@@ -1,4 +1,6 @@
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/simulation/detail/goals.h"
+#include "i4sim/simulation/detail/make_way.h"
 #include "i4sim/simulation/detail/motion_step.h"
 #include "i4sim/simulation/detail/planning.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
@@ -1070,6 +1072,16 @@ struct DrivenFloor : SetFloor {
         fleet.movers[mover].route.follow({goal});
     }
 
+    void yield_to(std::size_t mover, Vec2 refuge) {
+        fleet.yields.resize(fleet.movers.size());
+        fleet.yields[mover].emplace().route.follow({refuge});
+    }
+
+    void steer() {
+        detail::Goals goals{floor, fleet, traffic, passing, log, motion, 0};
+        planning.steer(goals);
+    }
+
     void hold() {
         fleet.controls.assign(fleet.movers.size(), std::nullopt);
         planning.hold(fleet);
@@ -1084,6 +1096,7 @@ struct DrivenFloor : SetFloor {
     detail::Traffic traffic{floor};
     detail::PredictivePassing passing;
     detail::MotionStep motion_step;
+    detail::EventLog log;
 };
 }
 
@@ -1149,6 +1162,69 @@ TEST_CASE("a mover without a plan waits for the mover on the place it needs") {
     set.step();
     REQUIRE_FALSE(set.plan(0).planned);
     CHECK(set.holders(0) == std::vector<std::size_t>{1});
+}
+
+TEST_CASE("a mover that makes way drives its plan to the refuge and keeps the route to its goal") {
+    const Vec2 goal = cell(11, 6), refuge = cell(6, 11);
+    DrivenFloor set(crossing_lanes({cell(6, 1), cell(1, 6)}));
+    set.send_along(1, goal);
+    set.yield_to(1, refuge);
+    set.step();
+    REQUIRE(set.plan(1).planned);
+    CHECK(set.plan(1).destination == refuge);
+    set.steer();
+    const auto route = set.fleet.movers[1].route.route();
+    CHECK(std::vector<Vec2>(route.begin(), route.end()) == std::vector<Vec2>{goal});
+    const auto way = set.fleet.yields[1]->route.route();
+    CHECK(way.size() > 1);
+    CHECK(way.back() == refuge);
+}
+
+TEST_CASE("a mover that makes way stops where its plan to the refuge stops") {
+    DrivenFloor set(crossing_lanes({cell(1, 6), cell(6, 1)}));
+    set.send_along(0, cell(11, 6));
+    set.send(1, cell(11, 6));
+    set.fleet.movers[1].route.follow(std::vector<Vec2>(30, cell(11, 6)));
+    set.yield_to(1, cell(6, 11));
+    set.step();
+    int stood = 0;
+    for (const double until = set.now + 10; set.now < until && set.fleet.movers[0].moving(); set.drive()) {
+        set.steer();
+        set.hold();
+        if (set.planning.waits_until_departure(1)) {
+            ++stood;
+            REQUIRE(set.fleet.controls[1]);
+            CHECK(set.fleet.controls[1]->zone == detail::plan_control);
+            CHECK(set.fleet.controls[1]->target == set.fleet.movers[1].body.position);
+        }
+        detail::MakeWay::steer_yields(set.floor, set.fleet, set.motion);
+    }
+    CHECK(stood > 20);
+}
+
+TEST_CASE("a mover that makes way by its plan is steered on past its stops, and holds nobody up") {
+    for (const bool planned : {true, false}) {
+        CAPTURE(planned);
+        DrivenFloor set(one_lane({cell(4, 6), cell(5, 6)}));
+        set.motion.settings.planning.reservations = planned;
+        set.send_along(0, cell(11, 6));
+        set.send_along(1, cell(2, 6));
+        set.yield_to(1, cell(5, 6));
+        set.fleet.yields[1]->beneficiary = 0;
+        set.fleet.controls.assign(2, std::nullopt);
+        set.fleet.movers[1].body.velocity = {1, 0};
+        detail::MakeWay::steer_yields(set.floor, set.fleet, set.motion);
+        CHECK(set.fleet.controls[0].has_value() != planned);
+        REQUIRE(set.fleet.controls[1]);
+        CHECK(set.fleet.controls[1]->zone == detail::yield_control);
+
+        set.fleet.controls.assign(2, std::nullopt);
+        set.fleet.controls[1] = detail::TrafficControl{detail::plan_control, cell(4, 6), false};
+        set.fleet.movers[1].body.velocity = {};
+        detail::MakeWay::steer_yields(set.floor, set.fleet, set.motion);
+        CHECK(set.fleet.controls[1]->zone == detail::plan_control);
+        CHECK(set.fleet.yields[1]->arrived == planned);
+    }
 }
 
 TEST_CASE("the planner's reservations are the claims of all plans after every tick, whatever stops a mover") {
