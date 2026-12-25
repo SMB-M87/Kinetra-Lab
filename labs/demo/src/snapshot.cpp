@@ -48,7 +48,7 @@ using kinetra::StateWriter;
 namespace {
 
 constexpr std::string_view state_tag = "demo-state";
-constexpr std::uint32_t state_version = 2;
+constexpr std::uint32_t state_version = 3;
 constexpr std::size_t most_stored_rules = 4096;
 
 [[noreturn]] void invalid(const std::string &what) {

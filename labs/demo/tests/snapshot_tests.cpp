@@ -244,6 +244,40 @@ TEST_CASE("a demo snapshot refuses flow field lines of the old length and a walk
                          std::runtime_error);
 }
 
+TEST_CASE("a demo snapshot saved before the walk of the flow fields is refused by its version (#247)") {
+    Simulation simulation(0, 5, Scenario::rally);
+    for (int at = 0; at < 30; ++at)
+        frame(simulation, {});
+    const auto text = snapshot_of(simulation, 30);
+    REQUIRE_NOTHROW(restored(text));
+    auto layout = text;
+    for (const std::string name : {"tuning.paths", "counts"}) {
+        CAPTURE(name);
+        const auto line = layout.find("\n" + name + " ");
+        REQUIRE(line != std::string::npos);
+        const auto end = layout.find('\n', line + 1);
+        const auto last = layout.rfind(' ', end);
+        REQUIRE(last > line + name.size() + 1);
+        layout.erase(last, end - last);
+    }
+    const auto as_version = [](const std::string &from, std::uint32_t older, const std::string &tag) {
+        const auto at = from.find(tag);
+        REQUIRE(at != std::string::npos);
+        const auto number = at + tag.size();
+        return from.substr(0, number) + std::to_string(older) + from.substr(from.find(' ', number));
+    };
+    REQUIRE(snapshot_version == 3);
+    for (const std::uint32_t older : {1u, 2u}) {
+        CAPTURE(older);
+        const auto refusal = "version " + std::to_string(older) + " is not supported, only 3";
+        const auto state = as_version(layout, older, "demo-state ");
+        CHECK_THROWS_WITH_AS(restored(state), doctest::Contains(("Invalid demo state: " + refusal).c_str()),
+                             std::runtime_error);
+        CHECK_THROWS_WITH_AS(restored(as_version(state, older, "kinetra-snapshot 1 demo ")),
+                             doctest::Contains(("Demo snapshot " + refusal).c_str()), std::runtime_error);
+    }
+}
+
 TEST_CASE("a demo snapshot taken while agents steer by a flow field goes on as the run did (#247)") {
     Simulation simulation(0, 5, Scenario::rally);
     simulation.tuning().paths.flow_fields = true;
