@@ -45,6 +45,7 @@ The picture has room for 12 generations of 9 creatures. In a larger family the l
 | AGAIN, after a win | A new run on the next seed: another founder, and food in other spots |
 | TRY AGAIN, after a loss | The same seed and founder once more. Left alone it would end the same way, so what you do differently decides |
 | LOOK IN LAB | Opens this run in [LAB](Evo-playing#two-views-play-and-lab), where the world goes on. PLAY brings the card back, with the ending it had |
+| SEND and your line's name | Takes a creature of this run [into the open world](Evo-playing-newcomer), where its line has to last by its own strength |
 | LAUNCHER | Back to the start menu |
 
 Space, Enter, the A button of a gamepad, or a press anywhere beside the buttons does the same as the first button. For half a second after the card appears nothing reacts, so a click meant for the world does not start a new run. SETTINGS, [GIF](Launcher-overlays-gif) and `?` keep working, and `?` explains every part of the card.
@@ -53,7 +54,7 @@ The rules you changed in LAB stay, as they do with RESTART. TRY AGAIN with other
 
 ## Which worlds end
 
-Only a world with one founder and without newcomers has an ending: the four cards, and in the lab's own program `--one-founder` with `--settle`, in the meadow, on the river map and in the large world. A world of many families is no single story.
+Only a world with one founder and without newcomers has an ending: the launcher's four places to start, and in the lab's own program `--one-founder` with `--settle`, in the meadow, on the river map and in the large world. A world of many families is no single story. In the open world only [a line that was sent in](Evo-playing-newcomer#lasted-or-died-out) gets a card, and the world goes on after it.
 
 - **A world loaded with `--load-world`** has no ending, because it goes on under the lab's ordinary rules, in which newcomers walk in.
 - **A world that was already past its first field when it began** is not won by that field, since you did not play it. It can still be lost.

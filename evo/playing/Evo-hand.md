@@ -44,7 +44,7 @@ The [LAB view](Evo-playing#two-views-play-and-lab) adds tools for experiments to
 - **DROUGHT** (5) halves the growth of all wild food for a minute, wherever you click. Fields ripen as before. A second click during a drought does nothing. With [plants under a star](Evo-bodies-and-ecology-plants) the loss is smaller than half, because thinned plants are less crowded and grow back faster.
 - **HUNTERS** (6) releases a pack of three hunters around the pointer, or fewer if the world is nearly full.
 
-HUNTERS needs an example to copy. In the lab's own program that is the world's own hunter founder or a pupil that goes to school for it before the window opens. The launcher's four cards and the world of the release use [one that is stored](Evo-schools-and-duels-world#the-hunter-beside-the-world). A world you load with `--load-world` that has no hunters has none, so there the tool stays dimmed.
+HUNTERS needs an example to copy. In the lab's own program that is the world's own hunter founder or a pupil that goes to school for it before the window opens. The launcher's cards use [one that is stored](Evo-schools-and-duels-world#the-hunter-beside-the-world). A world you load with `--load-world` that has no hunters has none, so there the tool stays dimmed.
 
 The hunters you release are not replaced when they die. They live as long as they catch enough.
 

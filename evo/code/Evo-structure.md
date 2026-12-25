@@ -86,6 +86,7 @@ Names without a class are members of `World`. The files are in [src/](https://gi
 | Pushing bodies apart | `part()` | `world.cpp` |
 | Birth, death, newcomers | `breed_and_die()`, `rescue()` | `world.cpp` |
 | A [line sent in](Evo-schools-and-duels-world#send-a-creature-of-your-own), its file and its report | `admit_line()`; `read_newcomer()`, `NewcomerWatch`, `line_report()` | `newcomer.cpp` |
+| Where a line goes from the window, and [its way in](Evo-playing-newcomer#in-the-code) | `open_world_destination()`, `walk_in()`, `let_in()` | `destination.cpp` |
 | Food | `grow_food()`; `grow_plants()` and `Plants` | `world.cpp`, `ecology.cpp` |
 | The [ground that wears, and the seasons](Evo-ground) | `Ground`, `Climate`; `wear_ground()`, `food_season()` | `ground.cpp`, `climate.cpp`; `settling.cpp`, `world.cpp` |
 | [Carcasses, and children that grow](Evo-carcasses-and-growth) | `Carcasses`; `lay_carcass()`, `feed_on_carcasses()`, `decay_carcasses()`; `young()`, `grow_out_of_walls()` | `carcass.cpp`, `genes.cpp`, `world.cpp` |

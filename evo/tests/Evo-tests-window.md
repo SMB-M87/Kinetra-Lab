@@ -70,7 +70,7 @@ Both are tried without a window, on sizes from a phone to a desktop.
 
 On the map no name may overlap another or leave the map, at any size of the land ([places_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/places_tests.cpp)). A tap within 22 pixels of a place puts the camera inside it, and the world's fingerprint stays the same. A place fills when the line reaches it, not when the camera does.
 
-The [card at the end](Evo-playing-end) and its three buttons must fit from 360 pixels wide to a phone on its side ([end_screen_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/end_screen_tests.cpp)). Every key, click and tap that starts the next run is tried, also too early, and none of them may reach the world or the hand behind the card.
+The [card at the end](Evo-playing-end) and its buttons, SEND among them, must fit from 360 pixels wide to a phone on its side ([end_screen_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/end_screen_tests.cpp)). Every key, click and tap that starts the next run is tried, also too early, and none of them may reach the world or the hand behind the card.
 
 ## Fingers
 

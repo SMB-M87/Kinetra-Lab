@@ -33,7 +33,7 @@ Around and between them is the ground of the [open world](Evo-habitats#the-open-
 
 ## Four starts
 
-A card in the launcher is a place to begin. The world is the same behind each.
+Four of the launcher's cards are a place to begin. The world is the same behind each; only the fifth, OPEN WORLD, opens [another](Evo-schools-and-duels-world).
 
 | Card | Begins | Good to know |
 | --- | --- | --- |

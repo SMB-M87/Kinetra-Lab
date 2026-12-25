@@ -6,9 +6,10 @@ Evo used to offer its places as separate small worlds, and a family in them had 
 
 - [One world instead of four](#one-world-instead-of-four)
 - [Where the places lie](#where-the-places-lie)
-- [Four cards and a map](#four-cards-and-a-map)
+- [The cards and a map](#the-cards-and-a-map)
 - [What counts as winning](#what-counts-as-winning)
 - [What the card does](#what-the-card-does)
+- [A line sent into the open world](#a-line-sent-into-the-open-world)
 - [No picture of then and now](#no-picture-of-then-and-now)
 
 [Evo: decisions](Evo-decisions) · [Documentation index](Home)
@@ -31,9 +32,11 @@ A small world shows one thing and then has nothing more to show. In a large one 
 
 **The places do not move with the seed.** A name on the map then means the same in every run.
 
-## Four cards and a map
+## The cards and a map
 
-**Every card starts the same world.** What a player chooses is where to begin, so the cards ONE LINE, MAZE, RIFT and RIVER fill one page, and the stored world of four tribes has no card any more. Older names of `--habitat` start at the place that fits best, so an old link keeps working.
+**Four cards start the same world.** What a player chooses there is where to begin, so ONE LINE, MAZE, RIFT and RIVER fill the first page. OPEN WORLD stands alone on the second, because it asks something else: can a line last among strangers? It always opens the release's world and not one you stored, so the card shows everybody the same.
+
+**An old link keeps working.** Older names of `--habitat` start at the place that fits best. `open-world` is one of them and opens ONE LINE, so the fifth card is called `release-world`.
 
 **The map names the places before the family finds them**, dim and as an outline. It fills one in when the line gets there, which shows what there is still to find. A finger is not precise and a place may be a few pixels wide, so a tap within 22 pixels of one counts. A name that finds no room is left out rather than drawn over another.
 
@@ -54,6 +57,22 @@ A small world shows one thing and then has nothing more to show. In a large one 
 **LAB goes on.** LOOK IN LAB is for finding out why, and a world that stands still explains little. A run keeps its first ending all the same.
 
 **CART and MINE stand on the card only**, because the top row of a phone has no room for more steps. A cart is read from the world's count of carts, since a new event for it would have changed every stored world.
+
+## A line sent into the open world
+
+What a player sees is described in [sending a creature](Evo-playing-newcomer).
+
+**A button on the end card, and no screen in between.** That is the shortest way at the moment you care about the line. A list of kept creatures would put a screen before the world, and a place in the hand would be hard to discover.
+
+**Eight walk in, scattered, as a tribe of their own.** In a trial a single newcomer nearly always died at once, which tells you nothing; with eight the outcome is open. Inside an old tribe the line could not be counted, and it would inherit that tribe's crafts.
+
+**No rescue.** Of a line that is brought back you cannot say that it lasted.
+
+**Thirty minutes.** By then lines differ most, and at eight times the speed it takes under four minutes.
+
+**A creature travels as a file you handle yourself.** So there are no accounts and nothing to moderate. The file ends in `.txt`, because phones gray out types they do not know. It comes from a stranger, so its length, its name and its brain are checked before it touches the world.
+
+**A press prefers the creature under the pointer, then a name.** Zoomed out, a creature is a few pixels wide and its name is what you can hit.
 
 ## No picture of then and now
 
