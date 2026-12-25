@@ -134,6 +134,8 @@ VariantPlanning parse_variant_planning(const std::string &json, const std::strin
             flag = &planning.settings.wait_for_graph;
         else if (item.key() == "detourClearance")
             flag = &planning.settings.detour_clearance;
+        else if (item.key() == "reservations")
+            flag = &planning.settings.reservations;
         else if (item.key() == "planOnly")
             flag = &planning.plan_only;
         else
@@ -142,6 +144,8 @@ VariantPlanning parse_variant_planning(const std::string &json, const std::strin
             throw std::runtime_error(context + "." + item.key() + " must be true or false");
         *flag = item.value().get<bool>();
     }
+    if (planning.plan_only && planning.settings.reservations)
+        throw std::runtime_error(context + ".planOnly and reservations exclude each other");
     return planning;
 }
 
@@ -179,6 +183,9 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
         settings.geometry = parse_geometry_settings(parts.geometry, context + ".geometry");
         auto planning = parse_variant_planning(parts.planning, context + ".planning");
         settings.planning = planning.settings;
+        if (plans_drive(settings) && !can_drive_by_plans(settings))
+            throw std::runtime_error(context + ".planning.reservations needs path planning, waitForGraph and "
+                                               "geometry.guaranteedAvoidance");
         variants_.push_back({name, settings, parse_variant_transform(parts.transform, context + ".transform"),
                              planning.plan_only});
         if (seconds_ * variants_.back().settings.steps_per_second > double(most_ticks))

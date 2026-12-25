@@ -187,6 +187,7 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_i4sim_tests PREFIX kinetra_i4sim
         SOURCES tests/simulation_tests.cpp tests/snapshot_tests.cpp tests/disruption_tests.cpp
             tests/planning_tests.cpp tests/assignment_tests.cpp tests/plan_only_tests.cpp
+            tests/reservation_tests.cpp
         LIBRARIES kinetra_i4sim_floor_changes nlohmann_json::nlohmann_json)
     kinetra_lab_label_long(kinetra_i4sim_tests kinetra_i4sim --test-suite=long)
     kinetra_i4sim_bundle_blueprints(kinetra_i4sim_tests)

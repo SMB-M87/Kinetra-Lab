@@ -209,8 +209,17 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "variants.a.geometry.exactPredicates must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"planning": "all"})"}}),
            "variants.a.planning must be a JSON object");
-    expect(fault({"test-environment"}, {{"a", R"({"planning": {"reservations": true}})"}}),
-           "Unknown property in variants.a.planning: reservations");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"reservations": "on"}})"}}),
+           "variants.a.planning.reservations must be true or false");
+    for (
+        const auto *settings :
+        {R"({"planning": {"reservations": true, "waitForGraph": true}})",
+         R"({"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "planning": {"reservations": true}})"})
+        expect(fault({"test-environment"}, {{"a", settings}}),
+               "variants.a.planning.reservations needs path planning, waitForGraph and "
+               "geometry.guaranteedAvoidance");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"reservations": true, "planOnly": true}})"}}),
+           "variants.a.planning.planOnly and reservations exclude each other");
     expect(fault({"test-environment"}, {{"a", R"({"planning": {"waitForGraph": 1}})"}}),
            "variants.a.planning.waitForGraph must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"planning": {"detourClearance": null}})"}}),

@@ -56,6 +56,22 @@ std::array<Claim, 2> claims(const MoverPlan &plan, double now) {
     return result;
 }
 
+Vec2 planned_goal(const Fleet &fleet, const PerTickSettings &motion, std::size_t index) {
+    return plans_drive(motion.settings) && fleet.yields_to_cycle(index)
+               ? fleet.yields[index]->route.route().back()
+               : fleet.movers[index].destination;
+}
+
+std::vector<Vec2> places_ahead(const MoverPlan &plan) {
+    std::vector<Vec2> places;
+    for (const auto &segment : plan.segments)
+        if (segment.from != segment.to)
+            places.push_back(segment.to);
+    if (places.empty())
+        places.push_back(plan.destination);
+    return places;
+}
+
 Claim wait_at_end(const MoverPlan &plan) {
     const double until = claimed_until(plan);
     const auto last = std::ranges::find_if(
@@ -356,10 +372,11 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
             }
             continue;
         }
-        if (!plan.moving || mover.destination != plan.destination) {
+        const Vec2 goal = planned_goal(fleet, motion, index);
+        if (!plan.moving || goal != plan.destination) {
             ++counts_.goals;
             plan.moving = true;
-            plan.destination = mover.destination;
+            plan.destination = goal;
             plan.given = now;
             plan.promised.reset();
             plan.blocked = false;
@@ -386,6 +403,7 @@ void Planning::update(const FloorPlan &floor, const Fleet &fleet, const PerTickS
         ignored_.assign(plans_.size(), 0);
     }
     pending_.assign(plans_.size(), PlanCause::none);
+    found_.assign(plans_.size(), 0);
     const bool changed = !built || closed_ != floor.closed_aisles();
     if (changed)
         close(floor);
@@ -411,6 +429,7 @@ void Planning::update(const FloorPlan &floor, const Fleet &fleet, const PerTickS
         if (mover.given == now)
             mover.promised = found ? std::optional(mover.segments.back().start) : std::nullopt;
         counts_.extend_failed += cause == PlanCause::extend && !found;
+        found_[*next] = found;
         mover.blocked = !found;
         mover.freed = false;
         if (found || !still_blocked) {
@@ -420,6 +439,17 @@ void Planning::update(const FloorPlan &floor, const Fleet &fleet, const PerTickS
     }
     counts_.goals_without_plan += std::uint64_t(std::ranges::count_if(
         plans_, [now](const MoverPlan &plan) { return plan.moving && plan.given == now && !plan.promised; }));
+}
+
+void Planning::steer(Goals &goals) {
+    for (std::size_t index = 0; index < found_.size(); ++index) {
+        if (!found_[index])
+            continue;
+        auto &mover = goals.fleet.movers[index];
+        mover.route.follow(places_ahead(plans_[index]));
+        goals.fleet.progress[index].best_remaining =
+            polyline_length(mover.body.position, mover.route.route());
+    }
 }
 
 PlanCheck Planning::check(const Fleet &fleet) const {

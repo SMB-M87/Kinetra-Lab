@@ -152,6 +152,8 @@ std::uint64_t Simulation::fingerprint() const {
 }
 
 void Simulation::store(std::ostream &out) const {
+    if (plans_drive(motion_))
+        throw std::runtime_error("i4sim state: a run with reservations cannot be stored yet");
     out << (plans(motion_)           ? planning_state_heading
             : floor_changes_.empty() ? state_heading
                                      : changed_state_heading)

@@ -1,6 +1,7 @@
 #pragma once
 #include "i4sim/simulation/detail/fleet.h"
 #include "i4sim/simulation/detail/floor_plan.h"
+#include "i4sim/simulation/detail/goals.h"
 #include "i4sim/simulation/detail/per_tick_settings.h"
 
 #include <kinetra/simulation/reservations.h>
@@ -46,6 +47,7 @@ struct PlanCheck {
 class Planning {
   public:
     void update(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion, double now);
+    void steer(Goals &goals);
 
     std::span<const MoverPlan> plans() const { return plans_; }
     const kinetra::ReservationTable &reservations() const { return table_; }
@@ -90,6 +92,7 @@ class Planning {
     std::vector<std::uint8_t> ignored_;
     std::vector<MoverPlan> plans_;
     std::vector<PlanCause> pending_;
+    std::vector<std::uint8_t> found_;
     std::vector<float> node_margins_;
     PlanningCounts counts_;
 };

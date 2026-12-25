@@ -118,25 +118,34 @@ void Simulation::configure_motion(MotionSettings settings) {
     if (!(step.speed > 0) || !(step.acceleration_limit > 0) || !std::isfinite(step.speed) ||
         !std::isfinite(step.acceleration_limit))
         throw std::invalid_argument("Invalid motion settings");
+    if (plans_drive(settings) && !can_drive_by_plans(settings))
+        throw std::invalid_argument(
+            "Reservations need path planning, the wait-for graph and guaranteed avoidance");
+    const MotionSettings &in_force = step.settings;
     const bool heatmap_changes =
         settings.heatmap != motion_.heatmap || route_ties(settings) != route_ties(motion_);
     const bool routes_change = heatmap_changes || settings.path_planning != motion_.path_planning;
-    const bool passing_ends = PredictivePassing::enabled(motion_) && !PredictivePassing::enabled(settings);
+    const bool passing_ends =
+        PredictivePassing::enabled(step_.settings) && !PredictivePassing::enabled(in_force);
     const auto right_of_way_runs = [](const MotionSettings &motion) {
         return motion.right_of_way && supports_right_of_way(motion.profile);
     };
-    const bool right_of_way_ends = right_of_way_runs(motion_) && !right_of_way_runs(settings);
+    const bool right_of_way_ends = right_of_way_runs(step_.settings) && !right_of_way_runs(in_force);
     traffic_.configure(floor_, step);
     for (auto &m : fleet_.movers) {
         auto &coordination = m.coordination;
-        if (!settings.junction_traffic)
+        if (!in_force.junction_traffic)
             coordination.junction_waiting = false;
-        if (!settings.corridor_traffic)
+        if (!in_force.corridor_traffic)
             coordination.corridor_waiting = coordination.corridor_retreating = false;
         if (!coordination.junction_waiting && !coordination.corridor_waiting)
             coordination.exit_waiting = false;
     }
     fleet_.stops.clear();
+    if (settings.planning.reservations != motion_.planning.reservations || settings.speed != motion_.speed ||
+        settings.acceleration_limit != motion_.acceleration_limit ||
+        settings.steps_per_second != motion_.steps_per_second)
+        planning_ = {};
     if (settings.steps_per_second != motion_.steps_per_second) {
         if (ticks_ > (step_changes_.empty() ? 0 : step_changes_.back().ticks))
             step_changes_.push_back({ticks_, time(), motion_.steps_per_second});
@@ -166,7 +175,7 @@ void Simulation::configure_motion(MotionSettings settings) {
         if (!settings.parking_traffic && m.goal_source == GoalKind::parking_staging)
             goals().set(m, m.parking);
         else if (m.moving() && m.goal_source != GoalKind::making_way &&
-                 (routes_change || (m.detour && !settings.route_recovery))) {
+                 (routes_change || (m.detour && !in_force.route_recovery))) {
             const auto goal = m.goal_source;
             goals().set(m, m.destination);
             m.goal_source = goal;
@@ -289,6 +298,10 @@ void Simulation::tick() {
         floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
     auto goals_now = goals();
     goals_now.coordinate_parking();
+    if (plans_drive(motion_)) {
+        planning_.update(floor_, fleet_, step_, time_at(ticks_ - 1));
+        planning_.steer(goals_now);
+    }
     motion_step_.run(goals_now, production_);
     production_.update(goals_now);
     turn_shuttle();

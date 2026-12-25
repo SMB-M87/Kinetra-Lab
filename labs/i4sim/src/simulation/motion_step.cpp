@@ -17,8 +17,8 @@ bool follow_route(Goals &goals, std::size_t i) {
         return false;
     const bool temporary = m.goal_source == GoalKind::making_way;
     const bool yielding = goals.fleet.yields_to_cycle(i);
-    if (!temporary && !yielding && !m.detour && ++tracking.replan >= goals.motion.replan &&
-        tracking.no_progress >= goals.motion.obstruction) {
+    if (!plans_drive(goals.motion.settings) && !temporary && !yielding && !m.detour &&
+        ++tracking.replan >= goals.motion.replan && tracking.no_progress >= goals.motion.obstruction) {
         auto route = plan_route(goals.floor, goals.fleet, goals.motion, i, m.destination);
         if (!route.empty()) {
             m.route.follow(std::move(route));

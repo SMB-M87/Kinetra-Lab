@@ -79,6 +79,7 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     const auto started = std::chrono::steady_clock::now();
     std::vector<kinetra::Vec2> previous(simulation.fleet().movers.size());
     std::size_t events_logged = 0;
+    std::uint64_t plans_before = 0;
     for (; result.ticks < options.ticks && simulation.running(); ++result.ticks) {
         if (result.ticks == options.warmup_ticks) {
             warm_completed = simulation.production().completed();
@@ -89,12 +90,16 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
             warm_events = simulation.event_log().events().size();
         }
         simulation.tick();
-        if (options.plan_only) {
-            const auto plans_before = planner.counts().plans;
+        if (options.plan_only)
             planner.update(simulation.floor_plan(), simulation.fleet(), plan_settings, simulation.time());
+        if (options.plan_only || plans_drive(settings)) {
             const auto planned = std::chrono::steady_clock::now();
-            if (planner.counts().plans != plans_before)
-                result.plan_only.add(planner.check(simulation.fleet()), planner.plans(), simulation.time());
+            const auto &made = options.plan_only ? planner : simulation.planning();
+            const double at =
+                options.plan_only ? simulation.time() : simulation.time_at(simulation.ticks() - 1);
+            if (made.counts().plans != plans_before)
+                result.plan_only.add(made.check(simulation.fleet()), made.plans(), at);
+            plans_before = made.counts().plans;
             check_time += std::chrono::steady_clock::now() - planned;
         }
         if (options.log) {
@@ -158,7 +163,7 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     result.unguarded_solves = simulation.motion().unguarded_solves();
     if (options.keep_events)
         result.events.assign(events.begin(), events.end());
-    result.plan_only.counts = planner.counts();
+    result.plan_only.counts = plans_drive(settings) ? simulation.planning().counts() : planner.counts();
     result.disruptions = simulation.disruptions().size();
     return result;
 }
