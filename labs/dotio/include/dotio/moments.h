@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dotio/entities/pickups.h"
+
 #include <kinetra/simulation/math.h>
 #include <kinetra/view/input.h>
 
@@ -17,6 +19,11 @@ enum class MomentKind {
     enemy_hit,
     kill,
     touch,
+    gift,
+    ally_freed,
+    ally_fallen,
+    cage_closed,
+    hunter_called,
     death,
 };
 
@@ -28,6 +35,9 @@ struct Moment {
     std::size_t slot{};
     std::uint64_t generation{};
     std::size_t hunters_left{};
+    GiftKind gift{};
+    int portions{1};
+    float size{1};
 };
 
 [[nodiscard]] bool hunting(const Enemy &enemy);
