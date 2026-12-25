@@ -63,6 +63,22 @@ TEST_CASE("Riders ride one bare part: a floor, grass on hills, a bowl") {
     }
 }
 
+TEST_CASE("Three riders who share the only part all ride it within a minute, and nobody waits long") {
+    const auto park = bump_aslant(12);
+    REQUIRE(park_problems(park).empty());
+    for (std::uint32_t seed = 1; seed <= 14; ++seed) {
+        CAPTURE(seed);
+        Watch watch(park, 3, seed);
+        REQUIRE(watch.riders.count() == 3);
+        watch.go(60);
+        watch.check_ride();
+        for (std::size_t rider = 0; rider < watch.riders.count(); ++rider) {
+            CAPTURE(rider);
+            CHECK(watch.riders.rides(rider)[1] > 0);
+        }
+    }
+}
+
 TEST_CASE("Riders who fill a small floor keep moving, as on a large one") {
     for (const float side : {9.f, 12.f})
         for (const std::uint32_t seed : {1u, 2u, 3u}) {
