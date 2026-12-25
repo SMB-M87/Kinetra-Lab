@@ -1261,7 +1261,7 @@ try: Drop food in an empty corner and watch the squares light up.
 ```card id=evo.lab.see_ground
 title: GROUND
 what: How rich the soil is, a percentage per square: 100 is ordinary, 0 is worn out.
-why: Eating, feet and smoke wear it, ash feeds it, and food grows best on the richest of it.
+why: Eating, feet and smoke wear it; ash and bodies left lying feed it. Food grows best where it is rich.
 try: Compare the squares around a busy camp with those where nobody comes.
 ```
 
@@ -1351,8 +1351,8 @@ try: Follow a creature and count its gold lines.
 
 ```card id=evo.overlay.ground
 title: Ground
-what: How rich this soil is in percent; the paler, the more worn. Zoomed out, a square is an average.
-why: Less food grows on worn soil; left alone it returns to what its place gives.
+what: How rich this soil is in percent; the paler, the poorer. Zoomed out, a square is an average.
+why: Less food grows on poor soil. Worn soil recovers to what its own place gives, less in some.
 try: Come back to a square after a camp has left it.
 ```
 
