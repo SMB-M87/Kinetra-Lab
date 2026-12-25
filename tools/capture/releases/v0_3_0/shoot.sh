@@ -29,9 +29,9 @@ world() {
     shift 2
     [[ -f $dir/$name.world ]] || "$bin" "$@" --seconds "$seconds" --save-world "$dir/$name.world" > "$dir/$name.census" 2>&1
 }
-world stream 92 --seed 7 --movement body
+world stream 91 --seed 29 --movement body
 
-take stream "follow=point at=0.07,-14.32 zoom=0:72,360:56 speed=0:0.25 smooth=2 frames=480" --load-world "$dir/stream.world" --seconds 20 --speed 1
+take stream "follow=point at=-8.39,-2.98 zoom=0:72,360:56 speed=0:0.25 smooth=2 frames=480" --load-world "$dir/stream.world" --seconds 20 --speed 1
 
 world energy 480 --graduates --habitat open --settle --hunters demo --ecology flow --seed 1
 take energy "follow=hunter zoom=0:40 speed=0:4,420:4,450:1 smooth=2 stats=1 debug=1 frames=600" --load-world "$dir/energy.world" --seconds 90 --speed 1
