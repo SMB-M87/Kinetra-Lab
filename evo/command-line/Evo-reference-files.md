@@ -56,6 +56,8 @@ Only what belongs to the world's own shape is in the file and wins over the prog
 
 A duel, a loaded generation and a world of one founder live by special rules, which the file would lose. They cannot be stored as a world.
 
+**In code nothing stops you.** Open a world that `World::store()` wrote from one founder with `regions_settings()` and the same start. Under default rules more food grows and it lives another life: a family of 32 became 184. Those settings also give carcasses to a world that had none.
+
 ## Versions
 
 A world is written in the lowest version that can hold it. A world without anything new is therefore still written exactly as before, and old files stay comparable.
@@ -78,7 +80,9 @@ All eleven are read. Version 10 adds one line, `rules`, with only what differs: 
 
 Version 11 is an exception to the lowest version: a large world without anything of version 12 always has it, and no other world may. It adds the line `regions`, with the number of the layout and the place where the line started, and each event names a place. The places themselves are not in the file but in the program. A file with another layout number is therefore refused, or creatures would wake up inside walls that have moved. Which places were reached follows from the events; which ground was explored is not kept.
 
-Version 12 adds the line `layers`. It names each layer the world has: `ground` with its mode, and `seasons`, `carcasses` and `growth` with `on`, each followed by all its numbers. Unlike other rules, these come from the file and not from the program, so this line is also the place to try other numbers. A number that is missing, unknown, or belongs to a layer the line does not name is refused. With a ground the file also holds each changed cell, the ground's random stream, and for each piece of food whether it grew wild, came from the hand, or from a field or a store. With carcasses it holds each body that lies there, and the line `layers` also has the sums of what the dead left and where it went. A file in which those do not add up is refused.
+Version 12 adds the line `layers`. It names each layer the world has: `ground` with its mode, and `seasons`, `carcasses` and `growth` with `on`, each followed by all its numbers. Unlike other rules, these come from the file and not from the program, so this line is also the place to try other numbers. A number that is missing, unknown, or belongs to a layer the line does not name is refused.
+
+With a ground the file also holds each changed cell, the ground's random stream, and for each piece of food whether it grew wild, came from the hand, or from a field or a store. With carcasses it holds each body that lies there, with the size it was seen at if that differs, and the line `layers` also has the sums of what the dead left and where it went. A file in which those do not add up is refused.
 
 An older world read with `--movement body` or `--brain-kind mind` is turned into one of those, starting at rest.
 

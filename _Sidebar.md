@@ -101,6 +101,7 @@
 - [Sending a creature into Evo's open world](Evo-playing-newcomer)
 - [Helping Evo's creatures with the hand](Evo-hand)
 - [Reading what you see in Evo's world](Evo-window)
+- [How Evo shows births, deaths and worn soil](Evo-window-traces)
 - [Evo's statistics and map](Evo-panels)
 - [Changing Evo's rules while it runs](Evo-rules)
 

@@ -101,6 +101,8 @@ The formulas are in [distill.py](https://github.com/SMB-M87/Kinetra-Lab/blob/mai
 - **`findings.jsonl`** has the same for a program, one line per experiment and measure.
 - **`runs/<name>/`** holds each world's runs, as [the observing script](Tools-evo_observe#what-it-writes) leaves them, with a `setup.json` that says how they were made.
 
+A large world whose file does not mention `--carcasses` is played without them, although the program itself switches them on for one founder. A control thus stays the control it was, and `setup.json` names the choice.
+
 The options `--program`, `--jobs` and `--limit`, and the exit codes, are the same as those of the observing script.
 
 ## The ground and the seasons

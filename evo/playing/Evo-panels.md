@@ -40,8 +40,8 @@ Whoever studies a world needs exact numbers. In [debug mode](Evo-playing#setting
 
 Three panels stand above the strip. They appear only on a computer, and only where the window has room for them below the map and beside the brain of a chosen creature:
 
-- **The census** has a row for each living tribe: its color, the school its founders came from, its number of grazers, and a bar with its share of all. In a settling world seven small icons follow, one for each [craft](Evo-settling#the-ladder-of-crafts); an icon fills in as soon as one member of the tribe knows that craft. Below stand the hunters, those of the night included, the food lying around, and the births and deaths of the last minute.
-- **The chronicle** lists the last five events of a settling world, newest first: a camp founded, a fire gone out, a craft found.
+- **The census** has a row for each living tribe: its color, the school its founders came from, its number of grazers, and a bar with its share of all. In a settling world seven small icons follow, one for each [craft](Evo-settling#the-ladder-of-crafts); an icon fills in as soon as one member of the tribe knows that craft. Below stand the hunters, those of the night included, the food lying around, and the births and deaths of the last minute. The deaths are split into starved, old age and caught, with the marks and colors [of the bodies](Evo-window-traces#the-dead).
+- **The chronicle** lists the last five events, newest first: a camp founded, a fire gone out, a craft found. It also tells when a creature with a name has a child or dies, and how. All children of one parent share a line, which counts them. In a world that does not settle the panel appears with the first such birth or death.
 - **The flows panel** follows below.
 
 ## The flows panel

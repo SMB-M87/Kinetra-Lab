@@ -21,7 +21,7 @@ kinetra_evo --graduates --settle --one-founder --habitat regions --ground on
 kinetra_evo --graduates --settle --habitat open --ground on --seasons on
 ```
 
-The options work apart or together, in every habitat, as long as food falls in pieces. No launcher card uses them, and the window draws neither. To see what they do, let an [observed run](Evo-reference-observed#the-ground-and-the-season) write it down.
+The options work apart or together, in every habitat, as long as food falls in pieces. No launcher card uses them. With `--ground on` the window [shows poor soil pale and rich soil with grass](Evo-window-traces#the-soil), and LAB gives each cell's richness in percent. It does not show the season, nor what `watch` has worn. For those, let an [observed run](Evo-reference-observed#the-ground-and-the-season) write it down.
 
 They are off because worn ground cost families their lives and did not make them move on ([what was measured](Evo-findings#worn-ground-and-seasons)). Why they work as they do is with the [decisions](Evo-decisions-world-ground).
 

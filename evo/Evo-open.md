@@ -57,11 +57,11 @@ When two copies of the same brain fight a duel, chance decides who wins. An expe
 
 ## Carcasses and growth
 
-**The window does not show them.** With [carcasses or growth](Evo-carcasses-and-growth) on, bodies are not drawn, and a child is drawn and picked at full size.
+**Is this the right pair for the launcher's worlds?** There [the dead are food](Evo-carcasses-and-growth), and a child only looks small. Perhaps a small child should be slower too, or a body should be no more than a picture.
+
+**Bodies can be hard to read** in two cases: one that was eaten empty nearly vanishes from far away at night, and where many die in a row, as along the river, their marks overlap.
 
 **Are the rules right?** Whether a minute is the right time for a body to lie, whether grazers should eat from their own dead, and whether a body should feed the ground more than it does, is for those who watch it to say.
-
-**A child can knock on the gate by growing.** One that stands still beside the closed gate of the large world counts as one hit on it when its body grows into it.
 
 ## Learning
 

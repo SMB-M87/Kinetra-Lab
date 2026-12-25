@@ -60,6 +60,7 @@ Each button of the SEE row draws one thing over the world. SENSES and GOALS star
 | TRAILS | Where each creature walked in the last six seconds |
 | FAMILY | Lines between living parents and their children, gold for the creature you follow |
 | DENSITY | Squares, brighter where more creatures stand |
+| GROUND | How rich the soil is, [in percent](Evo-window-traces#how-rich-exactly); only in a world with `--ground on` |
 
 ## Moving around
 

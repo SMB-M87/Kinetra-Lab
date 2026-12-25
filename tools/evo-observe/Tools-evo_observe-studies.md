@@ -74,8 +74,8 @@ The results are in [Evo's findings](Evo-findings-river#the-river-and-its-fords).
 ## May then and now be drawn?
 
 ```sh
-tools/evo_observe/observe_seeds.py --seeds 1-150 --seconds 600 --output /tmp/run -- --graduates --settle --one-founder --habitat regions --start river
-tools/evo_observe/observe_seeds.py --seeds 1-150 --seconds 600 --output /tmp/control -- --graduates --settle --one-founder --habitat regions --start river --no-across
+tools/evo_observe/observe_seeds.py --seeds 1-150 --seconds 600 --output /tmp/run -- --graduates --settle --one-founder --habitat regions --start river --carcasses off
+tools/evo_observe/observe_seeds.py --seeds 1-150 --seconds 600 --output /tmp/control -- --graduates --settle --one-founder --habitat regions --start river --carcasses off --no-across
 tools/evo_observe/ford.py /tmp/run --control /tmp/control
 ```
 
@@ -90,4 +90,4 @@ A picture of generation 1's trails beside the latest generation's would tell the
 | It looks straight | The median of *now* is at least 0.70 |
 | It is learned | *Now* beats the control by 0.10 in the middle, over at least 40 pairs of seeds, with less than 1% chance that it is luck |
 
-The thresholds stand in the script, so they cannot follow the result, and `--least` and `--factor` are refused here. All four rules must hold. The script does not notice a run that failed, so check first that both observing runs ended without an error. The [answer so far](Evo-findings-river#then-and-now-in-the-large-world) is no.
+The runs leave out the [carcasses](Evo-carcasses-and-growth) that such a world has by default, because the thresholds were fixed without them. The thresholds stand in the script, so they cannot follow the result, and `--least` and `--factor` are refused here. All four rules must hold. The script does not notice a run that failed, so check first that both observing runs ended without an error. The [answer so far](Evo-findings-river#then-and-now-in-the-large-world) is no.
