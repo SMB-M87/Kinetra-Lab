@@ -1218,7 +1218,7 @@ TEST_CASE("a piece deleted and placed again under its name is a moved piece, and
     CHECK(changed_floor(run, other).floor_changes().back() == FloorChange{5000, 1, 0, 1});
 }
 
-TEST_CASE("the order of moves, turns and deletes does not matter") {
+TEST_CASE("the order of moves, turns and deletes does not matter" * doctest::test_suite("long")) {
     auto run = factory("3840x2400", test::every_switch());
     tick(run, 5000);
     const auto draft = draft_of(run);
