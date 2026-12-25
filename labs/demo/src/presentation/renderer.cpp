@@ -19,7 +19,9 @@
 #include <kinetra/simulation/math3.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/inspector.h>
+#include <kinetra/view/mesh.h>
 #include <kinetra/view/scene_camera.h>
+#include <kinetra/view/solid_height.h>
 
 #include <algorithm>
 #include <array>
@@ -57,29 +59,21 @@ void draw_loop(Runtime &runtime, std::span<const Vec2> points, float width, Colo
         runtime.renderer().line(points.back(), points.front(), width, color);
 }
 
-void draw_ring(Runtime &runtime, Vec2 center, float radius, float part, float width, Color color) {
-    constexpr int segments = 48;
-    const Rotation step{radians(-360.f / segments)};
-    const float end = part * segments;
-    Vec2 arm{0, radius};
-    for (int i = 0; float(i) < end; ++i) {
-        const Vec2 next = rotated(arm, step);
-        runtime.renderer().line(center + arm, center + lerp(arm, next, std::min(1.f, end - float(i))), width,
-                                color);
-        arm = next;
-    }
-}
-
 float top_of(const Door &door) {
     return door.open ? 0 : height_of(door.body, false);
 }
 
 void draw_door(Runtime &runtime, const Door &door) {
     const Color color = door.open ? rule_color::open : rule_color::shut;
-    if (door.body.shape == Shape::circle)
-        draw_ring(runtime, door.body.position, door.body.radius, 1, door_width, color);
-    else
-        draw_loop(runtime, convex_shape(door.body).core(), door_width, color);
+    const float top = top_of(door);
+    if (door.body.shape == Shape::circle) {
+        const float above =
+            distinct_height_in_view_heights * runtime.camera.world_length(runtime.camera.viewport.y);
+        runtime.solids().ring(door.body.position, door.body.radius, door_width, {}, {top, above}, color);
+        return;
+    }
+    const auto on_top = runtime.raised(top);
+    draw_loop(runtime, convex_shape(door.body).core(), door_width, color);
 }
 
 void draw_showcase(Runtime &runtime, const Application &application, const Showcase &showcase) {
@@ -359,16 +353,17 @@ class WorldDrawing {
 
     void draw_doors(bool open) const {
         for (const auto &door : simulation_.rules().doors())
-            if (door.open == open) {
-                const auto on_top = runtime_.raised(top_of(door));
+            if (door.open == open)
                 draw_door(runtime_, door);
-            }
     }
 
     void draw_entrance_rings() const {
+        const auto solids = runtime_.solids();
         for (const auto &ring : rings_) {
-            draw_ring(runtime_, ring.at, EntranceRing::radius, 1, EntranceRing::width / 2, rule_color::track);
-            draw_ring(runtime_, ring.at, EntranceRing::radius, ring.left, EntranceRing::width, ring.color);
+            solids.ring(ring.at, EntranceRing::radius, EntranceRing::width / 2, {quarter_turn, 1 - ring.left},
+                        {}, rule_color::track);
+            solids.ring(ring.at, EntranceRing::radius, EntranceRing::width, {quarter_turn, -ring.left}, {},
+                        ring.color);
         }
     }
 
