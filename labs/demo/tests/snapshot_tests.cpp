@@ -400,6 +400,34 @@ TEST_CASE("a demo snapshot keeps the doors that are open and when they close (#9
     CHECK(open >= 5);
 }
 
+TEST_CASE("a demo snapshot of a door that waits for somebody closes it on the tick of the run (#911)") {
+    SceneLayout layout;
+    layout.walls = {Wall::box({0, 8}, {0.35f, 6}), Wall::box({0, 0}, {0.35f, 2}),
+                    Wall::box({0, -8}, {0.35f, 6})};
+    layout.walls[1].name = "a door \"with\" spaces\n";
+    layout.rules = {{.at = 0.5f, .open = OpenPlan{layout.walls[1].name, 0.5f}}};
+    Simulation simulation(layout, 11, "Waits");
+    for (int at = 0; at < 90; ++at)
+        frame(simulation, {});
+    REQUIRE(simulation.teleport({0, 0}));
+    for (int at = 0; at < 120; ++at)
+        frame(simulation, {});
+    REQUIRE(simulation.rules().doors()[0].open);
+    auto again = restored(snapshot_of(simulation));
+    REQUIRE(state_of(again) == state_of(simulation));
+    CHECK(again.rules().doors()[0].name == layout.walls[1].name);
+    int closed = 0;
+    for (int at = 1; at <= 240; ++at) {
+        CAPTURE(at);
+        frame(simulation, {1, 0});
+        frame(again, {1, 0});
+        REQUIRE(state_of(again) == state_of(simulation));
+        if (!closed && !again.rules().doors()[0].open)
+            closed = at;
+    }
+    CHECK(closed > 1);
+}
+
 TEST_CASE("a demo snapshot refuses doors that do not fit its walls and rules (#911)") {
     auto simulation = doors();
     for (int at = 0; at < 200; ++at)
