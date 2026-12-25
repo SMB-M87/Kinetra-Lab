@@ -37,7 +37,7 @@ inline constexpr float arrow_reference = 1.5f;
 inline constexpr float action_ring_radius = 0.5f;
 
 struct EntranceRing {
-    static constexpr float radius = 1.5f;
+    static constexpr float radius = 1.5f, width = 0.24f, number_height = 1.2f;
     static constexpr double seconds = 5;
 
     kinetra::Vec2 at{};

@@ -9,7 +9,9 @@
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/testing/scene_views.h"
 
+#include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/font.h>
 #include <kinetra/runtime/frame_reader.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/physics.h>
@@ -27,6 +29,7 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <string>
 #include <vector>
 
 using demo::Application;
@@ -233,7 +236,7 @@ TEST_CASE("the top of every body is drawn in its own color where its height says
 
 namespace {
 struct Clicks {
-    int bodies = 0, floors = 0, unloaded = 0, wrong = 0;
+    int bodies = 0, floors = 0, marks = 0, in_marks = 0, unloaded = 0, wrong = 0;
 };
 
 Pixel commonest(const kinetra::FramePixels &frame) {
@@ -244,7 +247,37 @@ Pixel commonest(const kinetra::FramePixels &frame) {
     return std::ranges::max_element(counts, {}, [](const auto &entry) { return entry.second; })->first;
 }
 
-Clicks clicked_everywhere(const Runtime &runtime, const demo::Simulation &simulation, const SceneView &view) {
+bool body_under(const demo::Simulation &simulation, const kinetra::SceneCamera &eye, Vec2 pixel) {
+    constexpr int heights = 16;
+    const auto &world = simulation.bodies().world();
+    return std::ranges::any_of(world.handles(), [&](kinetra::BodyHandle handle) {
+        const Body &body = world.body(handle);
+        const float top = demo::height_of(body, handle == simulation.bodies().player());
+        for (int i = 0; i <= heights; ++i)
+            if (collide(kinetra::circle_body(eye.ground(pixel, top * float(i) / heights), 0.001f,
+                                             kinetra::Motion::fixed),
+                        body))
+                return true;
+        return false;
+    });
+}
+
+bool on_entrance_mark(Runtime &runtime, const kinetra::SceneCamera &eye, Vec2 pixel,
+                      const demo::EntranceRing &ring) {
+    using Ring = demo::EntranceRing;
+    if (std::abs(distance(eye.ground(pixel), ring.at) - Ring::radius) <= Ring::width / 2 + 0.01f)
+        return true;
+    const auto middle = kinetra::at_height(ring.at, 0);
+    const auto center = eye.screen(middle);
+    if (!center)
+        return false;
+    const float height = Ring::number_height * eye.pixels_per_unit(middle);
+    const float width =
+        kinetra::drawn_text_width(runtime, std::to_string(ring.agents)) * height / kinetra::font::cap_height;
+    return std::abs(pixel.x - center->x) <= width / 2 && std::abs(pixel.y - center->y) <= height / 2 + 1;
+}
+
+Clicks clicked_everywhere(Runtime &runtime, const demo::Simulation &simulation, const SceneView &view) {
     const auto frame = runtime.reader().frame();
     const auto &world = simulation.bodies().world();
     const kinetra::SceneCamera eye{runtime.camera, view};
@@ -265,13 +298,14 @@ Clicks clicked_everywhere(const Runtime &runtime, const demo::Simulation &simula
                 continue;
             }
             const bool entrance_mark = std::ranges::any_of(rings, [&](const demo::EntranceRing &ring) {
-                return shows(pixel, ring.color) &&
-                       distance(eye.ground(at), ring.at) < demo::EntranceRing::radius + 0.2f;
+                return shows(pixel, ring.color) && on_entrance_mark(runtime, eye, at, ring);
             });
-            if (entrance_mark && !pointed.body) {
+            if (entrance_mark && !pointed.body && !body_under(simulation, eye, at)) {
+                ++clicks.marks;
                 clicks.wrong += distance(pointed.at, eye.ground(at)) > 0;
                 continue;
             }
+            clicks.in_marks += entrance_mark;
             ++clicks.bodies;
             const bool unloaded_wall = !pointed.body && simulation.scenario() == Scenario::terrain &&
                                        distance(pointed.at, eye.ground(at)) > 0;
@@ -315,6 +349,38 @@ TEST_CASE("everywhere in the window a click means the body or the floor that the
                 CHECK(clicks.floors > 1000);
                 CHECK(clicks.wrong == 0);
             }
+    }
+}
+
+TEST_CASE(
+    "an agent in its own group's ring is the agent to a click, and the ring beside it the floor (#911)") {
+    demo::SceneLayout layout;
+    layout.player = {0, 1};
+    layout.rules = {
+        {.at = 0.5f, .every = 4, .enter = {.agents = 4, .area = {{-2, 3}, {2, 7}}, .stops = {{0, 5}}}}};
+    layout.rules.front().enter.leave = false;
+    for (const Vec2 window : {desktop, phone}) {
+        Runtime runtime("Demo agents in a ring", int(window.x), int(window.y));
+        open_window(runtime, window);
+        int marks = 0, in_marks = 0;
+        for (const auto &[name, view] : tilted_views) {
+            CAPTURE(window.x);
+            CAPTURE(name);
+            Application application(7, layout, "Agents in a ring");
+            runtime.camera.pixels_per_unit = 2 * demo::initial_zoom;
+            for (int frame = 0; frame < 90; ++frame)
+                application.advance(1.0 / 60, {}, runtime.camera, view);
+            application.time().set_paused(true);
+            application.advance(0, {}, runtime.camera, view);
+            demo::render(runtime, application, {}, {}, view);
+            REQUIRE(demo::entrance_rings(application.simulation()).size() == 1);
+            const Clicks clicks = clicked_everywhere(runtime, application.simulation(), view);
+            CHECK(clicks.wrong == 0);
+            marks += clicks.marks;
+            in_marks += clicks.in_marks;
+        }
+        CHECK(marks > 0);
+        CHECK(in_marks > 0);
     }
 }
 

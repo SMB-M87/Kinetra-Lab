@@ -43,8 +43,7 @@ constexpr float aid_line_pixels = 2;
 
 constexpr Color player_route_color{0.6f, 1, 0.3f};
 
-constexpr float ring_width = 0.24f, door_width = 0.16f;
-constexpr float ring_text_share = 0.8f;
+constexpr float door_width = 0.16f;
 
 void draw_polyline(Runtime &runtime, std::span<const Vec2> points, Color color) {
     if (!points.empty())
@@ -364,8 +363,8 @@ class WorldDrawing {
 
     void draw_entrance_rings() const {
         for (const auto &ring : rings_) {
-            draw_ring(runtime_, ring.at, EntranceRing::radius, 1, ring_width / 2, rule_color::track);
-            draw_ring(runtime_, ring.at, EntranceRing::radius, ring.left, ring_width, ring.color);
+            draw_ring(runtime_, ring.at, EntranceRing::radius, 1, EntranceRing::width / 2, rule_color::track);
+            draw_ring(runtime_, ring.at, EntranceRing::radius, ring.left, EntranceRing::width, ring.color);
         }
     }
 
@@ -376,8 +375,7 @@ class WorldDrawing {
             if (!pixel)
                 continue;
             const auto text = std::to_string(ring.agents);
-            const float scale =
-                eye_.pixels_per_unit(at) * EntranceRing::radius * ring_text_share / font::cap_height;
+            const float scale = eye_.pixels_per_unit(at) * EntranceRing::number_height / font::cap_height;
             const Vec2 size{drawn_text_width(runtime_, text) * scale, font::cap_height * scale};
             draw_text(runtime_, text, *pixel - size / 2, scale, ring.color, {.outline = rule_color::outline});
         }
