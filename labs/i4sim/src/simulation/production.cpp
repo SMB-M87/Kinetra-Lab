@@ -316,6 +316,21 @@ std::vector<Production::Handed> Production::assign_together(OpenWork work, const
     const auto slot = [&](const Product &p) {
         return std::size_t(std::ranges::find(producers, *p.producer) - producers.begin());
     };
+    struct Station {
+        Vec2 goal;
+        int area;
+    };
+    std::vector<Station> stations;
+    std::vector<int> areas_with_work;
+    stations.reserve(producers.size());
+    areas_with_work.reserve(producers.size());
+    for (const std::size_t producer : producers) {
+        const Vec2 goal = processing_goal(producer, goals);
+        const int area = goals.floor.area(goal);
+        stations.push_back({goal, area});
+        areas_with_work.push_back(area);
+    }
+    std::ranges::sort(areas_with_work);
 
     struct Candidate {
         std::size_t mover;
@@ -327,23 +342,22 @@ std::vector<Production::Handed> Production::assign_together(OpenWork work, const
     for (const std::size_t i : work.movers) {
         const Vec2 from = fleet.movers[i].body.position;
         const int area = goals.floor.area(from);
+        if (!std::ranges::binary_search(areas_with_work, area))
+            continue;
         std::vector<double> costs;
-        costs.reserve(producers.size());
-        for (const std::size_t producer : producers) {
-            const Vec2 goal = processing_goal(producer, goals);
-            costs.push_back(goals.floor.area(goal) == area
-                                ? distance(from, goal) + (fleet.parks_enclosed(i) ? enclosed_cost : 0)
+        costs.reserve(stations.size());
+        for (const Station &station : stations)
+            costs.push_back(station.area == area
+                                ? distance(from, station.goal) + (fleet.parks_enclosed(i) ? enclosed_cost : 0)
                                 : excluded_pair);
-        }
-        if (std::ranges::any_of(costs, [](double cost) { return cost != excluded_pair; }))
-            candidates.emplace_back(Candidate{i, std::move(costs), {}}).routes.resize(producers.size());
+        candidates.emplace_back(Candidate{i, std::move(costs), {}}).routes.resize(stations.size());
     }
     std::ranges::sort(candidates, {}, [&](const Candidate &c) {
         return std::tie(c.costs, fleet.movers[c.mover].definition.id);
     });
     const auto plan = [&](Candidate &c, std::size_t at) {
         const Vec2 from = fleet.movers[c.mover].body.position;
-        const Vec2 goal = processing_goal(producers[at], goals);
+        const Vec2 goal = stations[at].goal;
         auto &route = c.routes[at].emplace(plan_route(goals.floor, fleet, goals.motion, c.mover, goal, true));
         double cost = excluded_pair;
         if (!route.empty())
