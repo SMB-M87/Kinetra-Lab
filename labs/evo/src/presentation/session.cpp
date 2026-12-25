@@ -67,13 +67,8 @@ class EvoSession final : public Session {
     std::shared_ptr<kinetra_lab::Store> store_;
 
     kinetra::SettingsOverlay settings_panel() {
-        auto data = my_data_.rows();
-        if (takes_creatures(application_))
-            data.push_back({.label = std::string(let_one_in_label),
-                            .on_press = [this] { files_.ask(); },
-                            .info = "FROM A FILE"});
-        return gif_.on(make_settings(application_, *accessibility_, sound_.settings(), std::move(data),
-                                     kinetra::view_row(*chosen_view_)));
+        return gif_.on(make_settings(application_, *accessibility_, sound_.settings(), my_data_.rows(),
+                                     kinetra::view_row(*chosen_view_), [this] { files_.ask(); }));
     }
     kinetra::SceneCamera eye_of(const kinetra::Camera2D &camera) const {
         return kinetra::SceneCamera{camera, guide_.view()};
