@@ -1,7 +1,10 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/simulation/detail/planning.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
+#include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/snapshot.h"
+#include "i4sim/testing/floor_changes.h"
 #include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
@@ -15,6 +18,8 @@
 #include <filesystem>
 #include <numeric>
 #include <optional>
+#include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -703,4 +708,119 @@ TEST_CASE("on a factory floor, movers that drive by their plans never leave them
         CHECK(set.planning.counts().goal_tight > 0);
         CHECK(set.planning.counts().arrivals > 10);
     }
+}
+
+namespace {
+using Held = std::tuple<std::size_t, double, double, float, float, float, float, float, float, float>;
+
+Held held(std::size_t owner, const kinetra::TrajectorySegment &segment, const kinetra::ConvexShape &shape,
+          float margin) {
+    const Vec2 corner = shape.core().front();
+    return {owner,        segment.start, segment.end, segment.from.x, segment.from.y,
+            segment.to.x, segment.to.y,  margin,      corner.x,       corner.y};
+}
+
+std::vector<Held> promised_by(std::span<const MoverPlan> plans) {
+    std::vector<Held> result;
+    for (std::size_t owner = 0; owner < plans.size(); ++owner) {
+        const auto &plan = plans[owner];
+        const double until = detail::claimed_until(plan);
+        for (auto segment : plan.segments) {
+            if (segment.start >= until)
+                continue;
+            const auto touches = [&](Vec2 place) { return segment.from == place || segment.to == place; };
+            const bool tight = (plan.start_tight && touches(plan.position)) ||
+                               (plan.goal_tight && touches(plan.destination));
+            if (segment.end > until) {
+                segment.to = kinetra::position_at(segment, until);
+                segment.end = until;
+            }
+            result.push_back(held(owner, segment, plan.shape.shape, tight ? 0 : plan.shape.margin));
+        }
+    }
+    std::ranges::sort(result);
+    return result;
+}
+
+std::vector<Held> kept_by(const detail::Planning &planning) {
+    const auto &table = planning.reservations();
+    std::vector<Held> result;
+    for (std::size_t index = 0; index < table.reservations().size(); ++index) {
+        const auto &[owner, segment] = table.reservations()[index];
+        const auto &shape = table.shape(index);
+        result.push_back(held(owner, segment, shape.shape, shape.margin));
+    }
+    std::ranges::sort(result);
+    return result;
+}
+
+void keeps_every_claim(PlannedRun &run, int ticks) {
+    for (int tick = 0; tick < ticks; ++tick) {
+        run.tick();
+        CAPTURE(run.simulation.ticks());
+        REQUIRE(run.planning.plans().size() == run.simulation.fleet().movers.size());
+        REQUIRE(kept_by(run.planning) == promised_by(run.planning.plans()));
+    }
+}
+
+Simulation with_a_wall_and_a_mover(const Simulation &run) {
+    const auto draft = test::draft_of(run);
+    const auto &grid = run.floor_plan().grid();
+    const auto changed = [&](const Simulation &before, const auto &place) {
+        for (int cell = 0; cell < grid.width() * grid.height(); ++cell)
+            try {
+                if (const auto result = place(cell); std::holds_alternative<Edit>(result))
+                    return changed_floor(before, std::get<Edit>(result).floor);
+            } catch (const std::invalid_argument &) {
+                continue;
+            }
+        throw std::runtime_error("no free cell");
+    };
+    const auto walled = changed(run, [&](int cell) { return place_wall(draft, cell); });
+    const auto next = test::draft_of(walled);
+    return changed(walled, [&](int cell) { return place_unit(next, Model::apm4220, cell); });
+}
+}
+
+TEST_CASE("the planner's reservations are the claims of all plans after every tick, whatever stops a mover") {
+    PlannedRun run("4320x2400");
+    auto settings = run.simulation.motion_settings();
+    settings.planning = {
+        .wait_for_graph = true, .detour_clearance = true, .assignment = WorkAssignment::together};
+    run.simulation.configure_motion(settings);
+    keeps_every_claim(run, 1200);
+    const auto &grid = run.simulation.floor_plan().grid();
+    int aisle = 0;
+    while (!run.simulation.floor_plan().aisle_origin(aisle))
+        REQUIRE(++aisle < grid.width() * grid.height());
+    const auto &movers = run.simulation.fleet().movers;
+    while (std::ranges::none_of(movers, &Mover::moving)) {
+        REQUIRE(run.simulation.time() < 60);
+        keeps_every_claim(run, 1);
+    }
+    const auto broken = std::size_t(std::ranges::find_if(movers, &Mover::moving) - movers.begin());
+    for (const bool active : {true, false}) {
+        REQUIRE(run.simulation.disrupt({DisruptionKind::aisle_block, std::size_t(aisle), active}));
+        REQUIRE(run.simulation.disrupt({DisruptionKind::mover_failure, broken, active}));
+        keeps_every_claim(run, 1200);
+    }
+    CHECK(run.planning.counts().by_cause[std::size_t(PlanCause::displaced)] > 0);
+    CHECK(run.planning.counts().by_cause[std::size_t(PlanCause::extend)] > 0);
+}
+
+TEST_CASE("the planner's reservations are the claims of all plans after a changed floor and a restored run") {
+    PlannedRun run("4320x2400");
+    keeps_every_claim(run, 1200);
+    std::stringstream stored;
+    store_snapshot(stored, run.simulation);
+    run.simulation = restored_snapshot(stored);
+    keeps_every_claim(run, 600);
+    run.planning = {};
+    keeps_every_claim(run, 600);
+    const auto movers = run.simulation.fleet().movers.size();
+    run.simulation = with_a_wall_and_a_mover(run.simulation);
+    REQUIRE(run.simulation.fleet().movers.size() == movers + 1);
+    run.planning = {};
+    keeps_every_claim(run, 1200);
+    CHECK(run.planning.counts().by_cause[std::size_t(PlanCause::displaced)] > 0);
 }
