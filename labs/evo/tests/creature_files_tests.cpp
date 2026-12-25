@@ -448,3 +448,24 @@ TEST_CASE("without a file window LET ONE IN says to drop the file on this one (#
     CHECK(files.note() == "Drop the creature's file on this window.");
     CHECK_FALSE(files.take({}, application));
 }
+
+TEST_CASE("a file that walks in leaves the refusal of one dropped with it, and the note of a kept creature "
+          "(#615)") {
+    const Files folder("evo-mixed-files");
+    Play play(true);
+    evo::CreatureFiles files(play.page);
+    kinetra::Input mixed, good;
+    mixed.dropped = {folder.written("wrong.txt", "Dear diary"), folder.written("ann.txt", file_of("Ann"))};
+    good.dropped = {folder.written("bo.txt", file_of("Bo"))};
+    CHECK(files.take(mixed, play.application()));
+    CHECK(files.note() ==
+          "This creature cannot walk in: this holds no creature code, which starts with EVO.");
+    CHECK(files.take(good, play.application()));
+    CHECK(files.note().empty());
+    files.keep(play.application());
+    const auto kept = files.note();
+    REQUIRE_FALSE(kept.empty());
+    good.dropped = {folder.written("cy.txt", file_of("Cy"))};
+    CHECK(files.take(good, play.application()));
+    CHECK(files.note() == kept);
+}

@@ -12,7 +12,7 @@ namespace evo {
 namespace ui = kinetra::ui;
 
 namespace {
-constexpr std::string_view note_card = "evo.file.note";
+constexpr std::string_view note_card = "evo.file.note", not_let_in = "NOT LET IN";
 constexpr float widest = 380, clearance = 8;
 
 kinetra_lab::FileWanted creature_wanted() {
@@ -49,6 +49,7 @@ void CreatureFiles::ask() {
 }
 
 bool CreatureFiles::take(const kinetra::Input &input, Application &application) {
+    earlier_refusal_ = title_ == not_let_in;
     bool walked = false;
     if (asked_) {
         const auto taken = picker_.take(input);
@@ -81,6 +82,7 @@ void CreatureFiles::tell(std::string_view title, std::string note) {
     title_ = title;
     note_ = std::move(note);
     shown_ = 0;
+    earlier_refusal_ = false;
 }
 
 bool CreatureFiles::read(const kinetra_lab::TakenIn &taken, Application &application) {
@@ -88,9 +90,12 @@ bool CreatureFiles::read(const kinetra_lab::TakenIn &taken, Application &applica
     if (taken.state == State::waiting || taken.state == State::cancelled)
         return false;
     auto refused = taken.state == State::chosen ? let_in(application, taken.bytes) : taken.refusal;
-    if (refused.empty())
+    if (refused.empty()) {
+        if (earlier_refusal_)
+            note_.clear();
         return true;
-    tell("NOT LET IN", std::move(refused));
+    }
+    tell(not_let_in, std::move(refused));
     return false;
 }
 

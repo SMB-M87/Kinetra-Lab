@@ -38,7 +38,7 @@ class CreatureFiles {
 
     std::shared_ptr<kinetra_lab::PageFiles> page_;
     kinetra_lab::FilePicker picker_;
-    bool asked_{};
+    bool asked_{}, earlier_refusal_{};
     std::string title_, note_;
     double shown_{};
 };
