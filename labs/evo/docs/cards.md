@@ -302,7 +302,7 @@ try: In debug mode, click a caller: HEARD BY counts who heard it.
 
 ```card id=evo.object.body_starved
 title: Body: starved
-what: A creature starved here: its energy ran out. An empty circle marks it; the body fades in a minute.
+what: A creature starved here: its energy ran out. An empty circle marks it. It fades in a minute.
 why: A body holds flesh and what energy was left; in a world with carcasses the hungry eat from it.
 try: Count the empty circles around a camp whose food has run out.
 ```
@@ -323,7 +323,7 @@ try: Follow a hunter by the scratches it leaves behind.
 
 ```card id=evo.object.birth_ring
 title: Birth
-what: A child was born here: the ring fades in three seconds. The child is drawn small until it is grown.
+what: A child was born here: the ring fades in three seconds. It is drawn small until it is grown.
 why: Its parent gave it part of its energy and a changed copy of its brain.
 try: Watch a well-fed grazer: it splits as soon as it holds enough energy.
 ```
@@ -1317,7 +1317,7 @@ try: Drop food in an empty corner and watch the squares light up.
 ```card id=evo.lab.see_ground
 title: GROUND
 what: How rich the soil is, a percentage per square: 100 is ordinary, 0 is worn out.
-why: Eating, feet and smoke wear it; ash and bodies left lying feed it. Food grows best where it is rich.
+why: Eating, feet and smoke wear it; ash and bodies left lying feed it. Rich ground grows most food.
 try: Compare the squares around a busy camp with those where nobody comes.
 ```
 

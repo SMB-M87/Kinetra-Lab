@@ -1234,7 +1234,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.lab.see_ground",
             "GROUND",
             "How rich the soil is, a percentage per square: 100 is ordinary, 0 is worn out.",
-            "Eating, feet and smoke wear it; ash and bodies left lying feed it. Food grows best where it is rich.",
+            "Eating, feet and smoke wear it; ash and bodies left lying feed it. Rich ground grows most food.",
             "Compare the squares around a busy camp with those where nobody comes.",
             "labs/evo/docs/cards.md#the-lab-view",
         },
@@ -1481,7 +1481,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.object.birth_ring",
             "Birth",
-            "A child was born here: the ring fades in three seconds. The child is drawn small until it is grown.",
+            "A child was born here: the ring fades in three seconds. It is drawn small until it is grown.",
             "Its parent gave it part of its energy and a changed copy of its brain.",
             "Watch a well-fed grazer: it splits as soon as it holds enough energy.",
             "labs/evo/docs/cards.md#the-objects",
@@ -1505,7 +1505,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.object.body_starved",
             "Body: starved",
-            "A creature starved here: its energy ran out. An empty circle marks it; the body fades in a minute.",
+            "A creature starved here: its energy ran out. An empty circle marks it. It fades in a minute.",
             "A body holds flesh and what energy was left; in a world with carcasses the hungry eat from it.",
             "Count the empty circles around a camp whose food has run out.",
             "labs/evo/docs/cards.md#the-objects",
