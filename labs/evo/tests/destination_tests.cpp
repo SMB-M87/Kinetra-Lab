@@ -192,3 +192,97 @@ TEST_CASE("an open world that refuses says why, and the run and the kept world s
     CHECK(evo::walk_in(application, "Yara", &store).refused.starts_with("This creature cannot walk in: "));
     CHECK(stored(application.world()) == before);
 }
+
+TEST_CASE("a creature's file walks into the open world that is running, and up to four of them (#615)") {
+    evo::Application application(evo::stored_open_world());
+    const auto world = evo::stored_open_world();
+    const auto &creatures = world.creatures();
+    const auto grazer = std::ranges::find(creatures, evo::Role::grazer, &evo::Creature::role);
+    REQUIRE(grazer != creatures.end());
+    std::vector<std::string> commands;
+    application.executed = [&](std::string_view line) { commands.emplace_back(line); };
+    run(application, 60);
+    const auto ticks = application.world().ticks();
+    for (const std::string name : {"Yara", "Zed", "Sami", "Noor"}) {
+        CAPTURE(name);
+        CHECK(evo::let_in(application, evo::newcomer_text(name, *grazer)).empty());
+        CHECK(application.world().ticks() == ticks);
+        CHECK(application.selected_name() == name);
+        CHECK(application.camera_locked());
+    }
+    CHECK(commands.size() == 4);
+    CHECK(commands.front().starts_with("send Yara EVO"));
+    CHECK(application.newcomers().size() == 4);
+    const auto before = stored(application.world());
+    CHECK(evo::let_in(application, evo::newcomer_text("Fifth", *grazer)) ==
+          "Fifth cannot walk in: this world has no tribe left for another line.");
+    CHECK(stored(application.world()) == before);
+    CHECK(commands.size() == 4);
+}
+
+TEST_CASE("a file that is no newcomer's is refused with its reason and changes nothing (#615)") {
+    evo::Application open(evo::stored_open_world());
+    evo::Application line(7, line_founders(), short_line());
+    const auto world = evo::stored_open_world();
+    const auto &creatures = world.creatures();
+    const auto grazer = std::ranges::find(creatures, evo::Role::grazer, &evo::Creature::role);
+    REQUIRE(grazer != creatures.end());
+    auto hunter = *grazer;
+    hunter.role = evo::Role::hunter;
+    const auto before = stored(open.world());
+    CHECK(evo::let_in(open, "") ==
+          "This creature cannot walk in: this holds no creature code, which starts with EVO.");
+    CHECK(evo::let_in(open, "{\"format\": \"demo.scene\"}").starts_with("This creature cannot walk in: "));
+    CHECK(evo::let_in(open, evo::newcomer_text("Rex", hunter)) ==
+          "This creature cannot walk in: a hunter's line cannot be followed, so only a grazer walks in.");
+    CHECK(evo::let_in(open, std::string(evo::newcomer_text_limit + 1, 'E'))
+              .starts_with("This creature cannot walk in: a creature's file holds at most 4096 bytes"));
+    CHECK(stored(open.world()) == before);
+    const auto run_before = stored(line.world());
+    CHECK(evo::let_in(line, evo::newcomer_text("Yara", *grazer)) ==
+          "Yara cannot walk in: this world tells the story of one line, so no second line walks in.");
+    CHECK(stored(line.world()) == run_before);
+}
+
+TEST_CASE("the selected creature is kept under its own name, its line's or its number (#615)") {
+    evo::Application line(7, line_founders(), short_line());
+    run(line, 2);
+    line.follow(line.world().creatures().front().id);
+    auto kept = evo::kept_creature(line);
+    REQUIRE(kept);
+    std::string lower(line.line_name());
+    std::ranges::transform(lower, lower.begin(), [](char c) { return static_cast<char>(c - 'A' + 'a'); });
+    CHECK(kept->file_name == "evo-" + lower + ".txt");
+    CHECK(kept->text == evo::newcomer_text(line.line_name(), *line.selected()));
+    line.rename_selected("Nova 7-B");
+    kept = evo::kept_creature(line);
+    REQUIRE(kept);
+    CHECK(kept->file_name == "evo-nova-7-b.txt");
+    const auto read = evo::read_newcomer(kept->text);
+    CHECK(read.name == "Nova 7-B");
+    CHECK(read.code == code_of(*line.selected()));
+    line.clear_selection();
+    CHECK_FALSE(evo::kept_creature(line));
+
+    evo::Application open(visited(1));
+    const auto &arrival = open.world().arrivals()[0];
+    REQUIRE(arrival);
+    open.follow(arrival->first + 1);
+    REQUIRE(open.selected());
+    CHECK_MESSAGE(evo::read_newcomer(evo::kept_creature(open)->text).name == "Zed",
+                  "one of the line that does not carry the name keeps the line's");
+    const auto &creatures = open.world().creatures();
+    const auto own = std::ranges::find(creatures, evo::Role::grazer, &evo::Creature::role);
+    REQUIRE(own != creatures.end());
+    open.follow(own->id);
+    CHECK(evo::kept_creature(open)->file_name == "evo-grazer-" + std::to_string(own->id) + ".txt");
+    evo::Application hunted(evo::stored_open_world());
+    hunted.give_hunter_founder(evo::stored_open_world_hunter());
+    hunted.set_view(evo::View::lab);
+    hunted.touch(evo::HandTool::hunters, hunted.world().creatures().front().position + kinetra::Vec2{2, 0});
+    const auto &pack = hunted.world().creatures();
+    const auto hunter = std::ranges::find(pack, evo::Role::hunter, &evo::Creature::role);
+    REQUIRE(hunter != pack.end());
+    hunted.follow(hunter->id);
+    CHECK_FALSE(evo::kept_creature(hunted));
+}

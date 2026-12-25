@@ -153,6 +153,13 @@ std::string_view carried_name(const World &world, std::uint32_t id) {
     return {};
 }
 
+std::string_view newcomer_line_name(const World &world, std::uint8_t tribe) {
+    if (tribe < first_newcomer_tribe || tribe >= first_newcomer_tribe + newcomer_lines)
+        return {};
+    const auto &arrival = world.arrivals()[tribe - first_newcomer_tribe];
+    return arrival ? std::string_view{arrival->name} : std::string_view{};
+}
+
 std::uint8_t World::admit_line(const Founder &founder, const std::string &name) {
     if (name.empty() || newcomer_name(name) != name)
         refuse("its name is not one of letters, digits, spaces and hyphens");

@@ -20,7 +20,7 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 
 ## The worlds
 
-The launcher starts one large world at one of four places; each start's card says what that place asks of a line.
+The launcher starts one large world at one of four places; each start's card says what that place asks of a line. Its fifth card goes on with the world of the release, where the four tribes live and lines from elsewhere walk in.
 
 ```card id=evo.start.meadow
 title: One line
@@ -1440,6 +1440,20 @@ why: The world waits while you type, so the creature does not walk off.
 try: Press it, type a name and press Enter.
 ```
 
+```card id=evo.lab.keep
+title: KEEP
+what: Saves this creature as a small text file: its name and the code of its brain and body.
+why: A file outlives the run: give it to someone, or let it into the open world later.
+try: Keep one, then open OPEN WORLD and choose LET ONE IN in its settings.
+```
+
+```card id=evo.file.note
+title: The creature's file
+what: Where the file went, or why it could not be written or let in.
+why: A creature that is not let in changes nothing: the world is as it was.
+try: Press anywhere to put this note away.
+```
+
 ```card id=evo.lab.goal
 title: GOAL
 what: In words, what the creature is after now and what it carries there.
@@ -1841,6 +1855,13 @@ title: This browser
 what: Says whether this browser keeps your data or may clear it, and how much there is.
 why: A browser may clear a page's data to make room, a phone's soonest, unless it agreed to keep it.
 try: Press it to read what this browser answered, then EXPORT a copy.
+```
+
+```card id=evo.settings.let_one_in
+title: LET ONE IN
+what: Takes a file that KEEP made, also someone else's: eight of it walk into this open world.
+why: This world has families of its own, so the line must last by its own strength.
+try: Choose a file here, or drop it on the window.
 ```
 
 ```card id=evo.settings.sim_controls

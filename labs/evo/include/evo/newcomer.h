@@ -47,6 +47,7 @@ std::string refusal(std::string_view name, std::string_view reason);
 
 const Creature *name_bearer(const World &world, std::uint8_t tribe);
 std::string_view carried_name(const World &world, std::uint32_t id);
+std::string_view newcomer_line_name(const World &world, std::uint8_t tribe);
 
 struct NewcomerLine {
     std::uint8_t tribe{};

@@ -29,4 +29,14 @@ struct WalkIn {
 
 WalkIn walk_in(Application &application, std::string_view newcomer_text, const kinetra_lab::Store *store);
 
+std::string let_in(Application &application, std::string_view newcomer_text);
+
+struct KeptCreature {
+    std::string file_name;
+    std::string text;
+};
+
+std::string creature_label(const Application &application, const Creature &creature);
+std::optional<KeptCreature> kept_creature(const Application &application);
+
 }

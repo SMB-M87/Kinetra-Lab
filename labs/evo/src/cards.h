@@ -487,6 +487,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-end-of-a-run",
         },
         kinetra::ui::ExplainCard{
+            "evo.file.note",
+            "The creature's file",
+            "Where the file went, or why it could not be written or let in.",
+            "A creature that is not let in changes nothing: the world is as it was.",
+            "Press anywhere to put this note away.",
+            "labs/evo/docs/cards.md#the-lab-view",
+        },
+        kinetra::ui::ExplainCard{
             "evo.habitat.maze",
             "Maze",
             "Grazers look for food in the corridors of a maze; they sense the walls and slide along.",
@@ -1116,6 +1124,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Seven rows for its 32 inputs, x8 for eight directions; a square shows the strongest.",
             "In groups the network is small enough to read while the creature walks.",
             "Watch GOAL and HUNGER while it walks to food.",
+            "labs/evo/docs/cards.md#the-lab-view",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.lab.keep",
+            "KEEP",
+            "Saves this creature as a small text file: its name and the code of its brain and body.",
+            "A file outlives the run: give it to someone, or let it into the open world later.",
+            "Keep one, then open OPEN WORLD and choose LET ONE IN in its settings.",
             "labs/evo/docs/cards.md#the-lab-view",
         },
         kinetra::ui::ExplainCard{
@@ -1892,6 +1908,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Takes a file of EXPORT, or a scene file of Demo, from your computer.",
             "It replaces what this browser keeps under the same names, then the page starts again.",
             "Import the file you exported elsewhere.",
+            "labs/evo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.settings.let_one_in",
+            "LET ONE IN",
+            "Takes a file that KEEP made, also someone else's: eight of it walk into this open world.",
+            "This world has families of its own, so the line must last by its own strength.",
+            "Choose a file here, or drop it on the window.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

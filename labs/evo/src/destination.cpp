@@ -5,6 +5,7 @@
 #include "evo/saves.h"
 
 #include <algorithm>
+#include <cctype>
 #include <exception>
 #include <sstream>
 #include <stdexcept>
@@ -16,6 +17,7 @@ namespace evo {
 namespace {
 constexpr std::string_view open_line = "\nhabitat open\n";
 constexpr std::size_t heading = 256;
+constexpr std::string_view nameless = "This creature";
 
 World restored(const std::string &text) {
     std::istringstream in(text);
@@ -75,7 +77,7 @@ std::optional<std::string> leaving_text(const Application &application) {
 }
 
 WalkIn walk_in(Application &application, std::string_view newcomer_text, const kinetra_lab::Store *store) {
-    std::string name = "This creature";
+    std::string name(nameless);
     try {
         const auto newcomer = read_newcomer(newcomer_text);
         name = newcomer.name;
@@ -85,6 +87,42 @@ WalkIn walk_in(Application &application, std::string_view newcomer_text, const k
     } catch (const std::invalid_argument &reason) {
         return {refusal(name, reason.what()), {}};
     }
+}
+
+std::string let_in(Application &application, std::string_view newcomer_text) {
+    std::string name(nameless);
+    try {
+        const auto newcomer = read_newcomer(newcomer_text);
+        name = newcomer.name;
+        application.send(newcomer);
+        if (const auto *arrival = newest_arrival(application.world()))
+            application.follow(arrival->first);
+        return {};
+    } catch (const std::invalid_argument &reason) {
+        return refusal(name, reason.what());
+    }
+}
+
+std::string creature_label(const Application &application, const Creature &creature) {
+    if (const auto own = application.name_of(creature.id); !own.empty())
+        return std::string(own);
+    if (const auto line = newcomer_line_name(application.world(), creature.tribe); !line.empty())
+        return std::string(line);
+    if (application.one_line() && creature.role == Role::grazer && !application.line_name().empty())
+        return std::string(application.line_name());
+    return (creature.role == Role::hunter ? "HUNTER " : "GRAZER ") + std::to_string(creature.id);
+}
+
+std::optional<KeptCreature> kept_creature(const Application &application) {
+    const auto *creature = application.selected();
+    if (!creature || creature->role != Role::grazer)
+        return std::nullopt;
+    const auto name = creature_label(application, *creature);
+    std::string file(name);
+    std::ranges::transform(file, file.begin(), [](char letter) {
+        return letter == ' ' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
+    });
+    return KeptCreature{"evo-" + file + ".txt", newcomer_text(name, *creature)};
 }
 
 }
