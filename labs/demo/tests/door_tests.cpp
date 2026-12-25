@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <numeric>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -86,6 +87,38 @@ float deepest_in_walls(const Simulation &scene) {
             if (const auto hit = kinetra::collide(scene.bodies().body(mover), wall))
                 deepest = std::max(deepest, hit->penetration);
     return deepest;
+}
+
+std::vector<bool> settled_after_close(SceneLayout layout, const std::vector<Vec2> &places) {
+    layout.rules = {
+        {.at = 0,
+         .enter = {.agents = places.size(), .area = {{3, -1}, {6, 1}}, .stops = {{0.9f, 0}}, .leave = false}},
+        opens("door", 0, 4)};
+    auto settled = scene_of(layout);
+    run(settled, 120 * 4);
+    REQUIRE(door_open(settled));
+    REQUIRE(count(settled) == places.size());
+    std::vector<std::size_t> order(places.size());
+    std::iota(order.begin(), order.end(), std::size_t{});
+    std::vector<bool> first;
+    do {
+        auto scene = settled;
+        for (std::size_t i = 0; i < places.size(); ++i) {
+            const auto traveller = scene.rules().travellers()[order[i]];
+            REQUIRE(traveller.arrived);
+            scene.moving_body(traveller.body).position = places[i];
+            scene.moving_body(traveller.body).velocity = {};
+        }
+        run(scene, 1);
+        REQUIRE_FALSE(door_open(scene));
+        std::vector<bool> arrived;
+        for (const auto traveller : order)
+            arrived.push_back(scene.rules().travellers()[traveller].arrived);
+        if (first.empty())
+            first = arrived;
+        REQUIRE(arrived == first);
+    } while (std::ranges::next_permutation(order).found);
+    return first;
 }
 
 void require_walls_in_order(const Simulation &scene, const SceneLayout &layout) {
@@ -254,6 +287,29 @@ TEST_CASE("who settled before a door that closes behind its stop waits there for
     run(scene, 120 * 7);
     CHECK(scene.rules().travellers()[0].arrived);
     CHECK(position(scene, 0).x > 0);
+}
+
+TEST_CASE("a door elsewhere unsettles nobody, whatever holds an agent at its stop (#911)") {
+    SceneLayout layout;
+    layout.radius = 0.45f;
+    layout.walls = {Wall::box({0, 0}, {0.1f, 1.5f}), named(Wall::box({20, 12}, {0.5f, 0.5f}), "door")};
+    const Vec2 sees_the_stop{0.6f, 1.9f}, beside_it{-0.6f, 1.7f}, beside_that{-0.7f, 0.6f},
+        beside_nobody{-1.2f, -2.5f};
+    CHECK(settled_after_close(layout, {sees_the_stop, beside_it, beside_that, beside_nobody}) ==
+          std::vector{true, true, true, true});
+    layout.walls[0].half_size.y = 14;
+    const Vec2 without_a_way{-3, 6};
+    CHECK(settled_after_close(layout, {{0.6f, 0}, without_a_way}) == std::vector{true, true});
+}
+
+TEST_CASE("a door that cuts settled agents off from their stop sends those again, and only those (#911)") {
+    auto layout = split_by_door({}, 2, 0.1f);
+    const Vec2 behind_the_door{0.6f, 2.4f}, sees_the_stop{-0.6f, 2.4f}, beside_it{-0.6f, 3.5f},
+        beside_that{-0.6f, 4.6f}, beside_nobody{-3, 10};
+    const std::vector places{behind_the_door, sees_the_stop, beside_it, beside_that, beside_nobody};
+    CHECK(settled_after_close(layout, places) == std::vector{true, false, false, false, false});
+    layout.walls.pop_back();
+    CHECK(settled_after_close(layout, places) == std::vector{true, false, false, false, true});
 }
 
 TEST_CASE("an agent takes another way round a closed door when there is one (#911)") {
