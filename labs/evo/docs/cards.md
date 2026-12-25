@@ -1880,8 +1880,8 @@ try: Type a number into UPS.
 
 ```card id=evo.settings.habitats
 title: Habitats
-what: Back to the launcher's page of Evo, to start at another place.
-why: The four cards start the same world; where a line begins decides what it must solve first.
+what: Back to the launcher's page of Evo, to start at another place or in the open world.
+why: Four cards start one world, each at another place; OPEN WORLD goes on with the release's.
 try: Start RIVER after ONE LINE and compare where the line settles.
 ```
 

@@ -1897,8 +1897,8 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.settings.habitats",
             "Habitats",
-            "Back to the launcher's page of Evo, to start at another place.",
-            "The four cards start the same world; where a line begins decides what it must solve first.",
+            "Back to the launcher's page of Evo, to start at another place or in the open world.",
+            "Four cards start one world, each at another place; OPEN WORLD goes on with the release's.",
             "Start RIVER after ONE LINE and compare where the line settles.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
