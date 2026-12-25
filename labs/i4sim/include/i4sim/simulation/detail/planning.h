@@ -48,6 +48,7 @@ class Planning {
     void update(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion, double now);
 
     std::span<const MoverPlan> plans() const { return plans_; }
+    const kinetra::ReservationTable &reservations() const { return table_; }
     const PlanningCounts &counts() const { return counts_; }
     PlanCheck check(const Fleet &fleet) const;
     bool reachable(const Mover &mover, Vec2 from, Vec2 to);
@@ -75,7 +76,8 @@ class Planning {
     bool plan(const Fleet &fleet, const PerTickSettings &motion, std::size_t index, double now);
     void invalidate(const Fleet &fleet, std::size_t index, double now);
     void release(std::size_t index, const MoverPlan &old, double now);
-    kinetra::ReservationTable obstacles(const Fleet &fleet, std::size_t index, double now) const;
+    void claim(std::size_t index);
+    kinetra::ReservationFilter obstacles(const Fleet &fleet, std::size_t index, double now);
 
     std::optional<kinetra::WeightedGrid> grid_;
     std::vector<int> closed_;
@@ -83,6 +85,8 @@ class Planning {
     std::vector<FloorRoadmap> roadmaps_, detours_;
     kinetra::Roadmap extended_;
     kinetra::ReservationSettings reservation_;
+    kinetra::ReservationTable table_;
+    std::vector<std::uint8_t> ignored_;
     std::vector<MoverPlan> plans_;
     std::vector<PlanCause> pending_;
     std::vector<float> node_margins_;
