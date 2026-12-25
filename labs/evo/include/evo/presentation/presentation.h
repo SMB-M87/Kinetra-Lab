@@ -257,8 +257,9 @@ kinetra::SettingsOverlay make_settings(Application &application, kinetra::Access
 
 void render(kinetra::Runtime &runtime, Application &application, kinetra::SceneView view, TerrainLook &look,
             const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
-            kinetra::ui::FrameState &census, std::optional<std::string_view> name_draft = std::nullopt,
-            bool explaining = false, const std::function<void(const kinetra::Camera2D &)> &on_top = {},
+            kinetra::ui::FrameState &census, const kinetra::Input &input,
+            std::optional<std::string_view> name_draft = std::nullopt, bool explaining = false,
+            const std::function<void(const kinetra::Camera2D &)> &on_top = {},
             const HandControls *controls = nullptr, std::optional<LiveRule> chosen_rule = std::nullopt);
 
 struct LiveObject {

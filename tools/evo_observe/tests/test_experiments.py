@@ -194,5 +194,45 @@ class LayerFileTests(unittest.TestCase):
                 self.assertEqual((setup.seeds, setup.seconds), (tuple(range(1, 9)), 2 * 1200))
 
 
+class CarcassFileTests(unittest.TestCase):
+    starts = ("open", "meadow", "maze", "rift", "river")
+
+    def setUp(self):
+        folder = ROOT / "tools" / "evo_observe" / "examples" / "carcasses"
+        self.experiments = {path.stem: experiments.load(path) for path in folder.glob("*.json")}
+
+    def test_each_start_has_carcasses_and_growth_apart_and_together_against_the_same_control(self):
+        plain = [name for start in self.starts for name in (start, f"{start}-ground")]
+        self.assertEqual(sorted(self.experiments), sorted([*plain, *(f"{name}-both" for name in plain)]))
+        for name in plain:
+            with self.subTest(name=name):
+                alone, both = self.experiments[name], self.experiments[f"{name}-both"]
+                self.assertEqual((alone.name, both.name), (name, f"{name}-both"))
+                world = list(alone.setup.world)
+                self.assertIn(name.removesuffix("-ground"), world)
+                self.assertEqual("--ground" in world, name.endswith("-ground"))
+                self.assertNotIn("--carcasses", world)
+                self.assertNotIn("--growth", world)
+                self.assertEqual(both.control, (name, alone.setup))
+                carcasses, growth = ["--carcasses", "on"], ["--growth", "on"]
+                self.assertEqual({label: sorted(setup.world) for label, setup in alone.variants},
+                                 {"--carcasses on": sorted([*world, *carcasses]),
+                                  "--growth on": sorted([*world, *growth])})
+                self.assertEqual(sorted(both.setup.world), sorted([*world, *carcasses, *growth]))
+
+    def test_the_ground_is_all_that_sets_the_files_with_a_ground_apart(self):
+        for start in self.starts:
+            with self.subTest(start=start):
+                self.assertEqual(sorted(self.experiments[f"{start}-ground"].setup.world),
+                                 sorted([*self.experiments[start].setup.world, "--ground", "on"]))
+
+    def test_every_setting_runs_the_same_eight_seeds_as_long(self):
+        setups = experiments.directories(list(self.experiments.values()))
+        self.assertEqual(len(setups), 4 * 2 * len(self.starts))
+        for setup, name in setups.items():
+            with self.subTest(name=name):
+                self.assertEqual((setup.seeds, setup.seconds), (tuple(range(1, 9)), 2400))
+
+
 if __name__ == "__main__":
     unittest.main()

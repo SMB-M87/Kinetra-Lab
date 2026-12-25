@@ -1,0 +1,13 @@
+{
+  "name": "river-ground",
+  "world": ["--graduates", "--settle", "--one-founder", "--habitat", "regions", "--start", "river", "--ground", "on"],
+  "seeds": "1-8",
+  "seconds": 2400,
+  "sweep": {
+    "measure": "grazers",
+    "settings": {
+      "--carcasses": ["on"],
+      "--growth": ["on"]
+    }
+  }
+}

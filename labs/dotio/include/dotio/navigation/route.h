@@ -31,6 +31,9 @@ struct FollowRoute {
     kinetra::Vec2 operator()(kinetra::Vec2 position, std::vector<kinetra::Vec2> &route) const;
 };
 
+kinetra::Vec2 steer_along(kinetra::RouteFollower &route, kinetra::Vec2 position, float delta,
+                          const FollowRoute &how);
+
 struct SmoothedRoute {
     std::vector<kinetra::Vec2> waypoints;
     int fallbacks{};

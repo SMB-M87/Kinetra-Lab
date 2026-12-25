@@ -545,7 +545,7 @@ TEST_CASE("stored seasons that name something unknown or out of range are refuse
                              std::runtime_error);
     };
     refused("seasons on", "seasons off", "has seasons that are not on");
-    refused("layers seasons on", "layers", "names neither a ground nor seasons");
+    refused("layers seasons on", "layers", "names no layer of the world");
     refused(swing, "", "names no 'swing'");
     refused(swing, swing + swing, "names 'swing' twice");
     refused(swing, swing + " cell " + hex(8), "names 'cell' without 'ground'");

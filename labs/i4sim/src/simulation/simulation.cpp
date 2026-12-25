@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <map>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -48,11 +49,16 @@ Simulation::Simulation(Blueprint b, std::uint32_t seed)
     }
     fleet_.progress.resize(fleet_.movers.size());
     traffic_.configure(floor_, step_);
-    std::vector<Vec2> goals;
-    for (const auto &p : blueprint_.producers)
-        goals.push_back(floor_.processing_goal(p.processing_position));
-    for (std::size_t i = 0; i < fleet_.movers.size(); ++i)
-        fleet_.enclosed.push_back(enclosed(floor_, fleet_, i, goals));
+    std::map<int, std::vector<Vec2>> goals;
+    for (const auto &p : blueprint_.producers) {
+        const Vec2 goal = floor_.processing_goal(p.processing_position);
+        goals[floor_.area(goal)].push_back(goal);
+    }
+    for (std::size_t i = 0; i < fleet_.movers.size(); ++i) {
+        const auto near = goals.find(floor_.area(fleet_.movers[i].body.position));
+        fleet_.enclosed.push_back(!goals.empty() &&
+                                  (near == goals.end() || enclosed(floor_, fleet_, i, near->second)));
+    }
     floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
 }
 Simulation::MoverWait Simulation::waiting(std::size_t index) const {

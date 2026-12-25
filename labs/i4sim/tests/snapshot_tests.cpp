@@ -1,7 +1,9 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/snapshot.h"
+#include "i4sim/testing/room_floor.h"
 #include "i4sim/testing/showcase.h"
+#include "i4sim/testing/walled_floor.h"
 
 #include <doctest/doctest.h>
 #include <kinetra/simulation/fingerprint.h>
@@ -221,6 +223,51 @@ TEST_CASE("an i4sim snapshot taken at any tick goes on as the run does") {
             REQUIRE(snapshot_of(again) == snapshot_of(ran_on));
         }
     }
+}
+
+TEST_CASE("an i4sim snapshot of a floor cut into rooms goes on as the run does") {
+    for (const int ticks : {1, 20, 300})
+        for (std::uint32_t seed = 1; seed <= 12; ++seed) {
+            CAPTURE(ticks);
+            CAPTURE(seed);
+            Simulation simulation(i4sim::test::room_floor(seed), seed);
+            simulation.set_workload(true);
+            simulation.run();
+            for (int tick = 0; tick < ticks; ++tick)
+                simulation.tick();
+            const auto text = snapshot_of(simulation);
+            auto again = restored(text);
+            REQUIRE(snapshot_of(again) == text);
+            for (int tick = 0; tick < 300; ++tick) {
+                simulation.tick();
+                again.tick();
+            }
+            CHECK(snapshot_of(again) == snapshot_of(simulation));
+        }
+}
+
+TEST_CASE("an i4sim snapshot goes on with the blocked cells it holds") {
+    const auto blocked_line = [](const std::string &text) {
+        const auto at = text.find("\ngrid.blocked ");
+        REQUIRE(at != std::string::npos);
+        return std::pair{at, text.find('\n', at + 1) - at};
+    };
+    const auto carried = [](const std::string &text) {
+        auto simulation = restored(text);
+        simulation.set_workload(true);
+        simulation.run();
+        for (int tick = 0; tick < 20; ++tick)
+            simulation.tick();
+        return std::ranges::any_of(simulation.production().products(),
+                                   [](const i4sim::Product &product) { return product.mover.has_value(); });
+    };
+    auto walled = snapshot_of(Simulation(i4sim::test::walled_floor(12, 9)));
+    const auto open = snapshot_of(Simulation(i4sim::test::walled_floor(12, 9, false)));
+    CHECK_FALSE(carried(walled));
+    const auto [open_at, open_size] = blocked_line(open);
+    const auto [at, size] = blocked_line(walled);
+    walled.replace(at, size, open, open_at, open_size);
+    CHECK(carried(walled));
 }
 
 TEST_CASE(

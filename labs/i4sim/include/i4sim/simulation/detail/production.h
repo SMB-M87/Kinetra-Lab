@@ -67,6 +67,7 @@ class Production {
     std::map<std::uint64_t, std::uint64_t> departure_waits_;
     std::vector<std::pair<float, std::size_t>> candidates_;
     Matching matching_;
+    std::vector<std::pair<int, std::size_t>> movers_by_area_;
     std::uint64_t availability_{1};
     std::array<std::vector<std::uint64_t>, product_kind_count> unavailable_at_;
     std::uint64_t *unavailable_at(const Product &product) {
@@ -83,6 +84,7 @@ class Production {
     void dequeue(Producer &producer, std::uint64_t product);
 
     void schedule(Product &product, Goals &goals);
+    void group_movers(const Goals &goals);
     std::vector<Vec2> allocate_mover(Product &product, Vec2 goal, Goals &goals);
     OpenWork open_work(const Goals &goals);
     bool work_changed(const OpenWork &work, const Goals &goals);

@@ -131,6 +131,7 @@ void Production::add_distance(std::uint64_t product, float moved) {
 }
 
 void Production::update(Goals &goals) {
+    movers_by_area_.clear();
     for (auto &p : producers_)
         if (p.queue.empty())
             ++p.idle_ticks;
@@ -217,6 +218,16 @@ void Production::schedule(Product &product, Goals &goals) {
     product.state = ProductState::transporting;
 }
 
+void Production::group_movers(const Goals &goals) {
+    const auto &movers = goals.fleet.movers;
+    if (movers_by_area_.size() == movers.size())
+        return;
+    movers_by_area_.clear();
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        movers_by_area_.emplace_back(goals.floor.area(movers[i].body.position), i);
+    std::ranges::sort(movers_by_area_);
+}
+
 std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals &goals) {
     if (goals.motion.settings.planning.assignment != WorkAssignment::nearest)
         return {};
@@ -224,7 +235,9 @@ std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals 
     const float enclosed_cost = goals.floor.mover_max_extent();
     auto &candidates = candidates_;
     candidates.clear();
-    for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
+    group_movers(goals);
+    for (const auto &[area, i] : std::ranges::equal_range(movers_by_area_, goals.floor.area(goal), {},
+                                                          &std::pair<int, std::size_t>::first)) {
         const auto &m = fleet.movers[i];
         if (m.operator_held || m.product || m.goal_source != GoalKind::automatic)
             continue;
