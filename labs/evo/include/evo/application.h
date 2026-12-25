@@ -28,6 +28,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -182,7 +183,11 @@ class Application {
 
     bool stop_at_end{};
     const std::optional<RunEnd> &run_end() const { return run_end_; }
-    bool ended() const { return stop_at_end && run_end_ && !lab(); }
+    bool ended() const { return stop_at_end && (run_end_ || line_end()) && !lab(); }
+
+    std::span<const NewcomerLine> newcomers() const { return newcomers_.lines(); }
+    const NewcomerEnd *line_end() const { return newcomers_.untold(); }
+    void tell_line_end() { newcomers_.tell(); }
 
     const World &world() const { return world_; }
     std::uint32_t seed() const { return seed_; }
@@ -250,6 +255,7 @@ class Application {
     Ladder ladder_;
     Lineage lineage_;
     Leaver leaver_;
+    NewcomerWatch newcomers_;
     std::optional<RunEnd> run_end_;
     std::uint64_t line_began_{};
     void begin_again(World begun, std::uint32_t seed);

@@ -24,7 +24,7 @@ inline constexpr float end_narrow_width = 480;
 inline constexpr std::string_view look_label = "LOOK IN LAB", brief_look_label = "LAB",
                                   launcher_label = "LAUNCHER", send_label = "SEND", earlier_label = "EARLIER";
 
-enum class EndChoice : std::uint8_t { none, again, lab, launcher, send };
+enum class EndChoice : std::uint8_t { none, again, lab, launcher, send, go_on };
 
 struct EndButton {
     std::string full, brief;
@@ -68,6 +68,7 @@ class EndCard {
     std::vector<Rung> rungs_;
     std::vector<Kin> family_;
     bool won_{};
+    std::optional<NewcomerEnd> newcomer_;
     kinetra::ui::Rect placed_in_{};
     std::vector<kinetra::ui::TreePlace> places_;
 };

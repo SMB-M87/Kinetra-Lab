@@ -7,6 +7,7 @@
 #include "evo/picking.h"
 #include "evo/presentation/end_screen.h"
 #include "evo/presentation/lab_view.h"
+#include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/rule_panel.h"
 #include "evo/presentation/theme.h"
@@ -75,8 +76,13 @@ class EvoSession final : public Session {
         const auto map = map_layout(application_, theme_, camera.viewport);
         const auto sheet = statistics_sheet(application_, camera.viewport, &controls_, theme_);
         return (map && map->bounds.contains(at)) || (sheet && sheet->bounds.contains(at)) ||
-               stats_button(application_).contains(at) || on_legend(at, camera) ||
+               stats_button(application_).contains(at) || on_legend(at, camera) || on_newcomers(at, camera) ||
                on_debug_menu(at, camera.viewport);
+    }
+
+    bool on_newcomers(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
+        const auto panel = newcomer_panel(application_, eye_of(camera), &controls_, theme_);
+        return panel && panel->bounds.contains(at);
     }
 
     bool on_hand(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
@@ -236,7 +242,10 @@ class EvoSession final : public Session {
             application_.set_view(View::lab);
         else if (choice == EndChoice::send)
             send_line(camera);
-        else {
+        else if (choice == EndChoice::go_on) {
+            application_.tell_line_end();
+            end_card_.clear();
+        } else {
             application_.play_again();
             application_.advance(0, {}, camera);
         }
@@ -331,6 +340,11 @@ class EvoSession final : public Session {
                 application_.map_folded = !application_.map_folded;
             commands.look_at = map.look_at;
             commands.next_cluster = commands.next_cluster || map.next_cluster;
+            return commands;
+        }
+        if (const auto line = press_newcomers(application_, input, eye, &controls_, theme_); line.taken) {
+            if (line.follow)
+                commands.choose = Choice{line.follow};
             return commands;
         }
         const bool pressed = actions.point.started && (on_toolbar || !on_legend(at, camera));

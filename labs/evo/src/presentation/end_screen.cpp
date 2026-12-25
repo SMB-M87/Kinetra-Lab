@@ -1,6 +1,7 @@
 #include "evo/presentation/end_screen.h"
 
 #include "evo/configuration.h"
+#include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/presentation.h"
 
 #include <kinetra/runtime/engine.h>
@@ -182,7 +183,8 @@ std::optional<std::size_t> last_to_die(const std::vector<Kin> &family,
 
 void EndCard::follow(const Application &application, double elapsed, bool modal) {
     const auto &end = application.run_end();
-    if (!end) {
+    const auto *line = application.line_end();
+    if (!end && !line) {
         clear();
         return;
     }
@@ -204,6 +206,14 @@ void EndCard::follow(const Application &application, double elapsed, bool modal)
     if (!hold_.done())
         return;
     const auto &settings = application.world().settings();
+    if (!end) {
+        newcomer_ = *line;
+        screen_ = line_end_screen(*line, settings);
+        buttons_ = line_end_buttons();
+        state_ = {};
+        state_.lock = end_lock_seconds;
+        return;
+    }
     screen_ = end_screen_of(*end, application.line_name(), settings);
     buttons_ = end_buttons(application.leaver() ? application.line_name() : std::string_view{});
     state_ = {};
@@ -276,7 +286,10 @@ void EndCard::explain(ui::Frame &frame, const ui::EndScreenLayout &layout) const
 EndChoice EndCard::frame(ui::Frame &frame, Vec2 viewport, const kinetra::SettingsOverlay &settings,
                          bool explaining) {
     const ui::Rect area{{0, 0}, viewport};
-    fit_end_screen(*screen_, frame, area, buttons_);
+    if (newcomer_)
+        fit_line_end(*screen_, frame, area, *newcomer_, buttons_);
+    else
+        fit_end_screen(*screen_, frame, area, buttons_);
     const auto layout = ui::end_screen_layout(frame, area, *screen_);
     const auto &input = frame.input();
     const auto point = kinetra::ui_actions(input).point;
@@ -293,17 +306,22 @@ EndChoice EndCard::frame(ui::Frame &frame, Vec2 viewport, const kinetra::Setting
                                                        settings.gif_button(), settings.debug_button()))
         frame.cover({point.position - Vec2{1, 1}, {2, 2}});
     const bool again = ui::end_screen(frame, area, *screen_, state_);
-    if (frame.runtime())
+    if (frame.runtime() && !newcomer_)
         draw_family(frame, layout.views.at(ladder_section));
     frame.cover({});
-    explain(frame, layout);
+    if (newcomer_)
+        explain_line_end(frame, layout);
+    else
+        explain(frame, layout);
     for (std::size_t place = 0; place < buttons_.size(); ++place)
         ui::button(frame, layout.row[place], buttons_[place].label, buttons_[place].card);
     if (frame.runtime() || explaining || !state_.unlocked())
         return EndChoice::none;
     if (beside && point.started && !locked_tap)
         return buttons_[*hit - 1].choice;
-    return again ? EndChoice::again : EndChoice::none;
+    if (!again)
+        return EndChoice::none;
+    return newcomer_ ? EndChoice::go_on : EndChoice::again;
 }
 
 }

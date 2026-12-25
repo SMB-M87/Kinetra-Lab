@@ -291,6 +291,34 @@ why: The open world has room for so many creatures, and for four lines from else
 try: Press AGAIN or LOOK IN LAB: every other button still works.
 ```
 
+```card id=evo.end.line_lasted
+title: The line lasted
+what: A line sent into this world has lived thirty minutes here, and part of it still lives.
+why: Most lines from elsewhere die out within minutes, and nobody brings one back here.
+try: Press KEEP WATCHING: the line goes on, and its panel keeps counting.
+```
+
+```card id=evo.end.line_died_out
+title: The line died out
+what: The last creature of a line that was sent into this world has died.
+why: The families of this world know its food and its hunters, and nobody brings a line back.
+try: Send one after a longer run: a family that had more children often lives longer here.
+```
+
+```card id=evo.end.line_figures
+title: The line in numbers
+what: Its time in this world, its newest generation, and the most of it alive at once.
+why: A line has lasted after thirty minutes: by then most lines from elsewhere are gone.
+try: Send another line, and compare its time and its most alive with these.
+```
+
+```card id=evo.end.go_on
+title: KEEP WATCHING
+what: Closes this card, and the open world goes on from here. Each line tells its end once.
+why: The end of a line is not the end of this world: its own families live on.
+try: Press Space, Enter, or anywhere beside the buttons.
+```
+
 ## The objects
 
 ```card id=evo.object.grazer
@@ -298,6 +326,13 @@ title: Grazer
 what: A creature that eats food: its own color, a rim in its tribe's color, brighter when fed.
 why: Its brain is a small neural network; its founder learned it in another lab's school.
 try: Click it to follow it, then press LAB to see its brain at work.
+```
+
+```card id=evo.newcomer.name
+title: Name of a line
+what: The name of a line sent into this world, over the one of it that has been here longest.
+why: When that one dies, the name goes to the next: while the line lives, you can find it.
+try: Click it to follow it, or press the line's panel to go to it from anywhere.
 ```
 
 ```card id=evo.object.hunter
@@ -866,6 +901,13 @@ title: How many lived
 what: The living over time, the last ten minutes at most, with the peak; hunters are red at the foot.
 why: Booms and crashes show here at a glance.
 try: Drop food and watch the curve rise a minute later.
+```
+
+```card id=evo.newcomer.panel
+title: Lines from elsewhere
+what: Each line sent into this world, in its own color: how many of it live, and how long it is here.
+why: It has lasted after thirty minutes. A line that died out keeps the time it lived.
+try: Press a line to go to the one that carries its name and follow it.
 ```
 
 ```card id=evo.hud.map

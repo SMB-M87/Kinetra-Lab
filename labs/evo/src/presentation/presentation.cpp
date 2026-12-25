@@ -3,6 +3,7 @@
 #include "evo/configuration.h"
 #include "evo/inspection.h"
 #include "evo/presentation/lab_view.h"
+#include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/rule_panel.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
@@ -1444,6 +1445,7 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
     } else
         draw_habitat_title(runtime, application);
     draw_map(runtime, application, eye);
+    draw_newcomers(runtime, application, eye, controls);
     if (shown)
         draw_overlay_legend(runtime, application, *shown, controls);
     if (!settings.visible())
@@ -2411,7 +2413,10 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                             creature.role == Role::hunter ? "evo.object.hunter" : "evo.object.grazer");
         explain_carried(frame, application, creature, radius, core);
     }
-    if (chosen && !of_line)
+    each_newcomer_name(application, eye, [&](std::string_view, const kinetra::Aabb &name_box, bool) {
+        frame.explain(rect_of(name_box), "evo.newcomer.name");
+    });
+    if (chosen && !of_line && carried_name(world, chosen->id).empty())
         if (const auto name = application.selected_name(); !name.empty())
             if (const auto top =
                     eye.screen(kinetra::at_height(chosen->position, creature_rise(*chosen, rules).top())))
@@ -2456,6 +2461,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             frame.explain(map->button, "evo.hud.next_group");
         }
     }
+    explain_newcomers(frame, application, eye, controls);
     if (auto rows = overlay_legend_rows(application, frame.theme(), visible_floor(eye)); !rows.empty()) {
         const auto legend = overlay_legend_rect(application, frame.theme(), viewport, rows, controls);
         frame.explain(legend, "evo.overlay.legend");
