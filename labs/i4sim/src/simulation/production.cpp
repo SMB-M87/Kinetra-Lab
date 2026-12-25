@@ -278,7 +278,7 @@ bool Production::join_in_reach(Product &product, Goals &goals, std::vector<Vec2>
             enqueue(producers_[station], product.id);
             return true;
         }
-        if (!carried && candidates_.empty())
+        if (!carried && std::ranges::none_of(movers, takes_an_order))
             return false;
         skipped_[station] = true;
         ++failed_searches_;
