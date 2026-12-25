@@ -26,8 +26,8 @@ float BirthsDeaths::shown_grown(const Carcass &body) const {
 }
 
 void BirthsDeaths::observe(const World &world, const Names &names) {
-    bury(world, names);
     welcome(world, names);
+    bury(world, names);
 }
 
 void BirthsDeaths::bury(const World &world, const Names &names) {
