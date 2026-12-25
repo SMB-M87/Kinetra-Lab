@@ -308,9 +308,6 @@ class World {
     struct WearGround {
         void run(World &world) const;
     };
-    struct FadeRoads {
-        void run(World &world) const;
-    };
     struct GrowMaterials {
         void run(World &world) const;
     };
@@ -328,10 +325,9 @@ class World {
     };
 
   public:
-    using TickPipeline =
-        kinetra::Pipeline<World, Decide, PrepareTick, MoveAndEat, PartBodies, OpenRift, BreedAndDie, GrowFood,
-                          WorkCamps, DecayCarcasses, WearGround, FadeRoads, GrowMaterials, Rescue,
-                          CountDrought, AdvanceClock, TurnNight>;
+    using TickPipeline = kinetra::Pipeline<World, Decide, PrepareTick, MoveAndEat, PartBodies, OpenRift,
+                                           BreedAndDie, GrowFood, WorkCamps, DecayCarcasses, WearGround,
+                                           GrowMaterials, Rescue, CountDrought, AdvanceClock, TurnNight>;
 
     World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders);
 

@@ -1947,14 +1947,13 @@ void World::DecayCarcasses::run(World &world) const {
 }
 
 void World::WearGround::run(World &world) const {
-    if (world.ground_ &&
-        (world.ticks_ + 1) % static_cast<std::uint64_t>(ticks_per_second(world.settings_)) == 0)
+    if (!world.ground_ && !world.roads_)
+        return;
+    if ((world.ticks_ + 1) % static_cast<std::uint64_t>(ticks_per_second(world.settings_)) != 0)
+        return;
+    if (world.ground_)
         world.wear_ground();
-}
-
-void World::FadeRoads::run(World &world) const {
-    if (world.roads_ &&
-        (world.ticks_ + 1) % static_cast<std::uint64_t>(ticks_per_second(world.settings_)) == 0)
+    if (world.roads_)
         world.roads_->fade();
 }
 
