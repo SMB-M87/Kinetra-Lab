@@ -29,12 +29,6 @@ BirthsDeaths::BirthsDeaths(const World &world)
       last_id_(world.creatures().empty() ? 0 : world.creatures().back().id) {
 }
 
-float BirthsDeaths::shown_grown(const Carcass &body) const {
-    const auto seen = pictured_.lying();
-    const auto found = std::ranges::find(seen, body.id, &Carcass::id);
-    return found == seen.end() ? body.grown : found->grown;
-}
-
 void BirthsDeaths::observe(const World &world, const Names &names) {
     welcome(world, names);
     bury(world, names);
@@ -53,6 +47,7 @@ void BirthsDeaths::bury(const World &world, const Names &names) {
                        .facing = death.facing,
                        .body = death.body,
                        .grown = death.grown,
+                       .shown = death.grown,
                        .tick = world.ticks(),
                        .laid = 1,
                        .left = 1});

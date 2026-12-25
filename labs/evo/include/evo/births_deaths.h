@@ -35,7 +35,7 @@ class BirthsDeaths {
     std::span<const Carcass> bodies(const World &world) const {
         return world.carcasses() ? world.carcasses()->lying() : pictured_.lying();
     }
-    float shown_grown(const Carcass &body) const;
+    static float shown_grown(const Carcass &body) { return body.shown; }
     std::span<const LifeEvent> told() const { return told_; }
 
   private:

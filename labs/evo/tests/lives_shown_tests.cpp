@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -391,4 +392,42 @@ TEST_CASE("the count of a creature's children goes on after sixteen newer events
         CHECK(seen->application.births_deaths().told().back().id == parent);
         CHECK(seen->application.births_deaths().told().back().children == 2);
     }
+}
+
+TEST_CASE("a world stored before a body kept the size it was seen at opens, lives the same life and stores "
+          "the same, and the fingerprint never reads that size (#637)") {
+    auto settings = evo::testing::calm(2, 3);
+    settings.carcasses.on = true;
+    auto born = evo::testing::with_energy(idle(settings), 0, settings.breed_energy * 1.1f);
+    born.tick();
+    REQUIRE(born.creatures().size() == 3);
+    auto world = with_last_days(born, {LastDay{1, evo::Cause::aged}, LastDay{2, evo::Cause::starved}});
+    world.tick();
+    REQUIRE(world.carcasses()->lying().size() == 2);
+    const auto text = stored(world);
+    const float shown = world.carcasses()->lying()[1].shown;
+    CHECK(shown < 0.51f);
+    CHECK(world.carcasses()->lying()[1].grown == 1);
+    CHECK(world.carcasses()->lying()[0].shown == 1);
+    const auto size = ' ' + evo::testing::stores::hex(shown) + '\n';
+    const auto earlier = evo::testing::stores::changed(text, size, "\n");
+    CHECK(earlier.find(size) == std::string::npos);
+
+    auto now = evo::testing::stores::restored(text, settings),
+         before = evo::testing::stores::restored(earlier, settings);
+    CHECK(stored(now) == text);
+    CHECK(stored(before) == earlier);
+    CHECK(before.carcasses()->lying()[1].shown == 1);
+    for (int second = 0; second < 5; ++second) {
+        CHECK(now.fingerprint() == world.fingerprint());
+        CHECK(before.fingerprint() == world.fingerprint());
+        for (auto *one : {&world, &now, &before})
+            evo::testing::run(*one, per_second);
+    }
+    for (const float wrong : {0.f, 1.5f, -0.5f})
+        CHECK_THROWS_WITH(
+            evo::testing::stores::restored(
+                evo::testing::stores::changed(text, size, ' ' + evo::testing::stores::hex(wrong) + '\n'),
+                settings),
+            doctest::Contains("share of a full size"));
 }

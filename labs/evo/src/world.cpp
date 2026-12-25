@@ -1501,6 +1501,7 @@ void World::lay_carcass(const Creature &creature, Cause cause, float swallowed) 
                      .facing = creature.facing,
                      .body = creature.body,
                      .grown = scale_of(creature, settings_).grown,
+                     .shown = grown_size(settings_.growth, youth_of(creature, settings_)),
                      .tick = ticks_,
                      .laid = energy,
                      .left = energy});

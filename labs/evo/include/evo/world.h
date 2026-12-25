@@ -622,6 +622,7 @@ class World {
     void hunt(Creature &hunter);
     void take_share(Creature &hunter, Creature &prey);
     void breed_and_die();
+    void write(std::ostream &out, bool as_shown) const;
     void record_death(const Creature &creature, Cause cause);
     void lay_carcass(const Creature &creature, Cause cause, float swallowed = 0);
     void feed_on_carcasses();
