@@ -42,6 +42,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <random>
@@ -6694,4 +6695,129 @@ TEST_CASE("the chronicle names a birth and a death of a creature with a name, ea
         if (with.chronicle && with.flows)
             CHECK_FALSE(overlap(with.chronicle->bounds, rect_from(with.flows->bounds)));
     }
+}
+
+TEST_CASE("a body lies there with its cause's mark for its whole minute, ever fainter, also when others have "
+          "eaten it empty (#637)") {
+    auto settings = evo::testing::calm(2, 2);
+    settings.carcasses.on = true;
+    const evo::World idle(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    const auto fallen = idle.creatures()[0].position;
+    for (const bool eaten : {false, true}) {
+        CAPTURE(eaten);
+        auto dead = evo::testing::with_last_days(idle, {{0, evo::Cause::starved}});
+        dead.tick();
+        REQUIRE(dead.creatures().size() == 1);
+        dead = evo::testing::with_energy(dead, 0, eaten ? 0.1f : settings.birth_energy + 1);
+        evo::Application application(evo::testing::with_creature_at(dead, 0, fallen + Vec2{0.3f, 0}));
+        auto camera = window();
+        camera.position = fallen;
+        camera.pixels_per_unit = 60;
+        const kinetra::SceneCamera eye{camera, {}};
+        float before = 1;
+        for (int second = 0; second < 59; ++second) {
+            CAPTURE(second);
+            for (int tick = 0; tick < 60; ++tick)
+                application.advance(1.0 / 60, {}, camera);
+            REQUIRE(application.bodies().size() == 1);
+            const auto bodies =
+                evo::fallen_bodies(application, eye, {fallen - Vec2{5, 5}, fallen + Vec2{5, 5}});
+            REQUIRE(bodies.size() == 1);
+            CHECK(bodies[0].mark.has_value());
+            CHECK(bodies[0].strength > 0);
+            CHECK(bodies[0].strength <= before);
+            before = bodies[0].strength;
+        }
+        CHECK(before < 1);
+        CHECK((application.bodies()[0].left == 0) == eaten);
+    }
+}
+
+TEST_CASE("each child is tied to its own parent, and to nobody once that parent is dead (#637)") {
+    auto settings = evo::testing::calm(2, 4);
+    const evo::World idle(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    const float enough = settings.breed_energy * 1.1f;
+    auto world = evo::testing::with_energy(evo::testing::with_energy(idle, 0, enough), 1, enough);
+    world.tick();
+    REQUIRE(world.creatures().size() == 4);
+    const kinetra::Aabb everywhere{{-1000, -1000}, {1000, 1000}};
+    const evo::Application both(world);
+    const auto tied = evo::young_children(both, everywhere);
+    REQUIRE(tied.size() == 2);
+    for (std::size_t child = 0; child < 2; ++child) {
+        REQUIRE(tied[child].parent.has_value());
+        CHECK(*tied[child].parent == world.creatures()[child].position);
+        REQUIRE(tied[child].ring.has_value());
+        CHECK(*tied[child].ring > 0.95f);
+    }
+    CHECK(evo::young_children(both, {{900, 900}, {901, 901}}).empty());
+    auto orphaned = evo::testing::with_last_days(world, {{0, evo::Cause::aged}});
+    orphaned.tick();
+    REQUIRE(orphaned.creatures().size() == 3);
+    const evo::Application one(orphaned);
+    const auto left = evo::young_children(one, everywhere);
+    REQUIRE(left.size() == 2);
+    CHECK_FALSE(left[0].parent.has_value());
+    CHECK(left[0].ring.has_value());
+    REQUIRE(left[1].parent.has_value());
+    CHECK(*left[1].parent == orphaned.creatures()[0].position);
+}
+
+TEST_CASE(
+    "the census's deaths by cause stand clear of the words on their row, also with many deaths (#637)") {
+    const auto &theme = evo::theme();
+    for (const float scale : {1.f, 1.5f, 2.f})
+        for (const float deaths : {0.f, 9.f, 83.f, 122.f, 999.f}) {
+            CAPTURE(scale);
+            CAPTURE(deaths);
+            evo::CensusPanel panel;
+            panel.deaths_per_minute = deaths;
+            panel.ends_per_minute = {deaths / 3, deaths / 3, deaths / 3};
+            const auto layout = evo::census_layout(panel, theme, scale, {12, 700});
+            const auto words = evo::census_rates_text(panel)[2];
+            const float end =
+                layout.rates[2].left() +
+                (theme.metrics.padding + kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, words)) *
+                    scale;
+            CHECK(end <= layout.ends[0].left());
+        }
+}
+
+TEST_CASE("the chronicle's feed sorts named births and deaths between the world's own events, newest first, "
+          "and keeps the last five (#637)") {
+    evo::WorldSettings settings;
+    settings.settling = true;
+    evo::Application application(11, evo::graduate_founders(evo::stored_schools()), settings);
+    auto camera = window();
+    for (const auto &creature :
+         std::vector(application.world().creatures().begin(), application.world().creatures().end())) {
+        application.follow(creature.id);
+        application.rename_selected("Tom");
+    }
+    application.clear_selection();
+    const std::set<std::string_view> named{"evo.chronicle.named_birth", "evo.chronicle.named_death"};
+    int named_above = 0, world_above = 0;
+    for (int second = 0; second < 120; ++second) {
+        CAPTURE(second);
+        for (int tick = 0; tick < 60; ++tick)
+            application.advance(1.0 / 60, {}, camera);
+        std::vector<std::uint64_t> ticks;
+        for (const auto &event : application.world().chronicle())
+            ticks.push_back(event.tick);
+        for (const auto &event : application.births_deaths().told())
+            ticks.push_back(event.tick);
+        std::ranges::sort(ticks, std::greater{});
+        ticks.resize(std::min(ticks.size(), evo::feed_length));
+        const auto feed = evo::chronicle_feed(application, kinetra::ui::Motion{});
+        REQUIRE(feed.size() == ticks.size());
+        for (std::size_t entry = 0; entry < feed.size(); ++entry)
+            CHECK(feed[entry].seconds == doctest::Approx(double(ticks[entry]) / 60));
+        for (std::size_t entry = 1; entry < feed.size(); ++entry) {
+            const bool above = named.contains(feed[entry - 1].card), below = named.contains(feed[entry].card);
+            named_above += above && !below;
+            world_above += below && !above;
+        }
+    }
+    REQUIRE(named_above > 0);
+    REQUIRE(world_above > 0);
 }

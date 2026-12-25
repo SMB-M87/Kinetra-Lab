@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -213,4 +214,144 @@ TEST_CASE("one line's first child is told by both names (#637)") {
     REQUIRE(told.size() == 1);
     CHECK(told[0].name == watched.application.line_name());
     CHECK(told[0].child == "BO");
+}
+
+TEST_CASE("a creature named after its first children is told with all the children it has had (#637)") {
+    auto settings = evo::testing::calm(1, 60);
+    settings.birth_energy = 0.5f;
+    settings.breed_energy = 1.5f;
+    Watched watched(evo::testing::with_energy(idle(settings), 0, settings.energy_limit));
+    const auto children = [&] { return watched.world().creatures()[0].children; };
+    for (int tick = 0; tick < 20 && children() < 2; ++tick)
+        watched.run(1);
+    REQUIRE(children() == 2);
+    CHECK(watched.application.births_deaths().told().empty());
+    watched.application.follow(watched.world().creatures()[0].id);
+    watched.application.rename_selected("Tom");
+    for (int tick = 0; tick < 20 && children() < 4; ++tick)
+        watched.run(1);
+    REQUIRE(children() == 4);
+    const auto told = watched.application.births_deaths().told();
+    REQUIRE(told.size() == 1);
+    CHECK(told[0].children == 4);
+}
+
+TEST_CASE(
+    "a creature that has a child and dies in the same tick is told of its child first, then of its death "
+    "(#637)") {
+    Watched watched(
+        with_last_days(evo::testing::with_a_birth(evo::testing::calm(1, 3)), {LastDay{0, evo::Cause::aged}}));
+    watched.application.follow(watched.world().creatures()[0].id);
+    watched.application.rename_selected("Tom");
+    watched.run(1);
+    REQUIRE(watched.world().tally().births == 1);
+    REQUIRE(watched.world().tally().aged == 1);
+    const auto told = watched.application.births_deaths().told();
+    REQUIRE(told.size() == 2);
+    CHECK(told[0].tick == told[1].tick);
+    CHECK_FALSE(told[0].death.has_value());
+    CHECK(told[1].death == evo::Cause::aged);
+}
+
+TEST_CASE("a child's body keeps the size it was seen dying at when the world is stored and opened again "
+          "(#637)") {
+    for (const bool growth : {false, true}) {
+        CAPTURE(growth);
+        auto settings = evo::testing::calm(1, 2);
+        settings.carcasses.on = true;
+        settings.growth.on = growth;
+        Watched born(evo::testing::with_a_birth(settings));
+        born.run(1);
+        REQUIRE(born.world().creatures().size() == 2);
+        Watched seen(with_last_days(born.world(), {LastDay{1, evo::Cause::starved}}));
+        const auto child = seen.world().creatures()[1].id;
+        for (int tick = 0; tick < 5 && seen.application.bodies().empty(); ++tick)
+            seen.run(1);
+        REQUIRE(seen.application.bodies().size() == 1);
+        REQUIRE(seen.application.bodies()[0].id == child);
+        const float size = seen.application.births_deaths().shown_grown(seen.application.bodies()[0]);
+        Watched opened(evo::testing::stores::restored(stored(seen.world()), settings));
+        CHECK(size < 0.51f);
+        REQUIRE(opened.application.bodies().size() == 1);
+        CHECK(opened.application.births_deaths().shown_grown(opened.application.bodies()[0]) == size);
+    }
+}
+
+TEST_CASE("a child's body keeps one size in every tick of its minute and goes at its end, at any tick rate "
+          "(#637)") {
+    for (const int rate : {30, 60})
+        for (const bool carcasses : {false, true}) {
+            CAPTURE(rate);
+            CAPTURE(carcasses);
+            auto settings = evo::testing::calm(1, 2);
+            settings.tick_seconds = 1.f / static_cast<float>(rate);
+            settings.carcasses.on = carcasses;
+            Watched born(evo::testing::with_a_birth(settings));
+            born.run(1);
+            REQUIRE(born.world().creatures().size() == 2);
+            Watched dying(with_last_days(born.world(), {LastDay{1, evo::Cause::starved}}));
+            dying.run(1);
+            REQUIRE(dying.application.bodies().size() == 1);
+            const float size = dying.application.births_deaths().shown_grown(dying.application.bodies()[0]);
+            CHECK(size < 0.51f);
+            const auto died = dying.world().ticks();
+            int resized = 0;
+            for (int tick = 0; tick < 61 * rate && !dying.application.bodies().empty(); ++tick) {
+                resized +=
+                    dying.application.births_deaths().shown_grown(dying.application.bodies()[0]) != size;
+                dying.run(1);
+            }
+            CHECK(resized == 0);
+            CHECK(dying.world().ticks() - died == std::uint64_t(60 * rate));
+        }
+}
+
+TEST_CASE("a window that runs several ticks in a frame tells and shows the same as one that sees each tick "
+          "(#637)") {
+    const auto lives = [](int ticks_in_a_frame) {
+        auto one = std::make_unique<Watched>(evo::testing::with_every_death(true));
+        auto &watched = *one;
+        for (const std::size_t named : {0u, 1u, 2u}) {
+            watched.application.follow(watched.world().creatures()[named].id);
+            watched.application.rename_selected("Tom");
+        }
+        while (watched.world().ticks() < 1200)
+            watched.application.advance(double(ticks_in_a_frame) / per_second, {}, watched.camera);
+        REQUIRE(watched.world().ticks() == 1200);
+        return one;
+    };
+    const auto each = lives(1), several = lives(4);
+    const auto told = each->application.births_deaths().told(),
+               also = several->application.births_deaths().told();
+    REQUIRE(told.size() >= 2);
+    REQUIRE(told.size() == also.size());
+    for (std::size_t event = 0; event < told.size(); ++event) {
+        CHECK(told[event].tick == also[event].tick);
+        CHECK(told[event].id == also[event].id);
+        CHECK(told[event].death == also[event].death);
+        CHECK(told[event].children == also[event].children);
+    }
+    const auto lying = each->application.bodies(), others = several->application.bodies();
+    REQUIRE(lying.size() >= 2);
+    REQUIRE(lying.size() == others.size());
+    for (std::size_t body = 0; body < lying.size(); ++body) {
+        CHECK(lying[body].id == others[body].id);
+        CHECK(lying[body].left == others[body].left);
+        CHECK(each->application.births_deaths().shown_grown(lying[body]) ==
+              several->application.births_deaths().shown_grown(others[body]));
+    }
+}
+
+TEST_CASE("who was not born here is shown full-grown from its first tick, with growth on and off (#637)") {
+    for (const bool growth : {false, true}) {
+        CAPTURE(growth);
+        auto settings = evo::testing::bare(3, 2);
+        settings.growth.on = growth;
+        const evo::World world{settings, 5,
+                               std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0},
+                                                         {evo::testing::steady(0, 0), 1, evo::Role::hunter}}};
+        REQUIRE(world.creatures().size() == 5);
+        for (const auto &founder : world.creatures())
+            CHECK(evo::shown_size(founder, settings) == founder.body.size);
+    }
 }
