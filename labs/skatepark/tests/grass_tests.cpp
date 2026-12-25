@@ -337,7 +337,9 @@ TEST_CASE("No floor that was placed, moved or turned while building is hidden by
 
 TEST_CASE("The builder does not lay a floor under the grass of a hill beside it") {
     Builder builder({hill()});
-    CHECK_FALSE(builder.place(floor_at(beside_the_hill)).allowed());
+    const auto refused = builder.place(floor_at(beside_the_hill));
+    CHECK(refused.refusal == reason);
+    CHECK_FALSE(refused.in_the_way);
     CHECK(builder.place(floor_at(half_out)).refusal == reason);
     REQUIRE(builder.place(floor_at(past_the_slope)).allowed());
     CHECK_FALSE(builder.move(1, beside_the_hill).allowed());

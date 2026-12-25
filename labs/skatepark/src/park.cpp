@@ -182,7 +182,8 @@ std::vector<ParkProblem> park_problems(const Park &park, std::span<const std::si
     for (const auto at : floors_hidden_by_the_grass(park, changed))
         problems.push_back({at, static_cast<std::size_t>(terrain),
                             std::string(name(PartKind::ground)) + " lies under the grass of the " +
-                                std::string(name(PartKind::terrain))});
+                                std::string(name(PartKind::terrain)),
+                            true});
     return problems;
 }
 
