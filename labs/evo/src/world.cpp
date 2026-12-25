@@ -1166,7 +1166,7 @@ void World::touch_region_gate(Creature &creature, float wanted, float radius) {
     const float gap = creature.position.x - gate.max.x - radius;
     if (gap > radius)
         creature.at_rift_gate = false;
-    if (creature.at_rift_gate || gap < -radius || gap + wanted >= 0 ||
+    if (creature.at_rift_gate || gap < -radius || gap + wanted >= 0 || (settings_.growth.on && wanted >= 0) ||
         creature.position.y < gate.min.y + radius || creature.position.y > gate.max.y - radius ||
         rift_damage() >= rift_hits_to_open)
         return;
@@ -1360,7 +1360,7 @@ void World::travel(Creature &creature, kinetra::Vec2 step) {
     if (rift_gate_) {
         if (creature.position.x < high.x - radius)
             creature.at_rift_gate = false;
-        if (creature.position.x > high.x && !creature.at_rift_gate &&
+        if (creature.position.x > high.x && !creature.at_rift_gate && (!settings_.growth.on || step.x > 0) &&
             creature.position.y >= rift_gate_->min.y + radius &&
             creature.position.y <= rift_gate_->max.y - radius && rift_damage() < rift_hits_to_open) {
             ++rift_hits_;
