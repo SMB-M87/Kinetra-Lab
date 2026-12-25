@@ -684,6 +684,75 @@ TEST_CASE("every mistake with a door is a problem with its place (#911)") {
     }
 }
 
+TEST_CASE("a name belongs to one wall of a scene file, opened or not, and keeps any text (#911)") {
+    auto data = one_door();
+    data["rules"] = json::array();
+    data["walls"][2]["name"] = "south";
+    const auto lines = problems_of(data);
+    INFO(joined(lines));
+    CHECK(lines.size() == 1);
+    CHECK(has_problem(lines, "/data/walls/2/name", "is also the name of wall 1"));
+
+    const std::string longest = "dörr \"süd\" / \\ " + std::string(60 - 17, 'x');
+    REQUIRE(longest.size() == 60);
+    data = one_door();
+    data["walls"][1]["name"] = longest;
+    data["rules"][0]["open"] = longest;
+    const auto file = file_of(data);
+    INFO(listed(file));
+    REQUIRE(file.playable());
+    const auto again = demo::read_scene(demo::scene_json(file.layout, file.name, file.summary));
+    REQUIRE(again.playable());
+    CHECK(again.layout.walls[1].name == longest);
+    CHECK(again.layout.rules[0].open->wall == longest);
+}
+
+TEST_CASE("who only touches a door at the start stands outside it, and a default place counts (#911)") {
+    auto data = json::parse(R"({"radius": 0.5, "agents": [[1, 0]],
+        "walls": [{"box": [0, 0], "half": [0.5, 2], "name": "door"}],
+        "rules": [{"at": 1, "for": 1, "open": "door"}]})");
+    CHECK(problems_of(data).empty());
+    data["player"] = {-1.15, 0};
+    CHECK(problems_of(data).empty());
+    data["agents"][0] = {0.95, 0};
+    CHECK(has_problem(problems_of(data), "/data/agents/0", "stands in the wall \"door\""));
+    data["agents"][0] = {1, 0};
+    data["player"] = {-1.1, 0};
+    CHECK(has_problem(problems_of(data), "/data/player", "stands in the wall \"door\""));
+    data.erase("player");
+    data["walls"][0]["box"] = {-20, -12};
+    const auto lines = problems_of(data);
+    INFO(joined(lines));
+    CHECK(lines.size() == 1);
+    CHECK(has_problem(lines, "/data/player", "stands in the wall \"door\""));
+}
+
+TEST_CASE("every rule of a file may open a door at the limits of its fields, and the file runs (#911)") {
+    auto data = json::parse(R"({"walls": [], "rules": []})");
+    for (int i = 0; i < 200; ++i)
+        data["walls"].push_back({{"box", {-19 + 2 * (i % 20), -9 + 2 * (i / 20)}},
+                                 {"half", {0.5, 0.5}},
+                                 {"name", std::to_string(i)}});
+    for (int i = 0; i < 32; ++i)
+        data["rules"].push_back({{"open", std::to_string(199 - 6 * i)}, {"for", 1.1}, {"every", 1.1}});
+    data["rules"][1] = {{"open", "0"}, {"for", 3600}, {"at", 3600}};
+    data["rules"][2] = {{"open", "0"}, {"for", 1e-30}, {"every", 1}, {"times", 10000}};
+    data["rules"][3] = {{"open", "0"}, {"for", 3600}, {"every", 3600}, {"times", 1}, {"at", 0.5}};
+    const auto file = file_of(data);
+    INFO(listed(file));
+    REQUIRE(file.playable());
+    demo::Simulation simulation(file.layout, seed, "Test");
+    REQUIRE(simulation.rules().doors().size() == 30);
+    const auto open = [&] { return std::ranges::count(simulation.rules().doors(), true, &demo::Door::open); };
+    simulation.update(demo::testing::tick, {});
+    CHECK(open() == 30);
+    simulation.update(demo::testing::tick, {});
+    CHECK(open() == 29);
+    for (int i = 0; i < 240; ++i)
+        simulation.update(demo::testing::tick, {});
+    CHECK(open() == 30);
+}
+
 TEST_CASE("an entrance that only a door fills is a problem, as the door is closed at the start (#911)") {
     auto data = one_door();
     data["rules"].push_back(
