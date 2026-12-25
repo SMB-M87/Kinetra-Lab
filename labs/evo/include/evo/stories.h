@@ -51,14 +51,17 @@ struct Story {
     std::optional<Craft> craft;
     std::optional<Region> region;
     std::uint32_t children{};
-    bool first{}, named{};
+    bool first{}, named{}, guessed{};
     double score{};
+
+    bool operator==(const Story &) const = default;
 };
 
 class Stories {
   public:
     void observe(const World &world, std::span<const std::uint32_t> named = {});
     std::span<const Story> recent() const { return recent_; }
+    std::span<const Story> fresh() const { return recent().subspan(kept_); }
     double score(const Story &story, std::uint64_t tick) const;
     const Story *best(std::uint64_t tick) const;
     void clear() { *this = {}; }
@@ -83,6 +86,7 @@ class Stories {
 
     static constexpr std::size_t variants = 8;
     std::vector<Story> recent_;
+    std::size_t kept_{};
     std::array<std::array<bool, variants>, story_kinds> told_{};
     std::array<std::deque<std::uint64_t>, story_kinds> ticks_told_;
     std::vector<Seen> creatures_;

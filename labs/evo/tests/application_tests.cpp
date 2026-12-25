@@ -1,4 +1,6 @@
 #include "evo/application.h"
+#include "evo/configuration.h"
+#include "evo/graduates.h"
 #include "evo/hand.h"
 #include "evo/open_world.h"
 
@@ -21,6 +23,8 @@
 #include <random>
 #include <sstream>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -1680,4 +1684,410 @@ TEST_CASE("a refused touch changes nothing, also without a charge left, and FIRE
     CHECK(application.fire_feedback() == "FIND A COLD HEARTH");
     CHECK(application.world().fingerprint() == before);
     CHECK(told.empty());
+}
+
+namespace {
+
+evo::WorldSettings hunting_ground() {
+    auto settings = evo::testing::bare(24, 3);
+    settings.half_extents = {24, 16};
+    settings.lifespan = 20;
+    settings.birth_energy = 1;
+    settings.breed_energy = 2;
+    settings.population_limit = 40;
+    settings.food_at_start = 60;
+    settings.food_per_second = 20;
+    return settings;
+}
+
+evo::Application hunt(const evo::WorldSettings &settings = hunting_ground()) {
+    return {3, {{evo::testing::chaser(), 0}, {evo::testing::chaser(), 1, evo::Role::hunter}}, settings};
+}
+
+constexpr double frame_seconds = 1.0 / 60;
+
+template <class Done>
+void film_until(evo::Application &application, kinetra::Camera2D &camera, double viewer_seconds, Done done) {
+    for (double seconds = 0; !done(); seconds += frame_seconds) {
+        REQUIRE(seconds < viewer_seconds);
+        application.advance(frame_seconds, {}, camera);
+    }
+}
+
+void film_a_scene(evo::Application &application, kinetra::Camera2D &camera) {
+    application.set_documentary(true);
+    film_until(application, camera, 60, [&] {
+        return application.scene() && application.scene()->seconds > evo::Application::glide_seconds;
+    });
+}
+
+bool beside(kinetra::Vec2 one, kinetra::Vec2 other) {
+    return kinetra::distance(one, other) < 1e-3f;
+}
+
+std::string without_squares(const evo::World &world) {
+    std::istringstream in(evo::testing::stored(world));
+    std::string text, line;
+    while (std::getline(in, line))
+        if (!line.starts_with("squares ") && !line.starts_with("q "))
+            text += line + '\n';
+    return text;
+}
+
+}
+
+TEST_CASE("the documentary films a story at line zoom, follows its subject and leaves the world as it is, in "
+          "PLAY and in LAB (#647)") {
+    for (const auto view : {evo::View::play, evo::View::lab}) {
+        auto filmed = hunt(), plain = hunt();
+        auto camera = window(), other = window();
+        filmed.set_view(view);
+        plain.set_view(view);
+        CHECK_FALSE(filmed.documentary());
+        CHECK(filmed.scene() == nullptr);
+        filmed.set_documentary(true);
+        std::size_t followed = 0, scenes = 0;
+        double before = 0;
+        for (int frame = 0; frame < 1500; ++frame) {
+            filmed.advance(frame_seconds, {}, camera);
+            plain.advance(frame_seconds, {}, other);
+            const auto *scene = filmed.scene();
+            if (!scene)
+                continue;
+            scenes += scenes == 0 || scene->seconds < before ? 1u : 0u;
+            before = scene->seconds;
+            if (scene->seconds <= evo::Application::glide_seconds)
+                continue;
+            CHECK(camera.pixels_per_unit == evo::Application::line_zoom);
+            CHECK(camera.position == filmed.scene_place());
+            if (const auto *subject = filmed.scene_subject()) {
+                CHECK(subject->id == scene->story.subject);
+                CHECK(filmed.scene_place() == filmed.drawn(*subject).position);
+                ++followed;
+            }
+        }
+        CHECK(scenes > 1);
+        CHECK(followed > 60);
+        CHECK(filmed.documentary());
+        CHECK(evo::testing::stored(filmed.world()) == evo::testing::stored(plain.world()));
+    }
+}
+
+TEST_CASE("the documentary sees every tick of a frame and counts its scenes in the viewer's seconds, not in "
+          "the world's (#647)") {
+    for (const std::uint64_t ticks : {1U, 8U}) {
+        CAPTURE(ticks);
+        auto application = hunt();
+        application.ups = 60 * ticks;
+        auto camera = window();
+        application.set_documentary(true);
+        std::size_t scenes = 0, between = 0;
+        double before = 0;
+        std::uint64_t began = 0;
+        for (std::uint64_t frame = 0; frame < 1500; ++frame) {
+            application.advance(frame_seconds, {}, camera);
+            const auto *scene = application.scene();
+            if (!scene)
+                continue;
+            if (scenes == 0 || scene->seconds < before) {
+                if (scenes > 0)
+                    CHECK(frame - began >= 359);
+                began = frame;
+                ++scenes;
+                between += scene->story.tick % ticks != 0 ? 1u : 0u;
+            }
+            before = scene->seconds;
+        }
+        CHECK(application.world().ticks() >= 1490 * ticks);
+        CHECK(scenes > 1);
+        CHECK(scenes <= 5);
+        CHECK((between > 0) == (ticks > 1));
+    }
+}
+
+TEST_CASE("a pause stops the time of a scene and its glide, and a single step does not start another "
+          "(#647)") {
+    auto application = hunt();
+    auto camera = window();
+    application.set_documentary(true);
+    film_until(application, camera, 60,
+               [&] { return application.scene() && application.scene()->seconds > 1; });
+    const auto shown = *application.scene();
+    application.time().set_paused(true);
+    application.advance(0, {}, camera);
+    const auto still = camera;
+    for (int second = 0; second < 30; ++second) {
+        application.advance(1, {}, camera);
+        CHECK(camera.position == still.position);
+        CHECK(camera.pixels_per_unit == still.pixels_per_unit);
+    }
+    for (int step = 0; step < 30; ++step) {
+        application.time().request_step();
+        application.advance(1, {}, camera);
+    }
+    REQUIRE(application.documentary());
+    CHECK(application.scene()->story == shown.story);
+    CHECK(application.scene()->seconds == shown.seconds);
+    application.time().set_paused(false);
+    application.advance(frame_seconds, {}, camera);
+    CHECK(application.scene()->seconds > shown.seconds);
+}
+
+TEST_CASE("the documentary glides to a story in the view or beside it, and cuts to a far one (#647)") {
+    std::size_t glides = 0, cuts = 0;
+    auto settings = hunting_ground();
+    settings.half_extents = {60, 40};
+    settings.founders = 120;
+    settings.hunters = 20;
+    settings.population_limit = 200;
+    auto application = hunt(settings);
+    auto camera = window();
+    application.advance(0, {}, camera);
+    application.set_documentary(true);
+    double before = 100;
+    for (int frame = 0; frame < 3600; ++frame) {
+        const auto earlier = camera;
+        const bool filming = application.scene() != nullptr;
+        application.advance(frame_seconds, {}, camera);
+        const auto *scene = application.scene();
+        if (!scene)
+            continue;
+        const bool began = !filming || scene->seconds < before;
+        before = scene->seconds;
+        if (began && scene->cuts) {
+            ++cuts;
+            CHECK(camera.position == application.scene_place());
+            CHECK(camera.pixels_per_unit == evo::Application::line_zoom);
+        } else if (began) {
+            ++glides;
+            CHECK(beside(camera.position, earlier.position));
+            CHECK(camera.pixels_per_unit == doctest::Approx(earlier.pixels_per_unit));
+        } else {
+            const float moved = kinetra::distance(camera.position, earlier.position);
+            CHECK_MESSAGE(moved * camera.pixels_per_unit < 100, "no jump within a scene");
+        }
+    }
+    CHECK(glides > 0);
+    CHECK(cuts > 0);
+}
+
+TEST_CASE("every input that asks for the camera ends the documentary where the camera is, and then does what "
+          "it always does (#647)") {
+    auto application = hunt();
+    auto camera = window();
+    std::vector<std::string> told;
+    application.executed = [&](std::string_view line) { told.emplace_back(line); };
+    const auto somewhere = application.world().bounds().center();
+    struct Input {
+        evo::Commands commands;
+        bool moves{};
+    };
+    evo::Commands pan, drag, wheel, select, choose, nobody, hand, pick, lock, next, look;
+    pan.pan = {1, 0};
+    drag.drag = {40, 0};
+    wheel.zoom_steps = 2;
+    select.select = somewhere;
+    choose.choose = evo::Choice{0};
+    nobody.choose = evo::Choice{};
+    hand.hand = somewhere;
+    pick.pick = evo::HandTool::food;
+    lock.toggle_camera_lock = true;
+    next.next_cluster = true;
+    look.look_at = somewhere;
+    for (auto [commands, moves] :
+         {Input{pan, true}, Input{drag, true}, Input{wheel}, Input{select}, Input{choose}, Input{nobody},
+          Input{hand}, Input{pick}, Input{lock}, Input{next, true}, Input{look, true}}) {
+        application.clear_selection();
+        film_a_scene(application, camera);
+        CHECK(told == std::vector<std::string>{"documentary on"});
+        const auto filmed = camera;
+        if (commands.choose && commands.choose->creature)
+            commands.choose->creature =
+                std::ranges::find_if(application.world().creatures(), [&](const evo::Creature &creature) {
+                    return creature.id != application.scene()->story.subject;
+                })->id;
+        application.advance(0, commands, camera);
+        CHECK_FALSE(application.documentary());
+        CHECK(application.scene() == nullptr);
+        REQUIRE(told.size() >= 2);
+        CHECK(told[1] == "documentary off");
+        CHECK((camera.position != filmed.position) == (moves || application.camera_locked()));
+        CHECK((camera.pixels_per_unit != filmed.pixels_per_unit) == (commands.zoom_steps != 0));
+        if (commands.look_at)
+            CHECK(camera.position == somewhere);
+        if (commands.hand)
+            CHECK(told.back() == evo::hand_command(evo::HandTool::food, somewhere));
+        if (commands.choose && commands.choose->creature) {
+            REQUIRE(application.selected());
+            CHECK(application.camera_locked());
+            CHECK(camera.position == application.drawn(*application.selected()).position);
+        } else if (!application.camera_locked()) {
+            const auto left = camera;
+            application.advance(0.5, {}, camera);
+            CHECK(camera.position == left.position);
+            CHECK(camera.pixels_per_unit == left.pixels_per_unit);
+        }
+        told.clear();
+    }
+}
+
+TEST_CASE("a creature followed, a rule changed, the zoom row and a creature sent end the documentary; the "
+          "speed, a pause, the frame rate and the view do not (#647)") {
+    auto application = hunt();
+    auto camera = window();
+    const auto ends = [&](auto act) {
+        film_a_scene(application, camera);
+        act();
+        application.advance(0, {}, camera);
+        return !application.documentary();
+    };
+    CHECK_FALSE(ends([] {}));
+    CHECK_FALSE(ends([&] { application.change_rule(evo::LiveRule::speed, 4); }));
+    CHECK_FALSE(ends([&] { application.change_rule(evo::LiveRule::speed, 1); }));
+    CHECK_FALSE(ends([&] { application.time().cycle_speed(); }));
+    CHECK_FALSE(ends([&] { application.time().cycle_speed(); }));
+    CHECK_FALSE(ends([&] { application.time().set_paused(true); }));
+    application.time().set_paused(false);
+    CHECK_FALSE(ends([&] { application.frame_rate_setting.entry().increase(); }));
+    CHECK_FALSE(ends([&] { application.set_view(evo::View::lab); }));
+    CHECK_FALSE(ends([&] { application.set_view(evo::View::play); }));
+    CHECK(ends([&] { application.follow(application.world().creatures().back().id); }));
+    REQUIRE(application.camera_locked());
+    CHECK(ends([&] { application.change_rule(evo::LiveRule::food, 2); }));
+    CHECK_FALSE_MESSAGE(application.camera_locked(), "the lock does not come back");
+    CHECK(application.selected());
+    CHECK(ends([&] { application.reset_rules(); }));
+    CHECK(ends([&] {
+        const auto rows = application.debug_entries();
+        rows[kinetra_lab::debug_row(kinetra::debug_row_labels(rows), "ZOOM")].increase();
+    }));
+    CHECK(ends([&] { application.touch(evo::HandTool::food, {0, 0}); }));
+    CHECK(ends([&] { application.give_camera_back(); }));
+}
+
+TEST_CASE("a scene goes on where its subject died, with what it told, also after the world went on (#647)") {
+    auto settings = hunting_ground();
+    settings.lifespan = 8;
+    auto application = hunt(settings);
+    auto camera = window();
+    application.advance(0, {}, camera);
+    application.set_documentary(true);
+    std::size_t died = 0;
+    for (int frame = 0; frame < 60 * 60 && died < 2; ++frame) {
+        const auto before = application.scene() ? std::optional(*application.scene()) : std::nullopt;
+        const bool lived = application.scene_subject() != nullptr;
+        const auto place = application.scene_place();
+        application.advance(frame_seconds, {}, camera);
+        if (!before || !lived || !(application.scene()->story == before->story) ||
+            application.scene_subject())
+            continue;
+        ++died;
+        for (int later = 0; later < 60 && application.scene()->story == before->story; ++later) {
+            CHECK(application.scene_place() == place);
+            CHECK(application.scene_subject() == nullptr);
+            CHECK(application.scene()->score == before->score);
+            CHECK(application.scene()->subject_name == before->subject_name);
+            application.advance(frame_seconds, {}, camera);
+        }
+    }
+    CHECK(died == 2);
+}
+
+TEST_CASE("the documentary goes on after a restart, with the new world's stories only (#647)") {
+    auto application = hunt();
+    auto camera = window();
+    film_a_scene(application, camera);
+    application.restart();
+    CHECK(application.documentary());
+    CHECK(application.scene() == nullptr);
+    application.advance(0, {}, camera);
+    CHECK(camera.pixels_per_unit == application.fit_zoom(camera.viewport));
+    film_until(application, camera, 60, [&] { return application.scene() != nullptr; });
+    const auto &story = application.scene()->story;
+    CHECK(story.first);
+    CHECK(story.tick <= application.world().ticks());
+    application.play_again();
+    CHECK(application.documentary());
+    CHECK(application.scene() == nullptr);
+}
+
+TEST_CASE("the documentary lets go of a followed line, keeps its names, and a restart does not take the line "
+          "up again (#647)") {
+    evo::Application application(1, evo::graduate_founders(evo::stored_schools()), evo::one_line_settings());
+    auto camera = window();
+    application.advance(0, {}, camera);
+    REQUIRE(application.following_line());
+    const auto founder = application.selected()->id;
+    application.set_documentary(true);
+    CHECK_FALSE(application.following_line());
+    CHECK_FALSE(application.camera_locked());
+    film_until(application, camera, 90, [&] {
+        return application.scene() && application.scene()->story.kind == evo::StoryKind::birth;
+    });
+    CHECK(application.scene()->story.first);
+    CHECK(application.scene()->story.other == founder);
+    CHECK(application.scene()->subject_name == "BO");
+    CHECK(application.scene()->other_name == application.line_name());
+    application.restart();
+    application.advance(0, {}, camera);
+    CHECK(application.documentary());
+    CHECK_FALSE(application.line_name().empty());
+    CHECK_FALSE(application.camera_locked());
+    CHECK_FALSE(application.following_line());
+    CHECK(camera.pixels_per_unit == evo::Application::line_zoom);
+    application.give_camera_back();
+    const auto left = camera;
+    application.advance(1, {}, camera);
+    CHECK(camera.position == left.position);
+}
+
+TEST_CASE("a card that stops the world in PLAY stops the scene too, and closing it lets both go on (#647)") {
+    evo::WorldSettings brief;
+    brief.lifespan = 8;
+    auto world = evo::stored_open_world(brief);
+    auto founder = evo::graduate_founders(evo::stored_schools()).front();
+    founder.role = evo::Role::grazer;
+    world.admit_line(founder, "Yara");
+    evo::Application application(std::move(world));
+    application.stop_at_end = true;
+    auto camera = window();
+    application.set_documentary(true);
+    film_until(application, camera, 60, [&] { return application.line_end() != nullptr; });
+    REQUIRE(application.ended());
+    REQUIRE(application.scene());
+    const auto shown = *application.scene();
+    const auto still = camera;
+    application.advance(30, {}, camera);
+    CHECK(application.scene()->story == shown.story);
+    CHECK(application.scene()->seconds == shown.seconds);
+    CHECK(camera.position == still.position);
+    application.tell_line_end();
+    REQUIRE_FALSE(application.ended());
+    CHECK(application.documentary());
+    application.advance(frame_seconds, {}, camera);
+    CHECK((application.scene()->seconds > shown.seconds || !(application.scene()->story == shown.story)));
+}
+
+TEST_CASE("in the open world a new scene begins at least every twenty seconds, and only the uncovered land "
+          "may differ from a run without the documentary (#647)") {
+    evo::Application filmed(evo::stored_open_world()), plain(evo::stored_open_world());
+    auto camera = window(), other = window();
+    filmed.set_documentary(true);
+    double since = 0, before = 0, longest = 0;
+    std::size_t scenes = 0;
+    for (int frame = 0; frame < 45 * 60; ++frame) {
+        filmed.advance(frame_seconds, {}, camera);
+        plain.advance(frame_seconds, {}, other);
+        since += frame_seconds;
+        if (const auto *scene = filmed.scene(); scene && (scenes == 0 || scene->seconds < before)) {
+            ++scenes;
+            since = 0;
+        }
+        before = filmed.scene() ? filmed.scene()->seconds : 0;
+        longest = std::max(longest, since);
+    }
+    CHECK(scenes > 3);
+    CHECK(longest < 20.1);
+    CHECK(filmed.world().ticks() == plain.world().ticks());
+    CHECK(without_squares(filmed.world()) == without_squares(plain.world()));
 }

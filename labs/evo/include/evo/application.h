@@ -1,6 +1,7 @@
 #pragma once
 
 #include "evo/clusters.h"
+#include "evo/director.h"
 #include "evo/hand.h"
 #include "evo/ladder.h"
 #include "evo/lineage.h"
@@ -59,6 +60,7 @@ struct Commands {
 std::string hand_command(HandTool tool, kinetra::Vec2 point);
 std::string rule_command(LiveRule rule, float value);
 inline constexpr std::string_view reset_rules_command = "rule reset";
+std::string documentary_command(bool on);
 
 struct DebugLayers {
     bool velocity{}, senses{true}, goals{true}, terrain{};
@@ -223,6 +225,14 @@ class Application {
     const std::optional<MinuteFlows> &minute_flows() const { return minute_flows_; }
     float fit_zoom(kinetra::Vec2 viewport) const;
 
+    static constexpr double glide_seconds = 1.5;
+    bool documentary() const { return documentary_; }
+    void set_documentary(bool on);
+    void give_camera_back() { set_documentary(false); }
+    const Scene *scene() const { return director_.scene(); }
+    const Creature *scene_subject() const;
+    kinetra::Vec2 scene_place() const { return scene_place_; }
+
     std::vector<kinetra::DebugEntry> debug_entries();
     std::string status() const;
 
@@ -292,6 +302,14 @@ class Application {
         float phase{};
     };
     std::vector<Stride> gait_, gait_spare_;
+
+    bool documentary_{};
+    Director director_;
+    kinetra::Vec2 scene_place_;
+    kinetra::Camera2D glide_from_;
+    double glided_{};
+    std::vector<NamedCreature> named_creatures() const;
+    void film(double elapsed, kinetra::Camera2D &camera);
 
     void choose(Choice choice);
     void sample();
