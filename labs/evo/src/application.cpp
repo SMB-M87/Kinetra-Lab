@@ -232,6 +232,7 @@ void Application::take_up_line(kinetra::Camera2D &camera) {
     line_began_ = world_.ticks();
     ladder_.observe(world_);
     lineage_.observe(world_);
+    leaver_.observe(world_);
     follow(founder.id);
     following_line_ = true;
     line_name_ = evo::line_name(seed_);
@@ -327,6 +328,10 @@ void Application::play_again() {
 void Application::begin_again(World begun, std::uint32_t seed) {
     begun.tick_pipeline() = world_.tick_pipeline();
     begun.set_rules(world_.rules());
+    begin(std::move(begun), seed);
+}
+
+void Application::begin(World begun, std::uint32_t seed) {
     if (watcher_)
         watcher_->restart(world_, begun);
     seed_ = seed;
@@ -339,6 +344,7 @@ void Application::begin_again(World begun, std::uint32_t seed) {
     names_.clear();
     ladder_.clear();
     lineage_.clear();
+    leaver_.clear();
     run_end_.reset();
     line_taken_ = false;
     line_name_ = {};
@@ -577,6 +583,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
             watcher_->tick(world_);
         if (line_taken_) {
             ladder_.observe(world_);
+            leaver_.observe(world_);
             find_first_child();
             if (!run_end_ && has_ending(world_.settings())) {
                 lineage_.observe(world_);
@@ -749,6 +756,21 @@ void Application::send(const Newcomer &newcomer) {
     world_.admit_line(newcomer.founder, newcomer.name);
     if (executed)
         executed(send_command(newcomer));
+}
+
+void Application::send_to(World world, std::optional<Founder> hunter, const Newcomer &newcomer) {
+    World(world).admit_line(newcomer.founder, newcomer.name);
+    founders_.assign(world.founders().begin(), world.founders().end());
+    settings_ = world.settings();
+    const auto seed = world.seed();
+    begin(std::move(world), seed);
+    hunter_founder_.reset();
+    if (hunter)
+        give_hunter_founder(std::move(*hunter));
+    send(newcomer);
+    began_ = world_;
+    if (const auto *arrival = newest_arrival(world_))
+        follow(arrival->first);
 }
 
 std::string hand_command(HandTool tool, kinetra::Vec2 point) {

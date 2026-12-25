@@ -30,11 +30,11 @@ add_library(kinetra_evo_school src/school/curricula.cpp src/school/demo_teacher.
     src/school/habitat_school.cpp src/school/i4sim_teacher.cpp)
 target_link_libraries(kinetra_evo_school PUBLIC kinetra_evo_logic
     PRIVATE kinetra_demo_logic kinetra_dotio_logic kinetra_i4sim_logic)
-add_library(kinetra_evo_saves src/saves.cpp)
+add_library(kinetra_evo_saves src/destination.cpp src/saves.cpp)
 target_link_libraries(kinetra_evo_saves PUBLIC kinetra_evo_logic kinetra_lab_storage)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
-        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/births_deaths_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/carcass_tests.cpp tests/climate_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/graduates_tests.cpp tests/ground_tests.cpp tests/growth_tests.cpp tests/inspection_tests.cpp tests/ladder_tests.cpp tests/run_end_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/newcomer_tests.cpp tests/night_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/regions_tests.cpp tests/river_tests.cpp tests/rules_tests.cpp tests/saves_tests.cpp tests/school_tests.cpp tests/systems_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
+        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/births_deaths_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/carcass_tests.cpp tests/climate_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/destination_tests.cpp tests/graduates_tests.cpp tests/ground_tests.cpp tests/growth_tests.cpp tests/inspection_tests.cpp tests/ladder_tests.cpp tests/run_end_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/newcomer_tests.cpp tests/night_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/regions_tests.cpp tests/river_tests.cpp tests/rules_tests.cpp tests/saves_tests.cpp tests/school_tests.cpp tests/systems_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
         LIBRARIES kinetra_evo_school kinetra_evo_saves kinetra_lab_testing Kinetra::TestArtifacts)
     target_sources(kinetra_evo_tests PRIVATE tests/open_terrain_tests.cpp tests/picking_tests.cpp)
     target_sources(kinetra_evo_tests PRIVATE tests/stories_tests.cpp)
@@ -43,7 +43,7 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_record_tests PREFIX kinetra_evo_record
         SOURCES tests/record_tests.cpp LIBRARIES kinetra_evo_logic Kinetra::Control LABELS long)
     kinetra_add_doctest(kinetra_evo_control_tests PREFIX kinetra_evo_control
-        SOURCES tests/control_tests.cpp LIBRARIES kinetra_evo_logic kinetra_lab_testing Kinetra::Control LABELS long)
+        SOURCES tests/control_tests.cpp LIBRARIES kinetra_evo_saves kinetra_lab_testing Kinetra::Control LABELS long)
     target_include_directories(kinetra_evo_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     add_library(kinetra_evo_bench_adapter STATIC tests/bench_adapter.cpp)
     target_include_directories(kinetra_evo_bench_adapter PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tests/include)
@@ -101,7 +101,7 @@ if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_evo_presentation src/presentation/end_screen.cpp src/presentation/hand_controls.cpp src/presentation/lab_view.cpp src/presentation/map.cpp src/presentation/presentation.cpp src/presentation/recording.cpp src/presentation/solid_cards.cpp
         src/presentation/rule_panel.cpp src/presentation/session.cpp src/presentation/statistics.cpp src/presentation/world_drawing.cpp)
     target_link_libraries(kinetra_evo_presentation
-        PUBLIC kinetra_evo_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime PRIVATE Kinetra::Film)
+        PUBLIC kinetra_evo_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime PRIVATE kinetra_evo_saves Kinetra::Film)
     target_compile_definitions(kinetra_evo PRIVATE EVO_RUNTIME)
     target_link_libraries(kinetra_evo PRIVATE kinetra_evo_presentation)
     kinetra_lab_add_smoke(evo kinetra_evo --unschooled)

@@ -32,6 +32,19 @@ std::string send_command(const Newcomer &newcomer);
 
 const Creature *most_children(std::span<const Creature> creatures, std::optional<Role> role = {});
 
+class Leaver {
+  public:
+    void observe(const World &world);
+    const Creature *of(const World &world) const;
+    void clear() { most_ever_.reset(); }
+
+  private:
+    std::optional<Creature> most_ever_;
+};
+
+const Arrival *newest_arrival(const World &world);
+std::string refusal(std::string_view name, std::string_view reason);
+
 struct NewcomerLine {
     std::uint8_t tribe{};
     Arrival arrival;

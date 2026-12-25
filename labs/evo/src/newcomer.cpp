@@ -14,9 +14,10 @@ namespace evo {
 namespace {
 constexpr int place_tries = 64;
 constexpr std::string_view byte_order_mark = "\xEF\xBB\xBF";
+constexpr std::string_view refused = "No newcomer: ";
 
 [[noreturn]] void refuse(const std::string &why) {
-    throw std::invalid_argument("No newcomer: " + why);
+    throw std::invalid_argument(std::string(refused) + why);
 }
 
 bool blank(char c) {
@@ -106,6 +107,32 @@ const Creature *most_children(std::span<const Creature> creatures, std::optional
         if ((!role || creature.role == *role) && (!best || creature.children > best->children))
             best = &creature;
     return best;
+}
+
+void Leaver::observe(const World &world) {
+    const auto *best = most_children(world.creatures(), Role::grazer);
+    if (best && (!most_ever_ || best->children > most_ever_->children))
+        most_ever_ = *best;
+}
+
+const Creature *Leaver::of(const World &world) const {
+    if (const auto *living = most_children(world.creatures(), Role::grazer))
+        return living;
+    return most_ever_ ? &*most_ever_ : nullptr;
+}
+
+const Arrival *newest_arrival(const World &world) {
+    const Arrival *newest = nullptr;
+    for (const auto &arrival : world.arrivals())
+        if (arrival && (!newest || arrival->first > newest->first))
+            newest = &*arrival;
+    return newest;
+}
+
+std::string refusal(std::string_view name, std::string_view reason) {
+    if (reason.starts_with(refused))
+        reason.remove_prefix(refused.size());
+    return std::string(name) + " cannot walk in: " + std::string(reason) + '.';
 }
 
 std::uint8_t World::admit_line(const Founder &founder, const std::string &name) {

@@ -191,6 +191,8 @@ class Application {
     std::string_view selected_name() const;
     void rename_selected(std::string_view text);
     void send(const Newcomer &newcomer);
+    const Creature *leaver() const { return line_taken_ ? leaver_.of(world_) : nullptr; }
+    void send_to(World world, std::optional<Founder> hunter, const Newcomer &newcomer);
     bool camera_locked() const { return camera_locked_; }
     void clear_selection() {
         selected_.reset();
@@ -247,9 +249,11 @@ class Application {
     std::unordered_map<std::uint32_t, std::string> names_;
     Ladder ladder_;
     Lineage lineage_;
+    Leaver leaver_;
     std::optional<RunEnd> run_end_;
     std::uint64_t line_began_{};
     void begin_again(World begun, std::uint32_t seed);
+    void begin(World begun, std::uint32_t seed);
     bool line_taken_{}, following_line_{};
     std::uint32_t line_founder_{};
     std::string_view line_name_;
