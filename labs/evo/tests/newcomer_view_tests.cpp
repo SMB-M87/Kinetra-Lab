@@ -139,6 +139,51 @@ std::optional<evo::NewcomerPanel> panel_of(Play &play) {
     return evo::newcomer_panel(play.application(), kinetra::SceneCamera{play.camera, {}}, &controls,
                                evo::theme());
 }
+
+void expect_lasted_card_after_lab(bool dies, bool card_first) {
+    CAPTURE(card_first);
+    const auto rules = lifespan(5);
+    Play play(aged(with_lines({"YARA"}, dies ? still() : graduate(), rules), 107'940, rules));
+    auto &application = play.application();
+    if (card_first)
+        play.to_card();
+    application.set_view(evo::View::lab);
+    application.ups = 1200;
+    for (int frame = 0; frame < 600 && !application.line_end(); ++frame)
+        play.frames(1);
+    REQUIRE(application.line_end());
+    const auto then = application.line_end()->line.living;
+    REQUIRE(then > 0);
+    const auto &line = application.newcomers()[0];
+    for (int frame = 0; frame < 6000 && (dies ? !line.ended : line.living == then); ++frame)
+        play.frames(1);
+    REQUIRE(line.ended.has_value() == dies);
+    REQUIRE(line.living != then);
+    CHECK_FALSE(play.session->end_screen());
+    application.ups = evo::Application::real_time_ups;
+    play.frames(20);
+    application.set_view(evo::View::play);
+    play.to_card(120);
+    const auto time = evo::run_time(line.ended.value_or(play.world().ticks()) - line.arrival.tick,
+                                    play.world().settings().tick_seconds);
+    const auto &screen = *play.session->end_screen();
+    CHECK(screen.title == "YARA'S LINE LASTED");
+    CHECK(screen.card == "evo.end.line_lasted");
+    CHECK(screen.subtitle ==
+          (dies ? "Yara's line lasted 30 minutes by its own strength. It has died out since, after " + time +
+                      " in the open world."
+                : "Yara's line has lived " + time + " in the open world by its own strength."));
+    std::vector<std::string> shown;
+    for (const auto &figure : std::get<ui::EndFigures>(screen.sections.at(0)).figures)
+        shown.push_back(figure.label + " " + figure.value);
+    CHECK(shown == std::vector<std::string>{"TIME " + time, "GENERATIONS " + std::to_string(line.generation),
+                                            "MOST ALIVE " + std::to_string(line.most),
+                                            "ALIVE NOW " + std::to_string(line.living)});
+    CHECK(play.explained());
+    play.input.tap(Key::space);
+    play.frames(120);
+    CHECK_FALSE(play.session->end_screen());
+}
 }
 
 TEST_CASE("the panel counts one line and its time, and two to four lines in a row each (#615)") {
@@ -452,59 +497,14 @@ TEST_CASE("the card of a line's end waits while LAB is open, and LAUNCHER on it 
     CHECK(play.session->request() == kinetra::SessionRequest::menu);
 }
 
-TEST_CASE("a lasted card that waited in LAB counts the line as it is, alive or died out since (#615)") {
-    const auto rules = lifespan(5);
-    const auto figures = [](const Play &play) {
-        std::vector<std::string> shown;
-        for (const auto &figure :
-             std::get<ui::EndFigures>(play.session->end_screen()->sections.at(0)).figures)
-            shown.push_back(figure.label + " " + figure.value);
-        return shown;
-    };
-    for (const bool dies : {false, true})
-        for (const bool card_first : {false, true}) {
-            CAPTURE(dies);
-            CAPTURE(card_first);
-            Play play(dies ? aged(with_lines({"YARA"}, still(), rules), 107'940, rules)
-                           : aged(with_lines({"YARA"}, graduate()), 107'940));
-            auto &application = play.application();
-            if (card_first)
-                play.to_card();
-            application.set_view(evo::View::lab);
-            application.ups = 1200;
-            for (int frame = 0; frame < 600 && !application.line_end(); ++frame)
-                play.frames(1);
-            REQUIRE(application.line_end());
-            const auto then = application.line_end()->line.living;
-            REQUIRE(then > 0);
-            const auto &line = application.newcomers()[0];
-            for (int frame = 0; frame < 6000 && (dies ? !line.ended : line.living == then); ++frame)
-                play.frames(1);
-            REQUIRE(line.ended.has_value() == dies);
-            REQUIRE(line.living != then);
-            CHECK_FALSE(play.session->end_screen());
-            application.ups = evo::Application::real_time_ups;
-            play.frames(120);
-            application.set_view(evo::View::play);
-            play.to_card(120);
-            const auto time = evo::run_time(line.ended.value_or(play.world().ticks()) - line.arrival.tick,
-                                            play.world().settings().tick_seconds);
-            const auto &screen = *play.session->end_screen();
-            CHECK(screen.title == "YARA'S LINE LASTED");
-            CHECK(screen.card == "evo.end.line_lasted");
-            CHECK(screen.subtitle ==
-                  (dies ? "Yara's line lasted 30 minutes by its own strength. It has died out since, after " +
-                              time + " in the open world."
-                        : "Yara's line has lived " + time + " in the open world by its own strength."));
-            CHECK(figures(play) == std::vector<std::string>{"TIME " + time,
-                                                            "GENERATIONS " + std::to_string(line.generation),
-                                                            "MOST ALIVE " + std::to_string(line.most),
-                                                            "ALIVE NOW " + std::to_string(line.living)});
-            CHECK(play.explained());
-            play.input.tap(Key::space);
-            play.frames(200);
-            CHECK_FALSE(play.session->end_screen());
-        }
+TEST_CASE("a lasted card that waited in LAB counts the line as it is, alive in another number (#615)") {
+    for (const bool card_first : {false, true})
+        expect_lasted_card_after_lab(false, card_first);
+}
+
+TEST_CASE("a lasted card that waited in LAB says that the line died out since, and when (#615)") {
+    for (const bool card_first : {false, true})
+        expect_lasted_card_after_lab(true, card_first);
 }
 
 TEST_CASE("the card of a line that lasted and died out since fits from 360 wide up (#615)") {
@@ -605,7 +605,8 @@ TEST_CASE("a creature right under the pointer goes before a name around it (#615
             }
             return std::nullopt;
         };
-        for (int frame = 0; frame < 3600 && !stranger(); ++frame)
+        application.ups = 600;
+        for (int frame = 0; frame < 360 && !stranger(); ++frame)
             play.frames(1);
         application.time().set_paused(true);
         play.frames(1);
