@@ -200,19 +200,6 @@ bool nested_too_deep(std::string_view text) {
     return false;
 }
 
-std::string without_controls(std::string_view text) {
-    std::string clean;
-    while (!text.empty()) {
-        const auto code = static_cast<unsigned char>(text.front());
-        const auto second = text.size() > 1 ? static_cast<unsigned char>(text[1]) : 0U;
-        const bool second_set = code == 0xC2 && second >= 0x80 && second < 0xA0;
-        const bool control = code < ' ' || code == 0x7F || second_set;
-        clean += control ? ' ' : text.front();
-        text.remove_prefix(second_set ? 2 : 1);
-    }
-    return clean;
-}
-
 std::string shown(std::string_view text) {
     const auto brief = kinetra_lab::shortened(text, longest_detail);
     return kinetra_lab::valid_utf8(brief) ? without_controls(brief) : "is not readable text";
@@ -306,6 +293,19 @@ ParkFile read_park_from_outside(std::string_view bytes) {
     auto file = read_park(bytes);
     file.kept.name = without_controls(file.kept.name);
     return file;
+}
+
+std::string without_controls(std::string_view text) {
+    std::string clean;
+    while (!text.empty()) {
+        const auto code = static_cast<unsigned char>(text.front());
+        const auto second = text.size() > 1 ? static_cast<unsigned char>(text[1]) : 0U;
+        const bool second_set = code == 0xC2 && second >= 0x80 && second < 0xA0;
+        const bool control = code < ' ' || code == 0x7F || second_set;
+        clean += control ? ' ' : text.front();
+        text.remove_prefix(second_set ? 2 : 1);
+    }
+    return clean;
 }
 
 std::string handed_out_name(std::string_view name) {

@@ -18,4 +18,11 @@ saved_difficulty(kinetra_lab::Store &store, kinetra_lab::SavedSet which = kinetr
 bool save_difficulty(kinetra_lab::Store &store, std::size_t difficulty,
                      kinetra_lab::SavedSet which = kinetra_lab::saved_settings);
 
+inline constexpr bool ghost_by_default = true;
+
+[[nodiscard]] bool saved_ghost(kinetra_lab::Store &store,
+                               kinetra_lab::SavedSet which = kinetra_lab::saved_settings);
+bool save_ghost(kinetra_lab::Store &store, bool shown,
+                kinetra_lab::SavedSet which = kinetra_lab::saved_settings);
+
 }

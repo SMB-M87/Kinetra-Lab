@@ -15,7 +15,7 @@ The explain cards of everything Dotio draws, as `card` blocks: Kinetra's [make_c
 
 ## The objects
 
-The maze holds the player, the enemies, the crates and the projectiles. An enemy's card is that of its AI state.
+The maze holds the player, the ally, the enemies, the crates, the gifts, the cages and the projectiles. An enemy's card is that of its AI state.
 
 ```card id=dotio.object.player
 title: Player
@@ -33,14 +33,77 @@ try: Switch PATHS on in LAYERS and see the routes bend around the walls.
 
 ```card id=dotio.object.crate
 title: Crate
-what: A loose body that anyone pushes and any shot hits.
+what: A loose body that you and enemies push and any shot hits; your ally walks through it.
 why: It is simulated like the others but steers by nothing, so it moves only when hit.
 try: Push a crate into a corridor and hide behind it.
 ```
 
+```card id=dotio.object.gift_mana
+title: Mana gift
+what: Walk over it for 30 mana; with a full mana bar it waits for you.
+why: Dead ends hold gifts; enemies, cracked crates and your ally drop them till their ring runs out.
+try: Spend some mana, then look for a blue ring at the end of a corridor.
+```
+
+```card id=dotio.object.gift_health
+title: Health gift
+what: Walk over it for 25 health; with a full health bar it waits for you.
+why: Rarer than mana. Dead ends hold them; a dropped one is gone when its ring has run out.
+try: Remember where one lies and come back for it when you are hurt.
+```
+
+```card id=dotio.object.cracked_crate
+title: Cracked crate
+what: A crate with a gift inside: two of your bolts break it, and the gift lies 15 seconds.
+why: Its mark tells the gift: a diamond is mana, a cross is health. Other crates never break.
+try: Shoot it twice and walk over the gift.
+```
+
+```card id=dotio.object.elite
+title: Elite
+what: A tougher enemy: larger, with a gold ring and a dot for each hit it can still take.
+why: It takes three times the hits. A spent hit is a small gray dot. More come as you last longer.
+try: Keep your distance, count the dots, and collect the large gift it leaves.
+```
+
+```card id=dotio.object.hunter
+title: Hunter
+what: It comes for you alone, past enemies, crates and your ally, and never gives up.
+why: It takes six times the hits; the ring shows what is left. Its touch costs 20 health a second.
+try: Break its line of sight, shoot it as it rounds a corner, and take the large gift it leaves.
+```
+
+```card id=dotio.object.large_gift
+title: Large gift
+what: What an elite or the hunter leaves: twice a gift, so 60 mana or 50 health.
+why: It is larger, so you reach it sooner. It lies 15 seconds; the ring shows how much is left.
+try: Beat an elite near you and walk over its gift before the ring runs out.
+```
+
+```card id=dotio.object.cage
+title: Cage
+what: A creature held in a dead end: walk up to the cage and it becomes your ally.
+why: You have one ally at a time; until it falls, every other cage stays closed.
+try: Look for a round gray cage in dead ends without a gift. An empty one was opened this round.
+```
+
+```card id=dotio.object.ally
+title: Ally
+what: Follows you and shoots at the nearest enemy it sees, once in three seconds.
+why: Its ring shows its health: the tenth arrow fells it. Enemies aim at you, not at it.
+try: Keep it beside you: it stops arrows, and now and then it leaves a gift.
+```
+
+```card id=dotio.object.ally_bolt
+title: Ally's bolt
+what: Your ally's shot: one hit on the first enemy it meets. It never hurts you.
+why: Its kills count for you, but give no health or mana back, and it breaks no crates.
+try: Let your ally start on an enemy and finish it yourself for the health.
+```
+
 ```card id=dotio.object.bolt
 title: Bolt
-what: Your shot: it flies where you aim and kills the first enemy it hits.
+what: Your shot: it flies where you aim and hits the first enemy it meets.
 why: Each shot costs mana; kills raise its speed up to the cap of 100 kills.
 try: Watch BULLET SPEED fill as you kill.
 ```
@@ -50,6 +113,27 @@ title: Arrow
 what: An enemy's shot, aimed where you will be.
 why: Attackers lead their aim by your velocity (PREDICTION), so a turn dodges it.
 try: Change direction when an attacker shoots.
+```
+
+```card id=dotio.object.best_run
+title: Best run
+what: The ghost of your best run in this maze at this difficulty, at the same moment of its round.
+why: It is that run played again from its record; it never touches your round.
+try: Turn it off with BEST RUN GHOST in SETTINGS.
+```
+
+```card id=dotio.object.best_run_trail
+title: Trail of the best run
+what: Where the ghost of your best run walked in the last moments.
+why: It shows the way your best took through this maze.
+try: Follow it, or find a shorter way.
+```
+
+```card id=dotio.object.best_run_shot
+title: Shot of the best run
+what: A bolt the ghost of your best run fires.
+why: It aims at the enemies of its own round, which you do not see, and hits nothing in yours.
+try: Look where your best aimed when it had more kills.
 ```
 
 ## AI states
@@ -257,7 +341,7 @@ The debug menu (`Application::debug_entries()`, tested without a window) has one
 
 ENEMIES and SPAWNING change the running world's copy of its [difficulty preset](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#combat-and-difficulty) at once (HITS only for later spawns), within the limits the world can run with (`tuning_step`). Arrows are a share of each body's top speed or steering limit and scale with the world ([debug arrows](https://github.com/SMB-M87/Kinetra-Lab/wiki/Shared-architecture#debug-arrows)); FORCES splits an enemy's change of velocity into STATE, PASSING, SEPARATION and RESULT. AIDS shows what an enemy's last update recorded: its passing partner, wanted velocity, trail and the cells its separation searched ([screenshot](../../../docs/media/dotio-aids.png)). Recording changes no motion. Debug Mode also colors each enemy by its AI state.
 
-SYSTEMS switches the systems of a [tick](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#a-frame-and-its-ticks) off and on again, a debug function ([switching systems off](https://github.com/SMB-M87/Kinetra-Lab/wiki/Launcher-overlays#switching-systems-off)); while one is off, the session's summary and the `--inspect` trace name it (`systems off: …`), and RESET PARAMETERS switches them all on again. Each may be off because no later system needs its output unguarded: the window also streams once per frame before the ticks; a player inside a wall only makes routes to it fail; bolts sweep from where the enemies stand when they did not move (`Projectiles::record_enemies`); the HUD bars and the player's own update clamp health and mana. `PassEnemies` has no row: PASSING is its switch.
+SYSTEMS switches the systems of a [tick](https://github.com/SMB-M87/Kinetra-Lab/wiki/Dotio#a-frame-and-its-ticks) off and on again, a debug function ([switching systems off](https://github.com/SMB-M87/Kinetra-Lab/wiki/Launcher-overlays#switching-systems-off)); while one is off, the session's summary and the `--inspect` trace name it (`systems off: …`), and RESET PARAMETERS switches them all on again. Each may be off because no later system needs its output unguarded: the window also streams once per frame before the ticks; a player inside a wall only makes routes to it fail; bolts sweep from where the enemies stand when they did not move (`Projectiles::record_enemies`); the HUD bars and the player's own update clamp health and mana. `PassEnemies` has no row: PASSING is its switch. `TakeGifts` has none either: gifts add no control.
 
 ```card id=dotio.menu.panel
 title: Debug menu
@@ -366,7 +450,7 @@ try: Set it to 1 and lose a pursuer behind a corner.
 
 ```card id=dotio.menu.hits
 title: Hits
-what: How many hits an enemy takes to die, for enemies spawned from now on.
+what: How many hits a new enemy takes to die; an elite takes three times as many.
 why: An enemy at one hit left may turn kamikaze.
 try: Set it to 2 and watch more kamikazes.
 ```
@@ -404,6 +488,13 @@ title: Kamikaze force
 what: How hard a kamikaze charges.
 why: A faster charge leaves less time to shoot it down.
 try: Raise it and face a kamikaze.
+```
+
+```card id=dotio.menu.hunt_force
+title: Hunt force
+what: How hard the hunter pushes after you.
+why: It is slower than you, so running wins time, but it never gives up.
+try: Raise it and see how much less time a corner wins.
 ```
 
 ```card id=dotio.menu.strength
@@ -492,15 +583,15 @@ try: Switch it off and click.
 
 ```card id=dotio.menu.decide
 title: Decide
-what: The system in which enemies look, decide and plan, every third update.
-why: Off, every enemy keeps its state and route.
+what: The system in which enemies and your ally look, decide and plan, every third update.
+why: Off, each keeps its state and route, and no cage opens.
 try: Switch it off in a fight.
 ```
 
 ```card id=dotio.menu.move_enemies
 title: Move enemies
-what: The system that moves the enemies by their state's force.
-why: Off, the enemies stand but still decide.
+what: The system that moves the enemies by their state's force, and your ally.
+why: Off, they stand but still decide, and your ally's wait for a shot or gift stops.
 try: Switch it off and watch the state labels change on standing enemies.
 ```
 
@@ -513,7 +604,7 @@ try: Switch it off and push a crate.
 
 ```card id=dotio.menu.move_bolts
 title: Move bolts
-what: The system that flies your bolts and finds their hits.
+what: The system that flies your bolts and your ally's, and finds their hits.
 why: Off, bolts hang in the air.
 try: Switch it off, shoot, and switch it on again.
 ```
@@ -662,6 +753,13 @@ why: A browser may clear a page's data to make room, a phone's soonest, unless i
 try: Press it to read what this browser answered, then EXPORT a copy.
 ```
 
+```card id=dotio.settings.best_run_ghost
+title: Best run ghost
+what: Shows the ghost of your best run when you play its maze again at its difficulty.
+why: You see where you are ahead of your best and where you fall behind.
+try: Keep the seed of a new best on the end screen and play it again.
+```
+
 ```card id=dotio.settings.reset_hud
 title: Reset HUD
 what: Puts the map and the bars back in their own places, at full strength, the map unfolded.
@@ -706,7 +804,21 @@ try: Start again with the seed it printed.
 
 ## The rest of the screen
 
-The bars, the statistics, the touch sticks, the minimap, the frame-time graph, the inspector, the end screen and the `?` button.
+The line of the best run, the hunter's warning, the bars, the statistics, the touch sticks, the minimap, the frame-time graph, the inspector, the end screen and the `?` button.
+
+```card id=dotio.hud.best_run
+title: Ahead or behind
+what: How many kills you are ahead of your best run or behind it, at the same moment of the round.
+why: Its ghost plays beside you; with as many kills as your best there is no line.
+try: Kill one more enemy than your best had by now.
+```
+
+```card id=dotio.hud.hunter
+title: A hunter is coming
+what: In this many seconds a hunter enters the maze; the arrow points to where it comes from.
+why: Only one hunts you at a time, and the next comes minutes after it falls.
+try: Fill your mana, then wait at a corner on the arrow's side.
+```
 
 ```card id=dotio.hud.health
 title: Health
