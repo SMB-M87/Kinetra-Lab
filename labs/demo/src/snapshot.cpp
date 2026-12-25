@@ -651,7 +651,7 @@ Simulation Simulation::restored(std::istream &in) {
     state.end_line();
     if (!std::isfinite(scale) || scale <= 0)
         invalid("length scale");
-    if (scenario && std::size_t(*scenario) > std::size_t(Scenario::rally))
+    if (scenario && std::size_t(*scenario) > std::size_t(Scenario::rush_hour))
         invalid("scenario");
     auto name = read_text(state, "name");
     Simulation s(scale, seed);

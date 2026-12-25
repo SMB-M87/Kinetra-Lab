@@ -79,13 +79,31 @@ std::vector<float> along(float from, float to, float radius) {
     return line;
 }
 
-template <typename Free> std::optional<Vec2> first_place(Aabb area, float radius, Free free) {
+template <typename Free>
+std::optional<Aabb> first_places(Aabb area, float radius, std::size_t most, Free free) {
+    std::optional<Aabb> taken;
     const auto rows = along(area.min.y, area.max.y, radius);
     for (const float x : along(area.min.x, area.max.x, radius))
-        for (const float y : rows)
-            if (const Vec2 place{x, y}; free(place))
-                return place;
-    return std::nullopt;
+        for (const float y : rows) {
+            const Vec2 place{x, y};
+            if (!free(place))
+                continue;
+            taken = taken.value_or(Aabb{place, place}).merged({place, place});
+            if (--most == 0)
+                return taken;
+        }
+    return taken;
+}
+
+template <typename Free> std::optional<Vec2> first_place(Aabb area, float radius, Free free) {
+    const auto first = first_places(area, radius, 1, free);
+    return first ? std::optional{first->min} : std::nullopt;
+}
+
+bool clear_of_walls(const Body &body, const TerrainStreamer &terrain, float touching) {
+    return std::ranges::all_of(terrain.loaded_near(bounds(body)), [&](std::size_t wall) {
+        return clear_of(terrain.loaded()[wall], body, touching);
+    });
 }
 
 Vec2 own_home(Vec2 place, std::span<const Agent> agents) {
@@ -148,6 +166,15 @@ std::optional<NextGroup> RuleRunner::next_group(std::size_t rule, double ticks_p
     if (!start)
         return std::nullopt;
     return NextGroup{std::max(*start - elapsed_, 0.0), plan.enter.agents};
+}
+
+Vec2 RuleRunner::entrance_center(std::size_t rule, const TerrainStreamer &terrain) const {
+    constexpr float touching = ContactSettings{}.penetration_slop;
+    const auto &plan = rules_.at(rule).enter;
+    const auto free = [&](Vec2 place) {
+        return clear_of_walls(agent_body(place, radius_), terrain, touching);
+    };
+    return first_places(plan.area, radius_, plan.agents, free).value_or(plan.area).center();
 }
 
 std::size_t RuleRunner::place_of(const Door &door) const {
@@ -378,9 +405,7 @@ std::optional<Vec2> RuleRunner::free_place(std::size_t rule, const RuleWorld &wo
         return std::ranges::none_of(
                    world.bodies.movers(),
                    [&](BodyHandle mover) { return collide(spaced, world.bodies.body(mover)).has_value(); }) &&
-               std::ranges::all_of(world.terrain.loaded_near(bounds(body)), [&](std::size_t wall) {
-                   return clear_of(world.terrain.loaded()[wall], body, touching);
-               });
+               clear_of_walls(body, world.terrain, touching);
     };
     return first_place(rules_[rule].enter.area, radius_, free);
 }

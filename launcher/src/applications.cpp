@@ -341,7 +341,7 @@ kinetra::LaunchChoice demo_choice(const Options &options, DemoScenes &scenes) {
         *options.store, demo_lab, listed, unlisted, labels.size(), saveable,
         options.demo_file ? std::optional<std::string>(options.demo_file->name) : std::nullopt, scenes.known);
     kinetra::LaunchChoice demo{
-        "DEMO", "Explore physics, navigation and crowd steering in twelve scenarios and showcases.", labels,
+        "DEMO", "Explore physics, navigation and crowd steering in thirteen scenarios and showcases.", labels,
         options.demo_scenario};
     demo.configurations.insert(demo.configurations.end(), rows.configurations.begin(),
                                rows.configurations.end());

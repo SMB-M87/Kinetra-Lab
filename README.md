@@ -40,7 +40,7 @@ The videos on YouTube, oldest first. Each newer one shows what its version added
 
 ### Demo
 
-The reference for Kinetra's mechanisms: physics and contacts, A* navigation, steering and reciprocal avoidance, in twelve scenarios that the launcher offers when DEMO is chosen. In Terrain a player walks a streamed, seeded world among a crowd of agents that wander around their homes, by steering or by planned routes, and a click sends the player along a planned route. The debug menu tunes the agents' motion and wander while they run. [Demo guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo)
+The reference for Kinetra's mechanisms: physics and contacts, A* navigation, steering and reciprocal avoidance, in thirteen scenarios that the launcher offers when DEMO is chosen. In Terrain a player walks a streamed, seeded world among a crowd of agents that wander around their homes, by steering or by planned routes, and a click sends the player along a planned route. The debug menu tunes the agents' motion and wander while they run. [Demo guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Demo)
 
 | Normal view | Debug view |
 | --- | --- |

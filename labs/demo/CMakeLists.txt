@@ -114,7 +114,7 @@ if(BUILD_TESTING)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests/inspector_trace.cmake")
 endif()
 kinetra_lab_add_argument_check(kinetra_demo_arguments:usage-names-scenarios kinetra_demo
-    "--scenario terrain[|]gravity[|].*[|]swarm[|]rally [|] --scene FILE[]]" --unknown x)
+    "--scenario terrain[|]gravity[|].*[|]swarm[|]rally[|]rush-hour [|] --scene FILE[]]" --unknown x)
 kinetra_lab_add_argument_check(kinetra_demo_arguments:frames-text kinetra_demo
     "Demo: Invalid frame limit" --frames abc)
 kinetra_lab_add_argument_check(kinetra_demo_arguments:frames-plus kinetra_demo
