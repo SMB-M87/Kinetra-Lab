@@ -87,7 +87,7 @@ BrainState brain_state(const World &world, const Creature &creature) {
 }
 
 std::string goal_words(const World &world, const Creature &creature) {
-    const auto goal = world.attractor_of(creature);
+    const auto goal = world.goal_of(creature);
     return (goal ? "To " + std::string(place_words(world, creature, *goal)) : "No goal in reach") +
            carried_words(creature);
 }

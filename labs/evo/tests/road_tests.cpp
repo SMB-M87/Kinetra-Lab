@@ -874,6 +874,8 @@ TEST_CASE("whoever follows a road home with a load is still said to go to its ca
     REQUIRE(evo::goal_words(plain, plain.creatures()[0]) == "To the camp, carrying wood");
     REQUIRE(followed.attractor_of(followed.creatures()[0]) != east);
     CHECK(evo::goal_words(followed, followed.creatures()[0]) == "To the camp, carrying wood");
+    for (const auto *world : {&plain, &followed})
+        CHECK(world->goal_of(world->creatures()[0]) == east);
 }
 
 TEST_CASE("a stored world of the ecology flow takes no roads (#580)") {

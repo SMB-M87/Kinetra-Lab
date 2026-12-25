@@ -637,7 +637,7 @@ class WorldDrawing {
             if (layers_.senses)
                 circle_line(creature.position, own, see_through(range_color, strength));
             if (layers_.goals)
-                if (const auto goal = world_.attractor_of(creature))
+                if (const auto goal = world_.goal_of(creature))
                     renderer_.line(creature.position, *goal, pixels(1),
                                    see_through(attractor_color, strength));
         }
@@ -759,8 +759,8 @@ class WorldDrawing {
         if (application_.lab() || application_.debug) {
             draw_listeners(run);
             if (run.floor) {
-                if (const auto attractor = world_.attractor_of(*inspected_))
-                    renderer_.line(at, *attractor, pixels(1.5f), attractor_color);
+                if (const auto goal = world_.goal_of(*inspected_))
+                    renderer_.line(at, *goal, pixels(1.5f), attractor_color);
                 circle_line(at, radius * (1 + settings_.sense.radii), range_color);
             }
         }

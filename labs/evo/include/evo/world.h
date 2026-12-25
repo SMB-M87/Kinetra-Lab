@@ -407,6 +407,7 @@ class World {
     const Tally &tally() const { return tally_; }
     Senses senses_of(const Creature &creature, std::optional<std::uint32_t> *heard_from = nullptr,
                      Objects *objects = nullptr) const;
+    std::optional<kinetra::Vec2> goal_of(const Creature &creature) const;
     std::optional<kinetra::Vec2> attractor_of(const Creature &creature) const;
     std::uint64_t ticks() const { return ticks_; }
     double seconds() const { return static_cast<double>(ticks_) * settings_.tick_seconds; }
@@ -603,6 +604,7 @@ class World {
     std::vector<kinetra::Vec2> fires() const;
     Senses senses_near(const Creature &creature, std::optional<std::uint32_t> *heard_from, Places *places,
                        Objects *objects = nullptr) const;
+    std::optional<Errand> errand_near(const Creature &creature, Places *places) const;
     std::optional<kinetra::Vec2> attractor_near(const Creature &creature, Places *places) const;
     void decide();
     void imitate();

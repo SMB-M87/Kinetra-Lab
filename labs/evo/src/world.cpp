@@ -850,27 +850,36 @@ void World::admit_founders(std::span<const Founder> arrivals) {
     }
 }
 
+std::optional<kinetra::Vec2> World::goal_of(const Creature &creature) const {
+    const auto errand = errand_near(creature, nullptr);
+    return errand ? std::optional(errand->at) : std::nullopt;
+}
+
 std::optional<kinetra::Vec2> World::attractor_of(const Creature &creature) const {
     return attractor_near(creature, nullptr);
 }
 
 std::optional<kinetra::Vec2> World::attractor_near(const Creature &creature, Places *places) const {
-    const float smell = settings_.sense.radii * radius_of(creature) * settings_.smell_ranges;
+    const auto errand = errand_near(creature, places);
     if (places)
-        places->heads_home = false;
+        places->heads_home = errand && errand->heads_home;
+    if (!errand)
+        return std::nullopt;
+    if (roads_ && errand->to_camp && settings_.roads.mode == RoadMode::on)
+        return roads_->aim(creature.position, errand->at,
+                           [this](kinetra::Vec2 from, kinetra::Vec2 to) { return blocked(from, to); });
+    return errand->at;
+}
+
+std::optional<World::Errand> World::errand_near(const Creature &creature, Places *places) const {
+    const float smell = settings_.sense.radii * radius_of(creature) * settings_.smell_ranges;
     if (const auto work = work_target(creature, smell))
-        return work;
+        return Errand{*work};
     if (const auto errand = settle_target(creature, settings_.sense.radii * settings_.creature_radius);
-        errand && !walled_off(creature.position, errand->at)) {
-        if (places)
-            places->heads_home = errand->heads_home;
-        if (roads_ && errand->to_camp && settings_.roads.mode == RoadMode::on)
-            return roads_->aim(creature.position, errand->at,
-                               [this](kinetra::Vec2 from, kinetra::Vec2 to) { return blocked(from, to); });
-        return errand->at;
-    }
+        errand && !walled_off(creature.position, errand->at))
+        return errand;
     const bool hunter = creature.role == Role::hunter;
-    std::optional<kinetra::Vec2> attractor;
+    std::optional<Errand> attractor;
     float nearest = smell;
     const auto consider = [&](std::size_t index) {
         const auto point = hunter ? creatures_[index].position : food_[index];
@@ -878,7 +887,7 @@ std::optional<kinetra::Vec2> World::attractor_near(const Creature &creature, Pla
         if (away < nearest && (!hunter || (creatures_[index].role == Role::grazer && !sheltered(point))) &&
             !walled_off(creature.position, point)) {
             nearest = away;
-            attractor = point;
+            attractor = Errand{point};
         }
     };
     const std::size_t count = hunter ? creatures_.size() : food_.size();
