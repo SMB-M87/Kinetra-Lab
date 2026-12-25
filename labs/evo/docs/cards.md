@@ -310,7 +310,7 @@ try: Count the empty circles around a camp whose food has run out.
 ```card id=evo.object.body_aged
 title: Body: died of old age
 what: A creature reached the end of its life here. An hourglass marks it; the body fades in a minute.
-why: It often dies with energy left: in a world with carcasses that feeds whoever touches the body.
+why: It often dies with energy left: in a world with carcasses that feeds the hungry who touch it.
 try: Look for hourglasses where food is plentiful: few creatures starve there.
 ```
 
@@ -344,7 +344,7 @@ try: Follow a hunter: where it is not hungry, it leaves more on the body.
 
 ```card id=evo.object.birth_ring
 title: Birth
-what: A child was born here: the ring fades in three seconds. It is drawn small until it is grown.
+what: A newborn child: the ring goes with it for three seconds. It is drawn small until it is grown.
 why: Its parent gave it part of its energy and a changed copy of its brain.
 try: Watch a well-fed grazer: it splits as soon as it holds enough energy.
 ```
@@ -358,7 +358,7 @@ try: See which families stay together and which scatter.
 
 ```card id=evo.object.grass
 title: Grass
-what: Soil richer than this place gives by itself: the more blades, the richer.
+what: Soil richer than ordinary, and than this place is by nature: more blades, richer soil.
 why: Bodies left lying and the ash of fires feed the soil, and more food grows where it is rich.
 try: Come back to a place of many deaths and look for food.
 ```

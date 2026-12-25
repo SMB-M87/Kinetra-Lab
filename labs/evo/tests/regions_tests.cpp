@@ -787,8 +787,11 @@ TEST_CASE("a stored large world of another layout, version or habitat is refused
     CHECK(refusal(swapped("regions 4 maze", "regions 4 desert")).find("names no place") != std::string::npos);
     CHECK(refusal(swapped("evo-world 12", "evo-world 10")).find("cannot be the large world") !=
           std::string::npos);
-    CHECK_FALSE(refusal(swapped("evo-world 12", "evo-world 11")).empty());
-    CHECK_FALSE(refusal(swapped("habitat regions", "habitat open")).empty());
+    CHECK(refusal(swapped("evo-world 12", "evo-world 11")).find("expected 'squares' and found 'layers'") !=
+          std::string::npos);
+    CHECK(
+        refusal(swapped("habitat regions", "habitat open")).find("expected 'extents' and found 'regions'") !=
+        std::string::npos);
     CHECK(refusal(swapped("evo-world 12", "evo-world 13")).find("versions 2 to 12") != std::string::npos);
 }
 

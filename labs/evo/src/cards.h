@@ -1481,7 +1481,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.object.birth_ring",
             "Birth",
-            "A child was born here: the ring fades in three seconds. It is drawn small until it is grown.",
+            "A newborn child: the ring goes with it for three seconds. It is drawn small until it is grown.",
             "Its parent gave it part of its energy and a changed copy of its brain.",
             "Watch a well-fed grazer: it splits as soon as it holds enough energy.",
             "labs/evo/docs/cards.md#the-objects",
@@ -1490,7 +1490,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.object.body_aged",
             "Body: died of old age",
             "A creature reached the end of its life here. An hourglass marks it; the body fades in a minute.",
-            "It often dies with energy left: in a world with carcasses that feeds whoever touches the body.",
+            "It often dies with energy left: in a world with carcasses that feeds the hungry who touch it.",
             "Look for hourglasses where food is plentiful: few creatures starve there.",
             "labs/evo/docs/cards.md#the-objects",
         },
@@ -1585,7 +1585,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.object.grass",
             "Grass",
-            "Soil richer than this place gives by itself: the more blades, the richer.",
+            "Soil richer than ordinary, and than this place is by nature: more blades, richer soil.",
             "Bodies left lying and the ash of fires feed the soil, and more food grows where it is rich.",
             "Come back to a place of many deaths and look for food.",
             "labs/evo/docs/cards.md#the-objects",
