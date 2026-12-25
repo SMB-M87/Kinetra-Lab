@@ -676,7 +676,6 @@ TEST_CASE("a hunter walks by its search: at a pursuer's pace, faster than its ow
         }
     CHECK(searching >= 14);
     CHECK(following <= 13);
-    CHECK(searching > following);
     CHECK(ticks_to_sight(true, 5, 3, speed) < 7 * 60);
     CHECK(ticks_to_sight(false, 5, 3, speed) == a_minute);
 }

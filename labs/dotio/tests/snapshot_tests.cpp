@@ -18,6 +18,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace dotio;
@@ -134,6 +135,13 @@ std::unique_ptr<Application> hunted_run(kinetra::Camera2D &view, int strength = 
             return run;
     }
     return nullptr;
+}
+
+std::string with_line(std::string text, const std::string &tag, const std::string &line) {
+    const auto at = text.find("\n" + tag + " ");
+    REQUIRE(at != std::string::npos);
+    const auto start = at + 1;
+    return text.replace(start, text.find('\n', start) - start, line);
 }
 }
 
@@ -257,13 +265,6 @@ TEST_CASE("a dotio snapshot refuses a hunting group that its plan does not know"
     const auto run = hunted_run(view);
     REQUIRE(run);
     const auto text = snapshot_of(*run);
-    const auto with_line = [&text](const std::string &tag, const std::string &line) {
-        auto changed = text;
-        const auto at = changed.find("\n" + tag + " ");
-        REQUIRE(at != std::string::npos);
-        const auto start = at + 1;
-        return changed.replace(start, changed.find('\n', start) - start, line);
-    };
     const auto slots = run->simulation().pursuit_group()->slots;
     std::string repeated = "pursuit.group_slots " + std::to_string(slots.size());
     for (std::size_t i = 0; i < slots.size(); ++i)
@@ -273,8 +274,34 @@ TEST_CASE("a dotio snapshot refuses a hunting group that its plan does not know"
         fewer += " " + std::to_string(slots[i]);
     for (const auto &damaged : {repeated, fewer}) {
         CAPTURE(damaged);
-        CHECK_THROWS_WITH_AS(restored(with_line("pursuit.group_slots", damaged)),
+        CHECK_THROWS_WITH_AS(restored(with_line(text, "pursuit.group_slots", damaged)),
                              doctest::Contains("a pursuit plan"), std::runtime_error);
+    }
+}
+
+TEST_CASE(
+    "a dotio snapshot refuses a plan with an empty path, a goal too few or too many, or a player outside "
+    "its window") {
+    auto view = camera();
+    const auto run = hunted_run(view);
+    REQUIRE(run);
+    const auto text = snapshot_of(*run);
+    REQUIRE(text.find("\npursuit.group 1 ") != std::string::npos);
+    const auto goals = [](std::size_t count) {
+        std::string line = "pursuit.goals " + std::to_string(count);
+        for (std::size_t i = 0; i < count; ++i)
+            line += " 0";
+        return line;
+    };
+    const auto members = run->simulation().pursuit_group()->slots.size();
+    CHECK_NOTHROW(restored(with_line(text, "pursuit.goals", goals(members))));
+    for (const auto &[tag, damaged] : {std::pair<std::string, std::string>{"pursuit.path", "pursuit.path 0"},
+                                       {"pursuit.goals", goals(members - 1)},
+                                       {"pursuit.goals", goals(members + 1)},
+                                       {"pursuit.group", "pursuit.group 1 0 0"}}) {
+        CAPTURE(damaged);
+        CHECK_THROWS_WITH_AS(restored(with_line(text, tag, damaged)), doctest::Contains("a pursuit plan"),
+                             std::runtime_error);
     }
 }
 
