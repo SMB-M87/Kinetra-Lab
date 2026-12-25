@@ -1678,14 +1678,20 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
     }
 }
 
+void explain_grass(kinetra::ui::Frame &frame, const World &world, const kinetra::SceneCamera &eye,
+                   kinetra::Aabb floor) {
+    for (const auto &blade : grass_blades(world, eye, floor)) {
+        const std::array core{blade.from, blade.to};
+        frame.explain_world(core, blade.width, "evo.object.grass");
+    }
+}
+
 void explain_births_deaths(kinetra::ui::Frame &frame, const Application &application,
                            const kinetra::SceneCamera &eye, kinetra::Aabb floor) {
     const auto segment = [&](Vec2 from, Vec2 to, float half, std::string_view card) {
         const std::array core{from, to};
         frame.explain_world(core, half, card);
     };
-    for (const auto &blade : grass_blades(application.world(), eye, floor))
-        segment(blade.from, blade.to, blade.width, "evo.object.grass");
     for (const auto &body : fallen_bodies(application, eye, floor)) {
         const auto card = body_card(body.carcass.cause, body.eaten_empty);
         frame.explain_world(body.core(), body.half_width, card);
@@ -2397,6 +2403,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         box(*beyond, "evo.object.rift_beyond");
     for (const auto &patch : world.patches())
         circle(patch.center, rules.patch_radius, "evo.object.patch");
+    explain_grass(frame, world, eye, floor);
     if (overlays_shown(application)) {
         const auto shown = overlay_view(application, visible_floor(eye));
         const auto cells = [&box](const Grid &grid, std::string_view card) {
@@ -2434,7 +2441,6 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     if (const auto gate = world.rift_gate(); gate && flat)
         box(*gate, "evo.object.rift_gate");
     explain_camp_grounds(frame, world, live);
-    explain_births_deaths(frame, application, eye, floor);
     if (flat) {
         for (const auto &rock : world.rocks())
             circle(rock.position, rock.radius, "evo.object.rock");
@@ -2460,6 +2466,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             box({{river->near_x, river->ford_low[slot]}, {river->far_x, river->ford_high[slot]}},
                 ford == Ford::narrow ? "evo.object.narrow_ford" : "evo.object.wide_ford");
         }
+    explain_births_deaths(frame, application, eye, floor);
     if (flat) {
         for (const auto piece : world.food())
             circle(piece, rules.food_radius, "evo.object.food");

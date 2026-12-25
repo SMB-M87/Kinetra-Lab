@@ -6999,3 +6999,169 @@ TEST_CASE("a body that others have eaten empty has a card that says so beside it
         }
     }
 }
+
+namespace {
+struct Pointed {
+    Window seen;
+    kinetra::SceneView view;
+    Pointed(evo::World world, kinetra::SceneView by)
+        : seen(evo::create_session(std::move(world),
+                                   [&] {
+                                       auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+                                       guide->view = by;
+                                       return guide;
+                                   }()),
+               screens[0]),
+          view(by) {}
+    evo::Application &application() { return seen.application(); }
+    void look_at(Vec2 place, float zoom) {
+        application().clear_selection();
+        seen.camera.position = place;
+        seen.camera.pixels_per_unit = zoom;
+        seen.frames();
+    }
+    kinetra::SceneCamera eye() const { return kinetra::SceneCamera{seen.camera, view}; }
+    void live(int frames) {
+        application().time().set_paused(false);
+        seen.frames(frames);
+        application().time().set_paused(true);
+    }
+    std::string card_on_floor(Vec2 place) const {
+        const auto pixel = eye().screen(kinetra::at_height(place, 0));
+        REQUIRE(pixel.has_value());
+        return card_at(seen, eye(), *pixel);
+    }
+};
+
+evo::World by_the_river(evo::Habitat habitat, int grazers, int most) {
+    auto settings = habitat == evo::Habitat::regions ? evo::regions_settings(evo::Region::river)
+                                                     : evo::testing::calm(grazers, most);
+    settings.habitat = habitat;
+    settings.founders = grazers;
+    settings.population_limit = most;
+    settings.food_at_start = 0;
+    settings.food_per_second = 0;
+    settings.rest_cost = 1e-4f;
+    settings.speed_cost = settings.call_cost = 0;
+    settings.night.on = false;
+    if (habitat == evo::Habitat::river)
+        settings.half_extents = {40, 32};
+    return {settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}}};
+}
+evo::River river_in(const evo::World &world) {
+    REQUIRE(world.river() != nullptr);
+    return *world.river();
+}
+constexpr std::array river_worlds{evo::Habitat::river, evo::Habitat::regions};
+}
+
+TEST_CASE(
+    "a body in a ford, and a mark that reaches over the river's edge, have the card of the body's cause "
+    "in every view (#637)") {
+    for (const auto habitat : river_worlds)
+        for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+            CAPTURE((habitat == evo::Habitat::regions));
+            CAPTURE(view_name);
+            auto world = by_the_river(habitat, 4, 4);
+            const auto river = river_in(world);
+            const auto wide = std::size_t(evo::Ford::wide);
+            const float middle = river.ford_center(evo::Ford::wide).x;
+            const std::array places{river.ford_center(evo::Ford::narrow),
+                                    Vec2{middle, river.ford_high[wide] - 0.6f},
+                                    Vec2{middle, river.ford_low[wide] + 0.6f},
+                                    river.ford_beyond(evo::Ford::wide, true) + Vec2{4, 0}};
+            for (std::size_t grazer = 0; grazer < places.size(); ++grazer)
+                world = evo::testing::with_creature_at(world, grazer, places[grazer]);
+            world = evo::testing::with_last_days(
+                world, {{0, evo::Cause::starved}, {1, evo::Cause::aged}, {2, evo::Cause::starved}});
+            Pointed pointed(std::move(world), view);
+            pointed.live(1);
+            REQUIRE(pointed.application().bodies().size() == 3);
+            int over_water = 0;
+            for (std::size_t body = 0; body < 3; ++body) {
+                CAPTURE(body);
+                const auto lying = pointed.application().bodies()[body];
+                REQUIRE(river.ford_at(lying.position).has_value());
+                pointed.look_at(lying.position, 60);
+                CHECK(pointed.card_on_floor(lying.position) == told(lying.cause).card);
+                for (const auto &fallen : evo::fallen_bodies(pointed.application(), pointed.eye(),
+                                                             evo::visible_floor(pointed.eye(), 0))) {
+                    if (fallen.carcass.id != lying.id)
+                        continue;
+                    REQUIRE(fallen.mark.has_value());
+                    CHECK(pointed.card_on_floor(fallen.mark->center) == told(lying.cause).card);
+                    over_water += !river.ford_at(fallen.mark->center);
+                }
+            }
+            CHECK(over_water >= 1);
+        }
+}
+
+TEST_CASE("a birth's ring and the line to the parent have their cards in a ford too, in every view (#637)") {
+    for (const auto habitat : river_worlds)
+        for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+            CAPTURE((habitat == evo::Habitat::regions));
+            CAPTURE(view_name);
+            auto world = by_the_river(habitat, 1, 2);
+            const auto river = river_in(world);
+            world = evo::testing::with_energy(world, 0, world.settings().breed_energy * 1.1f);
+            world.tick();
+            REQUIRE(world.creatures().size() == 2);
+            const Vec2 child{river.far_x - 0.3f, river.ford_center(evo::Ford::wide).y};
+            world = evo::testing::with_creature_at(world, 0, child - Vec2{6, 0});
+            world = evo::testing::with_creature_at(world, 1, child);
+            Pointed pointed(std::move(world), view);
+            pointed.look_at(child, 60);
+            const Vec2 on_the_ring = child + Vec2{0, evo::births_deaths_look::ring_radius},
+                       on_the_line = child - Vec2{1.4f, 0};
+            REQUIRE(river.ford_at(on_the_ring).has_value());
+            REQUIRE(river.ford_at(on_the_line).has_value());
+            CHECK(pointed.card_on_floor(on_the_ring) == "evo.object.birth_ring");
+            CHECK(pointed.card_on_floor(on_the_line) == "evo.object.parent_line");
+        }
+}
+
+TEST_CASE("a camp's floor on rich ground has the camp's card in every view, and the grass around it its own "
+          "(#637)") {
+    std::vector<std::array<int, 2>> cells;
+    for (int column = -2; column < 2; ++column)
+        for (int row = -2; row < 2; ++row)
+            cells.push_back({column, row});
+    const auto world = evo::testing::with_richness(evo::testing::industry(), cells, 1.5f);
+    REQUIRE_FALSE(world.camps().empty());
+    const auto &camp = world.camps()[0];
+    const auto &rules = world.settings();
+    REQUIRE(camp.field.has_value());
+    const auto center = camp.center;
+    const auto on_its_floor = [&](Vec2 point) {
+        return kinetra::distance(point, center) < rules.camp_radius ||
+               kinetra::distance(point, camp.field->center) < rules.field_radius ||
+               std::ranges::any_of(
+                   std::span(camp.huts).first(camp.hut_count),
+                   [&](Vec2 hut) { return kinetra::distance(point, hut) < rules.hut_shelter; });
+    };
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(view_name);
+        Pointed pointed(evo::World(world), view);
+        pointed.look_at(center, 40);
+        int on_the_floor = 0, of_the_camp = 0, grass = 0;
+        for (const auto &blade :
+             evo::grass_blades(world, pointed.eye(), evo::visible_floor(pointed.eye(), 0))) {
+            const auto middle = (blade.from + blade.to) / 2;
+            const auto pixel = pointed.eye().screen(kinetra::at_height(middle, 0));
+            if (!pixel || pixel->x < 0 || pixel->y < 0 || pixel->x >= pointed.seen.camera.viewport.x ||
+                pixel->y >= pointed.seen.camera.viewport.y)
+                continue;
+            const auto card = pointed.card_on_floor(middle);
+            grass += card == "evo.object.grass";
+            if (!on_its_floor(middle))
+                continue;
+            ++on_the_floor;
+            of_the_camp += card.starts_with("evo.camp.");
+            CHECK(card != "evo.object.grass");
+        }
+        CHECK(on_the_floor > 5);
+        CHECK(of_the_camp > 0);
+        CHECK(grass > 5);
+    }
+}
