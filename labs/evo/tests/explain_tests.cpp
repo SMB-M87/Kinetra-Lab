@@ -1,4 +1,5 @@
 #include "../src/cards.h"
+#include "../src/presentation/world_drawing.h"
 #include "evo/application.h"
 #include "evo/brain.h"
 #include "evo/configuration.h"
@@ -5046,6 +5047,37 @@ TEST_CASE("in a window of any size the sixth SEE button and GROUND's legend push
                             CHECK_FALSE(overlap(*a, *b));
                         }
                 }
+        }
+}
+
+TEST_CASE(
+    "the soil is drawn in few parts in every view and at every zoom: by a cell's size on screen, and none "
+    "outside the window (#632)") {
+    const std::array<float, 4> steepest{0, evo::ground_look::strength, evo::ground_look::strength, 0};
+    const Vec2 size{1280, 800};
+    const float one_part = evo::ground_look::blend_pixels * evo::ground_look::blend_pixels;
+    const float whole_window = size.x * size.y / one_part;
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views)
+        for (const float zoom : {5.f, 8.5f, 14.f, 24.f, 40.f, 64.f}) {
+            CAPTURE(view_name);
+            CAPTURE(zoom);
+            kinetra::Camera2D camera = window(size);
+            camera.pixels_per_unit = zoom;
+            const kinetra::SceneCamera eye{camera, view};
+            const auto floor = kinetra::floor_in_view(eye);
+            int drawn = 0, outside = 0;
+            for (float y = 8 * std::floor(floor.min.y / 8); y < floor.max.y; y += 8)
+                for (float x = 8 * std::floor(floor.min.x / 8); x < floor.max.x; x += 8) {
+                    const kinetra::Aabb cell{{x, y}, {x + 8, y + 8}};
+                    const auto parts = evo::soil_parts(eye, cell, steepest);
+                    drawn += parts.across * parts.up;
+                    const auto shown = kinetra::screen_bounds(eye, cell, 0, 0);
+                    if (!shown || shown->left() > size.x + 1 || shown->right() < -1)
+                        outside += parts.across * parts.up;
+                }
+            CHECK(drawn > 0);
+            CHECK(float(drawn) < 2.5f * whole_window);
+            CHECK(outside == 0);
         }
 }
 

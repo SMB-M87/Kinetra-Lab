@@ -143,6 +143,7 @@ OverlayView overlay_view(const Application &application, kinetra::Aabb view) {
     return shown;
 }
 
+namespace {
 kinetra::Aabb on_land(const World &world, const kinetra::Aabb &area) {
     if (world.open_terrain())
         return area;
@@ -159,6 +160,22 @@ std::optional<Grid> ground_cells(const Application &application, const kinetra::
     while (cell * eye.camera().pixels_per_unit < ground_look::narrowest_cell)
         cell *= 2;
     return richness_grid(world, visible_floor(eye), cell);
+}
+}
+
+SoilParts soil_parts(const kinetra::SceneCamera &eye, const kinetra::Aabb &area,
+                     const std::array<float, 4> &pallor) {
+    const auto shown = kinetra::screen_bounds(eye, area, 0, 0);
+    const kinetra::Aabb window{{-1, -1}, eye.camera().viewport + Vec2{1, 1}};
+    if (!shown || !window.overlaps({shown->corner, shown->corner + shown->size}))
+        return {};
+    const auto parts = [](float one, float other, float pixels) {
+        const float useful = std::min(std::max(std::abs(one), std::abs(other)) / ground_look::blend_step,
+                                      pixels / ground_look::blend_pixels);
+        return 1 + static_cast<int>(std::min(useful, ground_look::finest_blend - 1.f));
+    };
+    return {parts(pallor[1] - pallor[0], pallor[3] - pallor[2], shown->size.x),
+            parts(pallor[2] - pallor[0], pallor[3] - pallor[1], shown->size.y)};
 }
 
 OverlayColors overlay_colors(const kinetra::ui::Theme &theme) {
@@ -448,15 +465,10 @@ class WorldDrawing {
                     const std::array<float, 4> &corners) const {
         if (std::ranges::max(corners) <= 0 || !area.overlaps(land))
             return;
+        const auto [across, up] = soil_parts(eye_, area, corners);
+        if (across == 0 || up == 0)
+            return;
         const auto size = area.max - area.min;
-        const auto steps_over = [&](float one, float other) {
-            const float useful =
-                std::min(std::max(std::abs(one), std::abs(other)) / ground_look::blend_step,
-                         size.x * runtime_.camera.pixels_per_unit / ground_look::blend_pixels);
-            return 1 + static_cast<int>(std::min(useful, ground_look::finest_blend - 1.f));
-        };
-        const int across = steps_over(corners[1] - corners[0], corners[3] - corners[2]),
-                  up = steps_over(corners[2] - corners[0], corners[3] - corners[1]);
         const Vec2 step{size.x / static_cast<float>(across), size.y / static_cast<float>(up)};
         for (int row = 0; row < up; ++row)
             for (int column = 0; column < across; ++column) {

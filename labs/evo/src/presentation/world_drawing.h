@@ -10,6 +10,7 @@
 #include <kinetra/view/scene_camera.h>
 #include <kinetra/view/ui/theme.h>
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -71,9 +72,13 @@ struct OverlayView {
     std::optional<Grid> food, light, smoke, density;
     std::vector<HeardCall> calls;
 };
-kinetra::Aabb on_land(const World &world, const kinetra::Aabb &area);
-std::optional<Grid> ground_cells(const Application &application, const kinetra::SceneCamera &eye);
 OverlayView overlay_view(const Application &application, kinetra::Aabb view);
+
+struct SoilParts {
+    int across{}, up{};
+};
+SoilParts soil_parts(const kinetra::SceneCamera &eye, const kinetra::Aabb &area,
+                     const std::array<float, 4> &pallor);
 
 struct OverlayColors {
     kinetra::Color food, light, smoke, hearing, low, full;
