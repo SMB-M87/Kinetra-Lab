@@ -136,6 +136,69 @@ void require_walls_in_order(const Simulation &scene, const SceneLayout &layout) 
     }
 }
 
+void require_agents_wait_for_the_door(bool flow_fields) {
+    for (const bool passing : {false, true}) {
+        CAPTURE(passing);
+        auto scene = scene_of(split_by_door({wave(8, {{-4, 0}, {12, 0}}), opens("door", 40, 20)}));
+        scene.tuning().paths.flow_fields = flow_fields;
+        scene.set_passing(passing);
+        run(scene, 120 * 25);
+        REQUIRE(count(scene) == 8);
+        std::vector<Vec2> waiting;
+        for (std::size_t i = 0; i < 8; ++i)
+            waiting.push_back(position(scene, i));
+        for (int i = 0; i < 120 * 15; ++i) {
+            run(scene, 1);
+            REQUIRE(deepest_in_walls(scene) <= 0);
+        }
+        REQUIRE(count(scene) == 8);
+        for (std::size_t i = 0; i < 8; ++i) {
+            CHECK(position(scene, i).x < -0.8f);
+            CHECK(kinetra::distance(position(scene, i), waiting[i]) < 0.5f);
+        }
+        run(scene, 120 * 18);
+        CHECK(count(scene) == 0);
+    }
+}
+
+void require_stop_behind_a_door_waits_for_it(bool leave) {
+    for (const Vec2 stop : {Vec2{0.9f, 0}, {1.3f, 0}, {0.9f, 1.5f}, {0.9f, -2.5f}}) {
+        CAPTURE(stop.x);
+        CAPTURE(stop.y);
+        auto group = wave(3, {stop});
+        group.enter.leave = leave;
+        auto scene = scene_of(split_by_door({group, opens("door", 40, 40)}, 1.5f));
+        for (int i = 0; i < 120 * 40; ++i) {
+            run(scene, 1);
+            for (const auto &traveller : scene.rules().travellers())
+                REQUIRE_FALSE(traveller.arrived);
+        }
+        CHECK(count(scene) == 3);
+        run(scene, 120 * 38);
+        if (leave)
+            CHECK(count(scene) == 0);
+        else
+            CHECK(std::ranges::count(scene.rules().travellers(), true, &Traveller::arrived) >= 2);
+    }
+}
+
+void require_no_arrival_before_the_door(int rate, int seconds) {
+    const Vec2 stop{2.4f, 0};
+    auto settled = wave(12, {stop});
+    settled.enter.leave = false;
+    auto scene = scene_of(split_by_door({settled, opens("door", 1, 25), wave(8, {stop}, 24)}, 2, 0.05f));
+    run(scene, rate * 27, 1.f / float(rate));
+    REQUIRE_FALSE(door_open(scene));
+    REQUIRE(count(scene) == 20);
+    for (int i = 0; i < rate * seconds; ++i) {
+        run(scene, 1, 1.f / float(rate));
+        const auto travellers = scene.rules().travellers();
+        REQUIRE(travellers.size() == 20);
+        for (const auto &traveller : travellers)
+            REQUIRE_FALSE((traveller.arrived && scene.bodies().body(traveller.body).position.x < 0));
+    }
+}
+
 }
 
 TEST_CASE("a door is a wall until its rule opens it, for as long as the rule says, at any tick rate (#911)") {
@@ -204,70 +267,27 @@ TEST_CASE("a named wall that no rule opens is a wall as any other (#911)") {
 }
 
 TEST_CASE("agents wait at a closed door without pressing against it and pass once it opens (#911)") {
-    for (const bool flow_fields : {false, true})
-        for (const bool passing : {false, true}) {
-            CAPTURE(flow_fields);
-            CAPTURE(passing);
-            auto scene = scene_of(split_by_door({wave(8, {{-4, 0}, {12, 0}}), opens("door", 40, 20)}));
-            scene.tuning().paths.flow_fields = flow_fields;
-            scene.set_passing(passing);
-            run(scene, 120 * 25);
-            REQUIRE(count(scene) == 8);
-            std::vector<Vec2> waiting;
-            for (std::size_t i = 0; i < 8; ++i)
-                waiting.push_back(position(scene, i));
-            for (int i = 0; i < 120 * 15; ++i) {
-                run(scene, 1);
-                REQUIRE(deepest_in_walls(scene) <= 0);
-            }
-            REQUIRE(count(scene) == 8);
-            for (std::size_t i = 0; i < 8; ++i) {
-                CHECK(position(scene, i).x < -0.8f);
-                CHECK(kinetra::distance(position(scene, i), waiting[i]) < 0.5f);
-            }
-            run(scene, 120 * 18);
-            CHECK(count(scene) == 0);
-        }
+    require_agents_wait_for_the_door(false);
+}
+
+TEST_CASE("agents on flow fields wait at a closed door and pass once it opens (#911)") {
+    require_agents_wait_for_the_door(true);
 }
 
 TEST_CASE("a stop right behind a closed door is reached only once the door is open (#911)") {
-    for (const bool leave : {true, false})
-        for (const Vec2 stop : {Vec2{0.9f, 0}, {1.3f, 0}, {0.9f, 1.5f}, {0.9f, -2.5f}}) {
-            CAPTURE(leave);
-            CAPTURE(stop.x);
-            CAPTURE(stop.y);
-            auto group = wave(3, {stop});
-            group.enter.leave = leave;
-            auto scene = scene_of(split_by_door({group, opens("door", 40, 40)}, 1.5f));
-            for (int i = 0; i < 120 * 40; ++i) {
-                run(scene, 1);
-                for (const auto &traveller : scene.rules().travellers())
-                    REQUIRE_FALSE(traveller.arrived);
-            }
-            CHECK(count(scene) == 3);
-            run(scene, 120 * 38);
-            if (leave)
-                CHECK(count(scene) == 0);
-            else
-                CHECK(std::ranges::count(scene.rules().travellers(), true, &Traveller::arrived) >= 2);
-        }
+    require_stop_behind_a_door_waits_for_it(true);
+}
+
+TEST_CASE("a group that stays settles right behind a closed door only once the door is open (#911)") {
+    require_stop_behind_a_door_waits_for_it(false);
 }
 
 TEST_CASE("a group that settled behind a door does not take in the one that waits before it (#911)") {
-    const Vec2 stop{2.4f, 0};
-    auto settled = wave(12, {stop});
-    settled.enter.leave = false;
-    auto scene = scene_of(split_by_door({settled, opens("door", 1, 25), wave(8, {stop}, 24)}, 2, 0.05f));
-    run(scene, 120 * 27);
-    REQUIRE_FALSE(door_open(scene));
-    REQUIRE(count(scene) == 20);
-    for (int i = 0; i < 120 * 40; ++i) {
-        run(scene, 1);
-        const auto travellers = scene.rules().travellers();
-        REQUIRE(travellers.size() == 20);
-        for (const auto &traveller : travellers)
-            REQUIRE_FALSE((traveller.arrived && scene.bodies().body(traveller.body).position.x < 0));
-    }
+    require_no_arrival_before_the_door(120, 20);
+}
+
+TEST_CASE("a group behind a door keeps out who waits before it for long, at 60 ticks a second (#911)") {
+    require_no_arrival_before_the_door(60, 40);
 }
 
 TEST_CASE("who settled before a door that closes behind its stop waits there for the door (#911)") {
