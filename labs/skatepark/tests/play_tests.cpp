@@ -1748,8 +1748,9 @@ TEST_CASE("On every phone the buttons, the sticks and the strip of the ride keep
         REQUIRE(controls.shown());
         ui::FrameState state;
         ui::Frame frame(input, theme, 1, state);
+        skatepark::ScreenWords words;
         skatepark::strip_frame(frame, viewport, controls,
-                               skatepark::status_rows(theme, {.device = kinetra::Device::touch}));
+                               skatepark::status_rows(theme, {.device = kinetra::Device::touch}), words);
         auto ride = controls.areas(theme);
         ride.insert(ride.end(),
                     {settings, gif_button, frame.explained().entries().front().rect,
