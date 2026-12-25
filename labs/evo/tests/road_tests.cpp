@@ -1,3 +1,6 @@
+#include "evo/configuration.h"
+#include "evo/graduates.h"
+#include "evo/inspection.h"
 #include "evo/observatory.h"
 #include "evo/open_world.h"
 #include "evo/roads.h"
@@ -5,6 +8,8 @@
 #include "record_lines.h"
 
 #include "test_worlds.h"
+
+#include <kinetra/simulation/random.h>
 
 #include <doctest/doctest.h>
 
@@ -15,6 +20,7 @@
 #include <cstdint>
 #include <iterator>
 #include <optional>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -97,11 +103,13 @@ struct Scene {
     evo::Brain brain{chaser()};
     evo::Movement movement{evo::Movement::body};
     bool tireless{};
+    evo::Habitat habitat{evo::Habitat::meadow};
 };
 
 evo::World of(const Scene &scene, evo::RoadMode mode) {
     auto settings = bare(static_cast<int>(scene.walkers.size()), 0);
     settings.half_extents = {48, 24};
+    settings.habitat = scene.habitat;
     settings.settling = true;
     settings.material_per_second = 0;
     settings.camp_spacing = 200;
@@ -584,4 +592,334 @@ TEST_CASE("an observatory writes the roads once a minute, only of a world that h
     const evo::Observatory without(plain, evo::stored_open_world(), schools);
     CHECK(std::ranges::count(plain.opened, "roads.jsonl") == 0);
     CHECK(plain.about.find("road") == std::string::npos);
+}
+
+namespace {
+kinetra::Vec2 drawn_in(std::mt19937 &random, float reach) {
+    const float x = kinetra::uniform_unit(random);
+    const float y = kinetra::uniform_unit(random);
+    return {(2 * x - 1) * reach, (2 * y - 1) * reach};
+}
+
+kinetra::Vec2 at_center(const evo::RoadSquare &square) {
+    return {2 * static_cast<float>(square.column) + 1, 2 * static_cast<float>(square.row) + 1};
+}
+
+double number_after(const std::string &line, const std::string &key) {
+    const auto at = line.find('"' + key + "\":");
+    REQUIRE(at != std::string::npos);
+    return std::stod(line.substr(at + key.size() + 3));
+}
+
+evo::Creature loaded_at(const evo::World &world, kinetra::Vec2 at) {
+    auto creature = world.creatures()[0];
+    creature.position = at;
+    return creature;
+}
+}
+
+TEST_CASE("the wear on the ground is the distance walked over it, wherever and in whatever strides (#580)") {
+    std::mt19937 random(580);
+    evo::Roads roads(with_roads(evo::RoadMode::watch));
+    double walked = 0, crossings = 0;
+    auto at = drawn_in(random, 20);
+    for (int leg = 0; leg < 300; ++leg) {
+        const auto to = drawn_in(random, 20);
+        const float weight = leg % 3 == 0 ? 3.f : 1.f;
+        const int strides = 1 + leg % 40;
+        const auto way = to - at;
+        for (int stride = 0; stride < strides; ++stride)
+            roads.wear(at + way * (static_cast<float>(stride) / static_cast<float>(strides)),
+                       at + way * (static_cast<float>(stride + 1) / static_cast<float>(strides)), weight);
+        const auto length = static_cast<double>(kinetra::length(way));
+        walked += length;
+        crossings += length * static_cast<double>(weight) / 2;
+        at = to;
+    }
+    double worn = 0;
+    for (const auto &square : roads.state().squares) {
+        worn += static_cast<double>(square.wear);
+        const auto center = at_center(square);
+        REQUIRE(roads.worn(center) == square.wear);
+        REQUIRE(std::max(std::abs(center.x), std::abs(center.y)) < 21);
+    }
+    CHECK(worn == doctest::Approx(crossings).epsilon(1e-3));
+    CHECK(roads.state().walked == doctest::Approx(walked).epsilon(1e-4));
+    CHECK(roads.state().walked_on_road < roads.state().walked);
+    const auto before = roads.state().squares.size();
+    roads.wear(at, at, 3);
+    CHECK(roads.state().squares.size() == before);
+    CHECK(roads.state().walked == doctest::Approx(walked).epsilon(1e-4));
+}
+
+TEST_CASE("over any worn ground a walker keeps within 50 degrees of its camp and turns only for more wear "
+          "(#580)") {
+    std::mt19937 random(1742);
+    int turned = 0;
+    for (int ground = 0; ground < 40; ++ground) {
+        evo::RoadState wild, counted;
+        for (int column = -8; column < 8; ++column)
+            for (int row = -8; row < 8; ++row) {
+                const float wear = 12 * kinetra::uniform_unit(random);
+                wild.squares.push_back({column, row, wear});
+                counted.squares.push_back({column, row, std::min(wear, 6.f)});
+            }
+        const evo::Roads roads(with_roads(evo::RoadMode::on), wild),
+            as_counted(with_roads(evo::RoadMode::on), counted);
+        for (int walk = 0; walk < 50; ++walk) {
+            const auto from = drawn_in(random, 11), camp = drawn_in(random, 60);
+            const auto aim = roads.aim(from, camp, open_ground);
+            REQUIRE(aim == as_counted.aim(from, camp, open_ground));
+            if (aim == camp)
+                continue;
+            ++turned;
+            const float away = kinetra::distance(from, camp);
+            REQUIRE(away > 4);
+            REQUIRE(kinetra::distance(from, aim) == doctest::Approx(away).epsilon(1e-4));
+            const auto ahead = (camp - from) / away, aside = (aim - from) / away;
+            const float cosine = kinetra::dot(ahead, aside);
+            REQUIRE(cosine > 0.6427f);
+            const auto counted_wear = [&](kinetra::Vec2 way) {
+                return std::min(roads.worn(from + way * 4), 6.f) / 6;
+            };
+            REQUIRE(counted_wear(aside) - (1 - cosine) > counted_wear(ahead) - 1e-4f);
+        }
+    }
+    CHECK(turned > 500);
+}
+
+TEST_CASE("between two equal roads a walker takes the left one, whichever way it walks (#580)") {
+    for (const kinetra::Vec2 ahead : {kinetra::Vec2{1, 0}, {0, 1}, {-1, 0}, {0, -1}}) {
+        CAPTURE(ahead.x);
+        CAPTURE(ahead.y);
+        const kinetra::Vec2 left{-ahead.y, ahead.x}, from{1, 1};
+        evo::RoadState twins;
+        for (int column = -12; column < 12; ++column)
+            for (int row = -12; row < 12; ++row) {
+                const auto center = at_center({column, row, 6});
+                if (std::abs(kinetra::dot(center - from, left)) > 1)
+                    twins.squares.push_back({column, row, 6});
+            }
+        const auto aim =
+            evo::Roads(with_roads(evo::RoadMode::on), twins).aim(from, from + ahead * 20, open_ground);
+        CHECK(kinetra::dot(aim - from, left) > 1);
+        CHECK(kinetra::dot(aim - from, ahead) > 0);
+    }
+}
+
+TEST_CASE("unused ground in a world fades by the second, whatever its tick, with and without a soil (#580)") {
+    for (const float tick_seconds : {1.f / 60, 1.f / 30})
+        for (const auto ground : {evo::GroundMode::off, evo::GroundMode::watch}) {
+            CAPTURE(tick_seconds);
+            CAPTURE(evo::ground_mode_name(ground));
+            auto settings = bare(1, 0);
+            settings.tick_seconds = tick_seconds;
+            settings.ground.mode = ground;
+            settings.roads.mode = evo::RoadMode::watch;
+            settings.roads.half_life_seconds = 30;
+            const evo::World empty(settings, 3, std::vector<evo::Founder>{{steady(0, 0), 0}});
+            auto world =
+                restored(changed(stored(empty), "\nroads 0", '\n' + squares(-2, 2, {1}, 8)), settings);
+            const auto wear = [&] { return world.roads()->worn({1, 3}); };
+            REQUIRE(wear() == 8);
+            while (world.seconds() < 30.01)
+                world.tick();
+            CHECK(wear() == doctest::Approx(4).epsilon(1e-3));
+            while (world.seconds() < 60.01)
+                world.tick();
+            CHECK(wear() == doctest::Approx(2).epsilon(1e-3));
+            CHECK(world.roads()->state().squares.size() == 5);
+            CHECK(world.roads()->state().walked == 0);
+        }
+}
+
+TEST_CASE("a load wears nothing inside another tribe's camp it passes, and wears on behind it (#580)") {
+    const kinetra::Vec2 theirs{3, 1};
+    const Scene scene{.walkers = {{{-15, 1}}, {theirs, 0, false, 1}}, .camps = {theirs, east}};
+    const auto start = of(scene, evo::RoadMode::watch);
+    const auto row = "\nk " + hex(theirs.x) + ' ' + hex(theirs.y);
+    auto world = restored(changed(stored(start), row + " 0", row + " 1"), start.settings());
+    while (world.camps()[1].stock[0] == 0 && world.seconds() < 60)
+        world.tick();
+    REQUIRE(world.camps()[1].stock[0] == 2);
+    REQUIRE(world.camps()[0].tribe == 1);
+    CHECK(world.camps()[0].stock[0] == 0);
+    CHECK(world.roads()->worn({-5, 1}) > 0.5f);
+    CHECK(world.roads()->worn({13, 1}) > 0.5f);
+    for (const auto &square : world.roads()->state().squares) {
+        const auto center = at_center(square);
+        CAPTURE(center.x);
+        for (const auto &camp : world.camps())
+            CHECK(kinetra::distance(center, camp.center) >= 3);
+    }
+}
+
+TEST_CASE("an empty cart on its way home wears nothing and bends to no road (#580)") {
+    auto world =
+        of({.walkers = {{{-9, 1}, 0, true}}, .squares = squares(-20, 14, {1}, 6)}, evo::RoadMode::on);
+    CHECK(world.attractor_of(world.creatures()[0]) == east);
+    CHECK(world.attractor_of([&] {
+        auto loaded = world.creatures()[0];
+        loaded.carried[0] = 2;
+        return loaded;
+    }()) != east);
+    run(world, 180);
+    CHECK(world.creatures()[0].position.x > -5);
+    CHECK(world.roads()->state().walked == 0);
+}
+
+TEST_CASE("a road gives one and a half times the push from a standstill (#580)") {
+    for (const auto movement : {evo::Movement::glide, evo::Movement::body}) {
+        CAPTURE(evo::movement_name(movement));
+        auto world = of({.walkers = {{{-31, 1}, 0}, {{-31, 9}, 0}},
+                         .camps = {},
+                         .squares = squares(-20, 0, {0}, 100),
+                         .brain = steady(1, 0),
+                         .movement = movement},
+                        evo::RoadMode::on);
+        run(world, 1);
+        const float beside = kinetra::length(world.creatures()[1].velocity);
+        CHECK(beside > 0);
+        CHECK(kinetra::length(world.creatures()[0].velocity) == doctest::Approx(1.5f * beside));
+    }
+}
+
+TEST_CASE("in a maze no load is drawn to a road behind a wall, and one in the open is (#580)") {
+    const auto everywhere = [] {
+        std::string lines = "roads " + std::to_string(48 * 24);
+        for (int column = -24; column < 24; ++column)
+            for (int row = -12; row < 12; ++row)
+                lines += "\no " + std::to_string(column) + ' ' + std::to_string(row) + ' ' +
+                         hex(row % 2 == 0 ? 6.f : 0.01f);
+        return lines;
+    }();
+    const auto world = of({.walkers = {{{-31, 1}}}, .squares = everywhere, .habitat = evo::Habitat::maze},
+                          evo::RoadMode::on);
+    REQUIRE_FALSE(world.walls().empty());
+    int bent = 0, kept_by_a_wall = 0;
+    for (int x = -46; x < 26; x += 2)
+        for (int y = -21; y < 23; y += 4) {
+            const kinetra::Vec2 at{static_cast<float>(x), static_cast<float>(y)};
+            const auto free_way = world.roads()->aim(at, east, open_ground);
+            const auto aim = world.attractor_of(loaded_at(world, at));
+            REQUIRE(aim);
+            const auto crosses = [&](kinetra::Vec2 goal) {
+                const auto to = at + kinetra::normalized(goal - at) * 4;
+                return std::ranges::any_of(world.walls(), [&](const kinetra::Aabb &wall) {
+                    for (int part = 0; part <= 64; ++part) {
+                        const auto point = at + (to - at) * (static_cast<float>(part) / 64);
+                        if (point.x > wall.min.x && point.x < wall.max.x && point.y > wall.min.y &&
+                            point.y < wall.max.y)
+                            return true;
+                    }
+                    return false;
+                });
+            };
+            if (*aim != east) {
+                ++bent;
+                REQUIRE_FALSE(crosses(*aim));
+            }
+            kept_by_a_wall += free_way != east && crosses(free_way) ? 1 : 0;
+        }
+    CHECK(bent > 20);
+    CHECK(kept_by_a_wall > 5);
+}
+
+TEST_CASE("the river's way home wears the ground but bends to no road (#580)") {
+    auto settings = evo::river_settings();
+    settings.roads.mode = evo::RoadMode::on;
+    evo::World world(settings, 1, evo::graduate_founders(evo::stored_schools()));
+    const auto &river = *world.river();
+    const auto bearer = [&] {
+        return std::ranges::find_if(world.creatures(), [&](const evo::Creature &creature) {
+            return creature.wears_road && creature.role == evo::Role::grazer &&
+                   river.across(creature.position) && creature.carried[1] > 0;
+        });
+    };
+    while (world.seconds() < 600 && bearer() == world.creatures().end())
+        world.tick();
+    REQUIRE(bearer() != world.creatures().end());
+    const auto creature = *bearer();
+    auto text = stored(world);
+    const auto first = text.find("\nroads "), last = text.find("\nwearing ");
+    REQUIRE(first < last);
+    std::string everywhere = "\nroads " + std::to_string(64 * 64);
+    for (int column = -32; column < 32; ++column)
+        for (int row = -32; row < 32; ++row)
+            everywhere += "\no " + std::to_string(column) + ' ' + std::to_string(row) + ' ' +
+                          hex(row % 2 == 0 ? 6.f : 0.01f);
+    const auto trodden = restored(text.replace(first, last - first, everywhere), settings);
+    const auto bank = river.far_bank();
+    int would_bend = 0;
+    for (float x = bank.min.x + 1; x < bank.max.x; x += 1)
+        for (float y = bank.min.y + 1; y < bank.max.y; y += 1) {
+            auto elsewhere = creature;
+            elsewhere.position = {x, y};
+            const auto goal = trodden.attractor_of(elsewhere);
+            REQUIRE(goal);
+            REQUIRE(std::ranges::any_of(evo::fords, [&](evo::Ford ford) {
+                return *goal == river.ford_beyond(ford, true) || *goal == river.ford_beyond(ford, false);
+            }));
+            would_bend += trodden.roads()->aim(elsewhere.position, *goal, open_ground) != *goal ? 1 : 0;
+        }
+    CHECK(would_bend > 20);
+    CHECK(world.roads()->state().walked > 0);
+    CHECK(std::ranges::any_of(world.roads()->state().squares,
+                              [&](const auto &square) { return river.across(at_center(square)); }));
+}
+
+TEST_CASE("whoever follows a road home with a load is still said to go to its camp (#580)") {
+    const Scene scene{.walkers = {{{-9, 1}}}, .squares = squares(-20, 14, {1}, 6)};
+    const auto plain = of(scene, evo::RoadMode::watch), followed = of(scene, evo::RoadMode::on);
+    REQUIRE(evo::goal_words(plain, plain.creatures()[0]) == "To the camp, carrying wood");
+    REQUIRE(followed.attractor_of(followed.creatures()[0]) != east);
+    CHECK(evo::goal_words(followed, followed.creatures()[0]) == "To the camp, carrying wood");
+}
+
+TEST_CASE("a stored world of the ecology flow takes no roads (#580)") {
+    auto settings = bare(2, 0);
+    settings.ecology = evo::Ecology::flow;
+    const auto text = stored(evo::World(settings, 3, std::vector<evo::Founder>{{chaser(), 0}}));
+    CHECK_NOTHROW(restored(text, {}));
+    for (const auto mode : {evo::RoadMode::watch, evo::RoadMode::on}) {
+        evo::WorldSettings rules;
+        rules.roads.mode = mode;
+        CHECK_THROWS_WITH(restored(text, rules), doctest::Contains("leave --roads out"));
+    }
+}
+
+TEST_CASE("the lines of an observatory add up to what was walked since it began, not before (#580)") {
+    constexpr std::array<std::string_view, 1> schools{"meadow"};
+    evo::World world(village(evo::Habitat::meadow, evo::RoadMode::on), 8,
+                     std::vector<evo::Founder>{{chaser(), 0}, {chaser(), 1}});
+    run(world, 40 * 60);
+    const double before = world.roads()->state().walked, on_road = world.roads()->state().walked_on_road;
+    REQUIRE(before > 0);
+    RoadLines sink;
+    evo::Observatory observatory(sink, world, schools);
+    for (int tick = 0; tick < 130 * 60; ++tick) {
+        world.tick();
+        observatory.observe(world);
+    }
+    observatory.close(world);
+    REQUIRE(sink.lines.size() >= 2);
+    double walked = 0, walked_on_road = 0;
+    for (const auto &line : sink.lines) {
+        CAPTURE(line);
+        const double part = number_after(line, "loaded_distance");
+        CHECK(part >= 0);
+        walked += part;
+        if (part > 0) {
+            const double share = number_after(line, "on_road_share");
+            CHECK(share >= 0);
+            CHECK(share <= 1);
+            walked_on_road += part * share;
+        }
+        CHECK(number_after(line, "linked") <= number_after(line, "camps"));
+        CHECK(number_after(line, "largest") <= number_after(line, "road"));
+        CHECK(number_after(line, "road") <= number_after(line, "worn"));
+    }
+    CHECK(walked > 0);
+    CHECK(walked == doctest::Approx(world.roads()->state().walked - before).epsilon(1e-3));
+    CHECK(walked_on_road == doctest::Approx(world.roads()->state().walked_on_road - on_road).epsilon(1e-3));
 }
