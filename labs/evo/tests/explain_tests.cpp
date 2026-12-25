@@ -20,6 +20,7 @@
 #include "kinetra_lab/testing/device_words.h"
 #include "kinetra_lab/testing/explain_session.h"
 #include "kinetra_lab/testing/menu_ids.h"
+#include "kinetra_lab/testing/scene_views.h"
 #include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/hud_text.h>
@@ -115,12 +116,9 @@ evo::WorldSettings settings_of(evo::Configuration configuration) {
     return settings;
 }
 
-std::unique_ptr<evo::Session> session_of(evo::Configuration configuration,
-                                         const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
-                                         evo::GroundMode ground = evo::GroundMode::off) {
-    auto settings = settings_of(configuration);
-    settings.ground.mode = ground;
-    if (configuration == evo::Configuration::open_world)
+std::unique_ptr<evo::Session> session_with(const evo::WorldSettings &settings,
+                                           const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
+    if (evo::configuration_of(settings) == evo::Configuration::open_world)
         return evo::create_session(evo::stored_open_world(settings), guide, evo::stored_open_world_hunter());
     std::mt19937 random(7);
     std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0},
@@ -129,6 +127,14 @@ std::unique_ptr<evo::Session> session_of(evo::Configuration configuration,
     if (settings.hunters > 0)
         founders.push_back(hunter);
     return evo::create_session(7, std::move(founders), settings, guide, hunter);
+}
+
+std::unique_ptr<evo::Session> session_of(evo::Configuration configuration,
+                                         const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
+                                         evo::GroundMode ground = evo::GroundMode::off) {
+    auto settings = settings_of(configuration);
+    settings.ground.mode = ground;
+    return session_with(settings, guide);
 }
 
 bool shows(const kinetra_lab::Session &session, std::string_view card, bool world = false) {
@@ -327,11 +333,23 @@ TEST_CASE("the launcher's configurations are named, and a mix is named by the ne
     CHECK(evo::configuration_of(tools) == evo::Configuration::meadow);
 }
 
+namespace {
+std::vector<std::pair<evo::Configuration, evo::GroundMode>> worlds_with_and_without_ground() {
+    std::vector<std::pair<evo::Configuration, evo::GroundMode>> worlds;
+    for (const auto ground : {evo::GroundMode::off, evo::GroundMode::on})
+        for (const auto configuration : evo::configurations)
+            worlds.emplace_back(configuration, ground);
+    return worlds;
+}
+}
+
 TEST_CASE("every world shows nothing without an explain card, and names its configuration") {
-    for (const auto configuration : evo::configurations) {
+    for (const auto &[configuration, ground] : worlds_with_and_without_ground()) {
         const auto card = evo::configuration_card(configuration);
+        const bool on_ground = ground == evo::GroundMode::on;
         INFO(card);
-        auto session = session_of(configuration, std::make_shared<kinetra_lab::GuideMemory>());
+        CAPTURE(on_ground);
+        auto session = session_of(configuration, std::make_shared<kinetra_lab::GuideMemory>(), ground);
         auto &application = session->application();
         auto camera = window();
         SyntheticInput input;
@@ -403,7 +421,8 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
 
         application.statistics = false;
         application.set_view(evo::View::lab);
-        for (const auto layer : evo::see_layers)
+        CHECK(evo::see_row_layers(application).size() == evo::see_layers.size() + (on_ground ? 1 : 0));
+        for (const auto layer : evo::see_row_layers(application))
             if (!application.sees(layer))
                 application.toggle(layer);
         run(*session, input, camera);
@@ -417,11 +436,15 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         CHECK(shows(*session, "evo.layer.senses", true));
         CHECK(shows(*session, "evo.object.walk", true));
         CHECK(shows(*session, "evo.overlay.density", true));
+        CHECK(shows(*session, "evo.lab.see_ground") == on_ground);
+        CHECK(shows(*session, "evo.overlay.ground") == on_ground);
+        CHECK(shows(*session, "evo.overlay.ground", true) == on_ground);
         application.set_view(evo::View::play);
         application.statistics = true;
         run(*session, input, camera, 1);
         CHECK_FALSE(shows(*session, "evo.lab.see"));
         CHECK_FALSE(shows(*session, "evo.layer.senses", true));
+        CHECK_FALSE(shows(*session, "evo.overlay.ground", true));
 
         application.debug = application.frame_times = true;
         application.layers = {true, true, true, true};
@@ -4851,8 +4874,44 @@ TEST_CASE("a tap or a click on GROUND's legend turns no layer on or off (#632)")
             seen.press(corner + row->ground->marks[mark] + Vec2{4, 4});
             const bool same = lit() == before;
             CHECK(same);
+            seen.press(corner + row->ground->marks[mark] + Vec2{4, 0.5f});
+            const bool same_at_the_top = lit() == before;
+            CHECK(same_at_the_top);
         }
     }
+}
+
+TEST_CASE("no point of GROUND's legend belongs to a button's touch target, however dense the screen (#632)") {
+    for (const auto &screen : screens)
+        for (const float density : {1.f, 2.f}) {
+            CAPTURE(screen.viewport.x);
+            CAPTURE(density);
+            Window seen(on_ground(evo::Configuration::meadow_with_camps, evo::GroundMode::on), screen);
+            auto &application = seen.application();
+            application.set_view(evo::View::lab);
+            application.toggle(evo::SeeLayer::ground);
+            const auto row = evo::see_row(application, screen.viewport, nullptr, evo::theme());
+            REQUIRE(row);
+            REQUIRE(row->ground);
+            const auto press = [&](Vec2 at) {
+                return evo::press_lab(application, at,
+                                      kinetra::ui::touch_minimum(kinetra::Device::touch, density),
+                                      screen.viewport, nullptr, evo::theme());
+            };
+            const auto &legend = row->ground->bounds;
+            int switches = 0, let_through = 0;
+            for (float y = legend.top() + 0.5f; y < legend.bottom(); ++y)
+                for (float x = legend.left() + 0.5f; x < legend.right(); x += 3) {
+                    const auto pressed = press({x, y});
+                    switches += pressed.see.has_value();
+                    let_through += !pressed.taken;
+                }
+            CHECK(switches == 0);
+            CHECK(let_through == 0);
+            for (const auto &button : row->buttons)
+                if (button.left() >= row->bounds.left() && button.right() <= row->bounds.right())
+                    CHECK(press(button.center()).see.has_value());
+        }
 }
 
 TEST_CASE("in a window of any size the sixth SEE button and GROUND's legend push nothing over anything else, "

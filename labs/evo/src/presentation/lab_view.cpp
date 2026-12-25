@@ -52,8 +52,6 @@ constexpr std::array<std::string_view, layers_with_ground.size()> see_cards{
     "evo.lab.see_senses", "evo.lab.see_goals",   "evo.lab.see_trails",
     "evo.lab.see_family", "evo.lab.see_density", "evo.lab.see_ground"};
 
-constexpr float swatch_size = 9, swatch_gap = 4, mark_gap = 10, mark_line = 13, strip_legend_gap = 3;
-
 constexpr float panel_pad = 14, panel_top = 72, panel_margin = 10, panel_gap = 6, close_size = 24;
 constexpr float full_least = 520, tabbed_least = 168, sheet_least = 150, sheet_grip = 6;
 constexpr float button_width = 84, button_height = 24, tab_height = 28, tabs_top = 44, body_top = 84;
@@ -402,23 +400,24 @@ std::optional<GroundLegend> ground_legend(const Application &application, float 
     if (!application.sees(SeeLayer::ground))
         return std::nullopt;
     GroundLegend legend;
-    Vec2 at{kinetra::text_width(ground_look::legend_title) + mark_gap, 0};
+    Vec2 at{kinetra::text_width(ground_look::legend_title) + ground_look::mark_gap, 0};
     float widest = at.x;
     for (const auto &mark : ground_look::marks) {
-        const float width = swatch_size + swatch_gap + kinetra::text_width(mark_words(mark));
+        const float width =
+            ground_look::swatch_size + ground_look::swatch_gap + kinetra::text_width(mark_words(mark));
         if (at.x > 0 && at.x + width > room)
-            at = {0, at.y + mark_line};
+            at = {0, at.y + ground_look::mark_line};
         legend.marks.push_back(at);
         widest = std::max(widest, at.x + width);
-        at.x += width + mark_gap;
+        at.x += width + ground_look::mark_gap;
     }
-    legend.bounds.size = {widest, at.y + mark_line};
+    legend.bounds.size = {widest, at.y + ground_look::mark_line};
     return legend;
 }
 
 float strip_legend_height(const Application &application, Vec2 viewport) {
     const auto legend = ground_legend(application, viewport.x - 2 * see_gap);
-    return legend ? strip_legend_gap + legend->bounds.size.y : 0;
+    return legend ? ground_look::strip_legend_gap + legend->bounds.size.y : 0;
 }
 }
 
@@ -457,7 +456,7 @@ std::optional<SeeRow> see_row(const Application &application, Vec2 viewport, con
         row.bounds = {{0, top}, {viewport.x, strip_height + below}};
         row.ground = ground_legend(application, viewport.x - 2 * see_gap);
         if (row.ground)
-            row.ground->bounds.corner = {see_gap, top + strip_height + strip_legend_gap};
+            row.ground->bounds.corner = {see_gap, top + strip_height + ground_look::strip_legend_gap};
         row.longest_scroll = std::max(0.f, width + 2 * see_gap - viewport.x);
         at = {see_gap - std::clamp(application.see_scroll, 0.f, row.longest_scroll),
               top + (strip_height - button) / 2};
@@ -571,6 +570,8 @@ LabPress press_lab(const Application &application, Vec2 at, float minimum, Vec2 
     LabPress press;
     press.taken = on_lab_chrome(application, at, viewport, controls, theme);
     if (const auto row = see_row(application, viewport, controls, theme); row && row->bounds.contains(at)) {
+        if (row->ground && row->ground->bounds.contains(at))
+            return press;
         if (const auto hit = ui::touch_hit(row->buttons, at, minimum))
             press.see = see_row_layers(application)[*hit];
         return press;
@@ -620,14 +621,16 @@ void draw_ground_legend(Runtime &runtime, const GroundLegend &legend) {
                        runtime.theme().colors.dim);
     for (std::size_t index = 0; index < legend.marks.size(); ++index) {
         const auto &mark = ground_look::marks[index];
-        const Vec2 at = corner + legend.marks[index], swatch{swatch_size, swatch_size};
+        const Vec2 at = corner + legend.marks[index],
+                   swatch{ground_look::swatch_size, ground_look::swatch_size};
         kinetra::overlay::draw_rectangle(runtime, at, swatch, floor_color);
         kinetra::overlay::draw_rectangle(runtime, at, swatch,
                                          see_through(ground_look::pale, ground_look::pallor(mark.richness)));
         kinetra::overlay::draw_outline(runtime, at, swatch, 1, runtime.theme().colors.border);
-        kinetra::draw_text(runtime, mark_words(mark),
-                           kinetra::overlay::snapped(at + Vec2{swatch_size + swatch_gap, 0}), 1,
-                           ground_look::number_color(mark.richness));
+        kinetra::draw_text(
+            runtime, mark_words(mark),
+            kinetra::overlay::snapped(at + Vec2{ground_look::swatch_size + ground_look::swatch_gap, 0}), 1,
+            ground_look::number_color(mark.richness));
     }
 }
 }

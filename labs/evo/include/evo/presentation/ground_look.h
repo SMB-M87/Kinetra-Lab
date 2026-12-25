@@ -27,6 +27,7 @@ inline constexpr std::array<Mark, 5> marks{
 inline constexpr kinetra::Color cell_line{0.80f, 0.78f, 0.66f, 0.22f}, worn_number{0.96f, 0.88f, 0.70f},
     ordinary_number{0.50f, 0.56f, 0.52f}, rich_number{0.55f, 0.88f, 0.40f};
 inline constexpr float line_pixels = 1, number_scale = 1, narrowest_cell = 36, narrowest_number = 24;
+inline constexpr float swatch_size = 9, swatch_gap = 4, mark_gap = 10, mark_line = 13, strip_legend_gap = 3;
 
 inline std::string percent(float richness) {
     char text[16];
