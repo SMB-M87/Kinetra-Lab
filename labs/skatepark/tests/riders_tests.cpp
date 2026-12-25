@@ -272,6 +272,46 @@ TEST_CASE("A rolling rider stays within half the spare room of the ride that is 
     CHECK(rolls > feel::ticks_per_second);
 }
 
+TEST_CASE("A rider who cannot stop straight behind the part rides it all the same and stops beside it" *
+          doctest::test_suite("long")) {
+    const auto park = one_pad();
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    const float half = park[1].sizes[Size::width] / 2;
+    const auto on_the_pad = [half](kinetra::Vec2 place) {
+        return std::max(std::abs(place.x), std::abs(place.y)) <= half;
+    };
+    int beside = 0;
+    for (std::uint32_t seed = 1; seed <= 6; ++seed) {
+        CAPTURE(seed);
+        Riders riders(park, 6, seed);
+        REQUIRE(riders.count() > 3);
+        std::vector<bool> going_over(riders.count());
+        for (int tick = 0; tick < 7 * feel::ticks_per_second; ++tick) {
+            riders.step();
+            const double now = static_cast<double>(riders.ticks()) / feel::ticks_per_second;
+            for (std::size_t i = 0; i < riders.count(); ++i) {
+                const bool went_over = going_over[i];
+                going_over[i] = std::ranges::any_of(riders.booked(i), [&](const auto &stretch) {
+                    return stretch.start > now && on_the_pad(stretch.to);
+                });
+                const auto rest = riders.booked(i).back().to;
+                if (went_over || !going_over[i] || std::min(std::abs(rest.x), std::abs(rest.y)) < half + 1.5f)
+                    continue;
+                ++beside;
+                CAPTURE(tick);
+                CAPTURE(i);
+                CHECK(lines.level(rest));
+                for (std::size_t other = 0; other < riders.count(); ++other)
+                    if (other != i)
+                        CHECK(kinetra::distance(rest, riders.booked(other).back().to) >=
+                              2 * Riders::room + Riders::spare_room);
+            }
+        }
+    }
+    CHECK(beside > 0);
+}
+
 TEST_CASE("Riders ask for no more than a player's keys, buttons and stick can give") {
     const Park park{ground(12, 12)};
     Riders riders(park, 8, 2);

@@ -48,6 +48,13 @@ class Riders {
         RideControls controls;
         RiderState after;
     };
+    struct Handover {
+        std::size_t length{}, booked{};
+        Rider rider;
+        kinetra::Vec2 from{};
+        std::uint64_t since{};
+        Stay stay{};
+    };
     struct Rehearsal {
         Rider rider;
         Pilot pilot;
@@ -56,9 +63,10 @@ class Riders {
         std::vector<kinetra::TrajectorySegment> path{};
         kinetra::Vec2 from{};
         std::uint64_t since{};
-        std::optional<std::size_t> handed_over{};
-        Stay stay{}, next_stay{};
-        std::optional<Rider> next{};
+        Stay stay{};
+        std::optional<Handover> handed_over{};
+        std::optional<Pilot> other_stop{};
+        int other_stops{};
         float rest_seconds{};
         float off_seconds{}, tilted_seconds{};
         std::optional<std::uint64_t> used{};
@@ -104,8 +112,9 @@ class Riders {
     template <typename Fits> const Line *cheapest(const Planned &rider, kinetra::Vec2 place, Fits fits);
     std::optional<Plan> plan_lined_up(const Planned &rider, const Rider &from);
     std::optional<Plan> plan_line(Planned &rider, kinetra::Vec2 place);
-    bool looks_free(const Planned &rider, kinetra::Vec2 from, kinetra::Vec2 to, float speed) const;
-    std::optional<Plan> plan_escape(const Planned &rider, kinetra::Vec2 place);
+    bool looks_free(const Planned &rider, kinetra::Vec2 from, kinetra::Vec2 to, float speed,
+                    std::uint64_t leaves) const;
+    std::optional<Plan> plan_escape(const Planned &rider, kinetra::Vec2 place, std::uint64_t leaves);
     Plan plan_wriggle(std::uint64_t turn);
     std::optional<Plan> idea(Planned &rider, const Rider &from);
     std::uint64_t held_up(const Planned &rider) const;
@@ -118,6 +127,7 @@ class Riders {
     void miss(Planned &rider, const Plan &plan);
     void begin(Planned &rider);
     bool hand_over(const Planned &rider, Rehearsal &thought) const;
+    bool stops_elsewhere(const Planned &rider, Rehearsal &thought);
     bool goes_well(Rehearsal &thought) const;
     bool room_for(const Planned &rider, const Rehearsal &thought) const;
     static void book(Rehearsal &thought, std::uint64_t now);
