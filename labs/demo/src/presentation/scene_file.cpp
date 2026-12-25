@@ -262,7 +262,7 @@ RulePlan read_rule(const SceneValue &value, float radius,
     if (times.present()) {
         rule.times = std::uint64_t(times.integer(1, scene_most_times, 1));
         if (!every.present())
-            times.problem("needs every: without it the group enters once");
+            times.problem("needs every: without it the rule runs once");
     }
     const bool enters = fields.has("enter"), opens = fields.has("open");
     if (enters)
@@ -304,7 +304,7 @@ Wall read_wall(const SceneValue &value) {
 std::optional<std::vector<std::string>>
 read_names(const SceneValue &list, const std::vector<SceneValue> &values, const std::vector<Wall> &walls) {
     std::vector<std::string> names;
-    bool known = !list.present() || list.raw()->is_array();
+    bool known = !list.present() || (list.raw()->is_array() && list.raw()->size() == values.size());
     for (std::size_t i = 0; i < walls.size(); ++i) {
         const auto &name = walls[i].name;
         const auto first = std::size_t(std::ranges::find(names, name) - names.begin());
@@ -362,6 +362,7 @@ std::string scene_json(const SceneLayout &layout, std::string_view name, std::st
 SceneLayout read_scene_data(const json &data, std::vector<SceneProblem> &problems) {
     SceneFields fields(&data, "/data", problems);
     SceneLayout layout;
+    const std::size_t problems_at_start = problems.size();
     layout.player = fields.vec2("player", field, layout.player);
     const std::size_t problems_before = problems.size();
     layout.radius =
@@ -379,7 +380,7 @@ SceneLayout read_scene_data(const json &data, std::vector<SceneProblem> &problem
     layout.script = read_script(fields.field("script"), layout.homes.size());
     for (const auto &rule : fields.array("rules", 0, scene_most_rules))
         layout.rules.push_back(read_rule(rule, layout.radius, walls, names));
-    if (problems.size() == problems_before)
+    if (problems.size() == problems_at_start)
         require_outside_doors(fields, layout);
     fields.finish();
     return layout;
