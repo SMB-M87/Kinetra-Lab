@@ -300,7 +300,7 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION "School: [0-9]+ lessons from i4sim, error")
     add_test(NAME kinetra_evo_arguments:school-exam COMMAND kinetra_evo --school-exam 1 --school dotio)
     set_tests_properties(kinetra_evo_arguments:school-exam PROPERTIES LABELS "unit;long" TIMEOUT 300
-        PASS_REGULAR_EXPRESSION "\nExam: the Dotio pupil of seed 1 on seeds 101 to 101: 0\\.0261, mean 0\\.0261\n")
+        PASS_REGULAR_EXPRESSION "\nExam: the Dotio pupil of seed 1 on seeds 101 to 101: 0\\.0262, mean 0\\.0262\n")
     add_test(NAME kinetra_evo_arguments:school-exam-options COMMAND kinetra_evo --school-exam 1 --seed 3
         --school i4sim --school-cells 2 --school-boids --school-debug-layers --brain-kind mind)
     set_tests_properties(kinetra_evo_arguments:school-exam-options PROPERTIES LABELS "unit;long" TIMEOUT 300

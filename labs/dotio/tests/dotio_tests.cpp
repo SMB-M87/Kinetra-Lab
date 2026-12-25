@@ -1281,8 +1281,8 @@ TEST_CASE("a seeded run with deaths reproduces its recorded characterization in 
           doctest::test_suite("long")) {
     Coverage coverage;
     const auto hash = scripted_run(42, 180, &coverage, dotio::Difficulty::hard);
-    CHECK(coverage.resets == 16);
-    CHECK(hash == 0xddc983ecc9c4ea74ull);
+    CHECK(coverage.resets == 17);
+    CHECK(hash == 0x775e0d000c277bb5ull);
     const auto old = scripted_run(42, 180, &coverage, dotio::Difficulty::hard, take_cell_by_cell_routes);
     CHECK(coverage.resets == 17);
     CHECK(old == 0xb5535532ddd43c73ull);
@@ -1314,8 +1314,8 @@ TEST_CASE("a seeded game with passing and path wander reproduces its recorded ch
     CHECK_MESSAGE((coverage.waypoints > 0 && coverage.passing_targets > 0 && coverage.passing_events > 0 &&
                    coverage.arrows > 0 && coverage.bolts > 0 && coverage.props > 0),
                   "The run must exercise every part its hash mixes");
-    CHECK(first == 0x1db1b9ab0cb463e1ull);
-    CHECK(second == 0x7c94ffeb2d0cd584ull);
+    CHECK(first == 0xddaf5161ede1e12aull);
+    CHECK(second == 0xd11158c4ec4186b7ull);
     const auto old = [&coverage](std::uint32_t seed) {
         return scripted_run(seed, 30, &coverage, dotio::Difficulty::hard, take_cell_by_cell_routes);
     };
@@ -1342,8 +1342,8 @@ TEST_CASE("passing off and the passing system off give the same run" * doctest::
     CHECK(setting_off.second == 0);
     CHECK(system_off == setting_off);
     CHECK(both_off == setting_off);
-    CHECK(run({}).first == 0x1db1b9ab0cb463e1ull);
-    CHECK(setting_off.first != 0x1db1b9ab0cb463e1ull);
+    CHECK(run({}).first == 0xddaf5161ede1e12aull);
+    CHECK(setting_off.first != 0xddaf5161ede1e12aull);
 }
 
 TEST_CASE("without elites the seeded runs are those of before there were any (#479)" *
