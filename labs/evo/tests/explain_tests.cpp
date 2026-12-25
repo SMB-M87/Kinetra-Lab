@@ -1,5 +1,6 @@
 #include "../src/cards.h"
 #include "../src/presentation/world_drawing.h"
+#include "deaths_told.h"
 #include "evo/application.h"
 #include "evo/brain.h"
 #include "evo/configuration.h"
@@ -47,6 +48,7 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -6462,9 +6464,12 @@ TEST_CASE("the large world's rows, clock, map, panel and hand keep clear of one 
 }
 
 namespace {
-constexpr std::array death_cards{std::string_view{"evo.object.body_starved"},
-                                 std::string_view{"evo.object.body_aged"},
-                                 std::string_view{"evo.object.body_caught"}};
+using evo::testing::told;
+
+bool of_a_body(std::string_view card) {
+    return std::ranges::find(evo::testing::deaths_told, card, &evo::testing::DeathTold::card) !=
+           evo::testing::deaths_told.end();
+}
 
 bool of_the_floor(std::string_view card, const evo::World &world) {
     return card == evo::world_card(world.settings()) || card == "evo.object.square" ||
@@ -6473,21 +6478,34 @@ bool of_the_floor(std::string_view card, const evo::World &world) {
            card == "evo.camp.shelter" || card == "evo.camp.field";
 }
 
-std::vector<std::string> names_in_window(Window &seen, kinetra::SceneView view, float every) {
-    std::vector<std::string> cards;
-    const kinetra::SceneCamera eye{seen.camera, view};
-    for (float y = 0; y < seen.camera.viewport.y; y += every)
-        for (float x = 0; x < seen.camera.viewport.x; x += every) {
-            const auto *top = kinetra::ui::explained_at(seen.session->explained(), {x, y}, eye);
-            cards.emplace_back(top ? top->card : std::string_view{});
-        }
-    return cards;
-}
+struct NamedPoint {
+    Vec2 pixel;
+    std::string card;
+};
+
+std::string card_at(const Window &seen, const kinetra::SceneCamera &eye, Vec2 pixel) {
+    const auto *top = kinetra::ui::explained_at(seen.session->explained(), pixel, eye);
+    return top ? top->card : std::string();
 }
 
-TEST_CASE("in every world and every view each body has the card of its cause, and it hides no card but the "
-          "floor's (#637)") {
-    for (const auto &[configuration, ground] : worlds_with_and_without_ground()) {
+std::vector<NamedPoint> bodies_named_in_window(const Window &seen, kinetra::SceneView view, float every) {
+    const kinetra::SceneCamera eye{seen.camera, view};
+    const auto &all = seen.session->explained();
+    kinetra::ui::ExplainRegistry bodies;
+    for (const auto &entry : all.entries())
+        if (entry.world && of_a_body(entry.card))
+            bodies.add_world(all.core(entry), entry.radius, entry.card, entry.rise);
+    std::vector<NamedPoint> named;
+    for (float y = 0; y < seen.camera.viewport.y; y += every)
+        for (float x = 0; x < seen.camera.viewport.x; x += every)
+            if (kinetra::ui::explained_at(bodies, {x, y}, eye))
+                if (const auto card = card_at(seen, eye, {x, y}); of_a_body(card))
+                    named.push_back({{x, y}, card});
+    return named;
+}
+
+void each_body_has_the_card_of_its_cause(evo::Configuration configuration) {
+    for (const auto ground : {evo::GroundMode::off, evo::GroundMode::on}) {
         CAPTURE(evo::configuration_label(configuration));
         CAPTURE((ground == evo::GroundMode::on));
         auto settings = settings_of(configuration);
@@ -6529,23 +6547,82 @@ TEST_CASE("in every world and every view each body has the card of its cause, an
                         seen->frames();
                     }
                     CHECK(unexplained(*lived.session) == 0);
-                    CHECK(shows(*lived.session, evo::body_card(body.cause), true));
-                    const auto with = names_in_window(lived, view, 7),
-                               without = names_in_window(bare, view, 7);
+                    CHECK(shows(*lived.session, told(body.cause).card, true));
+                    const kinetra::SceneCamera eye{bare.camera, view};
                     int named = 0;
                     std::set<std::string> hidden;
-                    for (std::size_t point = 0; point < with.size(); ++point) {
-                        if (std::ranges::find(death_cards, with[point]) == death_cards.end())
-                            continue;
-                        ++named;
-                        if (!of_the_floor(without[point], begun))
-                            hidden.insert(without[point]);
+                    for (const auto &[pixel, card] : bodies_named_in_window(lived, view, 7)) {
+                        named += card == told(body.cause).card;
+                        if (const auto below = card_at(bare, eye, pixel); !of_the_floor(below, begun))
+                            hidden.insert(below);
                     }
                     CHECK(named > 0);
                     CHECK(hidden == std::set<std::string>{});
                 }
             }
     }
+}
+static_assert(evo::configurations.size() == 11);
+}
+
+TEST_CASE("in every view each body has the card of its cause, and it hides no card but the floor's: meadow "
+          "(#637)") {
+    each_body_has_the_card_of_its_cause(evo::Configuration::meadow);
+}
+
+TEST_CASE("in every view each body has the card of its cause, and it hides no card but the floor's: meadow "
+          "with hunters "
+          "(#637)") {
+    each_body_has_the_card_of_its_cause(evo::Configuration::meadow_with_hunters);
+}
+
+TEST_CASE("in every view each body has the card of its cause, and it hides no card but the floor's: maze "
+          "(#637)") {
+    each_body_has_the_card_of_its_cause(evo::Configuration::maze);
+}
+
+TEST_CASE("in every view each body has the card of its cause, and it hides no card but the floor's: maze "
+          "with hunters "
+          "(#637)") {
+    each_body_has_the_card_of_its_cause(evo::Configuration::maze_with_hunters);
+}
+
+TEST_CASE("in every view each body has the card of its cause, and it hides no card but the floor's: rift "
+          "(#637)") {
+    each_body_has_the_card_of_its_cause(evo::Configuration::rift);
+}
+
+TEST_CASE("in every view each body has the card of its cause, and it hides no card but the floor's: rift "
+          "with tools "
+          "(#637)") {
+    each_body_has_the_card_of_its_cause(evo::Configuration::rift_with_tools);
+}
+
+TEST_CASE("in every view each body has the card of its cause, and it hides no card but the floor's: meadow "
+          "with camps "
+          "(#637)") {
+    each_body_has_the_card_of_its_cause(evo::Configuration::meadow_with_camps);
+}
+
+TEST_CASE(
+    "in every view each body has the card of its cause, and it hides no card but the floor's: open world "
+    "(#637)") {
+    each_body_has_the_card_of_its_cause(evo::Configuration::open_world);
+}
+
+TEST_CASE("in every view each body has the card of its cause, and it hides no card but the floor's: settlers "
+          "(#637)") {
+    each_body_has_the_card_of_its_cause(evo::Configuration::settlers);
+}
+
+TEST_CASE("in every view each body has the card of its cause, and it hides no card but the floor's: one line "
+          "(#637)") {
+    each_body_has_the_card_of_its_cause(evo::Configuration::one_line);
+}
+
+TEST_CASE("in every view each body has the card of its cause, and it hides no card but the floor's: river "
+          "(#637)") {
+    each_body_has_the_card_of_its_cause(evo::Configuration::river);
 }
 
 TEST_CASE(
@@ -6646,6 +6723,29 @@ TEST_CASE("in debug mode the census splits its deaths by cause: the three add up
                 CHECK_FALSE(overlap(layout.ends[end], layout.ends[end - 1]));
         }
     }
+}
+
+TEST_CASE("each cause of death has its own cards, end, color and mark, as written out here (#637)") {
+    CHECK(evo::testing::deaths_told.size() == evo::census_ends.size());
+    std::set<std::string_view> cards;
+    for (std::size_t row = 0; row < evo::testing::deaths_told.size(); ++row) {
+        const auto &death = evo::testing::deaths_told[row];
+        CAPTURE(death.card);
+        CHECK(evo::body_card(death.cause) == death.card);
+        CHECK(evo::body_card(death.cause, true) == death.empty_card);
+        CHECK(evo::life_end(death.cause) == death.end);
+        const auto color = evo::life_mark_color(death.end);
+        CHECK(color.r == death.color.r);
+        CHECK(color.g == death.color.g);
+        CHECK(color.b == death.color.b);
+        CHECK(evo::census_ends[row] == death.end);
+        CHECK(evo::births_deaths_look::cause_glyphs[row] == death.glyph);
+        CHECK(evo::evo_cards().contains(death.card));
+        CHECK(evo::evo_cards().contains(death.empty_card));
+        cards.insert(death.card);
+        cards.insert(death.empty_card);
+    }
+    CHECK(cards.size() == 2 * evo::testing::deaths_told.size());
 }
 
 TEST_CASE("the chronicle names a birth and a death of a creature with a name, each with its card, and moves "
@@ -6836,9 +6936,7 @@ TEST_CASE("a body that others have eaten empty has a card that says so beside it
     REQUIRE(world.creatures().size() == 1);
     for (const std::size_t eaten : {0u, 1u}) {
         const auto cause = eaten == 0 ? evo::Cause::starved : evo::Cause::aged;
-        const auto card = evo::body_card(cause, true);
-        CHECK(card != evo::body_card(cause));
-        CAPTURE(card);
+        CAPTURE(told(cause).empty_card);
         const auto beside = evo::testing::with_energy(
             evo::testing::with_creature_at(world, 0, places[eaten] + Vec2{0.6f, 0}), 0, 0.1f);
         for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
@@ -6858,8 +6956,9 @@ TEST_CASE("a body that others have eaten empty has a card that says so beside it
                 seen.camera.pixels_per_unit = 60;
                 seen.frames();
                 CHECK(unexplained(*seen.session) == 0);
-                CHECK(shows(*seen.session, evo::body_card(lying.cause, body == eaten), true));
-                CHECK(shows(*seen.session, evo::body_card(lying.cause, body != eaten), true) == false);
+                const auto full = told(lying.cause).card, empty = told(lying.cause).empty_card;
+                CHECK(shows(*seen.session, body == eaten ? empty : full, true));
+                CHECK_FALSE(shows(*seen.session, body == eaten ? full : empty, true));
             }
         }
     }

@@ -1,3 +1,4 @@
+#include "deaths_told.h"
 #include "evo/application.h"
 #include "evo/configuration.h"
 #include "evo/graduates.h"
@@ -1376,7 +1377,7 @@ TEST_CASE(
             REQUIRE(fallen != seen.end());
             REQUIRE(fallen->mark.has_value());
             CHECK(fallen->strength == 1);
-            const auto color = evo::life_mark_color(evo::life_end(body.cause));
+            const auto color = evo::testing::told(body.cause).color;
             const auto drawn = [&](Vec2 share) {
                 return window.shows(
                     kinetra_lab::testing::pixel_at(played.camera, view, fallen->mark->at(share)), color);
