@@ -417,7 +417,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.end.refused",
             "No room in the open world",
-            "Why the open world did not let this line in. Nothing has changed: this run, the card and the world that refused are as they were.",
+            "Why the open world did not let this line in. This run and that world are as they were.",
             "The open world has room for so many creatures, and for four lines from elsewhere.",
             "Press AGAIN or LOOK IN LAB: every other button still works.",
             "labs/evo/docs/cards.md#the-end-of-a-run",
@@ -433,9 +433,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.end.send",
             "SEND",
-            "The grazer with the most children, of a dead line the one that ever had most, goes to the open world: eight of it walk in under the name of this line.",
-            "The open world has its own families, and nobody brings yours back there: it lasts by its own strength or not at all.",
-            "Send the family of a long run and one of a short run, and see which of the two still lives after five minutes.",
+            "The grazer that had the most children goes to the open world: eight of it walk in by this name.",
+            "That world has families of its own, and nobody brings yours back: it lasts by its own strength.",
+            "Send one of a long run and one of a short run: which still lives after five minutes?",
             "labs/evo/docs/cards.md#the-end-of-a-run",
         },
         kinetra::ui::ExplainCard{

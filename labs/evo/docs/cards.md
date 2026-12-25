@@ -279,14 +279,14 @@ try: Start from MAZE: there the family wins by reaching the river.
 
 ```card id=evo.end.send
 title: SEND
-what: The grazer with the most children, of a dead line the one that ever had most, goes to the open world: eight of it walk in under the name of this line.
-why: The open world has its own families, and nobody brings yours back there: it lasts by its own strength or not at all.
-try: Send the family of a long run and one of a short run, and see which of the two still lives after five minutes.
+what: The grazer that had the most children goes to the open world: eight of it walk in by this name.
+why: That world has families of its own, and nobody brings yours back: it lasts by its own strength.
+try: Send one of a long run and one of a short run: which still lives after five minutes?
 ```
 
 ```card id=evo.end.refused
 title: No room in the open world
-what: Why the open world did not let this line in. Nothing has changed: this run, the card and the world that refused are as they were.
+what: Why the open world did not let this line in. This run and that world are as they were.
 why: The open world has room for so many creatures, and for four lines from elsewhere.
 try: Press AGAIN or LOOK IN LAB: every other button still works.
 ```
