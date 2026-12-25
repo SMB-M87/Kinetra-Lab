@@ -519,8 +519,7 @@ std::vector<EntranceRing> entrance_rings(const Simulation &simulation) {
         const auto next = rules.next_group(rule, ticks_per_second);
         if (!next || next->seconds > EntranceRing::seconds)
             continue;
-        const auto &area = rules.rules()[rule].enter.area;
-        rings.push_back({.at = (area.min + area.max) / 2,
+        rings.push_back({.at = rules.entrance_center(rule, simulation.streamer()),
                          .left = float(next->seconds / EntranceRing::seconds),
                          .agents = next->agents,
                          .color = group_color(rules, rule)});

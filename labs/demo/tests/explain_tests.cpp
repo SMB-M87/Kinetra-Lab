@@ -420,8 +420,8 @@ TEST_CASE("a ring at the entrance runs out in the last five seconds, with the nu
     play(application, 3);
     const auto rings = demo::entrance_rings(application.simulation());
     REQUIRE(rings.size() == 2);
-    CHECK(rings[0].at.x == doctest::Approx(-18));
-    CHECK(rings[0].at.y == doctest::Approx(-6));
+    CHECK(rings[0].at.x == doctest::Approx(-18.1));
+    CHECK(rings[0].at.y == doctest::Approx(-6.1));
     CHECK(rings[0].agents == 7);
     CHECK(rings[0].left == doctest::Approx(0.5).epsilon(0.02));
     CHECK(rings[1].agents == 3);
@@ -440,6 +440,68 @@ TEST_CASE("a ring at the entrance runs out in the last five seconds, with the nu
     REQUIRE(demo::entrance_rings(application.simulation()).size() == 1);
     CHECK(demo::entrance_rings(application.simulation())[0].agents == 7);
     CHECK(demo::entrance_rings(application.simulation())[0].left == doctest::Approx(0.9).epsilon(0.02));
+}
+
+namespace {
+std::vector<std::size_t> enter_in_their_rings(demo::Simulation simulation, double seconds) {
+    std::vector<std::size_t> groups;
+    for (int ticks = 0; ticks < int(seconds / double(demo::testing::tick)); ++ticks) {
+        CAPTURE(ticks);
+        const auto rings = demo::entrance_rings(simulation);
+        const auto inside = simulation.rules().travellers().size();
+        simulation.update(demo::testing::tick, {});
+        const auto travellers = simulation.rules().travellers();
+        REQUIRE(travellers.size() >= inside);
+        const auto entered = travellers.subspan(inside);
+        if (entered.empty())
+            continue;
+        REQUIRE_FALSE(rings.empty());
+        const auto &ring = rings.front();
+        CHECK(ring.agents == entered.size());
+        const auto place = [&](const demo::Traveller &traveller) {
+            return simulation.bodies().body(traveller.body).position;
+        };
+        kinetra::Aabb stood{place(entered.front()), place(entered.front())};
+        for (const auto &traveller : entered)
+            stood = stood.merged({place(traveller), place(traveller)});
+        CHECK(distance(ring.at, stood.center()) < 0.01f);
+        CHECK(std::ranges::any_of(entered, [&](const demo::Traveller &traveller) {
+            return distance(ring.at, place(traveller)) < demo::EntranceRing::radius;
+        }));
+        groups.push_back(entered.size());
+    }
+    return groups;
+}
+}
+
+TEST_CASE("a ring lies where its group stands in the tick it enters (#911)") {
+    using Groups = std::vector<std::size_t>;
+    CHECK(enter_in_their_rings(demo::Simulation(0, 42, demo::Scenario::rush_hour), 4.5) == Groups{10, 6});
+    const kinetra::Aabb wide{{-18, -8}, {18, 8}};
+    demo::SceneLayout layout;
+    layout.rules = {wave(1, 0, 7, wide)};
+    CHECK(enter_in_their_rings(demo::Simulation(layout, 42, "Wide"), 1.5) == Groups{7});
+    layout.walls = {demo::Wall::box({-17, 0}, {2, 9})};
+    CHECK(enter_in_their_rings(demo::Simulation(layout, 42, "A wall in it"), 1.5) == Groups{7});
+}
+
+TEST_CASE("a small and a large group at one entrance show the ring of the sooner one (#911)") {
+    const auto shown = [](const kinetra::Aabb &area, float small, float large) {
+        demo::SceneLayout layout;
+        layout.rules = {wave(small, 0, 1, area), wave(large, 0, 12, area)};
+        return demo::entrance_rings(demo::Simulation(layout, 42, "One entrance"));
+    };
+    const kinetra::Aabb narrow{{-20, -8}, {-16, -4}}, wide{{-20, -8}, {20, 8}};
+    for (const bool small_first : {true, false}) {
+        CAPTURE(small_first);
+        const float small = small_first ? 2.f : 3.f, large = small_first ? 3.f : 2.f;
+        const auto one = shown(narrow, small, large);
+        REQUIRE(one.size() == 1);
+        CHECK(one.front().agents == (small_first ? 1u : 12u));
+        const auto apart = shown(wide, small, large);
+        REQUIRE(apart.size() == 2);
+        CHECK(distance(apart[0].at, apart[1].at) >= 2 * demo::EntranceRing::radius);
+    }
 }
 
 TEST_CASE("two groups at one entrance show the ring of the sooner one (#911)") {

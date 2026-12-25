@@ -58,6 +58,7 @@ class RuleRunner {
     std::span<const Traveller> travellers() const { return travellers_; }
     std::span<const Door> doors() const { return doors_; }
     std::optional<NextGroup> next_group(std::size_t rule, double ticks_per_second) const;
+    kinetra::Vec2 entrance_center(std::size_t rule, const TerrainStreamer &terrain) const;
     bool fits(const TerrainStreamer &terrain) const;
 
     bool run(float dt, const RuleWorld &world);
