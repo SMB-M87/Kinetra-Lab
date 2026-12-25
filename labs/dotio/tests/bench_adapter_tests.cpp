@@ -781,7 +781,7 @@ TEST_CASE(
     CHECK(routes.at("seeds") == band.at("seeds"));
     CHECK(routes.at("seconds") == band.at("seconds"));
     CHECK(routes.at("baseline") == band.at("baseline"));
-    CHECK(routes.at("seeds").at("from") == 7001);
+    CHECK(routes.at("seeds").at("from") == 9001);
     CHECK(routes.at("seeds").at("count") == 200);
     auto smoothed = routes.at("variants").at("smoothed"), today = routes.at("variants").at("today");
     CHECK(smoothed.erase("paths") == 1);
