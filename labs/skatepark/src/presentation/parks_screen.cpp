@@ -30,7 +30,7 @@ constexpr float mouse_height = 24, touch_height = 44;
 constexpr std::string_view name_card = "skatepark.parks.name";
 constexpr std::size_t most_rows = 9, told_lines = 3;
 constexpr double reading_time = 6;
-constexpr std::size_t names_in_a_turn = 36, reason_beside_a_name = 90;
+constexpr std::size_t names_in_a_turn = 36, reason_beside_a_name = 90, name_beside_a_reason = 28;
 constexpr std::string_view cannot_be_drawn =
     "This park has more shapes than a phone can draw, so it cannot be opened.";
 constexpr std::array controller{Key::pad_a,    Key::pad_b,    Key::pad_up,
@@ -47,8 +47,12 @@ std::string in_quotes(std::string_view name) {
     return '"' + std::string(name) + '"';
 }
 
+std::string about(std::string_view name, std::string_view reason) {
+    return in_quotes(kinetra_lab::shortened(name, name_beside_a_reason)) + std::string(reason);
+}
+
 std::string too_many_shapes(std::string_view name) {
-    return in_quotes(name) + " has more shapes than a phone can draw, so it cannot be opened.";
+    return about(name, " has more shapes than a phone can draw, so it cannot be opened.");
 }
 
 std::string shown_name(std::string_view name) {
@@ -1016,9 +1020,7 @@ void ParksScreen::resume(ParksStep &done) {
     }
     const auto saved = saved_before(*copy_.waiting());
     if (saved && saved->unread) {
-        tell(in_quotes(copy_.waiting()->file.kept.name) +
-                 " could not be read just now. Your changes still wait: try again.",
-             true);
+        tell(about(copy_.waiting()->file.kept.name, " could not be read: try again."), true);
         return;
     }
     auto found = copy_.resume();

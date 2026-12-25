@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 using kinetra::Key;
 using kinetra::Vec2;
@@ -57,6 +58,40 @@ Closed closed_with_a_copy(const std::string &name = "Mine", skatepark::Park buil
     const std::string entry(mine);
     skatepark::UnsavedPark(closed.store, false).follow({closed.built, field_start, name, entry, true}, 0);
     return closed;
+}
+
+std::shared_ptr<MoodyStore> store_with_a_copy_too_large_to_draw(const std::string &name) {
+    skatepark::KeptPark hills{name, {{.kind = skatepark::PartKind::terrain}}, {}};
+    auto &grid = hills.park[0].grid;
+    for (int line = 0; line < 256; ++line)
+        grid.across.push_back(static_cast<float>(line) - 127.5F);
+    grid.along = grid.across;
+    grid.heights.assign(grid.across.size() * grid.along.size(), 0);
+    const auto park = skatepark::write_park(hills);
+    REQUIRE(park.message.empty());
+    auto store = std::make_shared<MoodyStore>();
+    store->write(skatepark::unsaved_entry,
+                 kinetra_lab::encode_scene(skatepark::unsaved_format, skatepark::unsaved_version, name, "",
+                                           {{"entry", ""}, {"park", park.text}}));
+    return store;
+}
+
+std::string shown_by(const Player &player) {
+    std::string shown;
+    for (const auto &words : player.picture().words)
+        if (words.at.y <= player.picture().told.bottom())
+            shown += words.text + ' ';
+    return shown;
+}
+
+std::vector<std::string> longest_names() {
+    std::vector<std::string> names{std::string(60, 'W'), std::string(60, '@')};
+    for (const std::size_t word : {4U, 9U, 13U, 20U, 24U}) {
+        names.emplace_back(60, 'W');
+        for (std::size_t at = word; at < 59; at += word + 1)
+            names.back()[at] = ' ';
+    }
+    return names;
 }
 
 bool copied(const MoodyStore &store) {
@@ -455,6 +490,36 @@ TEST_CASE(
         }
 }
 
+TEST_CASE("Every answer to a refused GO ON is on the screen to its last word, with every longest name" *
+          doctest::test_suite("long")) {
+    for (const auto &name : longest_names())
+        for (const Vec2 viewport : {small_phone, phone}) {
+            CAPTURE(name);
+            CAPTURE(viewport.x);
+            const auto closed = closed_with_a_copy(name);
+            Player player(Way::finger, viewport, closed.store);
+            REQUIRE(player.parks().page() == ParksPage::question);
+            closed.store->feels(MoodyStore::Mood::refuses_reading);
+            player.press(ParksButton::yes);
+            CHECK(shown_by(player).find("could not be read: try again.") != std::string::npos);
+            player.touch.input.drop("given.json");
+            player.touch.frames(3);
+            player.press(ParksButton::no);
+            CHECK(shown_by(player).find("then open the file again.") != std::string::npos);
+        }
+}
+
+TEST_CASE("The refusal of a copy too large to draw is on the screen to its last word on the smallest phone" *
+          doctest::test_suite("long")) {
+    for (const auto &name : longest_names()) {
+        CAPTURE(name);
+        Player player(Way::finger, {320, 568}, store_with_a_copy_too_large_to_draw(name));
+        REQUIRE(player.parks().page() == ParksPage::question);
+        player.press(ParksButton::yes);
+        CHECK(shown_by(player).find("so it cannot be opened.") != std::string::npos);
+    }
+}
+
 TEST_CASE("A copy equal to a saved park that could not be read goes on with nothing left to save") {
     const auto closed = closed_with_a_copy("Mine", field(1));
     closed.store->feels(MoodyStore::Mood::refuses_listing);
@@ -680,18 +745,7 @@ TEST_CASE("The list of parks says that an unread copy keeps this park from being
 }
 
 TEST_CASE("A copy too large to draw is refused, stays until it is thrown away, and the lab goes on") {
-    skatepark::KeptPark hills{"Hills", {{.kind = skatepark::PartKind::terrain}}, {}};
-    auto &grid = hills.park[0].grid;
-    for (int line = 0; line < 256; ++line)
-        grid.across.push_back(static_cast<float>(line) - 127.5F);
-    grid.along = grid.across;
-    grid.heights.assign(grid.across.size() * grid.along.size(), 0);
-    const auto park = skatepark::write_park(hills);
-    REQUIRE(park.message.empty());
-    auto store = std::make_shared<MoodyStore>();
-    store->write(skatepark::unsaved_entry,
-                 kinetra_lab::encode_scene(skatepark::unsaved_format, skatepark::unsaved_version, "Hills", "",
-                                           {{"entry", ""}, {"park", park.text}}));
+    const auto store = store_with_a_copy_too_large_to_draw("Hills");
     Player player(Way::keys, desktop, store);
     REQUIRE(player.parks().page() == ParksPage::question);
     REQUIRE(player.offers(ParksButton::yes));
