@@ -1220,3 +1220,54 @@ TEST_CASE("drawing Rush Hour's rings and doors never changes the run (#911)") {
         CHECK(drawn.simulation().rules().doors().front().open);
     }
 }
+
+TEST_CASE("a round door is outlined on its top when shut and on the floor when open, in every view (#911)") {
+    Runtime runtime("A round door", 1280, 720);
+    runtime.reader().read_back(true);
+    runtime.poll(false);
+    demo::SceneLayout layout;
+    layout.player = {-12, -8};
+    layout.walls = {demo::Wall::circle({4, 2}, 2)};
+    layout.walls.back().name = "round";
+    layout.rules = {{.at = 1, .open = demo::OpenPlan{"round", 5}}};
+    for (const auto &[name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(name);
+        runtime.camera = {};
+        runtime.camera.viewport = {1280, 720};
+        runtime.camera.pixels_per_unit = demo::initial_zoom;
+        demo::Application application(42, layout, "Round door");
+        const auto &door = application.simulation().rules().doors().front();
+        const auto outlined = [&](float height, Color color) {
+            int found = 0;
+            for (int part = 0; part < 12; ++part) {
+                const Vec2 rim =
+                    door.body.position +
+                    kinetra::rotated(Vec2{2, 0}, kinetra::Rotation{kinetra::radians(30.f * float(part))});
+                const auto pixel = SceneCamera{runtime.camera, view}.screen(at_height(rim, height));
+                REQUIRE(pixel);
+                bool line = false;
+                for (int y = -1; y <= 1; ++y)
+                    for (int x = -1; x <= 1; ++x)
+                        line =
+                            line ||
+                            near(runtime.reader().frame().pixel(int(pixel->x) + x, int(pixel->y) + y), color);
+                found += line;
+            }
+            return found;
+        };
+        play_rush_hour(application, runtime.camera, 0.5, view);
+        demo::render(runtime, application, {}, {}, view);
+        REQUIRE_FALSE(door.open);
+        const float top = demo::height_of(door.body, false);
+        CHECK(outlined(top, demo::rule_color::shut) == 12);
+        if (view.mode != kinetra::ViewMode::flat)
+            CHECK(outlined(0, demo::rule_color::shut) < 6);
+        play_rush_hour(application, runtime.camera, 1, view);
+        demo::render(runtime, application, {}, {}, view);
+        REQUIRE(door.open);
+        CHECK(outlined(0, demo::rule_color::open) == 12);
+        if (view.mode != kinetra::ViewMode::flat)
+            CHECK(outlined(top, demo::rule_color::open) < 6);
+        CHECK_FALSE(near(runtime.reader().frame().pixel(640, 360), demo::rule_color::open));
+    }
+}

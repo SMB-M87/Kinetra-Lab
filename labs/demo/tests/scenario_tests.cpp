@@ -292,3 +292,45 @@ TEST_CASE(
         CHECK(longest < rate * 40);
     }
 }
+
+TEST_CASE("Rush Hour's groups enter whole on their seconds, cross the wall and leave at their stop (#911)") {
+    demo::Simulation scene(0, 42, demo::Scenario::rush_hour);
+    constexpr int rate = 120;
+    struct Seen {
+        std::size_t rule;
+        kinetra::Vec2 from, last;
+    };
+    std::map<std::pair<std::uint32_t, std::uint32_t>, Seen> inside;
+    std::vector<std::pair<int, std::size_t>> entered;
+    int left = 0;
+    for (int at = 0; at < 20 * rate; ++at) {
+        scene.update(1 / float(rate), {});
+        std::map<std::pair<std::uint32_t, std::uint32_t>, Seen> now;
+        for (const auto &traveller : scene.rules().travellers()) {
+            const auto key = std::pair{traveller.body.slot, traveller.body.generation};
+            const kinetra::Vec2 place = scene.bodies().body(traveller.body).position;
+            const auto known = inside.find(key);
+            if (known == inside.end())
+                entered.emplace_back(at, traveller.rule);
+            now[key] = {traveller.rule, known == inside.end() ? place : known->second.from, place};
+        }
+        for (const auto &[key, seen] : inside)
+            if (!now.contains(key)) {
+                ++left;
+                CHECK(seen.from.y * seen.last.y < 0);
+                CHECK(kinetra::distance(seen.last, scene.rules().rules()[seen.rule].enter.stops.back()) < 3);
+            }
+        inside = std::move(now);
+    }
+    std::vector<std::pair<int, std::size_t>> timetable;
+    for (int second = 0; second < 20; ++second) {
+        if (second >= 4 && (second - 4) % 7 == 0)
+            timetable.insert(timetable.end(), 6, {second * rate, 0});
+        if (second >= 2 && (second - 2) % 7 == 0)
+            timetable.insert(timetable.end(), 10, {second * rate, 1});
+    }
+    std::ranges::sort(entered);
+    std::ranges::sort(timetable);
+    CHECK(entered == timetable);
+    CHECK(left > 10);
+}

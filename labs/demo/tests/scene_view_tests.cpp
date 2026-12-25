@@ -384,6 +384,59 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("a click on a group's color is an agent of that group, in 2.5D and 3D (#911)") {
+    demo::SceneLayout layout;
+    layout.player = {0, -10};
+    layout.walls = {demo::Wall::box({0, -1.5f}, {4, 0.4f})};
+    layout.rules = {{.at = 0.5f, .enter = {.agents = 6, .area = {{-8, 1}, {-4, 4}}, .stops = {{6, 0}}}},
+                    {.at = 0.5f, .enter = {.agents = 6, .area = {{4, 1}, {8, 4}}, .stops = {{-6, 0}}}}};
+    for (const Vec2 window : {desktop, phone}) {
+        Runtime runtime("Demo groups", int(window.x), int(window.y));
+        open_window(runtime, window);
+        for (const auto &[name, view] : tilted_views) {
+            CAPTURE(window.x);
+            CAPTURE(name);
+            Application application(7, layout, "Two groups");
+            const auto &rules = application.simulation().rules();
+            runtime.camera = {};
+            runtime.camera.viewport = window;
+            runtime.camera.pixels_per_unit = 2 * demo::initial_zoom;
+            for (int frame = 0; frame < 150; ++frame)
+                application.advance(1.0 / 60, {}, runtime.camera, view);
+            REQUIRE(rules.travellers().size() == 12);
+            REQUIRE(demo::entrance_rings(application.simulation()).empty());
+            application.time().set_paused(true);
+            application.advance(0, {}, runtime.camera, view);
+            demo::render(runtime, application, {}, {}, view);
+            const auto frame = runtime.reader().frame();
+            const kinetra::SceneCamera eye{runtime.camera, view};
+            std::array<int, 2> clicked{};
+            int wrong = 0;
+            for (int y = 3; y < frame.height - 3; y += 3)
+                for (int x = 3; x < frame.width - 3; x += 3) {
+                    const auto pixel = frame.pixel(x, y);
+                    if (frame.pixel(x - 2, y) != pixel || frame.pixel(x + 2, y) != pixel ||
+                        frame.pixel(x, y - 2) != pixel || frame.pixel(x, y + 2) != pixel)
+                        continue;
+                    for (std::size_t rule = 0; rule < clicked.size(); ++rule) {
+                        if (!shows(pixel, demo::group_color(rules, rule)))
+                            continue;
+                        const auto pointed = demo::pointed_at(application.simulation(), eye,
+                                                              {float(x) + 0.5f, float(y) + 0.5f});
+                        const auto member = std::ranges::any_of(rules.travellers(), [&](const auto &each) {
+                            return pointed.body == each.body && each.rule == rule;
+                        });
+                        ++clicked[rule];
+                        wrong += !member;
+                    }
+                }
+            CHECK(clicked[0] > 20);
+            CHECK(clicked[1] > 20);
+            CHECK(wrong == 0);
+        }
+    }
+}
+
 TEST_CASE("far from the player a click means the wall or the floor that the picture shows there") {
     for (const Vec2 window : {desktop, phone}) {
         Runtime runtime("Demo far away", int(window.x), int(window.y));
