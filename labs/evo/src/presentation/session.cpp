@@ -3,6 +3,7 @@
 #include "../cards.h"
 #include "evo/application.h"
 #include "evo/configuration.h"
+#include "evo/destination.h"
 #include "evo/picking.h"
 #include "evo/presentation/end_screen.h"
 #include "evo/presentation/lab_view.h"
@@ -60,6 +61,7 @@ class EvoSession final : public Session {
     RuleGrips rule_grips_;
     EndCard end_card_;
     bool leave_{};
+    std::shared_ptr<kinetra_lab::Store> store_;
 
     kinetra::SettingsOverlay settings_panel() {
         return gif_.on(make_settings(application_, *accessibility_, sound_.settings(), my_data_.rows(),
@@ -206,6 +208,25 @@ class EvoSession final : public Session {
         return idle;
     }
 
+    void send_line(kinetra::Camera2D &camera) {
+        const auto text = leaving_text(application_);
+        if (!text)
+            return;
+        const auto walked = walk_in(application_, *text, store_.get());
+        if (!walked.refused.empty()) {
+            end_card_.refuse(walked.refused);
+            return;
+        }
+        if (log())
+            log()->info("evo.world", "a line walked into the open world",
+                        {{"world", walked.entry.empty() ? std::string("open") : walked.entry},
+                         {"tick", application_.world().ticks()}});
+        rift_open_.reset();
+        application_.advance(0, {}, camera);
+        camera.pixels_per_unit = Application::line_zoom;
+        application_.zoom.observe(camera);
+    }
+
     void take(EndChoice choice, kinetra::Camera2D &camera) {
         if (choice == EndChoice::none)
             return;
@@ -213,6 +234,8 @@ class EvoSession final : public Session {
             leave_ = true;
         else if (choice == EndChoice::lab)
             application_.set_view(View::lab);
+        else if (choice == EndChoice::send)
+            send_line(camera);
         else {
             application_.play_again();
             application_.advance(0, {}, camera);
@@ -371,7 +394,7 @@ class EvoSession final : public Session {
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help") {
-        prepare(std::move(hunter));
+        prepare(guide, std::move(hunter));
     }
     EvoSession(World world, const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
                std::optional<Founder> hunter)
@@ -380,12 +403,13 @@ class EvoSession final : public Session {
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
           gif_(kinetra_lab::gif_press_of(guide)),
           guide_(ui::CardCatalog{evo_cards()}, guide, "evo.hud.help") {
-        prepare(std::move(hunter));
+        prepare(guide, std::move(hunter));
     }
     EvoSession(const EvoSession &) = delete;
     EvoSession &operator=(const EvoSession &) = delete;
 
-    void prepare(std::optional<Founder> hunter) {
+    void prepare(const std::shared_ptr<kinetra_lab::GuideMemory> &guide, std::optional<Founder> hunter) {
+        store_ = guide ? guide->store : nullptr;
         application_.gif_button = gif_.button() == kinetra::GifButton::shown;
         if (hunter)
             application_.give_hunter_founder(std::move(*hunter));

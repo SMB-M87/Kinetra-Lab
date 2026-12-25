@@ -1,11 +1,13 @@
 #include "evo/application.h"
 #include "evo/configuration.h"
 #include "evo/graduates.h"
+#include "evo/open_world.h"
 #include "evo/presentation/end_screen.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
 #include "evo/run_end.h"
+#include "evo/saves.h"
 
 #include "kinetra_lab/guide.h"
 
@@ -317,6 +319,114 @@ TEST_CASE("the card and its three buttons fit from 360 wide to a phone on its si
                 CHECK(low.y < viewport.y);
             }
         }
+}
+
+TEST_CASE("the four buttons fit from 360 wide up with every line's name, a long one as SEND (#615)") {
+    std::vector<std::string> names{std::string(24, 'W')};
+    for (std::uint32_t line = 0; line < 200; ++line)
+        names.emplace_back(evo::line_name(line));
+    for (const auto viewport : windows)
+        for (const auto &name : names)
+            for (const auto ending : {Ending::field, Ending::died_out}) {
+                CAPTURE(viewport.x);
+                CAPTURE(name);
+                const kinetra::Input input;
+                ui::FrameState state;
+                const auto theme = evo::theme();
+                const ui::Frame frame(input, theme, kinetra::DebugMenu::scale(viewport), state);
+                const ui::Rect area{{0, 0}, viewport};
+                auto screen = evo::end_screen_of(ended_run(ending, 22), "SAMI", evo::regions_settings());
+                auto buttons = evo::end_buttons(name);
+                REQUIRE(buttons.size() == 3);
+                evo::fit_end_screen(screen, frame, area, buttons);
+                const auto layout = ui::end_screen_layout(frame, area, screen);
+                REQUIRE(layout.row.size() == 3);
+                CHECK(buttons[2].label == (name.size() <= 4 || viewport.x >= 480 ? "SEND " + name : "SEND"));
+                CHECK(buttons[0].label == (viewport.x < 480 ? "LAB" : "LOOK IN LAB"));
+                std::vector<ui::Rect> places{layout.action};
+                places.insert(places.end(), layout.row.begin(), layout.row.end());
+                for (std::size_t index = 0; index < places.size(); ++index) {
+                    CHECK(places[index].left() >= layout.card.left());
+                    CHECK(places[index].right() <= layout.card.right());
+                    CHECK(places[index].size.x >= kinetra::min_touch_target);
+                    if (index > 0) {
+                        CHECK(places[index].left() > places[index - 1].right());
+                        CHECK(places[index].size.x >
+                              ui::text_width(theme, ui::TextRole::body, buttons[index - 1].label) *
+                                  frame.scale());
+                    }
+                    CHECK(ui::touch_hit(places, places[index].center() +
+                                                    Vec2{0, kinetra::min_touch_target / 2 - 1}) == index);
+                }
+            }
+}
+
+TEST_CASE("SEND takes the line to the open world by a click, a tap and a near miss, on a phone too (#615)") {
+    for (const auto viewport : {Vec2{390, 844}, Vec2{1280, 800}})
+        for (const int way : {0, 1, 2}) {
+            CAPTURE(viewport.x);
+            CAPTURE(way);
+            Play play(viewport);
+            play.to_open_card();
+            auto &application = play.session->application();
+            const std::string name(application.line_name());
+            const auto send = play.button("evo.end.send").center();
+            const Vec2 near{0, kinetra::min_touch_target / 2 - 1};
+            if (way == 0)
+                play.input.move_to(send).click();
+            else
+                play.input.touch_tap(1, way == 1 ? send : send + near);
+            play.frames(1);
+            CHECK_FALSE(play.session->end_screen());
+            CHECK(play.session->request() == kinetra::SessionRequest::none);
+            const auto &world = application.world();
+            CHECK(world.settings().habitat == evo::Habitat::open);
+            REQUIRE(world.arrivals()[0]);
+            CHECK(world.arrivals()[0]->name == name);
+            REQUIRE(application.selected());
+            CHECK(application.selected()->id == world.arrivals()[0]->first);
+            CHECK(play.camera.position == application.selected()->position);
+            CHECK(play.camera.pixels_per_unit == evo::Application::line_zoom);
+            const auto ticks = world.ticks();
+            play.frames(60);
+            CHECK(world.ticks() > ticks + 50);
+            CHECK(application.selected());
+            CHECK_FALSE(play.session->end_screen());
+            CHECK_FALSE(play.shows("evo.end.send"));
+        }
+}
+
+TEST_CASE("a refusal stands on the card with its reason, and every other button still works (#615)") {
+    for (const auto viewport : windows) {
+        CAPTURE(viewport.x);
+        auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+        auto full = evo::stored_open_world();
+        for (std::size_t line = 0; line < evo::newcomer_lines; ++line)
+            full.admit_line(line_founders().front(), "Zed");
+        REQUIRE_FALSE(evo::saves::save_world(*guide->store, full, "20261225-120000").empty());
+        Play play(viewport, guide);
+        play.to_open_card();
+        auto &application = play.session->application();
+        const auto before = application.world().fingerprint();
+        for (int press = 0; press < 2; ++press) {
+            play.input.move_to(play.button("evo.end.send").center()).click();
+            play.frames(2);
+            REQUIRE(play.session->end_screen());
+            const auto &screen = *play.session->end_screen();
+            REQUIRE(screen.sections.size() == 3);
+            const auto &lines = std::get<ui::EndNotes>(screen.sections.back()).lines;
+            REQUIRE(lines.size() == 1);
+            CHECK(lines.front() == std::string(application.line_name()) +
+                                       " cannot walk in: this world has no tribe left for another line.");
+            CHECK_MESSAGE(play.button("evo.end.refused").size.y > 0, "the reason is in sight");
+        }
+        CHECK(application.world().fingerprint() == before);
+        CHECK(application.run_end());
+        CHECK(ui::unexplained(play.session->explained(), play.session->cards()).empty());
+        play.input.tap(Key::space);
+        play.frames(1);
+        CHECK(play.began_again());
+    }
 }
 
 TEST_CASE("the tree marks the living, and the cross stands at the last of the shown to die (#1206)") {
