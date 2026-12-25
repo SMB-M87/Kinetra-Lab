@@ -735,6 +735,28 @@ TEST_CASE("a name that is typed stops at thirty characters, also with accents") 
     }
 }
 
+TEST_CASE("a click in the name of a floor puts the next letter where it points") {
+    for (const Vec2 viewport : {desktop, phone}) {
+        CAPTURE(viewport.x);
+        const auto store = memory_store();
+        keep_floor(store);
+        Screen screen(viewport, store);
+        screen.open("i4sim.screen.own");
+        screen.click("i4sim.floor.rename");
+        const auto field = rect_of(*screen.session, "i4sim.floor.name");
+        REQUIRE(field.has_value());
+        screen.press_at({field->left() + 1, field->center().y});
+        screen.input.type("A");
+        screen.frames(1);
+        screen.press_at({field->right() - 1, field->center().y});
+        screen.input.type("B");
+        screen.frames(1);
+        screen.input.tap(Key::enter);
+        screen.frames();
+        CHECK(kept_in(store).at(0).name == "AMY FLOOR 1B");
+    }
+}
+
 TEST_CASE("leaving an unsaved floor chooses its own card, not another unsaved one") {
     const auto store = std::make_shared<FailingStore>();
     store->fault = FailingStore::Fault::full;

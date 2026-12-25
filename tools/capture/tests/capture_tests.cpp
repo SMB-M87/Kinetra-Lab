@@ -18,6 +18,7 @@
 #include "i4sim/controller.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/simulation/simulation.h"
+#include "kinetra_lab/testing/temporary_path.h"
 #include "launcher/png_reader.h"
 
 #include <zlib.h>
@@ -25,7 +26,6 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -44,9 +44,7 @@
 
 namespace {
 std::filesystem::path temporary_file(const std::string &name) {
-    return std::filesystem::temp_directory_path() /
-           (name + "-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
-            ".png");
+    return kinetra_lab::testing::unique_temporary_path(name, ".png");
 }
 
 std::vector<std::uint8_t> read_file(const std::filesystem::path &path) {
@@ -797,9 +795,7 @@ static capture::Canvas numbered_frame(int width, std::uint8_t value) {
 }
 
 TEST_CASE("a clip recorder keeps every n-th frame from its start, numbered from 1, with the rate") {
-    const auto directory =
-        std::filesystem::temp_directory_path() /
-        ("clip-recorder-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto directory = kinetra_lab::testing::unique_temporary_path("clip-recorder");
     {
         capture::ClipRecorder recorder(directory, 4, 15);
         int rate = 0;

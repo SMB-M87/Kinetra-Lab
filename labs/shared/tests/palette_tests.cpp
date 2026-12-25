@@ -1,7 +1,10 @@
 #include "demo/presentation/renderer.h"
+#include "dotio/ai/ally_state.h"
 #include "dotio/ai/state.h"
 #include "dotio/debug/layers.h"
 #include "dotio/presentation/feedback.h"
+#include "dotio/presentation/ghost_view.h"
+#include "dotio/presentation/hunter_view.h"
 #include "dotio/presentation/presentation.h"
 #include "evo/presentation/presentation.h"
 #include "i4sim/presentation/detail/world_view.h"
@@ -49,6 +52,36 @@ TEST_CASE("Dotio's PLAN stands apart from every state, body and other layer unde
                    passing_force, separation_force, result_force, encounter, wanted, trail, sensing});
     for (const auto &other : others)
         check_palette(std::array{plan, plan_player, other});
+}
+
+TEST_CASE("Dotio's gifts are told apart under every color vision (#478)") {
+    check_palette(std::array{dotio::gift_color::mana, dotio::gift_color::health});
+}
+
+TEST_CASE(
+    "the hits a Dotio elite has left and the spent ones are told apart under every color vision (#479)") {
+    check_palette(std::array{dotio::elite_color::left, dotio::elite_color::spent});
+}
+
+TEST_CASE(
+    "the mark and the ring of Dotio's hunter are told apart from its body and the floor under every color "
+    "vision (#479)") {
+    check_palette(std::array{dotio::state_color::hunt, dotio::hunter_mark_color, dotio::state_color::floor});
+}
+
+TEST_CASE("Dotio's ally stands apart from the player and every enemy state under every color vision (#480)") {
+    std::vector<kinetra::Color> bodies(dotio::state_color::all.begin(), dotio::state_color::all.end());
+    bodies.push_back(dotio::player_color);
+    bodies.push_back(dotio::ally_color::ally);
+    check_palette(bodies);
+}
+
+TEST_CASE("Dotio's cage and the creature in it are told apart under every color vision (#480)") {
+    check_palette(std::array{dotio::ally_color::cage, dotio::ally_color::held, dotio::state_color::floor});
+}
+
+TEST_CASE("Dotio's lines ahead of and behind the best run are told apart under every color vision (#1120)") {
+    check_palette(std::array{dotio::ghost_ahead_color, dotio::ghost_behind_color});
 }
 
 TEST_CASE("Dotio's HUD bars are told apart under every color vision") {

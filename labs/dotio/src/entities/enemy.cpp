@@ -22,8 +22,8 @@ Enemy::Enemy() : PhysicsObject() {
 
 Enemy::Enemy(Simulation *world, kinetra::Vec2 start, kinetra::Vec2 first_target, const float start_direction,
              const float start_fear)
-    : PhysicsObject(60.0f, dotio::Grid::cell_size * 0.2, 0.2f, 0.2f, start, start_direction, true),
-      simulation_(world), target(first_target), fear(start_fear) {
+    : PhysicsObject(60.0f, radius, 0.2f, 0.2f, start, start_direction, true), simulation_(world),
+      target(first_target), fear(start_fear) {
 }
 
 void Enemy::update(const float delta) {
@@ -74,7 +74,10 @@ void Enemy::tick() {
 
     weapon_.count_down(simulation_->get_tick_rate());
 
-    player_bumped_into_enemy();
+    if (hunter())
+        strike_player();
+    else
+        player_bumped_into_enemy();
     if (!is_active || frozen)
         return;
     line_of_sight = is_in_line_of_sight();
@@ -84,10 +87,11 @@ void Enemy::tick() {
 void Enemy::player_bumped_into_enemy() {
     if (!simulation_->round_over() &&
         sqrt(pow(body.position.x - simulation_->get_player().body.position.x, 2) +
-             pow(body.position.y - simulation_->get_player().body.position.y, 2)) < (body.radius * 2)) {
+             pow(body.position.y - simulation_->get_player().body.position.y, 2)) <
+            (body.radius + simulation_->get_player().body.radius)) {
         if (is<Kamikaze>()) {
             if (!invulnerable)
-                simulation_->get_player().health -= 30.0f;
+                simulation_->get_player().health -= touch_damage;
             if (invulnerable && simulation_->get_player().health <= 0.0f)
                 simulation_->get_player().health = 0.1f;
             else if (simulation_->get_player().health <= 0.0f)
@@ -115,6 +119,25 @@ void Enemy::player_bumped_into_enemy() {
     }
 }
 
+void Enemy::strike_player() {
+    auto &wait = states_.get_if<Hunt>()->touch_wait;
+    wait = std::max(wait - 1, 0);
+    auto &player = simulation_->get_player();
+    if (wait > 0 || invulnerable || simulation_->round_over() ||
+        kinetra::length(player.body.position - body.position) >= body.radius + player.body.radius)
+        return;
+    wait = decisions_per_touch;
+    player.health -= hunter_touch_damage;
+    if (player.health <= 0) {
+        simulation_->end_round(DeathCause::hunter, body.position - player.body.position);
+        return;
+    }
+    auto hit = moment_of(MomentKind::player_hit, *this, simulation_->get_enemies());
+    hit.at = player.body.position;
+    ++hit.hunters_left;
+    simulation_->add_moment(hit);
+}
+
 void Enemy::separate_from_neighbors(const float delta) {
     const kinetra::Vec2 start = body.position;
     kinetra::integrate(body, delta, friction_);
@@ -127,7 +150,7 @@ void Enemy::separate_from_neighbors(const float delta) {
     auto &enemies = simulation_->get_enemies();
     for (const auto slot : neighbors.query(searched)) {
         dotio::Enemy &other = enemies[slot];
-        if (!other.is_active || other.frozen || &other == this)
+        if (!other.is_active || other.frozen || &other == this || hunter() || other.hunter())
             continue;
 
         if (const auto contact = kinetra::collide(body, other.body)) {
@@ -157,8 +180,27 @@ std::vector<dotio::math::GridEntry> Enemy::sensed_cells() const {
     return cells;
 }
 
+void Enemy::set_elite(bool elite) {
+    elite_ = elite;
+    body.radius = elite ? elite_radius : radius;
+}
+
+void Enemy::restore_hits() {
+    full_hits_ = simulation_->difficulty_settings().enemy_hits * (is<Hunt>() ? hunter_hits
+                                                                  : elite_   ? elite_hits
+                                                                             : 1);
+    hits_remaining = full_hits_;
+}
+
+kinetra::Vec2 Enemy::heading() const {
+    if (!frozen && steering_ != kinetra::Vec2{})
+        return kinetra::normalized(steering_);
+    const auto way = route.following() ? route.route().front() : target;
+    return kinetra::normalized(way - body.position);
+}
+
 void Enemy::initialize() {
-    hits_remaining = simulation_->difficulty_settings().enemy_hits;
+    restore_hits();
     randomize_wander(*this);
 }
 
@@ -196,23 +238,40 @@ float Enemy::distance() const {
 }
 
 void Enemy::reset_cooldown() {
-    weapon_.start_cooldown(max_cooldown_ * simulation_->difficulty_settings().fire_interval_multiplier);
+    const float interval = max_cooldown_ * simulation_->difficulty_settings().fire_interval_multiplier;
+    weapon_.start_cooldown(is<Hunt>() ? hunter_fire_interval * interval : interval);
 }
-void Enemy::reset() {
+void Enemy::stand_up() {
     ++generation_;
     steering_ = separation_ = wanted_ = {};
     searched_.reset();
     contacts_.clear();
     steered_passing_ = false;
-    hits_remaining = simulation_->difficulty_settings().enemy_hits;
-    fear = kinetra::uniform_between(simulation_->behavior_random(), spawn_fear_min, spawn_fear_max);
-    enter<Wander>();
-    randomize_wander(*this);
+    restore_hits();
     is_active = true;
     reset_cooldown();
     weapon_.refill();
     route.stop();
     pursuit_goal.reset();
     route_via.reset();
+}
+
+void Enemy::reset() {
+    enter<Wander>();
+    stand_up();
+    fear = kinetra::uniform_between(simulation_->behavior_random(), spawn_fear_min, spawn_fear_max);
+    randomize_wander(*this);
+}
+
+void Enemy::hunt(const kinetra::Vec2 from) {
+    enter<Hunt>();
+    elite_ = false;
+    body.radius = hunter_radius;
+    body.position = from;
+    body.velocity = {};
+    target = simulation_->get_player().body.position;
+    fear = 0;
+    frozen = false;
+    stand_up();
 }
 }

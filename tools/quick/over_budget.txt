@@ -18,8 +18,31 @@ kinetra_demo_scene_file:what reads without a problem also runs, at the limits of
 kinetra_demo_terrain:loaded and unloaded walls are every wall of a free camera's floor exactly once, wherever the player goes (#1355)
 
 # dotio
+kinetra_dotio:a hunter comes from a free place just outside the screen that has a way to the player (#479)
+kinetra_dotio:a hunter walks by its search: at a pursuer's pace, faster than its own, it sees a player who runs round a block more often than one that follows him (#479)
+kinetra_dotio:a hunter walks from where it was announced up to a player who stands still, in any maze (#479)
+kinetra_dotio:a seed always lays the same gifts, and another seed other ones (#478)
+kinetra_dotio:an ally keeps up with a player who walks through the maze, over window shifts (#480)
+kinetra_dotio:an ally that follows leaves a gift at most once in 45 seconds, half of the times (#480)
+kinetra_dotio:an announced hunter waits just off the screen, not at the far side of the maze (#479)
+kinetra_dotio:elites head-on in an open room keep their larger bodies apart as they pass (#479)
+kinetra_dotio:emergency aid lies 4 to 6 cells of walking away, on open floor beside every crate (#478)
+kinetra_dotio:the gifts of kills draw no number that the maze, the spawns or the enemies use (#478)
+kinetra_dotio:two of three dead ends hold a gift, one of three of those health, and nothing else does (#478)
 kinetra_dotio_feedback:every kill of a played round is one moment, and the death is the last one
 kinetra_dotio_feedback:the world runs the same with its moments watched and unwatched
+kinetra_dotio_ghost:the ghost runs on without a jump where the best run's window of the world moved (#1120)
+kinetra_dotio_ghost:the live round is the same with and without its ghost (#1120)
+kinetra_dotio_ghost_session:a session's round is the same with the ghost, without it and with nothing kept (#1120)
+kinetra_dotio_replay:a run that frees an ally replays to its end, also after a jump back over it, and the ghost of it shows the player's bolts only (#480)
+kinetra_dotio_replay:a run with gifts from kills and emergency aid replays to its end, also from between them (#478)
+kinetra_dotio_snapshot:a copy of a dotio run holds its ally, the ally's bolts, the opened cages and the next draws, and rolls those anew (#480)
+kinetra_dotio_snapshot:a copy of a dotio run holds its elites, their gifts and the next draws, and rolls those anew (#479)
+kinetra_dotio_snapshot:a copy of a dotio run holds its hunter and the next draws, and rolls those anew (#479)
+kinetra_dotio_snapshot:a dotio snapshot keeps an announced hunter, a living one and the wait for the next (#479)
+kinetra_dotio_snapshot:a dotio snapshot keeps the ally in each state, its bolts, the opened cages and its draws (#480)
+kinetra_dotio_snapshot:a dotio snapshot keeps the elites with their hits, their gifts and the next draws (#479)
+kinetra_dotio_snapshot:the killcam shows the hunter come and the touch that ends the round (#479)
 
 # evo
 kinetra_evo:AGAIN after a win takes the next seed, with an empty ladder and family (#1206)
@@ -27,6 +50,7 @@ kinetra_evo:a drought halves the growth of food for its minute, one at a time, a
 kinetra_evo:a failed try at a hut in the large world costs its wood and keeps its stones
 kinetra_evo:a field laid out in the tick the last grazer dies wins the run (#1206)
 kinetra_evo:a founder in the maze does not starve against a wall
+kinetra_evo:a growing body along a wall never passes it (#637)
 kinetra_evo:a large world stored mid-life goes on tick for tick, with its rules, its start and its places
 kinetra_evo:a line at the river has no hut before stone came across, and builds one after
 kinetra_evo:a line keeps to its start until its first fire, and then founds camps round its hearths
@@ -95,27 +119,17 @@ kinetra_i4sim_explain:EDIT in a run and EDIT A COPY open the same copy of every 
 kinetra_i4sim_explain:EDIT in a run of a floor of your own opens that floor and saves in it
 kinetra_i4sim_explain:EDIT in a run of a shipped floor makes a copy at its first change and leaves the file alone
 kinetra_i4sim_explain:EDIT in a run of the editor's floor goes back to it with its history and selection
-kinetra_i4sim_explain:EDIT is there only where a single run stands in the window, and explain mode only reads it
-kinetra_i4sim_explain:EDIT stands beside COMPARE and works where the window has no GIF button
-kinetra_i4sim_explain:EDIT works in a window 320 wide, with and without the GIF button
-kinetra_i4sim_explain:F pressed right after TAB fits the floor in the view that TAB chose, not in one on the way
 kinetra_i4sim_explain:RUN after EDIT forgets the disruptions, the rules and the pause of the stopped run
 kinetra_i4sim_explain:RUN after EDIT of a shipped floor runs as a fresh start of its copy, without a change too
 kinetra_i4sim_explain:a chip that lies under the panel of a mover takes no press from LOCKED, and X closes the panel
-kinetra_i4sim_explain:a finger just below EDIT presses it, a mouse there does not
 kinetra_i4sim_explain:a station's chip that lies below EDIT stops the station, not the run
 kinetra_i4sim_explain:a station's chip that lies under the debug menu takes no press from its rows
 kinetra_i4sim_explain:above the panel of a mover REPORT, COMPARE and EDIT of a phone do their own work
 kinetra_i4sim_explain:any row of clicks, fingers, keys and window sizes leaves a valid floor that stays in sight
-kinetra_i4sim_explain:every button of the top bar stands apart and inside the window
-kinetra_i4sim_explain:i4sim closes after EDIT: a changed copy is tried once more, one you only looked at is not
-kinetra_i4sim_explain:the editor has a card for everything on small and large screens, with a problem and a selection
-kinetra_i4sim_explain:the launcher's ways in open the editor, the panel of one floor, or a run
 kinetra_i4sim_explain:the panel of a mover fits every window from 320 by 240, below the toolbar where it lies under it
 kinetra_i4sim_explain:under the toolbar of a phone LOCKED and X of a mover's panel do their own work, and the run goes on
 kinetra_i4sim_explain:under the toolbar of a phone every row of COMPARE's chooser is chosen, and START compares
 kinetra_i4sim_explain:under the toolbar of a phone the rows of the debug menu do their own work, and the run goes on
-kinetra_i4sim_explain:while two runs are compared a finger just below EDIT's place reaches the compared floor
 kinetra_i4sim_feedback:a load, a restart, a restored earlier moment and a cleared feedback show no old moments
 kinetra_i4sim_feedback:a run that is watched for feedback keeps the fingerprint of the same run without it
 kinetra_i4sim_feedback:every stall of a busy run pulses at its mover in the tick it starts and in the tick it ends
@@ -283,7 +297,10 @@ kinetra_skatepark_play:Explain mode names the part of the park under the pointer
 kinetra_skatepark_play:Explain mode names the rider over every piece of the body that is drawn, the helmet as well
 kinetra_skatepark_play:Explain mode names the rider under the pointer, and the ground beside the rider
 kinetra_skatepark_play:F9 while a park's name is typed leaves the name as it is
+kinetra_skatepark_play:Files dropped at once and a dialog that failed give their reason, not a file's name (#1573)
+kinetra_skatepark_play:Files refused for different reasons each tell their own, on a small screen too (#1573)
 kinetra_skatepark_play:Fingers ride on a phone held either way: the stick left, POP and TRICK right
+kinetra_skatepark_play:Four files with long names refused for one reason are all named, on a small screen too (#1573)
 kinetra_skatepark_play:Frames that stay slow lower the picture's detail, and the strip tells it for a while
 kinetra_skatepark_play:G and R act on the highlighted part wherever on it the mouse points
 kinetra_skatepark_play:GIF lies clear of the parks, and a press on it changes nothing in them on any page
@@ -313,6 +330,7 @@ kinetra_skatepark_play:PLACE puts the part where it was shown at rest, however s
 kinetra_skatepark_play:Push, brake and lean answer the letters, the arrows and the controller alike
 kinetra_skatepark_play:RENAME is there for who has a keyboard, also after a finger or a controller was used
 kinetra_skatepark_play:RENAME refuses the name of every other park in the list, also of one that cannot be opened
+kinetra_skatepark_play:Reasons that take turns stop once the player does something else or drops another file (#1573)
 kinetra_skatepark_play:Removing the park in the builder leaves it there, not saved
 kinetra_skatepark_play:Renaming or copying the park in the builder leaves its unsaved changes unsaved, for its own file
 kinetra_skatepark_play:Rolling is silent while BUILD is open, and sounds as the same ground after it came back
@@ -320,6 +338,7 @@ kinetra_skatepark_play:Rolling stops with the ride: paused, in the settings and 
 kinetra_skatepark_play:SHARE gives the chosen park as its file is now, and changes nothing
 kinetra_skatepark_play:Saving first keeps both the changes and the park from the file, also when they were one park
 kinetra_skatepark_play:Saving first still opens the chosen park after another name or a replaced park
+kinetra_skatepark_play:Several refused files with one reason name it once, on a small screen too (#1573)
 kinetra_skatepark_play:Slow frames count only while the park is drawn and in play
 kinetra_skatepark_play:Slow frames count while building, and the ride tells it afterwards
 kinetra_skatepark_play:Starting in WATCH offers the unsaved park once you go back to the ride
@@ -334,6 +353,7 @@ kinetra_skatepark_play:The list of parks says that an unread copy keeps this par
 kinetra_skatepark_play:The list of parks says that what is not saved cannot be kept on a full disk
 kinetra_skatepark_play:The map keeps a rider who leaves the park in view, on every screen and side
 kinetra_skatepark_play:The mouse slides the view with the right button and the wheel zooms toward the pointer
+kinetra_skatepark_play:The name of a refused file is shortened and shown without control characters (#1573)
 kinetra_skatepark_play:The offer stays on the screen, apart, and has a card, with the longest name too
 kinetra_skatepark_play:The other riders ride on when the player restarts, and wait while the player builds
 kinetra_skatepark_play:The other riders ride the park as built, and go on where they were when nothing changed
