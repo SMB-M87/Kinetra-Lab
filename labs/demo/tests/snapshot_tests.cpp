@@ -10,6 +10,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <limits>
+#include <map>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -242,6 +244,109 @@ TEST_CASE("a demo snapshot refuses flow field lines of the old length and a walk
     simulation.tuning().paths.flow_field_walk = 0;
     CHECK_THROWS_WITH_AS(restored(snapshot_of(simulation, 30)), doctest::Contains("a finite walk above zero"),
                          std::runtime_error);
+}
+
+TEST_CASE("a demo snapshot saved before the walk of the flow fields is refused by its version (#247)") {
+    Simulation simulation(0, 5, Scenario::rally);
+    for (int at = 0; at < 30; ++at)
+        frame(simulation, {});
+    const auto text = snapshot_of(simulation, 30);
+    REQUIRE_NOTHROW(restored(text));
+    auto layout = text;
+    for (const std::string name : {"tuning.paths", "counts"}) {
+        CAPTURE(name);
+        const auto line = layout.find("\n" + name + " ");
+        REQUIRE(line != std::string::npos);
+        const auto end = layout.find('\n', line + 1);
+        const auto last = layout.rfind(' ', end);
+        REQUIRE(last > line + name.size() + 1);
+        layout.erase(last, end - last);
+    }
+    const auto as_version = [](const std::string &from, std::uint32_t older, const std::string &tag) {
+        const auto at = from.find(tag);
+        REQUIRE(at != std::string::npos);
+        const auto number = at + tag.size();
+        return from.substr(0, number) + std::to_string(older) + from.substr(from.find(' ', number));
+    };
+    REQUIRE(snapshot_version == 3);
+    for (const std::uint32_t older : {1u, 2u}) {
+        CAPTURE(older);
+        const auto refusal = "version " + std::to_string(older) + " is not supported, only 3";
+        const auto state = as_version(layout, older, "demo-state ");
+        CHECK_THROWS_WITH_AS(restored(state), doctest::Contains(("Invalid demo state: " + refusal).c_str()),
+                             std::runtime_error);
+        CHECK_THROWS_WITH_AS(restored(as_version(state, older, "kinetra-snapshot 1 demo ")),
+                             doctest::Contains(("Demo snapshot " + refusal).c_str()), std::runtime_error);
+    }
+}
+
+TEST_CASE("a demo snapshot refuses a version before and after its own whatever follows it (#247)") {
+    Simulation simulation(0, 5, Scenario::gravity);
+    const auto state = state_of(simulation);
+    const auto refusal = [](const auto &read, const std::string &text) -> std::string {
+        std::istringstream in(text);
+        try {
+            read(in);
+        } catch (const std::runtime_error &error) {
+            return error.what();
+        }
+        return "read";
+    };
+    const auto file = [](std::istream &in) { restored_snapshot(in); };
+    const auto bare = [](std::istream &in) { Simulation::restored(in); };
+    const auto own = "demo-state " + std::to_string(snapshot_version);
+    REQUIRE(state.rfind(own + ' ', 0) == 0);
+    REQUIRE(refusal(bare, state) == "read");
+    for (const auto other :
+         {0u, snapshot_version - 1, snapshot_version + 1, std::numeric_limits<std::uint32_t>::max()}) {
+        const auto version = std::to_string(other);
+        CAPTURE(version);
+        const auto message =
+            "version " + version + " is not supported, only " + std::to_string(snapshot_version);
+        const auto header = "kinetra-snapshot 1 demo " + version + " tick 0 fingerprint 0000000000000000\n";
+        for (const std::string &rest : {std::string{}, std::string("another layout\n"), state})
+            CHECK(refusal(file, header + rest) == "Demo snapshot " + message);
+        for (const std::string &rest :
+             {std::string("\n"), std::string(" another layout\n"), state.substr(own.size())})
+            CHECK(refusal(bare, "demo-state " + version + rest) == "Invalid demo state: " + message);
+    }
+}
+
+TEST_CASE("a demo snapshot of version 3 keeps the number of values on its lines (#247)") {
+    REQUIRE(snapshot_version == 3);
+    Simulation simulation(0, 5, Scenario::rally);
+    simulation.tuning().paths.flow_fields = true;
+    const auto on_and_off_field = [&] {
+        const auto &all = simulation.population().agents();
+        return std::ranges::any_of(all, &Agent::on_field) && !std::ranges::all_of(all, &Agent::on_field);
+    };
+    for (int at = 0; at < 3600 && !on_and_off_field(); ++at)
+        frame(simulation, {});
+    REQUIRE(on_and_off_field());
+    std::istringstream lines(state_of(simulation));
+    std::map<std::string, std::vector<std::size_t>> values;
+    for (std::string line; std::getline(lines, line);) {
+        std::istringstream words(line);
+        std::string tag;
+        words >> tag;
+        values[tag].push_back(std::size_t(
+            std::distance(std::istream_iterator<std::string>(words), std::istream_iterator<std::string>())));
+    }
+    using Counts = std::vector<std::size_t>;
+    CHECK(values["demo-state"] == Counts{5});
+    CHECK(values["tuning.motion"] == Counts{13});
+    CHECK(values["tuning.wander"] == Counts{4});
+    CHECK(values["tuning.paths"] == Counts{7});
+    CHECK(values["settings"] == Counts{6});
+    CHECK(values["counts"] == Counts{5});
+    const auto agents = simulation.population().agents();
+    REQUIRE(values["agent"].size() == agents.size());
+    for (std::size_t i = 0; i < agents.size(); ++i) {
+        CAPTURE(i);
+        const std::size_t activity = !agents[i].wandering() ? 2 : agents[i].holding() ? 0 : 1;
+        const std::size_t field_heading = agents[i].on_field() ? 2 : 0;
+        CHECK(values["agent"][i] == 15 + activity + field_heading);
+    }
 }
 
 TEST_CASE("a demo snapshot taken while agents steer by a flow field goes on as the run did (#247)") {

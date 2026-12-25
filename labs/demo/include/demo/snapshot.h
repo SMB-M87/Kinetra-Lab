@@ -10,7 +10,7 @@
 namespace demo {
 
 inline constexpr std::string_view snapshot_kind = "demo";
-inline constexpr std::uint32_t snapshot_version = 2;
+inline constexpr std::uint32_t snapshot_version = 3;
 
 void store_snapshot(std::ostream &out, const Simulation &simulation, std::uint64_t tick);
 Simulation restored_snapshot(std::istream &in);
