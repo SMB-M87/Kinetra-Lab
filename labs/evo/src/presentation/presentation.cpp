@@ -2419,9 +2419,10 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                             creature.role == Role::hunter ? "evo.object.hunter" : "evo.object.grazer");
         explain_carried(frame, application, creature, radius, core);
     }
-    each_newcomer_name(application, eye, [&](std::string_view, const kinetra::Aabb &name_box, bool) {
-        frame.explain(rect_of(name_box), "evo.newcomer.name");
-    });
+    each_newcomer_name(application, eye,
+                       [&](std::string_view, const kinetra::Aabb &name_box, bool, std::uint32_t) {
+                           frame.explain(rect_of(name_box), "evo.newcomer.name");
+                       });
     if (chosen && !of_line && carried_name(world, chosen->id).empty())
         if (const auto name = application.selected_name(); !name.empty())
             if (const auto top =

@@ -225,6 +225,19 @@ NewcomerPress press_newcomers(const Application &application, const kinetra::Inp
     return press;
 }
 
+std::optional<std::uint32_t> pressed_name(const Application &application, const kinetra::SceneCamera &eye,
+                                          Vec2 at, float touch_minimum) {
+    std::vector<Rect> names;
+    std::vector<std::uint32_t> bearers;
+    each_newcomer_name(application, eye,
+                       [&](std::string_view, const kinetra::Aabb &box, bool, std::uint32_t bearer) {
+                           names.push_back(rect_of(box));
+                           bearers.push_back(bearer);
+                       });
+    const auto hit = ui::touch_hit(names, at, touch_minimum);
+    return hit ? std::optional{bearers[*hit]} : std::nullopt;
+}
+
 void draw_newcomers(kinetra::Runtime &runtime, const Application &application,
                     const kinetra::SceneCamera &eye, const HandControls *controls) {
     const auto &theme = ui::overlay_theme(runtime);

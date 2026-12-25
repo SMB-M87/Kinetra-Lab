@@ -101,7 +101,7 @@ void each_newcomer_name(const Application &application, const kinetra::SceneCame
         const bool followed = chosen && chosen->id == bearer->id;
         if (const auto box = line_name_box(eye, world.settings(), application.drawn(*bearer).position,
                                            *bearer, name, followed))
-            each(name, *box, followed);
+            each(name, *box, followed, bearer->id);
     }
 }
 std::optional<float> first_child_age(const Application &application);

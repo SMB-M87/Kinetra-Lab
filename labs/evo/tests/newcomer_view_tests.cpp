@@ -3,6 +3,7 @@
 #include "evo/graduates.h"
 #include "evo/newcomer.h"
 #include "evo/open_world.h"
+#include "evo/picking.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/presentation.h"
@@ -534,4 +535,119 @@ TEST_CASE("the card of a line that lasted and died out since fits from 360 wide 
                 CHECK(section.size.y > 0);
             CHECK(layout.subtitle.bottom() <= layout.sections.front().top());
         }
+}
+
+TEST_CASE("a press on a line's name follows the one that carries it, at every zoom, by mouse and finger "
+          "(#615)") {
+    for (const auto viewport : {Vec2{390, 844}, Vec2{1280, 800}})
+        for (const bool touch : {false, true})
+            for (const float zoom : {0.f, 14.f, evo::Application::line_zoom}) {
+                CAPTURE(viewport.x);
+                CAPTURE(touch);
+                CAPTURE(zoom);
+                Play play(with_lines({"YARA"}, graduate()), viewport);
+                auto &application = play.application();
+                application.time().set_paused(true);
+                const auto *bearer = evo::name_bearer(play.world(), evo::first_newcomer_tribe);
+                REQUIRE(bearer);
+                const auto id = bearer->id;
+                if (zoom > 0) {
+                    play.camera.position = bearer->position;
+                    play.camera.pixels_per_unit = zoom;
+                    application.zoom.observe(play.camera);
+                } else
+                    CHECK(play.camera.pixels_per_unit == application.fit_zoom(viewport));
+                play.frames(1);
+                const auto name = play.button("evo.newcomer.name");
+                std::vector<Vec2> presses{name.center(), {name.left() + 1, name.center().y}};
+                if (touch)
+                    presses.push_back({name.left() - 8, name.top() - 10});
+                for (const auto at : presses) {
+                    CAPTURE(at.x);
+                    CAPTURE(at.y);
+                    REQUIRE_FALSE(evo::on_body(application, kinetra::SceneCamera{play.camera, {}}, at));
+                    const auto camera = play.camera;
+                    if (touch)
+                        play.input.touch_tap(1, at);
+                    else
+                        play.input.move_to(at).click();
+                    play.frames(1);
+                    REQUIRE(application.selected());
+                    CHECK(application.selected()->id == id);
+                    CHECK(application.camera_locked());
+                    CHECK(play.camera.position == application.selected()->position);
+                    play.frames(1);
+                    application.clear_selection();
+                    play.camera = camera;
+                    application.zoom.observe(play.camera);
+                    play.frames(1);
+                }
+                const Vec2 above{name.center().x, name.top() - 2};
+                CHECK_FALSE(evo::pressed_name(application, kinetra::SceneCamera{play.camera, {}}, above, 0));
+            }
+}
+
+TEST_CASE("a creature right under the pointer goes before a name around it (#615)") {
+    for (const auto viewport : {Vec2{390, 844}, Vec2{1280, 800}}) {
+        CAPTURE(viewport.x);
+        Play play(with_lines({"YARA", "Zed", "SAMI", "KAI"}, graduate()), viewport);
+        auto &application = play.application();
+        const auto stranger = [&]() -> std::optional<std::uint32_t> {
+            const kinetra::SceneCamera eye{play.camera, {}};
+            const auto panel = panel_of(play);
+            const auto map = play.button("evo.hud.map");
+            for (const auto &creature : play.world().creatures()) {
+                const auto at = play.camera.world_to_screen(creature.position);
+                const auto named = evo::pressed_name(application, eye, at, kinetra::min_touch_target);
+                if (named && named != creature.id && !(panel && panel->bounds.contains(at)) &&
+                    !map.contains(at) && application.creature_near(creature.position) == creature.id)
+                    return creature.id;
+            }
+            return std::nullopt;
+        };
+        for (int frame = 0; frame < 3600 && !stranger(); ++frame)
+            play.frames(1);
+        application.time().set_paused(true);
+        play.frames(1);
+        const auto met = stranger();
+        REQUIRE(met);
+        const auto &creatures = play.world().creatures();
+        const auto creature = std::ranges::find(creatures, *met, &evo::Creature::id);
+        play.input.touch_tap(1, play.camera.world_to_screen(creature->position));
+        play.frames(1);
+        REQUIRE(application.selected());
+        CHECK(application.selected()->id == *met);
+    }
+}
+
+TEST_CASE("a name under the map, the hand or a sheet leaves the press to them (#615)") {
+    for (const auto viewport : {Vec2{390, 844}, Vec2{1280, 800}})
+        for (const bool touch : {false, true})
+            for (const std::string_view card : {"evo.hud.map", "hand", "evo.hud.statistics"}) {
+                CAPTURE(viewport.x);
+                CAPTURE(touch);
+                CAPTURE(card);
+                Play play(with_lines({"YARA"}, graduate()), viewport);
+                auto &application = play.application();
+                application.time().set_paused(true);
+                application.statistics = card == "evo.hud.statistics";
+                if (touch)
+                    play.input.touch_tap(1, viewport / 2 + Vec2{0, 40});
+                play.frames(2);
+                application.clear_selection();
+                const auto over = play.button(card != "hand" ? card
+                                              : touch        ? "evo.hand.food_button"
+                                                             : "evo.hand.toolbar")
+                                      .center();
+                const auto name = play.button("evo.newcomer.name").center();
+                play.camera.position += play.camera.screen_to_world(name) - play.camera.screen_to_world(over);
+                play.frames(1);
+                REQUIRE(evo::pressed_name(application, kinetra::SceneCamera{play.camera, {}}, over, 0));
+                if (touch)
+                    play.input.touch_tap(1, over);
+                else
+                    play.input.move_to(over).click();
+                play.frames(2);
+                CHECK_FALSE(application.selected());
+            }
 }

@@ -414,8 +414,15 @@ class EvoSession final : public Session {
         if (pressed && !on_toolbar) {
             if (over_brain)
                 commands.toggle_camera_lock = panel.camera_button.overlaps(pointer);
-            else
-                commands.choose = Choice{creature_at(application_, look_, eye, at)};
+            else {
+                const auto creature = creature_at(application_, look_, eye, at);
+                const bool on_creature = creature && on_body(application_, eye, at);
+                const auto bearer = on_creature || !on_meadow(at, camera)
+                                        ? std::nullopt
+                                        : pressed_name(application_, eye, at,
+                                                       ui::touch_minimum(actions.device, input.density));
+                commands.choose = Choice{bearer ? bearer : creature};
+            }
         }
         if (input.right_clicked && !over_brain && !on_toolbar && !on_chrome(input.mouse, camera) &&
             !on_lab_chrome(application_, input.mouse, camera.viewport, &controls_, theme_))

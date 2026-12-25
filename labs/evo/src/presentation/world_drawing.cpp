@@ -813,11 +813,12 @@ class WorldDrawing {
     }
 
     void draw_newcomer_names() const {
-        each_newcomer_name(application_, eye_,
-                           [&](std::string_view name, const kinetra::Aabb &box, bool followed) {
-                               kinetra::draw_text(runtime_, name, box.min, followed ? 2.f : 1.f,
-                                                  runtime_.theme().colors.bright);
-                           });
+        each_newcomer_name(
+            application_, eye_,
+            [&](std::string_view name, const kinetra::Aabb &box, bool followed, std::uint32_t) {
+                kinetra::draw_text(runtime_, name, box.min, followed ? 2.f : 1.f,
+                                   runtime_.theme().colors.bright);
+            });
     }
 
     void draw_names() const {
