@@ -30,6 +30,7 @@ Production::Production(const Blueprint &blueprint, std::uint32_t seed)
                 supporting_[k].push_back(i);
     for (std::size_t k = 0; k < product_kind_count; ++k)
         unavailable_at_[k].assign(recipe(ProductKind(k)).size(), 0);
+    none_in_reach_at_ = unavailable_at_;
 }
 
 std::uint64_t Production::add_product(ProductKind kind, std::size_t movers, std::uint64_t tick) {
@@ -154,7 +155,9 @@ void Production::update(Goals &goals) {
     for (auto &p : producers_)
         if (p.queue.empty())
             ++p.idle_ticks;
-    failed_searches_ = 0;
+    failed_searches_ = stations_looked_at_ = 0;
+    for (auto &steps : none_in_reach_at_)
+        std::ranges::fill(steps, 0);
     if (joins_with_a_mover_)
         give_up_places(goals);
     turns_.clear();
@@ -177,6 +180,7 @@ Production::StationChoice Production::station_for(const Product &product, const 
     double best = std::numeric_limits<double>::infinity();
     for (const std::size_t i : supporting_[std::size_t(steps[product.step])]) {
         const auto &p = producers_[i];
+        ++choice.looked_at;
         if (p.blocked || p.queue.size() >= max_queue_)
             continue;
         const auto goal = floor.processing_goal(p.definition.processing_position);
@@ -251,8 +255,16 @@ bool Production::join_in_reach(Product &product, Goals &goals, std::vector<Vec2>
             return false;
         departure_waits_.erase(wait);
     }
+    auto *none_in_reach = carried ? nullptr : at_step(none_in_reach_at_, product);
+    if (none_in_reach && *none_in_reach == availability_)
+        return false;
+    const auto none_for_the_next = [&] {
+        if (none_in_reach)
+            *none_in_reach = availability_;
+    };
     const auto &movers = goals.fleet.movers;
     skipped_.assign(producers_.size(), false);
+    stations_looked_at_ += producers_.size();
     for (std::size_t i = 0; i < producers_.size(); ++i) {
         const auto fits = [&](const Mover &m) { return has_room(m, i, goals); };
         if (carried)
@@ -264,12 +276,14 @@ bool Production::join_in_reach(Product &product, Goals &goals, std::vector<Vec2>
     }
     for (bool searched = false;; searched = true) {
         const auto choice = station_for(product, goals.floor, goals.fleet, skipped_);
+        stations_looked_at_ += choice.looked_at;
         if (!choice.any_available)
             if (auto *unavailable = unavailable_at(product))
                 *unavailable = availability_;
         if (!choice.station) {
             if (carried && choice.any_available)
                 departure_waits_[product.id] = goals.tick;
+            none_for_the_next();
             return false;
         }
         const auto station = *choice.station;
@@ -278,8 +292,10 @@ bool Production::join_in_reach(Product &product, Goals &goals, std::vector<Vec2>
             enqueue(producers_[station], product.id);
             return true;
         }
-        if (!carried && std::ranges::none_of(movers, takes_an_order))
+        if (!carried && std::ranges::none_of(movers, takes_an_order)) {
+            none_for_the_next();
             return false;
+        }
         skipped_[station] = true;
         ++failed_searches_;
         if (carried && !searched) {
@@ -338,6 +354,7 @@ void Production::schedule(Product &product, Goals &goals) {
             return;
     } else if (joins) {
         const auto choice = station_for(product, floor, fleet);
+        stations_looked_at_ += choice.looked_at;
         product.producer = choice.station;
         if (!product.producer) {
             if (auto *unavailable = unavailable_at(product); unavailable && !choice.any_available)

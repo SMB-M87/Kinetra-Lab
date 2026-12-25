@@ -35,6 +35,7 @@ class Production {
     struct StationChoice {
         std::optional<std::size_t> station;
         bool any_available{};
+        std::size_t looked_at{};
     };
     StationChoice station_for(const Product &product, const FloorPlan &floor, const Fleet &fleet,
                               const std::vector<bool> &skipped = {}) const;
@@ -42,6 +43,7 @@ class Production {
     std::vector<std::uint64_t> carry_over(const Production &before, const CarriedPieces &pieces);
     void join_queues_with_a_mover() { joins_with_a_mover_ = true; }
     void look_at_reach_again() { reach_changed_ = true; }
+    std::size_t stations_looked_at() const { return stations_looked_at_; }
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in, std::size_t movers);
@@ -67,13 +69,15 @@ class Production {
     std::vector<std::pair<int, std::size_t>> movers_by_area_;
     std::uint64_t availability_{1};
     bool joins_with_a_mover_{}, reach_changed_{};
-    std::array<std::vector<std::uint64_t>, product_kind_count> unavailable_at_;
-    std::uint64_t *unavailable_at(const Product &product) {
+    using PerStep = std::array<std::vector<std::uint64_t>, product_kind_count>;
+    PerStep unavailable_at_, none_in_reach_at_;
+    std::size_t stations_looked_at_{};
+    static std::uint64_t *at_step(PerStep &steps, const Product &product) {
         const auto kind = std::size_t(product.kind);
-        return kind < unavailable_at_.size() && product.step < unavailable_at_[kind].size()
-                   ? &unavailable_at_[kind][product.step]
-                   : nullptr;
+        return kind < steps.size() && product.step < steps[kind].size() ? &steps[kind][product.step]
+                                                                        : nullptr;
     }
+    std::uint64_t *unavailable_at(const Product &product) { return at_step(unavailable_at_, product); }
 
     void enqueue(Producer &producer, std::uint64_t product);
     std::size_t rush_position(const Producer &producer) const;
