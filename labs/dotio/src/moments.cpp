@@ -9,7 +9,7 @@ namespace dotio {
 
 namespace {
 bool in_hunting_state(const Enemy &enemy) {
-    return enemy.is<Pursue>() || enemy.is<Attack>() || enemy.is<Kamikaze>();
+    return enemy.is<Pursue>() || enemy.is<Attack>() || enemy.is<Kamikaze>() || enemy.is<Hunt>();
 }
 }
 
@@ -26,7 +26,8 @@ Moment moment_of(MomentKind kind, const Enemy &enemy, Tracker<Enemy> &enemies) {
             .slot = static_cast<std::size_t>(&enemy - all.data()),
             .generation = enemy.generation(),
             .hunters_left = static_cast<std::size_t>(std::ranges::count_if(
-                all, [&](const Enemy &other) { return &other != &enemy && hunting(other); }))};
+                all, [&](const Enemy &other) { return &other != &enemy && hunting(other); })),
+            .size = enemy.body.radius / Enemy::radius};
 }
 
 }

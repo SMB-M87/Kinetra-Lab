@@ -1,5 +1,6 @@
 #pragma once
 #include "dotio/ai/pursuit_search.h"
+#include "dotio/ai/state.h"
 #include "dotio/difficulty.h"
 
 #include <kinetra/experiment/runner.h>
@@ -18,12 +19,10 @@
 #include <vector>
 
 namespace dotio::testing {
-inline constexpr std::size_t ai_state_count = 5;
-
 struct BehaviorRun {
     std::uint64_t ticks{};
     std::uint64_t enemy_ticks{}, resident_ticks{};
-    std::array<std::uint64_t, ai_state_count> state_ticks{};
+    std::array<std::uint64_t, EnemyStates::size> state_ticks{};
     std::uint64_t spawns{}, kills{}, contacts{}, kamikaze_contacts{}, retired{};
     double damage{};
     std::uint64_t deaths{}, arrows{};
@@ -68,11 +67,11 @@ class BenchAdapter {
 
     static constexpr std::string_view columns =
         "variant,scenario,seed,ticks,enemy_ticks,resident_ticks,wander_ticks,attack_ticks,pursue_ticks,"
-        "recover_ticks,kamikaze_ticks,spawns,kills,contacts,kamikaze_contacts,retired,damage,deaths,arrows,"
-        "sightings,pursuits,pursuit_found,pursuit_gave_up,pursuit_ticks,recoveries,recover_to_pursue,"
-        "recover_to_kamikaze,kamikazes,following_ticks,routeless_ticks,stuck,overlap_ticks,attack_distance,"
-        "attack_distance_ticks,fingerprint,turning_per_cell,peak_curvature,path_length_ratio,measured_legs,"
-        "smoothing_fallbacks,capture_gap,capture_optimal,uncaptured";
+        "recover_ticks,kamikaze_ticks,hunt_ticks,spawns,kills,contacts,kamikaze_contacts,retired,damage,"
+        "deaths,arrows,sightings,pursuits,pursuit_found,pursuit_gave_up,pursuit_ticks,recoveries,"
+        "recover_to_pursue,recover_to_kamikaze,kamikazes,following_ticks,routeless_ticks,stuck,"
+        "overlap_ticks,attack_distance,attack_distance_ticks,fingerprint,turning_per_cell,peak_curvature,"
+        "path_length_ratio,measured_legs,smoothing_fallbacks,capture_gap,capture_optimal,uncaptured";
 
     BenchAdapter(const kinetra::Experiment &experiment, std::span<const std::string> variant_settings,
                  double seconds);

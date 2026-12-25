@@ -495,8 +495,8 @@ class EvoSession final : public Session {
         theme_ = runtime.theme();
         const auto name_draft = name_draft_ ? std::optional<std::string_view>{*name_draft_} : std::nullopt;
         evo::render(
-            runtime, application_, guide_.view(), look_, settings_, menu_, census_state_, name_draft,
-            guide_.explaining(),
+            runtime, application_, guide_.view(), look_, settings_, menu_, census_state_,
+            guide_.shown_input(), name_draft, guide_.explaining(),
             [this, &runtime](const kinetra::Camera2D &camera) {
                 if (!end_card_.screen())
                     settings_.draw(runtime);

@@ -12,9 +12,11 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <sstream>
@@ -153,6 +155,203 @@ TEST_CASE("a bolt that leaves its enemy standing rings white, the one that takes
     CHECK(arena.feedback.rings()[1].at == at + arena.world->world_offset());
     check_color(arena.feedback.rings()[1].color, state_color::recover);
     CHECK(arena.feedback.shake().trauma() == 0);
+}
+
+TEST_CASE("a taken gift rings in its color and names what it gave where it lay, for a second (#478)") {
+    for (const auto &motion : {full, calm})
+        for (const auto kind : {GiftKind::mana, GiftKind::health}) {
+            Arena arena;
+            const Vec2 at = arena.player() + Vec2{25, 0};
+            arena.world->add_gift({.kind = kind, .position = at});
+            arena.world->get_player().*traits_of(kind).value -= traits_of(kind).amount;
+            arena.world->take_gifts();
+            REQUIRE(arena.kinds() == Kinds{MomentKind::gift});
+            arena.frame(motion);
+            CHECK(arena.rings(motion) == 1);
+            CHECK(arena.feedback.rings()[0].at == at);
+            check_color(arena.feedback.rings()[0].color, traits_of(kind).color);
+            const auto &label = arena.feedback.gift();
+            CHECK(label.at == at);
+            CHECK(label.taken == (kind == GiftKind::mana ? std::array{1, 0} : std::array{0, 1}));
+            REQUIRE(label.pop.started());
+            CHECK(label.pop.highlighted(calm));
+            CHECK(label.pop.scale(calm) == 1);
+            CHECK(label.pop.scale(full) > 1);
+            CHECK(arena.feedback.shake().trauma() == 0);
+            CHECK_FALSE(arena.feedback.pop().started());
+            arena.frame(motion, gift_text_seconds - 2 * frame_seconds);
+            CHECK(label.pop.started());
+            arena.frame(motion, 3 * frame_seconds);
+            CHECK_FALSE(label.pop.started());
+            CHECK(arena.rings(motion) == 0);
+        }
+}
+
+TEST_CASE("gifts taken together are all named, equal ones added up, until the text is gone (#478)") {
+    Arena arena;
+    auto &player = arena.world->get_player();
+    const auto &label = arena.feedback.gift();
+    const auto take = [&](std::initializer_list<GiftKind> kinds, Vec2 at) {
+        player.mana = player.health = 10;
+        for (const auto kind : kinds)
+            arena.world->add_gift({.kind = kind, .position = at});
+        arena.world->take_gifts();
+        REQUIRE(arena.kinds().size() == kinds.size());
+        arena.frame();
+    };
+    const Vec2 first = arena.player(), second = arena.player() + Vec2{20, 0};
+    take({GiftKind::health, GiftKind::mana, GiftKind::mana}, first);
+    CHECK(label.taken == std::array{2, 1});
+    CHECK(label.at == first);
+    CHECK(arena.rings() == 3);
+    arena.frame(full, gift_text_seconds / 2);
+    take({GiftKind::health}, second);
+    CHECK(label.taken == std::array{2, 2});
+    CHECK(label.at == second);
+    arena.frame(full, gift_text_seconds - 2 * frame_seconds);
+    CHECK(label.pop.started());
+    arena.frame(full, 3 * frame_seconds);
+    REQUIRE_FALSE(label.pop.started());
+    take({GiftKind::mana}, first);
+    CHECK(label.taken == std::array{1, 0});
+}
+
+TEST_CASE("a freed ally rings where its cage stands, and a fallen one says ALLY DOWN for a moment (#480)") {
+    Arena arena;
+    const Vec2 at = arena.player() + Vec2{200, 0};
+    arena.world->free_ally({.cell = {1, 1}, .position = at});
+    REQUIRE(arena.kinds() == Kinds{MomentKind::ally_freed});
+    arena.frame();
+    CHECK(arena.rings() == 1);
+    CHECK(arena.feedback.rings()[0].at == at);
+    CHECK(arena.feedback.rings()[0].size == doctest::Approx(1.9));
+    check_color(arena.feedback.rings()[0].color, ally_color::ally);
+    CHECK_FALSE(arena.feedback.pop().started());
+    for (int hit = 0; hit < Ally::full_hits; ++hit)
+        arena.world->ally().hit();
+    REQUIRE(arena.kinds() == Kinds{MomentKind::ally_fallen});
+    arena.frame();
+    CHECK(arena.rings() == 2);
+    CHECK(arena.feedback.text() == ally_down_text);
+    CHECK(arena.feedback.pop().started());
+    arena.frame(full, wave_text_seconds - 2 * frame_seconds);
+    CHECK(arena.feedback.pop().started());
+    arena.frame(full, 3 * frame_seconds);
+    CHECK_FALSE(arena.feedback.pop().started());
+}
+
+TEST_CASE("an announced hunter gives no ring where it waits (#479)") {
+    Arena arena;
+    dotio::testing::call_hunter(*arena.world);
+    REQUIRE(arena.kinds() == Kinds{MomentKind::hunter_called});
+    arena.frame();
+    CHECK(arena.rings() == 0);
+    CHECK_FALSE(arena.feedback.pop().started());
+}
+
+TEST_CASE(
+    "a wave is not cleared while a hunter lives, and is when the hunter falls last, also after it touched "
+    "the player (#479)") {
+    bool touched = false;
+    SUBCASE("without a touch") {
+    }
+    SUBCASE("with a touch after the last pursuer fell") {
+        touched = true;
+    }
+    Arena arena(wave_enemies);
+    auto &hunter = dotio::testing::send_hunter(*arena.world, arena.player() + Vec2{0, -200}, Vec2{640, 360});
+    for (auto &enemy : arena.world->get_enemies())
+        enemy.is_active = &enemy == &hunter;
+    std::vector<Enemy *> pursuers;
+    for (std::size_t slot = 0; pursuers.size() + 1 < wave_enemies; ++slot)
+        if (slot != *arena.world->hunts().slot())
+            pursuers.push_back(&arena.enemy(slot, {120.f + 60.f * float(slot), 0}, AiState::pursue));
+    arena.world->clear_moments();
+    arena.frame();
+    for (auto *pursuer : pursuers) {
+        arena.shoot(*pursuer);
+        REQUIRE_FALSE(pursuer->is_active);
+        arena.frame();
+    }
+    REQUIRE(arena.world->hunter() == &hunter);
+    CHECK_FALSE(arena.feedback.pop().started());
+    if (touched) {
+        hunter.body.position = arena.player() + Vec2{0, -40};
+        hunter.invulnerable = false;
+        hunter.tick();
+        REQUIRE(std::ranges::count(arena.kinds(), MomentKind::player_hit) == 1);
+        arena.frame();
+        REQUIRE(arena.world->hunter() == &hunter);
+        CHECK_FALSE(arena.feedback.pop().started());
+    }
+    hunter.hits_remaining = 1;
+    arena.shoot(hunter);
+    REQUIRE_FALSE(arena.world->hunter());
+    const int rings = arena.rings();
+    arena.frame();
+    CHECK(arena.rings() == rings + 1);
+    CHECK(arena.feedback.text() == wave_text);
+}
+
+TEST_CASE("ALLY DOWN does not take the place of ROUND OVER (#480)") {
+    Arena arena;
+    arena.world->free_ally({.cell = {1, 1}, .position = arena.player() + Vec2{200, 0}});
+    for (int hit = 0; hit < Ally::full_hits; ++hit)
+        arena.world->ally().hit();
+    arena.world->get_player().health = 5;
+    arena.arrow();
+    arena.world->add_moment({.kind = MomentKind::ally_fallen, .at = arena.player()});
+    REQUIRE(arena.world->round_over());
+    arena.frame();
+    CHECK(arena.feedback.text() == round_text);
+}
+
+TEST_CASE("a cage that stays closed says why above it while the player touches it, and a second longer "
+          "(#480)") {
+    Arena arena;
+    const Vec2 at = arena.player() + Vec2{30, 0};
+    const auto &label = arena.feedback.cage();
+    const auto touch = [&] {
+        arena.world->add_moment({.kind = MomentKind::cage_closed, .at = at});
+        arena.frame();
+    };
+    CHECK_FALSE(label.pop.started());
+    touch();
+    REQUIRE(label.pop.started());
+    CHECK(label.at == at);
+    CHECK(arena.rings() == 0);
+    CHECK_FALSE(arena.feedback.pop().started());
+    CHECK(label.pop.scale(full) > 1);
+    for (int frame = 0; frame < 90; ++frame)
+        touch();
+    CHECK(label.pop.started());
+    CHECK_MESSAGE(label.pop.scale(full) == 1, "the text starts again on every touch");
+    arena.frame(full, cage_text_seconds - 2 * frame_seconds);
+    CHECK(label.pop.started());
+    arena.frame(full, 3 * frame_seconds);
+    CHECK_FALSE(label.pop.started());
+}
+
+TEST_CASE("the ring of a hit or a kill is as large as its enemy, and a large gift counts for two (#479)") {
+    for (const bool elite : {false, true}) {
+        CAPTURE(elite);
+        const float size = elite ? 1.4f : 1;
+        Arena arena;
+        auto &enemy = arena.enemy(0, {200, 0}, AiState::attack, 2);
+        enemy.set_elite(elite);
+        arena.shoot(enemy);
+        arena.shoot(enemy);
+        REQUIRE(arena.kinds() == Kinds{MomentKind::enemy_hit, MomentKind::kill});
+        arena.frame();
+        CHECK(arena.feedback.rings()[0].size == doctest::Approx(size));
+        CHECK(arena.feedback.rings()[1].size == doctest::Approx(size));
+        arena.world->get_player().mana = arena.world->get_player().health = 10;
+        arena.world->add_gift({.kind = GiftKind::mana, .position = arena.player(), .large = elite});
+        arena.world->take_gifts();
+        arena.frame();
+        CHECK(arena.feedback.rings()[2].size == doctest::Approx(size));
+        CHECK(arena.feedback.gift().taken == std::array{elite ? 2 : 1, 0});
+    }
 }
 
 TEST_CASE("the death shakes at full, flashes and says ROUND OVER until the feedback is cleared") {
@@ -648,4 +847,23 @@ TEST_CASE("a moment's text stays on the screen and off the HUD wherever the bars
                             CHECK(clear_of(*map));
                     }
     }
+}
+
+TEST_CASE(
+    "a gift left lying at a full bar shows nothing, and a new round drops the text of a taken one (#478)") {
+    Arena arena;
+    arena.world->add_gift({.kind = GiftKind::mana, .position = arena.player()});
+    arena.world->take_gifts();
+    arena.frame();
+    CHECK(arena.rings() == 0);
+    CHECK_FALSE(arena.feedback.gift().pop.started());
+    arena.world->get_player().mana = 10;
+    arena.world->take_gifts();
+    arena.frame();
+    CHECK(arena.rings() == 1);
+    REQUIRE(arena.feedback.gift().pop.started());
+    arena.world->reset();
+    arena.frame();
+    CHECK(arena.rings() == 0);
+    CHECK_FALSE(arena.feedback.gift().pop.started());
 }
