@@ -17,8 +17,7 @@ kinetra::Vec2 limit_coordinates(kinetra::Vec2 point) {
 
 OpenTerrain::OpenTerrain(std::uint32_t seed, float clearance, float smallest_rock, float largest_rock,
                          bool with_regions)
-    : seed_(seed), clearance_(clearance), smallest_rock_(smallest_rock), largest_rock_(largest_rock),
-      with_regions_(with_regions) {
+    : layout_{seed, clearance, smallest_rock, largest_rock, with_regions} {
 }
 
 kinetra::GridCell OpenTerrain::cell(kinetra::Vec2 point) {
@@ -26,20 +25,21 @@ kinetra::GridCell OpenTerrain::cell(kinetra::Vec2 point) {
 }
 
 OpenTile OpenTerrain::generate(kinetra::GridCell grid) const {
-    std::seed_seq seed{seed_, static_cast<std::uint32_t>(grid.column), static_cast<std::uint32_t>(grid.row)};
+    std::seed_seq seed{layout_.seed, static_cast<std::uint32_t>(grid.column),
+                       static_cast<std::uint32_t>(grid.row)};
     std::mt19937 random(seed);
     const auto center = kinetra::grid_cell_center(grid, tile_size);
     constexpr float half = tile_size / 2;
     constexpr kinetra::Vec2 extents{half, half};
     OpenTile tile{{center - extents, center + extents}, {}, kinetra::uniform_unit(random) < .5f};
-    const float radius = kinetra::uniform_between(random, smallest_rock_, largest_rock_);
-    const float room = half - radius - clearance_;
+    const float radius = kinetra::uniform_between(random, layout_.smallest_rock, layout_.largest_rock);
+    const float room = half - radius - layout_.clearance;
     if (radius > 0 && room > 0) {
         const kinetra::Vec2 offset{kinetra::uniform_between(random, -room, room),
                                    kinetra::uniform_between(random, -room, room)};
         tile.rock = {center + offset, radius};
     }
-    if (with_regions_) {
+    if (layout_.with_regions) {
         const auto walls = region_walls(tile.area.expanded({region_wall_reach, region_wall_reach}));
         if (walls.size() > tile.wall_boxes.size())
             throw std::logic_error("A tile of the large world lists more walls than it holds");
@@ -51,17 +51,24 @@ OpenTile OpenTerrain::generate(kinetra::GridCell grid) const {
     return tile;
 }
 
-template <class Visit> void OpenTerrain::reveal_each(kinetra::Aabb area, Visit visit) {
-    constexpr float maximum_view_half = 256;
+std::optional<OpenTerrain::Cells> OpenTerrain::cells_near_middle(kinetra::Aabb area, float farthest) {
     if (!std::isfinite(area.min.x) || !std::isfinite(area.min.y) || !std::isfinite(area.max.x) ||
         !std::isfinite(area.max.y))
-        return;
+        return std::nullopt;
     area = {limit_coordinates(area.min), limit_coordinates(area.max)};
     const auto view = area.center();
-    constexpr kinetra::Vec2 limit{maximum_view_half, maximum_view_half};
+    const kinetra::Vec2 limit{farthest, farthest};
     const auto low = view - limit, high = view + limit;
-    const auto first = cell({std::max(area.min.x, low.x), std::max(area.min.y, low.y)});
-    const auto last = cell({std::min(area.max.x, high.x), std::min(area.max.y, high.y)});
+    return Cells{cell({std::max(area.min.x, low.x), std::max(area.min.y, low.y)}),
+                 cell({std::min(area.max.x, high.x), std::min(area.max.y, high.y)})};
+}
+
+template <class Visit> void OpenTerrain::reveal_each(kinetra::Aabb area, Visit visit) {
+    constexpr float maximum_view_half = 256;
+    const auto cells = cells_near_middle(area, maximum_view_half);
+    if (!cells)
+        return;
+    const auto [first, last] = *cells;
     for (int x = first.column; x <= last.column; ++x) {
         auto tile = tiles_.lower_bound({x, first.row});
         for (int y = first.row; y <= last.row; ++y) {
@@ -121,6 +128,29 @@ const OpenTile *OpenTerrain::at(kinetra::Vec2 point) const {
     const auto grid = cell(point);
     const auto found = tiles_.find({grid.column, grid.row});
     return found == tiles_.end() ? nullptr : &found->second;
+}
+
+void TerrainLook::prepare(const OpenTerrain &terrain, const OpenTerrain::Cells &cells) {
+    if (layout_ != terrain.layout_) {
+        unrevealed_.clear();
+        layout_ = terrain.layout_;
+    }
+    if (unrevealed_.size() > kept_tiles)
+        std::erase_if(unrevealed_, [&](const auto &entry) {
+            const auto [x, y] = entry.first;
+            return x < cells.first.column || x > cells.last.column || y < cells.first.row ||
+                   y > cells.last.row;
+        });
+}
+
+const OpenTile &TerrainLook::tile(const OpenTerrain &terrain, kinetra::GridCell cell) {
+    const std::pair key{cell.column, cell.row};
+    if (const auto revealed = terrain.tiles_.find(key); revealed != terrain.tiles_.end())
+        return revealed->second;
+    auto tile = unrevealed_.lower_bound(key);
+    if (tile == unrevealed_.end() || tile->first != key)
+        tile = unrevealed_.emplace_hint(tile, key, terrain.generate(cell));
+    return tile->second;
 }
 
 }

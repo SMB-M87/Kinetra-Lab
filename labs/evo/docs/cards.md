@@ -1258,6 +1258,13 @@ why: A crowd eats its ground bare, and hunters go where the crowd is.
 try: Drop food in an empty corner and watch the squares light up.
 ```
 
+```card id=evo.lab.see_ground
+title: GROUND
+what: How rich the soil is, a percentage per square: 100 is ordinary, 0 is worn out.
+why: Eating, feet and smoke wear it; ash and bodies left lying feed it. Food grows best where it is rich.
+try: Compare the squares around a busy camp with those where nobody comes.
+```
+
 ```card id=evo.lab.rules
 title: RULES
 what: Opens and closes the world's four rules: food, mutation, night hunters and speed.
@@ -1269,7 +1276,7 @@ try: Press RULES, drag FOOD GROWS to the left and watch the hungry spread out.
 title: WORLD RULES
 what: Four rules of this world; the small mark on a track is the value the world began with.
 why: The rules shape who lives and breeds; the creatures' brains stay their own.
-try: Drag a knob, press its track or turn the wheel over it. TAB picks one, Q and E move it.
+try: Drag a knob, press its track or turn the wheel over it. R picks one, Q and E move it.
 ```
 
 ```card id=evo.lab.rule_food
@@ -1340,6 +1347,13 @@ title: Family line
 what: Joins a living parent and its living child; gold for the followed creature's own.
 why: Children start beside their parent and carry a changed copy of its brain.
 try: Follow a creature and count its gold lines.
+```
+
+```card id=evo.overlay.ground
+title: Ground
+what: How rich this soil is in percent; the paler, the poorer. Zoomed out, a square is an average.
+why: Less food grows on poor soil. Worn soil recovers to what its own place gives, less in some.
+try: Come back to a square after a camp has left it.
 ```
 
 ```card id=evo.overlay.density
@@ -1708,6 +1722,13 @@ title: Debug button
 what: Opens the debug menu, in Debug Mode; Shift+Ctrl does too.
 why: The debug menu runs time and shows the layers.
 try: Open it and press SINGLE TICK while paused.
+```
+
+```card id=evo.settings.view
+title: View
+what: Shows the world from straight above (2D), tilted (2.5D) or in perspective (3D); TAB switches.
+why: Only the camera moves; the creatures live the same run whichever view you choose.
+try: Follow a creature and press TAB; the third press brings you back.
 ```
 
 ```card id=evo.settings.statistics

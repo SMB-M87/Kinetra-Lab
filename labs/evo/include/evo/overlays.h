@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -34,6 +35,7 @@ Grid food_grid(const World &world, kinetra::Aabb area, float cell);
 Grid light_grid(const World &world, kinetra::Aabb area, float cell);
 Grid smoke_grid(const World &world, kinetra::Aabb area, float cell);
 Grid density_grid(const World &world, kinetra::Aabb area, float cell);
+std::optional<Grid> richness_grid(const World &world, kinetra::Aabb area, float cell);
 
 struct FamilyLink {
     std::uint32_t parent{}, child{};
@@ -60,7 +62,6 @@ struct HeardCall {
 };
 std::vector<HeardCall> heard_calls(const World &world);
 
-float most_energy(const Creature &creature, const WorldSettings &settings);
 float energy_share(const Creature &creature, const WorldSettings &settings);
 
 struct TerritoryGrid {

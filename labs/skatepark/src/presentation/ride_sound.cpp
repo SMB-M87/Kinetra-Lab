@@ -120,6 +120,11 @@ RideCue fall_cue() {
 RideSound::RideSound(const Park &park, const ParkScene &place, bool silent)
     : rolling_{.tone = rolling_tone(floor_, 0, 0)}, grinding_{.tone = grinding_tone(edge_, 0)},
       off_the_edge_seconds_(feel::grind_break_seconds), silent_(silent) {
+    hear(park, place);
+}
+
+void RideSound::hear(const Park &park, const ParkScene &place) {
+    surfaces_.clear();
     for (std::size_t part = 0; part < park.size(); ++part) {
         const auto built = solids(park[part]);
         for (std::size_t each = 0; each < built.size(); ++each)

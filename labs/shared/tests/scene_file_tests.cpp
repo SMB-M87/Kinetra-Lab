@@ -173,6 +173,59 @@ TEST_CASE("The envelope's own problems") {
     }
 }
 
+TEST_CASE("A deeply nested format or version is a problem and not a crash") {
+    constexpr std::size_t deep = 1'000'000;
+    const auto nested = std::string(deep, '[') + std::string(deep, ']');
+    const auto format = decode_scene("{\"format\": " + nested + "}", "demo.scene");
+    CHECK(format.status == Document::Read::unreadable);
+    CHECK(format.problems == std::vector<SceneProblem>{{"/format", "an array is not \"demo.scene\""}});
+    const auto version =
+        decode_scene("{\"format\": \"demo.scene\", \"version\": " + nested + "}", "demo.scene");
+    CHECK(version.status == Document::Read::unreadable);
+    CHECK(version.problems ==
+          std::vector<SceneProblem>{{"/version", "an array is not a version (1 or more)"}});
+}
+
+TEST_CASE("Deep nesting anywhere in a scene file is a problem that names the kind, never a crash") {
+    constexpr std::size_t deep = 200'000;
+    const auto list = std::string(deep, '[') + std::string(deep, ']');
+    std::string object;
+    for (std::size_t each = 0; each < deep; ++each)
+        object += "{\"a\":";
+    object += "1" + std::string(deep, '}');
+    const auto file = [](const std::string &format, const std::string &version, const std::string &name,
+                         const std::string &rest) {
+        return "{\"format\": " + format + ", \"version\": " + version + ", \"name\": " + name + rest + "}";
+    };
+    const std::string known = "\"demo.scene\"", data = ", \"data\": {}";
+    const std::vector<std::pair<std::string, std::string>> nestings{{list, "an array"},
+                                                                    {object, "an object"}};
+    for (const auto &[nested, kind] : nestings) {
+        CAPTURE(kind);
+        const std::vector<std::pair<std::string, std::string>> broken{
+            {"/format", file(nested, "1", "\"a\"", data)},
+            {"/version", file(known, nested, "\"a\"", data)},
+            {"/name", file(known, "1", nested, data)},
+            {"/summary", file(known, "1", "\"a\"", ", \"summary\": " + nested + data)},
+        };
+        for (const auto &[where, text] : broken) {
+            CAPTURE(where);
+            const auto scene = decode_scene(text, "demo.scene");
+            REQUIRE_FALSE(scene.problems.empty());
+            CHECK(scene.problems.front().where == where);
+            CHECK(scene.problems.front().message.starts_with(kind));
+            CHECK(scene.problems.front().message.size() < 100);
+        }
+        const auto unknown =
+            decode_scene(file(known, "1", "\"a\"", ", \"more\": " + nested + data), "demo.scene");
+        REQUIRE(unknown.problems.size() == 1);
+        CHECK(unknown.problems.front().message.size() < 100);
+    }
+    const auto rows = decode_scene(file(known, "1", "\"a\"", ", \"data\": " + list), "demo.scene");
+    CHECK(rows.status == Document::Read::unreadable);
+    CHECK(rows.problems == std::vector<SceneProblem>{{"/data", "an array, expected an object"}});
+}
+
 TEST_CASE("Decoding never touches a store") {
     MemoryStore store;
     store.write("demo/scenes/broken.json", "{");

@@ -1,4 +1,5 @@
 #pragma once
+#include "i4sim/simulation/floor_change.h"
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/stall_detector.h>
 
@@ -22,6 +23,7 @@ enum class EventKind {
     right_of_way_granted,
     right_of_way_ended,
     safety_stop,
+    floor_changed,
 };
 
 using StallReason = kinetra::StallReason;
@@ -57,6 +59,7 @@ struct SimulationEvent {
     bool passing{};
     std::optional<StallDetails> stall{};
     std::optional<MakeWayEnd> make_way_end{};
+    std::optional<FloorChange> floor_change{};
 };
 
 constexpr std::string_view name(EventKind kind) {
@@ -85,6 +88,8 @@ constexpr std::string_view name(EventKind kind) {
         return "right_of_way_ended";
     case EventKind::safety_stop:
         return "safety_stop";
+    case EventKind::floor_changed:
+        return "floor_changed";
     }
     return "unknown";
 }

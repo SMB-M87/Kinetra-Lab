@@ -4,6 +4,7 @@
 #include "evo/hand.h"
 #include "evo/ladder.h"
 #include "evo/lineage.h"
+#include "evo/newcomer.h"
 #include "evo/observatory.h"
 #include "evo/overlays.h"
 #include "evo/rules.h"
@@ -14,6 +15,7 @@
 #include <kinetra/view/camera.h>
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/frame_rate.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/time_control.h>
 #include <kinetra/view/timing.h>
 #include <kinetra/view/zoom_control.h>
@@ -34,13 +36,20 @@
 
 namespace evo {
 
+struct Choice {
+    std::optional<std::uint32_t> creature{};
+};
+
 struct Commands {
     std::optional<kinetra::Vec2> select{};
+    std::optional<Choice> choose{};
     std::optional<kinetra::Vec2> hand{};
     std::optional<HandTool> pick{};
     float zoom_steps{};
     kinetra::Vec2 pan{};
     kinetra::Vec2 drag{};
+    kinetra::Vec2 drag_at{};
+    kinetra::SceneView view{};
     bool toggle_camera_lock{};
     bool next_cluster{};
     std::optional<kinetra::Vec2> look_at{};
@@ -58,7 +67,7 @@ enum class View : std::uint8_t { play, lab };
 enum class LabTab : std::uint8_t { senses, goal, brain };
 inline constexpr std::size_t lab_tab_count = 3;
 
-enum class SeeLayer : std::uint8_t { senses, goals, trails, family, density };
+enum class SeeLayer : std::uint8_t { senses, goals, trails, family, density, ground };
 inline constexpr std::array<SeeLayer, 5> see_layers{SeeLayer::senses, SeeLayer::goals, SeeLayer::trails,
                                                     SeeLayer::family, SeeLayer::density};
 std::string_view see_label(SeeLayer layer);
@@ -181,6 +190,7 @@ class Application {
     std::string_view name_of(std::uint32_t id) const;
     std::string_view selected_name() const;
     void rename_selected(std::string_view text);
+    void send(const Newcomer &newcomer);
     bool camera_locked() const { return camera_locked_; }
     void clear_selection() {
         selected_.reset();
@@ -188,6 +198,7 @@ class Application {
         following_line_ = false;
     }
     void follow(std::uint32_t id);
+    std::optional<std::uint32_t> creature_near(kinetra::Vec2 point) const;
 
     bool one_line() const;
     bool following_line() const { return following_line_; }
@@ -220,7 +231,7 @@ class Application {
     Walks walks_;
     View view_{View::play};
     bool panel_open_{true};
-    bool trails_{}, family_{}, density_{};
+    bool trails_{}, family_{}, density_{}, ground_{};
     kinetra::RunClock run_{static_cast<double>(real_time_ups)};
     kinetra::TimeControl time_;
     kinetra::RateCounter update_rate_{1};
@@ -272,7 +283,7 @@ class Application {
     };
     std::vector<Stride> gait_, gait_spare_;
 
-    void select(kinetra::Vec2 point);
+    void choose(Choice choice);
     void sample();
     void remember_poses();
     void forget_poses();

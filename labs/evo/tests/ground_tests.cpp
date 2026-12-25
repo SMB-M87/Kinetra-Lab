@@ -29,6 +29,10 @@ namespace {
 using evo::testing::bare;
 using evo::testing::run;
 using evo::testing::stored;
+using evo::testing::stores::changed;
+using evo::testing::stores::hex;
+using evo::testing::stores::restored;
+using evo::testing::stores::with_cells;
 
 constexpr kinetra::Vec2 here{4, 4}, there{-4, 4}, beyond{-4, -4};
 
@@ -52,31 +56,6 @@ evo::WorldSettings with_ground(evo::WorldSettings settings, evo::GroundMode mode
 evo::WorldSettings untouched(evo::WorldSettings settings) {
     settings.ground.feet = settings.ground.ash = settings.ground.smoke = 0;
     return settings;
-}
-
-evo::World restored(const std::string &text, const evo::WorldSettings &rules) {
-    std::istringstream in(text);
-    return evo::World::restored(in, rules);
-}
-
-std::string changed(std::string text, const std::string &from, const std::string &to) {
-    const auto at = text.find(from);
-    REQUIRE(at != std::string::npos);
-    return text.replace(at, from.size(), to);
-}
-
-std::string hex(float value) {
-    std::ostringstream out;
-    out << std::hex << std::setw(8) << std::setfill('0') << std::bit_cast<std::uint32_t>(value);
-    return out.str();
-}
-
-std::string with_cells(const std::string &text, const std::vector<std::array<int, 2>> &cells,
-                       float richness) {
-    std::string lines = "\nground " + std::to_string(cells.size()) + "\n";
-    for (const auto &[column, row] : cells)
-        lines += "g " + std::to_string(column) + ' ' + std::to_string(row) + ' ' + hex(richness) + '\n';
-    return changed(text, "\nground 0\n", lines);
 }
 
 std::string without_ground(std::string text) {
@@ -148,7 +127,8 @@ evo::World with_camp(const evo::WorldSettings &settings, const Site &site, float
     const auto at = ' ' + hex(site.center.x) + ' ' + hex(site.center.y) + ' ';
     camp += site.field ? " 1" + at + "6 " + hex(settings.ripen_seconds) : " 0";
     camp += site.kiln ? " 1" + at + hex(settings.smelt_seconds) + " 0" : " 0";
-    auto text = changed(stored(world), "\ncamps 0", camp + " 0");
+    camp += settings.habitat == evo::Habitat::regions ? " 0 0" : " 0";
+    auto text = changed(stored(world), "\ncamps 0", camp);
     if (worn != 1)
         text = with_cells(text, {{0, 0}}, worn);
     return restored(text, settings);
@@ -273,7 +253,6 @@ TEST_CASE("the share of the food that falls on a cell follows its richness, and 
         std::array<float, 4> fallen{};
         for (int piece = 0; piece < pieces; ++piece)
             ++fallen[ground.choose(places).value_or(3)];
-        CHECK(static_cast<float>(ground.state().barren) == fallen[3]);
         for (auto &share : fallen)
             share /= pieces;
         return fallen;
@@ -435,6 +414,62 @@ TEST_CASE("the ash of a burning fire feeds the camp's cell (#632)") {
     CHECK(cold.ground()->richness(here) == 1);
 }
 
+TEST_CASE("a fire feeds its cell on the river's bank as fast as in the meadow (#632)") {
+    auto settings = camp_ground();
+    settings.habitat = evo::Habitat::regions;
+    settings.half_extents = evo::WorldSettings{}.half_extents;
+    settings.start = evo::Region::river;
+    settings.ground.ash = evo::GroundSettings{}.ash;
+    const auto bank = evo::region_place(evo::Region::river).start;
+    constexpr kinetra::Vec2 meadow{-20, 4};
+    REQUIRE(evo::ground_place(settings.ground, bank).recovery == 2);
+    REQUIRE(evo::ground_place(settings.ground, meadow).recovery == 1);
+    for (const auto fire : {bank, meadow}) {
+        CAPTURE(fire.x);
+        auto burning = with_camp(settings, {fire, true}), cold = with_camp(settings, {fire, false});
+        for (auto *world : {&burning, &cold})
+            run(*world, 60 * 60);
+        REQUIRE(burning.camps().size() == 1);
+        REQUIRE(burning.camps()[0].fire);
+        CHECK(burning.ground()->richness(fire) == doctest::Approx(1 + 60 * (1.5f - 1) / 300).epsilon(0.005));
+        CHECK(cold.ground()->richness(fire) == 1);
+    }
+}
+
+TEST_CASE("fed ground fades alike everywhere, and what wears a place is held against its own recovery "
+          "(#632)") {
+    constexpr kinetra::Vec2 meadow{4, 4}, bank{12, 4}, rift{-124, 4};
+    const evo::GroundSettings settings;
+    const auto after = [&](kinetra::Vec2 point, float start, auto each_second) {
+        evo::Ground ground(settings, 14, {32, 20}, 1, true);
+        const float own = ground.richness(point);
+        ground.enrich(point, start);
+        for (int second = 0; second < 30; ++second) {
+            each_second(ground);
+            ground.recover();
+        }
+        return ground.richness(point) - own;
+    };
+    const auto rest = [](evo::Ground &) {};
+    for (const auto point : {meadow, bank})
+        CHECK(after(point, 0.3f, rest) == doctest::Approx(0.3f - 30 / 300.f).epsilon(1e-3));
+
+    const auto kiln = [&](kinetra::Vec2 at) { return [at](evo::Ground &ground) { ground.smoke(at, 1); }; };
+    CHECK(after(meadow, 0, kiln(meadow)) == doctest::Approx(-30 * (1.5f - 1) / 300).epsilon(1e-3));
+    CHECK(after(bank, 0, kiln(bank)) == 0);
+    CHECK(after(rift, 0, kiln(rift)) == doctest::Approx(-30 * (1.5f - 0.25f) / 300).epsilon(1e-3));
+
+    const auto two = [](kinetra::Vec2 at) {
+        return [at](evo::Ground &ground) {
+            ground.tread(at);
+            ground.tread(at);
+        };
+    };
+    CHECK(after(meadow, 0, two(meadow)) == 0);
+    CHECK(after(bank, 0, two(bank)) == 0);
+    CHECK(after(rift, 0, two(rift)) == doctest::Approx(-30 * (0.4f - 0.25f) / 300).scale(0).epsilon(1e-2));
+}
+
 TEST_CASE("the smoke of a working kiln wears the cells it reaches (#632)") {
     auto settings = camp_ground();
     auto plain = with_camp(settings, {here, true, false, true});
@@ -461,6 +496,41 @@ TEST_CASE("a field on worn ground ripens more slowly, and a watched one as ever 
     CHECK(fresh_field.tally().ripened == 4);
     CHECK(worn.tally().ripened == 1);
     CHECK(watched.tally().ripened == 4);
+}
+
+TEST_CASE("a field and the hand give as much food in the deepest winter as without seasons (#632)") {
+    const auto plain = camp_ground(evo::GroundMode::off);
+    auto winter = plain;
+    winter.climate = {true, 1e6f, 1, here.y / 1.5f};
+    const Site field{here, false, true};
+    auto ordinary = with_camp(plain, field), cold = with_camp(winter, field);
+    REQUIRE(cold.season(here).value_or(1) < 0.001f);
+    for (auto *world : {&ordinary, &cold}) {
+        run(*world, 13 * 60);
+        CHECK(world->tally().ripened == 4);
+        CHECK(world->food().size() + world->tally().eaten == 4);
+        CHECK(world->scatter_food(here) == plain.hand_pieces);
+    }
+}
+
+TEST_CASE("smoke smothers the pieces of a season, not those that the season refuses (#632)") {
+    auto settings = camp_ground();
+    settings.food_per_second = 120;
+    settings.smelt_seconds = 1000;
+    settings.smoke_reach = 1000;
+    settings.climate = {true, 40, 1, 1e6f};
+    auto world = with_camp(settings, {here, true, false, true});
+    run(world, 1);
+    REQUIRE(world.camps()[0].kiln->working);
+    const auto lying = world.food().size();
+    double before = 0;
+    for (const double season : {1.5, 1.5, 0.5, 0.5}) {
+        run(world, 10 * 60);
+        const auto smothered = static_cast<double>(world.tally().smothered);
+        CHECK(smothered - before == doctest::Approx(season * 1200).epsilon(0.08));
+        before = smothered;
+    }
+    CHECK(world.food().size() == lying);
 }
 
 TEST_CASE("a stored world with a ground goes on as the world that ran on (#632)") {
@@ -512,7 +582,7 @@ TEST_CASE("a stored ground that names something unknown or out of range is refus
     check_refused(changed(text, ordinary, "balance " + hex(0)), "Invalid settings of the ground");
     check_refused(changed(text, "cell " + hex(8), "cell " + hex(0.5f)), "Invalid settings of the ground");
     check_refused(changed(text, "ground on", "ground off"), "is neither watch nor on");
-    check_refused(changed(text, "layers ground on", "layers"), "names no 'ground'");
+    check_refused(changed(text, "layers ground on", "layers"), "names no layer of the world");
     check_refused(changed(text, "\nground 0", "\nground 1\ng 0 0 " + hex(2)), "is no richness");
     check_refused(changed(text, "\nground 0", "\nground 1\ng 0 0 " + hex(-1)), "is no richness");
     check_refused(changed(text, "\nground 0", "\nground 2\ng 0 0 " + hex(0) + "\ng 0 0 " + hex(0)),
@@ -555,9 +625,10 @@ TEST_CASE(
         auto ground = fresh();
         ground.enrich(here, first - 1);
         ground.enrich(there, second - 1);
+        int lost = 0;
         for (int piece = 0; piece < pieces; ++piece)
-            ground.choose(std::span(places).first(count));
-        return static_cast<double>(ground.state().barren) / pieces;
+            lost += ground.choose(std::span(places).first(count)) ? 0 : 1;
+        return static_cast<double>(lost) / pieces;
     };
     CHECK(refused(1, 1, 1) == 0);
     CHECK(refused(1, 1, 2) == 0);
@@ -974,16 +1045,16 @@ TEST_CASE("a store beyond the rift wears as an ordinary meal, though no food gro
         world.tick();
     REQUIRE(world.beyond_rift());
     CHECK(world.ground()->state().cells.empty());
-    const auto cells_beyond = [&] {
+    const auto pieces_beyond = [&] {
         return std::ranges::count_if(
             world.food(), [&](kinetra::Vec2 piece) { return piece.x > world.beyond_rift()->min.x; });
     };
-    const auto store = cells_beyond();
+    const auto store = pieces_beyond();
     REQUIRE(store == settings.food_at_start / 4);
     run(world, 600);
-    REQUIRE(cells_beyond() < store);
+    REQUIRE(pieces_beyond() < store);
     CHECK(worn_ground(world) ==
-          doctest::Approx(static_cast<float>(store - cells_beyond()) * world.ground()->meal(1))
+          doctest::Approx(static_cast<float>(store - pieces_beyond()) * world.ground()->meal(1))
               .epsilon(0.01)
               .scale(0));
 }

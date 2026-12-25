@@ -10,6 +10,7 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -28,12 +29,20 @@ struct TopBar {
 TopBar top_bar(const Application &application, kinetra::Vec2 viewport);
 float chrome_bottom(const Application &application, kinetra::Vec2 viewport);
 
+std::span<const SeeLayer> see_row_layers(const Application &application);
+
+struct GroundLegend {
+    kinetra::ui::Rect bounds;
+    std::vector<kinetra::Vec2> marks;
+};
+
 struct SeeRow {
     bool strip{};
     kinetra::ui::Rect bounds;
     kinetra::Vec2 label{};
-    std::array<kinetra::ui::Rect, see_layers.size()> buttons{};
+    std::vector<kinetra::ui::Rect> buttons;
     float longest_scroll{};
+    std::optional<GroundLegend> ground;
 };
 std::optional<SeeRow> see_row(const Application &application, kinetra::Vec2 viewport,
                               const HandControls *controls, const kinetra::ui::Theme &theme);

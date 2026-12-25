@@ -1,3 +1,4 @@
+#include "evo/newcomer.h"
 #include "evo/tick_systems.h"
 #include "evo/world.h"
 #include "random_state.h"
@@ -142,7 +143,8 @@ template <class Counts, class Visit> void each_count(Counts &tally, bool with_ha
     auto &[births, starved, aged, eaten, caught, rescued, stones_collected, wedges_crafted, wedges_used,
            useful_wedges, gathered, delivered, tries, found, fires_lit, huts, fields, carts, sown, ripened,
            kilns, smelted, engines, engine_sown, smothered, mines, mined, scattered, hand_fires, hand_stones,
-           hand_wood, droughts, hand_hunters, nights, night_hunters, crossings] = tally;
+           hand_wood, droughts, hand_hunters, nights, night_hunters, crossings, newcomers] = tally;
+    static_cast<void>(newcomers);
     static_cast<void>(crossings);
     static_cast<void>(nights);
     static_cast<void>(night_hunters);
@@ -165,14 +167,19 @@ template <class Counts, class Visit> void each_hand_count(Counts &tally, Visit v
     visit(std::string_view("wood"), tally.hand_wood);
     visit(std::string_view("droughts"), tally.droughts);
     visit(std::string_view("hunters"), tally.hand_hunters);
+    visit(std::string_view("newcomers"), tally.newcomers);
 }
 
-constexpr std::string_view drought_key = "drought_ticks";
+constexpr std::string_view drought_key = "drought_ticks", arrival_key = "newcomer_";
 
 constexpr std::string_view night_first_key = "night_first", night_pack_key = "night_pack";
 
 constexpr std::string_view food_key = "food", mutation_key = "mutation", hunters_key = "hunters",
                            auto_word = "auto", off_key = "off";
+
+std::string arrival_name(std::size_t slot) {
+    return std::string(arrival_key) + std::to_string(first_newcomer_tribe + slot);
+}
 
 bool with_hand_counts(const Tally &tally) {
     bool any = false;
@@ -629,7 +636,12 @@ void put_plants(std::ostream &out, const PlantsState &state) {
     }
 }
 
-constexpr std::string_view ground_key = "ground", barren_key = "barren";
+constexpr std::string_view ground_key = "ground", barren_key = "barren", seasons_key = "seasons",
+                           carcasses_key = "carcasses", growth_key = "growth";
+constexpr std::array<std::string_view, region_count> richness_keys{"meadow_richness", "maze_richness",
+                                                                   "rift_richness", "river_richness"};
+constexpr std::array<std::string_view, region_count> recovery_keys{"meadow_recovery", "maze_recovery",
+                                                                   "rift_recovery", "river_recovery"};
 
 template <class Settings, class Visit> void each_ground_number(Settings &ground, Visit visit) {
     visit("cell", ground.cell);
@@ -639,17 +651,68 @@ template <class Settings, class Visit> void each_ground_number(Settings &ground,
     visit("feet", ground.feet);
     visit("ash", ground.ash);
     visit("smoke", ground.smoke);
+    for (std::size_t place = 0; place < region_count; ++place) {
+        visit(richness_keys[place], ground.places[place].richness);
+        visit(recovery_keys[place], ground.places[place].recovery);
+    }
+    visit("river_reach", ground.river_reach);
 }
 
-void put_layers(std::ostream &out, const GroundSettings &settings, const GroundState &ground) {
+template <class Settings, class Visit> void each_climate_number(Settings &climate, Visit visit) {
+    visit("year", climate.year_seconds);
+    visit("swing", climate.swing);
+    visit("half_year_distance", climate.half_year_distance);
+}
+
+template <class Settings, class Visit> void each_carcass_number(Settings &carcasses, Visit visit) {
+    visit("carcass_seconds", carcasses.seconds);
+    visit("fertility", carcasses.fertility);
+}
+
+template <class Account, class Visit> void each_carcass_sum(Account &account, Visit visit) {
+    visit("laid", account.laid);
+    visit("eaten_by_hunters", account.eaten_by_hunters);
+    visit("eaten_by_grazers", account.eaten_by_grazers);
+    visit("returned", account.returned);
+}
+
+template <class Settings, class Visit> void each_growth_number(Settings &growth, Visit visit) {
+    visit("youth", growth.youth);
+    visit("smallest", growth.smallest);
+    visit("slowest", growth.slowest);
+}
+
+void put_layers(std::ostream &out, const WorldSettings &settings, const GroundState *ground,
+                const Carcasses *carcasses) {
     Row row(out, "layers");
-    row.word(ground_key).word(ground_mode_name(settings.mode));
-    each_ground_number(settings, [&](std::string_view key, float value) { row.word(key).real(value); });
-    row.word(barren_key).whole(ground.barren);
+    const auto put = [&](std::string_view key, float value) { row.word(key).real(value); };
+    if (ground != nullptr) {
+        row.word(ground_key).word(ground_mode_name(settings.ground.mode));
+        each_ground_number(settings.ground, put);
+        row.word(barren_key).whole(ground->barren);
+    }
+    if (settings.climate.seasons) {
+        row.word(seasons_key).word("on");
+        each_climate_number(settings.climate, put);
+    }
+    if (carcasses != nullptr) {
+        row.word(carcasses_key).word("on");
+        each_carcass_number(settings.carcasses, put);
+        each_carcass_sum(carcasses->account(),
+                         [&](std::string_view key, double value) { row.word(key).time(value); });
+    }
+    if (settings.growth.on) {
+        row.word(growth_key).word("on");
+        each_growth_number(settings.growth, put);
+    }
 }
 
 struct Layers {
     GroundSettings ground;
+    ClimateSettings climate;
+    CarcassSettings carcasses;
+    CarcassAccount account;
+    GrowthSettings growth;
     std::uint64_t barren{};
 };
 
@@ -660,7 +723,8 @@ Layers layers_of(std::istream &in) {
     for (auto key = line.word(); !key.empty(); key = line.word()) {
         if (std::ranges::find(seen, key) != seen.end())
             line.refuse("names '" + key + "' twice");
-        bool known = key == ground_key || key == barren_key;
+        bool known = key == ground_key || key == barren_key || key == seasons_key || key == carcasses_key ||
+                     key == growth_key;
         if (key == ground_key) {
             const auto mode = ground_mode_named(line.word());
             if (!mode || *mode == GroundMode::off)
@@ -668,26 +732,64 @@ Layers layers_of(std::istream &in) {
             layers.ground.mode = *mode;
         } else if (key == barren_key) {
             layers.barren = line.whole(most64);
+        } else if (key == seasons_key) {
+            if (line.word() != "on")
+                line.refuse("has seasons that are not on");
+            layers.climate.seasons = true;
+        } else if (key == carcasses_key) {
+            if (line.word() != "on")
+                line.refuse("has carcasses that are not on");
+            layers.carcasses.on = true;
+        } else if (key == growth_key) {
+            if (line.word() != "on")
+                line.refuse("has growth that is not on");
+            layers.growth.on = true;
         }
-        each_ground_number(layers.ground, [&](std::string_view name, float &value) {
+        const auto read = [&](std::string_view name, float &value) {
             if (name != key)
                 return;
             known = true;
             value = line.real();
+        };
+        each_ground_number(layers.ground, read);
+        each_climate_number(layers.climate, read);
+        each_carcass_number(layers.carcasses, read);
+        each_growth_number(layers.growth, read);
+        each_carcass_sum(layers.account, [&](std::string_view name, double &value) {
+            if (name != key)
+                return;
+            known = true;
+            value = line.time();
+            if (value < 0)
+                line.refuse("is less than nothing");
         });
         if (!known)
             line.refuse("names no number of a layer: '" + key + "'");
         seen.push_back(std::move(key));
     }
-    const auto needed = [&](std::string_view name) {
-        if (std::ranges::find(seen, name) == seen.end())
-            line.refuse("is missing: the line names no '" + std::string(name) + "'");
+    const bool with_ground = layers.ground.mode != GroundMode::off;
+    if (!with_ground && !layers.climate.seasons && !layers.carcasses.on && !layers.growth.on)
+        line.refuse("names no layer of the world");
+    const auto belongs = [&](std::string_view layer, bool present) {
+        return [&, layer, present](std::string_view name, double) {
+            const bool named = std::ranges::find(seen, name) != seen.end();
+            if (present && !named)
+                line.refuse("is missing: the line names no '" + std::string(name) + "'");
+            if (!present && named)
+                line.refuse("names '" + std::string(name) + "' without '" + std::string(layer) + "'");
+        };
     };
-    needed(ground_key);
-    needed(barren_key);
-    each_ground_number(layers.ground, [&](std::string_view name, float) { needed(name); });
+    belongs(ground_key, with_ground)(barren_key, 0);
+    each_ground_number(layers.ground, belongs(ground_key, with_ground));
+    each_climate_number(layers.climate, belongs(seasons_key, layers.climate.seasons));
+    each_carcass_number(layers.carcasses, belongs(carcasses_key, layers.carcasses.on));
+    each_carcass_sum(layers.account, belongs(carcasses_key, layers.carcasses.on));
+    each_growth_number(layers.growth, belongs(growth_key, layers.growth.on));
     try {
         validate(layers.ground);
+        validate(layers.climate);
+        validate(layers.carcasses);
+        validate(layers.growth);
     } catch (const std::invalid_argument &error) {
         record::refuse(kind, error.what());
     }
@@ -715,6 +817,48 @@ GroundState ground_of(std::istream &in, const Layers &layers) {
             line.refuse("is of a cell the ground names twice");
     }
     return ground;
+}
+
+void put_carcasses(std::ostream &out, std::span<const Carcass> lying) {
+    Row(out, "carcasses").whole(lying.size());
+    for (const auto &carcass : lying) {
+        const auto &[id, tribe, role, cause, position, facing, body, grown, tick, laid, left] = carcass;
+        Row row(out, "d");
+        row.whole(id).whole(tribe).whole(static_cast<unsigned>(role)).whole(static_cast<unsigned>(cause));
+        row.point(position).point(facing);
+        put_genes(row, body, {}, {});
+        row.real(grown).whole(tick).real(laid).real(left);
+    }
+}
+
+CarcassState carcasses_of(std::istream &in, const CarcassAccount &account) {
+    CarcassState state{{}, account};
+    state.lying.resize(count_of(in, "carcasses"));
+    for (auto &carcass : state.lying) {
+        Line line(in, "d");
+        carcass.id = line.as<std::uint32_t>(most32);
+        carcass.tribe = line.as<std::uint8_t>(255);
+        carcass.role = line.as<Role>(static_cast<std::uint64_t>(Role::hunter));
+        carcass.cause = line.as<Cause>(static_cast<std::uint64_t>(Cause::caught));
+        carcass.position = line.point();
+        carcass.facing = line.point();
+        if (carcass.facing == kinetra::Vec2{})
+            line.refuse("is a facing of zero");
+        carcass.body = genes_of(line).body;
+        carcass.grown = line.real();
+        if (!(carcass.grown > 0 && carcass.grown <= 1))
+            line.refuse("is no share of a full size");
+        carcass.tick = line.whole(most64);
+        carcass.laid = line.real();
+        if (carcass.laid < 0)
+            line.refuse("is less than nothing");
+        carcass.left = line.real();
+        if (!(carcass.left >= 0 && carcass.left <= carcass.laid))
+            line.refuse("is not from 0 to what the carcass held");
+    }
+    if (!balances(state))
+        record::refuse(kind, "its carcasses do not hold what its account says");
+    return state;
 }
 
 PlantsState plants_of(std::istream &in, float square_size, float cell_size) {
@@ -785,14 +929,16 @@ void World::store(std::ostream &out) const {
     const bool bodies = settings_.movement == Movement::body;
     const auto own = own_rules(settings_);
     const bool pack_by_day = night_pack_ > 0 && !night();
-    const bool with_rules = ground_ || has_regions() || rules_ != own || !tick_.all_enabled() || pack_by_day;
+    const bool with_layers = ground_ || climate_ || carcasses_ || settings_.growth.on;
+    const bool with_rules =
+        with_layers || has_regions() || rules_ != own || !tick_.all_enabled() || pack_by_day;
     const bool with_hand = with_rules || with_hand_counts(tally_) || drought_ticks_ > 0;
     const bool with_pack = with_hand && (night() || pack_by_day);
     const bool with_genes = with_hand || flow || minds || bodies || !std::ranges::all_of(founders_, plain) ||
                             !std::ranges::all_of(creatures_, plain) ||
                             genome_ != std::mt19937(seed_ + genome_stream);
     Row(out, magic)
-        .whole(ground_           ? layers_version
+        .whole(with_layers       ? layers_version
                : has_regions()   ? regions_version
                : with_rules      ? rules_version
                : with_hand       ? hand_version
@@ -853,6 +999,12 @@ void World::store(std::ostream &out) const {
             hand.word(drought_key).whole(drought_ticks_);
         if (with_pack)
             hand.word(night_first_key).whole(night_first_).word(night_pack_key).whole(night_pack_);
+        for (std::size_t slot = 0; slot < arrivals_.size(); ++slot)
+            if (const auto &arrival = arrivals_[slot])
+                hand.word(arrival_name(slot))
+                    .whole(arrival->tick)
+                    .whole(arrival->first)
+                    .word(newcomer_word(arrival->name));
     }
     if (with_rules) {
         Row row(out, "rules");
@@ -871,8 +1023,9 @@ void World::store(std::ostream &out) const {
             if (!tick_.enabled(system.index))
                 row.word(off_key).word(kinetra::system_name(system));
     }
-    if (ground_)
-        put_layers(out, settings_.ground, ground_->state());
+    if (with_layers)
+        put_layers(out, settings_, ground_ ? &ground_->state() : nullptr,
+                   carcasses_ ? &*carcasses_ : nullptr);
     const auto cells = open_ && !has_regions() ? open_->revealed() : std::vector<kinetra::GridCell>{};
     Row(out, "squares").whole(cells.size());
     for (const auto &cell : cells)
@@ -926,6 +1079,8 @@ void World::store(std::ostream &out) const {
         put_plants(out, plants_->state());
     if (ground_)
         put_ground(out, ground_->state());
+    if (carcasses_)
+        put_carcasses(out, carcasses_->lying());
     for (const auto *stream : {&placement_, &mutation_, &exploration_, &tool_choice_, &discovery_, &trait_})
         out << "stream " << random_state::text_of(*stream) << '\n';
     if (with_genes)
@@ -1050,6 +1205,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     }
     std::uint64_t drought_ticks = 0;
     std::optional<std::uint32_t> night_first, night_pack;
+    Arrivals arrivals;
     if (version >= hand_version) {
         Line hand(in, "hand");
         std::vector<std::string> seen;
@@ -1070,6 +1226,17 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
                 known = true;
                 count = hand.whole(most64);
             });
+            for (std::size_t slot = 0; slot < arrivals.size(); ++slot)
+                if (key == arrival_name(slot)) {
+                    known = true;
+                    auto &arrival = arrivals[slot].emplace();
+                    arrival.tick = hand.whole(ticks);
+                    arrival.first = static_cast<std::uint32_t>(hand.whole());
+                    const auto word = hand.word();
+                    arrival.name = newcomer_name(newcomer_of_word(word));
+                    if (word.empty() || newcomer_word(arrival.name) != word)
+                        hand.refuse("is no name of a newcomer");
+                }
             if (!known)
                 hand.refuse("names no count of the hand: '" + key + "'");
             seen.push_back(std::move(key));
@@ -1078,6 +1245,9 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
             hand.refuse("holds a drought that no hand started");
         if (night_first.has_value() != night_pack.has_value())
             hand.refuse("names a pack of the night without its first hunter or its size");
+        if ((tally.newcomers > 0) !=
+            std::ranges::any_of(arrivals, [](const auto &arrival) { return arrival.has_value(); }))
+            hand.refuse("counts newcomers without their arrival, or an arrival without its newcomers");
     }
     std::optional<float> food_share, mutation_chance;
     std::optional<std::string> night_hunters;
@@ -1115,8 +1285,15 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     if (version >= layers_version) {
         layers = layers_of(in);
         if (settings.ecology == Ecology::flow)
-            record::refuse(kind, "a world of the ecology flow has no ground of its own to store");
-        settings.ground = layers->ground;
+            record::refuse(kind, "a world of the ecology flow has no such layers to store");
+        if (layers->ground.mode != GroundMode::off)
+            settings.ground = layers->ground;
+        if (layers->climate.seasons)
+            settings.climate = layers->climate;
+        if (layers->carcasses.on)
+            settings.carcasses = layers->carcasses;
+        if (layers->growth.on)
+            settings.growth = layers->growth;
     }
     std::vector<kinetra::GridCell> cells(count_of(in, "squares"));
     for (auto &cell : cells) {
@@ -1184,8 +1361,11 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     if (settings.ecology == Ecology::flow)
         plants = plants_of(in, open ? OpenTerrain::tile_size : 0.f, rules.flow.cell_size);
     std::optional<GroundState> ground;
-    if (layers)
+    if (layers && layers->ground.mode != GroundMode::off)
         ground = ground_of(in, *layers);
+    CarcassState carcasses;
+    if (layers && layers->carcasses.on)
+        carcasses = carcasses_of(in, layers->account);
     if (next_patch >= std::max<std::size_t>(patches.size(), 1))
         record::refuse(kind, "the patch that grows next is not one of its patches");
     settings.food_patches = static_cast<int>(patches.size());
@@ -1275,9 +1455,19 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     if (settings.ground.mode != GroundMode::off) {
         const auto half = settings.half_extents;
         if (ground)
-            world.ground_.emplace(settings.ground, settings.food_per_second, half, std::move(*ground));
+            world.ground_.emplace(settings.ground, settings.food_per_second, half, std::move(*ground),
+                                  with_regions);
         else
-            world.ground_.emplace(settings.ground, settings.food_per_second, half, seed);
+            world.ground_.emplace(settings.ground, settings.food_per_second, half, seed, with_regions);
+    }
+    if (settings.climate.seasons)
+        world.climate_.emplace(settings.climate, ticks_per_second(settings));
+    if (settings.carcasses.on) {
+        world.carcasses_.emplace(settings.carcasses, ticks_per_second(settings), std::move(carcasses));
+        for (const auto &carcass : world.carcasses_->lying())
+            if (carcass.tick >= ticks || ticks - carcass.tick > world.carcasses_->ticks() ||
+                carcass.id >= next_id)
+                record::refuse(kind, "a carcass is of no creature that died in its time");
     }
     world.rebuild_obstacles();
     world.founders_ = std::move(founders);
@@ -1289,6 +1479,19 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     world.materials_ = std::move(materials);
     world.camps_ = std::move(camps);
     world.chronicle_ = std::move(chronicle);
+    for (std::size_t slot = 0; slot < arrivals.size(); ++slot)
+        if (const auto &arrival = arrivals[slot]) {
+            const auto tribe = static_cast<std::uint8_t>(first_newcomer_tribe + slot);
+            if (arrival->first > next_id || next_id - arrival->first < newcomer_count ||
+                std::ranges::any_of(
+                    world.creatures_,
+                    [&](const Creature &creature) {
+                        return creature.id == arrival->first && creature.tribe != tribe;
+                    }))
+                record::refuse(kind, "names a creature that did not walk in as the first of '" +
+                                         arrival_name(slot) + "'");
+        }
+    world.arrivals_ = std::move(arrivals);
     if (with_regions)
         world.explore_around();
     if (night_pack) {

@@ -1155,7 +1155,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "WORLD RULES",
             "Four rules of this world; the small mark on a track is the value the world began with.",
             "The rules shape who lives and breeds; the creatures' brains stay their own.",
-            "Drag a knob, press its track or turn the wheel over it. TAB picks one, Q and E move it.",
+            "Drag a knob, press its track or turn the wheel over it. R picks one, Q and E move it.",
             "labs/evo/docs/cards.md#the-lab-view",
         },
         kinetra::ui::ExplainCard{
@@ -1212,6 +1212,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A line from each creature to what it is after: food, prey, wood, stone or its camp.",
             "The brain steers toward the goal; the line shows what it is drawn to.",
             "Drop food and watch the lines swing to it.",
+            "labs/evo/docs/cards.md#the-lab-view",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.lab.see_ground",
+            "GROUND",
+            "How rich the soil is, a percentage per square: 100 is ordinary, 0 is worn out.",
+            "Eating, feet and smoke wear it; ash and bodies left lying feed it. Food grows best where it is rich.",
+            "Compare the squares around a busy camp with those where nobody comes.",
             "labs/evo/docs/cards.md#the-lab-view",
         },
         kinetra::ui::ExplainCard{
@@ -1703,6 +1711,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
+            "evo.overlay.ground",
+            "Ground",
+            "How rich this soil is in percent; the paler, the poorer. Zoomed out, a square is an average.",
+            "Less food grows on poor soil. Worn soil recovers to what its own place gives, less in some.",
+            "Come back to a square after a camp has left it.",
+            "labs/evo/docs/cards.md#the-lab-view",
+        },
+        kinetra::ui::ExplainCard{
             "evo.overlay.hearing",
             "Hearing",
             "A line from each creature to the caller it heard at its last decision.",
@@ -1884,6 +1900,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Says whether this browser keeps your data or may clear it, and how much there is.",
             "A browser may clear a page's data to make room, a phone's soonest, unless it agreed to keep it.",
             "Press it to read what this browser answered, then EXPORT a copy.",
+            "labs/evo/docs/cards.md#the-settings-panel",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.settings.view",
+            "View",
+            "Shows the world from straight above (2D), tilted (2.5D) or in perspective (3D); TAB switches.",
+            "Only the camera moves; the creatures live the same run whichever view you choose.",
+            "Follow a creature and press TAB; the third press brings you back.",
             "labs/evo/docs/cards.md#the-settings-panel",
         },
         kinetra::ui::ExplainCard{

@@ -46,7 +46,7 @@ if(BUILD_TESTING)
     kinetra_lab_add_argument_check(kinetra_capture_arguments:stills-without-directory kinetra_capture
         "^kinetra_capture: --stills needs an output directory" --stills)
     kinetra_add_doctest(kinetra_capture_tests PREFIX kinetra_capture
-        SOURCES tests/capture_tests.cpp LIBRARIES kinetra_capture_core)
+        SOURCES tests/capture_tests.cpp LIBRARIES kinetra_capture_core kinetra_lab_testing)
     kinetra_lab_label_long(kinetra_capture_tests kinetra_capture --test-suite=long)
     target_compile_definitions(kinetra_capture_tests PRIVATE KINETRA_LAB_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     kinetra_i4sim_bundle_blueprints(kinetra_capture_tests)
@@ -60,7 +60,7 @@ if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_capture_motion_tests PREFIX kinetra_capture_motion
             SOURCES tests/motion_tests.cpp LIBRARIES kinetra_capture_core LABELS graphics)
         kinetra_add_doctest(kinetra_capture_reversi_tests PREFIX kinetra_capture_reversi
-            SOURCES tests/reversi_tests.cpp LIBRARIES kinetra_capture_core LABELS graphics)
+            SOURCES tests/reversi_tests.cpp LIBRARIES kinetra_capture_core kinetra_lab_testing LABELS graphics)
         target_compile_definitions(kinetra_capture_reversi_tests PRIVATE
             KINETRA_LAB_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     endif()

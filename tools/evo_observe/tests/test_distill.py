@@ -63,6 +63,66 @@ class QuantityTests(unittest.TestCase):
         self.assertEqual(values["efficiency_hunters"], [0.1])
 
 
+class GroundTests(unittest.TestCase):
+    rows = [
+        {"seconds": 60, "of": "tribe", "tribe": 0, "grazers": 0.75, "camps": None, "season": 1.5},
+        {"seconds": 60, "of": "place", "place": "meadow", "richness": 0.1, "season": 0.1},
+        {"seconds": 60, "of": "world", "barren": 3},
+        {"seconds": 120, "of": "tribe", "tribe": 0, "grazers": 0.25, "camps": 0.5, "season": 0.5},
+        {"seconds": 120, "of": "tribe", "tribe": 1, "grazers": None, "camps": None, "season": None},
+        {"seconds": 120, "of": "world", "barren": 8},
+    ]
+
+    def test_means_leave_out_tribes_that_died_out(self):
+        self.assertEqual(distill.ground_quantities(self.rows),
+                         {"soil_grazers": 50.0, "soil_camps": 50.0, "season_grazers": 100.0, "barren": 8.0})
+
+    def test_seasons_without_a_ground_say_nothing_about_the_soil(self):
+        rows = [{"seconds": 60, "of": "tribe", "tribe": 0, "season": 1.25}]
+        self.assertEqual(distill.ground_quantities(rows), {"season_grazers": 125.0})
+        self.assertEqual(distill.ground_quantities([]), {})
+
+    def test_the_file_is_read_for_each_finished_seed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            for seed in (1, 2, 3):
+                (output / f"seed-{seed}").mkdir()
+            for seed in (1, 3):
+                (output / f"seed-{seed}" / "ground.jsonl").write_text(
+                    "".join(json.dumps(row) + "\n" for row in self.rows), encoding="utf-8")
+            (output / "runs.jsonl").write_text(
+                "".join(json.dumps({"seed": seed, "status": status}) + "\n"
+                        for seed, status in ((1, "done"), (2, "done"), (3, "failed"))), encoding="utf-8")
+            values = distill.read_observation(output)
+        self.assertEqual(values["soil_grazers"], [50.0])
+        self.assertEqual(values["barren"], [8.0])
+        self.assertEqual(values["grazers"], [0.0, 0.0])
+
+    def test_ground_worn_to_nothing_counts_as_zero(self):
+        rows = [
+            {"seconds": 60, "of": "tribe", "tribe": 0, "grazers": 0.0, "camps": 0.0, "season": 0.0},
+            {"seconds": 60, "of": "world", "barren": 0},
+            {"seconds": 120, "of": "tribe", "tribe": 0, "grazers": 0.5, "camps": 0.0, "season": 1.0},
+            {"seconds": 120, "of": "world", "barren": 0},
+        ]
+        self.assertEqual(distill.ground_quantities(rows),
+                         {"soil_grazers": 25.0, "soil_camps": 0.0, "season_grazers": 50.0, "barren": 0.0})
+
+    def test_a_seed_stopped_while_it_wrote_leaves_the_others_readable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            whole = "".join(json.dumps(row) + "\n" for row in self.rows)
+            for seed, text in ((1, whole), (2, whole[:-5])):
+                (output / f"seed-{seed}").mkdir()
+                (output / f"seed-{seed}" / "ground.jsonl").write_text(text, encoding="utf-8")
+            (output / "runs.jsonl").write_text(
+                "".join(json.dumps({"seed": seed, "status": status}) + "\n"
+                        for seed, status in ((1, "done"), (2, "timeout"))), encoding="utf-8")
+            values = distill.read_observation(output)
+        self.assertEqual(values["soil_grazers"], [50.0])
+        self.assertEqual(values["barren"], [8.0])
+
+
 class SweepTests(unittest.TestCase):
     def test_settings_are_ranked_by_absolute_effect(self):
         base = [10.0, 12.0, 14.0]

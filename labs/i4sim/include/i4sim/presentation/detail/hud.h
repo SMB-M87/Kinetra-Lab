@@ -1,8 +1,11 @@
 #pragma once
 #include "i4sim/controller.h"
+#include "i4sim/presentation/end_report.h"
 #include "i4sim/simulation/simulation.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/inspector_layout.h>
+#include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/status_strip.h>
 #include <kinetra/runtime/ui/touch_controls.h>
@@ -66,6 +69,19 @@ void draw_hud(kinetra::Runtime &runtime, const Simulation &simulation, const Hud
 void explain_hud(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, const Simulation &simulation,
                  const HudContent &content);
 void explain_start_button(kinetra::ui::Frame &frame, kinetra::Aabb box);
+
+inline constexpr std::string_view edit_button_card = "i4sim.hud.edit";
+kinetra::ui::Rect edit_button_rect(kinetra::GifButton gif = kinetra::GifButton::hidden,
+                                   float window_width = roomy_window);
+bool on_edit_button(kinetra::Vec2 point, float smallest, kinetra::GifButton gif, float window_width);
+void draw_edit_button(kinetra::Runtime &runtime, bool lit,
+                      kinetra::GifButton gif = kinetra::GifButton::hidden);
+
+inline constexpr float inspector_title_height = 24;
+kinetra::InspectorLayout layout_below_toolbar(const kinetra::DebugMenu &menu, kinetra::Vec2 viewport,
+                                              const kinetra::InspectorView &view,
+                                              const kinetra::InspectorSnapshot *snapshot, bool frame_times,
+                                              kinetra::GifButton gif);
 
 void draw_start_button(kinetra::Runtime &runtime, kinetra::Aabb box, bool lit);
 }

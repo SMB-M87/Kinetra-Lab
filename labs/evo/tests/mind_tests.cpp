@@ -631,6 +631,30 @@ TEST_CASE("a school teaches a mind's attention along its gradient, and a life do
     CHECK(report.after < report.before * 0.8f);
 }
 
+TEST_CASE("a mind that shuns every object acts as if it saw none, and a lesson leaves it finite (#615)") {
+    auto genes = grown_mind(16).genome();
+    std::fill(genes.begin() + evo::mind::query, genes.end(), 0.f);
+    for (std::size_t c = 0; c < evo::mind::query_size; ++c) {
+        genes[evo::mind::query + c * (evo::senses::count + 1) + evo::senses::count] = 1e6f;
+        genes[evo::mind::keys + c * (evo::objects::count + 1) + evo::objects::count] = -1e6f;
+    }
+    const evo::Brain mind(BrainKind::mind, genes);
+    std::mt19937 random(17);
+    const auto senses = random_senses(random);
+    const auto objects = random_objects(random, 3);
+    const auto thought = mind.think(senses, {}, {}, objects), alone = mind.think(senses);
+    for (const float weight : thought.attention)
+        CHECK(weight == 0);
+    for (const float part : thought.attended)
+        CHECK(part == 0);
+    CHECK(thought.action.forward == alone.action.forward);
+    CHECK(thought.action.left == alone.action.left);
+    auto taught = mind;
+    const evo::Brain::AttentionTarget target{1, 0.5f};
+    taught.learn(senses, {0.7f, -0.6f, 0}, 0.01f, {}, {}, objects, evo::Brain::Teaching::school, &target);
+    CHECK(std::ranges::all_of(taught.genome(), [](float gene) { return std::isfinite(gene); }));
+}
+
 TEST_CASE("a school's second target moves only a mind's query and keys, along its gradient (#633)") {
     std::mt19937 random(16);
     const auto mind = evo::Brain::random(random, 0.3f, BrainKind::mind);

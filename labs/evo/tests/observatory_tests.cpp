@@ -285,7 +285,7 @@ TEST_CASE("an observatory writes the ground under each tribe and leaves a layere
     CHECK(field(worlds.back(), "tick") == world.ticks());
     CHECK(field(worlds.back(), "worn") == survey.worn);
     CHECK(field(worlds.back(), "barren") == world.ground()->state().barren);
-    CHECK(real_after(worlds.back(), "\"poorest\":") == doctest::Approx(survey.poorest));
+    CHECK(real_after(worlds.back(), "\"poorest_changed\":") == doctest::Approx(survey.poorest_changed));
     for (const auto &line : tribes) {
         CAPTURE(line);
         const auto tribe = field(line, "tribe");

@@ -6,6 +6,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numeric>
 #include <random>
@@ -252,6 +253,124 @@ TEST_CASE("the density grid counts the living per cell of the area (#1202)") {
     for (const auto &creature : world.creatures())
         CHECK(grid.at(*grid.cell_of(creature.position)) >= 1);
     CHECK(evo::largest(evo::density_grid(world, {{20, 20}, {30, 30}}, 4)) == 0);
+}
+
+TEST_CASE("the richness grid gives each cell the ground's own richness, a larger cell their mean, and only a "
+          "world whose food follows the ground has one (#632)") {
+    auto settings = bare(1, 0);
+    settings.half_extents = {24, 16};
+    const evo::World plain(settings, 2, wanderers(1));
+    CHECK_FALSE(evo::richness_grid(plain, plain.bounds(), 8));
+    const std::vector<std::array<int, 2>> cells{{0, 0}, {2, 1}};
+    CHECK_FALSE(evo::richness_grid(evo::testing::with_richness(plain, cells, 0.25f, evo::GroundMode::watch),
+                                   plain.bounds(), 8));
+    const auto world = evo::testing::with_richness(plain, cells, 0.25f);
+    const auto grid = evo::richness_grid(world, world.bounds().expanded({50, 50}), 8);
+    REQUIRE(grid);
+    CHECK(grid->columns() == 6);
+    CHECK(grid->rows() == 4);
+    for (std::size_t index = 0; index < grid->size(); ++index)
+        CHECK(grid->values()[index] == world.ground()->richness(grid->center(grid->cell(index))));
+    CHECK(grid->at(*grid->cell_of({4, 4})) == 0.25f);
+    CHECK(grid->at(*grid->cell_of({20, 12})) == 0.25f);
+    CHECK(grid->at(*grid->cell_of({12, 4})) == 1);
+    const auto coarse = evo::richness_grid(world, world.bounds(), 16);
+    REQUIRE(coarse);
+    CHECK(coarse->at(*coarse->cell_of({4, 4})) == 0.8125f);
+    CHECK(coarse->at(*coarse->cell_of({20, 12})) == 0.625f);
+}
+
+TEST_CASE(
+    "zoomed out, the ground's number counts the worn soil along the edge of the land, also where the edge "
+    "cuts its cells in half (#632)") {
+    auto settings = bare(1, 0);
+    settings.half_extents = {32, 20};
+    const evo::World plain(settings, 2, wanderers(1));
+    std::vector<std::array<int, 2>> edge;
+    for (int column = -4; column < 4; ++column)
+        edge.push_back({column, 2});
+    const auto world = evo::testing::with_richness(plain, edge, 0);
+    const auto single = evo::richness_grid(world, world.bounds(), 8);
+    REQUIRE(single);
+    CHECK(single->at(*single->cell_of({4, 18})) == 0);
+    const auto joined = evo::richness_grid(world, world.bounds(), 32);
+    REQUIRE(joined);
+    const float by_cell = 2.f / 3, by_area = 0.8f;
+    const float worn = joined->at(*joined->cell_of({4, 4}));
+    CHECK(worn >= by_cell - 1e-4f);
+    CHECK(worn <= by_area + 1e-4f);
+    CHECK(joined->at(*joined->cell_of({4, -4})) == 1);
+}
+
+namespace {
+evo::World large_world_with_ground() {
+    auto settings = evo::regions_settings();
+    settings.ground.mode = evo::GroundMode::on;
+    return {settings, 2, wanderers(1)};
+}
+
+float number_at(const evo::World &world, kinetra::Aabb view, float cell, kinetra::Vec2 point) {
+    const auto grid = evo::richness_grid(world, view, cell);
+    REQUIRE(grid);
+    const auto found = grid->cell_of(point);
+    REQUIRE(found);
+    return grid->at(*found);
+}
+}
+
+TEST_CASE("in the large world the ground's numbers are those of each place, and a joined square that holds "
+          "several places averages them (#632)") {
+    const auto world = large_world_with_ground();
+    const kinetra::Aabb view{{-256, -128}, {128, 256}};
+    for (const float cell : {8.f, 16.f, 32.f}) {
+        CAPTURE(cell);
+        CHECK(number_at(world, view, cell, {-50, 100}) == doctest::Approx(0.6));
+        CHECK(number_at(world, view, cell, {-120, 10}) == doctest::Approx(1.5));
+        CHECK(number_at(world, view, cell, {-50, 10}) == doctest::Approx(1));
+    }
+    const double maze = 12 * 8, rift = 4 * 4, all = 16 * 16;
+    CHECK(number_at(world, view, 128, {-50, 100}) ==
+          doctest::Approx((maze * 0.6 + rift * 1.5 + (all - maze - rift)) / all));
+}
+
+TEST_CASE("a square of the ground keeps its number when the view moves and cuts through it (#632)") {
+    const auto world =
+        evo::testing::with_richness(large_world_with_ground(), {{-7, 5}, {-2, 1}, {0, 4}}, 0.25f);
+    const kinetra::Aabb view{{-150, -10}, {20, 140}}, moved{{-139, 3}, {31, 153}};
+    for (const float cell : {8.f, 16.f, 32.f, 64.f}) {
+        CAPTURE(cell);
+        for (const kinetra::Vec2 point : {kinetra::Vec2{-52, 44}, {-12, 12}, {4, 36}, {-60, 90}})
+            CHECK(number_at(world, view, cell, point) == number_at(world, moved, cell, point));
+    }
+}
+
+TEST_CASE("a joined square of the ground is the mean of the numbers its cells show one by one, on every edge "
+          "and corner of the land and in a view that cuts through it (#632)") {
+    auto settings = bare(1, 0);
+    settings.half_extents = {34, 17};
+    const evo::World plain(settings, 2, wanderers(1));
+    const auto world = evo::testing::with_richness(
+        plain, {{-5, -3}, {-5, 0}, {-1, -3}, {0, 1}, {2, 2}, {4, -1}, {4, 2}}, 0.25f);
+    const auto single = evo::richness_grid(world, world.bounds(), 8);
+    REQUIRE(single);
+    CHECK(single->size() == 60);
+    for (const float cell : {16.f, 32.f, 64.f})
+        for (const kinetra::Aabb view : {world.bounds(), kinetra::Aabb{{-30, -9}, {-3, 13}}}) {
+            CAPTURE(cell);
+            const auto joined = evo::richness_grid(world, view, cell);
+            REQUIRE(joined);
+            std::vector<double> sums(joined->size()), counts(joined->size());
+            for (std::size_t index = 0; index < single->size(); ++index)
+                if (const auto at = joined->cell_of(single->center(single->cell(index)))) {
+                    sums[joined->index(*at)] += static_cast<double>(single->values()[index]);
+                    counts[joined->index(*at)] += 1;
+                }
+            for (std::size_t index = 0; index < joined->size(); ++index) {
+                CAPTURE(index);
+                REQUIRE(counts[index] > 0);
+                CHECK(joined->values()[index] == doctest::Approx(sums[index] / counts[index]));
+            }
+        }
 }
 
 TEST_CASE("the walks keep the last six seconds of each living creature's places, and nothing in the world "

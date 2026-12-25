@@ -6,7 +6,9 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace evo {
@@ -49,24 +51,42 @@ void validate(const GroundSettings &settings) {
         throw std::invalid_argument("Unknown mode of the ground");
     if (!(within(settings.cell, 1, 1024) && within(settings.balance, 0.01f, 100) &&
           within(settings.recovery_seconds, 1, 1e6f) && within(settings.richest, 1, 100) &&
-          within(settings.feet, 0, 100) && within(settings.ash, 0, 100) && within(settings.smoke, 0, 100)))
+          within(settings.feet, 0, 100) && within(settings.ash, 0, 100) && within(settings.smoke, 0, 100) &&
+          within(settings.river_reach, 0, 1e6f) &&
+          std::ranges::all_of(settings.places, [&](const GroundPlace &place) {
+              return place.richness >= 0 && within(place.recovery, 0, 100);
+          })))
         throw std::invalid_argument("Invalid settings of the ground");
+    for (const auto region : all_regions)
+        if (settings.richest < settings.places.at(static_cast<std::size_t>(region)).richness)
+            throw std::invalid_argument("Invalid settings of the ground: 'richest' is lower than '" +
+                                        std::string(region_name(region)) + "_richness'");
 }
 
-GroundPlace ground_place(kinetra::Vec2) {
-    return {};
+std::optional<Region> ground_region(const GroundSettings &settings, kinetra::Vec2 point) {
+    if (region_in_sight(Region::river, point, settings.river_reach))
+        return Region::river;
+    for (const auto region : {Region::meadow, Region::maze, Region::rift})
+        if (region_in_sight(region, point, 0))
+            return region;
+    return std::nullopt;
+}
+
+GroundPlace ground_place(const GroundSettings &settings, kinetra::Vec2 point) {
+    const auto region = ground_region(settings, point);
+    return region ? settings.places.at(static_cast<std::size_t>(*region)) : ordinary_ground;
 }
 
 Ground::Ground(const GroundSettings &settings, float food_per_second, kinetra::Vec2 half_extents,
-               std::uint32_t seed)
-    : Ground(settings, food_per_second, half_extents,
-             GroundState{{}, 0, std::mt19937(seed + ground_stream)}) {
+               std::uint32_t seed, bool with_places)
+    : Ground(settings, food_per_second, half_extents, GroundState{{}, 0, std::mt19937(seed + ground_stream)},
+             with_places) {
 }
 
 Ground::Ground(const GroundSettings &settings, float food_per_second, kinetra::Vec2 half_extents,
-               GroundState state)
+               GroundState state, bool with_places)
     : settings_(settings), meal_(worn_by_a_meal(settings, food_per_second, half_extents)),
-      second_(1 / settings.recovery_seconds), state_(std::move(state)) {
+      second_(1 / settings.recovery_seconds), with_places_(with_places), state_(std::move(state)) {
 }
 
 Ground::Cell Ground::cell_at(kinetra::Vec2 point) const {
@@ -75,7 +95,9 @@ Ground::Cell Ground::cell_at(kinetra::Vec2 point) const {
 }
 
 GroundPlace Ground::own(Cell cell) const {
-    return ground_place(kinetra::grid_cell_center(grid_cell_of(cell), settings_.cell));
+    if (!with_places_)
+        return ordinary_ground;
+    return ground_place(settings_, kinetra::grid_cell_center(grid_cell_of(cell), settings_.cell));
 }
 
 float Ground::richness(kinetra::Vec2 point) const {
@@ -100,10 +122,7 @@ std::optional<std::size_t> Ground::choose(std::span<const kinetra::Vec2> places)
         if (rich > 0)
             last = index;
     }
-    if (total >= ordinary && last)
-        return last;
-    ++state_.barren;
-    return std::nullopt;
+    return total >= ordinary ? last : std::nullopt;
 }
 
 void Ground::change(Cell cell, float amount) {
@@ -141,10 +160,9 @@ void Ground::smoke(kinetra::Vec2 kiln, float reach) {
 void Ground::recover() {
     for (auto at = state_.cells.begin(); at != state_.cells.end();) {
         const auto place = own(at->first);
-        const float step = second_ * place.recovery;
         auto &rich = at->second;
-        rich = rich < place.richness ? std::min(place.richness, rich + step)
-                                     : std::max(place.richness, rich - step);
+        rich = rich < place.richness ? std::min(place.richness, rich + second_ * place.recovery)
+                                     : std::max(place.richness, rich - second_);
         at = rich == place.richness ? state_.cells.erase(at) : std::next(at);
     }
 }
@@ -155,9 +173,36 @@ Ground::Survey Ground::survey() const {
         const float ordinary = own(cell).richness;
         found.worn += rich < ordinary ? 1u : 0u;
         found.fed += rich > ordinary ? 1u : 0u;
-        found.poorest = std::min(found.poorest, rich);
+        found.poorest_changed = std::min(found.poorest_changed, rich);
     }
     return found;
+}
+
+float Ground::mean_richness(kinetra::Aabb area) const {
+    return mean_richness(area, std::nullopt).value_or(richness(area.center()));
+}
+
+float Ground::mean_richness(Region region) const {
+    auto area = region_place(region).area;
+    if (region == Region::river)
+        area = area.merged(region_place(Region::meadow).area);
+    return mean_richness(area, region).value_or(std::numeric_limits<float>::quiet_NaN());
+}
+
+std::optional<float> Ground::mean_richness(kinetra::Aabb area, std::optional<Region> only) const {
+    const auto first = kinetra::grid_cell(area.min, settings_.cell),
+               last = kinetra::grid_cell(area.max, settings_.cell);
+    double sum = 0;
+    std::size_t cells = 0;
+    for (int column = first.column; column <= last.column; ++column)
+        for (int row = first.row; row <= last.row; ++row) {
+            const auto center = kinetra::grid_cell_center({.row = row, .column = column}, settings_.cell);
+            if (!area.overlaps({center, center}) || (only && ground_region(settings_, center) != only))
+                continue;
+            sum += static_cast<double>(richness(center));
+            ++cells;
+        }
+    return cells > 0 ? std::optional(static_cast<float>(sum / static_cast<double>(cells))) : std::nullopt;
 }
 
 }

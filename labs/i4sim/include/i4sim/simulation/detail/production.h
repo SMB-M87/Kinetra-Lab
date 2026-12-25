@@ -31,6 +31,7 @@ class Production {
     bool rushed(std::uint64_t product) const;
     void restore_rush(std::uint64_t product);
     void update(Goals &goals);
+    void carry_over(const Production &before);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in, std::size_t movers);
@@ -46,6 +47,7 @@ class Production {
     std::uint64_t completed_{}, next_product_{1};
     std::map<std::uint64_t, std::uint64_t> departure_waits_;
     std::vector<std::pair<float, std::size_t>> candidates_;
+    std::vector<std::pair<int, std::size_t>> movers_by_area_;
     std::uint64_t availability_{1};
     std::array<std::vector<std::uint64_t>, product_kind_count> unavailable_at_;
     std::uint64_t *unavailable_at(const Product &product) {
@@ -62,6 +64,7 @@ class Production {
     void dequeue(Producer &producer, std::uint64_t product);
 
     void schedule(Product &product, Goals &goals);
+    void group_movers(const Goals &goals);
     std::vector<Vec2> allocate_mover(Product &product, Vec2 goal, Goals &goals);
     inline void update_product(Product &product, Goals &goals);
     bool approach(Product &product, Mover &mover, Producer &producer, Goals &goals);

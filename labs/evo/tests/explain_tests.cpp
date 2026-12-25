@@ -1,12 +1,15 @@
 #include "../src/cards.h"
+#include "../src/presentation/world_drawing.h"
 #include "evo/application.h"
 #include "evo/brain.h"
 #include "evo/configuration.h"
 #include "evo/ecology.h"
 #include "evo/graduates.h"
+#include "evo/ground.h"
 #include "evo/hand.h"
 #include "evo/open_world.h"
 #include "evo/overlays.h"
+#include "evo/presentation/ground_look.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/rule_panel.h"
@@ -18,6 +21,7 @@
 #include "kinetra_lab/testing/device_words.h"
 #include "kinetra_lab/testing/explain_session.h"
 #include "kinetra_lab/testing/menu_ids.h"
+#include "kinetra_lab/testing/scene_views.h"
 #include "kinetra_lab/testing/touch_session.h"
 
 #include <kinetra/runtime/hud_text.h>
@@ -113,10 +117,9 @@ evo::WorldSettings settings_of(evo::Configuration configuration) {
     return settings;
 }
 
-std::unique_ptr<evo::Session> session_of(evo::Configuration configuration,
-                                         const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
-    const auto settings = settings_of(configuration);
-    if (configuration == evo::Configuration::open_world)
+std::unique_ptr<evo::Session> session_with(const evo::WorldSettings &settings,
+                                           const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
+    if (evo::configuration_of(settings) == evo::Configuration::open_world)
         return evo::create_session(evo::stored_open_world(settings), guide, evo::stored_open_world_hunter());
     std::mt19937 random(7);
     std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0},
@@ -125,6 +128,14 @@ std::unique_ptr<evo::Session> session_of(evo::Configuration configuration,
     if (settings.hunters > 0)
         founders.push_back(hunter);
     return evo::create_session(7, std::move(founders), settings, guide, hunter);
+}
+
+std::unique_ptr<evo::Session> session_of(evo::Configuration configuration,
+                                         const std::shared_ptr<kinetra_lab::GuideMemory> &guide,
+                                         evo::GroundMode ground = evo::GroundMode::off) {
+    auto settings = settings_of(configuration);
+    settings.ground.mode = ground;
+    return session_with(settings, guide);
 }
 
 bool shows(const kinetra_lab::Session &session, std::string_view card, bool world = false) {
@@ -323,11 +334,23 @@ TEST_CASE("the launcher's configurations are named, and a mix is named by the ne
     CHECK(evo::configuration_of(tools) == evo::Configuration::meadow);
 }
 
+namespace {
+std::vector<std::pair<evo::Configuration, evo::GroundMode>> worlds_with_and_without_ground() {
+    std::vector<std::pair<evo::Configuration, evo::GroundMode>> worlds;
+    for (const auto ground : {evo::GroundMode::off, evo::GroundMode::on})
+        for (const auto configuration : evo::configurations)
+            worlds.emplace_back(configuration, ground);
+    return worlds;
+}
+}
+
 TEST_CASE("every world shows nothing without an explain card, and names its configuration") {
-    for (const auto configuration : evo::configurations) {
+    for (const auto &[configuration, ground] : worlds_with_and_without_ground()) {
         const auto card = evo::configuration_card(configuration);
+        const bool on_ground = ground == evo::GroundMode::on;
         INFO(card);
-        auto session = session_of(configuration, std::make_shared<kinetra_lab::GuideMemory>());
+        CAPTURE(on_ground);
+        auto session = session_of(configuration, std::make_shared<kinetra_lab::GuideMemory>(), ground);
         auto &application = session->application();
         auto camera = window();
         SyntheticInput input;
@@ -399,7 +422,8 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
 
         application.statistics = false;
         application.set_view(evo::View::lab);
-        for (const auto layer : evo::see_layers)
+        CHECK(evo::see_row_layers(application).size() == evo::see_layers.size() + (on_ground ? 1 : 0));
+        for (const auto layer : evo::see_row_layers(application))
             if (!application.sees(layer))
                 application.toggle(layer);
         run(*session, input, camera);
@@ -413,11 +437,15 @@ TEST_CASE("every world shows nothing without an explain card, and names its conf
         CHECK(shows(*session, "evo.layer.senses", true));
         CHECK(shows(*session, "evo.object.walk", true));
         CHECK(shows(*session, "evo.overlay.density", true));
+        CHECK(shows(*session, "evo.lab.see_ground") == on_ground);
+        CHECK(shows(*session, "evo.overlay.ground") == on_ground);
+        CHECK(shows(*session, "evo.overlay.ground", true) == on_ground);
         application.set_view(evo::View::play);
         application.statistics = true;
         run(*session, input, camera, 1);
         CHECK_FALSE(shows(*session, "evo.lab.see"));
         CHECK_FALSE(shows(*session, "evo.layer.senses", true));
+        CHECK_FALSE(shows(*session, "evo.overlay.ground", true));
 
         application.debug = application.frame_times = true;
         application.layers = {true, true, true, true};
@@ -1312,7 +1340,9 @@ TEST_CASE("no card and no settings row of Evo names WASD, the arrow keys, a game
     evo::Application application(7, {{evo::Brain::random(random, 0.6f), 0}}, {});
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    const auto rows = evo::settings_panel_rows(application, accessibility, sound);
+    kinetra::ViewSettings view;
+    const auto rows =
+        evo::settings_panel_rows(application, accessibility, sound, {}, kinetra::view_row(view));
     const auto texts = kinetra_lab::testing::texts_of(rows);
     CHECK(std::find(texts.begin(), texts.end(), "SIM CONTROLS") != texts.end());
     for (const auto &text : texts) {
@@ -1498,7 +1528,8 @@ TEST_CASE("a drag pans by mouse and by touch, no key or gamepad does, and a held
 }
 
 TEST_CASE(
-    "no arrow key or gamepad button walks Evo's settings to a row and sets it, but a click does (#1075)") {
+    "the arrow keys and a gamepad walk Evo's open settings to a row and set it, as a click does, and move "
+    "nothing in the world (#1075, #481)") {
     auto guide = std::make_shared<kinetra_lab::GuideMemory>();
     auto session = session_of(evo::Configuration::meadow, guide);
     auto &application = session->application();
@@ -1511,25 +1542,40 @@ TEST_CASE(
     REQUIRE(rect_of(*session, "evo.settings.resume").has_value());
     REQUIRE_FALSE(application.debug);
     const auto data = kinetra_lab::data_rows_of(guide);
-    const std::size_t debug_row = kinetra_lab::settings_row("DEBUG MODE", data.size());
+    const std::size_t debug_row = kinetra_lab::settings_row("DEBUG MODE", data.size(), true);
     const std::array<std::pair<kinetra::Key, kinetra::Key>, 2> walks{
         std::pair{kinetra::Key::down, kinetra::Key::enter},
         std::pair{kinetra::Key::pad_down, kinetra::Key::pad_a}};
+    const auto start = camera;
     for (const auto &[next, confirm] : walks) {
+        input.tap(kinetra::Key::control);
+        run(*session, input, camera, 1);
+        REQUIRE_FALSE(rect_of(*session, "evo.settings.resume").has_value());
+        input.tap(next);
+        run(*session, input, camera, 1);
+        input.tap(kinetra::Key::control);
+        run(*session, input, camera, 1);
+        const auto before = application.world().fingerprint();
+        const bool was = application.debug;
         for (std::size_t step = 0; step <= debug_row; ++step) {
             input.tap(next);
             run(*session, input, camera, 1);
         }
         input.tap(confirm);
         run(*session, input, camera, 1);
+        CHECK_MESSAGE(application.debug != was,
+                      "the key pressed while the panel was closed counts for nothing");
+        CHECK(application.world().fingerprint() == before);
     }
-    CHECK_FALSE_MESSAGE(application.debug,
-                        "no arrow or pad focuses DEBUG MODE, so neither Enter nor A sets it");
+    CHECK(camera.position == start.position);
+    CHECK(camera.pixels_per_unit == start.pixels_per_unit);
+    CHECK_FALSE(application.debug);
     REQUIRE(rect_of(*session, "evo.settings.resume").has_value());
 
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
-    const auto mirror = evo::make_settings(application, accessibility, sound, data);
+    kinetra::ViewSettings view;
+    const auto mirror = evo::make_settings(application, accessibility, sound, data, kinetra::view_row(view));
     input.move_to(mirror.row_point(camera.viewport, debug_row)).click();
     run(*session, input, camera, 1);
     CHECK_MESSAGE(application.debug, "a click on DEBUG MODE sets it");
@@ -1737,8 +1783,8 @@ TEST_CASE(
         REQUIRE_FALSE(application.clusters().empty());
         kinetra::ui::FrameState state;
         const kinetra::Input none{};
-        const kinetra::ui::Frame frame(none, kinetra::ui::default_theme(),
-                                       kinetra::DebugMenu::scale(viewport), state);
+        const kinetra::ui::Theme theme = kinetra::ui::default_theme();
+        const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(viewport), state);
         const auto fit = kinetra::ui::minimap_fit(frame, layout->map, content.world);
         const auto target = application.clusters().back().center;
         input.move_to(fit.to_screen(target)).click();
@@ -2071,13 +2117,15 @@ TEST_CASE("on a phone a tap reaches the map's fold button, the overlays' legend,
     SUBCASE("SETTINGS, DEBUG MODE, DEBUG, then RUNNING pauses and SINGLE TICK steps") {
         kinetra::Accessibility accessibility;
         kinetra::SoundSettings sound;
+        kinetra::ViewSettings view;
         const auto data = kinetra_lab::data_rows_of(guide);
-        const auto mirror = evo::make_settings(application, accessibility, sound, data);
+        const auto mirror =
+            evo::make_settings(application, accessibility, sound, data, kinetra::view_row(view));
         const auto settings = rect_of(*session, "evo.settings.settings_button");
         REQUIRE(settings.has_value());
         tap(settings->center());
         REQUIRE(rect_of(*session, "evo.settings.resume").has_value());
-        tap(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE", data.size())));
+        tap(mirror.row_point(camera.viewport, kinetra_lab::settings_row("DEBUG MODE", data.size(), true)));
         CHECK(application.debug);
         tap(rect_of(*session, "evo.settings.resume")->center());
         const auto debug = rect_of(*session, "evo.settings.debug_button");
@@ -4735,6 +4783,341 @@ TEST_CASE(
                     }
 }
 
+namespace {
+std::unique_ptr<evo::Session> on_ground(evo::Configuration configuration, evo::GroundMode mode) {
+    return session_of(configuration, std::make_shared<kinetra_lab::GuideMemory>(), mode);
+}
+}
+
+TEST_CASE("a world whose food follows the ground has a sixth SEE button, GROUND, that by mouse and by finger "
+          "turns on its own layer, legend and cards, and every other world keeps its five (#632)") {
+    for (const auto &screen : screens) {
+        CAPTURE(screen.viewport.x);
+        for (const auto mode : evo::ground_modes) {
+            CAPTURE(evo::ground_mode_name(mode));
+            Window seen(on_ground(evo::Configuration::meadow_with_camps, mode), screen);
+            auto &application = seen.application();
+            seen.open_lab();
+            application.see_scroll = 1000;
+            seen.frames();
+            const bool on = mode == evo::GroundMode::on;
+            const auto see = [&] {
+                return evo::see_row(application, screen.viewport, nullptr, evo::theme());
+            };
+            CHECK(see()->buttons.size() == (on ? 6u : 5u));
+            CHECK(evo::see_row_layers(application).size() == (on ? 6u : 5u));
+            CHECK(seen.sees("evo.lab.see_ground") == on);
+            CHECK_FALSE(seen.sees("evo.overlay.ground"));
+            if (!on)
+                continue;
+            std::array<bool, evo::see_layers.size()> before{};
+            for (std::size_t layer = 0; layer < before.size(); ++layer)
+                before[layer] = application.sees(evo::see_layers[layer]);
+            const auto ticks = application.world().ticks();
+            for (const bool lit : {true, false}) {
+                seen.press("evo.lab.see_ground");
+                CHECK(application.sees(evo::SeeLayer::ground) == lit);
+                CHECK(see()->ground.has_value() == lit);
+                CHECK(seen.sees("evo.overlay.ground") == lit);
+                CHECK(shows(*seen.session, "evo.overlay.ground", true) == lit);
+                CHECK(unexplained(*seen.session) == 0);
+                for (std::size_t layer = 0; layer < before.size(); ++layer)
+                    CHECK(application.sees(evo::see_layers[layer]) == before[layer]);
+                if (lit) {
+                    const auto row = *see();
+                    CHECK(row.ground->marks.size() == evo::ground_look::marks.size());
+                    CHECK(inside(row.ground->bounds, row.bounds));
+                    for (const auto &button : row.buttons)
+                        CHECK_FALSE(overlap(button, row.ground->bounds));
+                }
+            }
+            CHECK(application.world().ticks() == ticks);
+        }
+    }
+}
+
+TEST_CASE("with GROUND on nothing in LAB lies over anything else and nothing lacks a card (#632)") {
+    for (const auto &screen : screens)
+        for (const auto configuration : {evo::Configuration::one_line, evo::Configuration::open_world})
+            for (const bool statistics : {false, true}) {
+                CAPTURE(evo::configuration_label(configuration));
+                Window seen(on_ground(configuration, evo::GroundMode::on), screen);
+                auto &application = seen.application();
+                application.set_view(evo::View::lab);
+                application.toggle(evo::SeeLayer::ground);
+                application.statistics = statistics;
+                check_chrome(seen, screen);
+            }
+}
+
+TEST_CASE("a tap or a click on GROUND's legend turns no layer on or off (#632)") {
+    for (const auto &screen : screens) {
+        CAPTURE(screen.viewport.x);
+        Window seen(on_ground(evo::Configuration::meadow_with_camps, evo::GroundMode::on), screen);
+        auto &application = seen.application();
+        seen.open_lab();
+        application.toggle(evo::SeeLayer::ground);
+        seen.frames();
+        const auto lit = [&] {
+            std::vector<bool> layers;
+            for (const auto layer : evo::see_row_layers(application))
+                layers.push_back(application.sees(layer));
+            return layers;
+        };
+        const auto before = lit();
+        const auto row = evo::see_row(application, screen.viewport, nullptr, evo::theme());
+        REQUIRE(row);
+        REQUIRE(row->ground);
+        const auto corner =
+            rect_of(*seen.session, "evo.lab.see")->corner - row->bounds.corner + row->ground->bounds.corner;
+        for (std::size_t mark = 0; mark < row->ground->marks.size(); ++mark) {
+            CAPTURE(evo::ground_look::marks[mark].name);
+            seen.press(corner + row->ground->marks[mark] + Vec2{4, 4});
+            const bool same = lit() == before;
+            CHECK(same);
+            seen.press(corner + row->ground->marks[mark] + Vec2{4, 0.5f});
+            const bool same_at_the_top = lit() == before;
+            CHECK(same_at_the_top);
+        }
+    }
+}
+
+TEST_CASE("no point of GROUND's legend belongs to a button's touch target, however dense the screen (#632)") {
+    for (const auto &screen : screens)
+        for (const float density : {1.f, 2.f}) {
+            CAPTURE(screen.viewport.x);
+            CAPTURE(density);
+            Window seen(on_ground(evo::Configuration::meadow_with_camps, evo::GroundMode::on), screen);
+            auto &application = seen.application();
+            application.set_view(evo::View::lab);
+            application.toggle(evo::SeeLayer::ground);
+            const auto row = evo::see_row(application, screen.viewport, nullptr, evo::theme());
+            REQUIRE(row);
+            REQUIRE(row->ground);
+            const auto press = [&](Vec2 at) {
+                return evo::press_lab(application, at,
+                                      kinetra::ui::touch_minimum(kinetra::Device::touch, density),
+                                      screen.viewport, nullptr, evo::theme());
+            };
+            const auto &legend = row->ground->bounds;
+            int switches = 0, let_through = 0;
+            for (float y = legend.top() + 0.5f; y < legend.bottom(); ++y)
+                for (float x = legend.left() + 0.5f; x < legend.right(); x += 3) {
+                    const auto pressed = press({x, y});
+                    switches += pressed.see.has_value();
+                    let_through += !pressed.taken;
+                }
+            CHECK(switches == 0);
+            CHECK(let_through == 0);
+            for (const auto &button : row->buttons)
+                if (button.left() >= row->bounds.left() && button.right() <= row->bounds.right())
+                    CHECK(press(button.center()).see.has_value());
+        }
+}
+
+namespace {
+evo::World opened_rift_with_ground() {
+    auto settings = settings_of(evo::Configuration::rift);
+    settings.ground.mode = evo::GroundMode::on;
+    settings.rocks = settings.food_at_start = settings.rescue_below = 0;
+    settings.founders = 96;
+    settings.mutate_founders = false;
+    settings.food_per_second = settings.rest_cost = settings.speed_cost = 0;
+    evo::Genome genome{};
+    genome[(evo::senses::count + 1) * evo::hidden_count + evo::hidden_count] = 4;
+    evo::World world(settings, 7, std::vector<evo::Founder>{{evo::Brain(genome), 0}});
+    for (int tick = 0; tick < 60 * 60 && !world.beyond_rift(); ++tick)
+        world.tick();
+    REQUIRE(world.beyond_rift());
+    return world;
+}
+
+evo::World patches_with_ground() {
+    auto settings = evo::with_patches(settings_of(evo::Configuration::meadow));
+    settings.ground.mode = evo::GroundMode::on;
+    std::mt19937 random(7);
+    return {settings, 7, std::vector<evo::Founder>{{evo::Brain::random(random, 0.6f), 0}}};
+}
+
+evo::World open_world_with_ground() {
+    auto settings = settings_of(evo::Configuration::open_world);
+    settings.ground.mode = evo::GroundMode::on;
+    return evo::stored_open_world(settings);
+}
+}
+
+TEST_CASE("with GROUND on, help names everything else as before in every view: food patches, squares of the "
+          "open world and the ground beyond the rift too, and GROUND only where the bare world was (#632)") {
+    struct Place {
+        std::string_view card;
+        evo::World world;
+        Vec2 at;
+    };
+    const auto patches = patches_with_ground(), rift = opened_rift_with_ground();
+    const std::vector<Place> places{
+        {"evo.object.patch", patches, patches.patches().front().center},
+        {"evo.object.square", open_world_with_ground(), {}},
+        {"evo.object.rift_beyond", rift, {rift.beyond_rift()->min.x, rift.beyond_rift()->center().y}}};
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views)
+        for (const auto &[card, world, at] : places) {
+            CAPTURE(view_name);
+            CAPTURE(card);
+            const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+            guide->view = view;
+            Window seen(evo::create_session(evo::World(world), guide), {{1280, 800}, false});
+            auto &application = seen.application();
+            application.set_view(evo::View::lab);
+            seen.camera.position = at;
+            seen.camera.pixels_per_unit = 24;
+            const auto names = [&] {
+                seen.frames();
+                std::vector<std::string> cards;
+                const kinetra::SceneCamera eye{seen.camera, view};
+                for (float y = 70; y < 690; y += 20)
+                    for (float x = 360; x < 1260; x += 20) {
+                        const auto *top = kinetra::ui::explained_at(seen.session->explained(), {x, y}, eye);
+                        cards.emplace_back(top ? top->card : std::string_view{});
+                    }
+                return cards;
+            };
+            const auto bare = names();
+            application.toggle(evo::SeeLayer::ground);
+            REQUIRE(application.sees(evo::SeeLayer::ground));
+            const auto layered = names();
+            CHECK(std::ranges::count(bare, card) >= 10);
+            CHECK(std::ranges::count(layered, "evo.overlay.ground") >= 10);
+            int wrong = 0;
+            for (std::size_t point = 0; point < bare.size(); ++point)
+                wrong += layered[point] != (bare[point] == evo::world_card(world.settings())
+                                                ? std::string("evo.overlay.ground")
+                                                : bare[point]);
+            CHECK(wrong == 0);
+        }
+}
+
+TEST_CASE("in a window of any size the sixth SEE button and GROUND's legend push nothing over anything else, "
+          "and every button stays within reach (#632)") {
+    for (const bool touch : {false, true})
+        for (const bool chosen : {false, true}) {
+            CAPTURE(touch);
+            CAPTURE(chosen);
+            const Screen start{{1280, 800}, touch};
+            Window without(on_ground(evo::Configuration::open_world, evo::GroundMode::off), start),
+                with(on_ground(evo::Configuration::open_world, evo::GroundMode::on), start);
+            for (auto *seen : {&without, &with}) {
+                seen->application().set_view(evo::View::lab);
+                if (chosen)
+                    seen->application().follow(seen->application().world().creatures().front().id);
+            }
+            with.application().toggle(evo::SeeLayer::ground);
+            for (const float height : {390.f, 480.f, 600.f, 844.f, 1080.f})
+                for (float width = 360; width <= 1920; width += 60) {
+                    const Vec2 viewport{width, height};
+                    CAPTURE(width);
+                    CAPTURE(height);
+                    for (auto *seen : {&without, &with}) {
+                        seen->camera.viewport = viewport;
+                        seen->frames(2);
+                    }
+                    const auto see = rect_of(*with.session, "evo.lab.see");
+                    REQUIRE(see);
+                    CHECK(inside(*see, {{}, viewport}));
+                    const auto row = evo::see_row(with.application(), viewport, nullptr, evo::theme());
+                    REQUIRE(row);
+                    REQUIRE(row->ground);
+                    CHECK(inside(row->ground->bounds, row->bounds));
+                    for (const auto &button : row->buttons) {
+                        CHECK(button.top() >= row->bounds.top());
+                        CHECK(button.bottom() <= row->bounds.bottom());
+                    }
+                    const auto &last = row->buttons.back();
+                    CHECK(last.right() - row->longest_scroll <= row->bounds.right());
+                    for (std::size_t one = 0; one < std::size(chrome); ++one)
+                        for (std::size_t two = one + 1; two < std::size(chrome); ++two) {
+                            const auto a = rect_of(*with.session, chrome[one]),
+                                       b = rect_of(*with.session, chrome[two]);
+                            if (!a || !b || !overlap(*a, *b))
+                                continue;
+                            const auto plain_a = rect_of(*without.session, chrome[one]),
+                                       plain_b = rect_of(*without.session, chrome[two]);
+                            if (plain_a && plain_b && overlap(*plain_a, *plain_b))
+                                continue;
+                            CAPTURE(chrome[one]);
+                            CAPTURE(chrome[two]);
+                            CHECK_FALSE(overlap(*a, *b));
+                        }
+                }
+        }
+}
+
+TEST_CASE(
+    "the soil is drawn in few parts in every view and at every zoom: by a cell's size on screen, and none "
+    "outside the window (#632)") {
+    const std::array<float, 4> steepest{0, evo::ground_look::strength, evo::ground_look::strength, 0};
+    const Vec2 size{1280, 800};
+    const float one_part = evo::ground_look::blend_pixels * evo::ground_look::blend_pixels;
+    const float whole_window = size.x * size.y / one_part;
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views)
+        for (const float zoom : {5.f, 8.5f, 14.f, 24.f, 40.f, 64.f}) {
+            CAPTURE(view_name);
+            CAPTURE(zoom);
+            kinetra::Camera2D camera = window(size);
+            camera.pixels_per_unit = zoom;
+            const kinetra::SceneCamera eye{camera, view};
+            const auto floor = kinetra::floor_in_view(eye);
+            int drawn = 0, outside = 0;
+            for (float y = 8 * std::floor(floor.min.y / 8); y < floor.max.y; y += 8)
+                for (float x = 8 * std::floor(floor.min.x / 8); x < floor.max.x; x += 8) {
+                    const kinetra::Aabb cell{{x, y}, {x + 8, y + 8}};
+                    const auto parts = evo::soil_parts(eye, cell, steepest);
+                    drawn += parts.across * parts.up;
+                    const auto shown = kinetra::screen_bounds(eye, cell, 0, 0);
+                    if (!shown || shown->left() > size.x + 1 || shown->right() < -1)
+                        outside += parts.across * parts.up;
+                }
+            CHECK(drawn > 0);
+            CHECK(float(drawn) < 2.5f * whole_window);
+            CHECK(outside == 0);
+        }
+}
+
+TEST_CASE("a ground's number has the color of ordinary soil exactly where it reads 100 (#632)") {
+    namespace look = evo::ground_look;
+    for (int thousandth = 0; thousandth <= 1500; ++thousandth) {
+        const float richness = static_cast<float>(thousandth) / 1000;
+        const auto number = look::percent(richness);
+        const int read = std::stoi(number);
+        const auto wanted = read < 100    ? look::worn_number
+                            : read == 100 ? look::ordinary_number
+                                          : look::rich_number;
+        const auto color = look::number_color(richness);
+        CAPTURE(richness);
+        CAPTURE(number);
+        CHECK(color.r == wanted.r);
+        CHECK(std::abs(static_cast<float>(read) - richness * 100) <= 0.5001f);
+    }
+}
+
+TEST_CASE("the ground's look: soil pales from ordinary to worn out, and a number is a rounded percentage in "
+          "the color of worn, ordinary or rich soil (#632)") {
+    namespace look = evo::ground_look;
+    CHECK(look::pallor(1.5f) == 0);
+    CHECK(look::pallor(1) == 0);
+    CHECK(look::pallor(0) == look::strength);
+    CHECK(look::pallor(0.25f) > look::pallor(0.75f));
+    CHECK(look::percent(0) == "0");
+    CHECK(look::percent(0.334f) == "33");
+    CHECK(look::percent(0.996f) == "100");
+    CHECK(look::percent(1.5f) == "150");
+    CHECK(look::number_color(0.99f).r == look::worn_number.r);
+    CHECK(look::number_color(1).r == look::ordinary_number.r);
+    CHECK(look::number_color(1.01f).r == look::rich_number.r);
+    std::vector<std::string> marks;
+    for (const auto &mark : look::marks)
+        marks.push_back(look::percent(mark.richness));
+    CHECK(marks == std::vector<std::string>{"0", "33", "67", "100", "150"});
+}
+
 TEST_CASE("the hand holds three tools in PLAY and six in LAB, in debug mode too, on a phone in a second "
           "thumb column that rises above the panel's sheet (#1202)") {
     for (const Screen screen : {screens[2], screens[3], screens[4]}) {
@@ -5390,7 +5773,8 @@ TEST_CASE(
             REQUIRE(legend.has_value());
             const kinetra::Input none{};
             kinetra::ui::FrameState state;
-            const kinetra::ui::Frame frame(none, evo::theme(), kinetra::DebugMenu::scale(viewport), state);
+            const kinetra::ui::Theme theme = evo::theme();
+            const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(viewport), state);
             CHECK(legend->size.y >= kinetra::ui::legend_height(frame, 1, {}));
             check_cells_pick(*session, input, camera);
             if (!lab)
@@ -5681,7 +6065,7 @@ TEST_CASE("the wheel over a slider moves its rule one step a notch and zooms not
     CHECK(seen.commands.size() == 3);
 }
 
-TEST_CASE("by the keyboard TAB picks a slider that counts and Q and E move it a step, none of them without "
+TEST_CASE("by the keyboard R picks a slider that counts and Q and E move it a step, none of them without "
           "a pick, with the panel closed, or while a name is typed (#1203)") {
     using kinetra::Key;
     RuleWindow seen(evo::Configuration::meadow, rule_screens[0]);
@@ -5694,31 +6078,38 @@ TEST_CASE("by the keyboard TAB picks a slider that counts and Q and E move it a 
     CHECK(seen.commands.empty());
     tap(Key::tab);
     tap(Key::e);
+    CHECK_MESSAGE(seen.commands.empty(), "TAB is the view's key and picks no slider");
+    tap(Key::r);
+    tap(Key::e);
     tap(Key::e);
     tap(Key::q);
     CHECK(seen.commands == std::vector<std::string>{"rule food 1.1", "rule food 1.2", "rule food 1.1"});
-    tap(Key::tab);
+    tap(Key::r);
     tap(Key::q);
     CHECK(seen.commands.back().starts_with("rule mutation "));
-    tap(Key::tab);
+    tap(Key::r);
     tap(Key::e);
     CHECK_MESSAGE(seen.commands.back() == "rule speed 2", "HUNTERS is dim and passed over");
     seen.commands.clear();
-    tap(Key::tab);
+    tap(Key::r);
     tap(Key::e);
     CHECK_MESSAGE(seen.commands.empty(), "after the last slider none is picked");
-    tap(Key::tab);
+    tap(Key::r);
     seen.press("evo.lab.rules");
     REQUIRE_FALSE(seen.sees("evo.lab.rule_panel"));
     tap(Key::e);
     seen.press("evo.lab.rules");
     tap(Key::e);
     CHECK(seen.commands.empty());
-    tap(Key::tab);
+    tap(Key::r);
     seen.press_creature();
     seen.press("evo.lab.rename");
+    seen.input.type("r");
+    tap(Key::r);
+    seen.input.type("e");
     tap(Key::e);
-    tap(Key::tab);
+    tap(Key::enter);
+    CHECK(application.selected_name().ends_with("re"));
     CHECK(seen.commands.empty());
     CHECK(application.lab());
 }

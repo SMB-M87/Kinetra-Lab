@@ -3,10 +3,10 @@
 
 #include "kinetra_lab/storage.h"
 #include "kinetra_lab/testing/page_storage.h"
+#include "kinetra_lab/testing/temporary_path.h"
 
 #include <doctest/doctest.h>
 
-#include <chrono>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -35,9 +35,7 @@ class FullStore final : public kinetra_lab::Store {
 };
 
 struct DataFolder {
-    std::filesystem::path path =
-        std::filesystem::temp_directory_path() /
-        ("reversi_ladder_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::path path = kinetra_lab::testing::unique_temporary_path("reversi_ladder");
 
     DataFolder() = default;
     DataFolder(const DataFolder &) = delete;
