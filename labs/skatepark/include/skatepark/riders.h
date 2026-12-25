@@ -12,6 +12,7 @@
 #include <optional>
 #include <random>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace skatepark {
@@ -102,6 +103,7 @@ class Riders {
         RideControls given{};
         kinetra::Vec2 start{};
         Stay stay{};
+        bool yet_to_ride{};
     };
     enum class Verdict { going, failed, succeeded };
 
@@ -119,7 +121,7 @@ class Riders {
     std::optional<Plan> idea(Planned &rider, const Rider &from);
     std::uint64_t held_up(const Planned &rider) const;
     std::uint64_t waiting() const;
-    double urgency(const Planned &rider) const;
+    std::pair<int, double> urgency(const Planned &rider) const;
     void choose_way(Plan &plan, const Rider &from);
     int stand_on(Planned &rider, std::uint64_t until, int steps);
     void postpone(Planned &rider);

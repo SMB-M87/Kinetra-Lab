@@ -312,6 +312,26 @@ TEST_CASE("A rider who cannot stop straight behind the part rides it all the sam
     CHECK(beside > 0);
 }
 
+TEST_CASE("Whoever has not ridden the only part yet goes first: each of seven riders rides it within 30 s" *
+          doctest::test_suite("long")) {
+    const auto park = bump_aslant(18);
+    REQUIRE(park_problems(park).empty());
+    for (const std::uint32_t seed : {1u, 2u}) {
+        CAPTURE(seed);
+        Riders riders(park, 8, seed);
+        REQUIRE(riders.count() == 7);
+        const auto still_to_ride = [&riders] {
+            int riders_left = 0;
+            for (std::size_t i = 0; i < riders.count(); ++i)
+                riders_left += riders.rides(i)[1] == 0 ? 1 : 0;
+            return riders_left;
+        };
+        for (int tick = 0; tick < 30 * feel::ticks_per_second && still_to_ride() > 0; ++tick)
+            riders.step();
+        CHECK(still_to_ride() == 0);
+    }
+}
+
 TEST_CASE("Riders ask for no more than a player's keys, buttons and stick can give") {
     const Park park{ground(12, 12)};
     Riders riders(park, 8, 2);

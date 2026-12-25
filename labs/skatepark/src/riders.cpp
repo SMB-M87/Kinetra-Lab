@@ -115,6 +115,10 @@ Riders::Riders(const Park &park, std::size_t count, std::uint32_t seed)
         rider.chosen.resize(park.size());
         const Vec2 place = place_of(rider.rider);
         rider.start = rider.stay.place = place;
+        rider.yet_to_ride =
+            std::ranges::any_of(lines_.lines(), [region = lines_.region(place)](const Line &line) {
+                return line.region == region;
+            });
         rider.path = {{place, place, 0, std::numeric_limits<double>::infinity()}};
         const auto first = std::min(first_ticks + riders_.size() * next_ticks, last_ticks);
         stand_on(rider, first, static_cast<int>(first));
@@ -337,11 +341,12 @@ std::uint64_t Riders::waiting() const {
         std::ranges::count_if(riders_, [this](const Planned &rider) { return held_up(rider) > restless; }));
 }
 
-double Riders::urgency(const Planned &rider) const {
+std::pair<int, double> Riders::urgency(const Planned &rider) const {
+    const auto left = static_cast<double>(rider.handover - tick_);
     if (held_up(rider) > restless)
-        return static_cast<double>(held_up(rider)) - 2 * static_cast<double>(rider.handover - tick_);
-    return -static_cast<double>(rider.handover - tick_ +
-                                std::min(rider.setbacks, most_setbacks) * setback_ticks);
+        return {2, static_cast<double>(held_up(rider)) - 2 * left};
+    return {rider.yet_to_ride ? 1 : 0,
+            -left - static_cast<double>(std::min(rider.setbacks, most_setbacks) * setback_ticks)};
 }
 
 void Riders::begin(Planned &rider) {
@@ -531,6 +536,7 @@ void Riders::agree(std::size_t index, Rehearsal thought) {
     rider.next = std::move(thought.handed_over->rider);
     rider.stay = thought.handed_over->stay;
     if (const auto &line = thought.pilot.plan().line) {
+        rider.yet_to_ride = false;
         rider.coming.push_back({*thought.used, line->part});
         ++rider.chosen[line->part];
         ++chosen_[line->part];
