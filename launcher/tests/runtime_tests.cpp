@@ -540,7 +540,7 @@ TEST_CASE(
     "a card aged by --after keeps its place, its seed and the hunters of LAB, at first and after RESTART") {
     Runtime runtime("Launcher integration", 160, 120);
     runtime.poll(false);
-    for (std::size_t card = 0; card < launcher::evo_habitat_count; ++card) {
+    for (std::size_t card = 0; card < evo::region_count; ++card) {
         CAPTURE(card);
         launcher::Options options{0, 7, dotio::default_difficulty};
         options.evo_habitat = static_cast<launcher::EvoHabitat>(card);

@@ -1,6 +1,7 @@
 #include "evo/presentation/end_screen.h"
 
 #include "evo/configuration.h"
+#include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/presentation.h"
 
 #include <kinetra/runtime/engine.h>
@@ -18,9 +19,10 @@ namespace ui = kinetra::ui;
 using kinetra::Vec2;
 
 namespace {
-constexpr std::size_t ladder_section = 1;
+constexpr std::size_t ladder_section = 1, refusal_section = 2;
 constexpr float tree_share = 0.5f, tree_aspect = 1.25f;
 constexpr float founder_dot = 5, dot = 3, dot_share = 0.35f, tree_line = 1.5f, cross = 5;
+constexpr float least_beside = 3;
 
 ui::EndFigure figure(std::string label, std::string value) {
     ui::EndFigure shown;
@@ -50,6 +52,16 @@ ui::EndTable ladder_table(const RunEnd &end, const WorldSettings &settings) {
         ui::EndView{end.won() ? "FAMILY TREE: GOLD WHERE IT LIVES" : "FAMILY TREE", tree_share, tree_aspect};
     return table;
 }
+}
+
+std::vector<EndButton> end_buttons(std::string_view leaver) {
+    std::vector<EndButton> buttons{
+        {std::string(look_label), std::string(brief_look_label), "evo.end.lab", EndChoice::lab},
+        {std::string(launcher_label), std::string(launcher_label), "evo.end.launcher", EndChoice::launcher}};
+    if (!leaver.empty())
+        buttons.push_back({std::string(send_label) + ' ' + std::string(leaver), std::string(send_label),
+                           "evo.end.send", EndChoice::send});
+    return buttons;
 }
 
 std::string_view end_card(Ending ending) {
@@ -115,19 +127,38 @@ ui::EndScreen end_screen_of(const RunEnd &end, std::string_view line, const Worl
 }
 
 void fit_end_screen(ui::EndScreen &screen, const ui::Frame &frame, ui::Rect area) {
+    auto buttons = end_buttons();
+    fit_end_screen(screen, frame, area, buttons);
+}
+
+void fit_end_screen(ui::EndScreen &screen, const ui::Frame &frame, ui::Rect area,
+                    std::vector<EndButton> &buttons) {
     const auto &theme = frame.theme();
     const float scale = frame.scale(), pad = theme.metrics.padding * scale;
-    constexpr std::array labels{look_label, launcher_label};
     screen.narrow_width = end_narrow_width * scale;
     screen.row.reset();
     const auto layout = ui::end_screen_layout(frame, area, screen);
-    float room = layout.card.size.x - 4 * pad - layout.action.size.x;
+    const float all = layout.card.size.x - 4 * pad - layout.action.size.x;
     ui::EndRow row;
-    for (const auto label : labels) {
-        row.widths.push_back(ui::text_width(theme, ui::TextRole::body, label) * scale);
-        room -= row.widths.back() + theme.metrics.gap * scale;
-    }
-    const float beside = std::clamp(room / (2 * static_cast<float>(labels.size())), 0.f, 2 * pad);
+    const auto room_beside = [&] {
+        float room = all;
+        row.widths.clear();
+        for (const auto &button : buttons) {
+            row.widths.push_back(scale * std::max(ui::text_width(theme, ui::TextRole::body, button.label),
+                                                  2 * theme.metrics.row_height));
+            room -= row.widths.back() + theme.metrics.gap * scale;
+        }
+        return room / (2 * static_cast<float>(buttons.size()));
+    };
+    for (auto &button : buttons)
+        button.label = button.full;
+    float beside = room_beside();
+    for (auto &button : buttons)
+        if (beside < least_beside * scale) {
+            button.label = button.brief;
+            beside = room_beside();
+        }
+    beside = std::clamp(beside, 0.f, 2 * pad);
     for (auto &width : row.widths)
         width += 2 * beside;
     screen.row = std::move(row);
@@ -152,7 +183,8 @@ std::optional<std::size_t> last_to_die(const std::vector<Kin> &family,
 
 void EndCard::follow(const Application &application, double elapsed, bool modal) {
     const auto &end = application.run_end();
-    if (!end) {
+    const auto *line = application.line_end();
+    if (!end && !line) {
         clear();
         return;
     }
@@ -174,13 +206,30 @@ void EndCard::follow(const Application &application, double elapsed, bool modal)
     if (!hold_.done())
         return;
     const auto &settings = application.world().settings();
+    if (!end) {
+        const auto &world = application.world();
+        newcomer_ = as_it_is_now(*line, application.newcomers(), world.ticks());
+        screen_ = line_end_screen(*newcomer_, settings);
+        buttons_ = line_end_buttons();
+        state_ = {};
+        state_.lock = end_lock_seconds;
+        return;
+    }
     screen_ = end_screen_of(*end, application.line_name(), settings);
+    buttons_ = end_buttons(application.leaver() ? application.line_name() : std::string_view{});
     state_ = {};
     state_.lock = end_lock_seconds;
     rungs_ = card_rungs_of(settings.habitat);
     family_ = end->family;
     won_ = end->won();
     places_.clear();
+}
+
+void EndCard::refuse(std::string reason) {
+    if (!screen_)
+        return;
+    screen_->sections.resize(refusal_section);
+    screen_->sections.emplace_back(ui::EndNotes{{std::move(reason)}});
 }
 
 void EndCard::place_family(ui::Rect view) {
@@ -230,13 +279,18 @@ void EndCard::explain(ui::Frame &frame, const ui::EndScreenLayout &layout) const
     for (std::size_t row = 0; row < steps.rows.size(); ++row)
         frame.explain(steps.rows[row], rung_card(rungs_[row]));
     frame.explain(layout.views.at(ladder_section), "evo.end.tree");
+    if (layout.sections.size() > refusal_section)
+        frame.explain(layout.sections[refusal_section], "evo.end.refused");
     frame.explain(layout.action, won_ ? "evo.end.again" : "evo.end.try_again");
 }
 
 EndChoice EndCard::frame(ui::Frame &frame, Vec2 viewport, const kinetra::SettingsOverlay &settings,
                          bool explaining) {
     const ui::Rect area{{0, 0}, viewport};
-    fit_end_screen(*screen_, frame, area);
+    if (newcomer_)
+        fit_line_end(*screen_, frame, area, *newcomer_, buttons_);
+    else
+        fit_end_screen(*screen_, frame, area, buttons_);
     const auto layout = ui::end_screen_layout(frame, area, *screen_);
     const auto &input = frame.input();
     const auto point = kinetra::ui_actions(input).point;
@@ -245,24 +299,30 @@ EndChoice EndCard::frame(ui::Frame &frame, Vec2 viewport, const kinetra::Setting
         return finger.ended &&
                std::ranges::find(state_.locked_fingers, finger.id) != state_.locked_fingers.end();
     });
-    const std::array buttons{layout.action, layout.row[0], layout.row[1]};
+    std::vector<ui::Rect> buttons{layout.action};
+    buttons.insert(buttons.end(), layout.row.begin(), layout.row.end());
     const auto hit = ui::touch_hit(buttons, point.position, ui::touch_minimum(device, input.density));
     const bool beside = hit && *hit > 0;
     if (beside || kinetra::SettingsOverlay::toolbar_at(point.position, device, input.density,
                                                        settings.gif_button(), settings.debug_button()))
         frame.cover({point.position - Vec2{1, 1}, {2, 2}});
     const bool again = ui::end_screen(frame, area, *screen_, state_);
-    if (frame.runtime())
+    if (frame.runtime() && !newcomer_)
         draw_family(frame, layout.views.at(ladder_section));
     frame.cover({});
-    explain(frame, layout);
-    ui::button(frame, layout.row[0], look_label, "evo.end.lab");
-    ui::button(frame, layout.row[1], launcher_label, "evo.end.launcher");
+    if (newcomer_)
+        explain_line_end(frame, layout);
+    else
+        explain(frame, layout);
+    for (std::size_t place = 0; place < buttons_.size(); ++place)
+        ui::button(frame, layout.row[place], buttons_[place].label, buttons_[place].card);
     if (frame.runtime() || explaining || !state_.unlocked())
         return EndChoice::none;
     if (beside && point.started && !locked_tap)
-        return *hit == 1 ? EndChoice::lab : EndChoice::launcher;
-    return again ? EndChoice::again : EndChoice::none;
+        return buttons_[*hit - 1].choice;
+    if (!again)
+        return EndChoice::none;
+    return newcomer_ ? EndChoice::go_on : EndChoice::again;
 }
 
 }

@@ -10,6 +10,7 @@
 #include <kinetra/view/scene_camera.h>
 #include <kinetra/view/ui/theme.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -86,6 +87,23 @@ bool hidden(const Application &application, std::string_view label);
 std::optional<kinetra::Aabb> line_name_box(const kinetra::SceneCamera &eye, const WorldSettings &settings,
                                            kinetra::Vec2 at, const Creature &creature, std::string_view name,
                                            bool followed);
+template <class Each>
+void each_newcomer_name(const Application &application, const kinetra::SceneCamera &eye, Each each) {
+    const auto &world = application.world();
+    const auto *chosen = application.selected();
+    for (std::size_t slot = 0; slot < newcomer_lines; ++slot) {
+        if (!world.arrivals()[slot])
+            continue;
+        const auto *bearer = name_bearer(world, static_cast<std::uint8_t>(first_newcomer_tribe + slot));
+        if (!bearer)
+            continue;
+        const auto name = application.name_of(bearer->id);
+        const bool followed = chosen && chosen->id == bearer->id;
+        if (const auto box = line_name_box(eye, world.settings(), application.drawn(*bearer).position,
+                                           *bearer, name, followed))
+            each(name, *box, followed, bearer->id);
+    }
+}
 std::optional<float> first_child_age(const Application &application);
 float first_child_height(const Application &application);
 std::optional<kinetra::Aabb> first_child_text(const kinetra::SceneCamera &eye, const Application &application,

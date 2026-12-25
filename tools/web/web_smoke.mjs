@@ -42,6 +42,7 @@ const runs = [
   { name: 'evo-river', args: ['--habitat', 'river', '--seed', '42'] },
   { name: 'reversi', args: ['--variant', 'reversi', '--seed', '42'] },
   { name: 'skatepark', args: ['--variant', 'skatepark'], frames: 30, view: { width: 640, height: 360 } },
+  { name: 'evo-open-world', args: ['--habitat', 'release-world', '--seed', '42'] },
   { name: 'evo-old-link', args: ['--habitat', 'open-world', '--seed', '42'] },
 ];
 const query = (args, count = frames) =>
