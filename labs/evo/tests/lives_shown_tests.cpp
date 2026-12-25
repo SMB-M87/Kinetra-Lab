@@ -2,6 +2,7 @@
 #include "evo/births_deaths.h"
 #include "evo/configuration.h"
 #include "evo/graduates.h"
+#include "evo/picking.h"
 #include "test_worlds.h"
 
 #include <doctest/doctest.h>
@@ -158,6 +159,33 @@ TEST_CASE(
             watched.run(9 * per_second + 1);
             CHECK(evo::shown_size(watched.world().creatures()[1], rules) == 1);
         }
+}
+
+TEST_CASE(
+    "a newborn's shape is half as wide and half as long as its grown one, and grows with it, with growth on "
+    "and off (#637)") {
+    for (const bool growth : {false, true}) {
+        CAPTURE(growth);
+        auto settings = evo::testing::calm(1, 2);
+        settings.growth.on = growth;
+        auto born = evo::testing::with_a_birth(settings);
+        born.tick();
+        REQUIRE(born.creatures().size() == 2);
+        const auto shape_at = [&](float age) {
+            const evo::Application application(evo::testing::with_age(born, 1, age));
+            return evo::creature_shape(application, application.world().creatures()[1]);
+        };
+        const auto grown = shape_at(18);
+        const auto &child = born.creatures()[1];
+        REQUIRE(grown.radius == doctest::Approx(settings.creature_radius * child.body.size *
+                                                evo::scale_of(child.body).width));
+        for (const auto &[age, share] : {std::pair{0.f, 0.5f}, std::pair{9.f, 0.75f}, std::pair{18.f, 1.f}}) {
+            CAPTURE(age);
+            const auto shape = shape_at(age);
+            CHECK(shape.radius == doctest::Approx(share * grown.radius));
+            CHECK(shape.radius + shape.core == doctest::Approx(share * (grown.radius + grown.core)));
+        }
+    }
 }
 
 TEST_CASE(

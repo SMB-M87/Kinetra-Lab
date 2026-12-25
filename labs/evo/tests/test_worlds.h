@@ -165,6 +165,14 @@ inline World with_energy(const World &world, std::size_t fed, float energy) {
     });
 }
 
+inline World with_age(const World &world, std::size_t aged, float age) {
+    const std::size_t word = world.settings().movement == Movement::body ? 23 : 22;
+    return with_creature_words(world, [&](std::size_t creature, std::vector<std::string> &words) {
+        if (creature == aged)
+            words[word] = stores::hex(age);
+    });
+}
+
 inline WorldSettings calm(int grazers, int most) {
     auto settings = bare(grazers, 0);
     settings.rest_cost = 1e-4f;

@@ -1605,6 +1605,103 @@ TEST_CASE("a body that others have eaten empty still shows its rim and its mark,
     }
 }
 
+namespace {
+evo::World with_a_child_aside(float age) {
+    auto settings = evo::testing::calm(1, 2);
+    settings.lifespan = 90;
+    auto world = evo::testing::with_a_birth(settings);
+    world.tick();
+    REQUIRE(world.creatures().size() == 2);
+    world = evo::testing::with_creature_at(evo::testing::with_creature_at(world, 0, {-4, -1}), 1, {4, 1});
+    return evo::testing::with_age(world, 1, age);
+}
+constexpr float ringless = 4, grown = 18;
+}
+
+TEST_CASE(
+    "the line from a child to its parent is drawn in the tribe's color all the way between them, in every "
+    "view, until the child is grown (#637)") {
+    Window window;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        Played young(with_a_child_aside(ringless), view), old(with_a_child_aside(grown), view);
+        for (auto *played : {&young, &old}) {
+            played->pause();
+            played->look_at({}, 60);
+        }
+        const auto with = young.picture(window.runtime), without = old.picture(window.runtime);
+        const auto &creatures = young.world().creatures();
+        const auto parent = young.application().drawn(creatures[0]).position,
+                   child = young.application().drawn(creatures[1]).position;
+        const auto tribe = evo::tribe_color(creatures[1].tribe);
+        const auto drawn = [&](Vec2 pixel) {
+            const auto at = 4 * (std::size_t(pixel.y) * std::size_t(desktop.x) + std::size_t(pixel.x));
+            const std::array wanted{tribe.r, tribe.g, tribe.b};
+            bool line = true, floor = true;
+            for (std::size_t part = 0; part < wanted.size(); ++part) {
+                const float under = float(without[at + part]),
+                            over = under + (wanted[part] * 255 - under) *
+                                               evo::births_deaths_look::parent_line_opacity;
+                line = line && std::abs(float(with[at + part]) - over) <= 3;
+                floor = floor && with[at + part] == without[at + part];
+            }
+            return std::pair{line, floor};
+        };
+        int on_the_line = 0, beside = 0;
+        constexpr int points = 40;
+        for (int point = 0; point < points; ++point) {
+            const Vec2 at = kinetra::lerp(parent, child, 0.2f + 0.6f * float(point) / float(points - 1));
+            const auto pixel = kinetra_lab::testing::pixel_at(young.camera, view, at);
+            bool seen = false;
+            for (int y = -1; y <= 1; ++y)
+                for (int x = -1; x <= 1; ++x)
+                    seen = seen || drawn(pixel + Vec2{float(x), float(y)}).first;
+            on_the_line += seen;
+            beside += drawn(pixel + Vec2{0, 6}).second && drawn(pixel - Vec2{0, 6}).second;
+        }
+        CHECK(on_the_line == points);
+        CHECK(beside == points);
+    }
+}
+
+TEST_CASE("a young child covers as few pixels as its size says, beside the same child grown, in every view "
+          "(#637)") {
+    Window window;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        const auto covered = [&, seen = view](float age) {
+            Played played(with_a_child_aside(age), seen);
+            Played gone(evo::testing::with_creature_at(with_a_child_aside(age), 1, {-9, 7}), seen);
+            for (auto *one : {&played, &gone}) {
+                one->pause();
+                one->look_at({6, 1.5f}, 90);
+            }
+            const auto child = played.application().drawn(played.world().creatures()[1]).position,
+                       parent = played.application().drawn(played.world().creatures()[0]).position;
+            const auto away = kinetra::normalized(child - parent);
+            const auto with = played.picture(window.runtime), without = gone.picture(window.runtime);
+            const SceneCamera eye{played.camera, seen};
+            int pixels = 0;
+            for (int y = 100; y < 700; ++y)
+                for (int x = 420; x < 1000; ++x) {
+                    const auto at = 4 * (std::size_t(y) * std::size_t(desktop.x) + std::size_t(x));
+                    if (std::equal(with.begin() + std::ptrdiff_t(at), with.begin() + std::ptrdiff_t(at) + 3,
+                                   without.begin() + std::ptrdiff_t(at)))
+                        continue;
+                    const auto floor = eye.ground({float(x), float(y)});
+                    pixels += kinetra::dot(floor - child, away) > 0.05f;
+                }
+            return pixels;
+        };
+        const int small = covered(ringless), full = covered(grown);
+        CAPTURE(small);
+        CAPTURE(full);
+        CHECK(full > 1000);
+        CHECK(small > full / 5);
+        CHECK(small < full / 2);
+    }
+}
+
 TEST_CASE("the census draws each cause's number in the color of that cause, in its own place (#637)") {
     Window window;
     Played played(evo::testing::with_every_death());
