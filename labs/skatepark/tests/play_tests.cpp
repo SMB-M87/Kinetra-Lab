@@ -1824,3 +1824,23 @@ TEST_CASE("FRAME TIMES makes room for a second row of buttons only, and else sta
         CHECK(skatepark::frame_times_origin({}, viewport) == under_the_bar);
     }
 }
+
+TEST_CASE(
+    "On a screen narrower than a phone FRAME TIMES is right under the lowest button of RIDE and WATCH") {
+    constexpr float gap = kinetra::SettingsOverlay::toolbar_inset;
+    bool watch_has_two_rows = false;
+    for (float width = 240; width < 320; ++width) {
+        CAPTURE(width);
+        const Vec2 viewport{width, 568};
+        float ride = 0, watch = 0;
+        for (const auto action : skatepark::screen_actions)
+            ride = std::max(ride, skatepark::button_rect(action, viewport).bottom());
+        for (const auto action : skatepark::watch_buttons)
+            watch = std::max(watch, skatepark::watch_button_rect(action, viewport).bottom());
+        const Vec2 under_nothing = kinetra::FrameTimeGraph::origin(viewport);
+        CHECK(skatepark::ride_frame_times_origin(viewport) == under_nothing + Vec2{0, ride + gap});
+        CHECK(skatepark::watch_frame_times_origin(viewport) == under_nothing + Vec2{0, watch + gap});
+        watch_has_two_rows = watch_has_two_rows || watch > kinetra::SettingsOverlay::toolbar_height;
+    }
+    CHECK(watch_has_two_rows);
+}
