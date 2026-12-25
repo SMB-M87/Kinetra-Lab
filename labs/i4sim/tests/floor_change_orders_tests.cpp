@@ -504,41 +504,50 @@ TEST_CASE("an order on its way to a station that is cut off goes to another that
     check_completes(changed, 10 * minute);
 }
 
-TEST_CASE("an order whose mover failed holds no place in a queue, and the working movers go on") {
+namespace {
+void check_failed_mover(bool station_goes) {
     const auto floor = placed(starting_floor("factory"), Model::kuka, {840, 120});
     const auto kuka = floor.producers.front().id, other = floor.producers.back().id;
-    for (const bool station_goes : {true, false}) {
-        CAPTURE(station_goes);
-        auto run = small_factory(floor, 3);
-        tick(run, 20);
-        const auto front = station_named(run, kuka)->queue.front();
-        const auto failed = order(run, front)->mover.value();
-        const auto wanted = station_goes ? deleted(floor, kuka) : walled(floor, {1560, 120});
-        if (station_goes)
-            run.toggle_mover(failed);
-        auto changed = changed_floor(run, wanted);
-        check_change(run, changed);
-        if (!station_goes) {
-            changed.tick();
-            REQUIRE(station_named(changed, kuka)->queue.front() == front);
-            changed.toggle_mover(failed);
-        }
-        check_restores(changed, minute);
-        test::InvariantChecker checker(changed.motion_settings(), floor.dimension);
-        for (int i = 0; i < 10 * minute; ++i) {
-            changed.tick();
-            checker.observe(changed);
-            REQUIRE_FALSE(order(changed, front)->producer.has_value());
-        }
-        CHECK_MESSAGE(checker.violations() == 0, checker.first_violation());
-        CHECK(changed.production().completed() == 2);
-        CHECK(order(changed, front)->mover == failed);
-        CHECK(station_named(changed, other)->interactions > 0);
-        changed.toggle_mover(failed);
+    CAPTURE(station_goes);
+    auto run = small_factory(floor, 3);
+    tick(run, 20);
+    const auto front = station_named(run, kuka)->queue.front();
+    const auto failed = order(run, front)->mover.value();
+    const auto wanted = station_goes ? deleted(floor, kuka) : walled(floor, {1560, 120});
+    if (station_goes)
+        run.toggle_mover(failed);
+    auto changed = changed_floor(run, wanted);
+    check_change(run, changed);
+    if (!station_goes) {
         changed.tick();
-        CHECK(order(changed, front)->producer.has_value());
-        check_completes(changed, 10 * minute);
+        REQUIRE(station_named(changed, kuka)->queue.front() == front);
+        changed.toggle_mover(failed);
     }
+    check_restores(changed, minute);
+    test::InvariantChecker checker(changed.motion_settings(), floor.dimension);
+    for (int i = 0; i < 10 * minute; ++i) {
+        changed.tick();
+        checker.observe(changed);
+        REQUIRE_FALSE(order(changed, front)->producer.has_value());
+    }
+    CHECK_MESSAGE(checker.violations() == 0, checker.first_violation());
+    CHECK(changed.production().completed() == 2);
+    CHECK(order(changed, front)->mover == failed);
+    CHECK(station_named(changed, other)->interactions > 0);
+    changed.toggle_mover(failed);
+    changed.tick();
+    CHECK(order(changed, front)->producer.has_value());
+    check_completes(changed, 10 * minute);
+}
+}
+
+TEST_CASE("an order whose mover failed holds no place in a queue once its station went, and the working "
+          "movers go on") {
+    check_failed_mover(true);
+}
+
+TEST_CASE("an order whose mover fails gives up its place in the queue, and the working movers go on") {
+    check_failed_mover(false);
 }
 
 TEST_CASE(
@@ -679,33 +688,41 @@ TEST_CASE("a mover that works again does not drive to the stop of a station that
     check_completes(changed, 10 * minute);
 }
 
-TEST_CASE("an order behind the front of a station that is cut off goes to another at once") {
+namespace {
+void check_order_behind_the_front(bool aisle) {
     const auto floor = two_kukas();
     const auto kuka = floor.producers.front().id;
-    for (const bool aisle : {false, true}) {
-        CAPTURE(aisle);
-        auto run = small_factory(floor, 3);
-        run.tick();
-        auto changed = changed_floor(run, walled_beside(floor, gate));
-        run_until(changed, [&](const Simulation &at) {
-            return station_named(at, kuka)->product && station_named(at, kuka)->queue.size() == 2;
-        });
-        const auto behind = station_named(changed, kuka)->queue.back();
-        REQUIRE(changed.fleet().movers[order(changed, behind)->mover.value()].body.position.x > wall_column);
-        if (aisle) {
-            const auto cell = std::size_t(changed.floor_plan().grid().cell(gate));
-            REQUIRE(changed.disrupt({DisruptionKind::aisle_block, cell, true}));
-        } else {
-            changed = changed_floor(changed, walled_beside(floor));
-        }
-        check_restores(changed, minute);
-        changed.tick();
-        CHECK(station_named(changed, kuka)->queue.size() == 1);
-        CHECK(station_named(changed, kuka)->product.has_value());
-        CHECK(order(changed, behind)->producer == changed.production().producers().size() - 1);
-        tick(changed, 10 * minute);
-        CHECK(completed(changed, behind));
+    CAPTURE(aisle);
+    auto run = small_factory(floor, 3);
+    run.tick();
+    auto changed = changed_floor(run, walled_beside(floor, gate));
+    run_until(changed, [&](const Simulation &at) {
+        return station_named(at, kuka)->product && station_named(at, kuka)->queue.size() == 2;
+    });
+    const auto behind = station_named(changed, kuka)->queue.back();
+    REQUIRE(changed.fleet().movers[order(changed, behind)->mover.value()].body.position.x > wall_column);
+    if (aisle) {
+        const auto cell = std::size_t(changed.floor_plan().grid().cell(gate));
+        REQUIRE(changed.disrupt({DisruptionKind::aisle_block, cell, true}));
+    } else {
+        changed = changed_floor(changed, walled_beside(floor));
     }
+    check_restores(changed, minute);
+    changed.tick();
+    CHECK(station_named(changed, kuka)->queue.size() == 1);
+    CHECK(station_named(changed, kuka)->product.has_value());
+    CHECK(order(changed, behind)->producer == changed.production().producers().size() - 1);
+    tick(changed, 10 * minute);
+    CHECK(completed(changed, behind));
+}
+}
+
+TEST_CASE("an order behind the front of a station that a wall cuts off goes to another at once") {
+    check_order_behind_the_front(false);
+}
+
+TEST_CASE("an order behind the front of a station that a closed aisle cuts off goes to another at once") {
+    check_order_behind_the_front(true);
 }
 
 TEST_CASE("an aisle that closes while every mover has failed counts once one works again") {
@@ -795,36 +812,47 @@ TEST_CASE("an order gives up its place when its mover leaves a closed aisle on t
     CHECK_MESSAGE(checker.violations() == 0, checker.first_violation());
 }
 
-TEST_CASE("a mover shut in with its order holds no place in a queue, and the other movers go on") {
+namespace {
+void check_shut_in(std::uint32_t seed) {
     const auto floor = two_kukas();
-    for (const std::uint32_t seed : {5u, 11u}) {
-        CAPTURE(seed);
-        Simulation run(floor, seed);
-        run.run();
-        run_until(run, [](const Simulation &at) { return left_of_the_wall(at) == 1; });
-        run_until(run, [&](const Simulation &at) { return refusal(at, walled_beside(floor)).empty(); });
-        auto changed = changed_floor(run, walled_beside(floor));
-        check_change(run, changed);
-        const auto shut_in = left_of_the_wall(changed);
-        REQUIRE(shut_in > 0);
-        REQUIRE(shut_in < 3);
-        check_restores(changed, 2 * minute);
-        const auto done = changed.production().completed();
-        tick(changed, 5 * minute);
-        CHECK(changed.production().completed() >= done + 5);
-        for (int i = 0; i < 200; ++i) {
-            changed.tick();
-            for (const auto id : shut_in_orders(changed))
-                REQUIRE_FALSE(order(changed, id)->producer.has_value());
-        }
-        const auto waiting = shut_in_orders(changed);
-        REQUIRE(waiting.size() == shut_in);
-        auto open = changed_floor(changed, floor);
-        check_change(changed, open);
-        open.tick();
-        CHECK(order(open, waiting.front())->producer.has_value());
-        check_completes(open, 20 * minute);
+    CAPTURE(seed);
+    Simulation run(floor, seed);
+    run.run();
+    run_until(run, [](const Simulation &at) { return left_of_the_wall(at) == 1; });
+    const auto closed = walled_beside(floor);
+    run_until(run, [&closed](const Simulation &at) { return refusal(at, closed).empty(); });
+    auto changed = changed_floor(run, closed);
+    check_change(run, changed);
+    const auto shut_in = left_of_the_wall(changed);
+    REQUIRE(shut_in > 0);
+    REQUIRE(shut_in < 3);
+    check_restores(changed, 2 * minute);
+    const auto done = changed.production().completed();
+    tick(changed, 5 * minute);
+    CHECK(changed.production().completed() >= done + 5);
+    for (int i = 0; i < 200; ++i) {
+        changed.tick();
+        for (const auto id : shut_in_orders(changed))
+            REQUIRE_FALSE(order(changed, id)->producer.has_value());
     }
+    const auto waiting = shut_in_orders(changed);
+    REQUIRE(waiting.size() == shut_in);
+    auto open = changed_floor(changed, floor);
+    check_change(changed, open);
+    open.tick();
+    CHECK(order(open, waiting.front())->producer.has_value());
+    check_completes(open, 20 * minute);
+}
+}
+
+TEST_CASE("a mover shut in with its order holds no place in a queue, and the others go on, the personalized "
+          "order second") {
+    check_shut_in(5);
+}
+
+TEST_CASE("a mover shut in with its order holds no place in a queue, and the others go on, the personalized "
+          "order last") {
+    check_shut_in(11);
 }
 
 TEST_CASE("with every free mover shut in the orders wait in no queue, and go on once a wall opens") {
@@ -888,34 +916,42 @@ TEST_CASE("the mover of a finished order takes a waiting one at once, beside fre
     check_completes(changed, 10 * minute);
 }
 
-TEST_CASE("a closed aisle sends the orders of a changed run elsewhere, and once opened they come back") {
+namespace {
+void check_closed_aisle(bool under_way) {
     const auto floor = two_kukas();
     auto run = small_factory(floor, 0);
     run.tick();
-    auto changed = changed_floor(run, walled_beside(floor, gate));
-    const auto aisle = std::size_t(changed.floor_plan().grid().cell(gate));
-    for (const bool under_way : {false, true}) {
-        CAPTURE(under_way);
-        auto closed = changed;
-        if (!under_way)
-            REQUIRE(closed.disrupt({DisruptionKind::aisle_block, aisle, true}));
-        for (int i = 0; i < 3; ++i)
-            closed.add_product(ProductKind::trimmer);
-        tick(closed, 100);
-        REQUIRE((closed.production().producers()[0].queue.size() > 0) == under_way);
-        if (under_way)
-            REQUIRE(closed.disrupt({DisruptionKind::aisle_block, aisle, true}));
-        check_restores(closed, minute);
-        auto open = closed;
-        check_completes(closed, 10 * minute);
-        open.toggle_producer(open.production().producers().size() - 1);
-        tick(open, 2 * minute);
-        CHECK(open.production().completed() == 0);
-        REQUIRE(open.disrupt({DisruptionKind::aisle_block, aisle, false}));
-        tick(open, 10 * minute);
-        CHECK(open.production().completed() == 3);
-        CHECK(open.production().producers()[0].interactions == 6);
-    }
+    auto closed = changed_floor(run, walled_beside(floor, gate));
+    const auto aisle = std::size_t(closed.floor_plan().grid().cell(gate));
+    CAPTURE(under_way);
+    if (!under_way)
+        REQUIRE(closed.disrupt({DisruptionKind::aisle_block, aisle, true}));
+    for (int i = 0; i < 3; ++i)
+        closed.add_product(ProductKind::trimmer);
+    tick(closed, 100);
+    REQUIRE((closed.production().producers()[0].queue.size() > 0) == under_way);
+    if (under_way)
+        REQUIRE(closed.disrupt({DisruptionKind::aisle_block, aisle, true}));
+    check_restores(closed, minute);
+    auto open = closed;
+    check_completes(closed, 10 * minute);
+    open.toggle_producer(open.production().producers().size() - 1);
+    tick(open, 2 * minute);
+    CHECK(open.production().completed() == 0);
+    REQUIRE(open.disrupt({DisruptionKind::aisle_block, aisle, false}));
+    tick(open, 10 * minute);
+    CHECK(open.production().completed() == 3);
+    CHECK(open.production().producers()[0].interactions == 6);
+}
+}
+
+TEST_CASE("a closed aisle sends the new orders of a changed run elsewhere, and once opened they come back") {
+    check_closed_aisle(false);
+}
+
+TEST_CASE(
+    "a closed aisle sends the orders under way in a changed run elsewhere, and once opened they come back") {
+    check_closed_aisle(true);
 }
 
 TEST_CASE("an order finds the one station in reach among more cut-off ones than are searched in a while") {
