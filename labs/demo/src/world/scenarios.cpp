@@ -215,6 +215,21 @@ SceneLayout rally() {
     return layout;
 }
 
+SceneLayout rush_hour() {
+    SceneLayout layout;
+    layout.player = {-10, 9};
+    layout.radius = 0.45f;
+    layout.walls = {Wall::box({-15.25f, 0}, {6.75f, 0.6f}), Wall::box({-0.25f, 0}, {3.75f, 0.6f}),
+                    Wall::box({14.75f, 0}, {7.25f, 0.6f}), Wall::box({-6.25f, 0}, {2.25f, 0.35f})};
+    layout.walls.back().name = "west";
+    const EnterPlan north{6, {{1, 9}, {8, 13}}, {{5.75f, 3}, {6, -12}}};
+    const EnterPlan south{10, {{-6.5f, -13}, {0.5f, -9}}, {{-3, 12}}};
+    layout.rules = {{.at = 4, .every = 7, .enter = north},
+                    {.at = 2, .every = 7, .enter = south},
+                    {.at = 12, .every = 24, .open = OpenPlan{"west", 12}}};
+    return layout;
+}
+
 template <typename Curve> std::vector<Vec2> sampled(Curve point, int count, float start = 0) {
     std::vector<Vec2> loop;
     for (int i = 0; i < count; ++i)
@@ -293,6 +308,8 @@ SceneLayout builtin_layout(Scenario scenario) {
         return swarm();
     case Scenario::rally:
         return rally();
+    case Scenario::rush_hour:
+        return rush_hour();
     case Scenario::terrain:
         break;
     }

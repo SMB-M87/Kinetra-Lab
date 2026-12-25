@@ -7,6 +7,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdint>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -16,9 +19,10 @@ namespace {
 constexpr double tick = demo::testing::frame_seconds;
 }
 
-TEST_CASE("the catalog lists twelve scenarios in launcher order with their CLI names") {
-    const std::vector<std::string> names{"terrain", "gravity",    "maze",  "doorway", "corridor", "crossing",
-                                         "circle",  "bottleneck", "chaos", "fleet",   "swarm",    "rally"};
+TEST_CASE("the catalog lists thirteen scenarios in launcher order with their CLI names") {
+    const std::vector<std::string> names{"terrain",  "gravity", "maze",       "doorway", "corridor",
+                                         "crossing", "circle",  "bottleneck", "chaos",   "fleet",
+                                         "swarm",    "rally",   "rush-hour"};
     const auto labels = demo::scenario_labels();
     REQUIRE(labels.size() == names.size());
     for (std::size_t index = 0; index < names.size(); ++index) {
@@ -27,11 +31,13 @@ TEST_CASE("the catalog lists twelve scenarios in launcher order with their CLI n
         CHECK(demo::parse_scenario(names[index]) == scenario);
         CHECK(demo::scenario_label(scenario) == labels[index]);
         std::string upper = names[index];
-        std::ranges::transform(upper, upper.begin(), [](unsigned char c) { return char(std::toupper(c)); });
+        std::ranges::transform(upper, upper.begin(),
+                               [](unsigned char c) { return c == '-' ? ' ' : char(std::toupper(c)); });
         CHECK(labels[index] == upper);
     }
-    CHECK(demo::scenario_choices() ==
-          "terrain|gravity|maze|doorway|corridor|crossing|circle|bottleneck|chaos|fleet|swarm|rally");
+    CHECK(
+        demo::scenario_choices() ==
+        "terrain|gravity|maze|doorway|corridor|crossing|circle|bottleneck|chaos|fleet|swarm|rally|rush-hour");
     CHECK_THROWS_AS(demo::scenario_at(names.size()), std::out_of_range);
     CHECK_THROWS_AS(demo::parse_scenario("MAZE"), std::invalid_argument);
 }
@@ -43,14 +49,16 @@ TEST_CASE("each built-in layout builds its scene's bodies: frame, walls, player,
         {demo::Scenario::crossing, {4, 12}},   {demo::Scenario::circle, {0, 16}},
         {demo::Scenario::bottleneck, {2, 16}}, {demo::Scenario::chaos, {5, 40}},
         {demo::Scenario::fleet, {2, 12}},      {demo::Scenario::swarm, {1, 30}},
-        {demo::Scenario::rally, {6, 40}}};
+        {demo::Scenario::rally, {6, 40}},      {demo::Scenario::rush_hour, {4, 0}}};
     for (const auto &[scenario, counts] : scenes) {
         CAPTURE(demo::scenario_label(scenario));
         const auto layout = demo::builtin_layout(scenario);
         CHECK(layout.walls.size() == counts.first);
         CHECK(layout.homes.size() == counts.second);
         CHECK(layout.props == (scenario == demo::Scenario::gravity));
-        CHECK(layout.script.has_value() == (scenario != demo::Scenario::gravity));
+        const bool scripted = scenario != demo::Scenario::gravity && scenario != demo::Scenario::rush_hour;
+        CHECK(layout.script.has_value() == scripted);
+        CHECK(layout.rules.empty() == (scenario != demo::Scenario::rush_hour));
         const demo::Simulation scene(48, 42, scenario);
         const auto &world = scene.bodies().world();
         const auto walls = scene.streamer().handles();
@@ -195,4 +203,60 @@ TEST_CASE("Doorway starts opposing agents, brings them back and applies both avo
     commands.reciprocal_avoidance = false;
     application.advance(tick, commands, camera);
     CHECK_FALSE(scene.reciprocal_avoidance());
+}
+
+TEST_CASE("Rush Hour's doors, stops and entrances leave room for a crowd (#911)") {
+    const auto layout = demo::builtin_layout(demo::Scenario::rush_hour);
+    const auto doors = demo::scene_doors(layout);
+    REQUIRE(doors.size() == 1);
+    const auto &door = doors.front().body;
+    CHECK(2 * std::max(door.half_extents.x, door.half_extents.y) >= 1.7f);
+    std::size_t groups = 0;
+    for (const auto &rule : layout.rules) {
+        if (rule.open)
+            continue;
+        ++groups;
+        CHECK(rule.enter.leave);
+        for (const auto stop : rule.enter.stops)
+            CHECK(kinetra::distance(stop, door.position) >= 1.2f);
+        for (const auto &wall : demo::scene_walls(layout))
+            CHECK_FALSE(rule.enter.area.overlaps(kinetra::bounds(wall)));
+    }
+    CHECK(groups == 2);
+}
+
+TEST_CASE("Rush Hour lets everyone through for three minutes, by both ways, and never fills up (#911)" *
+          doctest::test_suite("long")) {
+    for (const bool reciprocal : {true, false}) {
+        CAPTURE(reciprocal);
+        demo::Simulation scene(0, 42, demo::Scenario::rush_hour);
+        scene.set_reciprocal_avoidance(reciprocal);
+        std::map<std::pair<std::uint32_t, std::uint32_t>, int> since;
+        std::size_t most = 0;
+        int longest = 0, opened = 0, through_door = 0, through_gap = 0;
+        bool open = false;
+        for (int at = 0; at < 120 * 180; ++at) {
+            scene.update(demo::testing::tick, {});
+            const auto &door = scene.rules().doors().front();
+            opened += door.open && !open;
+            open = door.open;
+            std::map<std::pair<std::uint32_t, std::uint32_t>, int> inside;
+            for (const auto &traveller : scene.rules().travellers()) {
+                const auto key = std::pair{traveller.body.slot, traveller.body.generation};
+                const auto known = since.find(key);
+                inside[key] = known == since.end() ? at : known->second;
+                longest = std::max(longest, at - inside[key]);
+                const auto place = scene.bodies().body(traveller.body).position;
+                if (std::abs(place.y) < 0.3f)
+                    ++(place.x < -4 ? through_door : through_gap);
+            }
+            most = std::max(most, inside.size());
+            since = std::move(inside);
+        }
+        CHECK(opened == 7);
+        CHECK(through_door > 0);
+        CHECK(through_gap > 0);
+        CHECK(most <= 60);
+        CHECK(longest < 120 * 40);
+    }
 }

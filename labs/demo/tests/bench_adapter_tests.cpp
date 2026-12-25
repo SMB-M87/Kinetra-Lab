@@ -252,7 +252,8 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
         "chaos, fleet, swarm, rally and terrain-N with N from 0 to 300";
     CHECK(fault({"labyrinth"}, {{"a", "{}"}}) == "Unknown scenario labyrinth" + known);
     CHECK(fault({"Maze"}, {{"a", "{}"}}) == "Unknown scenario Maze" + known);
-    CHECK(fault({"gravity"}, {{"a", "{}"}}) == "Scenario gravity has no agents to measure" + known);
+    for (const std::string scene : {"gravity", "rush-hour"})
+        CHECK(fault({scene}, {{"a", "{}"}}) == "Scenario " + scene + " has no agents to measure" + known);
     for (const auto *count :
          {"terrain", "terrain-", "terrain-301", "terrain--1", "terrain-x", "terrain-07", "terrain-1x"})
         CHECK(fault({count}, {{"a", "{}"}}) == "Terrain needs 0 to 300 agents: " + std::string(count));

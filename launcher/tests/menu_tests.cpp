@@ -689,7 +689,7 @@ TEST_CASE("difficulty names parse and unknown names are rejected") {
     CHECK_THROWS_AS(dotio::difficulty_index("impossible"), std::invalid_argument);
 }
 
-TEST_CASE("Demo offers its twelve scenarios and starts the selected scene" * doctest::test_suite("long")) {
+TEST_CASE("Demo offers its thirteen scenarios and starts the selected scene" * doctest::test_suite("long")) {
     const launcher::Options options{0, 42, 0, 2};
     const auto registrations = launcher::applications(options);
     const auto &registration = registrations[demo_row];
@@ -699,7 +699,7 @@ TEST_CASE("Demo offers its twelve scenarios and starts the selected scene" * doc
                                    registration.choice.configurations.begin() +
                                        static_cast<std::ptrdiff_t>(builtins)) ==
           std::vector<std::string>{"TERRAIN", "GRAVITY", "MAZE", "DOORWAY", "CORRIDOR", "CROSSING", "CIRCLE",
-                                   "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY"});
+                                   "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY", "RUSH HOUR"});
     CHECK(registration.choice.default_configuration == 2);
     const auto selection = launcher::selection(Variant::demo, options);
     CHECK(selection.configuration == 2);
@@ -728,9 +728,10 @@ TEST_CASE("Demo's page is a card per scene, from Gravity on, Terrain last") {
     for (std::size_t row = 0; row < menu.row_count(); ++row)
         scenes.emplace_back(menu.row_name(row));
     CHECK(scenes == std::vector<std::string>{"GRAVITY", "MAZE", "DOORWAY", "CORRIDOR", "CROSSING", "CIRCLE",
-                                             "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY", "TERRAIN"});
+                                             "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY", "RUSH HOUR",
+                                             "TERRAIN"});
     CHECK(menu.row_name(menu.selected()) == "MAZE");
-    CHECK(menu.layout(viewport).pages == 3);
+    CHECK(menu.layout(viewport).pages == 4);
     CHECK_FALSE(press(kinetra::Key::m));
     CHECK(menu.depth() == 0);
 

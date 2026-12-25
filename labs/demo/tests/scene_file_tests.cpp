@@ -122,6 +122,30 @@ TEST_CASE("every authored scene written as a file and read back runs as the code
     }
 }
 
+TEST_CASE("Rush Hour from its file runs as the code's world while its door opens and shuts (#911)") {
+    const auto file = demo::read_scene(
+        demo::scene_json(demo::builtin_layout(Scenario::rush_hour), "RUSH HOUR", "Written and read"));
+    INFO(listed(file));
+    REQUIRE(file.playable());
+    Application from_code(0, seed, Scenario::rush_hour);
+    Application from_file(seed, file.layout, file.name);
+    int changes = 0;
+    bool open = false;
+    for (int second = 0; second < 26; ++second) {
+        CAPTURE(second);
+        for (int tick = 0; tick < 120; ++tick)
+            for (auto *application : {&from_code, &from_file}) {
+                auto camera = demo::testing::session_camera();
+                application->advance(demo::testing::frame_seconds, {}, camera);
+            }
+        REQUIRE(from_file.simulation().fingerprint() == from_code.simulation().fingerprint());
+        const bool now = from_file.simulation().rules().doors().front().open;
+        changes += now != open;
+        open = now;
+    }
+    CHECK(changes == 2);
+}
+
 TEST_CASE("the README's example scene file plays") {
     const auto file = demo::read_scene(read_text(std::string(KINETRA_DEMO_TEST_DATA) + "/two-groups.json"));
     INFO(listed(file));

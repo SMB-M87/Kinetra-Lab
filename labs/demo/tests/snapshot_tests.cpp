@@ -63,9 +63,9 @@ std::vector<Scene> scenes() {
     terrain.tuning().paths.flow_fields = true;
     terrain.tuning().paths.pursuit = true;
     terrain.tuning().paths.smoothing = kinetra::PathSmoothing::funnel;
-    for (const auto scenario :
-         {Scenario::maze, Scenario::doorway, Scenario::corridor, Scenario::crossing, Scenario::circle,
-          Scenario::bottleneck, Scenario::chaos, Scenario::fleet, Scenario::swarm, Scenario::rally}) {
+    for (const auto scenario : {Scenario::maze, Scenario::doorway, Scenario::corridor, Scenario::crossing,
+                                Scenario::circle, Scenario::bottleneck, Scenario::chaos, Scenario::fleet,
+                                Scenario::swarm, Scenario::rally, Scenario::rush_hour}) {
         all.push_back({Simulation(0, 11, scenario)});
         all.back().simulation.set_passing(true);
     }
