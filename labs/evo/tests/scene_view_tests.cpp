@@ -1415,66 +1415,79 @@ TEST_CASE("a picture-only body is drawn as a real one, fresh and fading, in ever
     }
 }
 
-TEST_CASE(
-    "a body, its legs and its mark change no pixel of a creature or a camp's part that lies over it, and "
-    "nothing outside its own place, in every view (#637)") {
+namespace {
+void a_body_lies_under_what_stands_on_it(SceneView view) {
     Window window;
-    for (const auto &[view_name, view] : scene_views)
-        for (int way = 0; way < 4; ++way) {
-            CAPTURE(view_name);
-            CAPTURE(way);
-            Vec2 fallen;
-            const auto after_the_death = [&](bool carcasses) {
-                auto settings = evo::testing::calm(2, 2);
-                settings.carcasses.on = carcasses;
-                const evo::World idle(settings, 3,
-                                      std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
-                fallen = idle.creatures()[0].position;
-                auto world = evo::testing::with_last_days(idle, {{0, evo::Cause::aged}});
-                world.tick();
-                const Vec2 aside{1.2f * settings.creature_radius, 0};
-                return evo::testing::with_creature_at(world, 0,
-                                                      fallen + kinetra::rotated(aside, float(way) * 1.5708f));
-            };
-            Played lived(after_the_death(true), view), bare(after_the_death(false), view);
-            for (auto *played : {&lived, &bare})
-                played->pause();
-            REQUIRE(lived.application().bodies().size() == 1);
-            REQUIRE(bare.application().bodies().empty());
-            for (auto *played : {&lived, &bare})
-                played->look_at(fallen, 80);
-            const auto with = lived.picture(window.runtime), without = bare.picture(window.runtime);
-            const auto &creature = lived.world().creatures()[0];
-            const auto body = bodies_seen(lived, view)[0];
-            const SceneCamera eye{lived.camera, view};
-            kinetra::SolidPicker picker;
-            evo::stand(picker, evo::creature_shape(lived.application(), creature));
-            int over = 0, standing = 0, wrong = 0, far = 0, changed = 0;
-            for (int y = 100; y < 600; ++y)
-                for (int x = 420; x < 860; ++x) {
-                    const Vec2 pixel{float(x) + 0.5f, float(y) + 0.5f};
-                    const auto at = 4 * (std::size_t(y) * std::size_t(desktop.x) + std::size_t(x));
-                    const bool same =
-                        std::equal(with.begin() + std::ptrdiff_t(at), with.begin() + std::ptrdiff_t(at) + 3,
-                                   without.begin() + std::ptrdiff_t(at));
-                    changed += !same;
-                    const auto floor = eye.ground(pixel);
-                    if (!same && kinetra::distance(floor, body.carcass.position) > 4 * body.radius)
-                        ++far;
-                    bool inside = true;
-                    for (const Vec2 step : {Vec2{-3, 0}, Vec2{3, 0}, Vec2{0, -3}, Vec2{0, 3}})
-                        inside = inside && picker.nearest(eye, pixel + step).has_value();
-                    if (!inside)
-                        continue;
-                    over += kinetra::distance(floor, body.carcass.position) < body.half_width;
-                    wrong += !same;
-                    ++standing;
-                }
-            CHECK(changed > 500);
-            CHECK(over > 50);
-            CHECK(100 * wrong < standing);
-            CHECK(far == 0);
-        }
+    for (int way = 0; way < 4; ++way) {
+        CAPTURE(way);
+        Vec2 fallen;
+        const auto after_the_death = [&](bool carcasses) {
+            auto settings = evo::testing::calm(2, 2);
+            settings.carcasses.on = carcasses;
+            const evo::World idle(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+            fallen = idle.creatures()[0].position;
+            auto world = evo::testing::with_last_days(idle, {{0, evo::Cause::aged}});
+            world.tick();
+            const Vec2 aside{1.2f * settings.creature_radius, 0};
+            return evo::testing::with_creature_at(world, 0,
+                                                  fallen + kinetra::rotated(aside, float(way) * 1.5708f));
+        };
+        Played lived(after_the_death(true), view), bare(after_the_death(false), view);
+        for (auto *played : {&lived, &bare})
+            played->pause();
+        REQUIRE(lived.application().bodies().size() == 1);
+        REQUIRE(bare.application().bodies().empty());
+        for (auto *played : {&lived, &bare})
+            played->look_at(fallen, 80);
+        const auto with = lived.picture(window.runtime), without = bare.picture(window.runtime);
+        const auto &creature = lived.world().creatures()[0];
+        const auto body = bodies_seen(lived, view)[0];
+        const SceneCamera eye{lived.camera, view};
+        kinetra::SolidPicker picker;
+        evo::stand(picker, evo::creature_shape(lived.application(), creature));
+        int over = 0, standing = 0, wrong = 0, far = 0, changed = 0;
+        for (int y = 100; y < 600; ++y)
+            for (int x = 420; x < 860; ++x) {
+                const Vec2 pixel{float(x) + 0.5f, float(y) + 0.5f};
+                const auto at = 4 * (std::size_t(y) * std::size_t(desktop.x) + std::size_t(x));
+                const bool same =
+                    std::equal(with.begin() + std::ptrdiff_t(at), with.begin() + std::ptrdiff_t(at) + 3,
+                               without.begin() + std::ptrdiff_t(at));
+                changed += !same;
+                const auto floor = eye.ground(pixel);
+                if (!same && kinetra::distance(floor, body.carcass.position) > 4 * body.radius)
+                    ++far;
+                bool inside = true;
+                for (const Vec2 step : {Vec2{-3, 0}, Vec2{3, 0}, Vec2{0, -3}, Vec2{0, 3}})
+                    inside = inside && picker.nearest(eye, pixel + step).has_value();
+                if (!inside)
+                    continue;
+                over += kinetra::distance(floor, body.carcass.position) < body.half_width;
+                wrong += !same;
+                ++standing;
+            }
+        CHECK(changed > 500);
+        CHECK(over > 50);
+        CHECK(100 * wrong < standing);
+        CHECK(far == 0);
+    }
+}
+static_assert(scene_views.size() == 3);
+}
+
+TEST_CASE("a body, its legs and its mark change no pixel of a creature or a camp's part that lies over it, "
+          "and nothing outside its own place, in 2D (#637)") {
+    a_body_lies_under_what_stands_on_it(scene_views[0].view);
+}
+
+TEST_CASE("a body, its legs and its mark change no pixel of a creature or a camp's part that lies over it, "
+          "and nothing outside its own place, in 2.5D (#637)") {
+    a_body_lies_under_what_stands_on_it(scene_views[1].view);
+}
+
+TEST_CASE("a body, its legs and its mark change no pixel of a creature or a camp's part that lies over it, "
+          "and nothing outside its own place, in 3D (#637)") {
+    a_body_lies_under_what_stands_on_it(scene_views[2].view);
 }
 
 TEST_CASE(
