@@ -389,7 +389,7 @@ TEST_CASE("a line's end stops the world at its own tick at any speed, and after 
         alone.tick();
     evo::Application application(std::move(world));
     application.stop_at_end = true;
-    for (const std::uint64_t speed : {evo::Application::real_time_ups, std::uint64_t{17 * 60}}) {
+    for (const std::uint64_t speed : {evo::Application::real_time_ups, std::uint64_t{1020}}) {
         CAPTURE(speed);
         application.ups = speed;
         for (int frame = 0; frame < 6000 && !application.line_end(); ++frame)
