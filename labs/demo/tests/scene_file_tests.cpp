@@ -304,7 +304,7 @@ TEST_CASE("the rules of a scene file become the layout's, with the defaults of w
     REQUIRE(again.layout.rules.size() == rules.size());
     for (std::size_t i = 0; i < rules.size(); ++i) {
         CAPTURE(i);
-        const auto &[at, every, times, enter] = again.layout.rules[i];
+        const auto &[at, every, times, enter, open] = again.layout.rules[i];
         CHECK(at == rules[i].at);
         CHECK(every == rules[i].every);
         CHECK(times == rules[i].times);
@@ -313,6 +313,7 @@ TEST_CASE("the rules of a scene file become the layout's, with the defaults of w
         CHECK(enter.area.max == rules[i].enter.area.max);
         CHECK(enter.stops == rules[i].enter.stops);
         CHECK(enter.leave == rules[i].enter.leave);
+        CHECK_FALSE(open);
     }
     Application first(seed, file.layout, file.name), second(seed, again.layout, again.name);
     CHECK(run(first) == run(second));

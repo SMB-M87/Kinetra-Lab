@@ -5,6 +5,7 @@
 
 #include <kinetra/simulation/math.h>
 
+#include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
@@ -55,9 +56,12 @@ json points(const std::vector<Vec2> &values) {
 }
 
 json wall_json(const Wall &wall) {
-    if (wall.shape == Wall::Shape::box)
-        return {{"box", point(wall.center)}, {"half", point(wall.half_size)}};
-    return {{"circle", point(wall.center)}, {"radius", number(wall.radius)}};
+    json written = wall.shape == Wall::Shape::box
+                       ? json{{"box", point(wall.center)}, {"half", point(wall.half_size)}}
+                       : json{{"circle", point(wall.center)}, {"radius", number(wall.radius)}};
+    if (!wall.name.empty())
+        written["name"] = wall.name;
+    return written;
 }
 
 json area_json(Aabb area) {
@@ -96,12 +100,16 @@ json script_json(const ScriptPlan &plan) {
 }
 
 json rule_json(const RulePlan &rule) {
-    json written{{"at", number(rule.at)},
-                 {"enter",
-                  {{"agents", rule.enter.agents},
-                   {"area", area_json(rule.enter.area)},
-                   {"stops", points(rule.enter.stops)},
-                   {"leave", rule.enter.leave}}}};
+    json written{{"at", number(rule.at)}};
+    if (rule.open) {
+        written["open"] = rule.open->wall;
+        written["for"] = number(rule.open->seconds);
+    } else {
+        written["enter"] = {{"agents", rule.enter.agents},
+                            {"area", area_json(rule.enter.area)},
+                            {"stops", points(rule.enter.stops)},
+                            {"leave", rule.enter.leave}};
+    }
     if (rule.every > 0) {
         written["every"] = number(rule.every);
         if (rule.times > 0)
@@ -223,26 +231,51 @@ EnterPlan read_enter(const SceneValue &value, float radius,
     return plan;
 }
 
+OpenPlan read_open(SceneFields &fields, float every, const std::optional<std::vector<std::string>> &names) {
+    OpenPlan plan;
+    const auto wall = fields.field("open");
+    plan.wall = wall.text(kinetra_lab::scene_name_longest, "");
+    const bool read = *wall.raw() == plan.wall;
+    if (read && names && (plan.wall.empty() || std::ranges::find(*names, plan.wall) == names->end()))
+        wall.problem("names no wall: " + json(plan.wall).dump());
+    const auto lasts = fields.field("for");
+    if (!lasts.present())
+        lasts.problem("is missing: how many seconds the wall is away");
+    plan.seconds = float(lasts.number(0, scene_longest_time, 1));
+    if (!(plan.seconds > 0))
+        lasts.problem("must be above 0");
+    else if (every > 0 && plan.seconds > every && lasts.raw()->is_number())
+        lasts.problem(number(plan.seconds).dump() + " is longer than every, " + number(every).dump());
+    return plan;
+}
+
 RulePlan read_rule(const SceneValue &value, float radius,
-                   const std::optional<std::vector<kinetra::Body>> &walls) {
+                   const std::optional<std::vector<kinetra::Body>> &walls,
+                   const std::optional<std::vector<std::string>> &names) {
     RulePlan rule;
     auto fields = value.object();
     rule.at = float(fields.number("at", 0, scene_longest_time, 0));
     const auto every = fields.field("every");
     if (every.present())
-        rule.every =
-            float(every.number(scene_shortest_interval, scene_longest_time, scene_shortest_interval));
+        rule.every = float(every.number(scene_shortest_interval, scene_longest_time, 0));
     const auto times = fields.field("times");
     if (times.present()) {
         rule.times = std::uint64_t(times.integer(1, scene_most_times, 1));
         if (!every.present())
             times.problem("needs every: without it the group enters once");
     }
-    if (fields.has("enter"))
+    const bool enters = fields.has("enter"), opens = fields.has("open");
+    if (enters)
         rule.enter = read_enter(fields.field("enter"), radius, walls);
-    else if (value.raw()->is_object())
+    if (opens)
+        rule.open = read_open(fields, rule.every, names);
+    else if (enters && fields.has("for"))
+        fields.field("for").problem("is not a known field beside enter: it goes with open");
+    if (enters && opens)
+        value.problem("has two actions, enter and open: give each a rule of its own");
+    else if (!enters && !opens && value.raw()->is_object())
         value.problem("needs an action: enter ({\"agents\": n, \"area\": [[x, y], [x, y]], \"stops\": "
-                      "[[x, y]]})");
+                      "[[x, y]]}) or open (\"the name of a wall\", with \"for\": seconds)");
     fields.finish();
     return rule;
 }
@@ -259,8 +292,42 @@ Wall read_wall(const SceneValue &value) {
         value.problem("needs a box ({\"box\": [x, y], \"half\": [w, h]}) or a circle ({\"circle\": [x, y], "
                       "\"radius\": r})");
     }
+    if (const auto name = fields.field("name"); name.present()) {
+        wall.name = name.text(kinetra_lab::scene_name_longest, "");
+        if (*name.raw() == "")
+            name.problem("is empty");
+    }
     fields.finish();
     return wall;
+}
+
+std::optional<std::vector<std::string>>
+read_names(const SceneValue &list, const std::vector<SceneValue> &values, const std::vector<Wall> &walls) {
+    std::vector<std::string> names;
+    bool known = !list.present() || list.raw()->is_array();
+    for (std::size_t i = 0; i < walls.size(); ++i) {
+        const auto &name = walls[i].name;
+        const auto first = std::size_t(std::ranges::find(names, name) - names.begin());
+        names.push_back(name);
+        if (!name.empty() && first < i)
+            values[i].object().field("name").problem("is also the name of wall " + std::to_string(first));
+        known = known && !(name.empty() && values[i].raw()->is_object() && values[i].raw()->contains("name"));
+    }
+    return known ? std::optional(std::move(names)) : std::nullopt;
+}
+
+void require_outside_doors(SceneFields &fields, const SceneLayout &layout) {
+    constexpr float touching = kinetra::ContactSettings{}.penetration_slop;
+    const auto doors = scene_doors(layout);
+    const auto check = [&](const SceneValue &value, const kinetra::Body &body) {
+        for (const auto &door : doors)
+            if (!clear_of(door.body, body, touching))
+                value.problem("stands in the wall " + json(door.name).dump() + ", which opens and closes");
+    };
+    check(fields.field("player"), player_body(layout.player));
+    const auto agents = fields.array("agents", 0, scene_most_agents);
+    for (std::size_t i = 0; i < agents.size(); ++i)
+        check(agents[i], agent_body(layout.homes[i], layout.radius));
 }
 }
 
@@ -298,8 +365,10 @@ SceneLayout read_scene_data(const json &data, std::vector<SceneProblem> &problem
     layout.radius =
         float(fields.number("radius", scene_smallest_radius, scene_largest_radius, layout.radius));
     layout.props = fields.boolean("props", false);
-    for (const auto &wall : fields.array("walls", 0, scene_most_walls))
+    const auto wall_values = fields.array("walls", 0, scene_most_walls);
+    for (const auto &wall : wall_values)
         layout.walls.push_back(read_wall(wall));
+    const auto names = read_names(fields.field("walls"), wall_values, layout.walls);
     const auto walls = problems.size() == problems_before
                            ? std::optional<std::vector<kinetra::Body>>(scene_walls(layout))
                            : std::nullopt;
@@ -307,7 +376,9 @@ SceneLayout read_scene_data(const json &data, std::vector<SceneProblem> &problem
         layout.homes.push_back(home.vec2(field, {}));
     layout.script = read_script(fields.field("script"), layout.homes.size());
     for (const auto &rule : fields.array("rules", 0, scene_most_rules))
-        layout.rules.push_back(read_rule(rule, layout.radius, walls));
+        layout.rules.push_back(read_rule(rule, layout.radius, walls, names));
+    if (problems.size() == problems_before)
+        require_outside_doors(fields, layout);
     fields.finish();
     return layout;
 }

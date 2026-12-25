@@ -4,6 +4,7 @@
 #include "demo/world/agent.h"
 
 #include <kinetra/simulation/clock.h>
+#include <kinetra/simulation/schedule.h>
 
 #include <algorithm>
 #include <cmath>
@@ -20,22 +21,19 @@ constexpr float beside_radii = 3;
 constexpr float same_stop = 0.5f;
 constexpr float home_step = 1.f / 64;
 
-std::uint64_t ticks_from_start(double seconds, double ticks_per_second) {
+std::uint64_t tick_at(double seconds, double ticks_per_second) {
     return seconds > 0 ? ticks_in(seconds, ticks_per_second) : 0;
 }
 
-std::optional<double> start_of(const RulePlan &rule, std::uint64_t group) {
-    if (group > 0 && (rule.every <= 0 || (rule.times > 0 && group >= rule.times)))
-        return std::nullopt;
-    return double(rule.at) + double(group) * double(rule.every);
+Schedule schedule_of(const RulePlan &rule) {
+    return {.first = double(rule.at),
+            .every = double(rule.every),
+            .times = rule.times,
+            .lasting = rule.open ? double(rule.open->seconds) : 0};
 }
 
-void require_runnable(const RulePlan &rule) {
-    if (!std::isfinite(rule.at) || rule.at < 0 || !std::isfinite(rule.every) || rule.every < 0)
-        throw std::invalid_argument("A rule needs finite times that are not negative");
-    if (rule.every <= 0 && rule.times > 1)
-        throw std::invalid_argument("A rule that repeats needs a positive interval");
-    const auto &[agents, area, stops, leave] = rule.enter;
+void require_runnable(const EnterPlan &enter) {
+    const auto &[agents, area, stops, leave] = enter;
     if (agents == 0)
         throw std::invalid_argument("A rule lets in at least one agent");
     if (!finite(area.min) || !finite(area.max) || area.min.x > area.max.x || area.min.y > area.max.y)
@@ -46,6 +44,29 @@ void require_runnable(const RulePlan &rule) {
         throw std::invalid_argument("A rule's entrance must lie inside the scene's field");
     if (stops.empty() || !std::ranges::all_of(stops, [](Vec2 stop) { return finite(stop); }))
         throw std::invalid_argument("A rule needs at least one stop, and finite ones");
+}
+
+void require_runnable(const RulePlan &rule, std::span<const Door> doors) {
+    validate(schedule_of(rule));
+    if (!rule.open) {
+        require_runnable(rule.enter);
+        return;
+    }
+    if (rule.enter.agents > 0 || !rule.enter.stops.empty())
+        throw std::invalid_argument("A rule lets agents in or opens a wall, not both");
+    if (!(rule.open->seconds > 0))
+        throw std::invalid_argument("A rule opens its wall for a positive time");
+    if (std::ranges::find(doors, rule.open->wall, &Door::name) == doors.end())
+        throw std::invalid_argument("A rule opens a wall that has a name");
+}
+
+void require_doors(std::span<const Door> doors) {
+    for (std::size_t i = 0; i < doors.size(); ++i) {
+        if (doors[i].name.empty() || std::ranges::count(doors, doors[i].name, &Door::name) != 1)
+            throw std::invalid_argument("Doors need a name of their own");
+        if (i > 0 && doors[i].wall <= doors[i - 1].wall)
+            throw std::invalid_argument("Doors come in the order of their walls");
+    }
 }
 
 std::vector<float> along(float from, float to, float radius) {
@@ -66,11 +87,6 @@ template <typename Free> std::optional<Vec2> first_place(Aabb area, float radius
     return std::nullopt;
 }
 
-bool clear_of(const Body &wall, const Body &body, float touching) {
-    const auto contact = collide(body, wall);
-    return !contact || contact->penetration <= touching;
-}
-
 Vec2 own_home(Vec2 place, std::span<const Agent> agents) {
     while (std::ranges::any_of(
         agents, [&](const Agent &agent) { return distance(agent.home(), place) < home_step / 2; }))
@@ -84,6 +100,11 @@ void send(Agent &agent, Vec2 stop, const RuleWorld &world) {
 }
 }
 
+bool clear_of(const Body &wall, const Body &body, float touching) {
+    const auto contact = collide(body, wall);
+    return !contact || contact->penetration <= touching;
+}
+
 bool entrance_open(const EnterPlan &enter, float radius, std::span<const Body> walls) {
     constexpr float touching = ContactSettings{}.penetration_slop;
     const auto free = [&](Vec2 place) {
@@ -93,12 +114,14 @@ bool entrance_open(const EnterPlan &enter, float radius, std::span<const Body> w
     return first_place(enter.area, radius, free).has_value();
 }
 
-RuleRunner::RuleRunner(std::vector<RulePlan> rules, float radius, std::uint32_t seed)
-    : rules_(std::move(rules)), entered_(rules_.size()), radius_(radius), seed_(seed) {
+RuleRunner::RuleRunner(std::vector<RulePlan> rules, std::vector<Door> doors, float radius, std::uint32_t seed)
+    : rules_(std::move(rules)), entered_(rules_.size()), doors_(std::move(doors)), radius_(radius),
+      seed_(seed) {
     if (!rules_.empty() && !(std::isfinite(radius) && radius > 0))
         throw std::invalid_argument("Agents that enter need a finite, positive radius");
+    require_doors(doors_);
     for (const auto &rule : rules_)
-        require_runnable(rule);
+        require_runnable(rule, doors_);
 }
 
 bool RuleRunner::run(float dt, const RuleWorld &world) {
@@ -106,10 +129,97 @@ bool RuleRunner::run(float dt, const RuleWorld &world) {
         return false;
     if (!std::isfinite(dt) || dt <= 0)
         throw std::invalid_argument("Rules advance by a finite, positive time");
+    const bool moved = move_doors(1.0 / double(dt), world);
     const bool left = send_on(dt, world);
     const bool entered = let_in(dt, world);
     elapsed_ += double(dt);
-    return left || entered;
+    return moved || left || entered;
+}
+
+std::optional<NextGroup> RuleRunner::next_group(std::size_t rule, double ticks_per_second) const {
+    const auto &plan = rules_.at(rule);
+    if (plan.open)
+        return std::nullopt;
+    const auto schedule = schedule_of(plan);
+    const auto tick = tick_at(elapsed_, ticks_per_second);
+    const auto start = start_of(schedule, tick > 0 ? starts_up_to(schedule, tick - 1, ticks_per_second) : 0);
+    if (!start)
+        return std::nullopt;
+    return NextGroup{std::max(*start - elapsed_, 0.0), plan.enter.agents};
+}
+
+std::size_t RuleRunner::place_of(const Door &door) const {
+    const auto open_before = std::ranges::count_if(
+        doors_, [&](const Door &other) { return other.open && other.wall < door.wall; });
+    return door.wall - std::size_t(open_before);
+}
+
+bool RuleRunner::fits(const TerrainStreamer &terrain) const {
+    const auto walls = terrain.loaded();
+    return std::ranges::all_of(doors_, [&](const Door &door) {
+        const auto place = place_of(door);
+        return door.open ? place <= walls.size()
+                         : place < walls.size() && walls[place].position == door.body.position;
+    });
+}
+
+bool RuleRunner::move_doors(double ticks_per_second, const RuleWorld &world) {
+    const auto tick = tick_at(elapsed_, ticks_per_second);
+    const auto opened = [&](const Door &door) {
+        return std::ranges::any_of(rules_, [&](const RulePlan &rule) {
+            return rule.open && rule.open->wall == door.name &&
+                   running_at(schedule_of(rule), tick, ticks_per_second);
+        });
+    };
+    const auto occupied = [&](const Door &door) {
+        return std::ranges::any_of(world.bodies.movers(), [&](BodyHandle mover) {
+            return !clear_of(door.body, world.bodies.body(mover), 0);
+        });
+    };
+    bool moved = false, closed = false;
+    for (auto &door : doors_) {
+        const bool open = opened(door);
+        if (open == door.open || (!open && occupied(door)))
+            continue;
+        if (open)
+            world.terrain.remove(place_of(door), world.bodies);
+        else
+            world.terrain.insert(place_of(door), door.body, world.bodies);
+        door.open = open;
+        moved = true;
+        closed = closed || !open;
+    }
+    if (!moved)
+        return false;
+    world.terrain.rebuild_navigation();
+    world.passing.end(world.population.agents());
+    world.population.invalidate_routes();
+    world.walker.invalidate();
+    if (closed)
+        unsettle_cut_off(world);
+    return true;
+}
+
+void RuleRunner::unsettle_cut_off(const RuleWorld &world) {
+    for (auto &traveller : travellers_)
+        if (traveller.arrived && !sees(world.bodies.body(traveller.body).position,
+                                       rules_[traveller.rule].enter.stops.back(), world)) {
+            traveller.arrived = false;
+            traveller.waited = retry_seconds;
+        }
+}
+
+bool RuleRunner::sees(Vec2 from, Vec2 to, const RuleWorld &world) const {
+    if (doors_.empty())
+        return true;
+    const auto &contact = world.bodies.world().contact_settings;
+    const float thin = contact.penetration_slop;
+    const Body eye = circle_body(from, thin, Motion::controlled), end = circle_body(to, thin, Motion::fixed);
+    return std::ranges::none_of(
+        world.terrain.loaded_near(swept_box_bounds(from, to, {thin, thin})), [&](std::size_t index) {
+            const Body &wall = world.terrain.loaded()[index];
+            return !collide(end, wall, contact) && sweep_circle(eye, to, wall, contact);
+        });
 }
 
 bool RuleRunner::send_on(float dt, const RuleWorld &world) {
@@ -127,8 +237,8 @@ bool RuleRunner::send_on(float dt, const RuleWorld &world) {
         const auto &plan = rules_[traveller.rule].enter;
         const Vec2 position = world.bodies.body(traveller.body).position;
         const Vec2 stop = plan.stops[traveller.next];
-        const bool reached =
-            distance(position, stop) < stop_reach || beside_settled(position, stop, world.bodies);
+        const bool reached = (distance(position, stop) < stop_reach && sees(position, stop, world)) ||
+                             beside_settled(position, stop, world);
         if (reached && traveller.next + 1 == plan.stops.size()) {
             if (plan.leave)
                 leaving.push_back(traveller.body);
@@ -154,10 +264,12 @@ bool RuleRunner::send_on(float dt, const RuleWorld &world) {
     return true;
 }
 
-bool RuleRunner::beside_settled(Vec2 position, Vec2 stop, const BodyStore &bodies) const {
+bool RuleRunner::beside_settled(Vec2 position, Vec2 stop, const RuleWorld &world) const {
     return std::ranges::any_of(travellers_, [&](const Traveller &other) {
-        return other.arrived && distance(rules_[other.rule].enter.stops.back(), stop) < same_stop &&
-               distance(bodies.body(other.body).position, position) < beside_radii * radius_;
+        if (!other.arrived || distance(rules_[other.rule].enter.stops.back(), stop) >= same_stop)
+            return false;
+        const Vec2 beside = world.bodies.body(other.body).position;
+        return distance(beside, position) < beside_radii * radius_ && sees(position, beside, world);
     });
 }
 
@@ -180,13 +292,17 @@ bool RuleRunner::let_in(float dt, const RuleWorld &world) {
 
 std::optional<std::size_t> RuleRunner::longest_waiting(double ticks_per_second,
                                                        const std::vector<bool> &full) const {
-    const auto tick = ticks_from_start(elapsed_, ticks_per_second);
+    const auto tick = tick_at(elapsed_, ticks_per_second);
     std::optional<std::size_t> longest;
     double earliest{};
     for (std::size_t i = 0; i < rules_.size(); ++i) {
-        const auto start = start_of(rules_[i], entered_[i] / rules_[i].enter.agents);
-        if (full[i] || !start || ticks_from_start(*start, ticks_per_second) > tick)
+        if (full[i] || rules_[i].open)
             continue;
+        const auto schedule = schedule_of(rules_[i]);
+        const auto group = entered_[i] / rules_[i].enter.agents;
+        if (group >= starts_up_to(schedule, tick, ticks_per_second))
+            continue;
+        const auto start = start_of(schedule, group);
         if (!longest || *start < earliest) {
             longest = i;
             earliest = *start;
