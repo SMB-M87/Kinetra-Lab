@@ -193,6 +193,8 @@ void Enemy::restore_hits() {
 }
 
 kinetra::Vec2 Enemy::heading() const {
+    if (!frozen && steering_ != kinetra::Vec2{})
+        return kinetra::normalized(steering_);
     const auto way = route.following() ? route.route().front() : target;
     return kinetra::normalized(way - body.position);
 }

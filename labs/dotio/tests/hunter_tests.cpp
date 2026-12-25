@@ -957,6 +957,64 @@ TEST_CASE("a hunter walks from where it was announced up to a player who stands 
     }
 }
 
+TEST_CASE("a hunter that rounds corners out of sight points where it goes, never sideways (#247, #479)") {
+    constexpr std::uint32_t mazes = 8;
+    int walked = 0, corners = 0, astray = 0;
+    float farthest = 0;
+    for (std::uint32_t seed = 1; seed <= mazes; ++seed) {
+        auto world = seeded(seed, Difficulty::medium);
+        REQUIRE(world->enemy_tuning().paths == PathSettings{});
+        testing::call_hunter(*world, desktop * 3);
+        const auto &hunter = hunted(*world, world->place_of(world->hunts().call()->from));
+        std::optional<Vec2> before_corner;
+        for (int tick = 0; tick < a_minute; ++tick) {
+            if (tick % 3 == 0)
+                testing::decision_tick(*world);
+            if (hunter.line_of_sight)
+                break;
+            const auto from = hunter.body.position;
+            world->update_enemies(1, false);
+            const auto way = hunter.body.position - from;
+            if (!hunter.route.following() || way == Vec2{})
+                continue;
+            ++walked;
+            const float off = std::abs(kinetra::signed_angle(way, hunter.heading()));
+            astray += off > kinetra::quarter_turn / 2;
+            farthest = std::max(farthest, off);
+            if (!before_corner)
+                before_corner = way;
+            if (std::abs(kinetra::signed_angle(*before_corner, way)) > kinetra::quarter_turn / 2) {
+                ++corners;
+                before_corner = way;
+            }
+        }
+    }
+    CAPTURE(walked);
+    CAPTURE(farthest);
+    CHECK(corners > int(mazes));
+    CHECK(astray == 0);
+}
+
+TEST_CASE("a hunter that has no way to go points at the player, not where it last went (#479)") {
+    auto world = arena();
+    testing::carve(world->grid(), 20, 20, 20, 30);
+    testing::carve(world->grid(), 20, 30, 30, 30);
+    auto &player = world->get_player();
+    player.body.position = cell_center(30, 30);
+    auto &hunter = *world->hunter();
+    hunter.body.position = cell_center(20, 21);
+    hunter.target = player.body.position;
+    testing::run(*world, 60, 2);
+    REQUIRE_FALSE(hunter.frozen);
+    REQUIRE(hunter.body.velocity.x > 1);
+    world->grid().fill(1);
+    hunter.route.stop();
+    testing::decision_tick(*world);
+    testing::enemy_update(*world);
+    REQUIRE(hunter.frozen);
+    CHECK(hunter.heading() == kinetra::normalized(player.body.position - hunter.body.position));
+}
+
 TEST_CASE("a hunter shoots a quarter as often as an ordinary enemy that sees the player (#479)") {
     const auto decisions_between_shots = [](bool hunts) {
         auto world = arena();
