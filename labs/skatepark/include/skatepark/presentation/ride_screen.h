@@ -6,6 +6,7 @@
 #include "skatepark/presentation/screen_words.h"
 #include "skatepark/rider.h"
 
+#include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/status_strip.h>
 #include <kinetra/runtime/ui/touch_controls.h>
@@ -28,8 +29,8 @@ inline constexpr std::array screen_actions{RideAction::build, RideAction::watch,
 
 kinetra::ui::Rect button_rect(RideAction action, kinetra::Vec2 viewport);
 
-std::optional<RideAction> buttons_frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, bool paused,
-                                        ScreenWords &words);
+std::optional<RideAction> buttons_frame(kinetra::ui::Frame &frame, const kinetra::SettingsOverlay &settings,
+                                        kinetra::Vec2 viewport, bool paused, ScreenWords &words);
 
 struct Told {
     float speed{};

@@ -41,7 +41,8 @@ if(KINETRA_BUILD_RUNTIME)
         PUBLIC kinetra_skatepark_saves kinetra_lab Kinetra::Runtime)
     if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_skatepark_play_tests PREFIX kinetra_skatepark_play
-            SOURCES tests/board_turn_tests.cpp tests/build_screen_tests.cpp tests/look_tests.cpp tests/parks_screen_tests.cpp
+            SOURCES tests/board_turn_tests.cpp tests/build_screen_tests.cpp tests/gif_finger_tests.cpp tests/look_tests.cpp
+                tests/parks_screen_tests.cpp
                 tests/parks_sharing_tests.cpp
                 tests/play_tests.cpp tests/ride_sound_tests.cpp tests/rider_model_tests.cpp tests/unsaved_offer_tests.cpp
             LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing)

@@ -17,13 +17,24 @@ using kinetra::Vec2;
 
 constexpr float km_per_hour = 3.6f, strip_margin = 16, button_gap = 5, least_share = 0.84f, next_row = 36;
 
-std::optional<std::size_t> pressed_by(const kinetra::Input &input, const kinetra::PointState &point,
-                                      kinetra::Device device, std::span<const ui::Rect> rects) {
-    if (point.started)
+bool taps(const kinetra::Finger &finger, float density) {
+    return finger.ended && finger.farthest <= kinetra::GestureThresholds{}.tap_slop_at(density);
+}
+
+bool belongs_to_gif(const kinetra::SettingsOverlay &settings, Vec2 point, kinetra::Device device,
+                    float density) {
+    return kinetra::SettingsOverlay::toolbar_at(point, device, density, settings.gif_button(),
+                                                settings.debug_button()) == kinetra::ToolbarButton::gif;
+}
+
+std::optional<std::size_t> pressed_by(const kinetra::Input &input, const kinetra::SettingsOverlay &settings,
+                                      const kinetra::PointState &point, kinetra::Device device,
+                                      std::span<const ui::Rect> rects) {
+    if (point.started && !belongs_to_gif(settings, point.position, ui::pointing_device(input), input.density))
         return ui::touch_hit(rects, point.position, ui::touch_minimum(device, input.density));
-    const float still = kinetra::GestureThresholds{}.tap_slop_at(input.density);
     for (const auto &finger : input.fingers)
-        if (finger.ended && finger.farthest <= still)
+        if (taps(finger, input.density) &&
+            !belongs_to_gif(settings, finger.position, kinetra::Device::touch, input.density))
             if (const auto hit = ui::touch_hit(rects, finger.position,
                                                ui::touch_minimum(kinetra::Device::touch, input.density)))
                 return hit;
@@ -56,13 +67,14 @@ std::vector<ui::Rect> button_rects(std::span<const ScreenButton> buttons, Vec2 v
     return rects;
 }
 
-std::optional<std::size_t> buttons_frame(ui::Frame &frame, std::span<const ScreenButton> buttons,
-                                         Vec2 viewport, ScreenWords &words) {
+std::optional<std::size_t> buttons_frame(ui::Frame &frame, const kinetra::SettingsOverlay &settings,
+                                         std::span<const ScreenButton> buttons, Vec2 viewport,
+                                         ScreenWords &words) {
     const auto actions = kinetra::ui_actions(frame.input());
     const auto rects = button_rects(buttons, viewport);
     for (std::size_t i = 0; i < rects.size(); ++i)
         frame.explain(rects[i], buttons[i].card);
-    const auto pressed = pressed_by(frame.input(), actions.point, actions.device, rects);
+    const auto pressed = pressed_by(frame.input(), settings, actions.point, actions.device, rects);
     const auto lit = pressed ? pressed
                              : ui::touch_hit(rects, actions.point.position,
                                              ui::touch_minimum(actions.device, frame.input().density));
@@ -70,6 +82,13 @@ std::optional<std::size_t> buttons_frame(ui::Frame &frame, std::span<const Scree
         for (std::size_t i = 0; i < rects.size(); ++i)
             draw_button(frame, rects[i], std::string(buttons[i].label), lit == i, words);
     return pressed;
+}
+
+bool another_finger_taps_gif(const kinetra::SettingsOverlay &settings, const kinetra::Input &input) {
+    return !settings.gif_pressed() && std::ranges::any_of(input.fingers, [&](const kinetra::Finger &finger) {
+        return taps(finger, input.density) &&
+               belongs_to_gif(settings, finger.position, kinetra::Device::touch, input.density);
+    });
 }
 
 std::string measured(float value, int decimals, std::string_view unit) {

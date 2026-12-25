@@ -15,6 +15,7 @@
 #include "skatepark/presentation/ride_screen.h"
 #include "skatepark/presentation/ride_sound.h"
 #include "skatepark/presentation/rider_model.h"
+#include "skatepark/presentation/screen_parts.h"
 #include "skatepark/presentation/skateboard.h"
 #include "skatepark/presentation/surroundings_model.h"
 #include "skatepark/presentation/theme.h"
@@ -131,6 +132,9 @@ class ParkSession final : public RideSession {
         const bool modal = settings_.update(panels, camera);
         settings_pointer_ = kinetra::ui_actions(panels).point.position;
         gif_.follow(settings_);
+        gif_beside_ = !modal && another_finger_taps_gif(settings_, panels);
+        if (gif_beside_)
+            kinetra_lab::gif_press_of(memory_)->ask();
         const kinetra::Input input = gif_.left_for_game(settings_, panels);
         parks_.follow({park_, build_.start()}, elapsed);
         if (const auto asked = settings_.request();
@@ -149,7 +153,7 @@ class ParkSession final : public RideSession {
         const auto pressed = screen_frame(pointer, camera, elapsed, nullptr);
         guide_.remember_shown(pointer);
         const bool heard =
-            (live && (pressed || parks_pressed_ || (build_.open() && bar_pressed_))) ||
+            gif_beside_ || (live && (pressed || parks_pressed_ || (build_.open() && bar_pressed_))) ||
             (kinetra_lab::pointer_pressed(pointer) && (modal || !kinetra_lab::pointer_pressed(input)));
         parks_.hear(pointer);
         if (live && parks_.brought() && !parks_.visible()) {
@@ -479,12 +483,12 @@ class ParkSession final : public RideSession {
                 "skatepark.hud.stick", "skatepark.hud.pop", "skatepark.hud.trick"};
             controls_.explain(frame, control_cards);
             if (!settings_.visible())
-                pressed = buttons_frame(frame, camera.viewport, paused(), words);
+                pressed = buttons_frame(frame, settings_, camera.viewport, paused(), words);
             settings_frame(frame, camera.viewport, words);
         });
         if (runtime)
             words.draw(*runtime, guide_.theme());
-        return settings_.pointer_taken() ? std::nullopt : pressed;
+        return pressed;
     }
 
     void settings_frame(ui::Frame &frame, kinetra::Vec2 viewport, ScreenWords &words) {
@@ -636,6 +640,7 @@ class ParkSession final : public RideSession {
     RideSound ride_sound_;
     TrickLine trick_line_;
     kinetra_lab::GifToolbar gif_;
+    bool gif_beside_{};
     kinetra::SettingsOverlay settings_{settings_panel()};
     kinetra::Vec2 settings_pointer_{away};
     kinetra_lab::Guide guide_;
