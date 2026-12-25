@@ -188,6 +188,39 @@ TEST_CASE("the same creature, world and moment give the same run, also through a
     CHECK(back.fingerprint() == first.fingerprint());
 }
 
+TEST_CASE("a newcomer's line and the bodies of the dead go through one stored world together (#615, #637)") {
+    evo::WorldSettings rules;
+    rules.carcasses.on = true;
+    auto world = restored(stored(evo::stored_open_world()), rules);
+    world.admit_line(graduate(), "Yara II");
+    const auto creatures = world.creatures();
+    const auto young = std::ranges::find_if(creatures, [&](const evo::Creature &creature) {
+        return evo::youth_of(creature, world.settings()) < 1;
+    });
+    REQUIRE(young != creatures.end());
+    const auto child = young->id, newcomer = creatures.back().id;
+    REQUIRE(creatures.back().tribe == evo::first_newcomer_tribe);
+    world = evo::testing::with_last_days(
+        world, {{static_cast<std::size_t>(young - creatures.begin()), evo::Cause::starved},
+                {creatures.size() - 1, evo::Cause::aged}});
+    world.tick();
+    REQUIRE(world.carcasses() != nullptr);
+    const auto lying = world.carcasses()->lying();
+    const auto of_child = std::ranges::find(lying, child, &evo::Carcass::id),
+               of_newcomer = std::ranges::find(lying, newcomer, &evo::Carcass::id);
+    REQUIRE(of_child != lying.end());
+    REQUIRE(of_newcomer != lying.end());
+    CHECK(of_child->shown < of_child->grown);
+    CHECK(of_newcomer->tribe == evo::first_newcomer_tribe);
+    CHECK(of_newcomer->shown == of_newcomer->grown);
+    const auto text = stored(world);
+    CHECK(text.find(" Yara_II\n") != std::string::npos);
+    CHECK(text.find("\ncarcasses " + std::to_string(lying.size()) + '\n') != std::string::npos);
+    evo::testing::restore_and_compare(world, {}, 3, [](bool holds) { REQUIRE(holds); });
+    REQUIRE(world.arrivals()[0]);
+    CHECK(world.arrivals()[0]->name == "Yara II");
+}
+
 TEST_CASE("a stored world with a damaged arrival is refused (#615)") {
     auto world = evo::stored_open_world();
     CHECK(stored(world).find("newcomer") == std::string::npos);
