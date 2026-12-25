@@ -32,7 +32,8 @@ if(KINETRA_BUILD_RUNTIME)
         src/presentation/murals.cpp src/presentation/paints.cpp src/presentation/park_files.cpp
         src/presentation/park_model.cpp src/presentation/parks_screen.cpp
         src/presentation/ride_camera.cpp src/presentation/ride_screen.cpp src/presentation/ride_sound.cpp
-        src/presentation/rider_model.cpp src/presentation/screen_parts.cpp src/presentation/session.cpp
+        src/presentation/rider_model.cpp src/presentation/screen_parts.cpp
+        src/presentation/screen_words.cpp src/presentation/session.cpp
         src/presentation/skateboard.cpp src/presentation/surroundings_model.cpp
         src/presentation/top_view.cpp src/presentation/trick_line.cpp src/presentation/watch_camera.cpp
         src/presentation/watch_screen.cpp src/presentation/watch_session.cpp)
@@ -60,7 +61,7 @@ if(KINETRA_BUILD_RUNTIME)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
     kinetra_add_doctest(kinetra_skatepark_presentation_tests PREFIX kinetra_skatepark_graphics
-        SOURCES tests/presentation_tests.cpp tests/watch_picture_tests.cpp
+        SOURCES tests/presentation_tests.cpp tests/screen_draws_tests.cpp tests/watch_picture_tests.cpp
         LIBRARIES kinetra_skatepark_presentation kinetra_lab_testing
         LABELS graphics)
 endif()

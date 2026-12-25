@@ -1,9 +1,7 @@
 #include "skatepark/presentation/screen_parts.h"
 
-#include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/settings_view.h>
-#include <kinetra/runtime/ui/draw.h>
 #include <kinetra/view/gestures.h>
 #include <kinetra/view/ui/touch_target.h>
 
@@ -78,7 +76,8 @@ Vec2 frame_times_origin(std::span<const ui::Rect> buttons, Vec2 viewport) {
 }
 
 std::optional<std::size_t> buttons_frame(ui::Frame &frame, const kinetra::SettingsOverlay &settings,
-                                         std::span<const ScreenButton> buttons, Vec2 viewport) {
+                                         std::span<const ScreenButton> buttons, Vec2 viewport,
+                                         ScreenWords &words) {
     const auto actions = kinetra::ui_actions(frame.input());
     const auto rects = button_rects(buttons, viewport);
     for (std::size_t i = 0; i < rects.size(); ++i)
@@ -87,9 +86,9 @@ std::optional<std::size_t> buttons_frame(ui::Frame &frame, const kinetra::Settin
     const auto lit = pressed ? pressed
                              : ui::touch_hit(rects, actions.point.position,
                                              ui::touch_minimum(actions.device, frame.input().density));
-    if (kinetra::Runtime *runtime = frame.runtime())
+    if (frame.runtime())
         for (std::size_t i = 0; i < rects.size(); ++i)
-            ui::draw_text_button(*runtime, frame.theme(), rects[i], buttons[i].label, 1, lit == i);
+            draw_button(frame, rects[i], std::string(buttons[i].label), lit == i, words);
     return pressed;
 }
 
@@ -111,7 +110,7 @@ std::string speed_text(float metres_per_second) {
 }
 
 ui::Rect strip_frame(ui::Frame &frame, Vec2 viewport, ui::FreeSpan span,
-                     const std::vector<ui::StatusRow> &rows, std::string_view card) {
+                     const std::vector<ui::StatusRow> &rows, std::string_view card, ScreenWords &words) {
     const auto &theme = frame.theme();
     const float room = std::max(0.f, span.width() - 2 * strip_margin);
     float widest = 1;
@@ -124,7 +123,7 @@ ui::Rect strip_frame(ui::Frame &frame, Vec2 viewport, ui::FreeSpan span,
         theme, rows, {span.left + strip_margin, viewport.y - strip_margin}, room, scale);
     frame.explain(layout.panel, card);
     if (frame.runtime())
-        ui::draw_status_strip(*frame.runtime(), theme, rows, layout, scale);
+        draw_strip(frame, rows, layout, scale, words);
     return layout.panel;
 }
 

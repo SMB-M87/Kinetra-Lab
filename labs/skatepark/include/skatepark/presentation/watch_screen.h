@@ -31,7 +31,7 @@ kinetra::ui::Rect watch_button_rect(WatchAction action, kinetra::Vec2 viewport);
 kinetra::Vec2 watch_frame_times_origin(kinetra::Vec2 viewport);
 std::optional<WatchAction> watch_buttons_frame(kinetra::ui::Frame &frame,
                                                const kinetra::SettingsOverlay &settings,
-                                               kinetra::Vec2 viewport, bool paused);
+                                               kinetra::Vec2 viewport, bool paused, ScreenWords &words);
 
 struct Watched {
     const Riders *riders{};
@@ -49,6 +49,6 @@ std::vector<kinetra::ui::StatusRow> watch_rows(const kinetra::ui::Theme &theme, 
 
 std::optional<kinetra::ui::Rect> mark_rect(const kinetra::EyeCamera &eye, const SeenRider &rider);
 void mark_frame(kinetra::ui::Frame &frame, const kinetra::EyeCamera &eye, const SeenRider &rider,
-                std::size_t index);
+                std::size_t index, ScreenWords &words);
 
 }

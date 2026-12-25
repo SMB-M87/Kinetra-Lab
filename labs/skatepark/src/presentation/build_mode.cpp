@@ -82,13 +82,14 @@ bool BuildMode::enter(const BuiltPark &built, const RiderState &ride, const kine
     return true;
 }
 
-BarPress BuildMode::frame(ui::Frame &frame, Vec2 viewport) {
+BarPress BuildMode::frame(ui::Frame &frame, Vec2 viewport, ScreenWords &words) {
     const bool touch = actions_.device == kinetra::Device::touch;
     layout_ = bar_layout(frame.theme(), tools_, viewport, touch, first_);
-    strip_ = build_strip_frame(frame, viewport, layout_, told());
+    strip_ = build_strip_frame(frame, viewport, layout_, told(), words);
     return bar_frame(
         frame, tools_, layout_,
-        {.chosen = tool_, .focus = focus_, .can_undo = can_undo_, .can_remove = removable_.has_value()});
+        {.chosen = tool_, .focus = focus_, .can_undo = can_undo_, .can_remove = removable_.has_value()},
+        words);
 }
 
 void BuildMode::hold(const kinetra::Input &input) {
