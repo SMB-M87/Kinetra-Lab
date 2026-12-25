@@ -1359,35 +1359,52 @@ TEST_CASE("a scenario without a measurement on either side leaves a gate to the 
     CHECK_FALSE(scenario_row_of(results.at(0), "small", 2).verdict);
 }
 
-TEST_CASE("a metric measured on one side alone is inconclusive where less is better, whichever side") {
+namespace {
+void check_measured_on_one_side(bench::Pooling pooling) {
     using bench::Verdict;
     const auto measured = waiting(10, 9), lost_in_small = waiting(0, 9), lost = waiting(0, 0);
     const std::vector<std::pair<Values, Values>> sides{
         {measured, lost_in_small}, {lost_in_small, measured}, {measured, lost}, {lost, measured}};
-    for (const auto pooling :
-         {bench::Pooling::difference, bench::Pooling::log_ratio, bench::Pooling::log_ratio_where_defined})
-        for (const auto &gate : {relative, with_floor, same, gain, CountGate{bench::Rule::not_worse, 0, 50}})
-            for (std::size_t k = 0; k < sides.size(); ++k) {
-                CAPTURE(int(pooling));
-                CAPTURE(int(gate.rule));
-                CAPTURE(k);
-                auto undeclared = waiting_zero_is_none(false);
-                undeclared.metrics[2].pooling = pooling;
-                undeclared.metrics[2].continuity = 0.001;
-                const auto pairings = paired(sides[k].first, {sides[k].second});
-                const auto together = bench::compare(
-                    bench::with_gate(undeclared, "waiting_s", gate.margin, gate.rule, gate.floor), pairings);
-                CHECK(pooled(together.at(0), 2).verdict == Verdict::inconclusive);
-                CHECK(bench::verdict_status(together) == 3);
-                const auto each =
-                    bench::compare(bench::with_scenario_gate(undeclared, "waiting_s", gate.margin, gate.rule,
-                                                             gate.floor, {"small"}),
-                                   pairings);
-                CHECK(scenario_row_of(each.at(0), "small", 2).verdict == Verdict::inconclusive);
-                CHECK(bench::verdict_status(each) == 3);
-            }
+    for (const auto &gate : {relative, with_floor, same, gain, CountGate{bench::Rule::not_worse, 0, 50}})
+        for (std::size_t k = 0; k < sides.size(); ++k) {
+            CAPTURE(int(pooling));
+            CAPTURE(int(gate.rule));
+            CAPTURE(k);
+            auto undeclared = waiting_zero_is_none(false);
+            undeclared.metrics[2].pooling = pooling;
+            undeclared.metrics[2].continuity = 0.001;
+            const auto pairings = paired(sides[k].first, {sides[k].second});
+            const auto together = bench::compare(
+                bench::with_gate(undeclared, "waiting_s", gate.margin, gate.rule, gate.floor), pairings);
+            CHECK(pooled(together.at(0), 2).verdict == Verdict::inconclusive);
+            CHECK(bench::verdict_status(together) == 3);
+            const auto each = bench::compare(bench::with_scenario_gate(undeclared, "waiting_s", gate.margin,
+                                                                       gate.rule, gate.floor, {"small"}),
+                                             pairings);
+            CHECK(scenario_row_of(each.at(0), "small", 2).verdict == Verdict::inconclusive);
+            CHECK(bench::verdict_status(each) == 3);
+        }
+}
+}
+
+TEST_CASE(
+    "a metric measured on one side alone is inconclusive where less is better, pooled as a difference") {
+    check_measured_on_one_side(bench::Pooling::difference);
+}
+
+TEST_CASE("a metric measured on one side alone is inconclusive where less is better, pooled as a log ratio") {
+    check_measured_on_one_side(bench::Pooling::log_ratio);
+}
+
+TEST_CASE("a metric measured on one side alone is inconclusive where less is better, pooled as a log ratio "
+          "where it is defined") {
+    check_measured_on_one_side(bench::Pooling::log_ratio_where_defined);
+}
+
+TEST_CASE("a metric whose zero means none and that the candidate alone does not measure passes where less is "
+          "better") {
     const auto declared = bench::with_gate(waiting_zero_is_none(true), "waiting_s", 0.1, bench::Rule::better);
-    CHECK(bench::verdict_status(bench::compare(declared, paired(measured, {lost}))) == 0);
+    CHECK(bench::verdict_status(bench::compare(declared, paired(waiting(10, 9), {waiting(0, 0)}))) == 0);
 }
 
 TEST_CASE("a limit holds only where the candidate measured, unless its zero means none") {
