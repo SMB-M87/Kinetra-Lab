@@ -26,6 +26,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <limits>
 #include <new>
 #include <numbers>
@@ -516,6 +517,32 @@ TEST_CASE("pursuit's clear test costs an agent no allocation per tick (#247)") {
     CAPTURE(without);
     CAPTURE(with);
     CHECK(with <= without);
+}
+
+TEST_CASE("pursuit past a corner in the open calls the clear test and allocates nothing (#247)") {
+    demo::SceneLayout layout;
+    layout.player = {-17, 12};
+    layout.homes = {{0.5f, 0.3f}};
+    demo::Simulation scene(layout, 1, "Open");
+    const auto &contact = scene.bodies().world().contact_settings;
+    const auto &body = scene.bodies().body(scene.population().agents()[0].body());
+    const auto sweep = scene.streamer().body_clear(body, contact);
+    std::size_t calls = 0;
+    const auto counted = [&](Vec2 from, Vec2 to) {
+        ++calls;
+        return sweep(from, to);
+    };
+    auto planning = demo::route_planning(scene.streamer().navigation(), scene.streamer().corridor_grid(),
+                                         demo::testing::smoothed_paths, scene.tuning().motion, 1, nullptr);
+    planning.body_clear = std::cref(counted);
+    const Vec2 end{6, 0};
+    std::vector<Vec2> route{{0, 0}, end};
+    const std::size_t before = allocations;
+    demo::route_target(planning)(body.position, route);
+    const std::size_t during = allocations - before;
+    CHECK(calls > 0);
+    CHECK(during == 0);
+    CHECK(route == std::vector<Vec2>{end});
 }
 
 TEST_CASE("a route counts as searched unless its goal is in sight of its start (#247)") {
