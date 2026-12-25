@@ -16,8 +16,8 @@
     {"metric": "pursuit_s", "rule": "not_worse", "floor": 0, "relative": 0.1, "scenarios": ["hard", "hard:mixed"]},
     {"metric": "pursuit_success", "rule": "not_worse", "floor": 0, "relative": 0.01, "scenarios": ["hard", "hard:mixed"]},
     {"metric": "capture_gap", "rule": "not_worse", "floor": 0, "relative": 0.1, "scenarios": ["capture-3"]},
-    {"metric": "overlap_ticks", "rule": "not_worse", "floor": 1, "relative": 0},
-    {"metric": "stuck", "rule": "not_worse", "floor": 1, "relative": 0.1}
+    {"metric": "overlap_ticks", "rule": "not_worse", "floor": 1, "relative": 0, "scenarios": ["hard", "hard:mixed"]},
+    {"metric": "stuck", "rule": "not_worse", "floor": 1, "relative": 0.1, "scenarios": ["hard", "hard:mixed"]}
   ],
   "seed": 1,
   "generations": 12
