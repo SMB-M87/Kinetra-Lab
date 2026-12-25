@@ -20,9 +20,11 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ui = kinetra::ui;
@@ -295,6 +297,117 @@ TEST_CASE("The strip, the stick and the toolbar look as Kinetra draws them, over
 
 namespace {
 
+ui::TouchControlState touch_button(std::string label, Vec2 center, float radius = 26) {
+    return {
+        .kind = ui::TouchControlKind::button, .label = std::move(label), .center = center, .radius = radius};
+}
+
+ui::TouchControlState touch_stick(std::string label, Vec2 origin, Vec2 knob, float radius = 40) {
+    return {.kind = ui::TouchControlKind::stick,
+            .label = std::move(label),
+            .center = origin,
+            .origin = origin,
+            .radius = radius,
+            .knob = knob,
+            .held = true};
+}
+
+struct Compared {
+    Picture kinetra, waited;
+};
+
+Compared compare_controls(Runtime &runtime, const std::vector<ui::TouchControlState> &controls,
+                          const std::optional<ui::Rect> &under, const std::optional<ui::Rect> &over) {
+    const auto theme = skatepark::theme();
+    const Vec2 viewport = runtime.camera.viewport;
+    const auto kinetra = picture_of(runtime, [&](ui::Frame &frame, ScreenWords &) {
+        if (under)
+            ui::draw_text_button(*frame.runtime(), theme, *under, "WATCH", 1, false);
+        ui::draw_touch_controls(*frame.runtime(), theme, controls, ui::touch_scale(viewport));
+        if (over)
+            ui::draw_text_button(*frame.runtime(), theme, *over, "RIDE", 1, true);
+    });
+    const auto waited = picture_of(runtime, [&](ui::Frame &frame, ScreenWords &words) {
+        if (under)
+            skatepark::draw_button(frame, *under, "WATCH", false, words);
+        skatepark::draw_controls(frame, controls, viewport, words);
+        if (over)
+            skatepark::draw_button(frame, *over, "RIDE", true, words);
+    });
+    return {kinetra, waited};
+}
+
+}
+
+TEST_CASE("A stick's label above its ring goes under what is drawn over it later") {
+    Runtime runtime("Skatepark stick label", 320, 240);
+    runtime.reader().read_back(true);
+    const std::vector controls{touch_stick("LOOK HERE", {100, 120}, {})};
+    const auto over = compare_controls(runtime, controls, std::nullopt, ui::Rect{{70, 60}, {60, 18}});
+    CHECK(over.kinetra.pixels == over.waited.pixels);
+    CHECK(over.waited.draws == 4);
+    const auto beside = compare_controls(runtime, controls, std::nullopt, ui::Rect{{200, 60}, {60, 18}});
+    CHECK(beside.kinetra.pixels == beside.waited.pixels);
+    CHECK(beside.waited.draws == panels_and_words);
+}
+
+TEST_CASE("Touch controls over each other keep their order, and beside each other share the two draws") {
+    Runtime runtime("Skatepark controls", 320, 240);
+    runtime.reader().read_back(true);
+    const auto over =
+        compare_controls(runtime, {touch_button("POP", {100, 120}), touch_button("TRICK", {112, 122})},
+                         std::nullopt, std::nullopt);
+    CHECK(over.kinetra.pixels == over.waited.pixels);
+    CHECK(over.waited.draws == 4);
+    const auto beside =
+        compare_controls(runtime, {touch_button("POP", {100, 120}), touch_button("TRICK", {180, 122})},
+                         std::nullopt, std::nullopt);
+    CHECK(beside.kinetra.pixels == beside.waited.pixels);
+    CHECK(beside.waited.draws == panels_and_words);
+}
+
+TEST_CASE("Words beside the strip lie under its shadow") {
+    Runtime runtime("Skatepark shadow", 320, 240);
+    runtime.reader().read_back(true);
+    ui::Theme theme = skatepark::theme();
+    theme.metrics.shadow = {0, 0, 0, 0.5f};
+    theme.metrics.shadow_offset = {3, 4};
+    theme.metrics.shadow_blur = 6;
+    const std::vector<ui::StatusRow> rows{{{"Speed", "12 km/h"}}};
+    const auto layout = ui::status_strip_layout(theme, rows, {20, 120}, 200, 1);
+    const ui::Rect word{{layout.panel.right() + 1, layout.panel.top()}, {24, 18}};
+    const auto kinetra = picture_of(
+        runtime,
+        [&](ui::Frame &frame, ScreenWords &) {
+            ui::draw_text_button(*frame.runtime(), theme, word, "RIDE", 1, true);
+            ui::draw_status_strip(*frame.runtime(), theme, rows, layout, 1);
+        },
+        theme);
+    const auto waited = picture_of(
+        runtime,
+        [&](ui::Frame &frame, ScreenWords &words) {
+            skatepark::draw_button(frame, word, "RIDE", true, words);
+            skatepark::draw_strip(frame, rows, layout, 1, words);
+        },
+        theme);
+    CHECK(kinetra.pixels == waited.pixels);
+}
+
+TEST_CASE("A stick's knob dragged past its ring covers the words it reaches") {
+    Runtime runtime("Skatepark knob", 320, 240);
+    runtime.reader().read_back(true);
+    const ui::Rect word{{142, 111}, {50, 18}};
+    const auto dragged =
+        compare_controls(runtime, {touch_stick("", {100, 120}, {40, 0})}, word, std::nullopt);
+    CHECK(dragged.kinetra.pixels == dragged.waited.pixels);
+    CHECK(dragged.waited.draws == dragged.kinetra.draws);
+    const auto at_rest = compare_controls(runtime, {touch_stick("", {100, 120}, {})}, word, std::nullopt);
+    CHECK(at_rest.kinetra.pixels == at_rest.waited.pixels);
+    CHECK(at_rest.waited.draws == panels_and_words);
+}
+
+namespace {
+
 struct Part {
     Drawing whole, waiting;
 };
@@ -310,7 +423,7 @@ class Heap {
         for (int i = 0; i < before; ++i)
             parts.push_back(below(3) ? button() : strip());
         if (below(2))
-            parts.push_back(controls());
+            parts.push_back(below(2) ? controls() : any_controls());
         for (int i = 0; i < after; ++i)
             parts.push_back(below(3) ? button() : strip());
         if (below(2))
@@ -373,6 +486,28 @@ class Heap {
         return {[=, this](ui::Frame &frame, ScreenWords &) { controls.draw(*frame.runtime(), theme_); },
                 [=, this](ui::Frame &frame, ScreenWords &words) {
                     skatepark::draw_controls(frame, controls.states(), viewport_, words);
+                }};
+    }
+    Part any_controls() {
+        const std::array<std::string, 4> labels{"POP", "TRICK", "", "STEER AND LOOK"};
+        std::vector<ui::TouchControlState> states;
+        for (int left = 1 + below(3); left > 0; --left) {
+            const std::string label = labels.at(static_cast<std::size_t>(below(4)));
+            const Vec2 at = somewhere();
+            const float radius = static_cast<float>(14 + below(20));
+            const int across = below(2);
+            const float reach = below(2) ? radius : -radius;
+            states.push_back(below(2)
+                                 ? touch_button(label, at, radius)
+                                 : touch_stick(label, at, across ? Vec2{reach, 0} : Vec2{0, reach}, radius));
+            states.back().held = below(2) == 1;
+        }
+        const float scale = ui::touch_scale(viewport_);
+        return {[=, this](ui::Frame &frame, ScreenWords &) {
+                    ui::draw_touch_controls(*frame.runtime(), theme_, states, scale);
+                },
+                [=, this](ui::Frame &frame, ScreenWords &words) {
+                    skatepark::draw_controls(frame, states, viewport_, words);
                 }};
     }
     Part toolbar() {
