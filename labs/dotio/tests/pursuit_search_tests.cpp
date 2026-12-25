@@ -668,6 +668,46 @@ TEST_CASE("in play the expected pursuit stays in open cells and gives each of th
     CHECK(planned > 200);
 }
 
+TEST_CASE("a horde whose strength is set to 0 in a hunt drops its group and every goal of it (#248)") {
+    for (const int strength : {1, 2, 3, 4}) {
+        CAPTURE(strength);
+        Application application(7, Difficulty::hard);
+        application.invulnerable = true;
+        auto &world = application.simulation();
+        world.enemy_tuning().strength = strength;
+        kinetra::Camera2D view;
+        view.viewport = {1280, 720};
+        view.pixels_per_unit = initial_zoom;
+        int at = 0;
+        const auto step = [&] {
+            Commands commands;
+            const float angle = float(at++) * 0.01f;
+            commands.direction = {std::cos(angle), std::sin(angle)};
+            application.advance(Application::tick_seconds, commands, view);
+        };
+        const auto goals = [&] {
+            int set = 0;
+            for (const auto &enemy : world.get_enemies())
+                set += enemy.pursuit_goal.has_value();
+            return set;
+        };
+        while (at < 3600 && goals() == 0)
+            step();
+        REQUIRE(goals() > 0);
+        REQUIRE(world.expected_pursuit());
+        world.enemy_tuning().strength = 0;
+        for (int updates = 0; updates < 6; ++updates)
+            step();
+        CHECK(goals() == 0);
+        CHECK_FALSE(world.pursuit_group());
+        for (int updates = 0; updates < 300; ++updates) {
+            step();
+            REQUIRE_FALSE(world.expected_pursuit());
+            REQUIRE(goals() == 0);
+        }
+    }
+}
+
 TEST_CASE("the search looks no farther than its goal rounds for a goal") {
     CHECK(rounds_to_goal(0) == 1);
     CHECK(rounds_to_goal(2) == 2);

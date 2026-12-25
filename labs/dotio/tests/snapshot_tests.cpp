@@ -183,6 +183,57 @@ TEST_CASE("a dotio run restored in a hunt expects the same pursuit as the first 
     }
 }
 
+TEST_CASE("a dotio run whose horde and hunter search goes on from a snapshot as the run does, frame by frame "
+          "over window shifts (#247, #248)" *
+          doctest::test_suite("long")) {
+    for (const int strength : {2, 4}) {
+        CAPTURE(strength);
+        auto run = std::make_unique<Application>(11u + std::uint32_t(strength), Difficulty::hard);
+        run->debug = run->invulnerable = true;
+        auto &world = run->simulation();
+        world.set_passing(true);
+        world.enemy_tuning().strength = strength;
+        world.settings().first_hunter_seconds = 5;
+        REQUIRE(world.enemy_tuning().paths.smoothing == kinetra::PathSmoothing::fillet);
+        REQUIRE(world.enemy_tuning().paths.pursuit);
+        auto view = camera();
+        std::unique_ptr<Application> again;
+        auto again_view = view;
+        int shifts = 0, planned_since_a_shift = 0, hunted = 0;
+        for (int at = 0; at < 3600; ++at) {
+            CAPTURE(at);
+            if (at % 200 == 100) {
+                if (again)
+                    REQUIRE(state_of(*again) == state_of(*run));
+                again = restored(snapshot_of(*run, std::uint64_t(at)));
+                again->debug = again->invulnerable = true;
+                again_view = view;
+            }
+            if (at % 600 == 599) {
+                const auto cell = Grid::cell_of(world.get_player().body.position);
+                math::GridEntry far{cell.row, cell.column + 34};
+                while (world.grid().cell(far.row, far.column) != 0)
+                    --far.column;
+                for (auto *each : {run.get(), again.get()})
+                    each->simulation().get_player().body.position = Grid::center_of(far);
+            }
+            const auto corner = world.window_corner();
+            frame(*run, view, at);
+            if (again) {
+                frame(*again, again_view, at);
+                REQUIRE(again->fingerprint() == run->fingerprint());
+                REQUIRE(again->simulation().expected_pursuit() == world.expected_pursuit());
+            }
+            shifts += world.window_corner() != corner;
+            planned_since_a_shift += shifts > 0 && world.expected_pursuit().has_value();
+            hunted += world.hunter() != nullptr;
+        }
+        CHECK(shifts >= 2);
+        CHECK(planned_since_a_shift > 60);
+        CHECK(hunted > 600);
+    }
+}
+
 TEST_CASE("a dotio snapshot restores after the player left the plan's window and nobody hunts any more") {
     auto view = camera();
     const auto run = hunted_run(view);
