@@ -39,6 +39,14 @@ kinetra::Vec2 FollowRoute::operator()(kinetra::Vec2 position, std::vector<kinetr
     return PassWithin{reach}(position, route);
 }
 
+kinetra::Vec2 steer_along(kinetra::RouteFollower &route, kinetra::Vec2 position, float delta,
+                          const FollowRoute &how) {
+    const auto point = route.advance(position, delta, how);
+    if (route.route().empty())
+        route.stop();
+    return point;
+}
+
 SmoothedRoute smooth_route(const Grid &grid, kinetra::Vec2 from, std::vector<kinetra::Vec2> route,
                            const PathSettings &paths, float radius, float fillet_radius) {
     if (paths.smoothing == kinetra::PathSmoothing::none || route.empty())
