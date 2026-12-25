@@ -869,8 +869,8 @@ TEST_CASE(
                 CHECK(late->panel_open() == panel);
             }
         const auto screen = fresh();
-        const ShippedCards shipped(size, 2);
-        const kinetra::ui::Rect card = shipped.layout.card(2);
+        const ShippedCards shipped(size, 3);
+        const kinetra::ui::Rect card = shipped.layout.card(3);
         const auto idle = SyntheticInput().next_frame();
         const auto theme = kinetra::ui::default_theme();
         kinetra::ui::FrameState state;
