@@ -151,6 +151,24 @@ if "--ground" in args:
         calls = (self.root / "calls.txt").read_text()
         self.assertEqual((calls.count("--carcasses off"), calls.count("--carcasses on")), (1, 1), calls)
 
+    def test_the_recorded_setup_is_the_one_that_ran_and_equal_setups_run_once(self):
+        large = ["--one-founder", "--habitat", "regions"]
+        silent = self.write("silent.json", {"name": "silent", "world": large, "seeds": "1-2", "seconds": 60,
+                                            "control": {"name": "said", "world": ["--carcasses", "off", *large]}})
+        swept = self.write("swept.json", {"name": "swept", "world": large, "seeds": "1-2", "seconds": 60,
+                                          "sweep": {"settings": {"--carcasses": ["on", "off", False]}}})
+        status, text = self.run_experiments(silent, swept)
+        self.assertEqual(status, 0, text)
+        calls = (self.root / "calls.txt").read_text().splitlines()
+        self.assertEqual(len(calls), 2 * 2, calls)
+        recorded = {path.parent.name: json.loads(path.read_text())
+                    for path in (self.root / "out" / "runs").glob("*/setup.json")}
+        self.assertEqual(recorded, {
+            "silent": {"world": [*large, "--carcasses", "off"], "seeds": [1, 2], "seconds": 60},
+            "swept.--carcasses-on": {"world": [*large, "--carcasses", "on"], "seeds": [1, 2], "seconds": 60}})
+        for setup in recorded.values():
+            self.assertEqual(sum(" ".join(setup["world"]) in call for call in calls), 2, calls)
+
     def test_a_failed_seed_is_left_out_and_reported(self):
         failing = self.root / "failing"
         failing.write_text(f"#!{sys.executable}\nimport sys\nsys.exit(0 if '1' == sys.argv[2] else 4)\n")
