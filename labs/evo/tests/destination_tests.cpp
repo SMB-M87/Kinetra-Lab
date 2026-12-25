@@ -15,7 +15,9 @@
 #include <cstdint>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -60,6 +62,29 @@ evo::World visited(int lines) {
         world.admit_line(line_founders().front(), "Zed");
     return world;
 }
+
+class FailingStore final : public kinetra_lab::Store {
+  public:
+    explicit FailingStore(bool lists) : lists_(lists) {}
+    std::vector<std::string> closed;
+
+  private:
+    std::optional<std::string> load(const std::string &name) const override {
+        if (std::ranges::find(closed, name) != closed.end())
+            throw std::runtime_error("Cannot open " + name);
+        return kept_.read(name);
+    }
+    bool save(const std::string &name, std::string_view text) override { return kept_.write(name, text); }
+    void erase(const std::string &name) override { kept_.remove(name); }
+    std::vector<kinetra_lab::StoreEntry> list() const override {
+        if (!lists_)
+            throw std::runtime_error("Cannot list the store");
+        return kept_.entries();
+    }
+
+    bool lists_;
+    kinetra_lab::MemoryStore kept_;
+};
 }
 
 TEST_CASE("the living grazer with the most children leaves, and of a dead line the one with the most ever "
@@ -442,4 +467,45 @@ TEST_CASE("a kept creature let in and kept again is the same file, under the nam
     application.rename_selected("");
     CHECK_MESSAGE(application.selected_name() == "Big Bob-2",
                   "without a name of its own it carries the line's");
+}
+
+TEST_CASE("a stored world that cannot be opened, or a store that cannot be listed, never stops SEND (#615)") {
+    const auto release = stored(evo::stored_open_world());
+    auto own = evo::stored_open_world();
+    for (int tick = 0; tick < 5; ++tick)
+        own.tick();
+    evo::Application ended(7, line_founders(), short_line());
+    run_out(ended);
+    const auto text = evo::leaving_text(ended);
+    REQUIRE(text);
+    const auto arrives = [&](const FailingStore &store) {
+        evo::Application application(7, line_founders(), short_line());
+        const auto walked = evo::walk_in(application, *text, &store);
+        CHECK(walked.refused.empty());
+        REQUIRE(application.world().arrivals()[0]);
+        CHECK(application.world().arrivals()[0]->name == ended.line_name());
+        return walked.entry;
+    };
+
+    FailingStore store(true);
+    const auto older = evo::saves::save_world(store, own, "20261224-120000");
+    const auto newer = evo::saves::save_world(store, evo::stored_open_world(), "20261225-120000");
+    REQUIRE(evo::open_world_destination(&store).entry == newer);
+    store.closed = {newer};
+    CHECK_THROWS_AS(static_cast<void>(store.read(newer)), std::runtime_error);
+    auto found = evo::open_world_destination(&store);
+    CHECK(found.entry == older);
+    CHECK(stored(found.world) == stored(own));
+    CHECK(arrives(store) == older);
+    store.closed = {newer, older};
+    found = evo::open_world_destination(&store);
+    CHECK(found.entry.empty());
+    CHECK(stored(found.world) == release);
+    CHECK(found.hunter);
+    CHECK(arrives(store).empty());
+
+    const FailingStore unlisted(false);
+    CHECK_THROWS_AS(static_cast<void>(unlisted.entries()), std::runtime_error);
+    CHECK(stored(evo::open_world_destination(&unlisted).world) == release);
+    CHECK(arrives(unlisted).empty());
 }

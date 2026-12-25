@@ -469,3 +469,19 @@ TEST_CASE("a file that walks in leaves the refusal of one dropped with it, and t
     CHECK(files.take(good, play.application()));
     CHECK(files.note() == kept);
 }
+
+TEST_CASE("a dropped folder and a file that is gone are refused by name and change nothing (#615)") {
+    const Files folder("evo-no-file");
+    Play play(true);
+    const auto before = play.application().world().fingerprint();
+    evo::CreatureFiles files(play.page);
+    const auto beside = std::filesystem::path(folder.written("ann.txt", file_of("Ann"))).parent_path();
+    std::filesystem::create_directories(beside / "album");
+    for (const std::string name : {"album", "gone.txt"}) {
+        kinetra::Input input;
+        input.dropped = {kinetra_lab::utf8_text((beside / name).u8string())};
+        CHECK_FALSE(files.take(input, play.application()));
+        CHECK(files.note() == "Could not read " + name + ".");
+    }
+    CHECK(play.application().world().fingerprint() == before);
+}

@@ -34,9 +34,17 @@ std::optional<Founder> own_hunter(const World &world) {
     return own == founders.end() ? std::nullopt : std::optional{*own};
 }
 
+std::vector<kinetra_lab::StoreEntry> entries_of(const kinetra_lab::Store &store) {
+    try {
+        return store.entries();
+    } catch (const std::exception &) {
+        return {};
+    }
+}
+
 std::vector<std::string> newest_worlds(const kinetra_lab::Store &store) {
     std::vector<std::string> names;
-    for (const auto &entry : store.entries())
+    for (const auto &entry : entries_of(store))
         if (entry.name.starts_with(saves::worlds_folder))
             names.push_back(entry.name);
     std::ranges::sort(names, [](const std::string &one, const std::string &other) {
@@ -47,10 +55,10 @@ std::vector<std::string> newest_worlds(const kinetra_lab::Store &store) {
 
 std::optional<Destination> own_open_world(const kinetra_lab::Store &store) {
     for (const auto &name : newest_worlds(store)) {
-        const auto text = store.read(name);
-        if (!text || std::string_view(*text).substr(0, heading).find(open_line) == std::string_view::npos)
-            continue;
         try {
+            const auto text = store.read(name);
+            if (!text || std::string_view(*text).substr(0, heading).find(open_line) == std::string_view::npos)
+                continue;
             auto world = restored(*text);
             auto hunter = own_hunter(world);
             return Destination{std::move(world), std::move(hunter), name};
