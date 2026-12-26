@@ -23,6 +23,7 @@ struct Plan {
     std::vector<kinetra::Vec2> route{};
 
     bool leg() const { return !line && !wriggle && !restart; }
+    bool in_one_go() const { return line && !route.empty(); }
 };
 
 class Pilot {
