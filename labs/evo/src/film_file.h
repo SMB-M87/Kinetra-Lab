@@ -34,8 +34,10 @@ class FilmFile {
     }
 
     void write(std::string_view film) {
-        std::error_code no_regular_file;
-        std::filesystem::resize_file(file_, 0, no_regular_file);
+        std::error_code not_emptied, unknown;
+        std::filesystem::resize_file(file_, 0, not_emptied);
+        if (not_emptied && std::filesystem::is_regular_file(file_, unknown))
+            throw std::runtime_error("Cannot write " + name_);
         out_ << film;
         out_.close();
         if (!out_)

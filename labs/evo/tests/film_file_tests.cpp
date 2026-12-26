@@ -4,6 +4,9 @@
 
 #include <doctest/doctest.h>
 
+#ifdef __linux__
+#include <sys/mman.h>
+#endif
 #ifndef _WIN32
 #include <fcntl.h>
 #include <sys/resource.h>
@@ -145,5 +148,19 @@ TEST_CASE("a new file that can't hold its film is gone again (#647)") {
     REQUIRE(restored);
     CHECK(refused);
     CHECK(folder.files() == 0);
+}
+#endif
+
+#ifdef __linux__
+TEST_CASE("an old film that can't be emptied keeps its bytes, and the new one is refused (#647)") {
+    const int file = memfd_create("evo-film", MFD_ALLOW_SEALING);
+    REQUIRE(file >= 0);
+    REQUIRE(write(file, "an old film", 11) == 11);
+    REQUIRE(fcntl(file, F_ADD_SEALS, F_SEAL_SHRINK) == 0);
+    const auto name = "/proc/self/fd/" + std::to_string(file);
+    CHECK_THROWS_WITH_AS(evo::FilmFile(name).write("a film"), ("Cannot write " + name).c_str(),
+                         std::runtime_error);
+    CHECK(text_of(name) == "an old film");
+    close(file);
 }
 #endif
