@@ -169,7 +169,10 @@ class ChangeCheck {
                                    ? was.body.position
                                    : is.definition.position + is.body.half_extents;
             expect(is.body.position == place && is.previous_position == place, id + " jumped");
-            expect(is.parking == is.definition.position + is.body.half_extents, id + " parks elsewhere");
+            if (after_.motion_settings().planning.demand_parking)
+                check_parking(was, is);
+            else
+                expect(is.parking == is.definition.position + is.body.half_extents, id + " parks elsewhere");
             expect(is.body.velocity == Vec2{}, id + " does not stand still");
             expect(is.product == was.product && is.operator_held == was.operator_held,
                    id + " lost its order");
@@ -252,6 +255,20 @@ class ChangeCheck {
     std::vector<std::string> faults;
 
   private:
+    void check_parking(const Mover &was, const Mover &is) {
+        const auto &movers = after_.fleet().movers;
+        const auto &id = is.definition.id;
+        const auto exists = [&](Vec2 place) {
+            return std::ranges::any_of(movers, [&](const Mover &other) {
+                return other.body.half_extents == is.body.half_extents &&
+                       other.definition.position + other.body.half_extents == place;
+            });
+        };
+        expect(exists(is.parking), id + " parks at no place of the floor");
+        expect(std::ranges::count(movers, is.parking, &Mover::parking) == 1, id + " shares its place");
+        expect(is.definition != was.definition || !exists(was.parking) || is.parking == was.parking,
+               id + " lost its place");
+    }
     static bool near(double a, double b) { return std::abs(a - b) <= 1e-9 * std::max(1.0, std::abs(b)); }
     static const Product *find(const std::vector<Product> &orders, std::uint64_t id) {
         const auto at = std::ranges::find(orders, id, &Product::id);

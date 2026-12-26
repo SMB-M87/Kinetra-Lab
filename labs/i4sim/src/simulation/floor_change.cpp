@@ -1,5 +1,6 @@
 #include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/detail/carried_pieces.h"
+#include "i4sim/simulation/detail/parking.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/run_report.h"
@@ -137,8 +138,10 @@ Refusal mover_in(const Simulation &run, const CarriedUnits &movers, Aabb taken) 
     for (const auto conflict : {FloorConflict::mover_there, FloorConflict::mover_parks})
         for (std::size_t i = 0; i < run.fleet().movers.size(); ++i) {
             const auto &mover = run.fleet().movers[i];
-            const Vec2 place = conflict == FloorConflict::mover_there ? mover.body.position : mover.parking;
-            if (stays_put(movers, i) && taken.overlaps(box_at(mover, place)))
+            const bool there = conflict == FloorConflict::mover_there;
+            const Vec2 place = there ? mover.body.position : mover.parking;
+            if (stays_put(movers, i) && (taken.overlaps(box_at(mover, place)) ||
+                                         (!there && taken.overlaps(box_at(mover, start_place(mover))))))
                 return ChangeRefusal{conflict, mover.definition.id};
         }
     return std::nullopt;
@@ -245,13 +248,13 @@ void start_over(Goals &goals, Mover &mover, const Production &production, bool m
     const bool first = station.queue.front() == order->id;
     goals.resume(mover, first ? stop : goals.holding_position(mover, stop));
 }
-void go_on(Goals &goals, Mover &mover, const Production &production) {
+void go_on(Goals &goals, Mover &mover, const Production &production, bool parks_elsewhere) {
     const bool on_graph = goals.motion.settings.planning.wait_for_graph;
     const bool staging = mover.goal_source == GoalKind::parking_staging;
     const bool leaves_refuge = on_graph && (staging || mover.goal_source == GoalKind::making_way);
     if (staging || leaves_refuge)
         mover.goal_source = GoalKind::automatic;
-    const bool goes_home = leaves_refuge || (staging && !mover.product);
+    const bool goes_home = leaves_refuge || parks_elsewhere || (staging && !mover.product);
     if (mover.lifecycle == MoverLifecycle::idle && !goes_home)
         return;
     const Vec2 wanted = mover.destination;
@@ -609,6 +612,21 @@ Simulation Simulation::changed(const Simulation &before, Blueprint floor, Purpos
     each_carried([&](Mover &mover, std::size_t i) {
         carry_mover(mover, before.fleet_.movers[i], pieces.movers.moved[i]);
     });
+    std::vector<bool> parks_elsewhere(after.fleet_.movers.size());
+    if (after.motion_.planning.demand_parking) {
+        std::vector<std::optional<Vec2>> kept(after.fleet_.movers.size());
+        each_carried([&](const Mover &mover, std::size_t i) {
+            if (!pieces.movers.moved[i])
+                kept[after.fleet_.index(mover)] = before.fleet_.movers[i].parking;
+        });
+        hand_over_parking(after.fleet_, parking_after_change(after.fleet_, kept));
+        each_carried([&](const Mover &mover, std::size_t i) {
+            const auto &was = before.fleet_.movers[i];
+            parks_elsewhere[after.fleet_.index(mover)] = !pieces.movers.moved[i] &&
+                                                         mover.parking != was.parking &&
+                                                         heads_for_parking(was, before.step_);
+        });
+    }
     after.floor_.update_heatmap(after.fleet_.movers, after.motion_.heatmap, route_ties(after.motion_));
     auto goals = after.goals();
     each_carried([&](Mover &mover, std::size_t i) {
@@ -616,7 +634,7 @@ Simulation Simulation::changed(const Simulation &before, Blueprint floor, Purpos
             std::ranges::count(start_again, *mover.product) > 0)
             start_over(goals, mover, after.production_, pieces.movers.moved[i]);
         else
-            go_on(goals, mover, after.production_);
+            go_on(goals, mover, after.production_, parks_elsewhere[after.fleet_.index(mover)]);
     });
 
     after.make_way_.carry_over(after.fleet_, before.ticks_);
