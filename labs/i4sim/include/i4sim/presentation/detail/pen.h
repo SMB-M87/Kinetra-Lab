@@ -4,12 +4,14 @@
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/font.h>
+#include <kinetra/runtime/hud_text.h>
 #include <kinetra/runtime/ui/cards.h>
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/view/ui/layout.h>
 #include <kinetra/view/ui/theme.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <string_view>
 
 namespace i4sim {
@@ -32,6 +34,20 @@ class Pen {
         draw_text(runtime_, text, {left, box.center().y - kinetra::font::cap_height * fitting / 2}, fitting,
                   color);
         return left + width * fitting;
+    }
+    void lines(std::string_view words, kinetra::ui::Rect box, float scale, kinetra::Color color) const {
+        if (words.empty() || !(box.size.x > 0))
+            return;
+        auto wrapped = kinetra::hud::wrap(words, box.size.x / scale);
+        while (float(wrapped.size()) * editor_style::note_line * scale > box.size.y) {
+            scale *= 0.95f;
+            wrapped = kinetra::hud::wrap(words, box.size.x / scale);
+        }
+        const float line = editor_style::note_line * scale;
+        const float top = box.center().y - float(wrapped.size()) * line / 2;
+        for (std::size_t i = 0; i < wrapped.size(); ++i)
+            text(wrapped[i], {{box.left(), top + float(i) * line}, {box.size.x, line}}, scale, color,
+                 Align::right);
     }
     float name(std::string_view name, kinetra::ui::Rect box, float scale, float smallest,
                kinetra::Color color) const {
