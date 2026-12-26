@@ -741,6 +741,60 @@ TEST_CASE("past 50 GIFs or 200 MB the oldest GIF goes first, and other entries s
     CHECK(large.entries().size() == 2);
 }
 
+namespace {
+class SizesStore final : public kinetra_lab::Store {
+  public:
+    explicit SizesStore(std::map<std::string, std::size_t> sizes) : sizes_(std::move(sizes)) {}
+
+  private:
+    [[nodiscard]] std::optional<std::string> load(const std::string &) const override { return std::nullopt; }
+    bool save(const std::string &, std::string_view) override { return false; }
+    void erase(const std::string &name) override { sizes_.erase(name); }
+    [[nodiscard]] std::vector<StoreEntry> list() const override {
+        std::vector<StoreEntry> result;
+        for (const auto &[name, size] : sizes_)
+            result.push_back({name, size});
+        return result;
+    }
+
+    std::map<std::string, std::size_t> sizes_;
+};
+}
+
+TEST_CASE("GIFs of exactly 200 MB together stay, and one byte more removes only the oldest (#1779)") {
+    using kinetra_lab::budgets::megabyte;
+    const auto budget = kinetra_lab::budgets::gifs();
+    SizesStore full(
+        {{"evo/line", 300 * megabyte}, {"gifs/1.gif", 100 * megabyte}, {"gifs/2.gif", 100 * megabyte}});
+    CHECK(kinetra_lab::trim(full, budget).empty());
+    CHECK(names(full) == std::vector<std::string>{"evo/line", "gifs/1.gif", "gifs/2.gif"});
+
+    SizesStore over({{"evo/line", 300 * megabyte},
+                     {"gifs/1.gif", 1},
+                     {"gifs/2.gif", 100 * megabyte},
+                     {"gifs/3.gif", 100 * megabyte}});
+    CHECK(kinetra_lab::trim(over, budget) == std::vector<std::string>{"gifs/1.gif"});
+    CHECK(names(over) == std::vector<std::string>{"evo/line", "gifs/2.gif", "gifs/3.gif"});
+}
+
+TEST_CASE("GIFs past both limits go oldest first until they are within both (#1779)") {
+    using kinetra_lab::budgets::megabyte;
+    const auto budget = kinetra_lab::budgets::gifs();
+    const auto name = [](int number) { return "gifs/" + std::to_string(1000 + number) + ".gif"; };
+    const auto gifs = [&name](std::size_t size) {
+        std::map<std::string, std::size_t> sizes;
+        for (int number = 0; number < 52; ++number)
+            sizes[name(number)] = size;
+        return sizes;
+    };
+    SizesStore many(gifs(4 * megabyte));
+    CHECK(kinetra_lab::trim(many, budget) == std::vector<std::string>{name(0), name(1)});
+    SizesStore heavy(gifs(5 * megabyte));
+    CHECK(kinetra_lab::trim(heavy, budget).size() == 12);
+    CHECK(heavy.entries().size() == 40);
+    CHECK(heavy.entries().front() == StoreEntry{name(12), 5 * megabyte});
+}
+
 TEST_CASE("time stamps sort by name as their times sort, across a year and before 1970") {
     using namespace std::chrono;
     const auto new_year = sys_days{2027y / January / 1d};
