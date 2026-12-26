@@ -31,7 +31,7 @@ python3 -m venv .venv-gcovr && .venv-gcovr/bin/pip install gcovr==8.9
 python3 tools/coverage/coverage_report.py --gcovr .venv-gcovr/bin/gcovr
 ```
 
-The first command builds the program with counters in it and runs the tests, in `build-coverage/`. [gcovr](https://gcovr.com) then turns the counters into a report. Open `coverage-report/index.html`.
+The first command builds the labs with counters in them and runs the tests, in `build-coverage/`. [gcovr](https://gcovr.com) then turns the counters into a report. Open `coverage-report/index.html`.
 
 The counters keep adding up. For a second report, build again or delete the `.gcda` files first; otherwise the old run is still counted.
 
@@ -44,7 +44,9 @@ The counters keep adding up. For a second report, build again or delete the `.gc
 
 ## What it counts
 
-**The code**: everything in Demo, Dotio, i4sim, Reversi, Skatepark, the shared code and the experiment harness that works without a window. What draws is left out, because this build has no window. The launcher and the capture tool are left out for the same reason. Evo is not in the report either. Kinetra counts its own code.
+**The code**: everything in Demo, Dotio, i4sim, Reversi, Skatepark, the shared code and the experiment harness that works without a window. What draws is left out, because this build has no window. The launcher and the capture tool are left out for the same reason. Evo is not in the report either.
+
+**Not the engine**: Kinetra counts its own code. Here it gets no counters and is optimized (`-O2`), because the tests spend most of their time in it. The labs' own code stays unoptimized, so that each line is counted as it is written. The preset asks for this with the CMake option `KINETRA_LAB_COVERAGE`. Compiler flags set for the whole build would reach the engine too.
 
 **The tests**: all that need no window, except three groups. The soak tests run long but reach no other code than shorter ones. The *gates*, tests that replay whole experiments, add almost nothing and take long. Evo's tests are of no use here while Evo is not counted. Together the last two took nearly half of the time for less than one percent of the lines. All of them still run elsewhere in CI.
 
