@@ -611,11 +611,11 @@ TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reac
         CHECK_MESSAGE(!paused(*session), "RUNNING did not resume Dotio");
         session->advance(0, menu_click(input, runtime, *session, "LAYERS"), runtime.camera);
         for (const auto label : {"VELOCITY", "FORCES", "PATHS", "WANDER", "PURSUE", "KAMIKAZE", "RECOVERY",
-                                 "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS"})
+                                 "PLAN", "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS"})
             session->advance(0, menu_click(input, runtime, *session, label), runtime.camera);
         session->render(runtime);
         const auto layers = section_rows(*session, "LAYERS");
-        REQUIRE(layers.size() == 16);
+        REQUIRE(layers.size() == 17);
         for (const auto &[index, row] : layers) {
             CAPTURE(row.label);
             CHECK_MESSAGE(checked(runtime, index, row.depth) == (row.label != "AIDS"),
