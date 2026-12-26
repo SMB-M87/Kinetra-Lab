@@ -1363,6 +1363,35 @@ TEST_CASE("a plan ends when its mover is given another route, and the next plan 
     }
 }
 
+TEST_CASE("a route past the next bend ends the plan of a mover over half a second of driving before it") {
+    auto floor = open_floor({cell(2, 2)});
+    floor.zones.push_back({"wall", {600, 0}, {2000, 1800}});
+    for (const float before : {260.f, 140.f}) {
+        CAPTURE(before);
+        DrivenFloor set(floor);
+        const auto half_a_second = float(set.motion.settings.speed / 2);
+        const auto left = [&set](Vec2 place) {
+            return kinetra::distance(set.fleet.movers[0].body.position, place);
+        };
+        set.send_along(0, cell(10, 10));
+        set.step();
+        const auto places = places_of(set.plan(0));
+        const auto past = std::ranges::find_if(places, [&](Vec2 place) { return place.x > places[0].x; });
+        REQUIRE(past - places.begin() > 3);
+        REQUIRE(past != places.end());
+        const Vec2 bend = *(past - 1);
+        while (left(bend) > before) {
+            REQUIRE(set.now < 20);
+            set.drive();
+        }
+        REQUIRE((left(bend) > half_a_second) == (before > half_a_second));
+        REQUIRE(set.caused(PlanCause::rerouted) == 0);
+        set.fleet.movers[0].route.follow({past, places.end()});
+        set.step();
+        CHECK(set.caused(PlanCause::rerouted) == (before > half_a_second ? 1 : 0));
+    }
+}
+
 TEST_CASE("a plan stays when its mover is given a route along the same way, and the mover keeps its stop") {
     DrivenFloor set(crossing_lanes({cell(1, 6), cell(6, 1)}));
     const Vec2 goal = cell(6, 11);
