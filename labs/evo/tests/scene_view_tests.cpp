@@ -1746,3 +1746,84 @@ TEST_CASE("the census draws each cause's number in the color of that cause, in i
             CHECK((colored(number, color) > 5) == (place == cause));
         }
 }
+
+namespace {
+void a_lines_name_lies_over_a_body(SceneView view) {
+    Window window;
+    window.runtime.renderer().force_text_fallback(true);
+    const auto bright = window.runtime.theme().colors.bright;
+    Vec2 fallen;
+    const auto after_the_death = [&](bool carcasses) {
+        auto settings = evo::testing::calm(1, 20);
+        settings.carcasses.on = carcasses;
+        evo::World world(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+        fallen = world.creatures()[0].position;
+        world.admit_line({evo::testing::steady(0, 0), 0}, "YARA");
+        world = evo::testing::with_last_days(world, {{0, evo::Cause::aged}});
+        world.tick();
+        REQUIRE(world.creatures()[0].id == world.arrivals()[0]->first);
+        for (std::size_t other = 1; other < world.creatures().size(); ++other)
+            world = evo::testing::with_creature_at(world, other, {-11, -9 + 2 * float(other)});
+        return world;
+    };
+    const auto with_body = after_the_death(true), without_body = after_the_death(false);
+    const auto seen = [&](Vec2 place, bool body) {
+        Played played(evo::testing::with_creature_at(body ? with_body : without_body, 0, place), view);
+        played.pause();
+        played.look_at(fallen, 60);
+        return played;
+    };
+    const auto name_of = [](const Played &played) {
+        for (const auto &entry : played.session->explained().entries())
+            if (entry.card == "evo.newcomer.name")
+                return entry.rect;
+        FAIL("no name");
+        return kinetra::ui::Rect{};
+    };
+    Vec2 place = fallen;
+    for (int step = 0; step < 3; ++step) {
+        const auto played = seen(place, true);
+        const SceneCamera eye{played.camera, view};
+        place = eye.ground(kinetra_lab::testing::pixel_at(played.camera, view, place) +
+                           kinetra_lab::testing::pixel_at(played.camera, view, fallen) -
+                           name_of(played).center());
+    }
+    const auto over = seen(place, true), bare = seen(place, false);
+    REQUIRE(over.application().bodies().size() == 1);
+    REQUIRE(bare.application().bodies().empty());
+    const auto box = name_of(over);
+    REQUIRE(box.corner == name_of(bare).corner);
+    const auto lettered = [&](const Played &played) {
+        static_cast<void>(played.picture(window.runtime));
+        std::set<std::pair<int, int>> pixels;
+        for (int y = int(box.top()); y < int(box.bottom()); ++y)
+            for (int x = int(box.left()); x < int(box.right()); ++x)
+                if (window.shows({float(x) + 0.5f, float(y) + 0.5f}, bright))
+                    pixels.emplace(x, y);
+        return pixels;
+    };
+    const auto letters = lettered(bare);
+    CHECK(letters.size() > 30);
+    CHECK(lettered(over) == letters);
+    const auto with = over.picture(window.runtime), without = bare.picture(window.runtime);
+    int behind = 0;
+    for (int y = int(box.top()); y < int(box.bottom()); ++y)
+        for (int x = int(box.left()); x < int(box.right()); ++x) {
+            const auto at = 4 * (std::size_t(y) * std::size_t(desktop.x) + std::size_t(x));
+            behind += with[at] != without[at] || with[at + 1] != without[at + 1];
+        }
+    CHECK_MESSAGE(behind > 40, "the body lies behind the name");
+}
+}
+
+TEST_CASE("the name of a line stays whole over a body that lies behind it, in 2D (#615, #637)") {
+    a_lines_name_lies_over_a_body(scene_views[0].view);
+}
+
+TEST_CASE("the name of a line stays whole over a body that lies behind it, in 2.5D (#615, #637)") {
+    a_lines_name_lies_over_a_body(scene_views[1].view);
+}
+
+TEST_CASE("the name of a line stays whole over a body that lies behind it, in 3D (#615, #637)") {
+    a_lines_name_lies_over_a_body(scene_views[2].view);
+}
