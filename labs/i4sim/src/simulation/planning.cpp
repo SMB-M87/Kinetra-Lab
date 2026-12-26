@@ -413,12 +413,13 @@ bool Planning::keep(const Fleet &fleet, std::size_t index, PlanCause cause, doub
         return false;
     const auto others = obstacles(fleet, index, now);
     std::vector<TrajectorySegment> way = plan.claimed;
-    const auto taken = std::ranges::find_if(way, [&](TrajectorySegment segment) {
+    const auto taken = std::ranges::find_if(way, [&](const TrajectorySegment &segment) {
         if (segment.end < now)
             return false;
-        if (segment.start < now)
-            segment = {position_at(segment, now), segment.to, now, segment.end};
-        return table_.conflicts(shape_at(plan, segment), segment, others);
+        const TrajectorySegment left =
+            segment.start < now ? TrajectorySegment{position_at(segment, now), segment.to, now, segment.end}
+                                : segment;
+        return table_.conflicts(shape_at(plan, segment), left, others);
     });
     way.erase(taken, way.end());
     return !way.empty() && way.back().end >= now && end_where_it_can_wait(plan, way, now, others);

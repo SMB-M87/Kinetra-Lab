@@ -903,6 +903,30 @@ TEST_CASE("a mover whose way is taken drives the free first part of its plan") {
     CHECK(set.planning.check(set.fleet).conflicts == 0);
 }
 
+TEST_CASE("a mover between two parked ones keeps its plan when its way is taken on its first metres") {
+    const Vec2 from = cell(6, 1), goal = cell(6, 7);
+    const Vec2 beside{mover_spec(Model::apm4220).dimension.x + 5, 0};
+    SetFloor set({from, from - beside, from + beside, cell(12, 12)});
+    set.send(0, goal);
+    set.step();
+    REQUIRE(set.plan(0).planned);
+    REQUIRE(set.plan(0).start_tight);
+    const auto first = std::ranges::find_if(set.plan(0).segments,
+                                            [](const auto &segment) { return segment.from != segment.to; });
+    const double halfway = (first->start + first->end) / 2;
+    const Vec2 end = first->to;
+    while (set.now < halfway)
+        set.drive();
+    set.fleet.movers[3].body.position = goal;
+    set.drive();
+    REQUIRE(set.caused(PlanCause::displaced) == 1);
+    REQUIRE(set.planning.counts().goal_taken == 1);
+    CHECK(set.plan(0).planned);
+    CHECK(set.planning.check(set.fleet).conflicts == 0);
+    for (const double until = set.now + 1; set.now < until;)
+        set.drive();
+    CHECK(set.fleet.movers[0].body.position.y >= end.y);
+}
 
 namespace {
 Blueprint one_lane(const std::vector<Vec2> &places) {
