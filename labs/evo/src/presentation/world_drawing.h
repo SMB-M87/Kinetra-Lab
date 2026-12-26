@@ -10,6 +10,7 @@
 #include <kinetra/view/scene_camera.h>
 #include <kinetra/view/ui/theme.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -19,9 +20,10 @@
 
 namespace evo {
 
-inline constexpr kinetra::Color background{0.02f, 0.03f, 0.04f}, food_color{0.45f, 0.85f, 0.30f},
-    selection_color{1, 1, 1}, call_color{0.80f, 0.95f, 1.00f}, wood_color{0.66f, 0.44f, 0.24f},
-    cobble_color{0.72f, 0.74f, 0.78f}, flame_color{1.00f, 0.55f, 0.10f}, flame_core{1.00f, 0.90f, 0.45f};
+inline constexpr kinetra::Color background{0.02f, 0.03f, 0.04f}, floor_color{0.07f, 0.11f, 0.08f},
+    food_color{0.45f, 0.85f, 0.30f}, selection_color{1, 1, 1}, call_color{0.80f, 0.95f, 1.00f},
+    wood_color{0.66f, 0.44f, 0.24f}, cobble_color{0.72f, 0.74f, 0.78f}, flame_color{1.00f, 0.55f, 0.10f},
+    flame_core{1.00f, 0.90f, 0.45f};
 inline constexpr float listener_ring = 1.65f, listener_arrow = 2.5f;
 inline constexpr float call_circle = 1.6f, call_spread = 1.6f;
 inline constexpr float trail_width = 0.5f;
@@ -72,6 +74,12 @@ struct OverlayView {
     std::vector<HeardCall> calls;
 };
 OverlayView overlay_view(const Application &application, kinetra::Aabb view);
+
+struct SoilParts {
+    int across{}, up{};
+};
+SoilParts soil_parts(const kinetra::SceneCamera &eye, const kinetra::Aabb &area,
+                     const std::array<float, 4> &pallor);
 
 struct OverlayColors {
     kinetra::Color food, light, smoke, hearing, low, full;

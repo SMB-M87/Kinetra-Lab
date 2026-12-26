@@ -5,8 +5,10 @@ An experiment file (JSON) names a world's options, seeds and simulated seconds, 
 control or a sensitivity sweep. Every run is observed as observe_seeds.py observes it, the runs of
 all files share one pool of `--jobs`, and a run that two files describe alike runs once. The
 findings go to `OUTPUT/findings.md` and `OUTPUT/findings.jsonl` (distill.py); each run's own files
-to `OUTPUT/runs/<name>/`. Exit codes: 0 every run done, 1 a run failed or ran out of time (the rest
-are distilled), 2 invalid input.
+to `OUTPUT/runs/<name>/`, with the settings it really had in `setup.json`. A new large world
+(`--habitat regions`) whose options leave `--carcasses` out runs without them, whatever the
+launcher's worlds have; it is the same run as one that says `--carcasses off`. Exit codes: 0 every
+run done, 1 a run failed or ran out of time (the rest are distilled), 2 invalid input.
 
 Example (issue 649):
     tools/evo_observe/experiments.py --output /tmp/findings tools/evo_observe/examples/sweep.json
@@ -20,7 +22,7 @@ import os
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -29,6 +31,10 @@ import distill  # noqa: E402
 import observe_seeds  # noqa: E402
 
 KEYS = {"name", "world", "seeds", "seconds", "control", "sweep"}
+NEED_A_VALUE = {"--body-drift", "--brain-kind", "--carcasses", "--crafts", "--diligence", "--drift", "--ecology",
+                "--ground", "--growth", "--habitat", "--handicap", "--hunter-count", "--hunters", "--load",
+                "--load-world", "--movement", "--night", "--night-pack", "--reward", "--school", "--school-cells",
+                "--seasons", "--start", "--temperament-drift"}
 
 
 @dataclass(frozen=True)
@@ -65,6 +71,13 @@ def vary(world: list[str], option: str, value: str | bool) -> list[str]:
     return result
 
 
+def stated(world: tuple[str, ...]) -> list[str]:
+    if "regions" not in world:
+        return list(world)
+    given = [value for option, value in zip(world, world[1:]) if option == "--carcasses"]
+    return vary(list(world), "--carcasses", given[-1] if given else "off")
+
+
 def label(option: str, value: str | bool) -> str:
     if value is True:
         return option
@@ -73,9 +86,16 @@ def label(option: str, value: str | bool) -> str:
     return f"{option} {value}"
 
 
+def refuse_bare_options(world: list[str], where: str) -> None:
+    for option, value in zip(world, [*world[1:], "--"]):
+        if option in NEED_A_VALUE and value.startswith("--"):
+            raise ValueError(f"{where}: {option} needs a value")
+
+
 def world_of(data: object, where: str) -> list[str]:
     if not isinstance(data, list) or not all(isinstance(token, str) for token in data):
         raise ValueError(f"{where}: world is a list of option strings")
+    refuse_bare_options(data, where)
     return list(data)
 
 
@@ -124,9 +144,19 @@ def load(path: Path) -> Experiment:
                 if not isinstance(value, (str, bool, int, float)):
                     raise ValueError(f"{path}: sweep value {value!r} of {option} is a text, number or true/false")
                 text = value if isinstance(value, bool) else str(value)
-                experiment.variants.append((label(option, text), Setup(tuple(vary(world, option, text)),
-                                                                       setup.seeds, seconds)))
+                varied = vary(world, option, text)
+                refuse_bare_options(varied, f"{path}: sweep")
+                experiment.variants.append((label(option, text), Setup(tuple(varied), setup.seeds, seconds)))
     return experiment
+
+
+def as_run(experiment: Experiment) -> Experiment:
+    def run(setup: Setup) -> Setup:
+        return replace(setup, world=tuple(stated(setup.world)))
+
+    control = experiment.control and (experiment.control[0], run(experiment.control[1]))
+    return replace(experiment, setup=run(experiment.setup), control=control,
+                   variants=[(variant, run(setup)) for variant, setup in experiment.variants])
 
 
 def slug(text: str) -> str:
@@ -186,7 +216,7 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("experiments", nargs="+", type=Path, help="experiment files (JSON)")
     options = parser.parse_args(arguments)
     try:
-        experiments = [load(path) for path in options.experiments]
+        experiments = [as_run(load(path)) for path in options.experiments]
     except (ValueError, OSError, json.JSONDecodeError) as error:
         print(f"experiments: {error}", file=sys.stderr)
         return 2
