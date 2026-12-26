@@ -12,6 +12,7 @@
 #include "evo/presentation/theme.h"
 
 #include "kinetra_lab/guide.h"
+#include "test_worlds.h"
 
 #include <kinetra/view/scene_camera.h>
 #include <kinetra/view/synthetic_input.h>
@@ -994,5 +995,113 @@ TEST_CASE(
         play.frames(1);
         CHECK_FALSE(application.documentary());
         CHECK(play.camera.pixels_per_unit != zoom);
+    }
+}
+
+namespace {
+struct Watched {
+    explicit Watched(evo::World world, Vec2 viewport) : application(std::move(world)) {
+        camera.viewport = viewport;
+        application.advance(0, {}, camera);
+        application.set_documentary(true);
+    }
+    const evo::Caption *next(const kinetra::SceneView &view = {}) {
+        application.advance(0.1, {}, camera);
+        documentary.follow(application, kinetra::SceneCamera{camera, view}, nullptr, evo::theme());
+        return documentary.caption();
+    }
+    evo::Application application;
+    kinetra::Camera2D camera;
+    evo::DocumentaryView documentary;
+};
+}
+
+TEST_CASE("the caption's line starts at the edge of its subject as it is seen, also in 2.5D and 3D (#647)") {
+    for (const auto &view : {kinetra::SceneView{}, kinetra::angled_view, kinetra::perspective_view}) {
+        CAPTURE(static_cast<int>(view.mode));
+        Watched watched(open_world(), desktop);
+        std::size_t shown = 0;
+        float farthest = 0, nearest = 1000;
+        for (int frame = 0; frame < 120; ++frame) {
+            const auto *caption = watched.next(view);
+            if (!caption)
+                continue;
+            ++shown;
+            const auto subject = kinetra::SceneCamera{watched.camera, view}.screen(
+                kinetra::at_height(watched.application.scene_place(), 0));
+            REQUIRE(subject);
+            const float away = kinetra::distance(caption->line.from, *subject);
+            farthest = std::max(farthest, away);
+            nearest = std::min(nearest, away);
+        }
+        CHECK(shown > 40);
+        CHECK(nearest > 20);
+        CHECK(farthest < 45);
+    }
+}
+
+TEST_CASE("a story whose place is not on screen has no caption, and the caption is there again when it is "
+          "(#647)") {
+    Watched watched(open_world(), desktop);
+    const evo::Caption *caption = nullptr;
+    for (int frame = 0; frame < 100 && !caption; ++frame)
+        caption = watched.next();
+    REQUIRE(caption);
+    const auto box = caption->box;
+    auto elsewhere = watched.camera;
+    elsewhere.position.y += 1000;
+    const kinetra::SceneCamera eye{elsewhere, kinetra::perspective_view};
+    REQUIRE_FALSE(eye.screen(kinetra::at_height(watched.application.scene_place(), 0)));
+    watched.documentary.follow(watched.application, eye, nullptr, evo::theme());
+    CHECK_FALSE(watched.documentary.caption());
+    watched.documentary.follow(watched.application, kinetra::SceneCamera{watched.camera, {}}, nullptr,
+                               evo::theme());
+    REQUIRE(watched.documentary.caption());
+    CHECK(watched.documentary.caption()->box == box);
+}
+
+TEST_CASE("names too long for a phone are cut with a point, the longest first, and stay whole on the desktop "
+          "(#647)") {
+    auto settings = evo::testing::bare(24, 1);
+    settings.half_extents = {24, 16};
+    settings.food_at_start = 60;
+    settings.population_limit = 24;
+    const evo::World world(settings, 3,
+                           std::vector<evo::Founder>{{evo::testing::chaser(), 0},
+                                                     {evo::testing::chaser(), 1, evo::Role::hunter}});
+    auto scout = world;
+    evo::Stories stories;
+    std::optional<evo::Story> caught;
+    for (int tick = 0; tick < 6000 && !caught; ++tick) {
+        stories.observe(scout);
+        for (const auto &story : stories.fresh())
+            if (story.kind == StoryKind::caught && story.subject && !story.guessed)
+                caught = story;
+        scout.tick();
+    }
+    REQUIRE(caught);
+    const std::string hunter = "Wilhelmina-of-the-meadow", prey = "Bartholomeus-the-Grazer";
+    for (const auto viewport : {phone, desktop}) {
+        CAPTURE(viewport.x);
+        Watched watched(world, viewport);
+        auto &application = watched.application;
+        application.follow(*caught->subject);
+        application.rename_selected(hunter);
+        application.follow(*caught->other);
+        REQUIRE(application.selected());
+        application.rename_selected(prey);
+        while (application.world().ticks() + 1 < caught->tick)
+            application.advance(frame_seconds, {}, watched.camera);
+        application.set_documentary(true);
+        const evo::Caption *caption = nullptr;
+        for (int frame = 0; frame < 60 && !caption; ++frame)
+            caption = watched.next();
+        REQUIRE(caption);
+        REQUIRE(application.scene()->story.kind == StoryKind::caught);
+        CHECK(caption->box.left() >= 0);
+        CHECK(caption->box.right() <= viewport.x);
+        const Lines cut{"Wilhelmina-of-the-m. catches Bartholomeus-the-Gra.,", "the first caught here."},
+            whole{hunter + " catches " + prey + ",", "the first caught here."};
+        CHECK(caption->lines == (viewport == phone ? cut : whole));
     }
 }
