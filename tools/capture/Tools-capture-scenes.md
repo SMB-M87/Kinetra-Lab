@@ -10,6 +10,7 @@ Every clip in the documentation is a small script: open this lab, press these ke
 - [Choosing the moment](#choosing-the-moment)
 - [A player for Dotio](#a-player-for-dotio)
 - [A player for Reversi](#a-player-for-reversi)
+- [A moment in Evo](#a-moment-in-evo)
 - [Clips through the launcher](#clips-through-the-launcher)
 - [Pictures for the launcher's cards](#pictures-for-the-launchers-cards)
 - [Seeing with other eyes](#seeing-with-other-eyes)
@@ -68,6 +69,12 @@ Reversi needs somebody on your side of the board. The lab already has [opponents
 A ladder full of zeros and an empty list of games would show little. So before the lab opens, the tool plays six whole games without a window and stores them with their results, as if you had played them on the days before (`earlier_games` in [reversi.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/src/scenes/reversi.cpp)). Their dates are fixed, because today's date would make every refresh differ.
 
 A clip is a list of *beats*: place a disc, press a button, press a key, or rest, each with the seconds that follow it. For the clip of a taken-back move, the tool searches the game for the first disc of yours that would give a corner away, and plays that one on purpose.
+
+## A moment in Evo
+
+Nobody can write down in advance where a hunter will catch its prey. Evo's own camera rules can find it, so the script names only the *kind* of moment. `Stage::record_scene` gets a world, how many seconds to search and a test that says which scene is wanted. It [runs the world twice](Evo-playing-cinema#a-film-that-starts-before-the-event), once to find the first such scene and once to film it, and stops with a message when there is none.
+
+`evo-catch-clip` films the first catch in a world of one founder this way, at 1920 by 1080. A change to Evo's rules moves the moment, and the clip moves with it.
 
 ## Clips through the launcher
 

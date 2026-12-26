@@ -21,6 +21,7 @@ A picture in the documentation should show how the program looks today. When it 
 | Change what a clip shows | Its script in `scenes.cpp` |
 | Change how Dotio's player behaves | Dotio's [`scripted_player.cpp`](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/src/presentation/scripted_player.cpp); the launcher's scene of Dotio changes with it |
 | Change how Reversi is filmed | Its scenes in [`reversi.cpp`](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/src/scenes/reversi.cpp): `earlier_games()` for the ladder and the list of games, the beats for a clip |
+| Film another moment of Evo | A world and a test for the kind of scene, as `evo_catch()` in `scenes/style.cpp` does |
 | Film another factory floor | `i4sim_capture_blueprint` and `i4sim_motion_clicks`; the busiest stretch is found again by itself |
 | Follow a renamed menu row | Its name in the script or in `scenes.h` |
 | Reframe a card in the launcher | `framing()` in `stills.cpp` |
@@ -44,7 +45,7 @@ Another size for the stills means changing `stills.h` and the size that `kinetra
 
 ## What must stay true
 
-**The same code gives the same pixels.** Always seed 42, fixed steps, every step computed, drawing by software.
+**The same code gives the same pixels.** Always a fixed seed (42, unless a scene needs another), fixed steps, every step computed, drawing by software.
 
 **A script only presses and points.** It changes a lab through `kinetra::Input` and nothing else. Dotio's player may look into the world, but not touch it. Reversi's scenes also start with [six games played before](Tools-capture-scenes#a-player-for-reversi), which its opponents played by the rules. So a capture never shows what a person could not do.
 
@@ -76,7 +77,7 @@ In the source, `scenes/` holds the scripts and the two measurements of i4sim. `w
 
 | Test | Holds | Needs |
 | --- | --- | --- |
-| `kinetra_capture` | Pictures written and read back; the list of scenes against files and guides; clicks against the labs' real rows; Dotio's player; i4sim's measurements | Nothing |
+| `kinetra_capture` | Pictures written and read back; the list of scenes against files and guides; the first catch of Evo's clip and its caption; clicks against the labs' real rows; Dotio's player; i4sim's measurements | Nothing |
 | `kinetra_capture_video_tools` | Every version's folder can be filmed, and a film without a video is an error; the text of the draft; how names are pronounced; every version's list of shots. It runs in every build, also `headless` | Python 3 |
 | `kinetra_capture_arguments` | Wrong options end with a message before a window opens | Nothing |
 | `kinetra_capture_smoke` | A few real captures, two of them twice with equal pictures | Graphics |

@@ -68,7 +68,7 @@ The window usually draws more often than the world moves, or less. So it does no
 
 The [three views](Shared-views) work the same way. The world stays flat; only drawing and pointing know a height. All heights and sizes stand once, in [picking.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/picking.h). It needs no window and makes the lists of shapes that drawing, clicking and explain cards share.
 
-A tilted view shows more endless land than 2D. The world must not lay out that extra land, or the run would depend on the view. It goes on laying out what the 2D window would show, and `TerrainLook` ([open_terrain.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/open_terrain.h)) works out the squares beyond it in a store of its own.
+A tilted view shows more endless land than 2D. The world must not lay out that extra land, or the run would depend on the view. It lays out what the 2D window would show, and `TerrainLook` ([open_terrain.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/open_terrain.h)) works out the squares beyond it in a store of its own. So does [a film of one event](Evo-playing-cinema#a-film-that-starts-before-the-event), in 2D too.
 
 ## Where each rule lives
 
@@ -100,7 +100,8 @@ Names without a class are members of `World`. The files are in [src/](https://gi
 | The [large world's](Evo-habitats-regions) places, walls and water | `region_places()`, `region_walls()` | `regions.cpp` |
 | What grows near home there, and reaching a place | `region_resource_box()`, `see_regions()` | `world.cpp` |
 | Which moments are [worth showing](Evo-structure-stories) | `Stories` | `stories.cpp` |
-| Which of them the camera [films](Evo-playing-cinema#in-the-code), and its caption | `Director`; `DocumentaryView` | `director.cpp`; `presentation/documentary_view.cpp` |
+| Which of them the camera [films](Evo-playing-cinema#in-the-code), and its caption | `Director`; `caption_lines()`, `DocumentaryView` | `director.cpp`; `captions.cpp`, `presentation/documentary_view.cpp` |
+| Listing and filming those scenes | `list_scenes()`, `SceneFilm`; `record_scene()` | `scene_run.cpp`; `presentation/scene_recording.cpp` |
 | How a run ends | `run_end()`, `has_ending()`, `goal_of()` | `run_end.cpp` |
 | Storing and restoring | `store()`, `restored()` | `world_state.cpp` |
 

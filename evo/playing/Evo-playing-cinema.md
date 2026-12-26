@@ -10,6 +10,7 @@ Hundreds of small lives go on at once, and the best moment is nearly always some
 - [What a caption says](#what-a-caption-says)
 - [When nothing happens](#when-nothing-happens)
 - [Does filming change the world?](#does-filming-change-the-world)
+- [A film that starts before the event](#a-film-that-starts-before-the-event)
 - [In the code](#in-the-code)
 
 [Playing Evo](Evo-playing) · [Evo](Evo) · [Documentation index](Home)
@@ -36,7 +37,7 @@ Every event in the world [gets a score](Evo-structure-stories#which-moment-matte
 
 To a moment near the current view the camera glides in one and a half seconds; to one far away it cuts. In [calm mode](Shared-look#calm-mode) it always cuts. Then it follows the creature the story is about. When that one dies, or when the story is about a place, it stays at the spot.
 
-The camera arrives just after the event, never before. A live window cannot know that a hunter will catch its prey, and showing a chase would mean guessing how it ends.
+The camera arrives just after the event, never before. A live window cannot know that a hunter will catch its prey, and showing a chase would mean guessing how it ends. [A film can](#a-film-that-starts-before-the-event), because it looks first.
 
 ## What a caption says
 
@@ -63,22 +64,35 @@ The director only reads. It draws no random number and nothing of it is stored, 
 
 There is one exception, and it is the camera's, not the director's. In the open world, land is uncovered wherever a camera looks. With [`--ecology flow`](Evo-bodies-and-ecology-plants) plants grow on that land, which can change later births and deaths. Your own camera at the same places would change them in the same way.
 
+## A film that starts before the event
+
+The command line can [list the scenes of a run and film one of them](Evo-reference#a-film-of-one-event), from four seconds before the event. It knows what is coming because the world runs twice: once unseen, to find the scene, and once more to film it. The same start gives the same run, so the event happens again at the same tick. If it does not, the film stops with an error.
+
+That holds only if filming changes nothing, and a camera uncovers land. So the second run has two cameras. One moves exactly as in the first run and uncovers the same land. The other only draws. Where it sees land that nobody uncovered, the film draws that land anyway, or ground would appear in the middle of a shot. With `--ecology flow` such a strip has no plants, because they grow only on uncovered land.
+
+The window shows the same scenes as the list when CINEMA is on from the first tick and every frame takes 1/60 second. With `--ecology flow` it must also be 1280 by 800, the size the list counts with.
+
+Before a birth the camera waits at the birthplace. If the creature of another story is born in those four seconds, the picture can jump a little.
+
 ## In the code
 
-The three parts know little of each other, so each can be changed alone:
+The parts know little of each other, so each can be changed alone:
 
 | Part | Decides | Where |
 | --- | --- | --- |
 | `Director` | Which story, how long, glide or cut | [director.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/director.h) |
 | `Application` | Where the camera is, and when you get it back | [application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/application.h) |
-| `DocumentaryView` | The words, the caption's place, the button | [documentary_view.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/documentary_view.h) |
+| `caption_lines()` | The words, without a window | [captions.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/captions.h) |
+| `list_scenes()`, `SceneFilm` | The list, and the second run with its own camera | [scene_run.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/scene_run.h) |
+| `DocumentaryView` | The caption's place, the button | [documentary_view.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/documentary_view.h) |
 
 What to keep to:
 
 - **Call `Director::observe()` after every tick and `advance()` once per frame**, with the viewer's seconds, and not while the world stands still. Call `clear()` when another world begins.
 - **`scene()` is null until the first story.** Its creature may be dead: `Application::scene_subject()` is then null, and `scene_place()` still tells where to look.
 - **A new control that touches the world or a panel calls `give_camera_back()`.** What goes through `Commands` does so by itself. A panel's own press does not, so the session calls it.
-- **`caption_lines()` turns a scene into words** without a window. A new kind of story needs its sentence there.
+- **A new kind of story needs its sentence** in `caption_lines()`, which the list, the film and the window share.
+- **A run that lists or films scenes never stops at its end** (`stop_at_end` is off), or a line that dies out would leave its last scene unfinished.
 - **The mode is a command**, [`documentary on` or `off`](Evo-reference-control#the-commands), so a recorded session replays it.
 
-`director_tests` holds the choice and the timing, `application_tests` the camera and what gives it back, and `documentary_view_tests` the words, the caption's place and the presses.
+`director_tests` holds the choice and the timing, `application_tests` the camera and what gives it back, `documentary_view_tests` the words, the caption's place and the presses, and `scene_run_tests` that list, film and window agree.

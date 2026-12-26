@@ -22,6 +22,8 @@ These options decide what the program does with a world: show it, run it without
 | `--report N` | Simulated seconds between two lines of the census | 30 |
 | `--frames N` | Close the window after N frames | no limit |
 | `--record FILE.gif` | [Film](Evo-reference#films) the run and exit; `--seconds` is then the time filmed. With `--control-port` or `--replay` it writes a run record instead | 120 seconds |
+| `--scenes` | No window: [list the scenes](Evo-reference#a-film-of-one-event) CINEMA would show in the first `--seconds N`, which it needs | off |
+| `--scene K` | With `--record`: film only number K of that list, from four seconds before its event. `--seconds` is then how far to look for it | the whole run; looks 600 seconds |
 | `--speed N` | Simulated seconds per second of film, 1 to 1,000 | 4 |
 | `--brain` | Show a brain at work in the film | off |
 
@@ -107,6 +109,8 @@ The program refuses a combination that has no meaning. A stored world, a tournam
 **`--speed-table`** takes `--seed`, `--seconds`, `--brain-kind`, `--reward`, `--movement` and `--ecology`. Under `flow` it times the meadow alone.
 
 **Storing needs a run without a window:** `--save`, `--save-world` and `--code` all ask for `--seconds`, and the first two do not go with a film. `--observe` does not go with a film either, but works in a window.
+
+**`--scenes` and `--scene`** go with any world, founded or stored, but not with `--control-port` or `--replay`. The list takes nothing that stores, reports or films. The film of a scene refuses `--speed` and `--brain`, which would change what it shows.
 
 **`--control-port`** takes the options that found a world, and `--record`, `--observe`, `--log` and `--log-level`. **`--replay`** takes its world from the record, so only `--to` and those last four.
 
