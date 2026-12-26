@@ -2,6 +2,8 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/floor_edit.h"
 #include "i4sim/blueprint/floor_problems.h"
+#include "i4sim/simulation/deletion_forecast.h"
+#include "i4sim/simulation/floor_change.h"
 
 #include <kinetra/simulation/undo_history.h>
 
@@ -9,11 +11,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace i4sim {
+class Simulation;
+
 enum class FloorTool {
     kuka,
     staubli,
@@ -34,6 +40,7 @@ FloorSize floor_size(const Blueprint &floor);
 Vec2 cell_center(const Blueprint &floor, int cell);
 
 std::string refusal_message(EditRefusal refusal);
+std::string refusal_message(const ChangeRefusal &refusal);
 
 struct ProblemText {
     std::string title, detail;
@@ -53,6 +60,12 @@ class FloorDraft {
     const std::vector<FloorProblem> &problems() const { return problems_; }
     std::uint64_t problem_checks() const { return problem_checks_; }
     std::uint64_t changes() const { return changes_; }
+
+    void edit_run(std::shared_ptr<const Simulation> run);
+    void leave_run() { edit_run(nullptr); }
+    const Simulation *run() const { return run_.get(); }
+    Blueprint standing() const { return standing(shown()); }
+    std::optional<std::vector<OrderForecast>> forecast() const;
 
     std::optional<FloorTool> tool() const { return tool_; }
     void choose(std::optional<FloorTool> tool);
@@ -80,6 +93,10 @@ class FloorDraft {
     void say(std::string message);
 
   private:
+    using Refusal = std::variant<EditRefusal, ChangeRefusal>;
+    using Attempt = std::variant<Edit, Refusal>;
+    using Change = std::function<EditResult(const Blueprint &)>;
+
     struct Grip {
         enum class Action { none, move, wall };
 
@@ -90,20 +107,27 @@ class FloorDraft {
         std::optional<Piece> piece;
         Action action{Action::none};
         std::optional<int> target;
-        std::optional<EditRefusal> refusal;
+        std::optional<Refusal> refusal;
     };
 
     void begin_drag();
     void move_to(std::optional<int> cell);
     void draw_wall(std::optional<int> cell);
     void draw_walls_to(Vec2 position);
-    void tap(std::optional<int> cell);
-    bool take(EditResult result);
+    void tap(Vec2 position);
+    Blueprint standing(const Blueprint &floor) const;
+    std::vector<Piece> pieces_under(Vec2 position) const;
+    Attempt attempt(const Blueprint &from, const Change &change) const;
+    std::optional<ChangeRefusal> conflict(const Blueprint &from, const Edit &edit) const;
+    static std::string line(const Refusal &refusal);
+    bool take(Attempt attempt);
     void record(Edit edit);
-    void step(const std::function<bool()> &change);
+    void step(bool (kinetra::UndoHistory<Blueprint>::*there)(),
+              bool (kinetra::UndoHistory<Blueprint>::*back)());
     void judge();
 
     kinetra::UndoHistory<Blueprint> history_;
+    std::shared_ptr<const Simulation> run_;
     std::vector<FloorProblem> problems_;
     std::uint64_t problem_checks_{}, changes_{};
     std::optional<FloorTool> tool_;

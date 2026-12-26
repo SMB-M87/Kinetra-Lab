@@ -500,5 +500,13 @@ class VerdictTests(unittest.TestCase):
         self.assertIn("No observed seeds in", error.getvalue())
 
 
+class DocumentedCommandTests(unittest.TestCase):
+    def test_both_commands_on_the_large_world_run_without_carcasses(self):
+        commands = [line for line in (ford.__doc__ or "").splitlines() if "--habitat regions" in line]
+        self.assertEqual(len(commands), 2)
+        for command in commands:
+            self.assertIn("--carcasses off", command)
+
+
 if __name__ == "__main__":
     unittest.main()

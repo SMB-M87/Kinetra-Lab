@@ -1,8 +1,10 @@
 #include "i4sim/testing/motion_run.h"
 #include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/flow_metrics.h"
+#include "i4sim/simulation/planning_metrics.h"
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/invariants.h"
+#include "kinetra_lab/testing/path_measure.h"
 
 #include <kinetra/simulation/math.h>
 
@@ -13,6 +15,94 @@
 #include <utility>
 
 namespace i4sim::test {
+void PlanOnlyRun::add(const detail::PlanCheck &check, std::span<const detail::MoverPlan> plans, double now) {
+    conflicts += check.conflicts;
+    for (std::size_t index = 0; index < plans.size(); ++index)
+        ends_taken += plans[index].planned && plans[index].tried == now && !check.can_wait[index];
+}
+
+namespace {
+constexpr float millimeters_per_meter = 1000;
+
+class PathObserver {
+  public:
+    explicit PathObserver(const Simulation &simulation)
+        : slowest_(0.1f * speed_per_step(simulation.motion_settings())),
+          tracks_(simulation.fleet().movers.size()) {}
+
+    void observe(const Simulation &simulation) {
+        const auto &fleet = simulation.fleet();
+        for (std::size_t i = 0; i < tracks_.size(); ++i) {
+            const auto &mover = fleet.movers[i];
+            auto &track = tracks_[i];
+            const auto position = mover.body.position;
+            const auto moved = (position - mover.previous_position) / millimeters_per_meter;
+            if (track.on_route && !fleet.controls[i])
+                measure_.tick(track.velocity, mover.body.velocity, moved, slowest_);
+            track.travelled += double(kinetra::length(moved));
+            if (track.leg && (!mover.moving() || mover.destination != track.goal)) {
+                if (position == track.goal)
+                    measure_.leg(track.travelled, double(kinetra::distance(track.start, position)) /
+                                                      double(millimeters_per_meter));
+                track.leg = false;
+            }
+            if (mover.moving() && !track.leg) {
+                track.start = position;
+                track.goal = mover.destination;
+                track.travelled = 0;
+                track.leg = true;
+            }
+            track.velocity = mover.body.velocity;
+            track.on_route = mover.moving() && !mover.operator_held && mover.route.following();
+        }
+    }
+
+    void finish(MotionRun &result) const {
+        result.turning_per_meter = measure_.turning_per_length();
+        result.peak_curvature = measure_.peak_curvature();
+        result.path_length_ratio = measure_.path_length_ratio();
+        result.measured_legs = measure_.legs();
+    }
+
+  private:
+    struct Track {
+        kinetra::Vec2 velocity, start, goal;
+        double travelled{};
+        bool on_route{}, leg{};
+    };
+    float slowest_;
+    std::vector<Track> tracks_;
+    kinetra_lab::testing::PathMeasure measure_;
+};
+
+PlanningRun planning_run(const PlanningMetrics &metrics, const Simulation &simulation,
+                         const detail::RemedyTimers &before, std::size_t first_event,
+                         std::uint64_t completed) {
+    PlanningRun run{.longest_standstill = metrics.longest_standstill(),
+                    .cycles = metrics.cycles(),
+                    .seals = metrics.seals()};
+    for (std::size_t cause = 0; cause < wait_cause_count; ++cause)
+        run.waiting_seconds[cause] = metrics.waiting_seconds(WaitCause(cause));
+    const auto &timers = simulation.fleet().timers;
+    run.replans = timers.replans - before.replans;
+    run.route_recoveries = timers.route_recoveries - before.route_recoveries;
+    run.corridor_recoveries = timers.corridor_recoveries - before.corridor_recoveries;
+    run.stranded = timers.stranded - before.stranded;
+    run.departures = timers.departures - before.departures;
+    for (const auto &event : simulation.event_log().events().subspan(first_event)) {
+        if (event.kind == EventKind::right_of_way_granted)
+            ++run.right_of_ways;
+        if (event.kind == EventKind::make_way_started)
+            ++run.make_ways;
+        if (event.end == PassingEnd::no_progress)
+            ++run.passing_timeouts;
+    }
+    run.products = completed;
+    run.empty_travel = metrics.empty_travel() / 1000;
+    return run;
+}
+}
+
 MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettings &settings,
                      const MotionRunOptions &options) {
     const auto floor = blueprint.dimension;
@@ -27,10 +117,18 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     simulation.record_events(true);
     simulation.run();
     FlowMetrics flow;
+    PlanningMetrics planning;
+    detail::RemedyTimers warm_timers;
+    std::size_t warm_events = 0;
+    std::chrono::steady_clock::duration planning_time{};
+    PathObserver paths(simulation);
     std::optional<InvariantChecker> checker;
     if (options.check_invariants)
         checker.emplace(settings, floor);
     MotionRun result;
+    detail::Planning planner;
+    const auto plan_settings = detail::per_tick_settings(settings, simulation.blueprint().length_scale);
+    std::chrono::steady_clock::duration check_time{};
     std::uint64_t warm_completed = 0, warm_active = 0;
     double warm_waiting = 0;
     const auto started = std::chrono::steady_clock::now();
@@ -41,8 +139,19 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
             warm_completed = simulation.production().completed();
             warm_active = flow.active_goal_ticks();
             warm_waiting = flow.waiting_by_displacement();
+            planning.start(simulation, flow.windows());
+            warm_timers = simulation.fleet().timers;
+            warm_events = simulation.event_log().events().size();
         }
         simulation.tick();
+        if (options.plan_only) {
+            const auto plans_before = planner.counts().plans;
+            planner.update(simulation.floor_plan(), simulation.fleet(), plan_settings, simulation.time());
+            const auto planned = std::chrono::steady_clock::now();
+            if (planner.counts().plans != plans_before)
+                result.plan_only.add(planner.check(simulation.fleet()), planner.plans(), simulation.time());
+            check_time += std::chrono::steady_clock::now() - planned;
+        }
         if (options.log) {
             options.log->set_time({simulation.ticks(), 0});
             const auto events = simulation.event_log().events();
@@ -51,6 +160,12 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
             events_logged = events.size();
         }
         flow.observe(simulation);
+        if (result.ticks >= options.warmup_ticks) {
+            const auto observing = std::chrono::steady_clock::now();
+            planning.observe(simulation, flow.windows());
+            planning_time += std::chrono::steady_clock::now() - observing;
+        }
+        paths.observe(simulation);
         if (checker)
             checker->observe(simulation);
         for (std::size_t i = 0; i < previous.size(); ++i) {
@@ -59,7 +174,8 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
             previous[i] = acceleration;
         }
     }
-    const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started;
+    const std::chrono::duration<double> seconds =
+        std::chrono::steady_clock::now() - started - planning_time - check_time;
     result.seconds = seconds.count();
     const double rate = settings.steps_per_second;
     if (result.ticks > options.warmup_ticks) {
@@ -68,6 +184,8 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
         result.products_per_hour = double(simulation.production().completed() - warm_completed) / hours;
         result.waiting_seconds = flow.waiting_by_displacement() - warm_waiting;
         result.active_goal_seconds = double(flow.active_goal_ticks() - warm_active) / rate;
+        result.planning = planning_run(planning, simulation, warm_timers, warm_events,
+                                       simulation.production().completed() - warm_completed);
     }
     if (checker) {
         for (std::size_t i = 0; i < invariants.size(); ++i)
@@ -96,7 +214,9 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     result.unguarded_solves = simulation.motion().unguarded_solves();
     if (options.keep_events)
         result.events.assign(events.begin(), events.end());
+    result.plan_only.counts = planner.counts();
     result.disruptions = simulation.disruptions().size();
+    paths.finish(result);
     return result;
 }
 

@@ -214,6 +214,7 @@ class Simulation {
         hunter_pursuit_.plan(*this);
     }
     const std::optional<PursuitGroup> &pursuit_group() const { return pursuit_.group(); }
+    std::optional<ExpectedPursuit> expected_pursuit() const { return pursuit_.expected(); }
     const std::optional<PursuitGroup> &hunter_search() const { return hunter_pursuit_.group(); }
     void override_strength_level(std::optional<StrengthLevel> level) { pursuit_.override_level(level); }
 

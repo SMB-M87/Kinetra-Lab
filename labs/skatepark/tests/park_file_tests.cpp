@@ -479,6 +479,26 @@ TEST_CASE("A park holds at most its budget of parts") {
     CHECK(message_of(document.dump()) == message);
 }
 
+TEST_CASE("A file with a floor hidden by the grass of a hill beside it is refused with the reason") {
+    auto beside = ground(9, 9);
+    beside.place = {41, 0};
+    const KeptPark kept{.name = "Hill",
+                        .park = {{.kind = PartKind::terrain,
+                                  .surface = Surface::grass,
+                                  .grid = {.across = {-15, 15}, .along = {-15, 15}, .heights = {0, 1, 0, 1}}},
+                                 beside},
+                        .start = {}};
+    auto document = json::parse(text_of(kept));
+    CHECK(read_park(document.dump()).ridable());
+    document["data"]["parts"][1]["place"][0] = 25;
+    const std::string message =
+        "This park cannot be ridden: ground lies under the grass of the terrain (parts 2 and 1)";
+    CHECK(message_of(document.dump()) == message);
+    auto hidden = kept;
+    hidden.park[1].place.x = 25;
+    CHECK(write_park(hidden).message == message);
+}
+
 TEST_CASE("The largest terrain fits in a file, and more is refused when it is written") {
     KeptPark kept{.name = "Hills", .park = {{.kind = PartKind::terrain}}, .start = {}};
     auto &grid = kept.park[0].grid;
