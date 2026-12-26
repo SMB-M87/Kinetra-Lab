@@ -254,6 +254,28 @@ class TrainStepTests(unittest.TestCase):
                 self.assertEqual(run_checks(train_run="42", train=result, **skipped) == 0, passes)
         self.assertNotEqual(run_checks(changes="failure", train_run="42", train="success", **skipped), 0)
 
+    def test_only_a_train_that_leaves_ci_alone_looks_for_a_run_with_the_script_of_kinetras_main(self) -> None:
+        jobs = workflow()["jobs"]
+        step = next(s for s in jobs["changes"]["steps"] if s.get("id") == "train")
+        for own, head, repo, looks in (("false", "integration/x", "o/r", True), ("true", "integration/x", "o/r", False),
+                                       ("", "integration/x", "o/r", False), ("false", "feat/x", "o/r", False),
+                                       ("false", "integration/x", "fork/r", False)):
+            condition = step["if"]
+            for name, value in {"steps.decide.outputs.own_gate": own, "github.event.pull_request.head.ref": head,
+                                "github.event.pull_request.head.repo.full_name": repo,
+                                "github.repository": "o/r"}.items():
+                condition = condition.replace(name, repr(value))
+            with self.subTest(own=own, head=head, repo=repo):
+                self.assertIs(bool(evaluate(condition, "main")), looks)
+        self.assertNotIn("external/Kinetra", step["run"])
+        self.assertEqual(jobs["train"]["steps"][0]["with"], {"repository": "SMB-M87/Kinetra", "ref": "main"})
+
+    def test_the_trains_job_waits_as_long_as_the_run_it_follows_may_take(self) -> None:
+        jobs = workflow()["jobs"]
+        longest = max(jobs[job]["timeout-minutes"] for job in self.HEAVY)
+        self.assertGreaterEqual(jobs["train"]["timeout-minutes"],
+                                jobs["changes"]["timeout-minutes"] + longest + jobs["checks"]["timeout-minutes"])
+
 
 @NEEDS_YAML
 class EveryJobAndTheGateTests(unittest.TestCase):

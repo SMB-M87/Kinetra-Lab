@@ -56,6 +56,11 @@ jobs:
           else
             echo "workflows=false" >> "$GITHUB_OUTPUT"
           fi
+          if grep -q -x -F '.github/workflows/ci.yml' <<< "$(git diff --no-renames --name-only "$mb" "$HEAD")"; then
+            echo "own_gate=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "own_gate=false" >> "$GITHUB_OUTPUT"
+          fi
           if [ "$(git diff --no-renames --name-only "$mb" "$HEAD")" = "external/Kinetra" ]; then
             new=$(git rev-parse "$HEAD:external/Kinetra")
             url=$(git config -f .gitmodules submodule.external/Kinetra.url || true)
@@ -165,7 +170,8 @@ jobs:
       - name: Find the full run of this train's branch
         id: train
         if: >-
-          ${{ steps.decide.outputs.skip_build != 'true' && github.event_name == 'pull_request'
+          ${{ steps.decide.outputs.skip_build != 'true' && steps.decide.outputs.own_gate == 'false'
+          && github.event_name == 'pull_request'
           && startsWith(github.event.pull_request.head.ref, 'integration/')
           && !startsWith(github.event.pull_request.base.ref, 'integration/')
           && github.event.pull_request.head.repo.full_name == github.repository }}
@@ -178,27 +184,31 @@ jobs:
             echo "main holds changes that this branch does not have yet: this run builds the merge of both."
             exit 0
           fi
-          git submodule update --init external/Kinetra
-          python3 -B external/Kinetra/tools/train_run.py find --repo "$GITHUB_REPOSITORY" --branch "$BRANCH" --sha "$HEAD"
+          if ! git clone -q --depth 1 "$GITHUB_SERVER_URL/SMB-M87/Kinetra" "$RUNNER_TEMP/kinetra-main"; then
+            echo "::warning title=The train's run not read::Could not clone Kinetra's main, which holds train_run.py; this run builds."
+            exit 0
+          fi
+          python3 -B "$RUNNER_TEMP/kinetra-main/tools/train_run.py" find --repo "$GITHUB_REPOSITORY" --branch "$BRANCH" --sha "$HEAD"
 
   train:
     needs: changes
     if: ${{ needs.changes.outputs.train_run != '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 90
     permissions:
       contents: read
       actions: read
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: true
+          repository: SMB-M87/Kinetra
+          ref: main
 
       - name: Wait for the full run of the train's branch
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RUN: ${{ needs.changes.outputs.train_run }}
-        run: python3 -B external/Kinetra/tools/train_run.py wait --repo "$GITHUB_REPOSITORY" --run "$RUN"
+        run: python3 -B tools/train_run.py wait --repo "$GITHUB_REPOSITORY" --run "$RUN"
 
   linux:
     needs: changes
@@ -536,7 +546,7 @@ jobs:
           fi
           if [ "$CHANGES" = success ] && { [ "$SKIP" = true ] || [ "$TRAIN_STEP" = true ]; } && [ "$LINUX" = skipped ] && [ "$WINDOWS" = skipped ] && [ "$WEB" = skipped ]; then
             if [ "$TRAIN_STEP" = true ]; then
-              echo "::notice title=Light checks only::This pull request goes into an integration branch: the builds and tests run on the train's pull request into main."
+              echo "::notice title=Light checks only::This pull request goes into an integration branch: the builds and tests run on the push that merges it there, under the gate 'checks (train)'."
             fi
             exit 0
           fi
