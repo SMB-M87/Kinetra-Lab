@@ -17,6 +17,7 @@
 #include "evo/snapshot.h"
 #include "evo/trials.h"
 #include "evo/world.h"
+#include "film_file.h"
 #include "kinetra_lab/arguments.h"
 #include "kinetra_lab/control.h"
 #include "kinetra_lab/record.h"
@@ -25,7 +26,6 @@
 #ifdef EVO_RUNTIME
 #include "evo/presentation/recording.h"
 #include "evo/presentation/session.h"
-#include "film_file.h"
 #include "launcher/alone.h"
 #endif
 
