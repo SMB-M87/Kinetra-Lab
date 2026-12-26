@@ -150,6 +150,25 @@ TEST_CASE("a listed scene lasts as long as the window has its caption to read, a
     CHECK(std::ranges::max(late) > second);
 }
 
+TEST_CASE(
+    "a window of 1280 by 800 shows the listed scenes, also in a world whose plants grow where its camera "
+    "looks (#647)") {
+    const auto list = scenes_of(growing_world(), 5);
+    REQUIRE(list.scenes.size() == 1);
+    Application window(growing_world());
+    window.set_documentary(true);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    while (window.world().ticks() < 5 * second) {
+        window.advance(SceneRun::step_seconds, {}, camera);
+        const auto &story = list.scenes[0].scene.story;
+        const auto *scene = window.scene();
+        REQUIRE((scene != nullptr) == (window.world().ticks() >= story.told_at));
+        if (scene)
+            REQUIRE(scene->story == story);
+    }
+}
+
 TEST_CASE("the times and the films of a world that already lived count from where it goes on (#647)") {
     const auto list = scenes_of(grown_line(), 25);
     REQUIRE(list.scenes.size() == 2);
