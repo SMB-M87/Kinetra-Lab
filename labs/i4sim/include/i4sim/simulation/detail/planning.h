@@ -94,6 +94,7 @@ class Planning {
     std::optional<kinetra::PlannedRoute> route(const Trip &trip, const kinetra::ReservationTable &table,
                                                const kinetra::RouteRequest &request) const;
     double waits_until(double now) const;
+    bool outlasted_its_claim(const MoverPlan &plan, double now) const;
     bool due(const MoverPlan &plan, double now) const;
     void watch(const Fleet &fleet, const PerTickSettings &motion, double now);
     void stand(const Fleet &fleet, std::size_t index, double now);

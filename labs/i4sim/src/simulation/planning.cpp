@@ -76,9 +76,9 @@ bool waits(const MoverPlan &plan, double now) {
     return current != plan.claimed.end() && !moves(*current) && current->to != plan.destination;
 }
 
-bool keeps_standing(const Mover &mover, bool waits_parked) {
+bool keeps_standing(const Mover &mover, bool waits_on) {
     return mover.operator_held ||
-           (!mover.moving() && (!mover.product || (waits_parked && mover.destination == mover.parking)));
+           (!mover.moving() && (!mover.product || (waits_on && mover.destination == mover.parking)));
 }
 
 Vec2 planned_goal(const Fleet &fleet, const PerTickSettings &motion, std::size_t index) {
@@ -165,6 +165,10 @@ bool free_at_last(const ReservationTable &table, const PlanningShape &shape, Vec
 
 double Planning::waits_until(double now) const {
     return now + times_.horizon + times_.wait;
+}
+
+bool Planning::outlasted_its_claim(const MoverPlan &plan, double now) const {
+    return waits_parked_ && now >= waits_until(plan.given);
 }
 
 bool Planning::due(const MoverPlan &plan, double now) const {
@@ -377,7 +381,7 @@ void Planning::stand(const Fleet &fleet, std::size_t index, double now) {
     plan.shape = {convex_shape(body), 0};
     plan.segments = {{plan.position, plan.position, now, forever}};
     plan.claimed = plan.segments;
-    if (!keeps_standing(fleet.movers[index], waits_parked_))
+    if (!keeps_standing(fleet.movers[index], outlasted_its_claim(plan, now)))
         plan.claimed.back().end = waits_until(now);
 }
 
@@ -564,7 +568,10 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
             const bool stands_anew =
                 plan.moving || plan.segments.empty() || mover.body.position != plan.position;
             const bool for_ever = !plan.segments.empty() && claimed_until(plan) == forever;
-            if (stands_anew || for_ever != keeps_standing(mover, waits_parked_) || due(plan, now)) {
+            if (stands_anew && waits_parked_)
+                plan.given = now;
+            if (stands_anew || for_ever != keeps_standing(mover, outlasted_its_claim(plan, now)) ||
+                due(plan, now)) {
                 plan.moving = plan.blocked = false;
                 const MoverPlan old = plan;
                 stand(fleet, index, now);

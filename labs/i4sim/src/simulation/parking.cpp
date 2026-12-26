@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include <tuple>
 #include <utility>
 
@@ -59,6 +60,34 @@ float drive_to_work(Vec2 place, std::span<const Vec2> next_work) {
         drive += distance(place, station) / float(next_work.size());
     return drive;
 }
+
+void exchange_parking(Fleet &fleet, std::size_t a, std::size_t b) {
+    std::swap(fleet.movers[a].parking, fleet.movers[b].parking);
+    std::vector<bool>::swap(fleet.enclosed[a], fleet.enclosed[b]);
+}
+
+std::optional<std::size_t> who_moves_up(const Goals &goals, std::size_t mover) {
+    const auto &fleet = goals.fleet;
+    const auto &m = fleet.movers[mover];
+    std::optional<std::size_t> nearest;
+    float least = std::numeric_limits<float>::infinity();
+    for (std::size_t index = 0; index < fleet.movers.size(); ++index) {
+        const auto &parked = fleet.movers[index];
+        if (index == mover || parked.moving() || parked.operator_held || parked.product ||
+            parked.body.half_extents != m.body.half_extents || !heads_for_parking(parked, goals.motion) ||
+            distance(parked.body.position, m.parking) >= least)
+            continue;
+        auto others = parked_soon(fleet, goals.motion, mover);
+        std::erase_if(others, [&](const Body &body) { return body.position == parked.body.position; });
+        const auto up = way_to(goals, parked, m.parking, others);
+        const float drive = polyline_length(parked.body.position, up);
+        if (up.empty() || drive >= least || way_to(goals, m, parked.parking, others).empty())
+            continue;
+        nearest = index;
+        least = drive;
+    }
+    return nearest;
+}
 }
 
 Vec2 start_place(const Mover &mover) {
@@ -110,8 +139,7 @@ void take_parking(Goals &goals, std::size_t mover, std::span<const Vec2> next_wo
     }
     if (!best || best->owner == mover)
         return;
-    std::swap(fleet.movers[mover].parking, fleet.movers[best->owner].parking);
-    std::vector<bool>::swap(fleet.enclosed[mover], fleet.enclosed[best->owner]);
+    exchange_parking(fleet, mover, best->owner);
 }
 
 Vec2 waiting_place(Goals &goals, std::size_t mover, Vec2 target) {
@@ -131,6 +159,10 @@ void leave_shut_parking(Goals &goals, const Production &production) {
             continue;
         const Vec2 shut = m.parking;
         take_parking(goals, index, production.first_stops(goals.floor));
+        if (const auto neighbour = m.parking == shut ? who_moves_up(goals, index) : std::nullopt) {
+            exchange_parking(fleet, index, *neighbour);
+            goals.set(fleet.movers[*neighbour], shut);
+        }
         if (m.parking != shut)
             goals.set(m, m.parking);
     }

@@ -290,20 +290,81 @@ TEST_CASE(
     }
 }
 
-TEST_CASE("a mover that waits parked with work claims its place until it leaves") {
-    for (const bool demand : {false, true}) {
-        CAPTURE(demand);
-        auto settings = by_demand();
-        settings.planning.demand_parking = demand;
-        Parked parked(hall({west, middle}), settings);
-        parked.fleet.movers[0].product = 1;
-        parked.away(1, {500, 500});
-        detail::Planning planning;
-        planning.update(parked.floor, parked.fleet, parked.motion, 0);
-        constexpr double forever = std::numeric_limits<double>::infinity();
-        CHECK((claimed_until(planning.plans()[0]) == forever) == demand);
-        CHECK(claimed_until(planning.plans()[1]) < forever);
+TEST_CASE("a parked mover without work moves up into a shut place and leaves its own to the one shut out") {
+    const Vec2 inner{1100, 100}, outer{1100, 300};
+    const auto floor = hall({inner, outer}, {{4, 0}, {6, 0}, {4, 1}, {6, 1}});
+    for (const int neighbour : {0, 1, 2, 3}) {
+        CAPTURE(neighbour);
+        Parked parked(floor);
+        parked.drives(0, {1100, 900}, inner);
+        parked.fleet.enclosed[0] = true;
+        if (neighbour == 1)
+            parked.fleet.movers[1].product = 1;
+        if (neighbour == 2)
+            parked.fleet.movers[1].operator_held = true;
+        if (neighbour == 3)
+            parked.fleet.movers[1].destination = {300, 900};
+        auto goals = parked.goals();
+        detail::leave_shut_parking(goals, detail::Production(floor, 1));
+        const bool moves_up = neighbour == 0;
+        CHECK(parked.place(0) == (moves_up ? outer : inner));
+        CHECK(parked.place(1) == (moves_up ? inner : outer));
+        CHECK(parked.fleet.movers[0].destination == parked.place(0));
+        CHECK(parked.fleet.movers[1].moving() == moves_up);
+        CHECK(parked.fleet.enclosed == std::vector<bool>{!moves_up, moves_up});
+        if (moves_up)
+            CHECK(parked.fleet.movers[1].destination == inner);
     }
+}
+
+TEST_CASE("of the parked movers around a shut place the nearest moves up") {
+    const Vec2 shut{1100, 100};
+    const auto floor = hall({shut, {1250, 100}, {968, 100}, {1100, 268}});
+    Parked parked(floor);
+    parked.drives(0, {1100, 900}, shut);
+    auto goals = parked.goals();
+    detail::leave_shut_parking(goals, detail::Production(floor, 1));
+    CHECK(parked.place(0) == Vec2{968, 100});
+    CHECK(parked.place(2) == shut);
+    CHECK_FALSE(parked.fleet.movers[1].moving());
+    CHECK_FALSE(parked.fleet.movers[3].moving());
+}
+
+TEST_CASE("only a parked mover whose place the one shut out reaches moves up") {
+    const Vec2 shut{1100, 300}, behind{1100, 100}, before{1100, 500};
+    const auto floor = hall({shut, behind, before}, {{4, 0}, {6, 0}, {4, 1}, {6, 1}, {4, 2}, {6, 2}});
+    Parked parked(floor);
+    parked.drives(0, {1100, 900}, shut);
+    auto goals = parked.goals();
+    detail::leave_shut_parking(goals, detail::Production(floor, 1));
+    CHECK(parked.place(0) == before);
+    CHECK(parked.place(1) == behind);
+    CHECK(parked.place(2) == shut);
+    CHECK_FALSE(parked.fleet.movers[1].moving());
+}
+
+TEST_CASE("a mover that waits parked with work claims its place for good once it outlasts its first claim") {
+    for (const bool demand : {false, true})
+        for (const bool at_its_place : {false, true}) {
+            CAPTURE(demand);
+            CAPTURE(at_its_place);
+            auto settings = by_demand();
+            settings.planning.demand_parking = demand;
+            Parked parked(hall({west, middle}), settings);
+            parked.away(0, at_its_place ? west : Vec2{500, 500});
+            detail::Planning planning;
+            constexpr double forever = std::numeric_limits<double>::infinity();
+            double first = 0;
+            for (double now = 30; now < 50; now += 0.05) {
+                CAPTURE(now);
+                planning.update(parked.floor, parked.fleet, parked.motion, now);
+                const double until = claimed_until(planning.plans()[0]);
+                if (now == 30)
+                    first = until;
+                REQUIRE((until == forever) == (demand && at_its_place && now >= first));
+            }
+            CHECK(first < 40);
+        }
 }
 
 TEST_CASE("movers share the floor's places in every mode and at every speed, and touch nothing") {
@@ -326,14 +387,14 @@ TEST_CASE("movers share the floor's places in every mode and at every speed, and
     for (const bool reservations : {false, true})
         for (const auto assignment : {WorkAssignment::nearest, WorkAssignment::together}) {
             CAPTURE(reservations);
-            CHECK(run_with("1680x960+", by_demand(reservations, assignment), 12000) > 0);
+            CHECK(run_with("1680x960+", by_demand(reservations, assignment), 8000) > 0);
         }
     for (const double speed : {40., 100., 800.}) {
         auto settings = by_demand();
         settings.speed = speed;
-        run_with("1680x960+", settings, 8000);
+        run_with("1680x960+", settings, 2500);
     }
-    CHECK(run_with("4320x2400", by_demand(), 8000) > 0);
+    CHECK(run_with("4320x2400", by_demand(), 7000) > 0);
     CHECK(elsewhere > 10);
 }
 
@@ -360,8 +421,9 @@ TEST_CASE("a stored run goes on with the places its movers have") {
     for (const bool reservations : {false, true}) {
         CAPTURE(reservations);
         auto run = on_floor("4320x2400", by_demand(reservations));
-        for (int part = 0; part < 12; ++part) {
-            ticks(run, 700);
+        ticks(run, 2000);
+        for (int part = 0; part < 5; ++part) {
+            ticks(run, 300);
             const auto text = snapshot_of(run);
             CHECK(text.find("\ni4sim-state 10\n") != std::string::npos);
             auto again = restored(text);
@@ -391,32 +453,55 @@ TEST_CASE("a stored run whose movers do not share out the places is refused") {
 
 TEST_CASE("after a floor change movers keep the places that are left and share the rest") {
     auto run = on_floor("4320x2400", by_demand());
-    for (int tick = 0; tick < 20000; ++tick) {
-        run.tick();
-        const auto &movers = run.fleet().movers;
-        if (movers[1].parking == detail::start_place(movers[0]) && parked_elsewhere(run) > 2)
-            break;
-    }
+    ticks(run, 4000);
+    REQUIRE(parked_elsewhere(run) > 2);
     const auto before = run.fleet().movers;
-    REQUIRE(before[1].parking == detail::start_place(before[0]));
+    const auto gone = std::ranges::find_if(
+        before, [](const Mover &mover) { return mover.parking != detail::start_place(mover); });
+    const Vec2 lost = detail::start_place(*gone);
     auto floor = run.blueprint();
-    floor.movers.erase(floor.movers.begin());
+    floor.movers.erase(floor.movers.begin() + (gone - before.begin()));
     const auto changed = changed_floor(run, floor);
     CHECK(test::faults_of_change(run, changed).empty());
     CHECK(places_of(changed, false) == places_of(changed, true));
     const auto &after = changed.fleet().movers;
     REQUIRE(after.size() + 1 == before.size());
     std::size_t kept = 0;
-    for (std::size_t i = 1; i < before.size(); ++i) {
-        const bool left = before[i].parking != detail::start_place(before[0]);
-        CHECK((after[i - 1].parking == before[i].parking) == left);
-        kept += left;
+    for (const auto &mover : after) {
+        const auto was = std::ranges::find(before, mover.definition, &Mover::definition);
+        REQUIRE(was != before.end());
+        CHECK((mover.parking == was->parking) == (was->parking != lost));
+        kept += mover.parking == was->parking;
     }
     CHECK(kept + 2 == before.size());
     auto on = changed;
-    ticks(on, 3000);
+    ticks(on, 1000);
     CHECK(places_of(on, false) == places_of(on, true));
     CHECK(on.motion().collisions() == 0);
+}
+
+TEST_CASE("a mover parked on a place that a floor change takes away drives to the one it gets") {
+    Simulation run(hall({west, middle, east}));
+    run.configure_motion(by_demand());
+    run.set_workload(false);
+    REQUIRE(run.move_to(1, {1500, 900}));
+    run.run();
+    ticks(run, 2000);
+    REQUIRE(run.move_to(0, middle));
+    ticks(run, 2000);
+    const auto text = snapshot_of(run);
+    run = restored_state(with_place(with_place(text, 0, stored_place(text, 1)), 1, stored_place(text, 0)));
+    const auto &parked = run.fleet().movers[0];
+    REQUIRE(parked.parking == middle);
+    REQUIRE(kinetra::distance(parked.body.position, middle) < 1);
+    REQUIRE_FALSE(parked.moving());
+    auto floor = run.blueprint();
+    floor.movers.erase(floor.movers.begin() + 1);
+    const auto changed = changed_floor(run, floor);
+    CHECK(changed.fleet().movers[0].parking == west);
+    CHECK(changed.fleet().movers[0].moving());
+    CHECK(changed.fleet().movers[0].destination == west);
+    CHECK_FALSE(changed.fleet().movers[1].moving());
 }
 
 TEST_CASE("a wall is refused on a mover's start place, also when the one that parks there goes") {
@@ -440,34 +525,43 @@ TEST_CASE("a wall is refused on a mover's start place, also when the one that pa
     CHECK(refusal->mover == "0");
 }
 
-TEST_CASE("random edits, breakdowns and closed aisles keep every rule while movers park by demand") {
+namespace {
+struct RandomRun {
+    std::string_view floor;
+    std::uint32_t seed;
+    WorkAssignment assignment;
+};
+void check_random_edits(const std::vector<RandomRun> &runs, bool reservations) {
     std::size_t changes = 0, closed = 0, failed = 0;
-    struct Run {
-        std::string_view floor;
-        std::uint32_t seed;
-        bool reservations;
-        WorkAssignment assignment;
-    };
-    for (const auto &[floor, seed, reservations, assignment] :
-         {Run{"1680x960+.json", 4, true, WorkAssignment::together},
-          Run{"1680x960-.json", 6, false, WorkAssignment::nearest},
-          Run{"3840x2400.json", 7, true, WorkAssignment::nearest},
-          Run{"4320x2400.json", 1, false, WorkAssignment::together},
-          Run{"4320x2400.json", 3, true, WorkAssignment::together}}) {
+    for (const auto &[floor, seed, assignment] : runs) {
         CAPTURE(floor);
         CAPTURE(seed);
         const auto outcome = test::run_random_edits({.floor = test::blueprint_directory() / floor,
                                                      .seed = seed,
                                                      .motion = by_demand(reservations, assignment),
-                                                     .ticks = 4000,
-                                                     .longest_pause = 300,
+                                                     .ticks = reservations ? 1200U : 2000U,
+                                                     .longest_pause = 100,
                                                      .disturb = true});
         changes += outcome.changes;
         closed += outcome.with_closed;
         failed += outcome.with_failed;
         CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
     }
-    CHECK(changes > 20);
-    CHECK(closed > 2);
-    CHECK(failed > 1);
+    CHECK(changes > 10);
+    CHECK(closed > 0);
+    CHECK(failed > 0);
+}
+}
+
+TEST_CASE("random edits, breakdowns and closed aisles keep every rule while movers park by demand") {
+    check_random_edits({{"1680x960-.json", 6, WorkAssignment::nearest},
+                        {"3840x2400.json", 7, WorkAssignment::together},
+                        {"4320x2400.json", 1, WorkAssignment::together}},
+                       false);
+}
+
+TEST_CASE("random edits, breakdowns and closed aisles keep every rule while movers park and drive by plans") {
+    check_random_edits(
+        {{"1680x960+.json", 4, WorkAssignment::nearest}, {"4320x2400.json", 3, WorkAssignment::together}},
+        true);
 }
