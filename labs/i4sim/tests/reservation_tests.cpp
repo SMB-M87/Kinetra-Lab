@@ -873,7 +873,7 @@ TEST_CASE(
         auto simulation = on_floor(floor, settings, seed);
         const auto &grid = simulation.floor_plan().grid();
         const auto &fleet = simulation.fleet();
-        const auto cells = std::size_t(grid.width() * grid.height());
+        const auto cells = std::size_t(grid.width()) * std::size_t(grid.height());
         std::mt19937 random(seed);
         std::vector<std::optional<double>> parted(fleet.movers.size());
         for (int tick = 1; tick <= 6000; ++tick) {
