@@ -822,7 +822,7 @@ TEST_CASE(
         CHECK_FALSE(play.session->end_screen());
         CHECK(of_line() == evo::newcomer_count);
         play.application().ups = 1200;
-        const auto until = play.world().ticks() + 61 * 60;
+        const auto until = play.world().ticks() + std::uint64_t{61} * 60;
         while (play.world().ticks() < until)
             play.frames(1);
         CHECK(of_line() == 0);
