@@ -312,6 +312,8 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                              "planning-shut-in.json",
                              "planning-graph.json",
                              "plan-only.json",
+                             "reservations-mutation.json",
+                             "reservations-mutation-smoke.json",
                              "paths.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
@@ -410,6 +412,24 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                        (fault == kinetra::GuaranteeMutation::drop_hard_constraint)));
             }
             CHECK(faults == (smoke ? 2 : 6));
+        }
+    }
+    for (const char *name : {"reservations-mutation.json", "reservations-mutation-smoke.json"}) {
+        CAPTURE(name);
+        const auto [mutation, mutation_adapter] = load(name);
+        REQUIRE(mutation.gates.size() == 1);
+        CHECK(std::tuple(mutation.gates[0].metric, mutation.gates[0].rule, mutation.gates[0].limit) ==
+              std::tuple("planned_conflicts", bench::Rule::at_most, 0.0));
+        REQUIRE(mutation.baseline);
+        CHECK(mutation.matrix.variants[*mutation.baseline] == "astar");
+        const auto &variants = mutation_adapter.variants();
+        REQUIRE(variants.size() == 3);
+        for (const auto &variant : variants) {
+            CAPTURE(variant.name);
+            CHECK(i4sim::guaranteed_avoidance(variant.settings));
+            CHECK(i4sim::plans_drive(variant.settings) == (variant.name != "astar"));
+            CHECK((variant.settings.planning.reservation_mutation ==
+                   i4sim::ReservationMutation::ignore_others) == (variant.name == "ignore-others"));
         }
     }
     {

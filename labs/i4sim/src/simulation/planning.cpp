@@ -391,6 +391,10 @@ bool Planning::gives_way(const Fleet &fleet, std::size_t other, std::size_t inde
 }
 
 ReservationFilter Planning::obstacles(const Fleet &fleet, std::size_t index, double now) {
+    if (mutation_ == ReservationMutation::ignore_others) {
+        std::ranges::fill(ignored_, std::uint8_t{1});
+        return {ignored_, now};
+    }
     for (std::size_t other = 0; other < plans_.size(); ++other) {
         const auto &plan = plans_[other];
         ignored_[other] =
@@ -485,6 +489,8 @@ bool Planning::plan(const Fleet &fleet, const PerTickSettings &motion, std::size
 }
 
 void Planning::invalidate(const Fleet &fleet, std::size_t index, double now) {
+    if (mutation_ == ReservationMutation::ignore_others)
+        return;
     for (std::size_t other = 0; other < plans_.size(); ++other)
         ignored_[other] = other == index || pending_[other] != PlanCause::none || !plans_[other].planned ||
                           (plans_[index].planned && rank(fleet, other) < rank(fleet, index));
@@ -552,6 +558,7 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
 }
 
 void Planning::start(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion) {
+    mutation_ = motion.settings.planning.reservation_mutation;
     reservation_.clearance = motion.scaled(clearance_mm);
     reservation_.geometry.touching_distance = motion.scaled(kinetra::GeometrySettings{}.touching_distance);
     build(floor, fleet, motion);

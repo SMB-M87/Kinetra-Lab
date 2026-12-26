@@ -108,6 +108,7 @@ class Planning {
     std::vector<std::uint8_t> ignored_;
     std::vector<MoverPlan> plans_;
     std::vector<PlanCause> pending_;
+    ReservationMutation mutation_{};
     std::vector<std::uint8_t> found_;
     std::vector<float> node_margins_;
     PlanningCounts counts_;

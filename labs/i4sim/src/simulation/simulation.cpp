@@ -142,6 +142,8 @@ void Simulation::configure_motion(MotionSettings settings) {
     if (plans_drive(settings) && !can_drive_by_plans(settings))
         throw std::invalid_argument(
             "Reservations need path planning, the wait-for graph and guaranteed avoidance");
+    if (!plans_drive(settings) && settings.planning.reservation_mutation != ReservationMutation::none)
+        throw std::invalid_argument("A fault in the reservations needs reservations");
     const MotionSettings &in_force = step.settings;
     const bool heatmap_changes =
         settings.heatmap != motion_.heatmap || route_ties(settings) != route_ties(motion_);
@@ -163,8 +165,9 @@ void Simulation::configure_motion(MotionSettings settings) {
             coordination.exit_waiting = false;
     }
     fleet_.stops.clear();
-    if (settings.planning.reservations != motion_.planning.reservations || settings.speed != motion_.speed ||
-        settings.acceleration_limit != motion_.acceleration_limit ||
+    if (settings.planning.reservations != motion_.planning.reservations ||
+        settings.planning.reservation_mutation != motion_.planning.reservation_mutation ||
+        settings.speed != motion_.speed || settings.acceleration_limit != motion_.acceleration_limit ||
         settings.steps_per_second != motion_.steps_per_second) {
         planning_ = {};
         for (auto &control : fleet_.controls)

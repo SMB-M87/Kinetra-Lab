@@ -37,11 +37,13 @@ struct GeometrySettings {
     kinetra::GuaranteeMutation guarantee_mutation{kinetra::GuaranteeMutation::none};
 };
 enum class WorkAssignment { nearest, together };
+enum class ReservationMutation { none, ignore_others };
 struct PlanningSettings {
     bool wait_for_graph{};
     bool detour_clearance{};
     WorkAssignment assignment{WorkAssignment::nearest};
     bool reservations{};
+    ReservationMutation reservation_mutation{ReservationMutation::none};
 };
 
 struct MotionSettings {

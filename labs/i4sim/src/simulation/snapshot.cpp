@@ -188,6 +188,8 @@ void Simulation::store(std::ostream &out) const {
     if (plans(motion_))
         state.line("planning") << motion_.planning.wait_for_graph << motion_.planning.detour_clearance
                                << motion_.planning.assignment;
+    if (plans_drive(motion_))
+        state << motion_.planning.reservation_mutation;
     state.line("run") << state_ << workload_ << ups_ << ticks_ << step_changes_.size();
     for (const auto &change : step_changes_)
         state.line("step_change") << change.ticks << change.time << change.steps_before;
@@ -240,6 +242,8 @@ Simulation Simulation::restored(std::istream &in) {
     if (heading == planning_state_heading || plans_drive(motion)) {
         state.line("planning") >> motion.planning.wait_for_graph >> motion.planning.detour_clearance;
         motion.planning.assignment = state.choice(WorkAssignment::together);
+        if (plans_drive(motion))
+            motion.planning.reservation_mutation = state.choice(ReservationMutation::ignore_others);
         state.end_line();
         if (!plans(motion))
             throw std::runtime_error("i4sim state: a planning state without a planning switch");

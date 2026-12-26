@@ -129,6 +129,13 @@ VariantPlanning parse_variant_planning(const std::string &json, const std::strin
                 throw std::runtime_error(context + ".assignment must be one of \"nearest\" or \"together\"");
             continue;
         }
+        if (item.key() == "reservationMutation") {
+            if (item.value() == "ignore_others")
+                planning.settings.reservation_mutation = ReservationMutation::ignore_others;
+            else
+                throw std::runtime_error(context + ".reservationMutation must be \"ignore_others\"");
+            continue;
+        }
         bool *flag = nullptr;
         if (item.key() == "waitForGraph")
             flag = &planning.settings.wait_for_graph;
@@ -146,6 +153,9 @@ VariantPlanning parse_variant_planning(const std::string &json, const std::strin
     }
     if (planning.plan_only && planning.settings.reservations)
         throw std::runtime_error(context + ".planOnly and reservations exclude each other");
+    if (planning.settings.reservation_mutation != ReservationMutation::none &&
+        !planning.settings.reservations)
+        throw std::runtime_error(context + ".reservationMutation needs reservations");
     return planning;
 }
 

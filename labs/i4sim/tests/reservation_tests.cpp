@@ -96,6 +96,10 @@ TEST_CASE("driving by plans needs path planning, the wait-for graph and the guar
         CHECK_THROWS_AS(simulation.configure_motion(settings), std::invalid_argument);
     CHECK_FALSE(simulation.motion_settings().planning.reservations);
     CHECK_NOTHROW(simulation.configure_motion(driving()));
+    auto fault_alone = driving();
+    fault_alone.planning.reservations = false;
+    fault_alone.planning.reservation_mutation = ReservationMutation::ignore_others;
+    CHECK_THROWS_AS(simulation.configure_motion(fault_alone), std::invalid_argument);
 }
 
 TEST_CASE("what gives movers other targets rests while they drive by plans, and comes back after it") {
@@ -579,6 +583,9 @@ TEST_CASE("a stop of a plan stands only in a snapshot of a run that drives by pl
     const auto plans = text.find("\nplans ");
     text.erase(plans, text.find("\nend\n") - plans);
     text.replace(text.find("i4sim-state 9"), 13, "i4sim-state 8");
+    const std::string with_a_fault_word = "\nplanning 1 1 1 0\n";
+    REQUIRE(text.find(with_a_fault_word) != std::string::npos);
+    text.replace(text.find(with_a_fault_word), with_a_fault_word.size(), "\nplanning 1 1 1\n");
     std::istringstream state(text.substr(text.find('\n') + 1));
     CHECK_THROWS_WITH_AS(Simulation::restored(state), doctest::Contains("control's zone"),
                          std::runtime_error);
@@ -596,4 +603,49 @@ TEST_CASE("movers that drive by plans finish work without a contact, and no two 
         CHECK(simulation.motion().collisions() == 0);
         CHECK(simulation.production().completed() > 0);
     }
+}
+
+TEST_CASE("two plans that cross never meet, and do when the planner ignores the others' reservations") {
+    for (const bool ignores : {false, true}) {
+        CAPTURE(ignores);
+        auto simulation = crossing();
+        auto settings = driving();
+        if (ignores)
+            settings.planning.reservation_mutation = ReservationMutation::ignore_others;
+        simulation.configure_motion(settings);
+        std::size_t meetings = 0;
+        while ((simulation.fleet().movers[0].moving() || simulation.fleet().movers[1].moving()) &&
+               simulation.time() < 60) {
+            simulation.tick();
+            meetings += simulation.planning().check(simulation.fleet()).conflicts;
+        }
+        CHECK((meetings > 0) == ignores);
+        CHECK(simulation.motion().collisions() == 0);
+        check_goes_on(simulation, 200);
+    }
+}
+
+TEST_CASE(
+    "a fault in the reservations is stored with the run, and plans made with it are dropped without it") {
+    auto simulation = crossing();
+    simulation.tick();
+    CHECK(words_of(snapshot_of(simulation), "planning") ==
+          std::vector<std::string>{"planning", "1", "1", "1", "0"});
+    auto settings = driving();
+    settings.planning.reservation_mutation = ReservationMutation::ignore_others;
+    simulation.configure_motion(settings);
+    CHECK(simulation.planning().plans().empty());
+    simulation.tick();
+    REQUIRE(simulation.planning().check(simulation.fleet()).conflicts > 0);
+    const auto text = snapshot_of(simulation);
+    CHECK(words_of(text, "planning") == std::vector<std::string>{"planning", "1", "1", "1", "1"});
+    CHECK(restored(text).motion_settings().planning.reservation_mutation ==
+          ReservationMutation::ignore_others);
+    check_goes_on(simulation, 400);
+    auto unknown = text;
+    unknown.replace(unknown.find("\nplanning 1 1 1 1\n"), 18, "\nplanning 1 1 1 2\n");
+    CHECK_THROWS_AS(restored(unknown), std::runtime_error);
+    simulation.configure_motion(driving());
+    simulation.tick();
+    CHECK(simulation.planning().check(simulation.fleet()).conflicts == 0);
 }
