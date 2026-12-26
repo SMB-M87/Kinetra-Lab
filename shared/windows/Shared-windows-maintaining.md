@@ -42,7 +42,7 @@ That is why the labs take their mathematics and their chance from Kinetra. If a 
 
 ## The two compilers in CI
 
-The `windows` job of [ci.yml](https://github.com/SMB-M87/Kinetra-Lab/blob/main/.github/workflows/ci.yml) builds in two environments of MSYS2: UCRT64, which is GCC with its library, and CLANG64, which is Clang with another. Each finds faults the other does not.
+The `windows` job of [ci.yml](https://github.com/SMB-M87/Kinetra-Lab/blob/main/.github/workflows/ci.yml) builds in two environments of MSYS2: UCRT64, which is GCC with its library, and CLANG64, which is Clang with another. Each finds faults the other does not. Each runs as [three jobs with a third of the tests](Work-ci-jobs#windows).
 
 Both run on every pull request, and that costs time on purpose. MSYS2 installs whatever compiler is newest that day. A new one can thus break the build although nobody changed anything. With both in the gate this shows in the next pull request, whatever that is about. When a pull request ran only one of them, `main` stayed broken for the other during 18 runs in a row while 17 pull requests were merged.
 

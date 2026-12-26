@@ -41,9 +41,9 @@ One trap: when a quick test needs another test to prepare something (a CTest *fi
 
 ## The check in CI
 
-Lab's job `linux (build)` runs all these tests, the listed ones too. Afterwards `tools/quick/quick_budget.py` reads how long each took. It complains about two things:
+Lab's jobs `linux (build-1)` and `linux (build-2)` run all these tests, the listed ones too, each half of them. Afterwards `tools/quick/quick_budget.py` reads in each job how long its half took (`--part 1/2` and `--part 2/2`). It complains about two things:
 
-- **A quick test is too slow.** This job builds Release, where a test takes about a seventh of its time in Debug. The limit here is 0.4 seconds, which is about three seconds in Kinetra's job. A test over it runs again alone, and counts as slow only if it is slow then too.
+- **A quick test is too slow.** These jobs build Release, where a test takes about a seventh of its time in Debug. The limit here is 0.4 seconds, which is about three seconds in Kinetra's job. A test over it runs again alone, and counts as slow only if it is slow then too.
 - **A name on one of the two lists did not run.** The test was renamed, removed, disabled or skipped. Without this, a test could leave the quick selection and run nowhere.
 
 **The check does not see a test of one to three seconds in Debug.** A lower limit would also flag tests that are within the budget. So measure a new suite in Debug yourself.
