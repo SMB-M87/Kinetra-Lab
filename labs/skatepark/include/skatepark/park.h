@@ -24,6 +24,7 @@ struct ParkProblem {
     std::size_t part;
     std::optional<std::size_t> other;
     std::string text;
+    bool under_the_grass{};
 };
 
 bool may_carry(const Part &lower, const Part &upper);

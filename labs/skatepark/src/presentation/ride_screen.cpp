@@ -68,8 +68,13 @@ ui::Rect button_rect(RideAction action, Vec2 viewport) {
                                          : rects[static_cast<std::size_t>(found - screen_actions.begin())];
 }
 
-std::optional<RideAction> buttons_frame(ui::Frame &frame, Vec2 viewport, bool paused) {
-    const auto pressed = buttons_frame(frame, screen_buttons(paused), viewport);
+Vec2 ride_frame_times_origin(Vec2 viewport) {
+    return frame_times_origin(button_rects(screen_buttons(false), viewport), viewport);
+}
+
+std::optional<RideAction> buttons_frame(ui::Frame &frame, const kinetra::SettingsOverlay &settings,
+                                        Vec2 viewport, bool paused, ScreenWords &words) {
+    const auto pressed = buttons_frame(frame, settings, screen_buttons(paused), viewport, words);
     return pressed ? std::optional{screen_actions[*pressed]} : std::nullopt;
 }
 
@@ -114,8 +119,8 @@ std::vector<ui::StatusRow> status_rows(const ui::Theme &theme, const Told &told)
 }
 
 void strip_frame(ui::Frame &frame, Vec2 viewport, const TouchControls &controls,
-                 const std::vector<ui::StatusRow> &rows) {
-    strip_frame(frame, viewport, controls.free_span(viewport), rows, "skatepark.hud.strip");
+                 const std::vector<ui::StatusRow> &rows, ScreenWords &words) {
+    strip_frame(frame, viewport, controls.free_span(viewport), rows, "skatepark.hud.strip", words);
 }
 
 std::string card_of(PartKind kind) {
