@@ -1,0 +1,17 @@
+{
+  "lab": "dotio",
+  "description": "Gates per scenario on runs of half a second, for the CTest run: a filtered run names the scenarios its gates did not judge",
+  "seconds": 0.5,
+  "budgetSeconds": 10,
+  "scenarios": ["easy", "medium", "hard"],
+  "seeds": {"from": 1, "count": 10},
+  "baseline": "today",
+  "gates": [
+    {"metric": "overlap_ticks", "margin": 0.05, "scenarios": ["easy", "hard"]},
+    {"metric": "routeless_ticks", "margin": 0.05, "scenarios": "each"}
+  ],
+  "variants": {
+    "today": {},
+    "again": {}
+  }
+}
