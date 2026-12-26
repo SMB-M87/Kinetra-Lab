@@ -244,6 +244,7 @@
 - [Parking and leaving in i4sim](I4sim-parking)
 - [When a mover in i4sim gets stuck](I4sim-stalls)
 - [How i4sim's movers plan together](I4sim-planning)
+- [How i4sim's movers drive by planned routes](I4sim-planning-routes)
 
 </details>
 

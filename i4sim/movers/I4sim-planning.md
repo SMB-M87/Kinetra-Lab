@@ -16,7 +16,7 @@ Each mover finds its own way and steps around whoever it meets. That goes well u
 - [Known limits](#known-limits)
 - [Tests](#tests)
 
-[When a mover gets stuck](I4sim-stalls) · [i4sim](I4sim) · [Documentation index](Home)
+[Driving by planned routes](I4sim-planning-routes) · [When a mover gets stuck](I4sim-stalls) · [i4sim](I4sim) · [Documentation index](Home)
 
 ## Why looking ahead alone is not enough
 
@@ -33,9 +33,10 @@ You turn them on in the `planning` object of a variant in an [experiment](I4sim-
 | `waitForGraph` | Finds cycles and seals in every tick, and makes a mover step aside | `false` |
 | `detourClearance` | Plans a detour for the mover's box, not for a circle | `false` |
 | `assignment` | `"together"` divides [the work over all free movers at once](I4sim-production#all-orders-at-once) | `"nearest"` |
-| `planOnly` | Computes routes in space and time that nobody follows | `false` |
+| `planOnly` | Computes [routes in space and time](#routes-planned-in-time) that nobody follows | `false` |
+| `reservations` | Lets movers drive by those routes; [not on `main` yet](I4sim-planning-routes) | `false` |
 
-The first three are `PlanningSettings` in [model.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/model.h). `planOnly` exists only in the experiment tool.
+All but `planOnly` are `PlanningSettings` in [model.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/model.h). `planOnly` exists only in the experiment tool.
 
 ## Who waits for whom
 
@@ -76,13 +77,9 @@ With parking traffic on, the mover stays at its refuge as long as its parking pl
 
 ## Routes planned in time
 
-Better than solving a ring is never getting into one. For that a route has to say *when* a mover is where. `Planning` ([planning.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/planning.h)) makes such a plan for each mover, with Kinetra's [reservations in space and time](https://github.com/SMB-M87/Kinetra/wiki/Engine-simulation-reservations):
+Better than solving a ring is never getting into one. For that a route has to say *when* a mover is where. `Planning` makes such a plan for each mover, around the plans of the others, and claims the first seconds of it. `planOnly` runs it beside the factory, where nobody follows the plans, to measure whether they are sound and what they cost. With `reservations` the movers drive by them.
 
-- **Who goes first:** movers with a product, the oldest product first. The others plan around them.
-- **How far:** a plan runs to the goal but claims only its first 4 seconds. After 2 seconds it is made again. Claiming everything cost almost three times as much time.
-- **When:** at a new goal, when a mover is more than half a second of driving away from its plan, when a more important mover claims the same place, or when a place comes free.
-
-**No mover drives by its plan yet.** `planOnly` runs the planner beside the factory to measure whether the plans are sound and what they cost. `planned_conflicts` counts plans that would come too close to each other, and it has to be 0.
+[How i4sim's movers drive by planned routes](I4sim-planning-routes) tells how a plan is made and followed, what it gives, and what of it is still on its way to `main`.
 
 ## What it gives so far
 
@@ -95,7 +92,7 @@ Measured in December 2026 under the guarantee, on five floors with thirty seeds 
 
 The goals are a standstill of at most 10 seconds and a ring of at most 1 second, in *every* run. Both are just missed: with `waitForGraph` and `detourClearance` each in 2 of the 150 runs.
 
-The plans in time had no conflict in any of 300 runs of two minutes. On the largest floor the factory then runs at about 60 % of its speed, where 75 % is the goal.
+What driving by planned routes adds is [on its own page](I4sim-planning-routes#what-it-gives-so-far).
 
 ## Invariants and contracts
 
@@ -115,7 +112,7 @@ The plans in time had no conflict in any of 300 runs of two minutes. On the larg
 
 ## Tests
 
-`planning_tests.cpp` sets up pairs, rings and seals on small floors and requires that every mover reaches its own goal, also after a snapshot or a change of the floor halfway. `plan_only_tests.cpp` checks the plans, and lets movers drive by them in a test. `assignment_tests.cpp` compares the division of work with every other possible one.
+`planning_tests.cpp` sets up pairs, rings and seals on small floors and requires that every mover reaches its own goal, also after a snapshot or a change of the floor halfway. `assignment_tests.cpp` compares the division of work with every other possible one.
 
 ```sh
 ctest --preset dev -R '^kinetra_i4sim:'
