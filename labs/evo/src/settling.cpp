@@ -26,6 +26,26 @@ BuiltWords built_words(Craft craft) {
     }
     return {"built", "thing", "a"};
 }
+
+std::string_view craft_words(Craft craft) {
+    switch (craft) {
+    case Craft::fire:
+        return "fire";
+    case Craft::building:
+        return "building";
+    case Craft::farming:
+        return "farming";
+    case Craft::wheel:
+        return "the wheel";
+    case Craft::smelting:
+        return "smelting";
+    case Craft::engine:
+        return "the engine";
+    case Craft::mining:
+        break;
+    }
+    return "mining";
+}
 namespace {
 constexpr float pickup_reach = 2;
 constexpr std::uint64_t material_turn = 3;

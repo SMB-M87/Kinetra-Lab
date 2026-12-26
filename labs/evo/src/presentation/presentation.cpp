@@ -2157,35 +2157,28 @@ std::string_view event_card(EventKind kind) {
 }
 
 namespace {
-constexpr std::array<std::string_view, craft_count> craft_words{
-    "fire", "building", "farming", "the wheel", "smelting", "the engine", "mining"};
-
 std::string crafts_in_words(std::uint8_t known, std::string_view none) {
     std::string words;
     for (std::size_t rung = 0; rung < craft_count; ++rung)
         if ((known & static_cast<std::uint8_t>(ladder[rung])) != 0)
-            words += (words.empty() ? "" : ", ") + std::string(craft_words[rung]);
+            words += (words.empty() ? "" : ", ") + std::string(craft_words(ladder[rung]));
     return words.empty() ? std::string(none) : words;
 }
 }
 
 std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float now, float tick_seconds,
                                       const kinetra::ui::Motion &motion) {
-    const auto &crafts = craft_words;
     std::vector<FeedEntry> feed;
     const std::size_t shown = std::min(feed_length, chronicle.size());
     for (std::size_t index = chronicle.size(); index-- > chronicle.size() - shown;) {
         const auto &event = chronicle[index];
-        std::size_t rung = 0;
-        while (rung + 1 < craft_count && ladder[rung] != event.craft)
-            ++rung;
         std::string words;
         switch (event.kind) {
         case EventKind::camp_founded:
             words = "founded a camp";
             break;
         case EventKind::craft_found:
-            words = "found " + std::string(crafts[rung]);
+            words = "found " + std::string(craft_words(event.craft));
             break;
         case EventKind::fire_lit:
             words = "lit a fire";

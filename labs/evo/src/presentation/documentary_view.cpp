@@ -15,7 +15,9 @@
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/runtime/ui/draw.h>
 #include <kinetra/runtime/ui/widgets.h>
+#include <kinetra/simulation/physics.h>
 #include <kinetra/view/actions.h>
+#include <kinetra/view/ui/placement.h>
 #include <kinetra/view/ui/touch_target.h>
 
 #include <algorithm>
@@ -40,7 +42,6 @@ constexpr float edge = 6, line_step = 1.55f, name_clearance = 3, least_reach = 2
 constexpr float swap_gain = 0.5f, parent_step = 24, parent_margin = 4;
 constexpr std::array<float, 6> gaps{70, 45, 20, 8, 110, 160};
 constexpr float share_above = 0.6f, crossing = 4000;
-constexpr int line_steps = 16;
 
 using Lines = std::vector<std::string>;
 
@@ -54,26 +55,6 @@ std::string capital(std::string words) {
     if (!words.empty())
         words.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(words.front())));
     return words;
-}
-
-std::string_view craft_word(Craft craft) {
-    switch (craft) {
-    case Craft::fire:
-        return "fire";
-    case Craft::building:
-        return "building";
-    case Craft::farming:
-        return "farming";
-    case Craft::wheel:
-        return "the wheel";
-    case Craft::smelting:
-        return "smelting";
-    case Craft::engine:
-        return "the engine";
-    case Craft::mining:
-        break;
-    }
-    return "mining";
 }
 
 Lines with_first(std::string words, const Story &story, std::string_view first) {
@@ -167,23 +148,11 @@ Rect around(Vec2 center, float reach) {
     return {center - Vec2{reach, reach}, Vec2{reach, reach} * 2};
 }
 
-Rect kept_inside(Rect box, const Rect &window) {
-    const auto held = [](float at, float size, float low, float high) {
-        return std::max(low, std::min(at, high - size));
-    };
-    box.corner = {held(box.left(), box.size.x, window.left(), window.right()),
-                  held(box.top(), box.size.y, window.top(), window.bottom())};
-    return box;
-}
-
 bool crosses(const CaptionLine &line, std::span<const Rect> places) {
-    for (int step = 0; step <= line_steps; ++step) {
-        const auto at =
-            kinetra::lerp(line.from, line.to, static_cast<float>(step) / static_cast<float>(line_steps));
-        if (std::ranges::any_of(places, [&](const Rect &place) { return place.contains(at); }))
-            return true;
-    }
-    return false;
+    return std::ranges::any_of(places, [&](const Rect &place) {
+        return kinetra::swept_box_overlaps(line.from, line.to, {},
+                                           kinetra::box_body({place.corner, place.corner + place.size}));
+    });
 }
 
 struct Pixels {
@@ -317,7 +286,7 @@ std::vector<std::string> caption_lines(const Scene &scene) {
     case StoryKind::camp_founded:
         return with_first(settler + " founds a camp", story, first);
     case StoryKind::craft_found: {
-        const std::string craft(craft_word(story.craft.value_or(Craft::fire)));
+        const std::string craft(craft_words(story.craft.value_or(Craft::fire)));
         if (story.first && !story.subject)
             return {"A tribe is the first here", "to discover " + craft + "."};
         return with_first(settler + " discovers " + craft, story, first);
@@ -374,14 +343,14 @@ Rect caption_place(const CaptionRoom &room, Vec2 size, float scale, std::optiona
     taken.push_back(around(room.subject, room.reach));
     std::optional<Rect> kept;
     if (beside) {
-        kept = kept_inside({room.subject + *beside, size}, room.window);
+        kept = ui::kept_inside({room.subject + *beside, size}, room.window);
         if (shared_area(*kept, taken) <= 0)
             return *kept;
     }
     std::optional<Rect> best;
     float hidden = 0, crowded = 0;
     const auto consider = [&](Vec2 center) {
-        const auto box = kept_inside({center - size / 2, size}, room.window);
+        const auto box = ui::kept_inside({center - size / 2, size}, room.window);
         const float hides = shared_area(box, taken);
         const float crowds = shared_area(box, room.better_seen) +
                              (crosses(caption_line(room, box), room.taken) ? crossing : 0);
