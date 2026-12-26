@@ -169,9 +169,7 @@ class ChangeCheck {
                                    ? was.body.position
                                    : is.definition.position + is.body.half_extents;
             expect(is.body.position == place && is.previous_position == place, id + " jumped");
-            if (after_.motion_settings().planning.demand_parking)
-                check_parking(was, is);
-            else
+            if (!after_.motion_settings().planning.demand_parking)
                 expect(is.parking == is.definition.position + is.body.half_extents, id + " parks elsewhere");
             expect(is.body.velocity == Vec2{}, id + " does not stand still");
             expect(is.product == was.product && is.operator_held == was.operator_held,
@@ -184,6 +182,8 @@ class ChangeCheck {
                        after_.waiting(*now).current == before_.waiting(i).current,
                    id + " lost waiting time");
         }
+        if (after_.motion_settings().planning.demand_parking)
+            check_parking();
     }
     void check_orders() {
         const auto &old = before_.production(), &now = after_.production();
@@ -255,19 +255,48 @@ class ChangeCheck {
     std::vector<std::string> faults;
 
   private:
-    void check_parking(const Mover &was, const Mover &is) {
-        const auto &movers = after_.fleet().movers;
-        const auto &id = is.definition.id;
-        const auto exists = [&](Vec2 place) {
-            return std::ranges::any_of(movers, [&](const Mover &other) {
-                return other.body.half_extents == is.body.half_extents &&
-                       other.definition.position + other.body.half_extents == place;
-            });
+    void check_parking() {
+        const auto &fleet = after_.fleet();
+        const auto &movers = fleet.movers;
+        const Simulation fresh(after_.blueprint());
+        const auto start = [](const Mover &mover) {
+            return mover.definition.position + mover.body.half_extents;
         };
-        expect(exists(is.parking), id + " parks at no place of the floor");
-        expect(std::ranges::count(movers, is.parking, &Mover::parking) == 1, id + " shares its place");
-        expect(is.definition != was.definition || !exists(was.parking) || is.parking == was.parking,
-               id + " lost its place");
+        const auto before = [&](const Mover &mover) -> const Mover * {
+            const auto at = place_of(before_.fleet().movers, mover.definition);
+            return at && before_.fleet().movers[*at].definition == mover.definition
+                       ? &before_.fleet().movers[*at]
+                       : nullptr;
+        };
+        std::vector<bool> taken(movers.size());
+        for (std::size_t i = 0; i < movers.size(); ++i) {
+            const auto &is = movers[i];
+            const auto &id = is.definition.id;
+            const auto owner_of = [&](Vec2 place) {
+                return std::size_t(std::ranges::find_if(movers,
+                                                        [&](const Mover &other) {
+                                                            return other.body.half_extents ==
+                                                                       is.body.half_extents &&
+                                                                   start(other) == place;
+                                                        }) -
+                                   movers.begin());
+            };
+            const auto owner = owner_of(is.parking);
+            expect(owner < movers.size(), id + " parks at no place of the floor");
+            if (owner == movers.size())
+                continue;
+            expect(!taken[owner], id + " shares its place");
+            taken[owner] = true;
+            expect(fleet.enclosed[i] == fresh.fleet().enclosed[owner], id + " has another place's walls");
+            const auto *was = before(is);
+            if (!was) {
+                expect(is.parking == start(is), id + " parks elsewhere");
+                continue;
+            }
+            const auto old = owner_of(was->parking);
+            expect(old == movers.size() || !before(movers[old]) || is.parking == was->parking,
+                   id + " lost its place");
+        }
     }
     static bool near(double a, double b) { return std::abs(a - b) <= 1e-9 * std::max(1.0, std::abs(b)); }
     static const Product *find(const std::vector<Product> &orders, std::uint64_t id) {
