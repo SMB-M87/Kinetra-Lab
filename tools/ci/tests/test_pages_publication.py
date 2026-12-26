@@ -251,7 +251,7 @@ class OnePublicationPerMerge(unittest.TestCase):
 
     def test_every_merge_reaches_after_ci(self) -> None:
         ci = self.all["ci.yml"]
-        self.assertEqual(ci["on"]["push"], {"branches": ["main"]})
+        self.assertEqual(ci["on"]["push"], {"branches": ["main", "integration/**"]})
         run = self.all["after-ci.yml"]["on"]["workflow_run"]
         self.assertEqual(run["workflows"], [ci["name"]])
         self.assertEqual(run["types"], ["completed"])

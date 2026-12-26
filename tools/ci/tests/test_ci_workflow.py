@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
@@ -37,9 +38,10 @@ def checks_script() -> str:
 
 
 def run_checks(changes: str = "success", skip: str = "false", linux: str = "success",
-               windows: str = "success", web: str = "success", train_step: str = "false") -> int:
+               windows: str = "success", web: str = "success", train_step: str = "false",
+               train_run: str = "", train: str = "skipped") -> int:
     env = dict(os.environ, CHANGES=changes, SKIP=skip, TRAIN_STEP=train_step,
-               LINUX=linux, WINDOWS=windows, WEB=web)
+               LINUX=linux, WINDOWS=windows, WEB=web, TRAIN_RUN=train_run, TRAIN=train)
     done = subprocess.run(["bash", "-e", "-c", checks_script()], env=env,
                           capture_output=True, text=True, check=False)
     return done.returncode
@@ -53,7 +55,30 @@ class WindowsMatrixTests(unittest.TestCase):
     def test_every_windows_run_builds_with_gcc_and_with_clang(self) -> None:
         matrix = workflow()["jobs"]["windows"]["strategy"]["matrix"]
         self.assertEqual(matrix["msystem"], ["UCRT64", "CLANG64"])
-        self.assertEqual(set(matrix), {"msystem"})
+        self.assertEqual(set(matrix), {"msystem", "part"})
+
+    @unittest.skipIf(shutil.which("ctest") is None, "ctest is not installed")
+    def test_the_parts_together_run_every_test_once(self) -> None:
+        job = workflow()["jobs"]["windows"]
+        parts = job["strategy"]["matrix"]["part"]
+        self.assertIn(f"of {len(parts)})", job["name"])
+        names = [f"sample_{i}" for i in range(11)]
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "CTestTestfile.cmake").write_text(
+                "".join(f'add_test({name} "true")\n' for name in names), encoding="utf-8")
+            for preset in ("windows-native", "windows-native-slow"):
+                scripts = [s["run"] for s in job["steps"]
+                           if re.search(rf"ctest --preset {preset}(?![\w-])", s.get("run", ""))]
+                self.assertEqual(len(scripts), 1, preset)
+                ran: Counter = Counter()
+                for part in parts:
+                    stubs = 'cmake() { :; }\nctest() { shift 2; command ctest --test-dir "$SAMPLE" -N "$@"; }\n'
+                    done = subprocess.run(
+                        ["bash", "-e", "-c", stubs + scripts[0].replace("${{ matrix.part }}", str(part))],
+                        env=dict(os.environ, SAMPLE=folder), capture_output=True, text=True, check=True)
+                    ran.update(re.findall(r"^ +Test +#\d+: (\S+)$", done.stdout, re.M))
+                with self.subTest(preset=preset):
+                    self.assertEqual(ran, Counter(names))
 
     def test_no_entry_is_dropped_by_an_include_or_exclude(self) -> None:
         matrix = workflow()["jobs"]["windows"]["strategy"]["matrix"]
@@ -77,6 +102,41 @@ class WindowsMatrixTests(unittest.TestCase):
 
     def test_checks_needs_the_windows_job(self) -> None:
         self.assertIn("windows", workflow()["jobs"]["checks"]["needs"])
+
+
+@NEEDS_YAML
+class TheLinuxBuildInPartsTests(unittest.TestCase):
+    def script(self, command: str, entry: str) -> str:
+        found = [s for s in workflow()["jobs"]["linux"]["steps"] if re.search(command, s.get("run", ""))]
+        self.assertEqual(len(found), 1, command)
+        self.assertIn(f"matrix.check == '{entry}'", found[0]["if"])
+        return found[0]["run"].replace("${{ matrix.check }}", entry)
+
+    @unittest.skipIf(shutil.which("ctest") is None, "ctest is not installed")
+    def test_the_parts_together_run_every_test_once(self) -> None:
+        names = [f"sample_{i}" for i in range(11)]
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "CTestTestfile.cmake").write_text(
+                "".join(f'add_test({name} "true")\n' for name in names), encoding="utf-8")
+            for preset in ("ci", "ci-slow"):
+                ran: Counter = Counter()
+                for entry in build_entries():
+                    stubs = 'cmake() { :; }\nctest() { shift 2; command ctest --test-dir "$SAMPLE" -N "$@"; }\n'
+                    script = self.script(rf"ctest --preset {preset}(?![\w-])", entry)
+                    done = subprocess.run(["bash", "-e", "-c", stubs + script], check=True,
+                                          env=dict(os.environ, SAMPLE=folder), capture_output=True, text=True)
+                    ran.update(re.findall(r"^ +Test +#\d+: (\S+)$", done.stdout, re.M))
+                with self.subTest(preset=preset):
+                    self.assertEqual(ran, Counter(names))
+
+    def test_each_part_checks_the_budget_of_the_tests_it_ran(self) -> None:
+        parts = build_entries()
+        for number, entry in enumerate(parts, start=1):
+            with self.subTest(entry=entry):
+                expression = re.search(r"--part \$\{\{ (.*?) \}\}", self.script(r"quick_budget\.py", entry))
+                self.assertIsNotNone(expression)
+                told = evaluate(expression[1].replace("matrix.check", repr(entry)), "main")
+                self.assertEqual(told, f"{number}/{len(parts)}")
 
 
 @NEEDS_YAML
@@ -119,12 +179,19 @@ class ChecksTests(unittest.TestCase):
 TRAIN_STEP = "startsWith(github.event.pull_request.base.ref, 'integration/')"
 
 
+TRAIN_REF = "refs/heads/integration/evo-1198"
+
+
 def evaluate(expression: str, base_ref: str, event: str = "pull_request",
-             changes: str = "success", skip: str = "false") -> object:
+             changes: str = "success", skip: str = "false", train_run: str = "", ref: str = "") -> object:
     text = expression.strip().removeprefix("${{").removesuffix("}}")
     for name, value in {
         "github.event.pull_request.base.ref": base_ref,
+        "github.event.pull_request.base.sha": "base" if event == "pull_request" else "",
+        "github.event.before": "before" if event == "push" else "",
         "github.event_name": event,
+        "github.ref": ref or ("refs/pull/7/merge" if event == "pull_request" else "refs/heads/main"),
+        "needs.changes.outputs.train_run": train_run,
         "needs.changes.result": changes,
         "needs.changes.outputs.skip_build": skip,
         "steps.decide.outputs.skip_build": skip,
@@ -185,12 +252,72 @@ class TrainStepTests(unittest.TestCase):
         self.assertIs(concurrency["cancel-in-progress"], True)
         self.assertIn("|| github.ref }}", concurrency["group"])
 
+    def test_a_push_to_a_train_runs_what_a_pull_request_runs_and_no_more(self) -> None:
+        for job in self.HEAVY:
+            with self.subTest(job=job):
+                self.assertTrue(self.runs(job, "", event="push", ref=TRAIN_REF))
+        self.assertFalse(self.runs("bench", "", event="push", ref=TRAIN_REF))
+        self.assertEqual(linux_entries_on("push", TRAIN_REF), linux_entries_on("pull_request"))
+        for step in (s for job in ("linux", "windows") for s in workflow()["jobs"][job]["steps"]):
+            if "slow tests" in step.get("name", ""):
+                with self.subTest(step=step["name"]):
+                    condition = step["if"].replace("matrix.check", "'build-1'")
+                    self.assertFalse(evaluate(condition, "", "push", ref=TRAIN_REF))
+                    self.assertFalse(evaluate(condition, "main"))
+                    self.assertTrue(evaluate(condition, "", "push"))
+                    self.assertTrue(evaluate(condition, "", "workflow_dispatch", ref=TRAIN_REF))
+
+    def test_the_gate_of_a_trains_branch_is_not_the_check_that_main_requires(self) -> None:
+        name = workflow()["jobs"]["checks"]["name"]
+        self.assertEqual(evaluate(name, "", "push", ref=TRAIN_REF), "checks (train)")
+
+    def test_a_push_to_a_train_is_compared_with_main_and_not_with_the_step_before(self) -> None:
+        bases = [step["env"]["BASE"] for job in ("changes", "linux") for step in workflow()["jobs"][job]["steps"]
+                 if "BASE" in step.get("env", {})]
+        self.assertEqual(len(bases), 4)
+        for base in bases:
+            self.assertEqual(evaluate(base, "", "push", ref=TRAIN_REF), "origin/main")
+            self.assertEqual(evaluate(base, "", "push"), "before")
+            self.assertEqual(evaluate(base, "main"), "base")
+
+    def test_a_train_reads_the_run_of_its_branch_and_builds_nothing(self) -> None:
+        for job in self.HEAVY:
+            with self.subTest(job=job):
+                self.assertFalse(self.runs(job, "main", train_run="42"))
+        skipped = dict.fromkeys(("linux", "windows", "web"), "skipped")
+        for result, passes in (("success", True), ("failure", False), ("cancelled", False), ("skipped", False)):
+            with self.subTest(result=result):
+                self.assertEqual(run_checks(train_run="42", train=result, **skipped) == 0, passes)
+        self.assertNotEqual(run_checks(changes="failure", train_run="42", train="success", **skipped), 0)
+
+    def test_only_a_train_that_leaves_ci_alone_looks_for_a_run_with_the_script_of_kinetras_main(self) -> None:
+        jobs = workflow()["jobs"]
+        step = next(s for s in jobs["changes"]["steps"] if s.get("id") == "train")
+        for own, head, repo, looks in (("false", "integration/x", "o/r", True), ("true", "integration/x", "o/r", False),
+                                       ("", "integration/x", "o/r", False), ("false", "feat/x", "o/r", False),
+                                       ("false", "integration/x", "fork/r", False)):
+            condition = step["if"]
+            for name, value in {"steps.decide.outputs.own_gate": own, "github.event.pull_request.head.ref": head,
+                                "github.event.pull_request.head.repo.full_name": repo,
+                                "github.repository": "o/r"}.items():
+                condition = condition.replace(name, repr(value))
+            with self.subTest(own=own, head=head, repo=repo):
+                self.assertIs(bool(evaluate(condition, "main")), looks)
+        self.assertNotIn("external/Kinetra", step["run"])
+        self.assertEqual(jobs["train"]["steps"][0]["with"], {"repository": "SMB-M87/Kinetra", "ref": "main"})
+
+    def test_the_trains_job_waits_as_long_as_the_run_it_follows_may_take(self) -> None:
+        jobs = workflow()["jobs"]
+        longest = max(jobs[job]["timeout-minutes"] for job in self.HEAVY)
+        self.assertGreaterEqual(jobs["train"]["timeout-minutes"],
+                                jobs["changes"]["timeout-minutes"] + longest + jobs["checks"]["timeout-minutes"])
+
 
 @NEEDS_YAML
 class EveryJobAndTheGateTests(unittest.TestCase):
     def jobs_that_run(self, base_ref: str) -> set[str]:
         return {name for name, job in workflow()["jobs"].items()
-                if name not in ("changes", "checks")
+                if name not in ("changes", "checks", "train")
                 and ("if" not in job or evaluate(job["if"], base_ref))}
 
     def test_no_job_but_the_light_checks_and_the_gate_runs_on_a_train_step(self) -> None:
@@ -199,7 +326,7 @@ class EveryJobAndTheGateTests(unittest.TestCase):
     def test_the_gate_waits_for_every_job_of_a_pull_request_into_main(self) -> None:
         jobs = self.jobs_that_run("main")
         self.assertTrue(jobs, "no job builds a pull request into main")
-        self.assertEqual(set(workflow()["jobs"]["checks"]["needs"]), jobs | {"changes"})
+        self.assertEqual(set(workflow()["jobs"]["checks"]["needs"]), jobs | {"changes", "train"})
 
     def test_one_build_job_without_success_fails_a_pull_request_into_main(self) -> None:
         for job in ("linux", "windows", "web"):
@@ -268,12 +395,26 @@ class PyYamlWhereCtestRunsPythonTests(unittest.TestCase):
 
     def test_every_main_entry_that_runs_ctest_with_python_installs_pyyaml(self) -> None:
         running = entries_that_run_ctest()
-        self.assertTrue({"build", "coverage"} <= running, running)
+        self.assertTrue({"build-1", "build-2", "coverage"} <= running, running)
         for entry in sorted(running):
             with self.subTest(entry=entry):
                 packages = installed_by(entry)
                 if any(p == "python3" or p.startswith("python3-") for p in packages):
                     self.assertIn("python3-yaml", packages)
+
+    def test_every_list_of_packages_belongs_to_an_entry(self) -> None:
+        script = next(s["run"] for s in workflow()["jobs"]["linux"]["steps"] if "apt-get" in s.get("run", ""))
+        named = re.findall(r"(?m)^ *([\w-]+\*?)\) extra=", script)
+        self.assertGreater(len(named), 3)
+        for pattern in named:
+            with self.subTest(pattern=pattern):
+                self.assertTrue([entry for entry in main_linux_entries() if fnmatch.fnmatchcase(entry, pattern)])
+
+    def test_every_part_of_the_full_build_installs_what_it_builds_and_checks_with(self) -> None:
+        for entry in build_entries():
+            with self.subTest(entry=entry):
+                self.assertLessEqual({"libsdl2-dev", "libgl1-mesa-dri", "python3-venv", "python3-yaml"},
+                                     set(installed_by(entry)))
 
     def test_a_cmake_workflow_step_counts_as_running_ctest(self) -> None:
         self.assertTrue(RUNS_CTEST.search("cmake --workflow --preset fuzz"))
@@ -292,6 +433,14 @@ LEFT_OUT_OF_THE_SANITIZERS = {"soak", "release-shot"}
 
 def sanitizer_entries() -> list[str]:
     return [entry for entry in main_linux_entries() if entry.startswith("sanitizers")]
+
+
+def build_entries() -> list[str]:
+    return [entry for entry in main_linux_entries() if entry.startswith("build-")]
+
+
+def windows_parts() -> list[int]:
+    return workflow()["jobs"]["windows"]["strategy"]["matrix"]["part"]
 
 
 def sanitizer_step() -> dict:
@@ -344,16 +493,27 @@ def main_run_of(entry: str, text: str) -> str:
         "${{ github.run_attempt }}", "1")
 
 
+SAVE_THE_CACHE = "Save the compiler cache (main, and a pull request that compiled much anew)"
+
+
+def cache_key(entry: str, key: str) -> str:
+    def fill(found: re.Match) -> str:
+        return str(evaluate(found[1].replace("matrix.check", repr(entry)).replace("github.run_id", "2")
+                            .replace("github.run_attempt", "1"), "", "push"))
+
+    return re.sub(r"\$\{\{(.*?)\}\}", fill, key)
+
+
 def for_entry(expression: str, entry: str) -> object:
     return evaluate(expression.replace("matrix.check", repr(entry)), "", "push")
 
 
-def linux_entries_on(event: str) -> list[str]:
+def linux_entries_on(event: str, ref: str = "") -> list[str]:
     expression = workflow()["jobs"]["linux"]["strategy"]["matrix"]["check"]
     inner = re.fullmatch(r"\$\{\{ fromJSON\((.*)\) \}\}", expression)
     if inner is None:
         raise AssertionError(f"the matrix is not one fromJSON expression: {expression!r}")
-    return json.loads(evaluate(inner[1], "main", event))
+    return json.loads(evaluate(inner[1], "main", event, ref=ref))
 
 
 def sample_test(name: str, labels: str, *command: str, **properties: str) -> str:
@@ -416,15 +576,16 @@ class ASanitizerEntryOnItsOwnTests(unittest.TestCase):
 @NEEDS_YAML
 class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
     def test_a_pull_request_leaves_them_out_and_main_and_a_manual_run_have_them_all(self) -> None:
-        self.assertEqual(linux_entries_on("pull_request"), ["build", "clang-tidy"])
+        self.assertEqual(linux_entries_on("pull_request"), ["build-1", "build-2", "headless", "clang-tidy"])
         for event in ("push", "workflow_dispatch"):
             with self.subTest(event=event):
                 self.assertEqual(Counter(linux_entries_on(event)), Counter(
-                    ["build", "clang-tidy", "fuzz", "coverage", *sanitizer_entries()]))
+                    ["build-1", "build-2", "headless", "clang-tidy", "fuzz", "coverage", *sanitizer_entries()]))
         self.assertGreaterEqual(len(sanitizer_entries()), 2)
 
-    def test_a_full_asan_or_coverage_build_fits_its_cache_and_the_others_keep_the_small_one(self) -> None:
-        full_build_in_mb = {**dict.fromkeys(sanitizer_entries(), 290), "coverage": 282}
+    def test_a_full_build_fits_its_cache_and_the_small_ones_keep_the_small_one(self) -> None:
+        full_build_in_mb = {**dict.fromkeys(sanitizer_entries(), 290), "coverage": 282,
+                            **dict.fromkeys(build_entries(), 100)}
         self.assertLessEqual(set(full_build_in_mb), set(main_linux_entries()))
         size = workflow()["jobs"]["linux"]["env"]["CCACHE_MAXSIZE"]
         for entry in main_linux_entries():
@@ -436,16 +597,18 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
                 else:
                     self.assertEqual(limit, "100M")
 
-    def test_an_entry_restores_the_cache_it_saved_and_never_another_entrys(self) -> None:
+    def test_an_entry_restores_its_own_cache_and_the_parts_of_one_build_share_one(self) -> None:
         steps = {s["name"]: s["with"] for s in workflow()["jobs"]["linux"]["steps"]
                  if str(s.get("uses", "")).startswith("actions/cache/")}
-        restore, save = steps["Restore the compiler cache"], steps["Save the compiler cache (main only)"]
+        restore, save = steps["Restore the compiler cache"], steps[SAVE_THE_CACHE]
         self.assertEqual(restore["path"], save["path"])
-        saved = {entry: main_run_of(entry, save["key"]) for entry in main_linux_entries()}
+        self.assertEqual(restore["key"], save["key"])
+        saved = {entry: cache_key(entry, save["key"]) for entry in main_linux_entries()}
         for entry in main_linux_entries():
             with self.subTest(entry=entry):
-                prefix = main_run_of(entry, restore["restore-keys"])
-                self.assertEqual([other for other, key in saved.items() if key.startswith(prefix)], [entry])
+                prefix = cache_key(entry, restore["restore-keys"])
+                family = next((parts for parts in (sanitizer_entries(), build_entries()) if entry in parts), [entry])
+                self.assertEqual([other for other, key in saved.items() if key.startswith(prefix)], family)
 
     def test_no_step_replaces_the_cache_limit_of_its_entry(self) -> None:
         for step in workflow()["jobs"]["linux"]["steps"]:
@@ -462,18 +625,50 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
                                   capture_output=True, text=True)
             self.assertEqual(done.returncode, 0, done.stderr)
             variables = dict(line.split("=", 1) for line in told.read_text().splitlines())
-            for name in ("Restore the compiler cache", "Save the compiler cache (main only)"):
+            for name in ("Restore the compiler cache", SAVE_THE_CACHE):
                 with self.subTest(step=name):
                     self.assertEqual(Path(variables["CCACHE_DIR"]), Path(tmp) / steps[name]["with"]["path"])
 
-    def test_every_entry_stores_its_cache_on_a_push_to_main_only(self) -> None:
-        save = next(s for s in workflow()["jobs"]["linux"]["steps"]
-                    if s.get("name") == "Save the compiler cache (main only)")
-        for entry in main_linux_entries():
-            condition = save["if"].replace("matrix.check", repr(entry))
-            for event, stores in (("push", True), ("pull_request", False), ("workflow_dispatch", False)):
-                with self.subTest(entry=entry, event=event):
-                    self.assertIs(evaluate(condition, "main", event), stores)
+    def stores(self, job: str, event: str, many: bool, ref: str = "", **matrix: object) -> bool:
+        save = next(s for s in workflow()["jobs"][job]["steps"] if s.get("name") == SAVE_THE_CACHE)
+        condition = save["if"].replace("steps.compiled.outputs.many", repr("true" if many else "false"))
+        for name, value in matrix.items():
+            condition = condition.replace(f"matrix.{name}", repr(value))
+        return bool(evaluate(condition, "main", event, ref=ref))
+
+    def test_a_push_to_main_stores_one_cache_per_kind_of_build(self) -> None:
+        for many in (False, True):
+            stored = [entry for entry in main_linux_entries() if self.stores("linux", "push", many, check=entry)]
+            self.assertEqual(stored, [entry for entry in main_linux_entries()
+                                      if entry not in sanitizer_entries()[1:] + build_entries()[1:]])
+            self.assertEqual([part for part in windows_parts() if self.stores("windows", "push", many, part=part)], [1])
+
+    def test_a_pull_request_and_a_train_store_a_cache_only_after_compiling_much(self) -> None:
+        for event, ref in (("pull_request", ""), ("push", TRAIN_REF)):
+            with self.subTest(event=event):
+                entries = linux_entries_on(event, ref)
+                self.assertEqual([e for e in entries if self.stores("linux", event, True, ref, check=e)],
+                                 ["build-1", "headless"])
+                self.assertEqual([e for e in entries if self.stores("linux", event, False, ref, check=e)], [])
+                self.assertEqual([p for p in windows_parts() if self.stores("windows", event, True, ref, part=p)], [1])
+                self.assertFalse(self.stores("windows", event, False, ref, part=1))
+
+    def test_a_manual_run_stores_no_cache(self) -> None:
+        self.assertFalse(self.stores("linux", "workflow_dispatch", True, check="build-1"))
+        self.assertFalse(self.stores("windows", "workflow_dispatch", True, part=1))
+
+    def test_much_is_a_tenth_of_what_was_compiled(self) -> None:
+        for job in ("linux", "windows"):
+            script = next(s for s in workflow()["jobs"][job]["steps"] if s.get("id") == "compiled")["run"]
+            for misses, direct, preprocessed, many in ((0, 0, 0, "false"), (9, 91, 0, "false"), (10, 80, 10, "true"),
+                                                       (10, 90, 1, "false"), (5, 0, 0, "true")):
+                stub = (f"ccache() {{ printf 'cache_miss\\t{misses}\\ndirect_cache_hit\\t{direct}\\n"
+                        f"preprocessed_cache_hit\\t{preprocessed}\\n'; }}\n")
+                with self.subTest(job=job, misses=misses), tempfile.TemporaryDirectory() as folder:
+                    output = Path(folder) / "output"
+                    subprocess.run(["bash", "-e", "-c", stub + script], check=True, capture_output=True,
+                                   env=dict(os.environ, GITHUB_OUTPUT=str(output)))
+                    self.assertEqual(output.read_text(), f"many={many}\n")
 
     def test_a_break_in_any_one_of_them_turns_main_red_and_is_named(self) -> None:
         name, step = workflow()["jobs"]["linux"]["name"], sanitizer_step()["name"]
