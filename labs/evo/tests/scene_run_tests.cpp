@@ -114,6 +114,19 @@ TEST_CASE(
     CHECK(same(asked.scenes.back(), list.scenes[1]));
 }
 
+TEST_CASE("a line that dies out has its last scenes in the list, also where a window would stop the world "
+          "(#647)") {
+    auto settings = evo::regions_settings(evo::Region::meadow);
+    settings.lifespan = 15;
+    Application application(evo::World{settings, 3, evo::graduate_founders(evo::stored_schools())});
+    application.stop_at_end = true;
+    const auto list = evo::list_scenes(application, 25);
+    REQUIRE_FALSE(list.scenes.empty());
+    CHECK(list.scenes.back().scene.story.kind == StoryKind::old_age);
+    CHECK(list.scenes.back().steps == 20 * second);
+    CHECK(application.world().creatures().empty());
+}
+
 TEST_CASE("the film of a scene begins four seconds before its event, or with the world, tells it at its tick "
           "and never before, and ends with it (#647)") {
     const auto list = scenes_of(one_line(), 30);

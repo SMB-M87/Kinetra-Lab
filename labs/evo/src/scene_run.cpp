@@ -36,6 +36,7 @@ std::string words_of(const Scene &scene) {
 
 SceneRun::SceneRun(Application &application) : application_(application) {
     camera_.viewport = viewport;
+    application_.stop_at_end = false;
     application_.set_documentary(true);
 }
 
