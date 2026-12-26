@@ -948,14 +948,14 @@ try: Watch which ford the next grazers take.
 ```card id=evo.chronicle.named_birth
 title: A named creature had a child
 what: A creature with a name had a child; its later children count up in the same line.
-why: Only those with a name are told, so the chronicle does not fill with every birth.
+why: Only those with a name are told; a line sent from elsewhere is told by its own panel.
 try: Name a creature and count its children here.
 ```
 
 ```card id=evo.chronicle.named_death
 title: A named creature died
 what: How a creature with a name died: it starved, died of old age or was caught by a hunter.
-why: A name makes its end worth telling; the others only count in the census.
+why: A name makes its end worth telling; a line sent from elsewhere is told by its own panel.
 try: Look for its body: the mark on it says the same.
 ```
 
