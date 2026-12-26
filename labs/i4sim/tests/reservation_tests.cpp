@@ -77,6 +77,25 @@ Simulation crossing() {
     return simulation;
 }
 
+Simulation meeting_in_a_hall() {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    const Vec2 left{100, 100}, right{2500, 700};
+    Blueprint floor;
+    floor.name = "hall";
+    floor.dimension = {2600, 800};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.movers = {{"0", Model::apm4220, left - half}, {"1", Model::apm4220, right - half}};
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(driving());
+    REQUIRE(simulation.move_to(0, right));
+    REQUIRE(simulation.move_to(1, left));
+    simulation.run();
+    return simulation;
+}
+
 std::vector<std::string> words_of(const std::string &text, const std::string &tag) {
     std::istringstream line(text.substr(text.find('\n' + tag + ' ') + 1));
     std::string words;
@@ -777,6 +796,7 @@ TEST_CASE("the rules that rest make no difference to movers that drive by plans,
     };
     same_run(crossing(), 800);
     same_run(on_floor("4320x2400"), 400);
+    same_run(meeting_in_a_hall(), 800);
 }
 
 TEST_CASE("the bodies of two movers never overlap anywhere on their claims, while a run is disturbed") {
