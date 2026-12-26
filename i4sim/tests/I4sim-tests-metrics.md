@@ -50,7 +50,7 @@ A mover that waits for its turn at a station is no problem. One that waits in a 
 
 `longest_standstill_s` is the longest time one mover stood still. `wait_cycles` and `seals` count how often a ring or a seal closed, `late_` how many of them lasted over a second, and `longest_` the longest. One ends when a mover in it gets 10 millimeters further or has another goal. The columns that end in `_timers` count how often a timer set off a remedy, and `empty_travel_m` is the way driven without a product.
 
-The columns that begin with `plan`, and `planned_conflicts`, are about [routes planned in time](I4sim-planning#routes-planned-in-time). They are 0 unless a variant asks for `planOnly`.
+The columns that begin with `plan`, and `planned_conflicts`, are about [routes planned in time](I4sim-planning-routes#when-a-plan-is-made-again). They are 0 unless a variant asks for `planOnly` or `reservations`.
 
 ## Contacts and cuts
 

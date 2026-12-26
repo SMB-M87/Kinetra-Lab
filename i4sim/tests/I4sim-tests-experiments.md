@@ -63,7 +63,9 @@ They are in [labs/i4sim/experiments](https://github.com/SMB-M87/Kinetra-Lab/tree
 | `planning.json` | Plain routes, routes around the crowd, and every policy, under the guarantee; 450 runs of 600 s | [What each wait is behind](I4sim-tests-metrics#what-a-wait-is-behind), as the starting point for planning. It does not pass |
 | `planning-graph.json`, `planning-assignment.json` | Every policy, with and without planning switches; 600 and 300 runs of 600 s | [What planning together gives](I4sim-planning#what-it-gives-so-far). Neither passes yet: a few standstills last too long |
 | `planning-shut-in.json` | Two long runs in which a mover once waited 89 and 150 seconds | A free mover whose parking place is shut in |
-| `plan-only.json` | Routes planned in time beside the factory, 300 runs of 120 s | [No two plans may collide](I4sim-planning#routes-planned-in-time) |
+| `plan-only.json` | Routes planned in time beside the factory, 300 runs of 120 s | [No two plans may collide](I4sim-planning-routes#can-the-check-fail) |
+| `reservations.json`, `reservations-heat.json` | Movers that drive by planned routes, against plain routes and against routes around the crowd; 300 runs of 600 s each | [What planned routes give](I4sim-planning-routes#what-it-gives-so-far). Not on `main` yet, and `reservations.json` does not pass: a few standstills last too long |
+| `reservations-mutation.json` | The same movers, and a planner that ignores the others; 450 runs of 600 s | Not on `main` yet. It has to fail, [on purpose](I4sim-planning-routes#can-the-check-fail) |
 | `paths.json` | Today's routes on five floors, thirty seeds | How much movers turn, as the starting point for smoother routes. Its variant `smoothed` is still empty, so the experiment does not pass |
 | `disruption-smoke.json` | One floor undisturbed, with a broken mover and a stopped station, and with a closed aisle and a rush | Scripted [disruptions](I4sim-disruptions) in an experiment |
 
