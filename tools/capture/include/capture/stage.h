@@ -1,4 +1,5 @@
 #pragma once
+#include "evo/scene_run.h"
 #include "launcher/applications.h"
 #include "reversi/match.h"
 #include "reversi/presentation/session.h"
@@ -10,6 +11,7 @@
 #include <kinetra/view/ui/explain.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <initializer_list>
@@ -23,9 +25,6 @@ namespace demo {
 class Application;
 }
 namespace dotio {
-class Application;
-}
-namespace evo {
 class Application;
 }
 
@@ -82,6 +81,7 @@ class Stage {
     void film() { frame_steps_ = film_steps_per_frame; }
     void record(int frames, const FrameScript &script);
     void record_until(int limit, const FrameScript &script, const std::function<bool()> &done);
+    void record_scene(evo::World world, std::uint64_t seconds, const evo::SceneChoice &wanted);
     int frames_per_second() const { return steps_per_second / frame_steps_; }
     void write_frame() const;
 
@@ -97,6 +97,8 @@ class Stage {
     void release();
     kinetra::Input state() const;
     kinetra::Vec2 settings_point(std::string_view label) const;
+    void begin_clip() const;
+    void write_picture(int number) const;
     void save(const std::filesystem::path &path) const;
 
     kinetra::Runtime &runtime_;
