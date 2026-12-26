@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
@@ -400,6 +401,20 @@ class PyYamlWhereCtestRunsPythonTests(unittest.TestCase):
                 packages = installed_by(entry)
                 if any(p == "python3" or p.startswith("python3-") for p in packages):
                     self.assertIn("python3-yaml", packages)
+
+    def test_every_list_of_packages_belongs_to_an_entry(self) -> None:
+        script = next(s["run"] for s in workflow()["jobs"]["linux"]["steps"] if "apt-get" in s.get("run", ""))
+        named = re.findall(r"(?m)^ *([\w-]+\*?)\) extra=", script)
+        self.assertGreater(len(named), 3)
+        for pattern in named:
+            with self.subTest(pattern=pattern):
+                self.assertTrue([entry for entry in main_linux_entries() if fnmatch.fnmatchcase(entry, pattern)])
+
+    def test_every_part_of_the_full_build_installs_what_it_builds_and_checks_with(self) -> None:
+        for entry in build_entries():
+            with self.subTest(entry=entry):
+                self.assertLessEqual({"libsdl2-dev", "libgl1-mesa-dri", "python3-venv", "python3-yaml"},
+                                     set(installed_by(entry)))
 
     def test_a_cmake_workflow_step_counts_as_running_ctest(self) -> None:
         self.assertTrue(RUNS_CTEST.search("cmake --workflow --preset fuzz"))

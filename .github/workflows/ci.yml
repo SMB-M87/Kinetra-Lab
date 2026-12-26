@@ -241,7 +241,7 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: |
           case "${{ matrix.check }}" in
-            build) extra="libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 python3-venv python3-yaml" ;;
+            build-*) extra="libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 python3-venv python3-yaml" ;;
             headless) extra="python3-venv python3-yaml" ;;
             fuzz) extra="clang libclang-rt-18-dev" ;;
             coverage) extra="python3-venv python3-yaml" ;;
