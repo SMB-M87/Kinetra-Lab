@@ -5,6 +5,7 @@
 #include <kinetra/simulation/math.h>
 
 #include <cmath>
+#include <ranges>
 #include <set>
 
 using namespace skatepark;
@@ -24,6 +25,14 @@ Park slope_to_a_platform(float rise, float run) {
         {.kind = PartKind::platform,
          .place = {deep / 2, 0},
          .sizes = {{Size::length, deep}, {Size::width, wide}, {Size::height, rise}}}};
+}
+
+Park turned(Park park, int turn) {
+    for (auto &part : park) {
+        part.place = heading(turn) * part.place.x + kinetra::perpendicular(heading(turn)) * part.place.y;
+        part.turn = (part.turn + turn) % turns;
+    }
+    return park;
 }
 
 }
@@ -493,6 +502,121 @@ TEST_CASE("A rider alone rides a part whose only run-up is a slope where nobody 
         for (int tick = 0; tick < 40 * feel::ticks_per_second && riders.rides(0)[1] == 0; ++tick)
             riders.step();
         CHECK(riders.rides(0)[1] > 0);
+    }
+}
+
+TEST_CASE("A run-up climbs as much whichever way the park is turned") {
+    for (int turn = 0; turn < turns; ++turn) {
+        CAPTURE(turn);
+        for (const bool climbs : {true, false}) {
+            CAPTURE(climbs);
+            const auto park = turned(slope_to_a_platform(0.6f, climbs ? 2.5f : 5.5f), turn);
+            REQUIRE(park_problems(park).empty());
+            const Lines lines(park, park_scene(park));
+            REQUIRE(lines.lines().size() == 1);
+            const auto &line = lines.lines().front();
+            CHECK(kinetra::dot(line.way, heading(turn)) > 0.99f);
+            CHECK(line.uphill == climbs);
+        }
+    }
+}
+
+TEST_CASE("A plan in one go that runs out of time on its way to the run-up ends there, without a crossing") {
+    const auto park = small_park();
+    const auto place = park_scene(park);
+    const Lines lines(park, place);
+    const auto line = std::ranges::find_if(lines.lines(), [&](const Line &found) {
+        return park[found.part].kind == PartKind::kicker && kinetra::dot(heading(0), found.way) > 0.99f;
+    });
+    REQUIRE(line != lines.lines().end());
+    const kinetra::Vec2 far_behind = line->at(-line->half_length - 6, 0),
+                        run_up = line->at(-line->half_length - 1, 0);
+    const Plan plan{.line = *line, .speed = 2, .seconds = 1, .route = lines.route(far_behind, run_up)};
+    REQUIRE(plan.in_one_go());
+    Rider rider(place.scene, {.place = far_behind});
+    Pilot pilot(lines, plan);
+    float seconds = 0;
+    bool over = false;
+    while (seconds < 10 && !pilot.finished()) {
+        rider.step(place.scene, pilot.steer(rider));
+        seconds += feel::tick_seconds;
+        over = over || line->over(place_of(rider));
+    }
+    CHECK(pilot.finished());
+    CHECK_FALSE(over);
+    CHECK(seconds == doctest::Approx(plan.seconds).epsilon(0.05));
+}
+
+TEST_CASE("Riders are booked at every tick, rolling or resting, and no two bookings come too close" *
+          doctest::test_suite("long")) {
+    for (const auto &park : {reference_park(), bump_aslant(18)}) {
+        CAPTURE(park.size());
+        Riders riders(park, 8, 1);
+        REQUIRE(riders.count() >= 7);
+        const auto booked_at = [&riders](std::size_t rider, double when) {
+            std::vector<kinetra::Vec2> places;
+            for (const auto &stretch : riders.booked(rider))
+                if (stretch.start <= when && when <= stretch.end)
+                    places.push_back(kinetra::position_at(stretch, when));
+            return places;
+        };
+        float farthest = 0, nearest = std::numeric_limits<float>::max();
+        int not_booked = 0;
+        for (int tick = 0; tick < 30 * feel::ticks_per_second; ++tick) {
+            riders.step();
+            const double now = static_cast<double>(riders.ticks()) / feel::ticks_per_second;
+            for (std::size_t i = 0; i < riders.count(); ++i) {
+                const auto places = booked_at(i, now);
+                if (places.empty()) {
+                    ++not_booked;
+                    continue;
+                }
+                const auto here = place_of(riders.rider(i));
+                farthest =
+                    std::max(farthest, std::ranges::min(places | std::views::transform([here](auto place) {
+                                                            return kinetra::distance(here, place);
+                                                        })));
+            }
+            if (tick % (feel::ticks_per_second / 2) != 0)
+                continue;
+            for (int ahead = 0; ahead < 150; ++ahead) {
+                const double then = now + 0.1 * ahead;
+                std::vector<std::vector<kinetra::Vec2>> places;
+                for (std::size_t i = 0; i < riders.count(); ++i) {
+                    places.push_back(booked_at(i, then));
+                    not_booked += places.back().empty() ? 1 : 0;
+                    for (std::size_t other = 0; other < i; ++other)
+                        for (const auto mine : places[i])
+                            for (const auto theirs : places[other])
+                                nearest = std::min(nearest, kinetra::distance(mine, theirs));
+                }
+            }
+        }
+        CHECK(not_booked == 0);
+        CHECK(farthest <= Riders::spare_room / 2 + 0.001f);
+        CHECK(nearest >= 2 * Riders::room + Riders::spare_room - 0.001f);
+    }
+}
+
+TEST_CASE("Riders who get in each other's way still ride only what a player could with the same controls" *
+          doctest::test_suite("long")) {
+    for (const auto &park : {reference_park(), bump_aslant(18)}) {
+        CAPTURE(park.size());
+        const auto whole = park_scene(park);
+        Riders riders(park, 8, 1);
+        REQUIRE(riders.count() >= 7);
+        std::vector<Rider> players;
+        for (std::size_t i = 0; i < riders.count(); ++i)
+            players.push_back(riders.rider(i));
+        for (int tick = 0; tick < 30 * feel::ticks_per_second; ++tick) {
+            riders.step();
+            for (std::size_t i = 0; i < players.size(); ++i) {
+                players[i].step(whole.scene, riders.controls(i));
+                CAPTURE(tick);
+                CAPTURE(i);
+                REQUIRE(players[i].state().fingerprint() == riders.rider(i).state().fingerprint());
+            }
+        }
     }
 }
 
