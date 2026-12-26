@@ -60,6 +60,6 @@ Comparing several settings at once does not exist. To compare many variants over
 
 `ComparedRun` ([compare.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/control/compare.h)) owns run B. The function `compared` takes A's settings and a choice and returns B's; it turns exactly that one. B is built by the same function that a restart uses, so everything else is equal by construction.
 
-`ComparedRun::follow` carries A's speed, pause, systems and settings over to B, and builds B anew after a restart. `ComparedRun::mirror` hands B each disruption just before the tick at which A had it. The splitting of the window and the stepping in lockstep are [shared Lab code](Labs#shared-lab-code), which other labs can use as well.
+`ComparedRun::follow` carries A's speed, pause, systems and settings over to B, and builds B anew after a restart. `ComparedRun::mirror` hands B each disruption just before the tick at which A had it, and leaves out one whose mover, station or aisle B does not have. The splitting of the window and the stepping in lockstep are [shared Lab code](Labs#shared-lab-code), which other labs can use as well.
 
 To add a setting to the list, add a `CompareChoice` and give it its entry in `compare_choices`, `compared`, `compare_name` and `compare_value`, and a card. [Changing i4sim](I4sim-changing) has the full table.

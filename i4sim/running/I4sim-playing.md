@@ -17,7 +17,7 @@ You choose a factory floor, press RUN and watch. From there you can move around,
 
 ## Choosing a floor
 
-i4sim opens on pages of cards. The first is NEW FLOOR, where you [draw a floor of your own](I4sim-editor), and after it come [the floors you made](I4sim-floors). Then six *showcase scenes*: small floors that show one traffic situation, such as two movers that meet in a corridor. Last are the *blueprints*, five whole factories.
+i4sim opens on pages of cards. The first is NEW FLOOR, where you [draw a floor of your own](I4sim-editor), the second is OPEN A FILE, for [a floor that somebody sent you](I4sim-floors#giving-a-floor-to-somebody-else), and after them come [the floors you made](I4sim-floors). Then six *showcase scenes*: small floors that show one traffic situation, such as two movers that meet in a corridor. Last are the *blueprints*, five whole factories.
 
 Choose a card and press RUN. A scene repeats itself, so you can watch it as often as you like; the [blueprint guide](I4sim-blueprints#showcase-scenes) describes each. A blueprint loads paused, with a RUN button in the middle of the screen. The launcher's i4sim page has the same cards.
 
