@@ -236,6 +236,11 @@ class MainTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("  suite:quick", output)
 
+    def test_a_part_that_is_none_is_refused(self):
+        for part in ("0/2", "3/2", "1", "1/0", "a/2"):
+            with self.subTest(part), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                self.run_main({"suite:known": 9.0}, [], options=("--part", part))
+
     def test_without_a_run_it_says_so(self):
         code, output = self.run_main({}, [])
         self.assertEqual(code, 2)

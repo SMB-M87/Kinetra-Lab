@@ -4,10 +4,12 @@ get the label `long`, which leaves them out of dev-quick. After a complete run o
 this fails when a test that dev-quick would run took over the limit, also when it runs alone, or
 when over_budget.txt or kept_quick.txt names a test that did not run. kept_quick.txt names the slow tests
 that stay in dev-quick on purpose. With --slow-only-warns, which CI passes outside pull requests, a
-slow test gives a warning and lines in the step summary; a wrong name still fails.
+slow test gives a warning and lines in the step summary; a wrong name still fails. With --part 1/2
+the results are those of `ctest -I 1,,2`: a name counts as missing when that half should have run it, or
+when the preset has no such test.
 
 Usage: tools/quick/quick_budget.py --preset ci --results build-ci/ctest.xml [--limit 0.4]
-           [--slow-only-warns]
+           [--part 1/2] [--slow-only-warns]
 
 It reads the JUnit file that the preset writes and runs only the slow tests again.
 Exit codes: 0 within the budget, or only warnings; 1 a slow test or a wrong name; 2 no complete run to read.
@@ -111,6 +113,17 @@ def numbers(preset: str, alone: Path) -> dict[str, int]:
     return {test["name"]: number for number, test in enumerate(listing["tests"], start=1)}
 
 
+def part_of(text: str) -> tuple[int, int]:
+    found = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", text)
+    if not found or int(found[1]) > int(found[2]):
+        raise argparse.ArgumentTypeError(f"{text!r} is no part such as 1/2")
+    return int(found[1]), int(found[2])
+
+
+def in_part(number: int, part: tuple[int, int]) -> bool:
+    return number % part[1] == part[0] % part[1]
+
+
 def run_alone(preset: str, alone: Path, chosen: list[int]) -> dict[str, Result]:
     ctest("--preset", preset, "--output-junit", str(alone), "-j", "1", "-I", ",0,," + ",".join(map(str, chosen)))
     return read_results(alone)
@@ -121,6 +134,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--preset", required=True)
     parser.add_argument("--results", required=True, type=Path)
     parser.add_argument("--limit", type=float, default=LIMIT)
+    parser.add_argument("--part", type=part_of, default=(1, 1),
+                        help="the results are of part N of M, as in ctest -I N,,M")
     parser.add_argument("--slow-only-warns", action="store_true", help="a slow test warns and does not fail")
     options = parser.parse_args(argv)
 
@@ -133,7 +148,8 @@ def main(argv: list[str]) -> int:
     missing = [name for name in listed + kept if name not in ran]
     slow = slow_tests(ran, exclude, options.limit, kept)
     alone = options.results.resolve().with_suffix(".alone.xml")
-    number = numbers(options.preset, alone) if slow else {}
+    number = numbers(options.preset, alone) if slow or missing else {}
+    missing = [name for name in missing if name not in number or in_part(number[name], options.part)]
     failed: set[str] = set()
     for _ in range(ALONE):
         if not slow:

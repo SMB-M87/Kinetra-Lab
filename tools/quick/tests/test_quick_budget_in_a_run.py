@@ -43,7 +43,7 @@ PRESETS = {
 
 
 class BudgetInARunTests(unittest.TestCase):
-    def check(self, cases: str, listed: str = "", kept: str = "") -> tuple[int, str]:
+    def check(self, cases: str, listed: str = "", kept: str = "", part: str = "", told: str = "") -> tuple[int, str]:
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         source = Path(temporary.name).resolve()
@@ -57,12 +57,14 @@ class BudgetInARunTests(unittest.TestCase):
         (source / "CMakeLists.txt").write_text(PROJECT, encoding="utf-8")
         (source / "CMakePresets.json").write_text(json.dumps(PRESETS), encoding="utf-8")
         (source / "lab" / "CMakeLists.txt").write_text(cases, encoding="utf-8")
-        for command in (["cmake", "--preset", "ci"], ["ctest", "--preset", "ci", "-E", "^kinetra_quick_budget$"]):
+        half = ["-I", part.replace("/", ",,")] if part else []
+        for command in (["cmake", "--preset", "ci"],
+                        ["ctest", "--preset", "ci", "-E", "^kinetra_quick_budget$", *half]):
             result = subprocess.run(command, cwd=source, capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         result = subprocess.run(
             [sys.executable, "-B", str(quick / "quick_budget.py"), "--preset", "ci", "--results", "build-ci/ctest.xml",
-             "--limit", "1"],
+             "--limit", "1", *(["--part", told or part] if told or part else [])],
             cwd=source, capture_output=True, text=True, check=False,
         )
         self.assertEqual(result.stderr, "")
@@ -110,6 +112,36 @@ class BudgetInARunTests(unittest.TestCase):
                 code, output = self.check(cases, **lists)
                 self.assertEqual(code, 1, output)
                 self.assertIn("suite:off", output)
+
+    def test_each_half_of_a_run_answers_for_its_own_tests_and_the_halves_together_for_all(self):
+        cases = (case("suite:soak", FAST, "LABELS soak") + case("suite:first", FAST) + case("suite:always slow", SLOW)
+                 + case("suite:last", FAST))
+        found = [self.check(cases, part=part) for part in ("1/2", "2/2")]
+        self.assertEqual([code for code, _ in found], [0, 1], found)
+        self.assertIn("suite:always slow", found[1][1])
+        listed = "# lab\nsuite:always slow\nsuite:last\n"
+        found = [self.check(cases, listed=listed, part=part) for part in ("1/2", "2/2")]
+        self.assertEqual([code for code, _ in found], [0, 0], found)
+
+    def test_a_listed_name_that_no_half_runs_fails(self):
+        cases = case("suite:first", FAST) + case("suite:soak", FAST, "LABELS soak") + case("suite:last", FAST)
+        for name in ("suite:soak", "suite:gone"):
+            for part in ("1/2", "2/2"):
+                with self.subTest(name=name, part=part):
+                    code, output = self.check(cases, listed=f"# lab\n{name}\n", part=part)
+                    self.assertEqual(code, 1, output)
+                    self.assertIn(name, output)
+
+    def test_a_listed_test_that_is_disabled_fails_in_one_half(self):
+        off = case("suite:off", FAST, "LABELS unit DISABLED TRUE")
+        cases = case("suite:first", FAST) + off + case("suite:third", FAST) + case("suite:last", FAST)
+        found = [self.check(cases, listed="# lab\nsuite:off\n", part=part) for part in ("1/2", "2/2")]
+        self.assertEqual(sorted(code for code, _ in found), [0, 1], found)
+
+    def test_the_results_of_the_other_half_are_not_taken_for_this_one(self):
+        cases = "".join(case(f"suite:{number}", FAST) for number in range(4))
+        code, output = self.check(cases, listed="# lab\nsuite:0\nsuite:1\n", part="1/2", told="2/2")
+        self.assertEqual(code, 1, output)
 
 
 if __name__ == "__main__":

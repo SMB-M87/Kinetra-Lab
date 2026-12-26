@@ -104,6 +104,41 @@ class WindowsMatrixTests(unittest.TestCase):
 
 
 @NEEDS_YAML
+class TheLinuxBuildInPartsTests(unittest.TestCase):
+    def script(self, command: str, entry: str) -> str:
+        found = [s for s in workflow()["jobs"]["linux"]["steps"] if re.search(command, s.get("run", ""))]
+        self.assertEqual(len(found), 1, command)
+        self.assertIn(f"matrix.check == '{entry}'", found[0]["if"])
+        return found[0]["run"].replace("${{ matrix.check }}", entry)
+
+    @unittest.skipIf(shutil.which("ctest") is None, "ctest is not installed")
+    def test_the_parts_together_run_every_test_once(self) -> None:
+        names = [f"sample_{i}" for i in range(11)]
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "CTestTestfile.cmake").write_text(
+                "".join(f'add_test({name} "true")\n' for name in names), encoding="utf-8")
+            for preset in ("ci", "ci-slow"):
+                ran: Counter = Counter()
+                for entry in build_entries():
+                    stubs = 'cmake() { :; }\nctest() { shift 2; command ctest --test-dir "$SAMPLE" -N "$@"; }\n'
+                    script = self.script(rf"ctest --preset {preset}(?![\w-])", entry)
+                    done = subprocess.run(["bash", "-e", "-c", stubs + script], check=True,
+                                          env=dict(os.environ, SAMPLE=folder), capture_output=True, text=True)
+                    ran.update(re.findall(r"^ +Test +#\d+: (\S+)$", done.stdout, re.M))
+                with self.subTest(preset=preset):
+                    self.assertEqual(ran, Counter(names))
+
+    def test_each_part_checks_the_budget_of_the_tests_it_ran(self) -> None:
+        parts = build_entries()
+        for number, entry in enumerate(parts, start=1):
+            with self.subTest(entry=entry):
+                expression = re.search(r"--part \$\{\{ (.*?) \}\}", self.script(r"quick_budget\.py", entry))
+                self.assertIsNotNone(expression)
+                told = evaluate(expression[1].replace("matrix.check", repr(entry)), "main")
+                self.assertEqual(told, f"{number}/{len(parts)}")
+
+
+@NEEDS_YAML
 class ChecksTests(unittest.TestCase):
     def test_a_build_with_every_job_green_passes(self) -> None:
         self.assertEqual(run_checks(), 0)
@@ -225,7 +260,7 @@ class TrainStepTests(unittest.TestCase):
         for step in (s for job in ("linux", "windows") for s in workflow()["jobs"][job]["steps"]):
             if "slow tests" in step.get("name", ""):
                 with self.subTest(step=step["name"]):
-                    condition = step["if"].replace("matrix.check", "'build'")
+                    condition = step["if"].replace("matrix.check", "'build-1'")
                     self.assertFalse(evaluate(condition, "", "push", ref=TRAIN_REF))
                     self.assertFalse(evaluate(condition, "main"))
                     self.assertTrue(evaluate(condition, "", "push"))
@@ -359,7 +394,7 @@ class PyYamlWhereCtestRunsPythonTests(unittest.TestCase):
 
     def test_every_main_entry_that_runs_ctest_with_python_installs_pyyaml(self) -> None:
         running = entries_that_run_ctest()
-        self.assertTrue({"build", "coverage"} <= running, running)
+        self.assertTrue({"build-1", "build-2", "coverage"} <= running, running)
         for entry in sorted(running):
             with self.subTest(entry=entry):
                 packages = installed_by(entry)
@@ -383,6 +418,14 @@ LEFT_OUT_OF_THE_SANITIZERS = {"soak", "release-shot"}
 
 def sanitizer_entries() -> list[str]:
     return [entry for entry in main_linux_entries() if entry.startswith("sanitizers")]
+
+
+def build_entries() -> list[str]:
+    return [entry for entry in main_linux_entries() if entry.startswith("build-")]
+
+
+def windows_parts() -> list[int]:
+    return workflow()["jobs"]["windows"]["strategy"]["matrix"]["part"]
 
 
 def sanitizer_step() -> dict:
@@ -518,15 +561,16 @@ class ASanitizerEntryOnItsOwnTests(unittest.TestCase):
 @NEEDS_YAML
 class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
     def test_a_pull_request_leaves_them_out_and_main_and_a_manual_run_have_them_all(self) -> None:
-        self.assertEqual(linux_entries_on("pull_request"), ["build", "headless", "clang-tidy"])
+        self.assertEqual(linux_entries_on("pull_request"), ["build-1", "build-2", "headless", "clang-tidy"])
         for event in ("push", "workflow_dispatch"):
             with self.subTest(event=event):
                 self.assertEqual(Counter(linux_entries_on(event)), Counter(
-                    ["build", "headless", "clang-tidy", "fuzz", "coverage", *sanitizer_entries()]))
+                    ["build-1", "build-2", "headless", "clang-tidy", "fuzz", "coverage", *sanitizer_entries()]))
         self.assertGreaterEqual(len(sanitizer_entries()), 2)
 
-    def test_a_full_asan_or_coverage_build_fits_its_cache_and_the_others_keep_the_small_one(self) -> None:
-        full_build_in_mb = {**dict.fromkeys(sanitizer_entries(), 290), "coverage": 282}
+    def test_a_full_build_fits_its_cache_and_the_small_ones_keep_the_small_one(self) -> None:
+        full_build_in_mb = {**dict.fromkeys(sanitizer_entries(), 290), "coverage": 282,
+                            **dict.fromkeys(build_entries(), 100)}
         self.assertLessEqual(set(full_build_in_mb), set(main_linux_entries()))
         size = workflow()["jobs"]["linux"]["env"]["CCACHE_MAXSIZE"]
         for entry in main_linux_entries():
@@ -538,7 +582,7 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
                 else:
                     self.assertEqual(limit, "100M")
 
-    def test_an_entry_restores_its_own_cache_and_the_sanitizers_share_one(self) -> None:
+    def test_an_entry_restores_its_own_cache_and_the_parts_of_one_build_share_one(self) -> None:
         steps = {s["name"]: s["with"] for s in workflow()["jobs"]["linux"]["steps"]
                  if str(s.get("uses", "")).startswith("actions/cache/")}
         restore, save = steps["Restore the compiler cache"], steps[SAVE_THE_CACHE]
@@ -548,7 +592,7 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
         for entry in main_linux_entries():
             with self.subTest(entry=entry):
                 prefix = cache_key(entry, restore["restore-keys"])
-                family = sanitizer_entries() if entry in sanitizer_entries() else [entry]
+                family = next((parts for parts in (sanitizer_entries(), build_entries()) if entry in parts), [entry])
                 self.assertEqual([other for other, key in saved.items() if key.startswith(prefix)], family)
 
     def test_no_step_replaces_the_cache_limit_of_its_entry(self) -> None:
@@ -581,21 +625,21 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
         for many in (False, True):
             stored = [entry for entry in main_linux_entries() if self.stores("linux", "push", many, check=entry)]
             self.assertEqual(stored, [entry for entry in main_linux_entries()
-                                      if entry not in sanitizer_entries()[1:]])
-            self.assertEqual([part for part in (1, 2) if self.stores("windows", "push", many, part=part)], [1])
+                                      if entry not in sanitizer_entries()[1:] + build_entries()[1:]])
+            self.assertEqual([part for part in windows_parts() if self.stores("windows", "push", many, part=part)], [1])
 
     def test_a_pull_request_and_a_train_store_a_cache_only_after_compiling_much(self) -> None:
         for event, ref in (("pull_request", ""), ("push", TRAIN_REF)):
             with self.subTest(event=event):
                 entries = linux_entries_on(event, ref)
                 self.assertEqual([e for e in entries if self.stores("linux", event, True, ref, check=e)],
-                                 ["build", "headless"])
+                                 ["build-1", "headless"])
                 self.assertEqual([e for e in entries if self.stores("linux", event, False, ref, check=e)], [])
-                self.assertEqual([p for p in (1, 2) if self.stores("windows", event, True, ref, part=p)], [1])
+                self.assertEqual([p for p in windows_parts() if self.stores("windows", event, True, ref, part=p)], [1])
                 self.assertFalse(self.stores("windows", event, False, ref, part=1))
 
     def test_a_manual_run_stores_no_cache(self) -> None:
-        self.assertFalse(self.stores("linux", "workflow_dispatch", True, check="build"))
+        self.assertFalse(self.stores("linux", "workflow_dispatch", True, check="build-1"))
         self.assertFalse(self.stores("windows", "workflow_dispatch", True, part=1))
 
     def test_much_is_a_tenth_of_what_was_compiled(self) -> None:

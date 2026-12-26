@@ -225,12 +225,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: ${{ fromJSON(github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' && '["build", "headless", "clang-tidy"]' || '["build", "headless", "clang-tidy", "sanitizers-1", "sanitizers-2", "sanitizers-3", "fuzz", "coverage"]') }}
+        check: ${{ fromJSON(github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' && '["build-1", "build-2", "headless", "clang-tidy"]' || '["build-1", "build-2", "headless", "clang-tidy", "sanitizers-1", "sanitizers-2", "sanitizers-3", "fuzz", "coverage"]') }}
     env:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_COMPILERCHECK: content
-      CCACHE_MAXSIZE: ${{ (startsWith(matrix.check, 'sanitizers-') || matrix.check == 'coverage') && '400M' || '100M' }}
+      CCACHE_MAXSIZE: ${{ (startsWith(matrix.check, 'sanitizers-') || matrix.check == 'coverage') && '400M' || startsWith(matrix.check, 'build-') && '250M' || '100M' }}
     defaults:
       run:
         shell: bash
@@ -284,8 +284,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .cache/ccache
-          key: ccache-linux-${{ startsWith(matrix.check, 'sanitizers-') && 'sanitizers' || matrix.check }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ccache-linux-${{ startsWith(matrix.check, 'sanitizers-') && 'sanitizers' || matrix.check }}-
+          key: ccache-linux-${{ startsWith(matrix.check, 'sanitizers-') && 'sanitizers' || startsWith(matrix.check, 'build-') && 'build' || matrix.check }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-linux-${{ startsWith(matrix.check, 'sanitizers-') && 'sanitizers' || startsWith(matrix.check, 'build-') && 'build' || matrix.check }}-
 
       - name: Point ccache at the cache
         run: |
@@ -293,7 +293,7 @@ jobs:
           CCACHE_DIR="$GITHUB_WORKSPACE/.cache/ccache" ccache --zero-stats
 
       - name: Install pinned clang-format
-        if: matrix.check == 'build'
+        if: matrix.check == 'build-1'
         timeout-minutes: 5
         run: |
           python3 -m venv --system-site-packages "$RUNNER_TEMP/clang-format"
@@ -301,13 +301,13 @@ jobs:
           echo "$RUNNER_TEMP/clang-format/bin" >> "$GITHUB_PATH"
 
       - name: Format check (clang-format)
-        if: matrix.check == 'build'
+        if: matrix.check == 'build-1'
         run: |
           clang-format --version
           git ls-files -- '*.h' '*.cpp' | xargs clang-format --dry-run --Werror
 
       - name: Documentation links
-        if: matrix.check == 'build' || matrix.check == 'headless'
+        if: matrix.check == 'build-1' || matrix.check == 'build-2' || matrix.check == 'headless'
         run: |
           echo "KINETRA_WIKI_FETCH=1" >> "${GITHUB_ENV:-/dev/null}"
           branch=$(python3 -B external/Kinetra/tools/wiki_publish.py branch)
@@ -322,33 +322,40 @@ jobs:
           python3 external/Kinetra/tools/check_docs.py --other-pages "$RUNNER_TEMP/kinetra-pages" .
 
       - name: Tests and the capture tool take their input from a SyntheticInput
-        if: matrix.check == 'build'
+        if: matrix.check == 'build-1'
         run: >-
           python3 external/Kinetra/tools/check_test_input.py
           launcher/tests labs/demo/tests labs/dotio/tests labs/i4sim/tests labs/reversi/tests
           labs/skatepark/tests labs/shared/tests tools/capture
 
       - name: Folder for a failed test's evidence
-        if: matrix.check == 'build' || matrix.check == 'headless'
+        if: matrix.check == 'build-1' || matrix.check == 'build-2' || matrix.check == 'headless'
         run: echo "KINETRA_ARTIFACTS=$GITHUB_WORKSPACE/failure-evidence" >> "$GITHUB_ENV"
 
       - name: Headless build and test (application logic without SDL2/OpenGL)
         if: matrix.check == 'headless'
         run: cmake --workflow --preset headless
 
-      - name: Full build and test (applications, engine and Lab warnings as errors, graphics tests and smoke runs with software OpenGL)
-        if: matrix.check == 'build'
-        run: cmake --workflow --preset ci
+      - name: Full build and test (applications, engine and Lab warnings as errors, graphics tests and smoke runs with software OpenGL; every second test)
+        if: matrix.check == 'build-1' || matrix.check == 'build-2'
+        run: |
+          part='${{ matrix.check }}'
+          cmake --preset ci
+          cmake --build --preset ci
+          ctest --preset ci -I "${part##*-},,2"
 
       - name: No quick test is slow, and every test that dev-quick leaves out ran here
-        if: matrix.check == 'build'
+        if: matrix.check == 'build-1' || matrix.check == 'build-2'
         run: >-
           python3 -B tools/quick/quick_budget.py --preset ci --results build-ci/ctest.xml
+          --part ${{ matrix.check == 'build-1' && '1/2' || '2/2' }}
           ${{ (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') && '--slow-only-warns' || '' }}
 
       - name: Soak and slow tests (main and manual runs only)
-        if: matrix.check == 'build' && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
-        run: ctest --preset ci-slow
+        if: (matrix.check == 'build-1' || matrix.check == 'build-2') && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
+        run: |
+          part='${{ matrix.check }}'
+          ctest --preset ci-slow -I "${part##*-},,2"
 
       - name: AddressSanitizer and UndefinedBehaviorSanitizer (asan preset, headless, without soak runs, every third test)
         if: matrix.check == 'sanitizers-1' || matrix.check == 'sanitizers-2' || matrix.check == 'sanitizers-3'
@@ -420,7 +427,7 @@ jobs:
           category: clang-tidy
 
       - name: Keep a failed test's evidence
-        if: ${{ failure() && (matrix.check == 'build' || matrix.check == 'headless') }}
+        if: ${{ failure() && (matrix.check == 'build-1' || matrix.check == 'build-2' || matrix.check == 'headless') }}
         uses: actions/upload-artifact@v7
         with:
           name: failure-evidence-linux-${{ matrix.check }}
@@ -440,13 +447,13 @@ jobs:
 
       - name: Save the compiler cache (main, and a pull request that compiled much anew)
         if: >-
-          ${{ !cancelled() && matrix.check != 'sanitizers-2' && matrix.check != 'sanitizers-3'
+          ${{ !cancelled() && matrix.check != 'build-2' && matrix.check != 'sanitizers-2' && matrix.check != 'sanitizers-3'
           && (github.event_name == 'push' && github.ref == 'refs/heads/main'
           || github.event_name != 'workflow_dispatch' && matrix.check != 'clang-tidy' && steps.compiled.outputs.many == 'true') }}
         uses: actions/cache/save@v6
         with:
           path: .cache/ccache
-          key: ccache-linux-${{ startsWith(matrix.check, 'sanitizers-') && 'sanitizers' || matrix.check }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache-linux-${{ startsWith(matrix.check, 'sanitizers-') && 'sanitizers' || startsWith(matrix.check, 'build-') && 'build' || matrix.check }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   bench:
     needs: changes
@@ -561,14 +568,14 @@ jobs:
     if: >-
       ${{ !cancelled() && !startsWith(github.event.pull_request.base.ref, 'integration/')
       && (needs.changes.result != 'success' || (needs.changes.outputs.skip_build != 'true' && !needs.changes.outputs.train_run)) }}
-    name: windows (${{ matrix.msystem }}, ${{ matrix.part }} of 2)
+    name: windows (${{ matrix.msystem }}, ${{ matrix.part }} of 3)
     runs-on: windows-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         msystem: [UCRT64, CLANG64]
-        part: [1, 2]
+        part: [1, 2, 3]
     env:
       PACKAGE_PREFIX: ${{ matrix.msystem == 'UCRT64' && 'mingw-w64-ucrt-x86_64' || 'mingw-w64-clang-x86_64' }}
       COMPILER_PACKAGE: ${{ matrix.msystem == 'UCRT64' && 'gcc' || 'clang' }}
@@ -577,7 +584,7 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_COMPILERCHECK: content
-      CCACHE_MAXSIZE: 100M
+      CCACHE_MAXSIZE: 250M
     defaults:
       run:
         shell: msys2 {0}
@@ -664,11 +671,11 @@ jobs:
         run: |
           cmake --preset windows-native
           cmake --build --preset windows-native
-          ctest --preset windows-native -I "${{ matrix.part }},,2"
+          ctest --preset windows-native -I "${{ matrix.part }},,3"
 
       - name: Soak and slow tests on Windows (main and manual runs only)
         if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
-        run: ctest --preset windows-native-slow -I "${{ matrix.part }},,2"
+        run: ctest --preset windows-native-slow -I "${{ matrix.part }},,3"
 
       - name: Keep a failed test's evidence
         if: ${{ failure() }}
