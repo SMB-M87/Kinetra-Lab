@@ -1534,6 +1534,17 @@ LastTick all_die_at(evo::WorldSettings settings, std::uint32_t seed,
         CHECK(other.first == story.first);
         CHECK(other.score == doctest::Approx(story.score));
     }
+    std::vector<kinetra::Vec2> left, standing;
+    for (const auto &story : last.stories)
+        if (story.kind == StoryKind::camp_left)
+            left.push_back(story.place);
+    for (const auto &camp : survivors.camps())
+        standing.push_back(camp.center);
+    CHECK(left == standing);
+    CHECK(std::ranges::equal(world.camps_left(), survivors.camps(), {}, &evo::Camp::center,
+                             &evo::Camp::center));
+    CHECK(
+        std::ranges::equal(world.camps_left(), survivors.camps(), {}, &evo::Camp::tribe, &evo::Camp::tribe));
     REQUIRE(last.lived_on.size() <= last.stories.size());
     for (std::size_t index = 0; index < last.stories.size(); ++index) {
         const auto &story = last.stories[index];
@@ -1645,6 +1656,23 @@ TEST_CASE("a camp founded, lit and left in one tick is told whole at its founder
         const bool who = kind == StoryKind::camp_founded || kind == StoryKind::craft_found;
         CHECK(story->subject == (who ? truth->subject : std::nullopt));
     }
+}
+
+TEST_CASE("two tribes that leave their camps in one tick have each camp told once, at its own place, as "
+          "their own (#647)") {
+    auto settings = settlers(6);
+    settings.half_extents = {24, 16};
+    const auto last = all_die_at(settings, 4, {{chaser(), 2}, {chaser(), 3}}, 540);
+    std::vector<std::pair<std::uint8_t, kinetra::Vec2>> left, standing;
+    for (const auto &story : last.stories)
+        if (story.kind == StoryKind::camp_left)
+            left.emplace_back(story.tribe, story.place);
+    for (const auto &camp : last.camps)
+        standing.emplace_back(camp.tribe, camp.center);
+    REQUIRE(standing.size() == 4);
+    REQUIRE(std::ranges::count(last.camps, 2, &evo::Camp::tribe) == 2);
+    REQUIRE(last.camps[0].tribe != last.camps[1].tribe);
+    CHECK(left == standing);
 }
 
 TEST_CASE("the first way across in the tick in which its tribe dies out is told at the camp of the stone "
