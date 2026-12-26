@@ -621,6 +621,7 @@ std::vector<Production::Handed> Production::assign_together(OpenWork work, const
     struct Station {
         Vec2 goal;
         int area;
+        bool taken;
     };
     std::vector<Station> stations;
     std::vector<int> areas_with_work;
@@ -629,7 +630,9 @@ std::vector<Production::Handed> Production::assign_together(OpenWork work, const
     for (const std::size_t producer : producers) {
         const Vec2 goal = processing_goal(producer, goals);
         const int area = goals.floor.area(goal);
-        stations.push_back({goal, area});
+        stations.push_back({goal, area,
+                            plans_drive(goals.motion.settings) &&
+                                place_taken(goals.floor, fleet, goals.motion, goal, fleet.max_half)});
         areas_with_work.push_back(area);
     }
     std::ranges::sort(areas_with_work);
@@ -657,6 +660,14 @@ std::vector<Production::Handed> Production::assign_together(OpenWork work, const
     std::ranges::sort(candidates, {}, [&](const Candidate &c) {
         return std::tie(c.costs, fleet.movers[c.mover].definition.id);
     });
+    for (std::size_t at = 0; at < stations.size(); ++at)
+        for (Candidate &c : candidates)
+            if (stations[at].taken && work.bound[c.mover] != producers[at] &&
+                place_taken(goals.floor, fleet, goals.motion, stations[at].goal,
+                            fleet.movers[c.mover].body.half_extents, c.mover)) {
+                c.costs[at] = excluded_pair;
+                c.routes[at].emplace();
+            }
     const auto plan = [&](Candidate &c, std::size_t at) {
         const Vec2 from = fleet.movers[c.mover].body.position;
         const Vec2 goal = stations[at].goal;

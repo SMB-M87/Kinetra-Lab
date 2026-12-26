@@ -26,7 +26,8 @@ using namespace detail;
 namespace {
 
 constexpr std::string_view state_heading = "i4sim-state 6", changed_state_heading = "i4sim-state 7",
-                           planning_state_heading = "i4sim-state 8";
+                           planning_state_heading = "i4sim-state 8",
+                           reservations_state_heading = "i4sim-state 9";
 
 bool plans(const MotionSettings &motion) {
     return motion.planning.wait_for_graph || motion.planning.detour_clearance ||
@@ -159,11 +160,24 @@ std::uint64_t Simulation::fingerprint() const {
         hash.add(change.moved);
         hash.add(change.removed);
     }
+    if (plans_drive(motion_))
+        for (const auto &plan : planning_.plans()) {
+            hash.add(plan.moving);
+            hash.add(plan.planned);
+            hash.add(plan.blocked);
+            hash.add(plan.destination);
+            hash.add(plan.tried);
+            for (const auto &segment : plan.claimed) {
+                hash.add(segment.to);
+                hash.add(segment.end);
+            }
+        }
     return hash.value();
 }
 
 void Simulation::store(std::ostream &out) const {
-    out << (plans(motion_)           ? planning_state_heading
+    out << (plans_drive(motion_)     ? reservations_state_heading
+            : plans(motion_)         ? planning_state_heading
             : floor_changes_.empty() ? state_heading
                                      : changed_state_heading)
         << '\n';
@@ -174,6 +188,8 @@ void Simulation::store(std::ostream &out) const {
     if (plans(motion_))
         state.line("planning") << motion_.planning.wait_for_graph << motion_.planning.detour_clearance
                                << motion_.planning.assignment;
+    if (plans_drive(motion_))
+        state << motion_.planning.reservation_mutation;
     state.line("run") << state_ << workload_ << ups_ << ticks_ << step_changes_.size();
     for (const auto &change : step_changes_)
         state.line("step_change") << change.ticks << change.time << change.steps_before;
@@ -204,14 +220,17 @@ void Simulation::store(std::ostream &out) const {
     for (const auto &entry : scheduled_)
         state.line("scheduled") << entry.disruption.kind << entry.disruption.target << entry.disruption.active
                                 << entry.seconds;
+    if (plans_drive(motion_))
+        planning_.store_state(state);
     state.line("end");
 }
 
 Simulation Simulation::restored(std::istream &in) {
     std::string heading;
     if (!std::getline(in, heading) ||
-        (heading != state_heading && heading != changed_state_heading && heading != planning_state_heading))
-        throw std::runtime_error("Not an i4sim state of version 6, 7 or 8: '" + heading + "'");
+        (heading != state_heading && heading != changed_state_heading && heading != planning_state_heading &&
+         heading != reservations_state_heading))
+        throw std::runtime_error("Not an i4sim state of version 6, 7, 8 or 9: '" + heading + "'");
     kinetra::StateReader state(in);
     const auto seed = state.line("seed").value<std::uint32_t>();
     auto blueprint = read_blueprint(state);
@@ -219,9 +238,12 @@ Simulation Simulation::restored(std::istream &in) {
     Simulation simulation(std::move(blueprint), seed);
     auto &s = simulation;
     auto motion = read_motion(state);
-    if (heading == planning_state_heading) {
+    motion.planning.reservations = heading == reservations_state_heading;
+    if (heading == planning_state_heading || plans_drive(motion)) {
         state.line("planning") >> motion.planning.wait_for_graph >> motion.planning.detour_clearance;
         motion.planning.assignment = state.choice(WorkAssignment::together);
+        if (plans_drive(motion))
+            motion.planning.reservation_mutation = state.choice(ReservationMutation::ignore_others);
         state.end_line();
         if (!plans(motion))
             throw std::runtime_error("i4sim state: a planning state without a planning switch");
@@ -254,7 +276,7 @@ Simulation Simulation::restored(std::istream &in) {
     s.run_.rate(s.ups_);
     s.run_.restore_state(state);
     s.floor_.restore_state(state);
-    restore_fleet(state, s.fleet_, s.floor_.zones().size());
+    restore_fleet(state, s.fleet_, s.floor_.zones().size(), plans_drive(motion));
     s.traffic_.restore_state(state, s.fleet_.movers.size());
     s.passing_.restore_state(state);
     s.production_.restore_state(state, s.fleet_.movers.size());
@@ -272,6 +294,10 @@ Simulation Simulation::restored(std::istream &in) {
     if (heading == changed_state_heading && s.floor_changes_.empty())
         throw std::runtime_error("i4sim state: a changed floor without a change");
     s.restore_disruptions(state);
+    if (plans_drive(motion)) {
+        s.planning_.restore_state(state, s.floor_, s.fleet_, s.step_,
+                                  s.time_at(std::max<std::uint64_t>(s.ticks_, 1) - 1));
+    }
     state.line("end");
     state.end_line();
     return simulation;

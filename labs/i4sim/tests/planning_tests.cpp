@@ -1037,6 +1037,46 @@ TEST_CASE("a place where a mover stands is no departure, and a search around the
     CHECK(taken > 100);
 }
 
+TEST_CASE("a route around the movers near the way is the route around all movers") {
+    const Simulation simulation(load_blueprint(test::blueprint_directory() / "8640x4800.json"), 1);
+    const auto &floor = simulation.floor_plan();
+    const auto clearance = floor.clearance();
+    std::mt19937 random(7);
+    std::uniform_real_distribution<float> x(0, floor.dimension().x), y(0, floor.dimension().y);
+    std::size_t detours = 0, none = 0;
+    for (int floor_number = 0; floor_number < 40; ++floor_number) {
+        std::vector<kinetra::Body> bodies(std::size_t(80 + 8 * floor_number),
+                                          simulation.fleet().movers.front().body);
+        for (auto &body : bodies)
+            body.position = {x(random), y(random)};
+        std::vector<const kinetra::Body *> others;
+        for (const auto &body : bodies)
+            others.push_back(&body);
+        auto mover = simulation.fleet().movers.front();
+        const Vec2 half = mover.body.half_extents;
+        for (int trip = 0; trip < 40; ++trip) {
+            mover.body.position = {x(random), y(random)};
+            const Vec2 goal{x(random), y(random)};
+            const auto way = floor.grid().path(mover.body.position, goal, half);
+            if (way.empty())
+                continue;
+            const auto around_all =
+                kinetra::route_around_boxes(floor.grid(), mover.body.position, way, others,
+                                            {.half_extents = half,
+                                             .clearance = clearance,
+                                             .corner_margin = Vec2{3, 3} * floor.length_scale(),
+                                             .max_nodes = 256});
+            const auto route = detail::clearance_route(floor, mover, goal, others, true);
+            const bool straight = route.size() == 1 && way.size() > 1;
+            REQUIRE((straight || route == around_all));
+            detours += !straight && route != way;
+            none += route.empty();
+        }
+    }
+    CHECK(detours > 100);
+    CHECK(none > 10);
+}
+
 namespace {
 std::vector<Vec2> searched_departure(const Simulation &simulation, const detail::PerTickSettings &step,
                                      std::size_t mover, Vec2 goal) {

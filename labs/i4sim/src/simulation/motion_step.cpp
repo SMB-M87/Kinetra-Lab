@@ -1,5 +1,6 @@
 #include "i4sim/simulation/detail/motion_step.h"
 #include "i4sim/simulation/detail/make_way.h"
+#include "i4sim/simulation/detail/planning.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
@@ -17,8 +18,8 @@ bool follow_route(Goals &goals, std::size_t i) {
         return false;
     const bool temporary = m.goal_source == GoalKind::making_way;
     const bool yielding = goals.fleet.yields_to_cycle(i);
-    if (!temporary && !yielding && !m.detour && ++tracking.replan >= goals.motion.replan &&
-        tracking.no_progress >= goals.motion.obstruction) {
+    if (!plans_drive(goals.motion.settings) && !temporary && !yielding && !m.detour &&
+        ++tracking.replan >= goals.motion.replan && tracking.no_progress >= goals.motion.obstruction) {
         auto route = plan_route(goals.floor, goals.fleet, goals.motion, i, m.destination);
         if (!route.empty()) {
             m.route.follow(std::move(route));
@@ -77,6 +78,8 @@ void CoordinateTraffic::run(MotionTick &tick) const {
     auto &fleet = goals.fleet;
     const auto &motion = goals.motion;
     Traffic::begin_tick(fleet);
+    if (tick.planning)
+        tick.planning->hold(fleet);
     if (tick.right_of_way)
         for (std::size_t i = 0; i < fleet.movers.size(); ++i)
             fleet.movers[i].coordination.right_of_way = tick.right_of_way->granted(i);

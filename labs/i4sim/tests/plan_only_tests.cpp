@@ -1,7 +1,14 @@
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/simulation/detail/goals.h"
+#include "i4sim/simulation/detail/make_way.h"
+#include "i4sim/simulation/detail/motion_step.h"
 #include "i4sim/simulation/detail/planning.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
+#include "i4sim/simulation/detail/wait_graph.h"
+#include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/snapshot.h"
+#include "i4sim/testing/floor_changes.h"
 #include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
@@ -15,6 +22,10 @@
 #include <filesystem>
 #include <numeric>
 #include <optional>
+#include <random>
+#include <span>
+#include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -50,12 +61,16 @@ struct PlannedRun {
     detail::Planning planning;
 };
 
-Vec2 position(const MoverPlan &plan, double time) {
-    Vec2 result = plan.segments.front().from;
-    for (const auto &segment : plan.segments)
+Vec2 position(std::span<const kinetra::TrajectorySegment> way, double time) {
+    Vec2 result = way.front().from;
+    for (const auto &segment : way)
         if (segment.start <= time)
             result = kinetra::position_at(segment, time);
     return result;
+}
+
+Vec2 position(const MoverPlan &plan, double time) {
+    return position(plan.claimed, time);
 }
 
 float gap(const Simulation &simulation, std::size_t a, Vec2 at, std::size_t b, Vec2 other) {
@@ -142,7 +157,7 @@ TEST_CASE("sampled plans keep the clearance, and a plan says whether its mover c
         }
     }
     CHECK(can_wait > 100);
-    CHECK(cannot_wait > 10);
+    CHECK(cannot_wait == 0);
 }
 
 TEST_CASE("a mover without a plan waits only while something holds the place it needs") {
@@ -179,6 +194,33 @@ TEST_CASE("a mover leaves and enters a parking place between neighbours with the
         run.tick();
     CHECK(run.planning.counts().start_tight > 0);
     CHECK(run.planning.counts().goal_tight > 0);
+}
+
+TEST_CASE("a mover passes a station where another stands when there is room for both") {
+    const PlannedRun run("test-environment");
+    const Vec2 west{600, 600}, east{1080, 600};
+    const auto &movers = run.simulation.fleet().movers;
+    for (const Vec2 station : run.simulation.floor_plan().processing_goals()) {
+        if (station.y > 600 || station.x < west.x || station.x > east.x)
+            continue;
+        for (std::size_t passing = 0; passing < movers.size(); ++passing)
+            for (std::size_t standing = 0; standing < movers.size(); ++standing) {
+                const Vec2 half = movers[standing].body.half_extents;
+                if (passing == standing || half.y + movers[passing].body.half_extents.y > 140)
+                    continue;
+                CAPTURE(passing);
+                CAPTURE(standing);
+                detail::Fleet fleet = run.simulation.fleet();
+                detail::Planning planning;
+                fleet.movers[standing].body.position = station;
+                fleet.movers[passing].body.position = west;
+                fleet.movers[passing].lifecycle = MoverLifecycle::moving;
+                fleet.movers[passing].destination = east;
+                planning.update(run.simulation.floor_plan(), fleet, run.motion, 0);
+                CHECK(planning.plans()[passing].planned);
+                CHECK(planning.check(fleet).conflicts == 0);
+            }
+    }
 }
 
 TEST_CASE("every mover can reach every processing goal and its own parking") {
@@ -460,6 +502,48 @@ TEST_CASE("a mover whose goal is taken gets no plan, tries nothing while it is, 
     CHECK(set.planning.check(set.fleet).conflicts == 0);
 }
 
+TEST_CASE("a mover without a plan that stops elsewhere is planned from there, and not while it drives") {
+    const Vec2 from = cell(2, 6), taken = cell(8, 6), stop = from + Vec2{50, 0};
+    SetFloor set({from, taken});
+    set.send(0, taken);
+    set.step();
+    REQUIRE_FALSE(set.plan(0).planned);
+    auto &body = set.fleet.movers[0].body;
+    body.position = stop;
+    body.velocity = {set.motion.speed, 0};
+    set.step(2 * detail::plan_interval_seconds);
+    CHECK(set.plan(0).position == from);
+    body.velocity = {};
+    set.step();
+    CHECK(set.plan(0).position == stop);
+    CHECK(set.caused(PlanCause::left) == 1);
+    const auto plans = set.planning.counts().plans;
+    body.position = stop + Vec2{5, 0};
+    set.step(2 * detail::plan_interval_seconds);
+    CHECK(set.planning.counts().plans == plans);
+}
+
+TEST_CASE("a mover that drives on without a plan keeps its claim, and its next plan starts where it is") {
+    const Vec2 from = cell(2, 6), taken = cell(8, 6), later = from + Vec2{100, 0};
+    SetFloor set({from, taken, cell(10, 10)});
+    set.send(0, taken);
+    set.step();
+    auto &body = set.fleet.movers[0].body;
+    body.position = later;
+    body.velocity = {set.motion.speed, 0};
+    set.step(2 * detail::plan_interval_seconds);
+    set.send(1, cell(10, 10));
+    set.step();
+    REQUIRE_FALSE(set.plan(0).planned);
+    CHECK(set.plan(0).position == from);
+    set.send(1, cell(8, 2));
+    for (int tick = 0; tick < 240 && !set.plan(0).planned; ++tick)
+        set.step();
+    REQUIRE(set.plan(0).planned);
+    CHECK(set.plan(0).position == later);
+    CHECK(set.plan(0).segments.front().from == later);
+}
+
 TEST_CASE("a mover held by the operator claims the place it stands on and has a plan again when let go") {
     const Vec2 west = cell(2, 6), east = cell(10, 6), middle = cell(6, 6);
     SetFloor set({west, middle});
@@ -540,7 +624,8 @@ TEST_CASE("an aisle that closes on the way moves the plan around it, and one tha
     const auto cells = set.floor.aisle_cells(aisle);
     const auto crosses = [&] {
         for (double time = set.now; time < set.now + 20; time += 0.01)
-            if (std::ranges::find(cells, set.floor.grid().cell(position(set.plan(0), time))) != cells.end())
+            if (std::ranges::find(cells, set.floor.grid().cell(position(set.plan(0).segments, time))) !=
+                cells.end())
                 return true;
         return false;
     };
@@ -618,7 +703,7 @@ TEST_CASE("an aisle that closes between a mover and its plan ahead moves the pla
         set.step();
         REQUIRE(set.plan(0).planned);
         for (double time = set.now; time < set.now + set.needs(0); time += 0.01)
-            CHECK_FALSE(inside(position(set.plan(0), time)));
+            CHECK_FALSE(inside(position(set.plan(0).segments, time)));
     }
 }
 
@@ -677,6 +762,48 @@ TEST_CASE("an aisle that closes behind a mover ahead of its plan leaves no claim
     CHECK_FALSE(inside(position(set.plan(0), set.now)));
 }
 
+TEST_CASE("an aisle that closes on the only way leaves no claim in it, and the mover its way up to it") {
+    const Vec2 from = cell(2, 6);
+    for (const bool goal_taken : {false, true}) {
+        CAPTURE(goal_taken);
+        auto blueprint = open_floor({from, cell(12, 0)});
+        if (!goal_taken) {
+            blueprint.zones.push_back({"wall", {0, 0}, {2600, 1200}});
+            blueprint.zones.push_back({"wall", {0, 1400}, {2600, 1200}});
+            blueprint.movers.pop_back();
+        }
+        SetFloor set(std::move(blueprint));
+        const int aisle = set.floor.grid().cell(cell(6, 6));
+        REQUIRE(set.floor.aisle_origin(aisle));
+        const auto cells = set.floor.aisle_cells(aisle);
+        const auto claims_it = [&] {
+            for (double time = set.now; time < detail::claimed_until(set.plan(0)); time += 0.01)
+                if (std::ranges::find(cells, set.floor.grid().cell(position(set.plan(0), time))) !=
+                    cells.end())
+                    return true;
+            return false;
+        };
+        set.send(0, cell(10, 6));
+        set.step();
+        while (!claims_it()) {
+            REQUIRE(set.now < 20);
+            set.drive();
+        }
+        if (goal_taken)
+            set.fleet.movers[1].body.position = cell(10, 6);
+        set.floor.close_aisle(aisle, true);
+        set.drive();
+        CHECK(set.caused(PlanCause::displaced) == 1);
+        CHECK(set.plan(0).planned);
+        for (int tick = 0; tick < 1920; ++tick) {
+            if (tick % 20 == 0)
+                REQUIRE_FALSE(claims_it());
+            set.drive();
+        }
+        CHECK(set.fleet.movers[0].body.position.x > from.x);
+    }
+}
+
 TEST_CASE("on a factory floor, movers that drive by their plans never leave them and keep the clearance") {
     for (const std::string_view name : {"1680x960+", "3840x2400"}) {
         CAPTURE(name);
@@ -703,4 +830,633 @@ TEST_CASE("on a factory floor, movers that drive by their plans never leave them
         CHECK(set.planning.counts().goal_tight > 0);
         CHECK(set.planning.counts().arrivals > 10);
     }
+}
+
+namespace {
+std::vector<Vec2> free_cells(const kinetra::WeightedGrid &grid, Vec2 half_extents) {
+    std::vector<Vec2> result;
+    for (int id = 0; id < grid.width() * grid.height(); ++id)
+        if (!grid.blocked(id) && grid.clear(grid.center(id), grid.center(id), half_extents))
+            result.push_back(grid.center(id));
+    return result;
+}
+
+SetFloor random_floor(std::mt19937 &random, std::size_t movers) {
+    std::vector<Vec2> cells;
+    for (int y = 0; y < 13; ++y)
+        for (int x = 0; x < 13; ++x)
+            cells.push_back(cell(x, y));
+    std::ranges::shuffle(cells, random);
+    auto blueprint = open_floor({cells.begin(), cells.begin() + std::ptrdiff_t(movers)});
+    for (std::size_t wall = movers; wall < movers + 40; ++wall)
+        blueprint.zones.push_back({"wall", cells[wall] - Vec2{100, 100}, {200, 200}});
+    return SetFloor(std::move(blueprint));
+}
+}
+
+TEST_CASE("a claim ends where its mover can stand on, on random floors, whatever the others plan") {
+    std::uint64_t extended = 0, failed = 0, displaced = 0;
+    for (unsigned seed = 1; seed <= 8; ++seed) {
+        CAPTURE(seed);
+        std::mt19937 random(seed);
+        auto set = random_floor(random, 10);
+        auto &movers = set.fleet.movers;
+        const auto cells = free_cells(set.floor.grid(), movers[0].body.half_extents);
+        for (int tick = 0; tick < 4800; ++tick) {
+            for (std::size_t index = 0; index < movers.size(); ++index)
+                if (!movers[index].moving() && random() % 240 == 0) {
+                    movers[index].product.reset();
+                    if (random() % 2 == 0)
+                        movers[index].product = random() % 20;
+                    set.send(index, cells[random() % cells.size()]);
+                }
+            set.drive();
+            if (tick % 5 != 0)
+                continue;
+            const auto check = set.planning.check(set.fleet);
+            REQUIRE(check.conflicts == 0);
+            for (std::size_t index = 0; index < movers.size(); ++index) {
+                CAPTURE(index);
+                const auto &plan = set.plan(index);
+                if (!plan.planned)
+                    continue;
+                REQUIRE(check.can_wait[index]);
+                const auto &wait = plan.claimed.back();
+                REQUIRE(wait.from == wait.to);
+                REQUIRE(wait.start <= std::max(plan.asked, plan.tried) + detail::planning_horizon_seconds);
+                REQUIRE(wait.end - set.now >= detail::planning_horizon_seconds);
+                for (std::size_t part = 0; part + 1 < plan.claimed.size(); ++part) {
+                    REQUIRE(plan.claimed[part].to == plan.segments[part].to);
+                    REQUIRE(plan.claimed[part].end == plan.segments[part].end);
+                    REQUIRE(plan.claimed[part].to == plan.claimed[part + 1].from);
+                }
+            }
+        }
+        extended += set.caused(PlanCause::extend);
+        displaced += set.caused(PlanCause::displaced);
+        failed += set.planning.counts().extend_failed;
+        CHECK(set.caused(PlanCause::left) == 0);
+    }
+    CHECK(extended > 300);
+    CHECK(displaced > 50);
+    CHECK(failed > 10);
+}
+
+TEST_CASE("a plan that cannot be extended is kept, and its mover waits where its claim ends") {
+    const Vec2 from = cell(0, 6), to = cell(12, 6);
+    SetFloor set({from, cell(12, 0)});
+    set.send(0, to);
+    set.step();
+    REQUIRE(set.needs(0) > detail::planning_horizon_seconds + 1);
+    auto &blocker = set.fleet.movers[1].body;
+    blocker.position = to;
+    for (const double until = set.now + 3 * detail::planning_horizon_seconds; set.now < until;) {
+        set.drive();
+        REQUIRE(set.plan(0).planned);
+        REQUIRE(detail::claimed_until(set.plan(0)) - set.now >= detail::planning_horizon_seconds);
+        REQUIRE(set.planning.check(set.fleet).conflicts == 0);
+    }
+    CHECK(set.planning.counts().extend_failed > 10);
+    CHECK(set.caused(PlanCause::left) == 0);
+    const auto &body = set.fleet.movers[0].body;
+    CHECK(body.position.x > from.x + 1000);
+    CHECK(body.position.x < to.x - 150);
+    blocker.position = cell(12, 0);
+    for (const double until = set.now + 5; set.now < until && set.fleet.movers[0].moving();)
+        set.drive();
+    CHECK(body.position == to);
+}
+
+TEST_CASE("a mover whose way is taken drives the free first part of its plan") {
+    const Vec2 from = cell(2, 6), to = cell(8, 6);
+    SetFloor set({from, cell(12, 0)});
+    set.send(0, to);
+    for (int tick = 0; tick < 60; ++tick)
+        set.drive();
+    set.fleet.movers[1].body.position = to;
+    set.drive();
+    CHECK(set.caused(PlanCause::displaced) == 1);
+    REQUIRE(set.plan(0).planned);
+    for (const double until = set.now + 3; set.now < until;)
+        set.drive();
+    CHECK(set.caused(PlanCause::left) == 0);
+    CHECK(set.fleet.movers[0].body.position.x > from.x + 700);
+    CHECK(set.planning.check(set.fleet).conflicts == 0);
+}
+
+TEST_CASE("a mover between two parked ones keeps its plan when its way is taken on its first metres") {
+    const Vec2 from = cell(6, 1), goal = cell(6, 7);
+    const Vec2 beside{mover_spec(Model::apm4220).dimension.x + 5, 0};
+    SetFloor set({from, from - beside, from + beside, cell(12, 12)});
+    set.send(0, goal);
+    set.step();
+    REQUIRE(set.plan(0).planned);
+    REQUIRE(set.plan(0).start_tight);
+    const auto first = std::ranges::find_if(set.plan(0).segments,
+                                            [](const auto &segment) { return segment.from != segment.to; });
+    const double halfway = (first->start + first->end) / 2;
+    const Vec2 end = first->to;
+    while (set.now < halfway)
+        set.drive();
+    set.fleet.movers[3].body.position = goal;
+    set.drive();
+    REQUIRE(set.caused(PlanCause::displaced) == 1);
+    REQUIRE(set.planning.counts().goal_taken == 1);
+    CHECK(set.plan(0).planned);
+    CHECK(set.planning.check(set.fleet).conflicts == 0);
+    for (const double until = set.now + 1; set.now < until;)
+        set.drive();
+    CHECK(set.fleet.movers[0].body.position.y >= end.y);
+}
+
+namespace {
+Blueprint one_lane(const std::vector<Vec2> &places) {
+    auto result = open_floor(places);
+    result.zones.push_back({"wall", {0, 0}, {2600, 1200}});
+    result.zones.push_back({"wall", {0, 1400}, {2600, 1200}});
+    return result;
+}
+}
+
+TEST_CASE("a mover that stands with a product blocks a way for some seconds, a parked mover for ever") {
+    const Vec2 west = cell(2, 6), middle = cell(6, 6), east = cell(10, 6);
+    for (const bool goes_on : {true, false}) {
+        CAPTURE(goes_on);
+        SetFloor set(one_lane({west, middle}));
+        if (goes_on)
+            set.fleet.movers[1].product = 1;
+        set.step();
+        set.send(0, east);
+        set.step();
+        CHECK(set.plan(0).planned == goes_on);
+        CHECK(std::isinf(detail::claimed_until(set.plan(1))) != goes_on);
+        for (const double until = set.now + 10; set.now < until;) {
+            set.drive();
+            for (const std::size_t mover : {0u, 1u})
+                REQUIRE(detail::claimed_until(set.plan(mover)) - set.now >= detail::planning_horizon_seconds);
+            REQUIRE(set.planning.check(set.fleet).conflicts == 0);
+            REQUIRE(set.fleet.movers[0].body.position.x < middle.x - 155);
+        }
+    }
+}
+
+TEST_CASE("a mover that waits goes on soon after what it waited for is gone") {
+    const Vec2 west = cell(2, 6), middle = cell(6, 6), east = cell(10, 6);
+    for (const double waited : {2.2, 2.7, 3.2, 3.7}) {
+        CAPTURE(waited);
+        SetFloor set(one_lane({west, middle}));
+        set.fleet.movers[1].product = 1;
+        set.step();
+        set.send(0, east);
+        for (const double until = set.now + waited; set.now < until;)
+            set.drive();
+        REQUIRE(set.plan(0).planned);
+        const Vec2 stop = set.fleet.movers[0].body.position;
+        set.fleet.movers[1].body.position = cell(12, 6);
+        const double gone = set.now;
+        while (set.fleet.movers[0].moving() && set.now < gone + 10)
+            set.drive();
+        CHECK(set.now < gone + detail::plan_interval_seconds + set.straight(stop, east) + 4 * tick_seconds);
+    }
+}
+
+TEST_CASE("a neighbour that will go on lets a mover beside it at its goal, as a parked one does") {
+    const Vec2 from = cell(2, 6), goal = cell(8, 6);
+    SetFloor set({from, cell(8, 8)});
+    auto &neighbour = set.fleet.movers[1];
+    neighbour.body.position = goal + Vec2{0, 2 * neighbour.body.half_extents.y + 5};
+    neighbour.product = 1;
+    set.step();
+    set.send(0, goal);
+    set.step();
+    REQUIRE(set.plan(0).planned);
+    CHECK(set.plan(0).goal_tight);
+    CHECK(set.needs(0) == doctest::Approx(set.straight(from, goal)).epsilon(0.01));
+}
+
+TEST_CASE("every mover that is not parked in has a way out of its place while all others are parked") {
+    int ways = 0;
+    for (const std::string_view floor : {"test-environment", "1680x960+"}) {
+        CAPTURE(floor);
+        const auto movers = SetFloor(load_blueprint(floor_file(floor))).fleet.movers.size();
+        for (std::size_t mover = 0; mover < movers; ++mover) {
+            CAPTURE(mover);
+            SetFloor set(load_blueprint(floor_file(floor)));
+            if (set.fleet.parks_enclosed(mover))
+                continue;
+            ++ways;
+            set.send(mover, set.floor.processing_goals().front());
+            set.step();
+            CHECK(set.plan(mover).planned);
+        }
+    }
+    CHECK(ways > 10);
+}
+
+namespace {
+using Held = std::tuple<std::size_t, double, double, float, float, float, float, float, float, float>;
+
+Held held(std::size_t owner, const kinetra::TrajectorySegment &segment, const kinetra::ConvexShape &shape,
+          float margin) {
+    const Vec2 corner = shape.core().front();
+    return {owner,        segment.start, segment.end, segment.from.x, segment.from.y,
+            segment.to.x, segment.to.y,  margin,      corner.x,       corner.y};
+}
+
+std::vector<Held> promised_by(std::span<const MoverPlan> plans) {
+    std::vector<Held> result;
+    for (std::size_t owner = 0; owner < plans.size(); ++owner) {
+        const auto &plan = plans[owner];
+        for (const auto &segment : plan.claimed) {
+            const auto touches = [&](Vec2 place) { return segment.from == place || segment.to == place; };
+            const bool tight = (plan.start_tight && touches(plan.position)) ||
+                               (plan.goal_tight && touches(plan.destination));
+            result.push_back(held(owner, segment, plan.shape.shape, tight ? 0 : plan.shape.margin));
+        }
+    }
+    std::ranges::sort(result);
+    return result;
+}
+
+std::vector<Held> kept_by(const detail::Planning &planning) {
+    const auto &table = planning.reservations();
+    std::vector<Held> result;
+    for (std::size_t index = 0; index < table.reservations().size(); ++index) {
+        const auto &[owner, segment] = table.reservations()[index];
+        const auto &shape = table.shape(index);
+        result.push_back(held(owner, segment, shape.shape, shape.margin));
+    }
+    std::ranges::sort(result);
+    return result;
+}
+
+void keeps_every_claim(PlannedRun &run, int ticks) {
+    for (int tick = 0; tick < ticks; ++tick) {
+        run.tick();
+        CAPTURE(run.simulation.ticks());
+        REQUIRE(run.planning.plans().size() == run.simulation.fleet().movers.size());
+        REQUIRE(kept_by(run.planning) == promised_by(run.planning.plans()));
+    }
+}
+
+Simulation with_a_wall_and_a_mover(const Simulation &run) {
+    const auto draft = test::draft_of(run);
+    const auto &grid = run.floor_plan().grid();
+    const auto changed = [&](const Simulation &before, const auto &place) {
+        for (int cell = 0; cell < grid.width() * grid.height(); ++cell)
+            try {
+                if (const auto result = place(cell); std::holds_alternative<Edit>(result))
+                    return changed_floor(before, std::get<Edit>(result).floor);
+            } catch (const std::invalid_argument &) {
+                continue;
+            }
+        throw std::runtime_error("no free cell");
+    };
+    const auto walled = changed(run, [&](int cell) { return place_wall(draft, cell); });
+    const auto next = test::draft_of(walled);
+    return changed(walled, [&](int cell) { return place_unit(next, Model::apm4220, cell); });
+}
+}
+
+namespace {
+Blueprint crossing_lanes(const std::vector<Vec2> &places) {
+    auto result = open_floor(places);
+    for (const Vec2 corner : {Vec2{0, 0}, Vec2{1400, 0}, Vec2{0, 1400}, Vec2{1400, 1400}})
+        result.zones.push_back({"wall", corner, {1200, 1200}});
+    return result;
+}
+
+struct DrivenFloor : SetFloor {
+    explicit DrivenFloor(Blueprint blueprint) : SetFloor(std::move(blueprint)) {
+        motion.settings.profile = SteeringProfile::reciprocal;
+        motion.settings.geometry.guaranteed_avoidance = true;
+        motion.settings.planning.wait_for_graph = motion.settings.planning.reservations = true;
+        REQUIRE(plans_drive(motion.settings));
+    }
+
+    void send_along(std::size_t mover, Vec2 goal) {
+        send(mover, goal);
+        fleet.movers[mover].route.follow({goal});
+    }
+
+    void yield_to(std::size_t mover, Vec2 refuge) {
+        fleet.yields.resize(fleet.movers.size());
+        fleet.yields[mover].emplace().route.follow({refuge});
+    }
+
+    void step() {
+        SetFloor::step();
+        steer();
+    }
+
+    void drive() {
+        for (std::size_t index = 0; index < fleet.movers.size(); ++index) {
+            const auto &plan = planning.plans()[index];
+            if (!plan.planned || !fleet.movers[index].moving())
+                continue;
+            std::vector<Vec2> left;
+            for (const auto &segment : plan.segments)
+                if (segment.from != segment.to && segment.end > now + tick_seconds)
+                    left.push_back(segment.to);
+            if (left.empty())
+                left.push_back(plan.destination);
+            driven(index).follow(std::move(left));
+        }
+        SetFloor::drive();
+        steer();
+    }
+
+    kinetra::RouteFollower &driven(std::size_t mover) {
+        return fleet.yields_to_cycle(mover) ? fleet.yields[mover]->route : fleet.movers[mover].route;
+    }
+
+    std::vector<Vec2> route(std::size_t mover) {
+        const auto places = driven(mover).route();
+        return {places.begin(), places.end()};
+    }
+
+    void steer() {
+        detail::Goals goals{floor, fleet, traffic, passing, log, motion, 0};
+        planning.steer(goals);
+    }
+
+    void hold() {
+        fleet.controls.assign(fleet.movers.size(), std::nullopt);
+        planning.hold(fleet);
+    }
+
+    std::vector<std::size_t> holders(std::size_t mover) const {
+        const auto graph = detail::wait_graph(fleet, traffic, passing, motion_step, motion, &planning);
+        const auto found = graph.holders(mover);
+        return {found.begin(), found.end()};
+    }
+
+    detail::Traffic traffic{floor};
+    detail::PredictivePassing passing;
+    detail::MotionStep motion_step;
+    detail::EventLog log;
+};
+}
+
+TEST_CASE("a mover that waits for its departure waits for no other mover, and does not stall") {
+    DrivenFloor set(crossing_lanes({cell(1, 6), cell(6, 1), cell(6, 0)}));
+    set.send_along(0, cell(11, 6));
+    set.send_along(1, cell(6, 11));
+    set.step();
+    int stood = 0;
+    for (const double until = set.now + 10; set.now < until && set.fleet.movers[1].moving(); set.drive()) {
+        const bool waits = set.planning.waits_until_departure(1);
+        set.fleet.progress[1].no_progress = 7;
+        set.hold();
+        REQUIRE(set.fleet.progress[1].no_progress == (waits ? 0u : 7u));
+        if (!waits)
+            continue;
+        ++stood;
+        const auto &waiting = set.fleet.movers[1].body;
+        auto &ahead = set.fleet.movers[2].body;
+        const Vec2 parked = ahead.position;
+        ahead.position = waiting.position + Vec2{0, 2 * waiting.half_extents.y + 5};
+        REQUIRE(detail::nearest_on_route(set.fleet, set.motion, 1) == 2);
+        REQUIRE(set.holders(1).empty());
+        ahead.position = parked;
+    }
+    CHECK(stood > 20);
+    CHECK_FALSE(set.fleet.movers[1].moving());
+}
+
+TEST_CASE("a mover at the end of its claim waits for the mover whose claim is in its way") {
+    DrivenFloor set(one_lane({cell(2, 6), cell(8, 6)}));
+    set.fleet.movers[1].product = 1;
+    set.step();
+    set.send(0, cell(11, 6));
+    set.step();
+    for (const double until = set.now + 6; set.now < until;)
+        set.drive();
+    REQUIRE(set.plan(0).planned);
+    REQUIRE_FALSE(set.planning.waits_until_departure(0));
+    REQUIRE_FALSE(detail::nearest_on_route(set.fleet, set.motion, 0));
+    CHECK(set.holders(0) == std::vector<std::size_t>{1});
+    CHECK(set.holders(1).empty());
+}
+
+TEST_CASE("no mover waits for one that gives way to it") {
+    auto lanes = open_floor({cell(0, 6), cell(10, 3)});
+    for (const Vec2 corner : {Vec2{0, 0}, Vec2{0, 1400}})
+        lanes.zones.push_back({"wall", corner, {2000, 1200}});
+    DrivenFloor set(std::move(lanes));
+    set.send(0, cell(12, 6));
+    set.send(1, cell(10, 9));
+    set.step();
+    REQUIRE(set.plan(0).planned);
+    REQUIRE(set.plan(1).planned);
+    CHECK(set.planning.waits_for(set.fleet, 0).empty());
+    set.fleet.movers[1].product = 1;
+    CHECK(set.planning.waits_for(set.fleet, 0) == std::vector<std::size_t>{1});
+}
+
+TEST_CASE("a mover without a plan waits for the mover on the place it needs") {
+    DrivenFloor set(open_floor({cell(2, 6), cell(8, 6), cell(10, 10)}));
+    set.send(0, cell(8, 6));
+    set.step();
+    REQUIRE_FALSE(set.plan(0).planned);
+    CHECK(set.holders(0) == std::vector<std::size_t>{1});
+}
+
+TEST_CASE("a mover that makes way drives its plan to the refuge and keeps the route to its goal") {
+    const Vec2 goal = cell(11, 6), refuge = cell(6, 11);
+    DrivenFloor set(crossing_lanes({cell(6, 1), cell(1, 6)}));
+    set.send_along(1, goal);
+    set.yield_to(1, refuge);
+    set.step();
+    REQUIRE(set.plan(1).planned);
+    CHECK(set.plan(1).destination == refuge);
+    set.steer();
+    const auto route = set.fleet.movers[1].route.route();
+    CHECK(std::vector<Vec2>(route.begin(), route.end()) == std::vector<Vec2>{goal});
+    const auto way = set.fleet.yields[1]->route.route();
+    CHECK(way.size() > 1);
+    CHECK(way.back() == refuge);
+}
+
+TEST_CASE("a mover that makes way stops where its plan to the refuge stops") {
+    DrivenFloor set(crossing_lanes({cell(1, 6), cell(6, 1)}));
+    set.send_along(0, cell(11, 6));
+    set.send(1, cell(11, 6));
+    set.fleet.movers[1].route.follow(std::vector<Vec2>(30, cell(11, 6)));
+    set.yield_to(1, cell(6, 11));
+    set.step();
+    int stood = 0;
+    for (const double until = set.now + 10; set.now < until && set.fleet.movers[0].moving(); set.drive()) {
+        set.steer();
+        set.hold();
+        if (set.planning.waits_until_departure(1)) {
+            ++stood;
+            REQUIRE(set.fleet.controls[1]);
+            CHECK(set.fleet.controls[1]->zone == detail::plan_control);
+            CHECK(set.fleet.controls[1]->target == set.fleet.movers[1].body.position);
+        }
+        detail::MakeWay::steer_yields(set.floor, set.fleet, set.motion);
+    }
+    CHECK(stood > 20);
+}
+
+TEST_CASE("a mover that makes way by its plan is steered on past its stops, and holds nobody up") {
+    for (const bool planned : {true, false}) {
+        CAPTURE(planned);
+        DrivenFloor set(one_lane({cell(4, 6), cell(5, 6)}));
+        set.motion.settings.planning.reservations = planned;
+        set.send_along(0, cell(11, 6));
+        set.send_along(1, cell(2, 6));
+        set.yield_to(1, cell(5, 6));
+        set.fleet.yields[1]->beneficiary = 0;
+        set.fleet.controls.assign(2, std::nullopt);
+        set.fleet.movers[1].body.velocity = {1, 0};
+        detail::MakeWay::steer_yields(set.floor, set.fleet, set.motion);
+        CHECK(set.fleet.controls[0].has_value() != planned);
+        REQUIRE(set.fleet.controls[1]);
+        CHECK(set.fleet.controls[1]->zone == detail::yield_control);
+
+        set.fleet.controls.assign(2, std::nullopt);
+        set.fleet.controls[1] = detail::TrafficControl{detail::plan_control, cell(4, 6), false};
+        set.fleet.movers[1].body.velocity = {};
+        detail::MakeWay::steer_yields(set.floor, set.fleet, set.motion);
+        CHECK(set.fleet.controls[1]->zone == detail::plan_control);
+        CHECK(set.fleet.yields[1]->arrived == planned);
+    }
+}
+
+namespace {
+std::vector<Vec2> places_of(const MoverPlan &plan) {
+    std::vector<Vec2> places;
+    for (const auto &segment : plan.segments)
+        if (segment.from != segment.to)
+            places.push_back(segment.to);
+    if (places.empty())
+        places.push_back(plan.destination);
+    return places;
+}
+}
+
+TEST_CASE("a plan ends when its mover is given another route, and the next plan gives the mover its own") {
+    const Vec2 from = cell(2, 6), goal = cell(10, 6);
+    const std::vector<Vec2> around{cell(2, 8), cell(10, 8), goal};
+    for (const bool goal_taken : {false, true}) {
+        CAPTURE(goal_taken);
+        DrivenFloor set(open_floor({from, cell(12, 0)}));
+        set.send_along(0, goal);
+        set.step();
+        set.drive();
+        REQUIRE(set.plan(0).planned);
+        const double given = set.plan(0).given;
+        set.fleet.movers[0].route.follow(around);
+        if (goal_taken)
+            set.fleet.movers[1].body.position = goal;
+        set.step();
+        CHECK(set.caused(PlanCause::rerouted) == 1);
+        CHECK(set.planning.counts().goals == 1);
+        CHECK(set.plan(0).given == given);
+        CHECK(set.plan(0).tried == set.now);
+        CHECK(set.plan(0).planned != goal_taken);
+        CHECK(set.route(0) == (goal_taken ? around : places_of(set.plan(0))));
+        set.step();
+        CHECK(set.caused(PlanCause::rerouted) == 1);
+    }
+}
+
+TEST_CASE("a plan stays when its mover is given a route along the same way, and the mover keeps its stop") {
+    DrivenFloor set(crossing_lanes({cell(1, 6), cell(6, 1)}));
+    const Vec2 goal = cell(6, 11);
+    set.send_along(0, cell(11, 6));
+    set.send_along(1, goal);
+    set.step();
+    int stood = 0;
+    for (const double until = set.now + 10; set.now < until && set.fleet.movers[1].moving();) {
+        set.drive();
+        if (!set.planning.waits_until_departure(1))
+            continue;
+        ++stood;
+        const auto own = set.route(1);
+        const Vec2 stop = set.fleet.movers[1].body.position, next = own.front() == stop ? own[1] : own[0];
+        auto longer = own;
+        const auto after = std::ranges::find(longer, next);
+        REQUIRE(after != longer.end());
+        longer.erase(longer.begin(), after);
+        longer.insert(longer.begin(), 3, stop + (next - stop) / 2);
+        set.fleet.movers[1].route.follow(longer);
+        set.hold();
+        REQUIRE(set.fleet.controls[1]);
+        REQUIRE(set.fleet.controls[1]->target == stop);
+    }
+    CHECK(stood > 20);
+    CHECK(set.caused(PlanCause::rerouted) == 0);
+}
+
+TEST_CASE("a mover that is planned twice in one tick drives the route of the plan it keeps") {
+    const auto at = [](int x, int y) { return Vec2{float(400 * x + 200), float(400 * y + 200)}; };
+    const Vec2 fork = at(1, 4), goal = at(6, 4), elsewhere = at(8, 8);
+    auto floor = open_floor({fork + Vec2{0, 40}, fork + Vec2{0, 360}, at(3, 4) - Vec2{100, 0}, elsewhere});
+    floor.dimension = {3600, 3600};
+    floor.cell_size = {400, 400};
+    floor.zones.push_back({"wall", {800, 1200}, {1600, 400}});
+    floor.zones.push_back({"wall", {800, 2000}, {2800, 400}});
+    DrivenFloor set(std::move(floor));
+    set.fleet.movers[1].product = 1;
+    set.fleet.movers[0].product = 2;
+    set.fleet.movers[2].product = 3;
+    set.send_along(0, goal);
+    set.send_along(1, at(4, 2));
+    set.send_along(2, elsewhere);
+    set.step();
+    REQUIRE(set.caused(PlanCause::goal) == 3);
+    REQUIRE(set.caused(PlanCause::displaced) == 1);
+    REQUIRE(set.planning.counts().no_place_to_wait == 1);
+    REQUIRE(set.planning.counts().goal_taken == 1);
+    REQUIRE(set.plan(0).planned);
+    CHECK(set.plan(0).promised);
+    CHECK(set.planning.counts().goals_without_plan == 1);
+    CHECK(set.route(0) == places_of(set.plan(0)));
+    CHECK(set.planning.check(set.fleet).conflicts == 0);
+}
+
+TEST_CASE("the planner's reservations are the claims of all plans after every tick, whatever stops a mover") {
+    PlannedRun run("4320x2400");
+    auto settings = run.simulation.motion_settings();
+    settings.planning = {
+        .wait_for_graph = true, .detour_clearance = true, .assignment = WorkAssignment::together};
+    run.simulation.configure_motion(settings);
+    keeps_every_claim(run, 1200);
+    const auto &grid = run.simulation.floor_plan().grid();
+    int aisle = 0;
+    while (!run.simulation.floor_plan().aisle_origin(aisle))
+        REQUIRE(++aisle < grid.width() * grid.height());
+    const auto &movers = run.simulation.fleet().movers;
+    while (std::ranges::none_of(movers, &Mover::moving)) {
+        REQUIRE(run.simulation.time() < 60);
+        keeps_every_claim(run, 1);
+    }
+    const auto broken = std::size_t(std::ranges::find_if(movers, &Mover::moving) - movers.begin());
+    for (const bool active : {true, false}) {
+        REQUIRE(run.simulation.disrupt({DisruptionKind::aisle_block, std::size_t(aisle), active}));
+        REQUIRE(run.simulation.disrupt({DisruptionKind::mover_failure, broken, active}));
+        keeps_every_claim(run, 1200);
+    }
+    CHECK(run.planning.counts().by_cause[std::size_t(PlanCause::displaced)] > 0);
+    CHECK(run.planning.counts().by_cause[std::size_t(PlanCause::extend)] > 0);
+}
+
+TEST_CASE("the planner's reservations are the claims of all plans after a changed floor and a restored run") {
+    PlannedRun run("4320x2400");
+    keeps_every_claim(run, 1200);
+    std::stringstream stored;
+    store_snapshot(stored, run.simulation);
+    run.simulation = restored_snapshot(stored);
+    keeps_every_claim(run, 600);
+    run.planning = {};
+    keeps_every_claim(run, 600);
+    const auto movers = run.simulation.fleet().movers.size();
+    run.simulation = with_a_wall_and_a_mover(run.simulation);
+    REQUIRE(run.simulation.fleet().movers.size() == movers + 1);
+    run.planning = {};
+    keeps_every_claim(run, 1200);
+    CHECK(run.planning.counts().by_cause[std::size_t(PlanCause::displaced)] > 0);
 }

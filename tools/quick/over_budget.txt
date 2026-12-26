@@ -120,23 +120,35 @@ kinetra_evo_world_check
 kinetra_i4sim:a departure is the one a whole search finds, past closed aisles and after a floor change too
 kinetra_i4sim:a detour planned for the mover's box is clear on every leg, one planned with a radius is not
 kinetra_i4sim:a mover deleted during a yield, whichever one it is, leaves the others their goals
+kinetra_i4sim:a mover drives to a stop at full speed and stands on it when the plan does
+kinetra_i4sim:a mover never drives another route than its plan's for more than a tick, whatever gave it the route
 kinetra_i4sim:a mover wedged between a wall and a mover waits for that mover, and the pair is a cycle
 kinetra_i4sim:a mover without a plan waits only while something holds the place it needs
 kinetra_i4sim:a place where a mover stands is no departure, and a search around the movers finds none either
 kinetra_i4sim:a plan between places with room keeps the clearance and the braking distance to every other
 kinetra_i4sim:a plan is one connected drive at the mover's speed, clear of walls, from the mover to its goal
+kinetra_i4sim:a plan looks ahead further than the longest road of its floor takes, at every speed
+kinetra_i4sim:a route on which its mover can wait nowhere is no plan
+kinetra_i4sim:a run stored right after a mover got another route goes on as the run does
+kinetra_i4sim:a run whose aisles change after its last tick is stored with the aisles its plans know
 kinetra_i4sim:a snapshot at any tick of a wait that is still open goes on as the run does
+kinetra_i4sim:a snapshot with any word of a plan replaced is refused or runs on
+kinetra_i4sim:a stored run of slow movers that drive by plans goes on as the run does
+kinetra_i4sim:a stored run that drives by plans goes on as the run does, whenever it is stored
 kinetra_i4sim:after a floor change no order stands at a station without a mover, however few movers there are
 kinetra_i4sim:an i4sim snapshot cut off at any place is refused
 kinetra_i4sim:an i4sim snapshot of a factory on the wait-for graph, taken at any tick, goes on as the run does
 kinetra_i4sim:holding, freeing, sending and switching while movers yield moves no held mover and causes no contact
 kinetra_i4sim:in the factory a yielding mover keeps its goal and its product, and nothing touches
+kinetra_i4sim:movers at a low speed drive for most of the time they are under way
+kinetra_i4sim:on a factory floor a mover that waits for its departure has no edge, one at its claim's end has
 kinetra_i4sim:on a factory floor, movers that drive by their plans never leave them and keep the clearance
 kinetra_i4sim:only a mover that stands short of its goal waits, in its last 10 mm for one that holds it
 kinetra_i4sim:sampled plans keep the clearance, and a plan says whether its mover can wait at its end
 kinetra_i4sim:the wait-for graph parts a head-on pair no later than the policies, however far the bay lies
 kinetra_i4sim:the wait-for graph parts every ring of three, over seven starts no later than the policies
 kinetra_i4sim:two shuttles through one corridor go on turning on the wait-for graph
+kinetra_i4sim:what gives movers other targets rests while they drive by plans, and comes back after it
 kinetra_i4sim:work assigned together is assigned again until its mover departs, and never after
 kinetra_i4sim:work assigned together survives a stopped producer, a held mover and a change of the switch
 kinetra_i4sim:work that comes after a floor change is assigned as on a floor that was never changed
@@ -174,15 +186,19 @@ kinetra_i4sim_floor_change:a mover halfway a bend of a one-lane way goes on afte
 kinetra_i4sim_floor_change:a run with one far wall added goes on under every invariant and loses nothing
 kinetra_i4sim_floor_change:a snapshot just after a change restores the run, which goes on with the same fingerprints
 kinetra_i4sim_floor_change:added stations and movers take part, and the pieces that were there keep their place
+kinetra_i4sim_floor_change:after every kind of floor change movers drive by new plans, around what is there now
+kinetra_i4sim_floor_change:driving by plans goes on and off under closed aisles and floor changes, and any stored run goes on
 kinetra_i4sim_floor_change:every count goes on after a change as it does in the run that was kept
 kinetra_i4sim_floor_change:every planning switch goes on and off under closed aisles and floor changes, and any stored run goes on
 kinetra_i4sim_floor_change:random edits at random ticks keep every rule
 kinetra_i4sim_floor_change:random edits at random ticks keep every rule on the wait-for graph
+kinetra_i4sim_floor_change:random edits at random ticks keep every rule while movers drive by plans
 kinetra_i4sim_floor_change:random edits at random ticks lose no work that is assigned together, and serve none twice
 kinetra_i4sim_floor_change:the orders that come after a change are the ones the run would have had
 kinetra_i4sim_floor_change:the same change at the same tick gives the same run, and leaves the old run as it was
 kinetra_i4sim_golden:the factory with default motion reproduces its recorded summary over closed aisles and floor changes
 kinetra_i4sim_metamorphic:a factory scaled by a power of two gets the same plans, scaled
+kinetra_i4sim_metamorphic:movers that drive by their planned routes, scaled by a power of two, run bit for bit scaled
 
 # launcher
 kinetra_gif:every lab started alone has the wrapper, at its first start and at a later one (#498)

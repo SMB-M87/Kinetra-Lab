@@ -5,6 +5,7 @@
 #include "i4sim/simulation/detail/make_way.h"
 #include "i4sim/simulation/detail/motion_step.h"
 #include "i4sim/simulation/detail/mover_steering.h"
+#include "i4sim/simulation/detail/planning.h"
 #include "i4sim/simulation/detail/predictive_passing.h"
 #include "i4sim/simulation/detail/production.h"
 #include "i4sim/simulation/detail/right_of_way_adapter.h"
@@ -21,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -121,6 +123,59 @@ Product product_of(StateReader &in, std::size_t movers, std::size_t producers) {
     return p;
 }
 
+double plan_time(StateReader &in, double from, double until = kinetra::max_planning_time) {
+    const auto time = in.value<double>();
+    if (!(time >= from && time <= until))
+        throw std::runtime_error("i4sim state: a plan at an impossible time");
+    return time;
+}
+Vec2 plan_place(StateReader &in, const kinetra::WeightedGrid &grid) {
+    const auto place = in.value<Vec2>();
+    if (!kinetra::finite(place) || grid.cell(place) < 0)
+        throw std::runtime_error("i4sim state: a plan leaves the floor");
+    return place;
+}
+void restore_plan(StateReader &in, MoverPlan &plan, const kinetra::WeightedGrid &grid, double now) {
+    constexpr double forever = std::numeric_limits<double>::infinity();
+    in.line("plan") >> plan.moving >> plan.planned >> plan.blocked >> plan.freed >> plan.start_tight >>
+        plan.goal_tight;
+    plan.destination = plan_place(in, grid);
+    plan.given = plan_time(in, 0, now);
+    plan.tried = plan_time(in, 0, now);
+    plan.asked = plan_time(in, 0, now);
+    plan.free_at = plan_time(in, 0, forever);
+    if (in.value<bool>())
+        plan.promised = plan_time(in, 0);
+    if (in.value<bool>())
+        plan.awaited = plan_place(in, grid);
+
+    in.line("way");
+    plan.position = plan_place(in, grid);
+    kinetra::TrajectorySegment part{plan.position, plan.position, 0, plan_time(in, 0, now)};
+    const auto parts = in.value<std::size_t>();
+    if (parts == 0 || (!plan.planned && parts > 1))
+        throw std::runtime_error("i4sim state: a plan of " + std::to_string(parts) + " parts");
+    plan.segments.clear();
+    for (std::size_t i = 0; i < parts; ++i) {
+        const bool last = i + 1 == parts;
+        const auto to = plan_place(in, grid);
+        part = {part.to, to, part.end,
+                plan_time(in, last ? forever : part.end, last ? forever : kinetra::max_planning_time)};
+        plan.segments.push_back(part);
+    }
+    if (part.from != part.to || (plan.planned && part.to != plan.destination))
+        throw std::runtime_error("i4sim state: a plan does not end standing at its goal");
+
+    in.line("claim");
+    const auto whole = std::ptrdiff_t(checked(in.value<std::size_t>(), parts, "claimed part"));
+    const auto &waits = plan.segments[std::size_t(whole)];
+    const auto until =
+        plan_time(in, std::max(now, waits.start), plan.planned ? kinetra::max_planning_time : forever);
+    in.end_line();
+    plan.claimed.assign(plan.segments.begin(), plan.segments.begin() + whole);
+    plan.claimed.push_back({waits.from, waits.from, waits.start, until});
+}
+
 }
 
 void store_fleet(StateWriter &out, const Fleet &fleet) {
@@ -144,7 +199,7 @@ void store_fleet(StateWriter &out, const Fleet &fleet) {
             out << stop.start << stop.end;
     }
 }
-void restore_fleet(StateReader &in, Fleet &fleet, std::size_t zones) {
+void restore_fleet(StateReader &in, Fleet &fleet, std::size_t zones, bool planned) {
     const auto movers = fleet.movers.size();
     check_count(in.count("fleet"), movers, "mover");
     for (std::size_t i = 0; i < movers; ++i) {
@@ -159,7 +214,7 @@ void restore_fleet(StateReader &in, Fleet &fleet, std::size_t zones) {
         if (in.line("control").value<bool>()) {
             TrafficControl c{};
             in >> c.zone >> c.target >> c.arrival;
-            if (c.zone != passing_control && c.zone != yield_control)
+            if (c.zone != passing_control && c.zone != yield_control && !(planned && c.zone == plan_control))
                 checked(c.zone, zones, "control's zone");
             control = c;
         }
@@ -397,6 +452,7 @@ void MakeWay::restore_waits(StateReader &in, Fleet &fleet) {
     const auto movers = fleet.movers.size();
     yields_.restore_state(in, movers);
     second_yields_.restore_state(in, movers);
+    settled_.reset();
     waits_.assign(in.count("waits", movers), std::nullopt);
     for (auto &wait : waits_)
         if (in.line("wait").value<bool>()) {
@@ -421,6 +477,59 @@ void MakeWay::restore_waits(StateReader &in, Fleet &fleet) {
                 throw std::runtime_error("i4sim state: a yielding mover has no route");
         }
     in.end_line();
+}
+
+void Planning::store_state(StateWriter &out) const {
+    out.line("plans") << plans_.size();
+    if (plans_.empty())
+        return;
+    out.list("planned_around", closed_);
+    for (const auto &plan : plans_) {
+        out.line("plan") << plan.moving << plan.planned << plan.blocked << plan.freed << plan.start_tight
+                         << plan.goal_tight << plan.destination << plan.given << plan.tried << plan.asked
+                         << plan.free_at << plan.promised << plan.awaited;
+        const auto &first = plan.segments.front();
+        out.line("way") << first.from << first.start << plan.segments.size();
+        for (const auto &segment : plan.segments)
+            out << segment.to << segment.end;
+        out.line("claim") << plan.claimed.size() - 1 << claimed_until(plan);
+    }
+    std::vector<std::size_t> in_turn;
+    for (const auto &reservation : table_.reservations())
+        if (in_turn.empty() || in_turn.back() != reservation.owner)
+            in_turn.push_back(reservation.owner);
+    out.list("claimed_in_turn", in_turn);
+}
+void Planning::restore_state(StateReader &in, const FloorPlan &floor, const Fleet &fleet,
+                             const PerTickSettings &motion, double now) {
+    const auto count = in.count("plans", fleet.movers.size());
+    in.end_line();
+    if (count == 0)
+        return;
+    check_count(count, fleet.movers.size(), "plan");
+    start(floor, fleet, motion);
+    now_ = now;
+    closed_ = in.list<int>("planned_around");
+    for (auto origin = closed_.begin(); origin != closed_.end(); ++origin)
+        if (!floor.aisle_origin(*origin) || std::find(closed_.begin(), origin, *origin) != origin)
+            throw std::runtime_error("i4sim state: plans around an aisle that cannot be closed");
+    if (closed_ == floor.closed_aisles())
+        close(floor);
+    for (std::size_t index = 0; index < plans_.size(); ++index) {
+        stand(fleet, index, now);
+        restore_plan(in, plans_[index], *grid_, now);
+        if (plans_[index].planned)
+            plans_[index].shape.margin = braking_distance(motion.speed, motion.acceleration_limit);
+    }
+    const auto in_turn = in.list<std::size_t>("claimed_in_turn", plans_.size());
+    std::vector<bool> claimed(plans_.size());
+    for (const auto owner : in_turn) {
+        if (claimed[checked(owner, plans_.size(), "claim's mover")])
+            throw std::runtime_error("i4sim state: a mover claims twice");
+        claimed[owner] = true;
+        claim(owner);
+    }
+    check_count(in_turn.size(), plans_.size(), "claim");
 }
 
 void RightOfWayAdapter::store_state(StateWriter &out) const {

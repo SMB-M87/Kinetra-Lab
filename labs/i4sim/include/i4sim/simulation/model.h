@@ -37,10 +37,13 @@ struct GeometrySettings {
     kinetra::GuaranteeMutation guarantee_mutation{kinetra::GuaranteeMutation::none};
 };
 enum class WorkAssignment { nearest, together };
+enum class ReservationMutation { none, ignore_others };
 struct PlanningSettings {
     bool wait_for_graph{};
     bool detour_clearance{};
     WorkAssignment assignment{WorkAssignment::nearest};
+    bool reservations{};
+    ReservationMutation reservation_mutation{ReservationMutation::none};
 };
 
 struct MotionSettings {
@@ -64,6 +67,12 @@ struct MotionSettings {
 };
 constexpr bool guaranteed_avoidance(const MotionSettings &settings) {
     return settings.profile == SteeringProfile::reciprocal && settings.geometry.guaranteed_avoidance;
+}
+constexpr bool plans_drive(const MotionSettings &settings) {
+    return settings.planning.reservations;
+}
+constexpr bool can_drive_by_plans(const MotionSettings &settings) {
+    return settings.path_planning && settings.planning.wait_for_graph && guaranteed_avoidance(settings);
 }
 constexpr bool safety_stop_on(const MotionSettings &settings) {
     return settings.safety_stop && !guaranteed_avoidance(settings);

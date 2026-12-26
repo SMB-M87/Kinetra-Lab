@@ -36,5 +36,6 @@ struct PerTickSettings {
         processing{}, heatmap_period{}, right_of_way{}, stranded{}, make_way_timeout{}, make_way_retry{},
         wait_retry{}, yield_timeout{}, generation{};
 };
+MotionSettings policies_in_force(MotionSettings settings);
 PerTickSettings per_tick_settings(const MotionSettings &settings, float length_scale = 1);
 }

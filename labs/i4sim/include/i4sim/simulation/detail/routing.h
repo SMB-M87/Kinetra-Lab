@@ -7,6 +7,7 @@
 #include <kinetra/simulation/weighted_grid.h>
 
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -36,6 +37,9 @@ PassWithinReach(const kinetra::WeightedGrid &, kinetra::Vec2, float, kinetra::Ro
 kinetra::RouteTies route_ties(const MotionSettings &settings);
 
 bool leg_open(const FloorPlan &floor, Vec2 position, std::span<const Vec2> remaining);
+
+bool place_taken(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion, Vec2 place,
+                 Vec2 half_extents, std::optional<std::size_t> mover = {});
 
 std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                              std::size_t mover, Vec2 destination, bool require_departure = false);
