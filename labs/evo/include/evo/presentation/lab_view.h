@@ -25,6 +25,7 @@ struct TopBar {
     std::array<kinetra::ui::Rect, 2> views{};
     std::vector<kinetra::Aabb> chips;
     kinetra::Aabb title{};
+    std::optional<kinetra::ui::Rect> cinema;
 };
 TopBar top_bar(const Application &application, kinetra::Vec2 viewport);
 float chrome_bottom(const Application &application, kinetra::Vec2 viewport);

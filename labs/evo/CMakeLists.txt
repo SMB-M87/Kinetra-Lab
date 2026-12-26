@@ -100,7 +100,7 @@ add_custom_target(kinetra_evo_advance_open_world
     USES_TERMINAL VERBATIM)
 kinetra_executable_icon(kinetra_evo)
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_evo_presentation src/presentation/births_deaths.cpp src/presentation/creature_files.cpp src/presentation/end_screen.cpp src/presentation/hand_controls.cpp src/presentation/lab_view.cpp src/presentation/map.cpp src/presentation/newcomer_view.cpp src/presentation/presentation.cpp src/presentation/recording.cpp src/presentation/solid_cards.cpp
+    add_library(kinetra_evo_presentation src/presentation/births_deaths.cpp src/presentation/creature_files.cpp src/presentation/documentary_view.cpp src/presentation/end_screen.cpp src/presentation/hand_controls.cpp src/presentation/lab_view.cpp src/presentation/map.cpp src/presentation/newcomer_view.cpp src/presentation/presentation.cpp src/presentation/recording.cpp src/presentation/solid_cards.cpp
         src/presentation/rule_panel.cpp src/presentation/session.cpp src/presentation/statistics.cpp src/presentation/world_drawing.cpp)
     target_link_libraries(kinetra_evo_presentation
         PUBLIC kinetra_evo_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime PRIVATE kinetra_evo_saves Kinetra::Film)

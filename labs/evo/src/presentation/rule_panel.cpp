@@ -1,6 +1,7 @@
 #include "evo/presentation/rule_panel.h"
 
 #include "drawing.h"
+#include "evo/presentation/documentary_view.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 
@@ -172,8 +173,9 @@ std::optional<Rect> rules_button(const Application &application, Vec2 viewport) 
     if (!application.lab())
         return std::nullopt;
     auto button = stats_button(application);
-    button.corner.x += stats_button_width;
-    if (button.right() > top_bar(application, viewport).views.front().left())
+    const auto bar = top_bar(application, viewport);
+    button.corner.x += stats_button_width + (bar.cinema ? cinema_button_width : 0);
+    if (button.right() > bar.views.front().left())
         return std::nullopt;
     return button;
 }

@@ -6,6 +6,7 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 
 - [The worlds](#the-worlds)
 - [One line](#one-line)
+- [CINEMA](#cinema)
 - [The end of a run](#the-end-of-a-run)
 - [The objects](#the-objects)
 - [Camps and crafts](#camps-and-crafts)
@@ -201,6 +202,24 @@ title: First child
 what: The founder's first child, just born where the ring widens, named BO.
 why: The split is the line's first step; every creature of the line comes from it.
 try: Click BO to follow it instead, then press LAB to see its brain at work.
+```
+
+## CINEMA
+
+CINEMA gives the camera to the lab itself: it goes to the event that has most to tell, stays with it for six to twenty seconds and names it in a caption beside it. It films in PLAY and in LAB, and every press that asks for the camera, a creature or a panel gives it back.
+
+```card id=evo.hud.cinema
+title: CINEMA
+what: Press C or this button: the window finds the story by itself and follows it.
+why: Births, fires and catches happen far apart; it goes to the one with most to tell.
+try: Move, drag, zoom or tap and the camera is yours; C or CINEMA stops it too.
+```
+
+```card id=evo.cinema.caption
+title: The story here
+what: Names the event the camera came for, with a line to where it was or who it is about.
+why: It tells that moment while the world goes on: a fire that was lit may be out by now.
+try: Press it to take the camera back and look around yourself.
 ```
 
 ## The end of a run

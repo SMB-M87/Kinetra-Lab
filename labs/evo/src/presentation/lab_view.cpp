@@ -5,6 +5,7 @@
 #include "evo/inspection.h"
 #include "evo/ladder.h"
 #include "evo/newcomer.h"
+#include "evo/presentation/documentary_view.h"
 #include "evo/presentation/ground_look.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/rule_panel.h"
@@ -352,8 +353,15 @@ TopBar top_bar(const Application &application, Vec2 viewport) {
     TopBar bar;
     float left = viewport.x / 2 + view_width + edge, right = viewport.x - edge;
     bar.two_rows = right - left < many * timed_chip + gaps;
-    const float beside_rules =
-        viewport.x - row_inset - stats_button(application).right() - stats_button_width;
+    const auto stats = stats_button(application);
+    float beside_rules = viewport.x - row_inset - stats.right() - stats_button_width;
+    if (const float beside = beside_rules - cinema_button_width;
+        !bar.two_rows || (beside - 1) / 2 >= least_view_width) {
+        beside_rules = beside;
+        bar.cinema = {{stats.left() + stats_button_width, stats.top()},
+                      {cinema_button_width - stats_button_width + stats.size.x, stats.size.y}};
+    }
+    const float beside_stats = bar.cinema ? bar.cinema->right() : stats.right();
     const float width =
         bar.two_rows ? std::clamp((beside_rules - 1) / 2, least_view_width, view_width) : view_width;
     const float first = bar.two_rows ? viewport.x - row_inset - 2 * width : viewport.x / 2 - width;
@@ -379,8 +387,7 @@ TopBar top_bar(const Application &application, Vec2 viewport) {
     const Vec2 size{kinetra::text_width(label) + 16, chip_height};
     Vec2 corner{left, row_inset};
     if (bar.two_rows) {
-        const float free =
-            stats_button(application).right() + row_inset + 8 + (application.lab() ? stats_button_width : 0);
+        const float free = beside_stats + row_inset + 8 + (application.lab() ? stats_button_width : 0);
         corner.x = std::max(viewport.x / 2 - size.x / 2, free);
         if (corner.x + size.x > first - 8) {
             corner = {viewport.x / 2 - size.x / 2, row_height + row_inset};
