@@ -1747,6 +1747,49 @@ TEST_CASE("two huts raised at one camp in the tick in which its tribe dies out a
     CHECK(huts == 2);
 }
 
+TEST_CASE(
+    "two huts raised at one of a tribe's two camps in the tick in which it dies out are both told at that "
+    "camp, not one at the camp where nobody was (#647)") {
+    constexpr auto building = static_cast<std::uint8_t>(Craft::building);
+    constexpr int ticks = 1560;
+    auto settings = settlers(24);
+    settings.half_extents = {24, 20};
+    settings.crafts = 2;
+    settings.fire_wood_seconds = 1e6f;
+    evo::World survivors(settings, 90, of_know_how(fire | building));
+    settings.lifespan = (static_cast<float>(ticks) + 0.5f) * settings.tick_seconds;
+    evo::World world(settings, 90, of_know_how(fire | building));
+    evo::testing::run(survivors, ticks);
+    evo::testing::run(world, ticks);
+    REQUIRE(world.camps().size() == 2);
+    const auto busy = world.camps()[1].center, idle = world.camps()[0].center;
+    REQUIRE(std::ranges::none_of(world.creatures(), [&](const evo::Creature &creature) {
+        return creature.carried[0] + creature.carried[1] > 0 &&
+               kinetra::distance(creature.position, idle) < settings.camp_radius;
+    }));
+    for (auto *each : {&survivors, &world})
+        for (int gift = 0; gift < 4; ++gift) {
+            each->give_wood(busy);
+            each->give_stone(busy);
+        }
+    const Before before(survivors);
+    evo::Stories stories;
+    stories.observe(world);
+    survivors.tick();
+    world.tick();
+    stories.observe(world);
+    REQUIRE(world.camps().empty());
+    REQUIRE(Before::find_camp(survivors.camps(), busy)->hut_count == before.camp(busy)->hut_count + 2);
+    REQUIRE(Before::find_camp(survivors.camps(), idle)->hut_count == before.camp(idle)->hut_count);
+    std::size_t huts = 0;
+    for (const auto &story : events_of_tick(world, stories))
+        if (story.kind == StoryKind::built) {
+            ++huts;
+            CHECK(story.place == busy);
+        }
+    CHECK(huts == 2);
+}
+
 TEST_CASE("an event of a tribe's last tick counts for the rarity of the next, as for a watcher that begins "
           "after it (#647)") {
     evo::Body small;
