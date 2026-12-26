@@ -41,7 +41,9 @@ Arriving comes at the very end, after the movement, so an agent is judged by whe
 
 In the code this list is a type, `TickPipeline` in [simulation.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/simulation.h), and its order is the order of the tick. What one system hands to the next is in a `TickContext` ([tick.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/world/tick.h)) that is gone afterward. Only two systems remember anything between ticks: the script, and the passing agreements.
 
-A tick begins by checking the settings. If one is not allowed, it throws an error before anything has moved. Then the [waves](Demo-agents#waves) have their turn: agents at their last stop leave, and new ones enter. That is not one of the seven systems, because it changes who is in the list, and during the seven that list has to stay the same.
+A tick begins by checking the settings. If one is not allowed, it throws an error before anything has moved. Then the [rules of the scene](Demo-agents#waves) have their turn: doors open or shut, agents at their last stop leave, and new ones enter. That is not one of the seven systems, because it changes the walls and who is in the list, and during the seven those have to stay the same.
+
+A tick in which a door moves is the most expensive one, because the navigation is rebuilt and every agent plans its route in that same tick. With some fifty agents it took 2 to 4 ms in a release build, of the 8.3 ms that a tick has.
 
 ## Avoiding others
 
@@ -68,7 +70,7 @@ Kinetra's [`PassingCoordinator`](https://github.com/SMB-M87/Kinetra/wiki/Engine-
 - A lane has to be free of terrain over its whole length.
 - After an agreement, however it ends, an agent plans its route again.
 
-The agreements are kept by the number of a body in the list. When bodies disappear, numbers shift. So before anything is removed, all agreements end. An agent of a [wave](Demo-agents#waves) that leaves therefore ends the agreements of everybody, also of agents far away, and can change how they walk. Keep that in mind when you write something that removes bodies.
+The agreements are kept by the number of a body in the list. When bodies disappear, numbers shift. So before anything is removed, all agreements end. An agent of a [wave](Demo-agents#waves) that leaves therefore ends the agreements of everybody, also of agents far away, and can change how they walk. So does a [door](Demo-scenes-doors) that opens or shuts, because the free lanes are no longer the same. Keep that in mind when you write something that removes bodies.
 
 In the doorway and in a dense column most agreements end because someone is in the lane. There the ordinary avoidance does the work. No layer draws the agreements yet.
 

@@ -7,6 +7,7 @@
 - [Playing Demo](Demo-playing)
 - [Making your own scenes for Demo](Demo-scenes)
 - [Waves in a Demo scene file](Demo-scenes-waves)
+- [Doors in a Demo scene file](Demo-scenes-doors)
 - [What the agents in Demo do](Demo-agents)
 - [Demo's endless world, made around you as you walk](Demo-streaming)
 - [One tick of Demo](Demo-tick)

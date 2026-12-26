@@ -65,6 +65,9 @@ Keep a handle, not an index, if you need a body again later. [Invariants and con
 - In a dead-end corridor 2 units wide, a [wave](Demo-agents#waves) that should leave piles up, because its agents stand too far apart to reach the stop or each other. The same happens when its last stop lies just over half a unit from a stop where another group has settled.
 - An agent that has to pass through a settled group can be boxed in for more than a minute.
 
+- A settled group within about 4 units of a [door](Demo-scenes-doors#sizes-that-work) can drift into the doorway and hold it open.
+- An agent of a script with a stop less than 1.2 units from the middle of a door turns round at the shut door as if it had arrived.
+
 **The guarantee against contacts**
 
 - It does not yet meet its requirements. The agents of Swarm overlap at the start, and fewer trips are finished, most of all in Bottleneck, Swarm and Doorway ([figures](Demo-tests-checks#the-guarantee)).
@@ -77,6 +80,7 @@ Keep a handle, not an index, if you need a body again later. [Invariants and con
 
 **What you see**
 
+- With four or more waves in a file, the color of a group can look like yours to somebody who is color-blind.
 - If your computer cannot keep up with the speed you ask for, the world goes slower. The bar under UPS in the statistics shows by how much ([when the computer cannot keep up](Launcher-overlays-time#when-the-computer-cannot-keep-up)).
 - When streaming changes who is in the world, the forces of the last tick are dropped, although they could be kept. Keeping them changes the recorded lines, so it needs a change of its own.
 

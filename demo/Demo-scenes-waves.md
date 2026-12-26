@@ -11,7 +11,7 @@ A scene can start with all its agents in place, but a station or a school door i
 - [Mistakes in a wave](#mistakes-in-a-wave)
 - [Where a wave gets stuck](#where-a-wave-gets-stuck)
 
-[Your own scenes](Demo-scenes) · [Demo](Demo) · [Documentation index](Home)
+[Your own scenes](Demo-scenes) · [Doors](Demo-scenes-doors) · [Demo](Demo) · [Documentation index](Home)
 
 ## A scene with three waves
 
@@ -46,16 +46,18 @@ The list `rules` holds one entry for each wave:
 2. After 5 seconds three agents enter at the right and walk to the left. They come three times, 10 seconds apart.
 3. At the very start two agents enter at the lower right and stay there, because `leave` is `false`.
 
-None of the scenes that come with Demo has waves, so a file of your own is the way to see them. Nothing marks an entrance on the screen: agents simply appear in it, and are gone after their last stop. A larger example is [waves.json](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/tests/data/waves.json), one of the test files.
+In the last five seconds before a group enters, a ring at its entrance runs out, with the number of agents that are coming in it. Every wave has a color of its own, so you can see who belongs together. The colors come from a list of eight, in the order of the waves in the file. After their last stop the agents are gone.
+
+If two rings would lie over each other, only the one that is due first shows. The built-in scene [RUSH HOUR](Demo-playing#rush-hour) works with the same kind of rules. A larger example is [waves.json](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/tests/data/waves.json), one of the test files.
 
 ## The fields of a wave
 
-`rules` goes inside `data`, beside `walls` and the [other fields](Demo-scenes#all-fields). Give the file `"version": 2`. It holds at most 32 waves. The first three fields of a wave say when it comes:
+`rules` goes inside `data`, beside `walls` and the [other fields](Demo-scenes#all-fields). Give the file `"version": 2`. It holds at most 32 rules: waves, and the rules that open a [door](Demo-scenes-doors). The first three fields of a wave say when it comes:
 
 | Field | Meaning | Limits |
 | --- | --- | --- |
 | `at` | The second at which the first group enters | 0 to 3600; 0 if you leave it out |
-| `every` | The seconds from one group to the next | 1 to 3600; without it the group enters once |
+| `every` | The seconds from one group to the next | 1 to 3600; without it the rule runs once, so one group enters |
 | `times` | How many groups come | 1 to 10,000, and only beside `every`; without it they keep coming |
 
 The seconds are those of the scene, so they stand still while you pause. The fourth field, `enter`, says who comes and where they go:
@@ -83,8 +85,8 @@ As everywhere in the file, you get [every problem at once, with its place](Demo-
 
 | Problem | What to do |
 | --- | --- |
-| `/data/rules/1/times: needs every: without it the group enters once` | Add `every`, or remove `times` |
-| `/data/rules/2: needs an action: enter (...)` | The wave says when, but not who; add `enter` |
+| `/data/rules/1/times: needs every: without it the rule runs once` | Add `every`, or remove `times` |
+| `/data/rules/2: needs an action: enter (...) or open (...)` | The rule says when, but not what; add `enter`, or `open` for a [door](Demo-scenes-doors) |
 | `/data/rules/0/enter/agents: is missing` | Add it; `area` and `stops` have to be there as well |
 | `/data/rules/0/enter/area: needs its lower left corner first, then its upper right one` | Swap the corners, or give the area some width and height |
 | `/data/rules/0/enter/area: has no room for an agent of radius 0.55: walls fill it` | Move the entrance or a wall. One free place is enough; the ramps of `props` count as walls |

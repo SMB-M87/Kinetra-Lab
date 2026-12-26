@@ -45,7 +45,7 @@ The headers under `include/demo/` and the sources in `src/` have the same folder
 - `BodyStore` holds every body in the world, and is the only one that may add or remove any.
 - `TerrainStreamer` makes the [terrain around you](Demo-streaming), and knows where one can walk.
 - `Population` holds the [agents](Demo-agents), at most 1,200.
-- `RuleRunner` lets the [waves](Demo-agents#waves) of a scene in and out.
+- `RuleRunner` lets the [waves](Demo-agents#waves) of a scene in and out, and opens and shuts its doors.
 - `PlayerWalker` is your walk after a click.
 - `Selection` remembers which agent you selected.
 - `SteeringRecord` keeps the forces, for as long as someone wants to see them.
@@ -84,6 +84,8 @@ These remembered positions, the trails, the rings and the sparks belong to the d
 **There are two orders.** Bodies are in the order in which they were added, and that order counts in steering, avoiding and passing. The physics visits them in an order of its own, which changes when bodies disappear. Both are the same in every run. But if you build the same scene with calls in another order, the outcome may differ. Kinetra tells more about [bodies in a world](https://github.com/SMB-M87/Kinetra/wiki/Engine-math-physics).
 
 **Agents of a wave come last.** They stand at the end of the list of agents, in the order in which they entered, and `RuleRunner` relies on that. A snapshot in which it does not hold is refused.
+
+**A door keeps its place among the walls.** An open [door](Demo-scenes-doors) is no body in the world: `TerrainStreamer` has taken it out, and `RuleRunner::doors()` still has its shape. When it shuts it returns to its old place in the list. The order of the walls thus depends only on which doors are open, and a snapshot whose doors do not fit its walls is refused.
 
 **Every setting has one owner.** What you chose in the menu is in `DebugChoices`. Gravity is in `Application`. Whether a body sleeps is in Kinetra's `World` and nowhere else.
 

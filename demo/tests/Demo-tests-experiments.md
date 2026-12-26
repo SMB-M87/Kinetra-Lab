@@ -27,7 +27,7 @@ Demo runs without a window here, but in every other respect as you see it: the c
 
 ## What you can vary
 
-An experiment is a list of scenes, a list of seeds, and one or more *variants*. A scene goes by its name, such as `doorway`. `terrain-48` is Terrain with 48 agents at the start; you may ask for up to 300. Gravity has no agents and cannot be used.
+An experiment is a list of scenes, a list of seeds, and one or more *variants*. A scene goes by its name, such as `doorway`. `terrain-48` is Terrain with 48 agents at the start; you may ask for up to 300. Gravity has no agents and Rush Hour none at the start, so those two cannot be used.
 
 An empty variant, `{}`, is Demo with its default settings. These fields change something:
 

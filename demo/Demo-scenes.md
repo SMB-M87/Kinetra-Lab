@@ -1,6 +1,6 @@
 # Making your own scenes for Demo
 
-You can make a scene for Demo yourself, in a text editor, without building anything. A scene is a small file that says where the walls are, where you start, and where the agents walk. Change a number, start it again, and you see what it does. A scene can also let groups of agents come in, walk and leave; that has [a page of its own](Demo-scenes-waves). This page gives an example, all the fields, and what to do if the file does not work.
+You can make a scene for Demo yourself, in a text editor, without building anything. A scene is a small file that says where the walls are, where you start, and where the agents walk. Change a number, start it again, and you see what it does. A scene can also follow a timetable: groups of agents [come in, walk and leave](Demo-scenes-waves), and walls [open and shut](Demo-scenes-doors). This page gives an example, all the fields, and what to do if the file does not work.
 
 ## Table of contents
 
@@ -13,7 +13,7 @@ You can make a scene for Demo yourself, in a text editor, without building anyth
 
 [Demo](Demo) · [Launcher](Launcher) · [Labs](Labs) · [Documentation index](Home)
 
-Subpage: [Waves in a Demo scene file](Demo-scenes-waves)
+Subpages: [Waves in a Demo scene file](Demo-scenes-waves) · [Doors in a Demo scene file](Demo-scenes-doors)
 
 ## Start from an example
 
@@ -71,7 +71,7 @@ Read it like this. There are eight agents, four at the left (`x` is -8) and four
 
 Positions are `[x, y]` in units of the world, with the middle of the field at `[0, 0]`. The field runs from `[-22, -14]` to `[22, 14]`, with a wall around it that you do not have to make. An agent of the usual size is a little over one unit wide.
 
-`format` and `version` have to be there. The newest version is 2, the one with [waves](Demo-scenes-waves); a file of version 1, like this one, works as well. `name` and `summary` are shown to whoever plays it.
+`format` and `version` have to be there. The newest version is 2, the one with [waves](Demo-scenes-waves) and [doors](Demo-scenes-doors); a file of version 1, like this one, works as well. `name` and `summary` are shown to whoever plays it.
 
 ## All fields
 
@@ -85,9 +85,9 @@ These go inside `data`. Leave out what you do not need.
 | `props` | `true` for the ramps and falling shapes of the scene Gravity | `false` if you leave it out |
 | `walls` | A list of boxes and circles | At most 200, with their middle inside the field |
 | `script` | What the agents do; without it they wait for you to send them | One of the three below |
-| `rules` | The [waves](Demo-scenes-waves): groups that enter, walk past their stops and leave | At most 32 |
+| `rules` | The timetable: [waves](Demo-scenes-waves) of agents that enter, and [doors](Demo-scenes-doors) that open | At most 32 |
 
-A wall is a box, `{"box": [x, y], "half": [w, h]}`, or a circle, `{"circle": [x, y], "radius": r}`. Notice `half`: it is the distance from the middle to the edge, so a box with `[0.5, 6.25]` is 1 wide and 12.5 high. `half` goes from 0.01 to 44 by 28, `radius` from 0.01 to 28.
+A wall is a box, `{"box": [x, y], "half": [w, h]}`, or a circle, `{"circle": [x, y], "radius": r}`. Notice `half`: it is the distance from the middle to the edge, so a box with `[0.5, 6.25]` is 1 wide and 12.5 high. `half` goes from 0.01 to 44 by 28, `radius` from 0.01 to 28. A `name` beside it makes the wall a [door](Demo-scenes-doors) that a rule can open.
 
 ## The three scripts
 
