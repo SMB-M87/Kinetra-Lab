@@ -1,6 +1,6 @@
 import csv, math, shutil, subprocess, sys
 bench, rounds, first, out = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
-exp = "labs/i4sim/experiments/reservations.json"
+exp = "tools/speed/short.json"
 free = {"elapsed_ms", "ticks_per_second", "replay"}
 seen, ratios = {}, {}
 log = open(out, "w", buffering=1)

@@ -42,13 +42,13 @@ jobs:
           lscpu
       - name: Pairs, one job at a time
         timeout-minutes: 330
-        run: python3 tools/speed/pairs.py build-headless/kinetra_bench 4 ${{ matrix.machine }} pairs.csv | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 tools/speed/pairs.py build-headless/kinetra_bench 10 ${{ matrix.machine }} pairs.csv | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Print the pairs
         if: ${{ !cancelled() }}
         run: cat pairs.csv
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: speed-${{ matrix.machine }}
+          name: speed120-${{ matrix.machine }}
           path: pairs.csv
           retention-days: 30
