@@ -12,6 +12,7 @@
 #include "evo/presentation/theme.h"
 
 #include "kinetra_lab/guide.h"
+#include "kinetra_lab/testing/explain_session.h"
 #include "test_worlds.h"
 
 #include <kinetra/view/scene_camera.h>
@@ -36,6 +37,7 @@ namespace ui = kinetra::ui;
 using evo::StoryKind;
 using kinetra::Key;
 using kinetra::Vec2;
+using kinetra_lab::testing::overlap;
 using Lines = std::vector<std::string>;
 
 constexpr double frame_seconds = 1.0 / 60;
@@ -94,11 +96,6 @@ std::string joined(const Lines &lines) {
     return text;
 }
 
-bool overlap(const ui::Rect &one, const ui::Rect &other) {
-    return one.left() < other.right() && other.left() < one.right() && one.top() < other.bottom() &&
-           other.top() < one.bottom();
-}
-
 evo::World open_world(const std::vector<std::string> &names = {}, const evo::WorldSettings &rules = {}) {
     auto world = evo::stored_open_world(rules);
     const auto founder = evo::graduate_founders(evo::stored_schools()).front();
@@ -130,6 +127,11 @@ struct Play {
     void touch() {
         input.touch_tap(1, camera.viewport / 2 + Vec2{0, 40});
         frames(2);
+    }
+    void frame(float density) {
+        auto dense = input.next_frame();
+        dense.density = density;
+        session->advance(frame_seconds, dense, camera);
     }
     void press(Vec2 at, bool finger = false) {
         if (finger)
@@ -221,7 +223,8 @@ void expect_free_run(Play &play, bool lab) {
 }
 
 template <class Prepare, class Done>
-void expect_given_back(std::string_view card, Vec2 viewport, bool lab, Prepare prepare, Done done) {
+void expect_given_back(std::string_view card, Vec2 viewport, bool lab, Prepare prepare, Done done,
+                       Vec2 where = {0.5f, 0.5f}) {
     for (const bool finger : {false, true}) {
         CAPTURE(card);
         CAPTURE(finger);
@@ -237,10 +240,12 @@ void expect_given_back(std::string_view card, Vec2 viewport, bool lab, Prepare p
         prepare(application);
         play.frames(1);
         play.film();
-        const auto at = play.button(card).center();
+        const auto button = play.button(card);
+        const Vec2 at = button.corner + Vec2{button.size.x * where.x, button.size.y * where.y};
+        CHECK_FALSE(done(play));
         play.press(at, finger);
         CHECK_FALSE(application.documentary());
-        CHECK(done(application));
+        CHECK(done(play));
         play.frames(1);
         CHECK_FALSE(play.rect(caption_card));
     }
@@ -250,8 +255,10 @@ constexpr auto with_sheet = [](evo::Application &application) { application.stat
 constexpr auto with_creature = [](evo::Application &application) {
     application.follow(application.world().creatures().front().id);
 };
-constexpr auto always = [](const evo::Application &) { return true; };
 using Shown = const evo::Application &;
+template <class Told> auto shown(Told told) {
+    return [told](Play &play) { return told(std::as_const(play.application())); };
+}
 }
 
 TEST_CASE("the caption tells every kind of story in plain words, with and without names (#647)") {
@@ -393,6 +400,23 @@ TEST_CASE("a caption takes a free place beside its subject, stays at its side, a
     CHECK(evo::caption_place(room, size, 1.5f, beside) == moved);
 }
 
+TEST_CASE("a caption's line never runs over a taken place, however small (#647)") {
+    evo::CaptionRoom room;
+    room.window = {{6, 6}, {1268, 788}};
+    room.subject = {640, 400};
+    room.reach = 30;
+    const Vec2 size{180, 50};
+    const auto free = evo::caption_place(room, size, 1.5f);
+    const auto line = evo::caption_line(room, free);
+    REQUIRE(kinetra::distance(line.from, line.to) > 100);
+    for (int step = 1; step < 64; ++step) {
+        CAPTURE(step);
+        const auto on_it = kinetra::lerp(line.from, line.to, static_cast<float>(step) / 64);
+        room.taken = {{on_it - Vec2{1, 1}, {2, 2}}};
+        CHECK(evo::caption_place(room, size, 1.5f) != free);
+    }
+}
+
 TEST_CASE("without a free place a caption takes the one that hides least, inside the window, and stays there "
           "(#647)") {
     evo::CaptionRoom room;
@@ -463,6 +487,61 @@ TEST_CASE("CINEMA and C start and stop the documentary camera, by mouse, finger 
             CHECK_FALSE(application.documentary());
             CHECK(play.explained());
         }
+}
+
+TEST_CASE("on a dense screen CINEMA and STATS take no tap from RULES, PLAY, LAB, SEE or the map (#647)") {
+    std::size_t tried = 0;
+    for (const auto viewport : {phone, desktop})
+        for (const bool lab : {false, true})
+            for (const float density : {1.f, 2.f}) {
+                CAPTURE(viewport.x);
+                CAPTURE(lab);
+                CAPTURE(density);
+                Play play(open_world({"YARA"}), viewport);
+                auto &application = play.application();
+                application.time().set_paused(true);
+                application.set_view(lab ? evo::View::lab : evo::View::play);
+                application.rules_open = false;
+                play.touch();
+                application.clear_selection();
+                play.frames(1);
+                const auto cinema = play.button(button_card), stats = play.button("evo.hud.stats");
+                std::vector<ui::Rect> others;
+                for (const auto &entry : play.session->explained().entries())
+                    if (!entry.world && entry.card != button_card && entry.card != "evo.hud.stats" &&
+                        !entry.card.starts_with("evo.habitat."))
+                        others.push_back(entry.rect);
+                CHECK(others.size() > 2);
+                std::size_t missed = 0;
+                const auto tap = [&](Vec2 at) {
+                    application.set_view(lab ? evo::View::lab : evo::View::play);
+                    application.rules_open = application.map_folded = false;
+                    application.clear_selection();
+                    application.set_documentary(false);
+                    play.input.touch_tap(2, at);
+                    play.frame(density);
+                    const auto taken = std::pair{application.documentary(), application.statistics};
+                    application.set_documentary(false);
+                    application.statistics = false;
+                    play.frames(1);
+                    return taken;
+                };
+                const float reach = density * kinetra::min_touch_target / 2;
+                for (float x = stats.left(); x < cinema.right() + reach; x += 5)
+                    for (float y = 1; y < cinema.center().y + reach; y += 5) {
+                        const Vec2 at{x, y};
+                        if (cinema.contains(at) || stats.contains(at) ||
+                            std::ranges::none_of(others,
+                                                 [&](const ui::Rect &other) { return other.contains(at); }))
+                            continue;
+                        ++tried;
+                        missed += tap(at) != std::pair{false, false} ? 1u : 0u;
+                    }
+                CHECK(missed == 0);
+                CHECK(tap(cinema.center()) == std::pair{true, false});
+                CHECK(tap(stats.center()) == std::pair{false, true});
+            }
+    CHECK(tried > 100);
 }
 
 TEST_CASE("beside a narrow bar CINEMA keeps every other button in place, and goes only where none fits "
@@ -582,14 +661,21 @@ TEST_CASE("the settings panel hides the caption and keeps the mode, and STATISTI
 
 TEST_CASE("a press on any panel or button in PLAY gives the camera back and does what it always does "
           "(#647)") {
-    expect_given_back("evo.hud.stats", desktop, false, as_it_is, [](Shown it) { return it.statistics; });
+    expect_given_back("evo.hud.stats", desktop, false, as_it_is,
+                      shown([](Shown it) { return it.statistics; }));
     expect_given_back("evo.hud.statistics_close", desktop, false, with_sheet,
-                      [](Shown it) { return !it.statistics; });
-    expect_given_back("evo.lab.lab", desktop, false, as_it_is, [](Shown it) { return it.lab(); });
-    expect_given_back("evo.hud.map_fold", desktop, false, as_it_is, [](Shown it) { return it.map_folded; });
-    expect_given_back("evo.hud.next_group", desktop, false, as_it_is, always);
+                      shown([](Shown it) { return !it.statistics; }));
+    expect_given_back("evo.lab.lab", desktop, false, as_it_is, shown([](Shown it) { return it.lab(); }));
+    expect_given_back("evo.hud.map_fold", desktop, false, as_it_is,
+                      shown([](Shown it) { return it.map_folded; }));
+    expect_given_back("evo.hud.next_group", desktop, false, as_it_is, [](Play &play) {
+        const auto &clusters = play.application().clusters();
+        return std::ranges::any_of(clusters, [&](const evo::CreatureCluster &cluster) {
+            return cluster.center == play.camera.position;
+        });
+    });
     expect_given_back("evo.newcomer.panel", desktop, false, as_it_is,
-                      [](Shown it) { return it.selected() != nullptr; });
+                      shown([](Shown it) { return it.selected() != nullptr; }));
 }
 
 TEST_CASE("a press on the hand's own edge or on a tool gives the camera back (#647)") {
@@ -607,33 +693,34 @@ TEST_CASE("a press on the hand's own edge or on a tool gives the camera back (#6
 
 TEST_CASE("a press on LAB's buttons and the legend gives the camera back and does what it always does "
           "(#647)") {
-    expect_given_back("evo.hud.stats", phone, true, as_it_is, [](Shown it) { return it.statistics; });
+    expect_given_back("evo.hud.stats", phone, true, as_it_is, shown([](Shown it) { return it.statistics; }));
     expect_given_back("evo.lab.rules", desktop, true, as_it_is,
-                      [](Shown it) { return it.rules_open == true; });
-    expect_given_back("evo.lab.rules", phone, true, as_it_is, [](Shown it) { return it.rules_open == true; });
+                      shown([](Shown it) { return it.rules_open == true; }));
+    expect_given_back("evo.lab.rules", phone, true, as_it_is,
+                      shown([](Shown it) { return it.rules_open == true; }));
     expect_given_back("evo.lab.see_trails", desktop, true, as_it_is,
-                      [](Shown it) { return it.sees(evo::SeeLayer::trails); });
-    expect_given_back("evo.lab.play", desktop, true, as_it_is, [](Shown it) { return !it.lab(); });
+                      shown([](Shown it) { return it.sees(evo::SeeLayer::trails); }));
+    expect_given_back("evo.lab.play", desktop, true, as_it_is, shown([](Shown it) { return !it.lab(); }));
     expect_given_back(
         "evo.overlay.legend", desktop, true,
         [](evo::Application &application) { application.debug = application.overlays.territory = true; },
-        always);
+        shown([](Shown it) { return !it.legend_open; }), Vec2{0.5f, 0.1f});
 }
 
 TEST_CASE("a press on a chosen creature's panel gives the camera back and does what it always does (#647)") {
     expect_given_back("evo.lab.tab_goal", phone, true, with_creature,
-                      [](Shown it) { return it.lab_tab == evo::LabTab::goal; });
+                      shown([](Shown it) { return it.lab_tab == evo::LabTab::goal; }));
     expect_given_back("evo.lab.panel", desktop, true, with_creature,
-                      [](Shown it) { return it.selected() != nullptr; });
+                      shown([](Shown it) { return it.selected() && !it.documentary(); }));
     expect_given_back("evo.lab.close", desktop, true, with_creature,
-                      [](Shown it) { return it.panel_creature() == nullptr; });
+                      shown([](Shown it) { return it.panel_creature() == nullptr; }));
     expect_given_back(
         "evo.lab.keep", desktop, true,
         [](evo::Application &application) {
             with_creature(application);
             application.lab_tab = evo::LabTab::goal;
         },
-        always);
+        [](Play &play) { return play.rect("evo.file.note").has_value(); });
 }
 
 TEST_CASE("in LAB a drag along SEE and a slider give the camera back, and SPEED keeps it on (#647)") {
@@ -701,6 +788,150 @@ TEST_CASE("a press on a creature, a line's name or the caption gives the camera 
     }
 }
 
+TEST_CASE(
+    "a tap, a hold, a right click, a held tool or a drag on the caption gives the camera back, and never "
+    "uses the hand on the ground under it (#647)") {
+    for (const std::string_view gesture : {"tap", "hold", "right click", "held tool", "drag"}) {
+        CAPTURE(gesture);
+        Play play(open_world());
+        auto &application = play.application();
+        if (gesture != "right click")
+            play.touch();
+        application.clear_selection();
+        if (gesture == "held tool") {
+            play.input.touch_down(5, play.button("evo.hand.food_button").center());
+            play.frames(2);
+        }
+        play.film();
+        std::vector<std::string> told;
+        application.executed = [&](std::string_view line) { told.emplace_back(line); };
+        const auto at = play.button(caption_card).center();
+        const auto ground = play.camera.screen_to_world(at);
+        const auto place = play.camera.position;
+        const auto act = [&](std::int64_t finger) {
+            if (gesture == "tap")
+                play.input.touch_tap(finger, at);
+            else if (gesture == "right click")
+                play.input.move_to(at).click(kinetra::MouseButton::right);
+            else
+                play.input.touch_down(finger, at);
+            play.frames(gesture == "hold" ? 40 : 1);
+            if (gesture == "drag") {
+                play.input.touch_move(finger, at + Vec2{80, 0});
+                play.frames(1);
+            }
+            if (gesture != "tap" && gesture != "right click")
+                play.input.touch_up(finger);
+            play.frames(2);
+        };
+        act(6);
+        CHECK(told == std::vector<std::string>{"documentary off"});
+        CHECK_FALSE(application.documentary());
+        CHECK_FALSE(application.selected());
+        CHECK_FALSE(application.world().tally().touched());
+        CHECK((play.camera.position != place) == (gesture == "drag"));
+        CHECK_FALSE(play.rect(caption_card));
+        if (gesture == "tap" || gesture == "drag")
+            continue;
+        act(7);
+        CHECK_MESSAGE(told.back() == evo::hand_command(evo::HandTool::food, ground),
+                      "the same press is the hand's once the caption is gone");
+    }
+}
+
+TEST_CASE("with CALM MODE every scene cuts and has its caption at once (#647)") {
+    std::array<std::size_t, 2> glides{}, scenes{};
+    for (const bool calm : {false, true}) {
+        CAPTURE(calm);
+        auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+        memory->accessibility->calm = calm;
+        Play play(evo::create_session(open_world(), memory, evo::stored_open_world_hunter()), desktop);
+        auto &application = play.application();
+        application.set_documentary(true);
+        for (int frame = 0; frame < 180; ++frame) {
+            play.frames(1, 0.1);
+            const auto *scene = application.scene();
+            if (!scene || scene->seconds > 0)
+                continue;
+            ++scenes[calm];
+            glides[calm] += scene->cuts ? 0u : 1u;
+            CHECK((play.camera.position == application.scene_place()) == scene->cuts);
+            CHECK(play.rect(caption_card).has_value() == scene->cuts);
+        }
+    }
+    CHECK(scenes[0] == scenes[1]);
+    CHECK(glides[0] > 0);
+    CHECK(glides[1] == 0);
+}
+
+TEST_CASE("CALM MODE turned on in the middle of a glide brings the camera to its scene at once (#647)") {
+    auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+    Play play(evo::create_session(open_world(), memory, evo::stored_open_world_hunter()), desktop);
+    auto &application = play.application();
+    application.set_documentary(true);
+    const auto gliding = [&] {
+        const auto *scene = application.scene();
+        return scene && !scene->cuts && scene->seconds > 0.4 && scene->seconds < 1;
+    };
+    for (int frame = 0; frame < 6000 && !gliding(); ++frame)
+        play.frames(1);
+    REQUIRE(gliding());
+    REQUIRE(play.camera.position != application.scene_place());
+    memory->accessibility->calm = true;
+    play.frames(1);
+    CHECK(play.camera.position == application.scene_place());
+}
+
+TEST_CASE("a press on the whole brain's panel gives the camera back and does what it always does (#647)") {
+    for (const bool finger : {false, true})
+        for (const bool on_name : {false, true}) {
+            CAPTURE(finger);
+            CAPTURE(on_name);
+            Play play(open_world());
+            auto &application = play.application();
+            application.debug = true;
+            with_creature(application);
+            const auto chosen = application.selected()->id;
+            application.set_documentary(true);
+            play.frames(2);
+            const auto name = play.button("evo.brain.name");
+            const auto panel = play.button("evo.brain.panel");
+            const Vec2 title = panel.corner + Vec2{3, 3};
+            REQUIRE_FALSE(name.contains(title));
+            play.press(on_name ? name.center() : title, finger);
+            play.frames(1);
+            CHECK_FALSE(application.documentary());
+            REQUIRE(application.selected());
+            CHECK(application.selected()->id == chosen);
+            CHECK(play.rect("evo.brain.naming").has_value() == on_name);
+        }
+}
+
+TEST_CASE("SOUND, VOLUME, FRAME TIMES and CALM MODE in SETTINGS keep the mode on (#647)") {
+    for (const bool finger : {false, true}) {
+        CAPTURE(finger);
+        auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+        Play play(evo::create_session(open_world(), memory, evo::stored_open_world_hunter()), desktop);
+        auto &application = play.application();
+        play.film();
+        play.input.tap(Key::control);
+        play.frames(2);
+        const bool sound = memory->sound->on, calm = memory->accessibility->calm;
+        for (const std::string_view card : {"evo.settings.sound", "evo.settings.volume",
+                                            "evo.settings.frame_times", "evo.settings.calm_mode"}) {
+            CAPTURE(card);
+            play.press(play.button(card).center(), finger);
+            play.frames(1);
+            CHECK(application.documentary());
+        }
+        CHECK(memory->sound->on != sound);
+        CHECK(memory->accessibility->calm != calm);
+        play.input.tap(Key::control);
+        play.to_caption();
+        CHECK(application.documentary());
+    }
+}
+
 TEST_CASE("the card of a line's end stops the world and its scene at once, and closing it keeps the mode on "
           "(#647)") {
     evo::WorldSettings rules;
@@ -756,6 +987,28 @@ TEST_CASE("the card at the end of a run stops the scene, hides its caption and k
         CHECK(application.scene()->seconds == seconds);
         CHECK(application.documentary());
         CHECK(play.explained());
+    }
+}
+
+TEST_CASE("LOOK IN LAB on the card of a run gives the camera back, as LAB does (#647)") {
+    auto short_lives = evo::regions_settings(evo::Region::meadow);
+    short_lives.lifespan = 15;
+    for (const bool finger : {false, true}) {
+        CAPTURE(finger);
+        Play play(one_line(short_lives), desktop);
+        auto &application = play.application();
+        application.set_documentary(true);
+        application.ups = 600;
+        for (int frame = 0; frame < 3000 && !play.session->end_screen(); ++frame)
+            play.frames(1);
+        REQUIRE(play.session->end_screen());
+        application.ups = evo::Application::real_time_ups;
+        play.frames(40);
+        REQUIRE(application.documentary());
+        play.press(play.button("evo.end.lab").center(), finger);
+        CHECK(application.lab());
+        CHECK_FALSE(application.documentary());
+        CHECK_FALSE(play.session->end_screen());
     }
 }
 

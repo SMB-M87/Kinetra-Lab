@@ -24,16 +24,11 @@ using evo::testing::chaser;
 
 constexpr kinetra::Aabb anywhere{{-1000, -1000}, {1000, 1000}};
 
-std::optional<std::uint32_t> about(const evo::Story &story) {
-    return story.subject ? story.subject : story.other;
-}
-
-bool same_subject(const evo::Story &one, const evo::Story &other) {
-    return about(one) && about(one) == about(other);
-}
-
-int repeats(const evo::Story &story, const evo::Story &shown) {
-    return same_subject(story, shown) ? 2 : story.kind == shown.kind ? 1 : 0;
+bool shares_a_creature(const evo::Story &one, const evo::Story &other) {
+    const auto in_other = [&](std::optional<std::uint32_t> id) {
+        return id && (id == other.subject || id == other.other);
+    };
+    return in_other(one.subject) || in_other(one.other);
 }
 
 struct Cuts {
@@ -87,30 +82,30 @@ class Viewer {
             check_stay(before, left);
     }
 
-    static bool may_cut_early(const evo::Scene &scene, const evo::Story &story, double score) {
-        return repeats(story, scene.story) == 0 && score >= 1.5 * scene.score;
-    }
-
     void check_cut(const std::optional<evo::Scene> &before, const evo::Scene &now,
                    const std::vector<evo::Story> &left) {
         REQUIRE(std::ranges::find(left, now.story) != left.end());
         CHECK(now.seconds == 0);
         CHECK(now.score == score(now.story));
         CHECK(now.worth_reading());
-        const int again = before ? repeats(now.story, before->story) : 0;
+        const bool same_kind = before && now.story.kind == before->story.kind;
+        const bool same_subject = before && now.story.subject && now.story.subject == before->story.subject;
         if (before && seconds_ < 20) {
             CHECK(seconds_ >= 6);
-            CHECK(may_cut_early(*before, now.story, now.score));
+            CHECK_FALSE(same_kind);
+            CHECK_FALSE(same_subject);
+            CHECK(now.score >= 1.5 * before->score);
             ++cuts_.early;
         } else if (before) {
             for (const auto &story : left) {
-                const int other = repeats(story, before->story);
-                CHECK((other > again || (other == again && score(story) <= now.score)));
-                cuts_.held_back += other > again && score(story) > now.score ? 1u : 0u;
+                if (score(story) <= now.score)
+                    continue;
+                CHECK((story.kind == before->story.kind || shares_a_creature(story, before->story)));
+                ++cuts_.held_back;
             }
             ++(seconds_ - 20 > 1 ? cuts_.after_a_wait : cuts_.late);
-            cuts_.same_kind += again == 1 ? 1u : 0u;
-            cuts_.same_subject += again == 2 ? 1u : 0u;
+            cuts_.same_kind += same_kind && !same_subject ? 1u : 0u;
+            cuts_.same_subject += same_subject ? 1u : 0u;
         }
         shown_.push_back(now.story);
         seconds_ = 0;
@@ -130,7 +125,8 @@ class Viewer {
             CHECK(left.empty());
         else if (now.seconds >= 6)
             for (const auto &story : left)
-                CHECK_FALSE(may_cut_early(now, story, score(story)));
+                CHECK((score(story) < 1.5 * now.score || story.kind == now.story.kind ||
+                       shares_a_creature(story, now.story)));
     }
 };
 
@@ -206,6 +202,61 @@ TEST_CASE("the same kind returns only after twenty seconds with no other kind (#
     CHECK(cuts.early == 0);
     CHECK(cuts.same_kind > 1);
     CHECK(cuts.same_kind == cuts.all());
+}
+
+TEST_CASE("after twenty seconds the birth of another child comes before the death of the child last shown, "
+          "which scores more (#647)") {
+    auto settings = evo::testing::calm(2, 4);
+    evo::World world(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    const auto parents = std::pair{world.creatures()[0].id, world.creatures()[1].id};
+    Director director;
+    director.observe(world);
+    const auto next_birth = [&](std::size_t parent) {
+        world = evo::testing::with_energy(world, parent, settings.breed_energy * 1.1f);
+        const auto births = world.tally().births;
+        while (world.tally().births == births) {
+            REQUIRE(world.seconds() < 5);
+            world.tick();
+            director.observe(world);
+        }
+        return world.creatures().back();
+    };
+    const auto child = next_birth(0);
+    REQUIRE(child.parent == parents.first);
+    REQUIRE(director.advance(0, world, anywhere));
+    REQUIRE(director.scene()->story.kind == StoryKind::birth);
+    REQUIRE(director.scene()->story.subject == child.id);
+
+    world = evo::testing::with_last_days(world, {{world.creatures().size() - 1, evo::Cause::aged}});
+    const auto sibling = next_birth(1);
+    REQUIRE(sibling.parent == parents.second);
+    REQUIRE(world.tally().aged == 1);
+    CHECK_FALSE(director.advance(19, world, anywhere));
+    REQUIRE(director.advance(1, world, anywhere));
+    const auto second = *director.scene();
+    CHECK(second.story.kind == StoryKind::birth);
+    CHECK(second.story.subject == sibling.id);
+    REQUIRE(director.advance(20, world, anywhere));
+    CHECK(director.scene()->story.kind == StoryKind::old_age);
+    CHECK(director.scene()->story.subject == child.id);
+    CHECK(director.scene()->score > second.score);
+}
+
+TEST_CASE("with calm on every scene cuts, however near its place is (#647)") {
+    auto world = evo::testing::with_a_birth();
+    Director before;
+    before.observe(world);
+    while (world.tally().births == 0) {
+        REQUIRE(world.seconds() < 5);
+        world.tick();
+        before.observe(world);
+    }
+    const auto place = world.creatures().back().position;
+    for (const bool calm : {false, true}) {
+        auto director = before;
+        REQUIRE(director.advance(0, world, {place - kinetra::Vec2{2, 1}, place + kinetra::Vec2{2, 1}}, calm));
+        CHECK(director.scene()->cuts == calm);
+    }
 }
 
 TEST_CASE("a scene goes on when nothing new happens, but its caption is no longer worth reading after twenty "

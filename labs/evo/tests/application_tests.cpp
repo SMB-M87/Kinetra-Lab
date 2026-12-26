@@ -2176,6 +2176,30 @@ TEST_CASE("in the open world a new scene begins at least every twenty seconds, a
     CHECK(without_squares(filmed.world()) == without_squares(plain.world()));
 }
 
+TEST_CASE(
+    "in an open world of energy flows the documentary changes only what its camera uncovers: a run seen "
+    "from the same places without it is the same run (#647)") {
+    auto settings = evo::stored_open_world().settings();
+    settings.ecology = evo::Ecology::flow;
+    const auto flowing = [&] {
+        return evo::World(settings, 1, evo::graduate_founders(evo::stored_schools()));
+    };
+    evo::Application filmed(flowing()), seen(flowing()), plain(flowing());
+    auto camera = window(), at_rest = window();
+    filmed.set_documentary(true);
+    for (int frame = 0; frame < 20 * 60; ++frame) {
+        filmed.advance(frame_seconds, {}, camera);
+        auto same_places = camera;
+        seen.advance(frame_seconds, {}, same_places);
+        plain.advance(frame_seconds, {}, at_rest);
+    }
+    CHECK(filmed.world().ticks() == 20 * 60);
+    CHECK(filmed.world().fingerprint() == seen.world().fingerprint());
+    CHECK_FALSE(seen.documentary());
+    CHECK_MESSAGE(plain.world().fingerprint() != filmed.world().fingerprint(),
+                  "land that a camera uncovers grows plants, whoever moves the camera");
+}
+
 TEST_CASE("the documentary calls a birth, a catch or a death the first only when the whole run had none "
           "before, however late or often it is turned on (#647)") {
     auto application = hunt();
