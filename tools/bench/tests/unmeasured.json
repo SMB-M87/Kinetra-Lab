@@ -1,0 +1,19 @@
+{
+  "lab": "dotio",
+  "description": "Gates on runs too short for a pursuit to end, for the CTest run: a metric without a measurement does not pass, a count of none does",
+  "seconds": 0.5,
+  "budgetSeconds": 10,
+  "scenarios": ["easy", "hard"],
+  "seeds": {"from": 1, "count": 10},
+  "baseline": "today",
+  "gates": [
+    {"metric": "overlap_ticks", "rule": "not_worse", "floor": 0, "relative": 0.05},
+    {"metric": "overlap_ticks", "rule": "not_worse", "floor": 0, "relative": 0.05, "scenarios": "each"},
+    {"metric": "pursuit_s", "rule": "not_worse", "floor": 0, "relative": 0.05},
+    {"metric": "path_length_ratio", "rule": "not_worse", "floor": 1, "relative": 0, "scenarios": "each"}
+  ],
+  "variants": {
+    "today": {},
+    "again": {}
+  }
+}

@@ -1,5 +1,6 @@
 #include "demo/simulation.h"
 #include "demo/testing/scenes.h"
+#include "demo/testing/smoothed_paths.h"
 #include "kinetra_lab/testing/test_support.h"
 
 #include <kinetra/simulation/physics.h>
@@ -270,15 +271,17 @@ Body scaled(Body body, float factor) {
 }
 
 struct ScaledRun {
-    std::vector<Vec2> positions, velocities, accelerations;
+    std::vector<Vec2> positions, velocities, accelerations, steering_points;
     std::vector<float> angles, turns;
     std::vector<kinetra::PassingEvent> events;
+    std::ptrdiff_t on_field{};
 };
 
 struct ScaledModel {
     bool reciprocal{true};
     demo::WanderMode wander{demo::WanderMode::steering};
     bool mixed_shapes{};
+    demo::PathSettings paths{};
 };
 
 ScaledRun run_scaled(const Scene &scene, const ScaledModel &model, float factor) {
@@ -309,6 +312,7 @@ ScaledRun run_scaled(const Scene &scene, const ScaledModel &model, float factor)
     tuning.motion.max_acceleration *= factor;
     tuning.motion.clearance *= factor;
     tuning.motion.separation_radius *= factor;
+    tuning.paths = model.paths;
     tuning.wander.mode = model.wander;
     tuning.wander.range *= factor;
     tuning.wander.reach *= factor;
@@ -329,6 +333,10 @@ ScaledRun run_scaled(const Scene &scene, const ScaledModel &model, float factor)
             result.angles.push_back(body.angle);
             result.turns.push_back(body.angular_velocity);
         }
+        result.steering_points.push_back(world.bodies().body(world.bodies().player()).position);
+        for (const auto &agent : world.population().agents())
+            result.steering_points.push_back(world.steering_point(agent));
+        result.on_field += std::ranges::count_if(world.population().agents(), &demo::Agent::on_field);
         const auto events = world.passing().events();
         result.events.insert(result.events.end(), events.begin(), events.end());
     }
@@ -361,8 +369,9 @@ void check_scaling(const Scene &scene, const ScaledModel &model) {
         std::ostringstream name;
         name << scene.name << (model.reciprocal ? " under reciprocal avoidance" : " under legacy steering")
              << (model.mixed_shapes ? " with mixed shapes" : "")
-             << (model.wander == demo::WanderMode::route ? " wandering by route" : "") << " scaled by "
-             << factor << " (mover 0 is the player)";
+             << (model.wander == demo::WanderMode::route ? " wandering by route" : "")
+             << (model.paths.pursuit ? " on smoothed routes" : "") << " scaled by " << factor
+             << " (mover 0 is the player)";
         INFO(name.str());
         const auto other = run_scaled(scene, model, factor);
         REQUIRE(other.positions.size() == base.positions.size());
@@ -373,8 +382,10 @@ void check_scaling(const Scene &scene, const ScaledModel &model) {
         report(first_unscaled(other.positions, base.positions, factor), "scaled position");
         report(first_unscaled(other.velocities, base.velocities, factor), "scaled velocity");
         report(first_unscaled(other.accelerations, base.accelerations, factor), "scaled acceleration");
+        report(first_unscaled(other.steering_points, base.steering_points, factor), "scaled steering point");
         report(first_changed(other.angles, base.angles), "angle");
         report(first_changed(other.turns, base.turns), "turn");
+        CHECK(other.on_field == base.on_field);
         REQUIRE(other.events.size() == base.events.size());
         for (std::size_t i = 0; i < base.events.size(); ++i) {
             const auto &a = base.events[i];
@@ -382,6 +393,7 @@ void check_scaling(const Scene &scene, const ScaledModel &model) {
             CHECK((b.kind == a.kind && b.plan == a.plan && b.movers == a.movers && b.outcome == a.outcome));
         }
     }
+    CHECK((base.on_field > 0) == model.paths.flow_fields);
 }
 }
 
@@ -392,6 +404,22 @@ TEST_CASE("scenes scaled by a power of two run bit for bit scaled" * doctest::te
             check_scaling(scene, {.reciprocal = reciprocal, .mixed_shapes = true});
         }
     check_scaling(doorway(), {.wander = demo::WanderMode::route});
+}
+
+TEST_CASE("scenes on smoothed routes and pursuit scaled by a power of two run bit for bit scaled (#247)" *
+          doctest::test_suite("long")) {
+    for (const auto &scene : {crossing(), doorway()})
+        for (const bool mixed_shapes : {false, true})
+            check_scaling(scene, {.mixed_shapes = mixed_shapes, .paths = demo::testing::smoothed_paths});
+    check_scaling(doorway(), {.wander = demo::WanderMode::route, .paths = demo::testing::smoothed_paths});
+}
+
+TEST_CASE("a doorway on flow fields scaled by a power of two runs bit for bit scaled (#247)" *
+          doctest::test_suite("long")) {
+    auto paths = demo::testing::smoothed_paths;
+    paths.flow_fields = true;
+    check_scaling(doorway(), {.paths = {.flow_fields = true}});
+    check_scaling(doorway(), {.mixed_shapes = true, .paths = paths});
 }
 
 TEST_CASE("finding: the doorway under legacy steering parts under every turn and a reorder" *

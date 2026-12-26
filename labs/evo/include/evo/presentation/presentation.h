@@ -102,9 +102,11 @@ struct CensusPanel {
     std::size_t population{}, hunters{}, food{};
     std::size_t crafts{};
     float births_per_minute{}, deaths_per_minute{};
+    std::array<float, 3> ends_per_minute{};
 };
 CensusPanel census_panel(const Application &application);
 std::array<std::string, 3> census_rates_text(const CensusPanel &panel);
+inline constexpr std::array<LifeEnd, 3> census_ends{LifeEnd::starved, LifeEnd::aged, LifeEnd::caught};
 inline constexpr std::array<std::string_view, 3> census_rate_cards{"evo.hud.food", "evo.hud.births",
                                                                    "evo.hud.deaths"};
 
@@ -114,6 +116,7 @@ struct CensusLayout {
     std::vector<std::vector<kinetra::ui::Rect>> crafts;
     std::optional<kinetra::ui::Rect> hunters_swatch, hunters;
     std::array<kinetra::ui::Rect, 3> rates;
+    std::array<kinetra::ui::Rect, 3> ends;
 };
 CensusLayout census_layout(const CensusPanel &panel, const kinetra::ui::Theme &theme, float scale,
                            kinetra::Vec2 bottom_left);
@@ -169,12 +172,15 @@ struct FeedEntry {
     float seconds{};
     float alpha{1};
     std::uint8_t tribe{};
+    std::string teller{};
     std::string words;
     std::string_view card;
     bool discovery{};
 };
 std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float now, float tick_seconds,
                                       const kinetra::ui::Motion &motion);
+std::vector<FeedEntry> chronicle_feed(const Application &application, const kinetra::ui::Motion &motion);
+std::string life_words(const LifeEvent &event);
 std::string_view event_card(EventKind kind);
 std::string_view rung_card(Rung rung);
 std::string feed_time(float seconds);
@@ -249,11 +255,13 @@ std::vector<kinetra::SettingsRow> settings_panel_rows(Application &application,
                                                       kinetra::Accessibility &accessibility,
                                                       kinetra::SoundSettings &sound,
                                                       std::vector<kinetra::ActionRow> my_data = {},
-                                                      std::optional<kinetra::ChoiceRow> view = std::nullopt);
+                                                      std::optional<kinetra::ChoiceRow> view = std::nullopt,
+                                                      std::function<void()> let_one_in = {});
 kinetra::SettingsOverlay make_settings(Application &application, kinetra::Accessibility &accessibility,
                                        kinetra::SoundSettings &sound,
                                        std::vector<kinetra::ActionRow> my_data = {},
-                                       std::optional<kinetra::ChoiceRow> view = std::nullopt);
+                                       std::optional<kinetra::ChoiceRow> view = std::nullopt,
+                                       std::function<void()> let_one_in = {});
 
 void render(kinetra::Runtime &runtime, Application &application, kinetra::SceneView view, TerrainLook &look,
             const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,

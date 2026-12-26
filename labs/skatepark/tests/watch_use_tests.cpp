@@ -158,6 +158,196 @@ TEST_CASE("While the thumb steers the ride, another finger opens WATCH") {
     CHECK(player.watching());
 }
 
+namespace {
+
+constexpr auto gif_button = kinetra::SettingsOverlay::gif_cell(kinetra::GifButton::shown);
+
+enum class Screen { ride, drone, free };
+constexpr std::array screens{Screen::ride, Screen::drone, Screen::free};
+
+struct Steerer : Player {
+    Steerer(Screen screen, Vec2 viewport) : Steerer(screen, viewport, with_gif_button()) {}
+    Steerer(Screen screen, Vec2 viewport, const std::shared_ptr<kinetra_lab::GuideMemory> &memory)
+        : Player(viewport, memory), guide(memory), stick{90, viewport.y - 104} {
+        if (screen != Screen::ride)
+            tap(Key::v);
+        if (screen == Screen::free)
+            while (session->watch()->view() != WatchView::free)
+                tap(Key::c);
+        touch.show_controls();
+        steer();
+        touch.frames(10);
+        REQUIRE(watching() == (screen != Screen::ride));
+        REQUIRE(gifs() == 0);
+    }
+
+    void steer() {
+        touch.input.touch_down(thumb, stick);
+        touch.frames(2);
+        touch.input.touch_move(thumb, stick + Vec2{12, -30});
+        touch.frames(2);
+    }
+    void let_go() {
+        touch.input.touch_up(thumb);
+        touch.frames(2);
+    }
+    int gifs() const {
+        int asked = 0;
+        while (guide->gif->take())
+            ++asked;
+        return asked;
+    }
+    int gifs_in(int frames) {
+        int asked = 0;
+        for (int frame = 0; frame < frames; ++frame) {
+            touch.frames(1);
+            asked += gifs();
+        }
+        return asked;
+    }
+    void check_same_as(const Steerer &other) const {
+        CHECK(session->rider().state() == other.session->rider().state());
+        CHECK(session->paused() == other.session->paused());
+        CHECK(session->view() == other.session->view());
+        CHECK(session->build().open() == other.session->build().open());
+        REQUIRE(watching() == other.watching());
+        if (!watching())
+            return;
+        const auto &watch = *session->watch(), &same = *other.session->watch();
+        CHECK(watch.view() == same.view());
+        CHECK(watch.chosen() == same.chosen());
+        CHECK(watch.paused() == same.paused());
+        CHECK(kinetra::length(watch.eye().place - same.eye().place) == 0);
+        CHECK(watch.eye().turn == same.eye().turn);
+    }
+
+    std::shared_ptr<kinetra_lab::GuideMemory> guide;
+    Vec2 stick;
+};
+
+}
+
+TEST_CASE(
+    "While the thumb steers, a tap of another finger on GIF asks for one GIF, and the thumb steers on") {
+    for (const auto screen : screens) {
+        CAPTURE(static_cast<int>(screen));
+        Steerer tapped(screen, phone), quiet(screen, phone);
+        const auto placed = [&] {
+            const auto *watch = tapped.session->watch();
+            return watch ? watch->eye().place : tapped.session->rider().state().board.pose().position;
+        };
+        for (const auto &[held, part] : {std::pair{0, 0.1f}, {0, 0.95f}, {1, 0.5f}, {6, 0.5f}}) {
+            CAPTURE(held);
+            CAPTURE(part);
+            const auto began = placed();
+            tapped.touch.input.touch_down(
+                other_finger, gif_button.corner + Vec2{gif_button.size.x * part, gif_button.size.y / 2});
+            CHECK(tapped.gifs_in(held) == 0);
+            tapped.touch.input.touch_up(other_finger);
+            CHECK(tapped.gifs_in(8) == 1);
+            CHECK(quiet.gifs_in(held + 8) == 0);
+            tapped.check_same_as(quiet);
+            CHECK(kinetra::length(placed() - began) > 0.001f);
+        }
+    }
+}
+
+TEST_CASE("The finger that steers asks for no GIF when it slides over the button or is let go there") {
+    for (const auto screen : screens) {
+        CAPTURE(static_cast<int>(screen));
+        Steerer player(screen, phone);
+        auto &input = player.touch.input;
+        for (const bool company : {false, true}) {
+            CAPTURE(company);
+            if (company) {
+                player.steer();
+                input.touch_down(other_finger, {phone.x / 2, phone.y / 2});
+                player.touch.frames(2);
+            }
+            int gifs = 0;
+            for (const Vec2 to :
+                 {gif_button.center(), gif_button.center() + Vec2{60, 40}, gif_button.center()}) {
+                input.touch_move(thumb, to);
+                gifs += player.gifs_in(3);
+            }
+            input.touch_up(thumb);
+            CHECK(gifs + player.gifs_in(5) == 0);
+        }
+    }
+}
+
+TEST_CASE("While the thumb steers, a finger dragged from GIF or onto it asks for no GIF") {
+    const Vec2 away{phone.x / 2, phone.y / 3};
+    for (const auto screen : screens) {
+        CAPTURE(static_cast<int>(screen));
+        Steerer player(screen, phone);
+        for (const bool onto : {false, true}) {
+            CAPTURE(onto);
+            player.touch.input.touch_down(other_finger, onto ? away : gif_button.center());
+            int gifs = player.gifs_in(2);
+            player.touch.input.touch_move(other_finger, onto ? gif_button.center() : away);
+            gifs += player.gifs_in(2);
+            player.touch.input.touch_up(other_finger);
+            CHECK(gifs + player.gifs_in(5) == 0);
+        }
+    }
+}
+
+TEST_CASE("While the thumb steers, another finger between GIF and the button beside it never presses both") {
+    for (const auto screen : {Screen::ride, Screen::drone}) {
+        const Vec2 viewport{320, 568};
+        const auto beside = screen == Screen::ride
+                                ? skatepark::button_rect(RideAction::camera, viewport)
+                                : skatepark::watch_button_rect(WatchAction::ride, viewport);
+        REQUIRE(beside.center().y == doctest::Approx(gif_button.center().y));
+        Steerer player(screen, viewport);
+        int saved = 0, pressed = 0;
+        for (float x = gif_button.left() + 1; x < beside.right(); x += 4) {
+            CAPTURE(static_cast<int>(screen));
+            CAPTURE(x);
+            const auto view = player.session->view();
+            player.touch.input.touch_tap(other_finger, {x, gif_button.center().y});
+            const int gifs = player.gifs_in(3);
+            const bool left = screen == Screen::drone && !player.watching();
+            const bool other = left || player.session->view() != view;
+            CHECK(gifs + static_cast<int>(other) <= 1);
+            if (x < gif_button.right())
+                CHECK(gifs == 1);
+            if (x > beside.left())
+                CHECK(other);
+            saved += gifs;
+            pressed += other;
+            if (left) {
+                player.let_go();
+                player.tap(Key::v);
+                REQUIRE(player.watching());
+                player.touch.show_controls();
+                player.steer();
+            }
+        }
+        CHECK(saved >= 8);
+        CHECK(pressed >= 8);
+    }
+}
+
+TEST_CASE(
+    "While the thumb steers, taps on GIF ask for none under the open settings, and later for one each") {
+    for (const auto screen : screens) {
+        CAPTURE(static_cast<int>(screen));
+        Steerer player(screen, phone);
+        player.tap(Key::control);
+        player.touch.input.touch_tap(other_finger, gif_button.center());
+        CHECK(player.gifs_in(5) == 0);
+        player.tap(Key::control);
+        for (int tap = 0; tap < 3; ++tap) {
+            const auto sounds = player.session->sounds().size();
+            player.touch.input.touch_tap(other_finger, gif_button.center());
+            CHECK(player.gifs_in(5) == 1);
+            CHECK(player.session->sounds().size() == sounds + 1);
+        }
+    }
+}
+
 TEST_CASE("Opening WATCH while crouching gives no pop afterwards") {
     Player player;
     player.touch.input.press(Key::space);

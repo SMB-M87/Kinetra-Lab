@@ -1,0 +1,16 @@
+{
+  "lab": "demo",
+  "description": "Verdict on Rally's legs per minute on smoothed routes and assigned slots with today's motion (#247, #248): today's game against smoothed routes and assigned slots together, on the held-out seeds 101 to 220, which no tuning saw. Legs are not worse than 5 %, the limit the user set on 2026-12-05. 30 seeds give Rally's legs an interval of 3 to 4 % to each side, too wide for that limit, so this gate alone gets 120; they were fixed before the first run. An inconclusive gate is a miss. verdict-motion.json and verdict-motion-paths.json hold the other gates; all three must pass. The variant tuned holds today's MotionTuning, because the values of tuning/motion-paths.json were not taken. Run on 2026-12-23 (run 51402481928): the verdict missed on turning (-4.7 % [-5.3, -4.0]) and peak curvature (-10.4 % [-11.5, -9.4]), the gates of verdict-motion-paths.json, so Demo's default stayed: cell-by-cell routes, no pursuit and no assigned slots. Every variant names its paths and motion, so a later default does not move them",
+  "seconds": 60,
+  "budgetSeconds": 300,
+  "scenarios": ["rally"],
+  "seeds": {"from": 101, "count": 120},
+  "baseline": "today",
+  "gates": [
+    {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.05}
+  ],
+  "variants": {
+    "today": {"paths": {"pathSmoothing": "none", "pathFollowing": "visible", "slotAssignment": false}, "motion": {"responseTime": 0.25, "horizon": 1.5, "clearance": 0.05, "passingBias": 0.05}},
+    "tuned": {"paths": {"pathSmoothing": "funnel_catmull_rom", "pathFollowing": "pursuit", "slotAssignment": true}, "motion": {"responseTime": 0.25, "horizon": 1.5, "clearance": 0.05, "passingBias": 0.05}}
+  }
+}

@@ -188,6 +188,39 @@ TEST_CASE("the same creature, world and moment give the same run, also through a
     CHECK(back.fingerprint() == first.fingerprint());
 }
 
+TEST_CASE("a newcomer's line and the bodies of the dead go through one stored world together (#615, #637)") {
+    evo::WorldSettings rules;
+    rules.carcasses.on = true;
+    auto world = restored(stored(evo::stored_open_world()), rules);
+    world.admit_line(graduate(), "Yara II");
+    const auto creatures = world.creatures();
+    const auto young = std::ranges::find_if(creatures, [&](const evo::Creature &creature) {
+        return evo::youth_of(creature, world.settings()) < 1;
+    });
+    REQUIRE(young != creatures.end());
+    const auto child = young->id, newcomer = creatures.back().id;
+    REQUIRE(creatures.back().tribe == evo::first_newcomer_tribe);
+    world = evo::testing::with_last_days(
+        world, {{static_cast<std::size_t>(young - creatures.begin()), evo::Cause::starved},
+                {creatures.size() - 1, evo::Cause::aged}});
+    world.tick();
+    REQUIRE(world.carcasses() != nullptr);
+    const auto lying = world.carcasses()->lying();
+    const auto of_child = std::ranges::find(lying, child, &evo::Carcass::id),
+               of_newcomer = std::ranges::find(lying, newcomer, &evo::Carcass::id);
+    REQUIRE(of_child != lying.end());
+    REQUIRE(of_newcomer != lying.end());
+    CHECK(of_child->shown < of_child->grown);
+    CHECK(of_newcomer->tribe == evo::first_newcomer_tribe);
+    CHECK(of_newcomer->shown == of_newcomer->grown);
+    const auto text = stored(world);
+    CHECK(text.find(" Yara_II\n") != std::string::npos);
+    CHECK(text.find("\ncarcasses " + std::to_string(lying.size()) + '\n') != std::string::npos);
+    evo::testing::restore_and_compare(world, {}, 3, [](bool holds) { REQUIRE(holds); });
+    REQUIRE(world.arrivals()[0]);
+    CHECK(world.arrivals()[0]->name == "Yara II");
+}
+
 TEST_CASE("a stored world with a damaged arrival is refused (#615)") {
     auto world = evo::stored_open_world();
     CHECK(stored(world).find("newcomer") == std::string::npos);
@@ -308,6 +341,85 @@ TEST_CASE("a line is followed to its end, and a dead line stays dead while the w
     CHECK(evo::line_report(late.lines()[0], world) ==
           "Yara's line (tribe 4) had died out before this run began");
     CHECK(world.admit_line(graduate(), "Zed") == tribe + 1);
+}
+
+TEST_CASE("the first of a line carries its name, then the one here longest, also after a restore (#615)") {
+    evo::WorldSettings rules;
+    rules.lifespan = 20;
+    auto world = evo::stored_open_world(rules);
+    CHECK(evo::name_bearer(world, 4) == nullptr);
+    const auto tribe = world.admit_line(graduate(), "Yara");
+    const auto first = world.arrivals()[0]->first;
+    REQUIRE(evo::name_bearer(world, tribe));
+    CHECK(evo::name_bearer(world, tribe)->id == first);
+    CHECK(evo::carried_name(world, first) == "Yara");
+    CHECK(evo::carried_name(world, first + 1).empty());
+    CHECK(evo::carried_name(world, world.creatures().front().id).empty());
+    std::uint32_t bearer = first;
+    int passed = 0;
+    for (int tick = 0; tick < 60 * 120 && passed < 3; ++tick) {
+        world.tick();
+        const auto *now = evo::name_bearer(world, tribe);
+        REQUIRE(now);
+        if (now->id == bearer)
+            continue;
+        ++passed;
+        CHECK(now->id > bearer);
+        bearer = now->id;
+        for (const auto &creature : of_tribe(world, tribe))
+            CHECK(creature.id >= bearer);
+        const auto again = restored(stored(world), rules);
+        REQUIRE(evo::name_bearer(again, tribe));
+        CHECK(evo::name_bearer(again, tribe)->id == bearer);
+        CHECK(evo::carried_name(again, bearer) == "Yara");
+    }
+    CHECK(passed == 3);
+}
+
+TEST_CASE("a watched line tells its end once: when it lasts, or when it dies out before that (#615)") {
+    evo::WorldSettings rules;
+    rules.lifespan = 5;
+    auto text = stored(evo::stored_open_world(rules));
+    swap_once(text, "\nticks 36000\n", "\nticks 360000\n");
+    auto world = restored(text, rules);
+    const auto still = heavy(evo::BrainKind::reflex, 0);
+    for (const char *name : {"Yara", "Zed", "Sami"})
+        world.admit_line(still, name);
+    text = stored(world);
+    swap_once(text, "newcomer_4 360000", "newcomer_4 252030");
+    swap_once(text, "newcomer_5 360000", "newcomer_5 252000");
+    world = restored(text, rules);
+    evo::NewcomerWatch watch;
+    watch.observe(world);
+    CHECK_MESSAGE(watch.untold() == nullptr, "Zed's thirty minutes were over before anyone watched");
+    const auto over = [&] {
+        return std::ranges::all_of(watch.lines(), [](const auto &line) { return line.ended.has_value(); });
+    };
+    for (int tick = 0; tick < 60 * 60 && !over(); ++tick) {
+        world.tick();
+        watch.observe(world);
+    }
+    REQUIRE(over());
+    REQUIRE(watch.untold());
+    CHECK(watch.untold()->line.arrival.name == "Yara");
+    CHECK(watch.untold()->lasted());
+    CHECK(watch.untold()->tick == 360'030);
+    CHECK(watch.untold()->line.watched == 360'000);
+    CHECK(watch.untold()->line.living == 8);
+    watch.tell();
+    REQUIRE(watch.untold());
+    CHECK(watch.untold()->line.arrival.name == "Sami");
+    CHECK_FALSE(watch.untold()->lasted());
+    CHECK(watch.untold()->tick == watch.lines()[2].ended);
+    CHECK(watch.untold()->line.most == 8);
+    watch.tell();
+    CHECK(watch.untold() == nullptr);
+    watch.tell();
+    evo::NewcomerWatch late;
+    late.observe(world);
+    world.tick();
+    late.observe(world);
+    CHECK_MESSAGE(late.untold() == nullptr, "a line dead or done when the world is loaded stays silent");
 }
 
 TEST_CASE("a line that lives thirty minutes has lasted (#615)") {
@@ -517,4 +629,44 @@ TEST_CASE("a sent mind with random signs on huge weights and genes at their ends
             REQUIRE(std::ranges::all_of(creature.mind.units, [](float unit) { return std::isfinite(unit); }));
         }
     }
+}
+
+TEST_CASE("a line whose eight die in one tick has died out while their bodies lie, and the next line gets "
+          "another number (#615, #637)") {
+    evo::WorldSettings rules;
+    rules.ground.mode = evo::GroundMode::on;
+    rules.carcasses.on = true;
+    auto world = restored(stored(evo::stored_open_world()), rules);
+    world.admit_line(graduate(), "Yara");
+    std::vector<evo::testing::LastDay> ends;
+    for (std::size_t index = world.creatures().size() - evo::newcomer_count; index < world.creatures().size();
+         ++index)
+        ends.push_back({index, evo::Cause::aged});
+    world = evo::testing::with_last_days(world, ends);
+    evo::NewcomerWatch watch;
+    watch.observe(world);
+    world.tick();
+    watch.observe(world);
+    const auto of_line = [&] {
+        return std::ranges::count(world.carcasses()->lying(), evo::first_newcomer_tribe,
+                                  &evo::Carcass::tribe);
+    };
+    CHECK(of_line() == evo::newcomer_count);
+    REQUIRE(watch.lines().size() == 1);
+    CHECK(watch.lines()[0].living == 0);
+    CHECK(watch.lines()[0].ended == world.ticks());
+    REQUIRE(watch.untold());
+    CHECK_FALSE(watch.untold()->lasted());
+
+    world = restored(stored(world));
+    CHECK(of_line() == evo::newcomer_count);
+    evo::NewcomerWatch later;
+    later.observe(world);
+    CHECK(later.untold() == nullptr);
+    CHECK(world.admit_line(graduate(), "Zed") == evo::first_newcomer_tribe + 1);
+    CHECK(of_line() == evo::newcomer_count);
+    later.observe(world);
+    REQUIRE(later.lines().size() == 2);
+    CHECK(later.lines()[0].living == 0);
+    CHECK(later.lines()[1].living == evo::newcomer_count);
 }

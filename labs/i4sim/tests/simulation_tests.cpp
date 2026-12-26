@@ -2468,9 +2468,12 @@ TEST_CASE("departure check keeps a sealed queued mover waiting until a checked r
 TEST_CASE("departure check lets a mover sealed in for good depart after the wait limit") {
     auto simulation = start_sealed_departure(true);
     const auto head = simulation.ticks();
-    while (!simulation.fleet().movers[0].moving() && simulation.ticks() < head + 2 * departure_wait_steps)
+    while (!simulation.fleet().movers[0].moving() && simulation.ticks() < head + 2 * departure_wait_steps) {
+        CHECK(simulation.fleet().timers.departures == 0);
         simulation.tick();
+    }
     CHECK(simulation.ticks() - head == departure_wait_steps);
+    CHECK(simulation.fleet().timers.departures == 1);
     CHECK(simulation.fleet().movers[0].moving());
 }
 
@@ -4185,7 +4188,7 @@ TEST_CASE("a mover is enclosed when no goal has a route, on floors cut into room
 }
 
 TEST_CASE("a mover too small to matter on its floor still slips between two walls that meet in a corner") {
-    const auto enclosed = [](float cell) {
+    const auto enclosed = [](float cell) -> bool {
         Blueprint blueprint;
         blueprint.name = "corner";
         blueprint.time_cap = 18000;
@@ -4412,7 +4415,7 @@ TEST_CASE("a passage cell is free and closed on both sides along one axis") {
 }
 
 TEST_CASE("a free mover at an enclosed parking place counts one mover length farther") {
-    const auto allocated = [](float inner_x) {
+    const auto allocated = [](float inner_x, WorkAssignment assignment) {
         auto blueprint = fixture();
         blueprint.movers = {{"outer", Model::apm4220, {1000, 700}},
                             {"inner", Model::apm4220, {inner_x, 700}}};
@@ -4423,7 +4426,9 @@ TEST_CASE("a free mover at an enclosed parking place counts one mover length far
         detail::Traffic traffic(floor);
         detail::PredictivePassing passing;
         detail::EventLog log;
-        const auto step = detail::per_tick_settings(MotionSettings{});
+        MotionSettings motion;
+        motion.planning.assignment = assignment;
+        const auto step = detail::per_tick_settings(motion);
         detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
         detail::Production production(blueprint, 42);
         production.add_product(ProductKind::trimmer, fleet.movers.size(), 0);
@@ -4433,8 +4438,11 @@ TEST_CASE("a free mover at an enclosed parking place counts one mover length far
         REQUIRE(product.mover);
         return *product.mover;
     };
-    CHECK(allocated(880) == 0u);
-    CHECK(allocated(700) == 1u);
+    for (const auto assignment : {WorkAssignment::nearest, WorkAssignment::together}) {
+        CAPTURE(int(assignment));
+        CHECK(allocated(880, assignment) == 0u);
+        CHECK(allocated(700, assignment) == 1u);
+    }
 }
 
 TEST_CASE("a border contact is counted in a mover's first tick at a place and in every later one") {
@@ -5235,7 +5243,9 @@ TEST_CASE("a yielding mover that gets no nearer after its trip ended goes back t
             CHECK(yielding.goal_source == GoalKind::making_way);
         }
         SUBCASE("at once when its route brings it no nearer") {
+            CHECK(fleet.timers.stranded == 0);
             advance(step.stranded);
+            CHECK(fleet.timers.stranded == 1);
             CHECK(yielding.goal_source == GoalKind::automatic);
             CHECK(yielding.moving());
             CHECK(yielding.destination == yielding.parking);
@@ -5498,6 +5508,70 @@ struct PassingBench {
         return end;
     }
 };
+}
+
+TEST_CASE("a mover that yields stops for an exit on the way it drives, not for one on the way it left") {
+    Simulation scenario(opposing_fixture());
+    REQUIRE(scenario.move_to(0, {1100, 700}));
+    REQUIRE(scenario.move_to(1, {700, 1100}));
+    const detail::FloorPlan floor(scenario.blueprint());
+    const Vec2 stands{875, 830}, through_the_exit{875, 700}, away{875, 1100};
+    for (const bool yields_through : {false, true}) {
+        CAPTURE(yields_through);
+        detail::Fleet fleet;
+        fleet.movers = scenario.fleet().movers;
+        fleet.progress.resize(fleet.movers.size());
+        fleet.yields.resize(fleet.movers.size());
+        fleet.movers[1].body.position = stands;
+        fleet.movers[1].route.follow({yields_through ? away : through_the_exit});
+        auto &yield = fleet.yields[1].emplace();
+        yield.origin = stands;
+        yield.route.follow({yields_through ? through_the_exit : away});
+        std::vector<kinetra::Aabb> boxes;
+        for (const auto &mover : fleet.movers) {
+            fleet.max_half = {std::max(fleet.max_half.x, mover.body.half_extents.x),
+                              std::max(fleet.max_half.y, mover.body.half_extents.y)};
+            boxes.push_back(kinetra::bounds(mover.body));
+        }
+        kinetra::SpatialGrid index(floor.cell_size().x);
+        index.rebuild(boxes);
+        detail::Traffic traffic(floor);
+        auto step = detail::per_tick_settings(scenario.motion_settings());
+        step.settings.junction_traffic = true;
+        traffic.configure(floor, step);
+        detail::Traffic::begin_tick(fleet);
+        traffic.admit(floor, fleet, step, index, boxes);
+        REQUIRE(traffic.exit_reservation(0));
+        CHECK(fleet.movers[1].coordination.exit_waiting == yields_through);
+        CHECK(fleet.stops[1].empty() != yields_through);
+    }
+}
+
+TEST_CASE("a new way for one of a passing pair leaves the timers of both, and a new goal does not") {
+    for (const bool same_goal : {true, false}) {
+        CAPTURE(same_goal);
+        PassingBench bench;
+        bench.coordinate(1);
+        bench.coordinate(2);
+        REQUIRE(bench.passing.pairs() == 1);
+        for (auto &progress : bench.fleet.progress) {
+            progress.no_progress = 70;
+            progress.route_recovery_attempts = 3;
+        }
+        auto step = detail::per_tick_settings(bench.scenario.motion_settings());
+        detail::Traffic traffic(*bench.floor);
+        detail::Goals goals{*bench.floor, bench.fleet, traffic, bench.passing, bench.log, step, 3};
+        auto &mover = bench.fleet.movers[0];
+        if (same_goal)
+            goals.redirect(0, {mover.destination});
+        else
+            goals.set(mover, mover.destination, {mover.destination});
+        REQUIRE(bench.passing.pairs() == 0);
+        for (const auto &progress : bench.fleet.progress)
+            CHECK(progress.no_progress == (same_goal ? 70 : 0));
+        CHECK(bench.fleet.progress[0].route_recovery_attempts == (same_goal ? 3 : 0));
+        CHECK(bench.fleet.progress[1].route_recovery_attempts == 3);
+    }
 }
 
 TEST_CASE("a participant that stops, is held or comes under traffic control ends its plan, in "

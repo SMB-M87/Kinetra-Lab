@@ -10,6 +10,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -74,6 +75,29 @@ TEST_CASE("the floor of the editor finishes orders with a fixed seed") {
     CHECK(FloorDraft(floor).problems().empty());
     CHECK(finished_orders(floor, 42, 240) > 0);
     CHECK(finished_orders(floor, 42, 240) == finished_orders(floor, 42, 240));
+}
+
+TEST_CASE("without a run, tapping one cell goes through its movers and a drag takes the chosen one") {
+    auto floor = empty_floor(3, 1);
+    const auto size = mover_spec(Model::apm4220).dimension;
+    const std::array corners{Vec2{0, 0}, Vec2{1, 0}, Vec2{0, 1}, Vec2{1, 1}};
+    for (std::size_t i = 0; i < corners.size(); ++i)
+        floor.movers.push_back({"mover_" + std::to_string(i),
+                                Model::apm4220,
+                                {corners[i].x * (size.x + 2), corners[i].y * (size.y + 2)}});
+    FloorDraft draft(floor);
+    const Vec2 first = size / 2;
+    std::set<std::string> chosen;
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        tap(draft, first);
+        chosen.insert(name_of(draft));
+    }
+    CHECK(chosen.size() == corners.size());
+    draft.select(Piece{PieceKind::mover, 3});
+    drag(draft, {first, cell(2, 0)});
+    CHECK(name_of(draft) == "mover_3");
+    CHECK(draft.recorded().movers[3].position == cell(2, 0) - size / 2);
+    CHECK(draft.recorded().movers[0] == floor.movers[0]);
 }
 
 TEST_CASE("the controller runs a floor from memory at once, and refuses a broken one with a reason") {
@@ -385,10 +409,11 @@ TEST_CASE("the oldest step goes when there are more than it keeps") {
 }
 
 TEST_CASE("every refusal has its own short line") {
-    const std::vector refusals{
-        EditRefusal::no_such_piece, EditRefusal::outside_floor,      EditRefusal::cell_occupied,
-        EditRefusal::station_stop,  EditRefusal::too_large_for_cell, EditRefusal::no_free_side,
-        EditRefusal::not_a_station, EditRefusal::floor_size,         EditRefusal::too_many_units};
+    const std::vector refusals{EditRefusal::no_such_piece,      EditRefusal::outside_floor,
+                               EditRefusal::cell_occupied,      EditRefusal::station_stop,
+                               EditRefusal::too_large_for_cell, EditRefusal::no_free_side,
+                               EditRefusal::not_a_station,      EditRefusal::floor_size,
+                               EditRefusal::cell_size,          EditRefusal::too_many_units};
     CHECK(refusal_message(EditRefusal::no_such_piece) == "That piece is gone.");
     CHECK(refusal_message(EditRefusal::outside_floor) == "That is outside the floor.");
     CHECK(refusal_message(EditRefusal::cell_occupied) == "Something already stands there.");

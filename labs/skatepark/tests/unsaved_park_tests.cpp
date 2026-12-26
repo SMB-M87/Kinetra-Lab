@@ -149,6 +149,24 @@ TEST_CASE("A broken, hostile or newer copy waits with words and without a park")
     }
 }
 
+TEST_CASE("A copy with a floor hidden by the grass waits with the reason and stays until it is dropped") {
+    Bench bench;
+    const auto text = skatepark::testing::copy_with_a_hidden_floor();
+    REQUIRE(bench.store->write(unsaved_entry, text));
+    UnsavedPark copy(bench.store, false);
+    REQUIRE(copy.waiting());
+    CHECK(copy.waiting()->file.message == skatepark::testing::hidden_floor_told);
+    CHECK(copy.waiting()->file.kept.park.empty());
+    copy.follow(bench.now(), 10);
+    copy.close(bench.now());
+    CHECK(bench.text() == text);
+    copy.drop();
+    CHECK(copy.message().empty());
+    CHECK(bench.text().empty());
+    copy.follow(bench.now(), 0);
+    CHECK(UnsavedPark(bench.store, false).waiting()->file.kept.park == bench.park);
+}
+
 TEST_CASE("A full disk and a refused write are told once and a later write goes through") {
     for (const auto mood : {MoodyStore::Mood::full, MoodyStore::Mood::refuses_writing}) {
         Bench bench;

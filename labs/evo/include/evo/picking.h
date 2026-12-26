@@ -176,5 +176,6 @@ template <class Solids> void each_solid(Solids &&solids, const CreatureShape &sh
 
 std::optional<std::uint32_t> creature_at(const Application &application, TerrainLook &look,
                                          const kinetra::SceneCamera &eye, kinetra::Vec2 pixel);
+bool on_body(const Application &application, const kinetra::SceneCamera &eye, kinetra::Vec2 pixel);
 
 }
