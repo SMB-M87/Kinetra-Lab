@@ -1,6 +1,7 @@
 #include "demo/presentation/renderer.h"
 #include "dotio/ai/ally_state.h"
 #include "dotio/ai/state.h"
+#include "dotio/debug/layers.h"
 #include "dotio/presentation/feedback.h"
 #include "dotio/presentation/ghost_view.h"
 #include "dotio/presentation/hunter_view.h"
@@ -41,6 +42,16 @@ TEST_CASE("Dotio's player stands apart from every enemy state under every color 
 
 TEST_CASE("Dotio's feedback rings are told apart under every color vision") {
     check_palette(dotio::feedback_color::rings);
+}
+
+TEST_CASE("Dotio's PLAN stands apart from every state, body and other layer under every color vision") {
+    using namespace dotio::layer_color;
+    std::vector<kinetra::Color> others(dotio::state_color::all.begin(), dotio::state_color::all.end());
+    others.insert(others.end(),
+                  {dotio::player_color, vectors, collisions, active_agents, hiding_hits, state_force,
+                   passing_force, separation_force, result_force, encounter, wanted, trail, sensing});
+    for (const auto &other : others)
+        check_palette(std::array{plan, plan_player, other});
 }
 
 TEST_CASE("Dotio's gifts are told apart under every color vision (#478)") {

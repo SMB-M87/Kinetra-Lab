@@ -5,6 +5,7 @@
 #include "dotio/presentation/ghost_view.h"
 #include "dotio/presentation/hud_grips.h"
 #include "dotio/presentation/hunter_view.h"
+#include "dotio/presentation/plan_layer.h"
 #include "dotio/presentation/theme.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/route.h"
@@ -433,6 +434,8 @@ class WorldDrawing {
           debug_(application.debug), aids_(debug_ && layers_.selected(Layer::aids)) {
         if (aids_ && layers_.selected(Layer::encounter))
             plans_ = world_.passing_plans();
+        if (debug_ && layers_.selected(Layer::plan))
+            pursuit_ = plan_tracks(world_);
     }
 
     void draw() const {
@@ -458,6 +461,7 @@ class WorldDrawing {
         }
         if (!debug_)
             return;
+        draw_plan_rounds(runtime_, eye_, pursuit_);
         auto &enemies = world_.get_enemies();
         const bool flat = renderer_.flat();
         if (flat)
@@ -529,6 +533,7 @@ class WorldDrawing {
     }
 
     void draw_under_bodies() const {
+        draw_plan_lines(runtime_, pursuit_);
         auto &enemies = world_.get_enemies();
         for (auto &enemy : enemies)
             if (shows_path(enemy))
@@ -696,6 +701,7 @@ class WorldDrawing {
                     draw_debug_circle(runtime_, to_world(body.position), world_length(body.radius) + 0.1f,
                                       layer_color::encounter);
                 }
+        draw_plan_rings(runtime_, pursuit_);
         if (const auto *enemy = application_.selected_enemy()) {
             const auto on_top = runtime_.raised(standing_height(*enemy));
             draw_debug_circle(runtime_, to_world(enemy->body.position),
@@ -783,6 +789,7 @@ class WorldDrawing {
     const float player_top_speed_;
     const bool debug_, aids_;
     std::vector<kinetra::PassingPlanState> plans_;
+    std::vector<PlanTrack> pursuit_;
 };
 
 void draw_world(Runtime &runtime, Application &application, SceneView view, float player_scale = 1,

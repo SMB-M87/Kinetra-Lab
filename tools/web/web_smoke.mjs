@@ -299,6 +299,98 @@ async function exit_check() {
 }
 
 
+const hold_frames = () => {
+  const request = window.requestAnimationFrame.bind(window);
+  const held = [];
+  let holding = false;
+  window.requestAnimationFrame = (callback) => (holding ? held.push(callback) : request(callback));
+  window.__hold = (hold) => {
+    holding = hold;
+    if (!hold) for (const callback of held.splice(0)) request(callback);
+  };
+};
+
+async function watch_check() {
+  const start = Date.now();
+  const parts = { load: 0, ride: 0, open: 0, frames: 0, pictures: 0 };
+  let marked = start;
+  const spent = (part) => {
+    const now = Date.now();
+    parts[part] += (now - marked) / 1000;
+    marked = now;
+  };
+  const page = await context.newPage();
+  await page.addInitScript(hold_frames);
+  const view = { width: 640, height: 360 };
+  await page.setViewportSize(view);
+  const errors = [];
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(`${base}?${query(['--variant', 'skatepark'], 100000)}`);
+  const until = async (test) => {
+    const deadline = Date.now() + 60000;
+    while (errors.length === 0 && Date.now() < deadline) {
+      if (await test()) return true;
+      await page.waitForTimeout(100);
+    }
+    return false;
+  };
+  const drawn = () => page.evaluate(() => window.__smoke.frames);
+  const after_frames = async (count) => {
+    const target = (await drawn()) + count;
+    return until(async () => (await drawn()) >= target);
+  };
+  const picture = async (clip) => {
+    await page.evaluate(() => window.__hold(true));
+    const png = await page.screenshot({ clip });
+    await page.evaluate(() => window.__hold(false));
+    return png;
+  };
+  const colors = async (png) =>
+    page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context2d = canvas.getContext('2d');
+      context2d.drawImage(image, 0, 0);
+      return new Set(new Uint32Array(context2d.getImageData(0, 0, image.width, image.height).data.buffer)).size;
+    }, png.toString('base64'));
+  const middle = { x: 120, y: 120, width: 400, height: 180 };
+  const beside_the_strip = { x: 280, y: 180, width: 240, height: 95 };
+  const checks = {};
+  const loaded = await until(async () => (await page.title()) === 'Skatepark');
+  spent('load');
+  const rode = loaded && (await after_frames(5));
+  spent('ride');
+  await page.focus('#canvas');
+  await page.keyboard.press('v');
+  const opened = rode && (await until(async () => (await page.title()) === 'Skatepark: watch'));
+  spent('open');
+  const running = await after_frames(5);
+  spent('frames');
+  const first = await picture(middle);
+  spent('pictures');
+  const scenes = [];
+  while (scenes.length < 3 && (await after_frames(5))) {
+    spent('frames');
+    scenes.push(await picture(beside_the_strip));
+    spent('pictures');
+  }
+  const moved = scenes.length === 3 && scenes.every((scene, at) => at === 0 || !scene.equals(scenes[at - 1]));
+  const seen = await colors(first);
+  checks['watch: V opens WATCH'] = opened ? 'ok' : `title ${await page.title()}`;
+  checks['watch: the park is drawn'] = !opened ? 'not in WATCH' : running && seen >= 1500 ? 'ok' : `${seen} colors in the middle`;
+  checks['watch: the picture moves'] = !opened ? 'not in WATCH' : moved ? 'ok' : 'two pictures of the scene 5 frames apart were the same';
+  checks['watch: no error'] = errors.length === 0 ? 'ok' : errors.join('; ');
+  await page.close();
+  const told = Object.entries(parts).map(([part, seconds]) => `${part} ${seconds.toFixed(1)}`).join(', ');
+  console.log(`  watch: ${seen} colors in ${((Date.now() - start) / 1000).toFixed(1)} s (${told})`);
+  return checks;
+}
+
 async function compare_check(view) {
   const phone = await browser.newContext({ viewport: view, hasTouch: true, deviceScaleFactor: 1 });
   await phone.addInitScript(count_frames);
@@ -462,6 +554,12 @@ for (const [name, state] of Object.entries(await card_check())) {
 }
 
 for (const [name, state] of Object.entries(await exit_check())) {
+  console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
+  rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
+  failed ||= state !== 'ok';
+}
+
+for (const [name, state] of Object.entries(await watch_check())) {
   console.log(`${state === 'ok' ? 'PASS' : 'FAIL'} ${name}${state === 'ok' ? '' : `: ${state}`}`);
   rows.push(`| ${name} | ${state === 'ok' ? 'pass' : 'FAIL'} | | | |`);
   failed ||= state !== 'ok';

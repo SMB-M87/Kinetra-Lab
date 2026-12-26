@@ -1,0 +1,22 @@
+{
+  "lab": "i4sim",
+  "description": "Paths check of i4sim (#247, step 7): today's grid routes against smoothed ones, five floors, thirty seeds of 250 s; it passes when turning per meter on routes is better beyond 5 % and peak curvature on routes beyond 10 %, the path length per arrived leg and products per hour not worse than 1 %, no run has a contact or a broken invariant, and SAFETY STOP stops are not worse beyond one a run. The variant smoothed has no switch yet, so the two gates toward a gain fail by design",
+  "seconds": 250,
+  "budgetSeconds": 240,
+  "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "grid",
+  "gates": [
+    {"metric": "turning_per_meter", "rule": "better", "margin": 0.05},
+    {"metric": "peak_curvature", "rule": "better", "margin": 0.1},
+    {"metric": "path_length_ratio", "rule": "not_worse", "floor": 0, "relative": 0.01},
+    {"metric": "contacts", "rule": "at_most", "limit": 0},
+    {"metric": "invariant_violations", "rule": "at_most", "limit": 0},
+    {"metric": "safety_stops", "rule": "not_worse", "floor": 1, "relative": 0},
+    {"metric": "products_per_hour", "rule": "not_worse", "floor": 0, "relative": 0.01}
+  ],
+  "variants": {
+    "grid": {},
+    "smoothed": {}
+  }
+}

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <vector>
 
 namespace demo {
 Agent::Agent(kinetra::BodyHandle body, std::size_t mover, kinetra::Vec2 home, std::uint32_t seed,
@@ -135,12 +136,16 @@ kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body, con
     steers_without_route_ = wandering && tuning.wander.mode == WanderMode::steering;
     if (steers_without_route_)
         return steer_wander(*wandering, dt, body, tuning);
-    if (guide && !wandering && !guide->reached(body.position) && !guide->bottom(body.position)) {
-        const kinetra::Vec2 direction = guide->direction(body.position);
-        if (direction != kinetra::Vec2{}) {
+    if (guide && !wandering && !guide->reached(body.position) && !guide->bottom(body.position) &&
+        guide->covers(goal()) && !planning.navigation.clear(body.position, goal())) {
+        std::vector<kinetra::Vec2> &ahead = guide->field->ahead;
+        guide->walk(body.position, tuning.paths.flow_field_walk * length_scale_, ahead);
+        if (!ahead.empty()) {
             on_field_ = true;
             steers_without_route_ = true;
-            return body.position + direction * (2 * length_scale_);
+            const kinetra::Vec2 seen = kinetra::route_target(body.position, ahead, planning.navigation, 0);
+            field_heading_ = kinetra::normalized(seen - body.position);
+            return along_field(body.position);
         }
     }
     if (was_on_field)
@@ -152,6 +157,15 @@ kinetra::Vec2 Agent::advance_navigation(float dt, const kinetra::Body &body, con
         return trip_.advance(body.position, 0, target);
     }
     return trip_.advance(body.position, dt, route_planner(planning), target);
+}
+
+kinetra::Vec2 Agent::steering_point(kinetra::Vec2 position, const RoutePlanning &planning) const {
+    if (active_ && on_field_)
+        return along_field(position);
+    if (trip_.route().empty())
+        return goal();
+    std::vector<kinetra::Vec2> ahead(trip_.route().begin(), trip_.route().end());
+    return route_target(planning, length_scale_)(position, ahead);
 }
 
 kinetra::Vec2 Agent::steer_wander(Wandering &wandering, float dt, const kinetra::Body &body,

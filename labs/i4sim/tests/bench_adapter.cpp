@@ -213,7 +213,10 @@ void BenchAdapter::write_values(std::ostream &out, const MotionRun &result) cons
     if (result.first_violation_tick)
         out << *result.first_violation_tick;
     out << ',' << result.border_stop_ticks << ',' << result.infeasible_stop_ticks << ','
-        << result.border_contact_ticks << ',' << result.infeasible_solves << ',' << result.unguarded_solves;
+        << result.border_contact_ticks << ',' << result.infeasible_solves << ',' << result.unguarded_solves
+        << std::setprecision(17) << ',' << result.turning_per_meter << ',' << result.peak_curvature << ','
+        << result.path_length_ratio << std::setprecision(6) << ',' << result.measured_legs << ','
+        << result.smoothing_fallbacks;
 }
 
 std::optional<std::string> BenchAdapter::violation(const MotionRun &result) const {
@@ -293,8 +296,16 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("border_contact_ticks") / rate,
         field("infeasible_solves") / rate,
         field("unguarded_solves") / rate,
+        field("turning_per_meter"),
+        field("peak_curvature"),
+        field("path_length_ratio"),
+        field("smoothing_fallbacks"),
     };
     return {values.begin(), values.end()};
+}
+
+bool BenchMetrics::has_data(std::string_view metric, std::span<const std::string> fields) const {
+    return metric != "waiting_s_per_goal_h" || number_field(fields, "active_goal_mover_s") > 0;
 }
 
 std::vector<ModeSummary> summarize_runs(const BenchAdapter &adapter,
