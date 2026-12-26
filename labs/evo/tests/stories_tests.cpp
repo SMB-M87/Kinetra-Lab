@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <set>
 #include <span>
@@ -210,6 +211,33 @@ void check_meals(const evo::World &world, const Before &before, std::span<const 
         if (named > 0)
             CHECK(static_cast<std::uint32_t>(named) <= eaten(hunter.id) - hunter.eaten);
     }
+}
+
+std::vector<const evo::Creature *> eaters(const evo::World &world, const Before &before) {
+    std::vector<const evo::Creature *> found;
+    for (const auto &creature : world.creatures())
+        if (const auto *earlier = before.creature(creature.id);
+            earlier && creature.role == evo::Role::hunter && creature.eaten > earlier->eaten)
+            found.push_back(earlier);
+    return found;
+}
+
+bool nearest_ate_too_little(const evo::World &world, const Before &before) {
+    const auto hunters = eaters(world, before);
+    std::map<std::uint32_t, std::uint32_t> named;
+    for (const auto &death : world.deaths()) {
+        if (death.cause != evo::Cause::caught || hunters.empty())
+            continue;
+        const auto place = before.creature(death.id)->position;
+        const auto nearest = std::ranges::min_element(hunters, {}, [&](const evo::Creature *hunter) {
+            return kinetra::distance(hunter->position, place);
+        });
+        ++named[(*nearest)->id];
+    }
+    return std::ranges::any_of(named, [&](const auto &entry) {
+        const auto &[id, times] = entry;
+        return times > Before::find(world.creatures(), id)->eaten - before.creature(id)->eaten;
+    });
 }
 
 struct Told {
@@ -631,10 +659,41 @@ TEST_CASE(
     CHECK(eaters.size() > ticks.size());
 }
 
+TEST_CASE("a catch tells that its hunter is a guess when several hunters ate in its tick, and only then "
+          "(#647)") {
+    auto world = hunt(hunting_ground(), 2);
+    evo::Stories stories;
+    stories.observe(world);
+    Told told;
+    std::size_t sure = 0, guessed = 0;
+    while (world.seconds() < 5) {
+        const Before before(world);
+        const auto earlier = told.stories.size();
+        watch_tick(world, stories, told);
+        const bool several = eaters(world, before).size() > 1;
+        for (const auto &story : std::span(told.stories).subspan(earlier)) {
+            CHECK(story.guessed == (several && story.kind == StoryKind::caught));
+            sure += story.kind == StoryKind::caught && !several ? 1u : 0u;
+            guessed += story.guessed ? 1u : 0u;
+        }
+    }
+    CHECK(sure > 0);
+    CHECK(guessed > 0);
+}
+
 TEST_CASE("a hunter is named for no more catches than it ate in a tick (#647)") {
     auto world = hunt(hunting_ground(), 12);
-    const auto told = watch(world, 5);
+    evo::Stories stories;
+    stories.observe(world);
+    Told told;
+    std::size_t crowded = 0;
+    while (world.seconds() < 5) {
+        const Before before(world);
+        watch_tick(world, stories, told);
+        crowded += nearest_ate_too_little(world, before) ? 1u : 0u;
+    }
     CHECK(told.count(StoryKind::caught) > 0);
+    CHECK_MESSAGE(crowded > 0, "in some tick the nearest hunter alone would be named too often");
 }
 
 TEST_CASE(
@@ -1624,6 +1683,68 @@ TEST_CASE("a fire lit in the tick in which its tribe dies out is told where a gr
     REQUIRE(cold != last.camps.end());
     CHECK_FALSE(truth->place == cold->center);
     CHECK(story->place == truth->place);
+}
+
+TEST_CASE("a fire the hand lights in a tribe's last tick is told at its cold camp, not at a grazer that "
+          "carries a piece elsewhere (#647)") {
+    constexpr int ticks = 1200;
+    auto settings = settlers(3);
+    settings.half_extents = {24, 20};
+    settings.fire_wood = 1000;
+    settings.lifespan = (static_cast<float>(ticks) + 0.5f) * settings.tick_seconds;
+    evo::World world(settings, 8, of_know_how(fire));
+    evo::testing::run(world, ticks);
+    REQUIRE(world.camps().size() == 1);
+    const auto center = world.camps()[0].center;
+    const auto carriers = [&](float nearest, float farthest) {
+        return std::ranges::count_if(world.creatures(), [&](const evo::Creature &creature) {
+            const float away = kinetra::distance(creature.position, center);
+            return creature.carried[0] + creature.carried[1] > 0 && away >= nearest && away < farthest;
+        });
+    };
+    REQUIRE(carriers(0, settings.camp_radius) == 0);
+    REQUIRE(carriers(settings.camp_spacing, 1000) > 0);
+    evo::Stories stories;
+    stories.observe(world);
+    REQUIRE(world.light_camp_fire(center));
+    world.tick();
+    stories.observe(world);
+    REQUIRE(world.camps().empty());
+    const auto told = events_of_tick(world, stories);
+    REQUIRE(LastTick::find(told, StoryKind::camp_founded) == nullptr);
+    const auto *lit = LastTick::find(told, StoryKind::fire_lit);
+    REQUIRE(lit);
+    CHECK(lit->place == center);
+    CHECK_FALSE(lit->subject);
+}
+
+TEST_CASE("two huts raised at one camp in the tick in which its tribe dies out are both told there (#647)") {
+    constexpr auto building = static_cast<std::uint8_t>(Craft::building);
+    constexpr int ticks = 540;
+    auto settings = settlers(8);
+    settings.crafts = 2;
+    settings.fire_wood_seconds = 1e6f;
+    settings.lifespan = (static_cast<float>(ticks) + 0.5f) * settings.tick_seconds;
+    evo::World world(settings, 16, of_know_how(fire | building));
+    evo::testing::run(world, ticks);
+    REQUIRE(world.camps().size() == 1);
+    const auto center = world.camps()[0].center;
+    for (int gift = 0; gift < 4; ++gift) {
+        REQUIRE(world.give_wood(center));
+        REQUIRE(world.give_stone(center));
+    }
+    evo::Stories stories;
+    stories.observe(world);
+    world.tick();
+    stories.observe(world);
+    REQUIRE(world.camps().empty());
+    std::size_t huts = 0;
+    for (const auto &story : events_of_tick(world, stories))
+        if (story.kind == StoryKind::built) {
+            ++huts;
+            CHECK(story.place == center);
+        }
+    CHECK(huts == 2);
 }
 
 TEST_CASE("an event of a tribe's last tick counts for the rarity of the next, as for a watcher that begins "

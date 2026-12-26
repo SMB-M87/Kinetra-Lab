@@ -174,7 +174,7 @@ class Moment {
         case EventKind::died_in_night:
             return last_caught(event.tribe);
         case EventKind::crossed:
-            return crossed(event);
+            return crossed(event.tribe);
         case EventKind::reached:
             return reached(event.region);
         }
@@ -299,8 +299,7 @@ class Moment {
         return named_if_certain(std::move(scenes), times(event));
     }
 
-    template <class Had> std::vector<Scene> done_and_left(const Event &event, Had had) const {
-        const auto tribe = event.tribe;
+    template <class Had> std::vector<Scene> done_and_left(std::uint8_t tribe, Had had) const {
         std::vector<Scene> scenes, unattended;
         for (const auto &camp : camps_before_) {
             if (camp.tribe != tribe || had(camp))
@@ -315,9 +314,6 @@ class Moment {
             for (const auto &camp : founded_and_left(tribe))
                 scenes.push_back({.place = camp.place});
         scenes.insert(scenes.end(), unattended.begin(), unattended.end());
-        const auto told_once = scenes.size(), told = times(event);
-        for (std::size_t again = 0; told_once > 0 && scenes.size() < told; ++again)
-            scenes.push_back(Scene(scenes[again]));
         return scenes;
     }
 
@@ -395,10 +391,16 @@ class Moment {
 
     std::vector<Scene> risen(const Event &event, Craft craft) const {
         const auto tribe = event.tribe;
-        if (all_left(tribe))
-            return done_and_left(event, [&](const Camp &camp) {
+        if (all_left(tribe)) {
+            auto scenes = done_and_left(tribe, [&](const Camp &camp) {
                 return craft != Craft::building && site_of(camp, craft).count > 0;
             });
+            const auto camps = scenes.size();
+            const auto raised = craft == Craft::building ? times(event) : 0;
+            for (std::size_t hut = camps; camps > 0 && hut < raised; ++hut)
+                scenes.push_back({.place = scenes[hut % camps].place});
+            return scenes;
+        }
         std::vector<Scene> scenes;
         for (const auto &camp : world_.camps()) {
             if (camp.tribe != tribe)
@@ -475,10 +477,9 @@ class Moment {
         return scenes;
     }
 
-    std::vector<Scene> crossed(const Event &event) const {
-        const auto tribe = event.tribe;
+    std::vector<Scene> crossed(std::uint8_t tribe) const {
         if (all_left(tribe))
-            return done_and_left(event, [](const Camp &camp) { return camp.ford.has_value(); });
+            return done_and_left(tribe, [](const Camp &camp) { return camp.ford.has_value(); });
         std::vector<Scene> scenes;
         for (const auto &camp : world_.camps()) {
             const auto *earlier = before(camp);
