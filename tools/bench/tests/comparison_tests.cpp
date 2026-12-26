@@ -1500,6 +1500,48 @@ TEST_CASE("the report says why a gate without a measurement does not pass") {
     CHECK_FALSE(pooled(no_gate.at(0), 2).verdict);
 }
 
+TEST_CASE("the report says that a limit cannot pass only where the candidate measured nothing") {
+    const auto gated =
+        bench::with_gate(waiting_zero_is_none(false), "waiting_s", 0, bench::Rule::at_most, 0, 10);
+    const auto report = [&](const Values &before, const Values &after) {
+        return bench::report_markdown(gated, bench::compare(gated, paired(before, {after})), {"Test", {}});
+    };
+    const auto passed = report(waiting(0, 0), waiting(9, 9));
+    CHECK(passed.find("| **equivalent** | every gate passes |") != std::string::npos);
+    CHECK(passed.find("cannot pass") == std::string::npos);
+    const auto lost = report(waiting(9, 9), waiting(0, 9));
+    CHECK(lost.find("| **inconclusive** | tier 3, waiting, a gate |") != std::string::npos);
+    CHECK(lost.find("Tier 3 cannot pass: `waiting_s` is zero in every run on one side alone in small,") !=
+          std::string::npos);
+}
+
+TEST_CASE("the report says that a tier was left out only where no gate decides") {
+    const auto report = [](const bench::Objective &judged) {
+        return bench::report_markdown(judged, bench::compare(judged, paired(waiting(0, 0), {waiting(0, 0)})),
+                                      {"Test", {}});
+    };
+    const auto undeclared = waiting_zero_is_none(false);
+    CHECK(report(bench::with_gate(undeclared, "cuts", 0.1)).find("| every gate equivalent |") !=
+          std::string::npos);
+    CHECK(report(undeclared).find("| every tier equivalent or left out |") != std::string::npos);
+}
+
+TEST_CASE(
+    "the report says that a metric pooled where its log ratio is defined is left out at zero, even when "
+    "its zero means none") {
+    auto turning = waiting_zero_is_none(true);
+    turning.metrics[2].pooling = bench::Pooling::log_ratio_where_defined;
+    turning.metrics[2].continuity = 0.001;
+    const auto gated = bench::with_gate(turning, "waiting_s", 0.1, bench::Rule::not_worse);
+    const auto results = bench::compare(gated, paired(waiting(0, 0), {waiting(0, 0)}));
+    CHECK_FALSE(pooled(results.at(0), 2).verdict);
+    CHECK(results.at(0).verdict == bench::Verdict::inconclusive);
+    CHECK(
+        bench::report_markdown(gated, results, {"Test", {}})
+            .find("so is a metric pooled by its log ratio where that is defined, which it is not at zero.") !=
+        std::string::npos);
+}
+
 TEST_CASE("a report without tiers has no empty table, and a gate per scenario is not called descriptive") {
     auto no_tiers = objective();
     no_tiers.tiers.clear();

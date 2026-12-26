@@ -613,7 +613,7 @@ void write_tiers(std::ostream &out, const Objective &objective, const CandidateR
         if (row.evidence == Evidence::neither_side && row.left_out.empty())
             out << "\nTier " << t + 1 << " says nothing: `" << metric.name
                 << "` is zero in every run on both sides, which for this metric is no result.\n";
-        if (row.evidence == Evidence::one_side)
+        if (row.evidence == Evidence::one_side && row.verdict == Verdict::inconclusive)
             out << "\nTier " << t + 1 << " cannot pass: `" << metric.name
                 << "` is zero in every run on one side alone in " << listed(row.one_sided)
                 << ", and its zero can also mean that nothing was measured.\n";
@@ -1103,11 +1103,10 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
             out << (!result.gated ? "every tier equivalent"
                     : not_worse   ? "every gate passes"
                                   : "every gate equivalent");
-            for (const auto &tier : objective.tiers)
-                if (!result.rows[tier.metric].verdict) {
-                    out << " or left out";
-                    break;
-                }
+            if (!result.gated &&
+                std::any_of(objective.tiers.begin(), objective.tiers.end(),
+                            [&](const Tier &tier) { return !result.rows[tier.metric].verdict; }))
+                out << " or left out";
         }
         for (std::size_t g = 0; g < objective.scenario_gates.size(); ++g) {
             const auto &gate = objective.scenario_gates[g];
@@ -1166,7 +1165,8 @@ std::string report_markdown(const Objective &objective, std::span<const Candidat
     if (objective.has_gates())
         out << "Zero in every run on both sides is a result only for a metric whose zero means none, as a "
                "count of contacts: it passes *not worse* and *equivalent*, never *better*. For any other "
-               "metric it is left out, because more is better or nothing may have been measured, and a gate "
+               "metric it is left out, because more is better or nothing may have been measured, and so is a "
+               "metric pooled by its log ratio where that is defined, which it is not at zero. A gate "
                "with nothing left to judge is *inconclusive*. Zero in every run on one side alone is "
                "*inconclusive* too when less is better and nothing may have been measured there.\n";
     if (!objective.has_gates())
