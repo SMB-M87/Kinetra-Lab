@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <limits>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -25,7 +26,9 @@ bool Simulation::stalled(std::size_t index) const {
     return fleet_.progress[index].no_progress >= step_.stall && !m.coordination.corridor_retreating &&
            !m.coordination.corridor_waiting && !m.coordination.passing;
 }
-Simulation::Simulation(Blueprint b, std::uint32_t seed)
+Simulation::Simulation(Blueprint b, std::uint32_t seed) : Simulation(std::move(b), seed, Purpose::run) {
+}
+Simulation::Simulation(Blueprint b, std::uint32_t seed, Purpose purpose)
     : blueprint_(std::move(b)), floor_(blueprint_), traffic_(floor_), production_(blueprint_, seed),
       stalls_(blueprint_.movers.size()),
       waiting_(kinetra::ProgressWindowSettings{FlowLimits{}.waiting_window,
@@ -48,6 +51,9 @@ Simulation::Simulation(Blueprint b, std::uint32_t seed)
         fleet_.movers.push_back(m);
     }
     fleet_.progress.resize(fleet_.movers.size());
+    waiting_track_count_ = fleet_.movers.size();
+    waiting_tracks_.resize(waiting_track_count_);
+    std::iota(waiting_tracks_.begin(), waiting_tracks_.end(), std::size_t{0});
     traffic_.configure(floor_, step_);
     std::map<int, std::vector<Vec2>> goals;
     for (const auto &p : blueprint_.producers) {
@@ -56,17 +62,31 @@ Simulation::Simulation(Blueprint b, std::uint32_t seed)
     }
     for (std::size_t i = 0; i < fleet_.movers.size(); ++i) {
         const auto near = goals.find(floor_.area(fleet_.movers[i].body.position));
-        fleet_.enclosed.push_back(!goals.empty() &&
+        fleet_.enclosed.push_back(purpose == Purpose::run && !goals.empty() &&
                                   (near == goals.end() || enclosed(floor_, fleet_, i, near->second)));
     }
     floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
 }
 Simulation::MoverWait Simulation::waiting(std::size_t index) const {
-    if (index >= waiting_.agents())
+    if (index >= waiting_tracks_.size() || waiting_tracks_[index] >= waiting_.agents())
         return {};
+    const auto track = waiting_tracks_[index];
     const double window = waiting_.settings().window;
-    return {double(waiting_.current_waiting_windows(index)) * window,
-            double(waiting_.waiting_windows(index)) * window};
+    return {double(waiting_.current_waiting_windows(track)) * window,
+            double(waiting_.waiting_windows(track)) * window};
+}
+Simulation::FleetTotals Simulation::fleet_totals() const {
+    FleetTotals totals{.distance = departed_distance_,
+                       .seconds = double(fleet_.movers.size()) * time() + fleet_seconds_offset_};
+    auto departed_windows = waiting_.total_waiting_windows();
+    for (std::size_t i = 0; i < fleet_.movers.size(); ++i) {
+        totals.distance += fleet_.movers[i].distance;
+        totals.waiting += waiting(i).total;
+        if (waiting_tracks_[i] < waiting_.agents())
+            departed_windows -= waiting_.waiting_windows(waiting_tracks_[i]);
+    }
+    totals.waiting += double(departed_windows) * waiting_.settings().window;
+    return totals;
 }
 kinetra::WaitForGraph Simulation::wait_graph() const {
     return detail::wait_graph(fleet_, traffic_, passing_, motion_step_, step_);
@@ -298,12 +318,13 @@ void Simulation::tick() {
         make_way_.observe(goals_now, wait_graph());
     make_way_.update(goals_now, production_.products(), shuttle_, stalls_);
     const float final_approach = FlowLimits{}.arrival_distance * blueprint_.length_scale;
-    waiting_samples_.resize(fleet_.movers.size());
+    waiting_samples_.resize(waiting_track_count_);
     for (std::size_t i = 0; i < fleet_.movers.size(); ++i) {
         const auto &mover = fleet_.movers[i];
-        waiting_samples_[i] = {mover.body.position, mover.destination,
-                               mover.moving() && !mover.operator_held &&
-                                   distance(mover.body.position, mover.destination) > final_approach};
+        waiting_samples_[waiting_tracks_[i]] = {mover.body.position, mover.destination,
+                                                mover.moving() && !mover.operator_held &&
+                                                    distance(mover.body.position, mover.destination) >
+                                                        final_approach};
     }
     waiting_.observe(waiting_samples_, time());
     if (ticks_ >= finishing_tick())

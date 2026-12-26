@@ -77,6 +77,71 @@ std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const P
     return route;
 }
 namespace {
+std::vector<int> open_cells_around(const WeightedGrid &grid, Vec2 point, float rounding, int beyond) {
+    const Vec2 slack{rounding, rounding};
+    const int low = grid.cell(point - slack), high = grid.cell(point + slack), width = grid.width();
+    std::vector<int> cells;
+    if (low < 0 || high < 0)
+        return cells;
+    const int bottom = std::min(high / width + beyond, grid.height() - 1);
+    const int right = std::min(high % width + beyond, width - 1);
+    for (int row = std::max(low / width - beyond, 0); row <= bottom; ++row)
+        for (int column = std::max(low % width - beyond, 0); column <= right; ++column)
+            if (const int cell = row * width + column; !grid.blocked(cell))
+                cells.push_back(cell);
+    return cells;
+}
+}
+std::vector<bool> stops_in_reach(const FloorPlan &floor, const Mover &m, const PerTickSettings &motion,
+                                 std::span<const Vec2> stops) {
+    const auto &grid = floor.grid();
+    const auto ties = route_ties(motion.settings);
+    const bool edges_open = ties == RouteTies::travel, straight = !motion.settings.path_planning;
+    const float rounding = edges_open ? floor.same_point() : 0;
+    const Vec2 position = m.body.position, extent = m.body.half_extents;
+    const auto inside = floor.closed_aisles_at(position);
+    const auto open = [&](int cell) { return straight || !floor.closed_for(cell, inside); };
+    const auto clear = [&](Vec2 from, Vec2 to) { return grid.clear(from, to, extent, ties); };
+
+    std::vector<bool> entered(std::size_t(grid.width()) * std::size_t(grid.height()));
+    const auto search_from = [&](Vec2 start) {
+        static_cast<void>(grid.search(
+            start,
+            [&entered](int cell) {
+                entered[std::size_t(cell)] = true;
+                return false;
+            },
+            open, extent));
+    };
+    const auto under = open_cells_around(grid, position, rounding, 0);
+    const auto beside = open_cells_around(grid, position, rounding, 1);
+    if (!edges_open)
+        search_from(position);
+    else if (!under.empty() && clear(position, position)) {
+        for (const int cell : beside)
+            if (!entered[std::size_t(cell)] && open(cell) && under != std::vector{cell} &&
+                clear(position, grid.center(cell)))
+                search_from(grid.center(cell));
+        entered[std::size_t(grid.cell(position))] = true;
+    }
+
+    const auto arrives = [&](Vec2 stop) {
+        const int own = grid.cell(stop);
+        if (own < 0 || !open(own) || (straight && floor.crosses_closed(position, {&stop, 1}, inside)))
+            return false;
+        const auto around = open_cells_around(grid, stop, rounding, 1);
+        const auto touched = open_cells_around(grid, stop, rounding, 0);
+        return (std::ranges::find_first_of(beside, touched) != beside.end() && clear(position, stop)) ||
+               std::ranges::any_of(around, [&](int cell) {
+                   return entered[std::size_t(cell)] && clear(grid.center(cell), stop);
+               });
+    };
+    std::vector<bool> result;
+    for (const Vec2 stop : stops)
+        result.push_back(arrives(stop));
+    return result;
+}
+namespace {
 std::vector<Vec2> unchecked_clearance_route(const FloorPlan &floor, const Mover &m, Vec2 target,
                                             std::span<const Body *const> obstacles, bool planning,
                                             RouteTies ties) {

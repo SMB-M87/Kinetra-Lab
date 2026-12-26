@@ -9,10 +9,12 @@
 #include "dotio/presentation/theme.h"
 #include "evo/application.h"
 #include "evo/configuration.h"
+#include "evo/open_world.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
+#include "evo/saves.h"
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/floor_edit.h"
 #include "i4sim/presentation/floor_files.h"
@@ -223,7 +225,7 @@ void check_card_stills(const kinetra::LaunchChoice &choice, std::string_view lab
             const auto name = launcher::still_name(lab, choice.configurations.at(*entry.configuration));
             CAPTURE(name);
             REQUIRE(entry.preview);
-            if (entry.name == "NEW FLOOR") {
+            if (entry.name == "NEW FLOOR" || entry.name == "OPEN A FILE") {
                 CHECK_MESSAGE(!launcher::still(name), "i4sim paints this card itself");
                 continue;
             }
@@ -311,16 +313,20 @@ TEST_CASE("Dotio's last card plays LEGENDARY in one pick and saves it as the las
     }
 }
 
-TEST_CASE("Evo offers one large world at four places, and starts with one line in the meadow (#1204)") {
+TEST_CASE(
+    "Evo offers one large world at four places, then the open world, and starts with one line in the meadow "
+    "(#1204, #615)") {
     using launcher::EvoHabitat;
     const launcher::Options options{0, 42, dotio::default_difficulty};
     const auto registrations = launcher::applications(options);
     const auto &choice = registrations[evo_row].choice;
-    REQUIRE(choice.configurations == std::vector<std::string>{"ONE LINE", "MAZE", "RIFT", "RIVER"});
+    REQUIRE(choice.configurations ==
+            std::vector<std::string>{"ONE LINE", "MAZE", "RIFT", "RIVER", "OPEN WORLD"});
     CHECK(choice.configurations[std::size_t(EvoHabitat::one_line)] == "ONE LINE");
     CHECK(choice.configurations[std::size_t(EvoHabitat::maze)] == "MAZE");
     CHECK(choice.configurations[std::size_t(EvoHabitat::rift)] == "RIFT");
     CHECK(choice.configurations[std::size_t(EvoHabitat::river)] == "RIVER");
+    CHECK(choice.configurations[std::size_t(EvoHabitat::open_world)] == "OPEN WORLD");
     CHECK(choice.default_configuration == std::size_t(EvoHabitat::one_line));
     const auto selection = launcher::selection(Variant::evo, options);
     CHECK(selection.application == evo_row);
@@ -458,6 +464,7 @@ TEST_CASE("--habitat and --start name the four starts, and every name an earlier
     CHECK(launcher::evo_habitat_name(EvoHabitat::maze) == "maze");
     CHECK(launcher::evo_habitat_name(EvoHabitat::rift) == "rift");
     CHECK(launcher::evo_habitat_name(EvoHabitat::river) == "river");
+    CHECK(launcher::evo_habitat_name(EvoHabitat::open_world) == "release-world");
     for (std::size_t index = 0; index < launcher::evo_habitat_count; ++index) {
         const auto habitat = static_cast<EvoHabitat>(index);
         CHECK(launcher::evo_habitat_named(launcher::evo_habitat_name(habitat)) == habitat);
@@ -490,7 +497,7 @@ TEST_CASE("--habitat and --start name the four starts, and every name an earlier
     CHECK(selection.configuration == std::size_t(EvoHabitat::river));
 }
 
-TEST_CASE("Evo's page is a card per place, and the four fill one page on every screen") {
+TEST_CASE("Evo's page is a card per place, the four on one page and the open world on the second (#615)") {
     const kinetra::Vec2 viewport{1280, 800};
     auto menu = lab_menu();
     menu.show_configurations({evo_row, std::size_t(launcher::EvoHabitat::maze)});
@@ -504,27 +511,32 @@ TEST_CASE("Evo's page is a card per place, and the four fill one page on every s
     CHECK(menu.row_name(1) == "MAZE");
     CHECK(menu.row_name(2) == "RIFT");
     CHECK(menu.row_name(3) == "RIVER");
+    CHECK(menu.row_name(4) == "OPEN WORLD");
     for (const kinetra::Vec2 screen :
          {kinetra::Vec2{390, 844}, kinetra::Vec2{844, 390}, kinetra::Vec2{1920, 1080}}) {
         CAPTURE(screen.x);
         const auto layout = menu.layout(screen);
-        CHECK(layout.pages == 1);
+        CHECK(layout.pages == 2);
         const auto box = [](const kinetra::ui::Rect &rect) {
             return kinetra::Aabb{rect.corner, rect.corner + rect.size};
         };
-        for (std::size_t one = 0; one < launcher::evo_habitat_count; ++one) {
+        for (std::size_t one = 0; one < evo::region_count; ++one) {
             const auto card = layout.card(one);
             CHECK(card.left() >= 0);
             CHECK(card.right() <= screen.x);
             CHECK(card.top() >= layout.top_bar.bottom());
             CHECK(card.bottom() <= screen.y);
             CHECK_FALSE(box(card).overlaps(box(layout.launcher_button)));
-            for (std::size_t other = one + 1; other < launcher::evo_habitat_count; ++other)
+            for (std::size_t other = one + 1; other < evo::region_count; ++other)
                 CHECK_FALSE(box(card).overlaps(box(layout.card(other))));
         }
     }
     menu.show_configurations({evo_row, std::size_t(launcher::EvoHabitat::river)});
     CHECK(menu.row_name(menu.selected()) == "RIVER");
+    CHECK(menu.page() == 0);
+    menu.show_configurations({evo_row, std::size_t(launcher::EvoHabitat::open_world)});
+    CHECK(menu.row_name(menu.selected()) == "OPEN WORLD");
+    CHECK(menu.page() == 1);
     kinetra::SyntheticInput keys;
     menu.update(keys.tap(kinetra::Key::m).next_frame(), viewport);
     CHECK_MESSAGE(menu.depth() == 0, "M did not return to the list: Evo's page has none below it");
@@ -548,7 +560,10 @@ TEST_CASE("each of Evo's starts shows its explain card on its card") {
         CAPTURE(card);
         REQUIRE(cards[card].configuration == std::size_t(habitat));
         CHECK(cards[card].entries.empty());
-        const auto explain = evo::world_explain_card(evo::regions_settings(evo::all_regions.at(card)));
+        evo::WorldSettings open;
+        open.habitat = evo::Habitat::open;
+        const auto explain = evo::world_explain_card(
+            card < evo::region_count ? evo::regions_settings(evo::all_regions.at(card)) : open);
         CHECK(cards[card].text.find(explain.what) != std::string::npos);
         CHECK(cards[card].text.find(explain.try_this) != std::string::npos);
     }
@@ -558,7 +573,7 @@ TEST_CASE("the place that is filled on the map from the start is the one its car
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
     const auto &evo_lab = registrations[evo_row];
     for (const kinetra::Vec2 viewport : {kinetra::Vec2{390, 844}, kinetra::Vec2{1280, 800}})
-        for (std::size_t card = 0; card < launcher::evo_habitat_count; ++card) {
+        for (std::size_t card = 0; card < evo::region_count; ++card) {
             kinetra::LaunchMenu menu(kinetra::SessionHost(launcher::applications({0, 42})).choices());
             kinetra::SyntheticInput input;
             REQUIRE_FALSE(pick(menu, input, viewport, evo_row));
@@ -579,6 +594,153 @@ TEST_CASE("the place that is filled on the map from the start is the one its car
                     filled.emplace_back(place.name);
             CHECK(filled == std::vector<std::string>{label == "ONE LINE" ? "HOME" : label});
         }
+}
+
+TEST_CASE("the OPEN WORLD card goes on with the release's stored world by a press on its page (#615)") {
+    std::vector<std::string> places;
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.evo_started = [&](evo::Region start) { places.emplace_back(evo::region_name(start)); };
+    const auto registrations = launcher::applications(options);
+    for (const kinetra::Vec2 viewport : {kinetra::Vec2{390, 844}, kinetra::Vec2{1280, 800}}) {
+        CAPTURE(viewport.x);
+        auto menu = lab_menu();
+        kinetra::SyntheticInput input;
+        REQUIRE_FALSE(pick(menu, input, viewport, evo_row));
+        const auto picked = pick(menu, input, viewport, launcher::evo_card(launcher::EvoHabitat::open_world));
+        REQUIRE(picked);
+        CHECK(picked->configuration == std::size_t(launcher::EvoHabitat::open_world));
+        kinetra::Camera2D camera;
+        camera.viewport = viewport;
+        camera.position = {40, -7};
+        const auto session = registrations[evo_row].create(camera, picked->configuration);
+        const auto &application = dynamic_cast<evo::Session &>(*session).application();
+        CHECK(application.world().fingerprint() == evo::stored_open_world().fingerprint());
+        CHECK_FALSE(application.one_line());
+        CHECK(application.newcomers().empty());
+        CHECK(application.hunter_founder());
+        CHECK(camera.position == kinetra::Vec2{});
+        const auto ticks = application.world().ticks();
+        for (int frame = 0; frame < 30; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), camera);
+        CHECK(application.world().ticks() > ticks);
+    }
+    CHECK_MESSAGE(places.empty(), "the open world has no start to tell");
+    options.evo_habitat = launcher::EvoHabitat::open_world;
+    options.evo_after = 1;
+    kinetra::Camera2D camera;
+    const auto later = launcher::applications(options)[evo_row].create(
+        camera, launcher::selection(Variant::evo, options).configuration);
+    const auto &world = dynamic_cast<evo::Session &>(*later).application().world();
+    CHECK(world.ticks() == evo::stored_open_world().ticks() +
+                               static_cast<std::uint64_t>(evo::ticks_per_second(world.settings())));
+}
+
+TEST_CASE("with a stored open world of your own SEND goes there, and the card still opens the release's "
+          "(#615)") {
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    auto own = evo::stored_open_world();
+    for (int tick = 0; tick < 7; ++tick)
+        own.tick();
+    REQUIRE_FALSE(evo::saves::save_world(*options.store, own, "20261225-120000").empty());
+    const auto registrations = launcher::applications(options);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    const auto card =
+        registrations[evo_row].create(camera, static_cast<std::size_t>(launcher::EvoHabitat::open_world));
+    CHECK(dynamic_cast<evo::Session &>(*card).application().world().fingerprint() ==
+          evo::stored_open_world().fingerprint());
+
+    const auto session =
+        registrations[evo_row].create(camera, static_cast<std::size_t>(launcher::EvoHabitat::one_line));
+    auto &lab = dynamic_cast<evo::Session &>(*session);
+    auto &application = lab.application();
+    kinetra::SyntheticInput input;
+    const auto frames = [&](int count) {
+        for (int frame = 0; frame < count; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), camera);
+    };
+    frames(1);
+    application.set_view(evo::View::lab);
+    application.touch(evo::HandTool::hunters,
+                      application.world().creatures().front().position + kinetra::Vec2{2, 0});
+    application.set_view(evo::View::play);
+    application.ups = 1200;
+    for (int frame = 0; frame < 3000 && !lab.end_screen(); ++frame)
+        frames(1);
+    REQUIRE_MESSAGE(lab.end_screen(), "the pack did not end the line");
+    application.ups = evo::Application::real_time_ups;
+    frames(60);
+    const auto &entries = lab.explained().entries();
+    const auto send =
+        std::ranges::find_if(entries, [](const auto &entry) { return entry.card == "evo.end.send"; });
+    REQUIRE(send != entries.end());
+    input.move_to(send->rect.center()).click();
+    frames(1);
+    REQUIRE(application.world().arrivals()[0]);
+    CHECK_MESSAGE(application.world().arrivals()[0]->tick == own.ticks(), "the line is in your own world");
+}
+
+TEST_CASE("SEND at the end of a run from an Evo card arrives in the open world with the line in it (#615)") {
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.my_data = true;
+    const auto registrations = launcher::applications(options);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    const auto session =
+        registrations[evo_row].create(camera, static_cast<std::size_t>(launcher::EvoHabitat::one_line));
+    auto *with = dynamic_cast<launcher::WithMyData *>(session.get());
+    REQUIRE(with);
+    auto &lab = dynamic_cast<evo::Session &>(with->lab());
+    auto &application = lab.application();
+    kinetra::SyntheticInput input;
+    const auto frames = [&](int count) {
+        for (int frame = 0; frame < count; ++frame)
+            session->advance(1.0 / 60, input.next_frame(), camera);
+    };
+    frames(1);
+    application.set_view(evo::View::lab);
+    REQUIRE(application.tool_available(evo::HandTool::hunters));
+    application.touch(evo::HandTool::hunters,
+                      application.world().creatures().front().position + kinetra::Vec2{2, 0});
+    application.set_view(evo::View::play);
+    application.ups = 1200;
+    for (int frame = 0; frame < 3000 && !lab.end_screen(); ++frame)
+        frames(1);
+    REQUIRE_MESSAGE(lab.end_screen(), "the pack did not end the line");
+    application.ups = evo::Application::real_time_ups;
+    frames(60);
+    const std::string name(application.line_name());
+    std::optional<kinetra::ui::Rect> send;
+    for (const auto &entry : lab.explained().entries())
+        if (entry.card == "evo.end.send")
+            send = entry.rect;
+    REQUIRE(send);
+    input.move_to(send->center()).click();
+    frames(1);
+    CHECK(session->request() == kinetra::SessionRequest::none);
+    CHECK_FALSE(lab.end_screen());
+    const auto &world = application.world();
+    CHECK(world.settings().habitat == evo::Habitat::open);
+    REQUIRE(world.arrivals()[0]);
+    CHECK(world.arrivals()[0]->name == name);
+    REQUIRE(application.newcomers().size() == 1);
+    CHECK(application.newcomers().front().living == evo::newcomer_count);
+    REQUIRE(application.selected());
+    CHECK(application.selected_name() == name);
+    const auto ticks = world.ticks();
+    frames(120);
+    CHECK(world.ticks() > ticks + 100);
+    input.tap(kinetra::Key::control);
+    frames(2);
+    CHECK_MESSAGE(
+        std::ranges::any_of(lab.explained().entries(),
+                            [](const auto &entry) { return entry.card == "evo.settings.let_one_in"; }),
+        "the settings of the open world let another creature in");
+    const auto again =
+        registrations[evo_row].create(camera, static_cast<std::size_t>(launcher::EvoHabitat::open_world));
+    auto &fresh = dynamic_cast<evo::Session &>(dynamic_cast<launcher::WithMyData &>(*again).lab());
+    CHECK_MESSAGE(fresh.application().world().fingerprint() == evo::stored_open_world().fingerprint(),
+                  "the card kept the line of an earlier window");
 }
 
 TEST_CASE("every card of a lab's page starts a configuration and says what") {
@@ -602,20 +764,22 @@ TEST_CASE("every card of a lab's page starts a configuration and says what") {
     CHECK_MESSAGE(dotio_cards[0].text != dotio_cards[2].text, "EASY and HARD say the same");
 }
 
-TEST_CASE("i4sim's page is NEW FLOOR, then a card per showcase scene, then per blueprint") {
+TEST_CASE("i4sim's page is NEW FLOOR and OPEN A FILE, then a card per showcase scene, then per blueprint") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
     const auto &choice = registrations[i4sim_row].choice;
     const auto catalog = i4sim::catalog_cards(i4sim::default_blueprint_directory());
     REQUIRE(catalog.size() == 11);
     CHECK(std::count_if(catalog.begin(), catalog.end(), [](const auto &card) { return card.showcase; }) == 6);
     CHECK(catalog.front().showcase);
-    REQUIRE(choice.configurations.size() == catalog.size() + 2);
-    REQUIRE(choice.entries.size() == catalog.size() + 1);
+    REQUIRE(choice.configurations.size() == catalog.size() + 3);
+    REQUIRE(choice.entries.size() == catalog.size() + 2);
     CHECK(choice.entries[0].name == "NEW FLOOR");
     CHECK(choice.entries[0].configuration == catalog.size() + 1);
+    CHECK(choice.entries[1].name == "OPEN A FILE");
+    CHECK(choice.entries[1].configuration == catalog.size() + 2);
     for (std::size_t card = 0; card < catalog.size(); ++card) {
         CAPTURE(card);
-        CHECK(choice.entries[card + 1].configuration == card + 1);
+        CHECK(choice.entries[card + 2].configuration == card + 1);
         CHECK(choice.configurations[card + 1] == catalog[card].name);
     }
     INFO("configuration 0, on no card, opens the blueprint screen, as `kinetra --i4sim` does");
@@ -639,15 +803,15 @@ TEST_CASE("i4sim's page lists your floors after NEW FLOOR, and again after each 
     REQUIRE(registration.refresh);
     const auto names = [](const kinetra::LaunchChoice &choice) {
         std::vector<std::string> result;
-        for (std::size_t card = 0; card < 4; ++card)
+        for (std::size_t card = 0; card < 5; ++card)
             result.push_back(choice.entries.at(card).name);
         return result;
     };
     CHECK(names(registration.choice) ==
-          std::vector<std::string>{"NEW FLOOR", "MY FLOOR 1", "broken.json", ""});
-    CHECK_FALSE(registration.choice.entries[2].configuration);
-    CHECK(registration.choice.entries[1].preview);
-    const auto mine = registration.choice.entries[1].configuration.value();
+          std::vector<std::string>{"NEW FLOOR", "OPEN A FILE", "MY FLOOR 1", "broken.json", ""});
+    CHECK_FALSE(registration.choice.entries[3].configuration);
+    CHECK(registration.choice.entries[2].preview);
+    const auto mine = registration.choice.entries[2].configuration.value();
     CHECK(registration.choice.configurations.at(mine) == "MY FLOOR 1");
     kinetra::Camera2D camera;
     const auto status = [](const std::unique_ptr<kinetra::Session> &session) {
@@ -676,7 +840,8 @@ TEST_CASE("i4sim's page lists your floors after NEW FLOOR, and again after each 
     }
     CHECK_FALSE(options.store->read(first.entry));
     now = registration.refresh();
-    CHECK(names(now) == std::vector<std::string>{"NEW FLOOR", "MY FLOOR 2", "broken.json", ""});
+    CHECK(names(now) ==
+          std::vector<std::string>{"NEW FLOOR", "OPEN A FILE", "MY FLOOR 2", "broken.json", ""});
     CHECK(status(registration.create(camera, mine)).starts_with("Loadscreen | This floor is gone"));
     CHECK_FALSE(registration.preview(camera, mine));
 }
@@ -1525,6 +1690,54 @@ void step(kinetra::Session &session, const kinetra::Input &input) {
 }
 }
 
+TEST_CASE("a floor of i4sim opened from the launcher downloads its file through the page") {
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.store = std::make_shared<kinetra_lab::MemoryStore>();
+    const auto page = std::make_shared<FakeFiles>();
+    options.page_files = page;
+    i4sim::FloorFiles files(options.store);
+    auto file = files.fresh(i4sim::starting_floor("ANY"));
+    REQUIRE(files.save(file, i4sim::starting_floor("ANY")));
+    const auto registrations = launcher::applications(options);
+    const auto &registration = registrations[i4sim_row];
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    const auto visit = registration.create(camera, registration.choice.entries[2].configuration.value());
+    auto &session = dynamic_cast<kinetra_lab::Session &>(*visit);
+    kinetra::SyntheticInput input;
+    kinetra_lab::testing::run(session, input, camera, 2);
+    const auto row = kinetra_lab::testing::rect_of(session, "i4sim.floor.save_file");
+    REQUIRE(row.has_value());
+    input.move_to(row->center()).click();
+    kinetra_lab::testing::run(session, input, camera, 3);
+    REQUIRE(page->downloads.size() == 1);
+    CHECK(page->downloads[0].first == "i4sim-my-floor-1.json");
+    CHECK(i4sim::parse_blueprint(page->downloads[0].second, "page") == *file.floor);
+}
+
+TEST_CASE("OPEN A FILE on i4sim's page asks the page for a file, and the opened floor is listed") {
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.store = std::make_shared<kinetra_lab::MemoryStore>();
+    const auto page = std::make_shared<FakeFiles>();
+    options.page_files = page;
+    const auto registrations = launcher::applications(options);
+    const auto &registration = registrations[i4sim_row];
+    const auto card = registration.choice.entries[1].configuration.value();
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    CHECK_FALSE(registration.preview(camera, card));
+    CHECK(page->chosen_count == 0);
+    const auto visit = registration.create(camera, card);
+    kinetra::SyntheticInput input;
+    auto &session = dynamic_cast<kinetra_lab::Session &>(*visit);
+    kinetra_lab::testing::run(session, input, camera, 2);
+    CHECK(page->chosen_count == 1);
+    page->choose_text(i4sim::format_blueprint(i4sim::starting_floor("FRIEND")));
+    kinetra_lab::testing::run(session, input, camera, 2);
+    CHECK(kinetra_lab::testing::rect_of(session, "i4sim.floor.panel").has_value());
+    CHECK(registration.refresh().entries.at(2).name == "FRIEND");
+}
+
 TEST_CASE("MY DATA on the desktop has one row that names the data folder") {
     const auto folder = fs::temp_directory_path() / "kinetra_lab_my_data";
     const auto data = data_row(std::make_shared<kinetra_lab::FolderStore>(folder));
@@ -1966,7 +2179,8 @@ TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing,
             const bool plays =
                 (application == demo_row && index < demo::scenario_labels().size()) ||
                 application == dotio_row ||
-                (application == i4sim_row && index > 0 && configurations[index] != "NEW FLOOR");
+                (application == i4sim_row && index > 0 && configurations[index] != "NEW FLOOR" &&
+                 configurations[index] != "OPEN A FILE");
             REQUIRE(static_cast<bool>(preview) == plays);
             if (!preview)
                 continue;
@@ -2026,7 +2240,7 @@ TEST_CASE("previews that play for seconds in the menu leave the run's store and 
     const auto before = options.store->entries();
     const auto played = play_every_preview(launcher::applications(options), 240);
     CHECK(played == demo::scenario_labels().size() + dotio::difficulty_names().size() +
-                        launcher::applications(options)[i4sim_row].choice.configurations.size() - 2);
+                        launcher::applications(options)[i4sim_row].choice.configurations.size() - 3);
     CHECK(options.store->entries() == before);
     CHECK(options.settings->writes() == 0);
 }

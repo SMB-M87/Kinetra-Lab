@@ -4188,7 +4188,7 @@ TEST_CASE("a mover is enclosed when no goal has a route, on floors cut into room
 }
 
 TEST_CASE("a mover too small to matter on its floor still slips between two walls that meet in a corner") {
-    const auto enclosed = [](float cell) {
+    const auto enclosed = [](float cell) -> bool {
         Blueprint blueprint;
         blueprint.name = "corner";
         blueprint.time_cap = 18000;

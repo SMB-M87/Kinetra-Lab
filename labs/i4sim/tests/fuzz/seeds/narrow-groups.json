@@ -1,0 +1,13 @@
+{
+  "name": "Narrow groups",
+  "dimension": {"X": 960, "Y": 960},
+  "cellSize": {"X": 240, "Y": 240},
+  "moverMaxExtent": 155,
+  "producerMaxQueue": 2,
+  "moverGroups": [
+    {"id": 1, "model": "APM4220", "spacing": 5, "position": {"X": 0, "Y": 0}, "dimension": {"X": 1, "Y": 900}}
+  ],
+  "producerGroups": [
+    {"id": 1, "model": "Kuka", "position": {"X": 0, "Y": 0}, "processingPos": {"X": 0, "Y": 0}, "dimension": {"X": 1, "Y": 900}}
+  ]
+}

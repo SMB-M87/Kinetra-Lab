@@ -743,8 +743,11 @@ TEST_CASE("work at a station that stops goes over to one that is added in the sa
         simulation.tick();
     REQUIRE(product(simulation, first).producer == 0U);
     REQUIRE(product(simulation, second).producer == 0U);
-    CHECK_THROWS_AS(changed_floor(simulation, without_station(simulation.blueprint(), 0)),
-                    std::invalid_argument);
+    auto deleted = changed_floor(simulation, without_station(simulation.blueprint(), 0));
+    const auto lost = test::faults_of_change(simulation, deleted);
+    CHECK_MESSAGE(lost.empty(), (lost.empty() ? "" : lost.front()));
+    CHECK_FALSE(product(deleted, first).producer);
+    CHECK_FALSE(product(deleted, second).producer);
     simulation.toggle_producer(0);
     auto floor = simulation.blueprint();
     floor.producers.push_back(

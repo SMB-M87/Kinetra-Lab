@@ -19,7 +19,7 @@ std::string generation_name(const std::string &stamp, std::uint32_t seed, std::u
 std::string world_name(const std::string &stamp, std::uint64_t ticks) {
     char padded[24]{};
     std::snprintf(padded, sizeof padded, "%012llu", static_cast<unsigned long long>(ticks));
-    return "evo/worlds/" + stamp + "-tick" + padded + ".world";
+    return std::string(worlds_folder) + stamp + "-tick" + padded + ".world";
 }
 
 namespace {

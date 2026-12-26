@@ -21,6 +21,7 @@ std::unique_ptr<kinetra_lab::Session> create_session(
 struct FloorStart {
     std::string entry{};
     std::optional<Blueprint> run{};
+    bool open_file{};
 };
 std::unique_ptr<kinetra_lab::Session> create_floor_session(const FloorStart &start, std::uint32_t seed,
                                                            const std::filesystem::path &directory,
