@@ -47,6 +47,8 @@ A queue has a limited number of places. The product reserves its place before th
 
 If all suitable stations are full or stopped, the product waits. It would be a waste to search again every tick with the same outcome, so the factory searches again only when something has changed: a place came free, or a station was started. The product is then planned in the next tick.
 
+A run whose floor was changed underway is stricter, because a station may be cut off: there a product [takes only a station in reach](I4sim-floor-change-orders#only-stations-in-reach), and a place only with a mover.
+
 ## Choosing a mover
 
 The nearest free mover gets the job, provided it can leave. That proviso matters: a mover that is closest, but parked behind three others, is no use. The movers are tried from near to far, and the first one with a clear way out wins. Of two at the same distance the first in the list goes.

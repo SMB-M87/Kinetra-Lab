@@ -80,8 +80,8 @@ A replay that fails cannot happen with a valid file, so that case plants a goal 
 
 - **Editing.** `floor_edit_tests.cpp`, `floor_draft_tests.cpp` and `floor_rules_tests.cpp` try every edit and refusal, undo, and long rows of random edits. The simulation must still take the floor. `floor_format_tests.cpp` writes every floor and reads it back.
 - **Problems.** `floor_problems_tests.cpp` requires that the editor calls a stop out of reach exactly when the simulation finds no route to it.
-- **The screens.** `floor_editor_tests.cpp`, `floor_start_tests.cpp` and `floor_running_tests.cpp` press everything on [the editor](I4sim-editor) and [the start screen](I4sim-floors), without a window. `floor_files_tests.cpp` lets saving fail in every way it can.
-- **A run that goes on.** `floor_change_tests.cpp` [changes the floor](I4sim-floor-change#tests) at awkward moments.
+- **The screens.** `floor_editor_tests.cpp`, `floor_start_tests.cpp` and `floor_running_tests.cpp` press everything on [the editor](I4sim-editor) and [the start screen](I4sim-floors), without a window. `floor_files_tests.cpp` lets saving fail in every way it can, and `floor_share_tests.cpp` opens good, damaged and foreign files.
+- **A run that goes on.** `floor_change_tests.cpp` [changes the floor](I4sim-floor-change#tests) at awkward moments, and `floor_change_orders_tests.cpp` checks that [no order is lost](I4sim-floor-change-orders).
 
 ## Drawing
 

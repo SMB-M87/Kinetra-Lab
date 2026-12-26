@@ -216,6 +216,7 @@
 - [Drawing a factory floor in i4sim](I4sim-editor)
 - [Keeping the floors you draw in i4sim](I4sim-floors)
 - [Changing the floor under a running factory in i4sim](I4sim-floor-change)
+- [What orders do when the floor of an i4sim run changes](I4sim-floor-change-orders)
 
 </details>
 
