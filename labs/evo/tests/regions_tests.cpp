@@ -3,6 +3,7 @@
 #include "evo/inspection.h"
 #include "evo/ladder.h"
 #include "evo/observatory.h"
+#include "evo/open_world.h"
 #include "evo/regions.h"
 #include "evo/saves.h"
 #include "evo/tick_systems.h"
@@ -20,6 +21,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <set>
 #include <span>
@@ -41,6 +43,18 @@ constexpr float tile = evo::OpenTerrain::tile_size;
 
 evo::World line_from(Region start, std::uint32_t seed) {
     return {evo::regions_settings(start), seed, evo::graduate_founders(evo::stored_schools())};
+}
+evo::World line_from(Region start, std::uint32_t seed, bool carcasses) {
+    auto settings = evo::regions_settings(start);
+    settings.carcasses.on = carcasses;
+    return {settings, seed, evo::graduate_founders(evo::stored_schools())};
+}
+std::vector<std::pair<Region, bool>> starts_with_and_without_carcasses() {
+    std::vector<std::pair<Region, bool>> starts;
+    for (const bool carcasses : {false, true})
+        for (const auto start : evo::all_regions)
+            starts.emplace_back(start, carcasses);
+    return starts;
 }
 
 evo::World again(const std::string &text, const evo::WorldSettings &rules) {
@@ -522,6 +536,129 @@ TEST_CASE("the night's pack enters on clear ground beside a living grazer, where
         }
 }
 
+TEST_CASE(
+    "the launcher's worlds share one switch for carcasses and never have growth, and no other world has "
+    "either (#637)") {
+    for (const auto start : evo::all_regions) {
+        const auto settings = evo::regions_settings(start);
+        CHECK(settings.carcasses.on == evo::launcher_carcasses);
+        CHECK_FALSE(settings.growth.on);
+        auto founded = evo::WorldSettings{};
+        evo::found_one_line(founded);
+        founded.habitat = evo::Habitat::regions;
+        founded.start = start;
+        evo::live_as_in_the_launcher(founded);
+        CHECK(founded.carcasses.on == evo::launcher_carcasses);
+        CHECK_FALSE(founded.growth.on);
+    }
+    for (auto settings : {evo::WorldSettings{}, evo::one_line_settings(), evo::river_settings(),
+                          evo::stored_open_world().settings()}) {
+        evo::live_as_in_the_launcher(settings);
+        CHECK_FALSE(settings.carcasses.on);
+        CHECK_FALSE(settings.growth.on);
+    }
+}
+
+namespace {
+void lives_as_recorded(Region start, std::uint64_t recorded) {
+    CAPTURE(evo::region_name(start));
+    auto world = line_from(start, 5);
+    evo::testing::run(world, 180 * 60);
+    CHECK(world.fingerprint() == recorded);
+}
+
+evo::World two_minutes_without_carcasses(Region start) {
+    auto settings = evo::regions_settings(start);
+    settings.carcasses.on = false;
+    evo::World world(settings, 5, evo::graduate_founders(evo::stored_schools()));
+    evo::testing::run(world, 120 * 60);
+    return world;
+}
+
+const std::map<Region, std::uint64_t> recorded_without_carcasses{{Region::meadow, 4202698888050051260u},
+                                                                 {Region::river, 18133075189401539342u},
+                                                                 {Region::maze, 5581818962719277128u},
+                                                                 {Region::rift, 11728660944339755233u}};
+
+void lives_as_recorded_without_carcasses(Region start) {
+    CAPTURE(evo::region_name(start));
+    auto world = two_minutes_without_carcasses(start);
+    evo::testing::run(world, 60 * 60);
+    CHECK(world.tally().starved + world.tally().aged + world.tally().caught > 0);
+    CHECK(world.carcasses() == nullptr);
+    CHECK(world.fingerprint() == recorded_without_carcasses.at(start));
+}
+
+void lives_as_recorded_once_opened_again(Region start) {
+    CAPTURE(evo::region_name(start));
+    const auto world = two_minutes_without_carcasses(start);
+    CHECK_FALSE(again(evo::testing::stored(world), {}).settings().carcasses.on);
+    auto opened = again(evo::testing::stored(world), world.settings());
+    CHECK_FALSE(opened.settings().carcasses.on);
+    evo::testing::run(opened, 60 * 60);
+    CHECK(opened.fingerprint() == recorded_without_carcasses.at(start));
+}
+static_assert(evo::all_regions.size() == 4);
+}
+
+TEST_CASE("the launcher's line from the meadow lives its recorded life (#637)") {
+    lives_as_recorded(Region::meadow, 13178837208410348907u);
+}
+
+TEST_CASE("the launcher's line from the river lives its recorded life (#637)") {
+    lives_as_recorded(Region::river, 4072798326743675653u);
+}
+
+TEST_CASE("the launcher's line from the maze lives its recorded life (#637)") {
+    lives_as_recorded(Region::maze, 12000890872593060149u);
+}
+
+TEST_CASE("the launcher's line from the rift lives its recorded life (#637)") {
+    lives_as_recorded(Region::rift, 8443397610163521903u);
+}
+
+TEST_CASE(
+    "without carcasses the line from the meadow lives the life recorded before the launcher's worlds had "
+    "them (#637)") {
+    lives_as_recorded_without_carcasses(Region::meadow);
+}
+
+TEST_CASE("without carcasses the line from the meadow lives that recorded life also stored and opened again "
+          "(#637)") {
+    lives_as_recorded_once_opened_again(Region::meadow);
+}
+
+TEST_CASE(
+    "without carcasses the line from the river lives the life recorded before the launcher's worlds had "
+    "them (#637)") {
+    lives_as_recorded_without_carcasses(Region::river);
+}
+
+TEST_CASE("without carcasses the line from the river lives that recorded life also stored and opened again "
+          "(#637)") {
+    lives_as_recorded_once_opened_again(Region::river);
+}
+
+TEST_CASE("without carcasses the line from the maze lives the life recorded before the launcher's worlds had "
+          "them (#637)") {
+    lives_as_recorded_without_carcasses(Region::maze);
+}
+
+TEST_CASE("without carcasses the line from the maze lives that recorded life also stored and opened again "
+          "(#637)") {
+    lives_as_recorded_once_opened_again(Region::maze);
+}
+
+TEST_CASE("without carcasses the line from the rift lives the life recorded before the launcher's worlds had "
+          "them (#637)") {
+    lives_as_recorded_without_carcasses(Region::rift);
+}
+
+TEST_CASE("without carcasses the line from the rift lives that recorded life also stored and opened again "
+          "(#637)") {
+    lives_as_recorded_once_opened_again(Region::rift);
+}
+
 TEST_CASE("the same seed lives the same life from each start, and another start another") {
     std::set<std::uint64_t> lives;
     for (const auto start : evo::all_regions) {
@@ -535,21 +672,25 @@ TEST_CASE("the same seed lives the same life from each start, and another start 
 }
 
 TEST_CASE("a large world stored mid-life goes on tick for tick, with its rules, its start and its places") {
-    for (const auto start : evo::all_regions) {
-        auto world = line_from(start, 2);
+    for (const auto &[start, carcasses] : starts_with_and_without_carcasses()) {
+        CAPTURE(carcasses);
+        auto world = line_from(start, 2, carcasses);
         auto rules = world.rules();
         rules.food_share = 1.5f;
         rules.night_hunters = 3;
         world.set_rules(rules);
         evo::testing::run(world, 60 * 60);
         const auto text = stored(world);
-        CHECK(text.starts_with("evo-world 11\n"));
+        CHECK(text.starts_with(carcasses ? "evo-world 12\n" : "evo-world 11\n"));
         CHECK(text.find("\nregions " + std::to_string(evo::region_layout) + " " +
                         std::string(evo::region_name(start)) + '\n') != std::string::npos);
         CHECK(text.find("\nsquares 0\n") != std::string::npos);
-        auto back = again(text, evo::regions_settings());
+        auto unnamed = evo::regions_settings();
+        unnamed.carcasses.on = false;
+        auto back = again(text, unnamed);
         CAPTURE(evo::region_name(start));
         CHECK(back.settings().start == start);
+        CHECK(back.settings().carcasses.on == carcasses);
         CHECK(back.rules() == rules);
         CHECK(back.fingerprint() == world.fingerprint());
         for (const auto region : evo::all_regions)
@@ -617,7 +758,7 @@ TEST_CASE("only ground a creature has been near counts as explored, not where fo
 
 TEST_CASE("a stored large world of another layout, version or habitat is refused with the reason") {
     const auto settings = evo::regions_settings();
-    const auto text = stored(line_from(Region::maze, 1));
+    auto text = stored(line_from(Region::maze, 1, false));
     const auto refusal = [&](const std::string &changed) {
         try {
             again(changed, settings);
@@ -640,6 +781,18 @@ TEST_CASE("a stored large world of another layout, version or habitat is refused
     CHECK(refusal(swapped("habitat regions", "habitat open")).find("must be the large world") !=
           std::string::npos);
     CHECK(refusal(swapped("evo-world 11", "evo-world 13")).find("versions 2 to 12") != std::string::npos);
+    text = stored(line_from(Region::maze, 1, true));
+    CHECK(refusal(text).empty());
+    CHECK(refusal(swapped("regions 4 maze", "regions 3 maze")).find("layout 3") != std::string::npos);
+    CHECK(refusal(swapped("regions 4 maze", "regions 4 desert")).find("names no place") != std::string::npos);
+    CHECK(refusal(swapped("evo-world 12", "evo-world 10")).find("cannot be the large world") !=
+          std::string::npos);
+    CHECK(refusal(swapped("evo-world 12", "evo-world 11")).find("expected 'squares' and found 'layers'") !=
+          std::string::npos);
+    CHECK(
+        refusal(swapped("habitat regions", "habitat open")).find("expected 'extents' and found 'regions'") !=
+        std::string::npos);
+    CHECK(refusal(swapped("evo-world 12", "evo-world 13")).find("versions 2 to 12") != std::string::npos);
 }
 
 TEST_CASE("the chronicle tells once when a grazer comes in sight of a place, and never of its start") {

@@ -4,8 +4,10 @@
 #include <filesystem>
 #include <kinetra/simulation/math.h>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace i4sim {
@@ -70,6 +72,16 @@ struct Blueprint {
     bool operator==(const Blueprint &) const = default;
 };
 inline constexpr std::size_t most_units = 10000;
+inline constexpr std::size_t largest_blueprint_file = std::size_t{8} * 1024 * 1024;
+inline constexpr std::size_t longest_text = 100;
+inline constexpr float longest_side = 10000, most_cell_stretch = 10000;
+inline constexpr double most_wall_layers = 10;
+struct BlueprintError : std::runtime_error {
+    BlueprintError(std::string_view where, const std::string &cause, std::string plain_reason)
+        : std::runtime_error(std::string(where) + ": " + cause), reason(std::move(plain_reason)) {}
+    std::string reason;
+};
+std::string_view first_characters(std::string_view text, std::size_t count);
 Blueprint load_blueprint(const std::filesystem::path &path);
 Blueprint parse_blueprint(std::string_view text, std::string_view where);
 std::string format_blueprint(const Blueprint &blueprint);

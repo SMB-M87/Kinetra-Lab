@@ -1596,6 +1596,29 @@ TEST_CASE("SENSES and GOALS show in LAB and in debug mode, TRAILS, FAMILY and DE
     }
 }
 
+TEST_CASE("GROUND shows in LAB alone, and only in a world whose food follows the ground (#632)") {
+    CHECK(evo::see_label(evo::SeeLayer::ground) == "GROUND");
+    CHECK(std::ranges::count(evo::see_layers, evo::SeeLayer::ground) == 0);
+    for (const auto mode : evo::ground_modes) {
+        CAPTURE(evo::ground_mode_name(mode));
+        evo::WorldSettings settings;
+        settings.ground.mode = mode;
+        evo::Application application(3, wanderers(), settings);
+        application.set_view(evo::View::lab);
+        CHECK_FALSE(application.sees(evo::SeeLayer::ground));
+        const auto fingerprint = application.world().fingerprint();
+        application.toggle(evo::SeeLayer::ground);
+        CHECK(application.sees(evo::SeeLayer::ground) == (mode == evo::GroundMode::on));
+        application.set_view(evo::View::play);
+        application.debug = true;
+        CHECK_FALSE(application.sees(evo::SeeLayer::ground));
+        application.set_view(evo::View::lab);
+        application.toggle(evo::SeeLayer::ground);
+        CHECK_FALSE(application.sees(evo::SeeLayer::ground));
+        CHECK(application.world().fingerprint() == fingerprint);
+    }
+}
+
 TEST_CASE("a strong tool in the hand does nothing once the view is PLAY: the same press scatters food, and "
           "LAB's charges are PLAY's (#1202)") {
     evo::Application application(1, wanderers());

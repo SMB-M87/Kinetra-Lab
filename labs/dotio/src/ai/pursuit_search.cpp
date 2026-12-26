@@ -22,6 +22,23 @@ math::GridEntry last_cell(math::GridEntry center) {
     return {std::min(Grid::rows - 1, center.row + window_reach),
             std::min(Grid::columns - 1, center.column + window_reach)};
 }
+
+std::vector<PursuitMove> moves_of(const kinetra::PursuitGame &game, std::size_t step,
+                                  std::span<const std::size_t> vertices) {
+    std::vector<PursuitMove> moves;
+    moves.reserve(vertices.size());
+    std::size_t round = 1;
+    for (const auto vertex : vertices) {
+        moves.push_back({game.mover(step), round, vertex});
+        round += game.closes_round(step) ? std::size_t{1} : std::size_t{0};
+        step = (step + 1) % game.cycle_length();
+    }
+    return moves;
+}
+}
+
+std::size_t rounds_to_goal(std::size_t depth) {
+    return std::clamp<std::size_t>(depth, 1, goal_rounds);
 }
 
 std::uint32_t speed_quarters(float pursuer_speed, float player_speed) {
@@ -31,11 +48,20 @@ std::uint32_t speed_quarters(float pursuer_speed, float player_speed) {
     return std::uint32_t(std::clamp<long>(quarters, 1, long(kinetra::pursuit_max_speed)));
 }
 
-kinetra::PursuitRules pursuit_rules(std::vector<std::uint32_t> speeds, kinetra::PursuitCapture capture) {
+bool valid_weights(const kinetra::PursuitWeights &weights) {
+    const auto in_range = [](kinetra::GameValue weight) {
+        return weight >= 0 && weight <= most_pursuit_weight;
+    };
+    return in_range(weights.territory) && in_range(weights.exits) && in_range(weights.distance) &&
+           weights.territory + weights.exits + weights.distance > 0;
+}
+
+kinetra::PursuitRules pursuit_rules(std::vector<std::uint32_t> speeds, kinetra::PursuitCapture capture,
+                                    const kinetra::PursuitWeights &weights) {
     kinetra::PursuitRules rules;
     rules.pursuer_speeds = std::move(speeds);
     rules.capture = std::move(capture);
-    rules.weights = pursuit_weights;
+    rules.weights = weights;
     rules.distance_cap = pursuit_distance_cap;
     return rules;
 }
@@ -209,21 +235,17 @@ PursuitPlan PursuitSearch::search(const kinetra::PursuitGame &game, const kinetr
         const NoisyPursuitGame noisy(game, offsets);
         plan = alpha_beta(noisy, root, level.budget);
     }
-    const std::size_t rounds = std::min(std::max<std::size_t>(plan.depth, 1), goal_rounds);
+    const std::size_t rounds = rounds_to_goal(plan.depth);
     auto state = root;
     plan.paths.resize(game.pursuer_count());
     for (std::size_t i = 0; i < game.pursuer_count(); ++i)
         plan.paths[i].push_back(root.pursuers[i]);
-    std::size_t closed = 0;
-    for (const auto move : plan.line) {
-        if (closed >= rounds)
+    for (const auto &move : plan.line) {
+        if (move.round > rounds)
             break;
-        const std::size_t who = game.mover(state.step);
-        const bool closes = game.closes_round(state.step);
-        state = game.apply(state, move);
-        if (who > 0)
-            plan.paths[who - 1].push_back(move);
-        closed += closes ? 1 : 0;
+        state = game.apply(state, move.vertex);
+        if (move.mover > 0)
+            plan.paths[move.mover - 1].push_back(move.vertex);
     }
     plan.goals = pursuers(state);
     return plan;
@@ -235,7 +257,7 @@ PursuitPlan PursuitSearch::alpha_beta(const NoisyPursuitGame &game, const kinetr
         search_.emplace(kinetra::AlphaBetaSettings{.max_depth = 64, .node_budget = budget, .table_bits = 16});
     const auto result = search_->search(game, NoisyPursuitState{.inner = root});
     PursuitPlan plan;
-    plan.line = result.principal_variation;
+    plan.line = moves_of(game.inner(), root.step, result.principal_variation);
     plan.depth = result.depth;
     plan.value = result.value;
     plan.nodes = result.nodes;
@@ -252,14 +274,13 @@ PursuitPlan PursuitSearch::monte_carlo(const NoisyPursuitGame &game, const kinet
                                                   .reward_high = 1});
     const auto result = tree_->search(game, NoisyPursuitState{.inner = root}, random);
     PursuitPlan plan;
-    plan.line = result.principal_variation;
+    const kinetra::PursuitGame &inner = game.inner();
+    plan.line = moves_of(inner, root.step, result.principal_variation);
     plan.nodes = result.nodes;
     plan.monte_carlo = true;
-    const kinetra::PursuitGame &inner = game.inner();
-    auto step = root.step;
-    for (std::size_t i = 0; i < plan.line.size(); ++i) {
-        plan.depth += inner.closes_round(step) ? std::size_t{1} : std::size_t{0};
-        step = (step + 1) % inner.cycle_length();
+    if (!plan.line.empty()) {
+        const auto last = (root.step + plan.line.size() - 1) % inner.cycle_length();
+        plan.depth = plan.line.back().round - (inner.closes_round(last) ? 0 : 1);
     }
     return plan;
 }
@@ -268,7 +289,8 @@ void PursuitPlanner::clear_goals(Simulation &world) {
     if (!goals_set_)
         return;
     for (auto &enemy : world.get_enemies())
-        enemy.pursuit_goal.reset();
+        if (enemy.is<Hunt>() == (party_ == PursuitParty::hunter))
+            enemy.pursuit_goal.reset();
     goals_set_ = false;
 }
 
@@ -284,12 +306,60 @@ void PursuitPlanner::forget(Simulation &world) {
     shift(world);
 }
 
-void PursuitPlanner::shift(Simulation &world) {
-    window_.reset();
+void PursuitPlanner::drop_plan() {
     ranking_.reset();
     key_.reset();
+    plan_ = {};
+    planned_slots_.clear();
+}
+
+void PursuitPlanner::shift(Simulation &world) {
+    window_.reset();
+    drop_plan();
     group_.reset();
     clear_goals(world);
+}
+
+std::size_t PursuitPlanner::planned(std::size_t slot) const {
+    return std::size_t(std::find(planned_slots_.begin(), planned_slots_.end(), slot) -
+                       planned_slots_.begin());
+}
+
+PursuitGroup PursuitPlanner::group_of(std::vector<std::size_t> slots, math::GridEntry player_cell) const {
+    PursuitGroup group{.slots = std::move(slots),
+                       .player_cell = player_cell,
+                       .goals = {},
+                       .depth = plan_.depth,
+                       .nodes = plan_.nodes,
+                       .monte_carlo = plan_.monte_carlo};
+    if (!plan_.line.empty())
+        for (const auto slot : group.slots)
+            group.goals.push_back(Grid::center_of(window_->cell(plan_.goals.at(planned(slot)))));
+    return group;
+}
+
+std::optional<ExpectedPursuit> PursuitPlanner::expected() const {
+    if (!group_)
+        return std::nullopt;
+    const auto step = [this](std::size_t vertex, std::size_t round) {
+        return PursuitStep{Grid::center_of(window_->cell(vertex)), round};
+    };
+    ExpectedPursuit result{.player = {{Grid::center_of(group_->player_cell), 0}},
+                           .pursuers = {},
+                           .goal_round = rounds_to_goal(plan_.depth)};
+    for (std::size_t i = 0; i < planned_slots_.size(); ++i) {
+        PursuitTrack track{
+            .slot = planned_slots_[i], .generation = 0, .steps = {step(plan_.paths.at(i).front(), 0)}};
+        for (std::size_t member = 0; member + 1 < key_->members.size(); member += identity_size)
+            if (key_->members[member] == track.slot)
+                track.generation = key_->members[member + 1];
+        result.pursuers.push_back(std::move(track));
+    }
+    for (const auto &move : plan_.line) {
+        auto &steps = move.mover == 0 ? result.player : result.pursuers.at(move.mover - 1).steps;
+        steps.push_back(step(move.vertex, move.round));
+    }
+    return result;
 }
 
 std::optional<math::GridEntry> PursuitPlanner::seen_cell(const Simulation &world, int reaction) const {
@@ -306,9 +376,26 @@ std::optional<math::GridEntry> PursuitPlanner::seen_cell(const Simulation &world
     return cell;
 }
 
+StrengthLevel PursuitPlanner::level_in(const Simulation &world) const {
+    if (override_)
+        return *override_;
+    const int strength = world.enemy_tuning().strength;
+    if (party_ == PursuitParty::horde)
+        return strength_levels.at(std::size_t(strength));
+    return world.hunter() ? strength_levels.at(std::size_t(std::max(strength, hunter_strength)))
+                          : strength_levels.front();
+}
+
+bool PursuitPlanner::searches_for(const Enemy &enemy) const {
+    if (!enemy.is_active || enemy.frozen)
+        return false;
+    if (party_ == PursuitParty::hunter)
+        return enemy.hunter() && !enemy.line_of_sight;
+    return enemy.is<Pursue>() || (enemy.is<Kamikaze>() && !enemy.line_of_sight);
+}
+
 void PursuitPlanner::plan(Simulation &world) {
-    const StrengthLevel level =
-        override_ ? *override_ : strength_levels.at(std::size_t(world.enemy_tuning().strength));
+    const StrengthLevel level = level_in(world);
     if (level.group_size == 0) {
         if (goals_set_ || !ring_.empty())
             forget(world);
@@ -331,8 +418,7 @@ void PursuitPlanner::plan(Simulation &world) {
     const auto &grid = world.grid();
     if (!window_ || !window_->matches(grid, *seen)) {
         window_.emplace(grid, *seen);
-        ranking_.reset();
-        key_.reset();
+        drop_plan();
     }
     const auto player_vertex = window_->vertex(*seen);
     if (!player_vertex)
@@ -346,8 +432,7 @@ void PursuitPlanner::plan(Simulation &world) {
     auto &enemies = world.get_enemies();
     for (std::size_t slot = 0; slot < enemies.get_size(); ++slot) {
         const auto &enemy = enemies[slot];
-        if (!enemy.is_active || enemy.frozen ||
-            !(enemy.is<Pursue>() || (enemy.is<Kamikaze>() && !enemy.line_of_sight)))
+        if (!searches_for(enemy))
             continue;
         const auto vertex = window_->vertex(Grid::cell_of(enemy.body.position));
         if (!vertex)
@@ -376,10 +461,12 @@ void PursuitPlanner::plan(Simulation &world) {
     const float player_speed = player.settling_speed(player.speed);
     std::vector<std::uint32_t> speeds;
     std::vector<std::size_t> vertices;
-    std::vector<std::array<std::size_t, 3>> identities;
+    std::vector<std::array<std::size_t, identity_size>> identities;
     for (const auto &candidate : candidates) {
         const auto &enemy = enemies[candidate.slot];
-        const float force = enemy.is<Kamikaze>() ? tuning.kamikaze_force : tuning.pursue_force;
+        const float force = enemy.is<Kamikaze>() ? tuning.kamikaze_force
+                            : enemy.is<Hunt>()   ? tuning.hunt_force
+                                                 : tuning.pursue_force;
         speeds.push_back(speed_quarters(enemy.settling_speed(force * multiplier), player_speed));
         vertices.push_back(candidate.vertex);
         identities.push_back({candidate.slot, std::size_t(enemy.generation()), speeds.back()});
@@ -388,17 +475,13 @@ void PursuitPlanner::plan(Simulation &world) {
     Key key{.player = *player_vertex, .members = {}, .level = level};
     for (const auto &identity : identities)
         key.members.insert(key.members.end(), identity.begin(), identity.end());
-    const auto planned = [&](std::size_t slot) {
-        return std::size_t(std::find(planned_slots_.begin(), planned_slots_.end(), slot) -
-                           planned_slots_.begin());
-    };
     const bool on_line =
         key_ == key && std::all_of(candidates.begin(), candidates.end(), [&](const Candidate &c) {
             const auto &path = plan_.paths.at(planned(c.slot));
             return std::find(path.begin(), path.end(), c.vertex) != path.end();
         });
     if (!on_line) {
-        const auto game = ranking_->with_rules(pursuit_rules(speeds, window_->capture()));
+        const auto game = ranking_->with_rules(pursuit_rules(speeds, window_->capture(), level.weights()));
         plan_ = search_.search(game, game.start(*player_vertex, vertices), level, world.search_random());
         key_ = key;
         planned_slots_.clear();
@@ -406,21 +489,13 @@ void PursuitPlanner::plan(Simulation &world) {
             planned_slots_.push_back(candidate.slot);
     }
 
-    PursuitGroup group{.slots = {},
-                       .player_cell = *seen,
-                       .goals = {},
-                       .depth = plan_.depth,
-                       .nodes = plan_.nodes,
-                       .monte_carlo = plan_.monte_carlo};
-    for (const auto &candidate : candidates) {
-        group.slots.push_back(candidate.slot);
-        if (plan_.line.empty())
-            continue;
-        const auto goal = Grid::center_of(window_->cell(plan_.goals.at(planned(candidate.slot))));
-        enemies[candidate.slot].pursuit_goal = goal;
-        group.goals.push_back(goal);
+    std::vector<std::size_t> slots;
+    for (const auto &candidate : candidates)
+        slots.push_back(candidate.slot);
+    group_ = group_of(std::move(slots), *seen);
+    for (std::size_t i = 0; i < group_->goals.size(); ++i) {
+        enemies[group_->slots[i]].pursuit_goal = group_->goals[i];
         goals_set_ = true;
     }
-    group_ = std::move(group);
 }
 }

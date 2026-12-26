@@ -167,6 +167,34 @@ TEST_CASE("A full or refusing disk says so and leaves every park as it was") {
     CHECK_FALSE(mine.shelf.keep(kept_field("Plaza")).done());
 }
 
+TEST_CASE("A park that could not be read is told apart from one that is gone or damaged") {
+    Shelf mine;
+    const auto entry = mine.shelf.keep(kept_field("Street", 1)).entry;
+    for (const auto mood : {MoodyStore::Mood::refuses_listing, MoodyStore::Mood::refuses_reading}) {
+        mine.store->feels(mood);
+        const auto file = mine.shelf.open(entry);
+        CHECK(file.unread);
+        CHECK_FALSE(file.ridable());
+    }
+    mine.store->feels(MoodyStore::Mood::fine);
+    CHECK_FALSE(mine.shelf.open(entry).unread);
+    CHECK(mine.shelf.open(entry).ridable());
+    mine.store->write(entry, "{");
+    CHECK_FALSE(mine.shelf.open(entry).unread);
+    CHECK_FALSE(mine.shelf.open(entry).ridable());
+    mine.store->remove(entry);
+    CHECK_FALSE(mine.shelf.open(entry).unread);
+    CHECK_FALSE(mine.shelf.open(entry).ridable());
+}
+
+TEST_CASE("Only an entry in the folder of the parks can hold a park of the player") {
+    CHECK(skatepark::ParkShelf::keeps("skatepark/scenes/mine.json"));
+    for (const auto *entry : {"", "skatepark/scenes/", "skatepark/scenes/.json", "skatepark/scenes/mine.txt",
+                              "skatepark/scenes/a/b.json", "skatepark/scenes/a b.json",
+                              "skatepark/unsaved.json", "reversi/mine.json"})
+        CHECK_FALSE(skatepark::ParkShelf::keeps(entry));
+}
+
 TEST_CASE("The spaces around a name do not count") {
     CHECK(skatepark::trimmed("  My park ") == "My park");
     CHECK(skatepark::trimmed("a") == "a");

@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -30,10 +31,13 @@ struct Disruption {
     friend bool operator==(const Disruption &, const Disruption &) = default;
 };
 
+inline constexpr std::size_t no_target = std::numeric_limits<std::size_t>::max();
+
 struct AppliedDisruption {
     Disruption disruption;
     std::uint64_t tick{};
     std::size_t delayed{};
+    std::string gone{};
     friend bool operator==(const AppliedDisruption &, const AppliedDisruption &) = default;
 };
 

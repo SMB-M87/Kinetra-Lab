@@ -1,0 +1,20 @@
+{
+  "lab": "i4sim",
+  "description": "Work assigned together (#246, step 4): every traffic policy under Reciprocal with the guarantee, `waitForGraph` and `detourClearance`, with and without `assignment` set to `together` (open products and free movers matched at least total travel, and matched again until a mover departs), one switch apart, five floors, 30 seeds of 600 s measured after 60 s of warm-up; policies is the baseline, and the gates judge the candidate: more products per empty kilometer, products per hour not worse, and #246's limit on a standstill.",
+  "seconds": 660,
+  "warmupSeconds": 60,
+  "budgetSeconds": 2400,
+  "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "policies",
+  "gates": [
+    {"metric": "products_per_empty_km", "rule": "better", "margin": 0.01},
+    {"metric": "products_per_hour", "rule": "not_worse", "floor": 0, "relative": 0.01},
+    {"metric": "longest_standstill_s", "rule": "at_most", "limit": 10},
+    {"metric": "longest_wait_cycle_s", "rule": "at_most", "limit": 1}
+  ],
+  "variants": {
+    "policies": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "recovery": true, "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true, "predictivePassing": true, "makeWay": true, "departureCheck": true, "rightOfWay": true, "planning": {"waitForGraph": true, "detourClearance": true}},
+    "assigned": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "recovery": true, "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true, "predictivePassing": true, "makeWay": true, "departureCheck": true, "rightOfWay": true, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together"}}
+  }
+}

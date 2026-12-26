@@ -1,5 +1,6 @@
 #pragma once
 
+#include "evo/births_deaths.h"
 #include "evo/clusters.h"
 #include "evo/hand.h"
 #include "evo/ladder.h"
@@ -28,6 +29,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -67,7 +69,7 @@ enum class View : std::uint8_t { play, lab };
 enum class LabTab : std::uint8_t { senses, goal, brain };
 inline constexpr std::size_t lab_tab_count = 3;
 
-enum class SeeLayer : std::uint8_t { senses, goals, trails, family, density };
+enum class SeeLayer : std::uint8_t { senses, goals, trails, family, density, ground };
 inline constexpr std::array<SeeLayer, 5> see_layers{SeeLayer::senses, SeeLayer::goals, SeeLayer::trails,
                                                     SeeLayer::family, SeeLayer::density};
 std::string_view see_label(SeeLayer layer);
@@ -96,6 +98,7 @@ struct HistorySample {
     float mean_generation{};
     std::uint16_t hunters{}, night_hunters{};
     std::uint64_t births{}, deaths{};
+    std::array<std::uint64_t, 3> ends{};
 };
 
 struct MinuteFlows {
@@ -182,15 +185,23 @@ class Application {
 
     bool stop_at_end{};
     const std::optional<RunEnd> &run_end() const { return run_end_; }
-    bool ended() const { return stop_at_end && run_end_ && !lab(); }
+    bool ended() const { return stop_at_end && (run_end_ || line_end()) && !lab(); }
+
+    std::span<const NewcomerLine> newcomers() const { return newcomers_.lines(); }
+    const NewcomerEnd *line_end() const { return newcomers_.untold(); }
+    void tell_line_end() { newcomers_.tell(); }
 
     const World &world() const { return world_; }
     std::uint32_t seed() const { return seed_; }
     const Creature *selected() const;
     std::string_view name_of(std::uint32_t id) const;
+    const BirthsDeaths &births_deaths() const { return births_deaths_; }
+    std::span<const Carcass> bodies() const { return births_deaths_.bodies(world_); }
     std::string_view selected_name() const;
     void rename_selected(std::string_view text);
     void send(const Newcomer &newcomer);
+    const Creature *leaver() const { return line_taken_ ? leaver_.of(world_) : nullptr; }
+    void send_to(World world, std::optional<Founder> hunter, const Newcomer &newcomer);
     bool camera_locked() const { return camera_locked_; }
     void clear_selection() {
         selected_.reset();
@@ -231,7 +242,7 @@ class Application {
     Walks walks_;
     View view_{View::play};
     bool panel_open_{true};
-    bool trails_{}, family_{}, density_{};
+    bool trails_{}, family_{}, density_{}, ground_{};
     kinetra::RunClock run_{static_cast<double>(real_time_ups)};
     kinetra::TimeControl time_;
     kinetra::RateCounter update_rate_{1};
@@ -244,12 +255,16 @@ class Application {
     bool use_hand(HandTool tool, kinetra::Vec2 point);
     kinetra::DebugFolds folds_;
     std::optional<std::uint32_t> selected_;
-    std::unordered_map<std::uint32_t, std::string> names_;
+    Names names_;
+    BirthsDeaths births_deaths_;
     Ladder ladder_;
     Lineage lineage_;
+    Leaver leaver_;
+    NewcomerWatch newcomers_;
     std::optional<RunEnd> run_end_;
     std::uint64_t line_began_{};
     void begin_again(World begun, std::uint32_t seed);
+    void begin(World begun, std::uint32_t seed);
     bool line_taken_{}, following_line_{};
     std::uint32_t line_founder_{};
     std::string_view line_name_;

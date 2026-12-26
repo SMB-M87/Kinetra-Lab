@@ -1,3 +1,5 @@
+#include "i4sim/blueprint/floor_edit.h"
+#include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/recorder.h"
@@ -12,6 +14,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <variant>
 
 namespace {
 using namespace i4sim;
@@ -113,6 +116,51 @@ TEST_CASE("the factory with default motion reproduces its recorded summary") {
         "factory default motion", recorder, simulation,
         "ticks=20000 completed=5 collisions=0 contact_ticks=0 interactions=35 distance_mm=26391.375 "
         "trajectory=fc9eeedc61ea73ef");
+}
+
+TEST_CASE(
+    "the factory with default motion reproduces its recorded summary over closed aisles and floor changes") {
+    Recorder recorder;
+    Simulation simulation(load_blueprint(catalog_blueprint("3840x2400")), 5);
+    simulation.record_events(true);
+    simulation.run();
+    const auto edit = [&](auto change) {
+        auto draft = std::get<Edit>(open_floor(simulation.blueprint())).floor;
+        simulation = changed_floor(simulation, std::get<Edit>(change(draft)).floor);
+    };
+    for (std::size_t each = 0; each < 6; ++each) {
+        recorder.run(simulation, 1200);
+        const auto &floor = simulation.floor_plan();
+        const auto &grid = floor.grid();
+        for (int cell = 0; cell < grid.width() * grid.height(); ++cell)
+            if (floor.aisle_origin(cell) && floor.aisle_closed(cell))
+                simulation.disrupt({DisruptionKind::aisle_block, std::size_t(cell), false});
+        std::size_t closed = 0;
+        for (const auto &mover : simulation.fleet().movers) {
+            const auto route = mover.route.route();
+            if (closed == 3 || !mover.moving() || route.empty())
+                continue;
+            const int aisle = grid.cell(route.front());
+            if (aisle >= 0 && floor.aisle_origin(aisle) && !floor.aisle_closed(aisle))
+                closed += simulation.disrupt({DisruptionKind::aisle_block, std::size_t(aisle), true});
+        }
+        recorder.run(simulation, 800);
+        if (each % 3 == 0)
+            edit([&](const Blueprint &draft) { return delete_piece(draft, {PieceKind::mover, each}); });
+        else if (each % 3 == 1)
+            edit([&](const Blueprint &draft) { return resize_floor(draft, 17 + int(each), 10); });
+        else
+            edit([&](const Blueprint &draft) { return delete_piece(draft, {PieceKind::station, each}); });
+    }
+    recorder.run(simulation, 4000);
+    CHECK(simulation.floor_changes().size() == 6);
+    CHECK(simulation.disruptions().size() >= 12);
+    i4sim::test::check_line(
+        "factory default motion over changes",
+        summary_with_events(recorder, simulation, {EventKind::stall_started, EventKind::floor_changed}),
+        "ticks=16000 completed=8 collisions=0 contact_ticks=0 interactions=75 "
+        "distance_mm=123229.203 trajectory=eb7347aa39f757b0 stall_started=7 "
+        "floor_changed=6 events=20 log=b857b0493d9381c5");
 }
 
 TEST_CASE("the coordinated factory reproduces its recorded summary" * doctest::test_suite("long")) {

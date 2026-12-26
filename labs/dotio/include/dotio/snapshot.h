@@ -11,7 +11,7 @@
 namespace dotio {
 
 inline constexpr std::string_view snapshot_kind = "dotio";
-inline constexpr std::uint32_t snapshot_version = 2;
+inline constexpr std::uint32_t snapshot_version = 4;
 
 void store_snapshot(std::ostream &out, const Application &application, std::uint64_t tick);
 std::unique_ptr<Application> restored_snapshot(std::istream &in);

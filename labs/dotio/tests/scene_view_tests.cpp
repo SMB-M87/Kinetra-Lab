@@ -2,6 +2,7 @@
 #include "dotio/presentation/end_screen.h"
 #include "dotio/presentation/feedback.h"
 #include "dotio/presentation/presentation.h"
+#include "dotio/presentation/record_file.h"
 #include "dotio/presentation/replay_file.h"
 #include "dotio/presentation/replay_studio.h"
 #include "dotio/presentation/session.h"
@@ -730,7 +731,8 @@ TEST_CASE("a Dotio run played and kept in 3D plays back equal in every view") {
     played.input.release_button(MouseButton::left);
     played.die();
     CHECK(played.world().bolts_shot() > 3);
-    const auto kept = dotio::list_replays(*played.memory->store);
+    const auto kept =
+        dotio::list_replays(*played.memory->store, dotio::load_records(*played.memory->store).book);
     REQUIRE_FALSE(kept.empty());
     const auto text = played.memory->store->read(kept.front().entry);
     REQUIRE(text);
@@ -822,6 +824,36 @@ TEST_CASE("Dotio's map frames the visible floor and marks the enemies on the scr
             }
         CHECK(shown > 20);
         CHECK(shown < 19 * 19);
+    }
+}
+
+TEST_CASE("Dotio's map marks the ally on the screen, and no cage, in every view (#480)") {
+    for (const auto &[name, view] : scene_views) {
+        CAPTURE(name);
+        dotio::Application application(42);
+        Camera2D camera;
+        camera.viewport = desktop;
+        camera.pixels_per_unit = dotio::initial_zoom;
+        application.advance(frame_seconds, {}, camera);
+        const auto theme = dotio::theme();
+        auto &world = application.simulation();
+        const auto marks = [&] {
+            return dotio::map_content(application, theme, camera, false, dotio::map_style, view).marks;
+        };
+        const Vec2 home = world.get_player().body.position;
+        world.get_player().body.position = world.cages().all().front().position;
+        application.advance(0, {}, camera);
+        CHECK(marks().size() == 1);
+        world.get_player().body.position = home;
+        application.advance(0, {}, camera);
+        world.ally().free(home + Vec2{120, 0});
+        REQUIRE(marks().size() == 2);
+        CHECK(marks().front().color.g == dotio::ally_color::ally.g);
+        world.ally().body.position = home + Vec2{0, 1500};
+        CHECK(marks().size() == 1);
+        world.ally().body.position = home;
+        world.ally().leave();
+        CHECK(marks().size() == 1);
     }
 }
 

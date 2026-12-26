@@ -23,13 +23,24 @@ struct PassWithin {
     kinetra::Vec2 operator()(kinetra::Vec2 position, std::vector<kinetra::Vec2> &route) const;
 };
 
-struct FollowRoute {
-    float reach;
-    bool pursuit{};
-    float lookahead{};
+kinetra::ClearTest clear_way(const Grid &grid, float radius);
+
+class FollowRoute {
+  public:
+    explicit FollowRoute(float reach);
+    FollowRoute(float reach, bool pursuit, float lookahead, kinetra::ClearTest clear);
 
     kinetra::Vec2 operator()(kinetra::Vec2 position, std::vector<kinetra::Vec2> &route) const;
+
+  private:
+    float reach_;
+    bool pursuit_{};
+    float lookahead_{};
+    kinetra::ClearTest clear_;
 };
+
+kinetra::Vec2 steer_along(kinetra::RouteFollower &route, kinetra::Vec2 position, float delta,
+                          const FollowRoute &how);
 
 struct SmoothedRoute {
     std::vector<kinetra::Vec2> waypoints;

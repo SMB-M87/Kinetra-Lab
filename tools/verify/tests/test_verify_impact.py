@@ -250,6 +250,57 @@ class CommandTests(unittest.TestCase):
         self.assertEqual([c.label for c in commands], ["docs", "copies", "comments", "logic io"])
         self.assertEqual(commands[1].argv[-2:], ["--term", "old word"])
 
+    def test_code_runs_the_test_input_check_as_ci_does(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        in_ci = re.search(r"python3 \S*check_test_input\.py[^\n]*(?:\n {10}\S[^\n]*)*", workflow)
+        self.assertIsNotNone(in_ci)
+        for path in ("labs/dotio/tests/session_tests.cpp", "tools/capture/capture.cpp", "unknown/file.cpp"):
+            with self.subTest(path=path):
+                commands = vi.commands_for(plan_for([path]), "origin/main", [], "dev", False)
+                checks = [c for c in commands if c.label == "test input"]
+                self.assertEqual([c.argv for c in checks], [in_ci.group().split()])
+                self.assertEqual(checks[0].optional, "")
+
+    def test_the_test_input_check_follows_the_level_and_not_the_preset(self):
+        source = vi.Pointer("a" * 40, "b" * 40, ["src/ui/frame.cpp"])
+        pages = vi.Pointer("a" * 40, "b" * 40, ["docs/architecture.md"])
+        for paths, pointer, count in (
+            (["AGENTS.md", "labs/dotio/tests/session_tests.cpp"], None, 1),
+            (["labs/dotio/src/presentation/renderer.cpp"], None, 1),
+            (["labs/dotio/tests/session_tests.cpp", "labs/i4sim/tests/new_tests.cpp"], None, 1),
+            ([vi.KINETRA], source, 1),
+            ([vi.KINETRA], pages, 0),
+            (["AGENTS.md"], None, 0),
+        ):
+            with self.subTest(paths=paths, pointer=pointer):
+                commands = vi.commands_for(plan_for(paths, pointer=pointer), "origin/main", [], "dev", False)
+                checks = [c for c in commands if any(a.endswith("check_test_input.py") for a in c.argv)]
+                self.assertEqual([c.optional for c in checks], [""] * count)
+
+    @unittest.skipIf(os.name == "nt", "needs a POSIX shell")
+    def test_a_run_reports_the_test_input_check_and_the_build_when_either_fails(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(ROOT)
+        commands = vi.commands_for(plan_for(["labs/dotio/tests/session_tests.cpp"]), "HEAD", [], "dev", False)
+        for failing in ("check_test_input", "cmake"):
+            with self.subTest(failing=failing), tempfile.TemporaryDirectory() as directory:
+                calls = Path(directory, "calls")
+                for tool in ("python3", "cmake", "ctest"):
+                    fake = Path(directory, tool)
+                    fake.write_text(
+                        f'#!/bin/sh\necho "{tool} $*" >> "{calls}"\ncase "{tool} $*" in *{failing}*) exit 1;; esac\n',
+                        encoding="utf-8",
+                    )
+                    fake.chmod(0o755)
+                path = directory + os.pathsep + os.environ["PATH"]
+                with mock.patch.dict(os.environ, {"PATH": path}), contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(vi.run(commands), 1)
+                called = calls.read_text(encoding="utf-8").splitlines()
+                self.assertEqual(sum("check_test_input.py" in line for line in called), 1)
+                self.assertTrue(any(line.startswith("cmake ") for line in called))
+                self.assertEqual(any(line.startswith("ctest ") for line in called), failing != "cmake")
+                self.assertEqual(output.getvalue().count("| failed |"), 1)
+
     def test_graphics_rows_run_only_when_asked(self):
         rows = [row for row in LAB_ROWS if row.applies("labs/dotio/src/presentation/renderer.cpp")]
         for graphics in (False, True):

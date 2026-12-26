@@ -147,6 +147,8 @@ void write_stills(const std::filesystem::path &directory, std::span<const std::s
             look = {.zoom = 2, .scale = 0.5f, .seconds = 90, .middle = kinetra::Vec2{-84, 2}};
         if (card.name == "evo-river")
             look = {.zoom = 2, .scale = 0.5f, .seconds = 100, .middle = kinetra::Vec2{12, 4}};
+        if (card.name == "evo-open-world")
+            look = {.zoom = 2, .scale = 0.8f, .seconds = 5};
         kinetra::Runtime runtime("Kinetra capture", static_cast<int>(look.zoom * region_width),
                                  static_cast<int>(look.zoom * region_height));
         runtime.pacer().limit_frames(false);
