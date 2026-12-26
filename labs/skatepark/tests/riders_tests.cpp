@@ -10,6 +10,24 @@
 using namespace skatepark;
 using namespace skatepark::testing;
 
+namespace {
+
+Park slope_to_a_platform(float rise, float run) {
+    constexpr float level = 6, foot = 1, wide = 10, deep = 3, under = -0.15f;
+    const float at_the_foot = rise * foot / (2 * run - foot);
+    return {
+        {.kind = PartKind::terrain,
+         .surface = Surface::grass,
+         .grid = {.across = {-run - level, -run, foot - run, 0, 0.2f, deep},
+                  .along = {-wide / 2, wide / 2},
+                  .heights = {0, 0, at_the_foot, rise, under, under, 0, 0, at_the_foot, rise, under, under}}},
+        {.kind = PartKind::platform,
+         .place = {deep / 2, 0},
+         .sizes = {{Size::length, deep}, {Size::width, wide}, {Size::height, rise}}}};
+}
+
+}
+
 TEST_CASE(
     "Riders ride a small park without a fall, a collision or a long wait, with the controls of a rider") {
     const auto park = small_park();
@@ -329,6 +347,152 @@ TEST_CASE("Whoever has not ridden the only part yet goes first: each of seven ri
         for (int tick = 0; tick < 30 * feel::ticks_per_second && still_to_ride() > 0; ++tick)
             riders.step();
         CHECK(still_to_ride() == 0);
+    }
+}
+
+TEST_CASE("A line is uphill when its run-up climbs more than 0.2 m for each metre") {
+    const auto uphill_lines = [](const Park &park, const Lines &lines, PartKind kind) {
+        std::pair<int, int> uphill_of_all{};
+        for (const auto &line : lines.lines())
+            if (park[line.part].kind == kind) {
+                uphill_of_all.first += line.uphill ? 1 : 0;
+                ++uphill_of_all.second;
+            }
+        return uphill_of_all;
+    };
+    const auto park = reference_park();
+    const Lines lines(park, park_scene(park));
+    CHECK(uphill_lines(park, lines, PartKind::bowl) == std::pair{4, 4});
+    for (const auto kind : {PartKind::kicker, PartKind::ledge, PartKind::speed_bump}) {
+        CAPTURE(name(kind));
+        const auto [uphill, all] = uphill_lines(park, lines, kind);
+        CHECK(uphill == 0);
+        CHECK(all > 0);
+    }
+    const auto before_the_platform = [&uphill_lines](const Park &small) {
+        REQUIRE(park_problems(small).empty());
+        return uphill_lines(small, Lines(small, park_scene(small)), PartKind::platform);
+    };
+    const auto steep = slope_to_a_platform(0.6f, 2.5f);
+    CHECK(before_the_platform(steep) == std::pair{1, 1});
+    CHECK(before_the_platform(slope_to_a_platform(0.6f, 5.5f)) == std::pair{0, 1});
+    CHECK(before_the_platform({ground(20, 20), steep[1]}) == std::pair{0, 4});
+}
+
+TEST_CASE("A plan with a route and a line rides the route around a wall first and then crosses the line") {
+    const Park park{
+        ground(26, 18),
+        {.kind = PartKind::kicker,
+         .surface = Surface::wood,
+         .place = {6, 0},
+         .sizes = {{Size::length, 3}, {Size::width, 3}, {Size::height, 0.4f}, {Size::crest, 1.5f}}},
+        {.kind = PartKind::platform,
+         .place = {-2, 0},
+         .sizes = {{Size::length, 1}, {Size::width, 8}, {Size::height, 1}}}};
+    REQUIRE(park_problems(park).empty());
+    const auto place = park_scene(park);
+    const Lines lines(park, place);
+    const auto line = std::ranges::find_if(lines.lines(), [&](const Line &found) {
+        return park[found.part].kind == PartKind::kicker && kinetra::dot(heading(0), found.way) > 0.99f;
+    });
+    REQUIRE(line != lines.lines().end());
+    const kinetra::Vec2 behind_the_wall{-7, 0}, run_up = line->at(-line->half_length - 2, 0);
+    const Plan plan{.line = *line, .speed = 3, .seconds = 12, .route = lines.route(behind_the_wall, run_up)};
+    REQUIRE(plan.route.size() > 1);
+    CHECK(plan.in_one_go());
+    CHECK_FALSE(plan.leg());
+    Rider rider(place.scene, {.place = behind_the_wall});
+    Pilot pilot(lines, plan);
+    float aside = 0, from_the_run_up = std::numeric_limits<float>::max();
+    bool over = false;
+    for (int tick = 0; tick < 20 * feel::ticks_per_second && !pilot.finished(); ++tick) {
+        rider.step(place.scene, pilot.steer(rider));
+        over = over || line->over(place_of(rider));
+        aside = std::max(aside, std::abs(place_of(rider).y));
+        from_the_run_up = std::min(from_the_run_up, kinetra::distance(place_of(rider), run_up));
+    }
+    CHECK(pilot.finished());
+    CHECK(aside > park[2].sizes[Size::width] / 2);
+    CHECK(from_the_run_up < 1);
+    CHECK(over);
+    CHECK(line->along(place_of(rider)) > line->half_length);
+    CHECK(rider.state().falls == 0);
+}
+
+TEST_CASE("A plan with a line and no route crosses at once, from wherever the rider stands behind the part") {
+    const auto park = small_park();
+    const auto place = park_scene(park);
+    const Lines lines(park, place);
+    const auto line = std::ranges::find_if(lines.lines(), [&](const Line &found) {
+        return park[found.part].kind == PartKind::kicker && !found.hop;
+    });
+    REQUIRE(line != lines.lines().end());
+    REQUIRE(kinetra::dot(heading(0), line->way) > 0.99f);
+    for (const float behind : {2.f, 3.f, 4.f}) {
+        CAPTURE(behind);
+        Rider rider(place.scene, {.place = line->at(-line->half_length - behind, 0)});
+        const Plan plan{.line = *line, .speed = 4};
+        CHECK_FALSE(plan.in_one_go());
+        Pilot pilot(lines, plan);
+        CHECK(pilot.steer(rider).direction.y == 1);
+        bool over = false;
+        for (int tick = 0; tick < 4 * feel::ticks_per_second && !over && !pilot.finished(); ++tick) {
+            rider.step(place.scene, pilot.steer(rider));
+            over = line->over(place_of(rider));
+        }
+        CHECK(over);
+        CHECK_FALSE(pilot.finished());
+    }
+}
+
+TEST_CASE(
+    "Over a part at the top of a climb the pilot is done 2.5 s after the crossing began, else after 7 s") {
+    const Park park{
+        ground(24, 8),
+        {.kind = PartKind::kicker,
+         .sizes = {{Size::length, 10}, {Size::width, 3}, {Size::height, 0.1f}, {Size::crest, 5}}}};
+    REQUIRE(park_problems(park).empty());
+    const auto place = park_scene(park);
+    const Lines lines(park, place);
+    const auto found = std::ranges::find_if(
+        lines.lines(), [](const Line &line) { return kinetra::dot(heading(0), line.way) > 0.99f; });
+    REQUIRE(found != lines.lines().end());
+    REQUIRE_FALSE(found->uphill);
+    for (const bool uphill : {false, true})
+        for (const float behind : {1.f, 4.f}) {
+            CAPTURE(uphill);
+            CAPTURE(behind);
+            Line line = *found;
+            line.uphill = uphill;
+            Rider rider(place.scene, {.place = line.at(-line.half_length - behind, 0)});
+            Pilot pilot(lines, {.line = line, .speed = 1.2f});
+            float seconds = 0, over_after = 0;
+            while (seconds < 9 && !pilot.finished()) {
+                rider.step(place.scene, pilot.steer(rider));
+                seconds += feel::tick_seconds;
+                if (over_after == 0 && line.over(place_of(rider)))
+                    over_after = seconds;
+            }
+            CHECK(over_after > 0);
+            CHECK(line.over(place_of(rider)));
+            CHECK(seconds == doctest::Approx(std::max(uphill ? 2.5f : 7.f, over_after)).epsilon(0.02));
+        }
+}
+
+TEST_CASE("A rider alone rides a part whose only run-up is a slope where nobody can stand, within 40 s" *
+          doctest::test_suite("long")) {
+    const auto park = slope_to_a_platform(4, 12.5f);
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    REQUIRE(lines.lines().size() == 1);
+    REQUIRE(lines.lines().front().uphill);
+    for (std::uint32_t seed = 1; seed <= 10; ++seed) {
+        CAPTURE(seed);
+        Riders riders(park, 1, seed);
+        REQUIRE(riders.count() == 1);
+        for (int tick = 0; tick < 40 * feel::ticks_per_second && riders.rides(0)[1] == 0; ++tick)
+            riders.step();
+        CHECK(riders.rides(0)[1] > 0);
     }
 }
 
