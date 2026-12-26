@@ -61,6 +61,9 @@ Two columns exist for [guaranteed avoidance](I4sim-safety#guaranteed-avoidance) 
 | `completed`, `ticks` | Finished products, and the ticks that were run |
 | `stuck_movers`, `stuck_at_end` | Movers that at least once went 10 seconds without getting 10 millimeters closer; those still stuck at the end |
 | `passing_plans`, `passing_cancelled`, `passing_contacts` | [Passing](I4sim-passing) plans made, plans that did not complete, contacts during one |
+| `turning_per_meter`, `peak_curvature` | How much a mover turns per meter on a route, and how sharp its sharp turns are |
+| `path_length_ratio`, `measured_legs` | How long its way to a goal was against the straight line, and how many arrivals that counts; if the goal changed on the way, it does not count |
+| `smoothing_fallbacks` | Always 0, because i4sim does not smooth its routes |
 | `acceleration_change` | All changes in acceleration added up; high means nervous steering |
 | `events`, `event_log` | Only with `--events`: how many there were, and a check on their content |
 

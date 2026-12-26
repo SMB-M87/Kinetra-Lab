@@ -76,4 +76,13 @@ Level 0 costs the group nothing: each enemy takes its own shortest route. The ot
 
 ## Looking at it
 
-Switch debug mode on, set STRENGTH to 2 or more, and inspect an enemy with Shift + right click while it is chasing you. Under SEARCH the inspector shows whether it belongs to the group, who else does, which cell it is heading for, and how deep the search went.
+Open the debug menu with DEBUG, set STRENGTH to 2 or more, and switch on PLAN under LAYERS. As soon as a few enemies are chasing you, the game draws what they are thinking:
+
+- **A rose ring** marks each enemy that belongs to the group.
+- **A rose line** runs from each of them to its goal. The numbers on it are rounds, so equal numbers on two lines happen at the same time.
+- **A dashed tan line** is the way they expect you to run.
+- **Thin and dotted** is what the search expects after the goals are reached.
+
+An enemy that already stands on its goal has a disc beside its ring. The layer works in 2D, 2.5D and 3D, and it only looks: the round goes on exactly the same with it on or off. Set STRENGTH to 3, break their sight, and see which corridors they close.
+
+To follow one enemy, inspect it with Shift + right click while it is chasing you. Under SEARCH the inspector shows whether it belongs to the group, who else does, which cell it is heading for, and how deep the search went.

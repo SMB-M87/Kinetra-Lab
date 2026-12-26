@@ -95,7 +95,7 @@ Some rates do not exist in every scenario. Demo's Terrain gives nobody a route t
 | `statistic`, `estimate`, `low`, `high`, `confidence` | A `difference` or a `log_ratio`, with its interval |
 | `relative_change`, `relative_low`, `relative_high` | The same as a share of the baseline |
 | `effect_size`, `wins`, `ties`, `losses`, `correlation`, `p_value` | How large the difference is against its spread, in how many pairs the candidate won, and how alike the pairs were |
-| `margin`, `verdict` | Filled for a tier, over all scenarios |
+| `margin`, `verdict` | Filled for a tier or gate over all scenarios, and per scenario for a gate that [judges each by itself](Tools-bench-gates#judging-each-scenario-by-itself). `not judged` marks a scenario of such a gate that did not run |
 | `worst_seed`, `worst_value`, `worst_replay` | Filled per scenario |
 
 How the rule came to be, with the measurements that led to it, is in the [comparison history](https://github.com/SMB-M87/Kinetra-Lab/wiki/History-bench-comparison).

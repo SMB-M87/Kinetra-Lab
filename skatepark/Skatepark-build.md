@@ -72,9 +72,11 @@ If you were crouching when BUILD opened, you stand up, so letting go of the butt
 
 ## How full a park can be
 
-A phone can draw only so much, so a park has two limits: **200 parts and 124,000 triangles**. The strip shows how full the park is, by whichever limit is closer. A bowl costs far more triangles than a ledge. When a part does not fit in any more, you read "the park is full".
+A phone can draw only so much, so a park has two limits: **200 parts and 124,000 triangles**. The strip shows how full the park is, by whichever limit is closer. A bowl costs far more triangles than a ledge, and a part that stands on another costs more than on the ground, because its underside is drawn too. So in a nearly full park a kicker may fit on the ground and not on a platform. You then read "the park is full", also when you move a part that is already there.
 
-The second number is what is left of [the budget of one frame](Skatepark-look#the-budget), 150,000 triangles, after the trees and houses, one rider and the part in your hand. While you build, the trees and houses are gone. They return with RIDE, around the park as it then is.
+The count is that of the park as it would become, so a park you build here can always be opened again.
+
+The second number is what is left of [the budget of one frame](Skatepark-look-speed#the-budget), 150,000 triangles, after the trees and houses, one rider and the part in your hand. While you build, the trees and houses are gone. They return with RIDE, around the park as it then is.
 
 ## How a change reaches the ride
 
@@ -99,14 +101,13 @@ flowchart LR
 ## Invariants and contracts
 
 - **A changed park equals a new one.** After any row of changes the solids and meshes are those of a park built from the same list at once.
-- **BUILD has no rules of its own for where a part may stand.** It asks the `Builder`. Only the limit on triangles is checked here, in `BuildMode::ask`, because only the drawing knows that number.
+- **BUILD has no rules of its own for where a part may stand.** It asks the `Builder`. Only the limit on triangles is checked here, in `BuildMode::ask`, because only the drawing knows that number. It counts the parts that change, each in its own axes, and takes the rest from the park that is drawn.
 - **BUILD does not open on a park with a problem.** `BuildMode::enter` then returns false.
 - **Open and close without a change, and the ride is exactly as it was,** except that a crouching rider stands.
 
 ## Known limits
 
 - **One size for each part.** The [park file](Skatepark-park-file) can hold other sizes, and a part of another size can be moved, turned and removed here.
-- **A park that is almost full may become too large to open.** The count for a new part is made for that part alone on the ground, and moving a part is not counted at all. Opening counts everything. Nobody has met this yet.
 - **A controller cannot open BUILD during a trick,** because the same buttons do the trick.
 - **Some parts fit nowhere in a turn of 45°.** That comes from [the grid](Skatepark-building#known-limits).
 

@@ -93,7 +93,7 @@ Add it to `Options`, read it in `main.cpp`, and use it in the function that make
 
 ## Cards and their pictures
 
-Each card that starts something has a picture in [launcher/previews](https://github.com/SMB-M87/Kinetra-Lab/tree/main/launcher/previews), named after the lab and the card's label: `evo-one-line.png`. Two kinds of card in i4sim draw their own picture instead: NEW FLOOR and [the floors you made](I4sim-floors). The others are built into the program, so there is nothing to install beside it. A picture is unpacked when it is first shown and then kept.
+Each card that starts something has a picture in [launcher/previews](https://github.com/SMB-M87/Kinetra-Lab/tree/main/launcher/previews), named after the lab and the card's label: `evo-one-line.png`. Three kinds of card in i4sim draw their own picture instead: NEW FLOOR, OPEN A FILE and [the floors you made](I4sim-floors). The others are built into the program, so there is nothing to install beside it. A picture is unpacked when it is first shown and then kept.
 
 After adding or changing a card, make its picture with [capture_stills.sh](Tools-capture), giving it the names you want refreshed. `kinetra_menu` fails until every card has one, and also when a picture has no card. Then capture `launcher` and `ui-launcher` again.
 

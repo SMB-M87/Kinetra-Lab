@@ -1,6 +1,6 @@
 # Smoother paths and shared routes in Demo
 
-Agents in Demo walk from point to point along a net with a distance of one unit. You can see that: their path has corners. And if forty of them go to the same place, forty routes are planned that are almost the same. This page describes three improvements, how each was measured, and what came out. All three are built and off by default; only an experiment turns them on.
+Agents in Demo walk from point to point along a net with a distance of one unit. You can see that: their path has corners. And if forty of them go to the same place, forty routes are planned that are almost the same. This page describes three improvements, how each was measured, and what came out. All three are built and off by default; only an experiment turns them on. Each brings something, and none has passed every limit set for a new default.
 
 ## Table of contents
 
@@ -18,7 +18,7 @@ The full tables are in the [measurement history](https://github.com/SMB-M87/Kine
 
 A curve may cut a corner that has a rock in it. So each piece is checked, and a piece that does not fit falls back to the straight line of the old route. `smoothing_fallbacks` counts how often that happens.
 
-An agent that has been pushed against a wall first gets away from it in a straight line; only after that does the curve begin. Without that rule agents in Corridor stayed along the wall, where they could not give way.
+An agent that has been pushed against a wall first gets away from it in a straight line; only after that does the curve begin. Without that rule agents in Corridor stayed along the wall, where they could not give way. While it follows the curve, it drops a point only when the way on is clear for its whole body, so it does not steer through a wall.
 
 **How to turn it on.** In a variant: `"paths": {"pathSmoothing": "funnel_catmull_rom", "pathFollowing": "pursuit"}`. The other methods are `none`, `shortcut`, `funnel`, `catmull_rom`, `chaikin` and `fillet`; the other way of following is `visible`.
 
@@ -42,24 +42,28 @@ Only agents on a route count. Someone who strolls turns for other reasons.
 
 The gain in trips is a bonus: smoother paths are also quicker ones. `paths-methods.json` compares all the methods.
 
+**Why it is off.** Before it could become the default, it was judged together with assigned [formation slots](#formation-slots) on seeds that nothing had been chosen on (2026-12-23, `verdict-motion.json`, `verdict-motion-paths.json` and `verdict-motion-rally.json`). Turning fell by 4.7 % [−5.3, −4.0] and the sharp turns by 10.4 % [−11.5, −9.4]. Neither certainly clears its limit of 5 and 10 %, so Demo keeps its old routes. The other limits held, but contacts in Rally, which had no limit, rose from 7.9 to 11.5 per run.
+
 ## Flow fields
 
 **The idea.** Forty people leave a hall by the same door. They do not each need a route. It is enough if every spot in the hall has an arrow toward the door. Such a map of arrows is a *flow field*: it is computed once and serves everybody.
 
-**How it works.** The first agent on its way to a goal starts a group, and whoever has a goal within 4 units of it joins. From two agents on, the group gets a field, computed from all their goals at once. An agent follows the arrows until it is near the goals, and from there it plans a route of its own to its exact place. While it follows the field it also has to watch the walls itself, because it has no route that keeps clear of them. The field lasts as long as members are arriving, and is computed again when the terrain changes. The code is in [flow_fields.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/world/flow_fields.h).
+**How it works.** The first agent on its way to a goal starts a group, and whoever has a goal within 3 units of it joins. From two agents on, the group gets a field, computed from all their goals at once, as soon as one of them steers by it. An agent looks 3 units ahead along the arrows and aims at the farthest point it can see there, so it does not brake before every bend. As soon as it sees its own goal it leaves the field and walks there. A field leads to the *nearest* goal of the group, and without that rule agents ended up in each other's places. While it follows the field it also has to watch the walls itself, because it has no route that keeps clear of them. The code is in [flow_fields.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/world/flow_fields.h).
 
-**How to turn it on.** `"flowFields": true`, and if you like `flowFieldAgents` for the smallest group and `flowFieldRadius` for the distance between goals. With a radius of zero only agents with exactly the same goal share a field.
+**How to turn it on.** `"flowFields": true`, and if you like `flowFieldAgents` for the smallest group, `flowFieldRadius` for the distance between goals and `flowFieldWalk` for how far an agent looks ahead. With a radius of zero only agents with exactly the same goal share a field.
 
-**The requirements.** More than 10 % fewer planned routes, and nobody going through anybody. Besides, in Bottleneck no fewer trips, and in Rally no more contacts. For Rally the number of trips is only reported. Its crowd walks between pillars, and a field sends everybody through the same few gaps, where separate routes spread over more of them. That costs trips by its nature.
+**The requirements.** In `flow-fields-rally.json`: more than 10 % fewer routes that need a search, and no more contacts. A route to a goal in sight is a straight line and does not count (`route_searches_per_min`). In `flow-fields-all.json`: in no scene more than 5 % fewer trips, and nobody going through anybody.
 
-**The result** (2026-12-05):
+**The result** (2026-12-23):
 
-| | Rally | Bottleneck |
-| --- | --- | --- |
-| Planned routes per minute | −67 % | −55 % |
-| Trips per minute | −14.9 % (reported) | +16.0 % |
+| | Change |
+| --- | --- |
+| Searched routes in Rally | −56.2 % [−57.1, −55.3] |
+| Trips in Bottleneck | +18.3 % |
+| Trips in Rally | −3.5 % [−7.6, +0.3] |
+| Ticks per second in Rally | −13.9 % |
 
-Contacts almost disappear in both. But the time to compute a tick goes *up* by 8 to 13 %. In scenes this small, a field and following its arrows cost more than the routes they replace. So a flow field pays where many want to go to one place through one opening, and not automatically everywhere.
+Contacts almost disappear in both scenes. But in Rally a loss of more than 5 % is not ruled out, so the fields stay off. They also cost time: in scenes this small, a field and following its arrows cost more than the routes they replace. So a flow field pays where many want to go to one place through one opening, and not automatically everywhere.
 
 ## Formation slots
 
@@ -79,6 +83,6 @@ If you send an agent away yourself, it leaves the formation until it has arrived
 
 **The requirements** in `formation-slots.json`: more than 10 % less error, nobody going through anybody, and no more contacts.
 
-**The result** (2026-12-05): the error is halved, −49.4 % [−52.0, −46.9], and there are 67.1 % fewer contacts.
+**The result** (2026-12-05): the error is halved, −49.4 % [−52.0, −46.9], and there are 67.1 % fewer contacts. In the later verdict, together with [smoother paths](#smoother-paths), the error fell by 21.6 % in Fleet and 59.1 % in Swarm. The slots have not been judged by themselves, so they stay off.
 
 Do not be alarmed by the number of trips per minute, which collapses. An agent that drives along makes no trips, so there is hardly anything left to count.
