@@ -23,6 +23,7 @@ add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/births_dea
 target_sources(kinetra_evo_logic PRIVATE src/picking.cpp)
 target_sources(kinetra_evo_logic PRIVATE src/stories.cpp)
 target_sources(kinetra_evo_logic PRIVATE src/director.cpp)
+target_sources(kinetra_evo_logic PRIVATE src/captions.cpp)
 target_include_directories(kinetra_evo_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(kinetra_evo_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

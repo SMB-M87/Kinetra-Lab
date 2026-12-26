@@ -1,6 +1,7 @@
 #pragma once
 
 #include "evo/application.h"
+#include "evo/captions.h"
 #include "evo/presentation/hand_controls.h"
 
 #include <kinetra/runtime/engine.h>
@@ -17,8 +18,6 @@
 #include <vector>
 
 namespace evo {
-
-std::vector<std::string> caption_lines(const Scene &scene);
 
 struct CaptionRoom {
     kinetra::ui::Rect window;
