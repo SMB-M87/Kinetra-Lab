@@ -138,6 +138,7 @@ kinetra_i4sim:two shuttles through one corridor go on turning on the wait-for gr
 kinetra_i4sim:work assigned together is assigned again until its mover departs, and never after
 kinetra_i4sim:work assigned together survives a stopped producer, a held mover and a change of the switch
 kinetra_i4sim:work that comes after a floor change is assigned as on a floor that was never changed
+kinetra_i4sim_bench_adapter:planning without following it leaves a run with every other planning switch on alone
 kinetra_i4sim_bench_adapter:the causes add up to the waiting when a warm-up ends inside a waiting window
 kinetra_i4sim_bench_adapter:the measurements before and after a warm-up add up to those of the whole run
 kinetra_i4sim_explain:EDIT in a run and EDIT A COPY open the same copy of every shipped floor, also after a disruption
@@ -172,11 +173,13 @@ kinetra_i4sim_floor_change:a run with one far wall added goes on under every inv
 kinetra_i4sim_floor_change:a snapshot just after a change restores the run, which goes on with the same fingerprints
 kinetra_i4sim_floor_change:added stations and movers take part, and the pieces that were there keep their place
 kinetra_i4sim_floor_change:every count goes on after a change as it does in the run that was kept
+kinetra_i4sim_floor_change:every planning switch goes on and off under closed aisles and floor changes, and any stored run goes on
 kinetra_i4sim_floor_change:random edits at random ticks keep every rule
 kinetra_i4sim_floor_change:random edits at random ticks keep every rule on the wait-for graph
 kinetra_i4sim_floor_change:random edits at random ticks lose no work that is assigned together, and serve none twice
 kinetra_i4sim_floor_change:the orders that come after a change are the ones the run would have had
 kinetra_i4sim_floor_change:the same change at the same tick gives the same run, and leaves the old run as it was
+kinetra_i4sim_golden:the factory with default motion reproduces its recorded summary over closed aisles and floor changes
 kinetra_i4sim_metamorphic:a factory scaled by a power of two gets the same plans, scaled
 
 # launcher

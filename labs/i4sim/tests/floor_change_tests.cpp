@@ -1242,3 +1242,84 @@ TEST_CASE("random edits at random ticks lose no work that is assigned together, 
     CHECK(changes > 30);
     CHECK(steps > 10);
 }
+
+TEST_CASE("every planning switch goes on and off under closed aisles and floor changes, and any stored run "
+          "goes on") {
+    auto motion = test::every_switch();
+    motion.geometry.guaranteed_avoidance = true;
+    motion.planning = {true, true, WorkAssignment::together};
+    std::size_t changes = 0, closed = 0, yielding = 0, all_on = 0;
+    for (const std::string name : {"1680x960+", "4320x2400"}) {
+        CAPTURE(name);
+        std::mt19937 random(11);
+        const auto below = [&random](std::size_t count) { return std::size_t(random()) % count; };
+        auto run = factory(name, motion);
+        run.record_events(true);
+        for (int round = 0; round < (name == "4320x2400" ? 30 : 120); ++round) {
+            CAPTURE(round);
+            const auto yields = [&run] {
+                std::size_t count = 0;
+                for (std::size_t i = 0; i < run.fleet().movers.size(); ++i)
+                    count += run.fleet().yields_to_cycle(i);
+                return count > 0;
+            };
+            for (int i = 0; i < 400 && !yields(); ++i)
+                run.tick();
+            yielding += yields();
+            const auto &grid = run.floor_plan().grid();
+            const auto cell = below(std::size_t(grid.width()) * std::size_t(grid.height()));
+            auto settings = run.motion_settings();
+            switch (below(6)) {
+            case 0:
+                settings.planning.wait_for_graph ^= true;
+                break;
+            case 1:
+                settings.planning.detour_clearance ^= true;
+                break;
+            case 2:
+                settings.planning.assignment = settings.planning.assignment == WorkAssignment::together
+                                                   ? WorkAssignment::nearest
+                                                   : WorkAssignment::together;
+                break;
+            case 3:
+                if (run.floor_plan().aisle_origin(int(cell)))
+                    run.disrupt(
+                        {DisruptionKind::aisle_block, cell, !run.floor_plan().aisle_closed(int(cell))});
+                break;
+            case 4:
+                run.move_to(below(run.fleet().movers.size()), grid.center(int(cell)));
+                break;
+            default:
+                auto result = below(3) == 0 ? delete_piece(draft_of(run), {PieceKind::mover, below(4)})
+                                            : place_wall(draft_of(run), int(cell));
+                if (auto *edit = std::get_if<Edit>(&result); edit && !change_refusal(run, edit->floor)) {
+                    auto changed = changed_floor(run, edit->floor);
+                    const auto faults = test::faults_of_change(run, changed);
+                    REQUIRE_MESSAGE(faults.empty(), (faults.empty() ? "" : faults.front()));
+                    run = std::move(changed);
+                    ++changes;
+                }
+            }
+            run.configure_motion(settings);
+            closed += run.floor_plan().any_closed();
+            all_on += settings.planning.wait_for_graph && settings.planning.detour_clearance &&
+                      settings.planning.assignment == WorkAssignment::together;
+            tick(run, int(below(20)));
+            const auto text = snapshot_of(run);
+            auto again = restored(text);
+            REQUIRE(snapshot_of(again) == text);
+            test::InvariantChecker checker(settings, run.blueprint().dimension);
+            for (int i = 0; i < 200; ++i) {
+                run.tick();
+                again.tick();
+                checker.observe(run);
+            }
+            REQUIRE_MESSAGE(checker.violations() == 0, checker.first_violation());
+            REQUIRE(snapshot_of(again) == snapshot_of(run));
+        }
+    }
+    CHECK(changes > 5);
+    CHECK(closed > 10);
+    CHECK(yielding > 1);
+    CHECK(all_on > 10);
+}

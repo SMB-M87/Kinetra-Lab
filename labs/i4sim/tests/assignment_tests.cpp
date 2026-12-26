@@ -917,6 +917,20 @@ TEST_CASE("rushed work without a mover takes over in the next tick the one that 
     }
 }
 
+TEST_CASE("a rush takes over a waiting mover after a floor change as on a floor that was never changed") {
+    auto [simulation, first, second, last] = two_movers_for_three_products(WorkAssignment::together);
+    auto changed = with_walls(simulation, std::vector<Cell>{{0, 2}});
+    for (auto *run : {&simulation, &changed}) {
+        REQUIRE(run->disrupt({DisruptionKind::rush_order, std::size_t(last), true}));
+        for (int tick = 0; tick < 200; ++tick)
+            run->tick();
+        CHECK(mover_of(*run, first) == 0U);
+        CHECK(mover_of(*run, last) == 1U);
+        CHECK_FALSE(mover_of(*run, second));
+    }
+    finishes_its_work(changed, 3);
+}
+
 TEST_CASE("a rush of work whose mover has left leaves every mover with the work it has") {
     auto [simulation, first, second, last] = two_movers_for_three_products(WorkAssignment::together);
     REQUIRE(simulation.disrupt({DisruptionKind::rush_order, std::size_t(first), true}));
