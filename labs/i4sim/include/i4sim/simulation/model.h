@@ -40,8 +40,8 @@ enum class WorkAssignment { nearest, together };
 struct PlanningSettings {
     bool wait_for_graph{};
     bool detour_clearance{};
-    bool reservations{};
     WorkAssignment assignment{WorkAssignment::nearest};
+    bool reservations{};
 };
 
 struct MotionSettings {

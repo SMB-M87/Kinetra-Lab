@@ -29,8 +29,8 @@ MotionSettings driving() {
     settings.geometry.guaranteed_avoidance = true;
     settings.planning = {.wait_for_graph = true,
                          .detour_clearance = true,
-                         .reservations = true,
-                         .assignment = WorkAssignment::together};
+                         .assignment = WorkAssignment::together,
+                         .reservations = true};
     return settings;
 }
 

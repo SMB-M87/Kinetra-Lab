@@ -630,7 +630,9 @@ std::vector<Production::Handed> Production::assign_together(OpenWork work, const
     for (const std::size_t producer : producers) {
         const Vec2 goal = processing_goal(producer, goals);
         const int area = goals.floor.area(goal);
-        stations.push_back({goal, area, place_taken(goals.floor, fleet, goals.motion, goal, fleet.max_half)});
+        stations.push_back({goal, area,
+                            plans_drive(goals.motion.settings) &&
+                                place_taken(goals.floor, fleet, goals.motion, goal, fleet.max_half)});
         areas_with_work.push_back(area);
     }
     std::ranges::sort(areas_with_work);
