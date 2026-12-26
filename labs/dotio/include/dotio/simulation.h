@@ -4,17 +4,22 @@
 #include "dotio/ai/pursuit_search.h"
 #include "dotio/ai/tracker.h"
 #include "dotio/difficulty.h"
+#include "dotio/entities/ally.h"
 #include "dotio/entities/arrow.h"
 #include "dotio/entities/bolt.h"
+#include "dotio/entities/cages.h"
 #include "dotio/entities/crates.h"
 #include "dotio/entities/enemy.h"
+#include "dotio/entities/hunts.h"
 #include "dotio/entities/neighbors.h"
+#include "dotio/entities/pickups.h"
 #include "dotio/entities/player.h"
 #include "dotio/entities/projectiles.h"
 #include "dotio/moments.h"
 #include "dotio/navigation/grid.h"
 #include "dotio/round.h"
 
+#include <kinetra/simulation/math.h>
 #include <kinetra/simulation/passing_coordinator.h>
 
 #include <algorithm>
@@ -37,6 +42,10 @@ struct RandomStreams {
     std::mt19937 behavior{0};
     std::mt19937 placement{0};
     std::mt19937 search{0};
+    std::mt19937 gifts{0};
+    std::mt19937 elites{0};
+    std::mt19937 allies{0};
+    std::mt19937 hunter{0};
     void seed(std::uint32_t seed);
 };
 
@@ -57,10 +66,15 @@ class Simulation {
     int offset_row_{}, offset_column_{};
     std::array<int, 4> resident_cells_{-1, -1, -1, -1};
     Crates crates_;
+    Pickups pickups_;
+    Cages cages_;
+    Ally ally_{this};
     Projectiles projectiles_;
     Moments moments_;
     EnemyPassing passing_;
     PursuitPlanner pursuit_;
+    PursuitPlanner hunter_pursuit_{PursuitParty::hunter};
+    Hunts hunts_;
 
     Neighbors neighbors_;
 
@@ -77,6 +91,7 @@ class Simulation {
     bool balance_changed_{};
 
     void start_round();
+    void lay_dead_ends();
     void make_room_for_spawn(kinetra::Vec2 center, kinetra::Vec2 active_half);
     bool balance_off_preset() const;
     Simulation(const Simulation &) = default;
@@ -101,6 +116,7 @@ class Simulation {
     std::mt19937 &wander_random() { return random_.wander; }
     std::mt19937 &behavior_random() { return random_.behavior; }
     std::mt19937 &search_random() { return random_.search; }
+    std::mt19937 &hunter_random() { return random_.hunter; }
 
     void reset();
     std::uint64_t reset_count() const { return resets_; }
@@ -121,8 +137,13 @@ class Simulation {
     std::uint64_t smoothing_fallbacks() const { return smoothing_fallbacks_; }
     void count_smoothing_fallbacks(int fallbacks) { smoothing_fallbacks_ += std::uint64_t(fallbacks); }
     double survival_seconds() const { return survival_seconds_; }
+    float round_progress() const { return float(std::clamp(survival_seconds_ / 300.0, 0.0, 1.0)); }
+    float elite_share() const {
+        const auto &settings = balance_.settings;
+        return kinetra::lerp(settings.first_elite_share, settings.later_elite_share, round_progress());
+    }
     kinetra::Vec2 spawn_half(kinetra::Vec2 normal_half, kinetra::Vec2 active_half) const {
-        const float progress = float(std::clamp(survival_seconds_ / 300.0, 0.0, 1.0));
+        const float progress = round_progress();
         const auto initial = normal_half * 1.75f;
         return {std::min(active_half.x, initial.x + (active_half.x - initial.x) * progress),
                 std::min(active_half.y, initial.y + (active_half.y - initial.y) * progress)};
@@ -131,6 +152,13 @@ class Simulation {
     math::GridEntry window_corner() const { return {offset_row_, offset_column_}; }
     kinetra::Vec2 world_offset() const {
         return {float(offset_column_) * Grid::cell_size, float(offset_row_) * Grid::cell_size};
+    }
+    math::GridEntry absolute_cell(kinetra::Vec2 place) const {
+        const auto cell = Grid::cell_of(place);
+        return {cell.row + offset_row_, cell.column + offset_column_};
+    }
+    kinetra::Vec2 place_of(math::GridEntry absolute) const {
+        return Grid::center_of({absolute.row - offset_row_, absolute.column - offset_column_});
     }
     int terrain_cell(int row, int column) const {
         return grid_.terrain_cell(seed_, row + offset_row_, column + offset_column_);
@@ -146,6 +174,21 @@ class Simulation {
                         kinetra::Vec2 retained_half, float elapsed = 0);
     void update_objects(float delta);
     const auto &get_objects() const { return crates_.all(); }
+    const std::vector<Gift> &gifts() const { return pickups_.all(); }
+    const std::vector<math::GridEntry> &taken_gifts() const { return pickups_.taken(); }
+    const Pickups &pickups() const { return pickups_; }
+    const Crates &crates() const { return crates_; }
+    void add_gift(const Gift &gift) { pickups_.add(gift); }
+    void take_gifts();
+    const Cages &cages() const { return cages_; }
+    Ally &ally() { return ally_; }
+    const Ally &ally() const { return ally_; }
+    void free_ally(const Cage &cage);
+    void add_ally_bolt(kinetra::Vec2 position, kinetra::Vec2 velocity);
+    void drop_ally_gift(kinetra::Vec2 at, float chance);
+    const Hunts &hunts() const { return hunts_; }
+    Enemy *hunter();
+    const Enemy *hunter() const;
 
     float get_tick_rate() const;
 
@@ -166,8 +209,13 @@ class Simulation {
     void pass_enemies();
     void update_enemies(const float delta, const bool invulnerable);
 
-    void plan_pursuits() { pursuit_.plan(*this); }
+    void plan_pursuits() {
+        pursuit_.plan(*this);
+        hunter_pursuit_.plan(*this);
+    }
     const std::optional<PursuitGroup> &pursuit_group() const { return pursuit_.group(); }
+    std::optional<ExpectedPursuit> expected_pursuit() const { return pursuit_.expected(); }
+    const std::optional<PursuitGroup> &hunter_search() const { return hunter_pursuit_.group(); }
     void override_strength_level(std::optional<StrengthLevel> level) { pursuit_.override_level(level); }
 
     bool passing() const { return passing_.on(); }
@@ -184,6 +232,8 @@ class Simulation {
     [[nodiscard]] Tracker<Arrow> &get_arrows();
 
     [[nodiscard]] Tracker<Bolt> &get_bolts();
+
+    [[nodiscard]] Tracker<Bolt> &get_ally_bolts();
 
     dotio::Grid &grid() { return grid_; }
     const dotio::Grid &grid() const { return grid_; }

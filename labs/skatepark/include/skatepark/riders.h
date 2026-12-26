@@ -12,6 +12,7 @@
 #include <optional>
 #include <random>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace skatepark {
@@ -30,6 +31,9 @@ class Riders {
     const Rider &rider(std::size_t index) const { return riders_.at(index).rider; }
     const RideControls &controls(std::size_t index) const { return riders_.at(index).given; }
     std::span<const std::uint32_t> rides(std::size_t index) const { return riders_.at(index).rides; }
+    std::span<const kinetra::TrajectorySegment> booked(std::size_t index) const {
+        return riders_.at(index).path;
+    }
     const kinetra::SolidScene &scene() const { return place_.scene; }
     std::uint64_t ticks() const { return tick_; }
     std::uint64_t fingerprint() const;
@@ -45,6 +49,13 @@ class Riders {
         RideControls controls;
         RiderState after;
     };
+    struct Handover {
+        std::size_t length{}, booked{};
+        Rider rider;
+        kinetra::Vec2 from{};
+        std::uint64_t since{};
+        Stay stay{};
+    };
     struct Rehearsal {
         Rider rider;
         Pilot pilot;
@@ -53,9 +64,10 @@ class Riders {
         std::vector<kinetra::TrajectorySegment> path{};
         kinetra::Vec2 from{};
         std::uint64_t since{};
-        std::optional<std::size_t> handed_over{};
-        Stay stay{}, next_stay{};
-        std::optional<Rider> next{};
+        Stay stay{};
+        std::optional<Handover> handed_over{};
+        std::optional<Pilot> other_stop{};
+        int other_stops{};
         float rest_seconds{};
         float off_seconds{}, tilted_seconds{};
         std::optional<std::uint64_t> used{};
@@ -65,6 +77,10 @@ class Riders {
         Line line;
         float run_up{}, aside{};
         int tries{};
+
+        kinetra::Vec2 start(float share = 1) const {
+            return line.at(-line.half_length - run_up * share, aside);
+        }
     };
     struct Crossing {
         std::uint64_t tick{};
@@ -91,6 +107,7 @@ class Riders {
         RideControls given{};
         kinetra::Vec2 start{};
         Stay stay{};
+        bool yet_to_ride{};
     };
     enum class Verdict { going, failed, succeeded };
 
@@ -100,14 +117,17 @@ class Riders {
     std::optional<Wish> wish(const Planned &rider, kinetra::Vec2 place);
     template <typename Fits> const Line *cheapest(const Planned &rider, kinetra::Vec2 place, Fits fits);
     std::optional<Plan> plan_lined_up(const Planned &rider, const Rider &from);
+    void draw_crossing(Plan &plan, const Line &line);
     std::optional<Plan> plan_line(Planned &rider, kinetra::Vec2 place);
-    bool looks_free(const Planned &rider, kinetra::Vec2 from, kinetra::Vec2 to, float speed) const;
-    std::optional<Plan> plan_escape(const Planned &rider, kinetra::Vec2 place);
+    bool looks_free(const Planned &rider, kinetra::Vec2 from, kinetra::Vec2 to, float speed,
+                    std::uint64_t leaves) const;
+    std::optional<Plan> plan_escape(const Planned &rider, kinetra::Vec2 place, std::uint64_t leaves);
     Plan plan_wriggle(std::uint64_t turn);
+    bool near_a_climb(const Planned &rider, kinetra::Vec2 place) const;
     std::optional<Plan> idea(Planned &rider, const Rider &from);
     std::uint64_t held_up(const Planned &rider) const;
     std::uint64_t waiting() const;
-    double urgency(const Planned &rider) const;
+    std::pair<int, double> urgency(const Planned &rider, bool head_start_over) const;
     void choose_way(Plan &plan, const Rider &from);
     int stand_on(Planned &rider, std::uint64_t until, int steps);
     void postpone(Planned &rider);
@@ -115,8 +135,10 @@ class Riders {
     void miss(Planned &rider, const Plan &plan);
     void begin(Planned &rider);
     bool hand_over(const Planned &rider, Rehearsal &thought) const;
+    bool stops_elsewhere(const Planned &rider, Rehearsal &thought);
     bool goes_well(Rehearsal &thought) const;
     bool room_for(const Planned &rider, const Rehearsal &thought) const;
+    static void book(Rehearsal &thought, std::uint64_t now);
     Verdict rehearse(const Planned &rider, Rehearsal &thought) const;
     void agree(std::size_t index, Rehearsal thought);
     void tell_others(std::size_t index);

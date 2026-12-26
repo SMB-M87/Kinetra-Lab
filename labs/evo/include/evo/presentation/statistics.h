@@ -26,6 +26,7 @@ std::string duration_text(double seconds);
 
 enum class LifeEnd : std::uint8_t { starved, aged, caught, alive };
 kinetra::Color life_color(LifeEnd end);
+kinetra::Color life_mark_color(LifeEnd end);
 struct LifePart {
     LifeEnd end{};
     std::uint64_t count{};

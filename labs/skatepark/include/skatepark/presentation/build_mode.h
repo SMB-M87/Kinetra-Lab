@@ -43,7 +43,7 @@ class BuildMode {
     bool open() const { return open_; }
     bool enter(const BuiltPark &built, const RiderState &ride, const kinetra::EyeView &from,
                kinetra::Device device, bool calm);
-    BarPress frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport);
+    BarPress frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport, ScreenWords &words);
     BuildStep advance(const kinetra::Input &input, const BarPress &pressed, double elapsed,
                       kinetra::Vec2 viewport, BuiltPark built);
     void hold(const kinetra::Input &input);
@@ -78,6 +78,10 @@ class BuildMode {
         kinetra::Vec2 marker{};
         std::optional<kinetra::SolidHandle> solid{};
     };
+    struct Counted {
+        Part part{};
+        std::size_t triangles{};
+    };
     struct Note {
         std::string text{};
         double left{};
@@ -106,6 +110,8 @@ class BuildMode {
     std::optional<std::size_t> removable(const BuiltPark &built) const;
     void ask(const BuiltPark &built);
     void measure(const BuiltPark &built);
+    std::size_t triangles_in(Part part);
+    std::size_t triangles_after(const Attempt &attempt);
     bool on_screen_controls(kinetra::Vec2 pixel) const;
     kinetra::Vec2 held_place(const Park &park) const;
     std::string holding(const Park &park) const;
@@ -114,7 +120,7 @@ class BuildMode {
     std::optional<Builder> builder_;
     BuildCamera camera_;
     std::vector<Tool> tools_{build_tools()};
-    std::vector<std::size_t> tool_triangles_ = std::vector<std::size_t>(tools_.size());
+    std::vector<Counted> counted_;
     BarLayout layout_;
     BuildActions actions_{};
     Ghost ghost_, marked_;

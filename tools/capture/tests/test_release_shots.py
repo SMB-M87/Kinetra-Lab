@@ -70,6 +70,12 @@ def spec_of(spec: str) -> dict[str, str]:
     return dict(item.split("=", 1) if "=" in item else (item, "1") for item in spec.split())
 
 
+def filmed_seconds(spec: dict[str, str]) -> float:
+    keys = [tuple(float(value) for value in key.split(":")) for key in spec["speed"].split(",")]
+    keys.append((float(spec["frames"]), keys[-1][1]))
+    return sum((end - start) * (low + high) / 2 / 30 for (start, low), (end, high) in zip(keys, keys[1:]))
+
+
 def floats(text: str) -> float:
     return struct.unpack(">f", bytes.fromhex(text))[0]
 
@@ -196,16 +202,26 @@ class ReleaseShots(unittest.TestCase):
         spec, options = {name: (spec_of(spec), options) for name, spec, options in takes}["stream"]
         seconds, made = worlds[Path(options[options.index("--load-world") + 1]).stem]
         point = tuple(float(value) for value in spec["at"].split(","))
+        moments = []
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "stream.world"
-            subprocess.run([os.environ["KINETRA_EVO"], *made, "--seconds", seconds, "--save-world", str(path)],
-                           check=True, capture_output=True, timeout=600)
-            rocks, creatures = stored(path)
+            run = [*made, "--seconds", seconds]
+            for _ in range(math.ceil(filmed_seconds(spec)) + 1):
+                subprocess.run([os.environ["KINETRA_EVO"], *run, "--save-world", str(path)],
+                               check=True, capture_output=True, timeout=600)
+                moments.append(stored(path))
+                run = ["--load-world", str(path), "--seconds", "1"]
+        rocks, _ = moments[0]
         rock = min(rocks, key=lambda r: math.dist(r[:2], point))
         self.assertLess(math.dist(rock[:2], point), 0.5, "a rock where the camera looks")
-        near = [c for c in creatures if math.dist(c[:2], rock[:2]) < rock[2] + STREAM_REACH
-                and math.hypot(c[2], c[3]) > STREAM_SPEED]
-        self.assertGreaterEqual(len(near), STREAM_GROUP, "a group moving past it")
+        groups = [[c for c in creatures if math.dist(c[:2], rock[:2]) < rock[2] + STREAM_REACH
+                   and math.hypot(c[2], c[3]) > STREAM_SPEED] for _, creatures in moments]
+        for second, near in enumerate(groups):
+            with self.subTest(second=second):
+                self.assertGreaterEqual(len(near), STREAM_GROUP, "a group moving past it")
+        east, north = (sum(c[axis] for c in groups[0]) for axis in (2, 3))
+        sides = {east * (c[1] - rock[1]) > north * (c[0] - rock[0]) for c in groups[0]}
+        self.assertEqual(sides, {False, True}, "it passes left and right of the rock")
 
 
     def test_the_energy_shot_shows_the_flows_panel_of_a_world_of_flow(self):
@@ -220,11 +236,7 @@ class ReleaseShots(unittest.TestCase):
         seconds, made = worlds[Path(options[options.index("--load-world") + 1]).stem]
         self.assertEqual(made[made.index("--ecology") + 1], "flow")
         self.assertEqual(float(seconds) % 60, 0)
-        keys = [tuple(float(value) for value in key.split(":")) for key in spec["speed"].split(",")]
-        keys.append((float(spec["frames"]), keys[-1][1]))
-        simulated = sum((end - start) * (low + high) / 2 / 30
-                        for (start, low), (end, high) in zip(keys, keys[1:]))
-        self.assertGreater(simulated, 61)
+        self.assertGreater(filmed_seconds(spec), 61)
 
     @unittest.skipUnless(os.environ.get("KINETRA_EVO"), "KINETRA_EVO names no program to grow the energy world")
     def test_the_energy_shot_turns_over_a_minute_with_light_and_catches(self):

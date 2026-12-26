@@ -17,6 +17,7 @@ enum class AfterDeath {
 enum class DeathCause {
     arrow,
     kamikaze,
+    hunter,
 };
 
 struct RoundEnd {

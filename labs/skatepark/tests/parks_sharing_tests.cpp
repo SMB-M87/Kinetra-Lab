@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 using namespace skatepark::testing;
@@ -107,6 +108,15 @@ std::vector<kinetra_lab::StoreEntry> parks_of(const kinetra_lab::Store &store) {
     return entries;
 }
 
+std::shared_ptr<MoodyStore> store_with_a_copy(const std::string &entry = {}) {
+    auto store = std::make_shared<MoodyStore>();
+    const std::string name = "Mine";
+    const auto park = field(2);
+    skatepark::UnsavedPark(store, false).follow({park, field_start, name, entry, true}, 0);
+    REQUIRE(store->read(skatepark::unsaved_entry));
+    return store;
+}
+
 Player on_a_page(Way way = Way::keys) {
     return Player(way, way == Way::finger ? phone : desktop, std::make_shared<MoodyStore>(),
                   std::make_shared<GivenPage>());
@@ -119,6 +129,63 @@ void open_file(Player &player, std::string_view bytes, std::string_view name = "
     player.browser->picks(name, bytes);
     player.touch.frames(3);
 }
+
+bool has(std::string_view text, std::string_view part) {
+    return text.find(part) != std::string_view::npos;
+}
+
+std::string on_the_screen(const Player &player) {
+    std::string text;
+    for (const auto &words : player.picture().words)
+        if (words.refused)
+            text += (text.empty() ? "" : " ") + words.text;
+    return text;
+}
+
+std::vector<std::string> told_in_turn(Player &player, int seconds = 30) {
+    std::vector<std::string> told;
+    const auto step = std::exchange(player.touch.step, 0.5);
+    for (int second = 0; second < seconds; ++second) {
+        if (auto text = on_the_screen(player); std::ranges::find(told, text) == told.end())
+            told.push_back(std::move(text));
+        player.touch.frames(2);
+    }
+    player.touch.step = step;
+    return told;
+}
+
+std::string joined(const std::vector<std::string> &told) {
+    std::string all;
+    for (const auto &text : told)
+        all += text + " | ";
+    return all;
+}
+
+bool one_tells(const std::vector<std::string> &told, std::string_view reason) {
+    return std::ranges::any_of(told, [&](const auto &text) { return has(text, reason); });
+}
+
+void ask_about_changes(Player &player) {
+    player.build_something();
+    player.leave();
+    REQUIRE(player.parks().page() == ParksPage::question);
+}
+
+void drop(Player &player, const std::string &path) {
+    player.touch.input.drop(path);
+    player.touch.frames(2);
+}
+
+void let_go_of_the_question(Player &player) {
+    player.press(ParksButton::no);
+    player.touch.frames(3);
+    REQUIRE(player.parks().visible());
+    REQUIRE(player.parks().page() == ParksPage::list);
+}
+
+constexpr std::string_view not_a_park = "This file is not a park, or it is damaged.";
+constexpr std::string_view no_room = "There is no room left to keep this park.";
+constexpr std::string_view newer = "update Skatepark to open it.";
 
 skatepark::KeptPark hills(int lines, float length) {
     skatepark::KeptPark kept{"Hills", {{.kind = skatepark::PartKind::terrain}}, {}};
@@ -557,12 +624,321 @@ TEST_CASE("Of files that wait, the reason of a refused one stays on the screen a
             CHECK(player.session->park() == (way == ParksButton::no ? built : field(2)));
             REQUIRE(player.parks().visible());
             CHECK(player.parks().page() == ParksPage::list);
-            CHECK(player.parks().told() == (two_refused
-                                                ? "2 files could not be opened: broken.json, wrong.json."
-                                                : "broken.json: This file is not a park, or it is damaged."));
+            CHECK(player.parks().told() ==
+                  (two_refused ? "This file is not a park, or it is damaged. (broken.json, wrong.json)"
+                               : "This file is not a park, or it is damaged. (broken.json)"));
             CHECK(std::ranges::any_of(player.picture().words, &skatepark::ParksWords::refused));
             CHECK(parks_of(*player.store).size() == 1);
         }
+    }
+}
+
+TEST_CASE("Several refused files with one reason name it once, on a small screen too (#1573)") {
+    const Folder folder;
+    const std::string large(skatepark::park_file_limit + 1, ' ');
+    enum class Fault { damaged, too_large, gone };
+    struct Shared {
+        Vec2 viewport;
+        Fault fault;
+        std::string_view reason;
+    };
+    for (const auto &[viewport, fault, reason] :
+         {Shared{desktop, Fault::damaged, not_a_park}, Shared{small_phone, Fault::damaged, not_a_park},
+          Shared{small_phone, Fault::too_large, "This file is larger than 2 MB."},
+          Shared{small_phone, Fault::gone, "Could not read this file."}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(reason);
+        Player player(Way::mouse, viewport);
+        INFO(player.parks().told());
+        ask_about_changes(player);
+        for (const auto *name : {"broken.json", "wrong.json", "half.json"}) {
+            const auto path = folder.file(name, fault == Fault::too_large ? std::string_view(large) : "{");
+            if (fault == Fault::gone)
+                fs::remove(kinetra_lab::utf8_path(path));
+            drop(player, path);
+        }
+        let_go_of_the_question(player);
+        CHECK(on_the_screen(player) == std::string(reason) + " (broken.json, wrong.json, half.json)");
+        CHECK(told_in_turn(player).size() == 1);
+    }
+}
+
+TEST_CASE("Files refused for different reasons each tell their own, on a small screen too (#1573)") {
+    const Folder folder;
+    for (const Vec2 viewport : {desktop, small_phone}) {
+        CAPTURE(viewport.x);
+        Player player(Way::mouse, viewport);
+        INFO(player.parks().told());
+        ask_about_changes(player);
+        drop(player, folder.file("broken.json", "{"));
+        drop(player, folder.file("newer.json", skatepark::testing::newer_park("Newer")));
+        drop(player, folder.file("good.json", text_of(kept_field("Good", 2))));
+        player.store->feels(MoodyStore::Mood::full);
+        let_go_of_the_question(player);
+        const auto told = told_in_turn(player);
+        CAPTURE(joined(told));
+        CHECK(told.size() == 3);
+        for (const auto reason : {not_a_park, newer, no_room}) {
+            CAPTURE(reason);
+            CHECK(one_tells(told, reason));
+        }
+        for (const auto *name : {"broken.json", "newer.json", "good.json"})
+            CHECK(one_tells(told, name));
+        const auto again = told_in_turn(player);
+        CHECK(std::ranges::is_permutation(again, told));
+    }
+}
+
+TEST_CASE("Files dropped at once and a dialog that failed give their reason, not a file's name (#1573)") {
+    const Folder folder;
+    const auto broken = folder.file("broken.json", "{");
+    for (const bool dialog : {false, true}) {
+        CAPTURE(dialog);
+        Player player(Way::mouse, small_phone);
+        INFO(player.parks().told());
+        ask_about_changes(player);
+        if (dialog)
+            player.touch.input.fail_file("no portal");
+        else
+            player.touch.input.drop(broken).drop(broken);
+        player.touch.frames(2);
+        drop(player, broken);
+        let_go_of_the_question(player);
+        const auto told = told_in_turn(player);
+        CAPTURE(joined(told));
+        CHECK(one_tells(told, not_a_park));
+        CHECK(one_tells(told, dialog ? "drop the file on the window instead." : "Drop one park at a time."));
+        for (const auto &text : told) {
+            CHECK_FALSE(has(text, "several at once"));
+            CHECK_FALSE(has(text, " : "));
+            CHECK_FALSE(text.starts_with(": "));
+        }
+    }
+}
+
+TEST_CASE("The name of a refused file is shortened and shown without control characters (#1573)") {
+    const Folder folder;
+    const auto good = folder.file("good.json", text_of(kept_field("Good", 2)));
+    const std::string marked = "a\nb\x1b\x7f\xc2\x85"
+                               "c.json";
+    for (const auto &name : {std::string(250, 'W') + ".json", marked}) {
+        CAPTURE(name.size());
+        Player player(Way::mouse, small_phone, std::make_shared<MoodyStore>(), std::make_shared<GivenPage>());
+        INFO(player.parks().told());
+        player.build_something();
+        player.open_parks();
+        player.press(ParksButton::open_file);
+        player.browser->picks(name, skatepark::testing::newer_park("Newer"));
+        player.touch.input.drop(good);
+        player.touch.frames(3);
+        REQUIRE(player.parks().page() == ParksPage::question);
+        let_go_of_the_question(player);
+        const auto told = on_the_screen(player);
+        CAPTURE(told);
+        CHECK(has(told, newer));
+        CHECK(has(told, name == marked ? "c.json" : "WWW"));
+        CHECK(has(player.parks().told(), name == marked ? "(a b   c.json)" : "W...)"));
+        CHECK(std::ranges::none_of(player.parks().told(), [](char letter) {
+            return static_cast<unsigned char>(letter) < ' ' || letter == '\x7f';
+        }));
+        CHECK_FALSE(has(player.parks().told(), "\xc2\x85"));
+
+        player.press(ParksButton::open_file);
+        player.browser->pick = kinetra_lab::taken_too_large(name, skatepark::park_file_limit);
+        player.touch.frames(3);
+        CHECK(has(on_the_screen(player), "This file is larger than 2 MB."));
+    }
+}
+
+TEST_CASE("A park that cannot be opened after all says so beside the file refused before it (#1573)") {
+    const Folder folder;
+    Player player(Way::mouse, small_phone);
+    INFO(player.parks().told());
+    ask_about_changes(player);
+    drop(player, folder.file("broken.json", "{"));
+    drop(player, folder.file("good.json", text_of(kept_field("Good", 2))));
+    player.press(ParksButton::no);
+    player.touch.frames(3);
+    REQUIRE(player.parks().page() == ParksPage::question);
+    const auto parks = parks_of(*player.store);
+    REQUIRE(parks.size() == 1);
+    player.store->remove(parks.front().name);
+    const auto built = player.session->park();
+    player.press(ParksButton::other);
+    player.touch.frames(3);
+    REQUIRE(player.parks().visible());
+    CHECK(player.session->park() == built);
+    const auto told = told_in_turn(player);
+    CAPTURE(joined(told));
+    CHECK(one_tells(told, "This park is no longer there."));
+    CHECK(one_tells(told, "(good)"));
+    CHECK(one_tells(told, not_a_park));
+    CHECK(one_tells(told, "broken.json"));
+}
+
+TEST_CASE("Refused files that share a reason are told together, whatever was dropped between them (#1573)") {
+    const Folder folder;
+    Player player(Way::mouse);
+    INFO(player.parks().told());
+    ask_about_changes(player);
+    drop(player, folder.file("first.json", "{"));
+    drop(player, folder.file("newer.json", skatepark::testing::newer_park("Newer")));
+    drop(player, folder.file("last.json", "{"));
+    let_go_of_the_question(player);
+    const auto told = told_in_turn(player);
+    CAPTURE(joined(told));
+    REQUIRE(told.size() == 2);
+    CHECK(told[0] == "1 of 2: This file is not a park, or it is damaged. (first.json, last.json)");
+    CHECK(told[1].starts_with("2 of 2: "));
+    CHECK(told[1].ends_with("update Skatepark to open it. (newer.json)"));
+}
+
+TEST_CASE("Each reason of refused files stays long enough to read, and the first one comes back (#1573)") {
+    const Folder folder;
+    Player player(Way::mouse, small_phone);
+    INFO(player.parks().told());
+    ask_about_changes(player);
+    drop(player, folder.file("broken.json", "{"));
+    drop(player, folder.file("newer.json", skatepark::testing::newer_park("Newer")));
+    let_go_of_the_question(player);
+    const auto seconds = [&](int count) {
+        const auto step = std::exchange(player.touch.step, 0.5);
+        player.touch.frames(2 * count);
+        player.touch.step = step;
+    };
+    CHECK(on_the_screen(player).starts_with("1 of 2: "));
+    seconds(5);
+    CHECK(on_the_screen(player).starts_with("1 of 2: "));
+    seconds(2);
+    CHECK(on_the_screen(player).starts_with("2 of 2: "));
+    seconds(4);
+    CHECK(on_the_screen(player).starts_with("2 of 2: "));
+    seconds(3);
+    CHECK(on_the_screen(player).starts_with("1 of 2: "));
+}
+
+TEST_CASE("Reasons that take turns stop once the player does something else or drops another file (#1573)") {
+    const Folder folder;
+    for (const bool dropped : {false, true}) {
+        CAPTURE(dropped);
+        Player player(Way::mouse, small_phone);
+        INFO(player.parks().told());
+        ask_about_changes(player);
+        drop(player, folder.file("broken.json", "{"));
+        drop(player, folder.file("newer.json", skatepark::testing::newer_park("Newer")));
+        let_go_of_the_question(player);
+        REQUIRE(on_the_screen(player).starts_with("1 of 2: "));
+        if (dropped)
+            drop(player, folder.file("late.json", "{"));
+        else
+            player.press({ParksButton::park, 0});
+        const auto told = told_in_turn(player);
+        CAPTURE(joined(told));
+        REQUIRE(told.size() == 1);
+        CHECK(told.front() == (dropped ? not_a_park : ""));
+    }
+}
+
+TEST_CASE("A good park among refused ones opens, and each refused one still tells its reason (#1573)") {
+    const Folder folder;
+    Player player(Way::mouse, small_phone);
+    INFO(player.parks().told());
+    ask_about_changes(player);
+    drop(player, folder.file("broken.json", "{"));
+    drop(player, folder.file("good.json", text_of(kept_field("Good", 2))));
+    drop(player, folder.file("newer.json", skatepark::testing::newer_park("Newer")));
+    player.press(ParksButton::no);
+    player.touch.frames(3);
+    REQUIRE(player.parks().page() == ParksPage::question);
+    player.press(ParksButton::other);
+    player.touch.frames(3);
+    CHECK(player.session->park() == field(2));
+    REQUIRE(player.parks().visible());
+    const auto told = told_in_turn(player);
+    CAPTURE(joined(told));
+    CHECK(told.size() == 2);
+    CHECK(one_tells(told, not_a_park));
+    CHECK(one_tells(told, "(broken.json)"));
+    CHECK(one_tells(told, newer));
+    CHECK(one_tells(told, "(newer.json)"));
+}
+
+TEST_CASE("Four files with long names refused for one reason are all named, on a small screen too (#1573)") {
+    const Folder folder;
+    for (const auto reason : {not_a_park, newer}) {
+        CAPTURE(reason);
+        Player player(Way::mouse, small_phone);
+        INFO(player.parks().told());
+        ask_about_changes(player);
+        std::vector<std::string> names;
+        for (const auto *number : {"1", "2", "3", "4"})
+            names.push_back(
+                skatepark::handed_out_name(std::string("The long park behind the station ") + number));
+        for (const auto &name : names)
+            drop(player, folder.file(name, reason == newer ? skatepark::testing::newer_park("Newer") : "{"));
+        let_go_of_the_question(player);
+        player.touch.frames(static_cast<int>(names.size()));
+        const auto told = told_in_turn(player, 60);
+        CAPTURE(joined(told));
+        CHECK(std::ranges::all_of(told, [&](const auto &text) { return has(text, reason); }));
+        for (const auto &name : names) {
+            CAPTURE(name);
+            CHECK(one_tells(told, name));
+        }
+    }
+}
+
+TEST_CASE("A long reason leaves room for the name of its file, on a small screen too (#1573)") {
+    const Folder folder;
+    auto damaged = text_of(kept_field("Good", 2));
+    const std::string_view kind = "\"platform\"";
+    const auto at = damaged.find(kind);
+    REQUIRE(at != std::string::npos);
+    damaged.replace(at, kind.size(), "\"a-quarter-pipe-with-a-very-wide-deck-and-a-rail-along-its-to\"");
+    Player player(Way::mouse, small_phone);
+    INFO(player.parks().told());
+    ask_about_changes(player);
+    drop(player, folder.file("wrong.json", damaged));
+    drop(player, folder.file("newer.json", skatepark::testing::newer_park("Newer")));
+    let_go_of_the_question(player);
+    const auto told = told_in_turn(player);
+    CAPTURE(joined(told));
+    CHECK(one_tells(told, "This file is not a park, or it is damaged"));
+    CHECK(one_tells(told, "wrong.json"));
+    CHECK(one_tells(told, "newer.json"));
+}
+
+TEST_CASE(
+    "A park with a long name and too many shapes says that it cannot be opened, and which file (#1573)") {
+    const Folder folder;
+    auto large = hills(2, 300);
+    large.name = std::string(kinetra_lab::scene_name_longest, 'W');
+    Player player(Way::mouse, small_phone);
+    INFO(player.parks().told());
+    ask_about_changes(player);
+    drop(player, folder.file("large.json", text_of(large)));
+    drop(player, folder.file("broken.json", "{"));
+    let_go_of_the_question(player);
+    const auto told = told_in_turn(player);
+    CAPTURE(joined(told));
+    CHECK(one_tells(told, "cannot be opened"));
+    CHECK(one_tells(told, "large.json"));
+}
+
+TEST_CASE(
+    "A name of exactly the longest shown length stays whole, and one letter more is shortened (#1573)") {
+    for (const bool longer : {false, true}) {
+        CAPTURE(longer);
+        Player player(Way::mouse, desktop, std::make_shared<MoodyStore>(), std::make_shared<GivenPage>());
+        INFO(player.parks().told());
+        player.open_parks();
+        player.press(ParksButton::open_file);
+        const std::string whole = std::string(kinetra_lab::longest_shown_name - 5, 'i') + ".json";
+        player.browser->pick =
+            kinetra_lab::taken_too_large(longer ? 'i' + whole : whole, skatepark::park_file_limit);
+        player.touch.frames(3);
+        const auto shown = longer ? std::string(kinetra_lab::longest_shown_name - 4, 'i') + "...." : whole;
+        CHECK(player.parks().told() == "This file is larger than 2 MB. (" + shown + ")");
     }
 }
 
@@ -581,7 +957,7 @@ TEST_CASE("A terrain too large to draw is refused, from a file and from the list
         player.touch.frames(2);
         CHECK(player.parks().page() == ParksPage::list);
         CHECK(player.parks().told() ==
-              "\"Hills\" has more shapes than a phone can draw, so it cannot be opened.");
+              "This park has more shapes than a phone can draw, so it cannot be opened.");
         CHECK(parks_of(*player.store).empty());
         CHECK(player.session->park() == built);
     }
@@ -650,7 +1026,7 @@ TEST_CASE(
     CHECK(player.session->park() == field(1));
     player.touch.input.drop(folder.file("larger.json", text + ' '));
     player.touch.frames(2);
-    CHECK(player.parks().told() == "larger.json is larger than 2 MB.");
+    CHECK(player.parks().told() == "This file is larger than 2 MB. (larger.json)");
 
     skatepark::KeptPark full{"Full", {}, {.place = {-59, -31}}};
     full.park.push_back({.kind = skatepark::PartKind::ground,
@@ -902,6 +1278,189 @@ TEST_CASE("NOT NOW lets go of a dropped file with a word, and the question does 
         CHECK(store->entries().size() == 1);
         CHECK(store->read(skatepark::unsaved_entry) == copy);
     }
+}
+
+TEST_CASE("CLOSE opens a dropped file when the unsaved park could not be thrown away, as nothing waits" *
+          doctest::test_suite("long")) {
+    const Folder folder;
+    const auto file = folder.file("given.json", text_of(kept_field("Given", 3)));
+    for (const auto way : ways)
+        for (const bool dropped_first : {true, false}) {
+            CAPTURE(static_cast<int>(way));
+            CAPTURE(dropped_first);
+            const auto store = store_with_a_copy();
+            Player player(way, desktop, store);
+            INFO(player.parks().told());
+            REQUIRE(player.parks().page() == ParksPage::question);
+            store->feels(MoodyStore::Mood::refuses_removing);
+            const auto drop = [&] {
+                player.touch.input.drop(file);
+                player.touch.frames(3);
+            };
+            if (dropped_first)
+                drop();
+            player.press(ParksButton::other);
+            if (!dropped_first)
+                drop();
+            REQUIRE(player.parks().visible());
+            REQUIRE_FALSE(player.parks().waiting());
+            CHECK(player.parks().told().find("could not be removed") != std::string::npos);
+            player.press(ParksButton::no);
+            player.touch.frames(3);
+            CHECK(player.parks().told().find("was not opened") == std::string::npos);
+            CHECK_FALSE(player.parks().visible());
+            CHECK(player.session->park() == field(3));
+            CHECK(parks_of(*store).size() == 1);
+        }
+}
+
+TEST_CASE("CLOSE keeps the reason of a refused file when the unsaved park could not be thrown away" *
+          doctest::test_suite("long")) {
+    const Folder folder;
+    for (const bool good_too : {false, true}) {
+        CAPTURE(good_too);
+        const auto store = store_with_a_copy();
+        Player player(Way::mouse, small_phone, store);
+        INFO(player.parks().told());
+        REQUIRE(player.parks().page() == ParksPage::question);
+        store->feels(MoodyStore::Mood::refuses_removing);
+        drop(player, folder.file("broken.json", "{"));
+        if (good_too)
+            drop(player, folder.file("good.json", text_of(kept_field("Good", 3))));
+        player.press(ParksButton::other);
+        REQUIRE_FALSE(player.parks().waiting());
+        player.press(ParksButton::no);
+        player.touch.frames(3);
+        CHECK(player.session->park() == (good_too ? field(3) : field()));
+        REQUIRE(player.parks().visible());
+        CHECK(player.parks().page() == ParksPage::list);
+        const auto told = told_in_turn(player);
+        CAPTURE(joined(told));
+        CHECK(one_tells(told, not_a_park));
+        CHECK(one_tells(told, "(broken.json)") == good_too);
+    }
+}
+
+TEST_CASE("A dropped file waits while the saved park cannot be read, and opens after the answer" *
+          doctest::test_suite("long")) {
+    const Folder folder;
+    constexpr auto mine = "skatepark/scenes/mine.json";
+    const auto store = store_with_a_copy(mine);
+    store->write(mine, text_of(kept_field("Mine", 1)));
+    const auto changed = field(2);
+    Player player(Way::keys, desktop, store);
+    INFO(player.parks().told());
+    REQUIRE(player.parks().page() == ParksPage::question);
+    player.touch.input.drop(folder.file("given.json", text_of(kept_field("Given", 3))));
+    player.touch.frames(3);
+    store->feels(MoodyStore::Mood::refuses_reading);
+    player.press(ParksButton::yes);
+    CHECK(player.parks().told().find("could not be read") != std::string::npos);
+    CHECK(player.parks().brought());
+    store->feels(MoodyStore::Mood::fine);
+    player.press(ParksButton::yes);
+    player.touch.frames(3);
+    CHECK(player.session->park() == changed);
+    CHECK(player.parks().entry() == mine);
+    REQUIRE(player.parks().page() == ParksPage::question);
+    player.press(ParksButton::yes);
+    player.touch.frames(3);
+    CHECK(skatepark::load_park(*store, mine).kept.park == changed);
+    CHECK(player.session->park() == field(3));
+}
+
+TEST_CASE("After a saved park that could not be read, NOT NOW lets go of a dropped file and keeps the copy" *
+          doctest::test_suite("long")) {
+    const Folder folder;
+    constexpr auto mine = "skatepark/scenes/mine.json";
+    const auto store = store_with_a_copy(mine);
+    const auto saved = text_of(kept_field("Mine", 1));
+    store->write(mine, saved);
+    const auto copy = store->read(skatepark::unsaved_entry);
+    Player player(Way::keys, desktop, store);
+    REQUIRE(player.parks().page() == ParksPage::question);
+    drop(player, folder.file("given.json", text_of(kept_field("Given", 3))));
+    store->feels(MoodyStore::Mood::refuses_reading);
+    player.press(ParksButton::yes);
+    player.press(ParksButton::no);
+    REQUIRE(player.parks().visible());
+    CHECK(player.parks().told().find("was not opened") != std::string::npos);
+    CHECK_FALSE(player.parks().brought());
+    CHECK(player.parks().waiting());
+    store->feels(MoodyStore::Mood::fine);
+    player.press(ParksButton::no);
+    player.touch.frames(30);
+    CHECK_FALSE(player.parks().visible());
+    CHECK(player.session->park() == field());
+    CHECK(store->entries().size() == 2);
+    CHECK(store->read(mine) == saved);
+    CHECK(store->read(skatepark::unsaved_entry) == copy);
+}
+
+TEST_CASE("Escape opens a dropped file after a failed throw-away, and the copy goes once the store lets it" *
+          doctest::test_suite("long")) {
+    const Folder folder;
+    const auto file = folder.file("given.json", text_of(kept_field("Given", 3)));
+    for (const bool damaged : {false, true}) {
+        CAPTURE(damaged);
+        const auto store = store_with_a_copy();
+        if (damaged)
+            store->write(skatepark::unsaved_entry, "{");
+        Player player(Way::keys, desktop, store);
+        REQUIRE(player.parks().page() == ParksPage::question);
+        store->feels(MoodyStore::Mood::refuses_removing);
+        drop(player, file);
+        player.press(ParksButton::other);
+        REQUIRE(player.parks().visible());
+        player.tap(Key::escape);
+        player.touch.frames(3);
+        CHECK_FALSE(player.parks().visible());
+        CHECK(player.session->park() == field(3));
+        CHECK(player.parks().name() == "Given");
+        CHECK(store->read(skatepark::unsaved_entry));
+        store->feels(MoodyStore::Mood::fine);
+        player.touch.frames(60 * 5);
+        CHECK_FALSE(store->read(skatepark::unsaved_entry));
+        CHECK(parks_of(*store).size() == 1);
+        CHECK_FALSE(Player(Way::keys, desktop, store).parks().visible());
+    }
+}
+
+TEST_CASE("In a real folder, GO ON waits while the file of the saved park cannot be examined") {
+    const Folder folder;
+    const auto file = folder.path / "skatepark" / "scenes" / "mine.json";
+    const auto store = std::make_shared<kinetra_lab::FolderStore>(folder.path);
+    const std::string name = "Mine", entry = "skatepark/scenes/mine.json";
+    const auto changed = field(2);
+    const auto saved = text_of(kept_field(name, 1));
+    store->write(entry, saved);
+    skatepark::UnsavedPark(store, false).follow({changed, field_start, name, entry, true}, 0);
+    fs::remove(file);
+    std::error_code error;
+    fs::create_symlink("mine.json", file, error);
+    if (error)
+        return;
+    const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+    guide->store = store;
+    const auto session = skatepark::create_session(field(), field_start, guide);
+    kinetra_lab::testing::TouchSession touch{*session, {}};
+    touch.camera.viewport = desktop;
+    touch.frames();
+    const auto go_on = [&] {
+        touch.input.tap(Key::enter);
+        touch.frames(3);
+    };
+    REQUIRE(session->parks().page() == ParksPage::question);
+    go_on();
+    REQUIRE(session->parks().visible());
+    CHECK(session->parks().told().find("could not be read") != std::string::npos);
+    CHECK(session->parks().waiting());
+    fs::remove(file);
+    store->write(entry, saved);
+    go_on();
+    CHECK_FALSE(session->parks().visible());
+    CHECK(session->park() == changed);
+    CHECK(session->parks().entry() == entry);
 }
 
 TEST_CASE("A file that is there in the first frame waits for the question, which is asked once") {

@@ -42,7 +42,7 @@ constexpr std::array<Vec2, 5> screens{{{390, 844}, {844, 390}, {360, 640}, {1280
 enum Button : std::size_t { back, step_back, play, step, speed, follow, debug, download, button_count };
 
 std::string kept_text() {
-    std::ifstream in(DOTIO_TEST_DATA "/replay-v1-seed-42.txt");
+    std::ifstream in(DOTIO_TEST_DATA "/replay-v3-seed-42.txt");
     REQUIRE(in);
     std::ostringstream text;
     text << in.rdbuf();

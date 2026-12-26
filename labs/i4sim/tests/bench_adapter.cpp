@@ -114,6 +114,37 @@ GeometrySettings parse_geometry_settings(const std::string &json, const std::str
     return settings;
 }
 
+VariantPlanning parse_variant_planning(const std::string &json, const std::string &context) {
+    const auto object = nlohmann::json::parse(json, nullptr, false);
+    if (!object.is_object())
+        throw std::runtime_error(context + " must be a JSON object");
+    VariantPlanning planning;
+    for (const auto &item : object.items()) {
+        if (item.key() == "assignment") {
+            if (item.value() == "nearest")
+                planning.settings.assignment = WorkAssignment::nearest;
+            else if (item.value() == "together")
+                planning.settings.assignment = WorkAssignment::together;
+            else
+                throw std::runtime_error(context + ".assignment must be one of \"nearest\" or \"together\"");
+            continue;
+        }
+        bool *flag = nullptr;
+        if (item.key() == "waitForGraph")
+            flag = &planning.settings.wait_for_graph;
+        else if (item.key() == "detourClearance")
+            flag = &planning.settings.detour_clearance;
+        else if (item.key() == "planOnly")
+            flag = &planning.plan_only;
+        else
+            throw std::runtime_error("Unknown property in " + context + ": " + item.key());
+        if (!item.value().is_boolean())
+            throw std::runtime_error(context + "." + item.key() + " must be true or false");
+        *flag = item.value().get<bool>();
+    }
+    return planning;
+}
+
 BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
                            std::span<const std::string> variant_settings, double seconds,
                            const std::filesystem::path &base, double warmup_seconds)
@@ -146,8 +177,10 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
         auto settings = parse_motion_settings(parts.motion, context);
         settings.numerics = parse_numerics_settings(parts.numerics, context + ".numerics");
         settings.geometry = parse_geometry_settings(parts.geometry, context + ".geometry");
-        variants_.push_back(
-            {name, settings, parse_variant_transform(parts.transform, context + ".transform")});
+        auto planning = parse_variant_planning(parts.planning, context + ".planning");
+        settings.planning = planning.settings;
+        variants_.push_back({name, settings, parse_variant_transform(parts.transform, context + ".transform"),
+                             planning.plan_only});
         if (seconds_ * variants_.back().settings.steps_per_second > double(most_ticks))
             throw std::runtime_error("seconds give variant " + name + " more than 100000000 ticks");
         if (!variants_.back().transform.identity())
@@ -190,7 +223,8 @@ MotionRun BenchAdapter::run(const kinetra::ExperimentRun &run,
                     .keep_events = event_log.has_value(),
                     .check_invariants = true,
                     .log = log,
-                    .disruptions = floors_.at(run.scenario).disruptions});
+                    .disruptions = floors_.at(run.scenario).disruptions,
+                    .plan_only = variant.plan_only});
     if (event_log) {
         write_events(*event_log, result.events);
         result.events = {};
@@ -213,7 +247,31 @@ void BenchAdapter::write_values(std::ostream &out, const MotionRun &result) cons
     if (result.first_violation_tick)
         out << *result.first_violation_tick;
     out << ',' << result.border_stop_ticks << ',' << result.infeasible_stop_ticks << ','
-        << result.border_contact_ticks << ',' << result.infeasible_solves << ',' << result.unguarded_solves;
+        << result.border_contact_ticks << ',' << result.infeasible_solves << ',' << result.unguarded_solves
+        << std::setprecision(17) << ',' << result.turning_per_meter << ',' << result.peak_curvature << ','
+        << result.path_length_ratio << std::setprecision(6) << ',' << result.measured_legs << ','
+        << result.smoothing_fallbacks;
+    const auto &planning = result.planning;
+    const auto waiting = [&](WaitCause cause) { return planning.waiting_seconds[std::size_t(cause)]; };
+    out << std::setprecision(10) << ',' << planning.longest_standstill;
+    for (const auto &standstills : {planning.cycles, planning.seals})
+        out << ',' << standstills.found << ',' << standstills.late << ',' << standstills.longest_seconds;
+    out << ',' << waiting(WaitCause::cycle) << ',' << waiting(WaitCause::seal) << ','
+        << waiting(WaitCause::turn) << ',' << waiting(WaitCause::processing) << ','
+        << waiting(WaitCause::congestion) << ',' << waiting(WaitCause::unnamed) << ',' << planning.replans
+        << ',' << planning.route_recoveries << ',' << planning.corridor_recoveries << ','
+        << planning.right_of_ways << ',' << planning.make_ways << ',' << planning.stranded << ','
+        << planning.passing_timeouts << ',' << planning.departures << ',' << planning.products << ','
+        << planning.empty_travel << std::setprecision(6);
+    const auto &plan = result.plan_only;
+    out << ',' << plan.counts.goals << ',' << plan.counts.goals_without_plan << ',' << plan.counts.plans
+        << ',' << plan.counts.start_taken << ',' << plan.counts.goal_taken << ',' << plan.counts.no_route
+        << ',' << plan.conflicts << ',' << plan.counts.arrivals << ',' << plan.counts.planned_seconds << ','
+        << plan.counts.driven_seconds << ',' << plan.counts.error_seconds;
+    for (std::size_t cause = 1; cause < plan.counts.by_cause.size(); ++cause)
+        out << ',' << plan.counts.by_cause[cause];
+    out << ',' << plan.counts.extend_failed << ',' << plan.counts.start_tight << ',' << plan.counts.goal_tight
+        << ',' << plan.ends_taken;
 }
 
 std::optional<std::string> BenchAdapter::violation(const MotionRun &result) const {
@@ -270,6 +328,12 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
     const double goal_hours = field("active_goal_mover_s") / 3600;
     const double steering_contact_ticks =
         field("safety_cuts") - field("negligible_cuts") + field("contact_ticks");
+    const double empty_kilometers = field("empty_travel_m") / 1000;
+    double timers = 0;
+    for (const auto name :
+         {"replan_timers", "route_recovery_timers", "corridor_recovery_timers", "right_of_way_timers",
+          "make_way_timers", "stranded_timers", "passing_timers", "departure_timers"})
+        timers += field(name);
     const std::array<double, metrics.size()> values{
         steering_contact_ticks / rate,
         field("products_per_hour"),
@@ -283,6 +347,7 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("safety_stop_ticks") / rate,
         field("contact_ticks") / rate,
         field("contact_episodes"),
+        field("stuck_movers"),
         field("stuck_at_end"),
         field("acceleration_change"),
         field("ticks_per_second"),
@@ -293,8 +358,32 @@ std::vector<double> BenchMetrics::values(std::span<const std::string> fields) co
         field("border_contact_ticks") / rate,
         field("infeasible_solves") / rate,
         field("unguarded_solves") / rate,
+        field("turning_per_meter"),
+        field("peak_curvature"),
+        field("path_length_ratio"),
+        field("smoothing_fallbacks"),
+        field("longest_standstill_s"),
+        field("wait_cycles"),
+        field("longest_wait_cycle_s"),
+        field("seals"),
+        field("longest_seal_s"),
+        field("cycle_wait_mover_s"),
+        field("seal_wait_mover_s"),
+        field("turn_wait_mover_s"),
+        field("processing_wait_mover_s"),
+        field("congestion_wait_mover_s"),
+        field("unnamed_wait_mover_s"),
+        timers,
+        empty_kilometers > 0 ? field("measured_products") / empty_kilometers : 0,
+        field("planned_conflicts"),
     };
     return {values.begin(), values.end()};
+}
+
+bool BenchMetrics::has_data(std::string_view metric, std::span<const std::string> fields) const {
+    if (metric == "products_per_empty_km")
+        return number_field(fields, "empty_travel_m") > 0;
+    return metric != "waiting_s_per_goal_h" || number_field(fields, "active_goal_mover_s") > 0;
 }
 
 std::vector<ModeSummary> summarize_runs(const BenchAdapter &adapter,

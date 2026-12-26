@@ -116,6 +116,23 @@ inline Park small_park() {
              .sizes = {{Size::length, 2}, {Size::width, 2}, {Size::height, 0.2f}}}};
 }
 
+inline Park bump_aslant(float side) {
+    return {ground(side, side),
+            {.kind = PartKind::speed_bump,
+             .turn = 1,
+             .sizes = {{Size::length, 1},
+                       {Size::width, 6},
+                       {Size::height, 0.1f},
+                       {Size::radius, 1},
+                       {Size::crest_radius, 0.1f}}}};
+}
+
+inline Park one_pad() {
+    return {
+        ground(16, 16),
+        {.kind = PartKind::pad, .sizes = {{Size::length, 2.5f}, {Size::width, 2.5f}, {Size::height, 0.2f}}}};
+}
+
 inline Park random_park(std::uint32_t seed, int parts, float side = 34) {
     std::mt19937 random(seed);
     Park park{ground(side, side)};

@@ -76,6 +76,8 @@ void stand_walls(StandingBodies &bodies, const Simulation &simulation, const Sce
 }
 
 float standing_height(const Enemy &enemy) {
+    if (enemy.is<Hunt>())
+        return solid_height::hunter;
     return solid_height::enemy + solid_height::between_states * float(enemy.states().index());
 }
 

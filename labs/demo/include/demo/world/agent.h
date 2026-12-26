@@ -53,6 +53,7 @@ class Agent {
     kinetra::Vec2 advance_navigation(float dt, const kinetra::Body &body, const RoutePlanning &planning,
                                      const Tuning &tuning, const FlowGuide *guide);
     bool on_field() const { return on_field_; }
+    kinetra::Vec2 steering_point(kinetra::Vec2 position, const RoutePlanning &planning) const;
     bool arrive(const kinetra::Body &body);
 
     void store_state(kinetra::StateWriter &out) const;
@@ -74,6 +75,9 @@ class Agent {
 
     void choose_wander_goal(Wandering &wandering, const kinetra::Body &body, const RoutePlanning &planning,
                             const WanderTuning &wander);
+    kinetra::Vec2 along_field(kinetra::Vec2 position) const {
+        return position + field_heading_ * (2 * length_scale_);
+    }
     bool holds_on_arrival() const;
     float unit() { return kinetra::uniform_unit(random_); }
     void end_travel();
@@ -97,6 +101,7 @@ class Agent {
     Activity activity_{Wandering{}};
     bool steers_without_route_{};
     bool on_field_{};
+    kinetra::Vec2 field_heading_{};
     float heading_{}, wander_angle_{}, stalled_{};
     double wander_drift_due_{};
     std::mt19937 random_;
