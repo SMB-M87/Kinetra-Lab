@@ -1,0 +1,473 @@
+#include "i4sim/blueprint/blueprint.h"
+#include "i4sim/simulation/detail/parking.h"
+#include "i4sim/simulation/detail/planning.h"
+#include "i4sim/simulation/detail/production.h"
+#include "i4sim/simulation/detail/routing.h"
+#include "i4sim/simulation/floor_change.h"
+#include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/snapshot.h"
+#include "i4sim/testing/floor_changes.h"
+#include "i4sim/testing/showcase.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using namespace i4sim;
+
+namespace {
+MotionSettings by_demand(bool reservations = true, WorkAssignment assignment = WorkAssignment::together) {
+    MotionSettings settings;
+    settings.profile = SteeringProfile::reciprocal;
+    settings.heatmap = false;
+    settings.parking_traffic = settings.make_way = settings.departure_check = true;
+    settings.geometry.guaranteed_avoidance = true;
+    settings.planning = {.wait_for_graph = true,
+                         .detour_clearance = true,
+                         .assignment = assignment,
+                         .reservations = reservations,
+                         .demand_parking = true};
+    return settings;
+}
+
+Blueprint hall(const std::vector<Vec2> &places, const std::vector<Vec2> &walls = {},
+               Model model = Model::apm4220) {
+    Blueprint floor;
+    floor.name = "hall";
+    floor.dimension = {2400, 1000};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    for (const Vec2 place : places)
+        floor.movers.push_back(
+            {std::to_string(floor.movers.size()), model, place - mover_spec(model).dimension / 2});
+    for (const Vec2 cell : walls)
+        floor.zones.push_back({"wall", cell * 200, {200, 200}});
+    return floor;
+}
+
+struct Parked {
+    explicit Parked(const Blueprint &blueprint, const MotionSettings &settings = by_demand())
+        : floor(blueprint), fleet(Simulation(blueprint).fleet()), traffic(floor),
+          motion(detail::per_tick_settings(settings)) {
+        fleet.enclosed.assign(fleet.movers.size(), false);
+    }
+    detail::Goals goals() { return {floor, fleet, traffic, passing, log, motion, 0}; }
+    void away(std::size_t mover, Vec2 position, bool with_product = true) {
+        auto &m = fleet.movers[mover];
+        m.body.position = m.destination = position;
+        if (with_product)
+            m.product = mover + 1;
+    }
+    void drives(std::size_t mover, Vec2 from, Vec2 to) {
+        auto &m = fleet.movers[mover];
+        m.body.position = from;
+        m.destination = to;
+        m.lifecycle = MoverLifecycle::moving;
+    }
+    void take(std::size_t mover, std::vector<Vec2> next_work = {}) {
+        auto now = goals();
+        detail::take_parking(now, mover, next_work);
+    }
+    Vec2 place(std::size_t mover) const { return fleet.movers[mover].parking; }
+
+    detail::FloorPlan floor;
+    detail::Fleet fleet;
+    detail::Traffic traffic;
+    detail::PredictivePassing passing;
+    detail::EventLog log;
+    detail::PerTickSettings motion;
+};
+
+const Vec2 west{100, 100}, middle{1100, 100}, east{2300, 100};
+
+std::vector<Vec2> places_of(const Simulation &run, bool at_the_start) {
+    std::vector<Vec2> places;
+    for (const auto &mover : run.fleet().movers)
+        places.push_back(at_the_start ? detail::start_place(mover) : mover.parking);
+    std::ranges::sort(places, {}, [](Vec2 place) { return std::pair{place.x, place.y}; });
+    return places;
+}
+
+std::size_t parked_elsewhere(const Simulation &run) {
+    return std::size_t(std::ranges::count_if(
+        run.fleet().movers, [](const Mover &mover) { return mover.parking != detail::start_place(mover); }));
+}
+
+std::string snapshot_of(const Simulation &run) {
+    std::ostringstream out;
+    store_snapshot(out, run);
+    return out.str();
+}
+Simulation restored(const std::string &text) {
+    std::istringstream in(text);
+    return restored_snapshot(in);
+}
+Simulation restored_state(const std::string &text) {
+    std::istringstream in(text.substr(text.find('\n') + 1));
+    return Simulation::restored(in);
+}
+
+std::pair<std::size_t, std::size_t> place_in(const std::string &text, std::size_t mover) {
+    auto at = text.find("\nfleet ");
+    for (std::size_t i = 0; i <= mover; ++i)
+        at = text.find("\nmover ", at + 1);
+    REQUIRE(at != std::string::npos);
+    at += std::string_view("\nmover ").size();
+    for (int word = 0; word < 2; ++word)
+        at = text.find(' ', at) + 1;
+    return {at, text.find(' ', text.find(' ', at) + 1) - at};
+}
+std::string stored_place(const std::string &text, std::size_t mover) {
+    const auto [at, size] = place_in(text, mover);
+    return text.substr(at, size);
+}
+std::string with_place(std::string text, std::size_t mover, const std::string &place) {
+    const auto [at, size] = place_in(text, mover);
+    return text.replace(at, size, place);
+}
+
+Simulation on_floor(std::string_view name, const MotionSettings &settings, std::uint32_t seed = 1) {
+    Simulation run(load_blueprint(i4sim::test::blueprint_directory() / (std::string(name) + ".json")), seed);
+    run.configure_motion(settings);
+    run.run();
+    return run;
+}
+
+void ticks(Simulation &run, int count) {
+    for (int tick = 0; tick < count; ++tick)
+        run.tick();
+}
+}
+
+TEST_CASE("a mover takes the place on its way of one that is out, which gets the mover's own") {
+    Parked hall_of_three(hall({west, middle, east}));
+    hall_of_three.away(0, {1300, 500}, false);
+    hall_of_three.away(1, {300, 900});
+    hall_of_three.take(0);
+    CHECK(hall_of_three.place(0) == middle);
+    CHECK(hall_of_three.place(1) == west);
+    CHECK(hall_of_three.place(2) == east);
+}
+
+TEST_CASE("the place of a mover that stands on it, drives to it or comes back to it is not taken") {
+    for (const int owner : {0, 1, 2, 3, 4}) {
+        CAPTURE(owner);
+        Parked parked(hall({west, middle}));
+        parked.away(0, {1300, 500}, false);
+        if (owner > 0)
+            parked.drives(1, {300, 900}, owner == 1 || owner == 4 ? middle : Vec2{500, 900});
+        if (owner == 2)
+            parked.fleet.movers[1].goal_source = GoalKind::making_way;
+        if (owner == 3)
+            parked.fleet.movers[1].goal_source = GoalKind::parking_staging;
+        if (owner == 4)
+            parked.fleet.movers[1].lifecycle = MoverLifecycle::unreachable;
+        parked.take(0);
+        CHECK(parked.place(0) == west);
+        CHECK(parked.place(1) == middle);
+    }
+}
+
+TEST_CASE("the drive to the next work counts beside the drive to the place") {
+    for (const bool work_in_the_east : {false, true}) {
+        CAPTURE(work_in_the_east);
+        Parked parked(hall({west, middle, east}));
+        parked.away(0, {1600, 100}, false);
+        parked.away(1, {300, 900});
+        parked.away(2, {500, 900});
+        parked.take(0, work_in_the_east ? std::vector{Vec2{2300, 900}} : std::vector<Vec2>{});
+        CHECK(parked.place(0) == (work_in_the_east ? east : middle));
+    }
+}
+
+TEST_CASE("an enclosed place comes last, never serves a mover with work, and stays enclosed") {
+    for (const bool loaded : {false, true}) {
+        CAPTURE(loaded);
+        Parked parked(hall({west, middle, east}));
+        parked.fleet.enclosed[1] = true;
+        parked.away(0, {1100, 500}, loaded);
+        parked.away(1, {300, 900});
+        parked.take(0);
+        CHECK(parked.place(0) == west);
+        parked.fleet.movers[2].body.position = parked.fleet.movers[2].destination = west;
+        parked.fleet.movers[2].parking = west;
+        parked.fleet.movers[0].parking = east;
+        parked.fleet.movers[1].body.position = parked.fleet.movers[1].destination = east;
+        parked.take(0);
+        CHECK(parked.place(0) == (loaded ? east : middle));
+        CHECK(parked.fleet.enclosed == std::vector<bool>{!loaded, loaded, false});
+    }
+}
+
+TEST_CASE("a place beside a mover that stands there costs more than a longer drive") {
+    const Vec2 beside{1218, 100};
+    for (const bool neighbour_at_home : {false, true}) {
+        CAPTURE(neighbour_at_home);
+        Parked parked(hall({west, middle, beside, east}));
+        parked.away(0, {1100, 500}, false);
+        parked.away(1, {300, 900});
+        parked.away(3, {500, 900});
+        if (!neighbour_at_home)
+            parked.away(2, {700, 900});
+        parked.fleet.movers[0].parking = {1500, 100};
+        parked.take(0);
+        CHECK(parked.place(0) == (neighbour_at_home ? Vec2{1500, 100} : middle));
+    }
+}
+
+TEST_CASE("a place with a mover on it or shut in by standing movers is not taken") {
+    const std::vector<Vec2> walls{{4, 0}, {6, 0}};
+    for (const int standing : {0, 1, 2}) {
+        CAPTURE(standing);
+        Parked parked(hall({west, middle, east}, walls));
+        parked.away(0, {1100, 700}, false);
+        parked.away(1, {300, 900});
+        if (standing > 0)
+            parked.away(2, standing == 1 ? middle : Vec2{1100, 300});
+        if (standing == 2)
+            parked.floor = detail::FloorPlan(hall({west, middle, east}, {{4, 0}, {6, 0}, {4, 1}, {6, 1}}));
+        parked.take(0);
+        CHECK(parked.place(0) == (standing == 0 ? middle : west));
+    }
+}
+
+TEST_CASE("places are exchanged between movers of one size only") {
+    auto floor = hall({west, middle});
+    floor.movers[1] = {"wide", Model::apm4330, middle - mover_spec(Model::apm4330).dimension / 2};
+    Parked parked(floor);
+    parked.away(0, {1100, 500}, false);
+    parked.away(1, {300, 900});
+    parked.take(0);
+    CHECK(parked.place(0) == west);
+    CHECK(parked.place(1) == middle);
+}
+
+TEST_CASE("a mover with work waits its turn at the open place nearest to its station") {
+    for (const bool demand : {false, true}) {
+        CAPTURE(demand);
+        auto settings = by_demand();
+        settings.planning.demand_parking = demand;
+        Parked parked(hall({west, middle, east}), settings);
+        parked.away(0, {1100, 900});
+        parked.away(2, {300, 900});
+        auto goals = parked.goals();
+        const Vec2 place = detail::waiting_place(goals, 0, {2300, 700});
+        CHECK(place == (demand ? east : west));
+        CHECK(parked.place(0) == place);
+        CHECK(parked.place(2) == (demand ? west : east));
+    }
+}
+
+TEST_CASE(
+    "a mover without work whose place is shut on its way home takes another, one with an open way not") {
+    for (const bool shut : {false, true}) {
+        CAPTURE(shut);
+        const auto floor = hall({west, middle, east, {1100, 300}}, {{4, 0}, {6, 0}, {4, 1}, {6, 1}});
+        Parked parked(floor);
+        parked.fleet.movers[1].parking = west;
+        parked.fleet.movers[0].parking = middle;
+        parked.drives(0, {1100, 900}, middle);
+        parked.away(1, {300, 900});
+        if (!shut)
+            parked.away(3, {700, 900});
+        auto goals = parked.goals();
+        detail::leave_shut_parking(goals, detail::Production(floor, 1));
+        CHECK(parked.place(0) == (shut ? west : middle));
+        CHECK(parked.fleet.movers[0].destination == parked.place(0));
+        CHECK(parked.fleet.movers[0].moving());
+    }
+}
+
+TEST_CASE("a mover that waits parked with work claims its place until it leaves") {
+    for (const bool demand : {false, true}) {
+        CAPTURE(demand);
+        auto settings = by_demand();
+        settings.planning.demand_parking = demand;
+        Parked parked(hall({west, middle}), settings);
+        parked.fleet.movers[0].product = 1;
+        parked.away(1, {500, 500});
+        detail::Planning planning;
+        planning.update(parked.floor, parked.fleet, parked.motion, 0);
+        constexpr double forever = std::numeric_limits<double>::infinity();
+        CHECK((claimed_until(planning.plans()[0]) == forever) == demand);
+        CHECK(claimed_until(planning.plans()[1]) < forever);
+    }
+}
+
+TEST_CASE("movers share the floor's places in every mode and at every speed, and touch nothing") {
+    std::size_t elsewhere = 0;
+    const auto run_with = [&](std::string_view name, const MotionSettings &settings, int count) {
+        CAPTURE(name);
+        CAPTURE(settings.speed);
+        auto run = on_floor(name, settings);
+        const auto places = places_of(run, true);
+        for (int part = 0; part < 10; ++part) {
+            ticks(run, count / 10);
+            REQUIRE(places_of(run, false) == places);
+            if (plans_drive(settings))
+                REQUIRE(run.planning().check(run.fleet()).conflicts == 0);
+        }
+        elsewhere += parked_elsewhere(run);
+        CHECK(run.motion().collisions() == 0);
+        return run.production().completed();
+    };
+    for (const bool reservations : {false, true})
+        for (const auto assignment : {WorkAssignment::nearest, WorkAssignment::together}) {
+            CAPTURE(reservations);
+            CHECK(run_with("1680x960+", by_demand(reservations, assignment), 12000) > 0);
+        }
+    for (const double speed : {40., 100., 800.}) {
+        auto settings = by_demand();
+        settings.speed = speed;
+        run_with("1680x960+", settings, 8000);
+    }
+    CHECK(run_with("4320x2400", by_demand(), 8000) > 0);
+    CHECK(elsewhere > 10);
+}
+
+TEST_CASE("switching parking by demand off sends every mover back to its start place") {
+    auto run = on_floor("4320x2400", by_demand());
+    ticks(run, 8000);
+    REQUIRE(parked_elsewhere(run) > 0);
+    const auto enclosed = Simulation(run.blueprint()).fleet().enclosed;
+    CHECK(run.fleet().enclosed != enclosed);
+    auto settings = by_demand();
+    settings.planning.demand_parking = false;
+    run.configure_motion(settings);
+    CHECK(parked_elsewhere(run) == 0);
+    CHECK(run.fleet().enclosed == enclosed);
+    for (const auto &mover : run.fleet().movers)
+        if (mover.lifecycle == MoverLifecycle::idle && !mover.product && !mover.operator_held)
+            CHECK(kinetra::distance(mover.body.position, mover.parking) < 1);
+    ticks(run, 2000);
+    CHECK(parked_elsewhere(run) == 0);
+    CHECK(run.motion().collisions() == 0);
+}
+
+TEST_CASE("a stored run goes on with the places its movers have") {
+    for (const bool reservations : {false, true}) {
+        CAPTURE(reservations);
+        auto run = on_floor("4320x2400", by_demand(reservations));
+        for (int part = 0; part < 12; ++part) {
+            ticks(run, 700);
+            const auto text = snapshot_of(run);
+            CHECK(text.find("\ni4sim-state 10\n") != std::string::npos);
+            auto again = restored(text);
+            REQUIRE(snapshot_of(again) == text);
+            CHECK(again.fleet().enclosed == run.fleet().enclosed);
+            auto original = run;
+            ticks(original, 200);
+            ticks(again, 200);
+            REQUIRE(again.fingerprint() == original.fingerprint());
+            REQUIRE(snapshot_of(again) == snapshot_of(original));
+        }
+        CHECK(parked_elsewhere(run) > 0);
+    }
+}
+
+TEST_CASE("a stored run whose movers do not share out the places is refused") {
+    const auto text = snapshot_of(on_floor("1680x960+", by_demand()));
+    const auto own = stored_place(text, 0), next = stored_place(text, 1),
+               of_another_size = stored_place(text, 8);
+    const auto beside = own.substr(0, own.find(' ') + 1) + next.substr(0, next.find(' '));
+    REQUIRE_NOTHROW(static_cast<void>(restored_state(with_place(text, 0, own))));
+    REQUIRE_NOTHROW(static_cast<void>(restored_state(with_place(with_place(text, 0, next), 1, own))));
+    for (const auto &wrong : {next, of_another_size, beside})
+        CHECK_THROWS_WITH_AS(restored_state(with_place(text, 0, wrong)), doctest::Contains("parking places"),
+                             std::runtime_error);
+}
+
+TEST_CASE("after a floor change movers keep the places that are left and share the rest") {
+    auto run = on_floor("4320x2400", by_demand());
+    for (int tick = 0; tick < 20000; ++tick) {
+        run.tick();
+        const auto &movers = run.fleet().movers;
+        if (movers[1].parking == detail::start_place(movers[0]) && parked_elsewhere(run) > 2)
+            break;
+    }
+    const auto before = run.fleet().movers;
+    REQUIRE(before[1].parking == detail::start_place(before[0]));
+    auto floor = run.blueprint();
+    floor.movers.erase(floor.movers.begin());
+    const auto changed = changed_floor(run, floor);
+    CHECK(test::faults_of_change(run, changed).empty());
+    CHECK(places_of(changed, false) == places_of(changed, true));
+    const auto &after = changed.fleet().movers;
+    REQUIRE(after.size() + 1 == before.size());
+    std::size_t kept = 0;
+    for (std::size_t i = 1; i < before.size(); ++i) {
+        const bool left = before[i].parking != detail::start_place(before[0]);
+        CHECK((after[i - 1].parking == before[i].parking) == left);
+        kept += left;
+    }
+    CHECK(kept + 2 == before.size());
+    auto on = changed;
+    ticks(on, 3000);
+    CHECK(places_of(on, false) == places_of(on, true));
+    CHECK(on.motion().collisions() == 0);
+}
+
+TEST_CASE("a wall is refused on a mover's start place, also when the one that parks there goes") {
+    Simulation run(hall({west, middle, east}));
+    run.configure_motion(by_demand());
+    run.set_workload(false);
+    REQUIRE(run.move_to(0, {1500, 900}));
+    run.run();
+    ticks(run, 2000);
+    REQUIRE_FALSE(run.fleet().movers[0].moving());
+    const auto text = snapshot_of(run);
+    run = restored_state(with_place(with_place(text, 0, stored_place(text, 1)), 1, stored_place(text, 0)));
+    REQUIRE(run.fleet().movers[0].parking == middle);
+    auto floor = run.blueprint();
+    floor.movers.erase(floor.movers.begin() + 1);
+    CHECK_FALSE(change_refusal(run, floor));
+    floor.zones.push_back({"new wall", {0, 0}, {200, 200}});
+    const auto refusal = change_refusal(run, floor);
+    REQUIRE(refusal);
+    CHECK(refusal->conflict == FloorConflict::mover_parks);
+    CHECK(refusal->mover == "0");
+}
+
+TEST_CASE("random edits, breakdowns and closed aisles keep every rule while movers park by demand") {
+    std::size_t changes = 0, closed = 0, failed = 0;
+    struct Run {
+        std::string_view floor;
+        std::uint32_t seed;
+        bool reservations;
+        WorkAssignment assignment;
+    };
+    for (const auto &[floor, seed, reservations, assignment] :
+         {Run{"1680x960+.json", 4, true, WorkAssignment::together},
+          Run{"1680x960-.json", 6, false, WorkAssignment::nearest},
+          Run{"3840x2400.json", 7, true, WorkAssignment::nearest},
+          Run{"4320x2400.json", 1, false, WorkAssignment::together},
+          Run{"4320x2400.json", 3, true, WorkAssignment::together}}) {
+        CAPTURE(floor);
+        CAPTURE(seed);
+        const auto outcome = test::run_random_edits({.floor = test::blueprint_directory() / floor,
+                                                     .seed = seed,
+                                                     .motion = by_demand(reservations, assignment),
+                                                     .ticks = 4000,
+                                                     .longest_pause = 300,
+                                                     .disturb = true});
+        changes += outcome.changes;
+        closed += outcome.with_closed;
+        failed += outcome.with_failed;
+        CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
+    }
+    CHECK(changes > 20);
+    CHECK(closed > 2);
+    CHECK(failed > 1);
+}
