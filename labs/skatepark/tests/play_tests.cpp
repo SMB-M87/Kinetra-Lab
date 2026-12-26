@@ -966,13 +966,14 @@ TEST_CASE("A restart close to the start puts the camera behind the board again")
 }
 
 TEST_CASE("Whoever rolls back down a ramp and falls off its platform gets up in front of the camera") {
+    constexpr float gap = 0.3f, wall = 2;
     struct Ramp {
         float radius, height;
         double push;
     };
     int near = 0, far = 0;
     for (const auto &[radius, height, push] :
-         {Ramp{1.35f, 0.5f, 0.6}, Ramp{1.8f, 0.5f, 1.4}, Ramp{1.8f, 0.7f, 1.4}}) {
+         {Ramp{1.35f, 0.5f, 1.4}, Ramp{1.8f, 0.5f, 0.6}, Ramp{1.8f, 0.7f, 0.6}}) {
         CAPTURE(radius);
         CAPTURE(height);
         const float flat = radius < 1.5f ? 3 : 4, length = flat + 4;
@@ -982,6 +983,11 @@ TEST_CASE("Whoever rolls back down a ramp and falls off its platform gets up in 
                         .sizes = {{skatepark::Size::length, length},
                                   {skatepark::Size::width, 8},
                                   {skatepark::Size::height, height}}},
+                       {.kind = skatepark::PartKind::platform,
+                        .place = {-length / 2 - gap - wall / 2, 0},
+                        .sizes = {{skatepark::Size::length, wall},
+                                  {skatepark::Size::width, 8},
+                                  {skatepark::Size::height, wall}}},
                        {.kind = skatepark::PartKind::quarter,
                         .place = {length / 2 - 1.5f, 0},
                         .base = height,
