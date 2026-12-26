@@ -72,8 +72,9 @@ class Stories {
         std::uint8_t tribe{};
         Role role{Role::grazer};
         std::uint32_t eaten{};
-        std::uint8_t know_how{}, held{};
-        bool stone_across{};
+        std::uint8_t know_how{};
+        std::array<std::uint8_t, material_kinds> carried{};
+        bool cart{}, stone_across{};
     };
 
   private:

@@ -404,6 +404,7 @@ class World {
     };
     std::optional<NightClock> night_clock() const;
     bool smoky(kinetra::Vec2 point) const;
+    bool pays(const Camp &camp, Craft craft) const;
     const Tally &tally() const { return tally_; }
     Senses senses_of(const Creature &creature, std::optional<std::uint32_t> *heard_from = nullptr,
                      Objects *objects = nullptr) const;

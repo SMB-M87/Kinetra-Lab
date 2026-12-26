@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <iterator>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <span>
@@ -1788,6 +1789,52 @@ TEST_CASE(
             CHECK(story.place == busy);
         }
     CHECK(huts == 2);
+}
+
+TEST_CASE("a hut raised in a tribe's last tick is told at the camp that could pay for it, also when a grazer "
+          "brought a piece to another camp in that tick (#647)") {
+    constexpr auto building = static_cast<std::uint8_t>(Craft::building);
+    struct Case {
+        int grazers;
+        std::uint32_t seed;
+        int ticks;
+    };
+    std::size_t huts = 0, past_a_busy_camp = 0;
+    for (const auto &[grazers, seed, ticks] : {Case{48, 40, 1020}, Case{80, 19, 1140}}) {
+        CAPTURE(grazers);
+        CAPTURE(seed);
+        auto settings = settlers(grazers);
+        settings.half_extents = {24, 20};
+        settings.crafts = 2;
+        settings.material_per_second = 16;
+        settings.fire_wood_seconds = 1e6f;
+        const auto last = all_die_at(settings, seed, of_know_how(fire | building), ticks);
+        const auto carried_to = [&](const evo::Camp &camp) {
+            return std::ranges::any_of(last.creatures, [&](const evo::Creature &creature) {
+                return creature.carried[0] + creature.carried[1] > 0 &&
+                       kinetra::distance(creature.position, camp.center) < settings.camp_radius;
+            });
+        };
+        std::vector<std::size_t> told(last.camps.size()), raised(last.camps.size());
+        for (std::size_t index = 0; index < last.stories.size(); ++index) {
+            if (last.stories[index].kind != StoryKind::built)
+                continue;
+            for (std::size_t camp = 0; camp < last.camps.size(); ++camp) {
+                const auto center = last.camps[camp].center;
+                told[camp] += last.stories[index].place == center ? 1u : 0u;
+                raised[camp] +=
+                    kinetra::distance(last.lived_on[index].place, center) < settings.fire_glow ? 1u : 0u;
+            }
+        }
+        CHECK(told == raised);
+        const auto first = std::ranges::find_if(raised, [](std::size_t count) { return count > 0; });
+        REQUIRE(first != raised.end());
+        huts += static_cast<std::size_t>(std::accumulate(raised.begin(), raised.end(), std::size_t{}));
+        const auto before_it = std::span(last.camps).first(static_cast<std::size_t>(first - raised.begin()));
+        past_a_busy_camp += std::ranges::any_of(before_it, carried_to) ? 1u : 0u;
+    }
+    CHECK(huts >= 2);
+    CHECK(past_a_busy_camp == 2);
 }
 
 TEST_CASE("an event of a tribe's last tick counts for the rarity of the next, as for a watcher that begins "

@@ -612,19 +612,23 @@ void World::start_fire(Camp &camp) {
     ++tally_.fires_lit;
 }
 
+bool World::pays(const Camp &camp, Craft craft) const {
+    const Cost cost = cost_of(craft);
+    return camp.stock[wood] >= cost.wood + settings_.pile_limit / 2 && camp.stock[stone] >= cost.stone &&
+           camp.metal >= cost.metal;
+}
+
 void World::use_camp(Camp &camp, Creature &creature) {
     if (tend_fire(camp, creature) || !camp.fire)
         return;
-    const int reserve = settings_.pile_limit / 2;
     for (std::size_t rung = 1; rung < static_cast<std::size_t>(settings_.crafts); ++rung) {
         const Craft craft = ladder[rung];
         const bool knowing = knows(creature, craft);
         if ((!knowing && !knows(creature, ladder[rung - 1])) || !wants(camp, craft))
             continue;
-        const Cost cost = cost_of(craft);
-        if (camp.stock[wood] < cost.wood + reserve || camp.stock[stone] < cost.stone ||
-            camp.metal < cost.metal)
+        if (!pays(camp, craft))
             continue;
+        const Cost cost = cost_of(craft);
         camp.stock[wood] -= cost.wood;
         camp.stock[stone] -= cost.stone;
         camp.metal -= cost.metal;
