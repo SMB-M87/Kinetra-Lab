@@ -25,6 +25,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -1215,18 +1216,25 @@ TEST_CASE("random edits at random ticks lose no work that is assigned together, 
     motion.planning.assignment = WorkAssignment::together;
     std::size_t changes = 0;
     std::uint64_t steps = 0;
+    struct Run {
+        std::string_view floor;
+        std::uint32_t seed;
+        std::uint64_t ticks, longest_pause;
+    };
     for (const bool on_graph : {false, true})
-        for (const bool large : {false, true}) {
+        for (const auto &[floor, seed, ticks, longest_pause] :
+             {Run{"1680x960+.json", 1, 6000, 300}, Run{"4320x2400.json", 1, 2000, 600},
+              Run{"4320x2400.json", 3, 6000, 600}}) {
             CAPTURE(on_graph);
-            CAPTURE(large);
+            CAPTURE(floor);
+            CAPTURE(seed);
             motion.planning.wait_for_graph = motion.planning.detour_clearance = on_graph;
-            const auto outcome = test::run_random_edits(
-                {.floor = test::blueprint_directory() / (large ? "4320x2400.json" : "1680x960+.json"),
-                 .seed = 1,
-                 .motion = motion,
-                 .ticks = large ? 2000u : 6000u,
-                 .longest_pause = large ? 600u : 300u,
-                 .disturb = true});
+            const auto outcome = test::run_random_edits({.floor = test::blueprint_directory() / floor,
+                                                         .seed = seed,
+                                                         .motion = motion,
+                                                         .ticks = ticks,
+                                                         .longest_pause = longest_pause,
+                                                         .disturb = true});
             changes += outcome.changes;
             steps += outcome.steps;
             CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
