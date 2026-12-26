@@ -11,7 +11,7 @@
 
 namespace evo {
 
-enum class PlayAction { food, wood, stone, fire, drought, hunters, next_cluster, count };
+enum class PlayAction { food, wood, stone, fire, drought, hunters, next_cluster, cinema, count };
 using PlayActions = kinetra::Actions<PlayAction>;
 
 class HandControls : public kinetra::ui::TouchControls<PlayAction> {

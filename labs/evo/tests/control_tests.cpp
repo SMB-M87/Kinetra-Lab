@@ -49,9 +49,36 @@ std::unique_ptr<evo::ControlledRun> open_world() {
     return std::make_unique<evo::ControlledRun>(evo::stored_open_world(), evo::stored_open_world_hunter());
 }
 
+struct SceneSeen {
+    std::uint64_t tick{};
+    evo::Story story;
+    bool operator==(const SceneSeen &) const = default;
+};
+
+void see_scene(std::vector<SceneSeen> &scenes, evo::ControlledRun &run) {
+    if (const auto *scene = run.application().scene(); scene && scene->seconds == 0)
+        scenes.push_back({run.ticks(), scene->story});
+}
+
 struct Recorded {
     std::unique_ptr<evo::ControlledRun> run;
     kinetra::RunRecord record;
+    std::vector<SceneSeen> scenes;
+};
+
+struct WatchedRun {
+    evo::ControlledRun &run;
+    std::vector<SceneSeen> scenes{};
+
+    kinetra::TimeControl &time() { return run.time(); }
+    std::uint64_t ticks() const { return run.ticks(); }
+    std::uint64_t fingerprint() const { return run.fingerprint(); }
+    const bool &quit_flag() const { return run.quit_flag(); }
+    kinetra::ControlTarget target() { return run.target(); }
+    void frame() {
+        run.frame();
+        see_scene(scenes, run);
+    }
 };
 
 class Session {
@@ -71,6 +98,7 @@ class Session {
         for (int frame = 0; frame < most_frames; ++frame) {
             const auto answers = interpreter_.drain();
             kinetra_lab::recorded_frame(*run_, &recorder_);
+            see_scene(scenes_, *run_);
             if (!answers.empty())
                 return answers.front();
         }
@@ -86,11 +114,12 @@ class Session {
     Recorded end() {
         recorder_.end();
         std::istringstream in(file_.str());
-        return {std::move(run_), kinetra::read_run_record(in, evo::record_kind)};
+        return {std::move(run_), kinetra::read_run_record(in, evo::record_kind), std::move(scenes_)};
     }
 
   private:
     std::unique_ptr<evo::ControlledRun> run_;
+    std::vector<SceneSeen> scenes_;
     std::ostringstream file_;
     kinetra::RunRecorder recorder_;
     kinetra::ControlInterpreter interpreter_;
@@ -221,6 +250,47 @@ TEST_CASE("a newcomer sent by a command walks in, and the run replays with it (#
     for (std::size_t line = 0; line < evo::newcomer_lines; ++line)
         made->application().send(newcomer);
     refused(*made, evo::send_command(newcomer), "no tribe left");
+}
+
+TEST_CASE("the documentary is a command: a recorded run replays it with the same scenes, and it changes no "
+          "creature (#647)") {
+    const auto film = [](bool on) {
+        Session session(settlers);
+        session.done("rule speed 8");
+        if (on)
+            session.done("documentary on");
+        session.done("resume");
+        step_until(session, [&] { return session.world().ticks() >= 480; });
+        CHECK(session.application().documentary() == on);
+        CHECK((session.application().scene() != nullptr) == on);
+        session.done("hand food 1 1");
+        CHECK_FALSE(session.application().documentary());
+        if (on)
+            session.done("documentary on");
+        step_until(session, [&] { return session.world().ticks() >= 960; });
+        return session.end();
+    };
+    const auto recorded = film(true), plain = film(false);
+    CHECK(recorded.run->fingerprint() == plain.run->fingerprint());
+    CHECK(std::ranges::count(recorded.record.commands, "documentary on", &kinetra::RunCommand::line) == 2);
+
+    const auto again = settlers();
+    WatchedRun watched{*again};
+    CHECK(kinetra_lab::replay_run(watched, recorded.record, std::nullopt, nullptr).passed());
+    CHECK(again->fingerprint() == recorded.run->fingerprint());
+    CHECK(recorded.scenes.size() > 1);
+    CHECK(watched.scenes == recorded.scenes);
+    CHECK(plain.scenes.empty());
+    const auto &filmed = recorded.run->application(), &shown = again->application();
+    CHECK(shown.documentary());
+    REQUIRE((filmed.scene() && shown.scene()));
+    CHECK(shown.scene()->story == filmed.scene()->story);
+    CHECK(shown.scene()->seconds == filmed.scene()->seconds);
+    CHECK(shown.scene_place() == filmed.scene_place());
+
+    for (const std::string line : {"documentary", "documentary maybe", "documentary on now"})
+        refused(*again, line, "usage: documentary on|off");
+    CHECK(again->application().documentary());
 }
 
 TEST_CASE("a line sent from the end of its run is one command, which replays the open world it left for "

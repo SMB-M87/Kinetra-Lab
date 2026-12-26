@@ -2,6 +2,7 @@
 #include "evo/configuration.h"
 #include "evo/graduates.h"
 #include "evo/open_world.h"
+#include "evo/presentation/documentary_view.h"
 #include "evo/presentation/ground_look.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
@@ -1406,9 +1407,10 @@ TEST_CASE("the hand's toolbar is drawn bottom right, its picked tool in the tool
     const auto food = screen_pixel(inside(0));
     CHECK(is_color(food, kinetra::overlay::button_color));
     CHECK_FALSE(is_color(screen_pixel(toolbar.corner + Vec2{4, 4}), kinetra::overlay::button_color));
-    CHECK_FALSE(is_color(
-        screen_pixel(Vec2{kinetra::SettingsOverlay::debug_button_right + evo::stats_button_width + 40, 12}),
-        kinetra::overlay::button_color));
+    CHECK_FALSE(is_color(screen_pixel(Vec2{kinetra::SettingsOverlay::debug_button_right +
+                                               evo::stats_button_width + evo::cinema_button_width + 40,
+                                           12}),
+                         kinetra::overlay::button_color));
     session->advance(0, input.tap(kinetra::Key::one).next_frame(), runtime.camera);
     session->render(runtime);
     const auto cell = toolbar.button(3);
@@ -3376,5 +3378,84 @@ TEST_CASE("by touch, on a narrow phone and a desktop, LAB draws the panel of the
                 CHECK(pixels(box.min, box.max, runtime.theme().colors.categories[tribe]) >= 40);
             }
         }
+    }
+}
+
+TEST_CASE(
+    "the documentary draws its caption: the box over the meadow, its words in it, and a line from it to its "
+    "subject (#647)") {
+    for (const auto window : {Vec2{390, 844}, Vec2{1280, 800}}) {
+        CAPTURE(window.x);
+        kinetra::Runtime runtime("Evo presentation", static_cast<int>(window.x), static_cast<int>(window.y));
+        runtime.reader().read_back(true);
+        auto session = evo::create_session(evo::stored_open_world({}));
+        auto &application = session->application();
+        kinetra::SyntheticInput input;
+        const auto advance = [&](double seconds) {
+            REQUIRE(runtime.poll(false));
+            session->advance(seconds, input.next_frame(), runtime.camera);
+        };
+        const auto place = [&]() -> std::optional<kinetra::ui::Rect> {
+            for (const auto &entry : session->explained().entries())
+                if (entry.card == "evo.cinema.caption")
+                    return entry.rect;
+            return std::nullopt;
+        };
+        advance(0);
+        application.set_documentary(true);
+        for (int count = 0; count < 200 && !place(); ++count)
+            advance(0.05);
+        const auto box = place();
+        REQUIRE(box);
+        application.time().set_paused(true);
+        advance(0);
+        REQUIRE(place() == box);
+        session->render(runtime);
+        const auto with = runtime.reader().frame();
+        const auto subject = runtime.camera.world_to_screen(application.scene_place());
+        input.move_to(box->center());
+        advance(0);
+        session->render(runtime);
+        const auto pointed_at = runtime.reader().frame();
+        int marks = 0;
+        const int below_bar = static_cast<int>(evo::chrome_bottom(application, window)) * with.height /
+                              static_cast<int>(window.y);
+        for (int y = below_bar; y < with.height; ++y)
+            for (int x = 0; x < with.width; ++x)
+                marks += pointed_at.pixel(x, y) != with.pixel(x, y) ? 1 : 0;
+        CHECK_MESSAGE(marks == 0, "the hand shows no place under the caption");
+        application.set_documentary(false);
+        advance(0);
+        REQUIRE_FALSE(place());
+        input.move_to({0, 0});
+        advance(0);
+        session->render(runtime);
+        const auto without = runtime.reader().frame();
+        REQUIRE(without.width == with.width);
+
+        const float scale = static_cast<float>(with.width) / window.x;
+        const auto bright = runtime.theme().colors.bright;
+        const auto is_bright = [&](const kinetra::FramePixels &frame, int x, int y) {
+            return is_color(frame.pixel(x, y), bright);
+        };
+        int inside = 0, covered = 0, words = 0, bright_before = 0, line = 0;
+        const kinetra::Aabb between = kinetra::Aabb{subject, subject}.merged({box->center(), box->center()});
+        for (int y = 0; y < with.height; ++y)
+            for (int x = 0; x < with.width; ++x) {
+                const Vec2 at = Vec2{static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f} / scale;
+                const bool changed = with.pixel(x, y) != without.pixel(x, y);
+                if (box->contains(at)) {
+                    ++inside;
+                    covered += changed ? 1 : 0;
+                    words += is_bright(with, x, y) ? 1 : 0;
+                    bright_before += is_bright(without, x, y) ? 1 : 0;
+                } else if (between.expanded({2, 2}).overlaps({at, at}))
+                    line += changed && is_bright(with, x, y) && !is_bright(without, x, y) ? 1 : 0;
+            }
+        CHECK(inside > 2000);
+        CHECK(covered == inside);
+        CHECK(bright_before == 0);
+        CHECK(words > 40);
+        CHECK(line > 50);
     }
 }

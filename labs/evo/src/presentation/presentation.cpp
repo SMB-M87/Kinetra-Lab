@@ -4,6 +4,7 @@
 #include "evo/inspection.h"
 #include "evo/presentation/births_deaths.h"
 #include "evo/presentation/creature_files.h"
+#include "evo/presentation/documentary_view.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/rule_panel.h"
@@ -1415,8 +1416,9 @@ settings_panel_rows(Application &application, kinetra::Accessibility &accessibil
         my_data.push_back({.label = std::string(let_one_in_label),
                            .on_press = let_one_in ? std::move(let_one_in) : [] {},
                            .info = "FROM A FILE"});
-    std::vector<std::string> sim_controls{"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
-                                          "RIGHT CLICK  USE HAND TOOL", "DRAG  FREE CAMERA", "G  NEXT GROUP"};
+    std::vector<std::string> sim_controls{
+        "CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL", "RIGHT CLICK  USE HAND TOOL",
+        "DRAG  FREE CAMERA",        "G  NEXT GROUP",         "C  CINEMA"};
     return kinetra_lab::with_cards(kinetra_lab::settings_rows(application.statistics, application.debug,
                                                               application.frame_times, accessibility, sound,
                                                               sim_controls, {}, std::move(my_data),
@@ -1439,16 +1441,19 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
             kinetra::ui::FrameState &census, const kinetra::Input &input,
             std::optional<std::string_view> name_draft, bool explaining,
             const std::function<void(const kinetra::Camera2D &)> &on_top, const HandControls *controls,
-            std::optional<LiveRule> chosen_rule) {
+            std::optional<LiveRule> chosen_rule, const Caption *caption) {
     runtime.begin(background);
     const kinetra::SceneCamera eye{runtime.camera, view};
     std::optional<OverlayView> shown;
     if (overlays_shown(application))
         shown = overlay_view(application, visible_floor(eye));
     draw_world(runtime, application, eye, look, shown ? &*shown : nullptr);
+    if (caption)
+        draw_caption(runtime, *caption);
     const auto *whole = application.whole_brain();
     const bool of_line = application.one_line();
-    const bool hand_shown = !settings.visible() && !name_draft && !explaining;
+    const bool hand_shown =
+        !settings.visible() && !name_draft && !explaining && !(caption && caption->box.contains(input.mouse));
     draw_drought_mark(runtime, application,
                       hand_shown && application.hand_tool == HandTool::drought &&
                           application.world().drought_ticks() == 0 &&
@@ -1464,6 +1469,7 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
         draw_hand_preview(runtime, application, eye, input, controls, whole != nullptr);
     if (!settings.visible()) {
         draw_stats_button(runtime, application);
+        draw_cinema_button(runtime, application);
         draw_rules_button(runtime, application, controls);
         draw_view_switch(runtime, application);
     }
@@ -1900,6 +1906,7 @@ const kinetra::Bindings<PlayAction> &bindings() {
         for (std::size_t index = 0; index < hand_tools.size(); ++index)
             result[tool_action(hand_tools[index])] = {{{tool_keys[index]}}, {}};
         result[PlayAction::next_cluster] = {{{Key::g}}, {}};
+        result[PlayAction::cinema] = {{{Key::c}}, {}};
         return result;
     }();
     return evo;
@@ -2106,8 +2113,8 @@ StatisticsPress press_statistics(const Application &application, const kinetra::
     const auto at = actions.point.position;
     const float minimum = kinetra::ui::touch_minimum(actions.device, input.density);
     const auto sheet = statistics_sheet(application, viewport, controls, theme);
-    const std::array button{stats_button(application)};
-    press.toggle = kinetra::ui::touch_hit(button, at, minimum).has_value();
+    press.toggle =
+        bar_button_at(application, at, minimum, viewport, controls, theme) == BarButton::statistics;
     if (sheet && !press.toggle)
         press.toggle = kinetra::ui::touch_hit(std::array{sheet->close}, at, minimum).has_value();
     press.taken = press.toggle || (sheet && sheet->bounds.contains(at));
@@ -2151,35 +2158,28 @@ std::string_view event_card(EventKind kind) {
 }
 
 namespace {
-constexpr std::array<std::string_view, craft_count> craft_words{
-    "fire", "building", "farming", "the wheel", "smelting", "the engine", "mining"};
-
 std::string crafts_in_words(std::uint8_t known, std::string_view none) {
     std::string words;
     for (std::size_t rung = 0; rung < craft_count; ++rung)
         if ((known & static_cast<std::uint8_t>(ladder[rung])) != 0)
-            words += (words.empty() ? "" : ", ") + std::string(craft_words[rung]);
+            words += (words.empty() ? "" : ", ") + std::string(craft_words(ladder[rung]));
     return words.empty() ? std::string(none) : words;
 }
 }
 
 std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float now, float tick_seconds,
                                       const kinetra::ui::Motion &motion) {
-    const auto &crafts = craft_words;
     std::vector<FeedEntry> feed;
     const std::size_t shown = std::min(feed_length, chronicle.size());
     for (std::size_t index = chronicle.size(); index-- > chronicle.size() - shown;) {
         const auto &event = chronicle[index];
-        std::size_t rung = 0;
-        while (rung + 1 < craft_count && ladder[rung] != event.craft)
-            ++rung;
         std::string words;
         switch (event.kind) {
         case EventKind::camp_founded:
             words = "founded a camp";
             break;
         case EventKind::craft_found:
-            words = "found " + std::string(crafts[rung]);
+            words = "found " + std::string(craft_words(event.craft));
             break;
         case EventKind::fire_lit:
             words = "lit a fire";
@@ -2383,7 +2383,7 @@ void explain_details(kinetra::ui::Frame &frame, const Application &application,
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
                     const kinetra::SceneCamera &eye, TerrainLook &look, bool naming,
-                    std::vector<LiveObject> *live, const HandControls *controls) {
+                    std::vector<LiveObject> *live, const HandControls *controls, const Caption *caption) {
     const auto &world = application.world();
     const auto &rules = world.settings();
     const auto &camera = eye.camera();
@@ -2557,6 +2557,8 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             if (const auto text = first_child_text(eye, application, *age))
                 frame.explain(rect_of(*text), "evo.line.first_child");
     }
+    if (caption)
+        explain_caption(frame, *caption);
     const auto sheet = statistics_sheet(application, viewport, controls, frame.theme());
     if (sheet) {
         frame.explain(sheet->bounds, statistics_card);
@@ -2602,6 +2604,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     }
     if (!settings.visible()) {
         frame.explain(stats_button(application), stats_card);
+        explain_cinema_button(frame, application, viewport);
         explain_rules_button(frame, application, viewport);
         explain_view_switch(frame, application, viewport);
         explain_see_row(frame, application, viewport, controls);

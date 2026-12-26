@@ -1840,6 +1840,7 @@ void World::PrepareTick::run(World &world) const {
     world.caught_.assign(world.creatures_.size(), false);
     world.swallowed_.assign(world.creatures_.size(), 0.f);
     world.deaths_.clear();
+    world.camps_left_.clear();
 }
 
 void World::MoveAndEat::run(World &world) const {

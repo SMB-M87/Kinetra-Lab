@@ -375,6 +375,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
+            "evo.cinema.caption",
+            "The story here",
+            "Names the event the camera came for, with a line to where it was or who it is about.",
+            "It tells that moment while the world goes on: a fire that was lit may be out by now.",
+            "Press it to take the camera back and look around yourself.",
+            "labs/evo/docs/cards.md#cinema",
+        },
+        kinetra::ui::ExplainCard{
             "evo.end.again",
             "AGAIN",
             "Starts a new run with the next seed: another founder, and food and stones in other spots.",
@@ -797,6 +805,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "The world's history as it happens; older entries fade, so the new one is easy to find.",
             "In debug mode, open STATS and wait for a craft: discoveries stand out in the accent color.",
             "labs/evo/docs/cards.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hud.cinema",
+            "CINEMA",
+            "Press C or this button: the window finds the story by itself and follows it.",
+            "Births, fires and catches happen far apart; it goes to the one with most to tell.",
+            "Drag, zoom or tap and the camera is yours; C or CINEMA stops it too.",
+            "labs/evo/docs/cards.md#cinema",
         },
         kinetra::ui::ExplainCard{
             "evo.hud.counts",
@@ -1929,7 +1945,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.settings.calm_mode",
             "Calm mode",
-            "The campfires burn steady and the brain panel's surprise frame holds still.",
+            "Campfires burn steady, the brain panel's surprise frame holds still, CINEMA cuts, not glides.",
             "Flicker and flashes can cause discomfort or seizures; the creatures still move as before.",
             "Turn it on and watch a camp's fire.",
             "labs/evo/docs/cards.md#the-settings-panel",

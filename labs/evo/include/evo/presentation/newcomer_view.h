@@ -46,6 +46,9 @@ inline constexpr float newcomer_panel_width = 180;
 std::optional<NewcomerPanel> newcomer_panel(const Application &application, const kinetra::SceneCamera &eye,
                                             const HandControls *controls, const kinetra::ui::Theme &theme);
 
+std::vector<kinetra::ui::Rect> panel_places(const Application &application, const kinetra::SceneCamera &eye,
+                                            const HandControls *controls, const kinetra::ui::Theme &theme);
+
 struct NewcomerPress {
     bool taken{};
     std::optional<std::uint32_t> follow;

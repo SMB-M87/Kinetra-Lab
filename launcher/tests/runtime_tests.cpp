@@ -682,7 +682,7 @@ TEST_CASE("SCENARIOS in demo, DIFFICULTY in dotio and HABITATS in evo ask for th
     };
     for (const auto &[variant, label, sim_lines] :
          {Button{Variant::demo, "SCENARIOS", 5}, Button{Variant::dotio, "DIFFICULTY", 4},
-          Button{Variant::evo, "HABITATS", 5}}) {
+          Button{Variant::evo, "HABITATS", 6}}) {
         CAPTURE(label);
         auto session = start(variant, runtime.camera);
         SyntheticInput input;

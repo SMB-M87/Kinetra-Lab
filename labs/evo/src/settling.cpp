@@ -26,6 +26,26 @@ BuiltWords built_words(Craft craft) {
     }
     return {"built", "thing", "a"};
 }
+
+std::string_view craft_words(Craft craft) {
+    switch (craft) {
+    case Craft::fire:
+        return "fire";
+    case Craft::building:
+        return "building";
+    case Craft::farming:
+        return "farming";
+    case Craft::wheel:
+        return "the wheel";
+    case Craft::smelting:
+        return "smelting";
+    case Craft::engine:
+        return "the engine";
+    case Craft::mining:
+        break;
+    }
+    return "mining";
+}
 namespace {
 constexpr float pickup_reach = 2;
 constexpr std::uint64_t material_turn = 3;
@@ -852,8 +872,10 @@ void World::leave_camps() {
         const bool lives = std::any_of(creatures_.begin(), creatures_.end(), [&](const Creature &creature) {
             return creature.role == Role::grazer && creature.tribe == camp.tribe;
         });
-        if (!lives)
+        if (!lives) {
             chronicle_.push_back({ticks_, EventKind::camp_left, camp.tribe});
+            camps_left_.push_back(camp);
+        }
         return !lives;
     });
 }

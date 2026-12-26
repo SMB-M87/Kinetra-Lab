@@ -2,6 +2,7 @@
 
 #include "evo/births_deaths.h"
 #include "evo/clusters.h"
+#include "evo/director.h"
 #include "evo/hand.h"
 #include "evo/ladder.h"
 #include "evo/lineage.h"
@@ -16,6 +17,7 @@
 #include <kinetra/view/camera.h>
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/frame_rate.h>
+#include <kinetra/view/motion.h>
 #include <kinetra/view/scene_camera.h>
 #include <kinetra/view/time_control.h>
 #include <kinetra/view/timing.h>
@@ -60,6 +62,7 @@ struct Commands {
 std::string hand_command(HandTool tool, kinetra::Vec2 point);
 std::string rule_command(LiveRule rule, float value);
 inline constexpr std::string_view reset_rules_command = "rule reset";
+std::string documentary_command(bool on);
 
 struct DebugLayers {
     bool velocity{}, senses{true}, goals{true}, terrain{};
@@ -166,7 +169,10 @@ class Application {
     void toggle(SeeLayer layer);
     LabTab lab_tab{LabTab::brain};
     float see_scroll{};
-    void close_panel() { panel_open_ = false; }
+    void close_panel() {
+        give_camera_back();
+        panel_open_ = false;
+    }
     const Creature *inspected() const { return lab() ? selected() : chosen(); }
     const Creature *whole_brain() const { return debug ? inspected() : nullptr; }
     const Creature *panel_creature() const { return lab() && !debug && panel_open_ ? selected() : nullptr; }
@@ -226,6 +232,15 @@ class Application {
     const std::vector<HistorySample> &history() const { return history_; }
     const std::optional<MinuteFlows> &minute_flows() const { return minute_flows_; }
     float fit_zoom(kinetra::Vec2 viewport) const;
+
+    static constexpr double glide_seconds = 1.5;
+    bool calm{};
+    bool documentary() const { return documentary_; }
+    void set_documentary(bool on);
+    void give_camera_back() { set_documentary(false); }
+    const Scene *scene() const { return director_.scene(); }
+    const Creature *scene_subject() const;
+    kinetra::Vec2 scene_place() const { return scene_place_; }
 
     std::vector<kinetra::DebugEntry> debug_entries();
     std::string status() const;
@@ -297,6 +312,15 @@ class Application {
         float phase{};
     };
     std::vector<Stride> gait_, gait_spare_;
+
+    bool documentary_{};
+    Director director_;
+    kinetra::Vec2 scene_place_;
+    kinetra::Camera2D glide_from_;
+    kinetra::Transition glide_{glide_seconds, true};
+    std::vector<NamedCreature> named_creatures() const;
+    void begin_documentary();
+    void film(double elapsed, bool running, kinetra::Camera2D &camera);
 
     void choose(Choice choice);
     void sample();
