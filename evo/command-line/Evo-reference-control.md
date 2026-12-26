@@ -74,10 +74,11 @@ kinetra_evo --replay family.run --to 3000    # up to tick 3000
 
 Evo has some twenty options that found a world. The record keeps those words as you typed them, and a replay reads them again. So a file that you named, such as `--load-world open.world`, has to be found under the same path. A creature that you sent in needs no file, because its command holds the whole code. School is held again too, if the run began with one.
 
-Two things to know:
+Three things to know:
 
 - **`--to` stops at the end of a frame.** At speed x8 a frame has eight ticks, so `--to 300` stops at 304.
 - **Every frame costs a fingerprint.** That means writing the whole world as text, about 20 milliseconds for the open world in a debug build. Keep recorded test runs short.
+- **An older record of the large world may report `diverged` at tick 0**, with exit code 1. A record of `--one-founder --habitat regions` that does not mention `--carcasses` was made when that world had [no carcasses](Evo-carcasses-and-growth#asking-for-them), and is founded with them today. Add the lines `config argument --carcasses` and `config argument off` after its other `config` lines, and it replays to the same end.
 
 A controlled run and a replay take the options that found a world, and further only `--record`, `--observe`, `--log` and `--log-level`. A replay takes its world from the record and refuses the founding options as well; it adds `--to`.
 

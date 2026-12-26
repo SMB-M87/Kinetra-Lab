@@ -57,7 +57,7 @@ When two copies of the same brain fight a duel, chance decides who wins. An expe
 
 ## Carcasses and growth
 
-**Is this the right pair for the launcher's worlds?** There [the dead are food](Evo-carcasses-and-growth), and a child only looks small. Perhaps a small child should be slower too, or a body should be no more than a picture.
+**Is this the right pair for the launcher's four worlds of one family?** There [the dead are food](Evo-carcasses-and-growth), and a child only looks small. Perhaps a small child should be slower too, or a body should be no more than a picture.
 
 **Bodies can be hard to read** in two cases: one that was eaten empty nearly vanishes from far away at night, and where many die in a row, as along the river, their marks overlap.
 

@@ -24,7 +24,7 @@ Where a creature dies, its body stays on the floor for a minute and slowly fades
 
 Many circles around a camp mean that its food has run out. Creatures, food and camps are drawn over the bodies, so a body never hides the living.
 
-**You see bodies in every world, but they are not food in every world.** Only [with carcasses](Evo-carcasses-and-growth), as in the launcher's four worlds of one family, can others eat from them. There a body also gets fainter as it is eaten. One that is eaten empty stays, very faint, until its minute is over. Its card under `?` names the cause and says that nothing is left. From far away at night such a body is hard to find.
+**You see bodies in every world, but they are not food in every world.** Only [with carcasses](Evo-carcasses-and-growth), as in the launcher's four worlds of one family, can others eat from them. In its OPEN WORLD they cannot. There a body also gets fainter as it is eaten. One that is eaten empty stays, very faint, until its minute is over. Its card under `?` names the cause and says that nothing is left. From far away at night such a body is hard to find.
 
 ## The newborn
 
@@ -38,7 +38,7 @@ In a world started with [`--ground on`](Evo-ground) the soil itself tells how ri
 
 Where the soil is richer than ordinary, and than its place is by nature, *grass* grows: the richer, the more blades. The ash of fires feeds the soil, and so do bodies in a world with carcasses. Grass therefore never promises food that will not come.
 
-In all other worlds, those of the launcher and those with `--ground watch` among them, the floor looks the same everywhere and a body leaves no grass.
+In all other worlds, all five of the launcher and those with `--ground watch` among them, the floor looks the same everywhere and a body leaves no grass.
 
 ## How rich exactly
 

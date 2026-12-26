@@ -97,7 +97,7 @@ The rift is a meadow with a gate that breaks under enough pressure. Its cases fo
 - **A child** has the size, speed and store of its age, and breeds only from 80% of its size ([growth_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/growth_tests.cpp)).
 - **A growing body never ends up in a wall**, beside a rock, an edge or the closed gate, or where it has no room ([births_deaths_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/births_deaths_tests.cpp)).
 - **Off is off, and a stored world goes on** as the one that ran on. Damaged files are refused.
-- **The launcher's worlds have recorded lives**, one fingerprint for each start, with carcasses and without ([regions_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/regions_tests.cpp)). Switching the default therefore shows as a choice and not as a fault.
+- **The launcher's four worlds of one family have recorded lives**, one fingerprint for each start, with carcasses and without ([regions_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/regions_tests.cpp)). Switching the default therefore shows as a choice and not as a fault.
 - **What the window tells is what happened.** The bodies are those of the deaths, a named creature's children are all counted, and watching changes no world ([lives_shown_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/lives_shown_tests.cpp)).
 
 `kinetra_evo_world_check` records one world with both, the open world with a ground and seasons.

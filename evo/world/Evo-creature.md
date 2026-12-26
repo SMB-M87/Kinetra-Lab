@@ -76,7 +76,7 @@ The number of births between a founder and a creature is its *generation*. An or
 
 ## Dying, and walking in
 
-A creature dies when its energy is gone, when it is older than its lifespan, or when a hunter touches it. What it carried falls where it died. You [see its body](Evo-window-traces#the-dead) for a minute. Others can eat from it only in a world with [carcasses](Evo-carcasses-and-growth), such as the launcher's worlds of one family.
+A creature dies when its energy is gone, when it is older than its lifespan, or when a hunter touches it. What it carried falls where it died. You [see its body](Evo-window-traces#the-dead) for a minute. Others can eat from it only in a world with [carcasses](Evo-carcasses-and-growth), such as the launcher's four worlds of one family.
 
 In most worlds a population cannot vanish. When fewer than six grazers are left, a new one walks in each second: a founder again, with a few random changes. In a world with hunters the same holds below two. These *rescues* are counted, so a world that needed none can say so. A world of [one line](Evo-playing#one-line) has no rescue. There the end is the end.
 

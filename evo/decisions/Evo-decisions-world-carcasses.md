@@ -1,6 +1,6 @@
 # Why Evo's carcasses and growing children work this way
 
-A death in Evo should leave something behind, and a birth should be the start of something small. Both touch the balance of energy on which every world rests, so they could easily feed or kill whole families by accident. This page tells which choices keep that in hand, and why the launcher's worlds have the one and not the other.
+A death in Evo should leave something behind, and a birth should be the start of something small. Both touch the balance of energy on which every world rests, so they could easily feed or kill whole families by accident. This page tells which choices keep that in hand, and why the launcher's four worlds of one family have the one and not the other.
 
 ## Table of contents
 
@@ -32,7 +32,7 @@ What the two do is on the page about [carcasses and growth](Evo-carcasses-and-gr
 
 **Grass follows the real richness of the ground**, and does not simply grow where a body lay. Otherwise the picture would promise food that does not come.
 
-**Only creatures with a name are told in the chronicle.** In a full world some ninety are born each minute, and they would push out everything else.
+**Only creatures with a name are told in the chronicle.** In a full world some ninety are born each minute, and they would push out everything else. A line that was sent in has a panel of its own.
 
 ## Bodies that lie
 

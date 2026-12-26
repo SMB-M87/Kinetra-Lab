@@ -1,6 +1,6 @@
 # What Evo's dead leave behind, and how its children grow
 
-In the plainest world of Evo a dead creature feeds nobody, and a child can do from birth what its parent can. Two options change that: the dead lie for a minute as food for others, and a child starts small and has to grow. The launcher's worlds of one family have the first and not the second. This page tells what a body holds, who may eat from it, and what being young costs.
+In the plainest world of Evo a dead creature feeds nobody, and a child can do from birth what its parent can. Two options change that: the dead lie for a minute as food for others, and a child starts small and has to grow. The launcher's four worlds of one family have the first and not the second; its OPEN WORLD has neither. This page tells what a body holds, who may eat from it, and what being young costs.
 
 ## Table of contents
 
@@ -19,7 +19,8 @@ In the plainest world of Evo a dead creature feeds nobody, and a child can do fr
 | --- | --- | --- |
 | The launcher's ONE LINE, MAZE, RIFT and RIVER, and `--one-founder --habitat regions` in the lab's own program | on | off |
 | Every other new world | off | off |
-| A stored world, OPEN WORLD among them | as its file says | as its file says |
+| The launcher's OPEN WORLD, also when you send a creature there | off | off |
+| A stored world of your own | as its file says | as its file says |
 
 `--carcasses` and `--growth`, each with `on` or `off`, choose for yourself:
 
