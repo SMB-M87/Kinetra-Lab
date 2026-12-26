@@ -16,12 +16,13 @@ Before a change can be merged, one light has to be green. Behind it stand a few 
 
 ## One light
 
-A change may enter `main` only when `checks` is green. That job tests nothing itself. It looks at the results of the others and says yes in two cases:
+A change may enter `main` only when `checks` is green. That job tests nothing itself. It looks at the results of the others and says yes in three cases:
 
 - everything was built and tested, and all of it passed: Linux, both Windows builds and the web page;
-- the change cannot break the build, and the quick inspections passed.
+- the change cannot break the build, and the quick inspections passed;
+- it is a [merge train](#a-step-of-a-merge-train), and the full run of its branch passed on the same files.
 
-Anything else is a no, also a job that was cancelled. Only a pull request that does not go into `main` yet, a [step of a merge train](#a-step-of-a-merge-train), passes without a build it would need, and its light has another name.
+Anything else is a no, also a job that was cancelled. Only a step of such a train, which does not go into `main` yet, passes without a build it would need, and its light has another name.
 
 There is a trap here. GitHub treats a required job that was *skipped* as passed. So `checks` always runs, even when the whole run is cancelled (`if: always()`), and then it fails.
 
@@ -36,7 +37,7 @@ The job `changes` needs no build. It runs for every change, also one that only t
 - **No comments in the code.** Explanations belong in the documentation ([why](Work-agent-guide#documentation-in-lab)).
 - **The explain cards match their source.** The cards that you see in the labs are written in `labs/<lab>/docs/cards.md` and turned into code. Whoever changes a card has to do that step too.
 - **Workflows are written correctly.** If a workflow changed, *actionlint* reads all of them. The program is downloaded and compared with a known fingerprint before it runs.
-- **Links lead somewhere.** When nothing is built, this job also checks the links in the documentation. Otherwise the Linux build does.
+- **Links lead somewhere.** When nothing is built, this job also checks the links in the documentation. Otherwise the jobs `build-1`, `build-2` and `headless` of `linux` do.
 
 The link check fetches the branch `wiki` of both repositories, so that a link from `main` into the wiki is really looked up. The pages on that branch have a check of their own there.
 
@@ -52,11 +53,11 @@ A change that only moves Lab to a newer Kinetra is judged by what changed in Kin
 
 ## A step of a merge train
 
-Sometimes several pull requests belong together, or touch the same files. They then ride one *merge train*: each is merged into a shared branch, `integration/<concept>`, and that branch goes into `main` as one pull request. If every step were built in full, and the whole again at the end, the machines would do the same work many times while other changes wait.
+Sometimes several pull requests belong together, or touch the same files. They then ride one *merge train*: each is merged into a shared branch, `integration/<concept>`, and that branch goes into `main` as one pull request. If each step had to wait for a full build before its merge, the others would wait with it.
 
-So a pull request into a branch that starts with `integration/` is not built, whatever it changes. Only the [quick inspections](#the-quick-inspections) run, the links included. The train's own pull request into `main` gets the full run, once, on everything together. Two things follow for whoever works on a step:
+So a pull request into a branch that starts with `integration/` is not built, whatever it changes. Only the [quick inspections](#the-quick-inspections) run, the links included. After its merge the shared branch gets the full run that a pull request gets, under the light `checks (train)`. A fault thus shows at the step that brought it, and the next step repairs it. The train's own pull request into `main` waits for the last of those runs and takes over its result, or builds everything itself when that run would prove too little. [Kinetra's page on merge trains](https://github.com/SMB-M87/Kinetra/wiki/Work-workflow-lab#merge-trains) has the exact cases. Two things follow for whoever works on a step:
 
-- **Build and test it yourself,** and write the commands and results in the description. CI gives no evidence that a step even compiles. The formatter's check is part of the Linux build, so it does not run either.
+- **Build and test it yourself,** and write the commands and results in the description. Before the merge CI gives no evidence that a step even compiles, or that the formatter agrees with it.
 - **Open the train's pull request after the last step is merged.** Each step that is merged while it is open cancels its run and starts a new one.
 
 The light of a step is called `checks (train step)`, and that name is a lock. A step can end up aimed at `main` after all: someone changes its target, or GitHub does so when the shared branch is deleted. Its green light would then stand for a build that never happened. Because `main` asks for `checks`, and the step never got a light of that name, it is refused. Changing the target starts no new run. Merge `main` into the step's branch and push; then the full run follows.
@@ -75,13 +76,15 @@ For the same reason CI never fetches anything by a name that the pull request ch
 
 If you push again to a pull request, the run of the push before it is cancelled. Nobody needs that result any more.
 
-On `main` every run finishes. Each belongs to a merge, and if one breaks something you want to know which. It is not enough to switch cancelling off. With one shared queue GitHub keeps only the newest waiting run, so a third merge would push out the second. That is why each run on `main` has a queue of its own.
+On `main`, and on the shared branch of a merge train, every run finishes. Each belongs to a merge, and if one breaks something you want to know which. It is not enough to switch cancelling off. With one shared queue GitHub keeps only the newest waiting run, so a third merge would push out the second. That is why each of these runs has a queue of its own.
 
 ## Caches and pinned versions
 
-Compiling everything takes long, so a program called ccache keeps what was compiled before. Every run may use the cache of `main`, but only a run *on* `main` stores one. A cache made by a pull request is of no use to others, and GitHub has only 10 GB. If each pull request stored one, they would push out the cache that everybody uses.
+Compiling everything takes long, so a program called ccache keeps what was compiled before. Every run may use the cache of `main`, and each run on `main` stores a new one. A pull request stores one only when it had to compile at least a tenth of the files anew, for instance after a change to a header that many files use. Its next push then finds that work done. In other cases a copy would gain little, and GitHub has only 10 GB: too many copies push out the cache of `main` that everybody uses.
 
-Each entry of `linux` has a cache of its own, limited by `CCACHE_MAXSIZE`. A cache smaller than the build throws files away before the next run can use them, and most of the project is then compiled again every time. A run also stores its new files beside the old ones, so the limit needs room above one full build. The three entries for the [sanitizers](Work-ci-jobs#linux) and the one for coverage need 280 to 290 MB for a full build and may hold 400 MB. The others may hold 100 MB.
+Jobs that build the same thing share one cache, and only the first of them stores it: the two halves of the Linux build, the three parts of the [sanitizers](Work-ci-jobs#linux), and the three parts of each Windows compiler.
+
+`CCACHE_MAXSIZE` limits each cache. One that is smaller than the build throws files away before the next run can use them, and much of the project is then compiled again every time. A run also stores its new files beside the old ones, so the limit needs room above one full build. The sanitizers and coverage need 280 to 290 MB for a full build and may hold 400 MB. The full builds on Linux and Windows may hold 250 MB, the others 100 MB.
 
 Tools that judge the code have a fixed version, so that a run today and one tomorrow say the same:
 

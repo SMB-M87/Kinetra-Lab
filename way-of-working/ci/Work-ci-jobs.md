@@ -19,28 +19,29 @@ If a change can break something, CI builds and tests the project on Linux, on Wi
 
 | Job | Pull request | `main`, or started by hand |
 | --- | --- | --- |
-| `linux`: build, clang-tidy | Yes | Yes |
+| `linux`: build, headless, clang-tidy | Yes | Yes |
 | `linux`: sanitizers, fuzz, coverage | No | Yes |
 | `windows`: two compilers | Yes | Yes |
 | `web` | Yes | Yes |
 | `bench` | No | Yes |
 | The soak and slow tests | No | Yes, in `linux` and `windows` |
 
-The left column keeps the wait short. What only `main` runs can still fail after a merge; the [watch](Tools-ci) then opens an issue.
+The shared branch of a [merge train](Work-ci-gate#a-step-of-a-merge-train) gets the left column after every step. That column keeps the wait short. What only `main` runs can still fail after a merge; the [watch](Tools-ci) then opens an issue.
 
 All parts of a job run side by side, and one that fails does not stop the others. The second may show another fault, and then you repair both at once.
 
 ## linux
 
-Five parts, on Ubuntu 24.04 with the compiler that comes with it. Each has its own machine, and the sanitizers have three:
+Six parts, on Ubuntu 24.04 with the compiler that comes with it. Each has its own machine; the build has two, and the sanitizers have three:
 
-- **build** checks the formatting and the links, builds the logic without a window, and then builds everything and runs the tests. The labs draw with software, so no graphics card is needed. It also checks that tests get their keys and clicks from a [made-up input](https://github.com/SMB-M87/Kinetra/wiki/Tools-testing#rules-for-tests) and never from the real machine. At the end it checks that [no quick test has become slow](Work-agent-guide-verification-quick#the-check-in-ci).
+- **build** builds everything and runs the tests. The entries `build-1` and `build-2` each build all of it and run half of the tests. The labs draw with software, so no graphics card is needed. The first also checks the formatting, and that tests get their keys and clicks from a [made-up input](https://github.com/SMB-M87/Kinetra/wiki/Tools-testing#rules-for-tests) and never from the real machine. At the end each checks for its own half that [no quick test has become slow](Work-agent-guide-verification-quick#the-check-in-ci).
+- **headless** builds the logic without a window and runs its tests.
 - **clang-tidy** looks for likely mistakes in the C++ files that changed ([clang-tidy](Tools-tidy)).
 - **sanitizers** runs the tests in a build that watches every access to memory and every index into a standard container. The second check is needed because a write past the end of an array can land in the next member of the same object, which is valid memory. Both find faults that otherwise may do no visible harm for a long time. The entries `sanitizers-1`, `sanitizers-2` and `sanitizers-3` each build everything and run a third of the tests.
 - **fuzz** feeds i4sim's readers of factory floors with damaged files for 20 seconds. They may refuse such a file, but not crash.
 - **coverage** measures which lines the tests run ([coverage report](Tools-coverage)).
 
-The sanitizers slow every test down, and the tests already keep all four cores of a machine busy, so only more machines make them finish sooner. The tests are divided by their place in CTest's list: each entry takes every third test, and each starts one place later (`ctest -I 1,,3`, `-I 2,,3` and `-I 3,,3`). A division by label would leave one part nearly as long as the whole, because the few labels for long tests hold most of the time. By place, a new test falls into a part by itself. A test that prepares files for another may run in more than one. For a fourth entry, change the matrix, the step's condition and the stride together; `tools/ci/tests` fails when a test would be lost or run twice.
+The tests already keep all four cores of a machine busy, so only more machines make them finish sooner. That is why the build, the sanitizers and [Windows](#windows) divide them. They go by their place in CTest's list: with three entries each takes every third test, and each starts one place later (`ctest -I 1,,3`, `-I 2,,3` and `-I 3,,3`). A division by label would leave one part nearly as long as the whole, because the few labels for long tests hold most of the time. By place, a new test falls into a part by itself. A test that prepares files for another may run in more than one. To add an entry, change the matrix, the step's condition and the stride together; `tools/ci/tests` fails when a test would be lost or run twice.
 
 The *soak* tests play very long. They are left out under the sanitizers, where they would take most of an hour and reach no code that shorter tests miss. The soak and slow tests have test presets of their own, `ci-slow` here and `windows-native-slow` on Windows. These print everything a test writes, also when it passes, because some of these tests measure something, and a figure from a good run is what you compare a bad one with. The other presets show only the output of a test that fails. Tests with the label `release-shot` never run in CI at all: they check the [choice of a film scene](Tools-capture-releases-v0_3_0#why-a-shot-can-go-stale) and not the code.
 
@@ -58,9 +59,9 @@ Three details matter here:
 
 ## windows
 
-Two builds on Windows, and both are required. One uses GCC (`UCRT64`), the other Clang (`CLANG64`), each with its own standard library. Each finds faults that the other lets pass. [Windows](Shared-windows#continuous-integration) tells more about the choice.
+Two builds on Windows, and both are required. One uses GCC (`UCRT64`), the other Clang (`CLANG64`), each with its own standard library. Each finds faults that the other lets pass. Both run on three machines, and each of those builds everything and runs [a third of the tests](#linux). [Windows](Shared-windows#continuous-integration) tells more about the choice.
 
-They run in MSYS2, which gives Windows the tools of Linux. MSYS2 always installs the newest compiler. A new one may therefore break a build that nobody touched, and that is meant to show in a pull request and not later.
+They run in MSYS2, which gives Windows the tools of Linux. MSYS2 always installs the newest compiler. A new one may therefore break a build that nobody touched, and that is meant to show in a pull request and not later. It also makes the [compiler cache](Work-ci-gate#caches-and-pinned-versions) useless until a run has stored a new one, so on such a day the Windows jobs take much longer.
 
 Its servers stall now and then, so the installation is tried twice. The second try installs in *another folder*, because the first leaves a half-finished one behind and the setup refuses to install over it. Keep both steps the same apart from that folder.
 
@@ -68,7 +69,9 @@ Windows itself has no OpenGL 3.3 on these machines. The job therefore puts Mesa'
 
 ## web
 
-Builds the page with Emscripten, packs it as it will be published, and opens it in a real browser ([web page tests](Tools-web)). It also plays the stored weights of [Dotio's agent](Dotio-agent) and compares the outcome with a recorded table, because a browser must compute the same as a desktop. For the same reason it checks under node that a [stored Evo world](Evo-tests-storage#stop-store-go-on) goes on as in the native build.
+Two jobs build the page with Emscripten. `web (site)` packs it as it will be published, and opens it in a real browser ([web page tests](Tools-web)). It also plays the stored weights of [Dotio's agent](Dotio-agent) and compares the outcome with a recorded table, because a browser must compute the same as a desktop. For the same reason it checks under node that a [stored Evo world](Evo-tests-storage#stop-store-go-on) goes on as in the native build.
+
+`web (frame-time)` measures how long Evo takes per picture on a slowed processor. The figure is only recorded and cannot turn the job red. It has a job of its own because measuring is slow.
 
 The same steps for the Emscripten compiler are in the release workflow. Keep the two alike.
 
@@ -80,7 +83,7 @@ It reads the list of experiments from `charts.json`, the same file the page uses
 
 ## When a test fails
 
-A test that fails leaves its log, its random start and its last events in a folder. The `build` part and the Windows jobs keep that folder as `failure-evidence-…` with the run. With the random start you can play the same thing on your own machine. [Troubleshooting](https://github.com/SMB-M87/Kinetra/wiki/Work-workbench) tells how to read such a log.
+A test that fails leaves its log, its random start and its last events in a folder. The `build` and `headless` parts and the Windows jobs keep that folder with the run, each under its own name `failure-evidence-…`. With the random start you can play the same thing on your own machine. [Troubleshooting](https://github.com/SMB-M87/Kinetra/wiki/Work-workbench) tells how to read such a log.
 
 The folder has to be set before CMake runs for the first time, because the tests that start a whole program get it at that moment.
 

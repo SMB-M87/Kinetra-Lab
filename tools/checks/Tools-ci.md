@@ -73,7 +73,7 @@ The commit that the site shows comes from the line "main at …" on the live fro
 - **Keep the title "CI red on main".** The watch finds its own issue by it, and Kinetra's `merge_pr.py` looks for the same title (`TITLE` here, `WATCH_TITLES` there). Change both together.
 - **A new job that should not count** goes into `IGNORED`.
 - **A new step that only prepares the machine** goes into `INFRA_STEPS`, or its failure looks like a fault in the code.
-- **The names of the jobs** in `ci.yml`, such as `linux (build)`, are read by the script. Rename them there and here.
+- **The names of the jobs** in `ci.yml`, such as `linux (build-1)`, are read by the script. Rename them there and here.
 
 The scripts need only Python and the GitHub CLI.
 
