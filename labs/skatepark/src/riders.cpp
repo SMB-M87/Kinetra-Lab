@@ -32,8 +32,8 @@ constexpr std::size_t longest = 18 * second;
 constexpr std::size_t longest_stop = 4 * second;
 constexpr int most_tries = 5, most_looks = 8, settling_ticks = 60, rolls_off_ticks = 72, warming_rounds = 80,
               stops_ticks = 240, most_other_stops = 2;
-constexpr float far_enough = 5, last_stretch = 0.6f, on_the_run_up = 2, escape_reach = 8, near_enough = 20,
-                off_too_long = 0.3f;
+constexpr float far_enough = 5, last_stretch = 0.6f, on_the_run_up = 2, one_go = 20, spare_seconds = 2,
+                escape_reach = 8, near_enough = 20, off_too_long = 0.3f;
 constexpr float at_rest = 0.05f, rest_long_enough = 0.3f, flat_enough = 0.97f, slow = 0.3f;
 constexpr float nearest_start = 0.8f, beyond_start = 1, widest_start = 0.35f, farthest_pop = 1.2f;
 constexpr float front_wheels =
@@ -191,15 +191,18 @@ std::optional<Riders::Wish> Riders::wish(const Planned &rider, Vec2 place) {
         std::ranges::count_if(best->run_ups, [](float run_up) { return run_up <= far_enough; });
     const int any = kinetra::uniform_index(random_, static_cast<int>(best->run_ups.size()));
     const int run_up = std::max(any, static_cast<int>(comfortable) - 1);
-    return Wish{.line = *best,
-                .run_up = best->run_ups[static_cast<std::size_t>(run_up)],
-                .aside = best->reach() * kinetra::uniform_signed_unit(random_)};
+    Wish wish{.line = *best,
+              .run_up = best->run_ups[static_cast<std::size_t>(run_up)],
+              .aside = best->reach() * kinetra::uniform_signed_unit(random_)};
+    if (!lines_.level(wish.start()))
+        wish.aside = 0;
+    return wish;
 }
 
 void Riders::miss(Planned &rider, const Plan &plan) {
     if (plan.line)
         ++tried_[plan.line->number].misses;
-    else if (rider.wish && ++rider.wish->tries > most_tries) {
+    if ((!plan.line || plan.in_one_go()) && rider.wish && ++rider.wish->tries > most_tries) {
         ++tried_[rider.wish->line.number].misses;
         rider.wish.reset();
     }
@@ -207,21 +210,26 @@ void Riders::miss(Planned &rider, const Plan &plan) {
 
 std::optional<Plan> Riders::plan_lined_up(const Planned &rider, const Rider &from) {
     const Vec2 place = place_of(from), going = direction_of(from);
-    const Line *best = cheapest(rider, place, [place](const Line &line) {
+    const Line *best = cheapest(rider, place, [place, rolls = from.speed() >= slow](const Line &line) {
         const float behind = -line.along(place) - line.half_length;
         const float off = std::abs(line.aside(place)) - line.reach();
         return behind >= nearest_start && behind <= line.run_ups.back() + beyond_start &&
-               off <= behind * widest_start;
+               off <= behind * widest_start && (rolls || !line.uphill);
     });
     if (!best)
         return std::nullopt;
     Plan plan{.line = *best, .aside = std::clamp(best->aside(place), -best->reach(), best->reach())};
-    plan.pop = best->hop || kinetra::uniform_index(random_, 3) == 0;
-    plan.speed = kinetra::uniform_between(random_, 3, 7);
-    plan.pop_before =
-        kinetra::uniform_between(random_, front_wheels + plan.speed * pop_builds_up, farthest_pop);
+    draw_crossing(plan, *best);
     plan.back_off = kinetra::dot(going, best->way) < 0;
     return plan;
+}
+
+void Riders::draw_crossing(Plan &plan, const Line &line) {
+    plan.pop = line.hop || (!line.uphill && kinetra::uniform_index(random_, 3) == 0);
+    plan.speed =
+        line.uphill ? kinetra::uniform_between(random_, 1.5f, 3) : kinetra::uniform_between(random_, 3, 7);
+    plan.pop_before =
+        kinetra::uniform_between(random_, front_wheels + plan.speed * pop_builds_up, farthest_pop);
 }
 
 std::optional<Plan> Riders::plan_line(Planned &rider, Vec2 place) {
@@ -229,16 +237,24 @@ std::optional<Plan> Riders::plan_line(Planned &rider, Vec2 place) {
         rider.wish = wish(rider, place);
     if (!rider.wish)
         return std::nullopt;
-    const auto &[line, run_up, aside, tries] = *rider.wish;
+    const auto &wish = *rider.wish;
+    const Line &line = wish.line;
     Plan plan{.speed = kinetra::uniform_between(random_, 2, 5)};
     plan.seconds = kinetra::uniform_between(random_, 3, 5);
-    const Vec2 last = line.at(-line.half_length - run_up * last_stretch, aside);
-    plan.route = lines_.route(place, line.at(-line.half_length - run_up, aside));
+    plan.route = lines_.route(place, wish.start());
     if (plan.route.empty()) {
         ++tried_[line.number].misses;
         rider.wish.reset();
         return std::nullopt;
     }
+    if (const float way = kinetra::polyline_length(place, plan.route); line.uphill && way < one_go) {
+        plan.line = line;
+        plan.aside = wish.aside;
+        draw_crossing(plan, line);
+        plan.seconds = way / plan.speed + spare_seconds;
+        return plan;
+    }
+    const Vec2 last = wish.start(last_stretch);
     if (kinetra::distance(place, last) > on_the_run_up)
         plan.route.push_back(last);
     return plan;
@@ -312,6 +328,10 @@ void Riders::choose_way(Plan &plan, const Rider &from) {
     plan.back_off = kinetra::uniform_unit(random_) < back_off;
 }
 
+bool Riders::near_a_climb(const Planned &rider, Vec2 place) const {
+    return rider.wish && rider.wish->line.uphill && kinetra::distance(place, rider.wish->start()) < one_go;
+}
+
 std::optional<Plan> Riders::idea(Planned &rider, const Rider &from) {
     const Vec2 place = place_of(from);
     const bool late = rider.handover < tick_ + hurry;
@@ -322,7 +342,8 @@ std::optional<Plan> Riders::idea(Planned &rider, const Rider &from) {
         return Plan{.restart = true};
     if (from.speed() < slow && rider.setbacks % 2 == 1)
         return plan_wriggle(rider.setbacks / 2);
-    if (kinetra::uniform_index(random_, held_up(rider) > restless ? 4 : late ? 2 : 1) == 0)
+    const int chances = held_up(rider) > restless ? 4 : late ? 2 : 1;
+    if ((late || !near_a_climb(rider, place)) && kinetra::uniform_index(random_, chances) == 0)
         if (auto plan = plan_lined_up(rider, from))
             return plan;
     const bool escape = held_up(rider) > restless || (late && kinetra::uniform_index(random_, 2) == 0);

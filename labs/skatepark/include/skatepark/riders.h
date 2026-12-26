@@ -77,6 +77,10 @@ class Riders {
         Line line;
         float run_up{}, aside{};
         int tries{};
+
+        kinetra::Vec2 start(float share = 1) const {
+            return line.at(-line.half_length - run_up * share, aside);
+        }
     };
     struct Crossing {
         std::uint64_t tick{};
@@ -113,11 +117,13 @@ class Riders {
     std::optional<Wish> wish(const Planned &rider, kinetra::Vec2 place);
     template <typename Fits> const Line *cheapest(const Planned &rider, kinetra::Vec2 place, Fits fits);
     std::optional<Plan> plan_lined_up(const Planned &rider, const Rider &from);
+    void draw_crossing(Plan &plan, const Line &line);
     std::optional<Plan> plan_line(Planned &rider, kinetra::Vec2 place);
     bool looks_free(const Planned &rider, kinetra::Vec2 from, kinetra::Vec2 to, float speed,
                     std::uint64_t leaves) const;
     std::optional<Plan> plan_escape(const Planned &rider, kinetra::Vec2 place, std::uint64_t leaves);
     Plan plan_wriggle(std::uint64_t turn);
+    bool near_a_climb(const Planned &rider, kinetra::Vec2 place) const;
     std::optional<Plan> idea(Planned &rider, const Rider &from);
     std::uint64_t held_up(const Planned &rider) const;
     std::uint64_t waiting() const;
