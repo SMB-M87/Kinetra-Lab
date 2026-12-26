@@ -293,3 +293,32 @@ TEST_CASE(
         CHECK(line.ends_with(" " + caption));
     }
 }
+
+TEST_CASE("the written list counts seconds from the tick it began at, and has a dash for a scene without a "
+          "creature (#647)") {
+    evo::ListedScene listed;
+    auto &story = listed.scene.story;
+    listed.number = 1;
+    listed.steps = 1200;
+    story.tick = 36002;
+    story.told_at = 36003;
+    story.kind = StoryKind::fire_lit;
+    story.place = {-5.04f, 12.5f};
+    story.first = true;
+    evo::SceneList list{.began = 36000, .scenes = {listed}};
+    listed.number = 2;
+    listed.steps = 720;
+    story.tick = 49962;
+    story.told_at = 49963;
+    story.first = false;
+    list.scenes.push_back(listed);
+    std::ostringstream out;
+    evo::print_scenes(out, list);
+    CHECK(
+        out.str() ==
+        "scene     tick  seconds  film from   for  kind          place             creature  caption\n"
+        "    1    36002      0.0        0.0  20.1  fire_lit      -5.0,12.5         -         The first fire "
+        "here is lit.\n"
+        "    2    49962    232.7      228.7  16.0  fire_lit      -5.0,12.5         -         A fire is "
+        "lit.\n");
+}
