@@ -9,7 +9,7 @@ namespace {
 using kinetra::Vec2;
 
 constexpr float back_off_seconds = 3.5f, rolling_back = 0.6f;
-constexpr float sight = 2.5f, line_sight = 1.5f, reached = 0.8f;
+constexpr float sight = 2.5f, line_sight = 1.5f;
 constexpr float steer_gain = 2.5f, too_slow = 0.3f, slow_enough = 1;
 constexpr float sharp_turn = 0.8f, turning_speed = 2, speed_slack = 0.25f;
 constexpr float cross_seconds = 7, reach_seconds = 4.5f;

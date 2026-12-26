@@ -89,7 +89,7 @@ class Riders {
         std::vector<std::uint32_t> rides{}, chosen{};
         std::vector<Crossing> coming{};
         RideControls given{};
-        kinetra::Vec2 start{};
+        kinetra::Vec2 start{}, start_way{};
         Stay stay{};
     };
     enum class Verdict { going, failed, succeeded };
@@ -102,8 +102,11 @@ class Riders {
     std::optional<Plan> plan_lined_up(const Planned &rider, const Rider &from);
     std::optional<Plan> plan_line(Planned &rider, kinetra::Vec2 place);
     bool looks_free(const Planned &rider, kinetra::Vec2 from, kinetra::Vec2 to, float speed) const;
-    std::optional<Plan> plan_escape(const Planned &rider, kinetra::Vec2 place);
+    bool clear_of_other_starts(const Planned &rider, kinetra::Vec2 place) const;
+    bool leaves_the_stuck_room(const Planned &rider, kinetra::Vec2 rest) const;
+    std::optional<Plan> plan_escape(const Planned &rider, const Rider &from);
     Plan plan_wriggle(std::uint64_t turn);
+    bool restart_helps(const Planned &rider, const Rider &from) const;
     std::optional<Plan> idea(Planned &rider, const Rider &from);
     std::uint64_t held_up(const Planned &rider) const;
     std::uint64_t waiting() const;
