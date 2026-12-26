@@ -42,16 +42,37 @@ namespace {
 std::atomic<std::size_t> allocations{};
 }
 
-[[gnu::noinline]] void *operator new(std::size_t size) {
+[[gnu::noinline]] void *operator new(std::size_t size, const std::nothrow_t &) noexcept {
     ++allocations;
-    if (void *memory = std::malloc(size > 0 ? size : 1))
+    return std::malloc(size > 0 ? size : 1);
+}
+[[gnu::noinline]] void *operator new(std::size_t size) {
+    if (void *memory = operator new(size, std::nothrow))
         return memory;
     throw std::bad_alloc{};
+}
+[[gnu::noinline]] void *operator new[](std::size_t size, const std::nothrow_t &) noexcept {
+    return operator new(size, std::nothrow);
+}
+[[gnu::noinline]] void *operator new[](std::size_t size) {
+    return operator new(size);
 }
 [[gnu::noinline]] void operator delete(void *memory) noexcept {
     std::free(memory);
 }
 [[gnu::noinline]] void operator delete(void *memory, std::size_t) noexcept {
+    std::free(memory);
+}
+[[gnu::noinline]] void operator delete(void *memory, const std::nothrow_t &) noexcept {
+    std::free(memory);
+}
+[[gnu::noinline]] void operator delete[](void *memory) noexcept {
+    std::free(memory);
+}
+[[gnu::noinline]] void operator delete[](void *memory, std::size_t) noexcept {
+    std::free(memory);
+}
+[[gnu::noinline]] void operator delete[](void *memory, const std::nothrow_t &) noexcept {
     std::free(memory);
 }
 
@@ -517,6 +538,56 @@ TEST_CASE("pursuit's clear test costs an agent no allocation per tick (#247)") {
     CAPTURE(without);
     CAPTURE(with);
     CHECK(with <= without);
+}
+
+TEST_CASE("the allocation counter counts every form of new that its delete frees (#1766)") {
+    constexpr std::size_t size = 24;
+    const std::size_t before = allocations;
+    operator delete(operator new(size), size);
+    operator delete(operator new(size, std::nothrow), size);
+    operator delete[](operator new[](size), size);
+    operator delete[](operator new[](size, std::nothrow), size);
+    CHECK(allocations - before == 4);
+}
+
+TEST_CASE("each form of new counts once, and each form of delete takes its memory back uncounted (#1766)") {
+    constexpr std::size_t size = 24;
+    const auto counted = [](const auto &act) {
+        const std::size_t before = allocations;
+        act();
+        return allocations - before;
+    };
+    void *memory = nullptr;
+    const auto plain = [&] { memory = operator new(size); };
+    const auto quiet = [&] { memory = operator new(size, std::nothrow); };
+    const auto array = [&] { memory = operator new[](size); };
+    const auto quiet_array = [&] { memory = operator new[](size, std::nothrow); };
+
+    CHECK(counted(plain) == 1);
+    CHECK(counted([&] { operator delete(memory); }) == 0);
+    CHECK(counted(quiet) == 1);
+    CHECK(counted([&] { operator delete(memory, std::nothrow); }) == 0);
+    CHECK(counted(quiet) == 1);
+    CHECK(counted([&] { operator delete(memory); }) == 0);
+    CHECK(counted(array) == 1);
+    CHECK(counted([&] { operator delete[](memory); }) == 0);
+    CHECK(counted(quiet_array) == 1);
+    CHECK(counted([&] { operator delete[](memory, std::nothrow); }) == 0);
+    CHECK(counted(quiet_array) == 1);
+    CHECK(counted([&] { operator delete[](memory); }) == 0);
+}
+
+TEST_CASE("the buffer of a stable algorithm is counted and goes back whole (#1766)") {
+    std::vector<int> numbers(1000);
+    for (std::size_t i = 0; i < numbers.size(); ++i)
+        numbers[i] = int(i);
+    const std::size_t before = allocations;
+    const auto odd = std::stable_partition(numbers.begin(), numbers.end(), [](int n) { return n % 2 == 0; });
+    const std::size_t during = allocations - before;
+    CHECK(during > 0);
+    CHECK(odd - numbers.begin() == 500);
+    CHECK(std::is_sorted(numbers.begin(), odd));
+    CHECK(std::is_sorted(odd, numbers.end()));
 }
 
 TEST_CASE("pursuit past a corner in the open calls the clear test and allocates nothing (#247)") {
