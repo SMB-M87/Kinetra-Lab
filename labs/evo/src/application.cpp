@@ -203,6 +203,7 @@ void Application::rename_selected(std::string_view text) {
     const auto *creature = selected();
     if (!creature)
         return;
+    give_camera_back();
     const auto name = creature_name(text);
     const auto start = name.find_first_not_of(' ');
     if (start == std::string::npos)
@@ -380,9 +381,7 @@ void Application::begin(World begun, std::uint32_t seed) {
     clusters_.clear();
     next_cluster_tick_ = 0;
     next_cluster_ = 0;
-    director_.clear();
-    if (documentary_)
-        director_.observe(world_, named_creatures());
+    begin_documentary();
     sample();
     turn_minute();
 }
@@ -538,13 +537,22 @@ void Application::set_documentary(bool on) {
     if (on == documentary_)
         return;
     documentary_ = on;
-    director_.clear();
+    begin_documentary();
     if (on) {
-        camera_locked_ = following_line_ = return_to_overview_ = false;
-        director_.observe(world_, named_creatures());
+        if (following_line_)
+            clear_selection();
+        camera_locked_ = return_to_overview_ = false;
     }
     if (executed)
         executed(documentary_command(on));
+}
+
+void Application::begin_documentary() {
+    director_.clear();
+    scene_place_ = {};
+    glided_ = 0;
+    if (documentary_)
+        director_.observe(world_, named_creatures());
 }
 
 const Creature *Application::scene_subject() const {
@@ -564,10 +572,10 @@ std::vector<NamedCreature> Application::named_creatures() const {
     return named;
 }
 
-void Application::film(double elapsed, kinetra::Camera2D &camera) {
+void Application::film(double elapsed, bool running, kinetra::Camera2D &camera) {
     if (!documentary_)
         return;
-    if (!time_.paused() && !ended()) {
+    if (running && !ended()) {
         glided_ += elapsed;
         if (director_.advance(elapsed, world_, camera_view(camera))) {
             glide_from_ = camera;
@@ -580,7 +588,7 @@ void Application::film(double elapsed, kinetra::Camera2D &camera) {
     if (const auto *subject = scene_subject())
         scene_place_ = drawn(*subject).position;
     camera.position = scene_place_;
-    camera.pixels_per_unit = line_zoom;
+    camera.pixels_per_unit = std::max(line_zoom, fit_zoom(camera.viewport));
     if (glided_ < glide_seconds) {
         const float share = kinetra::ease_in_out_cubic(static_cast<float>(glided_ / glide_seconds));
         camera.pixels_per_unit =
@@ -647,6 +655,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         return_to_overview_ = from_overview;
     if (time_.speed_index() != 0)
         fast_ = 1;
+    const bool running = !ended() && (!time_.paused() || time_.running_to());
     run_.follow_rate(time_.rate(static_cast<double>(ups)) * fast_);
     const auto ticks =
         run_.advance(elapsed, time_.limit(tick_limit), ended() ? kinetra::RunMode::paused : time_.mode());
@@ -728,7 +737,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         camera.position = overview_position(camera.pixels_per_unit);
         zoom.observe(camera);
     }
-    film(elapsed, camera);
+    film(elapsed, running, camera);
     if (world_.open_terrain()) {
         constexpr float limit = OpenTerrain::coordinate_limit - OpenTerrain::tile_size;
         camera.position.x = std::clamp(camera.position.x, -limit, limit);
@@ -935,9 +944,9 @@ void Application::change_rule(LiveRule rule, float value) {
         throw std::invalid_argument("hunters: this world has no nights");
     if (value == this->rule(rule))
         return;
+    set_rule(rule, value);
     if (rule != LiveRule::speed)
         give_camera_back();
-    set_rule(rule, value);
     if (executed)
         executed(rule_command(rule, value));
 }

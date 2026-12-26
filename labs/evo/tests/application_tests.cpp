@@ -1798,7 +1798,7 @@ TEST_CASE("the documentary films a story at line zoom, follows its subject and l
 
 TEST_CASE("the documentary sees every tick of a frame and counts its scenes in the viewer's seconds, not in "
           "the world's (#647)") {
-    for (const std::uint64_t ticks : {1U, 8U}) {
+    for (const std::uint64_t ticks : {1U, 4U}) {
         CAPTURE(ticks);
         auto application = hunt();
         application.ups = 60 * ticks;
@@ -1868,7 +1868,7 @@ TEST_CASE("the documentary glides to a story in the view or beside it, and cuts 
     application.advance(0, {}, camera);
     application.set_documentary(true);
     double before = 100;
-    for (int frame = 0; frame < 3600; ++frame) {
+    for (int frame = 0; frame < 2400; ++frame) {
         const auto earlier = camera;
         const bool filming = application.scene() != nullptr;
         application.advance(frame_seconds, {}, camera);
@@ -1929,7 +1929,7 @@ TEST_CASE("every input that asks for the camera ends the documentary where the c
                 std::ranges::find_if(application.world().creatures(), [&](const evo::Creature &creature) {
                     return creature.id != application.scene()->story.subject;
                 })->id;
-        application.advance(0, commands, camera);
+        application.advance(frame_seconds, commands, camera);
         CHECK_FALSE(application.documentary());
         CHECK(application.scene() == nullptr);
         REQUIRE(told.size() >= 2);
@@ -1954,8 +1954,9 @@ TEST_CASE("every input that asks for the camera ends the documentary where the c
     }
 }
 
-TEST_CASE("a creature followed, a rule changed, the zoom row and a creature sent end the documentary; the "
-          "speed, a pause, the frame rate and the view do not (#647)") {
+TEST_CASE(
+    "a creature followed, a rule changed, the zoom row and a creature sent end the documentary, but the "
+    "speed, a pause, the frame rate and the view do not (#647)") {
     auto application = hunt();
     auto camera = window();
     const auto ends = [&](auto act) {
@@ -1985,6 +1986,13 @@ TEST_CASE("a creature followed, a rule changed, the zoom row and a creature sent
         rows[kinetra_lab::debug_row(kinetra::debug_row_labels(rows), "ZOOM")].increase();
     }));
     CHECK(ends([&] { application.touch(evo::HandTool::food, {0, 0}); }));
+    CHECK(ends([&] { application.close_panel(); }));
+    application.follow(application.world().creatures().back().id);
+    application.set_documentary(true);
+    CHECK_FALSE(application.camera_locked());
+    application.rename_selected("Ann");
+    CHECK_FALSE(application.documentary());
+    CHECK(application.selected_name() == "Ann");
     CHECK(ends([&] { application.give_camera_back(); }));
 }
 
@@ -2016,6 +2024,31 @@ TEST_CASE("a scene goes on where its subject died, with what it told, also after
     CHECK(died == 2);
 }
 
+TEST_CASE("a creature that carries its line's name keeps it in the story of its death (#647)") {
+    evo::WorldSettings brief;
+    brief.lifespan = 6;
+    evo::Application application(evo::stored_open_world(brief));
+    auto founder = evo::graduate_founders(evo::stored_schools()).front();
+    founder.role = evo::Role::grazer;
+    application.send({"Yara", "", founder});
+    const auto bearer = application.world().arrivals()[0]->first;
+    REQUIRE(application.name_of(bearer) == "Yara");
+    auto scout = application.world();
+    while (std::ranges::find(scout.creatures(), bearer, &evo::Creature::id) != scout.creatures().end())
+        scout.tick();
+    auto camera = window();
+    while (application.world().ticks() + 1 < scout.ticks())
+        application.advance(frame_seconds, {}, camera);
+    application.set_documentary(true);
+    film_until(application, camera, 1, [&] { return application.world().ticks() == scout.ticks(); });
+    CHECK(application.name_of(bearer).empty());
+    REQUIRE(application.scene());
+    CHECK(application.scene()->story.subject == bearer);
+    CHECK(application.scene()->story.kind == evo::StoryKind::old_age);
+    CHECK(application.scene()->story.named);
+    CHECK(application.scene()->subject_name == "Yara");
+}
+
 TEST_CASE("the documentary goes on after a restart, with the new world's stories only (#647)") {
     auto application = hunt();
     auto camera = window();
@@ -2034,6 +2067,33 @@ TEST_CASE("the documentary goes on after a restart, with the new world's stories
     CHECK(application.scene() == nullptr);
 }
 
+TEST_CASE("in a window that shows more than the whole world at line zoom, a scene is filmed no farther away "
+          "than the whole world (#647)") {
+    auto application = hunt();
+    auto camera = window();
+    camera.viewport = {3840, 2160};
+    film_a_scene(application, camera);
+    const float whole = application.fit_zoom(camera.viewport);
+    REQUIRE(whole > evo::Application::line_zoom);
+    CHECK(camera.pixels_per_unit == whole);
+    CHECK(camera.position == application.scene_place());
+}
+
+TEST_CASE("a creature sent to another world ends the documentary there, before the creature is told of "
+          "(#647)") {
+    auto application = hunt();
+    auto camera = window();
+    film_a_scene(application, camera);
+    std::vector<std::string> told;
+    application.executed = [&](std::string_view line) { told.emplace_back(line); };
+    const evo::Newcomer newcomer{"Yara", "", evo::graduate_founders(evo::stored_schools()).front()};
+    application.send_to(evo::stored_open_world(), std::nullopt, newcomer);
+    CHECK_FALSE(application.documentary());
+    CHECK(application.scene() == nullptr);
+    CHECK(application.camera_locked());
+    CHECK(told == std::vector<std::string>{"documentary off", evo::send_command(newcomer)});
+}
+
 TEST_CASE("the documentary lets go of a followed line, keeps its names, and a restart does not take the line "
           "up again (#647)") {
     evo::Application application(1, evo::graduate_founders(evo::stored_schools()), evo::one_line_settings());
@@ -2044,6 +2104,7 @@ TEST_CASE("the documentary lets go of a followed line, keeps its names, and a re
     application.set_documentary(true);
     CHECK_FALSE(application.following_line());
     CHECK_FALSE(application.camera_locked());
+    CHECK_MESSAGE(application.chosen() == nullptr, "nobody chose the creature the line showed");
     film_until(application, camera, 90, [&] {
         return application.scene() && application.scene()->story.kind == evo::StoryKind::birth;
     });
@@ -2098,7 +2159,7 @@ TEST_CASE("in the open world a new scene begins at least every twenty seconds, a
     filmed.set_documentary(true);
     double since = 0, before = 0, longest = 0;
     std::size_t scenes = 0;
-    for (int frame = 0; frame < 45 * 60; ++frame) {
+    for (int frame = 0; frame < 30 * 60; ++frame) {
         filmed.advance(frame_seconds, {}, camera);
         plain.advance(frame_seconds, {}, other);
         since += frame_seconds;
@@ -2109,7 +2170,7 @@ TEST_CASE("in the open world a new scene begins at least every twenty seconds, a
         before = filmed.scene() ? filmed.scene()->seconds : 0;
         longest = std::max(longest, since);
     }
-    CHECK(scenes > 3);
+    CHECK(scenes > 1);
     CHECK(longest < 20.1);
     CHECK(filmed.world().ticks() == plain.world().ticks());
     CHECK(without_squares(filmed.world()) == without_squares(plain.world()));

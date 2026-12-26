@@ -168,7 +168,10 @@ class Application {
     void toggle(SeeLayer layer);
     LabTab lab_tab{LabTab::brain};
     float see_scroll{};
-    void close_panel() { panel_open_ = false; }
+    void close_panel() {
+        give_camera_back();
+        panel_open_ = false;
+    }
     const Creature *inspected() const { return lab() ? selected() : chosen(); }
     const Creature *whole_brain() const { return debug ? inspected() : nullptr; }
     const Creature *panel_creature() const { return lab() && !debug && panel_open_ ? selected() : nullptr; }
@@ -314,7 +317,8 @@ class Application {
     kinetra::Camera2D glide_from_;
     double glided_{};
     std::vector<NamedCreature> named_creatures() const;
-    void film(double elapsed, kinetra::Camera2D &camera);
+    void begin_documentary();
+    void film(double elapsed, bool running, kinetra::Camera2D &camera);
 
     void choose(Choice choice);
     void sample();
