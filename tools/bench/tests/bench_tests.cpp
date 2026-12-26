@@ -558,6 +558,7 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                                        "plans_retried",
                                        "plans_extended",
                                        "plans_displaced",
+                                       "plans_rerouted",
                                        "plans_extend_failed",
                                        "plans_start_tight",
                                        "plans_goal_tight",

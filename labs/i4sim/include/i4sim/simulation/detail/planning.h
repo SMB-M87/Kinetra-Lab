@@ -16,12 +16,12 @@
 #include <vector>
 
 namespace i4sim::detail {
-enum class PlanCause : std::uint8_t { none, goal, left, retry, extend, displaced };
+enum class PlanCause : std::uint8_t { none, goal, left, retry, extend, displaced, rerouted };
 
 struct PlanningCounts {
     std::uint64_t goals{}, goals_without_plan{};
     std::uint64_t plans{}, start_taken{}, goal_taken{}, no_route{};
-    std::array<std::uint64_t, 6> by_cause{};
+    std::array<std::uint64_t, 7> by_cause{};
     std::uint64_t extend_failed{}, no_place_to_wait{};
     std::uint64_t start_tight{}, goal_tight{};
     std::uint64_t arrivals{};
@@ -118,7 +118,6 @@ class Planning {
     std::vector<MoverPlan> plans_;
     std::vector<PlanCause> pending_;
     ReservationMutation mutation_{};
-    std::vector<std::uint8_t> found_;
     std::vector<float> node_margins_;
     PlanningCounts counts_;
     double now_{};

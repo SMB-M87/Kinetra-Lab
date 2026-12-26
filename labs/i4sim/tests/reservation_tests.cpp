@@ -15,6 +15,7 @@
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <random>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -94,6 +95,24 @@ Simulation meeting_in_a_hall() {
     REQUIRE(simulation.move_to(1, left));
     simulation.run();
     return simulation;
+}
+
+bool on_the_way_of(const detail::MoverPlan &plan, std::span<const Vec2> route) {
+    std::vector<Vec2> places{plan.position};
+    for (const auto &segment : plan.segments)
+        if (segment.from != segment.to)
+            places.push_back(segment.to);
+    std::size_t shared = 0;
+    while (shared < route.size() && shared + 1 < places.size() &&
+           route[route.size() - 1 - shared] == places[places.size() - 1 - shared])
+        ++shared;
+    const std::size_t next = places.size() - shared;
+    const Vec2 from = next == 0 ? places[0] : places[next - 1],
+               to = places[std::min(next, places.size() - 1)];
+    return (shared > 0 || places.size() == 1) &&
+           std::ranges::all_of(route.first(route.size() - shared), [&](Vec2 place) {
+               return kinetra::distance_to_segment(place, from, to) <= plan.shape.margin;
+           });
 }
 
 std::vector<std::string> words_of(const std::string &text, const std::string &tag) {
@@ -842,6 +861,71 @@ TEST_CASE("the bodies of two movers never overlap anywhere on their claims, whil
             }
     }
     CHECK(compared > 5000);
+}
+
+TEST_CASE(
+    "a mover never drives another route than its plan's for more than a tick, whatever gave it the route") {
+    std::uint64_t rerouted = 0;
+    for (const auto &[floor, seed] :
+         {std::pair{"1680x960+", 52u}, {"3840x2400", 5u}, {"4320x2400", 1u}, {"4320x2400", 3u}}) {
+        CAPTURE(floor);
+        auto settings = driving();
+        auto simulation = on_floor(floor, settings, seed);
+        const auto &grid = simulation.floor_plan().grid();
+        const auto &fleet = simulation.fleet();
+        const auto cells = std::size_t(grid.width() * grid.height());
+        std::mt19937 random(seed);
+        std::vector<std::optional<double>> parted(fleet.movers.size());
+        for (int tick = 1; tick <= 6000; ++tick) {
+            CAPTURE(tick);
+            if (tick % 600 == 0) {
+                const auto kind = random() % 5;
+                const auto cell = random() % cells, mover = random() % fleet.movers.size();
+                if (kind == 0 && simulation.floor_plan().aisle_origin(int(cell)))
+                    simulation.disrupt({DisruptionKind::aisle_block, cell,
+                                        !simulation.floor_plan().aisle_closed(int(cell))});
+                else if (kind == 1)
+                    simulation.toggle_mover(mover);
+                else if (kind == 2)
+                    simulation.move_to(mover, grid.center(int(cell)));
+                else if (kind >= 3) {
+                    settings.heatmap = !settings.heatmap;
+                    simulation.configure_motion(settings);
+                }
+            }
+            simulation.tick();
+            for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
+                CAPTURE(i);
+                const auto &plan = simulation.planning().plans()[i];
+                const auto &mover = fleet.movers[i];
+                const auto &way = fleet.yields_to_cycle(i) ? fleet.yields[i]->route : mover.route;
+                const bool drives = plan.planned && mover.moving() && !mover.operator_held;
+                if (!drives || on_the_way_of(plan, way.route())) {
+                    parted[i].reset();
+                    continue;
+                }
+                const double made = plan.segments.front().start;
+                REQUIRE(parted[i] != made);
+                parted[i] = made;
+            }
+        }
+        rerouted += simulation.planning().counts().by_cause[std::size_t(detail::PlanCause::rerouted)];
+        CHECK(simulation.motion().collisions() == 0);
+    }
+    CHECK(rerouted > 10);
+}
+
+TEST_CASE("a run stored right after a mover got another route goes on as the run does") {
+    auto simulation = on_floor("4320x2400");
+    auto settings = driving();
+    for (int round = 0; round < 6; ++round) {
+        for (int tick = 0; tick < 500; ++tick)
+            simulation.tick();
+        settings.heatmap = !settings.heatmap;
+        simulation.configure_motion(settings);
+        check_goes_on(simulation, 200);
+    }
+    CHECK(simulation.planning().counts().by_cause[std::size_t(detail::PlanCause::rerouted)] > 0);
 }
 
 TEST_CASE("a mover whose goal changes every tick still drives by its plans to where it is sent") {

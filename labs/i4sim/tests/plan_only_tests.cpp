@@ -762,6 +762,7 @@ TEST_CASE("an aisle that closes behind a mover ahead of its plan leaves no claim
     CHECK_FALSE(inside(position(set.plan(0), set.now)));
 }
 
+
 TEST_CASE("on a factory floor, movers that drive by their plans never leave them and keep the clearance") {
     for (const std::string_view name : {"1680x960+", "3840x2400"}) {
         CAPTURE(name);
@@ -901,6 +902,7 @@ TEST_CASE("a mover whose way is taken drives the free first part of its plan") {
     CHECK(set.fleet.movers[0].body.position.x > from.x + 700);
     CHECK(set.planning.check(set.fleet).conflicts == 0);
 }
+
 
 namespace {
 Blueprint one_lane(const std::vector<Vec2> &places) {
@@ -1077,6 +1079,37 @@ struct DrivenFloor : SetFloor {
         fleet.yields[mover].emplace().route.follow({refuge});
     }
 
+    void step() {
+        SetFloor::step();
+        steer();
+    }
+
+    void drive() {
+        for (std::size_t index = 0; index < fleet.movers.size(); ++index) {
+            const auto &plan = planning.plans()[index];
+            if (!plan.planned || !fleet.movers[index].moving())
+                continue;
+            std::vector<Vec2> left;
+            for (const auto &segment : plan.segments)
+                if (segment.from != segment.to && segment.end > now + tick_seconds)
+                    left.push_back(segment.to);
+            if (left.empty())
+                left.push_back(plan.destination);
+            driven(index).follow(std::move(left));
+        }
+        SetFloor::drive();
+        steer();
+    }
+
+    kinetra::RouteFollower &driven(std::size_t mover) {
+        return fleet.yields_to_cycle(mover) ? fleet.yields[mover]->route : fleet.movers[mover].route;
+    }
+
+    std::vector<Vec2> route(std::size_t mover) {
+        const auto places = driven(mover).route();
+        return {places.begin(), places.end()};
+    }
+
     void steer() {
         detail::Goals goals{floor, fleet, traffic, passing, log, motion, 0};
         planning.steer(goals);
@@ -1225,6 +1258,99 @@ TEST_CASE("a mover that makes way by its plan is steered on past its stops, and 
         CHECK(set.fleet.controls[1]->zone == detail::plan_control);
         CHECK(set.fleet.yields[1]->arrived == planned);
     }
+}
+
+namespace {
+std::vector<Vec2> places_of(const MoverPlan &plan) {
+    std::vector<Vec2> places;
+    for (const auto &segment : plan.segments)
+        if (segment.from != segment.to)
+            places.push_back(segment.to);
+    if (places.empty())
+        places.push_back(plan.destination);
+    return places;
+}
+}
+
+TEST_CASE("a plan ends when its mover is given another route, and the next plan gives the mover its own") {
+    const Vec2 from = cell(2, 6), goal = cell(10, 6);
+    const std::vector<Vec2> around{cell(2, 8), cell(10, 8), goal};
+    for (const bool goal_taken : {false, true}) {
+        CAPTURE(goal_taken);
+        DrivenFloor set(open_floor({from, cell(12, 0)}));
+        set.send_along(0, goal);
+        set.step();
+        set.drive();
+        REQUIRE(set.plan(0).planned);
+        const double given = set.plan(0).given;
+        set.fleet.movers[0].route.follow(around);
+        if (goal_taken)
+            set.fleet.movers[1].body.position = goal;
+        set.step();
+        CHECK(set.caused(PlanCause::rerouted) == 1);
+        CHECK(set.planning.counts().goals == 1);
+        CHECK(set.plan(0).given == given);
+        CHECK(set.plan(0).tried == set.now);
+        CHECK(set.plan(0).planned != goal_taken);
+        CHECK(set.route(0) == (goal_taken ? around : places_of(set.plan(0))));
+        set.step();
+        CHECK(set.caused(PlanCause::rerouted) == 1);
+    }
+}
+
+TEST_CASE("a plan stays when its mover is given a route along the same way, and the mover keeps its stop") {
+    DrivenFloor set(crossing_lanes({cell(1, 6), cell(6, 1)}));
+    const Vec2 goal = cell(6, 11);
+    set.send_along(0, cell(11, 6));
+    set.send_along(1, goal);
+    set.step();
+    int stood = 0;
+    for (const double until = set.now + 10; set.now < until && set.fleet.movers[1].moving();) {
+        set.drive();
+        if (!set.planning.waits_until_departure(1))
+            continue;
+        ++stood;
+        const auto own = set.route(1);
+        const Vec2 stop = set.fleet.movers[1].body.position, next = own.front() == stop ? own[1] : own[0];
+        auto longer = own;
+        const auto after = std::ranges::find(longer, next);
+        REQUIRE(after != longer.end());
+        longer.erase(longer.begin(), after);
+        longer.insert(longer.begin(), 3, stop + (next - stop) / 2);
+        set.fleet.movers[1].route.follow(longer);
+        set.hold();
+        REQUIRE(set.fleet.controls[1]);
+        REQUIRE(set.fleet.controls[1]->target == stop);
+    }
+    CHECK(stood > 20);
+    CHECK(set.caused(PlanCause::rerouted) == 0);
+}
+
+TEST_CASE("a mover that is planned twice in one tick drives the route of the plan it keeps") {
+    const auto at = [](int x, int y) { return Vec2{float(400 * x + 200), float(400 * y + 200)}; };
+    const Vec2 fork = at(1, 4), goal = at(6, 4), elsewhere = at(8, 8);
+    auto floor = open_floor({fork + Vec2{0, 40}, fork + Vec2{0, 360}, at(3, 4) - Vec2{100, 0}, elsewhere});
+    floor.dimension = {3600, 3600};
+    floor.cell_size = {400, 400};
+    floor.zones.push_back({"wall", {800, 1200}, {1600, 400}});
+    floor.zones.push_back({"wall", {800, 2000}, {2800, 400}});
+    DrivenFloor set(std::move(floor));
+    set.fleet.movers[1].product = 1;
+    set.fleet.movers[0].product = 2;
+    set.fleet.movers[2].product = 3;
+    set.send_along(0, goal);
+    set.send_along(1, at(4, 2));
+    set.send_along(2, elsewhere);
+    set.step();
+    REQUIRE(set.caused(PlanCause::goal) == 3);
+    REQUIRE(set.caused(PlanCause::displaced) == 1);
+    REQUIRE(set.planning.counts().no_place_to_wait == 1);
+    REQUIRE(set.planning.counts().goal_taken == 1);
+    REQUIRE(set.plan(0).planned);
+    CHECK(set.plan(0).promised);
+    CHECK(set.planning.counts().goals_without_plan == 1);
+    CHECK(set.route(0) == places_of(set.plan(0)));
+    CHECK(set.planning.check(set.fleet).conflicts == 0);
 }
 
 TEST_CASE("the planner's reservations are the claims of all plans after every tick, whatever stops a mover") {

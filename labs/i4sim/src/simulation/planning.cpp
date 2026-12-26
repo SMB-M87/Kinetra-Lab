@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <limits>
+#include <ranges>
 #include <tuple>
 #include <utility>
 
@@ -93,6 +94,43 @@ std::vector<Vec2> places_ahead(const MoverPlan &plan) {
     if (places.empty())
         places.push_back(plan.destination);
     return places;
+}
+
+const RouteFollower &driven_route(const Fleet &fleet, std::size_t index) {
+    return fleet.yields_to_cycle(index) ? fleet.yields[index]->route : fleet.movers[index].route;
+}
+
+bool made_at(const MoverPlan &plan, double now) {
+    return plan.planned && plan.segments.front().start == now;
+}
+
+struct SharedWay {
+    std::size_t places{};
+    const TrajectorySegment *leg{};
+};
+
+SharedWay shared_way(std::span<const Vec2> route, const MoverPlan &plan) {
+    SharedWay shared;
+    for (const TrajectorySegment &segment : plan.segments | std::views::reverse) {
+        if (!moves(segment))
+            continue;
+        if (shared.places == route.size() || segment.to != route[route.size() - 1 - shared.places])
+            break;
+        ++shared.places;
+        shared.leg = &segment;
+    }
+    return shared;
+}
+
+bool leads_along(std::span<const Vec2> route, const MoverPlan &plan, Vec2 position, double behind) {
+    const auto shared = shared_way(route, plan);
+    if (!shared.leg)
+        return std::ranges::none_of(plan.segments, moves) && !route.empty() &&
+               std::ranges::all_of(route, [&](Vec2 place) { return place == plan.destination; });
+    const auto off = [&](Vec2 place) { return distance_to_segment(place, shared.leg->from, shared.leg->to); };
+    return off(position) <= behind &&
+           std::ranges::all_of(route.first(route.size() - shared.places),
+                               [&](Vec2 place) { return off(place) <= plan.shape.margin; });
 }
 
 Claim wait_at_end(const MoverPlan &plan) {
@@ -550,6 +588,10 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
             plan.promised.reset();
             plan.blocked = false;
             pending_[index] = PlanCause::goal;
+        } else if (plan.planned && plans_drive(motion.settings) &&
+                   !leads_along(driven_route(fleet, index).route(), plan, mover.body.position, behind)) {
+            plan.blocked = false;
+            pending_[index] = PlanCause::rerouted;
         } else if (off > behind || stopped_elsewhere) {
             plan.blocked = false;
             pending_[index] = PlanCause::left;
@@ -580,7 +622,6 @@ void Planning::update(const FloorPlan &floor, const Fleet &fleet, const PerTickS
     if (!built)
         start(floor, fleet, motion);
     pending_.assign(plans_.size(), PlanCause::none);
-    found_.assign(plans_.size(), 0);
     const bool changed = !built || closed_ != floor.closed_aisles();
     if (changed)
         close(floor);
@@ -618,9 +659,8 @@ void Planning::update(const FloorPlan &floor, const Fleet &fleet, const PerTickS
             claim(*next);
         pending_[*next] = PlanCause::none;
         if (mover.given == now)
-            mover.promised = found ? std::optional(mover.segments.back().start) : std::nullopt;
+            mover.promised = mover.planned ? std::optional(mover.segments.back().start) : std::nullopt;
         counts_.extend_failed += cause == PlanCause::extend && !found;
-        found_[*next] = found;
         mover.blocked = !found && !kept;
         mover.freed = false;
         if (claims_anew) {
@@ -633,8 +673,8 @@ void Planning::update(const FloorPlan &floor, const Fleet &fleet, const PerTickS
 }
 
 void Planning::steer(Goals &goals) {
-    for (std::size_t index = 0; index < found_.size(); ++index) {
-        if (!found_[index])
+    for (std::size_t index = 0; index < plans_.size(); ++index) {
+        if (!made_at(plans_[index], now_))
             continue;
         auto &mover = goals.fleet.movers[index];
         if (goals.fleet.yields_to_cycle(index)) {
@@ -655,13 +695,13 @@ void Planning::hold(Fleet &fleet) const {
             continue;
         if (waits_until_departure(index))
             fleet.progress[index].no_progress = 0;
-        const auto &way = fleet.yields_to_cycle(index) ? fleet.yields[index]->route : mover.route;
         const auto stop = std::ranges::find_if(plan.claimed, [&](const TrajectorySegment &segment) {
             return !moves(segment) && segment.end > now_;
         });
         const auto moves_after = std::count_if(stop, plan.claimed.end(), moves) +
                                  std::ranges::count_if(after_the_claim(plan), moves);
-        if (moves_after > 0 && std::ssize(way.route()) <= moves_after + 1)
+        const auto left = shared_way(driven_route(fleet, index).route(), plan).places;
+        if (moves_after > 0 && std::ptrdiff_t(left) <= moves_after + 1)
             fleet.controls[index] = TrafficControl{plan_control, stop->to, false};
     }
 }
