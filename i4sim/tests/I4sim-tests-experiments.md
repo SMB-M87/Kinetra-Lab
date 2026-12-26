@@ -42,7 +42,7 @@ An experiment is every combination of three things:
 - **Seeds.**
 - **Variants**: the settings to try. They are written in a `motion` object, as in the [scenario of a blueprint](I4sim-blueprints#scenario-section-format): a steering profile, policies, steps per second.
 
-A variant can have three more objects. `transform` turns, moves or relabels the floor ([metamorphic relations](I4sim-tests-metamorphic)). `geometry` turns on switches that are still being studied: `exactPredicates` and `guaranteedAvoidance`, both off by default. `numerics` has one switch, also off by default: `routeTiesByTravel`, which lets [the direction of travel](I4sim-tests-metamorphic#ties-by-the-direction-of-travel) choose between equal routes.
+A variant can have four more objects. `transform` turns, moves or relabels the floor ([metamorphic relations](I4sim-tests-metamorphic)). `geometry` turns on switches that are still being studied: `exactPredicates` and `guaranteedAvoidance`, both off by default. `numerics` has one switch, also off by default: `routeTiesByTravel`, which lets [the direction of travel](I4sim-tests-metamorphic#ties-by-the-direction-of-travel) choose between equal routes. `planning` lets movers [plan together](I4sim-planning#the-switches).
 
 An experiment also has a length in simulated seconds, and often a `warmupSeconds`: the first minute, in which the factory still has to get going, does not count. With a `baseline` every other variant is compared with that one, and `gates` say what has to hold for the experiment to pass.
 
@@ -60,6 +60,10 @@ They are in [labs/i4sim/experiments](https://github.com/SMB-M87/Kinetra-Lab/tree
 | `guarantee-mutation.json` | The same with two faults built in | [The mutation check](I4sim-tests-checks#mutation-check) |
 | `metamorphic*.json` | Floors against themselves, turned, moved and relabeled | [Whole factories](I4sim-tests-metamorphic#whole-factories) |
 | `head-on.json`, `make-way.json` | Long runs with every policy on | The standstills that right of way and make way were made for |
+| `planning.json` | Plain routes, routes around the crowd, and every policy, under the guarantee; 450 runs of 600 s | [What each wait is behind](I4sim-tests-metrics#what-a-wait-is-behind), as the starting point for planning. It does not pass |
+| `planning-graph.json`, `planning-assignment.json` | Every policy, with and without planning switches; 600 and 300 runs of 600 s | [What planning together gives](I4sim-planning#what-it-gives-so-far). Neither passes yet: a few standstills last too long |
+| `planning-shut-in.json` | Two long runs in which a mover once waited 89 and 150 seconds | A free mover whose parking place is shut in |
+| `plan-only.json` | Routes planned in time beside the factory, 300 runs of 120 s | [No two plans may collide](I4sim-planning#routes-planned-in-time) |
 | `paths.json` | Today's routes on five floors, thirty seeds | How much movers turn, as the starting point for smoother routes. Its variant `smoothed` is still empty, so the experiment does not pass |
 | `disruption-smoke.json` | One floor undisturbed, with a broken mover and a stopped station, and with a closed aisle and a rush | Scripted [disruptions](I4sim-disruptions) in an experiment |
 

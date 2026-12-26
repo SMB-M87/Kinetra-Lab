@@ -114,6 +114,7 @@ Three things decide which setting is better, in this order: how long movers woul
 | [Does guaranteed avoidance hold?](I4sim-tests-checks#guarantee-check) | Yes, at every step length, but movers wait much longer |
 | [Would the check notice a broken guarantee?](I4sim-tests-checks#mutation-check) | Yes, both faults that were built in |
 | [Is the departure check worth keeping?](I4sim-tests-checks#departure-check) | Yes: seldom needed, but it prevents the worst jams |
+| [Does it help when movers plan together?](I4sim-planning#what-it-gives-so-far) | Yes: more products and far shorter standstills, but a few still last too long |
 | [Does a turned or moved factory do the same?](I4sim-tests-metamorphic#whole-factories) | Yes on average; one floor makes 1.9 % less when turned |
 
 How these figures came about, and what they were earlier, is in the [measurement history](https://github.com/SMB-M87/Kinetra-Lab/wiki/History-i4sim-measurements).

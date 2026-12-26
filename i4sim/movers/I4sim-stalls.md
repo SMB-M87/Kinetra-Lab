@@ -71,5 +71,6 @@ Not every exit can be opened. If there is no free spot nearby, or the way to it 
 | Two movers face each other on an open floor | Right of way, or [predictive passing](I4sim-passing) beforehand |
 | Two movers face each other in a corridor | [Corridor recovery](I4sim-traffic#corridor-recovery) |
 | A mover cannot leave its parking place | [Departure check](I4sim-parking#departure-check), make way |
+| Movers wait for each other in a ring | [The wait-for graph](I4sim-planning#breaking-a-ring), in experiments only |
 
 The remedies can be on together. If a mover still stands still, select it and read in the inspector what the detector found. One limit is known: right of way sees a first stall only after a route recovery has been tried. The [design of the standstills](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-make-way-standstills) describes the cases that remain.

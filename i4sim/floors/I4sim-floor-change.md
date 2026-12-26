@@ -83,7 +83,7 @@ The draft is stricter at two points, because the run could not tell what you mea
 
 The event log gets one `floor_changed`, with the number of pieces added, moved and removed. Just before it, at the same tick, come the ends of everything the change cuts off: stalls, passings, trips to make way, rights of way. So a reader that pairs starts with ends finds none left open.
 
-A [snapshot](Shared-diagnostics#snapshots) of a changed run holds the list of its changes and has a version number of its own, one higher than that of an unchanged run. Both are read. The [fingerprint](I4sim-changing#snapshots) takes the changes along only when there are any. A run that never changed is therefore the same as before, down to the last byte.
+A [snapshot](Shared-diagnostics#snapshots) of a changed run holds the list of its changes and has a version number of its own, one higher than that of an unchanged run. Both are read. (With a [planning switch](I4sim-planning#the-switches) on there is [one version for both](I4sim-changing#snapshots).) The [fingerprint](I4sim-changing#snapshots) takes the changes along only when there are any. A run that never changed is therefore the same as before, down to the last byte.
 
 ## Invariants and contracts
 

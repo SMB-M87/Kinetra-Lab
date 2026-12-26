@@ -98,7 +98,7 @@ An experiment runs scenes many times, with other seeds and other settings, and j
 | --- | --- |
 | [Is reciprocal avoidance better than legacy?](Demo-tests-experiments#the-comparison) | Yes: 2.30 bumps per run against 10.15 |
 | [Does the length of a tick matter?](Demo-tests-checks#convergence) | Not at 240 per second; at the default 120 it takes a hundred seeds to show that |
-| [Can contact be ruled out?](Demo-tests-checks#the-guarantee) | Not yet: Swarm starts with overlaps, and 6.7 % fewer trips are finished |
+| [Can contact be ruled out?](Demo-tests-checks#the-guarantee) | Yes, between agents, at the price of 8.1 % fewer trips; off by default |
 | [Are there better values for the steering?](Demo-tests-checks#tuning) | Yes: 58.6 % fewer contacts; not the default yet |
 | [Do smoother paths help?](Demo-tests-paths#smoother-paths) | Yes, on every requirement; off by default |
 | [Do shared routes help?](Demo-tests-paths#flow-fields) | In Bottleneck; in Rally they cost trips |

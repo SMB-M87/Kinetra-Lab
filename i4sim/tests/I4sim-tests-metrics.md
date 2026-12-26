@@ -6,6 +6,7 @@ When is one factory better than another? More products per hour, certainly. But 
 
 - [What decides](#what-decides)
 - [Waiting](#waiting)
+- [What a wait is behind](#what-a-wait-is-behind)
 - [Contacts and cuts](#contacts-and-cuts)
 - [The other columns](#the-other-columns)
 - [Invariants](#invariants)
@@ -33,6 +34,23 @@ Everything in the first minute is left out of the last two if the experiment has
 A mover waits when it has a goal and gets nowhere. How do you measure "nowhere"? Looking at its speed does not work: a mover that shakes back and forth has speed and does not move on.
 
 So i4sim looks at how far it has come. Time is cut into windows of 0.1 seconds. If a mover has a goal, is more than 10 millimeters away from it during the whole window, and has moved at most 1 millimeter from beginning to end, that window counts as waiting. In `runs.csv` this is `waiting_mover_s`, summed over all movers. `active_goal_mover_s` is the time in which movers had a goal, and so could wait at all.
+
+## What a wait is behind
+
+A mover that waits for its turn at a station is no problem. One that waits in a ring of four is. So every window of waiting gets a cause, found by following [who waits for whom](I4sim-planning#who-waits-for-whom) to the end. If several fit, the first in this table counts:
+
+| Column | The wait is behind |
+| --- | --- |
+| `cycle_wait_mover_s` | Movers that wait for each other in a ring |
+| `seal_wait_mover_s` | A free, broken or held mover that stands still |
+| `turn_wait_mover_s` | A mover with a product that waits for its turn |
+| `processing_wait_mover_s` | A mover that is being served |
+| `congestion_wait_mover_s` | A mover on its way |
+| `unnamed_wait_mover_s` | No other mover |
+
+`longest_standstill_s` is the longest time one mover stood still. `wait_cycles` and `seals` count how often a ring or a seal closed, `late_` how many of them lasted over a second, and `longest_` the longest. One ends when a mover in it gets 10 millimeters further or has another goal. The columns that end in `_timers` count how often a timer set off a remedy, and `empty_travel_m` is the way driven without a product.
+
+The columns that begin with `plan`, and `planned_conflicts`, are about [routes planned in time](I4sim-planning#routes-planned-in-time). They are 0 unless a variant asks for `planOnly`.
 
 ## Contacts and cuts
 

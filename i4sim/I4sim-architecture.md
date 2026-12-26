@@ -100,7 +100,7 @@ The parts are in [simulation/detail](https://github.com/SMB-M87/Kinetra-Lab/tree
 5. Move everyone one step ([a motion tick](I4sim-motion#a-motion-tick)).
 6. Advance production, and remove finished products.
 7. Turn the shuttling movers around, once all have stood still for two seconds.
-8. Look for stalls, count who is in which cell, and advance the movers that make way.
+8. Look for stalls and, if that is switched on, for [movers that wait in a ring](I4sim-planning), count who is in which cell, and advance the movers that make way.
 9. Update the waiting counters.
 10. Stop if the blueprint's time cap has been reached.
 

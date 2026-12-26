@@ -242,6 +242,7 @@
 - [How i4sim's movers pass head-on](I4sim-passing)
 - [Parking and leaving in i4sim](I4sim-parking)
 - [When a mover in i4sim gets stuck](I4sim-stalls)
+- [How i4sim's movers plan together](I4sim-planning)
 
 </details>
 
