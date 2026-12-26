@@ -100,6 +100,7 @@ Names without a class are members of `World`. The files are in [src/](https://gi
 | The [large world's](Evo-habitats-regions) places, walls and water | `region_places()`, `region_walls()` | `regions.cpp` |
 | What grows near home there, and reaching a place | `region_resource_box()`, `see_regions()` | `world.cpp` |
 | Which moments are [worth showing](Evo-structure-stories) | `Stories` | `stories.cpp` |
+| Which of them the camera [films](Evo-playing-cinema#in-the-code), and its caption | `Director`; `DocumentaryView` | `director.cpp`; `presentation/documentary_view.cpp` |
 | How a run ends | `run_end()`, `has_ending()`, `goal_of()` | `run_end.cpp` |
 | Storing and restoring | `store()`, `restored()` | `world_state.cpp` |
 

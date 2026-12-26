@@ -19,7 +19,7 @@ After every tick, the watcher compares the world with what it remembers of one t
 
 A story has a place, a kind and a score. Where the world allows it, it also has a *subject*, the creature it is about, and an *other*: the prey of a catch, or the parent of a newborn.
 
-The code is `Stories` in [stories.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/stories.h). It needs no window, and no part of the window uses it.
+The code is `Stories` in [stories.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/stories.h). It needs no window. [CINEMA](Evo-playing-cinema) uses it to choose what the camera films.
 
 ## Which moment matters most
 
@@ -47,19 +47,17 @@ Hunger stands low and birth higher on purpose. With hunger at 3 and birth at 2, 
 
 ## Where it happened, and to whom
 
-A tribe can have several camps, so its number does not give a place. The event belongs to the camp whose state changed in that tick: the one that has a fire now and had none before.
+A tribe can have several camps, so its number does not give a place. The event belongs to the camp whose state changed in that tick: the one that has a fire now and had none before. When a tribe dies out, its camps go in the same tick. The world keeps them until the next one (`World::camps_left()`), so what the tribe did last is still told at the right camp.
 
 A subject is named only when the world gives enough to go on:
 
-- **Named:** who founded a camp, who brought the first stone across, who first saw a place, who died or was born.
+- **Named:** who founded a camp, who brought the first stone across, who first saw a place, who died or was born. If the tribe died out in the tick of its crossing, the crossing names nobody.
 - **Place only:** who lit a fire or raised a building. The world does not record it.
 - **Named when it is certain: who found a craft.** Creatures near a fire learn from it in the same tick, so several can know the craft at once. The finder is the first that learned it there, unless somebody else could have started it: your hand, or a creature that already knew how.
 
 ## What it cannot know
 
-**The hunter of a catch can be a guess.** When several hunters eat in one tick, the world records how many each ate, not whom. The nearest one is taken. In crowds of 60 grazers and 20 hunters that was wrong in 2 of 1,200 catches, and in up to 10 of about 3,300 to 4,800 where creatures also breed. The place is the prey's, so it is right either way.
-
-**A tribe's last tick is told with less certainty.** When a tribe dies out its camps go too, so there is nothing left to compare. The story is then placed at a creature or camp of that tribe that fits. That can be another than the real one, and a subject is named only if no other creature fits.
+**The hunter of a catch can be a guess.** When several hunters eat in one tick, the world records how many each ate, not whom. The nearest one is taken. In crowds of 60 grazers and 20 hunters that was wrong in 2 of 1,200 catches, and in up to 10 of about 3,300 to 4,800 where creatures also breed. The place is the prey's, so it is right either way. Such a story is marked `guessed`: do not state its hunter as a fact.
 
 **What nobody saw is not told.** A creature set down between two ticks can die in its first one, before its place was known. Its death gives no story, though it does count for "first" and for rarity.
 
@@ -77,4 +75,6 @@ A subject is named only when the world gives enough to go on:
 
 Add a value to `StoryKind` before `count`, which is not a kind but their number, and a row with its drama in `rules` in [stories.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/stories.cpp). Without the row the code does not compile.
 
-A new event of the chronicle, an `EventKind`, does not compile either until it has a story. Give it its kind in `story_of()`, and in `Moment::scenes()` a function that finds its place by comparing the two ticks.
+A new event of the chronicle, an `EventKind`, does not compile either until it has a story. Give it its kind in `story_of()`, and in `Moment::scenes()` a function that finds its place by comparing the two ticks. Go through `camps_of()`, which also gives the camps a tribe has just left.
+
+Each kind also needs its sentence for the [caption](Evo-playing-cinema#what-a-caption-says), in `caption_lines()`.
