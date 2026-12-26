@@ -27,6 +27,27 @@ Park slope_to_a_platform(float rise, float run) {
          .sizes = {{Size::length, deep}, {Size::width, wide}, {Size::height, rise}}}};
 }
 
+Park slope_behind_a_platform() {
+    constexpr float height = 1.2f, wide = 10, end = 0.75f, level = 8, foot = 3, under = -0.15f, wall = 7;
+    constexpr float bend = 0.2f, bent = 1, slope = 0.33f, drop = slope * bent / 2;
+    constexpr float bottom = end + height / slope + bent;
+    Park park{{.kind = PartKind::terrain,
+               .surface = Surface::grass,
+               .grid = {.across = {-end - level, -end, bend - end, end - bend, end, end + bent, bottom - bent,
+                                   bottom, bottom + foot},
+                        .along = {-wide / 2, wide / 2},
+                        .heights = {height, height, under, under, height, height - drop, drop, 0, 0}}},
+              {.kind = PartKind::platform,
+               .sizes = {{Size::length, 2 * end}, {Size::width, wide}, {Size::height, height}}},
+              {.kind = PartKind::platform,
+               .place = {-end - (1 + wall) / 2, 0},
+               .sizes = {{Size::length, wall}, {Size::width, 1}, {Size::height, height + 1}}}};
+    auto &heights = park.front().grid.heights;
+    const auto profile = heights;
+    heights.insert(heights.end(), profile.begin(), profile.end());
+    return park;
+}
+
 Park turned(Park park, int turn) {
     for (auto &part : park) {
         part.place = heading(turn) * part.place.x + kinetra::perpendicular(heading(turn)) * part.place.y;
@@ -850,4 +871,40 @@ TEST_CASE(
         CHECK(at_first > 0);
         CHECK(after_that > at_first);
     }
+}
+
+TEST_CASE(
+    "A rider who rolls over a part on the way to its run-up has not ridden it, only one who comes back" *
+    doctest::test_suite("long")) {
+    const auto park = slope_behind_a_platform();
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    REQUIRE(lines.lines().size() == 1);
+    const auto &line = lines.lines().front();
+    REQUIRE(line.uphill);
+    REQUIRE(line.part == 1);
+    REQUIRE(kinetra::dot(line.way, heading(0)) < -0.99f);
+    const auto run_up = line.at(-line.half_length - line.run_ups.front(), 0);
+    REQUIRE_FALSE(lines.route({-5, 3}, run_up).empty());
+    std::uint32_t rides = 0;
+    int on_the_way = 0;
+    for (const std::uint32_t seed : {1u, 4u}) {
+        CAPTURE(seed);
+        Riders riders(park, 1, seed);
+        REQUIRE(riders.count() == 1);
+        std::uint32_t came_back = 0;
+        float before = line.along(place_of(riders.rider(0)));
+        for (int tick = 0; tick < 30 * feel::ticks_per_second; ++tick) {
+            riders.step();
+            const float now = line.along(place_of(riders.rider(0)));
+            came_back += before < -line.half_length && now >= -line.half_length ? 1 : 0;
+            on_the_way += before > line.half_length && now <= line.half_length ? 1 : 0;
+            before = now;
+            CAPTURE(tick);
+            REQUIRE(riders.rides(0)[1] <= came_back);
+        }
+        rides += riders.rides(0)[1];
+    }
+    CHECK(on_the_way > 0);
+    CHECK(rides > 0);
 }
