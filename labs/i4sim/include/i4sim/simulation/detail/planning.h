@@ -6,6 +6,7 @@
 
 #include <kinetra/simulation/reservations.h>
 #include <kinetra/simulation/roadmap.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <array>
 #include <cstddef>
@@ -50,6 +51,9 @@ class Planning {
     void update(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion, double now);
     void steer(Goals &goals);
     void hold(Fleet &fleet) const;
+    void store_state(kinetra::StateWriter &out) const;
+    void restore_state(kinetra::StateReader &in, const FloorPlan &floor, const Fleet &fleet,
+                       const PerTickSettings &motion, double now);
     bool waits_until_departure(std::size_t index) const;
     std::vector<std::size_t> waits_for(const Fleet &fleet, std::size_t index) const;
 
@@ -72,6 +76,7 @@ class Planning {
         std::size_t start, goal, known;
     };
 
+    void start(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion);
     void build(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion);
     void add_ways_out(FloorRoadmap &floor, Vec2 place) const;
     void add_ring(FloorRoadmap &floor, Vec2 center, Vec2 reach) const;

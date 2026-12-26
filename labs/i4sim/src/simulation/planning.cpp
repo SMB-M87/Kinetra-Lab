@@ -551,18 +551,20 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
     }
 }
 
+void Planning::start(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion) {
+    reservation_.clearance = motion.scaled(clearance_mm);
+    reservation_.geometry.touching_distance = motion.scaled(kinetra::GeometrySettings{}.touching_distance);
+    build(floor, fleet, motion);
+    plans_.assign(fleet.movers.size(), {});
+    table_ = ReservationTable(reservation_);
+    ignored_.assign(plans_.size(), 0);
+}
+
 void Planning::update(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion, double now) {
     now_ = now;
     const bool built = !roadmaps_.empty();
-    if (!built) {
-        reservation_.clearance = motion.scaled(clearance_mm);
-        reservation_.geometry.touching_distance =
-            motion.scaled(kinetra::GeometrySettings{}.touching_distance);
-        build(floor, fleet, motion);
-        plans_.assign(fleet.movers.size(), {});
-        table_ = ReservationTable(reservation_);
-        ignored_.assign(plans_.size(), 0);
-    }
+    if (!built)
+        start(floor, fleet, motion);
     pending_.assign(plans_.size(), PlanCause::none);
     found_.assign(plans_.size(), 0);
     const bool changed = !built || closed_ != floor.closed_aisles();

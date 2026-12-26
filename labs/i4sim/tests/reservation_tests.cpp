@@ -2,17 +2,24 @@
 #include "i4sim/simulation/detail/planning.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
+#include <kinetra/simulation/exact_text.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <filesystem>
+#include <iterator>
+#include <limits>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace i4sim;
@@ -66,6 +73,14 @@ Simulation crossing() {
     REQUIRE(simulation.move_to(1, {6.5f * lane, side - 100}));
     simulation.run();
     return simulation;
+}
+
+std::vector<std::string> words_of(const std::string &text, const std::string &tag) {
+    std::istringstream line(text.substr(text.find('\n' + tag + ' ') + 1));
+    std::string words;
+    std::getline(line, words);
+    std::istringstream split(words);
+    return {std::istream_iterator<std::string>(split), {}};
 }
 }
 
@@ -272,10 +287,301 @@ TEST_CASE("plans made for another speed are dropped, others stay") {
     CHECK(simulation.planning().counts().plans == 0);
 }
 
-TEST_CASE("a run that drives by plans is not stored without them") {
-    auto simulation = on_floor("test-environment");
+namespace {
+std::string snapshot_of(const Simulation &simulation) {
     std::ostringstream out;
-    CHECK_THROWS_AS(simulation.store(out), std::runtime_error);
+    store_snapshot(out, simulation);
+    return out.str();
+}
+
+Simulation restored(const std::string &text) {
+    std::istringstream in(text);
+    return restored_snapshot(in);
+}
+
+Simulation crossing_with_a_stop() {
+    auto simulation = crossing();
+    do {
+        REQUIRE(simulation.ticks() < 6000);
+        simulation.tick();
+    } while (!simulation.planning().waits_until_departure(1) ||
+             length(simulation.fleet().movers[1].body.velocity) > 0.01f * speed_per_step(driving()));
+    return simulation;
+}
+
+void check_same_segments(std::span<const kinetra::TrajectorySegment> one,
+                         std::span<const kinetra::TrajectorySegment> other) {
+    const auto parts = [](const kinetra::TrajectorySegment &s) {
+        return std::tuple(s.from.x, s.from.y, s.to.x, s.to.y, s.start, s.end);
+    };
+    REQUIRE(std::ranges::equal(one, other, {}, parts, parts));
+}
+
+void check_same_plans(const detail::Planning &one, const detail::Planning &other) {
+    REQUIRE(one.plans().size() == other.plans().size());
+    for (std::size_t i = 0; i < one.plans().size(); ++i) {
+        CAPTURE(i);
+        const auto &a = one.plans()[i], &b = other.plans()[i];
+        const auto parts = [](const detail::MoverPlan &plan) {
+            return std::tuple(plan.moving, plan.planned, plan.blocked, plan.freed, plan.start_tight,
+                              plan.goal_tight, plan.given, plan.tried, plan.asked, plan.free_at,
+                              plan.promised, plan.shape.margin);
+        };
+        REQUIRE(parts(a) == parts(b));
+        REQUIRE(a.position == b.position);
+        REQUIRE(a.destination == b.destination);
+        REQUIRE(a.half_extents == b.half_extents);
+        REQUIRE(a.awaited == b.awaited);
+        REQUIRE(std::ranges::equal(a.shape.shape.core(), b.shape.shape.core()));
+        check_same_segments(a.segments, b.segments);
+        check_same_segments(a.claimed, b.claimed);
+    }
+    const auto held = one.reservations().reservations(), kept = other.reservations().reservations();
+    REQUIRE(held.size() == kept.size());
+    for (std::size_t i = 0; i < held.size(); ++i) {
+        REQUIRE(held[i].owner == kept[i].owner);
+        check_same_segments({&held[i].segment, 1}, {&kept[i].segment, 1});
+        REQUIRE(one.reservations().shape(i).margin == other.reservations().shape(i).margin);
+    }
+}
+
+void check_goes_on(Simulation going, int ticks) {
+    const auto text = snapshot_of(going);
+    auto back = restored(text);
+    REQUIRE(snapshot_of(back) == text);
+    check_same_plans(going.planning(), back.planning());
+    for (int tick = 0; tick < ticks; ++tick) {
+        going.tick();
+        back.tick();
+        REQUIRE(going.fingerprint() == back.fingerprint());
+    }
+    check_same_plans(going.planning(), back.planning());
+    REQUIRE(snapshot_of(back) == snapshot_of(going));
+}
+
+bool any_mover(const Simulation &simulation, const auto &fits) {
+    for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i)
+        if (fits(i))
+            return true;
+    return false;
+}
+}
+
+TEST_CASE("a stored run that drives by plans goes on as the run does, whenever it is stored") {
+    int at_a_stop = 0, blocked = 0;
+    for (const std::string_view floor : {"test-environment", "4320x2400"}) {
+        CAPTURE(floor);
+        auto simulation = on_floor(floor);
+        const auto &planning = simulation.planning();
+        for (int tick = 0; tick < 6000; ++tick) {
+            simulation.tick();
+            const bool stops =
+                any_mover(simulation, [&](std::size_t i) { return planning.waits_until_departure(i); });
+            const bool blocks =
+                any_mover(simulation, [&](std::size_t i) { return planning.plans()[i].blocked; });
+            if (tick % (stops || blocks ? 50 : 400) != 0)
+                continue;
+            CAPTURE(tick);
+            at_a_stop += stops;
+            blocked += blocks;
+            check_goes_on(simulation, 150);
+        }
+        const auto text = snapshot_of(simulation);
+        CHECK(text.find("\ni4sim-state 9\n") != std::string::npos);
+        CHECK(words_of(text, "plans")[1] == std::to_string(simulation.fleet().movers.size()));
+    }
+    CHECK(at_a_stop > 10);
+    CHECK(blocked > 1);
+}
+
+TEST_CASE("a run stored while a mover stands at a planned stop leaves at the same departure") {
+    const auto simulation = crossing_with_a_stop();
+    const auto &control = simulation.fleet().controls[1];
+    REQUIRE(control);
+    CHECK(control->zone == detail::plan_control);
+    check_goes_on(simulation, 3000);
+}
+
+TEST_CASE("a run that starts to drive by plans while a mover yields is stored with both") {
+    Simulation simulation(load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")));
+    simulation.set_workload(false);
+    auto settings = driving();
+    settings.planning.reservations = false;
+    settings.corridor_traffic = settings.predictive_passing = settings.right_of_way = false;
+    simulation.configure_motion(settings);
+    REQUIRE(simulation.move_to(0, {1900, 700}));
+    REQUIRE(simulation.move_to(1, {300, 700}));
+    simulation.run();
+    const auto yields = [&] {
+        return any_mover(simulation, [&](std::size_t i) { return simulation.fleet().yields_to_cycle(i); });
+    };
+    while (!yields()) {
+        REQUIRE(simulation.ticks() < 4000);
+        simulation.tick();
+    }
+    simulation.configure_motion(driving());
+    int yielding = 0;
+    for (int taken = 0; taken < 40; ++taken) {
+        CAPTURE(taken);
+        yielding += yields();
+        check_goes_on(simulation, 100);
+        for (int tick = 0; tick < 25; ++tick)
+            simulation.tick();
+    }
+    CHECK(yielding > 1);
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("a run whose aisles change after its last tick is stored with the aisles its plans know") {
+    auto simulation = on_floor("4320x2400");
+    for (int tick = 0; tick < 2400; ++tick)
+        simulation.tick();
+    const auto &grid = simulation.floor_plan().grid();
+    std::vector<std::size_t> aisles;
+    for (int cell = 0; cell < grid.width() * grid.height(); ++cell)
+        if (simulation.floor_plan().aisle_origin(cell))
+            aisles.push_back(std::size_t(cell));
+    std::uint64_t displaced = 0;
+    for (std::size_t at = 0; at < aisles.size(); at += 17) {
+        CAPTURE(at);
+        for (const bool closed : {true, false}) {
+            const auto before =
+                simulation.planning().counts().by_cause[std::size_t(detail::PlanCause::displaced)];
+            REQUIRE(simulation.disrupt({DisruptionKind::aisle_block, aisles[at], closed}));
+            check_goes_on(simulation, 60);
+            for (int tick = 0; tick < 60; ++tick)
+                simulation.tick();
+            displaced +=
+                simulation.planning().counts().by_cause[std::size_t(detail::PlanCause::displaced)] - before;
+            check_goes_on(simulation, 60);
+        }
+    }
+    CHECK(displaced > 0);
+}
+
+TEST_CASE("driving by plans can be stored before its first plan and right after it ends") {
+    auto simulation = on_floor("4320x2400");
+    const auto unplanned = snapshot_of(simulation);
+    CHECK(unplanned.find("\nplans 0\n") != std::string::npos);
+    CHECK(simulation.wait_graph().holders(0).empty());
+    check_goes_on(simulation, 400);
+    const auto told_to_stop = [&] {
+        return any_mover(simulation, [&](std::size_t i) {
+            const auto &controls = simulation.fleet().controls;
+            return i < controls.size() && controls[i] && controls[i]->zone == detail::plan_control;
+        });
+    };
+    while (!told_to_stop()) {
+        REQUIRE(simulation.time() < 60);
+        simulation.tick();
+    }
+    auto settings = driving();
+    settings.speed = 300;
+    auto slower = simulation;
+    slower.configure_motion(settings);
+    CHECK(slower.wait_graph().holders(0).empty());
+    check_goes_on(slower, 400);
+    settings = driving();
+    settings.planning.reservations = false;
+    simulation.configure_motion(settings);
+    CHECK_FALSE(told_to_stop());
+    const auto off = snapshot_of(simulation);
+    CHECK(off.find("\ni4sim-state 8\n") != std::string::npos);
+    CHECK(off.find("\nplans ") == std::string::npos);
+    check_goes_on(simulation, 400);
+}
+
+TEST_CASE("a snapshot refuses plans that no run can hold") {
+    const auto simulation = crossing_with_a_stop();
+    const auto text = snapshot_of(simulation);
+    REQUIRE_NOTHROW(restored(text));
+    const auto changed = [&](const std::string &tag, std::size_t word, const std::string &value) {
+        auto start = text.find('\n' + tag + ' ', text.find("\nplans ") - 1) + 1;
+        REQUIRE(start != 0);
+        for (; word > 0; --word)
+            start = text.find(' ', start) + 1;
+        auto other = text;
+        other.replace(start, text.find_first_of(" \n", start) - start, value);
+        REQUIRE(other != text);
+        return other;
+    };
+    const auto time = [](double value) { return kinetra::double_text(value); };
+    const auto place = [](float value) { return kinetra::float_text(value); };
+    constexpr double infinity = std::numeric_limits<double>::infinity();
+    const double nan = std::numeric_limits<double>::quiet_NaN(), later = simulation.time() + 1;
+    auto one_claim = text;
+    const auto claims = text.find("claimed_in_turn 2 ");
+    one_claim.replace(claims, text.find('\n', claims) - claims, "claimed_in_turn 1 0");
+    struct Fault {
+        std::string what;
+        const char *why;
+        std::string text;
+    };
+    const char *time_fault = "impossible time", *place_fault = "leaves the floor",
+               *aisle_fault = "aisle that cannot be closed";
+    const Fault faults[]{
+        {"one plan", "plan count 1 does not fit", changed("plans", 1, "1")},
+        {"no plan", "Expected state line 'end'", changed("plans", 1, "0")},
+        {"three plans", "Too many 'plans'", changed("plans", 1, "3")},
+        {"an aisle in a wall", aisle_fault, changed("planned_around", 1, "1 0")},
+        {"an aisle beyond the floor", aisle_fault, changed("planned_around", 1, "1 169")},
+        {"an aisle twice", aisle_fault, changed("planned_around", 1, "2 84 84")},
+        {"a goal beyond the floor", place_fault, changed("plan", 7, place(-1))},
+        {"a goal that is no place", place_fault,
+         changed("plan", 8, place(std::numeric_limits<float>::quiet_NaN()))},
+        {"another goal than its way's", "standing at its goal", changed("plan", 7, place(100))},
+        {"given later", time_fault, changed("plan", 9, time(later))},
+        {"tried later", time_fault, changed("plan", 10, time(later))},
+        {"asked before the run", time_fault, changed("plan", 11, time(-1))},
+        {"free at no time", time_fault, changed("plan", 12, time(nan))},
+        {"promised for ever", time_fault, changed("plan", 14, time(infinity))},
+        {"a way from beyond the floor", place_fault, changed("way", 1, place(1e30f))},
+        {"a way that starts later", time_fault, changed("way", 3, time(later))},
+        {"a way without parts", "a plan of 0 parts", changed("way", 4, "0")},
+        {"a part for ever before the last", time_fault, changed("way", 4, "100000000")},
+        {"a part that ends before it starts", time_fault, changed("way", 7, time(0))},
+        {"a part without an end", time_fault, changed("way", 7, time(infinity))},
+        {"a claim of more parts than the way has", "claimed part 9", changed("claim", 1, "9")},
+        {"a claim that has ended", time_fault, changed("claim", 2, time(0.001))},
+        {"a planned claim for ever", time_fault, changed("claim", 2, time(infinity))},
+        {"a claim until no time", time_fault, changed("claim", 2, time(nan))},
+        {"one claim", "claim count 1 does not fit", one_claim},
+        {"a claim twice", "claims twice",
+         changed("claimed_in_turn", 3, words_of(text, "claimed_in_turn")[2])},
+        {"a claim beyond the fleet", "claim's mover 2", changed("claimed_in_turn", 3, "2")},
+    };
+    for (const auto &[what, why, other] : faults) {
+        CAPTURE(what);
+        CHECK_THROWS_WITH_AS(restored(other), doctest::Contains(why), std::runtime_error);
+    }
+    auto early = snapshot_of(crossing());
+    early.replace(early.find("\nplans 0\n"), 9,
+                  text.substr(text.find("\nplans "), text.find("\nend") - text.find("\nplans ")));
+    CHECK_THROWS_WITH_AS(restored(early), doctest::Contains("impossible time"), std::runtime_error);
+
+    for (std::size_t start = text.find("\nplans ") + 1; start < text.size();) {
+        const auto end = text.find('\n', start);
+        CAPTURE(text.substr(start, end - start));
+        auto longer = text, shorter = text;
+        longer.insert(end, " 0");
+        CHECK_THROWS_AS(restored(longer), std::runtime_error);
+        const auto space = std::max(start, text.rfind(' ', end));
+        shorter.erase(space, end - space);
+        CHECK_THROWS_AS(restored(shorter), std::runtime_error);
+        CHECK_THROWS_AS(restored(text.substr(0, start)), std::runtime_error);
+        start = end + 1;
+    }
+}
+
+TEST_CASE("a stop of a plan stands only in a snapshot of a run that drives by plans") {
+    const auto simulation = crossing_with_a_stop();
+    auto text = snapshot_of(simulation);
+    const auto plans = text.find("\nplans ");
+    text.erase(plans, text.find("\nend\n") - plans);
+    text.replace(text.find("i4sim-state 9"), 13, "i4sim-state 8");
+    std::istringstream state(text.substr(text.find('\n') + 1));
+    CHECK_THROWS_WITH_AS(Simulation::restored(state), doctest::Contains("control's zone"),
+                         std::runtime_error);
 }
 
 TEST_CASE("movers that drive by plans finish work without a contact, and no two plans meet") {

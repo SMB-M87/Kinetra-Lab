@@ -90,7 +90,7 @@ Simulation::FleetTotals Simulation::fleet_totals() const {
 }
 kinetra::WaitForGraph Simulation::wait_graph() const {
     return detail::wait_graph(fleet_, traffic_, passing_, motion_step_, step_,
-                              plans_drive(motion_) ? &planning_ : nullptr);
+                              planning_.plans().empty() ? nullptr : &planning_);
 }
 double Simulation::time() const {
     return time_at(ticks_);
@@ -165,8 +165,12 @@ void Simulation::configure_motion(MotionSettings settings) {
     fleet_.stops.clear();
     if (settings.planning.reservations != motion_.planning.reservations || settings.speed != motion_.speed ||
         settings.acceleration_limit != motion_.acceleration_limit ||
-        settings.steps_per_second != motion_.steps_per_second)
+        settings.steps_per_second != motion_.steps_per_second) {
         planning_ = {};
+        for (auto &control : fleet_.controls)
+            if (control && control->zone == plan_control)
+                control.reset();
+    }
     if (settings.steps_per_second != motion_.steps_per_second) {
         if (ticks_ > (step_changes_.empty() ? 0 : step_changes_.back().ticks))
             step_changes_.push_back({ticks_, time(), motion_.steps_per_second});
