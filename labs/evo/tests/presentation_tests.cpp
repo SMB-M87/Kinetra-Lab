@@ -2,6 +2,7 @@
 #include "evo/configuration.h"
 #include "evo/graduates.h"
 #include "evo/open_world.h"
+#include "evo/presentation/documentary_view.h"
 #include "evo/presentation/ground_look.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
@@ -1406,9 +1407,10 @@ TEST_CASE("the hand's toolbar is drawn bottom right, its picked tool in the tool
     const auto food = screen_pixel(inside(0));
     CHECK(is_color(food, kinetra::overlay::button_color));
     CHECK_FALSE(is_color(screen_pixel(toolbar.corner + Vec2{4, 4}), kinetra::overlay::button_color));
-    CHECK_FALSE(is_color(
-        screen_pixel(Vec2{kinetra::SettingsOverlay::debug_button_right + evo::stats_button_width + 40, 12}),
-        kinetra::overlay::button_color));
+    CHECK_FALSE(is_color(screen_pixel(Vec2{kinetra::SettingsOverlay::debug_button_right +
+                                               evo::stats_button_width + evo::cinema_button_width + 40,
+                                           12}),
+                         kinetra::overlay::button_color));
     session->advance(0, input.tap(kinetra::Key::one).next_frame(), runtime.camera);
     session->render(runtime);
     const auto cell = toolbar.button(3);

@@ -139,7 +139,7 @@ if(KINETRA_BUILD_RUNTIME)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_evo_explain_tests PREFIX kinetra_evo_explain
-        SOURCES tests/creature_files_tests.cpp tests/end_screen_tests.cpp tests/explain_tests.cpp tests/newcomer_view_tests.cpp tests/places_tests.cpp tests/pointing_tests.cpp LIBRARIES kinetra_evo_presentation kinetra_lab_testing)
+        SOURCES tests/creature_files_tests.cpp tests/documentary_view_tests.cpp tests/end_screen_tests.cpp tests/explain_tests.cpp tests/newcomer_view_tests.cpp tests/places_tests.cpp tests/pointing_tests.cpp LIBRARIES kinetra_evo_presentation kinetra_lab_testing)
     kinetra_lab_label_long(kinetra_evo_explain_tests kinetra_evo_explain --test-suite=long)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)

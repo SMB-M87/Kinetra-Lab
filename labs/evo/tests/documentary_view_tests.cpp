@@ -1,0 +1,707 @@
+#include "evo/application.h"
+#include "evo/configuration.h"
+#include "evo/director.h"
+#include "evo/graduates.h"
+#include "evo/newcomer.h"
+#include "evo/open_world.h"
+#include "evo/presentation/documentary_view.h"
+#include "evo/presentation/lab_view.h"
+#include "evo/presentation/presentation.h"
+#include "evo/presentation/rule_panel.h"
+#include "evo/presentation/session.h"
+#include "evo/presentation/theme.h"
+
+#include <kinetra/view/synthetic_input.h>
+#include <kinetra/view/ui/explain.h>
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace {
+namespace ui = kinetra::ui;
+using evo::StoryKind;
+using kinetra::Key;
+using kinetra::Vec2;
+using Lines = std::vector<std::string>;
+
+constexpr double frame_seconds = 1.0 / 60;
+constexpr std::string_view caption_card = "evo.cinema.caption", button_card = "evo.hud.cinema";
+constexpr Vec2 phone{390, 844}, desktop{1280, 800};
+
+evo::Scene scene_of(StoryKind kind, std::string subject = {}, std::string other = {}) {
+    evo::Scene scene;
+    scene.story.kind = kind;
+    scene.story.subject = 7;
+    scene.story.other = 8;
+    scene.subject_name = std::move(subject);
+    scene.other_name = std::move(other);
+    return scene;
+}
+
+evo::Scene first(evo::Scene scene) {
+    scene.story.first = true;
+    return scene;
+}
+
+evo::Scene without_subject(evo::Scene scene) {
+    scene.story.subject.reset();
+    return scene;
+}
+
+evo::Scene guessed(evo::Scene scene) {
+    scene.story.guessed = true;
+    return scene;
+}
+
+evo::Scene parent_of(evo::Scene scene, std::uint32_t children) {
+    scene.story.children = children;
+    return scene;
+}
+
+evo::Scene hunter(evo::Scene scene) {
+    scene.story.role = evo::Role::hunter;
+    return scene;
+}
+
+evo::Scene about(evo::Scene scene, evo::Craft craft) {
+    scene.story.craft = craft;
+    return scene;
+}
+
+evo::Scene about(evo::Scene scene, evo::Region region) {
+    scene.story.region = region;
+    return scene;
+}
+
+std::string joined(const Lines &lines) {
+    std::string text;
+    for (const auto &line : lines)
+        text += (text.empty() ? "" : " ") + line;
+    return text;
+}
+
+bool overlap(const ui::Rect &one, const ui::Rect &other) {
+    return one.left() < other.right() && other.left() < one.right() && one.top() < other.bottom() &&
+           other.top() < one.bottom();
+}
+
+evo::World open_world(const std::vector<std::string> &names = {}, const evo::WorldSettings &rules = {}) {
+    auto world = evo::stored_open_world(rules);
+    const auto founder = evo::graduate_founders(evo::stored_schools()).front();
+    for (const auto &name : names)
+        world.admit_line(founder, name);
+    return world;
+}
+
+struct Play {
+    explicit Play(evo::World world, Vec2 viewport = desktop)
+        : Play(evo::create_session(std::move(world), nullptr, evo::stored_open_world_hunter()), viewport) {}
+    Play(std::unique_ptr<evo::Session> made, Vec2 viewport) : session(std::move(made)) {
+        camera.viewport = viewport;
+        frames(1);
+    }
+    void frames(int count, double seconds = frame_seconds) {
+        for (int done = 0; done < count; ++done)
+            session->advance(seconds, input.next_frame(), camera);
+    }
+    void to_caption() {
+        for (int frame = 0; frame < 400 && !rect(caption_card); ++frame)
+            frames(1, 0.05);
+        REQUIRE(rect(caption_card));
+    }
+    void film() {
+        application().set_documentary(true);
+        to_caption();
+    }
+    void touch() {
+        input.touch_tap(1, camera.viewport / 2 + Vec2{0, 40});
+        frames(2);
+    }
+    void press(Vec2 at, bool finger = false) {
+        if (finger)
+            input.touch_tap(2, at);
+        else
+            input.move_to(at).click();
+        frames(1);
+    }
+    evo::Application &application() { return session->application(); }
+    std::optional<ui::Rect> rect(std::string_view card) const {
+        for (const auto &entry : session->explained().entries())
+            if (entry.card == card)
+                return entry.rect;
+        return std::nullopt;
+    }
+    ui::Rect button(std::string_view card) const {
+        const auto found = rect(card);
+        REQUIRE_MESSAGE(found, "no " << card);
+        return *found;
+    }
+    void expect_free_caption() const {
+        const auto box = rect(caption_card);
+        if (!box)
+            return;
+        CHECK(box->left() >= 0);
+        CHECK(box->top() >= 0);
+        CHECK(box->right() <= camera.viewport.x);
+        CHECK(box->bottom() <= camera.viewport.y);
+        std::string covered;
+        for (const auto &entry : session->explained().entries())
+            if (!entry.world && entry.card != caption_card && overlap(*box, entry.rect))
+                covered += entry.card + " ";
+        CHECK(covered == "");
+    }
+    bool explained() const { return ui::unexplained(session->explained(), session->cards()).empty(); }
+
+    std::unique_ptr<evo::Session> session;
+    kinetra::Camera2D camera;
+    kinetra::SyntheticInput input;
+};
+
+void expect_free_run(Vec2 viewport, bool lab) {
+    Play play(open_world({"YARA", "Zed"}), viewport);
+    auto &application = play.application();
+    application.set_view(lab ? evo::View::lab : evo::View::play);
+    if (viewport == phone) {
+        application.rules_open = false;
+        play.frames(1);
+        play.touch();
+        REQUIRE(play.rect("evo.hand.food_button"));
+    }
+    application.set_documentary(true);
+    std::size_t scenes = 0, shown = 0, moves = 0;
+    std::optional<evo::Story> story;
+    std::optional<ui::Rect> before;
+    Lines words;
+    for (int frame = 0; frame < 320; ++frame) {
+        play.frames(1, 0.1);
+        const auto *scene = application.scene();
+        if (!scene || play.session->end_screen())
+            continue;
+        if (story != scene->story) {
+            ++scenes;
+            story = scene->story;
+            words = evo::caption_lines(*scene);
+            before.reset();
+        }
+        CHECK(evo::caption_lines(*scene) == words);
+        const bool arrived = scene->cuts || scene->seconds >= evo::Application::glide_seconds;
+        const auto box = play.rect(caption_card);
+        CHECK(box.has_value() == (arrived && scene->worth_reading()));
+        if (box) {
+            ++shown;
+            moves += before && box->corner != before->corner ? 1u : 0u;
+            CHECK(box->bottom() <= (viewport == phone ? 630 : viewport.y));
+        }
+        before = box;
+        play.expect_free_caption();
+    }
+    CHECK(scenes >= 2);
+    CHECK(shown > 180);
+    CHECK(moves <= shown / 50);
+    CHECK(application.documentary());
+    CHECK(play.explained());
+}
+
+template <class Prepare, class Done>
+void expect_given_back(std::string_view card, Vec2 viewport, bool lab, Prepare prepare, Done done) {
+    for (const bool finger : {false, true}) {
+        CAPTURE(card);
+        CAPTURE(finger);
+        Play play(open_world({"YARA"}), viewport);
+        auto &application = play.application();
+        application.set_view(lab ? evo::View::lab : evo::View::play);
+        if (lab)
+            application.rules_open = false;
+        play.frames(1);
+        if (finger)
+            play.touch();
+        application.clear_selection();
+        prepare(application);
+        play.frames(1);
+        play.film();
+        const auto at = play.button(card).center();
+        play.press(at, finger);
+        CHECK_FALSE(application.documentary());
+        CHECK(done(application));
+        play.frames(1);
+        CHECK_FALSE(play.rect(caption_card));
+    }
+}
+constexpr auto as_it_is = [](evo::Application &) {};
+constexpr auto with_sheet = [](evo::Application &application) { application.statistics = true; };
+constexpr auto with_creature = [](evo::Application &application) {
+    application.follow(application.world().creatures().front().id);
+};
+constexpr auto always = [](const evo::Application &) { return true; };
+using Shown = const evo::Application &;
+}
+
+TEST_CASE("the caption tells every kind of story in plain words, with and without names (#647)") {
+    using enum StoryKind;
+    const std::vector<std::pair<evo::Scene, Lines>> told{
+        {scene_of(camp_founded, "DARA"), {"Dara founds a camp."}},
+        {first(scene_of(camp_founded)), {"A grazer founds a camp,", "the first here."}},
+        {without_subject(scene_of(camp_founded)), {"A tribe founds a camp."}},
+        {about(scene_of(craft_found, "DARA"), evo::Craft::farming), {"Dara discovers farming."}},
+        {first(about(scene_of(craft_found), evo::Craft::wheel)),
+         {"A grazer discovers the wheel,", "the first here."}},
+        {without_subject(about(scene_of(craft_found), evo::Craft::engine)),
+         {"A tribe discovers the engine."}},
+        {without_subject(scene_of(fire_lit)), {"A fire is lit."}},
+        {first(scene_of(fire_lit)), {"The first fire here", "is lit."}},
+        {without_subject(scene_of(fire_out)), {"A fire goes out."}},
+        {first(scene_of(fire_out)), {"A fire goes out,", "the first here."}},
+        {about(scene_of(built), evo::Craft::building), {"A hut is raised."}},
+        {first(about(scene_of(built), evo::Craft::engine)), {"An engine is made,", "the first here."}},
+        {about(scene_of(built), evo::Craft::farming), {"A field is laid out."}},
+        {scene_of(camp_left), {"A camp is gone:", "its last grazer has died."}},
+        {first(scene_of(camp_left)), {"A camp is gone, the first here:", "its last grazer has died."}},
+        {scene_of(night_lit), {"Night falls", "on a burning fire."}},
+        {scene_of(night_dark), {"Night falls on a tribe", "without a fire."}},
+        {scene_of(night_dark, "DARA"), {"Night falls on Dara's tribe", "without a fire."}},
+        {scene_of(died_in_night), {"A tribe dies out at night."}},
+        {first(scene_of(died_in_night)), {"A tribe dies out at night,", "the first here."}},
+        {scene_of(died_in_night, {}, "BO"), {"Bo is caught at night,", "the last of a tribe."}},
+        {scene_of(crossed, "DARA"), {"Dara brings", "stone across the river."}},
+        {first(scene_of(crossed)), {"A grazer brings the first", "stone across the river."}},
+        {about(scene_of(reached, "DARA"), evo::Region::maze), {"Dara sees the maze."}},
+        {first(about(scene_of(reached), evo::Region::rift)), {"A grazer is the first", "to see the rift."}},
+        {scene_of(caught, {}, "BO"), {"A hunter catches Bo."}},
+        {first(scene_of(caught)), {"A hunter catches a grazer,", "the first caught here."}},
+        {parent_of(scene_of(caught, {}, "BO"), 7), {"A hunter catches Bo,", "a parent of 7."}},
+        {scene_of(caught, "REX", "BO"), {"Rex catches Bo."}},
+        {guessed(scene_of(caught, "REX", "BO")), {"Bo is caught", "by one of the hunters."}},
+        {first(guessed(scene_of(caught))), {"A grazer is the first caught here,", "by one of the hunters."}},
+        {without_subject(scene_of(caught)), {"A grazer is caught by a hunter."}},
+        {scene_of(starved), {"A grazer starves."}},
+        {hunter(scene_of(starved)), {"A hunter starves."}},
+        {parent_of(scene_of(starved, "DARA"), 5), {"Dara starves,", "a parent of 5."}},
+        {parent_of(scene_of(starved, "DARA"), 4), {"Dara starves."}},
+        {parent_of(scene_of(old_age, "DARA"), 9), {"Dara dies of old age,", "a parent of 9."}},
+        {first(scene_of(old_age)), {"A grazer dies of old age,", "the first here."}},
+        {scene_of(newcomer, "YARA"), {"Yara walks in", "from elsewhere."}},
+        {first(scene_of(newcomer, "Newcomer 4f2a")),
+         {"Newcomer 4f2a walks in,", "the first from elsewhere."}},
+        {scene_of(birth), {"A child is born."}},
+        {hunter(scene_of(birth)), {"A hunter is born."}},
+        {first(scene_of(birth)), {"The first child here", "is born."}},
+        {scene_of(birth, "BO"), {"Bo is born."}},
+        {scene_of(birth, {}, "DARA"), {"Dara has a child."}},
+        {scene_of(birth, "BO", "DARA"), {"Bo is born,", "Dara's child."}},
+        {first(scene_of(birth, "BO", "DARA")), {"Bo is born,", "Dara's first child."}},
+    };
+    std::array<bool, evo::story_kinds> seen{};
+    for (const auto &[scene, lines] : told) {
+        CHECK(joined(evo::caption_lines(scene)) == joined(lines));
+        CHECK(evo::caption_lines(scene) == lines);
+        seen.at(static_cast<std::size_t>(scene.story.kind)) = true;
+    }
+    CHECK(std::ranges::all_of(seen, [](bool one) { return one; }));
+}
+
+TEST_CASE(
+    "a caption says first only for a first story, never names a guessed hunter, and is one or two short "
+    "lines (#647)") {
+    for (std::size_t kind = 0; kind < evo::story_kinds; ++kind)
+        for (int choice = 0; choice < 64; ++choice) {
+            auto scene = scene_of(static_cast<StoryKind>(kind), (choice & 1) != 0 ? "REX" : "",
+                                  (choice & 2) != 0 ? "BO" : "");
+            scene.story.first = (choice & 4) != 0;
+            scene.story.guessed = (choice & 8) != 0;
+            scene.story.children = (choice & 16) != 0 ? 12 : 0;
+            if ((choice & 32) != 0)
+                scene.story.subject.reset();
+            const auto lines = evo::caption_lines(scene);
+            const auto text = joined(lines);
+            CAPTURE(text);
+            REQUIRE_FALSE(lines.empty());
+            CHECK(lines.size() <= 2);
+            CHECK(text.ends_with("."));
+            for (const auto &line : lines)
+                CHECK(line.size() <= 35);
+            if (!scene.story.first)
+                CHECK(text.find("first") == std::string::npos);
+            if (scene.story.kind == StoryKind::caught && scene.story.guessed)
+                CHECK(text.find("Rex") == std::string::npos);
+        }
+    CHECK(evo::caption_lines(scene_of(StoryKind::count)).empty());
+}
+
+TEST_CASE("a caption takes a free place beside its subject, stays at its side, and moves only when that is "
+          "taken (#647)") {
+    evo::CaptionRoom room;
+    room.window = {{6, 6}, {1268, 788}};
+    room.subject = {640, 400};
+    room.reach = 30;
+    const Vec2 size{180, 50};
+    const auto box = evo::caption_place(room, size, 1.5f);
+    CHECK(box.size == size);
+    CHECK(box.left() > 670);
+    CHECK(box.bottom() < 370);
+    auto beside = box.corner - room.subject;
+    room.better_seen.push_back(box);
+    CHECK(evo::caption_place(room, size, 1.5f, beside) == box);
+    room.subject += Vec2{12, -7};
+    CHECK(evo::caption_place(room, size, 1.5f, beside).corner == box.corner + Vec2{12, -7});
+    room.subject -= Vec2{12, -7};
+    room.taken.push_back({box.corner + Vec2{170, 0}, {40, 40}});
+    const auto moved = evo::caption_place(room, size, 1.5f, beside);
+    CHECK(moved != box);
+    CHECK_FALSE(overlap(moved, room.taken.front()));
+    room.taken.clear();
+    beside = moved.corner - room.subject;
+    CHECK(evo::caption_place(room, size, 1.5f, beside) == moved);
+}
+
+TEST_CASE("without a free place a caption takes the one that hides least, inside the window, and stays there "
+          "(#647)") {
+    evo::CaptionRoom room;
+    room.window = {{6, 6}, {378, 832}};
+    room.subject = {195, 422};
+    room.reach = 30;
+    room.taken = {{{0, 0}, {390, 700}}, {{0, 690}, {390, 154}}};
+    const Vec2 size{200, 50};
+    const auto box = evo::caption_place(room, size, 1.3f);
+    CHECK(box.left() >= 6);
+    CHECK(box.right() <= 384);
+    CHECK(box.top() >= 6);
+    CHECK(box.bottom() <= 838);
+    CHECK_FALSE(box.contains(room.subject));
+    CHECK(evo::caption_place(room, size, 1.3f, box.corner - room.subject) == box);
+}
+
+TEST_CASE("the caption's line runs from the edge of its subject to the nearest side of the box (#647)") {
+    evo::CaptionRoom room;
+    room.subject = {200, 200};
+    room.reach = 20;
+    const auto right = evo::caption_line(room, {{300, 180}, {100, 40}});
+    CHECK(right.to == Vec2{300, 200});
+    CHECK(right.from.x == doctest::Approx(220));
+    const auto left = evo::caption_line(room, {{20, 180}, {100, 40}});
+    CHECK(left.to == Vec2{120, 200});
+    const auto above = evo::caption_line(room, {{150, 60}, {100, 40}});
+    CHECK(above.to == Vec2{200, 100});
+    CHECK(above.from.y == doctest::Approx(180));
+    CHECK(evo::caption_line(room, {{150, 260}, {100, 40}}).to == Vec2{200, 260});
+}
+
+TEST_CASE("CINEMA and C start and stop the documentary camera, by mouse, finger and key, in PLAY and LAB "
+          "(#647)") {
+    for (const auto viewport : {phone, desktop})
+        for (const bool lab : {false, true}) {
+            CAPTURE(viewport.x);
+            CAPTURE(lab);
+            Play play(open_world(), viewport);
+            auto &application = play.application();
+            application.set_view(lab ? evo::View::lab : evo::View::play);
+            play.frames(1);
+            const auto button = play.button(button_card);
+            CHECK(button.left() >= play.button("evo.hud.stats").right());
+            CHECK(play.rect("evo.lab.rules").has_value() == lab);
+            if (lab)
+                CHECK(play.button("evo.lab.rules").left() >= button.right());
+            CHECK(play.button("evo.lab.play").left() >= button.right());
+            for (const bool finger : {false, true}) {
+                play.press(button.center(), finger);
+                CHECK(application.documentary());
+                CHECK_FALSE(application.statistics);
+                play.frames(30);
+                CHECK(application.documentary());
+                play.press(button.center(), finger);
+                CHECK_FALSE(application.documentary());
+                play.frames(2);
+            }
+            play.input.press(Key::c);
+            play.frames(40);
+            CHECK_MESSAGE(application.documentary(), "a key held down starts it once");
+            play.input.release(Key::c);
+            play.frames(2);
+            play.input.tap(Key::c);
+            play.frames(2);
+            CHECK_FALSE(application.documentary());
+            CHECK(play.explained());
+        }
+}
+
+TEST_CASE("beside a narrow bar CINEMA keeps every other button in place, and goes only where none fits "
+          "(#647)") {
+    for (const bool lab : {false, true})
+        for (const bool debug : {false, true})
+            for (const bool gif : {false, true})
+                for (const float wide : {320.f, 360.f, 375.f, 390.f, 412.f, 844.f, 1280.f}) {
+                    CAPTURE(lab);
+                    CAPTURE(debug);
+                    CAPTURE(gif);
+                    CAPTURE(wide);
+                    evo::Application application(open_world());
+                    application.set_view(lab ? evo::View::lab : evo::View::play);
+                    application.debug = debug;
+                    application.gif_button = gif;
+                    const Vec2 viewport{wide, 844};
+                    const auto bar = evo::top_bar(application, viewport);
+                    const auto rules = evo::rules_button(application, viewport);
+                    REQUIRE(rules.has_value() == lab);
+                    CHECK(bar.cinema.has_value() ==
+                          (wide > 366 || (wide > 320 ? !(debug && gif) : !debug && !gif)));
+                    float free = evo::stats_button(application).right();
+                    for (const auto &button : {bar.cinema, rules, std::optional(bar.views[0])})
+                        if (button) {
+                            CHECK(button->left() >= free);
+                            free = button->right();
+                        }
+                    CHECK(bar.views[1].right() <= wide);
+                }
+}
+
+TEST_CASE("over a run in PLAY on a phone the caption lies free of every panel, name and button, tells one "
+          "story from begin to end, and does not jump (#647)") {
+    expect_free_run(phone, false);
+}
+
+TEST_CASE("over a run in LAB on a phone the caption lies free, tells one story and does not jump (#647)") {
+    expect_free_run(phone, true);
+}
+
+TEST_CASE("over a run in PLAY on the desktop the caption lies free, tells one story and does not jump "
+          "(#647)") {
+    expect_free_run(desktop, false);
+}
+
+TEST_CASE("over a run in LAB on the desktop the caption lies free, tells one story and does not jump "
+          "(#647)") {
+    expect_free_run(desktop, true);
+}
+
+TEST_CASE("the caption lies free of a sheet, the debug menu and a chosen creature's panel that were open "
+          "before the mode began (#647)") {
+    for (const auto viewport : {phone, desktop})
+        for (const std::string_view open : {"statistics", "creature", "rules", "menu"}) {
+            CAPTURE(viewport.x);
+            CAPTURE(open);
+            Play play(open_world(), viewport);
+            auto &application = play.application();
+            if (open == "statistics")
+                application.statistics = true;
+            if (open == "rules") {
+                application.set_view(evo::View::lab);
+                application.rules_open = true;
+            }
+            if (open == "creature") {
+                application.set_view(evo::View::lab);
+                application.follow(application.world().creatures().front().id);
+            }
+            if (open == "menu") {
+                application.debug = true;
+                play.frames(1);
+                play.press(play.button("evo.settings.debug_button").center());
+                REQUIRE(play.rect("evo.menu.panel"));
+            }
+            play.film();
+            if (viewport == desktop || open != "menu")
+                play.expect_free_caption();
+            CHECK(play.explained());
+        }
+}
+
+TEST_CASE("the settings panel hides the caption and keeps the mode, and STATISTICS in it gives the camera "
+          "back (#647)") {
+    Play play(open_world());
+    auto &application = play.application();
+    play.film();
+    play.input.tap(Key::control);
+    play.frames(2);
+    REQUIRE(play.rect("evo.settings.panel"));
+    CHECK_FALSE(play.rect(caption_card));
+    CHECK(application.documentary());
+    play.press(play.button("evo.settings.resume").center());
+    play.frames(2);
+    CHECK(application.documentary());
+    CHECK(play.rect(caption_card));
+    play.input.tap(Key::control);
+    play.frames(2);
+    play.press(play.button("evo.settings.statistics").center());
+    CHECK(application.statistics);
+    CHECK_FALSE(application.documentary());
+}
+
+TEST_CASE("a press on any panel or button in PLAY gives the camera back and does what it always does "
+          "(#647)") {
+    expect_given_back("evo.hud.stats", desktop, false, as_it_is, [](Shown it) { return it.statistics; });
+    expect_given_back("evo.hud.statistics_close", desktop, false, with_sheet,
+                      [](Shown it) { return !it.statistics; });
+    expect_given_back("evo.lab.lab", desktop, false, as_it_is, [](Shown it) { return it.lab(); });
+    expect_given_back("evo.hud.map_fold", desktop, false, as_it_is, [](Shown it) { return it.map_folded; });
+    expect_given_back("evo.hud.next_group", desktop, false, as_it_is, always);
+    expect_given_back("evo.newcomer.panel", desktop, false, as_it_is,
+                      [](Shown it) { return it.selected() != nullptr; });
+}
+
+TEST_CASE("a press on the hand's own edge or on a tool gives the camera back (#647)") {
+    for (const bool edge : {false, true}) {
+        CAPTURE(edge);
+        Play play(open_world());
+        auto &application = play.application();
+        play.film();
+        const auto hand = play.button("evo.hand.toolbar");
+        play.press(edge ? hand.corner + Vec2{2, 2} : play.button("evo.hand.wood").center());
+        CHECK_FALSE(application.documentary());
+        CHECK((application.hand_tool == evo::HandTool::wood) == !edge);
+    }
+}
+
+TEST_CASE("a press on LAB's buttons and the legend gives the camera back and does what it always does "
+          "(#647)") {
+    expect_given_back("evo.hud.stats", phone, true, as_it_is, [](Shown it) { return it.statistics; });
+    expect_given_back("evo.lab.rules", desktop, true, as_it_is,
+                      [](Shown it) { return it.rules_open == true; });
+    expect_given_back("evo.lab.rules", phone, true, as_it_is, [](Shown it) { return it.rules_open == true; });
+    expect_given_back("evo.lab.see_trails", desktop, true, as_it_is,
+                      [](Shown it) { return it.sees(evo::SeeLayer::trails); });
+    expect_given_back("evo.lab.play", desktop, true, as_it_is, [](Shown it) { return !it.lab(); });
+    expect_given_back(
+        "evo.overlay.legend", desktop, true,
+        [](evo::Application &application) { application.debug = application.overlays.territory = true; },
+        always);
+}
+
+TEST_CASE("a press on a chosen creature's panel gives the camera back and does what it always does (#647)") {
+    expect_given_back("evo.lab.tab_goal", phone, true, with_creature,
+                      [](Shown it) { return it.lab_tab == evo::LabTab::goal; });
+    expect_given_back("evo.lab.panel", desktop, true, with_creature,
+                      [](Shown it) { return it.selected() != nullptr; });
+    expect_given_back("evo.lab.close", desktop, true, with_creature,
+                      [](Shown it) { return it.panel_creature() == nullptr; });
+    expect_given_back(
+        "evo.lab.keep", desktop, true,
+        [](evo::Application &application) {
+            with_creature(application);
+            application.lab_tab = evo::LabTab::goal;
+        },
+        always);
+}
+
+TEST_CASE("in LAB a drag along SEE and a slider give the camera back, and SPEED keeps it on (#647)") {
+    Play lab(open_world());
+    auto &application = lab.application();
+    application.set_view(evo::View::lab);
+    application.rules_open = true;
+    lab.film();
+    lab.press(lab.button("evo.lab.rule_speed").center() + Vec2{60, 0});
+    CHECK(application.speed() != 1);
+    CHECK(application.documentary());
+    lab.press(lab.button("evo.lab.rule_food").center() + Vec2{60, 0});
+    CHECK_FALSE(application.documentary());
+    Play narrow(open_world(), phone);
+    narrow.application().set_view(evo::View::lab);
+    narrow.film();
+    const auto row = narrow.button("evo.lab.see").center();
+    narrow.input.touch_down(3, row);
+    narrow.frames(1);
+    narrow.input.touch_move(3, row - Vec2{60, 0});
+    narrow.frames(1);
+    CHECK_FALSE(narrow.application().documentary());
+}
+
+TEST_CASE("a press on a creature, a line's name or the caption gives the camera back, and the first two "
+          "choose as always (#647)") {
+    for (const bool finger : {false, true}) {
+        CAPTURE(finger);
+        Play play(open_world());
+        auto &application = play.application();
+        play.film();
+        application.time().set_paused(true);
+        play.frames(1);
+        const auto *subject = application.scene_subject();
+        const auto id = subject ? subject->id : 0;
+        play.press(play.button(caption_card).center(), finger);
+        CHECK_FALSE(application.documentary());
+        CHECK_FALSE(application.selected());
+        play.frames(1);
+        const auto &nearest = *std::ranges::min_element(
+            application.world().creatures(), {}, [&](const evo::Creature &creature) {
+                return kinetra::distance(creature.position, play.camera.position);
+            });
+        const auto chosen = subject ? id : nearest.id;
+        application.set_documentary(true);
+        const auto place =
+            application.drawn(*std::ranges::find(application.world().creatures(), chosen, &evo::Creature::id))
+                .position;
+        play.press(play.camera.world_to_screen(place), finger);
+        CHECK_FALSE(application.documentary());
+        REQUIRE(application.selected());
+        CHECK(application.selected()->id == chosen);
+        Play sent(open_world({"YARA"}));
+        auto &world = sent.application();
+        world.time().set_paused(true);
+        world.follow(world.world().arrivals()[0]->first);
+        sent.frames(2);
+        world.clear_selection();
+        world.set_documentary(true);
+        sent.frames(1);
+        sent.press(sent.button("evo.newcomer.name").center(), finger);
+        CHECK_FALSE(world.documentary());
+        REQUIRE(world.selected());
+        CHECK(world.selected()->id == evo::name_bearer(world.world(), 4)->id);
+    }
+}
+
+TEST_CASE("the card of a line's end stops the world and its scene at once, and closing it keeps the mode on "
+          "(#647)") {
+    evo::WorldSettings rules;
+    rules.lifespan = 5;
+    for (const auto viewport : {phone, desktop})
+        for (const bool finger : {false, true}) {
+            CAPTURE(viewport.x);
+            CAPTURE(finger);
+            Play play(open_world({"YARA"}, rules), viewport);
+            auto &application = play.application();
+            application.set_documentary(true);
+            application.ups = 600;
+            for (int frame = 0; frame < 3000 && !play.session->end_screen(); ++frame)
+                play.frames(1);
+            REQUIRE(play.session->end_screen());
+            application.ups = evo::Application::real_time_ups;
+            play.frames(40);
+            const auto ticks = application.world().ticks();
+            REQUIRE(application.scene());
+            const auto seconds = application.scene()->seconds;
+            CHECK_FALSE(play.rect(caption_card));
+            play.frames(60);
+            CHECK(application.world().ticks() == ticks);
+            CHECK(application.scene()->seconds == seconds);
+            play.press(play.button("evo.end.go_on").center(), finger);
+            CHECK_FALSE(play.session->end_screen());
+            CHECK(application.documentary());
+            play.frames(20);
+            CHECK(application.world().ticks() > ticks);
+            play.to_caption();
+            CHECK(application.documentary());
+        }
+}
+
+TEST_CASE("the help lists C, and the button and the caption each have their card (#647)") {
+    Play play(open_world());
+    play.film();
+    const auto &cards = play.session->cards();
+    REQUIRE(cards.find(button_card));
+    REQUIRE(cards.find(caption_card));
+    CHECK(play.explained());
+    kinetra::Accessibility accessibility;
+    kinetra::SoundSettings sound;
+    const auto rows = evo::settings_panel_rows(play.application(), accessibility, sound);
+    const bool listed = std::ranges::any_of(rows, [](const kinetra::SettingsRow &row) {
+        const auto *help = std::get_if<kinetra::HelpSection>(&row);
+        return help && std::ranges::find(help->lines, "C  CINEMA") != help->lines.end();
+    });
+    CHECK(listed);
+}

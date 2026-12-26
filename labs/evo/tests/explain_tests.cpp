@@ -11,6 +11,7 @@
 #include "evo/open_world.h"
 #include "evo/overlays.h"
 #include "evo/presentation/births_deaths.h"
+#include "evo/presentation/documentary_view.h"
 #include "evo/presentation/ground_look.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
@@ -69,7 +70,8 @@ using kinetra_lab::testing::unexplained;
 
 constexpr Vec2 help_button{kinetra::SettingsOverlay::settings_button_right + 12, 12};
 constexpr Vec2 rest{640, 400};
-constexpr float toolbar_right = kinetra::SettingsOverlay::debug_button_right + evo::stats_button_width;
+constexpr float toolbar_right =
+    kinetra::SettingsOverlay::debug_button_right + evo::stats_button_width + evo::cinema_button_width;
 
 kinetra::Camera2D window(Vec2 viewport = {1280, 800}) {
     kinetra::Camera2D camera;
@@ -1818,8 +1820,8 @@ TEST_CASE("a walled world has no map, and its overlays' legend keeps its place")
           evo::flows_panel_clear_top);
 }
 
-TEST_CASE("Evo's toolbar holds SETTINGS, ? and STATS, DEBUG between ? and STATS in debug mode only, and the "
-          "hand below their row (#939, #1200)") {
+TEST_CASE("Evo's toolbar holds SETTINGS, ?, STATS and CINEMA, DEBUG between ? and STATS in debug mode only, "
+          "and the hand below their row (#939, #1200)") {
     for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}}) {
         INFO(viewport.x);
         auto session =
@@ -1829,9 +1831,10 @@ TEST_CASE("Evo's toolbar holds SETTINGS, ? and STATS, DEBUG between ? and STATS 
         SyntheticInput input;
         input.move_to({viewport.x / 2, viewport.y / 2});
         run(*session, input, camera);
-        const std::vector<std::string> two{"evo.settings.settings_button", "evo.hud.help", "evo.hud.stats"},
+        const std::vector<std::string> two{"evo.settings.settings_button", "evo.hud.help", "evo.hud.stats",
+                                           "evo.hud.cinema"},
             three{"evo.settings.settings_button", "evo.hud.help", "evo.settings.debug_button",
-                  "evo.hud.stats"};
+                  "evo.hud.stats", "evo.hud.cinema"};
         const auto check_hand = [&] {
             const auto hand = rect_of(*session, "evo.hand.toolbar");
             REQUIRE(hand.has_value());
@@ -1841,7 +1844,7 @@ TEST_CASE("Evo's toolbar holds SETTINGS, ? and STATS, DEBUG between ? and STATS 
             }
         };
         {
-            INFO("Evo starts without debug mode: SETTINGS, ? and STATS");
+            INFO("Evo starts without debug mode: SETTINGS, ?, STATS and CINEMA");
             REQUIRE_FALSE(application.debug);
             check_toolbar(*session, two, toolbar_right);
             check_hand();
@@ -2329,9 +2332,9 @@ bool inside(const kinetra::ui::Rect &inner, const kinetra::ui::Rect &outer) {
 }
 }
 
-TEST_CASE("on a phone the top row holds SETTINGS, ?, STATS and the title inside the window, the buttons are "
-          "the hand, the map takes at most half the width, and STATS opens the statistics as a sheet from "
-          "the bottom that its close button or STATS closes (#1200)") {
+TEST_CASE("on a phone the top rows hold SETTINGS, ?, STATS, CINEMA and the title inside the window, the "
+          "buttons are the hand, the map takes at most half the width, and STATS opens the statistics as a "
+          "sheet from the bottom that its close button or STATS closes (#1200)") {
     for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}}) {
         INFO(viewport.x);
         auto session =
@@ -2358,10 +2361,20 @@ TEST_CASE("on a phone the top row holds SETTINGS, ?, STATS and the title inside 
         REQUIRE(title.has_value());
         CHECK(title->right() <= viewport.x);
         CHECK(title->left() >= stats->right());
-        CHECK(title->bottom() <= kinetra::SettingsOverlay::toolbar_height);
+        const auto cinema = rect_of(*session, "evo.hud.cinema");
+        const auto lab = rect_of(*session, "evo.lab.play");
+        REQUIRE(cinema.has_value());
+        REQUIRE(lab.has_value());
+        CHECK(cinema->left() >= stats->right());
+        CHECK(cinema->right() <= lab->left());
+        const bool upright = viewport.y > viewport.x;
+        CHECK_MESSAGE(title->bottom() <= kinetra::SettingsOverlay::toolbar_height * (upright ? 2 : 1),
+                      "beside CINEMA an upright phone has no room for the title, so it gets the second row");
+        CHECK_FALSE(overlap(*title, *cinema));
 
         const auto map = evo::map_layout(application, evo::theme(), viewport);
         REQUIRE(map.has_value());
+        CHECK(title->bottom() <= map->bounds.top());
         CHECK(map->bounds.right() <= viewport.x / 2);
 
         INFO("the play screen shows no statistics until STATS opens them");
