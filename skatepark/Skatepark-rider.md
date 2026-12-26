@@ -52,7 +52,7 @@ The ride puts a fallen board back at a safe place in one step. The body appears 
 
 ## Drawing it
 
-The rider is eight rigid shapes: hips, chest, head, helmet, sleeve, forearm, trouser leg and shoe. Both arms use the same two, and the shin is the thigh turned around. Equal shapes are drawn together, so eight riders take as many draw calls as one. That is what the [budget](Skatepark-look#the-budget) asks for.
+The rider is eight rigid shapes: hips, chest, head, helmet, sleeve, forearm, trouser leg and shoe. Both arms use the same two, and the shin is the thigh turned around. Equal shapes are drawn together, so eight riders take as many draw calls as one. That is what the [budget](Skatepark-look-speed#the-budget) asks for.
 
 A step is 1/120 second, and a frame falls between two of them. `RiderMotion` therefore blends the last two poses. It does not blend over a restart or getting up, because the rider would be smeared across the park.
 

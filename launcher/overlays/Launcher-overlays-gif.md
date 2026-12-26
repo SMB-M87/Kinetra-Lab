@@ -22,7 +22,7 @@ The film shows the screen as it was, toolbar included, but never the note. If yo
 
 It works in every lab, from the launcher and when a lab is started alone. The button also works over the card at the end of a round or run, and the card stays: just after dying is when you want those ten seconds. F9 works too where the button is not on the screen, such as in the open settings panel or on i4sim's blueprint screen.
 
-On a touch screen, lift your thumb from the stick first: a tap counts only when no other finger is down.
+On a touch screen, lift your thumb from the stick first: a tap counts only when no other finger is down. In [Skatepark](Skatepark-riding) you can keep steering and tap GIF with another finger.
 
 ## Where it goes
 

@@ -78,7 +78,7 @@ Closing the window or the browser tab asks nothing, and a phone may stop the pag
 
 At the next start you read "Go on with the changes you did not save in ...?", with three answers:
 
-- **GO ON WITH IT** opens the park in the builder, where you left off. UNDO starts empty. SAVE still writes to the park the copy came from. If that one is gone or has another name by then, SAVE makes a new park.
+- **GO ON WITH IT** opens the park in the builder, where you left off. UNDO starts empty. SAVE still writes to the park the copy came from. If that one is gone, damaged or has another name by then, SAVE makes a new park. If it only cannot be read at that moment, you read "could not be read: try again" and the question stays, so you do not end with two parks.
 - **THROW IT AWAY** removes the copy.
 - **NOT NOW**, or Escape, lets you ride, and the copy stays. BUILD asks again before anything can be built over it.
 
@@ -117,7 +117,7 @@ A long list must not stop the picture. So `look()` only lists the files, and `re
 ## Known limits
 
 - **No other name without a keyboard.** On a phone a park keeps the name it got.
-- **A saved park that cannot be read for a moment counts as gone.** If that happens at GO ON WITH IT, SAVE makes a second park beside the old one.
+- **While the saved park cannot be read, GO ON WITH IT keeps refusing.** NOT NOW lets you ride, but BUILD asks again. Building then needs THROW IT AWAY, and that loses the copy.
 
 ## Tests
 

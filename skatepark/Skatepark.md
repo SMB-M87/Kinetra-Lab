@@ -68,7 +68,7 @@ A rail on a platform is fine. A rail that floats beside it, or a ledge halfway i
 
 It first checks each part by itself. Only when all sizes are right does it compare the parts with each other:
 
-- **Ground and grass** always lie at height 0, and any other part may stand on them or be sunk into them. Two pieces of ground may not overlap. What stands higher is a platform.
+- **Ground and grass** always lie at height 0, and any other part may stand on them or be sunk into them. Two pieces of ground may not overlap, and one that lies [wholly under the grass](Skatepark-building#parts-and-the-grass) is refused. What stands higher is a platform.
 - **A raised part** needs a platform or a pad under all of it, with the top at its `base`. It may stand across several that touch: the engine's [`covered`](https://github.com/SMB-M87/Kinetra/wiki/Engine-math-physics-shapes#covered-by-several-shapes) tells whether they carry it together.
 - **A down rail or a down ledge** may run along a bank or stairs when it follows the slope exactly: the same direction, start, length and `drop`. Its `base` is the floor it starts from. Its lower end may not hang in the air.
 - **Everything else** may touch, but not take the same place.
