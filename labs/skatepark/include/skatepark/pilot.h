@@ -23,16 +23,16 @@ struct Plan {
     std::vector<kinetra::Vec2> route{};
 
     bool leg() const { return !line && !wriggle && !restart; }
+    bool in_one_go() const { return line && !route.empty(); }
 };
 
 class Pilot {
   public:
-    static constexpr float reached = 0.8f;
-
     Pilot(const Lines &lines, Plan plan)
         : lines_(&lines), plan_(std::move(plan)), stage_(plan_.wriggle ? Stage::wriggle : Stage::back_off) {}
 
     RideControls steer(const Rider &rider);
+    bool crossing() const { return stage_ == Stage::cross; }
     bool finished() const { return stage_ == Stage::finished; }
     const Plan &plan() const { return plan_; }
 

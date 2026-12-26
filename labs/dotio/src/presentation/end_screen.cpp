@@ -397,8 +397,17 @@ kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const 
     screen.title = "ROUND OVER";
     const std::string side = hit_side(end.from);
     const std::string from = side.empty() ? "" : " from " + side;
-    screen.subtitle = end.cause == DeathCause::arrow ? "An arrow" + from + " took your last health."
-                                                     : "A kamikaze" + from + " blew up beside you.";
+    switch (end.cause) {
+    case DeathCause::arrow:
+        screen.subtitle = "An arrow" + from + " took your last health.";
+        break;
+    case DeathCause::kamikaze:
+        screen.subtitle = "A kamikaze" + from + " blew up beside you.";
+        break;
+    case DeathCause::hunter:
+        screen.subtitle = "The hunter" + from + " caught you.";
+        break;
+    }
     const auto figure = [](std::string label, std::string value) {
         ui::EndFigure shown;
         shown.label = std::move(label);

@@ -1,4 +1,5 @@
 #pragma once
+#include "i4sim/simulation/detail/carried_pieces.h"
 #include "i4sim/simulation/detail/contact_resolver.h"
 #include "i4sim/simulation/detail/event_log.h"
 #include "i4sim/simulation/detail/fleet.h"
@@ -12,6 +13,7 @@
 #include "i4sim/simulation/detail/safety_stop.h"
 #include "i4sim/simulation/motion_aids.h"
 
+#include <kinetra/simulation/graph.h>
 #include <kinetra/simulation/pipeline.h>
 #include <kinetra/simulation/state_text.h>
 #include <kinetra/view/debug_steer.h>
@@ -20,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -44,7 +47,7 @@ class MoveMovers {
 
     MoverPipeline &steps() { return steps_; }
     const MoverPipeline &steps() const { return steps_; }
-    void carry_over(const MoveMovers &before);
+    void carry_over(const MoveMovers &before, const CarriedUnits &movers);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in);
@@ -95,6 +98,7 @@ class MotionStep {
     std::size_t avoidance_limited() const { return steering().avoidance_limited(); }
     std::uint64_t infeasible_solves() const { return steering().infeasible_solves(); }
     std::uint64_t unguarded_solves() const { return steering().unguarded_solves(); }
+    std::span<const kinetra::DirectedEdge> bound_by() const { return steering().bound_by(); }
     std::uint64_t safety_stops() const { return safety_stop().stops(); }
     std::uint64_t safety_stop_ticks() const { return safety_stop().stop_ticks(); }
     std::uint64_t safety_cuts() const { return safety_stop().cuts(); }
@@ -124,7 +128,8 @@ class MotionStep {
         return kinetra::systems_off(pipeline_, motion_systems);
     }
 
-    void carry_over(const MotionStep &before, NumberedBorders from, NumberedBorders to);
+    void carry_over(const MotionStep &before, const CarriedUnits &movers, NumberedBorders from,
+                    NumberedBorders to);
 
     void end_right_of_way(Fleet &fleet, std::uint64_t tick, EventLog &log) {
         RightOfWayAdapter &right_of_way = pipeline_.system<motion_system::right_of_way>();

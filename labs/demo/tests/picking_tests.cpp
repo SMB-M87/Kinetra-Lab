@@ -39,7 +39,7 @@ using kinetra_lab::testing::tilted_views;
 
 namespace {
 constexpr Vec2 desktop{1280, 800}, phone{390, 844};
-constexpr std::size_t scenario_count = 12;
+constexpr std::size_t scenario_count = 13;
 constexpr float tolerance = 0.02f;
 
 Camera2D window_camera(Vec2 viewport) {

@@ -84,7 +84,7 @@ void EnemyPassing::step(Tracker<Enemy> &enemies, const Player &player, const Gri
     slot = 0;
     for (auto &enemy : enemies) {
         auto &mover = movers[slot++];
-        if (!enemy.is_active) {
+        if (!enemy.is_active || enemy.hunter()) {
             mover.state = kinetra::PassingMoverState::absent;
             continue;
         }

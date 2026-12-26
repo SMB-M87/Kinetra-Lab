@@ -18,7 +18,8 @@ using kinetra::Vec2;
 constexpr float finest_cell = 0.4f, coarser = 1.25f, most_cells = 40000;
 constexpr float above_everything = 100, feeler_radius = 0.25f;
 constexpr float steepest = 0.8f, flat_enough = 0.98f, dead_flat = 0.99999f, bend_allowed = 0.07f;
-constexpr float edge_reach = 0.15f, rolls_over = 0.12f, highest_climb = 0.9f, highest_hop = 0.65f;
+constexpr float edge_reach = 0.15f, rolls_over = 0.12f, highest_climb = 0.9f, highest_hop = 0.65f,
+                uphill = 0.2f;
 constexpr float room_each = 40, second_floor = 100, start_spacing = 3;
 constexpr std::array start_views{8.f, 5.f, 3.f};
 constexpr float start_room = 0.8f;
@@ -131,11 +132,14 @@ void Lines::find_lines(const Park &park, const kinetra::SolidScene &scene) {
                 for (const float run_up : run_ups) {
                     const Vec2 start = line.at(-line.half_length - run_up, 0);
                     const auto *near = nearest_level(start);
+                    const float climb = edge - height_at(scene, start);
                     if (!near || !level(start) || kinetra::distance(near->place, start) > beside ||
-                        edge - height_at(scene, start) >= highest_climb)
+                        climb >= highest_climb)
                         continue;
-                    if (line.run_ups.empty())
+                    if (line.run_ups.empty()) {
                         line.region = near->region;
+                        line.uphill = climb > uphill * run_up;
+                    }
                     if (near->region == line.region)
                         line.run_ups.push_back(run_up);
                 }

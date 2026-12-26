@@ -548,6 +548,89 @@ TEST_CASE("A park with more shapes than a phone can draw is not opened" * doctes
     CHECK(player.session->park() == field());
 }
 
+TEST_CASE("A park built up to the limit opens again, saved or not" * doctest::test_suite("long")) {
+    const auto offered = [](skatepark::PartKind kind) {
+        return *std::ranges::find(skatepark::parts_on_offer(), kind, &skatepark::Part::kind);
+    };
+    skatepark::Park nearly{{.kind = skatepark::PartKind::ground,
+                            .surface = skatepark::Surface::asphalt,
+                            .sizes = {{skatepark::Size::length, 80}, {skatepark::Size::width, 80}}},
+                           block({0, 0}, 14)};
+    const auto funbox = offered(skatepark::PartKind::funbox);
+    const auto add_while_it_fits = [&](skatepark::Part part, Vec2 place, Vec2 step, int most) {
+        const auto each = skatepark::triangles_of(part);
+        for (int count = 0; count < most; ++count, place = place + step) {
+            if (skatepark::ParkModel(nearly).triangles() + each + skatepark::triangles_of(funbox) >
+                skatepark::most_park_triangles)
+                return;
+            part.place = place;
+            nearly.push_back(part);
+        }
+    };
+    for (const float y : {-34.f, -24.f, 24.f, 34.f})
+        add_while_it_fits(offered(skatepark::PartKind::bowl), {-32, y}, {13, 0}, 5);
+    for (const float y : {-16.f, -11.f, 11.f, 16.f})
+        add_while_it_fits(offered(skatepark::PartKind::quarter), {-32, y}, {13, 0}, 5);
+    add_while_it_fits(offered(skatepark::PartKind::kicker), {34, -30}, {0, 3}, 20);
+    REQUIRE(skatepark::park_problems(nearly).empty());
+    const auto text = skatepark::write_park({"Nearly", nearly, {{-20, 0}, 0}});
+    REQUIRE(text.message.empty());
+    const std::string entry = "skatepark/scenes/nearly.json";
+    const auto offers = skatepark::parts_on_offer();
+    const auto funbox_tool = static_cast<std::size_t>(std::ranges::find(offers, funbox) - offers.begin()) + 1;
+    const auto go = [](Player &player, Vec2 to) {
+        const auto left = [&] { return kinetra::distance(player.session->build().marker(), to); };
+        for (int round = 0; round < 4; ++round)
+            for (const auto &[toward, back] :
+                 {std::pair{Key::up, Key::down}, std::pair{Key::down, Key::up},
+                  std::pair{Key::left, Key::right}, std::pair{Key::right, Key::left}})
+                for (float before = left() + 1; left() > 0.1f && left() < before;) {
+                    before = left();
+                    player.tap(toward);
+                    if (left() > before)
+                        player.tap(back);
+                }
+        REQUIRE(left() < 0.1f);
+    };
+    for (const bool saved : {true, false}) {
+        CAPTURE(saved);
+        auto store = std::make_shared<MoodyStore>();
+        store->write(entry, text.text);
+        skatepark::Park built;
+        {
+            Player player(Way::keys, desktop, store);
+            player.open_parks();
+            player.choose(entry);
+            player.press(ParksButton::open);
+            REQUIRE(player.session->park() == nearly);
+            while (player.session->build().tool() != funbox_tool)
+                player.tap(Key::e);
+            go(player, {0, 0});
+            player.tap(Key::space);
+            CHECK(player.session->park() == nearly);
+            go(player, {-12, 0});
+            player.tap(Key::space);
+            built = player.session->park();
+            REQUIRE(built.size() == nearly.size() + 1);
+            if (saved) {
+                player.open_parks();
+                player.press(ParksButton::save);
+            }
+        }
+        Player next(Way::keys, desktop, store);
+        if (saved) {
+            next.open_parks();
+            next.choose(entry);
+            next.press(ParksButton::open);
+        } else {
+            REQUIRE(next.parks().page() == ParksPage::question);
+            next.press(ParksButton::yes);
+        }
+        CHECK(next.parks().told().find("more shapes") == std::string::npos);
+        CHECK(next.session->park() == built);
+    }
+}
+
 TEST_CASE("With many parks the list scrolls by wheel, finger, button and key, on every screen" *
           doctest::test_suite("long")) {
     for (const Vec2 viewport : screens) {

@@ -773,9 +773,10 @@ TEST_CASE("RESET HUD returns the map and the bars to today's layout and saves it
     kinetra::Accessibility accessibility;
     kinetra::SoundSettings sound;
     kinetra::ViewSettings view;
-    kinetra::SettingsOverlay mirror(
-        kinetra_lab::settings_rows(statistics, debug, frame_times, accessibility, sound, {}, {},
-                                   {kinetra::ActionRow{"RESET HUD", [] {}}}, kinetra::view_row(view)));
+    kinetra::SettingsOverlay mirror(kinetra_lab::settings_rows(
+        statistics, debug, frame_times, accessibility, sound, {}, {},
+        std::vector<kinetra::ActionRow>(dotio::settings_action_rows, kinetra::ActionRow{"ROW", [] {}}),
+        kinetra::view_row(view)));
     const auto row = kinetra_lab::settings_row("SIM CONTROLS", dotio::settings_action_rows, true) - 1;
     input.tap(Key::control);
     run(*session, input, camera, 1);
@@ -850,17 +851,20 @@ TEST_CASE("the grips hide under the large map, behind the settings panel and wit
     CHECK(rect_of(*session, "dotio.hud.bars_grip").has_value());
 }
 
-TEST_CASE("Dotio's settings panel with MY DATA and RESET HUD fits its windows (#943, #410's measure)") {
+TEST_CASE(
+    "Dotio's settings panel with MY DATA, the ghost and RESET HUD fits its windows (#943, #410's measure)") {
     const std::vector<std::string> sim{"WASD / ARROWS  MOVE", "HOLD CLICK  SHOOT", "MOUSE  AIM", "M  MAP"},
         debug{"GHOST CLICK  TELEPORT", "SHIFT + RIGHT CLICK  INSPECT"};
-    const kinetra::ActionRow reset{"RESET HUD", [] {}, "MAP AND BARS"};
+    const kinetra::ActionRow reset{"RESET HUD", [] {}, "MAP AND BARS"}, ghost{"BEST RUN GHOST", [] {}, "ON"};
     for (const auto &data :
          {std::vector<kinetra::ActionRow>{
-              {"DATA FOLDER", [] {}, "/home/someone/.local/share/kinetra-lab/profiles/default/data"}, reset},
+              {"DATA FOLDER", [] {}, "/home/someone/.local/share/kinetra-lab/profiles/default/data"},
+              ghost,
+              reset},
           std::vector<kinetra::ActionRow>{
-              {"EXPORT", [] {}, "TO A FILE"}, {"IMPORT", [] {}, "FROM A FILE"}, reset}}) {
+              {"EXPORT", [] {}, "TO A FILE"}, {"IMPORT", [] {}, "FROM A FILE"}, ghost, reset}}) {
         CAPTURE(data[0].label);
-        for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{1366, 768}}) {
+        for (const Vec2 viewport : {Vec2{1280, 800}, Vec2{1366, 768}, Vec2{390, 844}}) {
             bool statistics{}, debug_mode{}, frame_times{};
             kinetra::Accessibility accessibility;
             kinetra::SoundSettings sound;
@@ -879,8 +883,9 @@ TEST_CASE("Dotio's settings panel with MY DATA and RESET HUD fits its windows (#
                 REQUIRE(overlay.expanded(row));
             }
             CHECK(2 * overlay.half_extent().x <= 228);
-            CHECK(2 * overlay.half_extent().y <= 440);
-            const float scale = kinetra::SettingsOverlay::scale(viewport);
+            CHECK(2 * overlay.half_extent().y <= 460);
+            const float scale = kinetra::SettingsOverlay::scale(viewport, 1, 2 * overlay.half_extent().y);
+            CHECK(2 * overlay.half_extent().x * scale <= viewport.x);
             CHECK(2 * overlay.half_extent().y * scale <= viewport.y);
         }
     }

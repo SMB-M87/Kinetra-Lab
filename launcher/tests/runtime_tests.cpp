@@ -64,8 +64,8 @@ std::size_t showcase_scenes() {
 Input first_blueprint(Session &session, SyntheticInput &input, Camera2D &camera) {
     constexpr std::size_t page = MenuLayout::page_size;
     const MenuLayout shelf(camera.viewport, 2 * page);
-    constexpr std::size_t new_floor = 1;
-    const std::size_t card = new_floor + showcase_scenes();
+    constexpr std::size_t before_the_floors = 2;
+    const std::size_t card = before_the_floors + showcase_scenes();
     for (std::size_t turned = 0; turned < card / page; ++turned)
         session.advance(0, input.move_to(shelf.next_page.center()).click().next_frame(), camera);
     session.advance(0, input.move_to(shelf.card(card % page).center()).next_frame(), camera);
@@ -418,8 +418,8 @@ TEST_CASE("every launch creates a clean session with its own camera") {
     {
         const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
         const auto &i4sim_lab = registrations.at(std::size_t(Variant::i4sim));
-        REQUIRE(i4sim_lab.choice.entries.size() > 1);
-        session = i4sim_lab.create(runtime.camera, *i4sim_lab.choice.entries.at(1).configuration);
+        REQUIRE(i4sim_lab.choice.entries.size() > 2);
+        session = i4sim_lab.create(runtime.camera, *i4sim_lab.choice.entries.at(2).configuration);
         session->advance(0, input.next_frame(), runtime.camera);
         CHECK_MESSAGE(status(*session).find("RUNNING") != std::string::npos,
                       "the card of i4sim's first scene did not load it running");
@@ -540,7 +540,7 @@ TEST_CASE(
     "a card aged by --after keeps its place, its seed and the hunters of LAB, at first and after RESTART") {
     Runtime runtime("Launcher integration", 160, 120);
     runtime.poll(false);
-    for (std::size_t card = 0; card < launcher::evo_habitat_count; ++card) {
+    for (std::size_t card = 0; card < evo::region_count; ++card) {
         CAPTURE(card);
         launcher::Options options{0, 7, dotio::default_difficulty};
         options.evo_habitat = static_cast<launcher::EvoHabitat>(card);
@@ -611,11 +611,11 @@ TEST_CASE("the debug shortcut opens the menu in dotio and demo and its rows reac
         CHECK_MESSAGE(!paused(*session), "RUNNING did not resume Dotio");
         session->advance(0, menu_click(input, runtime, *session, "LAYERS"), runtime.camera);
         for (const auto label : {"VELOCITY", "FORCES", "PATHS", "WANDER", "PURSUE", "KAMIKAZE", "RECOVERY",
-                                 "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS"})
+                                 "PLAN", "COLLISION SHAPES", "ACTIVE AGENTS", "AI STATES", "HIDING HITS"})
             session->advance(0, menu_click(input, runtime, *session, label), runtime.camera);
         session->render(runtime);
         const auto layers = section_rows(*session, "LAYERS");
-        REQUIRE(layers.size() == 16);
+        REQUIRE(layers.size() == 17);
         for (const auto &[index, row] : layers) {
             CAPTURE(row.label);
             CHECK_MESSAGE(checked(runtime, index, row.depth) == (row.label != "AIDS"),

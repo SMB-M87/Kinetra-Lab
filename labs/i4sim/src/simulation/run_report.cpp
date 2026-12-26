@@ -121,14 +121,16 @@ std::vector<Recovery> recoveries(const Simulation &simulation) {
             continue;
         Recovery recovery;
         recovery.start = applied[i];
-        recovery.target = target_id(simulation, applied[i].disruption);
+        recovery.target =
+            applied[i].gone.empty() ? target_id(simulation, applied[i].disruption) : applied[i].gone;
         recovery.start_seconds = boundary(applied[i].tick);
         if (applied[i].disruption.kind == DisruptionKind::rush_order)
             rush_lead(simulation, applied[i], recovery);
         else
             for (std::size_t j = i + 1; j < applied.size(); ++j)
                 if (applied[j].disruption.kind == applied[i].disruption.kind &&
-                    applied[j].disruption.target == applied[i].disruption.target) {
+                    applied[j].disruption.target == applied[i].disruption.target &&
+                    applied[j].gone == applied[i].gone) {
                     recovery.ended = applied[j].tick;
                     recovery.ended_seconds = boundary(applied[j].tick);
                     break;
@@ -181,16 +183,15 @@ RunReport run_report(const Simulation &simulation) {
     report.throughput = throughput_of(simulation);
     report.presence = presence_of(simulation);
     report.disruptions = recoveries(simulation);
-    double waiting = 0;
     for (std::size_t i = 0; i < movers.size(); ++i) {
         const auto &mover = movers[i];
         report.movers.push_back(
             {mover.definition.id, simulation.waiting(i).total, mover.collision_ticks, mover.distance});
-        report.distance += mover.distance;
-        waiting += report.movers.back().waiting_seconds;
     }
-    if (!movers.empty() && report.seconds > 0)
-        report.waiting_share = std::min(1.0, waiting / (double(movers.size()) * report.seconds));
+    const auto totals = simulation.fleet_totals();
+    report.distance = totals.distance;
+    if (totals.seconds > 0)
+        report.waiting_share = std::min(1.0, totals.waiting / totals.seconds);
     for (const auto &record : simulation.stalls().records()) {
         const double started = simulation.time_at(record.started);
         report.stalls.push_back({.mover = record.mover,

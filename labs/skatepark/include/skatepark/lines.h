@@ -27,7 +27,7 @@ struct Line {
     float half_length{}, half_width{};
     std::vector<float> run_ups{};
     std::uint32_t region{};
-    bool hop{};
+    bool hop{}, uphill{};
 
     float reach() const { return std::max(half_width - elbow_room, 0.f); }
     float along(kinetra::Vec2 place) const { return kinetra::dot(place - middle, way); }

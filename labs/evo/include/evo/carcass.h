@@ -31,7 +31,7 @@ struct Carcass {
     Cause cause{};
     kinetra::Vec2 position, facing{1, 0};
     Body body{};
-    float grown{1};
+    float grown{1}, shown{1};
     std::uint64_t tick{};
     float laid{}, left{};
 };

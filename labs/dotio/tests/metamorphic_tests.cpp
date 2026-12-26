@@ -254,8 +254,6 @@ void check_every_arena(std::string_view name, const Transform &transform,
         check_relation(name, arena, transform);
     }
 }
-
-constexpr dotio::PathSettings smoothed_paths{.smoothing = kinetra::PathSmoothing::fillet, .pursuit = true};
 }
 
 TEST_CASE("the arena transforms turn about the grid's center and move by whole cells") {
@@ -293,13 +291,13 @@ TEST_CASE("arenas with their enemies in reverse pool slots") {
     check_every_arena("reverse slots", {0, {}, true});
 }
 
-TEST_CASE("with Dotio's path smoothing, arenas turned, moved and in reverse slots play alike (#247)") {
-    check_every_arena("smoothed, quarter turn", {1}, smoothed_paths);
-    check_every_arena("smoothed, half turn", {2}, smoothed_paths);
-    check_every_arena("smoothed, three quarter turns", {3}, smoothed_paths);
-    check_every_arena("smoothed, window step", {0, {16, 16}}, smoothed_paths);
-    check_every_arena("smoothed, far move", {0, {64, 80}}, smoothed_paths);
-    check_every_arena("smoothed, reverse slots", {0, {}, true}, smoothed_paths);
+TEST_CASE("on the old cell-by-cell routes, arenas turned, moved and in reverse slots play alike (#247)") {
+    check_every_arena("cell by cell, quarter turn", {1}, dotio::cell_by_cell_paths);
+    check_every_arena("cell by cell, half turn", {2}, dotio::cell_by_cell_paths);
+    check_every_arena("cell by cell, three quarter turns", {3}, dotio::cell_by_cell_paths);
+    check_every_arena("cell by cell, window step", {0, {16, 16}}, dotio::cell_by_cell_paths);
+    check_every_arena("cell by cell, far move", {0, {64, 80}}, dotio::cell_by_cell_paths);
+    check_every_arena("cell by cell, reverse slots", {0, {}, true}, dotio::cell_by_cell_paths);
 }
 
 TEST_CASE("finding: path wanderers sway wider along x than along y, so a turned arena is another game" *

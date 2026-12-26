@@ -16,15 +16,17 @@ void require_length_scale(float length_scale) {
 }
 }
 
-Simulation::Simulation(int count, std::uint32_t seed, Scenario scenario, float length_scale)
+Simulation::Simulation(int count, std::uint32_t seed, Scenario scenario, float length_scale,
+                       const GeometrySettings &geometry)
     : length_scale_(length_scale), bodies_(length_scale), scenario_(scenario),
       name_(scenario_label(scenario)), streamer_(seed, length_scale), walker_(length_scale),
       population_(length_scale) {
     require_length_scale(length_scale);
     if (count < 0 || count > 300)
         throw std::invalid_argument("Initial agent count must be 0..300");
+    tuning_.motion.geometry = geometry;
     if (scenario != Scenario::terrain) {
-        arrange_layout(builtin_layout(scenario), seed);
+        arrange_layout(builtin_layout(scenario, geometry), seed);
         return;
     }
     population_.populate_initial(count, seed, bodies_);
@@ -215,13 +217,14 @@ bool Simulation::teleport(Vec2 destination) {
 }
 
 bool Simulation::walk_to(Vec2 destination) {
-    int fallbacks = 0, plans = 0;
+    int fallbacks = 0, plans = 0, searches = 0;
     const bool walking =
         walker_.walk_to(bodies_.body(bodies_.player()).position, destination,
                         route_planning(streamer_.navigation(), streamer_.corridor_grid(), tuning_.paths,
-                                       tuning_.motion, length_scale_, &fallbacks, &plans));
+                                       tuning_.motion, length_scale_, &fallbacks, &plans, &searches));
     smoothing_fallbacks_ += std::uint64_t(fallbacks);
     route_plans_ += std::uint64_t(plans);
+    route_searches_ += std::uint64_t(searches);
     return walking;
 }
 
@@ -284,6 +287,15 @@ std::optional<BodyHandle> Simulation::selected_body() const {
     return std::nullopt;
 }
 
+Vec2 Simulation::steering_point(const Agent &agent) const {
+    const Body &body = bodies_.body(agent.body());
+    RoutePlanning planning = route_planning(streamer_.navigation(), streamer_.corridor_grid(), tuning_.paths,
+                                            tuning_.motion, length_scale_, nullptr);
+    if (planning.pursuit)
+        planning.body_clear = streamer_.body_clear(body, bodies_.world().contact_settings);
+    return agent.steering_point(body.position, planning);
+}
+
 TickContext Simulation::tick_context(float dt, const PlayerControl &control, bool reciprocal_avoidance) {
     return {.dt = dt,
             .length_scale = length_scale_,
@@ -301,7 +313,7 @@ TickContext Simulation::tick_context(float dt, const PlayerControl &control, boo
 
 void Simulation::update(float dt, const PlayerControl &control) {
     validate(tuning_);
-    if (rules_.run(dt, {bodies_, streamer_, population_, passing_adapter(), selection_})) {
+    if (rules_.run(dt, {bodies_, streamer_, population_, walker_, passing_adapter(), selection_})) {
         record_.forget();
         steering_inputs_ = {};
     }
@@ -312,6 +324,7 @@ void Simulation::update(float dt, const PlayerControl &control) {
     avoidance_limited_ = context.avoidance_limited;
     smoothing_fallbacks_ += std::uint64_t(context.smoothing_fallbacks);
     route_plans_ += std::uint64_t(context.route_plans);
+    route_searches_ += std::uint64_t(context.route_searches);
     field_builds_ += context.field_builds;
     if (!tuning_.paths.flow_fields)
         flow_fields_.clear();
