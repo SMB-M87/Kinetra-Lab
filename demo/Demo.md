@@ -38,9 +38,9 @@ The [quick start](Project-overview#quick-start) tells how to build.
 
 ## Scenarios
 
-There are twelve scenes. In **Terrain** you explore a world without an end. In **Gravity** shapes fall onto ramps. The other ten each show one problem of a crowd, over and over: a labyrinth, a doorway, a narrow corridor, a crossing, a circle in which everybody wants to go to the other side, a room with one exit, chaos, two formations that meet head-on, a swarm, and a crowd that crosses between pillars.
+There are thirteen scenes. In **Terrain** you explore a world without an end. In **Gravity** shapes fall onto ramps. Ten others each show one problem of a crowd, over and over: a labyrinth, a doorway, a narrow corridor, a crossing, a circle in which everybody wants to go to the other side, a room with one exit, chaos, two formations that meet head-on, a swarm, and a crowd that crosses between pillars. In **Rush Hour** groups come in on a timetable, and a door opens and shuts.
 
-[Playing Demo](Demo-playing#the-twelve-scenes) lists them, each with something to try.
+[Playing Demo](Demo-playing#the-thirteen-scenes) lists them, each with something to try.
 
 ## Controls
 

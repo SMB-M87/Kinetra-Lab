@@ -55,7 +55,7 @@ All suites but the graphics one run without a window. The sources are in [labs/d
 
 | Suite in CTest | Guards |
 | --- | --- |
-| `kinetra_demo` | The frame, pause and slow motion, the debug menu, the scenes, the scripts, the waves, and each part of the simulation by itself |
+| `kinetra_demo` | The frame, pause and slow motion, the debug menu, the scenes, the scripts, the waves and doors, and each part of the simulation by itself |
 | `kinetra_demo_terrain` | [Streaming](Demo-streaming), waking and sleeping, strolling, trips, your own walk, and the ghost camera that only looks |
 | `kinetra_demo_passing` | Agreements about passing, also under pressure and when they are cut short |
 | `kinetra_demo_characterization` | Every scene but the crowds of Terrain, pinned to a line |
@@ -67,7 +67,7 @@ All suites but the graphics one run without a window. The sources are in [labs/d
 
 | Suite in CTest | Guards |
 | --- | --- |
-| `kinetra_demo_snapshot` | Terrain, the ten showcases and a scene in the middle of a wave, stored and restored along the way, go on exactly as before |
+| `kinetra_demo_snapshot` | Terrain, the ten showcases and scenes in the middle of a wave or with doors open and shut, stored and restored along the way, go on exactly as before |
 | `kinetra_demo_scene_file` | Every scene survives a trip through a [file](Demo-scenes) without any change; a broken file gets all its problems listed |
 | `kinetra_demo_control` | A program that plays: pause, step, inspect, walk |
 | `kinetra_demo_bench_adapter`, `kinetra_demo_bench_smoke` | The experiments measure what they say they measure, on one thread and on several |

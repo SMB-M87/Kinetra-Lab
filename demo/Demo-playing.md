@@ -4,7 +4,8 @@ Demo has no goal and no score. You pick a scene, watch a crowd find its way, and
 
 ## Table of contents
 
-- [The twelve scenes](#the-twelve-scenes)
+- [The thirteen scenes](#the-thirteen-scenes)
+- [RUSH HOUR](#rush-hour)
 - [Controls](#controls)
 - [Looking into an agent](#looking-into-an-agent)
 - [Rings, sparks and shaking](#rings-sparks-and-shaking)
@@ -13,7 +14,7 @@ Demo has no goal and no score. You pick a scene, watch a crowd find its way, and
 
 [Demo](Demo) · [Documentation index](Home)
 
-## The twelve scenes
+## The thirteen scenes
 
 DEMO in the launcher opens a page of cards, one per scene. If you rest on a card, the scene plays there in small. SCENARIOS in the settings panel brings you back to the cards.
 
@@ -35,10 +36,21 @@ Each scene is about one problem that a crowd has:
 | Fleet | Two formations of six meet head-on twice per lap | Turn FORCES on |
 | Swarm | Thirty agents swarm along a figure eight with a pillar in the middle | Walk through it |
 | Rally | Forty agents cross between six pillars and come back | See which gaps they choose |
+| Rush Hour | Two groups keep coming in and share one gap, until a door opens | Stand in the open door |
 
-From Maze on, a scene repeats by itself, so it keeps moving without you. Those ten are called *showcases*.
+From Maze on, a scene keeps moving without you. The ten from Maze to Rally repeat with the same agents and are called *showcases*; in Rush Hour new agents come in all the time.
 
 You can also make a scene of your own, in a text file. [Your own scenes](Demo-scenes) shows how.
+
+## RUSH HOUR
+
+A wall lies across the field with one gap in it, and two groups want through from opposite sides: six from the top, ten from the bottom, each every seven seconds. After twelve seconds a door beside the gap opens, for twelve seconds. Part of the group from below goes that way, and there is room again. Then the door shuts, and everyone is back in the one gap. This goes on every 24 seconds.
+
+Three things on the screen tell what is about to happen, and [a scene of your own](Demo-scenes-waves) with such a timetable shows them too:
+
+- **A ring with a number.** A group will enter there. The ring runs out in the last five seconds, and the number says how many are coming.
+- **The color of an agent** is that of its group.
+- **An outline around a door.** Red on top of the wall means shut, green on the floor means open. A door waits to shut [until nobody stands in it](Demo-scenes-doors#a-door-never-shuts-on-somebody).
 
 ## Controls
 
@@ -98,7 +110,7 @@ A stick on the left makes you walk, and two buttons, `<` and `>`, turn you while
 ./build/kinetra_demo --scenario doorway --seed 7 --ticks 600 --inspect X,Y
 ```
 
-- `--scenario NAME` starts one scene, with its name in lower case. Without it you get Terrain. `kinetra` accepts the option as well.
+- `--scenario NAME` starts one scene, with its name in lower case and a hyphen for a space: `rush-hour`. Without it you get Terrain. `kinetra` accepts the option as well.
 - `--scene FILE` plays a [scene of your own](Demo-scenes).
 - `--seed N` makes the run repeatable. Without it Demo draws a number itself and prints it as `World seed: N`, so you can always do the same again.
 - `--ticks N --inspect X,Y` opens no window. It writes what the inspector knows of one agent, one line of JSON per tick. The two coordinates are those in the row CLI SELECTOR of the inspector. It needs `--seed`.

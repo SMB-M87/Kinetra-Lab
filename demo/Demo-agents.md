@@ -65,7 +65,7 @@ An agent at the very edge of the active area can therefore walk out of it and fa
 
 ## Showcases
 
-From Maze on, every scene has a *script* that sends the agents on, so that it keeps moving. There are three kinds, in [showcase_scripts.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/world/showcase_scripts.h):
+The ten scenes from Maze to Rally have a *script* that sends the agents on, so that they keep moving. There are three kinds, in [showcase_scripts.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/world/showcase_scripts.h):
 
 - **Shuttle.** Each agent has a list of stops and goes along them, over and over. The group can wait for each other and leave together, or each can leave by itself. Doorway, Corridor and Circle work like this.
 - **Roam.** Each agent gets random points in an area, drawn from the seed. That is Chaos.
@@ -79,21 +79,23 @@ The agents hold where their trip ends, instead of wandering off. A new goal from
 
 ## Waves
 
-A script moves the agents that a scene starts with. For a rush hour that is not enough: there, groups come in, cross the field and go away again. Such a group is a *wave*, and a scene describes it with a *rule*: at which second it comes, how often it comes back, how many agents it has, in which area they enter, and which stops they pass. The built-in scenes have no waves; you write them in [a scene file](Demo-scenes-waves).
+A script moves the agents that a scene starts with. In a rush hour groups come in, cross the field and go away again. Such a group is a *wave*, and a scene describes it with a *rule*: when it comes, how many agents it has, where they enter, and which stops they pass. The built-in scene Rush Hour works this way, and you can write waves in [a scene file](Demo-scenes-waves).
 
 The agents enter side by side in their area. If it is full, the rest wait outside and enter as soon as there is room, so none is lost. No more agents enter while the scene holds 200. When there is room again, the group that has waited longest goes first; otherwise a busy entrance could keep the others out forever.
 
 A stop counts as reached when an agent stands still within 2 units of it. An agent that ends up elsewhere, because you sent it away or because its trip took too long, tries the same stop again after a second. At its last stop it leaves the scene, unless the rule says that it stays. Those who stay fill the place around their stop, so standing right beside one of them counts as reached too. Without that, the outer ones would push forever.
 
+A rule can also open a [door](Demo-scenes-doors): a wall that is away for a while. Everybody then plans a new route, you included. In a scene with doors a stop, or a settled neighbor, counts only if no wall stands between. When a door shuts, settled agents that it cuts off from their stop set off again.
+
 A scene can have a script and waves together. The script directs only its own agents. They come first in the list and never leave, so their numbers stay the same.
 
-In the code a rule is a `RulePlan` in `SceneLayout::rules`, and `RuleRunner` ([rule_runner.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/world/rule_runner.h)) carries the rules out. It refuses a rule that cannot run, such as one with an entrance outside the field. Placing or arranging the agents again ends the rules. Terrain has no rules, because streaming already changes who is there.
+In the code a rule is a `RulePlan` in `SceneLayout::rules`, and `RuleRunner` ([rule_runner.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/world/rule_runner.h)) carries the rules out. It refuses a rule that cannot run, such as one with an entrance outside the field. Placing or arranging the agents again ends the rules, and a door then stays as it is. Terrain has no rules, because streaming already changes who is there.
 
 ## Scenes as data
 
-A scene is not a piece of code but a value, `SceneLayout`: where the walls are, where you begin, where the agents start and how large they are, which script they follow with which stops, and which [waves](#waves) enter. Terrain is the only exception, because it makes itself.
+A scene is not a piece of code but a value, `SceneLayout`: the walls, where you begin, where the agents start and how large they are, which script they follow, and which [rules](#waves) let waves in and open doors. Terrain is the only exception, because it makes itself.
 
-That has a practical benefit. The scenes that come with Demo and a scene that you write in a [text file](Demo-scenes) are the same kind of thing, and the simulation does not know the difference. `builtin_layout(scenario)` gives the built-in ones; `read_scene` and `scene_json` read and write a file. A test writes every built-in scene to a file, reads it back, and requires that it then runs exactly the same.
+The scenes that come with Demo and a scene that you write in a [text file](Demo-scenes) are the same kind of thing, and the simulation does not know the difference. `builtin_layout(scenario)` gives the built-in ones; `read_scene` and `scene_json` read and write a file. A test writes every built-in scene to a file, reads it back, and requires that it then runs exactly the same.
 
 In a layout every position is written out. The labyrinth of Maze, for example, is worked out in `builtin_layout`: first a maze with exactly one way between any two cells, and then some extra openings, so that a blocked corridor has a way around. It is always the same maze, whatever the seed. The seed decides only what the script draws while running, such as the points of Chaos.
 
