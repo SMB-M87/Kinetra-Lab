@@ -1,8 +1,7 @@
 #include "skatepark/presentation/screen_parts.h"
 
-#include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/runtime/settings_view.h>
-#include <kinetra/runtime/ui/draw.h>
 #include <kinetra/view/gestures.h>
 #include <kinetra/view/ui/touch_target.h>
 
@@ -19,13 +18,24 @@ using kinetra::Vec2;
 
 constexpr float km_per_hour = 3.6f, strip_margin = 16, button_gap = 5, least_share = 0.84f, next_row = 36;
 
-std::optional<std::size_t> pressed_by(const kinetra::Input &input, const kinetra::PointState &point,
-                                      kinetra::Device device, std::span<const ui::Rect> rects) {
-    if (point.started)
+bool taps(const kinetra::Finger &finger, float density) {
+    return finger.ended && finger.farthest <= kinetra::GestureThresholds{}.tap_slop_at(density);
+}
+
+bool belongs_to_gif(const kinetra::SettingsOverlay &settings, Vec2 point, kinetra::Device device,
+                    float density) {
+    return kinetra::SettingsOverlay::toolbar_at(point, device, density, settings.gif_button(),
+                                                settings.debug_button()) == kinetra::ToolbarButton::gif;
+}
+
+std::optional<std::size_t> pressed_by(const kinetra::Input &input, const kinetra::SettingsOverlay &settings,
+                                      const kinetra::PointState &point, kinetra::Device device,
+                                      std::span<const ui::Rect> rects) {
+    if (point.started && !belongs_to_gif(settings, point.position, ui::pointing_device(input), input.density))
         return ui::touch_hit(rects, point.position, ui::touch_minimum(device, input.density));
-    const float still = kinetra::GestureThresholds{}.tap_slop_at(input.density);
     for (const auto &finger : input.fingers)
-        if (finger.ended && finger.farthest <= still)
+        if (taps(finger, input.density) &&
+            !belongs_to_gif(settings, finger.position, kinetra::Device::touch, input.density))
             if (const auto hit = ui::touch_hit(rects, finger.position,
                                                ui::touch_minimum(kinetra::Device::touch, input.density)))
                 return hit;
@@ -58,20 +68,35 @@ std::vector<ui::Rect> button_rects(std::span<const ScreenButton> buttons, Vec2 v
     return rects;
 }
 
-std::optional<std::size_t> buttons_frame(ui::Frame &frame, std::span<const ScreenButton> buttons,
-                                         Vec2 viewport) {
+Vec2 frame_times_origin(std::span<const ui::Rect> buttons, Vec2 viewport) {
+    float top = kinetra::SettingsOverlay::toolbar_height;
+    for (const auto &button : buttons)
+        top = std::max(top, button.bottom() + kinetra::SettingsOverlay::toolbar_inset);
+    return kinetra::FrameTimeGraph::origin(viewport) + Vec2{0, top};
+}
+
+std::optional<std::size_t> buttons_frame(ui::Frame &frame, const kinetra::SettingsOverlay &settings,
+                                         std::span<const ScreenButton> buttons, Vec2 viewport,
+                                         ScreenWords &words) {
     const auto actions = kinetra::ui_actions(frame.input());
     const auto rects = button_rects(buttons, viewport);
     for (std::size_t i = 0; i < rects.size(); ++i)
         frame.explain(rects[i], buttons[i].card);
-    const auto pressed = pressed_by(frame.input(), actions.point, actions.device, rects);
+    const auto pressed = pressed_by(frame.input(), settings, actions.point, actions.device, rects);
     const auto lit = pressed ? pressed
                              : ui::touch_hit(rects, actions.point.position,
                                              ui::touch_minimum(actions.device, frame.input().density));
-    if (kinetra::Runtime *runtime = frame.runtime())
+    if (frame.runtime())
         for (std::size_t i = 0; i < rects.size(); ++i)
-            ui::draw_text_button(*runtime, frame.theme(), rects[i], buttons[i].label, 1, lit == i);
+            draw_button(frame, rects[i], std::string(buttons[i].label), lit == i, words);
     return pressed;
+}
+
+bool another_finger_taps_gif(const kinetra::SettingsOverlay &settings, const kinetra::Input &input) {
+    return !settings.gif_pressed() && std::ranges::any_of(input.fingers, [&](const kinetra::Finger &finger) {
+        return taps(finger, input.density) &&
+               belongs_to_gif(settings, finger.position, kinetra::Device::touch, input.density);
+    });
 }
 
 std::string measured(float value, int decimals, std::string_view unit) {
@@ -85,7 +110,7 @@ std::string speed_text(float metres_per_second) {
 }
 
 ui::Rect strip_frame(ui::Frame &frame, Vec2 viewport, ui::FreeSpan span,
-                     const std::vector<ui::StatusRow> &rows, std::string_view card) {
+                     const std::vector<ui::StatusRow> &rows, std::string_view card, ScreenWords &words) {
     const auto &theme = frame.theme();
     const float room = std::max(0.f, span.width() - 2 * strip_margin);
     float widest = 1;
@@ -98,7 +123,7 @@ ui::Rect strip_frame(ui::Frame &frame, Vec2 viewport, ui::FreeSpan span,
         theme, rows, {span.left + strip_margin, viewport.y - strip_margin}, room, scale);
     frame.explain(layout.panel, card);
     if (frame.runtime())
-        ui::draw_status_strip(*frame.runtime(), theme, rows, layout, scale);
+        draw_strip(frame, rows, layout, scale, words);
     return layout.panel;
 }
 

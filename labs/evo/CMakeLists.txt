@@ -35,7 +35,7 @@ target_link_libraries(kinetra_evo_saves PUBLIC kinetra_evo_logic kinetra_lab_sto
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
         SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/births_deaths_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/carcass_tests.cpp tests/climate_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/destination_tests.cpp tests/graduates_tests.cpp tests/ground_tests.cpp tests/growth_tests.cpp tests/inspection_tests.cpp tests/ladder_tests.cpp tests/lives_shown_tests.cpp tests/run_end_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/newcomer_tests.cpp tests/night_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/regions_tests.cpp tests/river_tests.cpp tests/rules_tests.cpp tests/saves_tests.cpp tests/school_tests.cpp tests/systems_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
-        LIBRARIES kinetra_evo_school kinetra_evo_saves kinetra_lab_testing Kinetra::TestArtifacts)
+        LIBRARIES kinetra_evo_school kinetra_demo_logic kinetra_evo_saves kinetra_lab_testing Kinetra::TestArtifacts)
     target_sources(kinetra_evo_tests PRIVATE tests/open_terrain_tests.cpp tests/picking_tests.cpp)
     target_sources(kinetra_evo_tests PRIVATE tests/stories_tests.cpp)
     kinetra_lab_label_long(kinetra_evo_tests kinetra_evo --source-file=*/application_tests.cpp,*/births_deaths_tests.cpp,*/carcass_tests.cpp,*/climate_tests.cpp,*/graduates_tests.cpp,*/ground_tests.cpp,*/night_tests.cpp,*/observatory_tests.cpp,*/overlays_tests.cpp,*/plants_tests.cpp,*/river_tests.cpp,*/school_tests.cpp,*/settling_tests.cpp,*/trials_tests.cpp,*/world_state_tests.cpp)
@@ -300,7 +300,7 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION "School: [0-9]+ lessons from i4sim, error")
     add_test(NAME kinetra_evo_arguments:school-exam COMMAND kinetra_evo --school-exam 1 --school dotio)
     set_tests_properties(kinetra_evo_arguments:school-exam PROPERTIES LABELS "unit;long" TIMEOUT 300
-        PASS_REGULAR_EXPRESSION "\nExam: the Dotio pupil of seed 1 on seeds 101 to 101: 0\\.0267, mean 0\\.0267\n")
+        PASS_REGULAR_EXPRESSION "\nExam: the Dotio pupil of seed 1 on seeds 101 to 101: 0\\.0262, mean 0\\.0262\n")
     add_test(NAME kinetra_evo_arguments:school-exam-options COMMAND kinetra_evo --school-exam 1 --seed 3
         --school i4sim --school-cells 2 --school-boids --school-debug-layers --brain-kind mind)
     set_tests_properties(kinetra_evo_arguments:school-exam-options PROPERTIES LABELS "unit;long" TIMEOUT 300

@@ -71,7 +71,7 @@ A survival game and AI experiment: the player walks a seeded, endless maze and s
 
 ### i4sim
 
-A local factory simulation: movers carry products between the stations of a floor read from a JSON blueprint, under motion profiles, path planners and traffic policies that can be switched while the factory runs. Its blueprint screen lists the floors and a SHOWCASE page of small scenes that each show one policy at work. [i4sim guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim), [architecture](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim-architecture)
+A local factory simulation: movers carry products between the stations of a floor read from a JSON blueprint, under motion profiles, path planners and traffic policies that can be switched while the factory runs. Its blueprint screen lists your own floors, small scenes that each show one policy at work, and the factory floors. [i4sim guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim), [architecture](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim-architecture)
 
 The `4320x2400` floor, 29 movers and 18 producers, under the Reciprocal profile:
 
@@ -118,7 +118,7 @@ It also teaches why a move is good. LOOK INSIDE shows what the opponent looked a
 
 ### Skatepark
 
-A ride on a skateboard through a park of asphalt and concrete, seen from behind the board. Push, brake and lean with the keys, a controller or a thumb; hold POP to crouch and let go to jump. The banks, quarter pipes and the bowl carry you as far as your speed reaches. The camera follows where the board goes, and C shows the whole park as a map. Press B to build your own park, and P there to open the parks you keep. It is the lab's first ride: a rider stands on the board, the board turns under their feet in a trick, and the wheels, pop, grinds, landings and falls sound. `kinetra_skatepark --parts` lists what a park is built from. With `kinetra_skatepark --riders 8` other riders share the park and find their own lines.
+A ride on a skateboard through a park of asphalt and concrete, seen from behind the board. Push, brake and lean with the keys, a controller or a thumb; hold POP to crouch and let go to jump. The banks, quarter pipes and the bowl carry you as far as your speed reaches. The camera follows where the board goes, and C shows the whole park as a map. Press B to build your own park, and P there to open the parks you keep. It is the lab's first ride: a rider stands on the board, the board turns under their feet in a trick, and the wheels, pop, grinds, landings and falls sound. `kinetra_skatepark --parts` lists what a park is built from. With `kinetra_skatepark --riders 8` other riders share the park and find their own lines. Press WATCH at the top right of the ride, or V, to leave your board for a moment and watch other riders from a drone; C changes to a camera you fly yourself or one behind the rider, a click or a tap picks another rider, and RIDE or V takes you back. `kinetra_skatepark --watch` starts there.
 
 ![Skatepark: the board in the air above a concrete pad, quarter pipes and banks behind it](launcher/previews/skatepark-the-park.png)
 

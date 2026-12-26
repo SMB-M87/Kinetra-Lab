@@ -1,4 +1,5 @@
 #pragma once
+#include "i4sim/simulation/detail/carried_pieces.h"
 #include "i4sim/simulation/detail/event_log.h"
 #include "i4sim/simulation/detail/fleet.h"
 #include "i4sim/simulation/detail/per_tick_settings.h"
@@ -34,7 +35,7 @@ class StallDetector {
     const std::vector<StallRecord> &records() const { return records_; }
     std::uint64_t stall_count() const { return stall_count_; }
     void log_ends(std::uint64_t tick, EventLog &log) const;
-    void carry_over(const StallDetector &before, std::uint64_t tick);
+    void carry_over(const StallDetector &before, const CarriedUnits &movers, std::uint64_t tick);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in, std::size_t movers);

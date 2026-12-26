@@ -304,11 +304,15 @@ kinetra_skatepark_play:Fingers ride on a phone held either way: the stick left, 
 kinetra_skatepark_play:Four files with long names refused for one reason are all named, on a small screen too (#1573)
 kinetra_skatepark_play:Frames that stay slow lower the picture's detail, and the strip tells it for a while
 kinetra_skatepark_play:G and R act on the highlighted part wherever on it the mouse points
+kinetra_skatepark_play:GIF counts one tap whichever finger came down first and whichever is lifted first
 kinetra_skatepark_play:GIF lies clear of the parks, and a press on it changes nothing in them on any page
 kinetra_skatepark_play:GIF works on a paused ride and on the map, and changes neither
 kinetra_skatepark_play:Holding pop crouches and letting go jumps, on the space bar and on the controller's A
 kinetra_skatepark_play:Hour, shadows and fine grain do not change the ride
+kinetra_skatepark_play:In BUILD a tap on GIF beside a finger that drags or two that zoom saves one and disturbs neither
+kinetra_skatepark_play:In YOUR PARKS a tap on GIF beside a resting finger saves one and changes nothing on any page
 kinetra_skatepark_play:In every view the four direction keys move the part four different ways along the grid
+kinetra_skatepark_play:In explain mode GIF answers another finger as it answers one alone, and explaining goes on
 kinetra_skatepark_play:Leaving asks about the unsaved changes, also when the parks cannot be listed
 kinetra_skatepark_play:Leaving from WATCH asks about the unsaved park too, and nothing is lost
 kinetra_skatepark_play:Leaving without saving, or opening another park without saving, leaves nothing to offer
@@ -379,12 +383,16 @@ kinetra_skatepark_play:The three buttons of a controller open BUILD on the groun
 kinetra_skatepark_play:The unsaved park of a saved one that is gone or renamed never overwrites another
 kinetra_skatepark_play:The wheel zooms the map and does nothing to it from behind the board
 kinetra_skatepark_play:Throwing the unsaved park away leaves the saved one and asks nothing again
+kinetra_skatepark_play:Two fingers that tap GIF and PAUSE in one frame while the thumb steers get both
 kinetra_skatepark_play:Two fingers that zoom leave the part where it is, also when one lifts before the other
 kinetra_skatepark_play:Two names without Latin letters stay two parks, and rename and remove find the right one
 kinetra_skatepark_play:UNDO after opening a park does not bring back what was built in the park before
 kinetra_skatepark_play:While paused the camera button works, a pop is dropped and a restart is not lost
+kinetra_skatepark_play:While the thumb steers, a finger on GIF may move as far as a tap may, on any screen density
 kinetra_skatepark_play:Whoever rolls back down a ramp and falls off its platform gets up in front of the camera
+kinetra_skatepark_play:With POP held and the thumb on the stick, a third finger on GIF saves one and pops nothing
 kinetra_skatepark_play:With a mouse the buttons act on what was pointed at, not on what the pointer passes
+kinetra_skatepark_play:Without a GIF button another finger at its place does nothing while the thumb steers
 kinetra_skatepark_play:Without a change nobody is asked, and leaving without saving keeps the file as it was
 kinetra_skatepark_play:Without a keyboard every new park gets a name that no other has, and no question
 kinetra_skatepark_play:Without an answer the park waits, and building cannot begin over it
@@ -422,6 +430,7 @@ kinetra_skatepark_watch:Slow frames behind the panel and in explain mode do not 
 kinetra_skatepark_watch:The buttons answer a click and a finger, and a press on them reaches no rider behind them
 kinetra_skatepark_watch:The controller's way into WATCH and back does nothing else, in whatever order it is let go
 kinetra_skatepark_watch:The detail and the choice by hand go along from the ride to watching and back
+kinetra_skatepark_watch:The finger that steers asks for no GIF when it slides over the button or is let go there
 kinetra_skatepark_watch:The free camera flies and looks by letters, arrows, controller, drag and finger
 kinetra_skatepark_watch:The hour chosen while watching stays for the ride
 kinetra_skatepark_watch:The launcher is reached from WATCH as from the ride
@@ -445,6 +454,10 @@ kinetra_skatepark_watch:What is still held when WATCH opens moves nothing until 
 kinetra_skatepark_watch:While paused the riders stand still and the camera moves
 kinetra_skatepark_watch:While the settings are open a click in the picture and the keys change nothing in WATCH
 kinetra_skatepark_watch:While the thumb steers the ride, another finger opens WATCH
+kinetra_skatepark_watch:While the thumb steers, a finger dragged from GIF or onto it asks for no GIF
+kinetra_skatepark_watch:While the thumb steers, a tap of another finger on GIF asks for one GIF, and the thumb steers on
+kinetra_skatepark_watch:While the thumb steers, another finger between GIF and the button beside it never presses both
+kinetra_skatepark_watch:While the thumb steers, taps on GIF ask for none under the open settings, and later for one each
 
 # tools
 kinetra_capture_video_tools

@@ -204,13 +204,11 @@ void FollowScript::update(float dt, std::span<Agent> agents, ShowcaseLegs &legs,
         travelled_[i] = std::fmod(travelled_[i] + lures_[i].speed * dt, loop_lengths_[i]);
     if (!command_due(dt))
         return;
-    if (keeping.assign) {
+    if (keeping.assign)
         assign(keeping.positions);
-        if (keeping.track)
-            return;
-    }
+    const bool tracks = keeping.assign && keeping.track;
     for (std::size_t i = 0; i < agents.size(); ++i)
-        if (!legs.released(i))
+        if (!legs.released(i) && !(tracks && agents[i].holding()))
             legs.send(i, agents[i], [&] { return slot_target(i); });
 }
 }
