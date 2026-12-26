@@ -122,6 +122,7 @@ kinetra_i4sim:a place where a mover stands is no departure, and a search around 
 kinetra_i4sim:a plan between places with room keeps the clearance and the braking distance to every other
 kinetra_i4sim:a plan is one connected drive at the mover's speed, clear of walls, from the mover to its goal
 kinetra_i4sim:a snapshot at any tick of a wait that is still open goes on as the run does
+kinetra_i4sim:after a floor change no order stands at a station without a mover, however few movers there are
 kinetra_i4sim:an i4sim snapshot cut off at any place is refused
 kinetra_i4sim:an i4sim snapshot of a factory on the wait-for graph, taken at any tick, goes on as the run does
 kinetra_i4sim:holding, freeing, sending and switching while movers yield moves no held mover and causes no contact
@@ -134,6 +135,7 @@ kinetra_i4sim:the wait-for graph parts every ring of three, over seven starts no
 kinetra_i4sim:two shuttles through one corridor go on turning on the wait-for graph
 kinetra_i4sim:work assigned together is assigned again until its mover departs, and never after
 kinetra_i4sim:work assigned together survives a stopped producer, a held mover and a change of the switch
+kinetra_i4sim:work that comes after a floor change is assigned as on a floor that was never changed
 kinetra_i4sim_bench_adapter:the causes add up to the waiting when a warm-up ends inside a waiting window
 kinetra_i4sim_bench_adapter:the measurements before and after a warm-up add up to those of the whole run
 kinetra_i4sim_explain:EDIT in a run and EDIT A COPY open the same copy of every shipped floor, also after a disruption
