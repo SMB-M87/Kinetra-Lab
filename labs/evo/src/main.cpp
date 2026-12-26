@@ -25,6 +25,7 @@
 #ifdef EVO_RUNTIME
 #include "evo/presentation/recording.h"
 #include "evo/presentation/session.h"
+#include "film_file.h"
 #include "launcher/alone.h"
 #endif
 
@@ -1089,49 +1090,6 @@ void save_world(const evo::World &world, const std::string &path) {
 #ifdef EVO_RUNTIME
 constexpr std::uint64_t default_look_seconds = 600;
 
-class FilmFile {
-  public:
-    explicit FilmFile(std::string path) : path_(std::move(path)), file_(kinetra_lab::utf8_path(path_)) {
-        std::error_code unknown;
-        const bool there = std::filesystem::exists(file_, unknown);
-        replaces_ = !there || std::filesystem::is_regular_file(file_, unknown);
-        if (there && replaces_) {
-            file_ = std::filesystem::canonical(file_);
-            if (!std::ofstream(file_, std::ios::binary | std::ios::app))
-                throw std::runtime_error("Cannot write " + path_);
-        }
-        written_ = file_;
-        if (replaces_)
-            written_ += ".part";
-        out_.open(written_, std::ios::binary);
-        if (!out_)
-            throw std::runtime_error("Cannot write " + path_);
-    }
-    FilmFile(const FilmFile &) = delete;
-    FilmFile &operator=(const FilmFile &) = delete;
-    ~FilmFile() {
-        out_.close();
-        std::error_code ignored;
-        if (replaces_)
-            std::filesystem::remove(written_, ignored);
-    }
-    void write(std::string_view film) {
-        out_ << film;
-        out_.close();
-        std::error_code error;
-        if (out_ && replaces_)
-            std::filesystem::rename(written_, file_, error);
-        if (!out_ || error)
-            throw std::runtime_error("Cannot write " + path_);
-    }
-
-  private:
-    std::string path_;
-    std::filesystem::path file_, written_;
-    std::ofstream out_;
-    bool replaces_{};
-};
-
 evo::ListedScene found_scene(evo::Application &application, std::size_t number, std::uint64_t seconds) {
     const auto found = evo::list_scenes(application, seconds, [number](const evo::ListedScene &listed) {
                            return listed.number == number;
@@ -1796,7 +1754,7 @@ int main(int argc, char **argv) {
             stored ? evo::create_session(std::move(*stored), guide, std::move(hunter))
                    : evo::create_session(seed, start.founders, start.settings, guide, std::move(hunter));
         if (scene) {
-            FilmFile file(*record);
+            evo::FilmFile file(*record);
             evo::Application looked(evo::World(session->application().world()));
             const auto listed = found_scene(looked, *scene, seconds.value_or(default_look_seconds));
             std::ostringstream film;

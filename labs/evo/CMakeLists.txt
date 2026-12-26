@@ -42,7 +42,7 @@ if(BUILD_TESTING)
     target_sources(kinetra_evo_tests PRIVATE tests/open_terrain_tests.cpp tests/picking_tests.cpp)
     target_sources(kinetra_evo_tests PRIVATE tests/stories_tests.cpp)
     target_sources(kinetra_evo_tests PRIVATE tests/director_tests.cpp)
-    target_sources(kinetra_evo_tests PRIVATE tests/scene_run_tests.cpp)
+    target_sources(kinetra_evo_tests PRIVATE tests/film_file_tests.cpp tests/scene_run_tests.cpp)
     kinetra_lab_label_long(kinetra_evo_tests kinetra_evo --source-file=*/application_tests.cpp,*/births_deaths_tests.cpp,*/carcass_tests.cpp,*/climate_tests.cpp,*/graduates_tests.cpp,*/ground_tests.cpp,*/night_tests.cpp,*/observatory_tests.cpp,*/overlays_tests.cpp,*/plants_tests.cpp,*/river_tests.cpp,*/school_tests.cpp,*/settling_tests.cpp,*/trials_tests.cpp,*/world_state_tests.cpp)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
     kinetra_add_doctest(kinetra_evo_record_tests PREFIX kinetra_evo_record
