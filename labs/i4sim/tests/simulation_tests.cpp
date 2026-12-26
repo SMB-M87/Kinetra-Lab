@@ -4414,6 +4414,53 @@ TEST_CASE("a passage cell is free and closed on both sides along one axis") {
     CHECK_FALSE(floor.passage_cell(floor.grid().cell({2040, 1320})));
 }
 
+TEST_CASE("a place is behind the stations when every way to it leads over a station's place") {
+    const detail::FloorPlan floor(load_blueprint(default_blueprint_directory() / "8640x4800.json"));
+    std::vector<Vec2> behind;
+    for (int cell = 0; cell < floor.grid().width() * floor.grid().height(); ++cell)
+        if (floor.behind_stations(cell))
+            behind.push_back(floor.grid().center(cell));
+    CHECK(behind == std::vector<Vec2>{{480, 480}, {8160, 480}, {480, 4320}, {8160, 4320}});
+
+    auto split = fixture();
+    split.zones = {{"wall", {600, 0}, {100, split.dimension.y}}};
+    const detail::FloorPlan parts(split);
+    int cells = 0;
+    for (int cell = 0; cell < parts.grid().width() * parts.grid().height(); ++cell) {
+        cells += !parts.grid().blocked(cell);
+        CHECK_FALSE(parts.behind_stations(cell));
+    }
+    CHECK(cells > 0);
+    REQUIRE(kinetra::GridAreas(parts.grid()).count() == 2);
+}
+
+TEST_CASE("a mover that drives by its plan waits nowhere behind the stations") {
+    const auto blueprint = load_blueprint(default_blueprint_directory() / "8640x4800.json");
+    const detail::FloorPlan floor(blueprint);
+    detail::Traffic traffic(floor);
+    detail::PredictivePassing passing;
+    detail::EventLog log;
+    for (const bool planned : {false, true}) {
+        CAPTURE(planned);
+        MotionSettings settings;
+        settings.planning.reservations = planned;
+        const auto step = detail::per_tick_settings(settings);
+        auto fleet = parked_fleet(blueprint, floor);
+        const detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
+        const Vec2 near_the_corner = floor.grid().center(floor.grid().cell({480, 3360}));
+        int behind = 0;
+        for (std::size_t index = 0; index < 24; ++index) {
+            auto &mover = fleet.movers[index];
+            mover.product = std::uint64_t(index + 1);
+            fleet.enclosed[index] = true;
+            mover.destination = goals.holding_position(mover, near_the_corner);
+            mover.body.position = mover.destination;
+            behind += floor.behind_stations(floor.grid().cell(mover.destination));
+        }
+        CHECK(behind == (planned ? 0 : 1));
+    }
+}
+
 TEST_CASE("a free mover at an enclosed parking place counts one mover length farther") {
     const auto allocated = [](float inner_x, WorkAssignment assignment) {
         auto blueprint = fixture();

@@ -124,7 +124,8 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
         const float score = distance(candidate, target) +
                             floor.grid().weight(id) * std::max(floor.cell_size().x, floor.cell_size().y);
         if (!order.prefers(candidate, score, result, best) || floor.processing_cell(id) ||
-            distance(candidate, target) < goal_clearance || floor.passage_cell(id))
+            distance(candidate, target) < goal_clearance || floor.passage_cell(id) ||
+            (plans_drive(motion.settings) && floor.behind_stations(id)))
             continue;
         const bool taken = std::ranges::any_of(fleet.movers, [&](const Mover &other) {
             if (&other == &m)
