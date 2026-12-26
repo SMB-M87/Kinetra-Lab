@@ -11,6 +11,9 @@
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
 
+#include "kinetra_lab/guide.h"
+
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/synthetic_input.h>
 #include <kinetra/view/ui/explain.h>
 
@@ -746,4 +749,111 @@ TEST_CASE("the help lists C, and the button and the caption each have their card
         return help && std::ranges::find(help->lines, "C  CINEMA") != help->lines.end();
     });
     CHECK(listed);
+}
+
+TEST_CASE("a tribe that dies out at night is never called a parent, also when its last grazer had many "
+          "children (#647)") {
+    for (const std::uint32_t children : {0U, 4U, 5U, 12U}) {
+        CAPTURE(children);
+        CHECK(joined(evo::caption_lines(parent_of(scene_of(StoryKind::died_in_night), children))) ==
+              "A tribe dies out at night.");
+    }
+}
+
+TEST_CASE("a press on a rule's knob gives the camera back before the knob moves, and changes no rule "
+          "(#647)") {
+    for (const bool finger : {false, true}) {
+        CAPTURE(finger);
+        Play play(open_world());
+        auto &application = play.application();
+        application.set_view(evo::View::lab);
+        application.rules_open = true;
+        play.film();
+        const auto food = application.rule(evo::LiveRule::food);
+        const auto panel = evo::rule_panel(application, desktop, nullptr, evo::theme());
+        REQUIRE(panel);
+        const auto knob = panel->slider(evo::LiveRule::food).at(evo::rule_share(evo::LiveRule::food, food));
+        if (finger)
+            play.input.touch_down(3, knob);
+        else
+            play.input.move_to(knob).press_button(kinetra::MouseButton::left);
+        play.frames(2);
+        CHECK(application.rule(evo::LiveRule::food) == food);
+        CHECK_FALSE(application.documentary());
+    }
+}
+
+TEST_CASE("the wheel, a drag, a pinch and the hand give the camera back halfway a glide, from where it is "
+          "then (#647)") {
+    for (const std::string_view gesture : {"wheel", "drag", "pinch", "hand"}) {
+        CAPTURE(gesture);
+        Play play(open_world());
+        auto &application = play.application();
+        application.set_documentary(true);
+        const auto gliding = [&] {
+            const auto *scene = application.scene();
+            return scene && !scene->cuts && scene->seconds > 0.4 && scene->seconds < 1;
+        };
+        for (int frame = 0; frame < 6000 && !gliding(); ++frame)
+            play.frames(1);
+        REQUIRE(gliding());
+        const auto at = play.camera.viewport / 2 + Vec2{0, 60};
+        auto glided = play.camera;
+        if (gesture == "wheel")
+            play.input.move_to(at).scroll(1);
+        else if (gesture == "hand")
+            play.input.move_to(at).click(kinetra::MouseButton::right);
+        else {
+            play.input.touch_down(1, at);
+            if (gesture == "pinch")
+                play.input.touch_down(2, at + Vec2{60, 0});
+            play.frames(1);
+            glided = play.camera;
+            play.input.touch_move(1, at - Vec2{50, 0});
+        }
+        play.frames(1);
+        CHECK_FALSE(application.documentary());
+        const auto left = play.camera;
+        CHECK(kinetra::distance(left.position, glided.position) < 200 / glided.pixels_per_unit);
+        if (gesture == "hand") {
+            CHECK(left.position == glided.position);
+            CHECK(left.pixels_per_unit == glided.pixels_per_unit);
+        } else if (gesture == "drag") {
+            CHECK(left.position != glided.position);
+            CHECK(left.pixels_per_unit == glided.pixels_per_unit);
+        } else
+            CHECK(left.pixels_per_unit != glided.pixels_per_unit);
+    }
+}
+
+TEST_CASE("the caption stays free, inside the window and off its subject when the world is seen in 2.5D or "
+          "3D and when the window changes size (#647)") {
+    for (const auto mode : {kinetra::ViewMode::angled, kinetra::ViewMode::perspective}) {
+        CAPTURE(static_cast<int>(mode));
+        auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+        memory->chosen_view->mode = mode;
+        memory->view_switch = kinetra::ViewSwitch{mode};
+        memory->view = memory->view_switch.view();
+        Play play(evo::create_session(open_world(), memory, evo::stored_open_world_hunter()), desktop);
+        auto &application = play.application();
+        play.film();
+        std::size_t shown = 0;
+        for (int frame = 0; frame < 240; ++frame) {
+            play.camera.viewport = frame % 80 < 40 ? desktop : phone;
+            play.frames(1, 0.1);
+            const auto box = play.rect(caption_card);
+            if (!box || play.session->end_screen())
+                continue;
+            ++shown;
+            CHECK(memory->view.mode == mode);
+            play.expect_free_caption();
+            CHECK(play.camera.position == application.scene_place());
+            const auto subject = kinetra::SceneCamera{play.camera, memory->view}.screen(
+                kinetra::at_height(application.scene_place(), 0));
+            REQUIRE(subject);
+            CHECK_FALSE(box->contains(*subject));
+        }
+        CHECK(shown > 100);
+        CHECK(application.documentary());
+    }
 }

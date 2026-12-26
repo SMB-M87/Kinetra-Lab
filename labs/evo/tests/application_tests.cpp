@@ -2175,3 +2175,48 @@ TEST_CASE("in the open world a new scene begins at least every twenty seconds, a
     CHECK(filmed.world().ticks() == plain.world().ticks());
     CHECK(without_squares(filmed.world()) == without_squares(plain.world()));
 }
+
+TEST_CASE("the documentary calls a birth, a catch or a death the first only when the whole run had none "
+          "before, however late or often it is turned on (#647)") {
+    auto application = hunt();
+    auto camera = window();
+    const auto times = [&](evo::StoryKind kind) -> std::optional<std::uint64_t> {
+        const auto &tally = application.world().tally();
+        switch (kind) {
+        case evo::StoryKind::birth:
+            return tally.births;
+        case evo::StoryKind::caught:
+            return tally.caught;
+        case evo::StoryKind::starved:
+            return tally.starved;
+        case evo::StoryKind::old_age:
+            return tally.aged;
+        default:
+            return std::nullopt;
+        }
+    };
+    std::map<std::uint64_t, std::map<evo::StoryKind, std::uint64_t>> before;
+    std::size_t firsts = 0, later = 0;
+    std::optional<evo::Story> told;
+    for (int frame = 0; frame < 3600; ++frame) {
+        if (frame % 900 == 0)
+            application.set_documentary(true);
+        if (frame % 900 == 800)
+            application.set_documentary(false);
+        auto &now = before[application.world().ticks() + 1];
+        for (const auto kind : {evo::StoryKind::birth, evo::StoryKind::caught, evo::StoryKind::starved,
+                                evo::StoryKind::old_age})
+            now[kind] = *times(kind);
+        application.advance(frame_seconds, {}, camera);
+        const auto *scene = application.scene();
+        if (!scene || told == scene->story || !times(scene->story.kind))
+            continue;
+        told = scene->story;
+        const bool had_one = before.at(told->tick).at(told->kind) > 0;
+        CHECK_FALSE((told->first && had_one));
+        firsts += told->first ? 1u : 0u;
+        later += had_one ? 1u : 0u;
+    }
+    CHECK(firsts > 0);
+    CHECK(later > 1);
+}
