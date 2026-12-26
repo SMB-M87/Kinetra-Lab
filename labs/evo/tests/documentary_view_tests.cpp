@@ -881,3 +881,118 @@ TEST_CASE("the caption stays free, inside the window and off its subject when th
         CHECK(application.documentary());
     }
 }
+
+TEST_CASE(
+    "every touch of WORLD RULES gives the camera back, also one that changes nothing, and SPEED keeps it "
+    "(#647)") {
+    using evo::LiveRule;
+    Play play(open_world());
+    auto &application = play.application();
+    application.set_view(evo::View::lab);
+    application.rules_open = true;
+    play.frames(1);
+    const auto panel = evo::rule_panel(application, desktop, nullptr, evo::theme());
+    REQUIRE(panel);
+    const auto ends = [&](const auto &act) {
+        play.input.move_to({640, 700});
+        play.frames(1);
+        application.set_documentary(true);
+        act();
+        play.frames(1);
+        return !application.documentary();
+    };
+    CHECK_FALSE(ends([] {}));
+    CHECK(ends([&] { play.input.move_to(panel->bounds.corner + Vec2{4, 4}).scroll(1); }));
+    for (const auto rule : evo::live_rules) {
+        const auto &slider = panel->slider(rule);
+        const auto track = slider.at(0.9f);
+        const bool speed = rule == LiveRule::speed;
+        CAPTURE(static_cast<int>(rule));
+        CHECK(ends([&] { play.input.move_to(track).click(); }) == !speed);
+        const auto value = application.rule(rule);
+        CHECK(ends([&] { play.input.move_to(track).click(); }) == !speed);
+        CHECK(ends([&] { play.input.move_to(track).scroll(0.25f); }) == !speed);
+        CHECK(ends([&] { play.input.move_to(track).scroll(-0.25f); }) == !speed);
+        CHECK(application.rule(rule) == value);
+        if (!application.rule_counts(rule))
+            continue;
+        application.change_rule(rule, evo::rule_at(rule, evo::rule_steps(rule) - 1));
+        const auto most = application.rule(rule);
+        CHECK(ends([&] { play.input.move_to(track).scroll(1); }) == !speed);
+        CHECK(application.rule(rule) == most);
+        CHECK(ends([&] { play.input.tap(Key::r); }) == !speed);
+        CHECK(ends([&] { play.input.tap(Key::e); }) == !speed);
+        CHECK(application.rule(rule) == most);
+        CHECK(ends([&] { play.input.tap(Key::q); }) == !speed);
+        CHECK(application.rule(rule) != most);
+    }
+}
+
+TEST_CASE(
+    "a press on a tool of the hand that this world does not have gives the camera back, and the key of a "
+    "tool that is not shown does not (#647)") {
+    for (const bool finger : {false, true}) {
+        CAPTURE(finger);
+        Play play(evo::create_session(open_world(), nullptr), phone);
+        auto &application = play.application();
+        application.set_view(evo::View::lab);
+        application.rules_open = false;
+        play.touch();
+        REQUIRE_FALSE(application.tool_available(evo::HandTool::hunters));
+        const auto button = play.button("evo.hand.hunters_absent").center();
+        application.set_documentary(true);
+        if (finger)
+            play.input.touch_tap(2, button);
+        else
+            play.input.tap(Key::six);
+        play.frames(1);
+        CHECK_FALSE(application.documentary());
+        CHECK(application.hand_tool != evo::HandTool::hunters);
+    }
+    Play play(open_world());
+    play.application().set_documentary(true);
+    play.input.tap(Key::six);
+    play.frames(1);
+    CHECK(play.application().documentary());
+}
+
+TEST_CASE(
+    "a press in the debug menu keeps the mode on, as SETTINGS does, and only its ZOOM row gives the camera "
+    "back (#647)") {
+    for (const bool finger : {false, true}) {
+        CAPTURE(finger);
+        Play play(open_world());
+        auto &application = play.application();
+        application.debug = true;
+        play.frames(1);
+        application.set_documentary(true);
+        play.press(play.button("evo.settings.debug_button").center(), finger);
+        CHECK(application.documentary());
+        const auto press_row = [&](std::string_view card, float along) {
+            const auto row = play.button(card);
+            play.press({row.left() + row.size.x * along, row.center().y}, finger);
+        };
+        play.press(play.button("evo.menu.panel").corner + Vec2{6, 6}, finger);
+        CHECK(application.documentary());
+        const bool velocity = application.layers.velocity, food = application.overlays.food;
+        for (const std::string_view card :
+             {"evo.menu.running", "evo.menu.single_tick", "evo.menu.running", "evo.menu.ups", "evo.menu.fps",
+              "evo.menu.layers", "evo.layer.velocity", "evo.menu.layers", "evo.menu.overlays",
+              "evo.overlay.food", "evo.menu.overlays"}) {
+            CAPTURE(card);
+            press_row(card, 0.2f);
+            CHECK(application.documentary());
+        }
+        CHECK(application.layers.velocity != velocity);
+        CHECK(application.overlays.food != food);
+        const auto ticks = application.world().ticks();
+        press_row("evo.menu.restart", 0.2f);
+        CHECK(application.world().ticks() < ticks);
+        CHECK(application.documentary());
+        const auto zoom = play.camera.pixels_per_unit;
+        press_row("evo.menu.zoom", 0.95f);
+        play.frames(1);
+        CHECK_FALSE(application.documentary());
+        CHECK(play.camera.pixels_per_unit != zoom);
+    }
+}

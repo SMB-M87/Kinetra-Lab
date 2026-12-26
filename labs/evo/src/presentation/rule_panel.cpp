@@ -138,6 +138,11 @@ std::size_t step_near(LiveRule rule, float share) {
     return static_cast<std::size_t>(ui::slider_value(share * last, {0, last, 1}));
 }
 
+void ask_for_camera(Application &application, std::optional<LiveRule> rule) {
+    if (rule != LiveRule::speed)
+        application.give_camera_back();
+}
+
 void step_by(Application &application, LiveRule rule, bool up, std::size_t steps = 1) {
     const auto at = rule_step(rule, application.rule(rule));
     change_to(application, rule, up ? std::min(at + steps, rule_steps(rule) - 1) : at - std::min(at, steps));
@@ -237,6 +242,7 @@ bool RuleGrips::grab(Application &application, const RulePanel &panel, std::opti
         const auto &slider = panel.slider(rule);
         if (!slider.grip.contains(at) || !application.rule_counts(rule))
             continue;
+        ask_for_camera(application, rule);
         if (std::ranges::any_of(grips_,
                                 [rule](const Grip &grip) { return grip.rule == rule && grip.moves; })) {
             grips_.push_back({touch, rule, 0, false});
@@ -296,6 +302,7 @@ void RuleGrips::take(kinetra::Input &input, Application &application, const Rule
     input.wheel = 0;
     for (const auto rule : live_rules)
         if (panel.slider(rule).grip.contains(input.mouse) && application.rule_counts(rule)) {
+            ask_for_camera(application, rule);
             const bool up = wheel_ > 0;
             const auto notches = static_cast<std::size_t>(up ? wheel_ : -wheel_);
             if (notches == 0)
@@ -304,6 +311,7 @@ void RuleGrips::take(kinetra::Input &input, Application &application, const Rule
             step_by(application, rule, up, notches);
             return;
         }
+    application.give_camera_back();
     wheel_ = 0;
 }
 
@@ -313,9 +321,12 @@ void RuleGrips::press_keys(const kinetra::Input &input, Application &application
         while (next < live_rules.size() && !application.rule_counts(live_rules[next]))
             ++next;
         chosen_ = next < live_rules.size() ? std::optional{live_rules[next]} : std::nullopt;
+        ask_for_camera(application, chosen_);
     }
     if (!chosen_)
         return;
+    if (input.hit(kinetra::Key::e) || input.hit(kinetra::Key::q))
+        ask_for_camera(application, chosen_);
     if (input.hit(kinetra::Key::e))
         step_by(application, *chosen_, true);
     if (input.hit(kinetra::Key::q))

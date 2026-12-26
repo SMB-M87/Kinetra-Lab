@@ -429,6 +429,8 @@ class EvoSession final : public Session {
             const auto action = tool_action(hand_tools[index]);
             started[index] = actions[action].started;
             holding[index] = actions[action].held && available[index];
+            if (started[index] && index < shown_tool_count(application_.lab()))
+                application_.give_camera_back();
         }
         commands.pick =
             picked_tool(started, pressed && on_toolbar ? std::optional{at} : std::nullopt, available,
