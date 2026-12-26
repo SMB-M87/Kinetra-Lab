@@ -115,7 +115,9 @@ kinetra_evo_explain:the statistics keep every part readable, inside the sheet an
 kinetra_evo_world_check
 
 # i4sim
+kinetra_i4sim:a departure is the one a whole search finds, past closed aisles and after a floor change too
 kinetra_i4sim:a detour planned for the mover's box is clear on every leg, one planned with a radius is not
+kinetra_i4sim:a mover deleted during a yield, whichever one it is, leaves the others their goals
 kinetra_i4sim:a mover wedged between a wall and a mover waits for that mover, and the pair is a cycle
 kinetra_i4sim:a mover without a plan waits only while something holds the place it needs
 kinetra_i4sim:a place where a mover stands is no departure, and a search around the movers finds none either

@@ -1033,6 +1033,92 @@ TEST_CASE("a place where a mover stands is no departure, and a search around the
 }
 
 namespace {
+std::vector<Vec2> searched_departure(const Simulation &simulation, const detail::PerTickSettings &step,
+                                     std::size_t mover, Vec2 goal) {
+    const auto &floor = simulation.floor_plan();
+    const auto &fleet = simulation.fleet();
+    const auto &m = fleet.movers[mover];
+    const Vec2 from = m.body.position;
+    const auto inside = floor.closed_aisles_at(from);
+    auto route = floor.grid().path(from, goal, m.body.half_extents);
+    if (route.empty())
+        return {};
+    std::vector<const kinetra::Body *> standing;
+    for (std::size_t j = 0; j < fleet.movers.size(); ++j)
+        if (const auto &other = fleet.movers[j];
+            j != mover &&
+            (!other.moving() || other.operator_held || fleet.progress[j].no_progress >= step.obstruction))
+            standing.push_back(&other.body);
+    const auto around = kinetra::route_around_boxes(floor.grid(), from, route, standing,
+                                                    {.half_extents = m.body.half_extents,
+                                                     .clearance = floor.clearance(),
+                                                     .corner_margin = Vec2{3, 3} * floor.length_scale(),
+                                                     .max_nodes = 256});
+    if (!floor.crosses_closed(from, around, inside) || floor.crosses_closed(from, route, inside))
+        route = around;
+    if (!step.settings.path_planning && !route.empty())
+        route = {goal};
+    return floor.crosses_closed(from, route, inside) ? std::vector<Vec2>{} : route;
+}
+
+struct Departures {
+    std::size_t covered{}, possible{};
+
+    void compare(const Simulation &simulation) {
+        const auto step =
+            detail::per_tick_settings(simulation.motion_settings(), simulation.blueprint().length_scale);
+        const auto &fleet = simulation.fleet();
+        for (std::size_t i = 0; i < fleet.movers.size(); ++i)
+            for (const Vec2 goal : simulation.floor_plan().processing_goals()) {
+                const auto route = detail::plan_route(simulation.floor_plan(), fleet, step, i, goal, true);
+                REQUIRE(route == searched_departure(simulation, step, i, goal));
+                ++(route.empty() ? covered : possible);
+            }
+    }
+};
+}
+
+TEST_CASE("a departure is the one a whole search finds, past closed aisles and after a floor change too") {
+    for (const bool path_planning : {true, false})
+        for (const auto *name : {"1680x960+", "3840x2400"}) {
+            CAPTURE(path_planning);
+            CAPTURE(name);
+            MotionSettings motion;
+            motion.path_planning = path_planning;
+            Simulation simulation(load_blueprint(test::blueprint_directory() / (std::string(name) + ".json")),
+                                  4);
+            simulation.configure_motion(motion);
+            simulation.run();
+            Departures departures;
+            const auto drive = [&] {
+                for (int tick = 1; tick <= 1000; ++tick) {
+                    simulation.tick();
+                    if (tick % 500 == 0)
+                        departures.compare(simulation);
+                }
+            };
+            drive();
+            const auto cells = simulation.floor_plan().presence().size();
+            std::size_t closed = 0;
+            for (std::size_t cell = cells / 3; cell < cells && closed < 2; ++cell)
+                if (simulation.floor_plan().aisle_origin(int(cell)) &&
+                    simulation.disrupt({DisruptionKind::aisle_block, cell, true}))
+                    ++closed;
+            REQUIRE(closed > 0);
+            simulation.toggle_mover(0);
+            drive();
+            const auto &grid = simulation.floor_plan().grid();
+            simulation = changed_floor(
+                simulation,
+                std::get<Edit>(resize_floor(simulation.blueprint(), grid.width() + 1, grid.height())).floor);
+            REQUIRE(simulation.floor_plan().any_closed());
+            drive();
+            CHECK(departures.covered > 50);
+            CHECK(departures.possible > 50);
+        }
+}
+
+namespace {
 MotionSettings parking_traffic(MotionSettings motion) {
     motion.parking_traffic = true;
     return motion;
@@ -1766,6 +1852,51 @@ TEST_CASE("on the wait-for graph a mover that makes way at a floor change has it
     CHECK_FALSE(changed.fleet().movers[1].moving());
     CHECK(kinetra::distance(changed.fleet().movers[1].body.position, goal) < 1);
     CHECK(changed.motion().contact_ticks() == 0);
+}
+
+TEST_CASE("a mover deleted during a yield, whichever one it is, leaves the others their goals") {
+    auto floor = load_blueprint(test::showcase_blueprint("corridor-passing"));
+    floor.movers.insert(floor.movers.begin(),
+                        {"idle", Model::apm4220, Vec2{100, 1100} - mover_spec(Model::apm4220).dimension / 2});
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(on_graph(reciprocal(true)));
+    REQUIRE(simulation.move_to(1, {1900, 700}));
+    REQUIRE(simulation.move_to(2, {300, 700}));
+    simulation.run();
+    const auto &movers = simulation.fleet().movers;
+    std::size_t changes = 0, yields = 0;
+    while (movers[1].moving() || movers[2].moving()) {
+        REQUIRE(simulation.ticks() < 8000);
+        simulation.tick();
+        if (yielding(simulation) == 0 || yields++ % 100 != 0)
+            continue;
+        for (std::size_t gone = 0; gone < movers.size(); ++gone) {
+            CAPTURE(simulation.ticks());
+            CAPTURE(gone);
+            auto left = movers;
+            left.erase(left.begin() + std::ptrdiff_t(gone));
+            auto fewer = simulation.blueprint();
+            fewer.movers.erase(fewer.movers.begin() + std::ptrdiff_t(gone));
+            auto changed = changed_floor(simulation, std::move(fewer));
+            ++changes;
+            CHECK(yielding(changed) == 0);
+            std::istringstream in(stored(changed));
+            auto again = Simulation::restored(in);
+            for (int tick = 0; tick < 6000; ++tick) {
+                changed.tick();
+                again.tick();
+            }
+            CHECK(stored(again) == stored(changed));
+            CHECK(changed.motion().contact_ticks() == 0);
+            REQUIRE(changed.fleet().movers.size() == left.size());
+            for (std::size_t i = 0; i < left.size(); ++i) {
+                CHECK_FALSE(changed.fleet().movers[i].moving());
+                CHECK(kinetra::distance(changed.fleet().movers[i].body.position, left[i].destination) < 1);
+            }
+        }
+    }
+    CHECK(changes >= 9);
 }
 
 TEST_CASE("a snapshot in the tick in which a yield has cleared goes on as the run does") {
