@@ -131,17 +131,21 @@ kinetra_i4sim:a route on which its mover can wait nowhere is no plan
 kinetra_i4sim:a run whose aisles change after its last tick is stored with the aisles its plans know
 kinetra_i4sim:a snapshot at any tick of a wait that is still open goes on as the run does
 kinetra_i4sim:a snapshot with any word of a plan replaced is refused or runs on
+kinetra_i4sim:a stored run goes on with the places its movers have
 kinetra_i4sim:a stored run of slow movers that drive by plans goes on as the run does
 kinetra_i4sim:a stored run that drives by plans goes on as the run does, whenever it is stored
+kinetra_i4sim:after a floor change movers keep the places that are left and share the rest
 kinetra_i4sim:after a floor change no order stands at a station without a mover, however few movers there are
 kinetra_i4sim:an i4sim snapshot cut off at any place is refused
 kinetra_i4sim:an i4sim snapshot of a factory on the wait-for graph, taken at any tick, goes on as the run does
 kinetra_i4sim:holding, freeing, sending and switching while movers yield moves no held mover and causes no contact
 kinetra_i4sim:in the factory a yielding mover keeps its goal and its product, and nothing touches
 kinetra_i4sim:movers at a low speed drive for most of the time they are under way
+kinetra_i4sim:movers share the floor's places in every mode and at every speed, and touch nothing
 kinetra_i4sim:on a factory floor a mover that waits for its departure has no edge, one at its claim's end has
 kinetra_i4sim:on a factory floor, movers that drive by their plans never leave them and keep the clearance
 kinetra_i4sim:only a mover that stands short of its goal waits, in its last 10 mm for one that holds it
+kinetra_i4sim:random edits, breakdowns and closed aisles keep every rule while movers park by demand
 kinetra_i4sim:sampled plans keep the clearance, and a plan says whether its mover can wait at its end
 kinetra_i4sim:the wait-for graph parts a head-on pair no later than the policies, however far the bay lies
 kinetra_i4sim:the wait-for graph parts every ring of three, over seven starts no later than the policies
