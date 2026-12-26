@@ -123,6 +123,11 @@ class BudgetInARunTests(unittest.TestCase):
         found = [self.check(cases, listed=listed, part=part) for part in ("1/2", "2/2")]
         self.assertEqual([code for code, _ in found], [0, 0], found)
 
+    def test_a_kept_test_may_be_slow_in_the_third_that_runs_it_and_is_not_missed_in_the_others(self):
+        cases = "".join(case(f"suite:{number}", FAST) for number in range(3)) + case("suite:kept", SLOW)
+        found = [self.check(cases, kept="# lab\nsuite:kept\n", part=part) for part in ("1/3", "2/3", "3/3")]
+        self.assertEqual([code for code, _ in found], [0, 0, 0], found)
+
     def test_a_listed_name_that_no_half_runs_fails(self):
         cases = case("suite:first", FAST) + case("suite:soak", FAST, "LABELS soak") + case("suite:last", FAST)
         for name in ("suite:soak", "suite:gone"):
