@@ -223,6 +223,43 @@ TEST_CASE("a newcomer sent by a command walks in, and the run replays with it (#
     refused(*made, evo::send_command(newcomer), "no tribe left");
 }
 
+TEST_CASE("the documentary is a command: a recorded run replays it with the same scenes, and it changes no "
+          "creature (#647)") {
+    const auto film = [](bool on) {
+        Session session(settlers);
+        session.done("rule speed 8");
+        if (on)
+            session.done("documentary on");
+        session.done("resume");
+        step_until(session, [&] { return session.world().ticks() >= 480; });
+        CHECK(session.application().documentary() == on);
+        CHECK((session.application().scene() != nullptr) == on);
+        session.done("hand food 1 1");
+        CHECK_FALSE(session.application().documentary());
+        if (on)
+            session.done("documentary on");
+        step_until(session, [&] { return session.world().ticks() >= 960; });
+        return session.end();
+    };
+    const auto recorded = film(true), plain = film(false);
+    CHECK(recorded.run->fingerprint() == plain.run->fingerprint());
+    CHECK(std::ranges::count(recorded.record.commands, "documentary on", &kinetra::RunCommand::line) == 2);
+
+    const auto again = settlers();
+    CHECK(kinetra_lab::replay_run(*again, recorded.record, std::nullopt, nullptr).passed());
+    CHECK(again->fingerprint() == recorded.run->fingerprint());
+    const auto &filmed = recorded.run->application(), &shown = again->application();
+    CHECK(shown.documentary());
+    REQUIRE((filmed.scene() && shown.scene()));
+    CHECK(shown.scene()->story == filmed.scene()->story);
+    CHECK(shown.scene()->seconds == filmed.scene()->seconds);
+    CHECK(shown.scene_place() == filmed.scene_place());
+
+    for (const std::string line : {"documentary", "documentary maybe", "documentary on now"})
+        refused(*again, line, "usage: documentary on|off");
+    CHECK(again->application().documentary());
+}
+
 TEST_CASE("a line sent from the end of its run is one command, which replays the open world it left for "
           "(#615)") {
     auto line = evo::one_line_settings();
