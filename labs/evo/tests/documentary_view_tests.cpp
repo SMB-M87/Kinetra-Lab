@@ -167,8 +167,12 @@ struct Play {
     kinetra::SyntheticInput input;
 };
 
-void expect_free_run(Vec2 viewport, bool lab) {
-    Play play(open_world({"YARA", "Zed"}), viewport);
+std::unique_ptr<evo::Session> one_line(const evo::WorldSettings &settings) {
+    return evo::create_session(3, evo::graduate_founders(evo::stored_schools()), settings, nullptr);
+}
+
+void expect_free_run(Play &play, bool lab) {
+    const auto viewport = play.camera.viewport;
     auto &application = play.application();
     application.set_view(lab ? evo::View::lab : evo::View::play);
     if (viewport == phone) {
@@ -465,21 +469,35 @@ TEST_CASE("beside a narrow bar CINEMA keeps every other button in place, and goe
 
 TEST_CASE("over a run in PLAY on a phone the caption lies free of every panel, name and button, tells one "
           "story from begin to end, and does not jump (#647)") {
-    expect_free_run(phone, false);
+    Play play(open_world({"YARA", "Zed"}), phone);
+    expect_free_run(play, false);
 }
 
 TEST_CASE("over a run in LAB on a phone the caption lies free, tells one story and does not jump (#647)") {
-    expect_free_run(phone, true);
+    Play play(open_world({"YARA", "Zed"}), phone);
+    expect_free_run(play, true);
 }
 
 TEST_CASE("over a run in PLAY on the desktop the caption lies free, tells one story and does not jump "
           "(#647)") {
-    expect_free_run(desktop, false);
+    Play play(open_world({"YARA", "Zed"}), desktop);
+    expect_free_run(play, false);
 }
 
 TEST_CASE("over a run in LAB on the desktop the caption lies free, tells one story and does not jump "
           "(#647)") {
-    expect_free_run(desktop, true);
+    Play play(open_world({"YARA", "Zed"}), desktop);
+    expect_free_run(play, true);
+}
+
+TEST_CASE("in a world with a ladder, a clock and named places the caption lies free of them at both sizes "
+          "(#647)") {
+    for (const auto viewport : {phone, desktop}) {
+        CAPTURE(viewport.x);
+        Play play(one_line(evo::regions_settings(evo::Region::meadow)), viewport);
+        play.application().ups = 4 * evo::Application::real_time_ups;
+        expect_free_run(play, false);
+    }
 }
 
 TEST_CASE("the caption lies free of a sheet, the debug menu and a chosen creature's panel that were open "
@@ -687,6 +705,30 @@ TEST_CASE("the card of a line's end stops the world and its scene at once, and c
             play.to_caption();
             CHECK(application.documentary());
         }
+}
+
+TEST_CASE("the card at the end of a run stops the scene, hides its caption and keeps the mode on (#647)") {
+    auto short_lives = evo::regions_settings(evo::Region::meadow);
+    short_lives.lifespan = 15;
+    for (const auto viewport : {phone, desktop}) {
+        CAPTURE(viewport.x);
+        Play play(one_line(short_lives), viewport);
+        auto &application = play.application();
+        application.set_documentary(true);
+        application.ups = 600;
+        for (int frame = 0; frame < 3000 && !play.session->end_screen(); ++frame)
+            play.frames(1);
+        REQUIRE(application.run_end());
+        REQUIRE(play.session->end_screen());
+        play.frames(2);
+        REQUIRE(application.scene());
+        const auto seconds = application.scene()->seconds;
+        play.frames(60);
+        CHECK_FALSE(play.rect(caption_card));
+        CHECK(application.scene()->seconds == seconds);
+        CHECK(application.documentary());
+        CHECK(play.explained());
+    }
 }
 
 TEST_CASE("the help lists C, and the button and the caption each have their card (#647)") {
