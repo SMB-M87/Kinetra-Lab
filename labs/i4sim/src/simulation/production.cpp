@@ -305,7 +305,10 @@ bool Production::join_in_reach(Product &product, Goals &goals, std::vector<Vec2>
             *none_in_reach = availability_;
     };
     const auto &movers = goals.fleet.movers;
-    const auto free = [&](const Mover &m) { return free_for_an_order(goals.fleet.index(m), goals.fleet); };
+    const auto free = [&](const Mover &m) {
+        const auto i = goals.fleet.index(m);
+        return free_for_an_order(i, goals.fleet) || would_give_up(i, product, goals);
+    };
     const auto join = [&](std::size_t station) {
         product.producer = station;
         enqueue(producers_[station], product.id);
@@ -397,7 +400,7 @@ bool Production::in_reach(Product &product, std::size_t station, Goals &goals, s
     if (product.mover)
         return !plan_route(goals.floor, goals.fleet, goals.motion, *product.mover, stop).empty();
     departure = allocate_mover(product, stop, goals);
-    return !departure.empty();
+    return !departure.empty() || takes_over(product, station, goals);
 }
 
 void Production::schedule(Product &product, Goals &goals) {
@@ -498,6 +501,41 @@ std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals 
     return {};
 }
 
+const Product *Production::would_give_up(std::size_t mover, const Product &to, const Goals &goals) const {
+    const auto &m = goals.fleet.movers[mover];
+    if (goals.motion.settings.planning.assignment == WorkAssignment::nearest || !m.product ||
+        !waits_on_its_place(m, goals) || std::ranges::find(reserved_, mover) != reserved_.end())
+        return nullptr;
+    const auto *order = find(*m.product);
+    return order && can_be_matched(*order, goals) && rank(to) < rank(*order) ? order : nullptr;
+}
+
+bool Production::takes_over(const Product &product, std::size_t station, const Goals &goals) {
+    const auto &queue = producers_[station].queue;
+    const auto place = product.rush ? rush_position(producers_[station]) : queue.size();
+    if (std::ranges::any_of(queue | std::views::take(place), [&](std::uint64_t id) {
+            const auto *ahead = find(id);
+            return ahead && can_be_matched(*ahead, goals) && rank(product) < rank(*ahead);
+        }))
+        return false;
+    const Vec2 goal = processing_goal(station, goals);
+    const auto reaches = [&](std::size_t mover, bool departs) {
+        return !plan_route(goals.floor, goals.fleet, goals.motion, mover, goal, departs).empty();
+    };
+    for (std::size_t i = 0; i < goals.fleet.movers.size(); ++i) {
+        const auto &m = goals.fleet.movers[i];
+        const auto *order = would_give_up(i, product, goals);
+        if (!order || goals.floor.area(m.body.position) != goals.floor.area(goal) ||
+            !has_room(m, station, goals))
+            continue;
+        if (reaches(i, true) || (order->producer == station && reaches(i, false))) {
+            reserved_.push_back(i);
+            return true;
+        }
+    }
+    return false;
+}
+
 Vec2 Production::processing_goal(std::size_t producer, const Goals &goals) const {
     return goals.floor.processing_goal(producers_[producer].definition.processing_position);
 }
@@ -518,6 +556,12 @@ bool Production::leave_mover_in_vain(Product &product, Goals &goals) {
     return true;
 }
 
+bool Production::can_be_matched(const Product &p, const Goals &goals) const {
+    if (!p.producer || p.state == ProductState::processing || producers_[*p.producer].blocked)
+        return false;
+    return !p.mover || (p.step == 0 && waits_on_its_place(goals.fleet.movers[*p.mover], goals));
+}
+
 Production::OpenWork Production::open_work(const Goals &goals) {
     const auto &movers = goals.fleet.movers;
     OpenWork work;
@@ -525,13 +569,10 @@ Production::OpenWork Production::open_work(const Goals &goals) {
     work.products.reserve(products_.size());
     work.movers.reserve(movers.size());
     for (auto &p : products_) {
-        if (!p.producer || p.state == ProductState::processing || producers_[*p.producer].blocked)
+        if (!can_be_matched(p, goals))
             continue;
-        if (p.mover) {
-            if (p.step != 0 || !waits_on_its_place(movers[*p.mover], goals))
-                continue;
+        if (p.mover)
             work.bound[*p.mover] = p.producer;
-        }
         work.products.push_back(&p);
     }
     for (std::size_t i = 0; i < movers.size(); ++i)
@@ -562,7 +603,7 @@ bool Production::work_changed(const OpenWork &work, const Goals &goals) {
 std::vector<Production::Handed> Production::assign_together(OpenWork work, const Goals &goals) const {
     const auto &fleet = goals.fleet;
     auto &open = work.products;
-    std::ranges::sort(open, {}, [](const Product *p) { return std::pair{!p->rush, p->id}; });
+    std::ranges::sort(open, {}, [](const Product *p) { return rank(*p); });
     std::vector<std::size_t> producers;
     for (const auto *p : open)
         if (std::ranges::find(producers, *p->producer) == producers.end())

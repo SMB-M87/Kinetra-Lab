@@ -12,6 +12,7 @@
 #include <optional>
 #include <random>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace i4sim::detail {
@@ -123,8 +124,12 @@ class Production {
     void clear_the_stop(const Product &product, Goals &goals);
     void group_movers(const Goals &goals);
     std::vector<Vec2> allocate_mover(Product &product, Vec2 goal, Goals &goals);
+    static std::pair<bool, std::uint64_t> rank(const Product &product) { return {!product.rush, product.id}; }
+    const Product *would_give_up(std::size_t mover, const Product &to, const Goals &goals) const;
+    bool takes_over(const Product &product, std::size_t station, const Goals &goals);
     static bool waits_on_its_place(const Mover &mover, const Goals &goals);
     bool leave_mover_in_vain(Product &product, Goals &goals);
+    bool can_be_matched(const Product &product, const Goals &goals) const;
     OpenWork open_work(const Goals &goals);
     bool work_changed(const OpenWork &work, const Goals &goals);
     std::vector<Handed> assign_together(OpenWork work, const Goals &goals) const;

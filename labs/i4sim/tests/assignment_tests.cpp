@@ -931,6 +931,35 @@ TEST_CASE("a rush takes over a waiting mover after a floor change as on a floor 
     finishes_its_work(changed, 3);
 }
 
+TEST_CASE("work whose waiting mover is deleted takes over the mover that waits for newer work") {
+    const std::vector<Cell> movers{{4, 0}, {6, 0}, {7, 2}, {9, 2}}, stations{{1, 0}, {12, 0}};
+    auto simulation = working(with_last_station(hall({16, 3}, movers, stations), {15, 2}));
+    std::vector<std::uint64_t> orders;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        orders.push_back(simulation.add_product(ProductKind::trimmer));
+    for (int tick = 0; tick < 100; ++tick)
+        simulation.tick();
+    const auto older = orders[2], newer = orders[3];
+    REQUIRE(product(simulation, older).producer == 0U);
+    REQUIRE(product(simulation, newer).producer == 1U);
+    for (const auto id : {older, newer}) {
+        const auto &mover = simulation.fleet().movers[mover_of(simulation, id).value()];
+        REQUIRE(mover.destination == mover.parking);
+    }
+    auto floor = simulation.blueprint();
+    floor.movers.erase(floor.movers.begin() + std::ptrdiff_t(mover_of(simulation, older).value()));
+    auto changed = changed_floor(simulation, std::move(floor));
+    REQUIRE_FALSE(mover_of(changed, older));
+    const auto waiting = mover_of(changed, newer);
+    REQUIRE(waiting.has_value());
+    finishes_its_work(changed, orders.size());
+    changed.tick();
+    CHECK(mover_of(changed, older) == waiting);
+    CHECK(product(changed, older).producer == 0U);
+    CHECK_FALSE(mover_of(changed, newer));
+    CHECK_FALSE(product(changed, newer).producer);
+}
+
 TEST_CASE("a rush of work whose mover has left leaves every mover with the work it has") {
     auto [simulation, first, second, last] = two_movers_for_three_products(WorkAssignment::together);
     REQUIRE(simulation.disrupt({DisruptionKind::rush_order, std::size_t(first), true}));
