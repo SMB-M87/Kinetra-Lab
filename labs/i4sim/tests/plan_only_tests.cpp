@@ -841,12 +841,22 @@ std::vector<Vec2> free_cells(const kinetra::WeightedGrid &grid, Vec2 half_extent
     return result;
 }
 
+void shuffle_cells(std::vector<Vec2> &cells, std::mt19937 &random) {
+    REQUIRE(cells.size() % 2 == 1);
+    for (std::size_t at = 1; at < cells.size(); at += 2) {
+        const std::uint64_t first = at + 1, second = at + 2;
+        const auto drawn = std::size_t(random() * (first * second) >> 32U);
+        std::swap(cells[at], cells[drawn / second]);
+        std::swap(cells[at + 1], cells[drawn % second]);
+    }
+}
+
 SetFloor random_floor(std::mt19937 &random, std::size_t movers) {
     std::vector<Vec2> cells;
     for (int y = 0; y < 13; ++y)
         for (int x = 0; x < 13; ++x)
             cells.push_back(cell(x, y));
-    std::ranges::shuffle(cells, random);
+    shuffle_cells(cells, random);
     auto blueprint = open_floor({cells.begin(), cells.begin() + std::ptrdiff_t(movers)});
     for (std::size_t wall = movers; wall < movers + 40; ++wall)
         blueprint.zones.push_back({"wall", cells[wall] - Vec2{100, 100}, {200, 200}});

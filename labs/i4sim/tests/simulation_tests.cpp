@@ -4440,12 +4440,13 @@ TEST_CASE("a mover that drives by its plan waits nowhere behind the stations") {
     detail::Traffic traffic(floor);
     detail::PredictivePassing passing;
     detail::EventLog log;
+    const auto parked = parked_fleet(blueprint, floor);
     for (const bool planned : {false, true}) {
         CAPTURE(planned);
         MotionSettings settings;
         settings.planning.reservations = planned;
         const auto step = detail::per_tick_settings(settings);
-        auto fleet = parked_fleet(blueprint, floor);
+        auto fleet = parked;
         const detail::Goals goals{floor, fleet, traffic, passing, log, step, 0};
         const Vec2 near_the_corner = floor.grid().center(floor.grid().cell({480, 3360}));
         int behind = 0;
