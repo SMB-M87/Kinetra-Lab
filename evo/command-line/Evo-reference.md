@@ -8,6 +8,7 @@ The launcher starts one large world of Evo at four places, and opens the world o
 - [Options](#options)
 - [What the window draws](#what-the-window-draws)
 - [Films](#films)
+- [A film of one event](#a-film-of-one-event)
 - [The census](#the-census)
 - [Files](#files)
 
@@ -98,6 +99,32 @@ kinetra_evo --seed 1 --record evo.gif --seconds 240 --speed 12 --brain
 Those four minutes become 401 frames, about 6 MB, and took some eight seconds to film. At half size the small text of LAB's panel cannot be read.
 
 The window stays on the screen while it films. On a machine without one, `SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1` films just the same. The GIF is written by the engine's [writer](https://github.com/SMB-M87/Kinetra/wiki/Engine-architecture-libraries#writing-a-gif), which stores a color table per frame and only the pixels that changed. A recording keeps no memory of earlier runs, so it never depends on them.
+
+## A film of one event
+
+The best moment of a run is hard to catch: by the time you see it, it has begun. So the program can first look for the moments worth filming, by the rules of [CINEMA](Evo-playing-cinema). `--scenes` runs the world without a window and prints the scenes it finds; `--record` with `--scene K` then films number K.
+
+```sh
+kinetra_evo --graduates --settle --one-founder --habitat regions --seed 3 --scenes --seconds 300
+kinetra_evo --graduates --settle --one-founder --habitat regions --seed 3 --record catch.gif --scene 17
+```
+
+The list takes about half a second. Two of its twenty lines:
+
+```
+scene     tick  seconds  film from   for  kind          place             creature  caption
+   16    13962    232.7      228.7  24.0  built         19.0,0.7          -         A hut is raised, the first here.
+   17    14864    247.7      243.7  24.0  caught        25.5,11.0         91        A hunter catches a grazer, the first caught here.
+```
+
+`seconds` is when it happens, counted from the start of the run. The film begins four seconds earlier, at `film from`, and lasts `for` seconds, 10 to 24. An event in the first four seconds gets a shorter start. A creature of `-` means that the story is about a place.
+
+- **Keep the options that found the world the same**, or number 17 is another scene. How long you look does not matter: a larger `--seconds` only adds lines at the end.
+- **With `--scene`, `--seconds` says how far to look**, 600 unless given. If the world has fewer scenes in that time, the program says how many it found.
+- **The film runs at the world's own speed**, with the interface, at the size and rate of any other film. The caption appears at the event, not before.
+- **The file is written when the film is complete.** An unknown scene or a missing folder leaves no new file, and an old film of that name stays as it was.
+
+[A film that starts before the event](Evo-playing-cinema#a-film-that-starts-before-the-event) explains why this works, and when the window shows other scenes than the list.
 
 ## The census
 

@@ -67,13 +67,14 @@ A subject is named only when the world gives enough to go on:
 - **Call `observe()` after every tick**, also when one frame runs several. The first call only looks and tells nothing; after a gap it does so again. When it begins in the middle of a run, it reads from the chronicle and the counts what has already happened, so that a second fire is not called the first.
 - **Call `clear()` at every restart and after loading a world.** A different seed, clock or chronicle is noticed, but two worlds of one seed can look alike.
 - **`subject` may be missing or dead.** Show `place` then. For a catch, the subject is the hunter and `other` the prey. For a birth, the subject is the newborn.
+- **`tick` is when it happened, `told_at` the tick at which it is first told.** An event of the chronicle is told one tick later, a birth or a death at once. To find the same story in a second run, ask `Director::told()` at `told_at`; a story one tick off is another story.
 - **One moment can give two stories.** A tribe's last grazer caught at night is both a catch and the end of that tribe.
 - **`best()` returns the story with the highest score at a given tick**, the newest of equals, or nothing when all have faded. It points into the list of recent stories, so do not keep it past the next `observe()`.
 - **The cost is about one hundredth of a tick or less**, because it remembers only a few facts for each creature. Every fact added there is paid for in every tick.
 
 ## Adding a kind of story
 
-Add a value to `StoryKind` before `count`, which is not a kind but their number, and a row with its drama in `rules` in [stories.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/stories.cpp). Without the row the code does not compile.
+Add a value to `StoryKind` before `count`, which is not a kind but their number, and a row with its drama and its name in `rules` in [stories.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/stories.cpp). Without the row the code does not compile.
 
 A new event of the chronicle, an `EventKind`, does not compile either until it has a story. Give it its kind in `story_of()`, and in `Moment::scenes()` a function that finds its place by comparing the two ticks. Go through `camps_of()`, which also gives the camps a tribe has just left.
 

@@ -72,6 +72,6 @@ The cases named `kinetra_evo_arguments:` start the real program. Most check that
 - `hold-school` holds a very short school and duels with its graduate;
 - `one-line-ladder` prints the ladder of the measurement.
 
-`kinetra_evo_duel` prints a creature's code and lets it fight itself, once as text and once from a file. `kinetra_smoke:evo` opens the window for 120 frames, `kinetra_smoke:evo-observe` observes one, `kinetra_smoke:evo-send` sends a creature into one, and `kinetra_smoke:evo-record` films six simulated seconds.
+`kinetra_evo_duel` prints a creature's code and lets it fight itself, once as text and once from a file. `kinetra_smoke:evo` opens the window for 120 frames, `kinetra_smoke:evo-observe` observes one, `kinetra_smoke:evo-send` sends a creature into one, `kinetra_smoke:evo-record` films six simulated seconds, and `kinetra_smoke:evo-scene` films one scene of the list and checks that bad input leaves no file.
 
 The launcher has [its own tests](Launcher), which hold its five Evo cards, that four start one line at their own place and the fifth opens the release's world, that SEND leads from a finished run into it, and that the older names of `--habitat` still work.
