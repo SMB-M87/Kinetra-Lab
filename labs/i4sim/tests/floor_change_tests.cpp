@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <map>
 #include <optional>
 #include <ranges>
 #include <sstream>
@@ -1193,6 +1194,7 @@ TEST_CASE("random edits at random ticks keep every rule on the wait-for graph") 
     motion.geometry.guaranteed_avoidance = true;
     motion.planning.wait_for_graph = motion.planning.detour_clearance = true;
     std::size_t changes = 0;
+    std::uint64_t yields = 0;
     for (const auto &floor : test::shipped_floors()) {
         const auto name = floor.stem().string();
         if (!name.starts_with("1680x960"))
@@ -1205,17 +1207,33 @@ TEST_CASE("random edits at random ticks keep every rule on the wait-for graph") 
                                                      .longest_pause = 300,
                                                      .disturb = true});
         changes += outcome.changes;
+        yields += outcome.yields;
+        CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
+    }
+    for (const std::uint32_t seed : {4U, 5U, 6U, 7U}) {
+        CAPTURE(seed);
+        const auto outcome = test::run_random_edits({.floor = test::blueprint_directory() / "1680x960+.json",
+                                                     .seed = seed,
+                                                     .motion = motion,
+                                                     .ticks = 6000,
+                                                     .longest_pause = 600,
+                                                     .disturb = true});
+        yields += outcome.yields;
         CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
     }
     CHECK(changes > 10);
+    CHECK(yields > 0);
 }
 
 TEST_CASE("random edits at random ticks lose no work that is assigned together, and serve none twice") {
     auto motion = test::every_switch();
     motion.geometry.guaranteed_avoidance = true;
     motion.planning.assignment = WorkAssignment::together;
-    std::size_t changes = 0;
-    std::uint64_t steps = 0;
+    struct Work {
+        std::size_t changes = 0;
+        std::uint64_t steps = 0, steps_off_graph = 0, steps_with_nearest = 0;
+    };
+    std::map<std::string_view, Work> work;
     struct Run {
         std::string_view floor;
         std::uint32_t seed;
@@ -1223,22 +1241,40 @@ TEST_CASE("random edits at random ticks lose no work that is assigned together, 
     };
     for (const bool on_graph : {false, true})
         for (const auto &[floor, seed, ticks, longest_pause] :
-             {Run{"1680x960+.json", 1, 6000, 300}, Run{"4320x2400.json", 1, 2000, 600},
-              Run{"4320x2400.json", 3, 6000, 600}}) {
+             {Run{"1680x960+.json", 1, 6000, 300}, Run{"1680x960+.json", 3, 12000, 1200},
+              Run{"4320x2400.json", 1, 2000, 600}, Run{"4320x2400.json", 3, 6000, 600}}) {
             CAPTURE(on_graph);
             CAPTURE(floor);
             CAPTURE(seed);
             motion.planning.wait_for_graph = motion.planning.detour_clearance = on_graph;
-            const auto outcome = test::run_random_edits({.floor = test::blueprint_directory() / floor,
-                                                         .seed = seed,
-                                                         .motion = motion,
-                                                         .ticks = ticks,
-                                                         .longest_pause = longest_pause,
-                                                         .disturb = true});
-            changes += outcome.changes;
-            steps += outcome.steps;
+            test::RandomEdits edits{.floor = test::blueprint_directory() / floor,
+                                    .seed = seed,
+                                    .motion = motion,
+                                    .ticks = ticks,
+                                    .longest_pause = longest_pause,
+                                    .disturb = true};
+            const auto outcome = test::run_random_edits(edits);
+            auto &here = work[floor];
+            here.changes += outcome.changes;
+            here.steps += outcome.steps;
             CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
+            if (on_graph)
+                continue;
+            here.steps_off_graph += outcome.steps;
+            edits.motion.planning.assignment = WorkAssignment::nearest;
+            here.steps_with_nearest += test::run_random_edits(edits).steps;
         }
+    std::size_t changes = 0;
+    std::uint64_t steps = 0;
+    CHECK(work.size() == 2);
+    for (const auto &[floor, done] : work) {
+        CAPTURE(floor);
+        CHECK(done.changes > 20);
+        CHECK(done.steps > 10);
+        CHECK(done.steps_off_graph >= done.steps_with_nearest);
+        changes += done.changes;
+        steps += done.steps;
+    }
     CHECK(changes > 30);
     CHECK(steps > 10);
 }
