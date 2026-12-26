@@ -23,11 +23,19 @@ struct BenchVariant {
     std::string name;
     MotionSettings settings;
     VariantTransform transform;
+    bool plan_only{};
 };
 
 NumericsSettings parse_numerics_settings(const std::string &json, const std::string &context);
 
 GeometrySettings parse_geometry_settings(const std::string &json, const std::string &context);
+
+struct VariantPlanning {
+    PlanningSettings settings;
+    bool plan_only{};
+};
+
+VariantPlanning parse_variant_planning(const std::string &json, const std::string &context);
 
 struct BenchFloor {
     std::string name;
@@ -47,7 +55,17 @@ class BenchAdapter {
         "active_goal_mover_s,overlap_violations,motion_violations,conservation_violations,"
         "first_violation_tick,border_stop_ticks,infeasible_stop_ticks,border_contact_ticks,"
         "infeasible_solves,unguarded_solves,turning_per_meter,peak_curvature,path_length_ratio,"
-        "measured_legs,smoothing_fallbacks";
+        "measured_legs,smoothing_fallbacks,"
+        "longest_standstill_s,wait_cycles,late_wait_cycles,"
+        "longest_wait_cycle_s,seals,late_seals,longest_seal_s,cycle_wait_mover_s,seal_wait_mover_s,"
+        "turn_wait_mover_s,processing_wait_mover_s,congestion_wait_mover_s,unnamed_wait_mover_s,replan_"
+        "timers,"
+        "route_recovery_timers,corridor_recovery_timers,right_of_way_timers,make_way_timers,"
+        "stranded_timers,passing_timers,departure_timers,measured_products,empty_travel_m,"
+        "plan_goals,plan_goals_without,plans,plans_start_taken,"
+        "plans_goal_taken,plans_no_route,planned_conflicts,plan_arrivals,plan_promised_s,plan_driven_s,"
+        "plan_error_s,plans_new_goal,plans_left,plans_retried,plans_extended,plans_displaced,"
+        "plans_extend_failed,plans_start_tight,plans_goal_tight,plan_ends_taken";
 
     BenchAdapter(const kinetra::Experiment &experiment, std::span<const std::string> variant_settings,
                  double seconds, const std::filesystem::path &base, double warmup_seconds = 0);
@@ -108,6 +126,7 @@ class BenchMetrics {
         Metric{"safety_stop_mover_s", "mover-seconds in SAFETY STOP", true, false, Zero::none},
         Metric{"contact_pair_s", "pair-seconds in contact", true, false, Zero::goal},
         Metric{"contact_episodes", "contact episodes", true, false, Zero::goal},
+        Metric{"stuck_movers", "movers that were stuck at some time", true, false, Zero::goal},
         Metric{"stuck_at_end", "movers stuck at the end", true, false, Zero::goal},
         Metric{"acceleration_change", "summed change in acceleration, mm per step squared", true, false,
                Zero::not_measured},
@@ -135,6 +154,34 @@ class BenchMetrics {
                Zero::not_measured},
         Metric{"smoothing_fallbacks", "smoothed spans that fell back to the route's segment", true, false,
                Zero::none},
+        Metric{"longest_standstill_s", "longest time one mover with a goal stands, in seconds", true, false,
+               Zero::none},
+        Metric{"wait_cycles", "wait-for cycles that closed", true, false, Zero::none},
+        Metric{"longest_wait_cycle_s", "longest time from a wait-for cycle closing to progress, in seconds",
+               true, false, Zero::none},
+        Metric{"seals", "waits that ended at a free, held or broken mover that stands", true, false,
+               Zero::none},
+        Metric{"longest_seal_s", "longest time from a seal closing to progress, in seconds", true, false,
+               Zero::none},
+        Metric{"cycle_wait_mover_s", "mover-seconds waiting in or behind a wait-for cycle", true, false,
+               Zero::none},
+        Metric{"seal_wait_mover_s", "mover-seconds waiting behind a free, held or broken mover that stands",
+               true, false, Zero::none},
+        Metric{"turn_wait_mover_s",
+               "mover-seconds waiting behind a mover with a product that waits for its turn or for a free "
+               "producer",
+               true, false, Zero::none},
+        Metric{"processing_wait_mover_s", "mover-seconds waiting behind a mover being processed", true, false,
+               Zero::none},
+        Metric{"congestion_wait_mover_s", "mover-seconds waiting behind a mover on its way", true, false,
+               Zero::none},
+        Metric{"unnamed_wait_mover_s", "mover-seconds waiting for no other mover", true, false, Zero::none},
+        Metric{"remedy_timers", "timers that fired a remedy", true, false, Zero::none},
+        Metric{"products_per_empty_km", "finished products per kilometer driven without a product", false,
+               false, Zero::none},
+        Metric{"planned_conflicts",
+               "pairs of planned trajectories within the clearance, counted at every new plan", true, false,
+               Zero::goal},
     };
     static constexpr std::array objective{
         Tier{"steering_contact_s", 0},

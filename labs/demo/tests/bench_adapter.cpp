@@ -292,8 +292,15 @@ bool crowds_another(const Simulation &scene, kinetra::BodyHandle self, const kin
         const auto then = kinetra::collide(moved, obstacle);
         return then && (!now || overlap(moved, obstacle) > overlap(body, obstacle));
     };
+    const auto &motion = scene.tuning().motion;
+    const auto within_clearance = [&](kinetra::BodyHandle other) {
+        const auto &obstacle = scene.bodies().body(other);
+        const float then = kinetra::distance(moved, obstacle).distance;
+        return motion.geometry.guaranteed_avoidance && then < motion.clearance &&
+               then < kinetra::distance(body, obstacle).distance;
+    };
     for (const auto mover : scene.bodies().movers())
-        if (!(mover == self) && worse(mover))
+        if (!(mover == self) && (worse(mover) || within_clearance(mover)))
             return true;
     for (const auto terrain : scene.streamer().handles())
         if (worse(terrain))
@@ -666,7 +673,8 @@ std::span<const CrowdStatistic> crowd_statistics() {
 
 CrowdRun play_crowd(const BenchScenario &scenario, const BenchVariant &variant, std::uint32_t seed,
                     std::uint64_t ticks, std::ostream *events) {
-    auto scene = std::make_unique<Simulation>(scenario.agents, seed, scenario.scenario);
+    auto scene =
+        std::make_unique<Simulation>(scenario.agents, seed, scenario.scenario, 1.f, variant.geometry);
     scene->tuning().wander.mode = variant.wander;
     scene->set_reciprocal_avoidance(variant.reciprocal);
     scene->set_passing(variant.passing);

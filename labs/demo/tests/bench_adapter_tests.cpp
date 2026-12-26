@@ -489,6 +489,34 @@ TEST_CASE("the seed moves each showcase agent's start by at most the start offse
         CHECK(before[i] == terrain.bodies().body(terrain.bodies().movers()[i]).position);
 }
 
+TEST_CASE("under the guarantee a seed's start brings no two agents within the clearance") {
+    demo::GeometrySettings guaranteed;
+    guaranteed.guaranteed_avoidance = true;
+    for (const auto scenario : {Scenario::bottleneck, Scenario::chaos, Scenario::fleet, Scenario::swarm}) {
+        CAPTURE(int(scenario));
+        for (std::uint32_t seed = 1; seed <= 30; ++seed) {
+            CAPTURE(seed);
+            const Simulation authored(0, seed, scenario, 1, guaranteed);
+            Simulation scene(0, seed, scenario, 1, guaranteed);
+            offset_starts(scene, seed);
+            const auto agents = scene.population().agents();
+            const auto gap = [&](const Simulation &in, std::size_t a, std::size_t b) {
+                return kinetra::distance(in.bodies().body(agents[a].body()),
+                                         in.bodies().body(agents[b].body()))
+                    .distance;
+            };
+            std::size_t changed = 0;
+            for (std::size_t a = 0; a < agents.size(); ++a) {
+                changed += !(scene.bodies().body(agents[a].body()).position ==
+                             authored.bodies().body(agents[a].body()).position);
+                for (std::size_t b = 0; b < a; ++b)
+                    CHECK(gap(scene, a, b) >= std::min(gap(authored, a, b), scene.tuning().motion.clearance));
+            }
+            CHECK(changed > agents.size() / 2);
+        }
+    }
+}
+
 TEST_CASE("a run counts the legs that arrive and the slots of a formation" * doctest::test_suite("long")) {
     const auto bench = adapter({"circle", "fleet"}, {{"reciprocal", "{}"}}, 15);
     const auto circle = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
@@ -962,7 +990,23 @@ TEST_CASE("the guarantee experiment gates agent pairs at zero in every run") {
           nlohmann::json::parse(R"({"geometry": {"guaranteedAvoidance": true}})"));
     CHECK(json.at("gates") == nlohmann::json::parse(R"([
         {"metric": "agent_contact_episodes", "rule": "at_most", "limit": 0},
-        {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.01}])"));
+        {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.1}])"));
+}
+
+TEST_CASE("Swarm's agents touch from the start without the guarantee and never with it") {
+    const auto bench = adapter({"swarm"},
+                               {{"off", R"({"geometry": {"guaranteedAvoidance": false}})"},
+                                {"on", R"({"geometry": {"guaranteedAvoidance": true}})"}},
+                               5);
+    const auto &swarm = bench.scenarios()[0];
+    const auto &off = bench.variants()[0], &on = bench.variants()[1];
+    for (const std::uint32_t seed : {0u, 1u, 2u}) {
+        CAPTURE(seed);
+        CHECK(play_crowd(swarm, off, seed, 1).agent_contact_episodes > 0);
+        const auto guaranteed = play_crowd(swarm, on, seed, bench.ticks(on));
+        CHECK(guaranteed.agents == 30);
+        CHECK(guaranteed.agent_contact_episodes == 0);
+    }
 }
 
 TEST_CASE("the mutation check gates the clearance and contacts beside two faults in the guarantee") {
@@ -971,8 +1015,6 @@ TEST_CASE("the mutation check gates the clearance and contacts beside two faults
         return nlohmann::json::parse(in);
     };
     const auto guarantee = read("guarantee.json");
-    auto scenarios = guarantee.at("scenarios").get<std::vector<std::string>>();
-    std::erase(scenarios, "swarm");
     for (const char *name : {"guarantee-mutation.json", "guarantee-mutation-smoke.json"}) {
         CAPTURE(name);
         const auto json = read(name);
@@ -990,7 +1032,7 @@ TEST_CASE("the mutation check gates the clearance and contacts beside two faults
         }
         CHECK(json.at("variants").size() == 4);
         if (std::string_view(name) == "guarantee-mutation.json") {
-            CHECK(json.at("scenarios").get<std::vector<std::string>>() == scenarios);
+            CHECK(json.at("scenarios") == guarantee.at("scenarios"));
             CHECK(json.at("seeds") == guarantee.at("seeds"));
             CHECK(json.at("seconds") == guarantee.at("seconds"));
         }

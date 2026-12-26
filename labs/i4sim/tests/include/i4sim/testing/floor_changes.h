@@ -32,7 +32,7 @@ struct RandomEdits {
 struct RandomOutcome {
     std::size_t changes{}, refused{};
     std::size_t moved{}, removed{}, smaller{}, with_failed{}, with_closed{};
-    std::uint64_t steps{};
+    std::uint64_t steps{}, yields{};
     std::vector<std::string> faults;
 };
 RandomOutcome run_random_edits(const RandomEdits &edits);

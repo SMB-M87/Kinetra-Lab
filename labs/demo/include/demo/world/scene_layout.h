@@ -3,6 +3,7 @@
 #include "demo/scenario.h"
 #include "demo/world/showcase.h"
 #include "demo/world/showcase_scripts.h"
+#include "demo/world/tuning.h"
 
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/physics.h>
@@ -98,6 +99,6 @@ std::vector<Door> scene_doors(const SceneLayout &layout);
 
 Showcase build_showcase(const ScriptPlan &plan, std::size_t agents, std::uint32_t seed);
 
-SceneLayout builtin_layout(Scenario scenario);
+SceneLayout builtin_layout(Scenario scenario, const GeometrySettings &geometry = {});
 
 }

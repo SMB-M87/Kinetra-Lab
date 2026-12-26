@@ -65,9 +65,12 @@ class Editor {
             return place_unit(floor, Model(std::size_t(Model::kuka) + below(4)), cell);
         if (kind == 7)
             return place_unit(floor, Model(below(std::size_t(Model::kuka))), cell);
-        if (kind == 13)
-            return resize_floor(floor, std::max(1, grid.width() - int(below(3))),
-                                std::max(1, grid.height() - int(below(2))));
+        if (kind == 13) {
+            const int rows = int(below(2));
+            const int columns = int(below(3));
+            return resize_floor(floor, std::max(1, grid.width() - columns),
+                                std::max(1, grid.height() - rows));
+        }
         const bool station = kind % 2 == 0;
         const auto count = station ? floor.producers.size() : floor.movers.size();
         if (count < 2)
@@ -347,6 +350,8 @@ RandomOutcome run_random_edits(const RandomEdits &edits) {
     while (run.ticks() < edits.ticks && run.state() == RunState::running && outcome.faults.empty()) {
         run.tick();
         checker->observe(run);
+        for (std::size_t i = 0; i < run.fleet().movers.size(); ++i)
+            outcome.yields += run.fleet().yields_to_cycle(i);
         if (checker->violations() > 0)
             fault(checker->first_violation());
         if (run.ticks() < next)

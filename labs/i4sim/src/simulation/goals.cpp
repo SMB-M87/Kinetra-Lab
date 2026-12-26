@@ -18,6 +18,8 @@ void Goals::set(Mover &m, Vec2 target, std::vector<Vec2> route) {
     passing.cancel(floor, fleet, motion, fleet.index(m), tick, log);
     if (m.goal_source == GoalKind::parking_staging || m.goal_source == GoalKind::making_way)
         m.goal_source = GoalKind::automatic;
+    if (fleet.yields_to_cycle(fleet.index(m)))
+        fleet.yields[fleet.index(m)].reset();
     m.destination = target;
     m.route.follow(route.empty() ? plan_route(floor, fleet, motion, fleet.index(m), target)
                                  : std::move(route));
@@ -54,9 +56,51 @@ std::vector<Vec2> Goals::route_over_own_cell(const Mover &m, Vec2 target) const 
     return floor.crosses_closed(position, route, floor.closed_aisles_at(position)) ? std::vector<Vec2>{}
                                                                                    : route;
 }
+void Goals::redirect(std::size_t mover, std::vector<Vec2> route) {
+    auto &m = fleet.movers[mover];
+    const auto kind = m.goal_source;
+    const auto before = fleet.progress;
+    set(m, m.destination, std::move(route));
+    m.goal_source = kind;
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        fleet.progress[i].no_progress = before[i].no_progress;
+        fleet.progress[i].route_recovery_attempts = before[i].route_recovery_attempts;
+    }
+}
+std::vector<Vec2> Goals::onward_route(std::size_t mover) const {
+    const auto &m = fleet.movers[mover];
+    auto route = plan_route(floor, fleet, motion, mover, m.destination);
+    if (route.empty())
+        route.assign(m.route.route().begin(), m.route.route().end());
+    return route;
+}
+void Goals::end_yield(std::size_t yielding) {
+    auto &m = fleet.movers[yielding];
+    if (fleet.yields_to_cycle(yielding) && fleet.yields[yielding]->cleared) {
+        const auto kind = m.goal_source;
+        set(m, m.destination, onward_route(yielding));
+        m.goal_source = kind;
+        return;
+    }
+    const float closest = fleet.progress[yielding].best_remaining;
+    redirect(yielding, onward_route(yielding));
+    fleet.progress[yielding].best_remaining = std::min(fleet.progress[yielding].best_remaining, closest);
+}
 Vec2 Goals::approach(const Mover &m, Vec2 target) const {
     const bool at_target = distance(m.body.position, target) <= motion.scaled(waypoint_reach_mm);
     return target - (at_target ? m.parking : m.body.position);
+}
+PlaceOrder Goals::place_order(Vec2 travel) const {
+    if (route_ties(motion.settings) != RouteTies::travel)
+        return {};
+    return {true, floor.same_point(), normalized(travel)};
+}
+bool PlaceOrder::prefers(Vec2 candidate, float score, Vec2 chosen, float chosen_score) const {
+    if (!by_travel || std::abs(score - chosen_score) > same)
+        return score < chosen_score;
+    const Vec2 step = candidate - chosen;
+    const float forward = dot(ahead, step);
+    return forward < -same || (forward <= same && cross(ahead, step) > same);
 }
 Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
     const bool carrying = m.product.has_value();
@@ -73,16 +117,7 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
     const float spacing = motion.scaled(10);
     float best = std::numeric_limits<float>::infinity();
     Vec2 result = m.parking;
-    const bool by_travel = route_ties(motion.settings) == RouteTies::travel;
-    const float same = by_travel ? floor.same_point() : 0;
-    const Vec2 ahead = by_travel ? normalized(approach(m, target)) : Vec2{};
-    const auto preferred = [&](Vec2 candidate, float score) {
-        if (!by_travel || std::abs(score - best) > same)
-            return score < best;
-        const Vec2 step = candidate - result;
-        const float forward = dot(ahead, step);
-        return forward < -same || (forward <= same && cross(ahead, step) > same);
-    };
+    const auto order = place_order(approach(m, target));
     for (int id = 0; id < floor.grid().width() * floor.grid().height(); ++id) {
         if (floor.grid().blocked(id))
             continue;
@@ -100,7 +135,7 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
             continue;
         const float score = distance(candidate, target) +
                             floor.grid().weight(id) * std::max(floor.cell_size().x, floor.cell_size().y);
-        if (preferred(candidate, score) &&
+        if (order.prefers(candidate, score, result, best) &&
             !floor.grid()
                  .path(m.body.position, candidate, m.body.half_extents, route_ties(motion.settings))
                  .empty()) {

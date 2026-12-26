@@ -231,6 +231,11 @@ void start_over(Goals &goals, Mover &mover, const Production &production, bool m
     const auto order = std::ranges::find(production.products(), *mover.product, &Product::id);
     if (!order->producer && moved)
         return;
+    if (!order->producer && Production::waits_at_home(*order, mover, goals.motion)) {
+        if (mover.lifecycle != MoverLifecycle::idle)
+            goals.resume(mover, mover.parking);
+        return;
+    }
     if (!order->producer) {
         goals.resume(mover, goals.holding_position(mover, mover.destination));
         return;
@@ -241,10 +246,12 @@ void start_over(Goals &goals, Mover &mover, const Production &production, bool m
     goals.resume(mover, first ? stop : goals.holding_position(mover, stop));
 }
 void go_on(Goals &goals, Mover &mover, const Production &production) {
+    const bool on_graph = goals.motion.settings.planning.wait_for_graph;
     const bool staging = mover.goal_source == GoalKind::parking_staging;
-    if (staging)
+    const bool leaves_refuge = on_graph && (staging || mover.goal_source == GoalKind::making_way);
+    if (staging || leaves_refuge)
         mover.goal_source = GoalKind::automatic;
-    const bool goes_home = staging && !mover.product;
+    const bool goes_home = leaves_refuge || (staging && !mover.product);
     if (mover.lifecycle == MoverLifecycle::idle && !goes_home)
         return;
     const Vec2 wanted = mover.destination;

@@ -1,6 +1,7 @@
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
+#include "i4sim/simulation/detail/wait_graph.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/run_report.h"
 
@@ -87,6 +88,9 @@ Simulation::FleetTotals Simulation::fleet_totals() const {
     totals.waiting += double(departed_windows) * waiting_.settings().window;
     return totals;
 }
+kinetra::WaitForGraph Simulation::wait_graph() const {
+    return detail::wait_graph(fleet_, traffic_, passing_, motion_step_, step_);
+}
 double Simulation::time() const {
     return time_at(ticks_);
 }
@@ -169,6 +173,12 @@ void Simulation::configure_motion(MotionSettings settings) {
         floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
     if (passing_ends)
         passing_.disable(floor_, fleet_, step_, ticks_, log_);
+    if (!motion_.planning.wait_for_graph) {
+        auto goals_now = goals();
+        make_way_.forget_waits(goals_now);
+    }
+    if (motion_.planning.assignment == WorkAssignment::nearest)
+        production_.forget_matching();
     if (right_of_way_ends)
         motion_step_.end_right_of_way(fleet_, ticks_, log_);
     for (auto &m : fleet_.movers) {
@@ -304,6 +314,8 @@ void Simulation::tick() {
     turn_shuttle();
     stalls_.observe(fleet_, step_, ticks_, log_);
     floor_.count_presence(fleet_.movers);
+    if (motion_.planning.wait_for_graph)
+        make_way_.observe(goals_now, wait_graph());
     make_way_.update(goals_now, production_.products(), shuttle_, stalls_);
     const float final_approach = FlowLimits{}.arrival_distance * blueprint_.length_scale;
     waiting_samples_.resize(waiting_track_count_);

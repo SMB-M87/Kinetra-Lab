@@ -235,6 +235,13 @@ bool FloorPlan::crosses_closed(Vec2 from, std::span<const Vec2> route, std::span
     return false;
 }
 
+std::vector<Vec2> FloorPlan::processing_goals() const {
+    std::vector<Vec2> goals;
+    for (const auto &reservation : processing_reservations_)
+        goals.push_back(processing_goal(reservation.min));
+    return goals;
+}
+
 bool FloorPlan::processing_clear(Aabb footprint) const {
     return std::none_of(processing_reservations_.begin(), processing_reservations_.end(),
                         [footprint](Aabb reservation) { return footprint.overlaps(reservation); });

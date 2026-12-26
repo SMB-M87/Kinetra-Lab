@@ -1,0 +1,14 @@
+{
+  "lab": "i4sim",
+  "description": "Routes planned in space and time without following them (#246, step 6a): plain A* under the guarantee, with and without the planner beside it, five floors, 30 seeds of 120 s; it passes when no two planned trajectories come within the clearance during the part they claim. Every column that is not about planning is equal for both variants.",
+  "seconds": 120,
+  "budgetSeconds": 900,
+  "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "astar",
+  "gates": [{"metric": "planned_conflicts", "rule": "at_most", "limit": 0}],
+  "variants": {
+    "astar": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false},
+    "astar-plan": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "planning": {"planOnly": true}}
+  }
+}

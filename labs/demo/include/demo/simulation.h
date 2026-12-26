@@ -45,7 +45,7 @@ class Simulation {
                                            PassingAdapter, SteerAgents, SteerPlayer, StepWorld>;
 
     explicit Simulation(int count, std::uint32_t seed, Scenario scenario = Scenario::terrain,
-                        float length_scale = 1);
+                        float length_scale = 1, const GeometrySettings &geometry = {});
     Simulation(const SceneLayout &layout, std::uint32_t seed, std::string name, float length_scale = 1);
 
     void store(std::ostream &out) const;

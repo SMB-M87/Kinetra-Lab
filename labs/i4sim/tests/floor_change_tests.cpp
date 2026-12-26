@@ -20,11 +20,13 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <map>
 #include <optional>
 #include <ranges>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -1185,4 +1187,175 @@ TEST_CASE("random edits at random ticks keep every rule") {
         }
     }
     CHECK(changes > 150);
+}
+
+TEST_CASE("random edits at random ticks keep every rule on the wait-for graph") {
+    auto motion = test::every_switch();
+    motion.geometry.guaranteed_avoidance = true;
+    motion.planning.wait_for_graph = motion.planning.detour_clearance = true;
+    std::size_t changes = 0;
+    std::uint64_t yields = 0;
+    for (const auto &floor : test::shipped_floors()) {
+        const auto name = floor.stem().string();
+        if (!name.starts_with("1680x960"))
+            continue;
+        CAPTURE(name);
+        const auto outcome = test::run_random_edits({.floor = floor,
+                                                     .seed = 5,
+                                                     .motion = motion,
+                                                     .ticks = 3000,
+                                                     .longest_pause = 300,
+                                                     .disturb = true});
+        changes += outcome.changes;
+        yields += outcome.yields;
+        CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
+    }
+    for (const std::uint32_t seed : {4U, 5U, 6U, 7U}) {
+        CAPTURE(seed);
+        const auto outcome = test::run_random_edits({.floor = test::blueprint_directory() / "1680x960+.json",
+                                                     .seed = seed,
+                                                     .motion = motion,
+                                                     .ticks = 6000,
+                                                     .longest_pause = 600,
+                                                     .disturb = true});
+        yields += outcome.yields;
+        CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
+    }
+    CHECK(changes > 10);
+    CHECK(yields > 0);
+}
+
+TEST_CASE("random edits at random ticks lose no work that is assigned together, and serve none twice") {
+    auto motion = test::every_switch();
+    motion.geometry.guaranteed_avoidance = true;
+    motion.planning.assignment = WorkAssignment::together;
+    struct Work {
+        std::size_t changes = 0;
+        std::uint64_t steps = 0, steps_off_graph = 0, steps_with_nearest = 0;
+    };
+    std::map<std::string_view, Work> work;
+    struct Run {
+        std::string_view floor;
+        std::uint32_t seed;
+        std::uint64_t ticks, longest_pause;
+    };
+    for (const bool on_graph : {false, true})
+        for (const auto &[floor, seed, ticks, longest_pause] :
+             {Run{"1680x960+.json", 1, 6000, 300}, Run{"1680x960+.json", 3, 12000, 1200},
+              Run{"4320x2400.json", 1, 2000, 600}, Run{"4320x2400.json", 3, 6000, 600}}) {
+            CAPTURE(on_graph);
+            CAPTURE(floor);
+            CAPTURE(seed);
+            motion.planning.wait_for_graph = motion.planning.detour_clearance = on_graph;
+            test::RandomEdits edits{.floor = test::blueprint_directory() / floor,
+                                    .seed = seed,
+                                    .motion = motion,
+                                    .ticks = ticks,
+                                    .longest_pause = longest_pause,
+                                    .disturb = true};
+            const auto outcome = test::run_random_edits(edits);
+            auto &here = work[floor];
+            here.changes += outcome.changes;
+            here.steps += outcome.steps;
+            CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
+            if (on_graph)
+                continue;
+            here.steps_off_graph += outcome.steps;
+            edits.motion.planning.assignment = WorkAssignment::nearest;
+            here.steps_with_nearest += test::run_random_edits(edits).steps;
+        }
+    std::size_t changes = 0;
+    std::uint64_t steps = 0;
+    CHECK(work.size() == 2);
+    for (const auto &[floor, done] : work) {
+        CAPTURE(floor);
+        CHECK(done.changes > 20);
+        CHECK(done.steps > 10);
+        CHECK(done.steps_off_graph >= done.steps_with_nearest);
+        changes += done.changes;
+        steps += done.steps;
+    }
+    CHECK(changes > 30);
+    CHECK(steps > 10);
+}
+
+TEST_CASE("every planning switch goes on and off under closed aisles and floor changes, and any stored run "
+          "goes on") {
+    auto motion = test::every_switch();
+    motion.geometry.guaranteed_avoidance = true;
+    motion.planning = {true, true, WorkAssignment::together};
+    std::size_t changes = 0, closed = 0, yielding = 0, all_on = 0;
+    for (const std::string name : {"1680x960+", "4320x2400"}) {
+        CAPTURE(name);
+        std::mt19937 random(11);
+        const auto below = [&random](std::size_t count) { return std::size_t(random()) % count; };
+        auto run = factory(name, motion);
+        run.record_events(true);
+        for (int round = 0; round < (name == "4320x2400" ? 30 : 120); ++round) {
+            CAPTURE(round);
+            const auto yields = [&run] {
+                std::size_t count = 0;
+                for (std::size_t i = 0; i < run.fleet().movers.size(); ++i)
+                    count += run.fleet().yields_to_cycle(i);
+                return count > 0;
+            };
+            for (int i = 0; i < 400 && !yields(); ++i)
+                run.tick();
+            yielding += yields();
+            const auto &grid = run.floor_plan().grid();
+            const auto cell = below(std::size_t(grid.width()) * std::size_t(grid.height()));
+            auto settings = run.motion_settings();
+            switch (below(6)) {
+            case 0:
+                settings.planning.wait_for_graph ^= true;
+                break;
+            case 1:
+                settings.planning.detour_clearance ^= true;
+                break;
+            case 2:
+                settings.planning.assignment = settings.planning.assignment == WorkAssignment::together
+                                                   ? WorkAssignment::nearest
+                                                   : WorkAssignment::together;
+                break;
+            case 3:
+                if (run.floor_plan().aisle_origin(int(cell)))
+                    run.disrupt(
+                        {DisruptionKind::aisle_block, cell, !run.floor_plan().aisle_closed(int(cell))});
+                break;
+            case 4:
+                run.move_to(below(run.fleet().movers.size()), grid.center(int(cell)));
+                break;
+            default:
+                auto result = below(3) == 0 ? delete_piece(draft_of(run), {PieceKind::mover, below(4)})
+                                            : place_wall(draft_of(run), int(cell));
+                if (auto *edit = std::get_if<Edit>(&result); edit && !change_refusal(run, edit->floor)) {
+                    auto changed = changed_floor(run, edit->floor);
+                    const auto faults = test::faults_of_change(run, changed);
+                    REQUIRE_MESSAGE(faults.empty(), (faults.empty() ? "" : faults.front()));
+                    run = std::move(changed);
+                    ++changes;
+                }
+            }
+            run.configure_motion(settings);
+            closed += run.floor_plan().any_closed();
+            all_on += settings.planning.wait_for_graph && settings.planning.detour_clearance &&
+                      settings.planning.assignment == WorkAssignment::together;
+            tick(run, int(below(20)));
+            const auto text = snapshot_of(run);
+            auto again = restored(text);
+            REQUIRE(snapshot_of(again) == text);
+            test::InvariantChecker checker(settings, run.blueprint().dimension);
+            for (int i = 0; i < 200; ++i) {
+                run.tick();
+                again.tick();
+                checker.observe(run);
+            }
+            REQUIRE_MESSAGE(checker.violations() == 0, checker.first_violation());
+            REQUIRE(snapshot_of(again) == snapshot_of(run));
+        }
+    }
+    CHECK(changes > 5);
+    CHECK(closed > 10);
+    CHECK(yielding > 1);
+    CHECK(all_on > 10);
 }

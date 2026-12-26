@@ -28,18 +28,25 @@ std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, const P
                              std::size_t mover, Vec2 target, bool require_departure) {
     const auto obstruction_steps = motion.obstruction;
     const auto &m = fleet.movers[mover];
+    const auto obstructs = [&](std::size_t j) {
+        const auto &other = fleet.movers[j];
+        return j != mover &&
+               (!other.moving() || other.operator_held || fleet.progress[j].no_progress >= obstruction_steps);
+    };
+    if (require_departure)
+        for (std::size_t j = 0; j < fleet.movers.size(); ++j)
+            if (obstructs(j) && swept_box_overlaps(target, target, m.body.half_extents + floor.clearance(),
+                                                   fleet.movers[j].body))
+                return {};
     auto route = floor.grid().path(m.body.position, target, m.body.half_extents, route_ties(motion.settings));
     if (route.empty() ||
         (!require_departure && distance(target, m.parking) > motion.same_point(target, m.parking) &&
          fleet.progress[mover].no_progress < obstruction_steps))
         return route;
     std::vector<const Body *> obstacles;
-    for (std::size_t j = 0; j < fleet.movers.size(); ++j) {
-        const auto &other = fleet.movers[j];
-        if (j != mover &&
-            (!other.moving() || other.operator_held || fleet.progress[j].no_progress >= obstruction_steps))
-            obstacles.push_back(&other.body);
-    }
+    for (std::size_t j = 0; j < fleet.movers.size(); ++j)
+        if (obstructs(j))
+            obstacles.push_back(&fleet.movers[j].body);
     auto refined = refine_route(floor, m, route, obstacles);
     if (refined.empty() && !require_departure)
         return route;
@@ -54,6 +61,10 @@ std::vector<Vec2> grid_route(const FloorPlan &floor, const Fleet &fleet, const P
 }
 RouteTies route_ties(const MotionSettings &settings) {
     return settings.numerics.route_ties_by_travel ? RouteTies::travel : RouteTies::index;
+}
+bool leg_open(const FloorPlan &floor, Vec2 position, std::span<const Vec2> remaining) {
+    return !floor.any_closed() ||
+           !floor.crosses_closed(position, remaining.first(1), floor.closed_aisles_at(position));
 }
 std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                              std::size_t mover, Vec2 target, bool require_departure) {
@@ -196,7 +207,24 @@ void recover_route(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &
             b.motion = Motion::fixed;
             obstacles.push_back(b);
         }
-    const float radius = std::max(m.body.half_extents.x, m.body.half_extents.y) + 3 * floor.length_scale();
+    const bool for_box = motion.settings.planning.detour_clearance;
+    const float reach = motion.scaled(waypoint_reach_mm);
+    const float radius =
+        for_box ? reach : std::max(m.body.half_extents.x, m.body.half_extents.y) + 3 * floor.length_scale();
+    if (for_box) {
+        const Vec2 center = floor.dimension() / 2;
+        const float gap = reach + floor.same_point();
+        for (const Vec2 side : {Vec2{-1, 0}, Vec2{1, 0}, Vec2{0, -1}, Vec2{0, 1}}) {
+            Body edge;
+            edge.shape = Shape::box;
+            edge.motion = Motion::fixed;
+            edge.position = center + Vec2{side.x * (center.x + 2 * gap), side.y * (center.y + 2 * gap)};
+            edge.half_extents = {side.x == 0 ? center.x : gap, side.y == 0 ? center.y : gap};
+            obstacles.push_back(edge);
+        }
+        for (auto &obstacle : obstacles)
+            obstacle.half_extents = obstacle.half_extents + m.body.half_extents;
+    }
     Navigation navigation(std::min(floor.cell_size().x, floor.cell_size().y) / 4, radius,
                           motion.settings.geometry.exact_predicates ? Predicates::exact
                                                                     : Predicates::filtered);

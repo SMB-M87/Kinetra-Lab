@@ -13,6 +13,7 @@
 #include "i4sim/simulation/detail/safety_stop.h"
 #include "i4sim/simulation/motion_aids.h"
 
+#include <kinetra/simulation/graph.h>
 #include <kinetra/simulation/pipeline.h>
 #include <kinetra/simulation/state_text.h>
 #include <kinetra/view/debug_steer.h>
@@ -21,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -96,6 +98,7 @@ class MotionStep {
     std::size_t avoidance_limited() const { return steering().avoidance_limited(); }
     std::uint64_t infeasible_solves() const { return steering().infeasible_solves(); }
     std::uint64_t unguarded_solves() const { return steering().unguarded_solves(); }
+    std::span<const kinetra::DirectedEdge> bound_by() const { return steering().bound_by(); }
     std::uint64_t safety_stops() const { return safety_stop().stops(); }
     std::uint64_t safety_stop_ticks() const { return safety_stop().stop_ticks(); }
     std::uint64_t safety_cuts() const { return safety_stop().cuts(); }
