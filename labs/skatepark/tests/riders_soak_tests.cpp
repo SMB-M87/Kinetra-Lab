@@ -1,3 +1,4 @@
+#include "built_parks.h"
 #include "riders_helpers.h"
 
 #include <string>
@@ -108,4 +109,29 @@ TEST_CASE("Sixteen riders, the most the command line takes, neither fall nor tou
     REQUIRE(watch.riders.count() == 16);
     watch.go(120);
     watch.check_ride();
+}
+
+TEST_CASE("Riders whose own part nobody can ride do not keep the others from riding theirs") {
+    const auto rides_of_the_kicker = [](bool rail_at_the_far_edge) {
+        Site site;
+        site.floor(2, 2, {-15, 0}).floor(2, 2, {15, 0}).put(PartKind::kicker, -15, 0);
+        if (rail_at_the_far_edge)
+            site.put(PartKind::square_rail, 24.7f, 0, 2);
+        const auto park = site.named("Two floors", {-20, 0}).park;
+        std::uint64_t rides = 0;
+        for (const std::uint32_t seed : {1u, 2u}) {
+            Watch watch(park, 8, seed);
+            REQUIRE(watch.riders.count() == 8);
+            watch.go(40);
+            const auto at_first = watch.rides(PartKind::kicker);
+            watch.go(40);
+            rides += watch.rides(PartKind::kicker) - at_first;
+            watch.check_ride();
+        }
+        return rides;
+    };
+    const auto with_the_rail = rides_of_the_kicker(true), without_it = rides_of_the_kicker(false);
+    CAPTURE(with_the_rail);
+    CAPTURE(without_it);
+    CHECK(2 * with_the_rail >= without_it);
 }
