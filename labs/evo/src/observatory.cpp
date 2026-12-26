@@ -1,5 +1,7 @@
 #include "evo/observatory.h"
 
+#include "evo/stories.h"
+
 #include <kinetra/simulation/collision_grid.h>
 
 #include <algorithm>
@@ -52,31 +54,7 @@ std::string_view cause_name(Cause cause) {
 }
 
 std::string_view event_name(EventKind kind) {
-    switch (kind) {
-    case EventKind::camp_founded:
-        return "camp_founded";
-    case EventKind::craft_found:
-        return "craft_found";
-    case EventKind::fire_lit:
-        return "fire_lit";
-    case EventKind::fire_out:
-        return "fire_out";
-    case EventKind::built:
-        return "built";
-    case EventKind::camp_left:
-        return "camp_left";
-    case EventKind::night_lit:
-        return "night_lit";
-    case EventKind::night_dark:
-        return "night_dark";
-    case EventKind::crossed:
-        return "crossed";
-    case EventKind::reached:
-        return "reached";
-    case EventKind::died_in_night:
-        break;
-    }
-    return "died_in_night";
+    return story_name(story_of(kind));
 }
 
 class Line {

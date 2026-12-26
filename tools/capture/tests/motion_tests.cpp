@@ -6,6 +6,9 @@
 #include "demo/application.h"
 #include "demo/presentation/session.h"
 #include "demo/scenario.h"
+#include "evo/open_world.h"
+#include "evo/scene_run.h"
+#include "kinetra_lab/testing/temporary_path.h"
 #include "launcher/applications.h"
 
 #include <kinetra/runtime/engine.h>
@@ -18,11 +21,14 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <optional>
 #include <stdexcept>
@@ -352,6 +358,53 @@ TEST_CASE("the walkthrough refuses a click on what the screen does not show") {
     walk.wait(0.5);
     REQUIRE_FALSE(walk.in_menu());
     CHECK_THROWS_AS(walk.click_menu_card(0), std::logic_error);
+}
+
+TEST_CASE("Evo's catch clip is a film: thirty pictures a second of the whole scene (#647)") {
+    const auto output = kinetra_lab::testing::unique_temporary_path("capture-evo-catch");
+    const std::vector<std::string> name{"evo-catch-clip"};
+    kinetra::Runtime runtime("Evo catch check", 64, 40);
+    capture::Stage stage(runtime, output, "scene");
+    capture::select_scenes(name).at(0)->script(stage);
+    int frames_per_second = 0;
+    std::ifstream(output / "scene" / "framerate") >> frames_per_second;
+    CHECK(frames_per_second == 30);
+    CHECK(std::filesystem::exists(output / "scene" / "frame-0720.png"));
+    CHECK_FALSE(std::filesystem::exists(output / "scene" / "frame-0721.png"));
+    std::filesystem::remove_all(output);
+}
+
+TEST_CASE(
+    "a clip of an Evo scene has a numbered picture for each frame of it, and a scene the world does not "
+    "have is refused without one (#647)") {
+    const auto output = kinetra_lab::testing::unique_temporary_path("capture-evo-scene");
+    kinetra::Runtime runtime("Evo scene check", 320, 200);
+    capture::Stage stage(runtime, output, "scene");
+    const auto directory = output / "scene";
+    CHECK_THROWS_WITH_AS(
+        stage.record_scene(evo::stored_open_world(), 1, [](const evo::ListedScene &) { return false; }),
+        "Scene scene looks for a scene that this world does not have", std::runtime_error);
+    CHECK_FALSE(std::filesystem::exists(directory));
+    std::uint64_t steps = 0;
+    stage.record_scene(evo::stored_open_world(), 1, [&](const evo::ListedScene &listed) {
+        steps = listed.scene.story.told_at + listed.steps - 36000;
+        return listed.number == 1;
+    });
+    const auto pictures = (steps + capture::Stage::steps_per_frame - 1) / capture::Stage::steps_per_frame;
+    std::size_t files = 0;
+    for (const auto &file : std::filesystem::directory_iterator(directory))
+        files += file.path().extension() == ".png";
+    CHECK(files == pictures);
+    std::array<char, 32> last{};
+    std::snprintf(last.data(), last.size(), "frame-%04d.png", static_cast<int>(pictures));
+    CHECK(std::filesystem::exists(directory / "frame-0001.png"));
+    CHECK(std::filesystem::exists(directory / last.data()));
+    std::ifstream rate(directory / "framerate");
+    int frames_per_second = 0;
+    rate >> frames_per_second;
+    CHECK(frames_per_second == capture::Stage::clip_fps);
+    rate.close();
+    std::filesystem::remove_all(output);
 }
 
 TEST_CASE("the launcher's page stills show their page at full strength") {

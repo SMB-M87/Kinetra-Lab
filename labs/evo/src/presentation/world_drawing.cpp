@@ -241,7 +241,7 @@ class WorldDrawing {
           floor_(visible_floor(eye, flat_ ? 0 : tallest_solid(settings_))), look_(look), overlays_(overlays),
           layers_(shown_layers(application)), ground_(ground_cells(application, eye)),
           inspected_(application.inspected()),
-          solids_(flat_ ? revealed_solids(world_, floor_, pixels(soft_edge))
+          solids_(flat_ ? solids_from_above(world_, look, floor_, pixels(soft_edge))
                         : ground_solids(world_, look, floor_)),
           camp_parts_(camp_parts(world_, flat_ ? CampLook::from_above : CampLook::standing,
                                  flame_flicker(world_.ticks(), runtime.theme().motion.flashes))) {}
@@ -312,7 +312,7 @@ class WorldDrawing {
     template <class Visit> void each_tile(Visit visit) const {
         const auto &terrain = *world_.open_terrain();
         if (flat_)
-            terrain.each(floor_, visit);
+            look_.each_from_above(terrain, floor_, visit);
         else
             look_.each(terrain, floor_, visit);
     }

@@ -645,6 +645,11 @@ class EvoSession final : public Session {
         guide_.remember_shown(pointer);
         take(choice, camera);
     }
+    void show(const ShownScene &shown, const kinetra::Camera2D &camera) override {
+        look_.show_whole_land();
+        documentary_.follow(application_, shown, eye_of(camera), &controls_, theme_);
+        ui_frame({}, camera, 0, nullptr);
+    }
     std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
     void render(kinetra::Runtime &runtime) override {
         files_.render(runtime);

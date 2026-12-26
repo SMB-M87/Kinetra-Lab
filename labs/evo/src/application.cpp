@@ -560,6 +560,22 @@ const Creature *Application::scene_subject() const {
     return scene ? living_subject(world_, scene->story) : nullptr;
 }
 
+ShownScene Application::shown_scene() const {
+    if (!documentary_ || !director_.scene())
+        return {};
+    return {director_.scene(), scene_subject(), scene_place_};
+}
+
+kinetra::Vec2 Application::place_in_scene(const Story &story, kinetra::Vec2 before) const {
+    const auto *subject = living_subject(world_, story);
+    return subject ? drawn(*subject).position : before;
+}
+
+void Application::look_at_scene(kinetra::Vec2 place, kinetra::Camera2D &camera) const {
+    camera.position = place;
+    camera.pixels_per_unit = std::max(line_zoom, fit_zoom(camera.viewport));
+}
+
 std::vector<NamedCreature> Application::named_creatures() const {
     std::vector<NamedCreature> named;
     for (const auto &[id, name] : names_)
@@ -586,10 +602,8 @@ void Application::film(double elapsed, bool running, kinetra::Camera2D &camera) 
     }
     if (!director_.scene())
         return;
-    if (const auto *subject = scene_subject())
-        scene_place_ = drawn(*subject).position;
-    camera.position = scene_place_;
-    camera.pixels_per_unit = std::max(line_zoom, fit_zoom(camera.viewport));
+    scene_place_ = place_in_scene(director_.scene()->story, scene_place_);
+    look_at_scene(scene_place_, camera);
     if (!glide_.settled()) {
         const float share = kinetra::ease_in_out_cubic(glide_.progress());
         camera.pixels_per_unit =

@@ -23,6 +23,8 @@ add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/births_dea
 target_sources(kinetra_evo_logic PRIVATE src/picking.cpp)
 target_sources(kinetra_evo_logic PRIVATE src/stories.cpp)
 target_sources(kinetra_evo_logic PRIVATE src/director.cpp)
+target_sources(kinetra_evo_logic PRIVATE src/captions.cpp)
+target_sources(kinetra_evo_logic PRIVATE src/scene_run.cpp)
 target_include_directories(kinetra_evo_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(kinetra_evo_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -40,6 +42,7 @@ if(BUILD_TESTING)
     target_sources(kinetra_evo_tests PRIVATE tests/open_terrain_tests.cpp tests/picking_tests.cpp)
     target_sources(kinetra_evo_tests PRIVATE tests/stories_tests.cpp)
     target_sources(kinetra_evo_tests PRIVATE tests/director_tests.cpp)
+    target_sources(kinetra_evo_tests PRIVATE tests/film_file_tests.cpp tests/scene_run_tests.cpp)
     kinetra_lab_label_long(kinetra_evo_tests kinetra_evo --source-file=*/application_tests.cpp,*/births_deaths_tests.cpp,*/carcass_tests.cpp,*/climate_tests.cpp,*/graduates_tests.cpp,*/ground_tests.cpp,*/night_tests.cpp,*/observatory_tests.cpp,*/overlays_tests.cpp,*/plants_tests.cpp,*/river_tests.cpp,*/school_tests.cpp,*/settling_tests.cpp,*/trials_tests.cpp,*/world_state_tests.cpp)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
     kinetra_add_doctest(kinetra_evo_record_tests PREFIX kinetra_evo_record
@@ -102,6 +105,7 @@ kinetra_executable_icon(kinetra_evo)
 if(KINETRA_BUILD_RUNTIME)
     add_library(kinetra_evo_presentation src/presentation/births_deaths.cpp src/presentation/creature_files.cpp src/presentation/documentary_view.cpp src/presentation/end_screen.cpp src/presentation/hand_controls.cpp src/presentation/lab_view.cpp src/presentation/map.cpp src/presentation/newcomer_view.cpp src/presentation/presentation.cpp src/presentation/recording.cpp src/presentation/solid_cards.cpp
         src/presentation/rule_panel.cpp src/presentation/session.cpp src/presentation/statistics.cpp src/presentation/world_drawing.cpp)
+    target_sources(kinetra_evo_presentation PRIVATE src/presentation/scene_recording.cpp)
     target_link_libraries(kinetra_evo_presentation
         PUBLIC kinetra_evo_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime PRIVATE kinetra_evo_saves Kinetra::Film)
     target_compile_definitions(kinetra_evo PRIVATE EVO_RUNTIME)
@@ -129,6 +133,12 @@ if(KINETRA_BUILD_RUNTIME)
             COMMAND kinetra_evo --load-world ${CMAKE_CURRENT_SOURCE_DIR}/worlds/open.world --data memory --frames 2 ${no_hunter_log})
         set_tests_properties(kinetra_smoke:evo-load-world-no-hunter PROPERTIES LABELS "graphics;unit" TIMEOUT 120
             PASS_REGULAR_EXPRESSION "Hand: no HUNTERS, this world was stored without a hunter founder")
+        kinetra_lab_smoke_log(evo-scene scene_log)
+        add_test(NAME kinetra_smoke:evo-scene COMMAND ${CMAKE_COMMAND}
+            "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DLOG=${scene_log}"
+            "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/scene-window"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/scene_film.cmake")
+        set_tests_properties(kinetra_smoke:evo-scene PROPERTIES LABELS "graphics;unit" TIMEOUT 120)
         kinetra_lab_smoke_log(evo-send send_log)
         add_test(NAME kinetra_smoke:evo-send COMMAND ${CMAKE_COMMAND}
             "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" -DCASE=window "-DLOG=${send_log}"
@@ -414,6 +424,45 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:tools-need-rift kinetra_evo
     "^--tools requires --habitat rift" --tools --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-zero kinetra_evo
     "^Invalid speed" --record film.gif --speed 0)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-without-seconds kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-record kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --record film.gif)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-scene kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --scene 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-frames kinetra_evo
+    "^--frames is for the window and --seconds for a run without one" --scenes --seconds 5 --frames 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-report kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --report 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-save kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --save)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-save-world kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --save-world a.world)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-observe kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --observe observed)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-code kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --code)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-speed kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --speed 2)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-brain kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --brain)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scene-without-record kinetra_evo
+    "^--scene K films one scene" --scene 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scene-and-speed kinetra_evo
+    "^--scene K films one scene" --record film.gif --scene 1 --speed 2)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scene-and-brain kinetra_evo
+    "^--scene K films one scene" --record film.gif --scene 1 --brain)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scene-zero kinetra_evo
+    "^Invalid scene number: --scene takes one of --scenes, from 1" --record film.gif --scene 0)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scene-negative kinetra_evo
+    "^Invalid scene number: --scene takes one of --scenes, from 1" --record film.gif --scene -1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scene-text kinetra_evo
+    "^Invalid scene number: --scene takes one of --scenes, from 1" --record film.gif --scene first)
+if(BUILD_TESTING)
+    add_test(NAME kinetra_evo_arguments:scenes COMMAND kinetra_evo --open-world --scenes --seconds 7)
+    set_tests_properties(kinetra_evo_arguments:scenes PROPERTIES LABELS unit TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "\n    1    36037      0\\.6        0\\.0   6\\.6  starved [^\n]* A grazer starves\\.\n    2    36068 [^\n]* birth [^\n]* A child is born\\.\n$")
+endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:handicap-unknown kinetra_evo
     "^Unknown handicap blind" --handicap blind --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:one-founder-stored kinetra_evo

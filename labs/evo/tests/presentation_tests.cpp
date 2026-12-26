@@ -11,6 +11,7 @@
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
 #include "evo/regions.h"
+#include "evo/scene_run.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/testing/scene_views.h"
 #include "test_worlds.h"
@@ -1212,6 +1213,75 @@ TEST_CASE("a recording of the same world gives the same bytes, and a longer one 
     CHECK(longer.pictures == 11);
     REQUIRE(longer.file.size() > first.file.size());
     CHECK((longer.file.substr(0, first.file.size() - 1) == first.file.substr(0, first.file.size() - 1)));
+}
+
+namespace {
+evo::ListedScene first_scene() {
+    evo::Application application(evo::testing::one_line());
+    auto listed = evo::list_scenes(application, 2).scenes.at(0);
+    REQUIRE(listed.scene.story.told_at == 109);
+    listed.steps = 71;
+    return listed;
+}
+}
+
+TEST_CASE("the film of a scene has a picture for each frame until the scene ends, and is the same bytes "
+          "twice (#647)") {
+    const auto listed = first_scene();
+    const auto film = [&] {
+        kinetra::Runtime runtime("Evo scene", 640, 400);
+        auto session = evo::create_session(evo::testing::one_line());
+        std::ostringstream out;
+        CHECK(evo::record_scene(runtime, *session, listed, {.frames_per_second = 5, .shrink = 4}, out) == 15);
+        CHECK(session->application().world().ticks() == 180);
+        return out.str();
+    };
+    const auto file = film();
+    const auto found = pictures_of(file);
+    CHECK(found.delays == std::vector<int>(15, 20));
+    CHECK(found.whole);
+    CHECK(found.ended);
+    CHECK((film() == file));
+}
+
+TEST_CASE("the pictures of a scene carry its caption from the event on, and none before it (#647)") {
+    const auto listed = first_scene();
+    kinetra::Runtime runtime("Evo scene", 640, 400);
+    auto session = evo::create_session(evo::testing::one_line());
+    std::vector<bool> captions;
+    evo::film_scene(runtime, *session, listed, 5, [&] {
+        captions.push_back(std::ranges::any_of(session->explained().entries(), [](const auto &entry) {
+            return entry.card == "evo.cinema.caption";
+        }));
+    });
+    std::vector<bool> expected(15, true);
+    std::fill_n(expected.begin(), 10, false);
+    CHECK(captions == expected);
+    CHECK_THROWS_AS(evo::film_scene(runtime, *session, listed, 7, [] {}), std::invalid_argument);
+}
+
+TEST_CASE("a film draws the land that nobody uncovered as if it were, and a window only what is uncovered "
+          "(#647)") {
+    kinetra::Runtime runtime("Evo land", 640, 400);
+    runtime.reader().read_back(true);
+    runtime.camera.pixels_per_unit = 4;
+    runtime.camera.position = {-700, 900};
+    const auto pictures = [&](bool uncovered) {
+        auto world = evo::testing::one_line();
+        if (uncovered)
+            world.explore(evo::camera_view(runtime.camera));
+        auto session = evo::create_session(std::move(world));
+        session->render(runtime);
+        auto window = runtime.reader().frame().rgba;
+        session->show({}, runtime.camera);
+        session->render(runtime);
+        return std::pair{std::move(window), runtime.reader().frame().rgba};
+    };
+    const auto [window, film] = pictures(false);
+    const auto [whole_window, whole_film] = pictures(true);
+    CHECK((window != whole_window));
+    CHECK((film == whole_film));
+    CHECK((film == whole_window));
 }
 
 TEST_CASE("a recording holds nothing of the desktop's pointer, wherever it lies over the window (#1681)") {

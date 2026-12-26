@@ -5,6 +5,7 @@
 #include "dotio/application.h"
 #include "dotio/presentation/session.h"
 #include "dotio/zoom.h"
+#include "evo/presentation/recording.h"
 #include "evo/presentation/session.h"
 #include "i4sim/presentation/session.h"
 #include <algorithm>
@@ -334,16 +335,39 @@ void Stage::record(int frames, const FrameScript &script) {
 }
 
 void Stage::record_until(int limit, const FrameScript &script, const std::function<bool()> &done) {
-    const auto directory = clip_directory();
-    std::filesystem::create_directories(directory);
-    std::ofstream(directory / "framerate") << frames_per_second() << '\n';
+    begin_clip();
     for (int frame = 0; frame < limit && !done(); ++frame) {
         advance_frame(script, frame);
         session().render(runtime_);
-        std::array<char, 32> name{};
-        std::snprintf(name.data(), name.size(), "frame-%04d.png", frame + 1);
-        save(directory / name.data());
+        write_picture(frame + 1);
     }
+}
+
+void Stage::record_scene(evo::World world, std::uint64_t seconds, const evo::SceneChoice &wanted) {
+    evo::Application looked{evo::World(world)};
+    const auto list = evo::list_scenes(looked, seconds, wanted);
+    if (list.scenes.empty() || !wanted(list.scenes.back()))
+        throw std::runtime_error("Scene " + scene_ + " looks for a scene that this world does not have");
+    session_.reset();
+    dotio_ = nullptr;
+    settings_actions_ = 0;
+    auto session = evo::create_session(std::move(world), std::make_shared<kinetra_lab::GuideMemory>());
+    begin_clip();
+    int picture = 0;
+    evo::film_scene(runtime_, *session, list.scenes.back(), frames_per_second(),
+                    [&] { write_picture(++picture); });
+    session_ = std::move(session);
+}
+
+void Stage::begin_clip() const {
+    std::filesystem::create_directories(clip_directory());
+    std::ofstream(clip_directory() / "framerate") << frames_per_second() << '\n';
+}
+
+void Stage::write_picture(int number) const {
+    std::array<char, 32> name{};
+    std::snprintf(name.data(), name.size(), "frame-%04d.png", number);
+    save(clip_directory() / name.data());
 }
 
 void Stage::write_frame() const {

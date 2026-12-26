@@ -187,9 +187,10 @@ std::vector<GroundSolid> ground_solids(const World &world, TerrainLook &look, Aa
     });
 }
 
-std::vector<GroundSolid> revealed_solids(const World &world, Aabb floor, float margin) {
-    return solids_on(world, floor, margin,
-                     [&](const OpenTerrain &terrain, const auto &visit) { terrain.each(floor, visit); });
+std::vector<GroundSolid> solids_from_above(const World &world, TerrainLook &look, Aabb floor, float margin) {
+    return solids_on(world, floor, margin, [&](const OpenTerrain &terrain, const auto &visit) {
+        look.each_from_above(terrain, floor, visit);
+    });
 }
 
 void stand(kinetra::SolidPicker &picker, const GroundSolid &solid) {

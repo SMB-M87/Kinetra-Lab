@@ -13,25 +13,26 @@ namespace {
 struct Rule {
     StoryKind kind;
     double drama;
+    std::string_view name;
 };
 
 constexpr std::array<Rule, story_kinds> rules{{
-    {StoryKind::camp_founded, 4},
-    {StoryKind::craft_found, 8},
-    {StoryKind::fire_lit, 3},
-    {StoryKind::fire_out, 3},
-    {StoryKind::built, 5},
-    {StoryKind::camp_left, 2},
-    {StoryKind::night_lit, 2},
-    {StoryKind::night_dark, 3},
-    {StoryKind::died_in_night, 10},
-    {StoryKind::crossed, 6},
-    {StoryKind::reached, 8},
-    {StoryKind::caught, 7},
-    {StoryKind::starved, 1},
-    {StoryKind::old_age, 2},
-    {StoryKind::newcomer, 4},
-    {StoryKind::birth, 4},
+    {StoryKind::camp_founded, 4, "camp_founded"},
+    {StoryKind::craft_found, 8, "craft_found"},
+    {StoryKind::fire_lit, 3, "fire_lit"},
+    {StoryKind::fire_out, 3, "fire_out"},
+    {StoryKind::built, 5, "built"},
+    {StoryKind::camp_left, 2, "camp_left"},
+    {StoryKind::night_lit, 2, "night_lit"},
+    {StoryKind::night_dark, 3, "night_dark"},
+    {StoryKind::died_in_night, 10, "died_in_night"},
+    {StoryKind::crossed, 6, "crossed"},
+    {StoryKind::reached, 8, "reached"},
+    {StoryKind::caught, 7, "caught"},
+    {StoryKind::starved, 1, "starved"},
+    {StoryKind::old_age, 2, "old_age"},
+    {StoryKind::newcomer, 4, "newcomer"},
+    {StoryKind::birth, 4, "birth"},
 }};
 
 constexpr bool in_order() {
@@ -476,6 +477,10 @@ StoryKind story_of(EventKind kind) {
     return StoryKind::died_in_night;
 }
 
+std::string_view story_name(StoryKind kind) {
+    return rules.at(static_cast<std::size_t>(kind)).name;
+}
+
 double drama_of(StoryKind kind) {
     return rules.at(static_cast<std::size_t>(kind)).drama;
 }
@@ -571,6 +576,7 @@ void Stories::tell(Story story, std::span<const std::uint32_t> named) {
     if (story.children >= many_children)
         story.score *= 2;
     earlier.push_back(story.tick);
+    story.told_at = tick_ + 1;
     recent_.push_back(story);
 }
 
