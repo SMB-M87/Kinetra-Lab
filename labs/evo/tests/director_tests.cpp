@@ -24,11 +24,13 @@ using evo::testing::chaser;
 
 constexpr kinetra::Aabb anywhere{{-1000, -1000}, {1000, 1000}};
 
-bool shares_a_creature(const evo::Story &one, const evo::Story &other) {
-    const auto in_other = [&](std::optional<std::uint32_t> id) {
-        return id && (id == other.subject || id == other.other);
+bool stays_with(const evo::Story &story, const evo::Story &last) {
+    if (story.subject && last.subject)
+        return story.subject == last.subject;
+    const auto in_last = [&](std::optional<std::uint32_t> id) {
+        return id && (id == last.subject || id == last.other);
     };
-    return in_other(one.subject) || in_other(one.other);
+    return in_last(story.subject) || in_last(story.other);
 }
 
 struct Cuts {
@@ -89,7 +91,7 @@ class Viewer {
         CHECK(now.score == score(now.story));
         CHECK(now.worth_reading());
         const bool same_kind = before && now.story.kind == before->story.kind;
-        const bool same_subject = before && now.story.subject && now.story.subject == before->story.subject;
+        const bool same_subject = before && stays_with(now.story, before->story);
         if (before && seconds_ < 20) {
             CHECK(seconds_ >= 6);
             CHECK_FALSE(same_kind);
@@ -98,10 +100,16 @@ class Viewer {
             ++cuts_.early;
         } else if (before) {
             for (const auto &story : left) {
-                if (score(story) <= now.score)
-                    continue;
-                CHECK((story.kind == before->story.kind || shares_a_creature(story, before->story)));
-                ++cuts_.held_back;
+                const bool kind_waits = story.kind == before->story.kind;
+                const bool subject_waits = stays_with(story, before->story);
+                const bool scores_more = score(story) > now.score;
+                if (same_subject)
+                    CHECK((subject_waits && !scores_more));
+                else if (same_kind)
+                    CHECK((subject_waits || (kind_waits && !scores_more)));
+                else
+                    CHECK((subject_waits || kind_waits || !scores_more));
+                cuts_.held_back += scores_more ? 1u : 0u;
             }
             ++(seconds_ - 20 > 1 ? cuts_.after_a_wait : cuts_.late);
             cuts_.same_kind += same_kind && !same_subject ? 1u : 0u;
@@ -126,7 +134,7 @@ class Viewer {
         else if (now.seconds >= 6)
             for (const auto &story : left)
                 CHECK((score(story) < 1.5 * now.score || story.kind == now.story.kind ||
-                       shares_a_creature(story, now.story)));
+                       stays_with(story, now.story)));
     }
 };
 
