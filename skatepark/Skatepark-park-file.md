@@ -91,7 +91,7 @@ The calls are in [park_file.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/
 ## Invariants and contracts
 
 - **What was written can be read.** `write_park` refuses the same parks as `read_park`, in the same words.
-- **Look at `ridable()` before you use the park.** When it is false, `message` tells why and the park is empty.
+- **Look at `ridable()` before you use the park.** When it is false, `message` tells why and the park is empty. With `unread` set, the store failed and the file itself may be good, so let the player try again.
 - **The start lies above a part.** BUILD [moves the start](Skatepark-build#the-start) when its floor goes, but a park without any floor has no place for it. Writing then says "its start is beside the park".
 - **A park has a name,** of at most 60 bytes.
 - **Read a file from somebody else with `read_park_from_outside`.** It skips a byte order mark, and turns control characters in the name into spaces, because that name is drawn on the screen and becomes a file name.

@@ -64,7 +64,7 @@ The strip also names the camera, and tells its controls until you have used them
 
 WATCH opens with 4. RIDERS in the settings offers 8, 4 and 2, and your choice stays until you leave the lab. Eight take [more time than planned](Skatepark-riders#the-time-it-takes), which is why they are not the default.
 
-A large park leaves less room to draw riders, because [a frame has a budget](Skatepark-look#the-budget) of 150,000 triangles:
+A large park leaves less room to draw riders, because [a frame has a budget](Skatepark-look-speed#the-budget) of 150,000 triangles:
 
 ```mermaid
 flowchart TD

@@ -62,7 +62,9 @@ This holds for a whole stack: a rail on a pad on a platform follows the platform
 
 Grass is not flat, and a part on the ground stands at height 0. Where the grass is higher, a low part would disappear under it. So the builder refuses a place where the grass stands above the foot of the part, and a change of the grass that would bury a part.
 
-`park_problems` still allows it, because some parts of the standard park are sunk into the grass on purpose. Such a part may stay, be removed, or be moved to a good place. Once moved, only undo puts it back in the grass. `under_the_grass` in [grass.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/include/skatepark/grass.h) answers the question.
+`park_problems` is milder, because some parts of the standard park are sunk into the grass on purpose. It refuses only a floor that has grass over it and of which no piece shows: "ground lies under the grass of the terrain". You would see grass there and ride on a floor that nobody can see. BUILD cannot make such a park, so you meet this sentence only when a [park file](Skatepark-park-file#what-a-refusal-says) or [a park you did not save](Skatepark-parks#after-closing-without-saving) was changed outside Skatepark. The file stays as it is.
+
+Any other part in the grass may stay, be removed, or be moved to a good place. Once moved, only undo puts it back in the grass. `under_the_grass` and `floors_hidden_by_the_grass` in [grass.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/include/skatepark/grass.h) answer the two questions.
 
 ## Why a place is refused
 
