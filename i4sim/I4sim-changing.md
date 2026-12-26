@@ -92,6 +92,8 @@ If you give a part a member that changes during a run, store it as well, in the 
 
 What you add also changes the text of a snapshot, and the repository keeps one, [pinned.snapshot](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/tests/records/pinned.snapshot). A test reads it and must write back the same bytes, so the format never changes by accident. When you change it on purpose, raise the numbers in `snapshot.h` and in the state headings, for unchanged and changed floors, so that older snapshots are refused, not misread ([snapshot.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/src/simulation/snapshot.cpp)). Then store the same scene again as the new file.
 
+There are three such headings, and all three are read: one for an unchanged run, one for a run whose floor changed, and one for a run with a [planning switch](I4sim-planning#the-switches) on. What only a switched-on part remembers is stored under the last one, so an ordinary snapshot stays the same to the last byte.
+
 A stored run also carries a *fingerprint*, one number computed from what decides how it goes on. When it does not match after restoring, the snapshot is refused. Counts for the report are stored but are not part of the fingerprint. Disruptions are, once there is one.
 
 ## Pitfalls

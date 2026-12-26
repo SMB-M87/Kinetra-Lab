@@ -70,7 +70,7 @@ Keep a handle, not an index, if you need a body again later. [Invariants and con
 
 **The guarantee against contacts**
 
-- It does not yet meet its requirements. The agents of Swarm overlap at the start, and fewer trips are finished, most of all in Bottleneck, Swarm and Doorway ([figures](Demo-tests-checks#the-guarantee)).
+- It keeps agents apart, but fewer trips are finished, most of all in Swarm, so it is still off ([figures](Demo-tests-checks#the-guarantee)). A scene in which agents overlap at the start is outside its promise.
 
 **Precision**
 

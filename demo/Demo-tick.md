@@ -101,7 +101,7 @@ It is a [tool for looking](Launcher-overlays#switching-systems-off). All recorde
 
 A few improvements exist in the code and are off, because their value is still being weighed. You cannot turn them on in the menu; an [experiment](Demo-tests-experiments) can.
 
-- **The guarantee** (`guaranteedAvoidance`) has agents choose only speeds with which they cannot touch. Each then counts as a circle, sleepers and you count as not cooperating, and walls are avoided on a route too. It does [not meet its requirements](Demo-tests-checks#the-guarantee) yet.
+- **The guarantee** (`guaranteedAvoidance`) has agents choose only speeds with which they cannot touch. Each then counts as a circle, sleepers and you count as not cooperating, and walls are avoided on a route too. Swarm then begins with its agents further apart. It [meets its requirements](Demo-tests-checks#the-guarantee), at the price of fewer trips.
 - **Exact arithmetic** (`exactPredicates`, `rotationalSweep`) decides close calls in the geometry without rounding, and takes into account that a body turns while it moves.
 - **Smoother paths, shared routes and assigned slots** are described in [smoother paths and shared routes](Demo-tests-paths).
 

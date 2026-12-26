@@ -8,6 +8,7 @@ The movers in i4sim do not drive around for fun. Each trip serves a product that
 - [A product's life](#a-products-life)
 - [Choosing a station](#choosing-a-station)
 - [Choosing a mover](#choosing-a-mover)
+- [All orders at once](#all-orders-at-once)
 - [At the station](#at-the-station)
 - [What a mover is doing](#what-a-mover-is-doing)
 
@@ -54,6 +55,19 @@ A run whose floor was changed underway is stricter, because a station may be cut
 The nearest free mover gets the job, provided it can leave. That proviso matters: a mover that is closest, but parked behind three others, is no use. The movers are tried from near to far, and the first one with a clear way out wins. Of two at the same distance the first in the list goes.
 
 A mover that is shut in by its parked neighbors counts as one mover length further away. The one on the outside then leaves first, and that opens the way for the one behind it. [Parking and leaving](I4sim-parking) tells more about it.
+
+## All orders at once
+
+Two orders come in. Each takes the mover nearest to its station, one after the other, and the two movers drive past each other to opposite ends of the hall. Swapping them would have saved both a long way.
+
+The setting `assignment` with the value `together` prevents that. It is off by default and can be turned on in an [experiment](I4sim-planning#the-switches) only. All open orders and all free movers are then divided at once, so that the ways they drive are shortest *in total*. The arithmetic is Kinetra's [`min_cost_assignment`](https://github.com/SMB-M87/Kinetra/wiki/Engine-simulation-fleet#who-takes-which-job).
+
+- **A division is not final.** As long as a mover has not left its parking place for an order, it can be given another one. A mover that is under way keeps its order.
+- **It is made again** when an order or a free mover comes in and when you rush an order. While both an order and a mover are left over, it is tried again every 0.15 seconds.
+- **With too few movers** rushed orders go first, and then the oldest, as far as a mover can reach them. The shortest total counts only among the orders that are served, so a nearby new order never pushes out an old one.
+- **The way counts, not the straight line.** A mover that is shut in counts as one mover length further away, as above.
+
+It finishes more products on most floors, but not on all, and on the largest floor movers wait a little longer ([what it gives](I4sim-planning#what-it-gives-so-far)). On a packed floor where many movers are hemmed in it can be slow.
 
 ## At the station
 

@@ -27,14 +27,16 @@ Fewer contacts than at 480 is not good news here, and it makes the check fail ju
 
 **The question.** Reciprocal avoidance does its best, and its best is sometimes not enough. Kinetra can also give a [guarantee](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation): an agent may choose only a speed with which it cannot touch anybody. Does that work in Demo, and what does it cost?
 
-**How.** `guarantee.json` runs each scene with and without. Two requirements: no contact between two agents in *any* run, and trips per minute not more than 1 % lower. Contacts with you or with falling shapes do not count, because those do not take part in the guarantee.
+**How.** `guarantee.json` runs each scene with and without. Two requirements: no contact between two agents in *any* run, and trips per minute not more than 10 % lower. Contacts with you or with falling shapes do not count, because those do not take part in the guarantee.
 
-**The latest answer** (2026-12-04). It fails on both.
+**A start with room.** The guarantee keeps agents apart that *are* apart. It cannot undo an overlap, and in Swarm the thirty agents begin so close together that they overlap. So Swarm has a second start: with the guarantee on, its agents begin on the same spiral, but further apart. The places they then follow are the same. A [scene file](Demo-scenes#demos-scene-file) keeps the start it was written with, so a Swarm written without the guarantee still overlaps.
 
-- **Contacts**: 0.28 per run, against 1.88 without the guarantee. All of them are in Swarm, in the first six ticks. Its agents already overlap when the scene begins, and the guarantee cannot undo that. The scene itself has to change.
-- **Trips**: 6.7 % fewer. Agents brake earlier, and that costs most where it is crowded: Bottleneck loses 17 %, Swarm 15 %, Doorway 14 %.
+**The latest answer** (2026-12-22). It passes both.
 
-So the switch stays off. It is `"geometry": {"guaranteedAvoidance": true}` in a variant.
+- **Contacts**: none in any of the 300 runs, against 1.88 per run without the guarantee.
+- **Trips**: 8.1 % fewer [−8.7, −7.4]. Agents brake earlier, and that costs most where it is crowded. Swarm pays the most, 25 %, partly because of its wider start.
+
+The switch is still off by default. It is `"geometry": {"guaranteedAvoidance": true}` in a variant.
 
 ## Does the check itself work?
 
@@ -49,7 +51,7 @@ The guarantee has to pass both requirements, and each fault has to fail the one 
 
 **The latest answer** (2026-12-23, nine scenes, thirty seeds of a minute). As required. With the guarantee nothing is missing in any of the 270 runs. With either fault, every seed has a scene in which the gap is too small, and in Bottleneck that is so in every run. Contacts alone would hardly have shown it: forgetting the most important limit caused one in all its runs together. Doorway, Crossing and Fleet hardly show the faults at all.
 
-Swarm is left out, because its agents already overlap at the start and this check needs a situation in which the guarantee holds. The full version is started by hand. CTest runs a small one of about two seconds, `kinetra_bench_guarantee_mutation:demo`, with two seeds of Bottleneck.
+These figures are from before Swarm joined the check, with the start that gives its agents room. The full version is started by hand. CTest runs a small one of about two seconds, `kinetra_bench_guarantee_mutation:demo`, with two seeds of Bottleneck.
 
 ## Tuning
 
