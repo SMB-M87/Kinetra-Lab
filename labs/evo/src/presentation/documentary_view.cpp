@@ -71,17 +71,31 @@ std::string_view craft_word(Craft craft) {
     case Craft::engine:
         return "the engine";
     case Craft::mining:
-        return "mining";
+        break;
     }
-    return "a craft";
+    return "mining";
 }
 
-Lines with_end(std::string words, const Story &story, std::string_view first) {
+Lines with_first(std::string words, const Story &story, std::string_view first) {
     if (story.first)
         return {std::move(words) + ",", std::string(first) + "."};
-    if (story.children >= many_children)
-        return {std::move(words) + ",", "a parent of " + std::to_string(story.children) + "."};
     return {std::move(words) + "."};
+}
+
+Lines for_first_time(std::string words, const Story &story) {
+    if (story.first)
+        return {std::move(words), "for the first time here."};
+    return {std::move(words) + "."};
+}
+
+std::string parent_words(const Story &story) {
+    return "a parent of " + std::to_string(story.children);
+}
+
+Lines with_life(std::string words, const Story &story, std::string_view first) {
+    if (!story.first && story.children >= many_children)
+        return {std::move(words) + ",", parent_words(story) + "."};
+    return with_first(std::move(words), story, first);
 }
 
 Lines birth_lines(const Scene &scene) {
@@ -90,11 +104,11 @@ Lines birth_lines(const Scene &scene) {
     if (!child.empty() && !parent.empty())
         return {child + " is born,", parent + (story.first ? "'s first child." : "'s child.")};
     if (!parent.empty())
-        return with_end(parent + " has a child", story, "the first here");
+        return with_first(parent + " has a child", story, "the first here");
     if (child.empty() && story.first)
         return {"The first child here", "is born."};
     const std::string who = !child.empty() ? child : story.role == Role::hunter ? "A hunter" : "A child";
-    return with_end(who + " is born", story, "the first child here");
+    return with_first(who + " is born", story, "the first child here");
 }
 
 Lines catch_lines(const Scene &scene) {
@@ -103,10 +117,12 @@ Lines catch_lines(const Scene &scene) {
     if (story.guessed)
         return {capital(prey) + (story.first ? " is the first caught here," : " is caught"),
                 "by one of the hunters."};
+    if (!story.subject && !story.first && story.children >= many_children)
+        return {capital(prey) + ", " + parent_words(story) + ",", "is caught by a hunter."};
     if (!story.subject)
-        return with_end(capital(prey) + " is caught by a hunter", story, "the first caught here");
+        return with_first(capital(prey) + " is caught by a hunter", story, "the first caught here");
     const auto hunter = scene.subject_name.empty() ? std::string("A hunter") : told_name(scene.subject_name);
-    return with_end(hunter + " catches " + prey, story, "the first caught here");
+    return with_life(hunter + " catches " + prey, story, "the first caught here");
 }
 
 struct Reader {
@@ -120,11 +136,12 @@ struct Reader {
     }
     Lines fitted(Scene scene, float room) const {
         auto lines = caption_lines(scene);
-        while (widest(lines) > room) {
-            auto &name =
-                scene.subject_name.size() >= scene.other_name.size() ? scene.subject_name : scene.other_name;
-            if (name.size() < 3)
-                break;
+        const auto longest = [&]() -> std::string & {
+            return scene.subject_name.size() >= scene.other_name.size() ? scene.subject_name
+                                                                        : scene.other_name;
+        };
+        while (widest(lines) > room && longest().size() >= 3) {
+            auto &name = longest();
             name.erase(name.size() - (name.back() == '.' ? 2 : 1));
             name += '.';
             lines = caption_lines(scene);
@@ -298,23 +315,25 @@ std::vector<std::string> caption_lines(const Scene &scene) {
     constexpr std::string_view first = "the first here";
     switch (story.kind) {
     case StoryKind::camp_founded:
-        return with_end(settler + " founds a camp", story, first);
-    case StoryKind::craft_found:
-        return with_end(settler + " discovers " + std::string(craft_word(story.craft.value_or(Craft::fire))),
-                        story, first);
+        return with_first(settler + " founds a camp", story, first);
+    case StoryKind::craft_found: {
+        const std::string craft(craft_word(story.craft.value_or(Craft::fire)));
+        if (story.first && !story.subject)
+            return {"A tribe is the first here", "to discover " + craft + "."};
+        return with_first(settler + " discovers " + craft, story, first);
+    }
     case StoryKind::fire_lit:
         return story.first ? Lines{"The first fire here", "is lit."} : Lines{"A fire is lit."};
     case StoryKind::fire_out:
-        return with_end("A fire goes out", story, first);
+        return for_first_time("A fire goes out", story);
     case StoryKind::built: {
         const auto built = built_words(story.craft.value_or(Craft::building));
-        return with_end(capital(std::string(built.article)) + " " + std::string(built.thing) + " is " +
-                            std::string(built.verb),
-                        story, first);
+        return with_first(capital(std::string(built.article)) + " " + std::string(built.thing) + " is " +
+                              std::string(built.verb),
+                          story, first);
     }
     case StoryKind::camp_left:
-        return {story.first ? "A camp is gone, the first here:" : "A camp is gone:",
-                "its last grazer has died."};
+        return {story.first ? "The first camp lost here:" : "A camp is gone:", "its last grazer has died."};
     case StoryKind::night_lit:
         return {"Night falls", "on a burning fire."};
     case StoryKind::night_dark:
@@ -324,7 +343,7 @@ std::vector<std::string> caption_lines(const Scene &scene) {
     case StoryKind::died_in_night:
         if (!scene.other_name.empty())
             return {told_name(scene.other_name) + " is caught at night,", "the last of a tribe."};
-        return with_end("A tribe dies out at night", story, first);
+        return for_first_time("A tribe dies out at night", story);
     case StoryKind::crossed:
         return {grazer + (story.first ? " brings the first" : " brings"), "stone across the river."};
     case StoryKind::reached: {
@@ -336,9 +355,9 @@ std::vector<std::string> caption_lines(const Scene &scene) {
     case StoryKind::caught:
         return catch_lines(scene);
     case StoryKind::starved:
-        return with_end(grazer + " starves", story, first);
+        return with_life(grazer + " starves", story, first);
     case StoryKind::old_age:
-        return with_end(grazer + " dies of old age", story, first);
+        return with_life(grazer + " dies of old age", story, first);
     case StoryKind::newcomer:
         return {who("A newcomer") + " walks in" + (story.first ? "," : ""),
                 story.first ? "the first from elsewhere." : "from elsewhere."};

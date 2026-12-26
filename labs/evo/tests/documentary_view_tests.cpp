@@ -260,24 +260,31 @@ TEST_CASE("the caption tells every kind of story in plain words, with and withou
         {first(scene_of(camp_founded)), {"A grazer founds a camp,", "the first here."}},
         {without_subject(scene_of(camp_founded)), {"A tribe founds a camp."}},
         {about(scene_of(craft_found, "DARA"), evo::Craft::farming), {"Dara discovers farming."}},
+        {about(scene_of(craft_found), evo::Craft::fire), {"A grazer discovers fire."}},
+        {about(scene_of(craft_found), evo::Craft::building), {"A grazer discovers building."}},
+        {about(scene_of(craft_found), evo::Craft::smelting), {"A grazer discovers smelting."}},
+        {about(scene_of(craft_found), evo::Craft::mining), {"A grazer discovers mining."}},
         {first(about(scene_of(craft_found), evo::Craft::wheel)),
          {"A grazer discovers the wheel,", "the first here."}},
         {without_subject(about(scene_of(craft_found), evo::Craft::engine)),
          {"A tribe discovers the engine."}},
+        {first(without_subject(about(scene_of(craft_found), evo::Craft::engine))),
+         {"A tribe is the first here", "to discover the engine."}},
+        {first(without_subject(scene_of(camp_founded))), {"A tribe founds a camp,", "the first here."}},
         {without_subject(scene_of(fire_lit)), {"A fire is lit."}},
         {first(scene_of(fire_lit)), {"The first fire here", "is lit."}},
         {without_subject(scene_of(fire_out)), {"A fire goes out."}},
-        {first(scene_of(fire_out)), {"A fire goes out,", "the first here."}},
+        {first(scene_of(fire_out)), {"A fire goes out", "for the first time here."}},
         {about(scene_of(built), evo::Craft::building), {"A hut is raised."}},
         {first(about(scene_of(built), evo::Craft::engine)), {"An engine is made,", "the first here."}},
         {about(scene_of(built), evo::Craft::farming), {"A field is laid out."}},
         {scene_of(camp_left), {"A camp is gone:", "its last grazer has died."}},
-        {first(scene_of(camp_left)), {"A camp is gone, the first here:", "its last grazer has died."}},
+        {first(scene_of(camp_left)), {"The first camp lost here:", "its last grazer has died."}},
         {scene_of(night_lit), {"Night falls", "on a burning fire."}},
         {scene_of(night_dark), {"Night falls on a tribe", "without a fire."}},
         {scene_of(night_dark, "DARA"), {"Night falls on Dara's tribe", "without a fire."}},
         {scene_of(died_in_night), {"A tribe dies out at night."}},
-        {first(scene_of(died_in_night)), {"A tribe dies out at night,", "the first here."}},
+        {first(scene_of(died_in_night)), {"A tribe dies out at night", "for the first time here."}},
         {scene_of(died_in_night, {}, "BO"), {"Bo is caught at night,", "the last of a tribe."}},
         {scene_of(crossed, "DARA"), {"Dara brings", "stone across the river."}},
         {first(scene_of(crossed)), {"A grazer brings the first", "stone across the river."}},
@@ -290,6 +297,10 @@ TEST_CASE("the caption tells every kind of story in plain words, with and withou
         {guessed(scene_of(caught, "REX", "BO")), {"Bo is caught", "by one of the hunters."}},
         {first(guessed(scene_of(caught))), {"A grazer is the first caught here,", "by one of the hunters."}},
         {without_subject(scene_of(caught)), {"A grazer is caught by a hunter."}},
+        {without_subject(parent_of(scene_of(caught, {}, "BO"), 7)),
+         {"Bo, a parent of 7,", "is caught by a hunter."}},
+        {first(without_subject(parent_of(scene_of(caught), 7))),
+         {"A grazer is caught by a hunter,", "the first caught here."}},
         {scene_of(starved), {"A grazer starves."}},
         {hunter(scene_of(starved)), {"A hunter starves."}},
         {parent_of(scene_of(starved, "DARA"), 5), {"Dara starves,", "a parent of 5."}},
@@ -340,6 +351,17 @@ TEST_CASE(
                 CHECK(text.find("first") == std::string::npos);
             if (scene.story.kind == StoryKind::caught && scene.story.guessed)
                 CHECK(text.find("Rex") == std::string::npos);
+            const auto told_as = [&](std::string_view words) {
+                return text.find(words) != std::string::npos;
+            };
+            if (told_as("a parent of")) {
+                CHECK((scene.story.kind == StoryKind::caught || scene.story.kind == StoryKind::starved ||
+                       scene.story.kind == StoryKind::old_age));
+                CHECK_FALSE(told_as("by a hunter, a parent of"));
+            }
+            for (const std::string_view old_one :
+                 {"A fire goes out", "A tribe dies out", "A camp is gone", "A tribe discovers"})
+                CHECK_FALSE((told_as(old_one) && told_as("the first here")));
         }
     CHECK(evo::caption_lines(scene_of(StoryKind::count)).empty());
 }
@@ -400,6 +422,8 @@ TEST_CASE("the caption's line runs from the edge of its subject to the nearest s
     CHECK(above.to == Vec2{200, 100});
     CHECK(above.from.y == doctest::Approx(180));
     CHECK(evo::caption_line(room, {{150, 260}, {100, 40}}).to == Vec2{200, 260});
+    const auto over = evo::caption_line(room, {{150, 170}, {100, 40}});
+    CHECK_MESSAGE(over.from == over.to, "a box over its subject has no line");
 }
 
 TEST_CASE("CINEMA and C start and stop the documentary camera, by mouse, finger and key, in PLAY and LAB "
