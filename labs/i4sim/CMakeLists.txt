@@ -7,7 +7,7 @@ add_library(kinetra_i4sim_logic src/controller.cpp src/control/blueprint_session
     src/simulation/inspector.cpp src/simulation/make_way.cpp src/simulation/model.cpp
     src/simulation/motion_step.cpp
     src/simulation/mover_motion.cpp src/simulation/mover_steering.cpp
-    src/simulation/neighbor_query.cpp src/simulation/planning.cpp src/simulation/predictive_passing.cpp
+    src/simulation/neighbor_query.cpp src/simulation/parking.cpp src/simulation/planning.cpp src/simulation/predictive_passing.cpp
     src/simulation/production.cpp src/simulation/right_of_way_adapter.cpp src/simulation/routing.cpp
     src/simulation/safety_stop.cpp src/simulation/shuttle.cpp src/simulation/simulation.cpp src/simulation/snapshot.cpp src/simulation/state.cpp
     src/simulation/disruptions.cpp src/simulation/run_report.cpp src/simulation/stall_detector.cpp src/simulation/per_tick_settings.cpp src/simulation/traffic.cpp

@@ -75,8 +75,9 @@ bool waits(const MoverPlan &plan, double now) {
     return current != plan.claimed.end() && !moves(*current) && current->to != plan.destination;
 }
 
-bool keeps_standing(const Mover &mover) {
-    return mover.operator_held || (!mover.moving() && !mover.product);
+bool keeps_standing(const Mover &mover, bool waits_parked) {
+    return mover.operator_held ||
+           (!mover.moving() && (!mover.product || (waits_parked && mover.destination == mover.parking)));
 }
 
 Vec2 planned_goal(const Fleet &fleet, const PerTickSettings &motion, std::size_t index) {
@@ -338,7 +339,7 @@ void Planning::stand(const Fleet &fleet, std::size_t index, double now) {
     plan.shape = {convex_shape(body), 0};
     plan.segments = {{plan.position, plan.position, now, forever}};
     plan.claimed = plan.segments;
-    if (!keeps_standing(fleet.movers[index]))
+    if (!keeps_standing(fleet.movers[index], waits_parked_))
         plan.claimed.back().end = waits_until(now);
 }
 
@@ -522,7 +523,7 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
             const bool stands_anew =
                 plan.moving || plan.segments.empty() || mover.body.position != plan.position;
             const bool for_ever = !plan.segments.empty() && claimed_until(plan) == forever;
-            if (stands_anew || for_ever != keeps_standing(mover) || due(plan, now)) {
+            if (stands_anew || for_ever != keeps_standing(mover, waits_parked_) || due(plan, now)) {
                 plan.moving = plan.blocked = false;
                 const MoverPlan old = plan;
                 stand(fleet, index, now);
@@ -565,6 +566,7 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
 
 void Planning::start(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion) {
     mutation_ = motion.settings.planning.reservation_mutation;
+    waits_parked_ = motion.settings.planning.demand_parking;
     reservation_.clearance = motion.scaled(clearance_mm);
     reservation_.geometry.touching_distance = motion.scaled(kinetra::GeometrySettings{}.touching_distance);
     build(floor, fleet, motion);

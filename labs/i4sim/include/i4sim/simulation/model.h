@@ -43,6 +43,7 @@ struct PlanningSettings {
     bool detour_clearance{};
     WorkAssignment assignment{WorkAssignment::nearest};
     bool reservations{};
+    bool demand_parking{};
     ReservationMutation reservation_mutation{ReservationMutation::none};
 };
 

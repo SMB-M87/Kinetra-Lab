@@ -143,6 +143,8 @@ VariantPlanning parse_variant_planning(const std::string &json, const std::strin
             flag = &planning.settings.detour_clearance;
         else if (item.key() == "reservations")
             flag = &planning.settings.reservations;
+        else if (item.key() == "demandParking")
+            flag = &planning.settings.demand_parking;
         else if (item.key() == "planOnly")
             flag = &planning.plan_only;
         else
