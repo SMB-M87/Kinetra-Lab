@@ -8,6 +8,7 @@ Some settings have no obviously right value. How strongly should an enemy be dra
 - [How the search works](#how-the-search-works)
 - [The score is the worst seed](#the-score-is-the-worst-seed)
 - [Constraints](#constraints)
+- [Stopping in time](#stopping-in-time)
 - [The final check](#the-final-check)
 - [What it writes](#what-it-writes)
 
@@ -57,7 +58,7 @@ The method is called CMA-ES. It guesses a cloud of values, plays them all, and m
 
 Each candidate is the baseline's variant with the new values filled in. It plays every training scenario with every training seed, and the baseline plays them once, first. The same tuning file gives the same candidates on every platform.
 
-A real tuning takes some hundreds of candidates and is run by hand on a workstation. CI only runs the small example above.
+A real tuning takes some hundreds of candidates. Run it by hand on a workstation, or [on GitHub](Tools-bench-run#running-it-on-github). The ordinary CI only runs the small example above.
 
 ## The score is the worst seed
 
@@ -65,7 +66,7 @@ A candidate is not scored by its average, but by its *worst* seed. For each scen
 
 The reason is that an average hides damage. A setting could do splendidly in nine rounds and ruin the tenth. Judged by the worst seed, no round may get much worse to pay for a gain elsewhere.
 
-If the baseline's average in a scenario is zero, there is nothing to divide by, and the scenario is *not scored*. It still counts for the constraints, and in the final check its worst seed may not get worse. So keep such scenarios in: they guard against damage where the measure sees nothing. A tuning trained only on the scenes with contact once made another scene lose two thirds of its completed routes. A tuning in which no scenario can be scored is refused.
+If the baseline's average in a scenario is zero, there is nothing to divide by, and the scenario is *not scored*. It still counts for the constraints, and in the final check its worst seed may not get worse. Some measures are zero only because [nothing was measured](Tools-bench-gates#judging-each-scenario-by-itself). A candidate that measures nothing where the baseline did counts as failing, or the search would pick an enemy that never ends a chase for its short chases. Keep unscored scenarios in all the same: they guard against damage where the measure sees nothing. A tuning trained only on the scenes with contact once made another scene lose two thirds of its completed routes. A tuning in which no scenario can be scored is refused.
 
 ## Constraints
 
@@ -73,13 +74,21 @@ A constraint is a gate, judged for each candidate against the baseline. Breaking
 
 Watch the number of seeds. A gate that needs an interval needs ten pairs per scenario. With fewer training seeds it can never pass, and every candidate fails. Only `at_most` works with any number, because it looks at each run by itself.
 
+A gain in one scenario can hide a loss in another. Give a constraint `"scenarios": "each"`, or a list of names, and every one of them must pass. Dotio's tunings do so for the length of a chase, for enemies in a wall and for enemies that stand still, so that neither of the two players on HARD pays for the other.
+
+## Stopping in time
+
+A tuning that is cut off halfway has not checked its winner. With `--budget SECONDS` it stops by itself: a new generation begins only if it and the final check still fit, at the slowest pace seen so far. Then the best candidate up to that point gets its final check. If not even one generation fits, the tuning is refused, with the time it would need.
+
+After each generation it writes `tuning.csv` and `tuned.json`, so something is left when the machine stops. The *Bench* workflow gives every tuning a budget of 17,400 seconds, nearly five hours.
+
 ## The final check
 
 The winner was chosen *because* it did well on the training seeds, so its result there is flattering. The harness therefore plays it once more against the baseline, on the seeds that were kept apart. It passes when three things hold:
 
 - it passed every constraint during the search;
 - its worst new seed beats the baseline's in every scored scenario, and is not worse in the others;
-- the experiment's own [comparison](Tools-bench-compare) passes. Dotio and Evo without gates have none, so there the worst seeds alone decide.
+- the experiment's own [comparison](Tools-bench-compare) passes. If the tuning plays only some of its scenarios, the report names those that a gate could not judge. Dotio and Evo without gates have none, so there the worst seeds alone decide.
 
 ## What it writes
 

@@ -85,11 +85,12 @@ Most agreements are explained on the page of their subject: [one seed, one run](
 What does not work well yet, or has not been decided:
 
 - Enemies that wander along routes sway further sideways than up and down, whichever way they walk. That is a rule of the original game; whether it stays is open. The [tests](Dotio-tests#metamorphic-relations) keep it as a known exception.
-- A route is followed point by point, also when the enemy could see a later point and walk straight to it. Kinetra can do the latter (`route_target`).
+- An enemy looks one cell ahead on its route, also when it could see a later point and walk straight to it. Kinetra can do the latter (`route_target`).
+- Enemies can still stand still for a few seconds: reloading ones that swing between two shelters or share one, and a jam with others in a corridor. Smoothed routes did not cause this and do not cure it.
 - Two elites that meet head-on in a corridor of one cell can stand stuck. It is rare.
 - A crate pushed over a shot of your ally in flight lets that shot through.
 - A new shot takes the next slot, even if a shot is still in it (`Tracker::add_instance`). With 666 slots that is rarely noticed.
 - No debug layer shows how enemies step aside for each other.
-- With the layers FORCES, PATHS and AIDS all on, the debug menu is 29 rows long and no longer fits in a window 720 pixels high. It also covers the bars.
+- With the layers FORCES, PATHS and AIDS all on, the debug menu is about thirty rows long and no longer fits in a window 720 pixels high. It also covers the bars.
 - The AIDS layer draws no circle for how far an enemy senses others, because it only senses by touch. Its line for being pushed apart can run far past the enemy.
 - `GridEntry`, one cell of the maze, goes by three more names in the code. And `Enemy` has three loose switches (`line_of_sight`, `debug` and `frozen`) that do not form one clear state.

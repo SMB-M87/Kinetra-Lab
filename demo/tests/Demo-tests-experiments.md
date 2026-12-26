@@ -104,7 +104,8 @@ The error in the formations decides nothing, because only two scenes have one. T
 | `guarantee.json`, `guarantee-mutation.json` | [The guarantee](Demo-tests-checks#the-guarantee), and the same with faults built in |
 | `motion-tuning.json`, `tuning/motion.json` | Values [found by searching](Demo-tests-checks#tuning), against today's |
 | `paths.json`, `paths-methods.json` | [Smoother paths](Demo-tests-paths#smoother-paths): the choice, and all methods |
-| `flow-fields-rally.json`, `flow-fields-bottleneck.json` | [Shared routes](Demo-tests-paths#flow-fields) |
+| `verdict-motion*.json`, `motion-paths-tuning.json`, `tuning/motion-paths.json` | [Smoother paths and slots together](Demo-tests-paths#smoother-paths) as a new default, and the search for values to go with them |
+| `flow-fields-all.json`, `flow-fields-rally.json`, `flow-fields-bottleneck.json` | [Shared routes](Demo-tests-paths#flow-fields) |
 | `formation-slots.json` | [Assigned slots](Demo-tests-paths#formation-slots) |
 
 They are in [labs/demo/experiments](https://github.com/SMB-M87/Kinetra-Lab/tree/main/labs/demo/experiments). Files with `smoke` in the name are small versions that CTest runs.

@@ -37,11 +37,13 @@ Instead it looks at the whole line the shot has travelled in that step, and take
 
 ## Following a route
 
-An enemy that chases you or runs for cover plans a route over the cells of the maze, in eight directions and without cutting corners. The route is a list of points. The enemy heads for the first, and as soon as it is within two thirds of a cell it turns to the next. It does not stop on each point, which would make it walk like a chess piece.
+An enemy that chases you or runs for cover plans a route over the cells of the maze, in eight directions and without cutting corners. From cell to cell, that is a line with sharp corners, and walking it looks like a chess piece. So the route is smoothed first: every corner becomes an arc of a circle, as wide as the enemy can turn (a *fillet*). Where an arc would come too near a wall, the original corner stays.
+
+The enemy then does not walk from point to point either. It aims at a spot one cell ahead on the route, and that spot runs on in front of it (*pursuit*). A point of the route is dropped only when the way on is clear. Without that rule an enemy beside a wall forgot the point that led around it, and pushed against the wall for seconds.
 
 A chasing enemy plans again only when you have left the cell its route leads to. If no route is found it keeps the old one. The planning is in [route.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/navigation/route.h); Kinetra's `RouteFollower` keeps the list and never plans by itself. So an enemy is on its way exactly as long as there is a point left.
 
-Routes can also be smoothed, with rounded corners. That is switched off by default. [An experiment](Dotio-tests-paths) shows what it does.
+[An experiment](Dotio-tests-paths) shows what the smoothing changes, and how to switch it off to compare.
 
 ## Wandering without a plan
 

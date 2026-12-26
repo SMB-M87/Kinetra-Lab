@@ -43,7 +43,7 @@ What teachers do not show, a pupil does not learn. None of them calls, and none 
 
 | Lab | Who is watched | Drawn to | Tribe |
 | --- | --- | --- | --- |
-| Demo | Steering agents in eleven scenarios | The next point of their route | Orange |
+| Demo | Steering agents in eleven scenarios | The point they steer to | Orange |
 | Dotio | Enemies in a game at each difficulty | The player, or the next point of a route | Sky blue |
 | i4sim | Movers in six showcases and on five factory floors | Their next goal | Green |
 
