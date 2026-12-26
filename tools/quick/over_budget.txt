@@ -121,6 +121,7 @@ kinetra_i4sim:a departure is the one a whole search finds, past closed aisles an
 kinetra_i4sim:a detour planned for the mover's box is clear on every leg, one planned with a radius is not
 kinetra_i4sim:a mover deleted during a yield, whichever one it is, leaves the others their goals
 kinetra_i4sim:a mover drives to a stop at full speed and stands on it when the plan does
+kinetra_i4sim:a mover never drives another route than its plan's for more than a tick, whatever gave it the route
 kinetra_i4sim:a mover wedged between a wall and a mover waits for that mover, and the pair is a cycle
 kinetra_i4sim:a mover without a plan waits only while something holds the place it needs
 kinetra_i4sim:a place where a mover stands is no departure, and a search around the movers finds none either
@@ -128,6 +129,7 @@ kinetra_i4sim:a plan between places with room keeps the clearance and the brakin
 kinetra_i4sim:a plan is one connected drive at the mover's speed, clear of walls, from the mover to its goal
 kinetra_i4sim:a plan looks ahead further than the longest road of its floor takes, at every speed
 kinetra_i4sim:a route on which its mover can wait nowhere is no plan
+kinetra_i4sim:a run stored right after a mover got another route goes on as the run does
 kinetra_i4sim:a run whose aisles change after its last tick is stored with the aisles its plans know
 kinetra_i4sim:a snapshot at any tick of a wait that is still open goes on as the run does
 kinetra_i4sim:a snapshot with any word of a plan replaced is refused or runs on

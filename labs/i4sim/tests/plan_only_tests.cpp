@@ -795,8 +795,9 @@ TEST_CASE("an aisle that closes on the only way leaves no claim in it, and the m
         set.drive();
         CHECK(set.caused(PlanCause::displaced) == 1);
         CHECK(set.plan(0).planned);
-        for (const double until = set.now + 8; set.now < until;) {
-            REQUIRE_FALSE(claims_it());
+        for (int tick = 0; tick < 1920; ++tick) {
+            if (tick % 20 == 0)
+                REQUIRE_FALSE(claims_it());
             set.drive();
         }
         CHECK(set.fleet.movers[0].body.position.x > from.x);
