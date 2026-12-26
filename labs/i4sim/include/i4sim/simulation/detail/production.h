@@ -42,6 +42,7 @@ class Production {
     StationChoice station_for(const Product &product, const FloorPlan &floor, const Fleet &fleet,
                               const std::vector<bool> &skipped = {}) const;
     bool has_room(const Mover &mover, std::size_t station, const Goals &goals) const;
+    static bool waits_at_home(const Product &product, const Mover &mover, const PerTickSettings &motion);
     std::vector<std::uint64_t> carry_over(const Production &before, const CarriedPieces &pieces);
     void join_queues_with_a_mover() { joins_with_a_mover_ = true; }
     void look_at_reach_again() { reach_changed_ = true; }

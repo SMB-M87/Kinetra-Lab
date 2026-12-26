@@ -844,6 +844,46 @@ TEST_CASE("work whose mover is deleted halfway its recipe is finished by another
     }
 }
 
+TEST_CASE("work that has not left goes to another mover when its station is deleted and its mover cut off") {
+    const std::vector<Cell> movers{{4, 2}, {7, 0}, {11, 0}}, stations{{1, 2}, {11, 4}};
+    for (const bool held : {false, true}) {
+        CAPTURE(held);
+        auto simulation = working(with_last_station(hall({13, 5}, movers, stations), {11, 2}));
+        simulation.toggle_producer(1);
+        const auto first = simulation.add_product(ProductKind::trimmer);
+        const auto second = simulation.add_product(ProductKind::trimmer);
+        for (int tick = 0; tick < 100; ++tick)
+            simulation.tick();
+        simulation.toggle_producer(1);
+        REQUIRE(mover_of(simulation, first) == 0U);
+        REQUIRE(product(simulation, second).producer == 0U);
+        REQUIRE(mover_of(simulation, second) == 1U);
+        const Vec2 home = simulation.fleet().movers[1].parking;
+        REQUIRE(simulation.fleet().movers[1].destination == home);
+        if (held)
+            simulation.toggle_mover(1);
+        auto floor = without_station(simulation.blueprint(), 0);
+        for (int row = 0; row < 5; ++row)
+            floor.zones.push_back({"new wall " + std::to_string(row),
+                                   center({9, row}) - Vec2{cell_mm, cell_mm} / 2,
+                                   {cell_mm, cell_mm}});
+        auto changed = changed_floor(simulation, std::move(floor));
+        const auto faults = test::faults_of_change(simulation, changed);
+        CHECK_MESSAGE(faults.empty(), (faults.empty() ? "" : faults.front()));
+        if (held)
+            changed.toggle_mover(1);
+        for (int tick = 0; tick < 200; ++tick)
+            changed.tick();
+        CHECK(mover_of(changed, second) == 2U);
+        CHECK_FALSE(changed.fleet().movers[1].product);
+        CHECK(changed.fleet().movers[1].destination == home);
+        for (int tick = 0; tick < 40000 && changed.production().completed() == 0; ++tick)
+            changed.tick();
+        CHECK(changed.production().completed() == 1);
+        CHECK(changed.motion().collisions() == 0);
+    }
+}
+
 TEST_CASE("the forecast of a deletion says that work leaves a mover that is cut off, as the run does") {
     const std::vector<Cell> movers{{4, 2}, {7, 0}}, stations{{1, 2}, {11, 4}};
     const std::vector<Cell> cut_off{{5, 0}, {6, 1}, {7, 1}, {8, 0}, {8, 1}};

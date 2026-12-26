@@ -231,6 +231,11 @@ void start_over(Goals &goals, Mover &mover, const Production &production, bool m
     const auto order = std::ranges::find(production.products(), *mover.product, &Product::id);
     if (!order->producer && moved)
         return;
+    if (!order->producer && Production::waits_at_home(*order, mover, goals.motion)) {
+        if (mover.lifecycle != MoverLifecycle::idle)
+            goals.resume(mover, mover.parking);
+        return;
+    }
     if (!order->producer) {
         goals.resume(mover, goals.holding_position(mover, mover.destination));
         return;

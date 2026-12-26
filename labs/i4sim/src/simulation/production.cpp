@@ -545,6 +545,13 @@ bool Production::waits_on_its_place(const Mover &m, const Goals &goals) {
            distance(m.destination, m.parking) <= goals.motion.same_point(m.destination, m.parking);
 }
 
+bool Production::waits_at_home(const Product &product, const Mover &m, const PerTickSettings &motion) {
+    return motion.settings.planning.assignment != WorkAssignment::nearest && product.step == 0 &&
+           (m.goal_source == GoalKind::parking_staging ||
+            (m.goal_source == GoalKind::automatic &&
+             distance(m.destination, m.parking) <= motion.same_point(m.destination, m.parking)));
+}
+
 bool Production::leave_mover_in_vain(Product &product, Goals &goals) {
     const auto searched = departure_waits_.find(product.id);
     if (!product.mover || product.step != 0 || searched == departure_waits_.end() ||
