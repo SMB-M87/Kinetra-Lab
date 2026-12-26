@@ -51,7 +51,7 @@ std::size_t riders_without_a_part(const Watch &watch) {
     return without;
 }
 
-void ride_five_times(std::size_t which, std::size_t may_only_go_down) {
+void ride_five_times(std::size_t which) {
     const auto parks = built_parks();
     const auto &kept = parks.at(which);
     CAPTURE(kept.name);
@@ -72,7 +72,7 @@ void ride_five_times(std::size_t which, std::size_t may_only_go_down) {
                           << " riders without a part, fingerprint " << watch.riders.fingerprint());
         without += here;
     }
-    CHECK(without <= may_only_go_down);
+    CHECK(without == 0);
 }
 
 }
@@ -118,42 +118,41 @@ TEST_CASE("Nobody falls or touches in the built parks: the biggest park") {
 }
 
 TEST_CASE("Every rider rides a part in 120 s, five times over: the long line") {
-    ride_five_times(1, 0);
+    ride_five_times(1);
 }
 
 TEST_CASE("Every rider rides a part in 120 s, five times over: the plaza") {
-    ride_five_times(2, 0);
+    ride_five_times(2);
 }
 
 TEST_CASE("Every rider rides a part in 120 s, five times over: the park where everything stands aslant") {
-    ride_five_times(4, 0);
+    ride_five_times(4);
 }
 
 TEST_CASE("Every rider rides a part in 120 s, five times over: the two yards") {
-    ride_five_times(5, 0);
+    ride_five_times(5);
 }
 
 TEST_CASE("Every rider rides a part in 120 s, five times over: the standard park with parts taken out") {
-    ride_five_times(7, 0);
+    ride_five_times(7);
 }
 
 TEST_CASE("Every rider rides a part in 120 s, five times over: the crowded square") {
-    ride_five_times(8, 0);
+    ride_five_times(8);
 }
 
 TEST_CASE("Every rider rides a part in 120 s, five times over: the biggest park") {
-    ride_five_times(9, 0);
+    ride_five_times(9);
 }
 
-TEST_CASE("Riders without a part may only become fewer, few parts here have lines: the yard") {
-    ride_five_times(0, 1);
+TEST_CASE("Every rider rides a part in 120 s, five times over: the yard") {
+    ride_five_times(0);
 }
 
-TEST_CASE("Riders without a part may only become fewer, few parts here have lines: the park with quarters "
-          "all around") {
-    ride_five_times(3, 2);
+TEST_CASE("Every rider rides a part in 120 s, five times over: the park with quarters all around") {
+    ride_five_times(3);
 }
 
-TEST_CASE("Riders without a part may only become fewer, few parts here have lines: the bowl") {
-    ride_five_times(6, 3);
+TEST_CASE("Every rider rides a part in 120 s, five times over: the bowl") {
+    ride_five_times(6);
 }
