@@ -9,10 +9,12 @@
 #include <kinetra/simulation/exact_text.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <filesystem>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -648,4 +650,165 @@ TEST_CASE(
     simulation.configure_motion(driving());
     simulation.tick();
     CHECK(simulation.planning().check(simulation.fleet()).conflicts == 0);
+}
+
+TEST_CASE("a mover alone on its way reaches its goal by its plan at every speed") {
+    const auto floor = crossing().blueprint();
+    const Vec2 goal = floor.movers[0].position + mover_spec(Model::apm4220).dimension / 2 + Vec2{800, 0};
+    for (const double speed : {1600., 400., 100., 40.}) {
+        CAPTURE(speed);
+        Simulation simulation(floor);
+        simulation.set_workload(false);
+        auto settings = driving();
+        settings.speed = speed;
+        simulation.configure_motion(settings);
+        const auto &mover = simulation.fleet().movers[0];
+        const double way = kinetra::distance(mover.body.position, goal);
+        REQUIRE(simulation.move_to(0, goal));
+        simulation.run();
+        while (mover.moving() && simulation.time() < 2 * way / speed + 2)
+            simulation.tick();
+        CHECK(!mover.moving());
+        CHECK(kinetra::distance(mover.body.position, goal) < 1);
+        CHECK(simulation.planning().counts().no_route == 0);
+    }
+}
+
+TEST_CASE("the rules that rest make no difference to movers that drive by plans, set or not") {
+    auto rested = driving();
+    rested.route_recovery = rested.junction_traffic = rested.corridor_traffic = rested.predictive_passing =
+        rested.right_of_way = false;
+    const auto same_run = [&](Simulation set, int ticks) {
+        auto unset = set;
+        unset.configure_motion(rested);
+        for (int tick = 0; tick < ticks; ++tick) {
+            CAPTURE(tick);
+            set.tick();
+            unset.tick();
+            for (std::size_t i = 0; i < set.fleet().movers.size(); ++i) {
+                CAPTURE(i);
+                REQUIRE(set.fleet().movers[i].body.position == unset.fleet().movers[i].body.position);
+            }
+        }
+    };
+    same_run(crossing(), 800);
+    same_run(on_floor("4320x2400"), 400);
+}
+
+TEST_CASE("the bodies of two movers never overlap anywhere on their claims, while a run is disturbed") {
+    auto simulation = on_floor("4320x2400");
+    const auto &movers = simulation.fleet().movers;
+    const auto stations = simulation.floor_plan().processing_goals();
+    std::vector<std::size_t> aisles;
+    const auto &grid = simulation.floor_plan().grid();
+    for (int cell = 0; cell < grid.width() * grid.height(); ++cell)
+        if (simulation.floor_plan().aisle_origin(cell))
+            aisles.push_back(std::size_t(cell));
+    REQUIRE(!aisles.empty());
+    std::size_t compared = 0;
+    for (std::size_t round = 0; round < 12; ++round) {
+        CAPTURE(round);
+        const std::size_t one = round * 7 % movers.size(), other = round * 11 % movers.size();
+        simulation.toggle_mover(one);
+        simulation.move_to(other, stations[round * 5 % stations.size()]);
+        simulation.disrupt(
+            {DisruptionKind::aisle_block, aisles[round / 2 * 13 % aisles.size()], round % 2 == 0});
+        for (int tick = 0; tick < 100; ++tick)
+            simulation.tick();
+        const auto plans = simulation.planning().plans();
+        const double now = simulation.time_at(simulation.ticks() - 1);
+        for (std::size_t a = 0; a < plans.size(); ++a)
+            for (std::size_t b = a + 1; b < plans.size(); ++b) {
+                if (!plans[a].planned && !plans[b].planned)
+                    continue;
+                const double end =
+                    std::min({detail::claimed_until(plans[a]), detail::claimed_until(plans[b]), now + 10});
+                const Vec2 reach = plans[a].half_extents + plans[b].half_extents;
+                for (double time = now; time < end; time += 0.1) {
+                    const Vec2 apart =
+                        detail::planned_position(plans[a], time) - detail::planned_position(plans[b], time);
+                    ++compared;
+                    if (std::abs(apart.x) < reach.x && std::abs(apart.y) < reach.y) {
+                        CAPTURE(a);
+                        CAPTURE(b);
+                        CAPTURE(time - now);
+                        FAIL("two claims overlap");
+                    }
+                }
+            }
+    }
+    CHECK(compared > 5000);
+}
+
+TEST_CASE("a mover whose goal changes every tick still drives by its plans to where it is sent") {
+    auto simulation = crossing();
+    const auto &movers = simulation.fleet().movers;
+    const Vec2 goal = movers[0].destination;
+    const double way = kinetra::distance(movers[0].body.position, goal);
+    while (kinetra::distance(movers[0].body.position, goal) > 5) {
+        REQUIRE(simulation.time() < 2 * way / driving().speed + 2);
+        REQUIRE(simulation.move_to(0, goal - Vec2{float(simulation.ticks() % 2) * 3, 0}));
+        simulation.tick();
+        const auto &plan = simulation.planning().plans()[0];
+        REQUIRE(plan.planned);
+        REQUIRE(plan.segments.back().to == movers[0].destination);
+        REQUIRE(simulation.planning().check(simulation.fleet()).conflicts == 0);
+    }
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("a snapshot with any word of a plan replaced is refused or runs on") {
+    const auto text = snapshot_of(crossing_with_a_stop());
+    std::vector<std::string> lines;
+    std::istringstream whole(text);
+    for (std::string line; std::getline(whole, line);)
+        lines.push_back(line);
+    const std::string not_a_number = kinetra::double_text(std::numeric_limits<double>::quiet_NaN()),
+                      never = kinetra::double_text(std::numeric_limits<double>::infinity()),
+                      late = kinetra::double_text(1e300), before = kinetra::double_text(-1.),
+                      nowhere = kinetra::float_text(std::numeric_limits<float>::quiet_NaN()),
+                      outside = kinetra::float_text(1e30f);
+    int refused = 0, tried = 0;
+    for (std::size_t at = 0; at < lines.size(); ++at) {
+        const auto tag = lines[at].substr(0, lines[at].find(' '));
+        if (tag != "plan" && tag != "way" && tag != "claim" && tag != "claimed_in_turn")
+            continue;
+        std::istringstream split(lines[at]);
+        const std::vector<std::string> words{std::istream_iterator<std::string>(split), {}};
+        for (std::size_t word = 1; word < words.size(); ++word)
+            for (const std::string &other :
+                 {std::string("0"), std::string("1"), std::string("7"), std::string("-1"),
+                  std::string("18446744073709551615"), not_a_number, never, late, before, nowhere, outside}) {
+                if (words[word] == other)
+                    continue;
+                std::string damaged;
+                for (std::size_t line = 0; line < lines.size(); ++line) {
+                    if (line != at) {
+                        damaged += lines[line] + '\n';
+                        continue;
+                    }
+                    for (std::size_t part = 0; part < words.size(); ++part)
+                        damaged += (part ? " " : "") + (part == word ? other : words[part]);
+                    damaged += '\n';
+                }
+                CAPTURE(lines[at]);
+                CAPTURE(word);
+                CAPTURE(other);
+                ++tried;
+                std::optional<Simulation> back;
+                try {
+                    back = restored(damaged);
+                } catch (const std::runtime_error &) {
+                    ++refused;
+                }
+                if (!back)
+                    continue;
+                for (int tick = 0; tick < 20; ++tick)
+                    REQUIRE_NOTHROW(back->tick());
+                for (const auto &mover : back->fleet().movers)
+                    REQUIRE(kinetra::finite(mover.body.position));
+            }
+    }
+    CHECK(tried > 100);
+    CHECK(refused > tried / 2);
 }

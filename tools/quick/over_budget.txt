@@ -129,6 +129,7 @@ kinetra_i4sim:a plan is one connected drive at the mover's speed, clear of walls
 kinetra_i4sim:a route on which its mover can wait nowhere is no plan
 kinetra_i4sim:a run whose aisles change after its last tick is stored with the aisles its plans know
 kinetra_i4sim:a snapshot at any tick of a wait that is still open goes on as the run does
+kinetra_i4sim:a snapshot with any word of a plan replaced is refused or runs on
 kinetra_i4sim:a stored run that drives by plans goes on as the run does, whenever it is stored
 kinetra_i4sim:after a floor change no order stands at a station without a mover, however few movers there are
 kinetra_i4sim:an i4sim snapshot cut off at any place is refused
@@ -192,6 +193,7 @@ kinetra_i4sim_floor_change:the orders that come after a change are the ones the 
 kinetra_i4sim_floor_change:the same change at the same tick gives the same run, and leaves the old run as it was
 kinetra_i4sim_golden:the factory with default motion reproduces its recorded summary over closed aisles and floor changes
 kinetra_i4sim_metamorphic:a factory scaled by a power of two gets the same plans, scaled
+kinetra_i4sim_metamorphic:movers that drive by their planned routes, scaled by a power of two, run bit for bit scaled
 
 # launcher
 kinetra_gif:every lab started alone has the wrapper, at its first start and at a later one (#498)
