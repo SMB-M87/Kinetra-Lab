@@ -407,6 +407,9 @@ void MakeWay::restore_waits(StateReader &in, Fleet &fleet) {
             wait->holder = checked(in.value<std::size_t>(), movers, "wait's holder");
         }
     fleet.yields.assign(in.count("yields", movers), std::nullopt);
+    if (!fleet.yields.empty() && fleet.yields.size() != movers)
+        throw std::runtime_error("i4sim state: " + std::to_string(fleet.yields.size()) + " yields for " +
+                                 std::to_string(movers) + " movers");
     for (auto &yield : fleet.yields)
         if (in.line("yield").value<bool>()) {
             yield.emplace();
