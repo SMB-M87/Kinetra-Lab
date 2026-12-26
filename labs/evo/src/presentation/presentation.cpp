@@ -2112,8 +2112,8 @@ StatisticsPress press_statistics(const Application &application, const kinetra::
     const auto at = actions.point.position;
     const float minimum = kinetra::ui::touch_minimum(actions.device, input.density);
     const auto sheet = statistics_sheet(application, viewport, controls, theme);
-    const std::array button{stats_button(application)};
-    press.toggle = kinetra::ui::touch_hit(button, at, minimum).has_value();
+    press.toggle =
+        bar_button_at(application, at, minimum, viewport, controls, theme) == BarButton::statistics;
     if (sheet && !press.toggle)
         press.toggle = kinetra::ui::touch_hit(std::array{sheet->close}, at, minimum).has_value();
     press.taken = press.toggle || (sheet && sheet->bounds.contains(at));

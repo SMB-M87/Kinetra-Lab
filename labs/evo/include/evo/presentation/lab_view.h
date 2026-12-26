@@ -9,6 +9,7 @@
 #include <kinetra/view/ui/theme.h>
 
 #include <array>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
@@ -29,6 +30,11 @@ struct TopBar {
 };
 TopBar top_bar(const Application &application, kinetra::Vec2 viewport);
 float chrome_bottom(const Application &application, kinetra::Vec2 viewport);
+
+enum class BarButton : std::uint8_t { statistics, cinema, rules, play, lab };
+std::optional<BarButton> bar_button_at(const Application &application, kinetra::Vec2 at, float minimum,
+                                       kinetra::Vec2 viewport, const HandControls *controls,
+                                       const kinetra::ui::Theme &theme);
 
 std::span<const SeeLayer> see_row_layers(const Application &application);
 

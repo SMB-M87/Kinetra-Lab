@@ -567,11 +567,9 @@ std::string lab_panel_title(const Application &application, const Creature &crea
     return title;
 }
 
-bool on_lab_chrome(const Application &application, Vec2 at, Vec2 viewport, const HandControls *controls,
-                   const ui::Theme &theme) {
-    if (at.y <= chrome_bottom(application, viewport))
-        return true;
-    const auto sheet = statistics_sheet(application, viewport, controls, theme);
+namespace {
+bool on_lab_panel(const Application &application, Vec2 at, Vec2 viewport, const HandControls *controls,
+                  const ui::Theme &theme, const std::optional<StatisticsSheet> &sheet) {
     if (const auto row = see_row(application, viewport, controls, sheet); row && row->bounds.contains(at))
         return true;
     if (const auto rules = rule_panel(application, viewport, controls, theme, sheet);
@@ -579,6 +577,28 @@ bool on_lab_chrome(const Application &application, Vec2 at, Vec2 viewport, const
         return true;
     const auto panel = lab_panel(application, viewport, controls, theme, sheet);
     return panel && panel->bounds.contains(at);
+}
+}
+
+bool on_lab_chrome(const Application &application, Vec2 at, Vec2 viewport, const HandControls *controls,
+                   const ui::Theme &theme) {
+    return at.y <= chrome_bottom(application, viewport) ||
+           on_lab_panel(application, at, viewport, controls, theme,
+                        statistics_sheet(application, viewport, controls, theme));
+}
+
+std::optional<BarButton> bar_button_at(const Application &application, Vec2 at, float minimum, Vec2 viewport,
+                                       const HandControls *controls, const ui::Theme &theme) {
+    const auto sheet = statistics_sheet(application, viewport, controls, theme);
+    const auto map = map_layout(application, theme, viewport);
+    if ((sheet && sheet->bounds.contains(at)) || (map && map->bounds.contains(at)) ||
+        on_lab_panel(application, at, viewport, controls, theme, sheet))
+        return std::nullopt;
+    const auto bar = top_bar(application, viewport);
+    const std::array row{stats_button(application), bar.cinema.value_or(Rect{}),
+                         rules_button(application, viewport).value_or(Rect{}), bar.views[0], bar.views[1]};
+    const auto hit = ui::touch_hit(row, at, minimum);
+    return hit ? std::optional(static_cast<BarButton>(*hit)) : std::nullopt;
 }
 
 LabPress press_lab(const Application &application, Vec2 at, float minimum, Vec2 viewport,
@@ -614,14 +634,11 @@ LabPress press_lab(const Application &application, Vec2 at, float minimum, Vec2 
         press.reset_rules = hit == 1u;
         return press;
     }
-    const auto views = top_bar(application, viewport).views;
-    const std::array row{views[0], views[1], rules_button(application, viewport).value_or(Rect{})};
-    if (const auto hit = ui::touch_hit(row, at, minimum)) {
-        press.taken = true;
-        press.rules = *hit == 2;
-        if (!press.rules)
-            press.view = *hit == 0 ? View::play : View::lab;
-    }
+    const auto button = bar_button_at(application, at, minimum, viewport, controls, theme);
+    press.rules = button == BarButton::rules;
+    if (button == BarButton::play || button == BarButton::lab)
+        press.view = button == BarButton::play ? View::play : View::lab;
+    press.taken = press.taken || press.rules || press.view;
     return press;
 }
 

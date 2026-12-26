@@ -446,13 +446,12 @@ void explain_caption(ui::Frame &frame, const Caption &caption) {
     frame.explain(caption.box, caption_card);
 }
 
-bool press_cinema(const Application &application, const kinetra::Input &input, Vec2 viewport) {
-    const auto button = top_bar(application, viewport).cinema;
+bool press_cinema(const Application &application, const kinetra::Input &input, Vec2 viewport,
+                  const HandControls *controls, const ui::Theme &theme) {
     const auto actions = kinetra::ui_actions(input);
-    if (!button || !actions.point.started)
-        return false;
-    const std::array row{*button, stats_button(application)};
-    return ui::touch_hit(row, actions.point.position, ui::touch_minimum(actions.device, input.density)) == 0u;
+    return actions.point.started && bar_button_at(application, actions.point.position,
+                                                  ui::touch_minimum(actions.device, input.density), viewport,
+                                                  controls, theme) == BarButton::cinema;
 }
 
 void draw_cinema_button(kinetra::Runtime &runtime, const Application &application) {

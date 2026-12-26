@@ -359,11 +359,8 @@ class EvoSession final : public Session {
         }
         if (captured)
             return commands;
-        const bool by_button = press_cinema(application_, input, camera.viewport);
-        if (by_button || actions[PlayAction::cinema].started)
+        if (actions[PlayAction::cinema].started)
             application_.set_documentary(!application_.documentary());
-        if (by_button)
-            return commands;
         drag_strip(actions, input, camera);
         const auto at = actions.point.position;
         const auto panel = brain_panel(camera.viewport, brain_lowered(application_, camera.viewport));
@@ -372,6 +369,11 @@ class EvoSession final : public Session {
         const bool over_brain = application_.whole_brain() && !on_toolbar && panel.bounds.overlaps(pointer);
         const auto map_place = map_layout(application_, theme_, camera.viewport);
         const bool map_above = !controls_.shown() && map_place && map_place->bounds.contains(at);
+        if (!on_toolbar && !over_brain && !map_above &&
+            press_cinema(application_, input, camera.viewport, &controls_, theme_)) {
+            application_.set_documentary(!application_.documentary());
+            return commands;
+        }
         if (const auto sheet = press_statistics(application_, input, camera.viewport, &controls_, theme_);
             sheet.taken && !on_toolbar && !over_brain && !map_above) {
             application_.give_camera_back();

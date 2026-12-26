@@ -59,7 +59,8 @@ void draw_caption(kinetra::Runtime &runtime, const Caption &caption);
 void explain_caption(kinetra::ui::Frame &frame, const Caption &caption);
 
 inline constexpr float cinema_button_width = 56;
-bool press_cinema(const Application &application, const kinetra::Input &input, kinetra::Vec2 viewport);
+bool press_cinema(const Application &application, const kinetra::Input &input, kinetra::Vec2 viewport,
+                  const HandControls *controls, const kinetra::ui::Theme &theme);
 void draw_cinema_button(kinetra::Runtime &runtime, const Application &application);
 void explain_cinema_button(kinetra::ui::Frame &frame, const Application &application, kinetra::Vec2 viewport);
 
