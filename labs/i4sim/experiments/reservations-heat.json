@@ -1,0 +1,17 @@
+{
+  "lab": "i4sim",
+  "description": "Movers that drive by their planned routes against HEAT A* (#246, step 6b): both under Reciprocal with the guarantee, five floors, 30 seeds of 600 s measured after 60 s of warm-up; it passes when products per hour are not worse than 1 % on every floor. reservations.json compares with plain A* and holds the other gates.",
+  "seconds": 660,
+  "warmupSeconds": 60,
+  "budgetSeconds": 9600,
+  "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "heat",
+  "gates": [
+    {"metric": "products_per_hour", "rule": "not_worse", "floor": 0, "relative": 0.01, "scenarios": "each"}
+  ],
+  "variants": {
+    "heat": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": true},
+    "reservations": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true}}
+  }
+}
