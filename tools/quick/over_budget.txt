@@ -128,6 +128,7 @@ kinetra_i4sim:a place where a mover stands is no departure, and a search around 
 kinetra_i4sim:a plan between places with room keeps the clearance and the braking distance to every other
 kinetra_i4sim:a plan is one connected drive at the mover's speed, clear of walls, from the mover to its goal
 kinetra_i4sim:a plan looks ahead further than the longest road of its floor takes, at every speed
+kinetra_i4sim:a route around the movers near the way is the route around all movers
 kinetra_i4sim:a route on which its mover can wait nowhere is no plan
 kinetra_i4sim:a run stored right after a mover got another route goes on as the run does
 kinetra_i4sim:a run whose aisles change after its last tick is stored with the aisles its plans know
