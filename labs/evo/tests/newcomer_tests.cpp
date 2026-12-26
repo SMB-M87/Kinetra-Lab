@@ -630,3 +630,43 @@ TEST_CASE("a sent mind with random signs on huge weights and genes at their ends
         }
     }
 }
+
+TEST_CASE("a line whose eight die in one tick has died out while their bodies lie, and the next line gets "
+          "another number (#615, #637)") {
+    evo::WorldSettings rules;
+    rules.ground.mode = evo::GroundMode::on;
+    rules.carcasses.on = true;
+    auto world = restored(stored(evo::stored_open_world()), rules);
+    world.admit_line(graduate(), "Yara");
+    std::vector<evo::testing::LastDay> ends;
+    for (std::size_t index = world.creatures().size() - evo::newcomer_count; index < world.creatures().size();
+         ++index)
+        ends.push_back({index, evo::Cause::aged});
+    world = evo::testing::with_last_days(world, ends);
+    evo::NewcomerWatch watch;
+    watch.observe(world);
+    world.tick();
+    watch.observe(world);
+    const auto of_line = [&] {
+        return std::ranges::count(world.carcasses()->lying(), evo::first_newcomer_tribe,
+                                  &evo::Carcass::tribe);
+    };
+    CHECK(of_line() == evo::newcomer_count);
+    REQUIRE(watch.lines().size() == 1);
+    CHECK(watch.lines()[0].living == 0);
+    CHECK(watch.lines()[0].ended == world.ticks());
+    REQUIRE(watch.untold());
+    CHECK_FALSE(watch.untold()->lasted());
+
+    world = restored(stored(world));
+    CHECK(of_line() == evo::newcomer_count);
+    evo::NewcomerWatch later;
+    later.observe(world);
+    CHECK(later.untold() == nullptr);
+    CHECK(world.admit_line(graduate(), "Zed") == evo::first_newcomer_tribe + 1);
+    CHECK(of_line() == evo::newcomer_count);
+    later.observe(world);
+    REQUIRE(later.lines().size() == 2);
+    CHECK(later.lines()[0].living == 0);
+    CHECK(later.lines()[1].living == evo::newcomer_count);
+}
