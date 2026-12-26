@@ -4951,53 +4951,62 @@ evo::World open_world_with_ground() {
 }
 }
 
-TEST_CASE("with GROUND on, help names everything else as before in every view: food patches, squares of the "
-          "open world and the ground beyond the rift too, and GROUND only where the bare world was (#632)") {
-    struct Place {
-        std::string_view card;
-        evo::World world;
-        Vec2 at;
-    };
-    const auto patches = patches_with_ground(), rift = opened_rift_with_ground();
-    const std::vector<Place> places{
-        {"evo.object.patch", patches, patches.patches().front().center},
-        {"evo.object.square", open_world_with_ground(), {}},
-        {"evo.object.rift_beyond", rift, {rift.beyond_rift()->min.x, rift.beyond_rift()->center().y}}};
-    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views)
-        for (const auto &[card, world, at] : places) {
-            CAPTURE(view_name);
-            CAPTURE(card);
-            const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
-            guide->view = view;
-            Window seen(evo::create_session(evo::World(world), guide), {{1280, 800}, false});
-            auto &application = seen.application();
-            application.set_view(evo::View::lab);
-            seen.camera.position = at;
-            seen.camera.pixels_per_unit = 24;
-            const auto names = [&] {
-                seen.frames();
-                std::vector<std::string> cards;
-                const kinetra::SceneCamera eye{seen.camera, view};
-                for (float y = 70; y < 690; y += 20)
-                    for (float x = 360; x < 1260; x += 20) {
-                        const auto *top = kinetra::ui::explained_at(seen.session->explained(), {x, y}, eye);
-                        cards.emplace_back(top ? top->card : std::string_view{});
-                    }
-                return cards;
-            };
-            const auto bare = names();
-            application.toggle(evo::SeeLayer::ground);
-            REQUIRE(application.sees(evo::SeeLayer::ground));
-            const auto layered = names();
-            CHECK(std::ranges::count(bare, card) >= 10);
-            CHECK(std::ranges::count(layered, "evo.overlay.ground") >= 10);
-            int wrong = 0;
-            for (std::size_t point = 0; point < bare.size(); ++point)
-                wrong += layered[point] != (bare[point] == evo::world_card(world.settings())
-                                                ? std::string("evo.overlay.ground")
-                                                : bare[point]);
-            CHECK(wrong == 0);
-        }
+namespace {
+void check_ground_names_only_the_bare_world(std::string_view card, const evo::World &world, Vec2 at) {
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(view_name);
+        const auto guide = std::make_shared<kinetra_lab::GuideMemory>();
+        guide->view = view;
+        Window seen(evo::create_session(evo::World(world), guide), {{1280, 800}, false});
+        auto &application = seen.application();
+        application.set_view(evo::View::lab);
+        seen.camera.position = at;
+        seen.camera.pixels_per_unit = 24;
+        const auto names = [&] {
+            seen.frames();
+            std::vector<std::string> cards;
+            const kinetra::SceneCamera eye{seen.camera, view};
+            for (float y = 70; y < 690; y += 20)
+                for (float x = 360; x < 1260; x += 20) {
+                    const auto *top = kinetra::ui::explained_at(seen.session->explained(), {x, y}, eye);
+                    cards.emplace_back(top ? top->card : std::string_view{});
+                }
+            return cards;
+        };
+        const auto bare = names();
+        application.toggle(evo::SeeLayer::ground);
+        REQUIRE(application.sees(evo::SeeLayer::ground));
+        const auto layered = names();
+        CHECK(std::ranges::count(bare, card) >= 10);
+        CHECK(std::ranges::count(layered, "evo.overlay.ground") >= 10);
+        int wrong = 0;
+        for (std::size_t point = 0; point < bare.size(); ++point)
+            wrong += layered[point] != (bare[point] == evo::world_card(world.settings())
+                                            ? std::string("evo.overlay.ground")
+                                            : bare[point]);
+        CHECK(wrong == 0);
+    }
+}
+}
+
+TEST_CASE("with GROUND on, help names food patches as before in every view, and GROUND only where the bare "
+          "world was (#632)") {
+    const auto world = patches_with_ground();
+    check_ground_names_only_the_bare_world("evo.object.patch", world, world.patches().front().center);
+}
+
+TEST_CASE(
+    "with GROUND on, help names squares of the open world as before in every view, and GROUND only where "
+    "the bare world was (#632)") {
+    check_ground_names_only_the_bare_world("evo.object.square", open_world_with_ground(), {});
+}
+
+TEST_CASE(
+    "with GROUND on, help names the ground beyond the rift as before in every view, and GROUND only where "
+    "the bare world was (#632)") {
+    const auto world = opened_rift_with_ground();
+    check_ground_names_only_the_bare_world("evo.object.rift_beyond", world,
+                                           {world.beyond_rift()->min.x, world.beyond_rift()->center().y});
 }
 
 namespace {
