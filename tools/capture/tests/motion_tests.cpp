@@ -360,6 +360,20 @@ TEST_CASE("the walkthrough refuses a click on what the screen does not show") {
     CHECK_THROWS_AS(walk.click_menu_card(0), std::logic_error);
 }
 
+TEST_CASE("Evo's catch clip is a film: thirty pictures a second of the whole scene (#647)") {
+    const auto output = kinetra_lab::testing::unique_temporary_path("capture-evo-catch");
+    const std::vector<std::string> name{"evo-catch-clip"};
+    kinetra::Runtime runtime("Evo catch check", 64, 40);
+    capture::Stage stage(runtime, output, "scene");
+    capture::select_scenes(name).at(0)->script(stage);
+    int frames_per_second = 0;
+    std::ifstream(output / "scene" / "framerate") >> frames_per_second;
+    CHECK(frames_per_second == 30);
+    CHECK(std::filesystem::exists(output / "scene" / "frame-0720.png"));
+    CHECK_FALSE(std::filesystem::exists(output / "scene" / "frame-0721.png"));
+    std::filesystem::remove_all(output);
+}
+
 TEST_CASE(
     "a clip of an Evo scene has a numbered picture for each frame of it, and a scene the world does not "
     "have is refused without one (#647)") {
