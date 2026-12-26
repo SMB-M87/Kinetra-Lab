@@ -60,6 +60,7 @@ class MakeWay {
     kinetra::MakeWay lifecycle_, yields_, second_yields_;
     std::vector<std::optional<Wait>> waits_;
     std::vector<std::optional<std::uint64_t>> ended_;
+    std::optional<std::size_t> settled_;
     void release_stranded(Goals &goals);
 };
 }

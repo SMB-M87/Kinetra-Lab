@@ -384,6 +384,7 @@ void MakeWay::restore_waits(StateReader &in, Fleet &fleet) {
     const auto movers = fleet.movers.size();
     yields_.restore_state(in, movers);
     second_yields_.restore_state(in, movers);
+    settled_.reset();
     waits_.assign(in.count("waits", movers), std::nullopt);
     for (auto &wait : waits_)
         if (in.line("wait").value<bool>()) {

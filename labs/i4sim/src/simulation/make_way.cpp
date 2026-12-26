@@ -822,6 +822,13 @@ void MakeWay::observe(Goals &goals, const WaitForGraph &graph) {
 }
 
 void MakeWay::resolve_cycles(Goals &goals) {
+    const auto movers = goals.fleet.movers.size();
+    const bool quiet =
+        std::ranges::none_of(goals.fleet.yields, [](const auto &yield) { return yield.has_value(); }) &&
+        std::ranges::none_of(waits_, [](const auto &wait) { return wait && wait->open && wait->cycle; });
+    if (quiet && settled_ == movers)
+        return;
+    settled_ = quiet ? std::optional(movers) : std::nullopt;
     CycleWorld world(goals, waits_);
     auto limits = settings(goals.motion);
     int radius = refuge_cell_radius;
@@ -833,9 +840,9 @@ void MakeWay::resolve_cycles(Goals &goals) {
         goals.motion.yield_timeout +
         std::uint64_t(2 * float(radius - refuge_cell_radius) * std::max(cell.x, cell.y) / goals.motion.speed);
     limits.max_searches = 1;
-    yields_.step(world, goals.fleet.movers.size(), goals.tick, true, limits);
+    yields_.step(world, movers, goals.tick, true, limits);
     world.begin_second_yields();
-    second_yields_.step(world, goals.fleet.movers.size(), goals.tick, true, limits);
+    second_yields_.step(world, movers, goals.tick, true, limits);
 }
 
 void MakeWay::forget_waits(Goals &goals) {
@@ -846,6 +853,7 @@ void MakeWay::forget_waits(Goals &goals) {
     waits_.clear();
     yields_.clear();
     second_yields_.clear();
+    settled_.reset();
 }
 
 void MakeWay::steer_yields(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion) {
