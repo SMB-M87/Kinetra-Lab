@@ -15,7 +15,7 @@ You follow a family of small creatures and try to help it become a village. Nobo
 
 [Evo](Evo) · [Documentation index](Home)
 
-Subpages: [How a run ends](Evo-playing-end) · [Sending a creature into the open world](Evo-playing-newcomer) · [The hand](Evo-hand) · [Reading the world](Evo-window) · [Statistics and map](Evo-panels) · [Changing the rules while it runs](Evo-rules)
+Subpages: [CINEMA](Evo-playing-cinema) · [How a run ends](Evo-playing-end) · [Sending a creature into the open world](Evo-playing-newcomer) · [The hand](Evo-hand) · [Reading the world](Evo-window) · [Statistics and map](Evo-panels) · [Changing the rules while it runs](Evo-rules)
 
 ## Where to start
 
@@ -79,6 +79,7 @@ Evo is played with the pointer. The arrow keys, WASD and a gamepad do nothing in
 | PLAY, LAB | Switch between the two; there is no key for it |
 | G | On land without an edge: go to the next group of creatures |
 | STATS | Show or hide the [statistics](Evo-panels) |
+| C, or CINEMA | Let the camera [find the story by itself](Evo-playing-cinema); any press in the world takes it back |
 | RULES | In LAB: show or hide the [rules](Evo-rules); R picks one, Q and E move it |
 | `?` | Explain whatever you point at |
 

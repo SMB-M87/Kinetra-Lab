@@ -98,6 +98,7 @@
 <summary>Playing and watching</summary>
 
 - [Playing Evo](Evo-playing)
+- [How Evo films its own story: CINEMA](Evo-playing-cinema)
 - [How a run of Evo ends](Evo-playing-end)
 - [Sending a creature into Evo's open world](Evo-playing-newcomer)
 - [Helping Evo's creatures with the hand](Evo-hand)

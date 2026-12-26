@@ -46,6 +46,7 @@ In words: let food grow two and a half times as fast. Compute the first minute. 
 | `rule reset` | All four back to what the world began with |
 | `hand T X Y` | Use a tool at a point of the world: `food`, `wood`, `stone`, `fire`, `drought` or `hunters` |
 | `send NAME CODE` | Let a [creature of your own](Evo-schools-and-duels-world#send-a-creature-of-your-own) walk in as a new line; write a space in the name as `_` |
+| `documentary on` or `off` | Let the camera [find the story by itself](Evo-playing-cinema), or stop that |
 
 [Changing the rules](Evo-rules) tells what each rule means, and [the hand](Evo-hand) what each tool does. A program has all six tools, with the same charges as you have. It may give a rule any value within its range, also between two steps of the slider.
 
