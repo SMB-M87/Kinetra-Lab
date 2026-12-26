@@ -827,3 +827,27 @@ TEST_CASE("The others' controls give a player the same ride in the whole park, t
     }
     CHECK(rode_a_part());
 }
+
+TEST_CASE(
+    "After 5 s for each rider whoever has not ridden a part goes first no longer, and the others ride more" *
+    doctest::test_suite("long")) {
+    auto left = ground(16, 16), right = ground(16, 16);
+    left.place = {-12, 0};
+    right.place = {12, 0};
+    auto bump = bump_aslant(16)[1];
+    bump.place = left.place;
+    const Park park{left, right, bump, offered(PartKind::square_rail, {19.7f, 0}, 2)};
+    REQUIRE(park_problems(park).empty());
+    for (const std::uint32_t seed : {1u, 3u}) {
+        CAPTURE(seed);
+        Watch watch(park, 6, seed);
+        REQUIRE(watch.riders.count() == 6);
+        watch.go(30);
+        const auto at_first = watch.rides(PartKind::speed_bump);
+        watch.go(30);
+        const auto after_that = watch.rides(PartKind::speed_bump) - at_first;
+        CHECK(watch.rides(PartKind::square_rail) == 0);
+        CHECK(at_first > 0);
+        CHECK(after_that > at_first);
+    }
+}
