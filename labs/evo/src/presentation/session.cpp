@@ -295,9 +295,10 @@ class EvoSession final : public Session {
             return;
         if (choice == EndChoice::launcher)
             leave_ = true;
-        else if (choice == EndChoice::lab)
+        else if (choice == EndChoice::lab) {
+            application_.give_camera_back();
             application_.set_view(View::lab);
-        else if (choice == EndChoice::send)
+        } else if (choice == EndChoice::send)
             send_line(camera);
         else if (choice == EndChoice::go_on) {
             application_.tell_line_end();
