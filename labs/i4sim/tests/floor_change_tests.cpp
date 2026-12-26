@@ -2,6 +2,8 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/control/blueprint_session.h"
 #include "i4sim/simulation/detail/motion_step.h"
+#include "i4sim/simulation/detail/planning.h"
+#include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/run_report.h"
@@ -1358,4 +1360,237 @@ TEST_CASE("every planning switch goes on and off under closed aisles and floor c
     CHECK(closed > 10);
     CHECK(yielding > 1);
     CHECK(all_on > 10);
+}
+
+namespace {
+MotionSettings by_plans() {
+    auto motion = test::every_switch();
+    motion.heatmap = false;
+    motion.geometry.guaranteed_avoidance = true;
+    motion.planning = {true, true, WorkAssignment::together, true};
+    return motion;
+}
+const detail::MoverPlan &plan_of(const Simulation &run, const std::string &id) {
+    const auto &movers = run.fleet().movers;
+    const auto at = std::ranges::find(movers, id, [](const Mover &m) { return m.definition.id; });
+    REQUIRE(at != movers.end());
+    return run.planning().plans()[std::size_t(at - movers.begin())];
+}
+void check_plans_fit(const Simulation &run) {
+    const auto &planning = run.planning();
+    const auto &movers = run.fleet().movers;
+    const auto &grid = run.floor_plan().grid();
+    REQUIRE(planning.plans().size() == movers.size());
+    REQUIRE(planning.check(run.fleet()).conflicts == 0);
+    for (std::size_t i = 0; i < movers.size(); ++i) {
+        CAPTURE(movers[i].definition.id);
+        const auto &plan = planning.plans()[i];
+        REQUIRE(kinetra::distance(planned_position(plan, run.time_at(run.ticks() - 1)),
+                                  movers[i].previous_position) <
+                float(run.motion_settings().speed * detail::plan_interval_seconds) + 1);
+        for (const auto &segment : plan.segments)
+            REQUIRE((!plan.planned || grid.clear(segment.from, segment.to, movers[i].body.half_extents)));
+    }
+}
+}
+
+TEST_CASE("after every kind of floor change movers drive by new plans, around what is there now") {
+    auto start = factory("4320x2400", by_plans());
+    tick(start, 4000);
+    const auto floor = draft_of(start);
+    const auto &grid = start.floor_plan().grid();
+    const auto &fleet = start.fleet().movers;
+    const auto wall_on_a_way = [&]() -> std::optional<Blueprint> {
+        for (std::size_t i = 0; i < fleet.size(); ++i)
+            for (const auto &segment : start.planning().plans()[i].segments)
+                if (fleet[i].product && segment.from != segment.to && segment.start > start.time())
+                    if (const auto wall = place_wall(floor, grid.cell(segment.to));
+                        std::holds_alternative<Edit>(wall) &&
+                        !change_refusal(start, std::get<Edit>(wall).floor))
+                        return std::get<Edit>(wall).floor;
+        return std::nullopt;
+    };
+    while (!wall_on_a_way()) {
+        REQUIRE(start.time() < 120);
+        start.tick();
+    }
+    const auto on_a_way = *wall_on_a_way();
+    const auto first_that_fits = [&](const auto &edit_at) {
+        for (int cell = 0; cell < grid.width() * grid.height(); ++cell)
+            if (auto result = edit_at(cell); auto *edit = std::get_if<Edit>(&result))
+                if (!change_refusal(start, edit->floor))
+                    return edit->floor;
+        return floor;
+    };
+    const auto driving = std::size_t(
+        std::ranges::find_if(fleet, [](const Mover &m) { return m.product && m.moving(); }) - fleet.begin());
+    REQUIRE(driving < fleet.size());
+    const Piece mover{PieceKind::mover, driving}, station{PieceKind::station, 0};
+    const std::vector<std::pair<std::string, Blueprint>> changes{
+        {"a mover added", first_that_fits([&](int cell) { return place_unit(floor, Model::apm4220, cell); })},
+        {"a mover moved", first_that_fits([&](int cell) { return move_piece(floor, mover, cell); })},
+        {"a mover deleted", edited(delete_piece(floor, mover))},
+        {"a station added",
+         first_that_fits([&](int cell) { return place_unit(floor, floor.producers[0].model, cell); })},
+        {"a station moved", first_that_fits([&](int cell) { return move_piece(floor, station, cell); })},
+        {"a station deleted", edited(delete_piece(floor, station))},
+    };
+    const auto after = [](const Simulation &before, const Blueprint &wanted) {
+        REQUIRE(wanted != draft_of(before));
+        auto run = changed_floor(before, wanted);
+        const auto faults = test::faults_of_change(before, run);
+        CHECK_MESSAGE(faults.empty(), (faults.empty() ? "" : faults.front()));
+        CHECK(run.planning().plans().empty());
+        CHECK(run.wait_graph().holders(0).empty());
+        auto again = restored(snapshot_of(run));
+        for (int i = 0; i < 1200; ++i) {
+            run.tick();
+            again.tick();
+            if (i % 20 == 0)
+                check_plans_fit(run);
+        }
+        CHECK(snapshot_of(again) == snapshot_of(run));
+        CHECK(run.planning().counts().arrivals > 0);
+        CHECK(run.motion().collisions() == before.motion().collisions());
+        return run;
+    };
+    for (const auto &[change, wanted] : changes) {
+        CAPTURE(change);
+        after(start, wanted);
+    }
+    const auto walled_in = after(start, on_a_way);
+    after(walled_in, edited(delete_piece(draft_of(walled_in), {PieceKind::wall, 0})));
+    auto larger = after(start, edited(resize_floor(floor, grid.width() + 2, grid.height() + 1)));
+    const auto smaller = edited(resize_floor(draft_of(larger), grid.width(), grid.height()));
+    while (change_refusal(larger, smaller)) {
+        REQUIRE(larger.time() < 240);
+        larger.tick();
+    }
+    after(larger, smaller);
+}
+
+TEST_CASE("a change that changes nothing on the floor keeps the plans, a change elsewhere starts new ones") {
+    auto run = factory("3840x2400", by_plans());
+    tick(run, 2000);
+    auto renamed = run.blueprint();
+    renamed.name += " again";
+    auto same = changed_floor(run, renamed);
+    REQUIRE(same.planning().plans().size() == run.fleet().movers.size());
+    tick(same, 400);
+    auto on = run;
+    tick(on, 400);
+    CHECK(same.fingerprint() == on.fingerprint());
+    const auto id = run.fleet().movers.front().definition.id;
+    auto larger = changed_floor(run, edited(resize_floor(draft_of(run), run.floor_plan().grid().width() + 1,
+                                                         run.floor_plan().grid().height())));
+    CHECK(larger.planning().plans().empty());
+    larger.tick();
+    CHECK(plan_of(larger, id).position == run.fleet().movers.front().body.position);
+}
+
+TEST_CASE("random edits at random ticks keep every rule while movers drive by plans") {
+    std::size_t changes = 0, closed = 0, failed = 0;
+    std::uint64_t steps = 0;
+    struct Run {
+        std::string_view floor;
+        std::uint32_t seed;
+        std::uint64_t ticks, longest_pause;
+    };
+    for (const auto &[floor, seed, ticks, longest_pause] :
+         {Run{"1680x960+.json", 4, 6000, 600}, Run{"1680x960+.json", 5, 6000, 300},
+          Run{"1680x960-.json", 6, 6000, 300}, Run{"3840x2400.json", 7, 4000, 400},
+          Run{"4320x2400.json", 1, 4000, 600}, Run{"4320x2400.json", 3, 4000, 300}}) {
+        CAPTURE(floor);
+        CAPTURE(seed);
+        const auto outcome = test::run_random_edits({.floor = test::blueprint_directory() / floor,
+                                                     .seed = seed,
+                                                     .motion = by_plans(),
+                                                     .ticks = ticks,
+                                                     .longest_pause = longest_pause,
+                                                     .disturb = true});
+        changes += outcome.changes;
+        closed += outcome.with_closed;
+        failed += outcome.with_failed;
+        steps += outcome.steps;
+        CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
+    }
+    CHECK(changes > 40);
+    CHECK(closed > 5);
+    CHECK(failed > 2);
+    CHECK(steps > 10);
+}
+
+TEST_CASE("driving by plans goes on and off under closed aisles and floor changes, and any stored run goes "
+          "on") {
+    std::size_t changes = 0, closed = 0, planned = 0, switched = 0, stops = 0;
+    for (const std::string name : {"1680x960+", "4320x2400"}) {
+        CAPTURE(name);
+        std::mt19937 random(23);
+        const auto below = [&random](std::size_t count) { return std::size_t(random()) % count; };
+        auto run = factory(name, by_plans());
+        run.record_events(true);
+        for (int round = 0; round < (name == "4320x2400" ? 40 : 60); ++round) {
+            CAPTURE(round);
+            tick(run, int(below(400)));
+            const auto &grid = run.floor_plan().grid();
+            const auto cell = below(std::size_t(grid.width()) * std::size_t(grid.height()));
+            auto settings = run.motion_settings();
+            switch (below(8)) {
+            case 0:
+            case 1:
+                settings.planning.reservations ^= true;
+                ++switched;
+                break;
+            case 2:
+                settings.planning.detour_clearance ^= true;
+                break;
+            case 3:
+                settings.speed = settings.speed == 400 ? 300 : 400;
+                break;
+            case 4:
+            case 5:
+                if (run.floor_plan().aisle_origin(int(cell)))
+                    run.disrupt(
+                        {DisruptionKind::aisle_block, cell, !run.floor_plan().aisle_closed(int(cell))});
+                break;
+            case 6:
+                run.toggle_mover(below(run.fleet().movers.size()));
+                break;
+            default:
+                auto result = below(3) == 0 ? delete_piece(draft_of(run), {PieceKind::mover, below(4)})
+                                            : place_wall(draft_of(run), int(cell));
+                if (auto *edit = std::get_if<Edit>(&result); edit && !change_refusal(run, edit->floor)) {
+                    auto changed = changed_floor(run, edit->floor);
+                    const auto faults = test::faults_of_change(run, changed);
+                    REQUIRE_MESSAGE(faults.empty(), (faults.empty() ? "" : faults.front()));
+                    run = std::move(changed);
+                    ++changes;
+                }
+            }
+            run.configure_motion(settings);
+            closed += run.floor_plan().any_closed();
+            planned += settings.planning.reservations;
+            tick(run, int(below(20)));
+            for (const auto &control : run.fleet().controls)
+                stops += control && control->zone == detail::plan_control;
+            const auto text = snapshot_of(run);
+            auto again = restored(text);
+            REQUIRE(snapshot_of(again) == text);
+            test::InvariantChecker checker(settings, run.blueprint().dimension);
+            for (int i = 0; i < 200; ++i) {
+                run.tick();
+                again.tick();
+                checker.observe(run);
+                if (settings.planning.reservations)
+                    REQUIRE(run.planning().check(run.fleet()).conflicts == 0);
+            }
+            REQUIRE_MESSAGE(checker.violations() == 0, checker.first_violation());
+            REQUIRE(snapshot_of(again) == snapshot_of(run));
+        }
+    }
+    CHECK(changes > 5);
+    CHECK(closed > 10);
+    CHECK(planned > 30);
+    CHECK(switched > 10);
+    CHECK(stops > 5);
 }

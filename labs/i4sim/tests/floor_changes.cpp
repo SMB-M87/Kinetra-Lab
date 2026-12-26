@@ -354,6 +354,8 @@ RandomOutcome run_random_edits(const RandomEdits &edits) {
             outcome.yields += run.fleet().yields_to_cycle(i);
         if (checker->violations() > 0)
             fault(checker->first_violation());
+        if (plans_drive(edits.motion) && run.planning().check(run.fleet()).conflicts > 0)
+            fault("two plans meet");
         if (run.ticks() < next)
             continue;
         next = run.ticks() + 1 + editor.below(edits.longest_pause);
