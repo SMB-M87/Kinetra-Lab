@@ -731,11 +731,13 @@ TEST_CASE("past 50 GIFs or 200 MB the oldest GIF goes first, and other entries s
     CHECK(store.read(name(1)));
 
     MemoryStore large;
-    const std::string half(budget.bytes / 2, 'x');
+    auto lowered = budget;
+    lowered.bytes = 2000;
+    const std::string half(lowered.bytes / 2, 'x');
     for (int number = 0; number < 3; ++number)
-        CHECK(kinetra_lab::write_within(large, budget, name(number), half));
+        CHECK(kinetra_lab::write_within(large, lowered, name(number), half));
     CHECK(large.entries() == std::vector<StoreEntry>{{name(1), half.size()}, {name(2), half.size()}});
-    CHECK_FALSE(kinetra_lab::write_within(large, budget, name(3), std::string(budget.bytes + 1, 'x')));
+    CHECK_FALSE(kinetra_lab::write_within(large, lowered, name(3), std::string(lowered.bytes + 1, 'x')));
     CHECK(large.entries().size() == 2);
 }
 
