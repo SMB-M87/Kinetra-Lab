@@ -912,6 +912,41 @@ TEST_CASE("the forecast of a deletion says that work leaves a mover that is cut 
     CHECK_FALSE(changed.fleet().movers[1].product);
 }
 
+TEST_CASE("the forecast of a deletion says it of every order whose mover is cut off at once") {
+    const std::vector<Cell> movers{{4, 2}, {7, 0}, {7, 4}}, stations{{1, 2}, {11, 4}};
+    const std::vector<Cell> cut_off{{5, 0}, {6, 1}, {7, 1}, {8, 0}, {8, 1},
+                                    {5, 4}, {6, 3}, {7, 3}, {8, 3}, {8, 4}};
+    auto simulation = working(with_last_station(hall({13, 5}, movers, stations), {11, 2}));
+    simulation.toggle_producer(1);
+    std::vector<std::uint64_t> orders;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        orders.push_back(simulation.add_product(ProductKind::trimmer));
+    for (int tick = 0; tick < 100; ++tick)
+        simulation.tick();
+    REQUIRE(mover_of(simulation, orders[0]) == 0U);
+    for (const std::size_t i : {1U, 2U}) {
+        REQUIRE(mover_of(simulation, orders[i]).has_value());
+        REQUIRE(simulation.fleet().movers[i].destination == simulation.fleet().movers[i].parking);
+    }
+    simulation.toggle_producer(1);
+    auto floor = simulation.blueprint();
+    for (const auto cell : cut_off)
+        floor.zones.push_back({"new wall " + std::to_string(floor.zones.size()),
+                               center(cell) - Vec2{cell_mm, cell_mm} / 2,
+                               {cell_mm, cell_mm}});
+    CHECK(deletion_forecast(simulation, floor, {PieceKind::station, 0}) ==
+          std::vector<OrderForecast>{{orders[0], OrderNext::goes_to_station, "station 1"},
+                                     {orders[1], OrderNext::next_free_mover, ""},
+                                     {orders[2], OrderNext::next_free_mover, ""}});
+    auto changed = changed_floor(simulation, without_station(floor, 0));
+    finishes_its_work(changed, 3);
+    for (std::size_t i = 0; i < orders.size(); ++i)
+        changed.tick();
+    CHECK(mover_of(changed, orders[0]) == 0U);
+    CHECK_FALSE(mover_of(changed, orders[1]));
+    CHECK_FALSE(mover_of(changed, orders[2]));
+}
+
 namespace {
 struct Queued {
     Simulation simulation;

@@ -134,6 +134,10 @@ class Trial {
         });
         return in_reach ? OrderNext::waits_for_station : OrderNext::no_station_in_reach;
     }
+    OrderNext without_its_mover(Product order) {
+        order.mover.reset();
+        return for_another_mover(order);
+    }
     std::optional<OrderNext> after_a_tick(const Product &order, bool carried) {
         if (!carried || !order.mover)
             return for_another_mover(order);
@@ -148,7 +152,10 @@ class Trial {
         std::vector<bool> skipped(stations().size());
         for (const auto station : able)
             skipped[station] = !reaches(run_.fleet(), *order.mover, station);
-        if (std::ranges::all_of(able, [&](std::size_t station) { return skipped[station]; }))
+        const bool cut_off = std::ranges::all_of(able, [&](std::size_t station) { return skipped[station]; });
+        if (cut_off && detail::Production::waits_at_home(order, mover, step_))
+            return without_its_mover(order);
+        if (cut_off)
             return mover.moving() && reaches_on_arrival(*order.mover, able)
                        ? std::nullopt
                        : std::optional{OrderNext::no_station_in_reach};
