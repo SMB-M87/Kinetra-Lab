@@ -1,6 +1,7 @@
 #include "demo/presentation/renderer.h"
 #include "dotio/ai/ally_state.h"
 #include "dotio/ai/state.h"
+#include "dotio/debug/layers.h"
 #include "dotio/presentation/feedback.h"
 #include "dotio/presentation/ghost_view.h"
 #include "dotio/presentation/hunter_view.h"
@@ -43,6 +44,16 @@ TEST_CASE("Dotio's feedback rings are told apart under every color vision") {
     check_palette(dotio::feedback_color::rings);
 }
 
+TEST_CASE("Dotio's PLAN stands apart from every state, body and other layer under every color vision") {
+    using namespace dotio::layer_color;
+    std::vector<kinetra::Color> others(dotio::state_color::all.begin(), dotio::state_color::all.end());
+    others.insert(others.end(),
+                  {dotio::player_color, vectors, collisions, active_agents, hiding_hits, state_force,
+                   passing_force, separation_force, result_force, encounter, wanted, trail, sensing});
+    for (const auto &other : others)
+        check_palette(std::array{plan, plan_player, other});
+}
+
 TEST_CASE("Dotio's gifts are told apart under every color vision (#478)") {
     check_palette(std::array{dotio::gift_color::mana, dotio::gift_color::health});
 }
@@ -80,6 +91,21 @@ TEST_CASE("Dotio's HUD bars are told apart under every color vision") {
 TEST_CASE("Demo's motion colors are told apart under every color vision") {
     check_palette(demo::motion_color::all);
     check_palette(demo::motion_color::rings);
+}
+
+TEST_CASE("Rush Hour's groups, its player and its walls are told apart under every color vision (#911)") {
+    const demo::Simulation scene(0, 42, demo::Scenario::rush_hour);
+    std::vector<kinetra::Color> drawn{demo::motion_color::fixed, demo::motion_color::player};
+    for (std::size_t rule = 0; rule < scene.rules().rules().size(); ++rule)
+        if (!scene.rules().rules()[rule].open)
+            drawn.push_back(demo::group_color(scene.rules(), rule));
+    REQUIRE(drawn.size() == 4);
+    check_palette(drawn);
+}
+
+TEST_CASE(
+    "Demo's door is told apart open, shut and from the wall it lies on under every color vision (#911)") {
+    check_palette(std::array{demo::rule_color::open, demo::rule_color::shut, demo::motion_color::fixed});
 }
 
 TEST_CASE(

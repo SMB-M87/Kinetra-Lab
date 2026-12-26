@@ -523,6 +523,10 @@ kinetra::Color life_color(LifeEnd end) {
     return looks[static_cast<std::size_t>(end)].fill;
 }
 
+kinetra::Color life_mark_color(LifeEnd end) {
+    return looks[static_cast<std::size_t>(end)].label;
+}
+
 Lives lives_of(const World &world) {
     const auto &tally = world.tally();
     return {tally.starved, tally.aged, tally.caught, census(world, Counted::residents).population};

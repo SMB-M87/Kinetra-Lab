@@ -14,10 +14,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <numeric>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace i4sim;
@@ -80,6 +82,11 @@ void check_same(const MotionRun &a, const MotionRun &b) {
     CHECK(a.violations == b.violations);
     CHECK(a.first_violation_tick == b.first_violation_tick);
     CHECK(a.first_violation == b.first_violation);
+    CHECK(a.turning_per_meter == b.turning_per_meter);
+    CHECK(a.peak_curvature == b.peak_curvature);
+    CHECK(a.path_length_ratio == b.path_length_ratio);
+    CHECK(a.measured_legs == b.measured_legs);
+    CHECK(a.smoothing_fallbacks == b.smoothing_fallbacks);
 }
 
 constexpr std::uint32_t touching_seed = 2;
@@ -107,6 +114,34 @@ std::optional<std::uint64_t> run_checked(const MotionSettings &settings, std::ui
         if (event.kind == EventKind::contact)
             return event.tick;
     return std::nullopt;
+}
+
+Blueprint two_station_floor(Vec2 dimension, Vec2 first, Vec2 last) {
+    constexpr float extent = 120;
+    const Vec2 to_corner{extent / 2, extent / 2};
+    const Vec2 outside{0, -120};
+    Blueprint floor;
+    floor.name = "two-stations";
+    floor.dimension = dimension;
+    floor.cell_size = {240, 240};
+    floor.mover_max_extent = extent;
+    floor.producer_max_queue = 2;
+    floor.movers = {{"mover", Model::apm4220, last - mover_spec(Model::apm4220).dimension / 2}};
+    floor.producers = {{"first", Model::kuka, outside, first - to_corner},
+                       {"card", Model::staubli, outside, last - to_corner},
+                       {"personalize", Model::viper, outside, last - to_corner},
+                       {"last", Model::manuel, outside, last - to_corner}};
+    return floor;
+}
+
+Blueprint aisle_floor() {
+    return two_station_floor({2400, 240}, {120, 120}, {2280, 120});
+}
+
+Blueprint walled_floor() {
+    auto floor = two_station_floor({720, 480}, {120, 120}, {600, 120});
+    floor.zones = {{"wall", {240, 0}, {240, 240}}};
+    return floor;
 }
 }
 
@@ -198,8 +233,26 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "Unknown property in variants.a.geometry: rotationalSweep");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": {"guaranteedAvoidance": "on"}})"}}),
            "variants.a.geometry.guaranteedAvoidance must be true or false");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": true})"}}),
+           "variants.a.planning must be a JSON object");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"planonly": true}})"}}),
+           "Unknown property in variants.a.planning: planonly");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"planOnly": "on"}})"}}),
+           "variants.a.planning.planOnly must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"geometry": {"exactPredicates": 1}})"}}),
            "variants.a.geometry.exactPredicates must be true or false");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": "all"})"}}),
+           "variants.a.planning must be a JSON object");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"reservations": true}})"}}),
+           "Unknown property in variants.a.planning: reservations");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"waitForGraph": 1}})"}}),
+           "variants.a.planning.waitForGraph must be true or false");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"detourClearance": null}})"}}),
+           "variants.a.planning.detourClearance must be true or false");
+    for (const auto *assignment : {R"("bidding")", R"("Together")", R"("")", "true", "null"})
+        expect(fault({"test-environment"},
+                     {{"a", std::string(R"({"planning": {"assignment": )") + assignment + "}}"}}),
+               R"(variants.a.planning.assignment must be one of "nearest" or "together")");
     const auto known = R"( must be one of "none", "drop_hard_constraint" or "minimax_relaxation")";
     for (const auto *mutation : {R"("drop")", "true"})
         expect(
@@ -242,6 +295,32 @@ TEST_CASE("a variant's geometry object turns #245's switches on apart from its m
     CHECK(parts.geometry == R"({"exactPredicates":false})");
     CHECK(parts.motion == R"({"speed":300})");
     CHECK(split_variant("{}").geometry == "{}");
+}
+
+TEST_CASE("a variant's planning object turns each of #246's switches on by itself, and none by default") {
+    const auto bench =
+        adapter({"test-environment"}, {{"graph", R"({"planning": {"waitForGraph": true}, "makeWay": true})"},
+                                       {"detour", R"({"planning": {"detourClearance": true}})"},
+                                       {"empty", R"({"planning": {}})"},
+                                       {"without", "{}"},
+                                       {"nearest", R"({"planning": {"assignment": "nearest"}})"},
+                                       {"together", R"({"planning": {"assignment": "together"}})"}});
+    CHECK(bench.variants()[0].settings.planning.wait_for_graph);
+    CHECK_FALSE(bench.variants()[0].settings.planning.detour_clearance);
+    CHECK(bench.variants()[0].settings.make_way);
+    CHECK_FALSE(bench.variants()[1].settings.planning.wait_for_graph);
+    CHECK(bench.variants()[1].settings.planning.detour_clearance);
+    for (std::size_t i = 0; i < bench.variants().size(); ++i)
+        CHECK(bench.variants()[i].settings.planning.assignment ==
+              (i == 5 ? i4sim::WorkAssignment::together : i4sim::WorkAssignment::nearest));
+    for (const std::size_t off : {2U, 3U, 4U, 5U}) {
+        CHECK_FALSE(bench.variants()[off].settings.planning.wait_for_graph);
+        CHECK_FALSE(bench.variants()[off].settings.planning.detour_clearance);
+    }
+    const auto parts = split_variant(R"({"planning": {"waitForGraph": false}, "speed": 300})");
+    CHECK(parts.planning == R"({"waitForGraph":false})");
+    CHECK(parts.motion == R"({"speed":300})");
+    CHECK(split_variant("{}").planning == "{}");
 }
 
 TEST_CASE("a variant's numerics object is read apart from its motion settings") {
@@ -375,7 +454,9 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     result.ticks = 300;
     std::ostringstream out;
     bench.write_values(out, result);
-    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,,0,0,0,0,0");
+    CHECK(out.str() ==
+          "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,,0,0,0,0,0,0,0,0,0,0"
+          ",0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0");
     CHECK_FALSE(bench.violation(result));
     result.safety_cuts = 9;
     result.negligible_cuts = 4;
@@ -390,9 +471,47 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     result.border_contact_ticks = 1;
     result.infeasible_solves = 11;
     result.unguarded_solves = 5;
+    result.turning_per_meter = 0.1;
+    result.peak_curvature = 2.5;
+    result.path_length_ratio = 1.125;
+    result.measured_legs = 16;
+    result.smoothing_fallbacks = 7;
+    result.planning = {.longest_standstill = 12.5,
+                       .cycles = {7, 2, 3.25},
+                       .seals = {4, 1, 1.5},
+                       .waiting_seconds = {0.5, 0.4, 0.3, 0.25, 0.2, 0.1},
+                       .replans = 21,
+                       .route_recoveries = 22,
+                       .corridor_recoveries = 23,
+                       .right_of_ways = 24,
+                       .make_ways = 25,
+                       .stranded = 26,
+                       .passing_timeouts = 27,
+                       .departures = 28,
+                       .products = 4,
+                       .empty_travel = 24.5};
+    result.plan_only.counts = {.goals = 21,
+                               .goals_without_plan = 22,
+                               .plans = 23,
+                               .start_taken = 24,
+                               .goal_taken = 25,
+                               .no_route = 26,
+                               .by_cause = {0, 31, 32, 33, 34, 35},
+                               .extend_failed = 36,
+                               .start_tight = 37,
+                               .goal_tight = 38,
+                               .arrivals = 27,
+                               .planned_seconds = 1.5,
+                               .driven_seconds = 2.5,
+                               .error_seconds = 0.5};
+    result.plan_only.conflicts = 28;
+    result.plan_only.ends_taken = 39;
     out.str("");
     bench.write_values(out, result);
-    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812,3,2,1,11,5");
+    CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812,3,2,1,11,5,"
+                       "0.10000000000000001,2.5,1.125,16,7,12.5,7,2,3.25,4,1,1.5,0.1,0.2,0.25,0.3,0.4,0.5,"
+                       "21,22,23,24,25,26,27,28,4,24.5"
+                       ",21,22,23,24,25,26,28,27,1.5,2.5,0.5,31,32,33,34,35,36,37,38,39");
     CHECK(bench.violation(result) ==
           "overlap 2, conservation 1, first overlap at tick 812: 1 pair touching with SAFETY STOP on");
     std::size_t columns = 1, values = 1;
@@ -401,6 +520,57 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     for (const char c : out.str())
         values += c == ',';
     CHECK(values == columns - 3);
+}
+
+TEST_CASE("planning without following it leaves the run alone and keeps every plan clear") {
+    const auto bench =
+        adapter({"1680x960+", "3840x2400"}, {{"a", "{}"}, {"b", R"({"planning": {"planOnly": true}})"}}, 20);
+    CHECK_FALSE(bench.variants()[0].plan_only);
+    REQUIRE(bench.variants()[1].plan_only);
+    for (std::size_t floor = 0; floor < 2; ++floor) {
+        const auto without = bench.run({.variant = 0, .scenario = floor, .seed = 1}, std::nullopt);
+        auto with = bench.run({.variant = 1, .scenario = floor, .seed = 1}, std::nullopt);
+        CHECK(without.plan_only.counts.goals == 0);
+        CHECK(with.plan_only.counts.goals > 0);
+        CHECK(with.plan_only.counts.arrivals > 0);
+        CHECK(with.plan_only.conflicts == 0);
+        with.plan_only = {};
+        std::ostringstream first, second;
+        bench.write_values(first, without);
+        bench.write_values(second, with);
+        CHECK(first.str() == second.str());
+    }
+    CHECK_THROWS_WITH(parse_variant_planning(R"({"follow": true})", "x"), "Unknown property in x: follow");
+    CHECK_THROWS_WITH(parse_variant_planning(R"({"planOnly": 1})", "x"), "x.planOnly must be true or false");
+}
+
+TEST_CASE("planning without following it leaves a run with every other planning switch on alone") {
+    const std::string switches = R"("waitForGraph": true, "detourClearance": true, "assignment": "together")";
+    const std::string rest =
+        R"("profile": "reciprocal", "makeWay": true, "departureCheck": true, "geometry": {"guaranteedAvoidance": true})";
+    const auto bench = adapter({"1680x960+", "3840x2400"},
+                               {{"a", "{" + rest + R"(, "planning": {)" + switches + "}}"},
+                                {"b", "{" + rest + R"(, "planning": {"planOnly": true, )" + switches + "}}"}},
+                               60);
+    for (const auto &variant : bench.variants()) {
+        REQUIRE(variant.settings.planning.wait_for_graph);
+        REQUIRE(variant.settings.planning.detour_clearance);
+        REQUIRE(variant.settings.planning.assignment == WorkAssignment::together);
+        REQUIRE(guaranteed_avoidance(variant.settings));
+    }
+    for (std::size_t floor = 0; floor < 2; ++floor) {
+        CAPTURE(floor);
+        const auto without = bench.run({.variant = 0, .scenario = floor, .seed = 3}, std::nullopt);
+        auto with = bench.run({.variant = 1, .scenario = floor, .seed = 3}, std::nullopt);
+        CHECK(with.plan_only.counts.arrivals > 0);
+        CHECK(with.plan_only.conflicts == 0);
+        CHECK(with.contacts == 0);
+        with.plan_only = {};
+        std::ostringstream first, second;
+        bench.write_values(first, without);
+        bench.write_values(second, with);
+        CHECK(first.str() == second.str());
+    }
 }
 
 TEST_CASE("the summary adds up and bounds the runs of each variant") {
@@ -490,6 +660,15 @@ TEST_CASE("the summary gives the times in seconds at each variant's step, over e
           std::string::npos);
 }
 
+TEST_CASE("the metrics that are zero without data, where less is better, do not count that zero as none") {
+    std::vector<std::string_view> not_measured;
+    for (const auto &metric : BenchMetrics::metrics)
+        if (metric.lower_is_better && metric.zero == BenchMetrics::Zero::not_measured)
+            not_measured.push_back(metric.name);
+    CHECK(not_measured == std::vector<std::string_view>{"acceleration_change", "turning_per_meter",
+                                                        "peak_curvature", "path_length_ratio"});
+}
+
 TEST_CASE("the comparison's metrics are read from a line of runs.csv at each variant's step") {
     const std::vector<std::string> variants{"default", "fine"};
     const BenchMetrics metrics(variants, std::vector<std::string>{"{}", R"({"stepsPerSecond": 800})"});
@@ -524,14 +703,64 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
                                         "40",
                                         "400",
                                         "60",
+                                        "1.5",
+                                        "4.25",
+                                        "1.125",
+                                        "16",
+                                        "7",
+                                        "12.5",
+                                        "7",
+                                        "2",
+                                        "3.25",
+                                        "4",
+                                        "1",
+                                        "1.5",
+                                        "0.1",
+                                        "0.2",
+                                        "0.25",
+                                        "0.3",
+                                        "0.4",
+                                        "0.5",
+                                        "1",
+                                        "2",
+                                        "3",
+                                        "4",
+                                        "5",
+                                        "6",
+                                        "7",
+                                        "8",
+                                        "4",
+                                        "24.5",
+                                        "21",
+                                        "22",
+                                        "23",
+                                        "24",
+                                        "25",
+                                        "26",
+                                        "28",
+                                        "27",
+                                        "1.5",
+                                        "2.5",
+                                        "0.5",
+                                        "31",
+                                        "32",
+                                        "33",
+                                        "34",
+                                        "35",
+                                        "36",
+                                        "37",
+                                        "38",
+                                        "39",
                                         "250",
                                         "288000",
                                         "kinetra_bench run x.json"};
     };
     const auto at_default = metrics.values(line("default"));
     REQUIRE(at_default.size() == BenchMetrics::metrics.size());
-    const std::vector<double> expected{0.75, 150, 180, 36,     1,   3,    57,  7,   2,   0.25, 0.5,
-                                       6,    4,   2.5, 288000, 0.2, 0.05, 0.1, 0.3, 0.2, 2,    0.3};
+    const std::vector<double> expected{
+        0.75, 150,    180, 36,   1,   3,   57,   7,   2,   0.25, 0.5,  6,          1, 4,
+        2.5,  288000, 0.2, 0.05, 0.1, 0.3, 0.2,  2,   0.3, 1.5,  4.25, 1.125,      7, 12.5,
+        7,    3.25,   4,   1.5,  0.1, 0.2, 0.25, 0.3, 0.4, 0.5,  36,   163.265306, 28};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(at_default[m] == doctest::Approx(expected[m]));
@@ -559,6 +788,29 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     auto idle = line("default");
     idle[20] = "0";
     CHECK(metrics.values(idle)[2] == 0);
+    CHECK_FALSE(metrics.has_data("waiting_s_per_goal_h", idle));
+    CHECK(metrics.has_data("waiting_mover_s", idle));
+    auto flowing = line("default");
+    flowing[19] = "0";
+    CHECK(metrics.values(flowing)[2] == 0);
+    CHECK(metrics.has_data("waiting_s_per_goal_h", flowing));
+    CHECK(BenchMetrics::metrics[2].zero == BenchMetrics::Zero::none);
+    auto gridlocked = line("default");
+    REQUIRE(gridlocked[56] == "4");
+    gridlocked[56] = "0";
+    const auto per_empty = std::size_t(
+        std::ranges::find(BenchMetrics::metrics, "products_per_empty_km", &BenchMetrics::Metric::name) -
+        BenchMetrics::metrics.begin());
+    REQUIRE(per_empty < BenchMetrics::metrics.size());
+    CHECK(at_default[per_empty] > 0);
+    CHECK(metrics.values(gridlocked)[per_empty] == 0);
+    CHECK(metrics.has_data("products_per_empty_km", gridlocked));
+    auto never_empty = line("default");
+    REQUIRE(never_empty[57] == "24.5");
+    never_empty[57] = "0";
+    CHECK(metrics.values(never_empty)[per_empty] == 0);
+    CHECK_FALSE(metrics.has_data("products_per_empty_km", never_empty));
+    CHECK_FALSE(BenchMetrics::metrics[per_empty].lower_is_better);
 
     auto unknown = line("other");
     CHECK_THROWS_AS(metrics.values(unknown), std::runtime_error);
@@ -589,6 +841,9 @@ TEST_CASE("a run measures throughput and waiting after its warm-up and checks ev
         CHECK(result.active_goal_seconds <= 4.0 * double(bench.floors()[0].blueprint.movers.size()));
         CHECK(result.waiting_seconds <= result.active_goal_seconds);
         CHECK(result.waiting_seconds * 10 == doctest::Approx(std::round(result.waiting_seconds * 10)));
+        const auto &causes = result.planning.waiting_seconds;
+        CHECK(std::accumulate(causes.begin(), causes.end(), 0.0) == doctest::Approx(result.waiting_seconds));
+        CHECK(result.planning.longest_standstill <= doctest::Approx(4));
         CHECK(result.safety_cuts - result.negligible_cuts == result.safety_stop_ticks);
         CHECK(result.violations == std::array<std::uint64_t, 3>{});
         CHECK_FALSE(result.first_violation_tick);
@@ -602,6 +857,171 @@ TEST_CASE("a run measures throughput and waiting after its warm-up and checks ev
           "The warm-up must be at least 0 and shorter than seconds");
     CHECK(fault({"test-environment"}, {{"a", "{}"}}, 1, -1) ==
           "The warm-up must be at least 0 and shorter than seconds");
+}
+
+namespace {
+MotionSettings planning_motion(bool policies) {
+    MotionSettings motion;
+    motion.profile = SteeringProfile::reciprocal;
+    motion.geometry.guaranteed_avoidance = true;
+    motion.heatmap = false;
+    motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic =
+        motion.predictive_passing = motion.make_way = motion.departure_check = motion.right_of_way = policies;
+    return motion;
+}
+}
+
+TEST_CASE("the measurements before and after a warm-up add up to those of the whole run") {
+    const auto motion = planning_motion(true);
+    const auto blueprint = load_blueprint(blueprint_directory() / "4320x2400.json");
+    const std::uint64_t half = 8000;
+    const auto before = run_motion(blueprint, 3, motion, {.ticks = half});
+    const auto after = run_motion(blueprint, 3, motion, {.ticks = 2 * half, .warmup_ticks = half});
+    const auto whole = run_motion(blueprint, 3, motion, {.ticks = 2 * half, .keep_events = true});
+    const auto sum = [&](auto field) {
+        CHECK(field(before.planning) + field(after.planning) == doctest::Approx(field(whole.planning)));
+        return field(whole.planning);
+    };
+    const auto events = [&](auto matches) { return double(std::ranges::count_if(whole.events, matches)); };
+    CHECK(sum([](const PlanningRun &run) { return double(run.replans); }) > 0);
+    CHECK(sum([](const PlanningRun &run) { return double(run.route_recoveries); }) > 0);
+    CHECK(sum([](const PlanningRun &run) { return double(run.right_of_ways); }) ==
+          events([](const SimulationEvent &event) { return event.kind == EventKind::right_of_way_granted; }));
+    CHECK(sum([](const PlanningRun &run) { return double(run.make_ways); }) ==
+          events([](const SimulationEvent &event) { return event.kind == EventKind::make_way_started; }));
+    CHECK(sum([](const PlanningRun &run) { return double(run.passing_timeouts); }) ==
+          events([](const SimulationEvent &event) { return event.end == PassingEnd::no_progress; }));
+    sum([](const PlanningRun &run) { return double(run.corridor_recoveries); });
+    sum([](const PlanningRun &run) { return double(run.stranded); });
+    sum([](const PlanningRun &run) { return double(run.departures); });
+    for (std::size_t cause = 0; cause < wait_cause_count; ++cause) {
+        CAPTURE(cause);
+        sum([&](const PlanningRun &run) { return run.waiting_seconds[cause]; });
+    }
+    CHECK(sum([](const PlanningRun &run) { return run.empty_travel; }) > 0);
+    CHECK(sum([](const PlanningRun &run) { return double(run.products); }) == double(whole.completed));
+}
+
+TEST_CASE("the causes add up to the waiting when a warm-up ends inside a waiting window") {
+    const auto blueprint = load_blueprint(blueprint_directory() / "4320x2400.json");
+    for (const std::uint64_t warmup : {4000U, 4010U}) {
+        CAPTURE(warmup);
+        const auto run =
+            run_motion(blueprint, 3, planning_motion(false), {.ticks = 6000, .warmup_ticks = warmup});
+        const auto &causes = run.planning.waiting_seconds;
+        CHECK(run.waiting_seconds > 0);
+        CHECK(std::accumulate(causes.begin(), causes.end(), 0.0) == doctest::Approx(run.waiting_seconds));
+    }
+}
+
+TEST_CASE("a run measures how its movers' paths look, and traffic is what makes them turn (#247)") {
+    const auto floor = load_blueprint(fixture_blueprint("test-environment"));
+    auto lone_floor = floor;
+    lone_floor.movers.resize(1);
+    const MotionRunOptions options{.ticks = 12000};
+    const auto alone = run_motion(lone_floor, 1, {}, options);
+    const auto crowd = run_motion(floor, 1, {}, options);
+    for (const auto *run : {&alone, &crowd}) {
+        CHECK(run->measured_legs >= run->completed);
+        CHECK(run->path_length_ratio >= 1);
+        CHECK(run->turning_per_meter > 0);
+        CHECK(run->peak_curvature > 0);
+        CHECK(run->smoothing_fallbacks == 0);
+    }
+    CHECK(alone.measured_legs < crowd.measured_legs);
+    CHECK(alone.turning_per_meter < 1);
+    CHECK(alone.peak_curvature < 0.1);
+    CHECK(alone.path_length_ratio < 1.1);
+    CHECK(crowd.turning_per_meter > 2 * alone.turning_per_meter);
+    CHECK(crowd.peak_curvature > 0.5);
+    CHECK(crowd.path_length_ratio > alone.path_length_ratio);
+}
+
+TEST_CASE("a lone mover's paths measure the same at a finer step (#247)") {
+    auto floor = load_blueprint(fixture_blueprint("test-environment"));
+    floor.movers.resize(1);
+    MotionSettings fine;
+    fine.steps_per_second = 800;
+    const auto run = run_motion(floor, 1, {}, {.ticks = 12000});
+    REQUIRE(run.measured_legs > 0);
+    const auto finer = run_motion(floor, 1, fine, {.ticks = 48000});
+    CHECK(finer.measured_legs == run.measured_legs);
+    CHECK(finer.path_length_ratio == doctest::Approx(run.path_length_ratio).epsilon(0.02));
+    CHECK(finer.turning_per_meter == doctest::Approx(run.turning_per_meter).epsilon(0.1));
+}
+
+TEST_CASE("a mover that shuttles along a straight aisle turns nothing and drives the straight line (#247)") {
+    const auto run = run_motion(aisle_floor(), 1, {}, {.ticks = 40000});
+    REQUIRE(run.completed >= 3);
+    CHECK(run.measured_legs >= 2 * run.completed);
+    CHECK(run.measured_legs <= 2 * run.completed + 2);
+    CHECK(run.path_length_ratio == doctest::Approx(1).epsilon(0.001));
+    CHECK(run.turning_per_meter == doctest::Approx(0).epsilon(0.001));
+    CHECK(run.peak_curvature == doctest::Approx(0).epsilon(0.001));
+}
+
+TEST_CASE("a detour around a wall measures its length and its corners in meters (#247)") {
+    const auto run = run_motion(walled_floor(), 1, {}, {.ticks = 40000});
+    REQUIRE(run.completed >= 3);
+    CHECK(run.measured_legs >= 2 * run.completed);
+    CHECK(run.measured_legs <= 2 * run.completed + 2);
+    const double half = 113.0 / 2;
+    const double to_corner = std::hypot(120 - half, 120 + half);
+    const double shortest = 2 * to_corner + 240 + 2 * half;
+    const double through_centers = 240 + 480 + 240;
+    CHECK(run.path_length_ratio >= shortest / 480);
+    CHECK(run.path_length_ratio <= 1.05 * through_centers / 480);
+    const double least_turn = 2 * std::atan2(120 + half, 120 - half);
+    CHECK(run.turning_per_meter >= least_turn / (1.05 * through_centers / 1000));
+    CHECK(run.turning_per_meter <= 2 * std::acos(-1.0) / (shortest / 1000));
+}
+
+TEST_CASE("a leg whose goal changes on the way is not counted, and the next starts where it changed (#247)") {
+    const std::vector<ScenarioDisruption> stop{
+        {.seconds = 3, .kind = DisruptionKind::producer_stop, .target = "first", .repair = false}};
+    const auto calm = run_motion(aisle_floor(), 1, {}, {.ticks = 2400});
+    CHECK(calm.measured_legs == 1);
+    const auto turned_back = run_motion(aisle_floor(), 1, {}, {.ticks = 2400, .disruptions = stop});
+    REQUIRE(turned_back.disruptions == 1);
+    CHECK(turned_back.measured_legs == 1);
+    CHECK(turned_back.path_length_ratio >= 1);
+    CHECK(turned_back.path_length_ratio < 1.1);
+    const auto cut_short = run_motion(aisle_floor(), 1, {}, {.ticks = 700, .disruptions = stop});
+    CHECK(cut_short.measured_legs == 0);
+    CHECK(cut_short.path_length_ratio == 0);
+}
+
+TEST_CASE("a mover that turns back on the spot is too slow there for its heading to count (#247)") {
+    MotionSettings fine;
+    fine.steps_per_second = 800;
+    const auto run = run_motion(
+        aisle_floor(), 1, fine,
+        {.ticks = 9600,
+         .disruptions = {
+             {.seconds = 3, .kind = DisruptionKind::producer_stop, .target = "first", .repair = false}}});
+    REQUIRE(run.disruptions == 1);
+    CHECK(run.measured_legs == 1);
+    CHECK(run.turning_per_meter == doctest::Approx(0).epsilon(0.001));
+}
+
+TEST_CASE("an operator who holds a mover halfway its detour leaves its leg whole (#247)") {
+    const auto free = run_motion(walled_floor(), 1, {}, {.ticks = 1200});
+    REQUIRE(free.measured_legs == 1);
+    const auto held = run_motion(
+        walled_floor(), 1, {},
+        {.ticks = 1200,
+         .disruptions = {
+             {.seconds = 1.2, .kind = DisruptionKind::mover_failure, .target = "mover", .repair = false},
+             {.seconds = 2.2, .kind = DisruptionKind::mover_failure, .target = "mover", .repair = true}}});
+    REQUIRE(held.disruptions == 2);
+    CHECK(held.measured_legs == 1);
+    CHECK(held.path_length_ratio == doctest::Approx(free.path_length_ratio).epsilon(0.02));
+}
+
+TEST_CASE("a run in which no mover arrives measures no leg (#247)") {
+    const auto run = run_motion(aisle_floor(), 1, {}, {.ticks = 200});
+    CHECK(run.measured_legs == 0);
+    CHECK(run.path_length_ratio == 0);
 }
 
 TEST_CASE("a move that skips SAFETY STOP is an overlap at the tick its movers first touch") {

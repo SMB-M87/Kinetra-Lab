@@ -994,12 +994,12 @@ TEST_CASE("on a phone the card of a piece takes the place of the problems, and t
 }
 
 TEST_CASE(
-    "a finger on the second card and Enter load the first scene, at the places that the web check taps") {
+    "a finger on the third card and Enter load the first scene, at the places that the web check taps") {
     for (const Vec2 viewport : {phone, Vec2{844, 390}}) {
         CAPTURE(viewport.x);
         Screen screen(viewport);
-        screen.input.touch_tap(1, viewport.x > viewport.y ? Vec2{viewport.x * 0.4f, viewport.y * 0.5f}
-                                                          : Vec2{viewport.x * 0.65f, viewport.y * 0.4f});
+        screen.input.touch_tap(1, viewport.x > viewport.y ? Vec2{viewport.x * 0.6f, viewport.y * 0.5f}
+                                                          : Vec2{viewport.x * 0.35f, viewport.y * 0.6f});
         screen.frames(10);
         screen.input.tap(Key::enter);
         screen.frames(10);

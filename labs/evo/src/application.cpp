@@ -32,6 +32,8 @@ std::string_view see_label(SeeLayer layer) {
         return "FAMILY";
     case SeeLayer::density:
         return "DENSITY";
+    case SeeLayer::ground:
+        return "GROUND";
     }
     return "SENSES";
 }
@@ -78,7 +80,8 @@ kinetra::Aabb camera_view(const kinetra::Camera2D &camera) {
 }
 
 Application::Application(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings)
-    : seed_(seed), founders_(std::move(founders)), settings_(settings), world_(settings_, seed_, founders_) {
+    : seed_(seed), founders_(std::move(founders)), settings_(settings), world_(settings_, seed_, founders_),
+      births_deaths_(world_) {
     walks_.observe(world_);
     sample();
     turn_minute();
@@ -86,7 +89,7 @@ Application::Application(std::uint32_t seed, std::vector<Founder> founders, cons
 
 Application::Application(World world)
     : seed_(world.seed()), founders_(world.founders().begin(), world.founders().end()),
-      settings_(world.settings()), began_(world), world_(std::move(world)) {
+      settings_(world.settings()), began_(world), world_(std::move(world)), births_deaths_(world_) {
     walks_.observe(world_);
     newcomers_.observe(world_);
     sample();
@@ -124,6 +127,8 @@ bool Application::sees(SeeLayer layer) const {
         return lab() && family_;
     case SeeLayer::density:
         return lab() && density_;
+    case SeeLayer::ground:
+        return lab() && ground_ && world_.settings().ground.mode == GroundMode::on;
     }
     return false;
 }
@@ -144,6 +149,9 @@ void Application::toggle(SeeLayer layer) {
         break;
     case SeeLayer::density:
         density_ = !density_;
+        break;
+    case SeeLayer::ground:
+        ground_ = !ground_;
         break;
     }
 }
@@ -302,9 +310,13 @@ void Application::sample() {
     };
     if (history_.size() == history_limit)
         history_.erase(history_.begin());
-    history_.push_back({held(count.population), count.mean_generation, held(count.hunters),
-                        held(night_hunters), world_.tally().births,
-                        world_.tally().starved + world_.tally().aged + world_.tally().caught});
+    history_.push_back({held(count.population),
+                        count.mean_generation,
+                        held(count.hunters),
+                        held(night_hunters),
+                        world_.tally().births,
+                        world_.tally().starved + world_.tally().aged + world_.tally().caught,
+                        {world_.tally().starved, world_.tally().aged, world_.tally().caught}});
     next_sample_tick_ = world_.ticks() + real_time_ups;
 }
 
@@ -338,6 +350,7 @@ void Application::begin(World begun, std::uint32_t seed) {
     walks_.observe(world_);
     return_to_overview_ = false;
     names_.clear();
+    births_deaths_ = BirthsDeaths(world_);
     ladder_.clear();
     lineage_.clear();
     leaver_.clear();
@@ -588,6 +601,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
                 run_end_ = evo::run_end(world_, ladder_, lineage_, line_began_);
             }
         }
+        births_deaths_.observe(world_, names_);
         territory_.observe(world_);
         walks_.observe(world_);
         newcomers_.observe(world_);

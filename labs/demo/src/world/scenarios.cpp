@@ -11,34 +11,7 @@
 
 namespace demo {
 namespace {
-using kinetra::Body;
-using kinetra::box_body;
-using kinetra::Motion;
-using kinetra::Shape;
 using kinetra::Vec2;
-
-Body player_at(Vec2 position) {
-    auto player = box_body(position, {0.65f, 0.4f}, Motion::controlled);
-    player.friction = 0;
-    return player;
-}
-
-void add_gravity_props(std::vector<Body> &movers) {
-    for (int i = 0; i < 6; ++i) {
-        const Vec2 position{-12.f + 4.8f * static_cast<float>(i), 6.f + static_cast<float>(i % 3)};
-        Body prop = box_body(position, {0.8f, 0.65f}, Motion::dynamic);
-        if (i % 3 == 0) {
-            prop.shape = Shape::circle;
-            prop.radius = 0.85f;
-        } else if (i % 3 == 2) {
-            prop = kinetra::regular_polygon(5, 0.95f);
-            prop.position = position;
-        }
-        prop.restitution = 0.65f;
-        prop.angular_velocity = 0.5f;
-        movers.push_back(prop);
-    }
-}
 
 template <typename Mirror>
 std::vector<std::vector<Vec2>> there_and_back(const SceneLayout &layout, Mirror mirror) {
@@ -242,6 +215,21 @@ SceneLayout rally() {
     return layout;
 }
 
+SceneLayout rush_hour() {
+    SceneLayout layout;
+    layout.player = {-10, 9};
+    layout.radius = 0.45f;
+    layout.walls = {Wall::box({-15.25f, 0}, {6.75f, 0.6f}), Wall::box({-0.25f, 0}, {3.75f, 0.6f}),
+                    Wall::box({14.75f, 0}, {7.25f, 0.6f}), Wall::box({-6.25f, 0}, {2.25f, 0.35f})};
+    layout.walls.back().name = "west";
+    const EnterPlan north{6, {{1, 9}, {8, 13}}, {{6, -12}}};
+    const EnterPlan south{10, {{-6.5f, -13}, {0.5f, -9}}, {{-3, 12}}};
+    layout.rules = {{.at = 4, .every = 7, .enter = north},
+                    {.at = 2, .every = 7, .enter = south},
+                    {.at = 12, .every = 24, .open = OpenPlan{"west", 12}}};
+    return layout;
+}
+
 template <typename Curve> std::vector<Vec2> sampled(Curve point, int count, float start = 0) {
     std::vector<Vec2> loop;
     for (int i = 0; i < count; ++i)
@@ -249,8 +237,8 @@ template <typename Curve> std::vector<Vec2> sampled(Curve point, int count, floa
     return loop;
 }
 
-void home_at_slots(SceneLayout &layout, std::size_t agents) {
-    const auto showcase = build_showcase(*layout.script, agents, 0);
+void home_at_slots(SceneLayout &layout, const ScriptPlan &start, std::size_t agents) {
+    const auto showcase = build_showcase(start, agents, 0);
     for (std::size_t i = 0; i < agents; ++i)
         layout.homes.push_back(showcase.slot_target(i));
 }
@@ -271,28 +259,32 @@ SceneLayout fleet() {
         for (const auto offset : arrow)
             slots.push_back({lure, offset});
     layout.script = FollowPlan{{first, second}, std::move(slots), true};
-    home_at_slots(layout, 12);
+    home_at_slots(layout, *layout.script, 12);
     return layout;
 }
 
-SceneLayout swarm() {
+SceneLayout swarm(bool guaranteed) {
     SceneLayout layout;
     layout.radius = 0.45f;
     layout.walls.push_back(Wall::circle({0, 0}, 1.5f));
     const auto eight =
         sampled([](float t) { return Vec2{15 * kinetra::sin(t), 8 * kinetra::sin(2 * t)}; }, 64, 1.5707963f);
-    std::vector<Slot> slots;
     constexpr int agents = 30;
-    for (int i = 0; i < agents; ++i)
-        slots.push_back({0, kinetra::rotated({0.6f * std::sqrt(float(i)), 0}, 2.3999632f * float(i))});
-    layout.script = FollowPlan{{Lure{eight, 3, 0}}, std::move(slots), false};
-    home_at_slots(layout, agents);
+    constexpr float slot_spacing = 0.6f, apart_spacing = 1;
+    const auto plan = [&](float spacing) {
+        std::vector<Slot> slots;
+        for (int i = 0; i < agents; ++i)
+            slots.push_back({0, kinetra::rotated({spacing * std::sqrt(float(i)), 0}, 2.3999632f * float(i))});
+        return FollowPlan{{Lure{eight, 3, 0}}, std::move(slots), false};
+    };
+    layout.script = plan(slot_spacing);
+    home_at_slots(layout, plan(guaranteed ? apart_spacing : slot_spacing), agents);
     return layout;
 }
 
 }
 
-SceneLayout builtin_layout(Scenario scenario) {
+SceneLayout builtin_layout(Scenario scenario, const GeometrySettings &geometry) {
     switch (scenario) {
     case Scenario::gravity: {
         SceneLayout layout;
@@ -317,9 +309,11 @@ SceneLayout builtin_layout(Scenario scenario) {
     case Scenario::fleet:
         return fleet();
     case Scenario::swarm:
-        return swarm();
+        return swarm(geometry.guaranteed_avoidance);
     case Scenario::rally:
         return rally();
+    case Scenario::rush_hour:
+        return rush_hour();
     case Scenario::terrain:
         break;
     }
@@ -330,14 +324,15 @@ void Simulation::arrange_layout(const SceneLayout &layout, std::uint32_t seed) {
     std::optional<Showcase> showcase;
     if (layout.script)
         showcase.emplace(build_showcase(*layout.script, layout.homes.size(), seed));
-    RuleRunner rules(layout.rules, layout.radius, seed);
-    std::vector movers{player_at(layout.player)};
-    if (layout.props)
-        add_gravity_props(movers);
+    auto walls = scene_walls(layout);
+    RuleRunner rules(layout.rules, scene_doors(layout), walls.size(), layout.radius, seed);
+    std::vector movers{player_body(layout.player)};
+    for (const auto &prop : scene_props(layout))
+        movers.push_back(prop);
     const std::size_t first_agent = movers.size();
     for (const auto home : layout.homes)
         movers.push_back(agent_body(home, layout.radius));
-    arrange(std::move(movers), 0, scene_walls(layout), scenario_area);
+    arrange(std::move(movers), 0, std::move(walls), scenario_area);
     for (std::size_t i = 0; i < layout.homes.size(); ++i)
         population_.add(first_agent + i, layout.homes[i], seed, bodies_);
     population_.wake(scenario_area, bodies_);

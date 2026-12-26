@@ -225,7 +225,7 @@ void check_card_stills(const kinetra::LaunchChoice &choice, std::string_view lab
             const auto name = launcher::still_name(lab, choice.configurations.at(*entry.configuration));
             CAPTURE(name);
             REQUIRE(entry.preview);
-            if (entry.name == "NEW FLOOR") {
+            if (entry.name == "NEW FLOOR" || entry.name == "OPEN A FILE") {
                 CHECK_MESSAGE(!launcher::still(name), "i4sim paints this card itself");
                 continue;
             }
@@ -635,6 +635,23 @@ TEST_CASE("the OPEN WORLD card goes on with the release's stored world by a pres
                                static_cast<std::uint64_t>(evo::ticks_per_second(world.settings())));
 }
 
+TEST_CASE(
+    "the four places of the large world have carcasses, and the OPEN WORLD card has none (#615, #637)") {
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    for (const auto habitat : launcher::evo_cards) {
+        CAPTURE(launcher::evo_habitat_name(habitat));
+        kinetra::Camera2D camera;
+        camera.viewport = {1280, 800};
+        const auto session = registrations[evo_row].create(camera, static_cast<std::size_t>(habitat));
+        const auto &world = dynamic_cast<evo::Session &>(*session).application().world();
+        const bool open = habitat == launcher::EvoHabitat::open_world;
+        CHECK((world.settings().habitat == evo::Habitat::open) == open);
+        CHECK(world.settings().carcasses.on == !open);
+        CHECK((world.carcasses() != nullptr) == !open);
+        CHECK_FALSE(world.settings().growth.on);
+    }
+}
+
 TEST_CASE("with a stored open world of your own SEND goes there, and the card still opens the release's "
           "(#615)") {
     launcher::Options options{0, 42, dotio::default_difficulty};
@@ -715,8 +732,12 @@ TEST_CASE("SEND at the end of a run from an Evo card arrives in the open world w
         if (entry.card == "evo.end.send")
             send = entry.rect;
     REQUIRE(send);
+    CHECK(application.world().carcasses() != nullptr);
+    CHECK_FALSE(application.bodies().empty());
     input.move_to(send->center()).click();
     frames(1);
+    CHECK_MESSAGE(application.world().carcasses() == nullptr, "the open world took the run's carcasses");
+    CHECK_MESSAGE(application.bodies().empty(), "a body of the run lies in the open world");
     CHECK(session->request() == kinetra::SessionRequest::none);
     CHECK_FALSE(lab.end_screen());
     const auto &world = application.world();
@@ -764,20 +785,22 @@ TEST_CASE("every card of a lab's page starts a configuration and says what") {
     CHECK_MESSAGE(dotio_cards[0].text != dotio_cards[2].text, "EASY and HARD say the same");
 }
 
-TEST_CASE("i4sim's page is NEW FLOOR, then a card per showcase scene, then per blueprint") {
+TEST_CASE("i4sim's page is NEW FLOOR and OPEN A FILE, then a card per showcase scene, then per blueprint") {
     const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
     const auto &choice = registrations[i4sim_row].choice;
     const auto catalog = i4sim::catalog_cards(i4sim::default_blueprint_directory());
     REQUIRE(catalog.size() == 11);
     CHECK(std::count_if(catalog.begin(), catalog.end(), [](const auto &card) { return card.showcase; }) == 6);
     CHECK(catalog.front().showcase);
-    REQUIRE(choice.configurations.size() == catalog.size() + 2);
-    REQUIRE(choice.entries.size() == catalog.size() + 1);
+    REQUIRE(choice.configurations.size() == catalog.size() + 3);
+    REQUIRE(choice.entries.size() == catalog.size() + 2);
     CHECK(choice.entries[0].name == "NEW FLOOR");
     CHECK(choice.entries[0].configuration == catalog.size() + 1);
+    CHECK(choice.entries[1].name == "OPEN A FILE");
+    CHECK(choice.entries[1].configuration == catalog.size() + 2);
     for (std::size_t card = 0; card < catalog.size(); ++card) {
         CAPTURE(card);
-        CHECK(choice.entries[card + 1].configuration == card + 1);
+        CHECK(choice.entries[card + 2].configuration == card + 1);
         CHECK(choice.configurations[card + 1] == catalog[card].name);
     }
     INFO("configuration 0, on no card, opens the blueprint screen, as `kinetra --i4sim` does");
@@ -801,15 +824,15 @@ TEST_CASE("i4sim's page lists your floors after NEW FLOOR, and again after each 
     REQUIRE(registration.refresh);
     const auto names = [](const kinetra::LaunchChoice &choice) {
         std::vector<std::string> result;
-        for (std::size_t card = 0; card < 4; ++card)
+        for (std::size_t card = 0; card < 5; ++card)
             result.push_back(choice.entries.at(card).name);
         return result;
     };
     CHECK(names(registration.choice) ==
-          std::vector<std::string>{"NEW FLOOR", "MY FLOOR 1", "broken.json", ""});
-    CHECK_FALSE(registration.choice.entries[2].configuration);
-    CHECK(registration.choice.entries[1].preview);
-    const auto mine = registration.choice.entries[1].configuration.value();
+          std::vector<std::string>{"NEW FLOOR", "OPEN A FILE", "MY FLOOR 1", "broken.json", ""});
+    CHECK_FALSE(registration.choice.entries[3].configuration);
+    CHECK(registration.choice.entries[2].preview);
+    const auto mine = registration.choice.entries[2].configuration.value();
     CHECK(registration.choice.configurations.at(mine) == "MY FLOOR 1");
     kinetra::Camera2D camera;
     const auto status = [](const std::unique_ptr<kinetra::Session> &session) {
@@ -838,7 +861,8 @@ TEST_CASE("i4sim's page lists your floors after NEW FLOOR, and again after each 
     }
     CHECK_FALSE(options.store->read(first.entry));
     now = registration.refresh();
-    CHECK(names(now) == std::vector<std::string>{"NEW FLOOR", "MY FLOOR 2", "broken.json", ""});
+    CHECK(names(now) ==
+          std::vector<std::string>{"NEW FLOOR", "OPEN A FILE", "MY FLOOR 2", "broken.json", ""});
     CHECK(status(registration.create(camera, mine)).starts_with("Loadscreen | This floor is gone"));
     CHECK_FALSE(registration.preview(camera, mine));
 }
@@ -851,7 +875,7 @@ TEST_CASE("difficulty names parse and unknown names are rejected") {
     CHECK_THROWS_AS(dotio::difficulty_index("impossible"), std::invalid_argument);
 }
 
-TEST_CASE("Demo offers its twelve scenarios and starts the selected scene" * doctest::test_suite("long")) {
+TEST_CASE("Demo offers its thirteen scenarios and starts the selected scene" * doctest::test_suite("long")) {
     const launcher::Options options{0, 42, 0, 2};
     const auto registrations = launcher::applications(options);
     const auto &registration = registrations[demo_row];
@@ -861,7 +885,7 @@ TEST_CASE("Demo offers its twelve scenarios and starts the selected scene" * doc
                                    registration.choice.configurations.begin() +
                                        static_cast<std::ptrdiff_t>(builtins)) ==
           std::vector<std::string>{"TERRAIN", "GRAVITY", "MAZE", "DOORWAY", "CORRIDOR", "CROSSING", "CIRCLE",
-                                   "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY"});
+                                   "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY", "RUSH HOUR"});
     CHECK(registration.choice.default_configuration == 2);
     const auto selection = launcher::selection(Variant::demo, options);
     CHECK(selection.configuration == 2);
@@ -890,9 +914,10 @@ TEST_CASE("Demo's page is a card per scene, from Gravity on, Terrain last") {
     for (std::size_t row = 0; row < menu.row_count(); ++row)
         scenes.emplace_back(menu.row_name(row));
     CHECK(scenes == std::vector<std::string>{"GRAVITY", "MAZE", "DOORWAY", "CORRIDOR", "CROSSING", "CIRCLE",
-                                             "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY", "TERRAIN"});
+                                             "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY", "RUSH HOUR",
+                                             "TERRAIN"});
     CHECK(menu.row_name(menu.selected()) == "MAZE");
-    CHECK(menu.layout(viewport).pages == 3);
+    CHECK(menu.layout(viewport).pages == 4);
     CHECK_FALSE(press(kinetra::Key::m));
     CHECK(menu.depth() == 0);
 
@@ -1687,6 +1712,54 @@ void step(kinetra::Session &session, const kinetra::Input &input) {
 }
 }
 
+TEST_CASE("a floor of i4sim opened from the launcher downloads its file through the page") {
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.store = std::make_shared<kinetra_lab::MemoryStore>();
+    const auto page = std::make_shared<FakeFiles>();
+    options.page_files = page;
+    i4sim::FloorFiles files(options.store);
+    auto file = files.fresh(i4sim::starting_floor("ANY"));
+    REQUIRE(files.save(file, i4sim::starting_floor("ANY")));
+    const auto registrations = launcher::applications(options);
+    const auto &registration = registrations[i4sim_row];
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    const auto visit = registration.create(camera, registration.choice.entries[2].configuration.value());
+    auto &session = dynamic_cast<kinetra_lab::Session &>(*visit);
+    kinetra::SyntheticInput input;
+    kinetra_lab::testing::run(session, input, camera, 2);
+    const auto row = kinetra_lab::testing::rect_of(session, "i4sim.floor.save_file");
+    REQUIRE(row.has_value());
+    input.move_to(row->center()).click();
+    kinetra_lab::testing::run(session, input, camera, 3);
+    REQUIRE(page->downloads.size() == 1);
+    CHECK(page->downloads[0].first == "i4sim-my-floor-1.json");
+    CHECK(i4sim::parse_blueprint(page->downloads[0].second, "page") == *file.floor);
+}
+
+TEST_CASE("OPEN A FILE on i4sim's page asks the page for a file, and the opened floor is listed") {
+    launcher::Options options{0, 42, dotio::default_difficulty};
+    options.store = std::make_shared<kinetra_lab::MemoryStore>();
+    const auto page = std::make_shared<FakeFiles>();
+    options.page_files = page;
+    const auto registrations = launcher::applications(options);
+    const auto &registration = registrations[i4sim_row];
+    const auto card = registration.choice.entries[1].configuration.value();
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    CHECK_FALSE(registration.preview(camera, card));
+    CHECK(page->chosen_count == 0);
+    const auto visit = registration.create(camera, card);
+    kinetra::SyntheticInput input;
+    auto &session = dynamic_cast<kinetra_lab::Session &>(*visit);
+    kinetra_lab::testing::run(session, input, camera, 2);
+    CHECK(page->chosen_count == 1);
+    page->choose_text(i4sim::format_blueprint(i4sim::starting_floor("FRIEND")));
+    kinetra_lab::testing::run(session, input, camera, 2);
+    CHECK(kinetra_lab::testing::rect_of(session, "i4sim.floor.panel").has_value());
+    CHECK(registration.refresh().entries.at(2).name == "FRIEND");
+}
+
 TEST_CASE("MY DATA on the desktop has one row that names the data folder") {
     const auto folder = fs::temp_directory_path() / "kinetra_lab_my_data";
     const auto data = data_row(std::make_shared<kinetra_lab::FolderStore>(folder));
@@ -2128,7 +2201,8 @@ TEST_CASE("a preview plays each lab's built-ins on a memory that writes nothing,
             const bool plays =
                 (application == demo_row && index < demo::scenario_labels().size()) ||
                 application == dotio_row ||
-                (application == i4sim_row && index > 0 && configurations[index] != "NEW FLOOR");
+                (application == i4sim_row && index > 0 && configurations[index] != "NEW FLOOR" &&
+                 configurations[index] != "OPEN A FILE");
             REQUIRE(static_cast<bool>(preview) == plays);
             if (!preview)
                 continue;
@@ -2188,7 +2262,7 @@ TEST_CASE("previews that play for seconds in the menu leave the run's store and 
     const auto before = options.store->entries();
     const auto played = play_every_preview(launcher::applications(options), 240);
     CHECK(played == demo::scenario_labels().size() + dotio::difficulty_names().size() +
-                        launcher::applications(options)[i4sim_row].choice.configurations.size() - 2);
+                        launcher::applications(options)[i4sim_row].choice.configurations.size() - 3);
     CHECK(options.store->entries() == before);
     CHECK(options.settings->writes() == 0);
 }
