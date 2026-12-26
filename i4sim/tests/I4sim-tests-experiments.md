@@ -60,6 +60,7 @@ They are in [labs/i4sim/experiments](https://github.com/SMB-M87/Kinetra-Lab/tree
 | `guarantee-mutation.json` | The same with two faults built in | [The mutation check](I4sim-tests-checks#mutation-check) |
 | `metamorphic*.json` | Floors against themselves, turned, moved and relabeled | [Whole factories](I4sim-tests-metamorphic#whole-factories) |
 | `head-on.json`, `make-way.json` | Long runs with every policy on | The standstills that right of way and make way were made for |
+| `paths.json` | Today's routes on five floors, thirty seeds | How much movers turn, as the starting point for smoother routes. Its variant `smoothed` is still empty, so the experiment does not pass |
 | `disruption-smoke.json` | One floor undisturbed, with a broken mover and a stopped station, and with a closed aisle and a rush | Scripted [disruptions](I4sim-disruptions) in an experiment |
 
 Files with `smoke` in the name are small versions that CTest runs, to check that the tool and the comparison work. The others you start yourself.

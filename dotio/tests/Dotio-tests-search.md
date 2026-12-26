@@ -8,6 +8,7 @@ When enemies [hunt as a group](Dotio-pursuit), they think ahead and try to cut y
 - [In the real game](#in-the-real-game)
 - [Two enemies: level 2](#two-enemies-level-2)
 - [Three and four: levels 3 and 4](#three-and-four-levels-3-and-4)
+- [Why it is off by default](#why-it-is-off-by-default)
 - [What it costs](#what-it-costs)
 
 [Dotio tests](Dotio-tests) · [Dotio](Dotio) · [Documentation index](Home)
@@ -44,7 +45,7 @@ In the capture game the search halves the gap. With one enemy it went from 3.50 
 
 In the real game you notice much less of it. On HARD nearly every chase already succeeded within a few seconds, so there was little left to win. Nothing got worse either: chases succeed as often as before and enemies do not get stuck more.
 
-On EASY and MEDIUM chases did become shorter, perhaps by more than was allowed there. The search might make those two difficulties harder than they are meant to be. That has to be corrected before it can be switched on for everyone, so for now level 0 is the default.
+On EASY and MEDIUM chases did become shorter, perhaps by more than was allowed there. A later run, with smoothed routes and other mazes, stayed within the limits.
 
 ## Three and four: levels 3 and 4
 
@@ -53,6 +54,19 @@ These levels let more enemies search together, and use another way of searching,
 They were compared with level 2. In the capture game the gap became another 11.2 percent smaller at level 3 and 8.9 at level 4. In the real game chases took 2 to 3.4 percent *longer* than at level 2, measured over 120 mazes. So more enemies in the search do not make a better hunt there by themselves.
 
 Is the other way of searching worth having? With three enemies it caught the player 3.8 percent sooner than alpha-beta did with the same number of positions, over 500 mazes. That is not much, but it is certain enough to use it from three enemies on.
+
+## Why it is off by default
+
+The search [judges a position](Dotio-pursuit#thinking-ahead) by three things: how much room you have left (`territory`), how many ways out are in it (`exits`), and how far away the enemies are (`distance`). In the game only the distance counts. Would other weights hunt better? The harness [searched for them](Tools-bench-tuning) and tried 120 sets at level 2. None made chases ten percent shorter, and the best was not shown to beat the game's own weights. So those stayed.
+
+Then level 2 itself was judged, for everyone. The limits were fixed beforehand and two hundred new starts were played:
+
+| Question | Limit | Result |
+| --- | --- | --- |
+| Capture game: the gap | Certainly more than 25 percent smaller | −43.7%, range −66.5 to −24.0: not certain enough |
+| HARD: length of a chase, for each player | At most 5 percent longer | Passes |
+
+The first one misses by a hair, and a miss is a miss: a limit that moves after the result proves nothing. So level 0 stays the default, and `verdict-capture.json` goes on failing as the record of it.
 
 ## What it costs
 

@@ -10,6 +10,7 @@ An experiment is a small text file. It names what to play, for how long, with wh
 - [Proving that nothing changed](#proving-that-nothing-changed)
 - [Repeating one run](#repeating-one-run)
 - [Exit codes](#exit-codes)
+- [Running it on GitHub](#running-it-on-github)
 
 [Experiment harness](Tools-bench) · [Documentation index](Home)
 
@@ -64,7 +65,7 @@ Use a release build; a debug build gives the same results many times slower. The
 | `--log DIR` | Write each run's [run log](Shared-diagnostics) as JSON lines; only i4sim takes a log |
 | `--variant`, `--scenario`, `--seed` | Play only these; each may be repeated |
 
-A comparison with a baseline leaves out the runs that a filter removed.
+A comparison with a baseline leaves out the runs that a filter removed. A gate that judges [each scenario by itself](Tools-bench-gates#judging-each-scenario-by-itself) names the scenarios it could not judge.
 
 ## What it writes
 
@@ -114,3 +115,15 @@ A lab may also check rules while it plays, such as "two robots never overlap". I
 | 1 | `--compare` or `--recorded` found a difference, or a candidate is worse. With gates also when a candidate is better where it had to stay equal |
 | 2 | The input is wrong, a run failed, or a run broke one of the lab's rules |
 | 3 | A candidate is inconclusive: there were too few runs, or they differed too much, to say |
+
+## Running it on GitHub
+
+A large experiment can keep your computer busy for hours. The *Bench* workflow, [bench.yml](https://github.com/SMB-M87/Kinetra-Lab/blob/main/.github/workflows/bench.yml), runs it on a machine of GitHub instead. Push a branch whose name begins with `bench/`, and name the file in the message of its last commit:
+
+```text
+Bench: labs/dotio/experiments/verdict-routes.json --scenario hard:mixed
+```
+
+Each such line becomes a job of its own. The filters are optional. The line may also name a [tuning file](Tools-bench-tuning), which takes none. You can start the workflow by hand too, with the files separated by `;`.
+
+The report appears in the summary of the run and the tables in its log. A verdict against the candidate is a warning there and not a red job. A job may take almost six hours. An experiment writes its results only after its last run, so one that takes longer leaves nothing.

@@ -41,7 +41,9 @@ An experiment is a small JSON file with three things in it.
 
 - `"wander": "path"` lets them [wander](Dotio-movement#wandering-without-a-plan) along routes;
 - `"strength": 2` lets them [hunt as a group](Dotio-pursuit), at that level;
-- `"paths"` [smooths their routes](Dotio-tests-paths);
+- `"weights"` says what a position is worth in that search: `territory`, `exits` and `distance`;
+- `"presets"` changes the `movement` and `pursuitCycles` of a difficulty;
+- `"paths"` chooses [how their routes are smoothed](Dotio-tests-paths), or not at all;
 - `"forces"` changes how hard they push in each state.
 
 **The seeds:** in which mazes. Every variant plays the same ones, so a difficult maze is difficult for all.
@@ -56,11 +58,13 @@ They are in [labs/dotio/experiments](https://github.com/SMB-M87/Kinetra-Lab/tree
 - `wander.json`: wandering by drifting against wandering along routes, on EASY, MEDIUM and HARD.
 - `smoke.json`: two mazes of ten seconds. It only shows that experiments work, and runs along with the ordinary tests.
 - `soak.json`: one maze for almost half an hour of game time, to see that a long round holds.
-- `paths.json` and `paths-methods.json`: [do smoothed routes look better?](Dotio-tests-paths)
+- `paths.json`, `paths-methods.json` and `verdict-routes*.json`: [do smoothed routes look better?](Dotio-tests-paths)
 - `game-hard.json`, `game-band.json` and `capture.json`: [does group hunting work?](Dotio-tests-search)
 - `strength-hard.json`, `strength-capture.json` and `search-methods.json`: the same question for its two highest levels.
+- `search-tuning.json`, the files in `tuning/` and the other `verdict-*.json`: [can the search be tuned, and is level 2 good enough for everyone?](Dotio-tests-search#why-it-is-off-by-default)
+- `presets-sweep.json`: other values for EASY and MEDIUM at level 2. It has not been run.
 
-Some of them have *gates*: limits that decide whether the new way passes. Dotio has no single number that says how good a game is, so such an experiment sets a limit for each thing that matters.
+Some of them have *gates*: limits that decide whether the new way passes. Dotio has no single number that says how good a game is, so such an experiment sets a limit for each thing that matters. The description in a `verdict-*.json` file says when it was run and what came out. Its mazes are then used up: a new verdict needs seeds that nothing has been chosen on.
 
 ## Checking that nothing changed
 

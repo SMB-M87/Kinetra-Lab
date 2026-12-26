@@ -7,6 +7,7 @@ The normal verdict asks whether a candidate is better. Sometimes that is the wro
 - [What a gate does](#what-a-gate-does)
 - [The four rules](#the-four-rules)
 - [Which rule to choose](#which-rule-to-choose)
+- [Judging each scenario by itself](#judging-each-scenario-by-itself)
 - [Several gates and findings](#several-gates-and-findings)
 - [What is refused](#what-is-refused)
 - [Checking that a gate can fail](#checking-that-a-gate-can-fail)
@@ -48,6 +49,23 @@ The bound of `not_worse` is the larger of two: `floor`, a fixed amount, and `rel
 
 Demo's check of its own time step uses `equivalent` for contact, not `not_worse`. A coarse step can jump over a touch that lasts one fine step, so *fewer* touches there may be a fault and not a gain.
 
+## Judging each scenario by itself
+
+A gate normally looks at all scenarios together, so a gain in one can hide a loss in another. Motion values for Demo once passed "trips not worse than 1 %" while the scene Circle lost a sixth of its trips. With `scenarios` a gate judges each one apart, and passes only when every one passes:
+
+```json
+{"metric": "pursuit_s", "rule": "not_worse", "relative": 0.05, "scenarios": "each"}
+```
+
+Instead of `"each"` you may give a list of names. One gate of each kind may stand on the same measure: one for all scenarios together and one per scenario. `at_most` takes no `scenarios`, since it already holds in every run.
+
+**When a scenario did not run.** If you [filter a run](Tools-bench-run#running-it), such a gate judges only what was played. The terminal and the report then name the rest: `not judged: hard (did not run)`. The verdict and the exit code count only what ran, so a filtered run that passes is not the whole experiment passing. A gate over all scenarios together does not give this warning.
+
+**When everything is zero.** No contacts at all is the best result there is. No finished chases means that nothing was measured. So each lab says for each measure what its zero means:
+
+- *Zero means none*, as for contacts. Zero on both sides passes `not_worse` and `equivalent`, never `better`.
+- *Zero may mean not measured*, as for the length of a chase. Zero on both sides leaves that scenario out, and the report names it. If nothing is left, the gate is *inconclusive*. So it is when only one side is zero and less would be better: a candidate that never ends a chase must not win with the shortest chases.
+
 ## Several gates and findings
 
 An experiment often asks several things at once. The gates are read in their order. The first one that comes out *better* or *worse* gives the verdict, otherwise the first *inconclusive* one. The report names that gate and every other that did not pass, and the terminal prints each:
@@ -68,11 +86,12 @@ half-turn against floor: equivalent; finding: better on tier 1 (steering_contact
 
 A wrong gate stops the harness before the first run, so an hour of computing is never spent on a typing mistake. Refused are:
 
-- a measure the lab does not have, or the same one twice;
+- a measure the lab does not have, or the same one twice in the same kind of gate;
 - a rule that does not exist;
 - a field that belongs to another rule, such as `margin` under `at_most`;
 - `not_worse` without `floor` and `relative`, or with both at zero;
-- `at_most` without a `limit` of zero or more;
+- `at_most` without a `limit` of zero or more, or with `scenarios`;
+- a name in `scenarios` that the experiment does not play;
 - the old single `gate` object; the list `gates` took its place, and the message says so.
 
 Dotio and Evo have no usual verdict, so their experiments compare only when they have gates. With a `baseline` and no gates such an experiment runs, but compares nothing, and `compare` refuses its outputs.
