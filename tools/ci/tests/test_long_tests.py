@@ -170,6 +170,9 @@ def suite_sources() -> dict[str, list[Path]]:
     for directory, arguments in commands("kinetra_add_doctest"):
         sources = [argument for argument in arguments if argument.endswith(".cpp")]
         suites[arguments[0]] = [directory / source for source in sources]
+    for directory, arguments in commands("target_sources"):
+        if arguments[0] in suites:
+            suites[arguments[0]] += [directory / source for source in arguments if source.endswith(".cpp")]
     return suites
 
 
