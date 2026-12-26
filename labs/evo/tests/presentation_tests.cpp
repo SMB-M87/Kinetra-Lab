@@ -3413,9 +3413,22 @@ TEST_CASE(
         session->render(runtime);
         const auto with = runtime.reader().frame();
         const auto subject = runtime.camera.world_to_screen(application.scene_place());
+        input.move_to(box->center());
+        advance(0);
+        session->render(runtime);
+        const auto pointed_at = runtime.reader().frame();
+        int marks = 0;
+        const int below_bar = static_cast<int>(evo::chrome_bottom(application, window)) * with.height /
+                              static_cast<int>(window.y);
+        for (int y = below_bar; y < with.height; ++y)
+            for (int x = 0; x < with.width; ++x)
+                marks += pointed_at.pixel(x, y) != with.pixel(x, y) ? 1 : 0;
+        CHECK_MESSAGE(marks == 0, "the hand shows no place under the caption");
         application.set_documentary(false);
         advance(0);
         REQUIRE_FALSE(place());
+        input.move_to({0, 0});
+        advance(0);
         session->render(runtime);
         const auto without = runtime.reader().frame();
         REQUIRE(without.width == with.width);

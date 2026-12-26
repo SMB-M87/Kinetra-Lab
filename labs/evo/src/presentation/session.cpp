@@ -100,7 +100,16 @@ class EvoSession final : public Session {
         return !controls_.shown() && placed_hand(application_, camera.viewport, &controls_, theme_).over(at);
     }
 
+    bool on_caption(kinetra::Vec2 at) const {
+        const auto *caption = documentary_.caption();
+        return caption && caption->box.contains(at);
+    }
+
     bool on_meadow(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
+        return !on_caption(at) && on_open_ground(at, camera);
+    }
+
+    bool on_open_ground(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
         const kinetra::Aabb point{at, at};
         return !on_lab_chrome(application_, at, camera.viewport, &controls_, theme_) &&
                !on_hand(at, camera) && !on_chrome(at, camera) &&
@@ -348,9 +357,9 @@ class EvoSession final : public Session {
         const auto eye = eye_of(camera);
         commands.next_cluster = actions[PlayAction::next_cluster].started;
         const auto drags_meadow = [&](const kinetra::Finger &finger) {
-            return finger.down && !controls_.holds(finger.id) && on_meadow(finger.start, camera);
+            return finger.down && !controls_.holds(finger.id) && on_open_ground(finger.start, camera);
         };
-        const bool mouse_drags_meadow = actions.dragging && on_meadow(*actions.drag_from, camera);
+        const bool mouse_drags_meadow = actions.dragging && on_open_ground(*actions.drag_from, camera);
         const auto dragging_finger = std::ranges::find_if(input.fingers, drags_meadow);
         if (actions.panning && (mouse_drags_meadow || dragging_finger != input.fingers.end())) {
             commands.drag = actions.pan;
@@ -409,20 +418,25 @@ class EvoSession final : public Session {
             return commands;
         }
         const bool pressed = actions.point.started && (on_toolbar || !on_legend(at, camera));
-        const auto *caption = documentary_.caption();
-        const bool on_caption = caption && caption->box.contains(at) && !on_toolbar && !over_brain;
-        if (pressed && (on_toolbar || over_brain || on_caption))
+        const bool told = on_caption(at) && !on_toolbar && !over_brain;
+        if (pressed && (on_toolbar || over_brain || told))
             application_.give_camera_back();
-        if (pressed && on_caption)
+        if (pressed && told)
             return commands;
         if (pressed && over_brain && panel.name_button.overlaps(pointer)) {
             name_draft_ = std::string(application_.selected_name());
             return {};
         }
         commands.zoom_steps = actions.zoom;
-        if (long_pressed && on_meadow(long_pressed->at, camera)) {
+        const auto use_hand = [&](kinetra::Vec2 place) {
+            if (on_caption(place))
+                application_.give_camera_back();
+            else
+                commands.hand = eye.ground(place);
+        };
+        if (long_pressed && on_open_ground(long_pressed->at, camera)) {
             spent_touches_.push_back(long_pressed->touch);
-            commands.hand = eye.ground(long_pressed->at);
+            use_hand(long_pressed->at);
             return commands;
         }
         const auto available = application_.available_tools();
@@ -445,7 +459,7 @@ class EvoSession final : public Session {
                 landing = finger.position;
                 landing_touch = finger.went_down;
             }
-        if (landing && on_meadow(*landing, camera)) {
+        if (landing && on_open_ground(*landing, camera)) {
             for (std::size_t index = 0; index < hand_tools.size(); ++index)
                 if (holding[index])
                     held = hand_tools[index];
@@ -453,7 +467,7 @@ class EvoSession final : public Session {
         if (held) {
             spent_touches_.push_back(landing_touch);
             commands.pick = held;
-            commands.hand = eye.ground(*landing);
+            use_hand(*landing);
             return commands;
         }
         if (pressed && !on_toolbar) {
@@ -471,7 +485,7 @@ class EvoSession final : public Session {
         }
         if (input.right_clicked && !over_brain && !on_toolbar && !on_chrome(input.mouse, camera) &&
             !on_lab_chrome(application_, input.mouse, camera.viewport, &controls_, theme_))
-            commands.hand = eye.ground(input.mouse);
+            use_hand(input.mouse);
         return commands;
     }
 

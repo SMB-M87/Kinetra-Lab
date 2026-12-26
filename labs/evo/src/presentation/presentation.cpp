@@ -1452,7 +1452,8 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
         draw_caption(runtime, *caption);
     const auto *whole = application.whole_brain();
     const bool of_line = application.one_line();
-    const bool hand_shown = !settings.visible() && !name_draft && !explaining;
+    const bool hand_shown =
+        !settings.visible() && !name_draft && !explaining && !(caption && caption->box.contains(input.mouse));
     draw_drought_mark(runtime, application,
                       hand_shown && application.hand_tool == HandTool::drought &&
                           application.world().drought_ticks() == 0 &&
