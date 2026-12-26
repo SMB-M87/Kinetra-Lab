@@ -96,6 +96,23 @@ Simulation waves() {
     return simulation;
 }
 
+Simulation doors() {
+    SceneLayout layout;
+    layout.radius = 0.45f;
+    layout.walls = {Wall::box({0, 5}, {0.35f, 9}), Wall::box({0, -6}, {0.35f, 2}),
+                    Wall::box({0, -11}, {0.35f, 3}), Wall::circle({8, 6}, 1)};
+    layout.walls[1].name = "south";
+    layout.walls[3].name = "round";
+    layout.rules = {
+        {.at = 0.5f, .every = 4, .enter = {.agents = 5, .area = {{-21, -8}, {-17, 0}}, .stops = {{12, -6}}}},
+        {.at = 3, .every = 5, .open = OpenPlan{"south", 2.5f}},
+        {.at = 1, .every = 3, .times = 4, .open = OpenPlan{"round", 1}}};
+    Simulation simulation(layout, 11, "Doors");
+    simulation.set_passing(true);
+    simulation.tuning().paths.flow_fields = true;
+    return simulation;
+}
+
 }
 
 TEST_CASE("a demo snapshot taken at any tick goes on as the run does") {
@@ -248,32 +265,46 @@ TEST_CASE("a demo snapshot refuses flow field lines of the old length and a walk
                          std::runtime_error);
 }
 
-TEST_CASE("a demo snapshot saved before the walk of the flow fields is refused by its version (#247)") {
+TEST_CASE("a demo snapshot saved before the walk of the flow fields or before the doors is refused by its "
+          "version (#247, #911)") {
     Simulation simulation(0, 5, Scenario::rally);
     for (int at = 0; at < 30; ++at)
         frame(simulation, {});
     const auto text = snapshot_of(simulation, 30);
     REQUIRE_NOTHROW(restored(text));
-    auto layout = text;
-    for (const std::string name : {"tuning.paths", "counts"}) {
-        CAPTURE(name);
-        const auto line = layout.find("\n" + name + " ");
-        REQUIRE(line != std::string::npos);
-        const auto end = layout.find('\n', line + 1);
-        const auto last = layout.rfind(' ', end);
-        REQUIRE(last > line + name.size() + 1);
-        layout.erase(last, end - last);
-    }
+    const auto shortened = [](std::string layout, const std::vector<std::string> &names) {
+        for (const auto &name : names) {
+            CAPTURE(name);
+            const auto line = layout.find("\n" + name + " ");
+            REQUIRE(line != std::string::npos);
+            const auto end = layout.find('\n', line + 1);
+            const auto last = layout.rfind(' ', end);
+            REQUIRE(last > line + name.size() + 1);
+            layout.erase(last, end - last);
+        }
+        return layout;
+    };
+    const std::vector<std::string> of_the_walk{"tuning.paths", "counts"};
+    const auto without_walk = shortened(text, of_the_walk);
+    auto without_doors = shortened(text, {"rules"});
+    const std::string no_doors = "\ndoors 0";
+    const auto doors_line = without_doors.find(no_doors + '\n');
+    REQUIRE(doors_line != std::string::npos);
+    without_doors.erase(doors_line, no_doors.size());
+    const auto without_both = shortened(without_doors, of_the_walk);
     const auto as_version = [](const std::string &from, std::uint32_t older, const std::string &tag) {
         const auto at = from.find(tag);
         REQUIRE(at != std::string::npos);
         const auto number = at + tag.size();
         return from.substr(0, number) + std::to_string(older) + from.substr(from.find(' ', number));
     };
-    REQUIRE(snapshot_version == 3);
-    for (const std::uint32_t older : {1u, 2u}) {
+    REQUIRE(snapshot_version == 4);
+    for (const auto &[older, layout] : {std::pair{1u, without_both}, std::pair{2u, without_both},
+                                        std::pair{3u, without_doors}, std::pair{3u, without_walk}}) {
         CAPTURE(older);
-        const auto refusal = "version " + std::to_string(older) + " is not supported, only 3";
+        CAPTURE((layout == without_doors));
+        CHECK_THROWS_AS(restored(layout), std::runtime_error);
+        const auto refusal = "version " + std::to_string(older) + " is not supported, only 4";
         const auto state = as_version(layout, older, "demo-state ");
         CHECK_THROWS_WITH_AS(restored(state), doctest::Contains(("Invalid demo state: " + refusal).c_str()),
                              std::runtime_error);
@@ -314,8 +345,27 @@ TEST_CASE("a demo snapshot refuses a version before and after its own whatever f
     }
 }
 
-TEST_CASE("a demo snapshot of version 3 keeps the number of values on its lines (#247)") {
-    REQUIRE(snapshot_version == 3);
+namespace {
+
+using Counts = std::vector<std::size_t>;
+
+std::map<std::string, Counts> values_per_line(const Simulation &simulation) {
+    std::istringstream lines(state_of(simulation));
+    std::map<std::string, Counts> values;
+    for (std::string line; std::getline(lines, line);) {
+        std::istringstream words(line);
+        std::string tag;
+        words >> tag;
+        values[tag].push_back(std::size_t(
+            std::distance(std::istream_iterator<std::string>(words), std::istream_iterator<std::string>())));
+    }
+    return values;
+}
+
+}
+
+TEST_CASE("a demo snapshot of version 4 keeps the number of values on its lines (#247)") {
+    REQUIRE(snapshot_version == 4);
     Simulation simulation(0, 5, Scenario::rally);
     simulation.tuning().paths.flow_fields = true;
     const auto on_and_off_field = [&] {
@@ -325,16 +375,7 @@ TEST_CASE("a demo snapshot of version 3 keeps the number of values on its lines 
     for (int at = 0; at < 3600 && !on_and_off_field(); ++at)
         frame(simulation, {});
     REQUIRE(on_and_off_field());
-    std::istringstream lines(state_of(simulation));
-    std::map<std::string, std::vector<std::size_t>> values;
-    for (std::string line; std::getline(lines, line);) {
-        std::istringstream words(line);
-        std::string tag;
-        words >> tag;
-        values[tag].push_back(std::size_t(
-            std::distance(std::istream_iterator<std::string>(words), std::istream_iterator<std::string>())));
-    }
-    using Counts = std::vector<std::size_t>;
+    auto values = values_per_line(simulation);
     CHECK(values["demo-state"] == Counts{5});
     CHECK(values["tuning.motion"] == Counts{13});
     CHECK(values["tuning.wander"] == Counts{4});
@@ -349,6 +390,34 @@ TEST_CASE("a demo snapshot of version 3 keeps the number of values on its lines 
         const std::size_t field_heading = agents[i].on_field() ? 2 : 0;
         CHECK(values["agent"][i] == 15 + activity + field_heading);
     }
+    CHECK(values["rules"] == Counts{5});
+    CHECK(values["doors"] == Counts{1});
+    CHECK(values["door"].empty());
+    CHECK(values["travellers"] == Counts{1});
+}
+
+TEST_CASE("a demo snapshot of version 4 keeps the number of values on the lines of its doors (#911)") {
+    REQUIRE(snapshot_version == 4);
+    auto simulation = doors();
+    for (int at = 0; at < 200; ++at)
+        frame(simulation, {});
+    const auto travellers = simulation.rules().travellers().size();
+    REQUIRE(travellers > 0);
+    REQUIRE(simulation.rules().doors().size() == 2);
+    auto values = values_per_line(simulation);
+    CHECK(values["rules"] == Counts{5});
+    CHECK(values["rule"] == Counts{10, 10, 10});
+    CHECK(values["rule.stops"] == Counts{3, 1, 1});
+    CHECK(values["rule.opens"] == Counts{1, 2, 2});
+    CHECK(values["rule.wall"] == Counts{1 + std::string("south").size(), 1 + std::string("round").size()});
+    CHECK(values["doors"] == Counts{1});
+    CHECK(values["door"] == Counts{2, 2});
+    CHECK(values["door.name"] == Counts{1 + std::string("south").size(), 1 + std::string("round").size()});
+    CHECK(values["travellers"] == Counts{1});
+    CHECK(values["traveller"] == Counts(travellers, 6));
+    const auto bodies = simulation.bodies().world().bodies().size();
+    const auto walls = simulation.streamer().loaded().size();
+    CHECK(values["body"].size() == bodies + walls + simulation.rules().doors().size());
 }
 
 TEST_CASE("a demo snapshot taken while agents steer by a flow field goes on as the run did (#247)") {
@@ -573,27 +642,6 @@ TEST_CASE("a demo snapshot taken in the middle of a wave goes on as the run does
         REQUIRE(state_of(again) == state_of(ran_on));
         REQUIRE(ran_on.population().agents().size() != simulation.population().agents().size());
     }
-}
-
-namespace {
-
-Simulation doors() {
-    SceneLayout layout;
-    layout.radius = 0.45f;
-    layout.walls = {Wall::box({0, 5}, {0.35f, 9}), Wall::box({0, -6}, {0.35f, 2}),
-                    Wall::box({0, -11}, {0.35f, 3}), Wall::circle({8, 6}, 1)};
-    layout.walls[1].name = "south";
-    layout.walls[3].name = "round";
-    layout.rules = {
-        {.at = 0.5f, .every = 4, .enter = {.agents = 5, .area = {{-21, -8}, {-17, 0}}, .stops = {{12, -6}}}},
-        {.at = 3, .every = 5, .open = OpenPlan{"south", 2.5f}},
-        {.at = 1, .every = 3, .times = 4, .open = OpenPlan{"round", 1}}};
-    Simulation simulation(layout, 11, "Doors");
-    simulation.set_passing(true);
-    simulation.tuning().paths.flow_fields = true;
-    return simulation;
-}
-
 }
 
 TEST_CASE("a demo snapshot keeps the doors that are open and when they close (#911)") {
