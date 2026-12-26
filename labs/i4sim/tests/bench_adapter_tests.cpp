@@ -544,6 +544,35 @@ TEST_CASE("planning without following it leaves the run alone and keeps every pl
     CHECK_THROWS_WITH(parse_variant_planning(R"({"planOnly": 1})", "x"), "x.planOnly must be true or false");
 }
 
+TEST_CASE("planning without following it leaves a run with every other planning switch on alone") {
+    const std::string switches = R"("waitForGraph": true, "detourClearance": true, "assignment": "together")";
+    const std::string rest =
+        R"("profile": "reciprocal", "makeWay": true, "departureCheck": true, "geometry": {"guaranteedAvoidance": true})";
+    const auto bench = adapter({"1680x960+", "3840x2400"},
+                               {{"a", "{" + rest + R"(, "planning": {)" + switches + "}}"},
+                                {"b", "{" + rest + R"(, "planning": {"planOnly": true, )" + switches + "}}"}},
+                               60);
+    for (const auto &variant : bench.variants()) {
+        REQUIRE(variant.settings.planning.wait_for_graph);
+        REQUIRE(variant.settings.planning.detour_clearance);
+        REQUIRE(variant.settings.planning.assignment == WorkAssignment::together);
+        REQUIRE(guaranteed_avoidance(variant.settings));
+    }
+    for (std::size_t floor = 0; floor < 2; ++floor) {
+        CAPTURE(floor);
+        const auto without = bench.run({.variant = 0, .scenario = floor, .seed = 3}, std::nullopt);
+        auto with = bench.run({.variant = 1, .scenario = floor, .seed = 3}, std::nullopt);
+        CHECK(with.plan_only.counts.arrivals > 0);
+        CHECK(with.plan_only.conflicts == 0);
+        CHECK(with.contacts == 0);
+        with.plan_only = {};
+        std::ostringstream first, second;
+        bench.write_values(first, without);
+        bench.write_values(second, with);
+        CHECK(first.str() == second.str());
+    }
+}
+
 TEST_CASE("the summary adds up and bounds the runs of each variant") {
     const auto bench = adapter({"test-environment"}, {{"a", "{}"}, {"b", "{}"}, {"c", "{}"}});
     const auto runs =
