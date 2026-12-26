@@ -313,7 +313,7 @@ TickContext Simulation::tick_context(float dt, const PlayerControl &control, boo
 
 void Simulation::update(float dt, const PlayerControl &control) {
     validate(tuning_);
-    if (rules_.run(dt, {bodies_, streamer_, population_, passing_adapter(), selection_})) {
+    if (rules_.run(dt, {bodies_, streamer_, population_, walker_, passing_adapter(), selection_})) {
         record_.forget();
         steering_inputs_ = {};
     }

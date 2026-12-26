@@ -2,6 +2,7 @@
 
 #include "evo/configuration.h"
 #include "evo/inspection.h"
+#include "evo/presentation/births_deaths.h"
 #include "evo/presentation/creature_files.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/newcomer_view.h"
@@ -52,6 +53,7 @@ constexpr std::string_view naming_keys = "ENTER SAVE   ESC CANCEL";
 
 constexpr auto tribe_colors = kinetra::ui::default_theme().colors.categories;
 
+constexpr float end_share = 0.14f, end_glyph_width = 7;
 constexpr Color drought_color{0.86f, 0.74f, 0.42f};
 constexpr Color clock_by_night{0.95f, 0.75f, 0.35f};
 
@@ -556,6 +558,19 @@ void draw_census(Runtime &runtime, const Application &application, const CensusL
                                 layout.rates[row].center().y -
                                     kinetra::ui::text_height(theme, kinetra::ui::TextRole::body) * scale / 2},
                                scale, theme.colors.value);
+    for (std::size_t end = 0; end < layout.ends.size(); ++end) {
+        const auto place = layout.ends[end];
+        const auto color = life_mark_color(census_ends[end]);
+        const float height = kinetra::ui::text_height(theme, kinetra::ui::TextRole::body) * scale;
+        kinetra::draw_glyph(runtime, births_deaths_look::cause_glyphs[end],
+                            {place.left(), place.center().y - 3.5f * scale}, scale, color);
+        const auto number = fixed(static_cast<double>(panel.ends_per_minute[end]), 0);
+        const float left = place.left() + end_glyph_width * scale;
+        const float wide = kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, number) * scale;
+        const float fit = std::min(1.f, (place.right() - left) / std::max(1.f, wide));
+        kinetra::ui::draw_text(runtime, theme, kinetra::ui::TextRole::body, number,
+                               {left, place.center().y - height * fit / 2}, scale * fit, color);
+    }
 }
 
 namespace {
@@ -687,6 +702,8 @@ CensusPanel census_panel(const Application &application) {
         const float per_minute = 60.f / static_cast<float>(span);
         panel.births_per_minute = static_cast<float>(last.births - first.births) * per_minute;
         panel.deaths_per_minute = static_cast<float>(last.deaths - first.deaths) * per_minute;
+        for (std::size_t end = 0; end < panel.ends_per_minute.size(); ++end)
+            panel.ends_per_minute[end] = static_cast<float>(last.ends[end] - first.ends[end]) * per_minute;
     }
     return panel;
 }
@@ -735,6 +752,12 @@ CensusLayout census_layout(const CensusPanel &panel, const kinetra::ui::Theme &t
     }
     for (auto &rate : layout.rates)
         rate = {{inner_left, next()}, {inner_width, row}};
+    const auto &deaths = layout.rates.back();
+    const float end_width = end_share * inner_width;
+    for (std::size_t end = 0; end < layout.ends.size(); ++end)
+        layout.ends[end] = {
+            {deaths.right() - static_cast<float>(layout.ends.size() - end) * end_width, deaths.top()},
+            {end_width - gap / 2, row}};
     return layout;
 }
 
@@ -1311,11 +1334,9 @@ void draw_overlay_legend(Runtime &runtime, const Application &application, const
     kinetra::ui::legend(frame, rect, "Overlays", rows, legend, "evo.overlay.legend");
 }
 void draw_chronicle(Runtime &runtime, const Application &application, const FeedLayout &layout) {
-    const auto &world = application.world();
     const auto &theme = kinetra::ui::overlay_theme(runtime);
     const float scale = kinetra::DebugMenu::scale(runtime.camera.viewport);
-    const auto feed = chronicle_feed(world.chronicle(), static_cast<float>(world.seconds()),
-                                     world.settings().tick_seconds, theme.motion);
+    const auto feed = chronicle_feed(application, theme.motion);
     const kinetra::Input none{};
     kinetra::ui::FrameState state;
     kinetra::ui::Frame frame(none, theme, scale, state, &runtime);
@@ -1325,7 +1346,7 @@ void draw_chronicle(Runtime &runtime, const Application &application, const Feed
     for (const auto &entry : feed)
         widest = std::max(widest, kinetra::ui::text_width(theme, role, feed_time(entry.seconds)));
     const float time_width = (widest + 2 * theme.metrics.gap) * scale;
-    for (std::size_t index = 0; index < feed.size(); ++index) {
+    for (std::size_t index = 0; index < std::min(feed.size(), layout.rows.size()); ++index) {
         const auto &entry = feed[index];
         const auto &row = layout.rows[index];
         const float y = row.center().y - kinetra::ui::text_height(theme, role) * scale / 2;
@@ -1333,7 +1354,8 @@ void draw_chronicle(Runtime &runtime, const Application &application, const Feed
         kinetra::ui::draw_text(runtime, theme, role, feed_time(entry.seconds), {row.left(), y}, scale,
                                faded(theme.colors.dim));
         kinetra::ui::draw_text(runtime, theme, role,
-                               feed_origin(application, entry.tribe) + " " + entry.words,
+                               (entry.teller.empty() ? feed_origin(application, entry.tribe) : entry.teller) +
+                                   " " + entry.words,
                                {row.left() + time_width, y}, scale,
                                faded(entry.discovery ? theme.colors.accent : theme.colors.text));
     }
@@ -1570,16 +1592,20 @@ void explain_discs(kinetra::ui::Frame &frame, const Application &application, co
     const auto layers = shown_layers(application);
     if (layers.senses)
         for (const auto *creature : overlays.drawn)
-            disc(creature->position, overlays.reach * creature->body.size, "evo.layer.senses");
+            disc(creature->position,
+                 overlays.reach * creature->body.size * scale_of(*creature, settings).grown,
+                 "evo.layer.senses");
     for (const auto *listener : overlays.listeners)
         explain_ring(frame, eye, listener->position, listener_ring * settings.creature_radius,
                      creature_rise(*listener, settings).top(), "evo.object.listener");
     if (chosen) {
         const float own = settings.creature_radius * chosen->body.size;
         if (overlays.inspected)
-            disc(*overlays.at, own * (1 + settings.sense.radii), "evo.object.reach");
-        explain_ring(frame, eye, *overlays.at, own * 1.5f, creature_rise(*chosen, settings).top(),
-                     "evo.object.selection");
+            disc(*overlays.at, own * scale_of(*chosen, settings).grown * (1 + settings.sense.radii),
+                 "evo.object.reach");
+        explain_ring(frame, eye, *overlays.at,
+                     settings.creature_radius * shown_size(*chosen, settings) * 1.5f,
+                     creature_rise(*chosen, settings).top(), "evo.object.selection");
     }
     if (layers.terrain && !world.open_terrain())
         for (const auto &rock : world.rocks())
@@ -1627,7 +1653,7 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
             if (const auto goal = world.attractor_of(*creature))
                 segment(creature->position, *goal, "evo.layer.goals");
         if (layers.velocity) {
-            const float own = overlays.reach * creature->body.size;
+            const float own = overlays.reach * creature->body.size * scale_of(*creature, settings).grown;
             const auto arrow = kinetra::arrow_vector(
                 creature->velocity, settings.max_speed * scale_of(creature->body).speed, own);
             segment_on(*creature, creature->position, creature->position + arrow, "evo.layer.velocity");
@@ -1657,6 +1683,44 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
         if (state.mind)
             if (const auto line = attention_line(world, *chosen, state.objects, state.thought.attention))
                 segment(line->from, line->to, "evo.brain.attention");
+    }
+}
+
+void explain_grass(kinetra::ui::Frame &frame, const World &world, const kinetra::SceneCamera &eye,
+                   kinetra::Aabb floor) {
+    for (const auto &blade : grass_blades(world, eye, floor)) {
+        const std::array core{blade.from, blade.to};
+        frame.explain_world(core, blade.width, "evo.object.grass");
+    }
+}
+
+void explain_births_deaths(kinetra::ui::Frame &frame, const Application &application,
+                           const kinetra::SceneCamera &eye, kinetra::Aabb floor) {
+    const auto segment = [&](Vec2 from, Vec2 to, float half, std::string_view card) {
+        const std::array core{from, to};
+        frame.explain_world(core, half, card);
+    };
+    for (const auto &body : fallen_bodies(application, eye, floor)) {
+        const auto card = body_card(body.carcass.cause, body.eaten_empty);
+        frame.explain_world(body.core(), body.half_width, card);
+        if (const auto &mark = body.mark) {
+            const std::array box{mark->at({-1, -1}), mark->at({1, -1}), mark->at({1, 1}), mark->at({-1, 1})};
+            frame.explain_world(box, 0, card);
+        }
+    }
+    for (const auto &child : young_children(application, floor)) {
+        if (child.parent && !application.sees(SeeLayer::family))
+            segment(*child.parent, child.at, births_deaths_look::line_card, "evo.object.parent_line");
+        if (!child.ring)
+            continue;
+        constexpr int ring_parts = 24;
+        const kinetra::Rotation part{kinetra::radians(360.f / ring_parts)};
+        Vec2 arm{births_deaths_look::ring_radius, 0};
+        for (int index = 0; index < ring_parts; ++index) {
+            const Vec2 next = kinetra::rotated(arm, part);
+            segment(child.at + arm, child.at + next, births_deaths_look::line_card, "evo.object.birth_ring");
+            arm = next;
+        }
     }
 }
 
@@ -1889,18 +1953,29 @@ void place_details(StatisticsSheet &sheet, const Application &application, Vec2 
         sheet.census = std::move(census);
     }
     float right = viewport.x - side;
-    if (world.settings().settling && !world.chronicle().empty()) {
-        auto feed =
-            feed_layout(std::min(feed_length, world.chronicle().size()), theme, scale, {right, bottom});
-        if (feed.bounds.top() >= ceiling && feed.bounds.left() >= left &&
-            !on_brain(feed.bounds.top(), feed.bounds.right())) {
-            right = feed.bounds.left() - margin;
-            sheet.chronicle = std::move(feed);
+    const std::size_t of_world = world.settings().settling ? world.chronicle().size() : 0;
+    const auto place_feed = [&] {
+        const auto entries = world.chronicle().size() + application.births_deaths().told().size();
+        const auto fewest = std::clamp<std::size_t>(of_world, 1, feed_length);
+        for (auto rows = std::min(feed_length, entries); rows >= fewest && !sheet.chronicle; --rows) {
+            auto feed = feed_layout(rows, theme, scale, {right, bottom});
+            if (feed.bounds.top() >= ceiling && feed.bounds.left() >= left &&
+                !on_brain(feed.bounds.top(), feed.bounds.right())) {
+                right = feed.bounds.left() - margin;
+                sheet.chronicle = std::move(feed);
+            }
         }
-    }
+    };
+    if (of_world > 0)
+        place_feed();
     const float flows_top = bottom - flows_panel_size.y, flows_right = left + flows_panel_size.x;
     if (world.plants() && flows_top >= ceiling && flows_right <= right && !on_brain(flows_top, flows_right))
         sheet.flows = flows_panel({left, bottom});
+    if (of_world == 0 && !application.births_deaths().told().empty()) {
+        if (sheet.flows)
+            left = flows_right + margin;
+        place_feed();
+    }
 }
 
 float details_top(const StatisticsSheet &sheet, float bottom) {
@@ -2149,6 +2224,37 @@ std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float no
     return feed;
 }
 
+std::string life_words(const LifeEvent &event) {
+    if (event.death)
+        return *event.death == Cause::starved ? "starved"
+               : *event.death == Cause::aged  ? "died of old age"
+                                              : "was caught by a hunter";
+    if (event.children > 1)
+        return "has had " + std::to_string(event.children) + " children";
+    return "had a child" + (event.child.empty() ? std::string() : ", " + written_name(event.child));
+}
+
+std::vector<FeedEntry> chronicle_feed(const Application &application, const kinetra::ui::Motion &motion) {
+    const auto &world = application.world();
+    const auto now = static_cast<float>(world.seconds());
+    const auto tick_seconds = static_cast<double>(world.settings().tick_seconds);
+    auto feed = chronicle_feed(world.chronicle(), now, world.settings().tick_seconds, motion);
+    for (const auto &event : application.births_deaths().told()) {
+        const auto seconds = static_cast<float>(static_cast<double>(event.tick) * tick_seconds);
+        const auto after =
+            std::ranges::find_if(feed, [&](const FeedEntry &entry) { return entry.seconds <= seconds; });
+        feed.insert(after, {.seconds = seconds,
+                            .alpha = feed_alpha(now - seconds, motion),
+                            .tribe = event.tribe,
+                            .teller = written_name(event.name),
+                            .words = life_words(event),
+                            .card = event.death ? "evo.chronicle.named_death" : "evo.chronicle.named_birth"});
+    }
+    if (feed.size() > feed_length)
+        feed.resize(feed_length);
+    return feed;
+}
+
 std::string night_clock_text(const World::NightClock &clock) {
     const int left = clock.seconds_left;
     return (clock.night ? "NIGHT " : "DAY ") + std::to_string(clock.count) +
@@ -2266,11 +2372,9 @@ void explain_details(kinetra::ui::Frame &frame, const Application &application,
     if (sheet.flows)
         frame.explain(rect_of(sheet.flows->bounds), "evo.hud.flows");
     if (sheet.chronicle) {
-        const auto &world = application.world();
-        const auto feed = chronicle_feed(world.chronicle(), static_cast<float>(world.seconds()),
-                                         world.settings().tick_seconds, frame.theme().motion);
+        const auto feed = chronicle_feed(application, frame.theme().motion);
         frame.explain(sheet.chronicle->bounds, "evo.hud.chronicle");
-        for (std::size_t index = 0; index < feed.size(); ++index)
+        for (std::size_t index = 0; index < std::min(feed.size(), sheet.chronicle->rows.size()); ++index)
             frame.explain(sheet.chronicle->rows[index], feed[index].card);
     }
 }
@@ -2294,7 +2398,10 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         const std::array core{center};
         frame.explain_world(core, radius, card);
     };
-    box(world.open_terrain() ? floor : world.bounds(), world_card(rules));
+    const auto land = world.open_terrain() ? floor : world.bounds();
+    box(land, world_card(rules));
+    if (application.sees(SeeLayer::ground))
+        box(land, "evo.overlay.ground");
     if (const auto *terrain = world.open_terrain())
         each_shown_tile(*terrain, look, eye, floor, [&](const OpenTile &tile) {
             if (tile.shaded)
@@ -2304,6 +2411,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         box(*beyond, "evo.object.rift_beyond");
     for (const auto &patch : world.patches())
         circle(patch.center, rules.patch_radius, "evo.object.patch");
+    explain_grass(frame, world, eye, floor);
     if (overlays_shown(application)) {
         const auto shown = overlay_view(application, visible_floor(eye));
         const auto cells = [&box](const Grid &grid, std::string_view card) {
@@ -2366,6 +2474,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             box({{river->near_x, river->ford_low[slot]}, {river->far_x, river->ford_high[slot]}},
                 ford == Ford::narrow ? "evo.object.narrow_ford" : "evo.object.wide_ford");
         }
+    explain_births_deaths(frame, application, eye, floor);
     if (flat) {
         for (const auto piece : world.food())
             circle(piece, rules.food_radius, "evo.object.food");
@@ -2402,8 +2511,8 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     for (const auto &creature : world.creatures()) {
         const auto pose = application.drawn(creature);
         const auto scale = scale_of(creature.body);
-        const float radius = rules.creature_radius * creature.body.size * scale.width;
-        const float core = rules.creature_radius * creature.body.size * scale.length - radius;
+        const float shown = rules.creature_radius * shown_size(creature, rules);
+        const float radius = shown * scale.width, core = shown * scale.length - radius;
         const float outer = creature.role == Role::hunter ? parts::hunter_ring : 1.f;
         if (creature.action.call > 0)
             explain_ring(frame, eye, pose.position,
@@ -2431,7 +2540,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                               "evo.object.name");
     if (of_line) {
         if (const auto *followed = application.selected()) {
-            const float radius = rules.creature_radius * followed->body.size * line_ring_radii;
+            const float radius = rules.creature_radius * shown_size(*followed, rules) * line_ring_radii;
             explain_ring(frame, eye, application.drawn(*followed).position,
                          radius + line_ring_pixels / camera.pixels_per_unit,
                          creature_rise(*followed, rules).top(), "evo.line.ring");

@@ -93,6 +93,21 @@ TEST_CASE("Demo's motion colors are told apart under every color vision") {
     check_palette(demo::motion_color::rings);
 }
 
+TEST_CASE("Rush Hour's groups, its player and its walls are told apart under every color vision (#911)") {
+    const demo::Simulation scene(0, 42, demo::Scenario::rush_hour);
+    std::vector<kinetra::Color> drawn{demo::motion_color::fixed, demo::motion_color::player};
+    for (std::size_t rule = 0; rule < scene.rules().rules().size(); ++rule)
+        if (!scene.rules().rules()[rule].open)
+            drawn.push_back(demo::group_color(scene.rules(), rule));
+    REQUIRE(drawn.size() == 4);
+    check_palette(drawn);
+}
+
+TEST_CASE(
+    "Demo's door is told apart open, shut and from the wall it lies on under every color vision (#911)") {
+    check_palette(std::array{demo::rule_color::open, demo::rule_color::shut, demo::motion_color::fixed});
+}
+
 TEST_CASE(
     "i4sim's arrows, AIDS, route, targets and body of a mover are told apart under every color vision") {
     std::vector<kinetra::Color> drawn(i4sim::force_color::all.begin(), i4sim::force_color::all.end());

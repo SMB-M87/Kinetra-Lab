@@ -635,6 +635,23 @@ TEST_CASE("the OPEN WORLD card goes on with the release's stored world by a pres
                                static_cast<std::uint64_t>(evo::ticks_per_second(world.settings())));
 }
 
+TEST_CASE(
+    "the four places of the large world have carcasses, and the OPEN WORLD card has none (#615, #637)") {
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    for (const auto habitat : launcher::evo_cards) {
+        CAPTURE(launcher::evo_habitat_name(habitat));
+        kinetra::Camera2D camera;
+        camera.viewport = {1280, 800};
+        const auto session = registrations[evo_row].create(camera, static_cast<std::size_t>(habitat));
+        const auto &world = dynamic_cast<evo::Session &>(*session).application().world();
+        const bool open = habitat == launcher::EvoHabitat::open_world;
+        CHECK((world.settings().habitat == evo::Habitat::open) == open);
+        CHECK(world.settings().carcasses.on == !open);
+        CHECK((world.carcasses() != nullptr) == !open);
+        CHECK_FALSE(world.settings().growth.on);
+    }
+}
+
 TEST_CASE("with a stored open world of your own SEND goes there, and the card still opens the release's "
           "(#615)") {
     launcher::Options options{0, 42, dotio::default_difficulty};
@@ -715,8 +732,12 @@ TEST_CASE("SEND at the end of a run from an Evo card arrives in the open world w
         if (entry.card == "evo.end.send")
             send = entry.rect;
     REQUIRE(send);
+    CHECK(application.world().carcasses() != nullptr);
+    CHECK_FALSE(application.bodies().empty());
     input.move_to(send->center()).click();
     frames(1);
+    CHECK_MESSAGE(application.world().carcasses() == nullptr, "the open world took the run's carcasses");
+    CHECK_MESSAGE(application.bodies().empty(), "a body of the run lies in the open world");
     CHECK(session->request() == kinetra::SessionRequest::none);
     CHECK_FALSE(lab.end_screen());
     const auto &world = application.world();
@@ -854,7 +875,7 @@ TEST_CASE("difficulty names parse and unknown names are rejected") {
     CHECK_THROWS_AS(dotio::difficulty_index("impossible"), std::invalid_argument);
 }
 
-TEST_CASE("Demo offers its twelve scenarios and starts the selected scene" * doctest::test_suite("long")) {
+TEST_CASE("Demo offers its thirteen scenarios and starts the selected scene" * doctest::test_suite("long")) {
     const launcher::Options options{0, 42, 0, 2};
     const auto registrations = launcher::applications(options);
     const auto &registration = registrations[demo_row];
@@ -864,7 +885,7 @@ TEST_CASE("Demo offers its twelve scenarios and starts the selected scene" * doc
                                    registration.choice.configurations.begin() +
                                        static_cast<std::ptrdiff_t>(builtins)) ==
           std::vector<std::string>{"TERRAIN", "GRAVITY", "MAZE", "DOORWAY", "CORRIDOR", "CROSSING", "CIRCLE",
-                                   "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY"});
+                                   "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY", "RUSH HOUR"});
     CHECK(registration.choice.default_configuration == 2);
     const auto selection = launcher::selection(Variant::demo, options);
     CHECK(selection.configuration == 2);
@@ -893,9 +914,10 @@ TEST_CASE("Demo's page is a card per scene, from Gravity on, Terrain last") {
     for (std::size_t row = 0; row < menu.row_count(); ++row)
         scenes.emplace_back(menu.row_name(row));
     CHECK(scenes == std::vector<std::string>{"GRAVITY", "MAZE", "DOORWAY", "CORRIDOR", "CROSSING", "CIRCLE",
-                                             "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY", "TERRAIN"});
+                                             "BOTTLENECK", "CHAOS", "FLEET", "SWARM", "RALLY", "RUSH HOUR",
+                                             "TERRAIN"});
     CHECK(menu.row_name(menu.selected()) == "MAZE");
-    CHECK(menu.layout(viewport).pages == 3);
+    CHECK(menu.layout(viewport).pages == 4);
     CHECK_FALSE(press(kinetra::Key::m));
     CHECK(menu.depth() == 0);
 

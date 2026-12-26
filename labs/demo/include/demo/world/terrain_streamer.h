@@ -61,6 +61,9 @@ class TerrainStreamer {
     void load(kinetra::Aabb retained, kinetra::Aabb active_view, BodyStore &bodies);
     void arrange(std::vector<kinetra::Body> obstacles, kinetra::Aabb navigation_area);
     void place(BodyStore &bodies);
+    void insert(std::size_t index, const kinetra::Body &body, BodyStore &bodies);
+    void remove(std::size_t index, BodyStore &bodies);
+    void rebuild_navigation();
     void set_origin(Terrain::Coordinate origin) { origin_ = origin; }
     void rebase(Terrain::Coordinate origin, BodyStore &bodies);
 
