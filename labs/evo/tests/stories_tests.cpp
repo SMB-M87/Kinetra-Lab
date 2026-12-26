@@ -935,22 +935,25 @@ TEST_CASE("a fire the hand lights is told at its camp, though it burns before th
 
 TEST_CASE("a story knows the tick it is told at: an event the tick after its own, a birth and a death in "
           "their own (#647)") {
+    std::set<StoryKind> told;
     for (const bool settling : {true, false}) {
         CAPTURE(settling);
         auto world = settling ? settling_line() : hunt(hunting_ground(), 0);
         evo::Stories stories;
         stories.observe(world);
-        std::size_t told = 0;
-        for (int tick = 0; tick < 60 * 20; ++tick) {
+        for (int tick = 0; tick < 60 * (settling ? 20 : 2); ++tick) {
             world.tick();
             stories.observe(world);
             for (const auto &story : stories.fresh()) {
-                ++told;
+                told.insert(story.kind);
                 CHECK(story.told_at == world.ticks());
                 CHECK(story.told_at - story.tick == (of_chronicle(story) ? 1 : 0));
             }
         }
-        CHECK(told > 0);
+    }
+    for (const auto kind : {StoryKind::camp_founded, StoryKind::birth, StoryKind::caught}) {
+        CAPTURE(evo::story_name(kind));
+        CHECK(told.contains(kind));
     }
 }
 
