@@ -31,6 +31,10 @@ import distill  # noqa: E402
 import observe_seeds  # noqa: E402
 
 KEYS = {"name", "world", "seeds", "seconds", "control", "sweep"}
+NEED_A_VALUE = {"--body-drift", "--brain-kind", "--carcasses", "--crafts", "--diligence", "--drift", "--ecology",
+                "--ground", "--growth", "--habitat", "--handicap", "--hunter-count", "--hunters", "--load",
+                "--load-world", "--movement", "--night", "--night-pack", "--reward", "--school", "--school-cells",
+                "--seasons", "--start", "--temperament-drift"}
 
 
 @dataclass(frozen=True)
@@ -82,9 +86,16 @@ def label(option: str, value: str | bool) -> str:
     return f"{option} {value}"
 
 
+def refuse_bare_options(world: list[str], where: str) -> None:
+    for option, value in zip(world, [*world[1:], "--"]):
+        if option in NEED_A_VALUE and value.startswith("--"):
+            raise ValueError(f"{where}: {option} needs a value")
+
+
 def world_of(data: object, where: str) -> list[str]:
     if not isinstance(data, list) or not all(isinstance(token, str) for token in data):
         raise ValueError(f"{where}: world is a list of option strings")
+    refuse_bare_options(data, where)
     return list(data)
 
 
@@ -133,8 +144,9 @@ def load(path: Path) -> Experiment:
                 if not isinstance(value, (str, bool, int, float)):
                     raise ValueError(f"{path}: sweep value {value!r} of {option} is a text, number or true/false")
                 text = value if isinstance(value, bool) else str(value)
-                experiment.variants.append((label(option, text), Setup(tuple(vary(world, option, text)),
-                                                                       setup.seeds, seconds)))
+                varied = vary(world, option, text)
+                refuse_bare_options(varied, f"{path}: sweep")
+                experiment.variants.append((label(option, text), Setup(tuple(varied), setup.seeds, seconds)))
     return experiment
 
 
