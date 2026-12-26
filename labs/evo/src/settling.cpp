@@ -156,7 +156,7 @@ int World::stones_wanted(const Camp &camp) const {
 }
 
 bool World::takes(const Camp &camp, std::size_t kind) const {
-    return kind == wood ? camp.stock[wood] < settings_.pile_limit : camp.stock[stone] < stones_wanted(camp);
+    return camp.stock[kind] < pile_limit_of(camp, kind);
 }
 
 std::array<int, material_kinds> World::demand_of(std::uint8_t tribe) const {
@@ -166,8 +166,8 @@ std::array<int, material_kinds> World::demand_of(std::uint8_t tribe) const {
         if (camp.tribe != tribe)
             continue;
         settled = true;
-        demand[wood] += std::max(0, settings_.pile_limit - camp.stock[wood]);
-        demand[stone] += std::max(0, stones_wanted(camp) - camp.stock[stone]);
+        for (const auto kind : {wood, stone})
+            demand[kind] += std::max(0, pile_limit_of(camp, kind) - camp.stock[kind]);
     }
     if (!settled)
         return {1, 1};
@@ -201,6 +201,8 @@ void World::count_carried(const Creature &creature, int sign) {
 }
 
 std::optional<std::size_t> World::camp_for(const Creature &creature) const {
+    if (const auto end = haul_end(creature))
+        return end;
     std::optional<std::size_t> nearest, taking;
     float nearest_away = 0, taking_away = 0;
     for (std::size_t index = 0; index < camps_.size(); ++index) {
@@ -314,6 +316,7 @@ std::optional<kinetra::Vec2> World::free_site(const Camp &camp, float radius) co
         const bool taken = (camp.field && kinetra::distance(camp.field->center, site) < site_taken) ||
                            (camp.kiln && kinetra::distance(camp.kiln->center, site) < site_taken) ||
                            (camp.mine && kinetra::distance(camp.mine->center, site) < site_taken) ||
+                           (camp.store && kinetra::distance(*camp.store, site) < site_taken) ||
                            std::any_of(huts.begin(), huts.end(), [&](kinetra::Vec2 hut) {
                                return kinetra::distance(hut, site) < site_taken;
                            });
@@ -326,7 +329,9 @@ std::optional<kinetra::Vec2> World::free_site(const Camp &camp, float radius) co
 bool World::wants(const Camp &camp, Craft craft) const {
     switch (craft) {
     case Craft::building:
-        return camp.hut_count < hut_limit && free_site(camp, hut_ground).has_value();
+        return camp.hut_count <
+                   (settings_.stores.on ? static_cast<std::size_t>(settings_.stores.huts) : hut_limit) &&
+               free_site(camp, hut_ground).has_value();
     case Craft::farming:
         return !camp.field && free_site(camp, settings_.field_radius).has_value();
     case Craft::wheel: {
@@ -445,14 +450,14 @@ std::optional<World::Errand> World::settle_target(const Creature &creature, floa
     }
     const auto demand = demand_of(creature.tribe);
     const int carrying = held(creature);
-    if (carrying < load_limit(creature)) {
+    if (!creature.haul && carrying < load_limit(creature)) {
         const float work_reach = creature.cart ? haul_reach() : reach;
         if (const auto mine = mine_for(creature, work_reach, demand[stone]))
             return Errand{camps_[*mine].mine->center};
         if (const auto piece = wanted_piece(creature.position, work_reach, demand))
             return Errand{materials_[*piece].position};
     }
-    if (river_)
+    if (river_ && !creature.haul)
         if (const auto way = way_across(creature, carrying, demand[stone]))
             return Errand{*way, carrying > 0};
     if (carrying > 0)
@@ -463,7 +468,7 @@ std::optional<World::Errand> World::settle_target(const Creature &creature, floa
     if (creature.cart)
         return home ? std::optional(Errand{home->center}) : std::nullopt;
     if (near && home->carts > 0 && knows(creature, Craft::wheel) &&
-        wanted_piece(creature.position, haul_reach(), demand))
+        (wanted_piece(creature.position, haul_reach(), demand) || load_to_haul(*home)))
         return Errand{home->center};
     if (near && home->field && knows(creature, Craft::farming) &&
         home->field->seeds + settings_.sow_seeds <= settings_.field_seeds)
@@ -487,7 +492,10 @@ void World::settle(Creature &creature) {
     if (!can_settle(creature))
         return;
     auto home = home_of(creature);
-    if (held(creature) < load_limit(creature)) {
+    if (creature.haul)
+        if (const auto end = haul_end(creature))
+            creature.haul->to = camps_[*end].center;
+    if (!creature.haul && held(creature) < load_limit(creature)) {
         const auto demand = demand_of(creature.tribe);
         if (!mine_stone(creature, demand[stone]))
             if (const auto piece =
@@ -503,7 +511,8 @@ void World::settle(Creature &creature) {
     }
     const bool near =
         home && kinetra::distance(camps_[*home].center, creature.position) < home_range(creature);
-    if (!near && held(creature) >= carry_limit && camp_fits(creature.position, creature.tribe)) {
+    if (!near && !creature.haul && held(creature) >= carry_limit &&
+        camp_fits(creature.position, creature.tribe)) {
         Camp camp;
         camp.center = creature.position;
         camp.tribe = creature.tribe;
@@ -537,6 +546,8 @@ void World::settle(Creature &creature) {
             return;
         if (river_)
             begin_trip(creature);
+        if (set_out_with_load(creature, camp))
+            return;
         const bool work =
             wanted_piece(creature.position, haul_reach(), demand_of(creature.tribe)).has_value();
         if (creature.cart && !work) {
@@ -554,13 +565,13 @@ void World::settle(Creature &creature) {
     int laid = 0;
     int stone_laid = 0;
     for (const auto kind : {wood, stone}) {
-        const int limit = kind == wood ? settings_.pile_limit : stones_wanted(store);
         const int carried = creature.carried[kind];
         const bool wanted = std::any_of(camps_.begin(), camps_.end(), [&](const Camp &other) {
             return other.tribe == creature.tribe && takes(other, kind);
         });
-        const int given =
-            takes(store, kind) ? std::min(carried, limit - store.stock[kind]) : (wanted ? 0 : carried);
+        const int given = takes(store, kind)
+                              ? std::min(carried, pile_limit_of(store, kind) - store.stock[kind])
+                              : (wanted ? 0 : carried);
         store.stock[kind] += given;
         creature.carried[kind] = static_cast<std::uint8_t>(carried - given);
         laid += given;
@@ -569,7 +580,9 @@ void World::settle(Creature &creature) {
     }
     if (river_ && stone_laid > 0 && creature.wayfare.stone_across)
         bring_across(creature, store);
-    tally_.delivered += static_cast<std::uint64_t>(laid);
+    (creature.haul ? tally_.hauled : tally_.delivered) += static_cast<std::uint64_t>(laid);
+    if (held(creature) == 0)
+        creature.haul.reset();
     if (laid > 0)
         use_camp(store, creature);
 }
@@ -650,7 +663,7 @@ void World::start_fire(Camp &camp) {
 }
 
 void World::use_camp(Camp &camp, Creature &creature) {
-    if (tend_fire(camp, creature) || !camp.fire)
+    if (tend_fire(camp, creature) || !camp.fire || raise_store(camp, creature))
         return;
     const int reserve = settings_.pile_limit / 2;
     for (std::size_t rung = 1; rung < static_cast<std::size_t>(settings_.crafts); ++rung) {

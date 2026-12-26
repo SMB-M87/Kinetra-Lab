@@ -21,7 +21,7 @@ configure_file(src/stored_open_world_text.cpp.in stored_open_world_text.cpp @ONL
 add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/births_deaths.cpp src/clusters.cpp src/hand.cpp src/brain.cpp src/carcass.cpp src/climate.cpp src/ladder.cpp src/river.cpp src/rules.cpp src/run_end.cpp src/wayfaring.cpp src/code.cpp src/configuration.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/ground.cpp src/inspection.cpp src/lessons.cpp src/lineage.cpp src/newcomer.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/overlays.cpp src/random_state.cpp src/regions.cpp src/senses.cpp src/settling.cpp src/snapshot.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/stored_open_world_text.cpp ${CMAKE_CURRENT_BINARY_DIR}/stored_school_texts.cpp)
 target_sources(kinetra_evo_logic PRIVATE src/picking.cpp)
-target_sources(kinetra_evo_logic PRIVATE src/roads.cpp)
+target_sources(kinetra_evo_logic PRIVATE src/roads.cpp src/stores.cpp)
 target_sources(kinetra_evo_logic PRIVATE src/stories.cpp)
 target_sources(kinetra_evo_logic PRIVATE src/director.cpp)
 target_sources(kinetra_evo_logic PRIVATE src/captions.cpp)
@@ -555,6 +555,14 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:roads-flow kinetra_evo
     "\n--ecology flow is stored without roads: leave --roads out" --unschooled --ecology flow --roads watch --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:roads-tournament kinetra_evo
     "^--tournament only takes" --tournament a b c --seconds 5 --roads on)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:stores-unknown kinetra_evo
+    "^Invalid stores" --unschooled --stores full --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:stores-flow kinetra_evo
+    "\n--ecology flow is stored without stores: leave --stores out" --unschooled --settle --ecology flow --stores on --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:stores-settle kinetra_evo
+    "^--stores on is for a world with camps: pass --settle" --unschooled --stores on --seconds 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:stores-tournament kinetra_evo
+    "^--tournament only takes" --tournament a b c --seconds 5 --stores on)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:reward-reflex kinetra_evo
     "^--reward needs --brain-kind mind" --unschooled --reward 0.05 --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:reward-invalid kinetra_evo
