@@ -635,6 +635,23 @@ TEST_CASE("the OPEN WORLD card goes on with the release's stored world by a pres
                                static_cast<std::uint64_t>(evo::ticks_per_second(world.settings())));
 }
 
+TEST_CASE(
+    "the four places of the large world have carcasses, and the OPEN WORLD card has none (#615, #637)") {
+    const auto registrations = launcher::applications({0, 42, dotio::default_difficulty});
+    for (const auto habitat : launcher::evo_cards) {
+        CAPTURE(launcher::evo_habitat_name(habitat));
+        kinetra::Camera2D camera;
+        camera.viewport = {1280, 800};
+        const auto session = registrations[evo_row].create(camera, static_cast<std::size_t>(habitat));
+        const auto &world = dynamic_cast<evo::Session &>(*session).application().world();
+        const bool open = habitat == launcher::EvoHabitat::open_world;
+        CHECK((world.settings().habitat == evo::Habitat::open) == open);
+        CHECK(world.settings().carcasses.on == !open);
+        CHECK((world.carcasses() != nullptr) == !open);
+        CHECK_FALSE(world.settings().growth.on);
+    }
+}
+
 TEST_CASE("with a stored open world of your own SEND goes there, and the card still opens the release's "
           "(#615)") {
     launcher::Options options{0, 42, dotio::default_difficulty};
@@ -715,8 +732,12 @@ TEST_CASE("SEND at the end of a run from an Evo card arrives in the open world w
         if (entry.card == "evo.end.send")
             send = entry.rect;
     REQUIRE(send);
+    CHECK(application.world().carcasses() != nullptr);
+    CHECK_FALSE(application.bodies().empty());
     input.move_to(send->center()).click();
     frames(1);
+    CHECK_MESSAGE(application.world().carcasses() == nullptr, "the open world took the run's carcasses");
+    CHECK_MESSAGE(application.bodies().empty(), "a body of the run lies in the open world");
     CHECK(session->request() == kinetra::SessionRequest::none);
     CHECK_FALSE(lab.end_screen());
     const auto &world = application.world();

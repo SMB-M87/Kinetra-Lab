@@ -1,16 +1,22 @@
 #include "evo/application.h"
 #include "evo/configuration.h"
+#include "evo/destination.h"
 #include "evo/graduates.h"
 #include "evo/newcomer.h"
 #include "evo/open_world.h"
 #include "evo/picking.h"
+#include "evo/presentation/births_deaths.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
+#include "evo/saves.h"
 
 #include "kinetra_lab/guide.h"
+#include "kinetra_lab/storage.h"
+#include "kinetra_lab/testing/scene_views.h"
+#include "test_worlds.h"
 
 #include <kinetra/runtime/debug_menu.h>
 #include <kinetra/view/synthetic_input.h>
@@ -651,4 +657,205 @@ TEST_CASE("a name under the map, the hand or a sheet leaves the press to them (#
                 play.frames(2);
                 CHECK_FALSE(application.selected());
             }
+}
+
+TEST_CASE("the panel of a line lies free of GROUND's button, its legend and a chronicle with a named death, "
+          "narrow and wide (#615, #632, #637)") {
+    const std::vector<std::string> names{"YARA", std::string(24, 'W'), "Zed", "SAMI"};
+    int shown_beside_legend = 0;
+    for (const std::size_t lines : {1u, 4u}) {
+        const auto layered = evo::testing::with_richness(
+            with_lines({names.begin(), names.begin() + std::ptrdiff_t(lines)}, graduate()), {{0, 0}}, 0.5f);
+        const auto &rules = layered.settings();
+        const float end = rules.lifespan * evo::lifetime_of(layered.creatures()[0].body);
+        const auto world = evo::testing::with_age(layered, 0, end - 3 * rules.tick_seconds);
+        for (const auto viewport : windows) {
+            Play play(world, viewport);
+            auto &application = play.application();
+            application.follow(world.creatures()[0].id);
+            application.rename_selected("Tom");
+            play.frames(6);
+            REQUIRE(application.births_deaths().told().size() == 1);
+            application.time().set_paused(true);
+            application.set_view(evo::View::lab);
+            application.toggle(evo::SeeLayer::ground);
+            REQUIRE(application.sees(evo::SeeLayer::ground));
+            for (const bool statistics : {false, true})
+                for (const bool folded : {false, true}) {
+                    CAPTURE(lines);
+                    CAPTURE(viewport.x);
+                    CAPTURE(statistics);
+                    CAPTURE(folded);
+                    application.statistics = statistics;
+                    application.map_folded = folded;
+                    play.frames(1);
+                    CHECK(play.explained());
+                    const auto panel = play.rect(panel_card);
+                    if (!panel)
+                        continue;
+                    const evo::HandControls controls = evo::touch_controls();
+                    const auto see = evo::see_row(application, viewport, &controls, evo::theme());
+                    REQUIRE(see);
+                    REQUIRE(see->ground);
+                    ++shown_beside_legend;
+                    CHECK_FALSE(overlap(*panel, see->bounds));
+                    for (const auto &entry : play.session->explained().entries())
+                        if (entry.card.starts_with("evo.lab.") || entry.card.starts_with("evo.hud.") ||
+                            entry.card.starts_with("evo.chronicle.")) {
+                            CAPTURE(entry.card);
+                            CHECK_FALSE(overlap(*panel, entry.rect));
+                        }
+                }
+        }
+    }
+    CHECK(shown_beside_legend >= 8);
+}
+
+namespace {
+struct Overlaid {
+    std::shared_ptr<kinetra_lab::GuideMemory> memory =
+        kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "evo");
+    std::unique_ptr<evo::Session> session;
+    kinetra::Camera2D camera;
+    kinetra::SyntheticInput input;
+
+    Overlaid(evo::World world, kinetra::SceneView view) {
+        memory->view = view;
+        session = evo::create_session(std::move(world), memory, evo::stored_open_world_hunter());
+        camera.viewport = {1280, 800};
+        frame();
+    }
+    void frame() { session->advance(0, input.next_frame(), camera); }
+};
+}
+
+TEST_CASE("over a body and its mark a line's name keeps its own card, and a press there follows the line, in "
+          "every view (#615, #637)") {
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(view_name);
+        auto settings = evo::testing::calm(1, 20);
+        settings.carcasses.on = true;
+        evo::World world(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+        world.admit_line(still(), "YARA");
+        world = evo::testing::with_last_days(world, {{0, evo::Cause::aged}});
+        world.tick();
+        REQUIRE(world.carcasses()->lying().size() == 1);
+        const auto bearer = world.arrivals()[0]->first;
+        for (std::size_t other = 0; other < world.creatures().size(); ++other)
+            world = evo::testing::with_creature_at(world, other, {-11, -9 + 2 * float(other)});
+        const auto body = world.carcasses()->lying()[0].position;
+        std::size_t index = 0;
+        while (world.creatures()[index].id != bearer)
+            ++index;
+        Vec2 place = body;
+        std::unique_ptr<Overlaid> seen;
+        std::optional<ui::Rect> name;
+        Vec2 pixel;
+        for (int step = 0; step < 4; ++step) {
+            seen = std::make_unique<Overlaid>(evo::testing::with_creature_at(world, index, place), view);
+            auto &application = seen->session->application();
+            application.time().set_paused(true);
+            application.clear_selection();
+            seen->camera.position = body;
+            seen->camera.pixels_per_unit = 40;
+            application.zoom.observe(seen->camera);
+            seen->frame();
+            const kinetra::SceneCamera eye{seen->camera, view};
+            pixel = kinetra_lab::testing::pixel_at(seen->camera, view, body);
+            name.reset();
+            for (const auto &entry : seen->session->explained().entries())
+                if (entry.card == "evo.newcomer.name")
+                    name = entry.rect;
+            REQUIRE(name);
+            const auto stands = kinetra_lab::testing::pixel_at(seen->camera, view, place);
+            place = eye.ground(stands + pixel - name->center());
+        }
+        REQUIRE(name->contains(pixel));
+        auto &application = seen->session->application();
+        const kinetra::SceneCamera eye{seen->camera, view};
+        REQUIRE_FALSE(evo::fallen_bodies(application, eye, evo::visible_floor(eye)).empty());
+        const auto *top = ui::explained_at(seen->session->explained(), pixel, eye);
+        REQUIRE(top);
+        CHECK(top->card == "evo.newcomer.name");
+        const Vec2 below{pixel.x, name->bottom() + 4};
+        const auto *body_there = ui::explained_at(seen->session->explained(), below, eye);
+        REQUIRE(body_there);
+        CHECK(body_there->card == "evo.object.body_aged");
+        seen->input.move_to(pixel).click();
+        seen->frame();
+        REQUIRE(application.selected());
+        CHECK(application.selected()->id == bearer);
+    }
+}
+
+TEST_CASE(
+    "the card of a line that died out comes with its last bodies still on the ground, and they are gone "
+    "a minute after KEEP WATCHING (#615, #637)") {
+    for (const bool carcasses : {false, true}) {
+        CAPTURE(carcasses);
+        auto settings = evo::testing::calm(2, 20);
+        settings.carcasses.on = carcasses;
+        settings.lifespan = 1e5f;
+        evo::World world(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+        world.admit_line(still(), "YARA");
+        std::vector<evo::testing::LastDay> ends;
+        for (std::size_t member = 2; member < world.creatures().size(); ++member)
+            ends.push_back({member, evo::Cause::aged});
+        Play play(evo::testing::with_last_days(world, ends));
+        play.to_card();
+        const auto of_line = [&] {
+            return std::ranges::count(play.application().bodies(), evo::first_newcomer_tribe,
+                                      &evo::Carcass::tribe);
+        };
+        CHECK(play.session->end_screen()->card == "evo.end.line_died_out");
+        CHECK(of_line() == evo::newcomer_count);
+        CHECK_MESSAGE(play.application().births_deaths().told().empty(),
+                      "nobody gave the line a name in this run");
+        CHECK(play.explained());
+        const auto panel = panel_of(play);
+        REQUIRE(panel);
+        CHECK(panel->rows[0].words == "None left in the open world");
+        const auto census = evo::census_panel(play.application());
+        CHECK(std::ranges::count(census.tribes, evo::first_newcomer_tribe, &evo::CensusTribe::tribe) == 0);
+        play.input.tap(Key::space);
+        play.frames(2);
+        CHECK_FALSE(play.session->end_screen());
+        CHECK(of_line() == evo::newcomer_count);
+        play.application().ups = 1200;
+        const auto until = play.world().ticks() + std::uint64_t{61} * 60;
+        while (play.world().ticks() < until)
+            play.frames(1);
+        CHECK(of_line() == 0);
+        CHECK_FALSE(play.session->end_screen());
+    }
+}
+
+TEST_CASE("GROUND lit in a run goes out in an open world without a ground and shows in one that has it "
+          "(#615, #632)") {
+    const auto text = evo::newcomer_text("Yara", evo::stored_open_world().creatures().front());
+    const auto lit = evo::testing::with_richness(evo::testing::with_every_death(), {{0, 0}}, 0.5f);
+    for (const bool ground : {false, true}) {
+        CAPTURE(ground);
+        Play play(lit);
+        auto &application = play.application();
+        application.set_view(evo::View::lab);
+        application.toggle(evo::SeeLayer::ground);
+        play.frames(1);
+        REQUIRE(play.rect("evo.lab.see_ground"));
+        kinetra_lab::MemoryStore store;
+        if (ground)
+            evo::saves::save_world(store, evo::testing::with_richness(evo::stored_open_world(), {}, 1),
+                                   "20261226-120000");
+        REQUIRE(evo::walk_in(application, text, &store).refused.empty());
+        application.set_view(evo::View::lab);
+        play.frames(1);
+        const evo::HandControls controls = evo::touch_controls();
+        const auto see = evo::see_row(application, {1280, 800}, &controls, evo::theme());
+        REQUIRE(see);
+        CHECK(application.sees(evo::SeeLayer::ground) == ground);
+        CHECK(see->buttons.size() == (ground ? 6u : 5u));
+        CHECK(see->ground.has_value() == ground);
+        CHECK(play.rect("evo.lab.see_ground").has_value() == ground);
+        CHECK(play.explained());
+    }
 }

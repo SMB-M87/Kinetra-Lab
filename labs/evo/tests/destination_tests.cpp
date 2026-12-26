@@ -1,4 +1,5 @@
 #include "evo/application.h"
+#include "evo/births_deaths.h"
 #include "evo/code.h"
 #include "evo/configuration.h"
 #include "evo/destination.h"
@@ -14,6 +15,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -508,4 +510,134 @@ TEST_CASE("a stored world that cannot be opened, or a store that cannot be liste
     CHECK_THROWS_AS(static_cast<void>(unlisted.entries()), std::runtime_error);
     CHECK(stored(evo::open_world_destination(&unlisted).world) == release);
     CHECK(arrives(unlisted).empty());
+}
+
+namespace {
+constexpr std::string_view stamp = "20261226-120000";
+
+evo::WorldSettings every_layer() {
+    evo::WorldSettings rules;
+    rules.ground.mode = evo::GroundMode::on;
+    rules.climate.seasons = rules.carcasses.on = rules.growth.on = true;
+    return rules;
+}
+
+evo::World layered(int ticks) {
+    const auto open = evo::testing::stores::restored(stored(evo::stored_open_world()), every_layer());
+    auto world = evo::testing::with_last_days(
+        open,
+        {{0, evo::Cause::starved}, {3, evo::Cause::aged}, {open.creatures().size() - 1, evo::Cause::aged}});
+    evo::testing::run(world, ticks);
+    return world;
+}
+
+std::vector<std::uint32_t> ids_of(std::span<const evo::Carcass> bodies) {
+    std::vector<std::uint32_t> ids;
+    for (const auto &body : bodies)
+        ids.push_back(body.id);
+    return ids;
+}
+}
+
+TEST_CASE("SEND into a world of your own with every layer finds its soil and bodies there, and RESTART "
+          "brings them back (#615, #632, #637)") {
+    const auto text = evo::newcomer_text("Yara", evo::stored_open_world().creatures().front());
+    const auto own = layered(90);
+    REQUIRE(own.carcasses());
+    REQUIRE(own.carcasses()->lying().size() >= 3);
+    REQUIRE_FALSE(own.ground()->state().cells.empty());
+    kinetra_lab::MemoryStore store;
+    evo::saves::save_world(store, own, std::string(stamp));
+    auto expected = evo::testing::stores::restored(stored(own), {});
+    expected.admit_line(evo::read_newcomer(text).founder, "Yara");
+    const auto began = stored(expected);
+    const auto lying = ids_of(expected.carcasses()->lying());
+
+    evo::Application application(evo::testing::with_every_death(true));
+    run(application, 2);
+    REQUIRE_FALSE(application.bodies().empty());
+    REQUIRE(evo::walk_in(application, text, &store).refused.empty());
+    CHECK(stored(application.world()) == began);
+    CHECK(ids_of(application.bodies()) == lying);
+    std::size_t walked_in = 0;
+    for (const auto &creature : application.world().creatures())
+        if (creature.tribe == evo::first_newcomer_tribe) {
+            ++walked_in;
+            CHECK(evo::shown_size(creature, application.world().settings()) == creature.body.size);
+        }
+    CHECK(walked_in == evo::newcomer_count);
+    run(application, 60);
+    evo::testing::run(expected, 60);
+    REQUIRE(application.world().ticks() == expected.ticks());
+    CHECK(stored(application.world()) == stored(expected));
+    application.restart();
+    CHECK(stored(application.world()) == began);
+    CHECK(ids_of(application.bodies()) == lying);
+}
+
+TEST_CASE("a SEND that is refused leaves the run its bodies and its chronicle (#615, #637)") {
+    for (const bool carcasses : {false, true}) {
+        CAPTURE(carcasses);
+        evo::Application application(evo::testing::with_every_death(carcasses));
+        application.follow(application.world().creatures()[0].id);
+        application.rename_selected("Tom");
+        run(application, 2);
+        const auto bodies = ids_of(application.bodies());
+        REQUIRE_FALSE(bodies.empty());
+        REQUIRE(application.births_deaths().told().size() == 1);
+        const auto before = stored(application.world());
+        kinetra_lab::MemoryStore store;
+        evo::saves::save_world(store, visited(4), std::string(stamp));
+        const auto text = evo::newcomer_text("Yara", evo::stored_open_world().creatures().front());
+        CHECK_FALSE(evo::walk_in(application, text, &store).refused.empty());
+        CHECK(stored(application.world()) == before);
+        CHECK(ids_of(application.bodies()) == bodies);
+        REQUIRE(application.births_deaths().told().size() == 1);
+        CHECK(application.births_deaths().told()[0].name == "Tom");
+    }
+}
+
+TEST_CASE("a name you gave in a run does not go along with SEND to the creature with that number, whose "
+          "death the chronicle leaves out (#615, #637)") {
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::open;
+    const evo::World fresh(settings, 7, line_founders());
+    const auto number = fresh.creatures()[0].id;
+    kinetra_lab::MemoryStore store;
+    evo::saves::save_world(store, evo::testing::with_last_days(fresh, {{0, evo::Cause::aged}}),
+                           std::string(stamp));
+    evo::Application application(evo::World(evo::testing::calm(2, 2), 3, line_founders()));
+    REQUIRE(application.world().creatures()[0].id == number);
+    application.follow(number);
+    application.rename_selected("Tom");
+    const auto text = evo::newcomer_text("Yara", evo::stored_open_world().creatures().front());
+    REQUIRE(evo::walk_in(application, text, &store).refused.empty());
+    REQUIRE(application.world().creatures()[0].id == number);
+    CHECK(application.name_of(number).empty());
+    run(application, 2);
+    CHECK(std::ranges::count(application.bodies(), number, &evo::Carcass::id) == 1);
+    CHECK(application.births_deaths().told().empty());
+}
+
+TEST_CASE("a child that is still small is kept whole: let in from its file it is as large as the grown "
+          "(#615, #637)") {
+    auto settings = evo::testing::calm(1, 30);
+    settings.growth.on = true;
+    evo::Application application(evo::testing::with_a_birth(settings));
+    run(application, 2);
+    REQUIRE(application.world().creatures().size() == 2);
+    const auto child = application.world().creatures()[1];
+    REQUIRE(evo::shown_size(child, settings) < 0.6f * child.body.size);
+    application.follow(child.id);
+    const auto kept = evo::kept_creature(application);
+    REQUIRE(kept);
+    REQUIRE(evo::let_in(application, kept->text).empty());
+    const auto creatures = application.world().creatures();
+    REQUIRE(creatures.size() == 2 + evo::newcomer_count);
+    for (const auto &walked_in : creatures.subspan(2)) {
+        CHECK(walked_in.body == child.body);
+        CHECK(evo::shown_size(walked_in, settings) == child.body.size);
+    }
+    run(application, 2);
+    CHECK(application.births_deaths().told().empty());
 }

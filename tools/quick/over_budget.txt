@@ -107,6 +107,7 @@ kinetra_evo_explain:on a phone Evo's explain card keeps clear of its touch butto
 kinetra_evo_explain:on a phone the statistics sheet takes no pointer path from another control and gives none away: the overlays' legend, a chosen creature's brain panel, a second finger beside a held tool, and a short screen (#1200)
 kinetra_evo_explain:switching with TAB leaves Evo's run as it was, tick for tick
 kinetra_evo_explain:the card of a camp's thing and of a creature tells its own live values in every view
+kinetra_evo_explain:the chronicle's feed sorts named births and deaths between the world's own events, newest first, and keeps the last five (#637)
 kinetra_evo_explain:the curve ends at who lives now, reaches its top at the peak, and a loaded world says how far back it knows (#1071)
 kinetra_evo_explain:the desktop's hand sits bottom right and rides on the STATS sheet, clear of the top row and of a chosen creature's brain, and picks by a click in every place (#1229)
 kinetra_evo_explain:the ladder's words fit their columns, EARLIER beside a generation too (#1206)

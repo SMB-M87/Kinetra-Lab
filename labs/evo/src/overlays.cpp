@@ -85,6 +85,29 @@ Grid density_grid(const World &world, kinetra::Aabb area, float cell) {
     return grid;
 }
 
+std::optional<Grid> richness_grid(const World &world, kinetra::Aabb area, float cell) {
+    const auto *ground = world.ground();
+    if (!ground || world.settings().ground.mode != GroundMode::on)
+        return std::nullopt;
+    const float ground_cell = world.settings().ground.cell, inside = -ground_cell / 256;
+    const auto land = world.open_terrain() ? area : world.bounds().expanded({inside, inside});
+    auto grid = grid_over(area, land, cell);
+    const auto soil = world.open_terrain() ? grid.bounds() : whole_cells(land.min, land.max, ground_cell);
+    const kinetra::Vec2 half{cell / 2, cell / 2};
+    for (std::size_t index = 0; index < grid.size(); ++index) {
+        const auto center = grid.center(grid.cell(index));
+        if (cell == ground_cell) {
+            grid.values()[index] = ground->richness(center);
+            continue;
+        }
+        const kinetra::Vec2 low = center - half, high = center + half;
+        grid.values()[index] =
+            ground->mean_richness({{std::max(low.x, soil.min.x), std::max(low.y, soil.min.y)},
+                                   {std::min(high.x, soil.max.x), std::min(high.y, soil.max.y)}});
+    }
+    return grid;
+}
+
 std::vector<FamilyLink> family_links(const World &world) {
     std::unordered_set<std::uint32_t> living;
     for (const auto &creature : world.creatures())
