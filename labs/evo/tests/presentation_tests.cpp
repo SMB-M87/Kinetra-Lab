@@ -1216,12 +1216,8 @@ TEST_CASE("a recording of the same world gives the same bytes, and a longer one 
 }
 
 namespace {
-evo::World one_line() {
-    return {evo::regions_settings(evo::Region::meadow), 3, evo::graduate_founders(evo::stored_schools())};
-}
-
 evo::ListedScene first_scene() {
-    evo::Application application(one_line());
+    evo::Application application(evo::testing::one_line());
     auto listed = evo::list_scenes(application, 2).scenes.at(0);
     REQUIRE(listed.scene.story.told_at == 109);
     listed.steps = 71;
@@ -1234,7 +1230,7 @@ TEST_CASE("the film of a scene has a picture for each frame until the scene ends
     const auto listed = first_scene();
     const auto film = [&] {
         kinetra::Runtime runtime("Evo scene", 640, 400);
-        auto session = evo::create_session(one_line());
+        auto session = evo::create_session(evo::testing::one_line());
         std::ostringstream out;
         CHECK(evo::record_scene(runtime, *session, listed, {.frames_per_second = 5, .shrink = 4}, out) == 15);
         CHECK(session->application().world().ticks() == 180);
@@ -1251,7 +1247,7 @@ TEST_CASE("the film of a scene has a picture for each frame until the scene ends
 TEST_CASE("the pictures of a scene carry its caption from the event on, and none before it (#647)") {
     const auto listed = first_scene();
     kinetra::Runtime runtime("Evo scene", 640, 400);
-    auto session = evo::create_session(one_line());
+    auto session = evo::create_session(evo::testing::one_line());
     std::vector<bool> captions;
     evo::film_scene(runtime, *session, listed, 5, [&] {
         captions.push_back(std::ranges::any_of(session->explained().entries(), [](const auto &entry) {

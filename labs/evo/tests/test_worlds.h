@@ -1,5 +1,7 @@
 #pragma once
 
+#include "evo/configuration.h"
+#include "evo/graduates.h"
 #include "evo/world.h"
 
 #include "kinetra_lab/testing/test_support.h"
@@ -55,6 +57,10 @@ inline WorldSettings bare(int grazers, int hunters) {
 inline void run(World &world, int ticks) {
     for (int tick = 0; tick < ticks; ++tick)
         world.tick();
+}
+
+inline World one_line() {
+    return {regions_settings(Region::meadow), 3, graduate_founders(stored_schools())};
 }
 
 inline World craftsmen() {

@@ -105,10 +105,6 @@ evo::World open_world(const std::vector<std::string> &names = {}, const evo::Wor
     return world;
 }
 
-evo::World one_line() {
-    return {evo::regions_settings(evo::Region::meadow), 3, evo::graduate_founders(evo::stored_schools())};
-}
-
 evo::World quiet_world() {
     return {evo::testing::calm(2, 2), 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}}};
 }
@@ -1481,10 +1477,10 @@ TEST_CASE("names too long for a phone are cut with a point, the longest first, a
 }
 
 TEST_CASE("a window at sixty pictures a second shows the scenes that a run without one lists (#647)") {
-    evo::Application application(one_line());
+    evo::Application application(evo::testing::one_line());
     const auto list = evo::list_scenes(application, 40);
     REQUIRE(list.scenes.size() == 3);
-    Play play(one_line(), phone);
+    Play play(evo::testing::one_line(), phone);
     play.application().set_documentary(true);
     std::vector<evo::Scene> shown;
     for (int frame = 0; frame < 40 * 60; ++frame) {
@@ -1503,11 +1499,11 @@ TEST_CASE("a window at sixty pictures a second shows the scenes that a run witho
 TEST_CASE(
     "the film of a scene shows the caption of the list from the event on, beside its subject, and moves "
     "nothing by itself (#647)") {
-    evo::Application application(one_line());
+    evo::Application application(evo::testing::one_line());
     const auto list = evo::list_scenes(application, 25);
     REQUIRE(list.scenes.size() == 2);
     const auto &listed = list.scenes.back();
-    Play play(one_line());
+    Play play(evo::testing::one_line());
     evo::SceneFilm film(play.application(), listed);
     std::size_t before = 0, after = 0;
     constexpr int steps = 5;

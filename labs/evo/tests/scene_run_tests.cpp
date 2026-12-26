@@ -23,14 +23,11 @@ using evo::Application;
 using evo::SceneFilm;
 using evo::SceneRun;
 using evo::StoryKind;
+using evo::testing::one_line;
 using evo::testing::pulse;
 using kinetra::Vec2;
 
 constexpr auto second = SceneRun::steps_per_second;
-
-evo::World one_line() {
-    return {evo::regions_settings(evo::Region::meadow), 3, evo::graduate_founders(evo::stored_schools())};
-}
 
 evo::World grown_line() {
     auto world = one_line();
