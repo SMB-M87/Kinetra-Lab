@@ -91,7 +91,6 @@ SceneFilm::SceneFilm(Application &application, ListedScene listed)
     const auto first = first_tick(listed_.scene.story, world.ticks());
     while (world.ticks() < first)
         run_.step();
-    listed_.scene.seconds = 0;
     listed_.scene.cuts = true;
     look();
 }
