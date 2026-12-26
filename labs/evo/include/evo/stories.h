@@ -10,6 +10,7 @@
 #include <deque>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace evo {
@@ -39,10 +40,11 @@ inline constexpr double story_memory_seconds = 300, story_fade_seconds = 10;
 inline constexpr std::uint32_t many_children = 5;
 
 StoryKind story_of(EventKind kind);
+std::string_view story_name(StoryKind kind);
 double drama_of(StoryKind kind);
 
 struct Story {
-    std::uint64_t tick{};
+    std::uint64_t tick{}, told_at{};
     StoryKind kind{StoryKind::birth};
     kinetra::Vec2 place;
     std::optional<std::uint32_t> subject, other;
