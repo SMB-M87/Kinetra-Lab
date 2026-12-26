@@ -24,6 +24,7 @@ struct Goals {
     void set(Mover &mover, Vec2 destination, std::vector<Vec2> route);
     void resume(Mover &mover, Vec2 destination);
 
+    bool reaches(const Mover &mover, Vec2 destination) const;
     Vec2 holding_position(const Mover &mover, Vec2 destination) const;
 
     bool parking_conflict(const Mover &mover, Vec2 position) const;

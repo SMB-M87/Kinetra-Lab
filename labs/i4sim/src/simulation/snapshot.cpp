@@ -13,6 +13,7 @@
 #include <istream>
 #include <limits>
 #include <ostream>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -26,7 +27,17 @@ namespace {
 
 constexpr std::string_view state_heading = "i4sim-state 6", changed_state_heading = "i4sim-state 7";
 
-constexpr std::size_t most_units = 10000;
+constexpr std::size_t most_units = 10000, most_waiting_tracks = std::size_t{1} << 20;
+
+std::string name_of_gone(kinetra::StateReader &in) {
+    auto name = in.text("gone");
+    if (name.empty())
+        throw std::runtime_error("i4sim state: a disruption of a piece without a name");
+    return name;
+}
+bool piece_is_gone(const Disruption &disruption) {
+    return disruption.kind != DisruptionKind::rush_order && disruption.target == no_target;
+}
 
 void write_blueprint(kinetra::StateWriter &out, const Blueprint &blueprint) {
     out.text("name", blueprint.name);
@@ -165,15 +176,15 @@ void Simulation::store(std::ostream &out) const {
     stalls_.store_state(state);
     waiting_.store_state(state);
     make_way_.store_state(state);
-    if (!floor_changes_.empty()) {
-        state.line("floor_changes") << floor_changes_.size();
-        for (const auto &change : floor_changes_)
-            state.line("floor_change") << change.tick << change.added << change.moved << change.removed;
-    }
+    if (!floor_changes_.empty())
+        store_floor_changes(state);
     state.line("disruptions") << disruptions_.size() << scheduled_.size() << next_scheduled_;
-    for (const auto &applied : disruptions_)
+    for (const auto &applied : disruptions_) {
         state.line("applied") << applied.disruption.kind << applied.disruption.target
                               << applied.disruption.active << applied.tick << applied.delayed;
+        if (!applied.gone.empty())
+            state.text("gone", applied.gone);
+    }
     for (const auto &entry : scheduled_)
         state.line("scheduled") << entry.disruption.kind << entry.disruption.target << entry.disruption.active
                                 << entry.seconds;
@@ -236,6 +247,17 @@ Simulation Simulation::restored(std::istream &in) {
     return simulation;
 }
 
+void Simulation::store_floor_changes(kinetra::StateWriter &state) const {
+    state.line("floor_changes") << floor_changes_.size();
+    for (const auto &change : floor_changes_)
+        state.line("floor_change") << change.tick << change.added << change.moved << change.removed;
+    production_.store_reach(state);
+    state.line("departed") << departed_distance_ << fleet_seconds_offset_;
+    state.line("waiting_tracks") << waiting_track_count_;
+    for (const auto track : waiting_tracks_)
+        state << track;
+}
+
 void Simulation::restore_floor_changes(kinetra::StateReader &state) {
     const auto changes = state.count("floor_changes", std::size_t{1} << 20);
     if (changes == 0)
@@ -248,6 +270,20 @@ void Simulation::restore_floor_changes(kinetra::StateReader &state) {
             throw std::runtime_error("i4sim state: invalid floor change tick");
         previous = change.tick;
     }
+    production_.join_queues_with_a_mover();
+    production_.restore_reach(state);
+    state.line("departed") >> departed_distance_ >> fleet_seconds_offset_;
+    if (!std::isfinite(departed_distance_) || !std::isfinite(fleet_seconds_offset_))
+        throw std::runtime_error("i4sim state: invalid totals of departed movers");
+    state.line("waiting_tracks") >> waiting_track_count_;
+    std::set<std::size_t> used;
+    for (auto &track : waiting_tracks_) {
+        state >> track;
+        if (track >= waiting_track_count_ || !used.insert(track).second)
+            throw std::runtime_error("i4sim state: invalid waiting track");
+    }
+    if (waiting_track_count_ > most_waiting_tracks || waiting_track_count_ < waiting_.agents())
+        throw std::runtime_error("i4sim state: invalid waiting track count");
 }
 
 void Simulation::restore_disruptions(kinetra::StateReader &state) {
@@ -260,6 +296,8 @@ void Simulation::restore_disruptions(kinetra::StateReader &state) {
         Disruption disruption;
         disruption.kind = line.choice(DisruptionKind::rush_order);
         line >> disruption.target >> disruption.active;
+        if (piece_is_gone(disruption) && !floor_changes_.empty())
+            return disruption;
         const auto count = disruption.kind == DisruptionKind::mover_failure   ? fleet_.movers.size()
                            : disruption.kind == DisruptionKind::producer_stop ? production_.producers().size()
                            : disruption.kind == DisruptionKind::aisle_block
@@ -281,13 +319,15 @@ void Simulation::restore_disruptions(kinetra::StateReader &state) {
         if (entry.tick > ticks_ + 1 || entry.tick < previous)
             throw std::runtime_error("i4sim state: invalid disruption tick");
         previous = entry.tick;
+        if (piece_is_gone(entry.disruption))
+            entry.gone = name_of_gone(state);
     }
     scheduled_.resize(scheduled);
     for (auto &entry : scheduled_) {
         state.line("scheduled");
         entry.disruption = target(state);
         state >> entry.seconds;
-        if (!std::isfinite(entry.seconds) || entry.seconds < 0)
+        if (!std::isfinite(entry.seconds) || entry.seconds < 0 || piece_is_gone(entry.disruption))
             throw std::runtime_error("i4sim state: invalid scheduled disruption");
     }
     std::vector<int> closed;
