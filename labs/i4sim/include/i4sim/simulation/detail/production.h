@@ -87,7 +87,7 @@ class Production {
     std::vector<std::vector<std::size_t>> failed_near_;
     std::size_t failed_searches_{};
     std::vector<std::optional<std::uint64_t>> out_of_reach_since_;
-    std::vector<bool> reserved_;
+    std::vector<std::size_t> reserved_;
     std::vector<std::pair<int, std::size_t>> movers_by_area_;
     std::uint64_t availability_{1};
     bool joins_with_a_mover_{}, reach_changed_{}, more_orders_than_looks_{};
@@ -136,5 +136,6 @@ class Production {
     std::optional<std::vector<Vec2>> departure_route(const Product &product, const Mover &mover, Vec2 goal,
                                                      const Goals &goals);
     void process(Product &product, Mover &mover, Producer &producer, Goals &goals);
+    void finish_step(Product &product, Mover &mover, Producer &producer, Goals &goals);
 };
 }

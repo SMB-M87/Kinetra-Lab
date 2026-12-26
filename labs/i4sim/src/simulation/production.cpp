@@ -165,7 +165,7 @@ void Production::update(Goals &goals) {
     failed_searches_ = stations_looked_at_ = 0;
     for (auto &steps : none_in_reach_at_)
         std::ranges::fill(steps, 0);
-    reserved_.assign(goals.fleet.movers.size(), false);
+    reserved_.clear();
     if (joins_with_a_mover_)
         give_up_places(goals);
     turns_.clear();
@@ -231,7 +231,7 @@ Production::StationChoice Production::station_for(const Product &product, const 
 
 bool Production::free_for_an_order(std::size_t mover, const Fleet &fleet) const {
     const auto &m = fleet.movers[mover];
-    return available(m) && !m.product && !reserved_[mover];
+    return available(m) && !m.product && std::ranges::find(reserved_, mover) == reserved_.end();
 }
 
 void Production::leave_without_a_mover(std::uint64_t tick) {
@@ -488,7 +488,7 @@ std::vector<Vec2> Production::allocate_mover(Product &product, Vec2 goal, Goals 
         if (auto departure = plan_route(goals.floor, fleet, goals.motion, i, goal, true);
             !departure.empty()) {
             if (together) {
-                reserved_[i] = true;
+                reserved_.push_back(i);
                 return departure;
             }
             product.mover = i;
@@ -823,8 +823,11 @@ void Production::process(Product &p, Mover &m, Producer &producer, Goals &goals)
     --producer.remaining;
     ++producer.processing_ticks;
     ++p.processing_ticks;
-    if (producer.remaining != 0)
-        return;
+    if (producer.remaining == 0)
+        finish_step(p, m, producer, goals);
+}
+
+void Production::finish_step(Product &p, Mover &m, Producer &producer, Goals &goals) {
     ++producer.interactions;
     ++m.interactions;
     ++p.step;
