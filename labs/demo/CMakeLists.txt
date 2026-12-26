@@ -29,7 +29,7 @@ if(BUILD_TESTING)
         SOURCES tests/terrain_tests.cpp LIBRARIES kinetra_demo_testing)
     kinetra_lab_label_long(kinetra_demo_terrain_tests kinetra_demo_terrain --test-suite=long)
     kinetra_add_doctest(kinetra_demo_tests PREFIX kinetra_demo
-        SOURCES tests/application_tests.cpp tests/debug_menu_tests.cpp tests/picking_tests.cpp tests/rule_tests.cpp tests/scenario_tests.cpp
+        SOURCES tests/application_tests.cpp tests/debug_menu_tests.cpp tests/door_tests.cpp tests/picking_tests.cpp tests/rule_tests.cpp tests/scenario_tests.cpp
             tests/showcase_tests.cpp tests/world_classes_tests.cpp
         LIBRARIES kinetra_demo_testing kinetra_lab nlohmann_json::nlohmann_json)
     kinetra_lab_label_long(kinetra_demo_tests kinetra_demo --test-suite=long)
@@ -114,7 +114,7 @@ if(BUILD_TESTING)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests/inspector_trace.cmake")
 endif()
 kinetra_lab_add_argument_check(kinetra_demo_arguments:usage-names-scenarios kinetra_demo
-    "--scenario terrain[|]gravity[|].*[|]swarm[|]rally [|] --scene FILE[]]" --unknown x)
+    "--scenario terrain[|]gravity[|].*[|]swarm[|]rally[|]rush-hour [|] --scene FILE[]]" --unknown x)
 kinetra_lab_add_argument_check(kinetra_demo_arguments:frames-text kinetra_demo
     "Demo: Invalid frame limit" --frames abc)
 kinetra_lab_add_argument_check(kinetra_demo_arguments:frames-plus kinetra_demo

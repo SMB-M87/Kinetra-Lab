@@ -1,4 +1,5 @@
 # demo
+kinetra_demo:a group behind a door keeps out who waits before it for long, at 120 ticks a second (#911)
 kinetra_demo:a group that stays settles around its last stop, and goes back there when it is sent away (#911)
 kinetra_demo:a script that keeps slots or roams does not notice a wave that stays away from it (#911)
 kinetra_demo:a wave keeps its second after many intervals, at any tick rate (#911)
