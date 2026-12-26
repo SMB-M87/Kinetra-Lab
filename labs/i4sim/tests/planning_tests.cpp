@@ -674,6 +674,11 @@ TEST_CASE("the wait-for graph moves no mover that the operator holds") {
     }
     CHECK(simulation.fleet().movers[0].operator_held);
     CHECK(kinetra::distance(simulation.fleet().movers[0].body.position, position) < 1);
+    CHECK(simulation.fleet().movers[1].moving());
+    CHECK(stands(simulation, 1));
+    const auto graph = simulation.wait_graph();
+    CHECK(
+        std::ranges::any_of(graph.waits(), [](const auto &wait) { return wait.from == 1 && wait.to == 0; }));
 }
 
 TEST_CASE("switching the wait-for graph off lets a yielding mover go on to its goal") {
