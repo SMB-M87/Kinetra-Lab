@@ -61,6 +61,7 @@ class Simulation {
     std::size_t avoidance_limited() const { return avoidance_limited_; }
     std::uint64_t smoothing_fallbacks() const { return smoothing_fallbacks_; }
     std::uint64_t route_plans() const { return route_plans_; }
+    std::uint64_t route_searches() const { return route_searches_; }
     std::uint64_t field_builds() const { return field_builds_; }
     const FlowFields &flow_fields() const { return flow_fields_; }
     const PassingAdapter &passing() const { return passing_adapter(); }
@@ -74,6 +75,7 @@ class Simulation {
     static constexpr kinetra::Aabb scenario_area{{-22, -14}, {22, 14}};
     kinetra::Vec2 origin() const { return streamer_.origin(); }
     std::optional<kinetra::BodyHandle> selected_body() const;
+    kinetra::Vec2 steering_point(const Agent &agent) const;
     bool following() const { return following_; }
     kinetra::Aabb view() const { return view_; }
     std::vector<kinetra::Body> unloaded_terrain() const;
@@ -130,7 +132,7 @@ class Simulation {
     SteeringRecord record_;
     std::size_t avoidance_limited_{};
     std::uint64_t smoothing_fallbacks_{};
-    std::uint64_t route_plans_{}, field_builds_{};
+    std::uint64_t route_plans_{}, route_searches_{}, field_builds_{};
     FlowFields flow_fields_;
     SteeringInputs steering_inputs_;
     kinetra::RefillDiagnostics<ReplaySteering> refill_;

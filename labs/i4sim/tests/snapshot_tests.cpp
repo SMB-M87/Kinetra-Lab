@@ -853,6 +853,24 @@ TEST_CASE("an i4sim snapshot refuses a yield whose beneficiary is beyond the fle
     CHECK_THROWS_WITH_AS(restored(text), doctest::Contains("yield's beneficiary"), std::runtime_error);
 }
 
+TEST_CASE("an i4sim snapshot refuses a number of yields that is not its number of movers") {
+    const auto text = snapshot_of(yielding_pair());
+    const auto head = text.find("\nyields 2\n") + 1;
+    REQUIRE(head != 0);
+    const auto first = text.find('\n', head) + 1;
+    const auto second = text.find("\nyield ", first) + 1;
+    const auto rest = text.find("\nfloor_changes ", second) + 1;
+    REQUIRE((second != 0 && rest != 0));
+    for (const auto &kept : {std::pair{first, second}, std::pair{second, rest}}) {
+        const auto fewer = text.substr(0, head) + "yields 1\n" +
+                           text.substr(kept.first, kept.second - kept.first) + text.substr(rest);
+        CHECK_THROWS_WITH_AS(restored(fewer), doctest::Contains("1 yields for 2 movers"), std::runtime_error);
+        CHECK_THROWS_AS(restored_state(fewer), std::runtime_error);
+    }
+    const auto none = text.substr(0, head) + "yields 0\n" + text.substr(rest);
+    CHECK(snapshot_of(restored(none)) == none);
+}
+
 TEST_CASE("the planning switches stand in an i4sim snapshot only when one is on") {
     auto simulation = showcase("h-crossing");
     const auto off = snapshot_of(simulation);

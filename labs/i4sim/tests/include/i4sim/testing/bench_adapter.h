@@ -54,7 +54,9 @@ class BenchAdapter {
         "safety_stop_ticks,ticks,safety_cuts,negligible_cuts,products_per_hour,waiting_mover_s,"
         "active_goal_mover_s,overlap_violations,motion_violations,conservation_violations,"
         "first_violation_tick,border_stop_ticks,infeasible_stop_ticks,border_contact_ticks,"
-        "infeasible_solves,unguarded_solves,longest_standstill_s,wait_cycles,late_wait_cycles,"
+        "infeasible_solves,unguarded_solves,turning_per_meter,peak_curvature,path_length_ratio,"
+        "measured_legs,smoothing_fallbacks,"
+        "longest_standstill_s,wait_cycles,late_wait_cycles,"
         "longest_wait_cycle_s,seals,late_seals,longest_seal_s,cycle_wait_mover_s,seal_wait_mover_s,"
         "turn_wait_mover_s,processing_wait_mover_s,congestion_wait_mover_s,unnamed_wait_mover_s,replan_"
         "timers,"
@@ -96,9 +98,11 @@ class BenchAdapter {
 
 class BenchMetrics {
   public:
+    enum class Zero { not_measured, none, goal };
     struct Metric {
         std::string_view name, label;
-        bool lower_is_better, log_ratio, zero_goal;
+        bool lower_is_better, log_ratio;
+        Zero zero;
     };
     struct Tier {
         std::string_view metric;
@@ -108,61 +112,76 @@ class BenchMetrics {
     static constexpr std::array metrics{
         Metric{"steering_contact_s",
                "SAFETY STOP cuts that are not negligible, and contacts, in mover- and pair-seconds", true,
-               false, true},
-        Metric{"products_per_hour", "products per simulated hour", false, true, false},
+               false, Zero::goal},
+        Metric{"products_per_hour", "products per simulated hour", false, true, Zero::none},
         Metric{"waiting_s_per_goal_h", "mover-seconds waiting per mover-hour with a goal", true, false,
-               false},
-        Metric{"waiting_mover_s", "mover-seconds waiting, by displacement", true, false, false},
-        Metric{"invariant_violations", "invariant violations", true, false, true},
-        Metric{"contacts", "contacts", true, false, true},
-        Metric{"safety_cuts", "SAFETY STOP cuts, in mover-ticks", true, false, true},
+               Zero::none},
+        Metric{"waiting_mover_s", "mover-seconds waiting, by displacement", true, false, Zero::none},
+        Metric{"invariant_violations", "invariant violations", true, false, Zero::goal},
+        Metric{"contacts", "contacts", true, false, Zero::goal},
+        Metric{"safety_cuts", "SAFETY STOP cuts, in mover-ticks", true, false, Zero::goal},
         Metric{"negligible_cuts", "SAFETY STOP cuts of a negligible length, in mover-ticks", true, false,
-               true},
-        Metric{"safety_stops", "SAFETY STOP stops", true, false, true},
-        Metric{"safety_stop_mover_s", "mover-seconds in SAFETY STOP", true, false, false},
-        Metric{"contact_pair_s", "pair-seconds in contact", true, false, true},
-        Metric{"contact_episodes", "contact episodes", true, false, true},
-        Metric{"stuck_movers", "movers that were stuck at some time", true, false, true},
-        Metric{"stuck_at_end", "movers stuck at the end", true, false, true},
+               Zero::goal},
+        Metric{"safety_stops", "SAFETY STOP stops", true, false, Zero::goal},
+        Metric{"safety_stop_mover_s", "mover-seconds in SAFETY STOP", true, false, Zero::none},
+        Metric{"contact_pair_s", "pair-seconds in contact", true, false, Zero::goal},
+        Metric{"contact_episodes", "contact episodes", true, false, Zero::goal},
+        Metric{"stuck_movers", "movers that were stuck at some time", true, false, Zero::goal},
+        Metric{"stuck_at_end", "movers stuck at the end", true, false, Zero::goal},
         Metric{"acceleration_change", "summed change in acceleration, mm per step squared", true, false,
-               false},
-        Metric{"ticks_per_second", "ticks per wall-clock second", false, true, false},
-        Metric{"pair_stop_mover_s", "mover-seconds in SAFETY STOP that a neighbor cut", true, false, false},
-        Metric{"border_stop_mover_s", "mover-seconds in SAFETY STOP that a border cut", true, false, false},
+               Zero::not_measured},
+        Metric{"ticks_per_second", "ticks per wall-clock second", false, true, Zero::not_measured},
+        Metric{"pair_stop_mover_s", "mover-seconds in SAFETY STOP that a neighbor cut", true, false,
+               Zero::none},
+        Metric{"border_stop_mover_s", "mover-seconds in SAFETY STOP that a border cut", true, false,
+               Zero::none},
         Metric{"infeasible_stop_mover_s",
                "mover-seconds in SAFETY STOP after an infeasible solve of reciprocal avoidance", true, false,
-               false},
-        Metric{"pair_contact_s", "pair-seconds in contact between two movers", true, false, true},
-        Metric{"border_contact_s", "pair-seconds in contact between a mover and a border", true, false, true},
+               Zero::none},
+        Metric{"pair_contact_s", "pair-seconds in contact between two movers", true, false, Zero::goal},
+        Metric{"border_contact_s", "pair-seconds in contact between a mover and a border", true, false,
+               Zero::goal},
         Metric{"infeasible_solve_mover_s", "mover-seconds with an infeasible solve of reciprocal avoidance",
-               true, false, false},
+               true, false, Zero::none},
         Metric{"unguarded_solve_mover_s", "mover-seconds with a pair outside the guarantee", true, false,
-               false},
+               Zero::none},
+        Metric{"turning_per_meter", "heading change per meter travelled on routes, in radians", true, true,
+               Zero::not_measured},
+        Metric{"peak_curvature",
+               "95th percentile of a tick's heading change per meter travelled on routes, in radians", true,
+               true, Zero::not_measured},
+        Metric{"path_length_ratio", "distance travelled per arrived leg over its straight line", true, false,
+               Zero::not_measured},
+        Metric{"smoothing_fallbacks", "smoothed spans that fell back to the route's segment", true, false,
+               Zero::none},
         Metric{"longest_standstill_s", "longest time one mover with a goal stands, in seconds", true, false,
-               false},
-        Metric{"wait_cycles", "wait-for cycles that closed", true, false, false},
+               Zero::none},
+        Metric{"wait_cycles", "wait-for cycles that closed", true, false, Zero::none},
         Metric{"longest_wait_cycle_s", "longest time from a wait-for cycle closing to progress, in seconds",
-               true, false, false},
-        Metric{"seals", "waits that ended at a free, held or broken mover that stands", true, false, false},
+               true, false, Zero::none},
+        Metric{"seals", "waits that ended at a free, held or broken mover that stands", true, false,
+               Zero::none},
         Metric{"longest_seal_s", "longest time from a seal closing to progress, in seconds", true, false,
-               false},
+               Zero::none},
         Metric{"cycle_wait_mover_s", "mover-seconds waiting in or behind a wait-for cycle", true, false,
-               false},
+               Zero::none},
         Metric{"seal_wait_mover_s", "mover-seconds waiting behind a free, held or broken mover that stands",
-               true, false, false},
+               true, false, Zero::none},
         Metric{"turn_wait_mover_s",
                "mover-seconds waiting behind a mover with a product that waits for its turn or for a free "
                "producer",
-               true, false, false},
+               true, false, Zero::none},
         Metric{"processing_wait_mover_s", "mover-seconds waiting behind a mover being processed", true, false,
-               false},
+               Zero::none},
         Metric{"congestion_wait_mover_s", "mover-seconds waiting behind a mover on its way", true, false,
-               false},
-        Metric{"unnamed_wait_mover_s", "mover-seconds waiting for no other mover", true, false, false},
-        Metric{"remedy_timers", "timers that fired a remedy", true, false, false},
+               Zero::none},
+        Metric{"unnamed_wait_mover_s", "mover-seconds waiting for no other mover", true, false, Zero::none},
+        Metric{"remedy_timers", "timers that fired a remedy", true, false, Zero::none},
         Metric{"products_per_empty_km", "finished products per kilometer driven without a product", false,
-               false, false},
-        Metric{"planned_conflicts", "pairs of planned trajectories within the clearance", true, false, true},
+               false, Zero::none},
+        Metric{"planned_conflicts",
+               "pairs of planned trajectories within the clearance, counted at every new plan", true, false,
+               Zero::goal},
     };
     static constexpr std::array objective{
         Tier{"steering_contact_s", 0},
@@ -173,6 +192,8 @@ class BenchMetrics {
     BenchMetrics(std::span<const std::string> variants, std::span<const std::string> variant_settings);
 
     std::vector<double> values(std::span<const std::string> fields) const;
+
+    bool has_data(std::string_view metric, std::span<const std::string> fields) const;
 
   private:
     std::vector<std::string> variants_;

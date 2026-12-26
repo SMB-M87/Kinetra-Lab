@@ -40,6 +40,10 @@ void Goals::resume(Mover &m, Vec2 target) {
         if (auto route = route_over_own_cell(m, target); !route.empty())
             set(m, target, std::move(route));
 }
+bool Goals::reaches(const Mover &m, Vec2 target) const {
+    return !plan_route(floor, fleet, motion, fleet.index(m), target).empty() ||
+           !route_over_own_cell(m, target).empty();
+}
 std::vector<Vec2> Goals::route_over_own_cell(const Mover &m, Vec2 target) const {
     const auto &grid = floor.grid();
     const auto ties = route_ties(motion.settings);

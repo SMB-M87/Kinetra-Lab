@@ -8,7 +8,7 @@
   "baseline": "astar",
   "gates": [{"metric": "planned_conflicts", "rule": "at_most", "limit": 0}],
   "variants": {
-    "astar": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}},
-    "astar-plan": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "planning": {"planOnly": true}}
+    "astar": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false},
+    "astar-plan": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "planning": {"planOnly": true}}
   }
 }

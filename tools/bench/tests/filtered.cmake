@@ -1,0 +1,42 @@
+cmake_minimum_required(VERSION 3.16)
+file(REMOVE_RECURSE "${TEST_DIR}")
+
+function(bench expected_code)
+    execute_process(COMMAND "${BENCH}" ${ARGN}
+        RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
+    if(NOT code EQUAL expected_code)
+        message(FATAL_ERROR "kinetra_bench ${ARGN} exited with ${code}, not ${expected_code}:\n${output}${error}")
+    endif()
+    set(output "${output}" PARENT_SCOPE)
+endfunction()
+
+function(require_part text part)
+    string(FIND "${text}" "${part}" at)
+    if(at EQUAL -1)
+        message(FATAL_ERROR "The output lacks ${part}:\n${text}")
+    endif()
+endfunction()
+
+bench(0 run "${EXPERIMENT}" --output "${TEST_DIR}/whole" --jobs 2)
+require_part("${output}" "again against today: equivalent\n")
+file(READ "${TEST_DIR}/whole/comparison.csv" csv)
+if("${output}${csv}" MATCHES "not judged")
+    message(FATAL_ERROR "A run of every scenario names one that was not judged:\n${output}${csv}")
+endif()
+
+bench(0 run "${EXPERIMENT}" --scenario easy --output "${TEST_DIR}/easy" --jobs 2)
+require_part("${output}" "again against today: equivalent; gate overlap_ticks per scenario: not judged: hard (did not run); gate routeless_ticks per scenario: not judged: medium, hard (did not run)\n")
+file(READ "${TEST_DIR}/easy/report.md" report)
+require_part("${report}" "Of this gate's scenarios not judged: hard (did not run).")
+require_part("${report}" "Of this gate's scenarios not judged: medium, hard (did not run).")
+file(STRINGS "${TEST_DIR}/easy/comparison.csv" unjudged REGEX ",not judged,")
+list(LENGTH unjudged count)
+if(NOT count EQUAL 3)
+    message(FATAL_ERROR "comparison.csv has ${count} rows of scenarios that were not judged, not 3:\n${unjudged}")
+endif()
+
+bench(3 run "${EXPERIMENT}" --scenario medium --output "${TEST_DIR}/medium" --jobs 2)
+require_part("${output}" "again against today: inconclusive; gate overlap_ticks per scenario: no scenario to judge, not judged: easy, hard (did not run); gate routeless_ticks per scenario: not judged: easy, hard (did not run)\n")
+
+bench(0 compare "${TEST_DIR}/easy" "${TEST_DIR}/easy")
+require_part("${output}" "today against today in the baseline output: equivalent; gate overlap_ticks per scenario: not judged: hard (did not run); gate routeless_ticks per scenario: not judged: medium, hard (did not run)\n")

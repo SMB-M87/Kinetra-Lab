@@ -36,6 +36,7 @@ struct Goals {
     std::vector<Vec2> onward_route(std::size_t mover) const;
     void redirect(std::size_t mover, std::vector<Vec2> route);
 
+    bool reaches(const Mover &mover, Vec2 destination) const;
     Vec2 holding_position(const Mover &mover, Vec2 destination) const;
 
     bool parking_conflict(const Mover &mover, Vec2 position) const;

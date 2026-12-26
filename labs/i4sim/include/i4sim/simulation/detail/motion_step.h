@@ -1,4 +1,5 @@
 #pragma once
+#include "i4sim/simulation/detail/carried_pieces.h"
 #include "i4sim/simulation/detail/contact_resolver.h"
 #include "i4sim/simulation/detail/event_log.h"
 #include "i4sim/simulation/detail/fleet.h"
@@ -46,7 +47,7 @@ class MoveMovers {
 
     MoverPipeline &steps() { return steps_; }
     const MoverPipeline &steps() const { return steps_; }
-    void carry_over(const MoveMovers &before);
+    void carry_over(const MoveMovers &before, const CarriedUnits &movers);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in);
@@ -127,7 +128,8 @@ class MotionStep {
         return kinetra::systems_off(pipeline_, motion_systems);
     }
 
-    void carry_over(const MotionStep &before, NumberedBorders from, NumberedBorders to);
+    void carry_over(const MotionStep &before, const CarriedUnits &movers, NumberedBorders from,
+                    NumberedBorders to);
 
     void end_right_of_way(Fleet &fleet, std::uint64_t tick, EventLog &log) {
         RightOfWayAdapter &right_of_way = pipeline_.system<motion_system::right_of_way>();

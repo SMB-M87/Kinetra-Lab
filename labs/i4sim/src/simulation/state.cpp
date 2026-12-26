@@ -306,6 +306,19 @@ void Production::restore_matching(StateReader &in, std::size_t movers) {
     check_ascending(matching_.products, "matched products");
     check_ascending(matching_.movers, "matched movers");
 }
+void Production::store_reach(StateWriter &out) const {
+    out.line("out_of_reach") << reach_changed_;
+    for (const auto &since : out_of_reach_since_)
+        out << since;
+}
+void Production::restore_reach(StateReader &in) {
+    if (std::ranges::any_of(products_, [](const Product &p) { return p.producer && !p.mover; }))
+        throw std::runtime_error("i4sim state: an order at a station without a mover");
+    in.line("out_of_reach") >> reach_changed_;
+    for (auto &since : out_of_reach_since_)
+        in >> since;
+    in.end_line();
+}
 
 void Shuttle::store_state(StateWriter &out) const {
     out.line("shuttle") << arrived_ << members_.size();
@@ -395,6 +408,9 @@ void MakeWay::restore_waits(StateReader &in, Fleet &fleet) {
             wait->holder = checked(in.value<std::size_t>(), movers, "wait's holder");
         }
     fleet.yields.assign(in.count("yields", movers), std::nullopt);
+    if (!fleet.yields.empty() && fleet.yields.size() != movers)
+        throw std::runtime_error("i4sim state: " + std::to_string(fleet.yields.size()) + " yields for " +
+                                 std::to_string(movers) + " movers");
     for (auto &yield : fleet.yields)
         if (in.line("yield").value<bool>()) {
             yield.emplace();

@@ -24,13 +24,13 @@ namespace launcher {
 
 enum class Variant { demo, dotio, i4sim, evo, reversi, skatepark };
 
-enum class EvoHabitat { one_line, maze, rift, river };
-inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::river) + 1;
+enum class EvoHabitat { one_line, maze, rift, river, open_world };
+inline constexpr auto evo_habitat_count = static_cast<std::size_t>(EvoHabitat::open_world) + 1;
 std::string evo_habitat_name(EvoHabitat habitat);
 EvoHabitat evo_habitat_named(std::string_view name);
 EvoHabitat evo_habitat_at(evo::Region start);
-inline constexpr std::array<EvoHabitat, evo_habitat_count> evo_cards{EvoHabitat::one_line, EvoHabitat::maze,
-                                                                     EvoHabitat::rift, EvoHabitat::river};
+inline constexpr std::array<EvoHabitat, evo_habitat_count> evo_cards{
+    EvoHabitat::one_line, EvoHabitat::maze, EvoHabitat::rift, EvoHabitat::river, EvoHabitat::open_world};
 constexpr std::size_t evo_card(EvoHabitat habitat) {
     std::size_t card = 0;
     while (evo_cards.at(card) != habitat)

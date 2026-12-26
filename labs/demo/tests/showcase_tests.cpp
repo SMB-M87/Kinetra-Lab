@@ -1,5 +1,6 @@
 #include "demo/application.h"
 #include "demo/testing/scenes.h"
+#include "demo/testing/smoothed_paths.h"
 
 #include <kinetra/simulation/physics.h>
 
@@ -543,6 +544,46 @@ TEST_CASE("Swarm with slot assignment holds its slots by velocity, closer than i
     CHECK(tracked < 0.7f * legs);
 }
 
+TEST_CASE(
+    "a follow script leaves only an agent that tracks its slot or was released without a command (#247)") {
+    const std::vector<Vec2> line{{0, 0}, {10, 0}};
+    const std::vector<Vec2> places{{1, 2}, {1, 0}, {1, -2}};
+    const auto commanded = [&](bool assign, bool track) {
+        demo::FollowScript script({{line, 2, 1}}, {{0, {0, 2}}, {0, {0, 0}}, {0, {0, -2}}}, false);
+        auto agents = holding_agents(places);
+        agents[1].retarget({9, 9});
+        agents[2].retarget({9, 9});
+        demo::ShowcaseLegs legs(3, 0);
+        legs.release(2);
+        legs.begin(0, agents);
+        script.update(0, agents, legs, {.assign = assign, .track = track, .positions = places});
+        CHECK(agents[1].goal() == script.slot_target(1));
+        CHECK(agents[2].goal() == Vec2{9, 9});
+        return std::vector<std::size_t>(legs.commanded().begin(), legs.commanded().end());
+    };
+    CHECK(commanded(false, false) == std::vector<std::size_t>{0, 1});
+    CHECK(commanded(false, true) == std::vector<std::size_t>{0, 1});
+    CHECK(commanded(true, false) == std::vector<std::size_t>{0, 1});
+    CHECK(commanded(true, true) == std::vector<std::size_t>{1});
+}
+
+TEST_CASE("agents that walk to assigned slots turn to each other's when the assignment swaps them (#247)") {
+    demo::FollowScript script({{{{0, 0}, {10, 0}}, 2, 1}}, {{0, {0, 1}}, {0, {0, -1}}}, false);
+    const std::vector<Vec2> kept{{0, 1}, {0, -1}}, crossed{{0, -1}, {0, 1}};
+    auto agents = holding_agents(kept);
+    for (auto &agent : agents)
+        agent.retarget({9, 9});
+    demo::ShowcaseLegs legs(2, 0);
+    const auto goals = [&](float dt, std::span<const Vec2> positions) {
+        legs.begin(dt, agents);
+        script.update(dt, agents, legs, {.assign = true, .track = true, .positions = positions});
+        return std::pair{agents[0].goal(), agents[1].goal()};
+    };
+    CHECK(goals(0, kept) == std::pair{Vec2{2, 1}, Vec2{2, -1}});
+    CHECK(goals(0.25f, crossed) == std::pair{Vec2{2.5f, -1}, Vec2{2.5f, 1}});
+    CHECK(goals(0.25f, kept) == std::pair{Vec2{3, 1}, Vec2{3, -1}});
+}
+
 TEST_CASE("a follow script commands four times per second at every tick rate") {
     const std::vector<Vec2> line{{0, 0}, {10, 0}};
     const auto command_ticks = [&](int ticks_per_second) {
@@ -657,5 +698,36 @@ TEST_CASE("every showcase scenario repeats without contact" * doctest::test_suit
         if (slot_distance > 0) {
             CHECK(from_slots / float(slot_samples) < slot_distance);
         }
+    }
+}
+
+TEST_CASE("Fleet and Swarm with assigned slots hold them for good and travel with them (#247)" *
+          doctest::test_suite("long")) {
+    for (const auto &[scenario, slot_distance] :
+         {std::pair{Scenario::fleet, 2.f}, std::pair{Scenario::swarm, 3.f}}) {
+        CAPTURE(demo::scenario_label(scenario));
+        Simulation scene(0, 42, scenario);
+        scene.tuning().paths = demo::testing::smoothed_paths;
+        const auto agents = scene.population().agents();
+        const auto &showcase = *scene.showcase().showcase();
+        std::vector<float> travelled(agents.size());
+        float deepest = 0, from_slots = 0;
+        int samples = 0, held = 0;
+        for (int t = 0; t < 120 * 40; ++t) {
+            scene.update(tick, {});
+            deepest = std::max(deepest, deepest_overlap(scene));
+            if (t < 120 * 5)
+                continue;
+            for (std::size_t i = 0; i < agents.size(); ++i) {
+                from_slots += kinetra::length(position(scene, i) - showcase.slot_target(i));
+                travelled[i] += kinetra::length(scene.bodies().body(agents[i].body()).velocity) * tick;
+                held += agents[i].holding();
+                ++samples;
+            }
+        }
+        CHECK(held == samples);
+        CHECK(from_slots / float(samples) < slot_distance);
+        CHECK(*std::ranges::min_element(travelled) > 50);
+        CHECK(deepest <= max_penetration);
     }
 }

@@ -1,4 +1,5 @@
 #include "demo/testing/bench_adapter.h"
+#include "demo/testing/smoothed_paths.h"
 
 #include "demo/application.h"
 #include "demo/zoom.h"
@@ -22,6 +23,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -252,7 +254,8 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
         "chaos, fleet, swarm, rally and terrain-N with N from 0 to 300";
     CHECK(fault({"labyrinth"}, {{"a", "{}"}}) == "Unknown scenario labyrinth" + known);
     CHECK(fault({"Maze"}, {{"a", "{}"}}) == "Unknown scenario Maze" + known);
-    CHECK(fault({"gravity"}, {{"a", "{}"}}) == "Scenario gravity has no agents to measure" + known);
+    for (const std::string scene : {"gravity", "rush-hour"})
+        CHECK(fault({scene}, {{"a", "{}"}}) == "Scenario " + scene + " has no agents to measure" + known);
     for (const auto *count :
          {"terrain", "terrain-", "terrain-301", "terrain--1", "terrain-x", "terrain-07", "terrain-1x"})
         CHECK(fault({count}, {{"a", "{}"}}) == "Terrain needs 0 to 300 agents: " + std::string(count));
@@ -290,12 +293,19 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
           "variants.a.paths.flowFieldAgents must be a whole number from 2 to 1000");
     CHECK(fault({"maze"}, {{"a", R"({"paths": {"flowFieldRadius": -1}})"}}) ==
           "variants.a.paths.flowFieldRadius must be a number of zero or more");
-    const auto fields =
-        adapter({"rally"},
-                {{"a", R"({"paths": {"flowFields": true, "flowFieldAgents": 3, "flowFieldRadius": 2.5}})"}});
+    for (const char *walk : {"0", "-1", "1e300", "1e-300", "true"}) {
+        CAPTURE(walk);
+        CHECK(fault({"maze"}, {{"a", R"({"paths": {"flowFieldWalk": )" + std::string(walk) + "}}"}}) ==
+              "variants.a.paths.flowFieldWalk must be a number above zero");
+    }
+    const auto fields = adapter(
+        {"rally"},
+        {{"a",
+          R"({"paths": {"flowFields": true, "flowFieldAgents": 3, "flowFieldRadius": 2.5, "flowFieldWalk": 1.5}})"}});
     CHECK(fields.variants()[0].paths.flow_fields);
     CHECK(fields.variants()[0].paths.flow_field_agents == 3);
     CHECK(fields.variants()[0].paths.flow_field_radius == 2.5f);
+    CHECK(fields.variants()[0].paths.flow_field_walk == 1.5f);
     CHECK(fault({"fleet"}, {{"a", R"({"paths": {"slotAssignment": "on"}})"}}) ==
           "variants.a.paths.slotAssignment must be true or false");
     CHECK_FALSE(adapter({"fleet"}, {{"a", "{}"}}).variants()[0].paths.slot_assignment);
@@ -565,7 +575,7 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     const auto row = fields(values(bench, result));
     const auto header = fields(std::string(BenchAdapter::columns));
-    REQUIRE(header.size() == 30);
+    REQUIRE(header.size() == 31);
     REQUIRE(row.size() == header.size() - 3);
     CHECK(row.front() == std::to_string(result.ticks));
     CHECK(row[1] == "30");
@@ -584,6 +594,8 @@ TEST_CASE("runs.csv holds a value for every result column, the fingerprint in si
     CHECK(result.slot_error() > 0);
     CHECK(header[29] == "clearance_shortfall");
     CHECK(std::stof(row[26]) == result.clearance_shortfall);
+    CHECK(header[30] == "route_searches_per_min");
+    CHECK(std::stod(row[27]) == result.route_searches_per_minute());
     CHECK(std::stod(row[6]) == result.contact_seconds());
     CHECK(row[7] == std::to_string(result.contact_episodes));
     CHECK(row[8] == std::to_string(result.agent_contact_episodes));
@@ -664,6 +676,15 @@ TEST_CASE("legacy steering against reciprocal avoidance gives a decided differen
     CHECK(*decided == "contact_episodes");
 }
 
+TEST_CASE("the metrics that are zero without data, where less is better, do not count that zero as none") {
+    std::vector<std::string_view> not_measured;
+    for (const auto &metric : BenchMetrics::metrics)
+        if (metric.lower_is_better && metric.zero == BenchMetrics::Zero::not_measured)
+            not_measured.push_back(metric.name);
+    CHECK(not_measured == std::vector<std::string_view>{"formation_error", "turning_per_unit",
+                                                        "peak_curvature", "path_length_ratio", "slot_error"});
+}
+
 TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
     const auto bench = adapter({"fleet"}, {{"reciprocal", "{}"}});
     const CrowdRun result{.ticks = 7200,
@@ -689,13 +710,15 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
                           .path_length_ratio = 1.125,
                           .measured_legs = 28,
                           .smoothing_fallbacks = 4,
+                          .route_plans = 90,
+                          .route_searches = 25,
                           .fingerprint = 0xabc};
     auto line = fields("reciprocal,fleet,1," + values(bench, result) + ",1440,5000,kinetra_bench run x.json");
     const BenchMetrics metrics;
     const auto read = metrics.values(line);
     REQUIRE(read.size() == BenchMetrics::metrics.size());
-    const std::vector<double> expected{5, 2, 30, 5,    0.5, 3,     2, 1, 0.25, 1, 5000,   17,
-                                       9, 3, 5,  0.75, 2.5, 1.125, 4, 0, 0,    0, 0.03125};
+    const std::vector<double> expected{5, 2, 30, 5,    0.5, 3,     2, 1,  0.25, 1, 5000,    17,
+                                       9, 3, 5,  0.75, 2.5, 1.125, 4, 90, 0,    0, 0.03125, 25};
     for (std::size_t m = 0; m < expected.size(); ++m) {
         CAPTURE(BenchMetrics::metrics[m].name);
         CHECK(read[m] == doctest::Approx(expected[m]));
@@ -723,6 +746,10 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv") {
     CHECK(BenchMetrics::metrics[16].pooling == BenchMetrics::Pooling::log_ratio_where_defined);
     CHECK(BenchMetrics::continuity(BenchMetrics::metrics[15], 60) == 0.001);
     CHECK(BenchMetrics::continuity(BenchMetrics::metrics[16], 60) == 0.001);
+    CHECK(BenchMetrics::metrics.back().name == "route_searches_per_min");
+    CHECK(BenchMetrics::metrics.back().lower_is_better);
+    CHECK(BenchMetrics::metrics.back().pooling == BenchMetrics::Pooling::log_ratio_where_defined);
+    CHECK(BenchMetrics::continuity(BenchMetrics::metrics.back(), 60) == 0.5);
     CHECK(BenchMetrics::metrics[1].lower_is_better);
     CHECK(BenchMetrics::metrics[3].lower_is_better);
 
@@ -792,7 +819,7 @@ TEST_CASE("flow fields off play as before, and on serve Rally's crowd with fewer
           doctest::test_suite("long")) {
     const auto bench = adapter({"rally"},
                                {{"plain", "{}"},
-                                {"off", R"({"paths": {"flowFields": false}})"},
+                                {"off", R"({"paths": {"flowFields": false, "flowFieldWalk": 5}})"},
                                 {"fields", R"({"paths": {"flowFields": true}})"}},
                                10);
     const auto plain = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
@@ -800,8 +827,12 @@ TEST_CASE("flow fields off play as before, and on serve Rally's crowd with fewer
     const auto fields = bench.run({.variant = 2, .scenario = 0, .seed = 1}, std::nullopt);
     CHECK(off.fingerprint == plain.fingerprint);
     CHECK(off.field_builds == 0);
+    CHECK(plain.route_searches > 0);
+    CHECK(plain.route_searches < plain.route_plans);
+    CHECK(off.route_searches == plain.route_searches);
     CHECK(fields.field_builds > 0);
     CHECK(fields.route_plans < plain.route_plans);
+    CHECK(fields.route_searches < plain.route_searches);
     CHECK(fields.deep_overlaps == 0);
 }
 
@@ -860,7 +891,7 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
                             json.at("baseline").get<std::string>()) != experiment.variants.end());
         ++files;
     }
-    CHECK(files == 15);
+    CHECK(files == 20);
     for (const char *name : {"convergence.json", "convergence-smoke.json"}) {
         CAPTURE(name);
         std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / name);
@@ -882,33 +913,70 @@ TEST_CASE("every bundled Demo experiment builds an adapter") {
     }
 }
 
-TEST_CASE("the motion tuning's parameters are valid variants at both ends of their ranges (#248)") {
+TEST_CASE("each motion tuning's parameters are valid variants at both ends of their ranges (#248)") {
     const auto directory = std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR);
-    std::ifstream tuning_in(directory / "tuning" / "motion.json");
-    const auto tuning = nlohmann::json::parse(tuning_in);
-    std::ifstream experiment_in(directory / "tuning" / tuning.at("experiment").get<std::string>());
-    const auto experiment = nlohmann::json::parse(experiment_in);
-    const auto &parameters = tuning.at("parameters");
-    for (std::size_t corner = 0; corner < (std::size_t{1} << parameters.size()); ++corner) {
-        auto variant = experiment.at("variants").at(tuning.at("baseline").get<std::string>());
-        for (std::size_t i = 0; i < parameters.size(); ++i) {
-            const auto &parameter = parameters[i];
-            variant[nlohmann::json::json_pointer(parameter.at("path").get<std::string>())] =
-                parameter.at((corner >> i) & 1 ? "max" : "min");
+    for (const char *file : {"motion.json", "motion-paths.json"}) {
+        CAPTURE(file);
+        std::ifstream tuning_in(directory / "tuning" / file);
+        const auto tuning = nlohmann::json::parse(tuning_in);
+        std::ifstream experiment_in(directory / "tuning" / tuning.at("experiment").get<std::string>());
+        const auto experiment = nlohmann::json::parse(experiment_in);
+        const auto &parameters = tuning.at("parameters");
+        for (std::size_t corner = 0; corner < (std::size_t{1} << parameters.size()); ++corner) {
+            auto variant = experiment.at("variants").at(tuning.at("baseline").get<std::string>());
+            for (std::size_t i = 0; i < parameters.size(); ++i) {
+                const auto &parameter = parameters[i];
+                variant[nlohmann::json::json_pointer(parameter.at("path").get<std::string>())] =
+                    parameter.at((corner >> i) & 1 ? "max" : "min");
+            }
+            CAPTURE(variant.dump());
+            CHECK(fault(tuning.at("scenarios").get<std::vector<std::string>>(),
+                        {{"candidate", variant.dump()}}) == "");
         }
-        CAPTURE(variant.dump());
-        CHECK(fault(tuning.at("scenarios").get<std::vector<std::string>>(),
-                    {{"candidate", variant.dump()}}) == "");
+        const MotionTuning today;
+        for (const auto &[name, value] :
+             {std::pair{"responseTime", today.response_time}, std::pair{"horizon", today.horizon},
+              std::pair{"clearance", today.clearance}, std::pair{"passingBias", today.passing_bias}}) {
+            CAPTURE(name);
+            const auto match = std::find_if(parameters.begin(), parameters.end(), [&](const auto &parameter) {
+                return parameter.at("name") == name;
+            });
+            REQUIRE(match != parameters.end());
+            CHECK(match->at("start").template get<float>() == value);
+        }
     }
-    const MotionTuning today;
-    for (const auto &[name, value] :
-         {std::pair{"responseTime", today.response_time}, std::pair{"horizon", today.horizon},
-          std::pair{"clearance", today.clearance}, std::pair{"passingBias", today.passing_bias}}) {
+}
+
+TEST_CASE("the motion verdicts judge the tuned paths, without flow fields, on seeds the tuning never saw") {
+    const auto read = [](const char *name) {
+        std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / name);
+        return nlohmann::json::parse(in);
+    };
+    const auto tuning = read("tuning/motion-paths.json");
+    const auto paths = read("motion-paths-tuning.json").at("variants").at("paths").at("paths");
+    CHECK(paths == nlohmann::json::parse(R"({"pathSmoothing": "funnel_catmull_rom",
+        "pathFollowing": "pursuit", "slotAssignment": true})"));
+    const auto held_out = nlohmann::json::parse(R"({"from": 101, "count": 30})");
+    const auto rally_held_out = nlohmann::json::parse(R"({"from": 101, "count": 120})");
+    for (const char *key : {"seeds", "validationSeeds"}) {
+        CAPTURE(key);
+        const auto from = tuning.at(key).at("from").get<int>(), count = tuning.at(key).at("count").get<int>();
+        CHECK((from + count <= 101 || from > 220));
+    }
+    const auto motion = read("verdict-motion.json").at("variants").at("tuned").at("motion");
+    for (const char *name :
+         {"verdict-motion.json", "verdict-motion-paths.json", "verdict-motion-rally.json"}) {
         CAPTURE(name);
-        const auto match = std::find_if(parameters.begin(), parameters.end(),
-                                        [&](const auto &parameter) { return parameter.at("name") == name; });
-        REQUIRE(match != parameters.end());
-        CHECK(match->at("start").template get<float>() == value);
+        const auto verdict = read(name);
+        CHECK(verdict.at("seeds") ==
+              (std::string_view{name} == "verdict-motion-rally.json" ? rally_held_out : held_out));
+        CHECK(verdict.at("baseline") == "today");
+        CHECK(verdict.at("variants").size() == 2);
+        CHECK(verdict.at("variants").at("today").at("paths") ==
+              nlohmann::json::parse(
+                  R"({"pathSmoothing": "none", "pathFollowing": "visible", "slotAssignment": false})"));
+        CHECK(verdict.at("variants").at("tuned").at("paths") == paths);
+        CHECK(verdict.at("variants").at("tuned").at("motion") == motion);
     }
 }
 
@@ -1120,7 +1188,10 @@ TEST_CASE("a clearance shortfall far below a thousandth of a unit reaches the ga
         const auto line =
             fields("usual,chaos,1," + values(bench, run) + ",240,5000,kinetra_bench run x.json");
         const auto read = BenchMetrics{}.values(line);
-        CHECK(read.back() == double(shortfall));
+        const auto metric = std::find_if(BenchMetrics::metrics.begin(), BenchMetrics::metrics.end(),
+                                         [](const auto &m) { return m.name == "clearance_shortfall"; });
+        REQUIRE(metric != BenchMetrics::metrics.end());
+        CHECK(read[std::size_t(metric - BenchMetrics::metrics.begin())] == double(shortfall));
         CHECK(statistic("clearance_shortfall").value(run) == double(shortfall));
     }
 }
@@ -1134,4 +1205,17 @@ TEST_CASE("Doorway at 60 ticks per second completes the rounds of 480" * doctest
         return play_crowd(doorway, variant, 1, std::uint64_t(60) * ticks_per_second, nullptr).legs;
     };
     CHECK(legs(60) == legs(480));
+}
+
+TEST_CASE("Doorway on smoothed routes completes 42 legs at 60 and at 480 ticks per second (#247)" *
+          doctest::test_suite("long")) {
+    const BenchScenario doorway{"doorway", Scenario::doorway, 0};
+    for (const unsigned ticks_per_second : {60u, 480u}) {
+        CAPTURE(ticks_per_second);
+        BenchVariant variant;
+        variant.name = "smoothed";
+        variant.paths = smoothed_paths;
+        variant.ticks_per_second = ticks_per_second;
+        CHECK(play_crowd(doorway, variant, 1, std::uint64_t(60) * ticks_per_second, nullptr).legs == 42);
+    }
 }

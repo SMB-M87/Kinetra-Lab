@@ -136,7 +136,7 @@ std::size_t first_with(const BarLayout &layout, std::size_t tool) {
 }
 
 BarPress bar_frame(ui::Frame &frame, const std::vector<Tool> &tools, const BarLayout &layout,
-                   const BarLook &look) {
+                   const BarLook &look, ScreenWords &words) {
     struct Cell {
         ui::Rect rect;
         std::string_view text, card;
@@ -187,7 +187,7 @@ BarPress bar_frame(ui::Frame &frame, const std::vector<Tool> &tools, const BarLa
     const auto actions = kinetra::ui_actions(frame.input());
     const auto at = ui::touch_hit(rects, actions.point.position,
                                   ui::touch_minimum(actions.device, frame.input().density));
-    if (kinetra::Runtime *runtime = frame.runtime()) {
+    if (frame.runtime()) {
         const auto &theme = frame.theme();
         for (std::size_t each = 0; each < cells.size(); ++each) {
             const auto &cell = cells[each];
@@ -198,7 +198,7 @@ BarPress bar_frame(ui::Frame &frame, const std::vector<Tool> &tools, const BarLa
             const auto color = !cell.usable                ? theme.colors.dim
                                : cell.chosen || at == each ? theme.colors.bright
                                                            : theme.colors.text;
-            ui::draw_text_button(*runtime, theme, cell.rect, cell.text, 1, style, color);
+            draw_button(frame, cell.rect, std::string(cell.text), style, color, words);
         }
     }
     return actions.point.started && at ? cells[*at].press : BarPress{};
@@ -220,7 +220,8 @@ std::vector<ui::StatusRow> build_rows(const ui::Theme &theme, const BuildTold &t
     return rows;
 }
 
-ui::Rect build_strip_frame(ui::Frame &frame, Vec2 viewport, const BarLayout &layout, const BuildTold &told) {
+ui::Rect build_strip_frame(ui::Frame &frame, Vec2 viewport, const BarLayout &layout, const BuildTold &told,
+                           ScreenWords &words) {
     const auto &theme = frame.theme();
     const float width = std::min(viewport.x - 2 * edge, strip_width);
     const auto rows = build_rows(theme, told, width - 2 * theme.metrics.padding);
@@ -228,7 +229,7 @@ ui::Rect build_strip_frame(ui::Frame &frame, Vec2 viewport, const BarLayout &lay
         ui::status_strip_layout(theme, rows, {(viewport.x - width) / 2, layout.area.top() - gap}, width, 1);
     frame.explain(strip.panel, "skatepark.build.strip");
     if (frame.runtime())
-        ui::draw_status_strip(*frame.runtime(), theme, rows, strip, 1);
+        draw_strip(frame, rows, strip, 1, words);
     return strip.panel;
 }
 

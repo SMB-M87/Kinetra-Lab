@@ -10,6 +10,7 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -28,12 +29,20 @@ struct TopBar {
 TopBar top_bar(const Application &application, kinetra::Vec2 viewport);
 float chrome_bottom(const Application &application, kinetra::Vec2 viewport);
 
+std::span<const SeeLayer> see_row_layers(const Application &application);
+
+struct GroundLegend {
+    kinetra::ui::Rect bounds;
+    std::vector<kinetra::Vec2> marks;
+};
+
 struct SeeRow {
     bool strip{};
     kinetra::ui::Rect bounds;
     kinetra::Vec2 label{};
-    std::array<kinetra::ui::Rect, see_layers.size()> buttons{};
+    std::vector<kinetra::ui::Rect> buttons;
     float longest_scroll{};
+    std::optional<GroundLegend> ground;
 };
 std::optional<SeeRow> see_row(const Application &application, kinetra::Vec2 viewport,
                               const HandControls *controls, const kinetra::ui::Theme &theme);
@@ -43,11 +52,11 @@ void scroll_see_row(Application &application, float pixels, kinetra::Vec2 viewpo
                     const HandControls *controls, const kinetra::ui::Theme &theme);
 
 struct LabPanel {
-    bool sheet{}, tabbed{};
+    bool sheet{}, tabbed{}, kept{};
     kinetra::ui::Rect bounds, close;
     kinetra::Vec2 title{};
     std::array<kinetra::ui::Rect, lab_tab_count> tabs{};
-    std::optional<kinetra::ui::Rect> follow, rename, name_field, goal;
+    std::optional<kinetra::ui::Rect> follow, rename, keep, name_field, goal;
     std::optional<std::array<kinetra::ui::Rect, 4>> bars;
     std::optional<kinetra::ui::Rect> brain;
 };
@@ -67,7 +76,7 @@ struct LabPress {
     std::optional<View> view{};
     std::optional<SeeLayer> see{};
     std::optional<LabTab> tab{};
-    bool close{}, follow{}, rename{}, rules{}, reset_rules{};
+    bool close{}, follow{}, rename{}, keep{}, rules{}, reset_rules{};
 };
 LabPress press_lab(const Application &application, kinetra::Vec2 at, float minimum, kinetra::Vec2 viewport,
                    const HandControls *controls, const kinetra::ui::Theme &theme);

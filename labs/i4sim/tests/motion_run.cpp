@@ -4,6 +4,7 @@
 #include "i4sim/simulation/planning_metrics.h"
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/invariants.h"
+#include "kinetra_lab/testing/path_measure.h"
 
 #include <kinetra/simulation/math.h>
 
@@ -21,6 +22,59 @@ void PlanOnlyRun::add(const detail::PlanCheck &check, std::span<const detail::Mo
 }
 
 namespace {
+constexpr float millimeters_per_meter = 1000;
+
+class PathObserver {
+  public:
+    explicit PathObserver(const Simulation &simulation)
+        : slowest_(0.1f * speed_per_step(simulation.motion_settings())),
+          tracks_(simulation.fleet().movers.size()) {}
+
+    void observe(const Simulation &simulation) {
+        const auto &fleet = simulation.fleet();
+        for (std::size_t i = 0; i < tracks_.size(); ++i) {
+            const auto &mover = fleet.movers[i];
+            auto &track = tracks_[i];
+            const auto position = mover.body.position;
+            const auto moved = (position - mover.previous_position) / millimeters_per_meter;
+            if (track.on_route && !fleet.controls[i])
+                measure_.tick(track.velocity, mover.body.velocity, moved, slowest_);
+            track.travelled += double(kinetra::length(moved));
+            if (track.leg && (!mover.moving() || mover.destination != track.goal)) {
+                if (position == track.goal)
+                    measure_.leg(track.travelled, double(kinetra::distance(track.start, position)) /
+                                                      double(millimeters_per_meter));
+                track.leg = false;
+            }
+            if (mover.moving() && !track.leg) {
+                track.start = position;
+                track.goal = mover.destination;
+                track.travelled = 0;
+                track.leg = true;
+            }
+            track.velocity = mover.body.velocity;
+            track.on_route = mover.moving() && !mover.operator_held && mover.route.following();
+        }
+    }
+
+    void finish(MotionRun &result) const {
+        result.turning_per_meter = measure_.turning_per_length();
+        result.peak_curvature = measure_.peak_curvature();
+        result.path_length_ratio = measure_.path_length_ratio();
+        result.measured_legs = measure_.legs();
+    }
+
+  private:
+    struct Track {
+        kinetra::Vec2 velocity, start, goal;
+        double travelled{};
+        bool on_route{}, leg{};
+    };
+    float slowest_;
+    std::vector<Track> tracks_;
+    kinetra_lab::testing::PathMeasure measure_;
+};
+
 PlanningRun planning_run(const PlanningMetrics &metrics, const Simulation &simulation,
                          const detail::RemedyTimers &before, std::size_t first_event,
                          std::uint64_t completed) {
@@ -67,6 +121,7 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
     detail::RemedyTimers warm_timers;
     std::size_t warm_events = 0;
     std::chrono::steady_clock::duration planning_time{};
+    PathObserver paths(simulation);
     std::optional<InvariantChecker> checker;
     if (options.check_invariants)
         checker.emplace(settings, floor);
@@ -115,6 +170,7 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
             planning.observe(simulation, flow.windows());
             planning_time += std::chrono::steady_clock::now() - observing;
         }
+        paths.observe(simulation);
         if (checker)
             checker->observe(simulation);
         for (std::size_t i = 0; i < previous.size(); ++i) {
@@ -165,6 +221,7 @@ MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettin
         result.events.assign(events.begin(), events.end());
     result.plan_only.counts = plans_drive(settings) ? simulation.planning().counts() : planner.counts();
     result.disruptions = simulation.disruptions().size();
+    paths.finish(result);
     return result;
 }
 

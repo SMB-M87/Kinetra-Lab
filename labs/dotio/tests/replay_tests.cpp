@@ -180,14 +180,17 @@ TEST_CASE("a replay of another kind, version or a damaged one is refused with it
     CHECK(open_replay(other_kind).refusal.starts_with("Not a Dotio replay: "));
 
     auto other_version = text;
-    other_version.replace(other_version.find("dotio-replay 2"), 14, "dotio-replay 7");
+    other_version.replace(other_version.find("dotio-replay 3"), 14, "dotio-replay 7");
     CHECK(open_replay(other_version).refusal ==
-          "Made by Dotio replay version 7; this Dotio plays version 2.");
-    CHECK(replay_refusal_of_version(7) == "Made by Dotio replay version 7; this Dotio plays version 2.");
+          "Made by Dotio replay version 7; this Dotio plays version 3.");
+    CHECK(replay_refusal_of_version(7) == "Made by Dotio replay version 7; this Dotio plays version 3.");
 
-    auto before_gifts = text;
-    before_gifts.replace(before_gifts.find("dotio-replay 2"), 14, "dotio-replay 1");
-    CHECK(open_replay(before_gifts).refusal == "Made by Dotio replay version 1; this Dotio plays version 2.");
+    for (const std::string older : {"1", "2"}) {
+        auto old_rules = text;
+        old_rules.replace(old_rules.find("dotio-replay 3"), 14, "dotio-replay " + older);
+        CHECK(open_replay(old_rules).refusal ==
+              "Made by Dotio replay version " + older + "; this Dotio plays version 3.");
+    }
 
     auto cut = text.substr(0, text.size() / 2);
     CHECK(open_replay(cut).refusal.starts_with("Not a Dotio replay: "));
@@ -373,7 +376,7 @@ TEST_CASE("a run that fetches a gift replays to its end, also after a jump back 
 }
 
 TEST_CASE("the kept replay of a version still plays on this build (#477)") {
-    std::ifstream in(DOTIO_TEST_DATA "/replay-v2-seed-42.txt");
+    std::ifstream in(DOTIO_TEST_DATA "/replay-v3-seed-42.txt");
     REQUIRE(in);
     std::ostringstream text;
     text << in.rdbuf();
@@ -385,7 +388,7 @@ TEST_CASE("the kept replay of a version still plays on this build (#477)") {
 
 TEST_CASE("the debug view draws trails in a replay, outlasts a jump back and changes no tick (#1171)" *
           doctest::test_suite("long")) {
-    std::ifstream in(DOTIO_TEST_DATA "/replay-v2-seed-42.txt");
+    std::ifstream in(DOTIO_TEST_DATA "/replay-v3-seed-42.txt");
     REQUIRE(in);
     std::ostringstream text;
     text << in.rdbuf();
@@ -415,7 +418,7 @@ TEST_CASE("the debug view draws trails in a replay, outlasts a jump back and cha
 }
 
 TEST_CASE("write the kept replay of this version" * doctest::skip()) {
-    std::ofstream(DOTIO_TEST_DATA "/replay-v2-seed-42.txt") << played_run(42, Difficulty::hard);
+    std::ofstream(DOTIO_TEST_DATA "/replay-v3-seed-42.txt") << played_run(42, Difficulty::hard);
 }
 
 TEST_CASE("a recording gives its replay once, and a recorder that saw no frame gives none (#477)") {

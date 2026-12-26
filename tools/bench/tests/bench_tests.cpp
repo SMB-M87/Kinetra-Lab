@@ -130,6 +130,25 @@ TEST_CASE("a seed range gives its seeds in ascending order") {
     CHECK(one.matrix.seeds == std::vector<std::uint32_t>{0});
 }
 
+TEST_CASE("a gate may hold in each scenario, or in the ones it names, beside the pooled one") {
+    const auto gates = [](const std::string &scenarios) {
+        return bench::parse_experiment_file(
+                   R"({"lab": "demo", "seconds": 1, "scenarios": ["maze", "circle", "rally"], "seeds": [1], )"
+                   R"("variants": {"a": {}}, "gates": [{"metric": "x", "margin": 0.1}, )"
+                   R"({"metric": "x", "rule": "not_worse", "floor": 0, "relative": 0.05, "scenarios": )" +
+                   scenarios + "}]}")
+            .gates;
+    };
+    const auto each = gates(R"("each")");
+    REQUIRE(each.size() == 2);
+    CHECK_FALSE(each[0].scenarios);
+    REQUIRE(each[1].scenarios);
+    CHECK(each[1].scenarios->empty());
+    CHECK(each[1].rule == bench::Rule::not_worse);
+    CHECK(each[1].margin == 0.05);
+    CHECK(gates(R"(["rally", "maze"])")[1].scenarios == std::vector<std::string>{"rally", "maze"});
+}
+
 TEST_CASE("an invalid experiment file names its fault") {
     const auto expect = [](const std::string &text, const std::string &part) {
         CAPTURE(text);
@@ -212,6 +231,19 @@ TEST_CASE("an invalid experiment file names its fault") {
            "The gate x: floor and relative belong to the rule not_worse");
     expect(gate(R"({"metric": "x", "rule": "equivalent", "margin": 0, "relative": 0.1})"),
            "floor and relative belong to the rule not_worse");
+    for (const char *scenarios : {"\"all\"", "[]", "3", "null", "{}"})
+        expect(gate(std::string(R"({"metric": "x", "margin": 0, "scenarios": )") + scenarios + "}"),
+               "The gate x: scenarios, when not \"each\", must be a list of at least one scenario");
+    expect(gate(R"({"metric": "x", "margin": 0, "scenarios": ["s", ""]})"),
+           "Every scenario must be a nonempty name");
+    expect(gate(R"({"metric": "x", "margin": 0, "scenarios": ["s", "s"]})"), "Duplicate scenario: s");
+    expect(gate(R"({"metric": "x", "margin": 0, "scenarios": ["elsewhere"]})"),
+           "The gate x names the scenario elsewhere, which does not run here");
+    expect(gate(R"({"metric": "x", "rule": "at_most", "limit": 0, "scenarios": "each"})"),
+           "The gate x under the rule at_most already holds in every run; leave out scenarios");
+    expect(gate(R"({"metric": "x", "margin": 0, "scenarios": "each"}, )"
+                R"({"metric": "x", "margin": 1, "scenarios": "each"})"),
+           "Duplicate gate: x");
     expect(R"({"lab": "i4sim", "seconds": 1, "scenarios": [], "seeds": [1], "variants": {"a": {}}})",
            "scenarios");
     expect(R"({"lab": "i4sim", "seconds": 1, "scenarios": [""], "seeds": [1], "variants": {"a": {}}})",
@@ -279,7 +311,8 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                              "planning.json",
                              "planning-shut-in.json",
                              "planning-graph.json",
-                             "plan-only.json"}) {
+                             "plan-only.json",
+                             "paths.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
     }
@@ -461,6 +494,11 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                                        "border_contact_ticks",
                                        "infeasible_solves",
                                        "unguarded_solves",
+                                       "turning_per_meter",
+                                       "peak_curvature",
+                                       "path_length_ratio",
+                                       "measured_legs",
+                                       "smoothing_fallbacks",
                                        "longest_standstill_s",
                                        "wait_cycles",
                                        "late_wait_cycles",
@@ -517,6 +555,10 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         }
         CHECK_FALSE(next());
     }
+    const auto paths = std::get<0>(load("paths.json"));
+    CHECK(paths.matrix.scenarios == standard.matrix.scenarios);
+    CHECK(paths.matrix.seeds.size() == 30);
+    CHECK(paths.gates.size() == 7);
     const auto [convergence_file, convergence] = load("convergence.json");
     CHECK(convergence_file.matrix.scenarios == standard.matrix.scenarios);
     std::vector<unsigned> steps;

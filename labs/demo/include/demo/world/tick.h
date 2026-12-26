@@ -67,7 +67,7 @@ struct TickContext {
     std::vector<SteeredBody> steered{};
     std::size_t avoidance_limited{};
     int smoothing_fallbacks{};
-    int route_plans{};
+    int route_plans{}, route_searches{};
     FlowFields *flow_fields{};
     std::size_t field_builds{};
 };

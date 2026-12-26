@@ -1280,6 +1280,14 @@ TEST_CASE("work assigned together, scaled by a power of two, runs bit for bit sc
                   motion_together(), {}, 60);
 }
 
+TEST_CASE("work assigned together on the wait-for graph, scaled by a power of two, runs bit for bit scaled") {
+    auto motion = motion_together();
+    motion.make_way = motion.departure_check = motion.right_of_way = true;
+    motion.planning.wait_for_graph = motion.planning.detour_clearance = true;
+    check_scaling("1680x960+ with every planning switch",
+                  load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json"), motion, {}, 60);
+}
+
 TEST_CASE("work assigned together picks the same movers in any order of the list and on a turned floor") {
     for (const std::string name : {"1680x960+", "3840x2400"}) {
         CAPTURE(name);

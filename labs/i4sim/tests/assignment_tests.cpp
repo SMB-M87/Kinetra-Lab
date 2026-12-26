@@ -1,4 +1,5 @@
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/simulation/deletion_forecast.h"
 #include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/floor_change.h"
@@ -759,8 +760,11 @@ TEST_CASE("work at a station that stops goes over to one that is added in the sa
         simulation.tick();
     REQUIRE(product(simulation, first).producer == 0U);
     REQUIRE(product(simulation, second).producer == 0U);
-    CHECK_THROWS_AS(changed_floor(simulation, without_station(simulation.blueprint(), 0)),
-                    std::invalid_argument);
+    auto deleted = changed_floor(simulation, without_station(simulation.blueprint(), 0));
+    const auto lost = test::faults_of_change(simulation, deleted);
+    CHECK_MESSAGE(lost.empty(), (lost.empty() ? "" : lost.front()));
+    CHECK_FALSE(product(deleted, first).producer);
+    CHECK_FALSE(product(deleted, second).producer);
     simulation.toggle_producer(0);
     auto floor = simulation.blueprint();
     floor.producers.push_back(
@@ -775,6 +779,188 @@ TEST_CASE("work at a station that stops goes over to one that is added in the sa
     CHECK(product(changed, second).producer == 2U);
     CHECK(changed.production().producers()[0].queue.empty());
     CHECK(changed.production().producers()[2].queue == std::vector<std::uint64_t>{first, second});
+}
+
+TEST_CASE("work that comes after a floor change is assigned as on a floor that was never changed") {
+    const std::vector<Cell> movers{{3, 1}, {8, 1}}, stations{{5, 1}, {1, 1}};
+    for (const auto assignment : {WorkAssignment::nearest, WorkAssignment::together}) {
+        CAPTURE(int(assignment));
+        auto simulation = working(with_last_station(hall({12, 3}, movers, stations), {11, 1}), assignment);
+        simulation.tick();
+        auto changed = with_walls(simulation, std::vector<Cell>{{0, 0}});
+        std::vector<std::uint64_t> ids;
+        for (auto *run : {&simulation, &changed})
+            ids = {run->add_product(ProductKind::trimmer), run->add_product(ProductKind::trimmer)};
+        for (int tick = 0; tick < 5; ++tick) {
+            simulation.tick();
+            changed.tick();
+            for (const auto id : ids) {
+                CAPTURE(id);
+                REQUIRE(mover_of(simulation, id).has_value());
+                CHECK(mover_of(changed, id) == mover_of(simulation, id));
+                CHECK(product(changed, id).producer == product(simulation, id).producer);
+            }
+        }
+        CHECK(mover_of(changed, ids[0]) == (assignment == WorkAssignment::together ? 1U : 0U));
+        finishes_its_work(changed, 2);
+    }
+}
+
+TEST_CASE("after a floor change no order stands at a station without a mover, however few movers there are") {
+    for (const auto assignment : {WorkAssignment::nearest, WorkAssignment::together}) {
+        CAPTURE(int(assignment));
+        const std::vector<Cell> movers{{3, 1}, {6, 1}, {8, 1}}, stations{{5, 1}, {1, 1}};
+        auto simulation = working(with_last_station(hall({12, 3}, movers, stations), {11, 1}), assignment);
+        auto changed = with_walls(simulation, std::vector<Cell>{{0, 0}});
+        changed.toggle_mover(0);
+        std::size_t waited = 0;
+        for (int tick = 0; tick < 12000; ++tick) {
+            CAPTURE(tick);
+            if (tick == 6000)
+                changed.toggle_mover(0);
+            while (changed.production().products().size() < movers.size())
+                changed.add_product(tick % 2 == 0 ? ProductKind::trimmer : ProductKind::personalized);
+            changed.tick();
+            std::vector<std::size_t> queued(changed.production().producers().size());
+            for (const auto &order : changed.production().products()) {
+                REQUIRE((!order.producer || order.mover));
+                waited += !order.mover;
+                if (order.producer)
+                    ++queued[*order.producer];
+            }
+            for (std::size_t i = 0; i < queued.size(); ++i)
+                REQUIRE(changed.production().producers()[i].queue.size() == queued[i]);
+        }
+        CHECK(waited > 100);
+    }
+}
+
+TEST_CASE("work whose mover is deleted halfway its recipe is finished by another mover") {
+    const std::vector<Cell> movers{{4, 2}, {9, 4}}, stations{{1, 2}};
+    for (const auto assignment : {WorkAssignment::nearest, WorkAssignment::together}) {
+        CAPTURE(int(assignment));
+        auto simulation = working(with_last_station(hall({13, 5}, movers, stations), {11, 2}), assignment);
+        const auto id = simulation.add_product(ProductKind::trimmer);
+        for (int tick = 0; tick < 20000 && (product(simulation, id).step == 0 ||
+                                            product(simulation, id).state != ProductState::transporting);
+             ++tick)
+            simulation.tick();
+        REQUIRE(product(simulation, id).step > 0);
+        REQUIRE(product(simulation, id).state == ProductState::transporting);
+        auto floor = simulation.blueprint();
+        floor.movers.erase(floor.movers.begin() + std::ptrdiff_t(mover_of(simulation, id).value()));
+        auto changed = changed_floor(simulation, std::move(floor));
+        const auto faults = test::faults_of_change(simulation, changed);
+        CHECK_MESSAGE(faults.empty(), (faults.empty() ? "" : faults.front()));
+        REQUIRE_FALSE(mover_of(changed, id));
+        finishes_its_work(changed, 1);
+        changed.tick();
+        CHECK(mover_of(changed, id) == 0U);
+        CHECK(product(changed, id).step == product(simulation, id).step);
+    }
+}
+
+TEST_CASE("work that has not left goes to another mover when its station is deleted and its mover cut off") {
+    const std::vector<Cell> movers{{4, 2}, {7, 0}, {11, 0}}, stations{{1, 2}, {11, 4}};
+    for (const bool held : {false, true}) {
+        CAPTURE(held);
+        auto simulation = working(with_last_station(hall({13, 5}, movers, stations), {11, 2}));
+        simulation.toggle_producer(1);
+        const auto first = simulation.add_product(ProductKind::trimmer);
+        const auto second = simulation.add_product(ProductKind::trimmer);
+        for (int tick = 0; tick < 100; ++tick)
+            simulation.tick();
+        simulation.toggle_producer(1);
+        REQUIRE(mover_of(simulation, first) == 0U);
+        REQUIRE(product(simulation, second).producer == 0U);
+        REQUIRE(mover_of(simulation, second) == 1U);
+        const Vec2 home = simulation.fleet().movers[1].parking;
+        REQUIRE(simulation.fleet().movers[1].destination == home);
+        if (held)
+            simulation.toggle_mover(1);
+        auto floor = without_station(simulation.blueprint(), 0);
+        for (int row = 0; row < 5; ++row)
+            floor.zones.push_back({"new wall " + std::to_string(row),
+                                   center({9, row}) - Vec2{cell_mm, cell_mm} / 2,
+                                   {cell_mm, cell_mm}});
+        auto changed = changed_floor(simulation, std::move(floor));
+        const auto faults = test::faults_of_change(simulation, changed);
+        CHECK_MESSAGE(faults.empty(), (faults.empty() ? "" : faults.front()));
+        if (held)
+            changed.toggle_mover(1);
+        for (int tick = 0; tick < 200; ++tick)
+            changed.tick();
+        CHECK(mover_of(changed, second) == 2U);
+        CHECK_FALSE(changed.fleet().movers[1].product);
+        CHECK(changed.fleet().movers[1].destination == home);
+        for (int tick = 0; tick < 40000 && changed.production().completed() == 0; ++tick)
+            changed.tick();
+        CHECK(changed.production().completed() == 1);
+        CHECK(changed.motion().collisions() == 0);
+    }
+}
+
+TEST_CASE("the forecast of a deletion says that work leaves a mover that is cut off, as the run does") {
+    const std::vector<Cell> movers{{4, 2}, {7, 0}}, stations{{1, 2}, {11, 4}};
+    const std::vector<Cell> cut_off{{5, 0}, {6, 1}, {7, 1}, {8, 0}, {8, 1}};
+    auto simulation = working(with_last_station(hall({13, 5}, movers, stations), {11, 2}));
+    simulation.toggle_producer(1);
+    const auto first = simulation.add_product(ProductKind::trimmer);
+    const auto second = simulation.add_product(ProductKind::trimmer);
+    for (int tick = 0; tick < 100; ++tick)
+        simulation.tick();
+    REQUIRE(mover_of(simulation, first) == 0U);
+    REQUIRE(mover_of(simulation, second) == 1U);
+    simulation.toggle_producer(1);
+    auto floor = simulation.blueprint();
+    for (const auto cell : cut_off)
+        floor.zones.push_back({"new wall " + std::to_string(floor.zones.size()),
+                               center(cell) - Vec2{cell_mm, cell_mm} / 2,
+                               {cell_mm, cell_mm}});
+    CHECK(deletion_forecast(simulation, floor, {PieceKind::station, 0}) ==
+          std::vector<OrderForecast>{{first, OrderNext::goes_to_station, "station 1"},
+                                     {second, OrderNext::next_free_mover, ""}});
+    auto changed = changed_floor(simulation, without_station(floor, 0));
+    finishes_its_work(changed, 2);
+    changed.tick();
+    CHECK(mover_of(changed, first) == 0U);
+    CHECK_FALSE(mover_of(changed, second));
+    CHECK_FALSE(changed.fleet().movers[1].product);
+}
+
+TEST_CASE("the forecast of a deletion says it of every order whose mover is cut off at once") {
+    const std::vector<Cell> movers{{4, 2}, {7, 0}, {7, 4}}, stations{{1, 2}, {11, 4}};
+    const std::vector<Cell> cut_off{{5, 0}, {6, 1}, {7, 1}, {8, 0}, {8, 1},
+                                    {5, 4}, {6, 3}, {7, 3}, {8, 3}, {8, 4}};
+    auto simulation = working(with_last_station(hall({13, 5}, movers, stations), {11, 2}));
+    simulation.toggle_producer(1);
+    std::vector<std::uint64_t> orders;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        orders.push_back(simulation.add_product(ProductKind::trimmer));
+    for (int tick = 0; tick < 100; ++tick)
+        simulation.tick();
+    REQUIRE(mover_of(simulation, orders[0]) == 0U);
+    for (const std::size_t i : {1U, 2U}) {
+        REQUIRE(mover_of(simulation, orders[i]).has_value());
+        REQUIRE(simulation.fleet().movers[i].destination == simulation.fleet().movers[i].parking);
+    }
+    simulation.toggle_producer(1);
+    auto floor = simulation.blueprint();
+    for (const auto cell : cut_off)
+        floor.zones.push_back({"new wall " + std::to_string(floor.zones.size()),
+                               center(cell) - Vec2{cell_mm, cell_mm} / 2,
+                               {cell_mm, cell_mm}});
+    CHECK(deletion_forecast(simulation, floor, {PieceKind::station, 0}) ==
+          std::vector<OrderForecast>{{orders[0], OrderNext::goes_to_station, "station 1"},
+                                     {orders[1], OrderNext::next_free_mover, ""},
+                                     {orders[2], OrderNext::next_free_mover, ""}});
+    auto changed = changed_floor(simulation, without_station(floor, 0));
+    finishes_its_work(changed, 3);
+    for (std::size_t i = 0; i < orders.size(); ++i)
+        changed.tick();
+    CHECK(mover_of(changed, orders[0]) == 0U);
+    CHECK_FALSE(mover_of(changed, orders[1]));
+    CHECK_FALSE(mover_of(changed, orders[2]));
 }
 
 namespace {
@@ -820,6 +1006,49 @@ TEST_CASE("rushed work without a mover takes over in the next tick the one that 
         CHECK_FALSE(mover_of(simulation, together ? second : last));
         CHECK(simulation.fleet().movers[1].product == (together ? last : second));
     }
+}
+
+TEST_CASE("a rush takes over a waiting mover after a floor change as on a floor that was never changed") {
+    auto [simulation, first, second, last] = two_movers_for_three_products(WorkAssignment::together);
+    auto changed = with_walls(simulation, std::vector<Cell>{{0, 2}});
+    for (auto *run : {&simulation, &changed}) {
+        REQUIRE(run->disrupt({DisruptionKind::rush_order, std::size_t(last), true}));
+        for (int tick = 0; tick < 200; ++tick)
+            run->tick();
+        CHECK(mover_of(*run, first) == 0U);
+        CHECK(mover_of(*run, last) == 1U);
+        CHECK_FALSE(mover_of(*run, second));
+    }
+    finishes_its_work(changed, 3);
+}
+
+TEST_CASE("work whose waiting mover is deleted takes over the mover that waits for newer work") {
+    const std::vector<Cell> movers{{4, 0}, {6, 0}, {7, 2}, {9, 2}}, stations{{1, 0}, {12, 0}};
+    auto simulation = working(with_last_station(hall({16, 3}, movers, stations), {15, 2}));
+    std::vector<std::uint64_t> orders;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        orders.push_back(simulation.add_product(ProductKind::trimmer));
+    for (int tick = 0; tick < 100; ++tick)
+        simulation.tick();
+    const auto older = orders[2], newer = orders[3];
+    REQUIRE(product(simulation, older).producer == 0U);
+    REQUIRE(product(simulation, newer).producer == 1U);
+    for (const auto id : {older, newer}) {
+        const auto &mover = simulation.fleet().movers[mover_of(simulation, id).value()];
+        REQUIRE(mover.destination == mover.parking);
+    }
+    auto floor = simulation.blueprint();
+    floor.movers.erase(floor.movers.begin() + std::ptrdiff_t(mover_of(simulation, older).value()));
+    auto changed = changed_floor(simulation, std::move(floor));
+    REQUIRE_FALSE(mover_of(changed, older));
+    const auto waiting = mover_of(changed, newer);
+    REQUIRE(waiting.has_value());
+    finishes_its_work(changed, orders.size());
+    changed.tick();
+    CHECK(mover_of(changed, older) == waiting);
+    CHECK(product(changed, older).producer == 0U);
+    CHECK_FALSE(mover_of(changed, newer));
+    CHECK_FALSE(product(changed, newer).producer);
 }
 
 TEST_CASE("a rush of work whose mover has left leaves every mover with the work it has") {

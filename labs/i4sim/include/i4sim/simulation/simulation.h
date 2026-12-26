@@ -65,6 +65,9 @@ class Simulation {
     const detail::Fleet &fleet() const { return fleet_; }
     const detail::FloorPlan &floor_plan() const { return floor_; }
     const detail::Production &production() const { return production_; }
+    bool has_room(std::size_t mover, std::size_t station) {
+        return production_.has_room(fleet_.movers[mover], station, goals());
+    }
     const detail::Traffic &traffic() const { return traffic_; }
     const detail::PredictivePassing &passing() const { return passing_; }
     const detail::Planning &planning() const { return planning_; }
@@ -76,6 +79,10 @@ class Simulation {
     };
     MoverWait waiting(std::size_t index) const;
     kinetra::WaitForGraph wait_graph() const;
+    struct FleetTotals {
+        double distance{}, waiting{}, seconds{};
+    };
+    FleetTotals fleet_totals() const;
     const detail::EventLog &event_log() const { return log_; }
     const detail::Shuttle &shuttle() const { return shuttle_; }
 
@@ -102,11 +109,16 @@ class Simulation {
     void toggle_producer(std::size_t index);
     bool disrupt(Disruption disruption);
     void schedule(std::vector<ScheduledDisruption> schedule);
+    bool has_target(const Disruption &disruption) const;
     bool disrupted(DisruptionKind kind, std::size_t target) const;
     const std::vector<AppliedDisruption> &disruptions() const { return disruptions_; }
     const std::vector<ScheduledDisruption> &scheduled() const { return scheduled_; }
+    std::span<const ScheduledDisruption> still_scheduled() const {
+        return std::span(scheduled_).subspan(next_scheduled_);
+    }
     const std::vector<FloorChange> &floor_changes() const { return floor_changes_; }
     friend Simulation changed_floor(const Simulation &simulation, Blueprint floor);
+    friend Simulation trial_of_change(const Simulation &simulation, Blueprint floor);
     GoalResult move_to(std::size_t index, Vec2 destination);
     GoalResult shuttle(std::size_t index, Vec2 destination);
 
@@ -121,6 +133,9 @@ class Simulation {
     static Simulation restored(std::istream &in);
 
   private:
+    enum class Purpose { run, trial };
+    Simulation(Blueprint blueprint, std::uint32_t seed, Purpose purpose);
+    static Simulation changed(const Simulation &before, Blueprint floor, Purpose purpose);
     detail::Goals goals() { return {floor_, fleet_, traffic_, passing_, log_, step_, ticks_}; }
     std::uint64_t finishing_tick() const;
     void settle_previous_positions();
@@ -129,6 +144,9 @@ class Simulation {
     void apply_scheduled();
     std::size_t reroute_for_aisles(bool opened);
     detail::EventLog log_with_ends() const;
+    void carry_disruptions(const Simulation &before, const detail::CarriedPieces &pieces);
+    void carry_waiting(const Simulation &before, const detail::CarriedPieces &pieces);
+    void store_floor_changes(kinetra::StateWriter &state) const;
     void restore_floor_changes(kinetra::StateReader &state);
     void restore_disruptions(kinetra::StateReader &state);
 
@@ -149,6 +167,9 @@ class Simulation {
     detail::StallDetector stalls_;
     kinetra::ProgressWindows waiting_;
     std::vector<kinetra::ProgressSample> waiting_samples_;
+    std::vector<std::size_t> waiting_tracks_;
+    std::size_t waiting_track_count_{};
+    double departed_distance_{}, fleet_seconds_offset_{};
     detail::MakeWay make_way_;
     std::uint32_t seed_;
     kinetra::RunClock run_{200};
