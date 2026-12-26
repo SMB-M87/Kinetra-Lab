@@ -6,7 +6,7 @@ set(options
     --seed --school --unschooled --graduates --school-cells --school-debug-layers --school-boids --hunters
     --hunter-count --duel --imitation --experience --habitat --start --no-across --tools --patches --no-bodies
     --body-drift --temperament-drift --evolve-mutation --brain-kind --reward --movement --ecology --ground --seasons --carcasses --growth
-    --one-founder --night --night-pack --settle --crafts --diligence --drift --handicap --frames --seconds --report --record
+    --one-founder --night --night-pack --settle --crafts --diligence --drift --handicap --frames --seconds --report --record --scenes --scene
     --speed --brain --load --save --save-every --observe --code --data --log --log-level --tournament
     --hold-school --classes --exam-seconds --hold-hunter --school-exam --stored-schools --speed-table
     --load-world --open-world --save-world --admit-graduates --control-port --replay --to --send)
@@ -38,6 +38,7 @@ set(value--frames 5)
 set(value--seconds 1)
 set(value--report 1)
 set(value--record absent/film.gif)
+set(value--scene 1)
 set(value--speed 4)
 set(value--load absent.evo)
 set(value--save-every 1)
@@ -111,8 +112,8 @@ foreach(option IN LISTS options)
 endforeach()
 
 set(stored_world_takes --seconds --report --save --save-every --save-world --admit-graduates --observe --code
-    --frames --record --speed --brain --imitation --experience --no-bodies --body-drift --temperament-drift
-    --evolve-mutation --brain-kind --reward --movement --ecology --ground --seasons --carcasses --growth --data --log --log-level --control-port --send)
+    --frames --record --scenes --scene --speed --brain --imitation --experience --no-bodies --body-drift
+    --temperament-drift --evolve-mutation --brain-kind --reward --movement --ecology --ground --seasons --carcasses --growth --data --log --log-level --control-port --send)
 refuses_the_rest(COMMAND --open-world --seconds 1 TAKES ${stored_world_takes})
 refuses_the_rest(COMMAND --load-world absent.world --seconds 1 TAKES ${stored_world_takes})
 refuses_the_rest(COMMAND --tournament a b c --seconds 1
@@ -149,6 +150,9 @@ takes_up_to("Cannot read absent.world" --load-world absent.world ${rules} --seco
 takes_up_to("(Cannot read absent.world|This build has no window)" --load-world absent.world --record film.gif
     --seconds 1 --speed 4 --brain)
 takes_up_to("(Cannot read absent.world|This build has no window)" --load-world absent.world --frames 1)
+takes_up_to("(Cannot read absent.world|This build has no window)" --load-world absent.world --record film.gif
+    --scene 2 --seconds 1)
+takes_up_to("Cannot read absent.world" --load-world absent.world --scenes --seconds 1 --log data --data memory)
 takes_up_to("Cannot read absent.evo" --open-world --send absent.evo --seconds 1)
 takes_up_to("--send FILE sends a creature into a stored world" --send absent.evo --seconds 1)
 takes_up_to("--tournament needs at least three" --tournament a b --seconds 1 --seed 3 --habitat rift --imitation

@@ -8,6 +8,7 @@
 #include "evo/newcomer.h"
 #include "evo/open_world.h"
 #include "evo/saves.h"
+#include "evo/scene_run.h"
 #include "evo/school/curricula.h"
 #include "evo/school/dotio_teacher.h"
 #include "evo/school/founders.h"
@@ -67,8 +68,9 @@ constexpr const char *usage =
     "[--handicap "
     "deaf|mute] "
     "[--frames N | --seconds N "
-    "[--report N] | --record FILE.gif "
-    "[--seconds N] [--speed N] [--brain]] [--load FILE] [--save [DIR] [--save-every N]] [--observe DIR] "
+    "[--report N] | --scenes --seconds N | --record FILE.gif "
+    "[--seconds N] [--speed N] [--brain] | --record FILE.gif --scene K [--seconds N]] "
+    "[--load FILE] [--save [DIR] [--save-every N]] [--observe DIR] "
     "[--code] [--data DIR|memory] [--log DIR|data] [--log-level [CATEGORY=]LEVEL]\n"
     "       kinetra_evo --tournament CODE CODE CODE [CODE ...] --seconds N "
     "[--seed N] [--habitat meadow|maze|rift|open] [--imitation] [--experience] [--tools] [--patches]\n"
@@ -83,7 +85,8 @@ constexpr const char *usage =
     "[--movement glide|body] [--ecology pieces|flow]\n"
     "       kinetra_evo --load-world FILE | --open-world [--seconds N [--report N] [--save-world [FILE]] "
     "[--observe DIR] | "
-    "--frames N [--observe DIR] | --record FILE.gif] [--imitation] [--experience] [--no-bodies] "
+    "--frames N [--observe DIR] | --scenes --seconds N | --record FILE.gif [--scene K]] "
+    "[--imitation] [--experience] [--no-bodies] "
     "[--body-drift X] "
     "[--temperament-drift X] [--evolve-mutation] [--brain-kind reflex|mind] [--reward X] "
     "[--movement glide|body] [--ecology pieces|flow] [--ground on|watch|off] "
@@ -97,6 +100,9 @@ constexpr const char *usage =
     "       and with --seconds N: [--save-world [FILE]]\n"
     "       --one-founder with --habitat regions has carcasses, as its four places in the launcher do; "
     "--carcasses off leaves them out\n"
+    "       --scenes lists the scenes the documentary mode shows in a run without a window, and "
+    "--record FILE.gif with --scene K films number K of that list from 4 seconds before its event: it looks "
+    "for it in the first --seconds N, or 600\n"
     "       --save and --save-world without a directory or file keep it in the run's store (--data), "
     "under evo/, within 200 MB, the oldest removed first";
 
@@ -168,6 +174,8 @@ constexpr auto stored_world_options = std::to_array<std::string_view>({
     "--code",
     "--frames",
     "--record",
+    "--scenes",
+    "--scene",
     "--speed",
     "--brain",
     "--imitation",
@@ -1077,6 +1085,65 @@ void save_world(const evo::World &world, const std::string &path) {
         throw std::runtime_error("Cannot write " + path);
     std::cout << "Stored the world at tick " << world.ticks() << " in " << path << '\n';
 }
+
+#ifdef EVO_RUNTIME
+constexpr std::uint64_t default_look_seconds = 600;
+
+class FilmFile {
+  public:
+    explicit FilmFile(std::string path) : path_(std::move(path)), file_(kinetra_lab::utf8_path(path_)) {
+        std::error_code unknown;
+        const bool there = std::filesystem::exists(file_, unknown);
+        replaces_ = !there || std::filesystem::is_regular_file(file_, unknown);
+        if (there && replaces_) {
+            file_ = std::filesystem::canonical(file_);
+            if (!std::ofstream(file_, std::ios::binary | std::ios::app))
+                throw std::runtime_error("Cannot write " + path_);
+        }
+        written_ = file_;
+        if (replaces_)
+            written_ += ".part";
+        out_.open(written_, std::ios::binary);
+        if (!out_)
+            throw std::runtime_error("Cannot write " + path_);
+    }
+    FilmFile(const FilmFile &) = delete;
+    FilmFile &operator=(const FilmFile &) = delete;
+    ~FilmFile() {
+        out_.close();
+        std::error_code ignored;
+        if (replaces_)
+            std::filesystem::remove(written_, ignored);
+    }
+    void write(std::string_view film) {
+        out_ << film;
+        out_.close();
+        std::error_code error;
+        if (out_ && replaces_)
+            std::filesystem::rename(written_, file_, error);
+        if (!out_ || error)
+            throw std::runtime_error("Cannot write " + path_);
+    }
+
+  private:
+    std::string path_;
+    std::filesystem::path file_, written_;
+    std::ofstream out_;
+    bool replaces_{};
+};
+
+evo::ListedScene found_scene(evo::Application &application, std::size_t number, std::uint64_t seconds) {
+    const auto found = evo::list_scenes(application, seconds, [number](const evo::ListedScene &listed) {
+                           return listed.number == number;
+                       }).scenes;
+    if (found.size() < number)
+        throw std::invalid_argument("No scene " + std::to_string(number) + " in the first " +
+                                    std::to_string(seconds) + " seconds of this world, " +
+                                    std::to_string(found.size()) +
+                                    " found: take one of --scenes, or look longer with --seconds N");
+    return found.back();
+}
+#endif
 }
 
 int main(int argc, char **argv) {
@@ -1112,6 +1179,8 @@ int main(int argc, char **argv) {
         auto habitat = evo::Habitat::meadow;
         std::optional<evo::Region> start_region;
         std::optional<std::string> record, send;
+        bool scenes = false;
+        std::optional<std::size_t> scene;
         std::optional<int> speed;
         std::optional<std::string> load, keep, school_file, hunter_file, observe;
         std::optional<int> classes;
@@ -1147,6 +1216,11 @@ int main(int argc, char **argv) {
                 frames = kinetra_lab::number_argument<int>(arguments[++i], "Invalid frame count", 1);
             else if (option == "--record" && i + 1 < arguments.size())
                 record = arguments[++i];
+            else if (option == "--scenes")
+                scenes = true;
+            else if (option == "--scene" && i + 1 < arguments.size())
+                scene = kinetra_lab::number_argument<std::size_t>(
+                    arguments[++i], "Invalid scene number: --scene takes one of --scenes, from 1", 1);
             else if (option == "--data" && i + 1 < arguments.size())
                 data = arguments[++i];
             else if (option == "--speed" && i + 1 < arguments.size())
@@ -1408,10 +1482,19 @@ int main(int argc, char **argv) {
                 "its own seed, habitat, founders and shape: they only take "
                 "--seconds, --report, "
                 "--save, --save-every, --save-world, --admit-graduates, --observe, --code, "
-                "--frames, --record, --speed, --brain, --imitation, --experience, "
+                "--frames, --record, --scenes, --scene, --speed, --brain, --imitation, --experience, "
                 "--no-bodies, --body-drift, --temperament-drift, "
                 "--evolve-mutation, --brain-kind, --reward, --movement, --ecology, --ground, "
                 "--seasons, --carcasses, --growth, --data, --log, --log-level, --control-port and --send");
+        if (scenes && (!seconds || record || scene || frames || report || keep || keep_every || keep_world ||
+                       observe || code || speed || brain))
+            throw std::invalid_argument(
+                "--scenes lists the scenes of a run without a window: pass --seconds N, "
+                "and leave --record, --scene, --frames, --report, --save, --save-every, "
+                "--save-world, --observe, --code, --speed and --brain out");
+        if (scene && (!record || speed || brain))
+            throw std::invalid_argument("--scene K films one scene at the world's own speed: pass --record "
+                                        "FILE.gif, and leave --speed and --brain out");
         if (!record && (speed || brain))
             throw std::invalid_argument("--speed and --brain are for --record FILE.gif");
         if (record && (frames || report))
@@ -1610,7 +1693,9 @@ int main(int argc, char **argv) {
             "evo.run", "configuration",
             {{"mode", replayed.record        ? "replay"
                       : control_options.port ? "control"
+                      : scenes               ? "scenes"
                       : seconds && !record   ? "meadow"
+                      : scene                ? "scene"
                       : record               ? "record"
                                              : "window"},
              {"habitat", std::string(evo::habitat_name(stored ? stored->settings().habitat : habitat))},
@@ -1669,6 +1754,12 @@ int main(int argc, char **argv) {
             ended();
             return 0;
         }
+        if (scenes) {
+            evo::Application application(stored ? std::move(*stored)
+                                                : evo::World(start.settings, seed, start.founders));
+            evo::print_scenes(std::cout, evo::list_scenes(application, *seconds));
+            return 0;
+        }
         if (seconds && !record) {
             const Saves saves(data, (keep && keep->empty()) || (keep_world && keep_world->empty()));
             auto world =
@@ -1704,6 +1795,16 @@ int main(int argc, char **argv) {
         auto session =
             stored ? evo::create_session(std::move(*stored), guide, std::move(hunter))
                    : evo::create_session(seed, start.founders, start.settings, guide, std::move(hunter));
+        if (scene) {
+            FilmFile file(*record);
+            evo::Application looked(evo::World(session->application().world()));
+            const auto listed = found_scene(looked, *scene, seconds.value_or(default_look_seconds));
+            std::ostringstream film;
+            const auto filmed = evo::record_scene(runtime, *session, listed, {}, film);
+            file.write(film.view());
+            std::cout << "Filmed " << filmed << " frames of scene " << *scene << " into " << *record << '\n';
+            return 0;
+        }
         if (record) {
             std::ofstream file(kinetra_lab::utf8_path(*record), std::ios::binary);
             if (!file)
