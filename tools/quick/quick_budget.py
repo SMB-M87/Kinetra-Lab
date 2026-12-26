@@ -3,7 +3,7 @@
 get the label `long`, which leaves them out of dev-quick. After a complete run of a Release preset
 this fails when a test that dev-quick would run took over the limit, also when it runs alone, or
 when over_budget.txt or kept_quick.txt names a test that did not run. kept_quick.txt names the slow tests
-that stay in dev-quick on purpose. With --slow-only-warns, which CI passes outside pull requests, a
+that stay in dev-quick on purpose. With --slow-only-warns, which CI passes on main and in manual runs, a
 slow test gives a warning and lines in the step summary; a wrong name still fails. With --part 1/2
 the results are those of `ctest -I 1,,2`: a name counts as missing when that half should have run it, or
 when the preset has no such test.
