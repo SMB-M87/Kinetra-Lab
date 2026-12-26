@@ -438,9 +438,8 @@ bool Riders::goes_well(Rehearsal &thought) const {
         return false;
     const Vec2 place = place_of(thought.rider);
     const auto &plan = thought.pilot.plan();
-    if (plan.line)
-        if (!thought.used && plan.line->over(place))
-            thought.used = thought.begin + length;
+    if (!thought.used && thought.pilot.crossing() && plan.line->over(place))
+        thought.used = thought.begin + length;
     if (plan.leg()) {
         const bool open = lines_.open(place);
         thought.been_open = thought.been_open || open;
