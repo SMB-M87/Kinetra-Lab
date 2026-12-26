@@ -104,6 +104,10 @@ evo::World open_world(const std::vector<std::string> &names = {}, const evo::Wor
     return world;
 }
 
+evo::World quiet_world() {
+    return {evo::testing::calm(2, 2), 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}}};
+}
+
 struct Play {
     explicit Play(evo::World world, Vec2 viewport = desktop)
         : Play(evo::create_session(std::move(world), nullptr, evo::stored_open_world_hunter()), viewport) {}
@@ -526,22 +530,27 @@ TEST_CASE("CINEMA and C start and stop the documentary camera, by mouse, finger 
         }
 }
 
-TEST_CASE("on a dense screen CINEMA and STATS take no tap from RULES, PLAY, LAB, SEE or the map (#647)") {
+TEST_CASE(
+    "on a dense screen CINEMA and STATS take no tap from RULES and its panel, PLAY, LAB, SEE or the map "
+    "(#647)") {
     std::size_t tried = 0;
     for (const auto viewport : {phone, desktop})
-        for (const bool lab : {false, true})
+        for (const auto &[lab, panel] : {std::pair{false, false}, {true, false}, {true, true}})
             for (const float density : {1.f, 2.f}) {
                 CAPTURE(viewport.x);
                 CAPTURE(lab);
+                CAPTURE(panel);
                 CAPTURE(density);
-                Play play(open_world({"YARA"}), viewport);
+                Play play(panel ? quiet_world() : open_world({"YARA"}), viewport);
                 auto &application = play.application();
                 application.time().set_paused(true);
                 application.set_view(lab ? evo::View::lab : evo::View::play);
                 application.rules_open = false;
                 play.touch();
                 application.clear_selection();
+                application.rules_open = panel;
                 play.frames(1);
+                REQUIRE(play.rect("evo.lab.rule_panel").has_value() == panel);
                 const auto cinema = play.button(button_card), stats = play.button("evo.hud.stats");
                 std::vector<ui::Rect> others;
                 for (const auto &entry : play.session->explained().entries())
@@ -552,7 +561,8 @@ TEST_CASE("on a dense screen CINEMA and STATS take no tap from RULES, PLAY, LAB,
                 std::size_t missed = 0;
                 const auto tap = [&](Vec2 at) {
                     application.set_view(lab ? evo::View::lab : evo::View::play);
-                    application.rules_open = application.map_folded = false;
+                    application.rules_open = panel;
+                    application.map_folded = false;
                     application.clear_selection();
                     application.set_documentary(false);
                     play.input.touch_tap(2, at);
@@ -564,6 +574,9 @@ TEST_CASE("on a dense screen CINEMA and STATS take no tap from RULES, PLAY, LAB,
                     return taken;
                 };
                 const float reach = density * kinetra::min_touch_target / 2;
+                if (panel && viewport == desktop && density == 2)
+                    REQUIRE(overlap(play.button("evo.lab.rule_panel"),
+                                    {cinema.center() - Vec2{reach, reach}, Vec2{reach, reach} * 2}));
                 for (float x = stats.left(); x < cinema.right() + reach; x += 5)
                     for (float y = 1; y < cinema.center().y + reach; y += 5) {
                         const Vec2 at{x, y};
@@ -879,8 +892,7 @@ TEST_CASE(
 TEST_CASE(
     "a hold, a tap or a click that began on the caption never reaches the ground when the scene ends under "
     "it (#647)") {
-    const evo::World two(evo::testing::calm(2, 2), 3,
-                         std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    const auto two = quiet_world();
     for (const std::string_view gesture : {"hold", "tap", "mouse"}) {
         CAPTURE(gesture);
         Play play(evo::testing::with_age(two, 1, two.settings().lifespan - 1));
