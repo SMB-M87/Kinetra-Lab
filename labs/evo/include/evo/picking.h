@@ -108,7 +108,8 @@ struct GroundSolid {
     bool is_round() const { return kind == GroundKind::rock || kind == GroundKind::food; }
 };
 std::vector<GroundSolid> ground_solids(const World &world, TerrainLook &look, kinetra::Aabb floor);
-std::vector<GroundSolid> revealed_solids(const World &world, kinetra::Aabb floor, float margin = 0);
+std::vector<GroundSolid> solids_from_above(const World &world, TerrainLook &look, kinetra::Aabb floor,
+                                           float margin);
 void stand(kinetra::SolidPicker &picker, const GroundSolid &solid);
 
 std::optional<kinetra::Aabb> pile_box(const Camp &camp, const WorldSettings &settings);

@@ -1260,6 +1260,30 @@ TEST_CASE("the pictures of a scene carry its caption from the event on, and none
     CHECK_THROWS_AS(evo::film_scene(runtime, *session, listed, 7, [] {}), std::invalid_argument);
 }
 
+TEST_CASE("a film draws the land that nobody uncovered as if it were, and a window only what is uncovered "
+          "(#647)") {
+    kinetra::Runtime runtime("Evo land", 640, 400);
+    runtime.reader().read_back(true);
+    runtime.camera.pixels_per_unit = 4;
+    runtime.camera.position = {-700, 900};
+    const auto pictures = [&](bool uncovered) {
+        auto world = evo::testing::one_line();
+        if (uncovered)
+            world.explore(evo::camera_view(runtime.camera));
+        auto session = evo::create_session(std::move(world));
+        session->render(runtime);
+        auto window = runtime.reader().frame().rgba;
+        session->show({}, runtime.camera);
+        session->render(runtime);
+        return std::pair{std::move(window), runtime.reader().frame().rgba};
+    };
+    const auto [window, film] = pictures(false);
+    const auto [whole_window, whole_film] = pictures(true);
+    CHECK((window != whole_window));
+    CHECK((film == whole_film));
+    CHECK((film == whole_window));
+}
+
 TEST_CASE("a recording holds nothing of the desktop's pointer, wherever it lies over the window (#1681)") {
     evo::Recording recording;
     recording.seconds = 0.5;

@@ -96,6 +96,13 @@ class TerrainLook {
             for (int y = cells->first.row; y <= cells->last.row; ++y)
                 visit(tile(terrain, {.row = y, .column = x}));
     }
+    template <class Visit> void each_from_above(const OpenTerrain &terrain, kinetra::Aabb area, Visit visit) {
+        if (whole_)
+            each(terrain, area, visit);
+        else
+            terrain.each(area, visit);
+    }
+    void show_whole_land() { whole_ = true; }
     std::size_t kept() const { return unrevealed_.size(); }
 
   private:
@@ -104,6 +111,7 @@ class TerrainLook {
 
     OpenTerrain::Layout layout_;
     OpenTerrain::Tiles unrevealed_;
+    bool whole_{};
 };
 
 }

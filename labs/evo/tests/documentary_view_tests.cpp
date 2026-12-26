@@ -1534,3 +1534,29 @@ TEST_CASE(
     CHECK(before == 4 * evo::SceneRun::steps_per_second / steps);
     CHECK(after == (listed.steps + steps - 1) / steps);
 }
+
+TEST_CASE("a film explains the squares and rocks that nobody uncovered as if they were, and uncovers none "
+          "(#647)") {
+    const auto on_land = [](const evo::Session &session) {
+        std::vector<std::pair<std::string, Vec2>> found;
+        for (const auto &entry : session.explained().entries())
+            if (entry.card == "evo.object.square" || entry.card == "evo.object.rock")
+                found.emplace_back(entry.card, session.explained().core(entry).front());
+        return found;
+    };
+    kinetra::Camera2D far_away;
+    far_away.viewport = desktop;
+    far_away.pixels_per_unit = 8;
+    far_away.position = {-700, 900};
+    auto uncovered = evo::testing::one_line();
+    uncovered.explore(evo::camera_view(far_away));
+    Play covered(evo::testing::one_line()), whole(std::move(uncovered));
+    const auto tiles = covered.application().world().open_terrain()->size();
+    covered.session->show({}, far_away);
+    whole.session->show({}, far_away);
+    const auto shown = on_land(*covered.session);
+    CHECK(shown == on_land(*whole.session));
+    CHECK(std::ranges::count(shown, "evo.object.square", &std::pair<std::string, Vec2>::first) > 5);
+    CHECK(std::ranges::count(shown, "evo.object.rock", &std::pair<std::string, Vec2>::first) > 5);
+    CHECK(covered.application().world().open_terrain()->size() == tiles);
+}

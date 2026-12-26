@@ -1554,7 +1554,7 @@ template <class Visit>
 void each_shown_tile(const OpenTerrain &terrain, TerrainLook &look, const kinetra::SceneCamera &eye,
                      kinetra::Aabb floor, Visit visit) {
     if (is_flat(eye))
-        terrain.each(floor, visit);
+        look.each_from_above(terrain, floor, visit);
     else
         look.each(terrain, floor, visit);
 }
@@ -2453,7 +2453,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         for (const auto &rock : world.rocks())
             circle(rock.position, rock.radius, "evo.object.rock");
         if (const auto *terrain = world.open_terrain())
-            terrain->each(floor, [&](const OpenTile &tile) {
+            look.each_from_above(*terrain, floor, [&](const OpenTile &tile) {
                 if (tile.rock.radius > 0)
                     circle(tile.rock.position, tile.rock.radius, "evo.object.rock");
             });

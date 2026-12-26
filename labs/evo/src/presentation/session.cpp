@@ -646,6 +646,7 @@ class EvoSession final : public Session {
         take(choice, camera);
     }
     void show(const ShownScene &shown, const kinetra::Camera2D &camera) override {
+        look_.show_whole_land();
         documentary_.follow(application_, shown, eye_of(camera), &controls_, theme_);
         ui_frame({}, camera, 0, nullptr);
     }
