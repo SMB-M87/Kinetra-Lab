@@ -25,7 +25,7 @@ set_tests_properties(failing PROPERTIES LABELS soak)
 
 
 def ci_presets() -> list[str]:
-    return sorted(set(re.findall(r"run: ctest --preset ([\w-]*slow)\b", CI)))
+    return sorted(set(re.findall(r"(?m)^ +(?:run: )?ctest --preset ([\w-]*slow)\b", CI)))
 
 
 def run(name: str, cases: str) -> tuple[int, str]:

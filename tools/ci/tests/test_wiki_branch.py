@@ -152,7 +152,7 @@ class DocumentationLinksReadBothWikis(unittest.TestCase):
         steps = load(WORKFLOWS / "ci.yml")["jobs"][job_name]["steps"]
         first_test = next(i for i, s in enumerate(steps)
                           if re.search(r"\bctest\b|cmake --workflow", str(s.get("run", "")))
-                          and "'build'" in str(s.get("if", "")))
+                          and "'build-1'" in str(s.get("if", "")))
         self.assertLess(index, first_test)
 
 
