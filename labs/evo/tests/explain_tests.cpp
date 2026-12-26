@@ -5000,59 +5000,69 @@ TEST_CASE("with GROUND on, help names everything else as before in every view: f
         }
 }
 
-TEST_CASE("in a window of any size the sixth SEE button and GROUND's legend push nothing over anything else, "
-          "and every button stays within reach (#632)") {
-    for (const bool touch : {false, true})
-        for (const bool chosen : {false, true}) {
-            CAPTURE(touch);
-            CAPTURE(chosen);
-            const Screen start{{1280, 800}, touch};
-            Window without(on_ground(evo::Configuration::open_world, evo::GroundMode::off), start),
-                with(on_ground(evo::Configuration::open_world, evo::GroundMode::on), start);
-            for (auto *seen : {&without, &with}) {
-                seen->application().set_view(evo::View::lab);
-                if (chosen)
-                    seen->application().follow(seen->application().world().creatures().front().id);
-            }
-            with.application().toggle(evo::SeeLayer::ground);
-            for (const float height : {390.f, 480.f, 600.f, 844.f, 1080.f})
-                for (float width = 360; width <= 1920; width += 60) {
-                    const Vec2 viewport{width, height};
-                    CAPTURE(width);
-                    CAPTURE(height);
-                    for (auto *seen : {&without, &with}) {
-                        seen->camera.viewport = viewport;
-                        seen->frames(2);
-                    }
-                    const auto see = rect_of(*with.session, "evo.lab.see");
-                    REQUIRE(see);
-                    CHECK(inside(*see, {{}, viewport}));
-                    const auto row = evo::see_row(with.application(), viewport, nullptr, evo::theme());
-                    REQUIRE(row);
-                    REQUIRE(row->ground);
-                    CHECK(inside(row->ground->bounds, row->bounds));
-                    for (const auto &button : row->buttons) {
-                        CHECK(button.top() >= row->bounds.top());
-                        CHECK(button.bottom() <= row->bounds.bottom());
-                    }
-                    const auto &last = row->buttons.back();
-                    CHECK(last.right() - row->longest_scroll <= row->bounds.right());
-                    for (std::size_t one = 0; one < std::size(chrome); ++one)
-                        for (std::size_t two = one + 1; two < std::size(chrome); ++two) {
-                            const auto a = rect_of(*with.session, chrome[one]),
-                                       b = rect_of(*with.session, chrome[two]);
-                            if (!a || !b || !overlap(*a, *b))
-                                continue;
-                            const auto plain_a = rect_of(*without.session, chrome[one]),
-                                       plain_b = rect_of(*without.session, chrome[two]);
-                            if (plain_a && plain_b && overlap(*plain_a, *plain_b))
-                                continue;
-                            CAPTURE(chrome[one]);
-                            CAPTURE(chrome[two]);
-                            CHECK_FALSE(overlap(*a, *b));
-                        }
-                }
+namespace {
+void expect_room_for_ground(bool touch) {
+    for (const bool chosen : {false, true}) {
+        CAPTURE(touch);
+        CAPTURE(chosen);
+        const Screen start{{1280, 800}, touch};
+        Window without(on_ground(evo::Configuration::open_world, evo::GroundMode::off), start),
+            with(on_ground(evo::Configuration::open_world, evo::GroundMode::on), start);
+        for (auto *seen : {&without, &with}) {
+            seen->application().set_view(evo::View::lab);
+            if (chosen)
+                seen->application().follow(seen->application().world().creatures().front().id);
         }
+        with.application().toggle(evo::SeeLayer::ground);
+        for (const float height : {390.f, 480.f, 600.f, 844.f, 1080.f})
+            for (float width = 360; width <= 1920; width += 60) {
+                const Vec2 viewport{width, height};
+                CAPTURE(width);
+                CAPTURE(height);
+                for (auto *seen : {&without, &with}) {
+                    seen->camera.viewport = viewport;
+                    seen->frames(2);
+                }
+                const auto see = rect_of(*with.session, "evo.lab.see");
+                REQUIRE(see);
+                CHECK(inside(*see, {{}, viewport}));
+                const auto row = evo::see_row(with.application(), viewport, nullptr, evo::theme());
+                REQUIRE(row);
+                REQUIRE(row->ground);
+                CHECK(inside(row->ground->bounds, row->bounds));
+                for (const auto &button : row->buttons) {
+                    CHECK(button.top() >= row->bounds.top());
+                    CHECK(button.bottom() <= row->bounds.bottom());
+                }
+                const auto &last = row->buttons.back();
+                CHECK(last.right() - row->longest_scroll <= row->bounds.right());
+                for (std::size_t one = 0; one < std::size(chrome); ++one)
+                    for (std::size_t two = one + 1; two < std::size(chrome); ++two) {
+                        const auto a = rect_of(*with.session, chrome[one]),
+                                   b = rect_of(*with.session, chrome[two]);
+                        if (!a || !b || !overlap(*a, *b))
+                            continue;
+                        const auto plain_a = rect_of(*without.session, chrome[one]),
+                                   plain_b = rect_of(*without.session, chrome[two]);
+                        if (plain_a && plain_b && overlap(*plain_a, *plain_b))
+                            continue;
+                        CAPTURE(chrome[one]);
+                        CAPTURE(chrome[two]);
+                        CHECK_FALSE(overlap(*a, *b));
+                    }
+            }
+    }
+}
+}
+
+TEST_CASE("in a window of any size the sixth SEE button and GROUND's legend push nothing over anything else, "
+          "and every button stays within reach, with a pointer (#632)") {
+    expect_room_for_ground(false);
+}
+
+TEST_CASE("in a window of any size the sixth SEE button and GROUND's legend push nothing over anything else, "
+          "and every button stays within reach, by touch (#632)") {
+    expect_room_for_ground(true);
 }
 
 TEST_CASE(
