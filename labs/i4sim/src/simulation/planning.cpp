@@ -412,6 +412,7 @@ bool Planning::keep(const Fleet &fleet, std::size_t index, PlanCause cause, doub
     if (!plan.planned || (cause != PlanCause::extend && cause != PlanCause::displaced))
         return false;
     const auto others = obstacles(fleet, index, now);
+    const auto &closed = roadmap_from(plan.half_extents, fleet.movers[index].body.position).closed;
     std::vector<TrajectorySegment> way = plan.claimed;
     const auto taken = std::ranges::find_if(way, [&](const TrajectorySegment &segment) {
         if (segment.end < now)
@@ -419,7 +420,8 @@ bool Planning::keep(const Fleet &fleet, std::size_t index, PlanCause cause, doub
         const TrajectorySegment left =
             segment.start < now ? TrajectorySegment{position_at(segment, now), segment.to, now, segment.end}
                                 : segment;
-        return table_.conflicts(shape_at(plan, segment), left, others);
+        return (closed && !closed->clear(left.from, left.to)) ||
+               table_.conflicts(shape_at(plan, segment), left, others);
     });
     way.erase(taken, way.end());
     return !way.empty() && way.back().end >= now && end_where_it_can_wait(plan, way, now, others);

@@ -762,6 +762,46 @@ TEST_CASE("an aisle that closes behind a mover ahead of its plan leaves no claim
     CHECK_FALSE(inside(position(set.plan(0), set.now)));
 }
 
+TEST_CASE("an aisle that closes on the only way leaves no claim in it, and the mover its way up to it") {
+    const Vec2 from = cell(2, 6);
+    for (const bool goal_taken : {false, true}) {
+        CAPTURE(goal_taken);
+        auto blueprint = open_floor({from, cell(12, 0)});
+        if (!goal_taken) {
+            blueprint.zones.push_back({"wall", {0, 0}, {2600, 1200}});
+            blueprint.zones.push_back({"wall", {0, 1400}, {2600, 1200}});
+            blueprint.movers.pop_back();
+        }
+        SetFloor set(std::move(blueprint));
+        const int aisle = set.floor.grid().cell(cell(6, 6));
+        REQUIRE(set.floor.aisle_origin(aisle));
+        const auto cells = set.floor.aisle_cells(aisle);
+        const auto claims_it = [&] {
+            for (double time = set.now; time < detail::claimed_until(set.plan(0)); time += 0.01)
+                if (std::ranges::find(cells, set.floor.grid().cell(position(set.plan(0), time))) !=
+                    cells.end())
+                    return true;
+            return false;
+        };
+        set.send(0, cell(10, 6));
+        set.step();
+        while (!claims_it()) {
+            REQUIRE(set.now < 20);
+            set.drive();
+        }
+        if (goal_taken)
+            set.fleet.movers[1].body.position = cell(10, 6);
+        set.floor.close_aisle(aisle, true);
+        set.drive();
+        CHECK(set.caused(PlanCause::displaced) == 1);
+        CHECK(set.plan(0).planned);
+        for (const double until = set.now + 8; set.now < until;) {
+            REQUIRE_FALSE(claims_it());
+            set.drive();
+        }
+        CHECK(set.fleet.movers[0].body.position.x > from.x);
+    }
+}
 
 TEST_CASE("on a factory floor, movers that drive by their plans never leave them and keep the clearance") {
     for (const std::string_view name : {"1680x960+", "3840x2400"}) {
