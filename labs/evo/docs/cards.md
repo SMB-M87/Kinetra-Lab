@@ -985,6 +985,13 @@ why: The places lie far apart, so a line only finds one as its camps spread towa
 try: Watch how long the line takes to the next place.
 ```
 
+```card id=evo.chronicle.store_built
+title: Store raised
+what: A camp with two huts and a burning fire raised a store in place of a third hut.
+why: A store holds four times the wood, and carts take loads from it to camps that have little.
+try: Watch a loaded cart leave the camp instead of coming home.
+```
+
 ```card id=evo.hud.mines
 title: Mines
 what: The mines at work now; dim: none any more.

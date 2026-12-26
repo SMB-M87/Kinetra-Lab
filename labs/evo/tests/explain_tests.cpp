@@ -511,7 +511,8 @@ TEST_CASE("every card of the chronicle feed is a card of the docs (#629)") {
     for (const auto kind :
          {evo::EventKind::camp_founded, evo::EventKind::craft_found, evo::EventKind::fire_lit,
           evo::EventKind::fire_out, evo::EventKind::built, evo::EventKind::camp_left,
-          evo::EventKind::night_lit, evo::EventKind::night_dark, evo::EventKind::died_in_night}) {
+          evo::EventKind::night_lit, evo::EventKind::night_dark, evo::EventKind::died_in_night,
+          evo::EventKind::crossed, evo::EventKind::reached, evo::EventKind::store_built}) {
         const auto card = evo::event_card(kind);
         INFO(card);
         CHECK(card.starts_with("evo.chronicle."));

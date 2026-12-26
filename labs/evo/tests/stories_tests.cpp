@@ -520,10 +520,10 @@ evo::World hunt(const evo::WorldSettings &settings, std::uint32_t seed) {
 
 TEST_CASE("every kind of chronicle event has a story of its own, and every story its drama (#647)") {
     std::set<StoryKind> kinds;
-    for (auto kind = 0; kind <= static_cast<int>(EventKind::reached); ++kind)
+    for (auto kind = 0; kind <= static_cast<int>(EventKind::store_built); ++kind)
         kinds.insert(evo::story_of(static_cast<EventKind>(kind)));
-    CHECK(kinds.size() == static_cast<std::size_t>(EventKind::reached) + 1);
-    CHECK(*kinds.rbegin() == StoryKind::reached);
+    CHECK(kinds.size() == static_cast<std::size_t>(EventKind::store_built) + 1);
+    CHECK(*kinds.rbegin() == StoryKind::store_built);
     for (std::size_t kind = 0; kind < evo::story_kinds; ++kind)
         CHECK(evo::drama_of(static_cast<StoryKind>(kind)) > 0);
     for (std::size_t kind = 0; kind < evo::story_kinds; ++kind)

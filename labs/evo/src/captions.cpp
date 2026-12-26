@@ -123,6 +123,8 @@ std::vector<std::string> caption_lines(const Scene &scene) {
             return {grazer + " is the first", "to see " + place + "."};
         return {grazer + " sees " + place + "."};
     }
+    case StoryKind::store_built:
+        return with_first("A store is raised", story, first);
     case StoryKind::caught:
         return catch_lines(scene);
     case StoryKind::starved:
