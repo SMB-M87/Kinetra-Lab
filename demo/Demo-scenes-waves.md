@@ -46,7 +46,7 @@ The list `rules` holds one entry for each wave:
 2. After 5 seconds three agents enter at the right and walk to the left. They come three times, 10 seconds apart.
 3. At the very start two agents enter at the lower right and stay there, because `leave` is `false`.
 
-In the last five seconds before a group enters, a ring at its entrance runs out, with the number of agents that are coming in it. Every wave has a color of its own, so you can see who belongs together. The colors come from a list of eight, in the order of the waves in the file. After their last stop the agents are gone.
+In the last five seconds before a group enters, a ring at its entrance runs out, with the number of agents that are coming in it. Every wave has a color of its own, so you can see who belongs together. There are eight colors, given out in the order of the waves in the file; the ninth wave gets the first one again. After their last stop the agents are gone.
 
 If two rings would lie over each other, only the one that is due first shows. The built-in scene [RUSH HOUR](Demo-playing#rush-hour) works with the same kind of rules. A larger example is [waves.json](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/tests/data/waves.json), one of the test files.
 

@@ -43,7 +43,7 @@ In the code this list is a type, `TickPipeline` in [simulation.h](https://github
 
 A tick begins by checking the settings. If one is not allowed, it throws an error before anything has moved. Then the [rules of the scene](Demo-agents#waves) have their turn: doors open or shut, agents at their last stop leave, and new ones enter. That is not one of the seven systems, because it changes the walls and who is in the list, and during the seven those have to stay the same.
 
-A tick in which a door moves is the most expensive one, because the navigation is rebuilt and every agent plans its route in that same tick. With some fifty agents it took 2 to 4 ms in a release build, of the 8.3 ms that a tick has.
+A tick in which a door moves costs several times an ordinary one, because the navigation is rebuilt and every agent plans its route in that same tick. With some fifty agents it took 2 to 4 ms in a release build, of the 8.3 ms that a tick has.
 
 ## Avoiding others
 
