@@ -872,7 +872,6 @@ void MakeWay::steer_yields(const FloorPlan &floor, Fleet &fleet, const PerTickSe
             std::max(floor.cell_size().x, floor.cell_size().y));
         if (!yield->arrived && follower.moving() && !follower.operator_held &&
             !fleet.controls[yield->beneficiary] && !fleet.yields[yield->beneficiary] &&
-            !follower.coordination.passing &&
             swept_box_overlaps(follower.body.position, follower.body.position + ahead,
                                follower.body.half_extents + motion.clearance(), m.body))
             fleet.controls[yield->beneficiary] = TrafficControl{yield_control, follower.body.position, true};

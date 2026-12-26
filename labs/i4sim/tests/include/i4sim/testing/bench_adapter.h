@@ -179,7 +179,8 @@ class BenchMetrics {
         Metric{"remedy_timers", "timers that fired a remedy", true, false, Zero::none},
         Metric{"products_per_empty_km", "finished products per kilometer driven without a product", false,
                false, Zero::none},
-        Metric{"planned_conflicts", "pairs of planned trajectories within the clearance", true, false,
+        Metric{"planned_conflicts",
+               "pairs of planned trajectories within the clearance, counted at every new plan", true, false,
                Zero::goal},
     };
     static constexpr std::array objective{
