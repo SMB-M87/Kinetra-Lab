@@ -10,6 +10,7 @@
 #include "evo/presentation/rule_panel.h"
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
+#include "evo/scene_run.h"
 
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/testing/explain_session.h"
@@ -102,6 +103,10 @@ evo::World open_world(const std::vector<std::string> &names = {}, const evo::Wor
     for (const auto &name : names)
         world.admit_line(founder, name);
     return world;
+}
+
+evo::World one_line() {
+    return {evo::regions_settings(evo::Region::meadow), 3, evo::graduate_founders(evo::stored_schools())};
 }
 
 evo::World quiet_world() {
@@ -1473,4 +1478,63 @@ TEST_CASE("names too long for a phone are cut with a point, the longest first, a
             whole{hunter + " catches " + prey + ",", "the first caught here."};
         CHECK(caption->lines == (viewport == phone ? cut : whole));
     }
+}
+
+TEST_CASE("a window at sixty pictures a second shows the scenes that a run without one lists (#647)") {
+    evo::Application application(one_line());
+    const auto list = evo::list_scenes(application, 40);
+    REQUIRE(list.scenes.size() == 3);
+    Play play(one_line(), phone);
+    play.application().set_documentary(true);
+    std::vector<evo::Scene> shown;
+    for (int frame = 0; frame < 40 * 60; ++frame) {
+        play.frames(1);
+        const auto *scene = play.application().scene();
+        if (scene && (shown.empty() || shown.back().story != scene->story))
+            shown.push_back(*scene);
+    }
+    REQUIRE(shown.size() == list.scenes.size());
+    for (std::size_t at = 0; at < shown.size(); ++at) {
+        CHECK(shown[at].story == list.scenes[at].scene.story);
+        CHECK(evo::caption_lines(shown[at]) == evo::caption_lines(list.scenes[at].scene));
+    }
+}
+
+TEST_CASE(
+    "the film of a scene shows the caption of the list from the event on, beside its subject, and moves "
+    "nothing by itself (#647)") {
+    evo::Application application(one_line());
+    const auto list = evo::list_scenes(application, 25);
+    REQUIRE(list.scenes.size() == 2);
+    const auto &listed = list.scenes.back();
+    Play play(one_line());
+    evo::SceneFilm film(play.application(), listed);
+    std::size_t before = 0, after = 0;
+    constexpr int steps = 5;
+    for (; !film.over(); film.step()) {
+        if (play.application().world().ticks() % steps != 0)
+            continue;
+        const auto ticks = play.application().world().ticks();
+        const auto shown = film.shown();
+        film.aim(play.camera);
+        const auto camera = play.camera;
+        play.session->show(shown, play.camera);
+        REQUIRE(play.application().world().ticks() == ticks);
+        REQUIRE(play.camera.position == camera.position);
+        const auto box = play.rect(caption_card);
+        REQUIRE(box.has_value() == (ticks >= listed.scene.story.told_at));
+        if (!box) {
+            ++before;
+            continue;
+        }
+        ++after;
+        REQUIRE(kinetra::ui::Rect{{0, 0}, desktop}.contains(box->center()));
+        REQUIRE_FALSE(box->contains(play.camera.world_to_screen(shown.place)));
+        evo::DocumentaryView view;
+        view.follow(play.application(), shown, kinetra::SceneCamera{play.camera, {}}, nullptr, evo::theme());
+        REQUIRE(view.caption());
+        REQUIRE(view.caption()->lines == evo::caption_lines(listed.scene));
+    }
+    CHECK(before == 4 * evo::SceneRun::steps_per_second / steps);
+    CHECK(after == (listed.steps + steps - 1) / steps);
 }
