@@ -61,7 +61,8 @@ class EvoSession final : public Session {
     kinetra::ui::FrameState census_state_;
     PlayActions actions_{};
     kinetra::LongPress long_press_;
-    std::vector<std::uint64_t> spent_touches_;
+    std::vector<std::uint64_t> spent_touches_, caption_touches_;
+    bool mouse_from_caption_{};
     RuleGrips rule_grips_;
     EndCard end_card_;
     DocumentaryView documentary_;
@@ -105,11 +106,30 @@ class EvoSession final : public Session {
         return caption && caption->box.contains(at);
     }
 
-    bool on_meadow(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
-        return !on_caption(at) && on_open_ground(at, camera);
+    bool from_caption(std::uint64_t touch) const {
+        return std::ranges::find(caption_touches_, touch) != caption_touches_.end();
     }
 
-    bool on_open_ground(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
+    void follow_caption_presses(const kinetra::Input &input) {
+        if (input.clicked)
+            mouse_from_caption_ = on_caption(input.mouse);
+        std::erase_if(caption_touches_, [&](std::uint64_t touch) {
+            return std::ranges::find(input.fingers, touch, &kinetra::Finger::went_down) ==
+                   input.fingers.end();
+        });
+        for (const auto &finger : input.fingers)
+            if (finger.started && on_caption(finger.position))
+                caption_touches_.push_back(finger.went_down);
+    }
+
+    bool pressed_caption(kinetra::Vec2 at, const kinetra::Input &input) const {
+        const auto tapped = std::ranges::find_if(input.fingers, [&](const kinetra::Finger &finger) {
+            return finger.ended && finger.position == at;
+        });
+        return tapped == input.fingers.end() ? mouse_from_caption_ : from_caption(tapped->went_down);
+    }
+
+    bool on_meadow(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
         const kinetra::Aabb point{at, at};
         return !on_lab_chrome(application_, at, camera.viewport, &controls_, theme_) &&
                !on_hand(at, camera) && !on_chrome(at, camera) &&
@@ -358,9 +378,9 @@ class EvoSession final : public Session {
         const auto eye = eye_of(camera);
         commands.next_cluster = actions[PlayAction::next_cluster].started;
         const auto drags_meadow = [&](const kinetra::Finger &finger) {
-            return finger.down && !controls_.holds(finger.id) && on_open_ground(finger.start, camera);
+            return finger.down && !controls_.holds(finger.id) && on_meadow(finger.start, camera);
         };
-        const bool mouse_drags_meadow = actions.dragging && on_open_ground(*actions.drag_from, camera);
+        const bool mouse_drags_meadow = actions.dragging && on_meadow(*actions.drag_from, camera);
         const auto dragging_finger = std::ranges::find_if(input.fingers, drags_meadow);
         if (actions.panning && (mouse_drags_meadow || dragging_finger != input.fingers.end())) {
             commands.drag = actions.pan;
@@ -419,7 +439,7 @@ class EvoSession final : public Session {
             return commands;
         }
         const bool pressed = actions.point.started && (on_toolbar || !on_legend(at, camera));
-        const bool told = on_caption(at) && !on_toolbar && !over_brain;
+        const bool told = pressed_caption(at, input) && !on_toolbar && !over_brain;
         if (pressed && (on_toolbar || over_brain || told))
             application_.give_camera_back();
         if (pressed && told)
@@ -429,15 +449,15 @@ class EvoSession final : public Session {
             return {};
         }
         commands.zoom_steps = actions.zoom;
-        const auto use_hand = [&](kinetra::Vec2 place) {
-            if (on_caption(place))
+        const auto use_hand = [&](kinetra::Vec2 place, bool on_words) {
+            if (on_words)
                 application_.give_camera_back();
             else
                 commands.hand = eye.ground(place);
         };
-        if (long_pressed && on_open_ground(long_pressed->at, camera)) {
+        if (long_pressed && on_meadow(long_pressed->at, camera)) {
             spent_touches_.push_back(long_pressed->touch);
-            use_hand(long_pressed->at);
+            use_hand(long_pressed->at, from_caption(long_pressed->touch));
             return commands;
         }
         const auto available = application_.available_tools();
@@ -460,7 +480,7 @@ class EvoSession final : public Session {
                 landing = finger.position;
                 landing_touch = finger.went_down;
             }
-        if (landing && on_open_ground(*landing, camera)) {
+        if (landing && on_meadow(*landing, camera)) {
             for (std::size_t index = 0; index < hand_tools.size(); ++index)
                 if (holding[index])
                     held = hand_tools[index];
@@ -468,7 +488,7 @@ class EvoSession final : public Session {
         if (held) {
             spent_touches_.push_back(landing_touch);
             commands.pick = held;
-            use_hand(*landing);
+            use_hand(*landing, on_caption(*landing));
             return commands;
         }
         if (pressed && !on_toolbar) {
@@ -486,7 +506,7 @@ class EvoSession final : public Session {
         }
         if (input.right_clicked && !over_brain && !on_toolbar && !on_chrome(input.mouse, camera) &&
             !on_lab_chrome(application_, input.mouse, camera.viewport, &controls_, theme_))
-            use_hand(input.mouse);
+            use_hand(input.mouse, on_caption(input.mouse));
         return commands;
     }
 
@@ -547,6 +567,7 @@ class EvoSession final : public Session {
         std::erase_if(input.fingers, [&](const kinetra::Finger &finger) {
             return std::ranges::find(spent_touches_, finger.went_down) != spent_touches_.end();
         });
+        follow_caption_presses(input);
         log_time(application_.world().ticks());
         files_.advance(elapsed, kinetra_lab::pointer_pressed(raw));
         take_files(raw, camera);
@@ -640,7 +661,7 @@ class EvoSession final : public Session {
                     settings_.draw(runtime);
                 if (const auto &pressing = long_press_.pressing();
                     pressing && pressing->share >= hold_ring_from && !guide_.explaining() &&
-                    on_meadow(pressing->at, camera))
+                    !from_caption(pressing->touch) && on_meadow(pressing->at, camera))
                     draw_hold_ring(runtime, pressing->at, pressing->share);
                 ui_frame(guide_.shown_input(), camera, 0, &runtime);
             },

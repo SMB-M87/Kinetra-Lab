@@ -250,6 +250,43 @@ void expect_given_back(std::string_view card, Vec2 viewport, bool lab, Prepare p
         CHECK_FALSE(play.rect(caption_card));
     }
 }
+struct Pressed {
+    Pressed(Play &one, std::string_view by, Vec2 where) : play(one), gesture(by), at(where) {
+        if (gesture == "mouse")
+            play.input.move_to(at).press_button(kinetra::MouseButton::left);
+        else
+            play.input.touch_down(6, at);
+        play.application().executed = [this](std::string_view line) { told.emplace_back(line); };
+        play.frames(1, 0.05);
+    }
+    void finish() {
+        const auto &under = play.application().world().creatures().front();
+        id = under.id;
+        if (gesture == "hold") {
+            for (int frame = 0; frame < 12 && told.empty(); ++frame) {
+                ground = play.camera.screen_to_world(at);
+                play.frames(1, 0.05);
+            }
+            play.input.touch_up(6);
+        } else {
+            play.camera.position +=
+                play.application().drawn(under).position - play.camera.screen_to_world(at);
+            if (gesture == "mouse")
+                play.input.release_button(kinetra::MouseButton::left);
+            else
+                play.input.touch_up(6);
+        }
+        play.frames(2, 0.01);
+        play.application().executed = {};
+    }
+
+    Play &play;
+    std::string_view gesture;
+    Vec2 at, ground;
+    std::uint32_t id{};
+    std::vector<std::string> told;
+};
+
 constexpr auto as_it_is = [](evo::Application &) {};
 constexpr auto with_sheet = [](evo::Application &application) { application.statistics = true; };
 constexpr auto with_creature = [](evo::Application &application) {
@@ -836,6 +873,73 @@ TEST_CASE(
         act(7);
         CHECK_MESSAGE(told.back() == evo::hand_command(evo::HandTool::food, ground),
                       "the same press is the hand's once the caption is gone");
+    }
+}
+
+TEST_CASE(
+    "a hold, a tap or a click that began on the caption never reaches the ground when the scene ends under "
+    "it (#647)") {
+    const evo::World two(evo::testing::calm(2, 2), 3,
+                         std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    for (const std::string_view gesture : {"hold", "tap", "mouse"}) {
+        CAPTURE(gesture);
+        Play play(evo::testing::with_age(two, 1, two.settings().lifespan - 1));
+        auto &application = play.application();
+        play.touch();
+        application.clear_selection();
+        play.film();
+        for (int frame = 0; frame < 400 && application.scene()->seconds < 19.8; ++frame)
+            play.frames(1, 0.05);
+        const auto at = play.button(caption_card).center();
+        Pressed press(play, gesture, at);
+        for (int frame = 0; frame < 4; ++frame)
+            play.frames(1, 0.05);
+        REQUIRE_FALSE(play.rect(caption_card));
+        REQUIRE(press.told.empty());
+        press.finish();
+        CHECK(press.told == std::vector<std::string>{"documentary off"});
+        CHECK_FALSE(application.selected());
+        CHECK_FALSE(application.world().tally().touched());
+    }
+}
+
+TEST_CASE("a hold, a tap or a click that began on open ground does what it always does when a caption comes "
+          "under it (#647)") {
+    const auto begin = [](Play &play) {
+        play.touch();
+        play.application().clear_selection();
+        play.application().set_documentary(true);
+        const auto gliding = [&] {
+            const auto *scene = play.application().scene();
+            return scene && !scene->cuts && scene->seconds > 1.2 && scene->seconds < 1.3;
+        };
+        for (int frame = 0; frame < 2000 && !gliding(); ++frame)
+            play.frames(1, 0.05);
+        REQUIRE(gliding());
+        REQUIRE_FALSE(play.rect(caption_card));
+    };
+    Play before(open_world());
+    begin(before);
+    before.to_caption();
+    const auto at = before.button(caption_card).center();
+    for (const std::string_view gesture : {"hold", "tap", "mouse"}) {
+        CAPTURE(gesture);
+        Play play(open_world());
+        begin(play);
+        auto &application = play.application();
+        Pressed press(play, gesture, at);
+        play.to_caption();
+        REQUIRE(play.button(caption_card).contains(at));
+        REQUIRE(press.told.empty());
+        press.finish();
+        CHECK_FALSE(application.documentary());
+        if (gesture == "hold") {
+            REQUIRE_FALSE(press.told.empty());
+            CHECK(press.told.back() == evo::hand_command(evo::HandTool::food, press.ground));
+        } else {
+            REQUIRE(application.selected());
+            CHECK(application.selected()->id == press.id);
+        }
     }
 }
 
