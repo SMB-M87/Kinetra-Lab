@@ -63,18 +63,12 @@ Seen seen(const Creature &creature) {
             .role = creature.role,
             .eaten = creature.eaten,
             .know_how = creature.know_how,
-            .carried = creature.carried,
-            .cart = creature.cart,
             .stone_across = creature.wayfare.stone_across};
 }
 
 template <class Range> auto with_id(const Range &range, std::uint32_t id) {
     const auto found = std::ranges::lower_bound(range, id, {}, [](const auto &each) { return each.id; });
     return found != range.end() && found->id == id ? &*found : nullptr;
-}
-
-int held(const Seen &creature) {
-    return creature.carried[0] + creature.carried[1];
 }
 
 bool shows(std::uint8_t know_how, Craft craft) {
@@ -165,11 +159,11 @@ class Moment {
         case EventKind::craft_found:
             return found(event);
         case EventKind::fire_lit:
-            return risen(event, Craft::fire);
+            return risen(event.tribe, Craft::fire);
         case EventKind::fire_out:
             return out(event.tribe);
         case EventKind::built:
-            return risen(event, event.craft);
+            return risen(event.tribe, event.craft);
         case EventKind::camp_left:
             return left(event.tribe);
         case EventKind::night_lit:
@@ -256,22 +250,13 @@ class Moment {
         return same == camps_before_.end() ? nullptr : &*same;
     }
 
-    bool all_left(std::uint8_t tribe) const {
-        return std::ranges::none_of(world_.camps(), [&](const Camp &camp) { return camp.tribe == tribe; });
-    }
-
-    bool grazed(const Seen &creature, std::uint8_t tribe) const {
-        return creature.tribe == tribe && creature.role == Role::grazer &&
-               !with_id(world_.creatures(), creature.id);
-    }
-
-    bool laid_down(const Seen &creature) const {
-        const auto deaths = world_.deaths();
-        const auto death = std::ranges::find(deaths, creature.id, &Death::id);
-        if (held(creature) == 0 || death == deaths.end())
-            return false;
-        const auto dropped = std::ranges::count(world_.materials(), death->position, &Loose::position);
-        return dropped < held(creature) + (creature.cart ? world_.settings().cart_wood : 0);
+    std::vector<const Camp *> camps_of(std::uint8_t tribe) const {
+        std::vector<const Camp *> camps;
+        for (const auto each : {world_.camps(), world_.camps_left()})
+            for (const auto &camp : each)
+                if (camp.tribe == tribe)
+                    camps.push_back(&camp);
+        return camps;
     }
 
     std::size_t times(const Event &event) const {
@@ -279,124 +264,19 @@ class Moment {
             std::ranges::count_if(events_, [&](const Event &other) { return same_matter(event, other); }));
     }
 
-    static std::vector<Scene> named_if_certain(std::vector<Scene> scenes, std::size_t times) {
-        if (scenes.size() > times)
-            for (auto &scene : scenes)
-                scene.subject.reset();
-        return scenes;
-    }
-
-    std::vector<Scene> founded_and_left(std::uint8_t tribe) const {
-        std::vector<Scene> scenes;
-        for (const auto &creature : before_)
-            if (grazed(creature, tribe) && held(creature) + 1 >= carry_limit &&
-                std::ranges::none_of(camps_before_, [&](const Camp &camp) {
-                    return kinetra::distance(creature.position, camp.center) < world_.settings().camp_spacing;
-                }))
-                scenes.push_back({.place = creature.position, .subject = creature.id});
-        return named_if_certain(std::move(scenes), times({.kind = EventKind::camp_founded, .tribe = tribe}));
-    }
-
-    std::vector<Scene> found_and_left(const Event &event) const {
-        const bool new_camp = times({.kind = EventKind::camp_founded, .tribe = event.tribe}) > 0;
-        const auto at_camp = [&](const Seen &creature) {
-            return new_camp || std::ranges::any_of(camps_before_, [&](const Camp &camp) {
-                       return camp.tribe == event.tribe && kinetra::distance(creature.position, camp.center) <
-                                                               world_.settings().camp_radius;
-                   });
-        };
-        std::vector<Scene> scenes;
-        for (const auto &creature : before_)
-            if (grazed(creature, event.tribe) && !shows(creature.know_how, event.craft) &&
-                knows_now(creature.id, event.craft) && at_camp(creature))
-                scenes.push_back({.place = creature.position, .subject = creature.id});
-        return named_if_certain(std::move(scenes), times(event));
-    }
-
-    template <class Had> std::vector<Scene> done_and_left(std::uint8_t tribe, Had had) const {
-        std::vector<Scene> scenes, unattended;
-        for (const auto &camp : camps_before_) {
-            if (camp.tribe != tribe || had(camp))
-                continue;
-            const bool attended = std::ranges::any_of(before_, [&](const Seen &creature) {
-                return grazed(creature, tribe) && laid_down(creature) &&
-                       kinetra::distance(creature.position, camp.center) < world_.settings().camp_radius;
-            });
-            (attended ? scenes : unattended).push_back({.place = camp.center});
-        }
-        if (times({.kind = EventKind::camp_founded, .tribe = tribe}) > 0)
-            for (const auto &camp : founded_and_left(tribe))
-                scenes.push_back({.place = camp.place});
-        scenes.insert(scenes.end(), unattended.begin(), unattended.end());
-        return scenes;
-    }
-
-    std::vector<Scene> raised_and_left(std::uint8_t tribe, std::size_t raised) const {
-        struct Raised {
-            kinetra::Vec2 place;
-            int doubt{};
-        };
-        const auto &settings = world_.settings();
-        const bool fire_lit = times({.kind = EventKind::fire_lit, .tribe = tribe}) > 0;
-        std::vector<Raised> sites;
-        for (auto camp : camps_before_) {
-            if (camp.tribe != tribe)
-                continue;
-            constexpr auto wood = static_cast<std::size_t>(Material::wood),
-                           stone = static_cast<std::size_t>(Material::stone);
-            std::size_t deliverers = 0;
-            int gatherers = 0;
-            for (const auto &creature : before_) {
-                if (!grazed(creature, tribe) ||
-                    kinetra::distance(creature.position, camp.center) >= settings.camp_radius)
-                    continue;
-                if (laid_down(creature)) {
-                    ++deliverers;
-                    for (const auto kind : {wood, stone})
-                        camp.stock.at(kind) += creature.carried.at(kind);
-                } else if (held(creature) == 0)
-                    ++gatherers;
-            }
-            camp.fire = camp.fire || fire_lit;
-            const auto builders = deliverers + static_cast<std::size_t>(gatherers);
-            for (std::size_t hut = 0; hut < builders && camp.hut_count < hut_limit; ++hut) {
-                auto fuller = camp;
-                for (const auto kind : {wood, stone})
-                    fuller.stock.at(kind) += gatherers;
-                const bool certain = hut < deliverers && world_.pays(camp, Craft::building),
-                           possible = world_.pays(fuller, Craft::building);
-                const int unpaid = hut < deliverers ? 2 : 3;
-                sites.push_back({camp.center, !camp.fire || !possible ? unpaid : certain ? 0 : 1});
-                ++camp.hut_count;
-                camp.stock.at(wood) -= settings.hut_wood;
-                camp.stock.at(stone) -= settings.hut_stone;
-            }
-        }
-        std::ranges::stable_sort(sites, {}, &Raised::doubt);
-        std::vector<Scene> scenes;
-        for (const auto &site : sites)
-            scenes.push_back({.place = site.place});
-        if (scenes.size() < raised)
-            for (const auto &camp : founded_and_left(tribe))
-                scenes.push_back({.place = camp.place});
-        return scenes;
-    }
-
     std::vector<Scene> founded(std::uint8_t tribe) const {
-        if (all_left(tribe))
-            return founded_and_left(tribe);
         std::vector<Scene> scenes;
-        for (const auto &camp : world_.camps()) {
-            if (camp.tribe != tribe || before(camp))
+        for (const auto *camp : camps_of(tribe)) {
+            if (before(*camp))
                 continue;
             const Seen *founder = nullptr;
             for (const auto &creature : before_)
                 if (creature.tribe == tribe && creature.role == Role::grazer &&
-                    (!founder || kinetra::distance(creature.position, camp.center) <
-                                     kinetra::distance(founder->position, camp.center)))
+                    (!founder || kinetra::distance(creature.position, camp->center) <
+                                     kinetra::distance(founder->position, camp->center)))
                     founder = &creature;
             scenes.push_back(
-                {.place = camp.center, .subject = founder ? std::optional(founder->id) : std::nullopt});
+                {.place = camp->center, .subject = founder ? std::optional(founder->id) : std::nullopt});
         }
         return scenes;
     }
@@ -430,21 +310,19 @@ class Moment {
     }
 
     std::vector<Scene> found(const Event &event) const {
-        if (all_left(event.tribe))
-            return found_and_left(event);
         const auto teaches = [&](const Camp &camp) {
             return event.craft == Craft::fire ? camp.fire : shows(camp.shows, event.craft);
         };
         std::vector<Scene> sure, unsure;
-        for (const auto &camp : world_.camps()) {
-            const auto *earlier = before(camp);
-            if (camp.tribe != event.tribe || !teaches(camp) || (earlier && teaches(*earlier)))
+        for (const auto *camp : camps_of(event.tribe)) {
+            const auto *earlier = before(*camp);
+            if (!teaches(*camp) || (earlier && teaches(*earlier)))
                 continue;
-            const auto *learner = first_learner(camp, event.craft);
+            const auto *learner = first_learner(*camp, event.craft);
             if (!learner ||
-                kinetra::distance(learner->position, camp.center) >= world_.settings().camp_radius)
+                kinetra::distance(learner->position, camp->center) >= world_.settings().camp_radius)
                 continue;
-            auto &scenes = another_could_begin(camp, earlier, event.craft, *learner) ? unsure : sure;
+            auto &scenes = another_could_begin(*camp, earlier, event.craft, *learner) ? unsure : sure;
             scenes.push_back({.place = learner->position, .subject = learner->id});
         }
         if (sure.size() + unsure.size() > times(event))
@@ -454,56 +332,30 @@ class Moment {
         return sure;
     }
 
-    std::vector<Scene> risen(const Event &event, Craft craft) const {
-        const auto tribe = event.tribe;
-        if (all_left(tribe))
-            return craft == Craft::building ? raised_and_left(tribe, times(event))
-                                            : done_and_left(tribe, [&](const Camp &camp) {
-                                                  return site_of(camp, craft).count > 0;
-                                              });
+    std::vector<Scene> risen(std::uint8_t tribe, Craft craft) const {
         std::vector<Scene> scenes;
-        for (const auto &camp : world_.camps()) {
-            if (camp.tribe != tribe)
-                continue;
-            const auto *earlier = before(camp);
-            const auto count = site_of(camp, craft).count;
+        for (const auto *camp : camps_of(tribe)) {
+            const auto *earlier = before(*camp);
+            const auto count = site_of(*camp, craft).count;
             for (auto next = earlier ? site_of(*earlier, craft).count : 0; next < count; ++next)
-                scenes.push_back({.place = site_of(camp, craft, next).place});
+                scenes.push_back({.place = site_of(*camp, craft, next).place});
         }
         return scenes;
     }
 
-    const Camp *now(const Camp &camp) const {
-        const auto same = std::ranges::find_if(world_.camps(), [&](const Camp &other) {
-            return other.tribe == camp.tribe && other.center == camp.center;
-        });
-        return same == world_.camps().end() ? nullptr : &*same;
-    }
-
     std::vector<Scene> out(std::uint8_t tribe) const {
-        std::vector<Scene> scenes, had_fuel;
-        for (const auto &camp : camps_before_) {
-            if (camp.tribe != tribe || !camp.fire)
-                continue;
-            const auto *still = now(camp);
-            const bool burnt_out = camp.burn_left <= world_.settings().tick_seconds &&
-                                   camp.stock.at(static_cast<std::size_t>(Material::wood)) == 0;
-            if (still ? !still->fire : burnt_out)
-                scenes.push_back({.place = camp.center});
-            else if (!still)
-                had_fuel.push_back({.place = camp.center});
-        }
-        scenes.insert(scenes.end(), had_fuel.begin(), had_fuel.end());
+        std::vector<Scene> scenes;
+        for (const auto *camp : camps_of(tribe))
+            if (const auto *earlier = before(*camp); earlier && earlier->fire && !camp->fire)
+                scenes.push_back({.place = camp->center});
         return scenes;
     }
 
     std::vector<Scene> left(std::uint8_t tribe) const {
         std::vector<Scene> scenes;
-        for (const auto &camp : camps_before_)
-            if (camp.tribe == tribe && !now(camp))
+        for (const auto &camp : world_.camps_left())
+            if (camp.tribe == tribe)
                 scenes.push_back({.place = camp.center});
-        for (const auto &camp : founded_and_left(tribe))
-            scenes.push_back({.place = camp.place});
         return scenes;
     }
 
@@ -538,19 +390,17 @@ class Moment {
     }
 
     std::vector<Scene> crossed(std::uint8_t tribe) const {
-        if (all_left(tribe))
-            return done_and_left(tribe, [](const Camp &camp) { return camp.ford.has_value(); });
         std::vector<Scene> scenes;
-        for (const auto &camp : world_.camps()) {
-            const auto *earlier = before(camp);
-            if (camp.tribe != tribe || !camp.ford || (earlier && earlier->ford))
+        for (const auto *camp : camps_of(tribe)) {
+            const auto *earlier = before(*camp);
+            if (!camp->ford || (earlier && earlier->ford))
                 continue;
-            Scene scene{.place = camp.center};
+            Scene scene{.place = camp->center};
             for (const auto &creature : before_) {
                 const auto *living = with_id(world_.creatures(), creature.id);
                 if (!scene.subject && creature.tribe == tribe && creature.stone_across && living &&
                     !living->wayfare.stone_across &&
-                    kinetra::distance(creature.position, camp.center) < world_.settings().camp_radius)
+                    kinetra::distance(creature.position, camp->center) < world_.settings().camp_radius)
                     scene.subject = creature.id;
             }
             scenes.push_back(scene);

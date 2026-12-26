@@ -612,23 +612,19 @@ void World::start_fire(Camp &camp) {
     ++tally_.fires_lit;
 }
 
-bool World::pays(const Camp &camp, Craft craft) const {
-    const Cost cost = cost_of(craft);
-    return camp.stock[wood] >= cost.wood + settings_.pile_limit / 2 && camp.stock[stone] >= cost.stone &&
-           camp.metal >= cost.metal;
-}
-
 void World::use_camp(Camp &camp, Creature &creature) {
     if (tend_fire(camp, creature) || !camp.fire)
         return;
+    const int reserve = settings_.pile_limit / 2;
     for (std::size_t rung = 1; rung < static_cast<std::size_t>(settings_.crafts); ++rung) {
         const Craft craft = ladder[rung];
         const bool knowing = knows(creature, craft);
         if ((!knowing && !knows(creature, ladder[rung - 1])) || !wants(camp, craft))
             continue;
-        if (!pays(camp, craft))
-            continue;
         const Cost cost = cost_of(craft);
+        if (camp.stock[wood] < cost.wood + reserve || camp.stock[stone] < cost.stone ||
+            camp.metal < cost.metal)
+            continue;
         camp.stock[wood] -= cost.wood;
         camp.stock[stone] -= cost.stone;
         camp.metal -= cost.metal;
@@ -856,8 +852,10 @@ void World::leave_camps() {
         const bool lives = std::any_of(creatures_.begin(), creatures_.end(), [&](const Creature &creature) {
             return creature.role == Role::grazer && creature.tribe == camp.tribe;
         });
-        if (!lives)
+        if (!lives) {
             chronicle_.push_back({ticks_, EventKind::camp_left, camp.tribe});
+            camps_left_.push_back(camp);
+        }
         return !lives;
     });
 }

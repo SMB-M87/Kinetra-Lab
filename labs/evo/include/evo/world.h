@@ -390,6 +390,7 @@ class World {
     std::optional<std::array<kinetra::Vec2, 2>> work_sites() const { return work_sites_; }
     std::span<const Loose> materials() const { return materials_; }
     std::span<const Camp> camps() const { return camps_; }
+    std::span<const Camp> camps_left() const { return camps_left_; }
     std::span<const Event> chronicle() const { return chronicle_; }
     std::span<const Death> deaths() const { return deaths_; }
     bool lit(kinetra::Vec2 point) const;
@@ -404,7 +405,6 @@ class World {
     };
     std::optional<NightClock> night_clock() const;
     bool smoky(kinetra::Vec2 point) const;
-    bool pays(const Camp &camp, Craft craft) const;
     const Tally &tally() const { return tally_; }
     Senses senses_of(const Creature &creature, std::optional<std::uint32_t> *heard_from = nullptr,
                      Objects *objects = nullptr) const;
@@ -641,6 +641,7 @@ class World {
     std::vector<float> swallowed_;
     std::vector<MindState> earlier_minds_;
     std::vector<Death> deaths_;
+    std::vector<Camp> camps_left_;
     std::array<std::array<int, material_kinds>, 256> carried_by_tribe_{};
     bool carried_counted_{};
     const Creature *settling_{};

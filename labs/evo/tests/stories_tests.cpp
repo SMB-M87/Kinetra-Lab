@@ -14,7 +14,6 @@
 #include <cstdint>
 #include <iterator>
 #include <map>
-#include <numeric>
 #include <optional>
 #include <set>
 #include <span>
@@ -1468,7 +1467,7 @@ TEST_CASE("two huts raised at one camp in one tick are each told at their own pl
 namespace {
 
 struct LastTick {
-    std::vector<evo::Creature> creatures;
+    std::vector<evo::Creature> creatures, lived;
     std::vector<evo::Camp> camps;
     std::vector<evo::Event> events;
     std::vector<evo::Story> stories, lived_on;
@@ -1516,6 +1515,7 @@ LastTick all_die_at(evo::WorldSettings settings, std::uint32_t seed,
     REQUIRE(world.camps().empty());
 
     LastTick last{.creatures = before.creatures,
+                  .lived = {survivors.creatures().begin(), survivors.creatures().end()},
                   .camps = before.camps,
                   .events = {},
                   .stories = events_of_tick(world, whole),
@@ -1534,7 +1534,27 @@ LastTick all_die_at(evo::WorldSettings settings, std::uint32_t seed,
         CHECK(other.first == story.first);
         CHECK(other.score == doctest::Approx(story.score));
     }
+    REQUIRE(last.lived_on.size() <= last.stories.size());
+    for (std::size_t index = 0; index < last.stories.size(); ++index) {
+        const auto &story = last.stories[index];
+        if (index >= last.lived_on.size()) {
+            CHECK(story.kind == StoryKind::camp_left);
+            continue;
+        }
+        const auto &truth = last.lived_on[index];
+        CHECK(story.kind == truth.kind);
+        CHECK(story.place == truth.place);
+        CHECK(story.subject == (story.kind == StoryKind::crossed ? std::nullopt : truth.subject));
+    }
     return last;
+}
+
+std::vector<kinetra::Vec2> huts_told(const std::vector<evo::Story> &stories) {
+    std::vector<kinetra::Vec2> places;
+    for (const auto &story : stories)
+        if (story.kind == StoryKind::built && story.craft == Craft::building)
+            places.push_back(story.place);
+    return places;
 }
 
 std::vector<evo::Founder> of_know_how(std::uint8_t know_how) {
@@ -1543,35 +1563,29 @@ std::vector<evo::Founder> of_know_how(std::uint8_t know_how) {
 
 }
 
-TEST_CASE("a camp founded in the tick in which its tribe dies out is told at a grazer that could found it, "
-          "and names it only when no other could (#647)") {
+TEST_CASE("a camp founded in the tick in which its tribe dies out is told at its place, with its founder "
+          "(#647)") {
     struct Case {
         std::uint32_t seed;
         int ticks;
-        bool named;
     };
-    for (const auto &[seed, ticks, named] : {Case{10, 180, false}, Case{53, 120, true}}) {
+    for (const auto &[seed, ticks] : {Case{10, 180}, Case{53, 120}}) {
         CAPTURE(seed);
         const auto last = all_die_at(settlers(3), seed, of_know_how(0), ticks);
         REQUIRE(last.events.size() == 2);
         const auto *founded = last.told(StoryKind::camp_founded), *left = last.told(StoryKind::camp_left);
         REQUIRE((founded && left));
-        const auto *truth = last.true_story(StoryKind::camp_founded);
-        REQUIRE(truth);
-        CHECK(founded->subject.has_value() == named);
-        if (named) {
-            CHECK(founded->subject == truth->subject);
-            CHECK(founded->place == truth->place);
-        }
+        REQUIRE(founded->subject);
         CHECK(left->place == founded->place);
-        const auto founder = std::ranges::find(last.creatures, founded->place, &evo::Creature::position);
-        REQUIRE(founder != last.creatures.end());
+        const auto *founder = Before::find(last.creatures, *founded->subject);
+        REQUIRE(founder);
+        CHECK(founder->position == founded->place);
         CHECK(founder->carried[0] + founder->carried[1] > 0);
     }
 }
 
 TEST_CASE("a craft found, a fire lit and a building raised in the tick in which their tribe dies out are "
-          "told at their camp, the craft by its finder or by nobody (#647)") {
+          "told where they were, the craft by its finder or by nobody (#647)") {
     struct Case {
         std::uint32_t seed;
         int ticks;
@@ -1597,25 +1611,19 @@ TEST_CASE("a craft found, a fire lit and a building raised in the tick in which 
         const auto center = last.camps[0].center;
         for (const auto &story : last.stories) {
             if (story.kind == StoryKind::craft_found) {
-                const auto *truth = last.true_story(StoryKind::craft_found);
-                REQUIRE(truth);
                 CHECK(kinetra::distance(story.place, center) < settings.camp_radius);
-                if (story.subject) {
-                    CHECK(story.subject == truth->subject);
-                    CHECK(story.place == truth->place);
-                }
                 ++crafts;
                 named += story.subject ? 1u : 0u;
             } else {
-                CHECK(story.place == center);
+                CHECK((story.kind == StoryKind::built || story.place == center));
                 CHECK_FALSE(story.subject);
                 fires += story.kind == StoryKind::fire_lit ? 1u : 0u;
                 buildings += story.kind == StoryKind::built ? 1u : 0u;
             }
         }
     }
-    CHECK(crafts > named);
-    CHECK(named > 0);
+    CHECK(crafts > 1);
+    CHECK(named == crafts);
     CHECK(fires > 1);
     CHECK(buildings > 1);
 }
@@ -1719,7 +1727,8 @@ TEST_CASE("a fire the hand lights in a tribe's last tick is told at its cold cam
     CHECK_FALSE(lit->subject);
 }
 
-TEST_CASE("two huts raised at one camp in the tick in which its tribe dies out are both told there (#647)") {
+TEST_CASE("two huts raised at one camp in the tick in which its tribe dies out are each told at their own "
+          "place (#647)") {
     constexpr auto building = static_cast<std::uint8_t>(Craft::building);
     constexpr int ticks = 540;
     auto settings = settlers(8);
@@ -1730,6 +1739,7 @@ TEST_CASE("two huts raised at one camp in the tick in which its tribe dies out a
     evo::testing::run(world, ticks);
     REQUIRE(world.camps().size() == 1);
     const auto center = world.camps()[0].center;
+    const auto standing = world.camps()[0].hut_count;
     for (int gift = 0; gift < 4; ++gift) {
         REQUIRE(world.give_wood(center));
         REQUIRE(world.give_stone(center));
@@ -1739,13 +1749,14 @@ TEST_CASE("two huts raised at one camp in the tick in which its tribe dies out a
     world.tick();
     stories.observe(world);
     REQUIRE(world.camps().empty());
-    std::size_t huts = 0;
-    for (const auto &story : events_of_tick(world, stories))
-        if (story.kind == StoryKind::built) {
-            ++huts;
-            CHECK(story.place == center);
-        }
-    CHECK(huts == 2);
+    REQUIRE(world.camps_left().size() == 1);
+    const auto &left = world.camps_left()[0];
+    REQUIRE(left.center == center);
+    REQUIRE(left.hut_count == standing + 2);
+    CHECK(huts_told(events_of_tick(world, stories)) ==
+          std::vector{left.huts[standing], left.huts[standing + 1]});
+    world.tick();
+    CHECK(world.camps_left().empty());
 }
 
 TEST_CASE(
@@ -1780,61 +1791,75 @@ TEST_CASE(
     world.tick();
     stories.observe(world);
     REQUIRE(world.camps().empty());
-    REQUIRE(Before::find_camp(survivors.camps(), busy)->hut_count == before.camp(busy)->hut_count + 2);
+    const auto standing = before.camp(busy)->hut_count;
+    const auto *raised = Before::find_camp(survivors.camps(), busy);
+    REQUIRE(raised->hut_count == standing + 2);
     REQUIRE(Before::find_camp(survivors.camps(), idle)->hut_count == before.camp(idle)->hut_count);
-    std::size_t huts = 0;
-    for (const auto &story : events_of_tick(world, stories))
-        if (story.kind == StoryKind::built) {
-            ++huts;
-            CHECK(story.place == busy);
-        }
-    CHECK(huts == 2);
+    CHECK(huts_told(events_of_tick(world, stories)) ==
+          std::vector{raised->huts[standing], raised->huts[standing + 1]});
 }
 
-TEST_CASE("a hut raised in a tribe's last tick is told at the camp that could pay for it, also when a grazer "
-          "brought a piece to another camp in that tick (#647)") {
-    constexpr auto building = static_cast<std::uint8_t>(Craft::building);
+TEST_CASE("a hut raised in a tribe's last tick is told where it stands, whatever its other grazers carried "
+          "elsewhere (#647)") {
+    enum class Lure { another_camp, no_camp, second_piece };
     struct Case {
         int grazers;
+        float materials;
+        kinetra::Vec2 half_extents;
         std::uint32_t seed;
         int ticks;
+        Lure lure;
     };
-    std::size_t huts = 0, past_a_busy_camp = 0;
-    for (const auto &[grazers, seed, ticks] : {Case{48, 40, 1020}, Case{80, 19, 1140}}) {
+    for (const auto &[grazers, materials, half_extents, seed, ticks, lure] :
+         {Case{48, 16, {24, 20}, 40, 1020, Lure::another_camp},
+          Case{80, 16, {24, 20}, 19, 1140, Lure::another_camp},
+          Case{16, 2, {28, 24}, 56, 2700, Lure::no_camp},
+          Case{24, 16, {24, 20}, 857, 1080, Lure::second_piece},
+          Case{8, 8, {24, 20}, 585, 1620, Lure::second_piece}}) {
         CAPTURE(grazers);
         CAPTURE(seed);
         auto settings = settlers(grazers);
-        settings.half_extents = {24, 20};
+        settings.half_extents = half_extents;
         settings.crafts = 2;
-        settings.material_per_second = 16;
+        settings.material_per_second = materials;
         settings.fire_wood_seconds = 1e6f;
-        const auto last = all_die_at(settings, seed, of_know_how(fire | building), ticks);
-        const auto carried_to = [&](const evo::Camp &camp) {
-            return std::ranges::any_of(last.creatures, [&](const evo::Creature &creature) {
-                return creature.carried[0] + creature.carried[1] > 0 &&
-                       kinetra::distance(creature.position, camp.center) < settings.camp_radius;
-            });
+        const auto last =
+            all_die_at(settings, seed, of_know_how(fire | static_cast<std::uint8_t>(Craft::building)), ticks);
+        const auto huts = huts_told(last.stories);
+        REQUIRE_FALSE(huts.empty());
+        const auto held = [](const evo::Creature &creature) {
+            return creature.carried[0] + creature.carried[1];
         };
-        std::vector<std::size_t> told(last.camps.size()), raised(last.camps.size());
-        for (std::size_t index = 0; index < last.stories.size(); ++index) {
-            if (last.stories[index].kind != StoryKind::built)
-                continue;
-            for (std::size_t camp = 0; camp < last.camps.size(); ++camp) {
-                const auto center = last.camps[camp].center;
-                told[camp] += last.stories[index].place == center ? 1u : 0u;
-                raised[camp] +=
-                    kinetra::distance(last.lived_on[index].place, center) < settings.fire_glow ? 1u : 0u;
-            }
+        const auto away = [&](const evo::Creature &creature, const evo::Camp &camp) {
+            return kinetra::distance(creature.position, camp.center);
+        };
+        const auto home = std::ranges::min_element(last.camps, {}, [&](const evo::Camp &camp) {
+            return kinetra::distance(camp.center, huts.front());
+        });
+        REQUIRE(home != last.camps.end());
+        CHECK(kinetra::distance(home->center, huts.front()) < settings.fire_glow);
+        std::size_t to_another = 0, to_no_camp = 0, picked_and_laid = 0, laid = 0;
+        for (const auto &creature : last.creatures) {
+            const auto *after = Before::find(last.lived, creature.id);
+            REQUIRE(after);
+            const auto near = std::ranges::find_if(last.camps, [&](const evo::Camp &camp) {
+                return away(creature, camp) < settings.camp_radius;
+            });
+            const bool homeless = std::ranges::none_of(last.camps, [&](const evo::Camp &camp) {
+                return away(creature, camp) < settings.camp_spacing;
+            });
+            to_another += held(creature) > 0 && near < home ? 1u : 0u;
+            to_no_camp += held(creature) > 0 && homeless ? 1u : 0u;
+            picked_and_laid += near == home && held(creature) > 0 && held(*after) == held(creature) ? 1u : 0u;
+            laid += near == home && held(*after) < held(creature) ? 1u : 0u;
         }
-        CHECK(told == raised);
-        const auto first = std::ranges::find_if(raised, [](std::size_t count) { return count > 0; });
-        REQUIRE(first != raised.end());
-        huts += static_cast<std::size_t>(std::accumulate(raised.begin(), raised.end(), std::size_t{}));
-        const auto before_it = std::span(last.camps).first(static_cast<std::size_t>(first - raised.begin()));
-        past_a_busy_camp += std::ranges::any_of(before_it, carried_to) ? 1u : 0u;
+        if (lure == Lure::another_camp)
+            CHECK(to_another > 0);
+        else if (lure == Lure::no_camp)
+            CHECK(to_no_camp > 0);
+        else
+            CHECK((laid == 0 && picked_and_laid > 0));
     }
-    CHECK(huts >= 2);
-    CHECK(past_a_busy_camp == 2);
 }
 
 TEST_CASE("an event of a tribe's last tick counts for the rarity of the next, as for a watcher that begins "

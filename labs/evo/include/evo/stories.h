@@ -73,8 +73,7 @@ class Stories {
         Role role{Role::grazer};
         std::uint32_t eaten{};
         std::uint8_t know_how{};
-        std::array<std::uint8_t, material_kinds> carried{};
-        bool cart{}, stone_across{};
+        bool stone_across{};
     };
 
   private:
