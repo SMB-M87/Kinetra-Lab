@@ -1,6 +1,6 @@
 # What Evo's dead leave behind, and how its children grow
 
-In an ordinary world of Evo a creature that dies is gone at once, and a child is born as large as its parent. Two options change that: the dead lie for a minute as food for others, and a child starts small and has to grow. Both are off in every world until you ask for them. This page tells what a body holds, who may eat from it, and what being young costs.
+In the plainest world of Evo a dead creature feeds nobody, and a child can do from birth what its parent can. Two options change that: the dead lie for a minute as food for others, and a child starts small and has to grow. The launcher's four worlds of one family have the first and not the second; its OPEN WORLD has neither. This page tells what a body holds, who may eat from it, and what being young costs.
 
 ## Table of contents
 
@@ -15,14 +15,23 @@ In an ordinary world of Evo a creature that dies is gone at once, and a child is
 
 ## Asking for them
 
+| World | Carcasses | Growth |
+| --- | --- | --- |
+| The launcher's ONE LINE, MAZE, RIFT and RIVER, and `--one-founder --habitat regions` in the lab's own program | on | off |
+| Every other new world | off | off |
+| The launcher's OPEN WORLD, also when you send a creature there | off | off |
+| A stored world of your own | as its file says | as its file says |
+
+`--carcasses` and `--growth`, each with `on` or `off`, choose for yourself:
+
 ```sh
-kinetra_evo --graduates --settle --one-founder --habitat regions --carcasses on
+kinetra_evo --graduates --settle --one-founder --habitat regions --carcasses off
 kinetra_evo --graduates --settle --habitat open --ground on --carcasses on --growth on
 ```
 
 **Which to switch on:** begin with carcasses alone. Use both together only with [a ground that wears](Evo-ground). Do not use growth alone, because it costs families their lives ([what was measured](Evo-findings-carcasses)). Why the rules are as they are is with the [decisions](Evo-decisions-world-carcasses).
 
-No launcher card uses either. A window shows no carcass, and it draws a child at full size, also where the world counts it as small. To see what happens, let an [observed run](Evo-reference-observed#the-carcasses) write it down.
+**The window looks the same either way.** It [shows the dead and draws children small](Evo-window-traces) in every world, also where a body is no food and a child is as able as an adult. For numbers, let an [observed run](Evo-reference-observed#the-carcasses) write down what the dead leave.
 
 ## What a carcass holds
 

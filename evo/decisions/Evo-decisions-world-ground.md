@@ -24,6 +24,8 @@ They stay as options because a world that did not ask for them does not change a
 
 ## A ground you can measure
 
+**The soil itself turns pale**, so a used-up place can be seen without switching on a layer. It follows the real richness and is drawn only with `on`: with `watch` nobody feels the ground, so a pale patch would mean nothing. The user has not judged this look yet.
+
 **`watch` exists for the comparison.** It wears the ground and lets nobody feel it. Without it you could not tell what the ground did from what the family would have done anyway.
 
 **The same seed gives the same start.** Of the three places a piece can choose from, the first comes from the world's own random stream and the other two from the ground's. So the founders of `off`, `watch` and `on` stand at the same spots.

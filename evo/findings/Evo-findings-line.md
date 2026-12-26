@@ -83,7 +83,7 @@ Starting with 80 pieces looks as good here, but on seeds 11 to 30 it lost two li
 
 ## One line in the large world
 
-*How far does a family come by itself in the [large world](Evo-habitats-regions)?* Fifty seeds from each start, sixty simulated minutes, with nights and without a player's hand, measured on 2026-12-22. The table counts the lines that reach a step, with the median time in minutes:
+*How far does a family come by itself in the [large world](Evo-habitats-regions)?* Fifty seeds from each start, sixty simulated minutes, with nights and without a player's hand, measured on 2026-12-22 in worlds without [carcasses](Evo-carcasses-and-growth), which the launcher's four starts have. The table counts the lines that reach a step, with the median time in minutes:
 
 | Step | ONE LINE | RIVER | RIFT | MAZE |
 | --- | ---: | ---: | ---: | ---: |
@@ -110,4 +110,4 @@ tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/pace
 tools/evo_observe/pace.py /tmp/pace
 ```
 
-For the large world, replace `--night off` with `--habitat regions --start river`, or another start. The lines above measure the sparse meadow; the ordinary food is no longer an option for one founder. [pace.py](Tools-evo_observe#the-pace-of-one-line) reads the steps from the recorded events. A slow test (`kinetra_evo_arguments:one-founder-pace`) guards the result on seeds 1 to 10.
+For the large world, replace `--night off` with `--habitat regions --start river --carcasses off`, or another start. The lines above measure the sparse meadow; the ordinary food is no longer an option for one founder. [pace.py](Tools-evo_observe#the-pace-of-one-line) reads the steps from the recorded events. A slow test (`kinetra_evo_arguments:one-founder-pace`) guards the result on seeds 1 to 10.

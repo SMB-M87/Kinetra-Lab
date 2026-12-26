@@ -28,7 +28,7 @@ These options decide what kind of world you get: where it lies, who lives in it,
 | `--ecology pieces` or `flow` | Food appears from nothing, or grows on plants under a star. Flow refuses `--patches`, `--ground`, `--seasons`, `--carcasses`, `--growth` and the large world | `pieces` |
 | `--ground on`, `watch` or `off` | Use wears the ground and food follows it; `watch` wears it without effect, for comparison | `off` |
 | `--seasons on` or `off` | A year in which wild food rises and falls, with north and south in turn | `off` |
-| `--carcasses on` or `off` | The dead lie for a minute, are eaten from and feed the ground | `off` |
+| `--carcasses on` or `off` | The dead lie for a minute, are eaten from and feed the ground | on with `--one-founder --habitat regions`, else `off` |
 | `--growth on` or `off` | A child starts at half its size and grows; best used only [with carcasses and the ground on](Evo-carcasses-and-growth#asking-for-them) | `off` |
 | `--no-across` | Where a river lies: nobody learns the ford, for comparison | it is learned |
 
@@ -47,7 +47,7 @@ You can also start from a stored generation, a stored world or two creature code
 
 ## One founder
 
-`--one-founder` gives one grazer and one family, which can die out because nobody walks in to save it. With `--graduates --settle --habitat regions` it is the world of the launcher's cards. To keep the family small enough to follow, food is sparse: 60 pieces at the start, 2 more per second, and at most 160. An ordinary meadow has 160 at the start, 14 per second and at most 260.
+`--one-founder` gives one grazer and one family, which can die out because nobody walks in to save it. With `--graduates --settle --habitat regions` it is the world of the launcher's cards, [carcasses](Evo-carcasses-and-growth) included. To keep the family small enough to follow, food is sparse: 60 pieces at the start, 2 more per second, and at most 160. An ordinary meadow has 160 at the start, 14 per second and at most 260.
 
 Such a world also has nights, unless you add hunters or plants. A run without a window ends with the family's ladder:
 

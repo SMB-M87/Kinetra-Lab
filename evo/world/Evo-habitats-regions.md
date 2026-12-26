@@ -42,7 +42,7 @@ Four of the launcher's cards are a place to begin. The world is the same behind 
 | RIFT | Before the closed gate | Without help a family rarely gets to stone |
 | RIVER | On the near bank | The first hut comes soonest here |
 
-In the lab's own program these are `--graduates --settle --one-founder --habitat regions` with `--start meadow`, `maze`, `rift` or `river`. Each start has the single founder, the sparse food and the nights of [one line](Evo-reference-world#one-founder), and [its own goal](Evo-playing-end#won-or-lost). How often a family gets there is in the [findings](Evo-findings-line#one-line-in-the-large-world).
+In the lab's own program these are `--graduates --settle --one-founder --habitat regions` with `--start meadow`, `maze`, `rift` or `river`. Each start has the single founder, the sparse food and the nights of [one line](Evo-reference-world#one-founder), and [its own goal](Evo-playing-end#won-or-lost). In all four the dead [lie for a minute as food](Evo-carcasses-and-growth); `--carcasses off` leaves that out. How often a family gets there is in the [findings](Evo-findings-line#one-line-in-the-large-world).
 
 ## What grows where
 

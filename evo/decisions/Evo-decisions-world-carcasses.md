@@ -1,10 +1,11 @@
 # Why Evo's carcasses and growing children work this way
 
-A death in Evo should leave something behind, and a birth should be the start of something small. Both touch the balance of energy on which every world rests, so they could easily feed or kill whole families by accident. This page tells which choices keep that in hand, and why both are options and not the normal world.
+A death in Evo should leave something behind, and a birth should be the start of something small. Both touch the balance of energy on which every world rests, so they could easily feed or kill whole families by accident. This page tells which choices keep that in hand, and why the launcher's four worlds of one family have the one and not the other.
 
 ## Table of contents
 
-- [Why both are off](#why-both-are-off)
+- [Why carcasses are on and growth is off](#why-carcasses-are-on-and-growth-is-off)
+- [What the window shows](#what-the-window-shows)
 - [Bodies that lie](#bodies-that-lie)
 - [Who may eat](#who-may-eat)
 - [Children that grow](#children-that-grow)
@@ -13,11 +14,25 @@ A death in Evo should leave something behind, and a birth should be the start of
 
 What the two do is on the page about [carcasses and growth](Evo-carcasses-and-growth).
 
-## Why both are off
+## Why carcasses are on and growth is off
 
-**The window does not show them.** A rule that you cannot see looks like a fault: creatures would live longer or run slower for no visible reason.
+**A bar decided it, set before the first run.** Carcasses alone met it. Growth alone costs families their lives, with and without a ground that wears, and both together met the bar only on some sets of seeds ([findings](Evo-findings-carcasses)). So the launcher's four worlds of one family have carcasses and no growth.
 
-**Growth alone costs families their lives**, with and without a ground that wears. Carcasses alone met the bar that was set beforehand, and both together met it only on some sets of seeds ([findings](Evo-findings-carcasses)). So when they are switched on, carcasses come first, both together only with the ground on, and growth never alone.
+**They came on only when they could be seen.** A rule that you cannot see looks like a fault: creatures would live longer for no visible reason.
+
+**The pace of a family changes with it.** Hungry grazers eat from bodies, so on a given seed a hut or a field may come sooner or later than without. One constant, `launcher_carcasses` in [configuration.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/configuration.h), takes the choice back.
+
+**Every other world stays as it was**, so that older measurements and stored worlds still mean what they meant.
+
+## What the window shows
+
+**Births and deaths are drawn in every world**, also where a body is no food and a child is not really small. Why creatures come and go is a question in every world, and the answer should not depend on an option.
+
+**A mark for the cause, and no words.** It can be told apart from near by without covering a busy group. The colors are those of the statistics, so there is one set to learn. The user has not judged this look yet.
+
+**Grass follows the real richness of the ground**, and does not simply grow where a body lay. Otherwise the picture would promise food that does not come.
+
+**Only creatures with a name are told in the chronicle.** In a full world some ninety are born each minute, and they would push out everything else. A line that was sent in has a panel of its own.
 
 ## Bodies that lie
 
