@@ -550,7 +550,7 @@ void Application::set_documentary(bool on) {
 void Application::begin_documentary() {
     director_.clear();
     scene_place_ = {};
-    glided_ = 0;
+    glide_ = kinetra::Transition{glide_seconds, true};
     if (documentary_)
         director_.observe(world_, named_creatures());
 }
@@ -576,10 +576,11 @@ void Application::film(double elapsed, bool running, kinetra::Camera2D &camera) 
     if (!documentary_)
         return;
     if (running && !ended()) {
-        glided_ += elapsed;
-        if (director_.advance(elapsed, world_, camera_view(camera))) {
+        glide_.advance(elapsed, calm ? kinetra::ui::calm_motion : kinetra::ui::Motion{});
+        if (director_.advance(elapsed, world_, camera_view(camera), calm)) {
             glide_from_ = camera;
-            glided_ = director_.scene()->cuts ? glide_seconds : 0;
+            glide_ = kinetra::Transition{glide_seconds, director_.scene()->cuts};
+            glide_.open();
             scene_place_ = director_.scene()->story.place;
         }
     }
@@ -589,8 +590,8 @@ void Application::film(double elapsed, bool running, kinetra::Camera2D &camera) 
         scene_place_ = drawn(*subject).position;
     camera.position = scene_place_;
     camera.pixels_per_unit = std::max(line_zoom, fit_zoom(camera.viewport));
-    if (glided_ < glide_seconds) {
-        const float share = kinetra::ease_in_out_cubic(static_cast<float>(glided_ / glide_seconds));
+    if (!glide_.settled()) {
+        const float share = kinetra::ease_in_out_cubic(glide_.progress());
         camera.pixels_per_unit =
             1 / kinetra::lerp(glide_from_.world_length(1), camera.world_length(1), share);
         camera.position = kinetra::lerp(glide_from_.position, scene_place_, share);

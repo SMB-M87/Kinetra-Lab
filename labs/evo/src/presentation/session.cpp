@@ -550,6 +550,7 @@ class EvoSession final : public Session {
         files_.advance(elapsed, kinetra_lab::pointer_pressed(raw));
         take_files(raw, camera);
         application_.stop_at_end = !runs_every_due_tick();
+        application_.calm = accessibility_->calm;
         const bool ended = application_.ended(), settings_open = settings_.visible();
         kinetra::Input panels = input;
         const auto stats = camera_buttons(camera.viewport);

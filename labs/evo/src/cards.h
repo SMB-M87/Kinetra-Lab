@@ -811,7 +811,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "CINEMA",
             "Press C or this button: the window finds the story by itself and follows it.",
             "Births, fires and catches happen far apart; it goes to the one with most to tell.",
-            "Move, drag, zoom or tap and the camera is yours; C or CINEMA stops it too.",
+            "Drag, zoom or tap and the camera is yours; C or CINEMA stops it too.",
             "labs/evo/docs/cards.md#cinema",
         },
         kinetra::ui::ExplainCard{
@@ -1945,7 +1945,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.settings.calm_mode",
             "Calm mode",
-            "The campfires burn steady and the brain panel's surprise frame holds still.",
+            "Campfires burn steady, the brain panel's surprise frame holds still, CINEMA cuts, not glides.",
             "Flicker and flashes can cause discomfort or seizures; the creatures still move as before.",
             "Turn it on and watch a camp's fire.",
             "labs/evo/docs/cards.md#the-settings-panel",

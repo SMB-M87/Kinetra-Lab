@@ -212,7 +212,7 @@ CINEMA gives the camera to the lab itself: it goes to the event that has most to
 title: CINEMA
 what: Press C or this button: the window finds the story by itself and follows it.
 why: Births, fires and catches happen far apart; it goes to the one with most to tell.
-try: Move, drag, zoom or tap and the camera is yours; C or CINEMA stops it too.
+try: Drag, zoom or tap and the camera is yours; C or CINEMA stops it too.
 ```
 
 ```card id=evo.cinema.caption
@@ -1920,7 +1920,7 @@ try: Turn it on and raise UPS.
 
 ```card id=evo.settings.calm_mode
 title: Calm mode
-what: The campfires burn steady and the brain panel's surprise frame holds still.
+what: Campfires burn steady, the brain panel's surprise frame holds still, CINEMA cuts, not glides.
 why: Flicker and flashes can cause discomfort or seizures; the creatures still move as before.
 try: Turn it on and watch a camp's fire.
 ```

@@ -74,7 +74,7 @@ const Story *Director::next(std::uint64_t tick) const {
     return best;
 }
 
-bool Director::advance(double viewer_seconds, const World &world, kinetra::Aabb view) {
+bool Director::advance(double viewer_seconds, const World &world, kinetra::Aabb view, bool calm) {
     if (scene_)
         scene_->seconds += viewer_seconds;
     const auto *story = next(world.ticks());
@@ -88,7 +88,7 @@ bool Director::advance(double viewer_seconds, const World &world, kinetra::Aabb 
         scene.other_name = names->other;
     }
     const auto *subject = living_subject(world, *story);
-    scene.cuts = !near_view(subject ? subject->position : story->place, view);
+    scene.cuts = calm || !near_view(subject ? subject->position : story->place, view);
     shown_.push_back(*story);
     scene_ = std::move(scene);
     return true;

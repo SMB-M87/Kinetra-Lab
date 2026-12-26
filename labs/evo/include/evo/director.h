@@ -34,7 +34,7 @@ class Director {
     static constexpr double better = 1.5;
 
     void observe(const World &world, std::span<const NamedCreature> named = {});
-    bool advance(double viewer_seconds, const World &world, kinetra::Aabb view);
+    bool advance(double viewer_seconds, const World &world, kinetra::Aabb view, bool calm = false);
     const Scene *scene() const { return scene_ ? &*scene_ : nullptr; }
     void clear() { *this = {}; }
 

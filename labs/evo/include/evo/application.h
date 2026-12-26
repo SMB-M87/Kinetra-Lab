@@ -17,6 +17,7 @@
 #include <kinetra/view/camera.h>
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/frame_rate.h>
+#include <kinetra/view/motion.h>
 #include <kinetra/view/scene_camera.h>
 #include <kinetra/view/time_control.h>
 #include <kinetra/view/timing.h>
@@ -233,6 +234,7 @@ class Application {
     float fit_zoom(kinetra::Vec2 viewport) const;
 
     static constexpr double glide_seconds = 1.5;
+    bool calm{};
     bool documentary() const { return documentary_; }
     void set_documentary(bool on);
     void give_camera_back() { set_documentary(false); }
@@ -315,7 +317,7 @@ class Application {
     Director director_;
     kinetra::Vec2 scene_place_;
     kinetra::Camera2D glide_from_;
-    double glided_{};
+    kinetra::Transition glide_{glide_seconds, true};
     std::vector<NamedCreature> named_creatures() const;
     void begin_documentary();
     void film(double elapsed, bool running, kinetra::Camera2D &camera);
