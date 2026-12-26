@@ -674,6 +674,90 @@ TEST_CASE("a mover alone on its way reaches its goal by its plan at every speed"
     }
 }
 
+TEST_CASE("a mover alone on its way reaches its goal by its plan over roads of any length") {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    for (const float cell : {240.f, 800.f, 2400.f}) {
+        CAPTURE(cell);
+        Blueprint floor;
+        floor.name = "long roads";
+        floor.dimension = {4 * cell, cell};
+        floor.cell_size = {cell, cell};
+        floor.mover_max_extent = 155;
+        floor.producer_max_queue = 2;
+        const Vec2 place = Vec2{cell, cell} / 2;
+        floor.movers = {{"0", Model::apm4220, place - half}};
+        Simulation simulation(floor);
+        simulation.set_workload(false);
+        simulation.configure_motion(driving());
+        REQUIRE(simulation.move_to(0, place + Vec2{3 * cell, 0}));
+        simulation.run();
+        const auto &mover = simulation.fleet().movers[0];
+        while (mover.moving() && simulation.time() < 1.1 * 3 * cell / driving().speed + 2)
+            simulation.tick();
+        CHECK(!mover.moving());
+    }
+}
+
+TEST_CASE("a plan looks ahead further than the longest road of its floor takes, at every speed") {
+    for (const std::string_view name :
+         {"test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"}) {
+        CAPTURE(name);
+        const auto simulation = on_floor(name);
+        const auto &floor = simulation.floor_plan();
+        std::vector<Vec2> places = floor.processing_goals();
+        for (const auto &mover : simulation.fleet().movers)
+            places.push_back(mover.parking);
+        const auto roads =
+            kinetra::grid_roadmap(floor.grid(), simulation.fleet().movers[0].body.half_extents, places);
+        float longest = 0;
+        for (std::size_t node = 0; node < roads.node_count(); ++node)
+            for (const std::size_t next : roads.neighbors(node))
+                longest = std::max(longest, kinetra::distance(roads.position(node), roads.position(next)));
+        REQUIRE(longest > 0);
+        for (const double speed : {1600., 400., 200., 100., 40., 1.}) {
+            CAPTURE(speed);
+            const auto times = detail::planning_times(floor.cell_size(), speed);
+            CHECK(times.horizon >= longest / speed);
+            CHECK(times.horizon >= detail::planning_horizon_seconds);
+            CHECK(times.wait > times.interval);
+            CHECK(times.horizon / 2 > times.interval);
+        }
+        const auto standard = detail::planning_times(floor.cell_size(), driving().speed);
+        CHECK(standard.horizon == detail::planning_horizon_seconds);
+        CHECK(standard.wait == detail::plan_wait_seconds);
+        CHECK(standard.interval == detail::plan_interval_seconds);
+    }
+}
+
+TEST_CASE("movers at a low speed drive for most of the time they are under way") {
+    auto settings = driving();
+    settings.speed = 40;
+    auto simulation = on_floor("1680x960+", settings);
+    double under_way = 0, driven = 0;
+    while (simulation.time() < 60) {
+        simulation.tick();
+        for (const auto &mover : simulation.fleet().movers)
+            if (mover.moving()) {
+                under_way += speed_per_step(settings);
+                driven += kinetra::distance(mover.previous_position, mover.body.position);
+            }
+        REQUIRE(simulation.planning().check(simulation.fleet()).conflicts == 0);
+    }
+    CHECK(driven > 0.5 * under_way);
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("a stored run of slow movers that drive by plans goes on as the run does") {
+    auto settings = driving();
+    settings.speed = 40;
+    auto simulation = on_floor("1680x960+", settings);
+    for (int tick = 0; tick < 6000; ++tick) {
+        simulation.tick();
+        if (tick % 1000 == 500)
+            check_goes_on(simulation, 1000);
+    }
+}
+
 TEST_CASE("the rules that rest make no difference to movers that drive by plans, set or not") {
     auto rested = driving();
     rested.route_recovery = rested.junction_traffic = rested.corridor_traffic = rested.predictive_passing =

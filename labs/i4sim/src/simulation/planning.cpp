@@ -16,6 +16,12 @@ double claimed_until(const MoverPlan &plan) {
     return plan.claimed.back().end;
 }
 
+PlanningTimes planning_times(Vec2 cell, double speed) {
+    const double longest_road = 2 * length(cell);
+    const double stretch = std::max(1., longest_road / speed / planning_horizon_seconds);
+    return {stretch * planning_horizon_seconds, stretch * plan_wait_seconds, stretch * plan_interval_seconds};
+}
+
 Vec2 planned_position(const MoverPlan &plan, double time) {
     const auto next = std::ranges::find_if(
         plan.claimed, [time](const TrajectorySegment &segment) { return segment.start > time; });
@@ -69,14 +75,6 @@ bool waits(const MoverPlan &plan, double now) {
     return current != plan.claimed.end() && !moves(*current) && current->to != plan.destination;
 }
 
-double waits_until(double now) {
-    return now + planning_horizon_seconds + plan_wait_seconds;
-}
-
-bool due(const MoverPlan &plan, double now) {
-    return waits_until(now) >= claimed_until(plan) + planning_horizon_seconds / 2;
-}
-
 bool keeps_standing(const Mover &mover) {
     return mover.operator_held || (!mover.moving() && !mover.product);
 }
@@ -124,6 +122,14 @@ bool free_at_last(const ReservationTable &table, const PlanningShape &shape, Vec
     const auto safe = table.safe_intervals(shape, position, filter);
     return !safe.empty() && safe.back().end == forever;
 }
+}
+
+double Planning::waits_until(double now) const {
+    return now + times_.horizon + times_.wait;
+}
+
+bool Planning::due(const MoverPlan &plan, double now) const {
+    return waits_until(now) >= claimed_until(plan) + times_.horizon / 2;
 }
 
 std::vector<std::size_t> Planning::nodes_near(const FloorRoadmap &floor, Vec2 position) const {
@@ -340,8 +346,8 @@ bool Planning::end_where_it_can_wait(MoverPlan &plan, std::span<const Trajectory
                                      const ReservationFilter &others) const {
     const auto first =
         std::ranges::find_if(way, [now](const TrajectorySegment &segment) { return segment.end >= now; });
-    auto end = std::find_if(first, way.end(), [now](const TrajectorySegment &segment) {
-        return moves(segment) && segment.end > now + planning_horizon_seconds;
+    auto end = std::find_if(first, way.end(), [&](const TrajectorySegment &segment) {
+        return moves(segment) && segment.end > now + times_.horizon;
     });
     for (;; --end) {
         const bool here = end == first;
@@ -499,7 +505,7 @@ void Planning::invalidate(const Fleet &fleet, std::size_t index, double now) {
 }
 
 void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double now) {
-    const double behind = motion.settings.speed * plan_interval_seconds;
+    const double behind = motion.settings.speed * times_.interval;
     const double braking = braking_distance(motion.speed, motion.acceleration_limit);
     for (std::size_t index = 0; index < plans_.size(); ++index) {
         const auto &mover = fleet.movers[index];
@@ -535,7 +541,7 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
         const double off = distance(mover.body.position, planned_position(plan, now));
         const bool stopped_elsewhere = !plan.planned && off > braking &&
                                        length(mover.body.velocity) < motion.stop_speed &&
-                                       now - plan.tried >= plan_interval_seconds;
+                                       now - plan.tried >= times_.interval;
         if (!plan.moving || goal != plan.destination) {
             ++counts_.goals;
             plan.moving = true;
@@ -548,10 +554,10 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
             plan.blocked = false;
             pending_[index] = PlanCause::left;
         } else if (plan.planned &&
-                   (due(plan, now) || (waits(plan, now) && now - plan.asked >= plan_interval_seconds))) {
+                   (due(plan, now) || (waits(plan, now) && now - plan.asked >= times_.interval))) {
             pending_[index] = PlanCause::extend;
         } else if (!plan.planned && (plan.freed || now >= plan.free_at) &&
-                   now - plan.tried >= plan_interval_seconds) {
+                   now - plan.tried >= times_.interval) {
             pending_[index] = PlanCause::retry;
         }
     }
@@ -562,6 +568,7 @@ void Planning::start(const FloorPlan &floor, const Fleet &fleet, const PerTickSe
     reservation_.clearance = motion.scaled(clearance_mm);
     reservation_.geometry.touching_distance = motion.scaled(kinetra::GeometrySettings{}.touching_distance);
     build(floor, fleet, motion);
+    times_ = planning_times(floor.cell_size(), motion.settings.speed);
     plans_.assign(fleet.movers.size(), {});
     table_ = ReservationTable(reservation_);
     ignored_.assign(plans_.size(), 0);
@@ -698,7 +705,7 @@ std::vector<std::size_t> Planning::waits_for(const Fleet &fleet, std::size_t ind
             continue;
         const double until = from + segment.end - segment.start;
         add_owners({segment.from, segment.to, from, until});
-        if (!result.empty() || until > now_ + planning_horizon_seconds)
+        if (!result.empty() || until > now_ + times_.horizon)
             break;
         from = until;
     }

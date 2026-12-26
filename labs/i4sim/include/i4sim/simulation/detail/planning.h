@@ -38,6 +38,11 @@ struct MoverPlan {
     std::optional<Vec2> awaited;
 };
 
+struct PlanningTimes {
+    double horizon{}, wait{}, interval{};
+};
+
+PlanningTimes planning_times(Vec2 cell, double speed);
 double claimed_until(const MoverPlan &plan);
 Vec2 planned_position(const MoverPlan &plan, double time);
 
@@ -59,6 +64,7 @@ class Planning {
 
     std::span<const MoverPlan> plans() const { return plans_; }
     const kinetra::ReservationTable &reservations() const { return table_; }
+    const PlanningTimes &times() const { return times_; }
     const PlanningCounts &counts() const { return counts_; }
     PlanCheck check(const Fleet &fleet) const;
     bool reachable(const Mover &mover, Vec2 from, Vec2 to);
@@ -87,6 +93,8 @@ class Planning {
     Trip trip(Vec2 half_extents, Vec2 from, Vec2 to);
     std::optional<kinetra::PlannedRoute> route(const Trip &trip, const kinetra::ReservationTable &table,
                                                const kinetra::RouteRequest &request) const;
+    double waits_until(double now) const;
+    bool due(const MoverPlan &plan, double now) const;
     void watch(const Fleet &fleet, const PerTickSettings &motion, double now);
     void stand(const Fleet &fleet, std::size_t index, double now);
     bool end_where_it_can_wait(MoverPlan &plan, std::span<const kinetra::TrajectorySegment> way, double now,
@@ -105,6 +113,7 @@ class Planning {
     std::vector<FloorRoadmap> roadmaps_, detours_;
     kinetra::ReservationSettings reservation_;
     kinetra::ReservationTable table_;
+    PlanningTimes times_;
     std::vector<std::uint8_t> ignored_;
     std::vector<MoverPlan> plans_;
     std::vector<PlanCause> pending_;
