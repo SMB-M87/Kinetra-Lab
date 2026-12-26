@@ -124,13 +124,14 @@ bool body_of(const Story &story, std::uint32_t id) {
 }
 
 void add_births_and_deaths(CaptionRoom &room, const Application &application, const kinetra::SceneCamera &eye,
-                           const Story &story) {
+                           const ShownScene &shown) {
+    const auto &story = shown.scene->story;
     const Pixels pixels{eye};
     const auto floor = visible_floor(eye);
     for (const auto &body : fallen_bodies(application, eye, floor))
         if (const auto place = body_place(body, pixels))
             (body_of(story, body.carcass.id) ? room.taken : room.better_seen).push_back(*place);
-    const auto *subject = application.scene_subject();
+    const auto *subject = shown.subject;
     const auto own = story.kind == StoryKind::birth && subject
                          ? std::optional(application.drawn(*subject).position)
                          : std::nullopt;
@@ -175,7 +176,7 @@ void add_names(CaptionRoom &room, const Application &application, const kinetra:
     }
 }
 
-CaptionRoom room_for(const Application &application, const Scene &scene, const kinetra::SceneCamera &eye,
+CaptionRoom room_for(const Application &application, const ShownScene &shown, const kinetra::SceneCamera &eye,
                      Vec2 subject, const HandControls *controls, const ui::Theme &theme,
                      std::span<const Rect> also_taken) {
     const auto viewport = eye.camera().viewport;
@@ -184,13 +185,13 @@ CaptionRoom room_for(const Application &application, const Scene &scene, const k
     room.window = ui::inset({{}, viewport}, edge);
     room.subject = subject;
     const auto &settings = application.world().settings();
-    const auto *living = application.scene_subject();
+    const auto *living = shown.subject;
     const auto *selected = application.selected();
     const float rings = living && selected && selected->id == living->id && application.one_line()
                             ? line_ring_radii
                             : parts::hunter_ring;
     const float radius = settings.creature_radius * (living ? shown_size(*living, settings) : 1.f);
-    room.reach = std::max(least_reach, pixels.of(application.scene_place(), radius * rings) + edge);
+    room.reach = std::max(least_reach, pixels.of(shown.place, radius * rings) + edge);
     room.taken = panel_places(application, eye, controls, theme);
     room.taken.insert(room.taken.end(), also_taken.begin(), also_taken.end());
     room.taken.push_back(
@@ -199,7 +200,7 @@ CaptionRoom room_for(const Application &application, const Scene &scene, const k
     if (const auto lines = newcomer_panel(application, eye, controls, theme))
         room.taken.push_back(lines->bounds);
     add_names(room, application, eye);
-    add_births_and_deaths(room, application, eye, scene.story);
+    add_births_and_deaths(room, application, eye, shown);
     for (const auto &creature : application.world().creatures()) {
         const auto place = application.drawn(creature).position;
         if (const auto at = pixels.at(place))
@@ -261,11 +262,11 @@ CaptionLine caption_line(const CaptionRoom &room, const Rect &box) {
     return {room.subject + kinetra::normalized(away) * room.reach, to};
 }
 
-void DocumentaryView::follow(const Application &application, const kinetra::SceneCamera &eye,
-                             const HandControls *controls, const ui::Theme &theme, bool covered,
-                             std::span<const Rect> also_taken) {
+void DocumentaryView::follow(const Application &application, const ShownScene &shown,
+                             const kinetra::SceneCamera &eye, const HandControls *controls,
+                             const ui::Theme &theme, bool covered, std::span<const Rect> also_taken) {
     caption_.reset();
-    const auto *scene = application.documentary() ? application.scene() : nullptr;
+    const auto *scene = shown.scene;
     if (!scene) {
         told_.reset();
         return;
@@ -273,9 +274,9 @@ void DocumentaryView::follow(const Application &application, const kinetra::Scen
     const bool arrived = scene->cuts || scene->seconds >= Application::glide_seconds;
     if (covered || !arrived || !scene->worth_reading())
         return;
-    const auto *living = application.scene_subject();
+    const auto *living = shown.subject;
     const float height = living ? creature_rise(*living, application.world().settings()).top() / 2 : 0;
-    const auto subject = Pixels{eye}.at(application.scene_place(), height);
+    const auto subject = Pixels{eye}.at(shown.place, height);
     if (!subject)
         return;
     const auto viewport = eye.camera().viewport;
@@ -287,7 +288,7 @@ void DocumentaryView::follow(const Application &application, const kinetra::Scen
     const float text = ui::text_height(theme, caption_role) * scale;
     const Vec2 size{reader.widest(caption.lines) + 2 * pad,
                     text * (1 + line_step * static_cast<float>(caption.lines.size() - 1)) + 2 * pad};
-    const auto room = room_for(application, *scene, eye, *subject, controls, theme, also_taken);
+    const auto room = room_for(application, shown, eye, *subject, controls, theme, also_taken);
     const bool same = told_ == scene->story;
     caption.box = caption_place(room, size, scale, same ? std::optional(beside_) : std::nullopt);
     caption.line = caption_line(room, caption.box);

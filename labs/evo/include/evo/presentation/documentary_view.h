@@ -45,6 +45,11 @@ class DocumentaryView {
   public:
     void follow(const Application &application, const kinetra::SceneCamera &eye, const HandControls *controls,
                 const kinetra::ui::Theme &theme, bool covered = false,
+                std::span<const kinetra::ui::Rect> also_taken = {}) {
+        follow(application, application.shown_scene(), eye, controls, theme, covered, also_taken);
+    }
+    void follow(const Application &application, const ShownScene &shown, const kinetra::SceneCamera &eye,
+                const HandControls *controls, const kinetra::ui::Theme &theme, bool covered = false,
                 std::span<const kinetra::ui::Rect> also_taken = {});
     const Caption *caption() const { return caption_ ? &*caption_ : nullptr; }
 

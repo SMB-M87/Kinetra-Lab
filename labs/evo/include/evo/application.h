@@ -64,6 +64,12 @@ std::string rule_command(LiveRule rule, float value);
 inline constexpr std::string_view reset_rules_command = "rule reset";
 std::string documentary_command(bool on);
 
+struct ShownScene {
+    const Scene *scene{};
+    const Creature *subject{};
+    kinetra::Vec2 place;
+};
+
 struct DebugLayers {
     bool velocity{}, senses{true}, goals{true}, terrain{};
 };
@@ -241,6 +247,10 @@ class Application {
     const Scene *scene() const { return director_.scene(); }
     const Creature *scene_subject() const;
     kinetra::Vec2 scene_place() const { return scene_place_; }
+    ShownScene shown_scene() const;
+    bool told(const Story &story) const { return director_.told(story); }
+    kinetra::Vec2 place_in_scene(const Story &story, kinetra::Vec2 before) const;
+    void look_at_scene(kinetra::Vec2 place, kinetra::Camera2D &camera) const;
 
     std::vector<kinetra::DebugEntry> debug_entries();
     std::string status() const;

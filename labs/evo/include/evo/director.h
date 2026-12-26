@@ -36,6 +36,7 @@ class Director {
     void observe(const World &world, std::span<const NamedCreature> named = {});
     bool advance(double viewer_seconds, const World &world, kinetra::Aabb view, bool calm = false);
     const Scene *scene() const { return scene_ ? &*scene_ : nullptr; }
+    bool told(const Story &story) const;
     void clear() { *this = {}; }
 
   private:

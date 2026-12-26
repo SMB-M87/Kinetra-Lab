@@ -51,6 +51,10 @@ void Director::observe(const World &world, std::span<const NamedCreature> named)
             names_.push_back({story, name_of(story.subject), name_of(story.other)});
 }
 
+bool Director::told(const Story &story) const {
+    return std::ranges::find(stories_.recent(), story) != stories_.recent().end();
+}
+
 const Story *Director::next(std::uint64_t tick) const {
     if (scene_ && scene_->seconds < shortest_scene)
         return nullptr;
