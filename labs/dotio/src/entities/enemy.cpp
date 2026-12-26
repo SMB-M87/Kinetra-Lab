@@ -193,6 +193,8 @@ void Enemy::restore_hits() {
 }
 
 kinetra::Vec2 Enemy::heading() const {
+    if (!frozen && steering_ != kinetra::Vec2{})
+        return kinetra::normalized(steering_);
     const auto way = route.following() ? route.route().front() : target;
     return kinetra::normalized(way - body.position);
 }
@@ -203,13 +205,18 @@ void Enemy::initialize() {
 }
 
 std::vector<kinetra::Vec2> Enemy::smoothed(std::vector<kinetra::Vec2> planned) {
+    return smoothed(body.position, std::move(planned));
+}
+
+std::vector<kinetra::Vec2> Enemy::smoothed(kinetra::Vec2 from, std::vector<kinetra::Vec2> planned) {
     auto &world = simulation();
     const auto &paths = world.enemy_tuning().paths;
     if (paths.smoothing == kinetra::PathSmoothing::none)
         return planned;
     const float push = world.enemy_tuning().pursue_force * world.difficulty_settings().movement_multiplier;
-    const float fillet = push > 0 ? kinetra::turn_radius(settling_speed(push), push) : 0.5f * Grid::cell_size;
-    auto result = smooth_route(world.grid(), body.position, std::move(planned), paths, body.radius, fillet);
+    const float turn = push > 0 ? kinetra::turn_radius(settling_speed(push), push) : 0;
+    const float fillet = turn > 0 ? turn : 0.5f * Grid::cell_size;
+    auto result = smooth_route(world.grid(), from, std::move(planned), paths, body.radius, fillet);
     world.count_smoothing_fallbacks(result.fallbacks);
     return std::move(result.waypoints);
 }

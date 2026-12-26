@@ -2,6 +2,8 @@
 #include "evo/configuration.h"
 #include "evo/graduates.h"
 #include "evo/open_world.h"
+#include "evo/presentation/documentary_view.h"
+#include "evo/presentation/ground_look.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/recording.h"
@@ -9,6 +11,7 @@
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
 #include "evo/regions.h"
+#include "evo/scene_run.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/testing/scene_views.h"
 #include "test_worlds.h"
@@ -1212,6 +1215,75 @@ TEST_CASE("a recording of the same world gives the same bytes, and a longer one 
     CHECK((longer.file.substr(0, first.file.size() - 1) == first.file.substr(0, first.file.size() - 1)));
 }
 
+namespace {
+evo::ListedScene first_scene() {
+    evo::Application application(evo::testing::one_line());
+    auto listed = evo::list_scenes(application, 2).scenes.at(0);
+    REQUIRE(listed.scene.story.told_at == 109);
+    listed.steps = 71;
+    return listed;
+}
+}
+
+TEST_CASE("the film of a scene has a picture for each frame until the scene ends, and is the same bytes "
+          "twice (#647)") {
+    const auto listed = first_scene();
+    const auto film = [&] {
+        kinetra::Runtime runtime("Evo scene", 640, 400);
+        auto session = evo::create_session(evo::testing::one_line());
+        std::ostringstream out;
+        CHECK(evo::record_scene(runtime, *session, listed, {.frames_per_second = 5, .shrink = 4}, out) == 15);
+        CHECK(session->application().world().ticks() == 180);
+        return out.str();
+    };
+    const auto file = film();
+    const auto found = pictures_of(file);
+    CHECK(found.delays == std::vector<int>(15, 20));
+    CHECK(found.whole);
+    CHECK(found.ended);
+    CHECK((film() == file));
+}
+
+TEST_CASE("the pictures of a scene carry its caption from the event on, and none before it (#647)") {
+    const auto listed = first_scene();
+    kinetra::Runtime runtime("Evo scene", 640, 400);
+    auto session = evo::create_session(evo::testing::one_line());
+    std::vector<bool> captions;
+    evo::film_scene(runtime, *session, listed, 5, [&] {
+        captions.push_back(std::ranges::any_of(session->explained().entries(), [](const auto &entry) {
+            return entry.card == "evo.cinema.caption";
+        }));
+    });
+    std::vector<bool> expected(15, true);
+    std::fill_n(expected.begin(), 10, false);
+    CHECK(captions == expected);
+    CHECK_THROWS_AS(evo::film_scene(runtime, *session, listed, 7, [] {}), std::invalid_argument);
+}
+
+TEST_CASE("a film draws the land that nobody uncovered as if it were, and a window only what is uncovered "
+          "(#647)") {
+    kinetra::Runtime runtime("Evo land", 640, 400);
+    runtime.reader().read_back(true);
+    runtime.camera.pixels_per_unit = 4;
+    runtime.camera.position = {-700, 900};
+    const auto pictures = [&](bool uncovered) {
+        auto world = evo::testing::one_line();
+        if (uncovered)
+            world.explore(evo::camera_view(runtime.camera));
+        auto session = evo::create_session(std::move(world));
+        session->render(runtime);
+        auto window = runtime.reader().frame().rgba;
+        session->show({}, runtime.camera);
+        session->render(runtime);
+        return std::pair{std::move(window), runtime.reader().frame().rgba};
+    };
+    const auto [window, film] = pictures(false);
+    const auto [whole_window, whole_film] = pictures(true);
+    CHECK((window != whole_window));
+    CHECK((film == whole_film));
+    CHECK((film == whole_window));
+}
+
 TEST_CASE("a recording holds nothing of the desktop's pointer, wherever it lies over the window (#1681)") {
     evo::Recording recording;
     recording.seconds = 0.5;
@@ -1405,9 +1477,10 @@ TEST_CASE("the hand's toolbar is drawn bottom right, its picked tool in the tool
     const auto food = screen_pixel(inside(0));
     CHECK(is_color(food, kinetra::overlay::button_color));
     CHECK_FALSE(is_color(screen_pixel(toolbar.corner + Vec2{4, 4}), kinetra::overlay::button_color));
-    CHECK_FALSE(is_color(
-        screen_pixel(Vec2{kinetra::SettingsOverlay::debug_button_right + evo::stats_button_width + 40, 12}),
-        kinetra::overlay::button_color));
+    CHECK_FALSE(is_color(screen_pixel(Vec2{kinetra::SettingsOverlay::debug_button_right +
+                                               evo::stats_button_width + evo::cinema_button_width + 40,
+                                           12}),
+                         kinetra::overlay::button_color));
     session->advance(0, input.tap(kinetra::Key::one).next_frame(), runtime.camera);
     session->render(runtime);
     const auto cell = toolbar.button(3);
@@ -3222,5 +3295,237 @@ TEST_CASE("the hand's ring lies on the floor around the pointer in every view") 
             lit += green;
         }
         CHECK(lit > corners * 3 / 4);
+    }
+}
+
+TEST_CASE("a line from elsewhere shows its name, its color in the panel, and the card of its end (#615)") {
+    for (const auto window : {Vec2{390, 844}, Vec2{1280, 800}}) {
+        CAPTURE(window.x);
+        kinetra::Runtime runtime("Evo presentation", static_cast<int>(window.x), static_cast<int>(window.y));
+        runtime.reader().read_back(true);
+        evo::WorldSettings rules;
+        rules.lifespan = 5;
+        auto world = evo::stored_open_world(rules);
+        std::vector<float> still(evo::gene_count_of(evo::BrainKind::reflex), 0.f);
+        const auto tribe = world.admit_line(
+            {evo::Brain(evo::BrainKind::reflex, std::move(still)), 0, evo::Role::grazer}, "YARA");
+        auto session = evo::create_session(std::move(world));
+        auto &application = session->application();
+        kinetra::SyntheticInput input;
+        const auto frame = [&] {
+            REQUIRE(runtime.poll(false));
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+            session->render(runtime);
+        };
+        const auto place = [&](std::string_view card) -> kinetra::ui::Rect {
+            for (const auto &entry : session->explained().entries())
+                if (entry.card == card)
+                    return entry.rect;
+            FAIL("no " << card);
+            return {};
+        };
+        const auto pixels = [&](kinetra::ui::Rect rect, kinetra::Color color) {
+            const auto &shown = runtime.reader().frame();
+            const float scale = static_cast<float>(shown.width) / runtime.camera.viewport.x;
+            int found = 0;
+            for (int y = static_cast<int>(rect.top() * scale); y < static_cast<int>(rect.bottom() * scale);
+                 ++y)
+                for (int x = static_cast<int>(rect.left() * scale);
+                     x < static_cast<int>(rect.right() * scale); ++x)
+                    found += is_color(shown.pixel(x, y), color) ? 1 : 0;
+            return found;
+        };
+        application.time().set_paused(true);
+        frame();
+        application.follow(application.world().arrivals()[0]->first);
+        frame();
+        frame();
+        const auto &colors = runtime.theme().colors;
+        CHECK(pixels(place("evo.newcomer.name"), colors.bright) > 20);
+        const auto panel = place("evo.newcomer.panel");
+        CHECK(pixels(panel, colors.categories[tribe]) > 40);
+        CHECK(pixels(panel, colors.categories[tribe + 1]) == 0);
+        application.time().set_paused(false);
+        application.ups = 1200;
+        for (int count = 0; count < 6000 && !session->end_screen(); ++count) {
+            REQUIRE(runtime.poll(false));
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        }
+        REQUIRE(session->end_screen());
+        for (int count = 0; count < 60; ++count)
+            frame();
+        CHECK(session->end_screen()->title == "YARA'S LINE DIED OUT");
+        CHECK(pixels(place("evo.end.line_died_out"), colors.bright) > 200);
+        CHECK(pixels(place("evo.end.line_figures"), colors.bright) > 40);
+    }
+}
+
+TEST_CASE("by touch, on a narrow phone and a desktop, LAB draws the panel of the lines and GROUND's legend "
+          "apart, and with the map or STATS in its place the panel stays away (#615, #632)") {
+    struct Shown {
+        bool statistics{}, folded{}, panel{};
+    };
+    struct Screen {
+        Vec2 window;
+        std::array<Shown, 2> shown;
+    };
+    const std::array<Screen, 2> screens{{{{360, 800}, {{{.folded = true, .panel = true}, {}}}},
+                                         {{1280, 800}, {{{.panel = true}, {.statistics = true}}}}}};
+    namespace look = evo::ground_look;
+    evo::WorldSettings rules;
+    rules.ground.mode = evo::GroundMode::on;
+    const auto founder = evo::graduate_founders(evo::stored_schools()).front();
+    const std::array<std::string, 4> names{"YARA", std::string(24, 'W'), "Zed", "SAMI"};
+    for (const auto &screen : screens) {
+        CAPTURE(screen.window.x);
+        kinetra::Runtime runtime("Evo presentation", static_cast<int>(screen.window.x),
+                                 static_cast<int>(screen.window.y));
+        runtime.reader().read_back(true);
+        runtime.renderer().force_text_fallback(true);
+        auto world = evo::stored_open_world(rules);
+        std::vector<std::uint8_t> tribes;
+        for (const auto &name : names)
+            tribes.push_back(world.admit_line(founder, name));
+        auto session = evo::create_session(std::move(world));
+        auto &application = session->application();
+        application.time().set_paused(true);
+        kinetra::SyntheticInput input;
+        const auto advance = [&] {
+            REQUIRE(runtime.poll(false));
+            session->advance(1.0 / 60, input.next_frame(), runtime.camera);
+        };
+        advance();
+        input.touch_tap(1, screen.window / 2 + Vec2{0, 40});
+        advance();
+        application.set_view(evo::View::lab);
+        application.toggle(evo::SeeLayer::ground);
+        const auto place = [&](std::string_view card) -> std::optional<kinetra::ui::Rect> {
+            for (const auto &entry : session->explained().entries())
+                if (entry.card == card && !entry.world)
+                    return entry.rect;
+            return std::nullopt;
+        };
+        const auto pixels = [&](Vec2 low, Vec2 high, kinetra::Color color) {
+            const auto &frame = runtime.reader().frame();
+            const float scale = static_cast<float>(frame.width) / screen.window.x;
+            int found = 0;
+            for (int y = static_cast<int>(low.y * scale); y < static_cast<int>(high.y * scale); ++y)
+                for (int x = static_cast<int>(low.x * scale); x < static_cast<int>(high.x * scale); ++x)
+                    found += is_color(frame.pixel(x, y), color) ? 1 : 0;
+            return found;
+        };
+        for (const auto &shown : screen.shown) {
+            CAPTURE(shown.panel);
+            application.statistics = shown.statistics;
+            application.map_folded = shown.folded;
+            advance();
+            session->render(runtime);
+            const auto legend = place("evo.overlay.ground"), panel = place("evo.newcomer.panel");
+            REQUIRE(legend);
+            CHECK(place("evo.hand.food_button"));
+            CHECK(panel.has_value() == shown.panel);
+            const kinetra::ui::Rect whole{{}, screen.window};
+            const kinetra::Aabb words{legend->corner, legend->corner + legend->size};
+            CHECK(whole.contains(words.min));
+            CHECK(whole.contains(words.max));
+            const auto row = evo::see_row(application, screen.window, nullptr, evo::theme());
+            REQUIRE(row);
+            REQUIRE(row->ground);
+            for (std::size_t index = 0; index < look::marks.size(); ++index) {
+                CAPTURE(look::marks[index].name);
+                const auto at = legend->corner + row->ground->marks[index];
+                CHECK(pixels(at + Vec2{12, 0}, at + Vec2{60, 9},
+                             look::number_color(look::marks[index].richness)) >= 30);
+            }
+            if (!panel)
+                continue;
+            const kinetra::Aabb box{panel->corner, panel->corner + panel->size};
+            CHECK_FALSE(box.overlaps(words));
+            CHECK(whole.contains(box.min));
+            CHECK(whole.contains(box.max));
+            for (const auto tribe : tribes) {
+                CAPTURE(tribe);
+                CHECK(pixels(box.min, box.max, runtime.theme().colors.categories[tribe]) >= 40);
+            }
+        }
+    }
+}
+
+TEST_CASE(
+    "the documentary draws its caption: the box over the meadow, its words in it, and a line from it to its "
+    "subject (#647)") {
+    for (const auto window : {Vec2{390, 844}, Vec2{1280, 800}}) {
+        CAPTURE(window.x);
+        kinetra::Runtime runtime("Evo presentation", static_cast<int>(window.x), static_cast<int>(window.y));
+        runtime.reader().read_back(true);
+        auto session = evo::create_session(evo::stored_open_world({}));
+        auto &application = session->application();
+        kinetra::SyntheticInput input;
+        const auto advance = [&](double seconds) {
+            REQUIRE(runtime.poll(false));
+            session->advance(seconds, input.next_frame(), runtime.camera);
+        };
+        const auto place = [&]() -> std::optional<kinetra::ui::Rect> {
+            for (const auto &entry : session->explained().entries())
+                if (entry.card == "evo.cinema.caption")
+                    return entry.rect;
+            return std::nullopt;
+        };
+        advance(0);
+        application.set_documentary(true);
+        for (int count = 0; count < 200 && !place(); ++count)
+            advance(0.05);
+        const auto box = place();
+        REQUIRE(box);
+        application.time().set_paused(true);
+        advance(0);
+        REQUIRE(place() == box);
+        session->render(runtime);
+        const auto with = runtime.reader().frame();
+        const auto subject = runtime.camera.world_to_screen(application.scene_place());
+        input.move_to(box->center());
+        advance(0);
+        session->render(runtime);
+        const auto pointed_at = runtime.reader().frame();
+        int marks = 0;
+        const int below_bar = static_cast<int>(evo::chrome_bottom(application, window)) * with.height /
+                              static_cast<int>(window.y);
+        for (int y = below_bar; y < with.height; ++y)
+            for (int x = 0; x < with.width; ++x)
+                marks += pointed_at.pixel(x, y) != with.pixel(x, y) ? 1 : 0;
+        CHECK_MESSAGE(marks == 0, "the hand shows no place under the caption");
+        application.set_documentary(false);
+        advance(0);
+        REQUIRE_FALSE(place());
+        input.move_to({0, 0});
+        advance(0);
+        session->render(runtime);
+        const auto without = runtime.reader().frame();
+        REQUIRE(without.width == with.width);
+
+        const float scale = static_cast<float>(with.width) / window.x;
+        const auto bright = runtime.theme().colors.bright;
+        const auto is_bright = [&](const kinetra::FramePixels &frame, int x, int y) {
+            return is_color(frame.pixel(x, y), bright);
+        };
+        int inside = 0, covered = 0, words = 0, bright_before = 0, line = 0;
+        const kinetra::Aabb between = kinetra::Aabb{subject, subject}.merged({box->center(), box->center()});
+        for (int y = 0; y < with.height; ++y)
+            for (int x = 0; x < with.width; ++x) {
+                const Vec2 at = Vec2{static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f} / scale;
+                const bool changed = with.pixel(x, y) != without.pixel(x, y);
+                if (box->contains(at)) {
+                    ++inside;
+                    covered += changed ? 1 : 0;
+                    words += is_bright(with, x, y) ? 1 : 0;
+                    bright_before += is_bright(without, x, y) ? 1 : 0;
+                } else if (between.expanded({2, 2}).overlaps({at, at}))
+                    line += changed && is_bright(with, x, y) && !is_bright(without, x, y) ? 1 : 0;
+            }
+        CHECK(inside > 2000);
+        CHECK(covered == inside);
+        CHECK(bright_before == 0);
+        CHECK(words > 40);
+        CHECK(line > 50);
     }
 }

@@ -16,9 +16,11 @@
 #include <kinetra/simulation/random.h>
 #include <kinetra/simulation/state_text.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -47,6 +49,11 @@ std::optional<std::size_t> checked(std::optional<std::size_t> index, std::size_t
     if (index)
         checked(*index, count, what);
     return index;
+}
+
+template <class T> void check_ascending(const std::vector<T> &values, const char *what) {
+    if (std::ranges::adjacent_find(values, std::ranges::greater_equal{}) != values.end())
+        throw std::runtime_error(std::string("i4sim state: ") + what + " not in ascending order");
 }
 
 StateWriter &operator<<(StateWriter &out, kinetra::Aabb box) {
@@ -152,7 +159,7 @@ void restore_fleet(StateReader &in, Fleet &fleet, std::size_t zones) {
         if (in.line("control").value<bool>()) {
             TrafficControl c{};
             in >> c.zone >> c.target >> c.arrival;
-            if (c.zone != passing_control)
+            if (c.zone != passing_control && c.zone != yield_control)
                 checked(c.zone, zones, "control's zone");
             control = c;
         }
@@ -279,6 +286,40 @@ void Production::restore_state(StateReader &in, std::size_t movers) {
     in.end_line();
 }
 
+void Production::store_matching(StateWriter &out) const {
+    out.line("matched_products") << matching_.solved << matching_.products.size();
+    for (const auto id : matching_.products)
+        out << id;
+    out.line("matched_movers") << matching_.movers.size();
+    for (const auto mover : matching_.movers)
+        out << mover;
+}
+void Production::restore_matching(StateReader &in, std::size_t movers) {
+    in.line("matched_products") >> matching_.solved;
+    matching_.products.resize(checked(in.value<std::size_t>(), products_.size() + 1, "matched products"));
+    for (auto &id : matching_.products)
+        in >> id;
+    matching_.movers.resize(in.count("matched_movers", movers));
+    for (auto &mover : matching_.movers)
+        mover = checked(in.value<std::size_t>(), movers, "matched mover");
+    in.end_line();
+    check_ascending(matching_.products, "matched products");
+    check_ascending(matching_.movers, "matched movers");
+}
+void Production::store_reach(StateWriter &out) const {
+    out.line("out_of_reach") << reach_changed_;
+    for (const auto &since : out_of_reach_since_)
+        out << since;
+}
+void Production::restore_reach(StateReader &in) {
+    if (std::ranges::any_of(products_, [](const Product &p) { return p.producer && !p.mover; }))
+        throw std::runtime_error("i4sim state: an order at a station without a mover");
+    in.line("out_of_reach") >> reach_changed_;
+    for (auto &since : out_of_reach_since_)
+        in >> since;
+    in.end_line();
+}
+
 void Shuttle::store_state(StateWriter &out) const {
     out.line("shuttle") << arrived_ << members_.size();
     for (const auto &m : members_)
@@ -328,6 +369,57 @@ void MakeWay::restore_state(StateReader &in, std::size_t movers) {
     ended_.resize(in.count("make_way_ended"));
     for (auto &ended : ended_)
         in >> ended;
+    in.end_line();
+}
+
+void MakeWay::store_waits(StateWriter &out, const Fleet &fleet) const {
+    yields_.store_state(out);
+    second_yields_.store_state(out);
+    out.line("waits") << waits_.size();
+    for (const auto &wait : waits_) {
+        out.line("wait") << wait.has_value();
+        if (wait)
+            out << wait->since << wait->position << wait->destination << wait->round << wait->failed_round
+                << wait->acted << wait->closest << wait->moved << wait->remedies << wait->rests_until
+                << wait->searched.aside << wait->searched.any << wait->holder;
+    }
+    out.line("yields") << fleet.yields.size();
+    for (const auto &yield : fleet.yields) {
+        out.line("yield") << yield.has_value();
+        if (yield) {
+            out << yield->origin << yield->since << yield->second << yield->beneficiary << yield->arrived
+                << yield->cleared;
+            yield->route.store_state(out);
+        }
+    }
+}
+void MakeWay::restore_waits(StateReader &in, Fleet &fleet) {
+    const auto movers = fleet.movers.size();
+    yields_.restore_state(in, movers);
+    second_yields_.restore_state(in, movers);
+    waits_.assign(in.count("waits", movers), std::nullopt);
+    for (auto &wait : waits_)
+        if (in.line("wait").value<bool>()) {
+            wait.emplace();
+            in >> wait->since >> wait->position >> wait->destination >> wait->round >> wait->failed_round >>
+                wait->acted >> wait->closest >> wait->moved >> wait->remedies >> wait->rests_until >>
+                wait->searched.aside >> wait->searched.any;
+            wait->holder = checked(in.value<std::size_t>(), movers, "wait's holder");
+        }
+    fleet.yields.assign(in.count("yields", movers), std::nullopt);
+    if (!fleet.yields.empty() && fleet.yields.size() != movers)
+        throw std::runtime_error("i4sim state: " + std::to_string(fleet.yields.size()) + " yields for " +
+                                 std::to_string(movers) + " movers");
+    for (auto &yield : fleet.yields)
+        if (in.line("yield").value<bool>()) {
+            yield.emplace();
+            in >> yield->origin >> yield->since >> yield->second;
+            yield->beneficiary = checked(in.value<std::size_t>(), movers, "yield's beneficiary");
+            in >> yield->arrived >> yield->cleared;
+            yield->route.restore_state(in);
+            if (yield->route.route().empty())
+                throw std::runtime_error("i4sim state: a yielding mover has no route");
+        }
     in.end_line();
 }
 

@@ -79,6 +79,29 @@ std::vector<std::uint32_t> parse_seeds(const Json &seeds) {
     }
     return list;
 }
+
+std::vector<std::string> parse_scenarios(const Json &scenarios, const std::string &what) {
+    if (!scenarios.is_array() || scenarios.empty())
+        throw std::runtime_error(what + " must be a list of at least one scenario");
+    std::vector<std::string> list;
+    for (const auto &entry : scenarios) {
+        if (!entry.is_string() || entry.get<std::string>().empty())
+            throw std::runtime_error("Every scenario must be a nonempty name");
+        if (std::find(list.begin(), list.end(), entry.get<std::string>()) != list.end())
+            throw std::runtime_error("Duplicate scenario: " + entry.get<std::string>());
+        list.push_back(entry.get<std::string>());
+    }
+    return list;
+}
+
+void require_scenarios(const std::vector<Gate> &gates, const std::vector<std::string> &known) {
+    for (const auto &gate : gates)
+        if (gate.scenarios)
+            for (const auto &name : *gate.scenarios)
+                if (std::find(known.begin(), known.end(), name) == known.end())
+                    throw std::runtime_error("The gate " + gate.metric + " names the scenario " + name +
+                                             ", which does not run here");
+}
 }
 
 namespace {
@@ -97,7 +120,7 @@ Gate parse_gate(const Json &gate, const std::vector<Gate> &earlier) {
         throw std::runtime_error("Every gate must be an object {\"metric\", \"margin\"}");
     for (auto it = gate.begin(); it != gate.end(); ++it)
         if (it.key() != "metric" && it.key() != "margin" && it.key() != "rule" && it.key() != "floor" &&
-            it.key() != "relative" && it.key() != "limit")
+            it.key() != "relative" && it.key() != "limit" && it.key() != "scenarios")
             throw std::runtime_error("Unknown property in a gate: " + it.key());
     if (!gate.contains("metric") || !gate.at("metric").is_string() ||
         gate.at("metric").get<std::string>().empty())
@@ -138,8 +161,20 @@ Gate parse_gate(const Json &gate, const std::vector<Gate> &earlier) {
         if (rule == "better")
             read.rule = Rule::better;
     }
-    if (std::any_of(earlier.begin(), earlier.end(),
-                    [&](const Gate &other) { return other.metric == read.metric; }))
+    if (gate.contains("scenarios")) {
+        if (read.rule == Rule::at_most)
+            throw std::runtime_error(
+                "The gate " + read.metric +
+                " under the rule at_most already holds in every run; leave out scenarios");
+        const auto &scenarios = gate.at("scenarios");
+        read.scenarios = scenarios == "each"
+                             ? std::vector<std::string>{}
+                             : detail::parse_scenarios(scenarios, "The gate " + read.metric +
+                                                                      ": scenarios, when not \"each\",");
+    }
+    if (std::any_of(earlier.begin(), earlier.end(), [&](const Gate &other) {
+            return other.metric == read.metric && other.scenarios.has_value() == read.scenarios.has_value();
+        }))
         throw std::runtime_error("Duplicate gate: " + read.metric);
     return read;
 }
@@ -182,19 +217,7 @@ ExperimentFile parse_experiment_file(std::string_view text) {
         file.warmup_seconds = warmup.get<double>();
     }
 
-    const auto &scenarios = member(root, "scenarios");
-    if (!scenarios.is_array() || scenarios.empty())
-        throw std::runtime_error("scenarios must be a list of at least one scenario");
-    for (const auto &entry : scenarios) {
-        if (!entry.is_string() || entry.get<std::string>().empty())
-            throw std::runtime_error("Every scenario must be a nonempty name");
-        const auto name = entry.get<std::string>();
-        if (std::find(file.matrix.scenarios.begin(), file.matrix.scenarios.end(), name) !=
-            file.matrix.scenarios.end())
-            throw std::runtime_error("Duplicate scenario: " + name);
-        file.matrix.scenarios.push_back(name);
-    }
-
+    file.matrix.scenarios = detail::parse_scenarios(member(root, "scenarios"));
     file.matrix.seeds = detail::parse_seeds(member(root, "seeds"));
 
     const auto &variants = member(root, "variants");
@@ -227,6 +250,7 @@ ExperimentFile parse_experiment_file(std::string_view text) {
             throw std::runtime_error("gates must be a list of at least one gate {\"metric\", \"margin\"}");
         for (const auto &gate : gates)
             file.gates.push_back(detail::parse_gate(gate, file.gates));
+        detail::require_scenarios(file.gates, file.matrix.scenarios);
     }
     return file;
 }

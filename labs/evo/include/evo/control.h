@@ -64,6 +64,12 @@ inline void run_send_command(Application &application, std::span<const std::stri
     application.send(read_newcomer(newcomer_of_word(words[0]) + ' ' + std::string(words[1])));
 }
 
+inline void run_documentary_command(Application &application, std::span<const std::string_view> words) {
+    if (words.size() != 1 || (words[0] != "on" && words[0] != "off"))
+        throw std::invalid_argument("usage: documentary on|off");
+    application.set_documentary(words[0] == "on");
+}
+
 class ControlledRun {
   public:
     ControlledRun(std::uint32_t seed, std::vector<Founder> founders, const WorldSettings &settings,
@@ -99,7 +105,9 @@ class ControlledRun {
                 .commands =
                     {{.name = "hand", .run = [this](auto words) { run_hand_command(application_, words); }},
                      {.name = "rule", .run = [this](auto words) { run_rule_command(application_, words); }},
-                     {.name = "send", .run = [this](auto words) { run_send_command(application_, words); }}},
+                     {.name = "send", .run = [this](auto words) { run_send_command(application_, words); }},
+                     {.name = "documentary",
+                      .run = [this](auto words) { run_documentary_command(application_, words); }}},
                 .outcome = [this] { return outcome(); }};
     }
 

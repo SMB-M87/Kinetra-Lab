@@ -222,6 +222,7 @@ struct Creature {
     std::optional<std::uint32_t> heard_from{};
 };
 
+float youth_of(const Creature &creature, const WorldSettings &settings);
 float grown_up(const Creature &creature, const WorldSettings &settings);
 BodyScale scale_of(const Creature &creature, const WorldSettings &settings);
 inline float body_radius(const Creature &creature, const WorldSettings &settings) {
@@ -238,6 +239,9 @@ struct Death {
     std::uint8_t tribe{};
     Role role{Role::grazer};
     Cause cause{Cause::starved};
+    kinetra::Vec2 position, facing{1, 0};
+    Body body{};
+    float grown{1};
     float age{};
     std::uint32_t eaten{}, children{};
     std::uint8_t know_how{};
@@ -390,6 +394,7 @@ class World {
     std::optional<std::array<kinetra::Vec2, 2>> work_sites() const { return work_sites_; }
     std::span<const Loose> materials() const { return materials_; }
     std::span<const Camp> camps() const { return camps_; }
+    std::span<const Camp> camps_left() const { return camps_left_; }
     std::span<const Event> chronicle() const { return chronicle_; }
     std::span<const Death> deaths() const { return deaths_; }
     bool lit(kinetra::Vec2 point) const;
@@ -633,6 +638,7 @@ class World {
     void hunt(Creature &hunter);
     void take_share(Creature &hunter, Creature &prey);
     void breed_and_die();
+    void write(std::ostream &out, bool as_shown) const;
     void record_death(const Creature &creature, Cause cause);
     void lay_carcass(const Creature &creature, Cause cause, float swallowed = 0);
     void feed_on_carcasses();
@@ -650,6 +656,7 @@ class World {
     std::vector<float> swallowed_;
     std::vector<MindState> earlier_minds_;
     std::vector<Death> deaths_;
+    std::vector<Camp> camps_left_;
     std::array<std::array<int, material_kinds>, 256> carried_by_tribe_{};
     bool carried_counted_{};
     const Creature *settling_{};

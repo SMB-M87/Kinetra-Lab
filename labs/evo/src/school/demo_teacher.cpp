@@ -51,7 +51,7 @@ Senses senses_of(const demo::Simulation &scene, const demo::Agent &agent, kinetr
     sensor.radius = kinetra::bounding_radius(body);
     sensor.max_speed = scene.tuning().motion.max_speed;
     sensor.hunger = school_hunger;
-    sensor.attractor = agent.route().empty() ? agent.goal() : agent.route().front();
+    sensor.attractor = scene.steering_point(agent);
     const float reach = range.radii * sensor.radius + sensor.radius;
     std::vector<Neighbor> neighbors;
     std::vector<kinetra::ConvexShape> obstacles;

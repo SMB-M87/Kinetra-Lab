@@ -3,6 +3,7 @@
 #include "demo/scenario.h"
 #include "demo/world/showcase.h"
 #include "demo/world/showcase_scripts.h"
+#include "demo/world/tuning.h"
 
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/physics.h>
@@ -10,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -22,9 +24,10 @@ struct Wall {
     kinetra::Vec2 center{};
     kinetra::Vec2 half_size{};
     float radius{};
+    std::string name{};
 
-    static Wall box(kinetra::Vec2 at, kinetra::Vec2 half) { return {Shape::box, at, half, 0}; }
-    static Wall circle(kinetra::Vec2 at, float size) { return {Shape::circle, at, {}, size}; }
+    static Wall box(kinetra::Vec2 at, kinetra::Vec2 half) { return {Shape::box, at, half, 0, {}}; }
+    static Wall circle(kinetra::Vec2 at, float size) { return {Shape::circle, at, {}, size, {}}; }
 
     bool operator==(const Wall &) const = default;
 };
@@ -55,11 +58,24 @@ struct EnterPlan {
     bool leave{true};
 };
 
+struct OpenPlan {
+    std::string wall;
+    float seconds{};
+};
+
 struct RulePlan {
     float at{};
     float every{};
     std::uint64_t times{};
     EnterPlan enter{};
+    std::optional<OpenPlan> open{};
+};
+
+struct Door {
+    std::string name;
+    std::size_t wall{};
+    kinetra::Body body{};
+    bool open{};
 };
 
 struct SceneLayout {
@@ -73,11 +89,16 @@ struct SceneLayout {
 };
 
 kinetra::Body agent_body(kinetra::Vec2 at, float radius);
+kinetra::Body player_body(kinetra::Vec2 at);
 
 std::vector<kinetra::Body> scene_walls(const SceneLayout &layout);
 
+std::vector<kinetra::Body> scene_props(const SceneLayout &layout);
+
+std::vector<Door> scene_doors(const SceneLayout &layout);
+
 Showcase build_showcase(const ScriptPlan &plan, std::size_t agents, std::uint32_t seed);
 
-SceneLayout builtin_layout(Scenario scenario);
+SceneLayout builtin_layout(Scenario scenario, const GeometrySettings &geometry = {});
 
 }

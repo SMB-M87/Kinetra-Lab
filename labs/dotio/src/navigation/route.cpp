@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <span>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -33,10 +34,25 @@ kinetra::Vec2 PassWithin::operator()(kinetra::Vec2 position, std::vector<kinetra
     return point;
 }
 
+kinetra::ClearTest clear_way(const Grid &grid, float radius) {
+    return [&grid, radius](kinetra::Vec2 a, kinetra::Vec2 b) {
+        return grid.navigation().clear(a, b, {radius, radius});
+    };
+}
+
+FollowRoute::FollowRoute(float reach) : reach_(reach) {
+}
+
+FollowRoute::FollowRoute(float reach, bool pursuit, float lookahead, kinetra::ClearTest clear)
+    : reach_(reach), pursuit_(pursuit), lookahead_(lookahead), clear_(std::move(clear)) {
+    if (pursuit_ && !clear_)
+        throw std::invalid_argument("An enemy that pursues its route requires a clear test");
+}
+
 kinetra::Vec2 FollowRoute::operator()(kinetra::Vec2 position, std::vector<kinetra::Vec2> &route) const {
-    if (pursuit && route.size() > 1)
-        return kinetra::pursuit_target(position, route, lookahead);
-    return PassWithin{reach}(position, route);
+    if (pursuit_ && route.size() > 1)
+        return kinetra::pursuit_target(position, route, lookahead_, clear_);
+    return PassWithin{reach_}(position, route);
 }
 
 kinetra::Vec2 steer_along(kinetra::RouteFollower &route, kinetra::Vec2 position, float delta,
@@ -51,11 +67,7 @@ SmoothedRoute smooth_route(const Grid &grid, kinetra::Vec2 from, std::vector<kin
                            const PathSettings &paths, float radius, float fillet_radius) {
     if (paths.smoothing == kinetra::PathSmoothing::none || route.empty())
         return {std::move(route), 0};
-    const kinetra::Vec2 footprint{radius, radius};
-    const auto &navigation = grid.navigation();
-    const auto clear = [&navigation, footprint](kinetra::Vec2 a, kinetra::Vec2 b) {
-        return navigation.clear(a, b, footprint);
-    };
+    const auto clear = clear_way(grid, radius);
     const bool departs = route.size() > 1 && !clear(from, from);
     const kinetra::PathSmoothingSettings settings{.method = paths.smoothing,
                                                   .spacing = 0.5f * Grid::cell_size,

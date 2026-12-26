@@ -18,11 +18,14 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.world
 file(READ worlds/open.hunter EVO_STORED_OPEN_HUNTER)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS worlds/open.hunter)
 configure_file(src/stored_open_world_text.cpp.in stored_open_world_text.cpp @ONLY)
-add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/clusters.cpp src/hand.cpp src/brain.cpp src/carcass.cpp src/climate.cpp src/ladder.cpp src/river.cpp src/rules.cpp src/run_end.cpp src/wayfaring.cpp src/code.cpp src/configuration.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/ground.cpp src/inspection.cpp src/lessons.cpp src/lineage.cpp src/newcomer.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/overlays.cpp src/random_state.cpp src/regions.cpp src/senses.cpp src/settling.cpp src/snapshot.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
+add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/births_deaths.cpp src/clusters.cpp src/hand.cpp src/brain.cpp src/carcass.cpp src/climate.cpp src/ladder.cpp src/river.cpp src/rules.cpp src/run_end.cpp src/wayfaring.cpp src/code.cpp src/configuration.cpp src/crafting.cpp src/crowd.cpp src/ecology.cpp src/genes.cpp src/graduates.cpp src/ground.cpp src/inspection.cpp src/lessons.cpp src/lineage.cpp src/newcomer.cpp src/observatory.cpp src/open_terrain.cpp src/open_world.cpp src/overlays.cpp src/random_state.cpp src/regions.cpp src/senses.cpp src/settling.cpp src/snapshot.cpp src/stored_schools.cpp src/trials.cpp src/world.cpp src/world_state.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/stored_open_world_text.cpp ${CMAKE_CURRENT_BINARY_DIR}/stored_school_texts.cpp)
 target_sources(kinetra_evo_logic PRIVATE src/picking.cpp)
 target_sources(kinetra_evo_logic PRIVATE src/roads.cpp)
 target_sources(kinetra_evo_logic PRIVATE src/stories.cpp)
+target_sources(kinetra_evo_logic PRIVATE src/director.cpp)
+target_sources(kinetra_evo_logic PRIVATE src/captions.cpp)
+target_sources(kinetra_evo_logic PRIVATE src/scene_run.cpp)
 target_include_directories(kinetra_evo_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(kinetra_evo_logic PUBLIC cxx_std_20)
 target_include_directories(kinetra_evo_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -31,21 +34,23 @@ add_library(kinetra_evo_school src/school/curricula.cpp src/school/demo_teacher.
     src/school/habitat_school.cpp src/school/i4sim_teacher.cpp)
 target_link_libraries(kinetra_evo_school PUBLIC kinetra_evo_logic
     PRIVATE kinetra_demo_logic kinetra_dotio_logic kinetra_i4sim_logic)
-add_library(kinetra_evo_saves src/saves.cpp)
+add_library(kinetra_evo_saves src/destination.cpp src/saves.cpp)
 target_link_libraries(kinetra_evo_saves PUBLIC kinetra_evo_logic kinetra_lab_storage)
 if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_evo_tests PREFIX kinetra_evo
-        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/births_deaths_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/carcass_tests.cpp tests/climate_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/graduates_tests.cpp tests/ground_tests.cpp tests/growth_tests.cpp tests/inspection_tests.cpp tests/ladder_tests.cpp tests/run_end_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/newcomer_tests.cpp tests/night_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/regions_tests.cpp tests/river_tests.cpp tests/rules_tests.cpp tests/saves_tests.cpp tests/school_tests.cpp tests/systems_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
-        LIBRARIES kinetra_evo_school kinetra_evo_saves kinetra_lab_testing Kinetra::TestArtifacts)
+        SOURCES tests/application_tests.cpp tests/archive_tests.cpp tests/births_deaths_tests.cpp tests/body_tests.cpp tests/brain_tests.cpp tests/carcass_tests.cpp tests/climate_tests.cpp tests/clusters_tests.cpp tests/code_tests.cpp tests/crowd_tests.cpp tests/destination_tests.cpp tests/graduates_tests.cpp tests/ground_tests.cpp tests/growth_tests.cpp tests/inspection_tests.cpp tests/ladder_tests.cpp tests/lives_shown_tests.cpp tests/run_end_tests.cpp tests/mind_tests.cpp tests/movement_tests.cpp tests/newcomer_tests.cpp tests/night_tests.cpp tests/observatory_tests.cpp tests/open_world_tests.cpp tests/overlays_tests.cpp tests/plants_tests.cpp tests/random_state_tests.cpp tests/regions_tests.cpp tests/river_tests.cpp tests/rules_tests.cpp tests/saves_tests.cpp tests/school_tests.cpp tests/systems_tests.cpp tests/settling_tests.cpp tests/trials_tests.cpp tests/world_state_tests.cpp tests/world_tests.cpp
+        LIBRARIES kinetra_evo_school kinetra_demo_logic kinetra_evo_saves kinetra_lab_testing Kinetra::TestArtifacts)
     target_sources(kinetra_evo_tests PRIVATE tests/open_terrain_tests.cpp tests/picking_tests.cpp)
     target_sources(kinetra_evo_tests PRIVATE tests/stories_tests.cpp)
     target_sources(kinetra_evo_tests PRIVATE tests/road_tests.cpp)
+    target_sources(kinetra_evo_tests PRIVATE tests/director_tests.cpp)
+    target_sources(kinetra_evo_tests PRIVATE tests/film_file_tests.cpp tests/scene_run_tests.cpp)
     kinetra_lab_label_long(kinetra_evo_tests kinetra_evo --source-file=*/application_tests.cpp,*/births_deaths_tests.cpp,*/carcass_tests.cpp,*/climate_tests.cpp,*/graduates_tests.cpp,*/ground_tests.cpp,*/night_tests.cpp,*/observatory_tests.cpp,*/overlays_tests.cpp,*/plants_tests.cpp,*/river_tests.cpp,*/road_tests.cpp,*/school_tests.cpp,*/settling_tests.cpp,*/trials_tests.cpp,*/world_state_tests.cpp)
     kinetra_i4sim_bundle_blueprints(kinetra_evo_tests)
     kinetra_add_doctest(kinetra_evo_record_tests PREFIX kinetra_evo_record
         SOURCES tests/record_tests.cpp LIBRARIES kinetra_evo_logic Kinetra::Control LABELS long)
     kinetra_add_doctest(kinetra_evo_control_tests PREFIX kinetra_evo_control
-        SOURCES tests/control_tests.cpp LIBRARIES kinetra_evo_logic kinetra_lab_testing Kinetra::Control LABELS long)
+        SOURCES tests/control_tests.cpp LIBRARIES kinetra_evo_saves kinetra_lab_testing Kinetra::Control LABELS long)
     target_include_directories(kinetra_evo_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     add_library(kinetra_evo_bench_adapter STATIC tests/bench_adapter.cpp)
     target_include_directories(kinetra_evo_bench_adapter PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tests/include)
@@ -100,10 +105,11 @@ add_custom_target(kinetra_evo_advance_open_world
     USES_TERMINAL VERBATIM)
 kinetra_executable_icon(kinetra_evo)
 if(KINETRA_BUILD_RUNTIME)
-    add_library(kinetra_evo_presentation src/presentation/end_screen.cpp src/presentation/hand_controls.cpp src/presentation/lab_view.cpp src/presentation/map.cpp src/presentation/presentation.cpp src/presentation/recording.cpp src/presentation/solid_cards.cpp
+    add_library(kinetra_evo_presentation src/presentation/births_deaths.cpp src/presentation/creature_files.cpp src/presentation/documentary_view.cpp src/presentation/end_screen.cpp src/presentation/hand_controls.cpp src/presentation/lab_view.cpp src/presentation/map.cpp src/presentation/newcomer_view.cpp src/presentation/presentation.cpp src/presentation/recording.cpp src/presentation/solid_cards.cpp
         src/presentation/rule_panel.cpp src/presentation/session.cpp src/presentation/statistics.cpp src/presentation/world_drawing.cpp)
+    target_sources(kinetra_evo_presentation PRIVATE src/presentation/scene_recording.cpp)
     target_link_libraries(kinetra_evo_presentation
-        PUBLIC kinetra_evo_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime PRIVATE Kinetra::Film)
+        PUBLIC kinetra_evo_logic kinetra_lab kinetra_lab_storage Kinetra::Runtime PRIVATE kinetra_evo_saves Kinetra::Film)
     target_compile_definitions(kinetra_evo PRIVATE EVO_RUNTIME)
     target_link_libraries(kinetra_evo PRIVATE kinetra_evo_presentation)
     kinetra_lab_add_smoke(evo kinetra_evo --unschooled)
@@ -129,6 +135,12 @@ if(KINETRA_BUILD_RUNTIME)
             COMMAND kinetra_evo --load-world ${CMAKE_CURRENT_SOURCE_DIR}/worlds/open.world --data memory --frames 2 ${no_hunter_log})
         set_tests_properties(kinetra_smoke:evo-load-world-no-hunter PROPERTIES LABELS "graphics;unit" TIMEOUT 120
             PASS_REGULAR_EXPRESSION "Hand: no HUNTERS, this world was stored without a hunter founder")
+        kinetra_lab_smoke_log(evo-scene scene_log)
+        add_test(NAME kinetra_smoke:evo-scene COMMAND ${CMAKE_COMMAND}
+            "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DLOG=${scene_log}"
+            "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/scene-window"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/scene_film.cmake")
+        set_tests_properties(kinetra_smoke:evo-scene PROPERTIES LABELS "graphics;unit" TIMEOUT 120)
         kinetra_lab_smoke_log(evo-send send_log)
         add_test(NAME kinetra_smoke:evo-send COMMAND ${CMAKE_COMMAND}
             "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" -DCASE=window "-DLOG=${send_log}"
@@ -139,7 +151,7 @@ if(KINETRA_BUILD_RUNTIME)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_evo_explain_tests PREFIX kinetra_evo_explain
-        SOURCES tests/end_screen_tests.cpp tests/explain_tests.cpp tests/places_tests.cpp tests/pointing_tests.cpp LIBRARIES kinetra_evo_presentation kinetra_lab_testing)
+        SOURCES tests/creature_files_tests.cpp tests/documentary_view_tests.cpp tests/end_screen_tests.cpp tests/explain_tests.cpp tests/newcomer_view_tests.cpp tests/places_tests.cpp tests/pointing_tests.cpp LIBRARIES kinetra_evo_presentation kinetra_lab_testing)
     kinetra_lab_label_long(kinetra_evo_explain_tests kinetra_evo_explain --test-suite=long)
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME AND KINETRA_TEST_GRAPHICS)
@@ -220,7 +232,7 @@ if(BUILD_TESTING)
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/duel"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/duel.cmake")
     set_tests_properties(kinetra_evo_duel PROPERTIES LABELS unit TIMEOUT 120)
-    foreach(newcomer_case walks-in graduates)
+    foreach(newcomer_case walks-in graduates layers)
         add_test(NAME kinetra_evo_arguments:newcomer-${newcomer_case} COMMAND ${CMAKE_COMMAND}
             "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" -DCASE=${newcomer_case}
             "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/newcomer-${newcomer_case}"
@@ -302,7 +314,7 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION "School: [0-9]+ lessons from i4sim, error")
     add_test(NAME kinetra_evo_arguments:school-exam COMMAND kinetra_evo --school-exam 1 --school dotio)
     set_tests_properties(kinetra_evo_arguments:school-exam PROPERTIES LABELS "unit;long" TIMEOUT 300
-        PASS_REGULAR_EXPRESSION "\nExam: the Dotio pupil of seed 1 on seeds 101 to 101: 0\\.0267, mean 0\\.0267\n")
+        PASS_REGULAR_EXPRESSION "\nExam: the Dotio pupil of seed 1 on seeds 101 to 101: 0\\.0262, mean 0\\.0262\n")
     add_test(NAME kinetra_evo_arguments:school-exam-options COMMAND kinetra_evo --school-exam 1 --seed 3
         --school i4sim --school-cells 2 --school-boids --school-debug-layers --brain-kind mind)
     set_tests_properties(kinetra_evo_arguments:school-exam-options PROPERTIES LABELS "unit;long" TIMEOUT 300
@@ -414,6 +426,45 @@ kinetra_lab_add_argument_check(kinetra_evo_arguments:tools-need-rift kinetra_evo
     "^--tools requires --habitat rift" --tools --seconds 1)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:speed-zero kinetra_evo
     "^Invalid speed" --record film.gif --speed 0)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-without-seconds kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-record kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --record film.gif)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-scene kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --scene 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-frames kinetra_evo
+    "^--frames is for the window and --seconds for a run without one" --scenes --seconds 5 --frames 5)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-report kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --report 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-save kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --save)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-save-world kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --save-world a.world)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-observe kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --observe observed)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-code kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --code)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-speed kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --speed 2)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scenes-and-brain kinetra_evo
+    "^--scenes lists the scenes of a run without a window" --scenes --seconds 5 --brain)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scene-without-record kinetra_evo
+    "^--scene K films one scene" --scene 1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scene-and-speed kinetra_evo
+    "^--scene K films one scene" --record film.gif --scene 1 --speed 2)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scene-and-brain kinetra_evo
+    "^--scene K films one scene" --record film.gif --scene 1 --brain)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scene-zero kinetra_evo
+    "^Invalid scene number: --scene takes one of --scenes, from 1" --record film.gif --scene 0)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scene-negative kinetra_evo
+    "^Invalid scene number: --scene takes one of --scenes, from 1" --record film.gif --scene -1)
+kinetra_lab_add_argument_check(kinetra_evo_arguments:scene-text kinetra_evo
+    "^Invalid scene number: --scene takes one of --scenes, from 1" --record film.gif --scene first)
+if(BUILD_TESTING)
+    add_test(NAME kinetra_evo_arguments:scenes COMMAND kinetra_evo --open-world --scenes --seconds 7)
+    set_tests_properties(kinetra_evo_arguments:scenes PROPERTIES LABELS unit TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "\n    1    36037      0\\.6        0\\.0   6\\.6  starved [^\n]* A grazer starves\\.\n    2    36068 [^\n]* birth [^\n]* A child is born\\.\n$")
+endif()
 kinetra_lab_add_argument_check(kinetra_evo_arguments:handicap-unknown kinetra_evo
     "^Unknown handicap blind" --handicap blind --seconds 5)
 kinetra_lab_add_argument_check(kinetra_evo_arguments:one-founder-stored kinetra_evo

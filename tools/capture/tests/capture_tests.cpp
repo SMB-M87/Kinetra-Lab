@@ -2,6 +2,7 @@
 #include "capture/scenes/busy_stretch.h"
 #include "capture/scenes/scenes.h"
 #include "capture/scenes/showcase.h"
+#include "capture/scenes/style.h"
 #include "capture/stage.h"
 #include "capture/stills.h"
 #include "capture/walkthrough/canvas.h"
@@ -14,6 +15,9 @@
 #include "demo/presentation/session.h"
 #include "dotio/application.h"
 #include "dotio/presentation/session.h"
+#include "evo/application.h"
+#include "evo/captions.h"
+#include "evo/scene_run.h"
 #include "evo/world.h"
 #include "i4sim/controller.h"
 #include "i4sim/presentation/session.h"
@@ -458,7 +462,9 @@ TEST_CASE("the UI study's screenshots are named study-, and each is on its page 
     CHECK(capture::select_scenes(one).size() == 1);
 }
 
-TEST_CASE("the end screen, explain mode, Dotio's HUD grips and Reversi's film are rendered only by name") {
+TEST_CASE(
+    "the end screen, explain mode, Dotio's HUD grips, Reversi's film and Evo's catch are rendered only by "
+    "name") {
     std::vector<std::string_view> names;
     for (const auto &scene : capture::scenes())
         if (scene.gallery == capture::Gallery::style) {
@@ -470,8 +476,30 @@ TEST_CASE("the end screen, explain mode, Dotio's HUD grips and Reversi's film ar
                        "dotio-end-screen-clip", "dotio-hud-grips-clip", "reversi-turn-clip",
                        "reversi-take-back-clip", "reversi-inside-clip", "reversi-ladder-clip",
                        "reversi-look-back-clip", "demo-explain-clip", "i4sim-explain-clip",
-                       "dotio-explain-clip", "evo-explain-brain", "evo-explain-camp"});
+                       "dotio-explain-clip", "evo-explain-brain", "evo-explain-camp", "evo-catch-clip"});
     CHECK_FALSE(capture::in_docs_media(capture::Gallery::style));
+}
+
+TEST_CASE("Evo's catch clip shows the first catch of its world, with a hunter that lives to the end of it "
+          "(#647)" *
+          doctest::test_suite("long")) {
+    evo::Application looked(capture::catch_world());
+    const auto list = evo::list_scenes(looked, capture::catch_seconds, capture::is_catch);
+    REQUIRE_FALSE(list.scenes.empty());
+    const auto &listed = list.scenes.back();
+    REQUIRE(capture::is_catch(listed));
+    CHECK(evo::caption_lines(listed.scene) ==
+          std::vector<std::string>{"A hunter catches a grazer,", "the first caught here."});
+    evo::Application application(capture::catch_world());
+    evo::SceneFilm film(application, listed);
+    std::size_t told = 0;
+    for (; !film.over(); film.step())
+        if (const auto shown = film.shown(); shown.scene) {
+            ++told;
+            REQUIRE(shown.subject);
+        }
+    CHECK(told == listed.steps);
+    CHECK(listed.steps >= 15 * evo::SceneRun::steps_per_second);
 }
 
 TEST_CASE("select_scenes picks named scenes in order, all without names, and rejects unknown names") {
@@ -595,6 +623,7 @@ TEST_CASE("the Dotio debug clicks find their rows and turn on every layer but no
     CHECK(application.invulnerable);
     CHECK((application.layers.selected(dotio::Layer::velocity) &&
            application.layers.selected(dotio::Layer::forces) &&
+           application.layers.selected(dotio::Layer::plan) &&
            application.layers.selected(dotio::Layer::collision_shapes) &&
            application.layers.selected(dotio::Layer::active_agents) &&
            application.layers.selected(dotio::Layer::ai_states)));
@@ -615,7 +644,7 @@ TEST_CASE("the Dotio debug clicks find their rows and turn on every layer but no
                 row.label << " is not as clicked");
         }
     }
-    CHECK_MESSAGE(layers == 16, "the clicks cover every row of LAYERS");
+    CHECK_MESSAGE(layers == 17, "the clicks cover every row of LAYERS");
 }
 
 TEST_CASE("the Demo debug click opens the motion section of a new session's menu") {

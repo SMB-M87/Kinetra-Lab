@@ -103,5 +103,6 @@ struct BuiltWords {
     std::string_view verb, thing, article;
 };
 BuiltWords built_words(Craft craft);
+std::string_view craft_words(Craft craft);
 
 }

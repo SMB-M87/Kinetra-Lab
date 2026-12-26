@@ -1,4 +1,5 @@
 #pragma once
+#include "i4sim/simulation/detail/carried_pieces.h"
 #include "i4sim/simulation/detail/floor_plan.h"
 #include "i4sim/simulation/detail/motion_tick.h"
 
@@ -27,7 +28,8 @@ class ContactResolver {
     std::uint64_t contact_ticks() const { return contact_ticks_; }
     double contact_seconds() const { return contact_seconds_; }
     std::uint64_t border_contact_ticks() const { return border_contact_ticks_; }
-    void carry_over(const ContactResolver &before, NumberedBorders from, NumberedBorders to);
+    void carry_over(const ContactResolver &before, const CarriedUnits &movers, NumberedBorders from,
+                    NumberedBorders to);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in);

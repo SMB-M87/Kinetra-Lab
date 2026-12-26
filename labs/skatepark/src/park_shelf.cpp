@@ -117,6 +117,10 @@ void ParkShelf::tell(ShelfPark &park, const ParkFile &file) {
     park.read = true;
 }
 
+bool ParkShelf::keeps(std::string_view entry) {
+    return holds_a_park(entry) && kinetra_lab::valid_entry_name(entry);
+}
+
 const ShelfPark *ParkShelf::at(std::string_view entry) const {
     const auto found = std::ranges::find(parks_, entry, &ShelfPark::entry);
     return found == parks_.end() ? nullptr : &*found;

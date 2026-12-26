@@ -374,12 +374,16 @@ WorldSettings with_patches(WorldSettings settings) {
     return settings;
 }
 
-float grown_up(const Creature &creature, const WorldSettings &settings) {
+float youth_of(const Creature &creature, const WorldSettings &settings) {
     const float youth = settings.growth.youth * settings.lifespan;
-    if (!settings.growth.on || creature.parent == creature.id ||
-        creature.age >= youth * std::max(1.f, creature.body.size))
+    const bool born = creature.parent != 0 && creature.parent != creature.id;
+    if (!born || creature.age >= youth * std::max(1.f, creature.body.size))
         return 1;
     return std::min(1.f, creature.age / (youth * lifetime_of(creature.body)));
+}
+
+float grown_up(const Creature &creature, const WorldSettings &settings) {
+    return settings.growth.on ? youth_of(creature, settings) : 1;
 }
 
 BodyScale scale_of(const Creature &creature, const WorldSettings &settings) {
@@ -1196,7 +1200,7 @@ void World::touch_region_gate(Creature &creature, float wanted, float radius) {
     const float gap = creature.position.x - gate.max.x - radius;
     if (gap > radius)
         creature.at_rift_gate = false;
-    if (creature.at_rift_gate || gap < -radius || gap + wanted >= 0 ||
+    if (creature.at_rift_gate || gap < -radius || gap + wanted >= 0 || (settings_.growth.on && wanted >= 0) ||
         creature.position.y < gate.min.y + radius || creature.position.y > gate.max.y - radius ||
         rift_damage() >= rift_hits_to_open)
         return;
@@ -1390,7 +1394,7 @@ void World::travel(Creature &creature, kinetra::Vec2 step) {
     if (rift_gate_) {
         if (creature.position.x < high.x - radius)
             creature.at_rift_gate = false;
-        if (creature.position.x > high.x && !creature.at_rift_gate &&
+        if (creature.position.x > high.x && !creature.at_rift_gate && (!settings_.growth.on || step.x > 0) &&
             creature.position.y >= rift_gate_->min.y + radius &&
             creature.position.y <= rift_gate_->max.y - radius && rift_damage() < rift_hits_to_open) {
             ++rift_hits_;
@@ -1504,6 +1508,10 @@ void World::record_death(const Creature &creature, Cause cause) {
                        .tribe = creature.tribe,
                        .role = creature.role,
                        .cause = cause,
+                       .position = creature.position,
+                       .facing = creature.facing,
+                       .body = creature.body,
+                       .grown = grown_size(settings_.growth, youth_of(creature, settings_)),
                        .age = creature.age,
                        .eaten = creature.eaten,
                        .children = creature.children,
@@ -1523,6 +1531,7 @@ void World::lay_carcass(const Creature &creature, Cause cause, float swallowed) 
                      .facing = creature.facing,
                      .body = creature.body,
                      .grown = scale_of(creature, settings_).grown,
+                     .shown = grown_size(settings_.growth, youth_of(creature, settings_)),
                      .tick = ticks_,
                      .laid = energy,
                      .left = energy});
@@ -1861,6 +1870,7 @@ void World::PrepareTick::run(World &world) const {
     world.caught_.assign(world.creatures_.size(), false);
     world.swallowed_.assign(world.creatures_.size(), 0.f);
     world.deaths_.clear();
+    world.camps_left_.clear();
 }
 
 void World::MoveAndEat::run(World &world) const {

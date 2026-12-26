@@ -86,7 +86,8 @@ class StateTests(unittest.TestCase):
         self.assertEqual(w.main_state([job("linux (build)", "failure")]), "red")
 
     def test_every_job_of_main_counts_but_bench_and_checks(self) -> None:
-        for name in ("linux (sanitizers-1)", "linux (sanitizers-2)", "linux (fuzz)", "linux (coverage)", "web"):
+        for name in ("linux (sanitizers-1)", "linux (sanitizers-2)", "linux (sanitizers-3)", "linux (fuzz)",
+                     "linux (coverage)", "web"):
             with self.subTest(name=name):
                 self.assertEqual(w.main_state(GREEN + [job(name, "failure", "Run it")]), "red")
         for name in ("bench", "checks"):
@@ -265,7 +266,7 @@ SAVE_CACHE = "Save the compiler cache (main only)"
 
 def main_run(**failed: list[tuple[str, str]]) -> list[dict]:
     names = ["changes", "linux (build)", "linux (clang-tidy)", "linux (sanitizers-1)", "linux (sanitizers-2)",
-             "linux (fuzz)", "linux (coverage)", "windows (UCRT64)", "windows (CLANG64)", "web", "bench"]
+             "linux (sanitizers-3)", "linux (fuzz)", "linux (coverage)", "windows (UCRT64)", "windows (CLANG64)", "web", "bench"]
     jobs = [job(n, "failure", steps=failed[n]) if n in failed else job(n, "success") for n in names]
     checks = [(CHECKS_STEP, "failure")] if failed else [(CHECKS_STEP, "success")]
     return jobs + [job("checks", "failure" if failed else "success", steps=checks)]
