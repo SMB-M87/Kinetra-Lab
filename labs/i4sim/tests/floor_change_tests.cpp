@@ -1415,12 +1415,12 @@ TEST_CASE("after every kind of floor change movers drive by new plans, around wh
         start.tick();
     }
     const auto on_a_way = *wall_on_a_way();
-    const auto first_that_fits = [&](const auto &edit_at) {
+    const auto first_that_fits = [&](const auto &edit_at) -> Blueprint {
         for (int cell = 0; cell < grid.width() * grid.height(); ++cell)
             if (auto result = edit_at(cell); auto *edit = std::get_if<Edit>(&result))
                 if (!change_refusal(start, edit->floor))
                     return edit->floor;
-        return floor;
+        throw std::runtime_error("no cell takes this edit");
     };
     const auto driving = std::size_t(
         std::ranges::find_if(fleet, [](const Mover &m) { return m.product && m.moving(); }) - fleet.begin());
