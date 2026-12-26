@@ -1,7 +1,10 @@
 #include "demo/snapshot.h"
 #include "demo/testing/scenes.h"
 #include "demo/testing/smoothed_paths.h"
+#include "demo/world/flow_fields.h"
+#include "demo/world/scene_layout.h"
 
+#include <kinetra/simulation/navigation.h>
 #include <kinetra/simulation/snapshot.h>
 #include <kinetra/simulation/state_text.h>
 
@@ -13,6 +16,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <optional>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -665,6 +669,169 @@ TEST_CASE("a demo snapshot keeps the doors that are open and when they close (#9
         REQUIRE(state_of(again) == state_of(ran_on));
     }
     CHECK(open >= 5);
+}
+
+namespace {
+
+struct CrowdPastADoor {
+    using Key = std::pair<std::uint32_t, std::uint32_t>;
+
+    static constexpr kinetra::Vec2 stop{12, -3};
+
+    SceneLayout layout;
+    Simulation run;
+    kinetra::Navigation walls;
+    FlowFields fields;
+    std::size_t steered{}, turned{}, routed{}, moves{};
+
+    explicit CrowdPastADoor(const PathSettings &paths)
+        : layout(plan()), run(layout, 11, "Crowd past a door") {
+        run.tuning().paths = paths;
+        run.set_passing(true);
+        rebuild();
+    }
+
+    static SceneLayout plan() {
+        SceneLayout layout;
+        layout.radius = 0.45f;
+        layout.walls = {Wall::box({0, 5}, {0.35f, 4}), Wall::box({0, -1}, {0.35f, 2}),
+                        Wall::box({0, -8.5f}, {0.35f, 5.5f})};
+        layout.walls[1].name = "door";
+        layout.rules = {
+            {.at = 0.5f, .every = 4, .enter = {.agents = 6, .area = {{-21, -5}, {-17, 3}}, .stops = {stop}}},
+            {.at = 5, .every = 4, .open = OpenPlan{"door", 2}}};
+        return layout;
+    }
+
+    static float length_of(kinetra::Vec2 from, std::span<const kinetra::Vec2> route) {
+        float whole = 0;
+        for (const auto point : route)
+            whole += kinetra::distance(std::exchange(from, point), point);
+        return whole;
+    }
+
+    static Key key_of(const Agent &agent) { return {agent.body().slot, agent.body().generation}; }
+
+    bool open() const { return run.rules().doors()[0].open; }
+
+    void rebuild() {
+        auto expected = scene_walls(layout);
+        if (open())
+            expected.erase(expected.begin() + std::ptrdiff_t(run.rules().doors()[0].wall));
+        walls.rebuild(run.streamer().navigation_area(), expected);
+        fields.clear();
+    }
+
+    void step() {
+        const bool was_open = open();
+        std::map<Key, kinetra::Vec2> before, after;
+        const auto positions = [&](auto &of) {
+            for (const auto &agent : run.population().agents())
+                of[key_of(agent)] = run.bodies().body(agent.body()).position;
+        };
+        positions(before);
+        frame(run, {});
+        positions(after);
+        const bool moved = open() != was_open;
+        if (moved)
+            rebuild();
+        moves += moved;
+
+        const auto &contact = run.bodies().world().contact_settings;
+        const kinetra::Vec2 west{-2, -1}, east{2, -1};
+        REQUIRE(run.streamer().way_clear(0.45f, west, east, contact) == open());
+        const kinetra::Body walker = agent_body(west, 0.45f);
+        REQUIRE(run.streamer().body_clear(walker, contact)(west, east) == open());
+
+        std::vector<std::optional<FlowGuide>> guides;
+        const std::vector<FlowTraveller> to_the_stop(2, {west, stop});
+        const auto &paths = run.tuning().paths;
+        fields.update(walls, run.streamer().corridor_grid(), run.streamer().navigation_area(), 1, to_the_stop,
+                      2, paths.flow_field_radius, guides);
+        REQUIRE(guides[0]);
+        for (const auto &agent : run.population().agents()) {
+            const auto key = key_of(agent);
+            if (!before.contains(key))
+                continue;
+            if (agent.on_field()) {
+                std::vector<kinetra::Vec2> ahead;
+                guides[0]->walk(before[key], paths.flow_field_walk, ahead);
+                REQUIRE_FALSE(ahead.empty());
+                const auto seen = kinetra::route_target(before[key], ahead, walls, 0);
+                const auto expected = kinetra::normalized(seen - before[key]);
+                const auto heading = kinetra::normalized(run.steering_point(agent) - after[key]);
+                REQUIRE(kinetra::distance(heading, expected) < 1e-3f);
+                ++steered;
+                turned += moved;
+            } else if (moved && !agent.holding()) {
+                const auto route = agent.route();
+                REQUIRE_FALSE(route.empty());
+                for (std::size_t i = 1; i < route.size(); ++i)
+                    REQUIRE(walls.clear(route[i - 1], route[i]));
+                REQUIRE(length_of(after[key], route) <
+                        1.1f * length_of(before[key], walls.path(before[key], stop)) + 0.1f);
+                ++routed;
+            }
+        }
+    }
+};
+
+}
+
+TEST_CASE("agents with pursuit, on flow fields and on routes, follow the walls on the tick that a door "
+          "moves and after it, also from a snapshot (#247, #911)") {
+    auto on_fields = demo::testing::smoothed_paths;
+    on_fields.flow_fields = true;
+    for (const auto &paths : {on_fields, PathSettings{.pursuit = true, .flow_fields = true},
+                              demo::testing::smoothed_paths, PathSettings{.pursuit = true}}) {
+        CAPTURE(paths.flow_fields);
+        CAPTURE((paths.smoothing != kinetra::PathSmoothing::none));
+        CrowdPastADoor scene(paths);
+        std::vector<CrowdPastADoor> again;
+        std::size_t restored_moves = 0;
+        const auto compare = [&](CrowdPastADoor &other) {
+            REQUIRE(state_of(other.run) == state_of(scene.run));
+        };
+        const auto step_all = [&] {
+            scene.step();
+            for (auto &other : again) {
+                other.step();
+                REQUIRE(other.run.fingerprint() == scene.run.fingerprint());
+            }
+        };
+        const auto take = [&] {
+            again.push_back(scene);
+            again.back().run = restored(snapshot_of(scene.run));
+            again.back().moves = 0;
+            compare(again.back());
+        };
+        for (int at = 0; at < 120 * 14; ++at) {
+            CAPTURE(at);
+            const auto moves = scene.moves;
+            step_all();
+            if (scene.moves != moves)
+                take();
+            if (at % 120 == 119)
+                take();
+            if (at % 240 == 239) {
+                for (auto &other : again) {
+                    compare(other);
+                    restored_moves += other.moves;
+                }
+                again.clear();
+                take();
+            }
+        }
+        CAPTURE(scene.steered);
+        CAPTURE(scene.turned);
+        CAPTURE(scene.routed);
+        CAPTURE(restored_moves);
+        CHECK(scene.moves == 5);
+        CHECK(restored_moves >= 4);
+        CHECK((scene.steered > 1000) == paths.flow_fields);
+        CHECK((scene.turned >= 10) == paths.flow_fields);
+        CHECK(scene.routed >= (paths.flow_fields ? 1 : 10));
+    }
 }
 
 TEST_CASE("a demo snapshot of a door that waits for somebody closes it on the tick of the run (#911)") {
