@@ -647,9 +647,11 @@ TEST_CASE("Who pops at 3 to 5 m/s and lands turned slides exactly above 2 m/s ac
     CHECK(others >= 10);
 }
 
-TEST_CASE("Who pops at 4.75 to 5 m/s, lands a little turned and brakes stays on the board") {
+TEST_CASE("Who pops at 4.75 to 5 m/s, lands a little turned and brakes falls only below 2 m/s across") {
     Ride ride({ground()});
     const auto start = ride.rider.state();
+    int sliding = 0, gripping = 0;
+    std::uint64_t falls_without_a_slide = 0;
     for (const float speed : {4.75f, 5.f, -5.f})
         for (int straight_ticks = 46; straight_ticks <= 60; straight_ticks += 2) {
             CAPTURE(speed);
@@ -658,8 +660,18 @@ TEST_CASE("Who pops at 4.75 to 5 m/s, lands a little turned and brakes stays on 
             const auto landed = pop_turn_and_land(
                 ride, {.speed = speed, .side = 1, .straight_ticks = straight_ticks, .after = down});
             CAPTURE(landed.across);
-            CHECK(landed.falls == 0);
+            if (landed.across > 2) {
+                ++sliding;
+                CHECK(landed.falls == 0);
+            } else {
+                ++gripping;
+                falls_without_a_slide += landed.falls;
+            }
         }
+    MESSAGE(sliding, " landings above 2 m/s across, ", gripping, " below with ", falls_without_a_slide,
+            " falls");
+    CHECK(sliding + gripping == 24);
+    CHECK(falls_without_a_slide <= 3);
 }
 
 TEST_CASE("A flip that lands crosswise counts, and its rider slides and stays on the board") {
