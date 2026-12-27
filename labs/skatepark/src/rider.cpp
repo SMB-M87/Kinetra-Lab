@@ -124,8 +124,8 @@ bool flat_under(const kinetra::RollingState &board, float flatness) {
         board.wheels, [flatness](const auto &wheel) { return !wheel || wheel->normal.z >= flatness; });
 }
 
-bool moves_aside(const kinetra::RollingState &board) {
-    return std::abs(dot(board.velocity, cross(board.up(), board.forward()))) > feel::slip_speed;
+float speed_aside(const kinetra::RollingState &board) {
+    return std::abs(dot(board.velocity, cross(board.up(), board.forward())));
 }
 
 float lean_at(float speed) {
@@ -446,8 +446,11 @@ void Rider::roll_back_from_an_edge(const kinetra::SolidScene &scene, const RideC
 }
 
 bool Rider::slips_from_a_landing() const {
-    const bool lands = state_.air_seconds > feel::landing_air_seconds;
-    return (state_.slips || lands) && !grinding() && moves_aside(state_.board);
+    if (grinding())
+        return false;
+    const float aside = speed_aside(state_.board);
+    return state_.slips ? aside > feel::slip_speed
+                        : state_.air_seconds > feel::landing_air_seconds && aside > feel::slip_start_speed;
 }
 
 RideEvents Rider::step(const kinetra::SolidScene &scene, const RideControls &controls) {
@@ -499,7 +502,7 @@ RideEvents Rider::step(const kinetra::SolidScene &scene, const RideControls &con
     body_.step(scene, out, feel::tick_seconds);
     state_.board = body_.state();
     notice_ground();
-    state_.slips = slips && (state_.slips || !airborne());
+    state_.slips = slips;
     events.grind_started = grinding() && !before.board.sliding();
     events.grind_ended = !grinding() && before.board.sliding();
     if (state_.stance == Stance::fallen) {

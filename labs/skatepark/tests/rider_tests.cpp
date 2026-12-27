@@ -281,6 +281,32 @@ TEST_CASE("Holding up, a rider who lands with the board across the way they fly 
     check_that_a_crosswise_landing_throws_nobody(up);
 }
 
+TEST_CASE("A slow or slightly crosswise landing does not slide, and throws nobody either") {
+    struct Landing {
+        float speed, degrees;
+    };
+    Ride ride({ground()});
+    const auto start = ride.rider.state();
+    for (const auto &[speed, degrees] : {Landing{1.8f, 90}, Landing{2.5f, 45}, Landing{5, 20}})
+        for (const float falling : {1.f, 3.f}) {
+            CAPTURE(speed);
+            CAPTURE(degrees);
+            CAPTURE(falling);
+            const float turn = degrees * std::numbers::pi_v<float> / 180;
+            ride.rider.state(start);
+            fly_at(ride, {0, 0, kinetra::RollingSettings{}.wheel_radius + 0.02f * falling},
+                   {std::cos(turn), std::sin(turn)}, speed);
+            auto state = ride.rider.state();
+            state.board.velocity = {speed, 0, -falling};
+            ride.rider.state(state);
+            for (int tick = 0; tick < feel::ticks_per_second; ++tick) {
+                ride.go(feel::tick_seconds);
+                REQUIRE_FALSE(ride.rider.state().slips);
+            }
+            CHECK(ride.rider.state().falls == 0);
+        }
+}
+
 TEST_CASE("A rider who steers on the ground does not slide, also while pushing or swaying") {
     for (const float speed : {2.f, 4.f, 5.f, 6.f, -4.f, -8.f})
         for (const float ahead : {0.f, 0.5f, 1.f})
