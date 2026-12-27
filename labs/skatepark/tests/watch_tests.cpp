@@ -65,14 +65,15 @@ struct Triangle {
     std::array<Vec3, 3> corners;
 };
 
-std::vector<Triangle> drawn(std::span<const SeenRider> riders) {
+std::vector<Triangle> drawn(std::span<const SeenRider> riders, std::optional<Vec3> eye = {}) {
     static const skatepark::RiderModel bodies;
     static const skatepark::SkateboardModel boards;
     std::vector<Triangle> all;
     for (std::size_t rider = 0; rider < riders.size(); ++rider) {
         std::vector<kinetra::LitPiece> pieces;
         boards.show(riders[rider].board, 1, pieces);
-        bodies.show(riders[rider].body, 1, pieces);
+        if (!eye || !skatepark::rider_fills_the_view(*eye, riders[rider].body))
+            bodies.show(riders[rider].body, 1, pieces);
         for (const auto &piece : pieces) {
             const auto &mesh = piece.mesh->mesh();
             const auto at = [&](std::size_t corner) {
@@ -141,6 +142,104 @@ TEST_CASE("A rider who shows beside the one in front can be chosen there") {
     CHECK(skatepark::rider_at(eye, place.scene, riders, chest, finger) == 1);
     CHECK(skatepark::rider_at(eye, place.scene, riders, *eye.screen(riders[0].body.at(Joint::chest)),
                               finger) == 0);
+}
+
+TEST_CASE("A rider who shows under the board of the one in front can be chosen there") {
+    const auto place = skatepark::park_scene({skatepark::testing::ground()});
+    const std::vector riders{standing(place, {0, 4}), standing(place, {0.2f, 8})};
+    const auto eye = from({0, 0, 0.05f}, {0, 8, 0.05f});
+    const auto triangles = drawn(riders);
+    const auto under = *eye.screen(riders[1].board.pose.position - Vec3{0.2f, 0, 0});
+    const auto deck = *eye.screen(riders[0].board.pose.position + Vec3{0, 0, 0.06f});
+    REQUIRE(drawn_at(triangles, place.scene, eye, under) == 1);
+    REQUIRE(drawn_at(triangles, place.scene, eye, deck) == 0);
+    for (const float reach : {0.f, finger}) {
+        CHECK(skatepark::rider_at(eye, place.scene, riders, under, reach) == 1);
+        CHECK(skatepark::rider_at(eye, place.scene, riders, deck, reach) == 0);
+    }
+}
+
+TEST_CASE("A limb or a board just in front of the outline of another rider is chosen there") {
+    struct Close {
+        SeenRider front, behind;
+        Vec3 eye;
+        Vec2 from, to;
+    };
+    const auto place = skatepark::park_scene({skatepark::testing::ground()});
+    for (const auto &[front, behind, eye_place, first, last] : {Close{standing(place, {0.55f, -0.15f}, 3),
+                                                                      standing(place, {0, 0}, 1),
+                                                                      {1.2f, 1.5f, 1.6f},
+                                                                      {588, 314},
+                                                                      {600, 342}},
+                                                                Close{standing(place, {-0.25f, 0.25f}, 3),
+                                                                      standing(place, {0, 0}, 1),
+                                                                      {-0.2f, 2.4f, 0.3f},
+                                                                      {618, 684},
+                                                                      {680, 694}}}) {
+        CAPTURE(eye_place.z);
+        const std::vector riders{front, behind};
+        const auto eye = from(eye_place, {0, 0, 0.8f});
+        const auto triangles = drawn(riders), hidden = drawn(std::span(riders).subspan(1));
+        int hits = 0, wrong = 0;
+        for (float x = first.x; x <= last.x; ++x)
+            for (float y = first.y; y <= last.y; ++y)
+                if (drawn_at(triangles, place.scene, eye, {x, y}) == 0 &&
+                    drawn_at(hidden, place.scene, eye, {x, y})) {
+                    ++hits;
+                    wrong += skatepark::rider_at(eye, place.scene, riders, {x, y}, 0) != 0;
+                }
+        CAPTURE(hits);
+        CHECK(hits > 20);
+        CHECK(wrong == 0);
+    }
+}
+
+TEST_CASE("Far away the rider drawn at a pixel is still the one chosen, in whatever order they come") {
+    const auto place = skatepark::park_scene({skatepark::testing::ground()});
+    const std::vector riders{standing(place, {0.25f, 1.5f}, 1), standing(place, {0, 0})};
+    const std::vector turned_round{riders[1], riders[0]};
+    const auto triangles = drawn(riders);
+    for (const float away : {15.f, 40.f, 100.f}) {
+        CAPTURE(away);
+        const auto eye = from({0, -away, 0.6f}, {0.1f, 0, 0.8f});
+        const float half = 1100 / away, step = half / 9;
+        std::array<int, 2> hits{};
+        int wrong = 0;
+        for (float x = -half; x <= half; x += step)
+            for (float y = -half; y <= half; y += step) {
+                const Vec2 pixel = desktop / 2 + Vec2{x, y};
+                const auto seen = drawn_at(triangles, place.scene, eye, pixel);
+                if (!seen)
+                    continue;
+                ++hits.at(*seen);
+                wrong += skatepark::rider_at(eye, place.scene, riders, pixel, 0) != *seen;
+                wrong += skatepark::rider_at(eye, place.scene, turned_round, pixel, 0) != 1 - *seen;
+            }
+        CHECK(hits[0] > 10);
+        CHECK(hits[1] > 10);
+        CHECK(wrong == 0);
+    }
+}
+
+TEST_CASE("A limb that passes close beside the camera is chosen, not the rider behind it") {
+    const auto place = skatepark::park_scene({skatepark::testing::ground()});
+    const std::vector riders{standing(place, {0, 0}), standing(place, {0.8f, -2.15f})};
+    const auto eye = skatepark::eye_camera(
+        {.place = {0.2f, 0.2f, 0.55f}, .turn = -2.26f, .tilt = 1.6f, .field_of_view = skatepark::look::lens},
+        desktop);
+    REQUIRE_FALSE(skatepark::rider_fills_the_view(eye.eye(), riders[0].body));
+    const auto triangles = drawn(riders);
+    const auto behind = drawn(std::span(riders).subspan(1));
+    int hits = 0, wrong = 0;
+    for (float x = 4; x < desktop.x; x += 20)
+        for (float y = 4; y < desktop.y; y += 20)
+            if (drawn_at(triangles, place.scene, eye, {x, y}) == 0 &&
+                drawn_at(behind, place.scene, eye, {x, y})) {
+                ++hits;
+                wrong += skatepark::rider_at(eye, place.scene, riders, {x, y}, 0) != 0;
+            }
+    CHECK(hits > 50);
+    CHECK(wrong == 0);
 }
 
 TEST_CASE("Behind concrete only what still shows of a rider can be chosen") {
@@ -460,6 +559,52 @@ TEST_CASE("In the free camera a tap where the stick appears still chooses the ri
     REQUIRE(viewer.session->chosen() != 2);
     viewer.finger(at);
     CHECK(viewer.session->chosen() == 2);
+}
+
+TEST_CASE("Inside a rider who is left out of the picture a click chooses the rider who is drawn") {
+    int clicks = 0, wrong = 0;
+    for (const auto &[seed, target] :
+         {std::pair<std::uint32_t, std::size_t>{2, 2}, std::pair<std::uint32_t, std::size_t>{5, 1}}) {
+        Viewer viewer(desktop, watched_park(), {.riders = 3, .seed = seed});
+        viewer.stop();
+        viewer.show(WatchView::free);
+        const auto riders = viewer.session->seen();
+        const auto inside = [&] {
+            return skatepark::rider_fills_the_view(viewer.session->eye().place, riders[0].body);
+        };
+        for (int push = 0; push < 200 && !inside(); ++push) {
+            viewer.hold(Key::w, 0.05);
+            viewer.watch(0.5);
+        }
+        const auto off = [&] {
+            const auto now = viewer.session->eye();
+            const auto wanted = kinetra::looking_at(now, riders.at(target).body.at(Joint::pelvis));
+            return Vec2{kinetra::wrapped_angle(wanted.turn - now.turn), wanted.tilt - now.tilt};
+        };
+        for (int step = 0; step < 400 && kinetra::length(off()) > 0.1f; ++step) {
+            const Vec2 away = off();
+            const Key across = away.x > 0 ? Key::left : Key::right, along = away.y > 0 ? Key::up : Key::down;
+            viewer.hold(std::abs(away.x) > 0.06f ? across : along, 0.02);
+        }
+        if (!inside())
+            continue;
+        const auto eye = viewer.eye();
+        const auto &park = viewer.lent.place.scene;
+        const auto picture = drawn(riders, eye.eye()), with_the_left_out = drawn(riders);
+        for (float x = 340; x < 940; x += 9)
+            for (float y = 200; y < 600; y += 9) {
+                if (drawn_at(picture, park, eye, {x, y}) != target ||
+                    drawn_at(with_the_left_out, park, eye, {x, y}) != 0)
+                    continue;
+                for (int turn = 0; turn < 3 && viewer.session->chosen() != 0; ++turn)
+                    viewer.tap(Key::space);
+                viewer.click({x, y});
+                ++clicks;
+                wrong += viewer.session->chosen() != target;
+            }
+    }
+    CHECK(clicks > 20);
+    CHECK(wrong == 0);
 }
 
 TEST_CASE("The buttons answer a click and a finger, and a press on them reaches no rider behind them") {
