@@ -13,6 +13,8 @@ When Evo's creatures began to build, one question came first: should the brain l
 
 [Evo: decisions](Evo-decisions) · [Documentation index](Home)
 
+Subpages: [Roads and stores](Evo-decisions-settling-roads)
+
 The longer reasons for the camps and crafts are in the [decision log](History-evo-decision-log); those for the river are only here. How it works is in [settling](Evo-settling) and [habitats](Evo-habitats).
 
 ## Fixed jobs, shared knowledge

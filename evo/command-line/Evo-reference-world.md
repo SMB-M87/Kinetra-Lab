@@ -25,7 +25,7 @@ These options decide what kind of world you get: where it lies, who lives in it,
 | `--start NAME` | With `--habitat regions`, where the founders begin: `meadow`, `maze`, `rift` or `river` | `meadow` |
 | `--tools` | Loose stones and wedges; needs `--habitat rift` | off |
 | `--patches` | Food grows in three patches that wilt and move; shorter smell, farther hearing | off |
-| `--ecology pieces` or `flow` | Food appears from nothing, or grows on plants under a star. Flow refuses `--patches`, `--ground`, `--seasons`, `--carcasses`, `--growth` and the large world | `pieces` |
+| `--ecology pieces` or `flow` | Food appears from nothing, or grows on plants under a star. Flow refuses `--patches`, `--ground`, `--seasons`, `--carcasses`, `--growth`, `--roads`, `--stores` and the large world | `pieces` |
 | `--ground on`, `watch` or `off` | Use wears the ground and food follows it; `watch` wears it without effect, for comparison | `off` |
 | `--seasons on` or `off` | A year in which wild food rises and falls, with north and south in turn | `off` |
 | `--carcasses on` or `off` | The dead lie for a minute, are eaten from and feed the ground | on with `--one-founder --habitat regions`, else `off` |
@@ -85,6 +85,11 @@ The last three options only work together with the first.
 | `--crafts N` | End the ladder after N crafts: 1 is fire alone, 4 ends at the wheel, 6 at the engine, 7 at mining | 7 |
 | `--diligence X` | How hard the founders work, 0 to 1 | 0.675 |
 | `--drift X` | How much a child's diligence may differ from its parent's; 0 is not at all | 0.05 |
+
+Two more options build on this, and both are off by default. [Roads and stores](Evo-roads-and-stores) explains them.
+
+- **`--roads on`, `watch` or `off`:** loads on their way home wear roads, on which everyone is faster. `watch` counts the wear without effect, for comparison. Without `--settle` nobody carries a load, so no road appears.
+- **`--stores on` or `off`:** a camp with two huts raises a store that holds more than a pile, and carts haul from it. It needs `--settle`, or a stored world.
 
 ## Bodies and genes
 

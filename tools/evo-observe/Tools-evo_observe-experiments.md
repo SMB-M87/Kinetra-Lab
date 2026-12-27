@@ -12,6 +12,7 @@ In Evo a child is about as hard-working as its parent, give or take a small rand
 - [What it writes](#what-it-writes)
 - [The ground and the seasons](#the-ground-and-the-seasons)
 - [Carcasses and growth](#carcasses-and-growth)
+- [Roads and stores](#roads-and-stores)
 - [The v0.3.0 batch](#the-v030-batch)
 
 [Observing Evo on many seeds](Tools-evo_observe) · [Documentation index](Home)
@@ -124,6 +125,16 @@ tools/evo_observe/experiments.py --jobs 4 --output /tmp/carcasses tools/evo_obse
 ```
 
 That is 320 different runs of 40 simulated minutes. [What came out](Evo-findings-carcasses) took 64 seeds from each start.
+
+## Roads and stores
+
+The folder [examples/roads](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/evo_observe/examples/roads) asks what [roads and stores](Evo-roads-and-stores) do, on 60 seeds of 30 simulated minutes. `regions.json` and `meadow.json` are sweeps that try each apart, in the large world and in the meadow, against a control with `--roads watch`. `regions-both.json` and `meadow-both.json` set both together against the same control.
+
+```sh
+tools/evo_observe/experiments.py --jobs 4 --output /tmp/roads tools/evo_observe/examples/roads/*.json
+```
+
+A run of the meadow takes about ten times as long as one of the large world. The table has no measure for roads themselves; read those in each run's [`roads.jsonl`](Evo-reference-observed-layers#the-roads). [What came out](Evo-findings-roads) was judged on other seeds.
 
 ## The v0.3.0 batch
 
