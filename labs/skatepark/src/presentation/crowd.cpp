@@ -17,7 +17,7 @@ using kinetra::Vec2;
 using kinetra::Vec3;
 
 constexpr Vec3 board_half{0.40f, 0.117f, 0.076f}, board_middle{0, 0, 0.049f};
-constexpr float ring_apart = 2, face_depth = 0.001f;
+constexpr float ring_apart = 2, face_depth = 0.001f, inside_range = 1.01f;
 
 struct Part {
     Vec3 from, to;
@@ -55,12 +55,14 @@ class Owned {
     std::vector<std::pair<kinetra::SolidHandle, std::size_t>> owners_;
 };
 
-Owned bodies_of(std::span<const SeenRider> riders) {
+Owned bodies_of(Vec3 eye, std::span<const SeenRider> riders) {
     Owned bodies;
     for (std::size_t rider = 0; rider < riders.size(); ++rider) {
         const auto &[board, body, travel] = riders[rider];
         bodies.add(rider, kinetra::Solid{kinetra::box_block(board_half),
                                          {kinetra::to_world(board.pose, board_middle), board.pose.rotation}});
+        if (rider_fills_the_view(eye, body))
+            continue;
         for (const auto &limb : limbs)
             bodies.add(rider, kinetra::tube_between(body.at(limb.from), body.at(limb.to),
                                                     std::max(limb.from_radius, limb.to_radius)));
@@ -84,19 +86,36 @@ struct Corner {
     std::optional<Vec2> seen;
 };
 
-bool shows_at(const std::array<Corner, 3> &face, Vec2 pixel) {
-    std::array<Vec2, 3> seen;
+std::optional<Vec2> cut_on_screen(const kinetra::EyeCamera &eye, Vec3 seen, Vec3 unseen) {
+    const float from = eye.depth(seen), to = eye.depth(unseen);
+    const float share = (from - eye.range().nearest * inside_range) / (from - to);
+    return eye.screen(kinetra::lerp(seen, unseen, std::max(share, 0.f)));
+}
+
+bool shows_at(const kinetra::EyeCamera &eye, const std::array<Corner, 3> &face, Vec2 pixel) {
+    std::array<Vec2, 4> outline;
+    std::size_t count = 0;
+    const auto add = [&](std::optional<Vec2> at) {
+        if (at)
+            outline.at(count++) = *at;
+    };
     for (std::size_t corner = 0; corner < face.size(); ++corner) {
-        if (!face[corner].seen)
-            return false;
-        seen[corner] = *face[corner].seen;
+        const auto &here = face[corner], &next = face[(corner + 1) % face.size()];
+        add(here.seen);
+        if (here.seen && !next.seen)
+            add(cut_on_screen(eye, here.place, next.place));
+        else if (!here.seen && next.seen)
+            add(cut_on_screen(eye, next.place, here.place));
     }
+    if (count < face.size())
+        return false;
+    const auto seen = std::span(outline).first(count);
     const auto [left, right] = std::ranges::minmax(seen, {}, &Vec2::x);
     const auto [top, bottom] = std::ranges::minmax(seen, {}, &Vec2::y);
     if (pixel.x < left.x || pixel.x > right.x || pixel.y < top.y || pixel.y > bottom.y)
         return false;
     const auto shape = kinetra::convex_hull(seen);
-    return shape.count == face.size() &&
+    return shape.count >= face.size() &&
            kinetra::distance(shape, kinetra::convex_hull(std::array{pixel})).overlap;
 }
 
@@ -118,7 +137,8 @@ Owned drawn_at(const kinetra::EyeCamera &eye, std::span<const SeenRider> riders,
     for (std::size_t rider = 0; rider < riders.size(); ++rider) {
         pieces.clear();
         boards.show(riders[rider].board, 1, pieces);
-        bodies.show(riders[rider].body, 1, pieces);
+        if (!rider_fills_the_view(eye.eye(), riders[rider].body))
+            bodies.show(riders[rider].body, 1, pieces);
         for (const auto &piece : pieces) {
             const auto &mesh = piece.mesh->mesh();
             corners.clear();
@@ -129,7 +149,7 @@ Owned drawn_at(const kinetra::EyeCamera &eye, std::span<const SeenRider> riders,
             for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
                 const std::array face{corners[mesh.indices[i]], corners[mesh.indices[i + 1]],
                                       corners[mesh.indices[i + 2]]};
-                if (shows_at(face, pixel))
+                if (shows_at(eye, face, pixel))
                     faces.add(rider, slab_under(face));
             }
         }
@@ -184,11 +204,13 @@ std::optional<std::size_t> rider_at(const kinetra::EyeCamera &eye, const kinetra
     const float farthest = eye.range().farthest;
     if (const auto hit = drawn_at(eye, riders, pixel).first(park, eye.ray(pixel), farthest))
         return hit;
-    const auto bodies = bodies_of(riders);
+    const auto bodies = bodies_of(eye.eye(), riders);
     if (const auto hit = bodies.first(park, eye.ray(pixel), farthest))
         return hit;
     std::optional<std::size_t> nearest;
-    for (std::size_t rider = 0; rider < riders.size(); ++rider)
+    for (std::size_t rider = 0; rider < riders.size(); ++rider) {
+        if (rider_fills_the_view(eye.eye(), riders[rider].body))
+            continue;
         for (const Vec3 joint : riders[rider].body.joints) {
             const auto at = eye.screen(joint);
             if (!at)
@@ -199,6 +221,7 @@ std::optional<std::size_t> rider_at(const kinetra::EyeCamera &eye, const kinetra
                 nearest = rider;
             }
         }
+    }
     for (int ring = 1; static_cast<float>(ring) * ring_apart <= reach; ++ring)
         for (int way = 0; way < turns; ++way) {
             const Vec2 beside = pixel + heading(way) * (static_cast<float>(ring) * ring_apart);
