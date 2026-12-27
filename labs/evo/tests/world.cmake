@@ -241,6 +241,71 @@ if(NOT result EQUAL 0 OR NOT output MATCHES "\nCarcasses: on, " OR NOT output MA
     message(FATAL_ERROR "A stored world did not take carcasses and growth:\n${output}")
 endif()
 
+set(roads --graduates --settle --seed 4)
+foreach(mode on watch)
+    execute_process(COMMAND "${PROGRAM}" ${roads} --roads ${mode} --seconds 20
+            --save-world "${TEST_DIR}/roads-first.world"
+        RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+    if(NOT result EQUAL 0 OR NOT output MATCHES "\nRoads: ${mode}, ")
+        message(FATAL_ERROR "The world with --roads ${mode} was not stored:\n${output}")
+    endif()
+    file(STRINGS "${TEST_DIR}/roads-first.world" worn REGEX "^roads [1-9]")
+    if(NOT worn)
+        message(FATAL_ERROR "The world with --roads ${mode} stored no worn square")
+    endif()
+    execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/roads-first.world" --seconds 10
+            --save-world "${TEST_DIR}/roads-second.world"
+        RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+    if(NOT result EQUAL 0 OR NOT output MATCHES "\nRoads: ${mode}, ")
+        message(FATAL_ERROR "The stored world with --roads ${mode} did not go on:\n${output}")
+    endif()
+    execute_process(COMMAND "${PROGRAM}" ${roads} --roads ${mode} --seconds 30
+            --save-world "${TEST_DIR}/roads-whole.world"
+        RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "The whole run with --roads ${mode} failed:\n${output}")
+    endif()
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${TEST_DIR}/roads-second.world"
+            "${TEST_DIR}/roads-whole.world" RESULT_VARIABLE result)
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "The world with --roads ${mode} that went on is not the one that ran the whole time")
+    endif()
+    foreach(other off on watch)
+        execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/roads-first.world" --roads ${other}
+                --seconds 1
+            RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+        if(other STREQUAL mode)
+            if(NOT result EQUAL 0)
+                message(FATAL_ERROR "A world of --roads ${mode} refused its own mode:\n${output}")
+            endif()
+        elseif(result EQUAL 0 OR NOT output MATCHES "^This world is of --roads ${mode}, which it keeps")
+            message(FATAL_ERROR "A world of --roads ${mode} became one of --roads ${other}:\n${output}")
+        endif()
+    endforeach()
+endforeach()
+foreach(name plain off)
+    set(switched)
+    if(name STREQUAL off)
+        set(switched --roads off)
+    endif()
+    execute_process(COMMAND "${PROGRAM}" ${roads} ${switched} --seconds 20
+            --save-world "${TEST_DIR}/roads-${name}.world"
+        RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+    if(NOT result EQUAL 0 OR output MATCHES "Roads: ")
+        message(FATAL_ERROR "The world without roads (${name}) failed:\n${output}")
+    endif()
+endforeach()
+execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${TEST_DIR}/roads-plain.world"
+        "${TEST_DIR}/roads-off.world" RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "Roads that are switched off changed the world")
+endif()
+execute_process(COMMAND "${PROGRAM}" --load-world "${TEST_DIR}/roads-plain.world" --roads on --seconds 1
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0 OR NOT output MATCHES "\nRoads: on, ")
+    message(FATAL_ERROR "A stored world did not take roads:\n${output}")
+endif()
+
 execute_process(COMMAND "${PROGRAM}" --open-world --ground on --seasons on --seconds 1
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
 if(NOT result EQUAL 0 OR NOT output MATCHES "\nGround: on, " OR NOT output MATCHES "\nSeasons: on, ")

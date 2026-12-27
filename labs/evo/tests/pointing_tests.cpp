@@ -212,6 +212,11 @@ const std::map<evo::PartKind, std::string> part_cards{{evo::PartKind::pile_wood,
                                                       {evo::PartKind::engine, "evo.camp.engine"},
                                                       {evo::PartKind::engine_wheel, "evo.camp.engine"},
                                                       {evo::PartKind::engine_hub, "evo.camp.engine"},
+                                                      {evo::PartKind::store, "evo.camp.store"},
+                                                      {evo::PartKind::store_roof, "evo.camp.store"},
+                                                      {evo::PartKind::store_door, "evo.camp.store"},
+                                                      {evo::PartKind::store_empty, "evo.camp.store"},
+                                                      {evo::PartKind::store_full, "evo.camp.store"},
                                                       {evo::PartKind::cart_bed, "evo.camp.cart"},
                                                       {evo::PartKind::cart_wheel, "evo.camp.cart"},
                                                       {evo::PartKind::spark, "evo.object.spark"},
@@ -879,6 +884,105 @@ TEST_CASE("bare floor and what lies flat on it have the same card in 2.5D and 3D
           "evo.camp.field", "evo.camp.smoke", "evo.layer.senses"}) {
         CAPTURE(card);
         CHECK(found.contains(card));
+    }
+}
+
+TEST_CASE("a road, a trace and a store give their card in every view, on a desktop and a phone (#580)") {
+    const auto plain = evo::testing::with_stock(evo::testing::storehouse(), 24, 12);
+    const auto &camp = plain.camps()[0];
+    const int column = kinetra::grid_cell(camp.center, 2).column,
+              row = kinetra::grid_cell(camp.center, 2).row;
+    const int up = row < 0 ? 1 : -1, road = row + 5 * up, trace = row + 9 * up;
+    std::vector<evo::RoadSquare> squares;
+    for (int at = column - 5; at <= column + 5; ++at)
+        for (const int line : {std::min(road, trace), std::max(road, trace)})
+            squares.push_back({at, line, line == road ? 6.f : 1.2f});
+    const auto world = evo::testing::with_wear(plain, squares);
+    for (const auto &[name, view] : scene_views)
+        for (const Vec2 window : {desktop, phone}) {
+            CAPTURE(name);
+            CAPTURE(window.x);
+            Desk desk(world, view, window);
+            const auto card = [&](Vec2 at, float height = 0) {
+                desk.look_at(at, 24);
+                return desk.card_at(kinetra_lab::testing::pixel_at(desk.camera, view, at, height));
+            };
+            const auto seen = [&](int line, std::string_view wanted) {
+                int found = 0;
+                for (int at = column - 3; at <= column + 3; ++at)
+                    found += card(kinetra::grid_cell_center({.row = line, .column = at}, 2)) == wanted;
+                return found;
+            };
+            CHECK(seen(road, "evo.object.road") >= 4);
+            CHECK(seen(trace, "evo.object.trace") >= 4);
+            const float roof = view.mode == kinetra::ViewMode::flat ? 0 : 1.3f;
+            CHECK(card(*world.camps()[0].store, roof) == "evo.camp.store");
+        }
+}
+
+TEST_CASE("a way has the card of a road from the wear that makes it faster, and of a trace below it (#580)") {
+    auto settings = evo::testing::bare(1, 0);
+    settings.half_extents = {40, 32};
+    settings.settling = true;
+    settings.material_per_second = 0;
+    const evo::World plain(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    const int row = plain.creatures()[0].position.y < 0 ? 5 : -5;
+    const auto card_of_wear = [&](float wear, evo::RoadMode mode) {
+        std::vector<evo::RoadSquare> squares;
+        for (int column = -6; column <= 6; ++column)
+            squares.push_back({column, row, wear});
+        const auto world = evo::testing::with_wear(plain, squares, mode);
+        const Vec2 middle{1, 2 * static_cast<float>(row) + 1};
+        CHECK(world.roads()->carries(middle) == (mode == evo::RoadMode::on && wear >= 2));
+        Desk desk(world, scene_views[0].view, desktop);
+        desk.look_at(middle, 24);
+        return std::string(
+            desk.card_at(kinetra_lab::testing::pixel_at(desk.camera, scene_views[0].view, middle, 0)));
+    };
+    CHECK(card_of_wear(2, evo::RoadMode::on) == "evo.object.road");
+    CHECK(card_of_wear(1.95f, evo::RoadMode::on) == "evo.object.trace");
+    const auto bare_floor = card_of_wear(0.4f, evo::RoadMode::on);
+    CHECK(bare_floor != "evo.object.trace");
+    CHECK(card_of_wear(5, evo::RoadMode::watch) == bare_floor);
+}
+
+TEST_CASE("no card promises a road where the ground carries nobody, however uneven the wear (#580)") {
+    auto settings = evo::testing::bare(1, 0);
+    settings.half_extents = {40, 32};
+    settings.settling = true;
+    settings.material_per_second = 0;
+    const evo::World plain(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    const int row = plain.creatures()[0].position.y < 0 ? 5 : -5;
+    std::vector<evo::RoadSquare> squares;
+    for (int column = -9; column <= 9; ++column)
+        for (const int line : {row, row + 1})
+            if (line == row || column > 3)
+                squares.push_back({column, line, column % 3 == 0 ? 2.2f : column > 3 ? 1.9f : 1.f});
+    const auto world = evo::testing::with_wear(plain, squares);
+    const float middle = 2 * static_cast<float>(row) + 1;
+    for (const auto &[name, view] : scene_views) {
+        CAPTURE(name);
+        Desk desk(world, view, desktop);
+        int roads = 0, traces = 0, carried = 0;
+        for (int column = -8; column <= 8; ++column) {
+            desk.look_at({2 * static_cast<float>(column) + 1, middle}, 24);
+            for (const float along : {0.3f, 0.7f, 1.f, 1.3f, 1.7f})
+                for (float aside = -1; aside < 2.5f; aside += 0.15f) {
+                    const Vec2 at{2 * static_cast<float>(column) + along, middle + aside};
+                    const auto card = desk.card_at(kinetra_lab::testing::pixel_at(desk.camera, view, at, 0));
+                    const bool carries = world.roads()->carries(at);
+                    CAPTURE(at.x);
+                    CAPTURE(at.y);
+                    if (card == "evo.object.road")
+                        CHECK(carries);
+                    roads += card == "evo.object.road";
+                    traces += card == "evo.object.trace";
+                    carried += carries && card == "evo.object.trace";
+                }
+        }
+        CHECK(roads > 20);
+        CHECK(traces > 60);
+        CHECK(carried < roads);
     }
 }
 
