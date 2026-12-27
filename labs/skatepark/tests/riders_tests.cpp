@@ -895,7 +895,8 @@ TEST_CASE("A rider comes to rest where a way leads on: on level ground, or facin
     REQUIRE(park_problems(park).empty());
     const Lines lines(park, park_scene(park));
     int rests = 0;
-    for (const std::uint32_t seed : {1u, 6u}) {
+    for (const std::uint32_t seed :
+         {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u}) {
         CAPTURE(seed);
         Riders riders(park, 3, seed);
         REQUIRE(riders.count() == 3);
