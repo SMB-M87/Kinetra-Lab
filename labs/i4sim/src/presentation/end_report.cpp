@@ -181,7 +181,8 @@ ui::EndNotes disruptions(const RunReport &report) {
         std::string line =
             clock_text(recovery.start_seconds) + "  " + recovery.target + std::string(words.started);
         if (recovery.ended_seconds)
-            line += std::string(words.ended) + clock_text(*recovery.ended_seconds);
+            line += std::string(recovery.deleted ? ", deleted at " : words.ended) +
+                    clock_text(*recovery.ended_seconds);
         if (recovery.lead_seconds) {
             line += " · lead " + clock_text(*recovery.lead_seconds);
             if (recovery.usual_lead_seconds)

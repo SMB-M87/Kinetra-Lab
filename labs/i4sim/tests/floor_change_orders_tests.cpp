@@ -1431,6 +1431,8 @@ TEST_CASE("disruptions follow their piece, and those of a deleted piece keep its
             CHECK(after[i].ended == at + 1);
         else
             CHECK_FALSE(after[i].ended.has_value());
+        CHECK_FALSE(before[i].deleted);
+        CHECK(after[i].deleted == (gone && !before[i].ended));
     }
     auto again = restored(snapshot_of(changed));
     CHECK(again.disruptions() == changed.disruptions());

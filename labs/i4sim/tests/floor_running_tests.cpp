@@ -2384,3 +2384,92 @@ TEST_CASE("the report that opens at the end tells of the change, and the one of 
         CHECK(changed - next < 24);
     }
 }
+
+namespace {
+std::vector<std::string> disruption_lines(const Simulation &run) {
+    const auto screen = end_report_screen(run_report(run));
+    auto lines = std::get<kinetra::ui::EndNotes>(screen.sections.back()).lines;
+    lines.erase(lines.begin());
+    return lines;
+}
+std::string recovery_line(const Simulation &run) {
+    const auto lines = recovery_lines(run);
+    return lines.size() > 1 ? lines[1] : std::string();
+}
+}
+
+TEST_CASE("the report and the recovery panel say that a failed mover or a stopped station was deleted") {
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        Player player(hand, starting_floor("ANY"));
+        const auto mover = player.run().fleet().movers[0].definition.id;
+        const auto station = player.run().production().producers()[0].definition.id;
+        player.frames(70);
+        REQUIRE(player.controller.disrupt({DisruptionKind::mover_failure, 0, true}));
+        player.frames(70);
+        player.edit();
+        player.take_away(PieceKind::mover, mover);
+        player.push(EditorButton::go_on);
+        const std::string mover_deleted = "0:00:01  " + mover + " failed, deleted at 0:00:02";
+        CHECK(disruption_lines(player.run()) == std::vector{mover_deleted});
+        CHECK(recovery_line(player.run()) == mover + " FAILED AT 0:00:01, DELETED AT 0:00:02");
+        REQUIRE(player.controller.disrupt({DisruptionKind::producer_stop, 0, true}));
+        player.frames(70);
+        player.edit();
+        player.take_away(PieceKind::station, station);
+        player.push(EditorButton::go_on);
+        player.frames(70);
+        CHECK(disruption_lines(player.run()) ==
+              std::vector{"0:00:02  " + station + " stopped, deleted at 0:00:03", mover_deleted});
+        CHECK(recovery_line(player.run()) == station + " STOPPED AT 0:00:02, DELETED AT 0:00:03");
+    }
+}
+
+TEST_CASE("a mover that was repaired before it was deleted still reads as repaired, also when the floor "
+          "changed at the repair") {
+    for (const bool changed_at_repair : {false, true}) {
+        CAPTURE(changed_at_repair);
+        const auto floor = starting_floor("ANY");
+        Player player(hands.front(), floor);
+        const auto mover = player.run().fleet().movers[0].definition.id;
+        player.frames(70);
+        REQUIRE(player.controller.disrupt({DisruptionKind::mover_failure, 0, true}));
+        player.frames(70);
+        REQUIRE(player.controller.disrupt({DisruptionKind::mover_failure, 0, false}));
+        if (changed_at_repair) {
+            REQUIRE(player.controller.set_aside() != nullptr);
+            const auto [columns, rows] = floor_size(floor);
+            REQUIRE(player.controller.continue_with(
+                std::get<Edit>(resize_floor(floor, columns + 1, rows)).floor));
+            REQUIRE(player.run().floor_changes().size() == 1);
+        }
+        player.frames(70);
+        const auto held = player.controller.set_aside();
+        REQUIRE(held != nullptr);
+        auto without = held->blueprint();
+        std::erase_if(without.movers, [&](const auto &unit) { return unit.id == mover; });
+        REQUIRE(player.controller.continue_with(without));
+        CHECK(player.run().disruptions().front().gone == mover);
+        CHECK(disruption_lines(player.run()) ==
+              std::vector{"0:00:01  " + mover + " failed, repaired at 0:00:02"});
+        CHECK(recovery_line(player.run()) == mover + " FAILED AT 0:00:01, REPAIRED AT 0:00:02");
+    }
+}
+
+TEST_CASE("a failed mover that is deleted and placed again under its name has not ended in the report") {
+    Player player(hands.front(), starting_floor("ANY"));
+    const auto mover = player.run().fleet().movers[0].definition.id;
+    player.frames(70);
+    REQUIRE(player.controller.disrupt({DisruptionKind::mover_failure, 0, true}));
+    player.frames(10);
+    player.edit();
+    player.take_away(PieceKind::mover, mover);
+    player.let_go();
+    player.push(EditorButton::tool, std::size_t(FloorTool::mover));
+    player.tap(player.pixel({120, 600}));
+    REQUIRE(Player::index_of(player.floor(), PieceKind::mover, mover).has_value());
+    player.push(EditorButton::go_on);
+    CHECK(disruption_lines(player.run()) == std::vector{"0:00:01  " + mover + " failed"});
+    CHECK(recovery_line(player.run()) == mover + " FAILED AT 0:00:01");
+}
