@@ -298,26 +298,31 @@ void draw_commands(const Look &look, std::string_view run) {
     pen.chosen(layout.run);
     pen.text(run, ui::inset(layout.run, {6 * unit, 0}), editor_style::large * unit,
              look.lit(layout.run) ? colors.bright : colors.accent, Align::middle);
+    if (layout.from_start)
+        pen.button(*layout.from_start, "FROM 0:00", body, look.lit(*layout.from_start), colors.bright);
 }
 
-void draw_stopped(const Look &look, Rect box, const std::string &stopped) {
-    constexpr std::string_view back = "Movers are back at their start.";
+struct RunLine {
+    std::string_view what, then;
+    Color color;
+};
+void draw_run_line(const Look &look, Rect box, const RunLine &words) {
+    const auto &[what, then, color] = words;
     const auto &pen = look.pen;
     const auto &colors = look.colors();
     const float unit = look.unit, body = editor_style::body * unit;
-    pen.frame(box, colors.surface, colors.accent, 1.5f);
+    pen.frame(box, colors.surface, color, 1.5f);
     const Rect inside = ui::inset(box, {11 * unit, 0});
-    const float beside =
-        (drawn_text_width(look.runtime, stopped) + drawn_text_width(look.runtime, back)) * body;
+    const float beside = (drawn_text_width(look.runtime, what) + drawn_text_width(look.runtime, then)) * body;
     if (look.layout.wide && beside + 24 * unit <= inside.size.x) {
-        pen.text(stopped, inside, body, colors.accent);
-        pen.text(back, inside, body, colors.text, Align::right);
+        pen.text(what, inside, body, color);
+        pen.text(then, inside, body, colors.text, Align::right);
         return;
     }
     const float scale = look.layout.wide ? editor_style::small * unit : body;
     const float line = (look.layout.wide ? 14 : 19) * unit, top = box.center().y - line;
-    pen.text(stopped, {{inside.left(), top}, {inside.size.x, line}}, scale, colors.accent);
-    pen.text(back, {{inside.left(), top + line}, {inside.size.x, line}}, scale, colors.text);
+    pen.text(what, {{inside.left(), top}, {inside.size.x, line}}, scale, color);
+    pen.text(then, {{inside.left(), top + line}, {inside.size.x, line}}, scale, colors.text);
 }
 
 void draw_piece_card(const Look &look, const PieceCard &card) {
@@ -409,10 +414,10 @@ void FloorEditor::explain(ui::Frame &frame, Vec2 viewport, GifButton gif) const 
     const auto layout = this->layout(viewport, gif);
     frame.explain(layout.edit, "i4sim.editor.edit");
     frame.explain(layout.name, "i4sim.editor.name");
-    if (layout.stopped)
-        frame.explain(*layout.stopped, "i4sim.editor.stopped");
+    if (layout.run_line)
+        frame.explain(*layout.run_line, holds_run() ? "i4sim.editor.paused" : "i4sim.editor.stopped");
     frame.explain(layout.floor, "i4sim.editor.floor");
-    const auto &floor = draft_.shown();
+    const auto &floor = floor_now();
     const Camera2D view = camera(layout);
     const auto place = [&](Footprint print, std::string_view card) {
         const Vec2 size = print.half * (2 * view.pixels_per_unit);
@@ -459,7 +464,7 @@ void FloorEditor::draw(Runtime &runtime, GifButton gif, std::optional<Vec2> poin
     runtime.draw_into(layout.floor, view, [&] {
         runtime.begin(world_background);
         const Brush brush{runtime};
-        const auto &floor = draft_.shown();
+        const auto &floor = floor_now();
         draw_plan(runtime, floor, PlanLook::editor, unit);
         const Vec2 half = floor.cell_size / 2;
         const Vec2 shrink = Vec2{1, 1} * runtime.camera.world_length(2.5f);
@@ -499,8 +504,11 @@ void FloorEditor::draw(Runtime &runtime, GifButton gif, std::optional<Vec2> poin
     const float note_left = std::min(name_right + gap, layout.name.right() - note_width);
     pen.text(label_.note, {{note_left, layout.name.top() + unit}, {note_width, layout.name.size.y}},
              note_scale, note_color(colors, label_.kept));
-    if (layout.stopped)
-        draw_stopped(look, *layout.stopped, stopped_text());
+    if (layout.run_line && holds_run())
+        draw_run_line(look, *layout.run_line, {paused_text(), "Everything stays where it is.", colors.on});
+    else if (layout.run_line)
+        draw_run_line(look, *layout.run_line,
+                      {stopped_text(), "Movers are back at their start.", colors.accent});
     draw_tools(look);
     draw_size(look, size_open_, counts());
     draw_commands(look, run_label());

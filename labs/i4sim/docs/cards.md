@@ -239,9 +239,9 @@ try: Turn on PATHS first, then press RUN.
 
 ```card id=i4sim.hud.edit
 title: Edit button
-what: Stops this run and opens its floor in the editor. RUN there starts it again from 0:00.
+what: Pauses this run and opens its floor in the editor. CONTINUE there goes on with it.
 why: A shipped floor becomes a copy of yours at your first change, so the original stays as it is.
-try: Add a mover to a floor that runs, then press RUN.
+try: Add a mover to a floor that runs, then press CONTINUE.
 ```
 
 ## Layers
@@ -882,7 +882,7 @@ The editor opens from NEW FLOOR on the blueprint screen; its state without drawi
 
 ```card id=i4sim.editor.edit
 title: Edit
-what: You are editing: the floor stands still, and nothing runs until you press RUN.
+what: You are editing: the floor stands still, and nothing runs until you press RUN or CONTINUE.
 why: A floor is easier to change while nothing moves on it.
 try: Change one thing, press RUN and look.
 ```
@@ -894,10 +894,17 @@ why: Every change saves it by itself. When that fails, this line says why, and i
 try: Make one change and read what stands beside the name.
 ```
 
+```card id=i4sim.editor.paused
+title: The run is paused
+what: When you paused the run. Movers and orders stay where they are until you press CONTINUE.
+why: The floor changes under a run that keeps its orders. Only the floor is saved, not the run.
+try: Draw a wall where the movers drive, then press CONTINUE.
+```
+
 ```card id=i4sim.editor.stopped
 title: The run stopped
 what: When you stopped the run. Every mover is back at its start, and nothing of that run is kept.
-why: A changed floor is another floor, so its run starts at the beginning.
+why: A run that is over or that plays a scenario cannot go on, so the next one starts at 0:00.
 try: Change one thing and press RUN FROM 0:00.
 ```
 
@@ -1013,6 +1020,20 @@ why: A floor without a problem in the list can still get stuck: the list does no
 try: Run it for a minute, then come back with EDIT in the top bar.
 ```
 
+```card id=i4sim.editor.continue
+title: Continue
+what: Goes on with the paused run on the floor as it is now: same clock, same orders, same movers.
+why: You see what one change does to a floor at work, without a wait until it is busy again.
+try: Copy the station with the longest queue, then press CONTINUE.
+```
+
+```card id=i4sim.editor.from_start
+title: From 0:00
+what: Starts your floor again at 0:00, with every mover at its start. The paused run is gone.
+why: Two floors compare fairly only when both runs start at the beginning.
+try: Change one thing, press it and read the report after the same time.
+```
+
 ```card id=i4sim.editor.piece
 title: The selected piece
 what: What you selected, what it does, and what you can do with it.
@@ -1064,14 +1085,14 @@ try: Click it and look for the red cell.
 
 ```card id=i4sim.editor.status
 title: What is on the floor
-what: What is on the floor: stations, movers, problems and, in a wide window, walls.
+what: Stations, movers and problems; in a wide window also walls, or the orders of a paused run.
 why: The numbers explain a run: one Viper for six movers is soon a queue.
 try: Copy a mover and watch the number.
 ```
 
 ```card id=i4sim.editor.leave
 title: Blueprints
-what: Back to the list of floors. Your floor stays in it once you changed something.
+what: Back to the list of floors, with yours once you changed something. A paused run ends here.
 why: A floor you only looked at is not saved, so the list holds no copies of the first floor.
 try: Go back and find your floor right after OPEN A FILE.
 ```

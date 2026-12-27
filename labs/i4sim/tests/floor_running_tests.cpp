@@ -19,6 +19,7 @@
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/simulation/log.h>
 #include <kinetra/view/gestures.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
 
@@ -31,6 +32,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -218,9 +220,31 @@ struct Watched {
     }
 };
 
+struct PausedRun {
+    FactoryController controller{42, true, 200};
+    kinetra::Camera2D camera{.viewport = desktop};
+    FloorDesk desk{memory_store()};
+    std::optional<FloorEditor> editor;
+
+    explicit PausedRun(const std::filesystem::path &path) { REQUIRE(controller.load(path)); }
+    void frames(int count) {
+        for (int frame = 0; frame < count; ++frame)
+            controller.run_frame(1.0 / 60, {}, camera);
+    }
+    bool pause() {
+        if (desk.open_copy(editor, controller.simulation().blueprint(), false))
+            return false;
+        auto run = controller.set_aside();
+        REQUIRE(run != nullptr);
+        editor->hold_run(std::move(run));
+        return true;
+    }
+    bool go_on() { return controller.continue_with(desk.named(editor->draft().recorded())); }
+};
+
 void check_same_as_fresh(Screen &screen, const Blueprint &floor) {
     Watched again(*screen.session);
-    screen.click("i4sim.editor.run");
+    screen.click("i4sim.editor.from_start");
     REQUIRE(screen.session->status() == floor.name + " | RUNNING");
     REQUIRE(again.tick() > 0);
     CHECK_MESSAGE(again.tick() < 40, "the run starts at tick 0");
@@ -261,7 +285,7 @@ TEST_CASE("EDIT in a run of the editor's floor goes back to it with its history 
         screen.click("i4sim.hud.edit");
         CHECK(screen.editing());
         CHECK(unexplained(*screen.session) == 0);
-        CHECK(shows(*screen.session, "i4sim.editor.stopped"));
+        CHECK(shows(*screen.session, "i4sim.editor.paused"));
         CHECK(shows(*screen.session, "i4sim.editor.turn"));
         screen.click("i4sim.editor.close");
         CHECK(shows(*screen.session, "i4sim.editor.problems"));
@@ -301,7 +325,7 @@ TEST_CASE("EDIT in a run of a floor of your own opens that floor and saves in it
         screen.frames();
         screen.click("i4sim.editor.back");
         CHECK(screen.editing());
-        CHECK(shows(*screen.session, "i4sim.editor.stopped"));
+        CHECK(shows(*screen.session, "i4sim.editor.paused"));
         screen.leave_editor();
         CHECK(screen.session->status() == "Loadscreen");
         CHECK(kept_in(store).size() == 1);
@@ -480,7 +504,7 @@ TEST_CASE("a change that could not be saved survives RUN, EDIT and leaving") {
     screen.click("i4sim.hud.edit");
     store->fault = FailingStore::Fault::full;
     screen.click("i4sim.editor.columns", 1);
-    screen.click("i4sim.editor.run");
+    screen.click("i4sim.editor.from_start");
     screen.frames(10);
     screen.click("i4sim.hud.edit");
     screen.leave_editor();
@@ -532,7 +556,7 @@ TEST_CASE("a finger that lands on the run while another presses EDIT draws, pres
         REQUIRE(screen.editing());
         const Vec2 remove = rect_of(*screen.session, "i4sim.editor.delete")->center();
         const auto edit = [&](Vec2 other) {
-            screen.click("i4sim.editor.run");
+            screen.click("i4sim.editor.from_start");
             REQUIRE(screen.session->status() == "MY FLOOR 1 | RUNNING");
             press_with_another(screen, rect_of(*screen.session, "i4sim.hud.edit")->center(), other);
             REQUIRE(screen.editing());
@@ -624,7 +648,7 @@ TEST_CASE("EDIT in a run of an unsaved floor opens that one, and the store keeps
         CHECK(screen.session->status() == name + " | RUNNING");
         screen.click("i4sim.hud.edit");
         take_away(screen, "i4sim.editor.mover");
-        screen.click("i4sim.editor.run");
+        screen.click("i4sim.editor.from_start");
         screen.frames(10);
         screen.click("i4sim.hud.edit");
         screen.leave_editor();
@@ -636,7 +660,7 @@ TEST_CASE("EDIT in a run of an unsaved floor opens that one, and the store keeps
     screen.click("i4sim.hud.edit");
     take_away(screen, "i4sim.editor.mover");
     CHECK(store->kept.size() == 1);
-    screen.click("i4sim.editor.run");
+    screen.click("i4sim.editor.from_start");
     screen.frames(10);
     screen.click("i4sim.hud.edit");
     take_away(screen, "i4sim.editor.mover");
@@ -720,7 +744,7 @@ TEST_CASE("a floor that another window deleted while it ran is kept again at you
     CHECK(store->entries().empty());
     take_away(screen, "i4sim.editor.viper");
     CHECK(screen.editing());
-    screen.click("i4sim.editor.run");
+    screen.click("i4sim.editor.from_start");
     screen.frames(10);
     screen.click("i4sim.hud.edit");
     take_away(screen, "i4sim.editor.kuka");
@@ -746,7 +770,7 @@ TEST_CASE("two windows that press EDIT in a run of one floor both keep their wor
     CHECK(one.session->status() == "Editing | MY FLOOR 1");
     CHECK(two.session->status() == "Editing | MY FLOOR 2");
     for (auto *screen : {&one, &two}) {
-        screen->click("i4sim.editor.run");
+        screen->click("i4sim.editor.from_start");
         screen->frames(10);
         screen->click("i4sim.hud.edit");
         take_away(*screen, "i4sim.editor.mover");
@@ -777,7 +801,7 @@ TEST_CASE("i4sim closes after EDIT: a changed copy is tried once more, one you o
             if (changed)
                 screen.click("i4sim.editor.columns", 1);
             if (running)
-                screen.click("i4sim.editor.run");
+                screen.click("i4sim.editor.from_start");
             screen.input.tap(Key::control);
             screen.frames();
             CHECK(shows(*screen.session, "i4sim.editor.exit"));
@@ -913,11 +937,11 @@ TEST_CASE("RUN after EDIT forgets the disruptions, the rules and the pause of th
     CHECK_FALSE(shows(*screen.session, parking));
 }
 
-TEST_CASE("the line about the stopped run goes with its editor and with a run that was still at its start") {
+TEST_CASE("the line about the paused run goes with its editor and with a run that was still at its start") {
     Screen screen(desktop);
     screen.open_editor();
-    const auto run_and_edit = [&](bool restarted) {
-        screen.click("i4sim.editor.run");
+    const auto run_and_edit = [&](std::string_view run, bool restarted) {
+        screen.click(run);
         screen.frames(20);
         if (restarted) {
             screen.input.tap(Key::r);
@@ -926,16 +950,21 @@ TEST_CASE("the line about the stopped run goes with its editor and with a run th
         }
         screen.click("i4sim.hud.edit");
         REQUIRE(screen.editing());
+        CHECK_FALSE(shows(*screen.session, "i4sim.editor.stopped"));
+        CHECK(shows(*screen.session, "i4sim.editor.paused") == !restarted);
+        CHECK(shows(*screen.session, "i4sim.editor.continue") == !restarted);
+        CHECK(shows(*screen.session, "i4sim.editor.from_start") == !restarted);
+        CHECK(shows(*screen.session, "i4sim.editor.run") == restarted);
     };
-    run_and_edit(false);
-    CHECK(shows(*screen.session, "i4sim.editor.stopped"));
-    run_and_edit(true);
-    CHECK_FALSE(shows(*screen.session, "i4sim.editor.stopped"));
-    run_and_edit(false);
-    CHECK(shows(*screen.session, "i4sim.editor.stopped"));
+    run_and_edit("i4sim.editor.run", false);
+    run_and_edit("i4sim.editor.from_start", true);
+    run_and_edit("i4sim.editor.run", false);
+    run_and_edit("i4sim.editor.continue", true);
+    run_and_edit("i4sim.editor.run", false);
     screen.leave_editor();
     screen.open_editor();
-    CHECK_FALSE(shows(*screen.session, "i4sim.editor.stopped"));
+    CHECK_FALSE(shows(*screen.session, "i4sim.editor.paused"));
+    CHECK(shows(*screen.session, "i4sim.editor.run"));
 }
 
 TEST_CASE("a mouse button that is still down from EDIT takes nothing along in the editor") {
@@ -1463,4 +1492,501 @@ TEST_CASE(
                         else
                             REQUIRE((box.min == at_the_top.min && box.max == at_the_top.max));
                     }
+}
+
+TEST_CASE("a shipped floor that pauses for EDIT and goes on is the run that never paused, at every tick") {
+    for (const std::string_view name : {"1680x960+.json", "1680x960-.json"}) {
+        CAPTURE(name);
+        PausedRun run(catalog / name);
+        run.frames(30);
+        REQUIRE(run.pause());
+        PausedRun straight(catalog / name);
+        straight.frames(30);
+        const auto generation = straight.controller.blueprint().generation();
+        CHECK_FALSE(run.controller.loaded());
+        CHECK_FALSE(run.controller.begin_frame(5));
+        REQUIRE(run.go_on());
+        CHECK(run.controller.simulation().blueprint().name == "MY FLOOR 1");
+        for (int frame = 0; frame < 40; ++frame) {
+            REQUIRE(run.controller.simulation().ticks() == straight.controller.simulation().ticks());
+            REQUIRE(run.controller.simulation().fingerprint() ==
+                    straight.controller.simulation().fingerprint());
+            run.frames(1);
+            straight.frames(1);
+        }
+        CHECK(run.controller.simulation().floor_changes().empty());
+        CHECK(run.camera.position == straight.camera.position);
+        CHECK(run.camera.pixels_per_unit == straight.camera.pixels_per_unit);
+        CHECK(run.controller.blueprint().generation() == generation);
+    }
+}
+
+TEST_CASE("CONTINUE keeps the speed, the rules, the clock and the disruptions, and counts a changed floor") {
+    PausedRun run(plain);
+    auto &controller = run.controller;
+    run.frames(200);
+    REQUIRE(controller.disrupt({DisruptionKind::producer_stop, 0, true}));
+    controller.time().slower();
+    controller.limit_ticks(2);
+    for (const std::string_view label : {"MOTION", "TRAFFIC", "PARKING TRAFFIC"}) {
+        CAPTURE(label);
+        const auto entries = controller.menu();
+        const auto row = std::ranges::find(entries, label, &kinetra::DebugEntry::label);
+        REQUIRE(row != entries.end());
+        row->action();
+    }
+    const bool parking = controller.simulation().motion_settings().parking_traffic;
+    REQUIRE(parking != MotionSettings{}.parking_traffic);
+    controller.run_frame(1.0 / 60, kinetra::SyntheticInput().tap(Key::e).next_frame(), run.camera);
+    const auto rate = controller.simulation().updates_per_second();
+    REQUIRE(rate == 400);
+    const auto before = controller.simulation().ticks();
+    const auto generation = controller.blueprint().generation();
+    controller.time().set_paused(true);
+    REQUIRE(run.pause());
+    const auto &draft = run.editor->draft().recorded();
+    const auto [columns, rows] = floor_size(draft);
+    const auto floor = std::get<Edit>(resize_floor(draft, columns + 1, rows)).floor;
+    REQUIRE(controller.continue_with(floor));
+    const auto &after = controller.simulation();
+    CHECK(controller.blueprint().aside() == nullptr);
+    CHECK(after.ticks() == before);
+    CHECK(after.running());
+    CHECK_FALSE(controller.time().paused());
+    CHECK(controller.time().speed() == 0.5);
+    CHECK(after.updates_per_second() == rate);
+    CHECK(after.motion_settings().parking_traffic == parking);
+    CHECK(after.disrupted(DisruptionKind::producer_stop, 0));
+    CHECK(after.floor_changes().size() == 1);
+    CHECK(controller.blueprint().generation() == generation + 1);
+    const auto middle = run.camera.position.x;
+    run.frames(1);
+    CHECK(after.ticks() > before);
+    CHECK_MESSAGE(run.camera.position.x == middle + 120, "the wider floor is fitted in the window");
+    CHECK(after.ticks() <= before + 2);
+}
+
+TEST_CASE("a refused CONTINUE says why and leaves the paused run as it was") {
+    PausedRun run(plain);
+    run.frames(200);
+    REQUIRE(run.pause());
+    const auto aside = run.controller.blueprint().aside();
+    const auto fingerprint = aside->fingerprint();
+    auto floor = run.editor->draft().recorded();
+    const auto &mover = aside->fleet().movers.at(0);
+    const auto cell = floor_cell(floor, mover.body.position);
+    REQUIRE(cell.has_value());
+    const Vec2 corner = cell_center(floor, *cell) - floor.cell_size / 2;
+    floor.zones.push_back({"in_the_way", corner, floor.cell_size});
+    CHECK_FALSE(run.controller.continue_with(floor));
+    CHECK(run.controller.message() == "A mover is there now.");
+    CHECK_FALSE(run.controller.loaded());
+    CHECK(run.controller.blueprint().aside() == aside);
+    floor.zones.pop_back();
+    floor.movers.at(1).id = floor.movers.at(0).id;
+    CHECK_FALSE(run.controller.continue_with(floor));
+    CHECK_FALSE(run.controller.message().empty());
+    REQUIRE(run.go_on());
+    CHECK(run.controller.message().empty());
+    CHECK(run.controller.simulation().fingerprint() == fingerprint);
+}
+
+TEST_CASE("only a run that is under way, without a scenario, is set aside, and RUN or leaving drops it") {
+    FactoryController controller(42, true, 200);
+    kinetra::Camera2D camera{.viewport = desktop};
+    CHECK(controller.set_aside() == nullptr);
+    REQUIRE(controller.load(scene));
+    controller.run_frame(0.5, {}, camera);
+    CHECK(controller.set_aside() == nullptr);
+    CHECK(controller.loaded());
+
+    auto floor = starting_floor("SHORT");
+    floor.time_cap = 1;
+    REQUIRE(controller.run(floor));
+    CHECK(controller.set_aside() == nullptr);
+    for (int frame = 0; frame < 10; ++frame)
+        controller.run_frame(1.0 / 60, {}, camera);
+    std::weak_ptr<const Simulation> aside = controller.set_aside();
+    CHECK_FALSE(aside.expired());
+    CHECK_FALSE(controller.run(Blueprint{}));
+    CHECK_FALSE(aside.expired());
+    REQUIRE(controller.run(floor));
+    CHECK(aside.expired());
+
+    for (int frame = 0; frame < 10; ++frame)
+        controller.run_frame(1.0 / 60, {}, camera);
+    aside = controller.set_aside();
+    CHECK_FALSE(aside.expired());
+    controller.drop_aside();
+    CHECK(aside.expired());
+    CHECK_THROWS_AS(controller.continue_with(floor), std::logic_error);
+
+    REQUIRE(controller.run(floor));
+    for (int frame = 0; frame < 90; ++frame)
+        controller.run_frame(1.0 / 60, {}, camera);
+    REQUIRE(controller.simulation().state() == RunState::finished);
+    CHECK(controller.set_aside() == nullptr);
+}
+
+TEST_CASE("CONTINUE after EDIT goes on where the run was, by mouse and touch at both sizes") {
+    for (const Hand hand : {hands.front(), hands.back()}) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        const auto store = memory_store();
+        keep_floor(store);
+        const auto before = kept_in(store).at(0);
+        Screen screen(hand.viewport, store), straight(hand.viewport, store);
+        screen.touch = hand.touch;
+        run_own(screen);
+        run_own(straight);
+        Watched paused(*screen.session), never(*straight.session);
+        screen.frames(60);
+        const auto stopped = paused.tick();
+        REQUIRE(stopped > 0);
+        screen.click("i4sim.hud.edit");
+        REQUIRE(screen.editing());
+        CHECK(shows(*screen.session, "i4sim.editor.paused"));
+        CHECK(unexplained(*screen.session) == 0);
+        screen.click("i4sim.editor.mover");
+        CHECK(unexplained(*screen.session) == 0);
+        screen.click("i4sim.editor.close");
+        screen.frames(100);
+        if (!shows(*screen.session, "i4sim.editor.columns"))
+            screen.click("i4sim.editor.size");
+        screen.click("i4sim.editor.columns", 1);
+        screen.click("i4sim.editor.undo");
+        CHECK(kept_in(store).at(0).floor->movers == before.floor->movers);
+        screen.click("i4sim.editor.continue");
+        REQUIRE(screen.session->status() == "MY FLOOR 1 | RUNNING");
+        CHECK(unexplained(*screen.session) == 0);
+        CHECK(paused.tick() > stopped);
+        CHECK_MESSAGE(paused.tick() < stopped + 100, "nothing ran while the floor was edited");
+        for (int look = 0; look < 8; ++look) {
+            while (never.tick() < paused.tick())
+                straight.frames(1);
+            while (paused.tick() < never.tick())
+                screen.frames(1);
+            if (never.tick() == paused.tick())
+                REQUIRE(never.places() == paused.places());
+            screen.frames(15);
+        }
+    }
+}
+
+TEST_CASE("a mover added to a paused run drives after CONTINUE, and the file keeps start places only") {
+    for (const Hand hand : {hands.front(), hands.back()}) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        const auto store = memory_store();
+        keep_floor(store);
+        const auto before = *kept_in(store).at(0).floor;
+        Screen screen(hand.viewport, store);
+        screen.touch = hand.touch;
+        run_own(screen);
+        screen.frames(60);
+        const auto movers = [&] {
+            return std::ranges::count_if(screen.session->explained().entries(), [](const auto &entry) {
+                return entry.card == "i4sim.object.mover";
+            });
+        };
+        const auto running = movers();
+        screen.click("i4sim.hud.edit");
+        screen.click("i4sim.editor.mover");
+        screen.click("i4sim.editor.copy");
+        const auto kept = *kept_in(store).at(0).floor;
+        REQUIRE(kept.movers.size() == before.movers.size() + 1);
+        for (std::size_t i = 0; i < before.movers.size(); ++i)
+            CHECK(kept.movers[i] == before.movers[i]);
+        screen.click("i4sim.editor.continue");
+        REQUIRE(screen.session->status() == "MY FLOOR 1 | RUNNING");
+        screen.frames(30);
+        CHECK(movers() == running + 1);
+        screen.click("i4sim.hud.edit");
+        REQUIRE(shows(*screen.session, "i4sim.editor.paused"));
+        screen.click("i4sim.editor.undo");
+        CHECK(kept_in(store).at(0).floor->movers == before.movers);
+        screen.click("i4sim.editor.continue");
+        screen.frames(3);
+        CHECK(movers() == running);
+    }
+}
+
+TEST_CASE("a finished run and a run with a scenario offer RUN only") {
+    const auto store = memory_store();
+    auto floor = starting_floor("ANY");
+    floor.time_cap = 1;
+    FloorFiles files(store);
+    auto file = files.fresh(floor);
+    REQUIRE(files.save(file, floor));
+    for (const bool scenario : {false, true}) {
+        CAPTURE(scenario);
+        Screen screen(desktop, store);
+        if (scenario)
+            run_shipped(screen, scene);
+        else {
+            run_own(screen);
+            screen.frames(120);
+            REQUIRE(shows(*screen.session, report_screen_card));
+            screen.input.tap(Key::escape);
+            screen.frames(3);
+        }
+        screen.click("i4sim.hud.edit");
+        REQUIRE(screen.session->status().starts_with("Editing | "));
+        CHECK(shows(*screen.session, "i4sim.editor.stopped"));
+        CHECK(shows(*screen.session, "i4sim.editor.run"));
+        CHECK_FALSE(shows(*screen.session, "i4sim.editor.continue"));
+        screen.click("i4sim.editor.run");
+        CHECK(screen.session->status().ends_with(" | RUNNING"));
+    }
+}
+
+TEST_CASE("a floor opened after a paused run was left knows nothing of that run") {
+    const auto store = memory_store();
+    keep_floor(store);
+    Screen screen(desktop, store);
+    run_own(screen);
+    screen.click("i4sim.hud.edit");
+    REQUIRE(shows(*screen.session, "i4sim.editor.continue"));
+    screen.leave_editor();
+    screen.open("i4sim.screen.own");
+    screen.click("i4sim.floor.edit");
+    REQUIRE(screen.editing());
+    CHECK_FALSE(shows(*screen.session, "i4sim.editor.continue"));
+    CHECK_FALSE(shows(*screen.session, "i4sim.editor.paused"));
+    CHECK(shows(*screen.session, "i4sim.editor.run"));
+}
+
+TEST_CASE("CONTINUE stays CONTINUE while the floor has problems, and goes on with them") {
+    Screen screen(desktop);
+    screen.open_editor();
+    screen.click("i4sim.editor.run");
+    screen.frames(120);
+    screen.click("i4sim.hud.edit");
+    take_away(screen, "i4sim.editor.viper");
+    REQUIRE(shows(*screen.session, "i4sim.editor.problems"));
+    screen.click("i4sim.editor.continue");
+    CHECK(screen.session->status() == "MY FLOOR 1 | RUNNING");
+}
+
+TEST_CASE("EDIT pauses a run whose cells are no round number and whose wall is thicker than one cell") {
+    auto floor = starting_floor("ODD CELLS");
+    const float side = 200.3f;
+    floor.cell_size = {side, side};
+    floor.dimension = {1802.7f, 1602.4f};
+    floor.zones.push_back({"block", {side * 7, side * 6}, {side * 2 - 1, side * 2 - 1}});
+    REQUIRE_NOTHROW(check_blueprint(floor));
+    Screen screen(desktop);
+    screen.session = create_floor_session({.run = floor}, 42, catalog, 200, screen.memory);
+    screen.frames(20);
+    REQUIRE(screen.session->status() == "ODD CELLS | RUNNING");
+    REQUIRE_NOTHROW(screen.click("i4sim.hud.edit"));
+    REQUIRE(screen.editing());
+    CHECK(shows(*screen.session, "i4sim.editor.paused"));
+    REQUIRE(shows(*screen.session, "i4sim.editor.continue"));
+    screen.click("i4sim.editor.continue");
+    CHECK(screen.session->status() == "MY FLOOR 1 | RUNNING");
+}
+
+TEST_CASE("after CONTINUE without one mover, no trail shows where another mover was") {
+    PausedRun run(plain);
+    auto &controller = run.controller;
+    for (const std::string_view label : {"LAYERS", "AIDS", "TRAIL", "ALL BODIES"}) {
+        CAPTURE(label);
+        const auto entries = controller.menu();
+        const auto row = std::ranges::find(entries, label, &kinetra::DebugEntry::label);
+        REQUIRE(row != entries.end());
+        if (label == "LAYERS" || !row->active())
+            row->action();
+    }
+    const auto watch = [&](int count) {
+        for (int frame = 0; frame < count; ++frame)
+            controller.run_frame(1.0 / 60, {}, run.camera, {.debug_mode = true});
+    };
+    watch(60);
+    REQUIRE(controller.trail(1) != nullptr);
+    const auto paused_at = controller.simulation().time();
+    const auto places = controller.trail(1)->points();
+    const std::vector<Vec2> own(places.begin(), places.end());
+    REQUIRE(own.size() > 10);
+    REQUIRE(run.pause());
+    const auto floor =
+        std::get<Edit>(delete_piece(run.editor->draft().recorded(), {PieceKind::mover, 0})).floor;
+    const auto stays = floor.movers.at(0).id;
+    REQUIRE(controller.continue_with(floor));
+    REQUIRE(controller.simulation().fleet().movers.at(0).definition.id == stays);
+    watch(5);
+    const auto *trail = controller.trail(0);
+    REQUIRE(trail != nullptr);
+    std::size_t strange = 0;
+    for (std::size_t i = 0; i < trail->points().size(); ++i)
+        if (trail->times()[i] < paused_at - 0.1)
+            strange += std::ranges::count(own, trail->points()[i]) == 0 ? std::size_t{1} : std::size_t{0};
+    CHECK(strange == 0);
+}
+
+TEST_CASE("a run goes on through several pauses, and UNDO reaches back over CONTINUE") {
+    PausedRun run(plain);
+    auto &controller = run.controller;
+    run.frames(60);
+    REQUIRE(run.pause());
+    FloorDraft draft(run.editor->draft().recorded());
+    const auto first = draft.recorded();
+    const auto [columns, rows] = floor_size(first);
+    std::uint64_t ticks = controller.blueprint().aside()->ticks();
+    std::size_t changes = 0;
+    const auto go_on = [&](std::size_t expected) {
+        REQUIRE(controller.continue_with(draft.recorded()));
+        CHECK(controller.simulation().ticks() == ticks);
+        CHECK(controller.simulation().floor_changes().size() == expected);
+        CHECK(controller.simulation().blueprint().dimension == draft.recorded().dimension);
+        run.frames(20);
+        CHECK(controller.simulation().ticks() > ticks);
+        ticks = controller.simulation().ticks();
+        auto held = controller.set_aside();
+        REQUIRE(held != nullptr);
+        REQUIRE_NOTHROW(draft.edit_run(std::move(held)));
+    };
+    draft.resize({columns + 1, rows});
+    go_on(++changes);
+    draft.resize({columns + 2, rows});
+    go_on(++changes);
+    go_on(changes);
+    draft.undo();
+    draft.undo();
+    REQUIRE(draft.recorded() == first);
+    go_on(++changes);
+    draft.redo();
+    draft.undo();
+    go_on(changes);
+}
+
+TEST_CASE("a restart after CONTINUE begins the changed floor at 0:00, as FROM 0:00 does") {
+    PausedRun run(plain);
+    run.frames(60);
+    REQUIRE(run.pause());
+    const auto &before = run.editor->draft().recorded();
+    const auto [columns, rows] = floor_size(before);
+    const auto floor = std::get<Edit>(resize_floor(before, columns + 1, rows)).floor;
+    REQUIRE(run.controller.continue_with(floor));
+    run.frames(10);
+    run.controller.restart();
+    CHECK(run.controller.simulation().ticks() == 0);
+    CHECK(run.controller.simulation().floor_changes().empty());
+    run.controller.time().set_paused(false);
+    FactoryController fresh{42, true, 200};
+    REQUIRE(fresh.run(floor));
+    kinetra::Camera2D camera{.viewport = desktop};
+    for (int frame = 0; frame < 30; ++frame) {
+        run.frames(1);
+        fresh.run_frame(1.0 / 60, {}, camera);
+        REQUIRE(run.controller.simulation().ticks() == fresh.simulation().ticks());
+        REQUIRE(run.controller.simulation().fingerprint() == fresh.simulation().fingerprint());
+    }
+    CHECK(fresh.simulation().ticks() > 50);
+}
+
+TEST_CASE("back to the editor through the settings of a run pauses it as EDIT does") {
+    for (const Hand hand : {hands.front(), hands.back()}) {
+        CAPTURE(hand.viewport.x);
+        Screen screen(hand.viewport);
+        screen.touch = hand.touch;
+        screen.open_editor();
+        screen.click("i4sim.editor.run");
+        screen.frames(60);
+        Watched watched(*screen.session);
+        screen.frames(1);
+        const auto ran = watched.tick();
+        screen.input.tap(Key::control);
+        screen.frames();
+        screen.click("i4sim.editor.back");
+        REQUIRE(screen.editing());
+        CHECK(shows(*screen.session, "i4sim.editor.paused"));
+        CHECK_FALSE(shows(*screen.session, "i4sim.settings.panel"));
+        const auto stopped = watched.tick();
+        CHECK(stopped >= ran);
+        screen.frames(100);
+        CHECK(watched.tick() == stopped);
+        screen.click("i4sim.editor.continue");
+        REQUIRE(screen.session->status() == "MY FLOOR 1 | RUNNING");
+        screen.frames(10);
+        CHECK(watched.tick() > stopped);
+        CHECK(watched.tick() < stopped + 100);
+    }
+}
+
+TEST_CASE("a paused run goes on under the new name when another window changed its floor meanwhile") {
+    const auto store = memory_store();
+    keep_floor(store);
+    Screen screen(desktop, store), other(desktop, store);
+    run_own(screen);
+    screen.frames(60);
+    Watched watched(*screen.session);
+    screen.click("i4sim.hud.edit");
+    REQUIRE(shows(*screen.session, "i4sim.editor.continue"));
+    const auto stopped = watched.tick();
+    other.open("i4sim.screen.own");
+    other.click("i4sim.floor.edit");
+    take_away(other, "i4sim.editor.viper");
+    take_away(screen, "i4sim.editor.kuka");
+    screen.click("i4sim.editor.continue");
+    CHECK(screen.session->status() == "MY FLOOR 2 | RUNNING");
+    CHECK(watched.tick() > stopped);
+    const auto kept = kept_in(store);
+    REQUIRE(kept.size() == 2);
+    for (const auto &file : kept) {
+        CAPTURE(file.name);
+        CHECK(stands(file, Model::kuka) == (file.name == "MY FLOOR 1"));
+        CHECK(stands(file, Model::viper) == (file.name == "MY FLOOR 2"));
+    }
+}
+
+TEST_CASE("trails stay after a pause without a change, and a new run starts without them") {
+    PausedRun run(plain);
+    auto &controller = run.controller;
+    for (const std::string_view label : {"LAYERS", "AIDS", "TRAIL", "ALL BODIES"}) {
+        const auto entries = controller.menu();
+        const auto row = std::ranges::find(entries, label, &kinetra::DebugEntry::label);
+        REQUIRE(row != entries.end());
+        if (label == "LAYERS" || !row->active())
+            row->action();
+    }
+    run.frames(60);
+    REQUIRE(controller.trail(0) != nullptr);
+    const auto seen = controller.trail(0)->points().size();
+    REQUIRE(seen > 10);
+    REQUIRE(run.pause());
+    REQUIRE(run.go_on());
+    REQUIRE(controller.trail(0) != nullptr);
+    CHECK(controller.trail(0)->points().size() == seen);
+    REQUIRE(run.pause());
+    REQUIRE(controller.run(run.editor->draft().recorded()));
+    CHECK(controller.trail(0) == nullptr);
+    run.frames(5);
+    REQUIRE(controller.trail(0) != nullptr);
+    controller.restart();
+    CHECK(controller.trail(0) == nullptr);
+}
+
+TEST_CASE("the view stays after CONTINUE when a wall fills the last cell of a floor with uneven cells") {
+    auto floor = starting_floor("ODD CELLS");
+    floor.cell_size = {200.3f, 200.3f};
+    floor.dimension = {1802.7f, 1602.4f};
+    FactoryController controller{42, true, 200};
+    REQUIRE(controller.run(floor));
+    kinetra::Camera2D camera{.viewport = desktop};
+    const auto frames = [&](int count) {
+        for (int frame = 0; frame < count; ++frame)
+            controller.run_frame(1.0 / 60, {}, camera);
+    };
+    frames(20);
+    camera.position += Vec2{100, 50};
+    camera.pixels_per_unit *= 2;
+    const auto place = camera.position;
+    const auto zoom = camera.pixels_per_unit;
+    REQUIRE(controller.set_aside() != nullptr);
+    REQUIRE(controller.continue_with(std::get<Edit>(place_wall(floor, 71)).floor));
+    REQUIRE(controller.simulation().floor_changes().size() == 1);
+    frames(5);
+    CHECK(camera.position == place);
+    CHECK(camera.pixels_per_unit == zoom);
 }

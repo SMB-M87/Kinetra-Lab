@@ -266,6 +266,43 @@ TEST_CASE("the editor draws every piece in its own cell at both sizes") {
     }
 }
 
+TEST_CASE("the movers of a paused run are drawn where they stand, and at their start once it is gone") {
+    for (const Vec2 size : {Vec2{1280, 720}, Vec2{390, 844}}) {
+        CAPTURE(size.x);
+        Simulation run(starting_floor("MY FLOOR 1"), 42);
+        run.run();
+        for (int i = 0; i < 1000; ++i)
+            run.tick();
+        const auto held = std::make_shared<const Simulation>(std::move(run));
+        Picture picture(int(size.x), int(size.y));
+        picture.editor.hold_run(held);
+        picture.draw();
+        const auto standing = picture.editor.draft().standing().movers;
+        const auto starts = picture.editor.draft().recorded().movers;
+        const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+        const auto pixel = [&](Vec2 corner) {
+            return picture.editor.screen_point(picture.editor.layout(size, GifButton::shown), corner + half);
+        };
+        std::size_t left = 0;
+        for (std::size_t i = 0; i < starts.size(); ++i) {
+            CAPTURE(i);
+            CHECK(picture.shows(pixel(standing[i].position), mover_color::normal));
+            const auto far = [&](const MoverDefinition &mover) {
+                return kinetra::distance(mover.position, starts[i].position) > 170;
+            };
+            if (std::ranges::all_of(standing, far)) {
+                ++left;
+                CHECK_FALSE(picture.shows(pixel(starts[i].position), mover_color::normal));
+            }
+        }
+        CHECK(left > 0);
+        picture.editor.let_run_go();
+        picture.draw();
+        for (const auto &mover : starts)
+            CHECK(picture.shows(pixel(mover.position), mover_color::normal));
+    }
+}
+
 TEST_CASE("a selected piece, a refused cell and a problem each have their outline") {
     Picture picture(1280, 720);
     picture.draw();
@@ -559,7 +596,7 @@ TEST_CASE("the longest name ends in dots inside its card and the grown card, at 
     }
 }
 
-TEST_CASE("EDIT is drawn in a run, and the line about the stopped run in the editor, at both sizes") {
+TEST_CASE("EDIT is drawn in a run, and the line about the paused run in the editor, at both sizes") {
     for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
         CAPTURE(size.x);
         Runtime runtime("i4sim edit a run", int(size.x), int(size.y));
@@ -595,9 +632,11 @@ TEST_CASE("EDIT is drawn in a run, and the line about the stopped run in the edi
         CHECK(shown_in("i4sim.hud.edit", colors.accent));
         screen.click("i4sim.hud.edit");
         draw();
-        CHECK(shown_in("i4sim.editor.stopped", colors.accent));
-        CHECK(shown_in("i4sim.editor.stopped", colors.surface));
-        CHECK(shown_in("i4sim.editor.run", colors.accent));
+        CHECK(shown_in("i4sim.editor.paused", colors.on));
+        CHECK(shown_in("i4sim.editor.paused", colors.surface));
+        CHECK(shown_in("i4sim.editor.continue", colors.accent));
+        CHECK(shown_in("i4sim.editor.from_start", colors.bright));
+        CHECK_FALSE(shown_in("i4sim.editor.from_start", colors.accent));
     }
 }
 
@@ -644,7 +683,7 @@ TEST_CASE("at 320 wide EDIT is drawn whole in a run, and the toolbar's words fit
     }
 }
 
-TEST_CASE("the line in the editor gives the time of the run that EDIT stopped, counted from its restart") {
+TEST_CASE("the line in the editor gives the time of the run that EDIT paused, counted from its restart") {
     constexpr double ticks_per_second = 200;
     for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
         CAPTURE(size.x);
@@ -681,20 +720,24 @@ TEST_CASE("the line in the editor gives the time of the run that EDIT stopped, c
                 REQUIRE(rect.has_value());
                 return *rect;
             };
-            line = pixels_in(runtime, place("i4sim.editor.stopped"));
-            run = pixels_in(runtime, place("i4sim.editor.run"));
+            line = pixels_in(runtime, place("i4sim.editor.paused"));
+            run = pixels_in(runtime, place("i4sim.editor.continue"));
             screen.session->attach_log(nullptr);
         }
         CAPTURE(seconds);
         REQUIRE(seconds > 2);
         REQUIRE(seconds < 3);
-        const auto drawn_at = [&](double stopped) {
+        const auto drawn_at = [&](double at) {
             Picture picture(int(size.x), int(size.y));
             picture.editor.label({"MY FLOOR 1", "saved at your first change", FloorKept::untouched});
-            picture.editor.run_stopped(stopped);
+            Simulation held(starting_floor("MY FLOOR 1"), 42);
+            held.run();
+            while (held.time() < at)
+                held.tick();
+            picture.editor.hold_run(std::make_shared<const Simulation>(std::move(held)));
             picture.draw();
             const auto layout = picture.editor.layout(size, GifButton::shown);
-            return std::pair{pixels_in(picture.runtime, layout.stopped.value()),
+            return std::pair{pixels_in(picture.runtime, layout.run_line.value()),
                              pixels_in(picture.runtime, layout.run)};
         };
         const auto [same_line, same_run] = drawn_at(seconds);

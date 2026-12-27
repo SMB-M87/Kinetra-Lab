@@ -47,6 +47,10 @@ class ViewControl {
         selected_producer_.reset();
         selected_aisle_.reset();
     }
+    void forget_run() {
+        forget_selection();
+        trails_.clear();
+    }
 
     bool camera_locked() const { return camera_locked_; }
     void toggle_camera_lock() { camera_locked_ = !camera_locked_; }
