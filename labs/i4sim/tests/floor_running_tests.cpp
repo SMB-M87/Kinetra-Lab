@@ -1697,8 +1697,8 @@ TEST_CASE("the report is one line taller after CONTINUE on a changed floor, and 
             REQUIRE(card.has_value());
             return card->size.y;
         };
-        const float plain = report_height(false, false, false);
-        CHECK(report_height(true, false, false) == plain);
+        const float unchanged = report_height(false, false, false);
+        CHECK(report_height(true, false, false) == unchanged);
         const float changed = report_height(true, true, false), afresh = report_height(true, true, true);
         CHECK(changed - afresh > 8);
         CHECK(changed - afresh < 24);
