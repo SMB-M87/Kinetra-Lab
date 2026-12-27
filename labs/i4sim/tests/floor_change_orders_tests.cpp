@@ -1659,6 +1659,30 @@ TEST_CASE("the report keeps the distance, waiting and time of a mover that went"
                                                 ((count + 5) * last.seconds + start - 6 * later.seconds)));
 }
 
+TEST_CASE("the report tells when the floor changed, in the time of the run, also after a restored snapshot") {
+    const auto without_first = [](const Simulation &run) {
+        return deleted(draft_of(run), run.fleet().movers.front().definition.id);
+    };
+    auto run = factory("1680x960+");
+    CHECK(run_report(run).floor_changed_at.empty());
+    tick(run, 300);
+    CHECK(run_report(changed_floor(run, draft_of(run))).floor_changed_at.empty());
+    std::vector<double> times{run.time()};
+    auto once = changed_floor(run, without_first(run));
+    CHECK(run_report(once).floor_changed_at == times);
+    auto motion = once.motion_settings();
+    REQUIRE(motion.steps_per_second != 50);
+    motion.steps_per_second = 50;
+    once.configure_motion(motion);
+    tick(once, 100);
+    REQUIRE(once.time() == doctest::Approx(times.front() + 2));
+    times.push_back(once.time());
+    auto twice = changed_floor(once, without_first(once));
+    tick(twice, 10);
+    CHECK(run_report(twice).floor_changed_at == times);
+    CHECK(run_report(restored(snapshot_of(twice))).floor_changed_at == times);
+}
+
 TEST_CASE("the summary lists the orders without a mover, and finished ones without the mover that is gone") {
     auto run = factory("1680x960+");
     tick(run, 6 * minute);

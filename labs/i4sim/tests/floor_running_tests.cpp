@@ -1515,6 +1515,7 @@ TEST_CASE("a shipped floor that pauses for EDIT and goes on is the run that neve
             straight.frames(1);
         }
         CHECK(run.controller.simulation().floor_changes().empty());
+        CHECK(run_report(run.controller.simulation()).floor_changed_at.empty());
         CHECK(run.camera.position == straight.camera.position);
         CHECK(run.camera.pixels_per_unit == straight.camera.pixels_per_unit);
         CHECK(run.controller.blueprint().generation() == generation);
@@ -1670,6 +1671,37 @@ TEST_CASE("CONTINUE after EDIT goes on where the run was, by mouse and touch at 
                 REQUIRE(never.places() == paused.places());
             screen.frames(15);
         }
+    }
+}
+
+TEST_CASE("the report is one line taller after CONTINUE on a changed floor, and as before without a change") {
+    for (const Hand hand : {hands.front(), hands.back()}) {
+        CAPTURE(hand.viewport.x);
+        const auto report_height = [&](bool pause, bool change, bool afresh) {
+            const auto store = memory_store();
+            keep_floor(store);
+            Screen screen(hand.viewport, store);
+            screen.touch = hand.touch;
+            run_own(screen);
+            if (pause) {
+                screen.click("i4sim.hud.edit");
+                if (change) {
+                    if (!shows(*screen.session, "i4sim.editor.columns"))
+                        screen.click("i4sim.editor.size");
+                    screen.click("i4sim.editor.columns", 1);
+                }
+                screen.click(afresh ? "i4sim.editor.from_start" : "i4sim.editor.continue");
+            }
+            screen.click(report_button_card);
+            const auto card = rect_of(*screen.session, report_screen_card);
+            REQUIRE(card.has_value());
+            return card->size.y;
+        };
+        const float plain = report_height(false, false, false);
+        CHECK(report_height(true, false, false) == plain);
+        const float changed = report_height(true, true, false), afresh = report_height(true, true, true);
+        CHECK(changed - afresh > 8);
+        CHECK(changed - afresh < 24);
     }
 }
 
