@@ -21,6 +21,7 @@ using editor_style::stop_share;
 using ui::Rect;
 
 constexpr Color grid_color{0.215f, 0.24f, 0.275f};
+constexpr Color note_fill{0.172f, 0.145f, 0.086f};
 constexpr Color piece_selection = mover_color::selection;
 constexpr int dashes = 7;
 constexpr std::array hatch{0.25f, 0.5f, 0.75f, 1.f};
@@ -325,15 +326,9 @@ void draw_run_line(const Look &look, Rect box, const RunLine &words) {
     pen.text(then, {{inside.left(), top + line}, {inside.size.x, line}}, scale, colors.text);
 }
 
-void draw_piece_card(const Look &look, const PieceCard &card) {
+void draw_piece_sentence(const Look &look, const PieceCard &card, FloorTool tool, bool station) {
     const auto &[pen, runtime, layout, draft, unit, pointer] = look;
     const auto &colors = look.colors();
-    const Piece piece = draft.selected().value();
-    const auto tool = tool_of(draft.shown(), piece);
-    const bool station = piece.kind == PieceKind::station;
-    pen.panel(card.panel, upper(piece_id(draft.shown(), piece)), unit);
-    pen.text("×", card.close, editor_style::large * unit, look.lit(card.close) ? colors.bright : colors.dim,
-             Align::middle);
     const Vec2 from = card.panel.corner;
     const float right = card.panel.right() - 8 * unit, line = editor_style::line * unit;
     const auto row = [&](float x, float y) {
@@ -354,6 +349,45 @@ void draw_piece_card(const Look &look, const PieceCard &card) {
                  editor_style::small * unit * 1.05f, colors.dim);
     if (layout.wide)
         pen.text("Drag it to move it.", row(10, 177), editor_style::small * unit * 1.05f, colors.dim);
+}
+
+void draw_note(const Look &look, const NoteBox &note) {
+    const auto &pen = look.pen;
+    const auto &colors = look.colors();
+    const float unit = look.unit, line = editor_style::line * unit, body = editor_style::body * unit;
+    pen.frame(note.rect, note.warns ? note_fill : colors.surface,
+              note.warns ? colors.warning : colors.border);
+    const Rect inside = ui::inset(note.rect, {10 * unit, look.layout.wide ? 9 * unit : 4 * unit});
+    Rect at{inside.corner, {inside.size.x, line}};
+    if (!look.layout.wide)
+        at.corner.y = note.rect.center().y - line * float(note.title.size() + note.detail.size()) / 2;
+    const auto write = [&](const std::vector<std::string> &lines, Color color) {
+        for (const auto &text : lines) {
+            pen.text(text, at, body, color);
+            at.corner.y += line;
+        }
+    };
+    write(note.title, note.warns ? colors.warning : colors.bright);
+    write(note.detail, colors.text);
+}
+
+void draw_piece_card(const Look &look, const PieceCard &card) {
+    const auto &[pen, runtime, layout, draft, unit, pointer] = look;
+    const auto &colors = look.colors();
+    const Piece piece = draft.selected().value();
+    const auto tool = tool_of(draft.shown(), piece);
+    const bool station = piece.kind == PieceKind::station;
+    pen.panel(card.panel, {}, unit);
+    const float name_left = card.panel.left() + 10 * unit;
+    pen.name(upper(piece_id(draft.shown(), piece)),
+             {{name_left, card.panel.top()}, {card.close.left() - name_left, editor_style::title_bar * unit}},
+             editor_style::body * unit, editor_style::body * unit, colors.bright);
+    pen.text("×", card.close, editor_style::large * unit, look.lit(card.close) ? colors.bright : colors.dim,
+             Align::middle);
+    if (card.note)
+        draw_note(look, *card.note);
+    else
+        draw_piece_sentence(look, card, tool, station);
     const float label = (layout.wide ? editor_style::small : editor_style::body) * unit;
     pen.button(card.turn, "TURN", label, station && look.lit(card.turn),
                station ? colors.bright : colors.dim);
@@ -446,9 +480,12 @@ void FloorEditor::explain(ui::Frame &frame, Vec2 viewport, GifButton gif) const 
         frame.explain(layout.size_text, "i4sim.editor.size");
     } else if (!size_open_)
         frame.explain(layout.size_text, "i4sim.editor.status");
-    if (const auto card = piece_card(layout, draft_))
+    if (const auto card = this->card(layout)) {
         frame.explain(card->panel, "i4sim.editor.piece");
-    if (const auto list = problem_list(layout, draft_))
+        if (card->note)
+            frame.explain(card->note->rect, "i4sim.editor.deletion");
+    }
+    if (const auto list = problems(layout))
         frame.explain(list->panel, "i4sim.editor.problems");
     for (const auto &control : controls(layout))
         frame.explain(control.rect, control.card);
@@ -512,9 +549,9 @@ void FloorEditor::draw(Runtime &runtime, GifButton gif, std::optional<Vec2> poin
     draw_tools(look);
     draw_size(look, size_open_, counts());
     draw_commands(look, run_label());
-    if (const auto card = piece_card(layout, draft_))
+    if (const auto card = this->card(layout))
         draw_piece_card(look, *card);
-    if (const auto list = problem_list(layout, draft_))
+    if (const auto list = problems(layout))
         draw_problems(look, *list);
     if (layout.wide)
         pen.text(status(), layout.status, editor_style::large * unit, mover_color::selection);
