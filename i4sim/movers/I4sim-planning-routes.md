@@ -75,7 +75,7 @@ A mover that waits for its planned departure does not wait for anybody, so it ge
 | Something else gave it another route: make way, or a heatmap switch | `plans_rerouted` |
 | It had no plan, and a place came free | `plans_retried` |
 
-The fifth is checked in every tick. A route along the same way, a few millimeters beside it, leaves the plan alone. Otherwise make way would be planned back again and again.
+The fifth is checked in every tick. A route along the same way leaves the plan alone. Otherwise make way would be planned back again and again.
 
 ## Without a plan
 
