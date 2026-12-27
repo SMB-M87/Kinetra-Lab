@@ -1515,6 +1515,7 @@ TEST_CASE("a shipped floor that pauses for EDIT and goes on is the run that neve
             straight.frames(1);
         }
         CHECK(run.controller.simulation().floor_changes().empty());
+        CHECK(run_report(run.controller.simulation()).floor_changed_at.empty());
         CHECK(run.camera.position == straight.camera.position);
         CHECK(run.camera.pixels_per_unit == straight.camera.pixels_per_unit);
         CHECK(run.controller.blueprint().generation() == generation);
@@ -1671,6 +1672,76 @@ TEST_CASE("CONTINUE after EDIT goes on where the run was, by mouse and touch at 
             screen.frames(15);
         }
     }
+}
+
+TEST_CASE("the report is one line taller after CONTINUE on a changed floor, and as before without a change") {
+    for (const Hand hand : {hands.front(), hands.back()}) {
+        CAPTURE(hand.viewport.x);
+        const auto report_height = [&](bool pause, bool change, bool afresh) {
+            const auto store = memory_store();
+            keep_floor(store);
+            Screen screen(hand.viewport, store);
+            screen.touch = hand.touch;
+            run_own(screen);
+            if (pause) {
+                screen.click("i4sim.hud.edit");
+                if (change) {
+                    if (!shows(*screen.session, "i4sim.editor.columns"))
+                        screen.click("i4sim.editor.size");
+                    screen.click("i4sim.editor.columns", 1);
+                }
+                screen.click(afresh ? "i4sim.editor.from_start" : "i4sim.editor.continue");
+            }
+            screen.click(report_button_card);
+            const auto card = rect_of(*screen.session, report_screen_card);
+            REQUIRE(card.has_value());
+            return card->size.y;
+        };
+        const float plain = report_height(false, false, false);
+        CHECK(report_height(true, false, false) == plain);
+        const float changed = report_height(true, true, false), afresh = report_height(true, true, true);
+        CHECK(changed - afresh > 8);
+        CHECK(changed - afresh < 24);
+    }
+}
+
+TEST_CASE("the report gives the moment that the editor showed at the pause, and leaves out a pause without a "
+          "change") {
+    PausedRun run(plain);
+    const auto &simulation = run.controller.simulation();
+    const auto report_line = [&] {
+        const auto subtitle = end_report_screen(run_report(simulation)).subtitle;
+        const auto at = subtitle.find('\n');
+        return at == std::string::npos ? std::string() : subtitle.substr(at + 1);
+    };
+    const auto pause_and_go_on = [&](bool widen) {
+        REQUIRE(run.pause());
+        const std::string paused = run.editor->paused_text();
+        REQUIRE(paused.starts_with("Paused at "));
+        auto floor = run.editor->draft().recorded();
+        if (widen) {
+            const auto [columns, rows] = floor_size(floor);
+            floor = std::get<Edit>(resize_floor(floor, columns + 1, rows)).floor;
+        }
+        REQUIRE(run.controller.continue_with(floor));
+        return paused.substr(std::string_view("Paused at ").size());
+    };
+    run.frames(70);
+    pause_and_go_on(false);
+    CHECK(report_line().empty());
+    run.frames(70);
+    const auto first = pause_and_go_on(true);
+    CHECK(first == "0:02.");
+    CHECK(report_line() == "Floor changed at " + first);
+    run.frames(130);
+    pause_and_go_on(false);
+    CHECK(report_line() == "Floor changed at " + first);
+    const auto last = pause_and_go_on(true);
+    CHECK(last == "0:04.");
+    run.frames(70);
+    CHECK(report_line() == "Floor changed 2 times, last at " + last);
+    run.controller.restart();
+    CHECK(report_line().empty());
 }
 
 TEST_CASE("a mover added to a paused run drives after CONTINUE, and the file keeps start places only") {

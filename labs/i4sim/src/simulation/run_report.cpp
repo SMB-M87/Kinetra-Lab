@@ -183,6 +183,8 @@ RunReport run_report(const Simulation &simulation) {
     report.throughput = throughput_of(simulation);
     report.presence = presence_of(simulation);
     report.disruptions = recoveries(simulation);
+    for (const auto &change : simulation.floor_changes())
+        report.floor_changed_at.push_back(simulation.time_at(change.tick));
     for (std::size_t i = 0; i < movers.size(); ++i) {
         const auto &mover = movers[i];
         report.movers.push_back(
