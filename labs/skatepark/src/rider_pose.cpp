@@ -345,13 +345,14 @@ RiderFigure::Aim RiderFigure::kept_out(const kinetra::SolidScene &scene, Vec3 we
     const auto blocked = [&](Vec3 place, float radius) {
         return scene.sweep(aim.pelvis, aim.pelvis + place, radius).has_value();
     };
+    constexpr float nearly = body::head_radius - wall_gap;
     Vec3 next = head + way;
-    if (kinetra::length(last - wanted) - kinetra::length(next - wanted) < worth_moving &&
-        !blocked(last, body::head_radius - wall_gap)) {
+    const float nearer = kinetra::length(last - wanted) - kinetra::length(next - wanted);
+    if ((nearer < worth_moving || blocked(next, nearly)) && !blocked(last, nearly)) {
         next = last;
         for (float share = 0.5f; share >= smallest_share; share /= 2)
-            if (const Vec3 nearer = kinetra::lerp(last, head, share); !blocked(nearer, body::head_radius)) {
-                next = nearer;
+            if (const Vec3 part = kinetra::lerp(last, head, share); !blocked(part, body::head_radius)) {
+                next = part;
                 break;
             }
     }
