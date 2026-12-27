@@ -26,6 +26,7 @@ constexpr float start_room = 0.8f;
 constexpr int start_tries = 200, wide_berth = 3;
 constexpr float berth_weight = 0.1f;
 constexpr float neighbour_reach = 1.1f;
+constexpr float shortest_way_out = 1.9f, longest_way_out = 5, straight_enough = 0.7f;
 constexpr std::array run_ups{2.f, 3.f, 4.f, 5.f, 6.f, 8.f};
 
 float cell_for(Vec2 room) {
@@ -204,6 +205,21 @@ std::optional<Vec2> Lines::resting_place(Vec2 near, float reach, std::mt19937 &r
     if (places.empty())
         return std::nullopt;
     return places[static_cast<std::size_t>(kinetra::uniform_index(random, static_cast<int>(places.size())))];
+}
+
+std::vector<Vec2> Lines::straight_on(Vec2 from, Vec2 way) const {
+    std::vector<Vec2> goals;
+    if (!level(from))
+        return goals;
+    const Vec2 start = on_grid(from), elbows{Line::elbow_room, Line::elbow_room};
+    for (const auto &there : level_) {
+        const float far = kinetra::distance(from, there.place);
+        if (there.up >= flat_enough && far >= shortest_way_out && far <= longest_way_out &&
+            std::abs(kinetra::dot(there.place - from, way)) >= straight_enough * far &&
+            grid_.clear(start, on_grid(there.place), elbows))
+            goals.push_back(there.place);
+    }
+    return goals;
 }
 
 std::vector<Spot> Lines::starts(std::size_t count, std::mt19937 &random,

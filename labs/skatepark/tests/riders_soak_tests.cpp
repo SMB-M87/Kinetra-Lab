@@ -6,6 +6,14 @@
 using namespace skatepark;
 using namespace skatepark::testing;
 
+void three_riders_keep_moving(std::uint32_t seed) {
+    CAPTURE(seed);
+    Watch watch(bump_aslant(12), 3, seed);
+    REQUIRE(watch.riders.count() == 3);
+    watch.go(60);
+    watch.check_ride();
+}
+
 TEST_CASE("Eight riders ride the reference park for ten minutes and use every kind of part") {
     Watch watch(reference_park(), 8, 1);
     REQUIRE(watch.riders.count() == 8);
@@ -80,6 +88,19 @@ TEST_CASE("Three riders who share the only part all ride it within a minute, and
     }
 }
 
+TEST_CASE("Whoever is held up rolls straight out, ahead or behind, before 5 s") {
+    three_riders_keep_moving(213);
+    three_riders_keep_moving(241);
+}
+
+TEST_CASE("Whoever stands still thinks a plan through to its end and leaves before 5 s") {
+    three_riders_keep_moving(49);
+}
+
+TEST_CASE("Whoever rolled off the floor on a short move tries the other way, and leaves before 5 s") {
+    three_riders_keep_moving(282);
+}
+
 TEST_CASE("Riders who fill a small floor keep moving, as on a large one") {
     for (const float side : {9.f, 12.f})
         for (const std::uint32_t seed : {1u, 2u, 3u}) {
@@ -90,6 +111,26 @@ TEST_CASE("Riders who fill a small floor keep moving, as on a large one") {
             watch.go(60);
             watch.check_ride();
         }
+}
+
+TEST_CASE("Two riders on a bare floor of 8 by 8 m keep moving, whichever way they are dealt") {
+    for (std::uint32_t seed = 1; seed <= 8; ++seed) {
+        CAPTURE(seed);
+        Watch watch({ground(8, 8)}, 8, seed);
+        REQUIRE(watch.riders.count() == 2);
+        watch.go(60);
+        watch.check_ride();
+    }
+}
+
+TEST_CASE("Riders on a floor too narrow to turn on keep moving") {
+    for (const std::uint32_t seed : {1u, 84u, 93u, 116u}) {
+        CAPTURE(seed);
+        Watch watch({ground(40, 3)}, 8, seed);
+        REQUIRE(watch.riders.count() > 1);
+        watch.go(60);
+        watch.check_ride();
+    }
 }
 
 TEST_CASE("Eight riders keep moving between twelve parts nobody drew") {

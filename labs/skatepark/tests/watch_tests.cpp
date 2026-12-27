@@ -1234,10 +1234,15 @@ TEST_CASE("The free camera stays near the park and above the ground") {
 }
 
 TEST_CASE("The cameras never enter concrete on a short random flight" * doctest::test_suite("long")) {
-    skatepark::testing::Flight flight;
-    flight.fly(with_wall(), 7, 40);
-    CHECK(flight.near > 0);
-    CHECK(flight.closest > skatepark::look::camera_radius * 0.45f);
+    int near = 0;
+    for (std::uint32_t seed = 1; seed <= 8; ++seed) {
+        CAPTURE(seed);
+        skatepark::testing::Flight flight;
+        flight.fly(with_wall(), seed, 40);
+        CHECK(flight.closest > skatepark::look::camera_radius * 0.45f);
+        near += flight.near;
+    }
+    CHECK(near > 0);
 }
 
 TEST_CASE("Watching on slow frames lowers the detail and tells it, a capture never does") {

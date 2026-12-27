@@ -107,7 +107,7 @@ class Riders {
         RideControls given{};
         kinetra::Vec2 start{};
         Stay stay{};
-        bool yet_to_ride{};
+        bool yet_to_ride{}, no_floor_ahead{}, no_floor_behind{};
     };
     enum class Verdict { going, failed, succeeded };
 
@@ -122,7 +122,8 @@ class Riders {
     bool looks_free(const Planned &rider, kinetra::Vec2 from, kinetra::Vec2 to, float speed,
                     std::uint64_t leaves) const;
     std::optional<Plan> plan_escape(const Planned &rider, kinetra::Vec2 place, std::uint64_t leaves);
-    Plan plan_wriggle(std::uint64_t turn);
+    std::optional<Plan> plan_straight_on(const Planned &rider, const Rider &from);
+    Plan plan_wriggle(const Planned &rider, std::uint64_t turn);
     bool near_a_climb(const Planned &rider, kinetra::Vec2 place) const;
     std::optional<Plan> idea(Planned &rider, const Rider &from);
     std::uint64_t held_up(const Planned &rider) const;
@@ -131,12 +132,17 @@ class Riders {
     void choose_way(Plan &plan, const Rider &from);
     int stand_on(Planned &rider, std::uint64_t until, int steps);
     void postpone(Planned &rider);
-    void put_off(Planned &rider, std::uint64_t handover);
+    std::uint64_t lead(const Planned &rider) const;
+    void take_time(Planned &rider);
+    void leave_at(Planned &rider, std::uint64_t handover);
     void miss(Planned &rider, const Plan &plan);
     void begin(Planned &rider);
     bool hand_over(const Planned &rider, Rehearsal &thought) const;
     bool stops_elsewhere(const Planned &rider, Rehearsal &thought);
+    bool off_the_floor(const Rider &rider) const;
     bool goes_well(Rehearsal &thought) const;
+    bool leads_on(const Rider &rests) const;
+    bool near_a_start(const Planned &rider, kinetra::Vec2 place) const;
     bool room_for(const Planned &rider, const Rehearsal &thought) const;
     static void book(Rehearsal &thought, std::uint64_t now);
     Verdict rehearse(const Planned &rider, Rehearsal &thought) const;
