@@ -154,7 +154,9 @@ class ParkWatch final : public WatchSession {
         const bool casts = runtime.renderer().shadows_available();
         if (std::exchange(device_casts_shadows_, casts) != casts)
             show_riders();
+        const auto prepared = std::chrono::steady_clock::now() - begun_at_;
         runtime.begin(scene_.light.horizon);
+        const auto drawn_from = std::chrono::steady_clock::now();
         runtime.draw(scene_, camera_.eye(runtime.camera.viewport));
         if (watched_.frame_times) {
             const auto viewport = runtime.camera.viewport;
@@ -162,7 +164,8 @@ class ParkWatch final : public WatchSession {
                                       watch_frame_times_origin(viewport));
         }
         screen_frame(guide_.shown_input(), runtime.camera, 0, &runtime);
-        worked(std::chrono::duration<double>(std::chrono::steady_clock::now() - begun_at_).count());
+        const auto drawn = std::chrono::steady_clock::now() - drawn_from;
+        worked(std::chrono::duration<double>(prepared + drawn).count());
         runtime.end();
     }
 
