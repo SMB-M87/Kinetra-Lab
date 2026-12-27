@@ -128,7 +128,8 @@ evo::World village_with_roads_and_stores() {
     auto world = evo::World(
         village_rules(), 3,
         std::vector<evo::Founder>{{homing(), 0, evo::Role::grazer, evo::Handicap::none, every_craft}});
-    while (world.tally().hauls == 0 && world.ticks() < 60 * 300)
+    constexpr std::uint64_t five_minutes = 18000;
+    while (world.tally().hauls == 0 && world.ticks() < five_minutes)
         world.tick();
     return world;
 }

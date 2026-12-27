@@ -183,10 +183,11 @@ evo::World of(const Scene &scene) {
 
 std::vector<evo::Loose> heap(kinetra::Vec2 at, int count, evo::Material kind) {
     std::vector<evo::Loose> pieces;
-    for (int piece = 0; piece < count; ++piece)
+    for (int piece = 0; piece < count; ++piece) {
+        const int column = piece % 10, row = piece / 10;
         pieces.push_back(
-            {at + kinetra::Vec2{0.1f * static_cast<float>(piece % 10), 0.1f * static_cast<float>(piece / 10)},
-             kind});
+            {at + kinetra::Vec2{0.1f * static_cast<float>(column), 0.1f * static_cast<float>(row)}, kind});
+    }
     return pieces;
 }
 
