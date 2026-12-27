@@ -701,6 +701,30 @@ TEST_CASE("A rider who comes down in front of a high wall stays on the board wha
                 }
 }
 
+TEST_CASE("A rider who falls beside a high wall rolls back from it without stopping in the air") {
+    for (const float speed : {2.f, 5.f, -3.f}) {
+        CAPTURE(speed);
+        Ride ride(with_an_edge(3));
+        fly_at(ride, {face - 0.7f, 0, 1.5f + kinetra::RollingSettings{}.wheel_radius},
+               {speed > 0 ? 1.f : -1.f, 0}, speed);
+        auto state = ride.rider.state();
+        state.board.velocity.z = -4;
+        ride.rider.state(state);
+        bool rolled_back = false;
+        while (ride.rider.height() > 0.3f) {
+            const float falling = ride.rider.state().board.velocity.z;
+            ride.go(feel::tick_seconds, up);
+            const auto velocity = ride.rider.state().board.velocity;
+            CHECK(velocity.z <= falling);
+            rolled_back = rolled_back || velocity.x < 0;
+        }
+        CHECK(rolled_back);
+        ride.go(1, up);
+        CHECK(ride.at().x < face);
+        CHECK(ride.rider.state().falls == 0);
+    }
+}
+
 TEST_CASE("A rider who rolls back from a wall in the air still lands the trick") {
     for (const float speed : {2.f, 3.f, -3.f})
         for (const float above : {1.f, 2.f}) {

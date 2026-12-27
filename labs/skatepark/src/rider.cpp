@@ -442,7 +442,10 @@ void Rider::roll_back_from_an_edge(const kinetra::SolidScene &scene, const RideC
         return;
     const float back =
         std::max(along * feel::edge_back_share, holds_up(controls) ? feel::edge_back_speed : 0);
+    const float falling = board.velocity.z;
     board.velocity = board.forward() * (-back * state_.travel);
+    if (comes_down && falling < -feel::pop_speed)
+        board.velocity.z = falling;
     body_.state(board);
 }
 
