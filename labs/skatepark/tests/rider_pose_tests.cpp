@@ -683,6 +683,60 @@ TEST_CASE("A rider who falls at a low step lies over it, no joint inside it") {
     CHECK(worst.depth > 0);
 }
 
+namespace {
+
+struct HeadIn {
+    float lean{}, away{};
+    int turn{};
+};
+
+constexpr std::array heads_in{HeadIn{0.5f, 0.5f, 0}, HeadIn{0.5f, 0.5f, 2}, HeadIn{0.5f, 0.5f, 4},
+                              HeadIn{0.7f, 0.7f, 0}, HeadIn{0.7f, 0.7f, 2}, HeadIn{0.7f, 0.7f, 4}};
+
+void fall_with_the_head_in(float thickness) {
+    const auto place =
+        park_scene({ground(),
+                    {.kind = PartKind::platform,
+                     .sizes = {{Size::length, thickness}, {Size::width, 4}, {Size::height, 2}}}});
+    const auto &scene = place.scene;
+    const float face = -thickness / 2;
+    for (const auto &[lean, away, turn] : heads_in) {
+        CAPTURE(lean);
+        CAPTURE(turn);
+        auto state = standing_on(scene, {face - away, 0}, turn);
+        state.board = kinetra::rolling_state_at(
+            {{face - away, 0, 0.3f}, kinetra::rotation_about({0, 1, 0}, lean) * state.board.pose().rotation},
+            {0, 0, feel::stand});
+        Figure figure(scene, state);
+        REQUIRE(figure.pose().at(Joint::head).x > face + 0.1f);
+        REQUIRE(figure.pose().at(Joint::pelvis).x < face - body::pelvis_radius);
+        state.stance = Stance::fallen;
+        const auto check_side = [&] {
+            for (const auto joint : {Joint::pelvis, Joint::chest, Joint::neck, Joint::head}) {
+                CAPTURE(static_cast<int>(joint));
+                CHECK(figure.pose().at(joint).x < face);
+                CHECK(distance_to(scene, figure.pose().at(joint)) > 0);
+            }
+        };
+        figure.hold(state, feel::ticks_per_second / 10);
+        check_side();
+        figure.hold(state, feel::ticks_per_second);
+        check_side();
+        check_body(figure.pose());
+        CHECK(figure.biggest < biggest_move);
+    }
+}
+
+}
+
+TEST_CASE("A head that is in a wall when the fall starts comes out at once, on the side of the hips") {
+    fall_with_the_head_in(4);
+}
+
+TEST_CASE("A head that is through a thin ledge when the fall starts comes back to the side of the hips") {
+    fall_with_the_head_in(0.1f);
+}
+
 TEST_CASE("Both feet stay planted in every way to ride and with every grab, however the board is turned") {
     const auto place = park_scene({ground()});
     const std::array board_turns{kinetra::Quaternion{}, kinetra::rotation_about({0, 1, 0}, 1.4f),
