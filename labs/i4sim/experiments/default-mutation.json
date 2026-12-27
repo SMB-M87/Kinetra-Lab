@@ -1,0 +1,24 @@
+{
+  "lab": "i4sim",
+  "description": "Mutation check of default-steps.json's gate on contacts (#245, step 8b): default.json's `new-default` with the two deliberate faults in its guarantee (kinetra::GuaranteeMutation), the tightest hard constraint dropped and the minimax relaxation over the hard and ORCA planes alike, at 200, 400, 800 and 1600 steps per second, five floors, 30 seeds of 600 s measured after 60 s of warm-up; each fault fails the gate, so the run exits 1. Run by hand; CI runs guarantee-mutation-smoke.json.",
+  "seconds": 660,
+  "warmupSeconds": 60,
+  "budgetSeconds": 72000,
+  "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "steps-200",
+  "gates": [
+    {"metric": "contacts", "rule": "at_most", "limit": 0}
+  ],
+  "variants": {
+    "steps-200": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "numerics": {"routeTiesByTravel": true}, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true, "demandParking": true}},
+    "drop-hard-constraint-200": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "numerics": {"routeTiesByTravel": true}, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true, "demandParking": true}},
+    "minimax-relaxation-200": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "minimax_relaxation"}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "numerics": {"routeTiesByTravel": true}, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true, "demandParking": true}},
+    "drop-hard-constraint-400": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "numerics": {"routeTiesByTravel": true}, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true, "demandParking": true}, "stepsPerSecond": 400},
+    "minimax-relaxation-400": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "minimax_relaxation"}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "numerics": {"routeTiesByTravel": true}, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true, "demandParking": true}, "stepsPerSecond": 400},
+    "drop-hard-constraint-800": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "numerics": {"routeTiesByTravel": true}, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true, "demandParking": true}, "stepsPerSecond": 800},
+    "minimax-relaxation-800": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "minimax_relaxation"}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "numerics": {"routeTiesByTravel": true}, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true, "demandParking": true}, "stepsPerSecond": 800},
+    "drop-hard-constraint-1600": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "numerics": {"routeTiesByTravel": true}, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true, "demandParking": true}, "stepsPerSecond": 1600},
+    "minimax-relaxation-1600": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "minimax_relaxation"}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "numerics": {"routeTiesByTravel": true}, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true, "demandParking": true}, "stepsPerSecond": 1600}
+  }
+}

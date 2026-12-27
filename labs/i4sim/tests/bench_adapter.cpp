@@ -205,8 +205,7 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
         if (!variants_.back().transform.identity())
             for (const auto &floor : floors_)
                 try {
-                    (void)transformed(floor.blueprint,
-                                      variants_.back().transform.floor(floor.blueprint.movers.size(), 0));
+                    (void)variants_.back().transform.of(floor.blueprint, 0);
                 } catch (const std::invalid_argument &e) {
                     throw std::runtime_error(context + ".transform on " + floor.name + ": " + e.what());
                 }
@@ -233,9 +232,7 @@ MotionRun BenchAdapter::run(const kinetra::ExperimentRun &run,
     const auto &variant = variants_.at(run.variant);
     const auto &blueprint = floors_.at(run.scenario).blueprint;
     auto result =
-        run_motion(variant.transform.identity()
-                       ? blueprint
-                       : transformed(blueprint, variant.transform.floor(blueprint.movers.size(), run.seed)),
+        run_motion(variant.transform.identity() ? blueprint : variant.transform.of(blueprint, run.seed),
                    run.seed, variant.settings,
                    {.ticks = ticks(variant),
                     .warmup_ticks = warmup_ticks(variant),

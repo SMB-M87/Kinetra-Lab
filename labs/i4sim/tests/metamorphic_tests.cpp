@@ -248,6 +248,37 @@ TEST_CASE("the blueprint transforms turn, move and relabel a floor") {
         CHECK_THROWS_AS(i4sim::test::transformed(aisle, turned(1)), std::invalid_argument);
         CHECK_NOTHROW(i4sim::test::transformed(aisle, turned(2)));
     }
+    SUBCASE("shifted starts depend on the seed alone and lie at most as far as asked") {
+        const auto shifted = i4sim::test::with_shifted_starts(blueprint, 0.02f, 1);
+        REQUIRE(shifted.movers.size() == blueprint.movers.size());
+        for (std::size_t i = 0; i < blueprint.movers.size(); ++i) {
+            CHECK(shifted.movers[i].position != blueprint.movers[i].position);
+            CHECK(kinetra::distance(shifted.movers[i].position, blueprint.movers[i].position) <= 0.02f);
+        }
+        CHECK(shifted == i4sim::test::with_shifted_starts(blueprint, 0.02f, 1));
+        CHECK(shifted.movers != i4sim::test::with_shifted_starts(blueprint, 0.02f, 2).movers);
+        auto back = shifted;
+        back.movers = blueprint.movers;
+        CHECK(back == blueprint);
+    }
+    SUBCASE("a floor whose starts have no room for a shift is refused") {
+        const auto refused = [&](const Blueprint &floor) {
+            CHECK_THROWS_AS(i4sim::test::with_shifted_starts(floor, 0.02f, 1), std::invalid_argument);
+        };
+        const auto size = mover_spec(blueprint.movers[0].model).dimension;
+        auto pair = blueprint;
+        pair.movers = {blueprint.movers[0], blueprint.movers[0]};
+        pair.movers[1].position.x += size.x + 2.03f;
+        refused(pair);
+        pair.movers[1].position.x += 0.02f;
+        CHECK_NOTHROW(i4sim::test::with_shifted_starts(pair, 0.02f, 1));
+        auto edge = blueprint;
+        edge.movers[0].position.y = 0.01f;
+        refused(edge);
+        auto wall = blueprint;
+        wall.zones.push_back({"beside", blueprint.movers[0].position - Vec2{12, 0}, {10, 10}});
+        refused(wall);
+    }
     SUBCASE("a shuffled order is a permutation that depends on the seed") {
         const auto first = i4sim::test::shuffled_order(11, 1);
         CHECK(first == i4sim::test::shuffled_order(11, 1));
