@@ -74,8 +74,8 @@ std::optional<std::size_t> who_moves_up(const Goals &goals, std::size_t mover) {
     for (std::size_t index = 0; index < fleet.movers.size(); ++index) {
         const auto &parked = fleet.movers[index];
         if (index == mover || parked.moving() || parked.operator_held || parked.product ||
-            parked.body.half_extents != m.body.half_extents || !heads_for_parking(parked, goals.motion) ||
-            distance(parked.body.position, m.parking) >= least)
+            parked.goal_source != GoalKind::automatic || parked.body.half_extents != m.body.half_extents ||
+            !heads_for_parking(parked, goals.motion) || distance(parked.body.position, m.parking) >= least)
             continue;
         auto others = parked_soon(fleet, goals.motion, mover);
         std::erase_if(others, [&](const Body &body) { return body.position == parked.body.position; });
@@ -153,13 +153,20 @@ void leave_shut_parking(Goals &goals, const Production &production) {
     auto &fleet = goals.fleet;
     for (std::size_t index = 0; index < fleet.movers.size(); ++index) {
         auto &m = fleet.movers[index];
-        if ((goals.tick + index) % goals.motion.replan != 0 || m.product || stands(m) ||
-            m.goal_source != GoalKind::automatic || !heads_for_parking(m, goals.motion) ||
-            !way_to(goals, m, m.parking, standing(fleet, index)).empty())
+        const bool cut_off = m.lifecycle == MoverLifecycle::unreachable;
+        if ((goals.tick + index) % goals.motion.replan != 0 || m.operator_held ||
+            (!cut_off && (m.product || !m.moving())) || m.goal_source != GoalKind::automatic ||
+            !heads_for_parking(m, goals.motion))
             continue;
+        if (auto way = way_to(goals, m, m.parking, standing(fleet, index)); !way.empty()) {
+            if (cut_off)
+                goals.set(m, m.parking, std::move(way));
+            continue;
+        }
         const Vec2 shut = m.parking;
-        take_parking(goals, index, production.first_stops(goals.floor));
-        if (const auto neighbour = m.parking == shut ? who_moves_up(goals, index) : std::nullopt) {
+        take_parking(goals, index, m.product ? std::vector<Vec2>{} : production.first_stops(goals.floor));
+        if (const auto neighbour =
+                m.parking == shut && !m.product ? who_moves_up(goals, index) : std::nullopt) {
             exchange_parking(fleet, index, *neighbour);
             goals.set(fleet.movers[*neighbour], shut);
         }

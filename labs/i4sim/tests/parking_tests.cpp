@@ -76,6 +76,11 @@ struct Parked {
         m.destination = to;
         m.lifecycle = MoverLifecycle::moving;
     }
+    void cut_off(std::size_t mover, Vec2 position) {
+        auto &m = fleet.movers[mover];
+        m.body.position = position;
+        m.lifecycle = MoverLifecycle::unreachable;
+    }
     void take(std::size_t mover, std::vector<Vec2> next_work = {}) {
         auto now = goals();
         detail::take_parking(now, mover, next_work);
@@ -91,6 +96,8 @@ struct Parked {
 };
 
 const Vec2 west{100, 100}, middle{1100, 100}, east{2300, 100};
+const std::vector<Vec2> wall_with_a_gap{{8, 0}, {8, 1}, {8, 3}, {8, 4}};
+constexpr int gap = 2 * 12 + 8;
 
 std::vector<Vec2> places_of(const Simulation &run, bool at_the_start) {
     std::vector<Vec2> places;
@@ -341,6 +348,59 @@ TEST_CASE("only a parked mover whose place the one shut out reaches moves up") {
     CHECK(parked.place(1) == behind);
     CHECK(parked.place(2) == shut);
     CHECK_FALSE(parked.fleet.movers[1].moving());
+}
+
+TEST_CASE(
+    "a cut-off mover takes a place it can reach or goes on to its own, one broken or sent by hand not") {
+    const Vec2 near{700, 100};
+    auto floor = hall({east, near, west}, wall_with_a_gap);
+    floor.producers = {{"first", Model::kuka, {-200, -200}, {22.5f, 822.5f}}};
+    for (const bool closed : {false, true})
+        for (const int kind : {0, 1, 2, 3}) {
+            CAPTURE(closed);
+            CAPTURE(kind);
+            Parked parked(floor);
+            parked.floor.close_aisle(gap, closed);
+            parked.cut_off(0, {500, 700});
+            parked.away(1, {1300, 900});
+            parked.away(2, {1500, 900});
+            auto &mover = parked.fleet.movers[0];
+            if (kind == 1)
+                mover.product = 1;
+            mover.operator_held = kind == 2;
+            if (kind == 3)
+                mover.goal_source = GoalKind::manual;
+            auto goals = parked.goals();
+            detail::leave_shut_parking(goals, detail::Production(floor, 1));
+            const Vec2 reached = kind == 1 ? near : west;
+            CHECK(parked.place(0) == (closed && kind < 2 ? reached : east));
+            CHECK(mover.destination == parked.place(0));
+            CHECK(mover.moving() == (kind < 2));
+        }
+}
+
+TEST_CASE(
+    "two movers that an aisle cuts off from places on each other's side exchange them, one with work not") {
+    const auto floor = hall({east, west}, wall_with_a_gap);
+    for (const int kind : {0, 1, 2}) {
+        CAPTURE(kind);
+        Parked parked(floor);
+        parked.floor.close_aisle(gap, true);
+        parked.cut_off(0, {300, 700});
+        parked.cut_off(1, {2100, 300});
+        if (kind == 1)
+            parked.fleet.movers[1].goal_source = GoalKind::manual;
+        if (kind == 2)
+            parked.fleet.movers[0].product = 1;
+        auto goals = parked.goals();
+        detail::leave_shut_parking(goals, detail::Production(floor, 1));
+        for (const std::size_t mover : {0U, 1U}) {
+            CAPTURE(mover);
+            CHECK(parked.place(mover) == ((mover == 0) == (kind > 0) ? east : west));
+            CHECK(parked.fleet.movers[mover].destination == parked.place(mover));
+            CHECK(parked.fleet.movers[mover].moving() == (kind == 0));
+        }
+    }
 }
 
 TEST_CASE("a mover that waits parked with work claims its place for good once it outlasts its first claim") {

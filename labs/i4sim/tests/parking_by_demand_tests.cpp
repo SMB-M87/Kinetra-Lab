@@ -171,6 +171,32 @@ TEST_CASE("a mover that a closed aisle cuts off from its place parks on one it c
         }
 }
 
+TEST_CASE("a mover that a new wall cuts off from its place parks on one it can reach, a restored run too") {
+    const Cell behind{10, 2}, near{3, 0}, gap{8, 2};
+    std::vector<Cell> walls{{8, 0}, {8, 1}, {8, 3}, {8, 4}};
+    const auto floor = hall({behind, near}, walls);
+    walls.push_back(gap);
+    const auto divided = hall({behind, near}, walls);
+    for (const bool reservations : {false, true}) {
+        CAPTURE(reservations);
+        Hall hall(floor, true, reservations);
+        hall.send(0, {4, 3}, 10);
+        hall.run.add_product(ProductKind::trimmer);
+        hall.finish_product();
+        REQUIRE(hall.run.move_to(1, center({0, 0})));
+        hall.drive(1);
+        REQUIRE_FALSE(change_refusal(hall.run, divided));
+        hall.run = changed_floor(hall.run, divided);
+        REQUIRE(hall.mover(0).lifecycle == MoverLifecycle::unreachable);
+        auto again = restored_from(hall.run);
+        hall.drive(15);
+        CHECK(hall.parks_at(0, near));
+        while (again.ticks() < hall.run.ticks())
+            again.tick();
+        CHECK(again.fingerprint() == hall.run.fingerprint());
+    }
+}
+
 TEST_CASE("a shuttle whose end becomes another mover's place keeps driving between its ends") {
     const Cell end{3, 0}, far_end{11, 3};
     for (const bool reservations : {false, true}) {
