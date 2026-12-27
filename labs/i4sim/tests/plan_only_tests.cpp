@@ -1088,6 +1088,46 @@ TEST_CASE("a mover goes round others that shut it in, also from a place close be
     }
 }
 
+TEST_CASE("a mover goes round others that shut it in, also to a goal close beside another's") {
+    const Vec2 from = cell(1, 0), goal = cell(12, 0), behind = cell(3, 0);
+    for (const float apart : {15.f, 5.f}) {
+        CAPTURE(apart);
+        const Vec2 beside = goal - Vec2{mover_spec(Model::apm4220).dimension.x + apart, 0};
+        SetFloor set(ring_road({from, cell(8, 0), cell(0, 3), cell(12, 12)}));
+        set.fleet.movers[1].product = 1;
+        set.step();
+        set.send(2, behind);
+        set.send(3, beside);
+        set.send(0, goal);
+        set.step();
+        const auto &plan = set.plan(0);
+        REQUIRE(plan.planned);
+        CHECK(plan.claimed.back().to.x < behind.x);
+        CHECK(plan.goal_tight == (apart < 10));
+        CHECK(set.planning.check(set.fleet).conflicts == 0);
+    }
+}
+
+TEST_CASE("a mover whose goal is out of reach from here too keeps a claim that ends where it stands") {
+    const Vec2 niche = cell(3, 5) - Vec2{0, 40}, close_behind = cell(3, 6) - Vec2{380, 0};
+    auto lane = open_floor({niche, close_behind});
+    lane.zones = {{"wall", {0, 0}, {2600, 1000}},
+                  {"wall", {0, 1000}, {600, 200}},
+                  {"wall", {800, 1000}, {1800, 200}},
+                  {"wall", {0, 1400}, {2600, 1200}}};
+    SetFloor set(std::move(lane));
+    set.fleet.movers[1].product = 1;
+    set.send(1, cell(11, 6));
+    set.send(0, cell(12, 6));
+    set.step();
+    const auto &plan = set.plan(0);
+    REQUIRE(plan.planned);
+    REQUIRE(plan.segments.front().from != plan.segments.front().to);
+    CHECK(plan.claimed.back().from == niche);
+    CHECK(plan.claimed.back().to == niche);
+    CHECK(set.planning.check(set.fleet).conflicts == 0);
+}
+
 TEST_CASE("a mover that stands with a product blocks a way for some seconds, a parked mover for ever") {
     const Vec2 west = cell(2, 6), middle = cell(6, 6), east = cell(10, 6);
     for (const bool goes_on : {true, false}) {
