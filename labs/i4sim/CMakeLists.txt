@@ -202,7 +202,7 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_i4sim_floor_change_tests PREFIX kinetra_i4sim_floor_change
         SOURCES tests/floor_change_tests.cpp tests/floor_change_contract_tests.cpp
                 tests/floor_change_orders_tests.cpp tests/floor_change_rooms_tests.cpp
-                tests/floor_paused_tests.cpp tests/reach_tests.cpp
+                tests/floor_paused_tests.cpp tests/reach_tests.cpp tests/reach_contract_tests.cpp
                 tests/floor_paused_contract_tests.cpp tests/piece_note_tests.cpp
                 tests/piece_note_contract_tests.cpp
         LIBRARIES kinetra_i4sim_floor_changes)
