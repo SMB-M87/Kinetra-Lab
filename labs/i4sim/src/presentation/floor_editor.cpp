@@ -3,6 +3,7 @@
 #include "i4sim/presentation/detail/floor_editor_style.h"
 #include "i4sim/presentation/end_report.h"
 #include "i4sim/presentation/theme.h"
+#include "i4sim/simulation/simulation.h"
 
 #include <kinetra/runtime/font.h>
 #include <kinetra/runtime/ui/draw.h>
@@ -41,6 +42,11 @@ std::string short_clock(double seconds) {
         return text;
     text.erase(0, 2);
     return text.starts_with('0') ? text.substr(1) : text;
+}
+
+std::size_t orders_under_way(const Simulation &run) {
+    return std::size_t(std::ranges::count_if(run.production().products(),
+                                             [](const Product &order) { return order.mover.has_value(); }));
 }
 
 std::vector<std::string> wrapped(std::string_view text, float width, float scale) {
@@ -133,18 +139,34 @@ void FloorEditorLayout::place_narrow(Vec2 viewport) {
     floor = at(0, floor_top, across, room - side_height - 8);
 }
 
-void FloorEditorLayout::make_room_for_stopped(float label_width) {
+void FloorEditorLayout::make_room_for_run_line(float label_width) {
     if (!wide) {
         const float height = 60 * unit;
-        stopped = {{8 * unit, name.bottom() + 6 * unit}, {name.size.x + 4 * unit, 53 * unit}};
+        run_line = {{8 * unit, name.bottom() + 6 * unit}, {name.size.x + 4 * unit, 53 * unit}};
         floor.corner.y += height;
         floor.size.y -= height;
         return;
     }
     const float beside = std::max(178 * unit, label_width) + 16 * unit;
     const float left = std::min(name.left() + beside, floor.right() - 200 * unit);
-    stopped = {{left, name.center().y - 17 * unit}, {floor.right() - left, 34 * unit}};
+    run_line = {{left, name.center().y - 17 * unit}, {floor.right() - left, 34 * unit}};
     name.size.x = left - 8 * unit - name.left();
+}
+
+void FloorEditorLayout::make_room_for_continue() {
+    const float right = run.right();
+    if (wide) {
+        from_start = {{run.left(), run.bottom() + 8 * unit}, {run.size.x, undo.size.y}};
+        if (from_start->bottom() > status.top())
+            status = {{floor.left(), status.top()}, {status.right() - floor.left(), status.size.y}};
+        return;
+    }
+    const float gap = 6 * unit, history = 66 * unit;
+    undo.size.x = history;
+    redo = {{undo.right() + gap, redo.top()}, {history, redo.size.y}};
+    from_start = {{redo.right() + gap, run.top()}, {98 * unit, run.size.y}};
+    run.corner.x = from_start->right() + gap;
+    run.size.x = right - run.left();
 }
 
 std::optional<PieceCard> piece_card(const FloorEditorLayout &layout, const FloorDraft &draft) {
@@ -210,11 +232,37 @@ std::optional<ProblemList> problem_list(const FloorEditorLayout &layout, const F
 FloorEditor::FloorEditor(Blueprint floor) : draft_(std::move(floor)), label_{.name = draft_.recorded().name} {
 }
 
+void FloorEditor::run_stopped(std::optional<double> seconds) {
+    let_run_go();
+    stopped_at_ = seconds;
+}
+
+void FloorEditor::hold_run(std::shared_ptr<const Simulation> run) {
+    draft_.edit_run(std::move(run));
+    stopped_at_.reset();
+    follow_movers();
+}
+
+void FloorEditor::let_run_go() {
+    draft_.leave_run();
+    follow_movers();
+}
+
+void FloorEditor::follow_movers() {
+    standing_ = holds_run() ? std::optional(draft_.standing()) : std::nullopt;
+}
+
+std::string FloorEditor::paused_text() const {
+    return holds_run() ? "Paused at " + short_clock(draft_.run()->time()) + "." : std::string();
+}
+
 std::string FloorEditor::stopped_text() const {
     return stopped_at_ ? "The run stopped at " + short_clock(*stopped_at_) + "." : std::string();
 }
 
 std::string_view FloorEditor::run_label() const {
+    if (holds_run())
+        return "CONTINUE";
     if (!draft_.problems().empty())
         return "RUN ANYWAY";
     return stopped_at_ ? "RUN FROM 0:00" : "RUN";
@@ -222,10 +270,12 @@ std::string_view FloorEditor::run_label() const {
 
 FloorEditorLayout FloorEditor::layout(Vec2 viewport, GifButton gif) const {
     FloorEditorLayout layout(viewport, gif);
-    if (stopped_at_)
-        layout.make_room_for_stopped((text_width(label_.name) * editor_style::heading + 10 +
-                                      text_width(label_.note) * editor_style::small) *
-                                     layout.unit);
+    if (stopped_at_ || holds_run())
+        layout.make_room_for_run_line((text_width(label_.name) * editor_style::heading + 10 +
+                                       text_width(label_.note) * editor_style::small) *
+                                      layout.unit);
+    if (holds_run())
+        layout.make_room_for_continue();
     return layout;
 }
 
@@ -240,9 +290,14 @@ std::string FloorEditor::counts() const {
 
 std::string FloorEditor::status() const {
     const auto &floor = draft_.shown();
-    std::string text = "EDITING " + counted(floor.producers.size(), "STATION", "STATIONS") + " " +
-                       counted(floor.movers.size(), "MOVER", "MOVERS") + " " +
-                       counted(floor.zones.size(), "WALL", "WALLS");
+    const auto units = counted(floor.producers.size(), "STATION", "STATIONS") + " " +
+                       counted(floor.movers.size(), "MOVER", "MOVERS") + " ";
+    std::string text;
+    if (const auto *run = draft_.run())
+        text = "EDITING, PAUSED AT " + short_clock(run->time()) + " " + units +
+               counted(orders_under_way(*run), "ORDER", "ORDERS") + " UNDER WAY";
+    else
+        text = "EDITING " + units + counted(floor.zones.size(), "WALL", "WALLS");
     if (!draft_.problems().empty())
         text += " " + counted(draft_.problems().size(), "PROBLEM", "PROBLEMS");
     return text;
@@ -314,7 +369,11 @@ std::vector<EditorControl> FloorEditor::controls(const FloorEditorLayout &layout
     }
     add(EditorButton::undo, layout.undo, "i4sim.editor.undo", draft_.can_undo());
     add(EditorButton::redo, layout.redo, "i4sim.editor.redo", draft_.can_redo());
-    add(EditorButton::run, layout.run, "i4sim.editor.run");
+    if (layout.from_start) {
+        add(EditorButton::go_on, layout.run, "i4sim.editor.continue");
+        add(EditorButton::run, *layout.from_start, "i4sim.editor.from_start");
+    } else
+        add(EditorButton::run, layout.run, "i4sim.editor.run");
     if (const auto card = piece_card(layout, draft_)) {
         add(EditorButton::turn, card->turn, "i4sim.editor.turn",
             draft_.selected()->kind == PieceKind::station);
@@ -344,11 +403,16 @@ EditorEvent FloorEditor::update(const Input &input, Vec2 viewport, GifButton gif
         message_age_ = 0;
     } else
         message_age_ += passed;
+    const auto event = read(input, layout(viewport, gif), blocked);
+    follow_movers();
+    return event;
+}
+
+EditorEvent FloorEditor::read(const Input &input, const FloorEditorLayout &layout, bool blocked) {
     if (input.focus_lost || blocked) {
         let_go();
         return {};
     }
-    const auto layout = this->layout(viewport, gif);
     read_keys(input);
     return input.fingers.empty() ? read_mouse(input, layout) : read_fingers(input, layout);
 }
@@ -446,8 +510,8 @@ EditorEvent FloorEditor::read_fingers(const Input &input, const FloorEditorLayou
     EditorEvent event;
     for (const Finger &finger : input.fingers) {
         const EditorEvent next = read_finger(finger, input.density, layout);
-        event = {event.run || next.run, event.clicked || next.clicked};
-        if (event.run) {
+        event = {event.run || next.run, event.go_on || next.go_on, event.clicked || next.clicked};
+        if (event.run || event.go_on) {
             let_go();
             break;
         }
@@ -514,6 +578,9 @@ EditorEvent FloorEditor::press(const EditorControl &control, const FloorEditorLa
     case EditorButton::run:
         draft_.say({});
         return {.run = true, .clicked = true};
+    case EditorButton::go_on:
+        draft_.say({});
+        return {.go_on = true, .clicked = true};
     case EditorButton::turn:
         draft_.turn();
         break;
@@ -530,7 +597,7 @@ EditorEvent FloorEditor::press(const EditorControl &control, const FloorEditorLa
         show_problem(control.index, layout);
         break;
     }
-    return {.run = false, .clicked = control.enabled};
+    return {.clicked = control.enabled};
 }
 
 void FloorEditor::show_problem(std::size_t index, const FloorEditorLayout &layout) {

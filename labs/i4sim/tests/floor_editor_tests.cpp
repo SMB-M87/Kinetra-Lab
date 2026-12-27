@@ -1,4 +1,5 @@
 #include "i4sim/presentation/detail/floor_editor.h"
+#include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/floor_screen.h"
 #include "kinetra_lab/testing/explain_session.h"
 
@@ -12,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <random>
 #include <string>
@@ -51,19 +53,29 @@ Blueprint walled_in() {
     return draft.recorded();
 }
 
+std::shared_ptr<const Simulation> run_for(int ticks) {
+    Simulation run(starting_floor("MY FLOOR 1"), 42);
+    run.run();
+    for (int i = 0; i < ticks; ++i)
+        run.tick();
+    return std::make_shared<const Simulation>(std::move(run));
+}
+
 struct Desk {
     Vec2 viewport;
     bool touch{};
     FloorEditor editor{starting_floor("MY FLOOR 1")};
     SyntheticInput input{};
-    bool ran{};
+    bool ran{}, went_on{};
     float density{1};
 
     void frame(int count = 1) {
         for (int i = 0; i < count; ++i) {
             auto next = input.next_frame();
             next.density = density;
-            ran = editor.update(next, viewport, GifButton::shown, 1.0 / 60).run || ran;
+            const auto event = editor.update(next, viewport, GifButton::shown, 1.0 / 60);
+            ran = event.run || ran;
+            went_on = event.go_on || went_on;
         }
     }
     FloorEditorLayout layout() const { return {viewport, GifButton::shown}; }
@@ -119,8 +131,8 @@ void check_controls(const FloorEditor &editor, Vec2 viewport) {
     for (const auto gif : {GifButton::shown, GifButton::hidden}) {
         const auto layout = editor.layout(viewport, gif);
         std::vector<Rect> places{layout.edit, layout.name, layout.floor};
-        if (layout.stopped)
-            places.push_back(*layout.stopped);
+        if (layout.run_line)
+            places.push_back(*layout.run_line);
         if (layout.wide)
             places.push_back(layout.status);
         const auto controls = editor.controls(viewport, gif);
@@ -183,7 +195,7 @@ TEST_CASE("the line about the stopped run makes room beside every name, and leav
             FloorEditor editor(starting_floor(name));
             editor.label({name, "saved until you close the program", FloorKept::lost});
             const auto before = editor.layout(viewport, GifButton::shown);
-            CHECK_FALSE(before.stopped.has_value());
+            CHECK_FALSE(before.run_line.has_value());
             CHECK(editor.stopped_text().empty());
             CHECK(editor.run_label() == "RUN");
             editor.run_stopped(42.7);
@@ -191,7 +203,7 @@ TEST_CASE("the line about the stopped run makes room beside every name, and leav
             CHECK(editor.run_label() == "RUN FROM 0:00");
             check_controls(editor, viewport);
             const auto after = editor.layout(viewport, GifButton::shown);
-            REQUIRE(after.stopped.has_value());
+            REQUIRE(after.run_line.has_value());
             CHECK(after.floor.bottom() == doctest::Approx(before.floor.bottom()));
             CHECK(after.side.top() == doctest::Approx(before.side.top()));
             CHECK(after.run.top() == doctest::Approx(before.run.top()));
@@ -216,6 +228,90 @@ TEST_CASE("the line about the stopped run reads its time as a clock, and RUN war
     broken.run_stopped(42);
     REQUIRE_FALSE(broken.draft().problems().empty());
     CHECK(broken.run_label() == "RUN ANYWAY");
+}
+
+TEST_CASE("a paused run puts CONTINUE in RUN's place with FROM 0:00 beside it, at every size") {
+    const auto run = run_for(2000);
+    for (const Vec2 viewport : {desktop, phone, Vec2{1920, 1080}, Vec2{844, 390}, Vec2{1024, 768},
+                                Vec2{768, 1024}, Vec2{360, 640}, Vec2{320, 568}, Vec2{412, 915}})
+        for (const auto &name : {std::string("MY FLOOR 1"), std::string(30, 'W')}) {
+            CAPTURE(viewport.x);
+            FloorEditor editor(starting_floor(name));
+            editor.label({name, "saved until you close the program", FloorKept::lost});
+            const auto before = editor.layout(viewport, GifButton::shown);
+            editor.hold_run(run);
+            check_controls(editor, viewport);
+            const auto after = editor.layout(viewport, GifButton::shown);
+            REQUIRE((after.run_line && after.from_start));
+            CHECK(after.run.right() == doctest::Approx(before.run.right()));
+            CHECK(after.run.top() == doctest::Approx(before.run.top()));
+            CHECK(after.floor.bottom() == doctest::Approx(before.floor.bottom()));
+            const auto controls = editor.controls(viewport, GifButton::shown);
+            const auto button = [&](EditorButton wanted) {
+                const auto found = std::ranges::find(controls, wanted, &EditorControl::button);
+                REQUIRE(found != controls.end());
+                return *found;
+            };
+            CHECK(button(EditorButton::go_on).card == "i4sim.editor.continue");
+            CHECK(button(EditorButton::go_on).rect.left() == after.run.left());
+            CHECK(button(EditorButton::run).card == "i4sim.editor.from_start");
+            CHECK(button(EditorButton::run).rect.left() == after.from_start->left());
+            if (viewport == phone) {
+                const std::array row{after.undo, after.redo, *after.from_start, after.run};
+                const std::array wide{66.f, 66.f, 98.f, 126.f};
+                for (std::size_t i = 0; i < row.size(); ++i) {
+                    CHECK(row[i].size.x == doctest::Approx(wide[i]));
+                    CHECK(row[i].size.y == doctest::Approx(48));
+                }
+            }
+            editor.let_run_go();
+            const auto gone = editor.layout(viewport, GifButton::shown);
+            CHECK_FALSE((gone.run_line || gone.from_start));
+            CHECK(gone.run.left() == doctest::Approx(before.run.left()));
+        }
+}
+
+TEST_CASE("the words of a paused run give its time and the orders that movers carry") {
+    const auto run = run_for(2000);
+    const auto carried = std::ranges::count_if(run->fleet().movers,
+                                               [](const auto &mover) { return mover.product.has_value(); });
+    REQUIRE(carried > 1);
+    FloorEditor editor(starting_floor("MY FLOOR 1"));
+    editor.run_stopped(3);
+    editor.hold_run(run);
+    CHECK(editor.stopped_text().empty());
+    CHECK(editor.paused_text() == "Paused at 0:10.");
+    CHECK(editor.run_label() == "CONTINUE");
+    CHECK(editor.status() ==
+          "EDITING, PAUSED AT 0:10 4 STATIONS 3 MOVERS " + std::to_string(carried) + " ORDERS UNDER WAY");
+    CHECK(editor.counts() == "4 stations, 3 movers");
+    editor.run_stopped(3);
+    CHECK(editor.paused_text().empty());
+    CHECK(editor.run_label() == "RUN FROM 0:00");
+}
+
+TEST_CASE("a paused run's mover is taken where it stands now, and CONTINUE and FROM 0:00 are two events") {
+    const auto run = run_for(2000);
+    for (Desk desk : desks) {
+        CAPTURE(desk.viewport.x);
+        CAPTURE(desk.touch);
+        desk.editor.hold_run(run);
+        const auto view = desk.editor.layout(desk.viewport, GifButton::shown);
+        for (std::size_t i = 0; i < run->fleet().movers.size(); ++i) {
+            CAPTURE(i);
+            desk.tap(desk.editor.screen_point(view, run->fleet().movers[i].body.position));
+            REQUIRE(desk.editor.draft().selected().has_value());
+            CHECK(*desk.editor.draft().selected() == Piece{PieceKind::mover, i});
+        }
+        desk.push(EditorButton::go_on);
+        CHECK(desk.went_on);
+        CHECK_FALSE(desk.ran);
+        desk.went_on = false;
+        desk.push(EditorButton::run);
+        CHECK(desk.ran);
+        CHECK_FALSE(desk.went_on);
+        CHECK_FALSE(desk.editor.draft().can_undo());
+    }
 }
 
 TEST_CASE("mouse and touch place, move, draw and undo at both sizes") {
@@ -863,7 +959,8 @@ TEST_CASE("each RUN starts the floor as it is now") {
         screen.click(piece);
         screen.click("i4sim.editor.delete");
         CHECK(stations() == before - 1);
-        screen.click("i4sim.editor.run");
+        const std::string_view from_start = "i4sim.editor.from_start";
+        screen.click(shows(*screen.session, from_start) ? from_start : "i4sim.editor.run");
         CHECK(screen.session->status() == "MY FLOOR 1 | RUNNING");
         const auto running =
             std::ranges::count_if(screen.session->explained().entries(),
