@@ -2264,6 +2264,15 @@ TEST_CASE("the chronicle tells a night with a fire, one without, and a line that
     CHECK(feed[2].card == "evo.chronicle.night_lit");
 }
 
+TEST_CASE("the chronicle tells a raised store in words and with a card of its own (#580)") {
+    const std::vector<evo::Event> chronicle{{2400, evo::EventKind::store_built, 0}};
+    const auto feed = evo::chronicle_feed(chronicle, 270, 0.1f, kinetra::ui::Motion{});
+    REQUIRE(feed.size() == 1);
+    CHECK(feed[0].words == "raised a store");
+    CHECK(feed[0].card == "evo.chronicle.store_built");
+    CHECK_FALSE(feed[0].discovery);
+}
+
 TEST_CASE("the night's clock counts down to dawn by night and to nightfall by day (#1048)") {
     CHECK(evo::night_clock_text({.night = true, .count = 1, .seconds_left = 43}) == "NIGHT 1  DAWN IN 0:43");
     CHECK(evo::night_clock_text({.night = false, .count = 2, .seconds_left = 200}) == "DAY 2  NIGHT IN 3:20");

@@ -54,7 +54,7 @@ struct Before {
 };
 
 bool of_chronicle(const evo::Story &story) {
-    return story.kind <= StoryKind::reached;
+    return story.kind <= StoryKind::store_built;
 }
 
 bool same(const evo::Story &story, const evo::Event &event) {
@@ -74,6 +74,7 @@ void check_event(const evo::World &world, const Before &before, const evo::Story
     case StoryKind::built:
     case StoryKind::camp_left:
     case StoryKind::night_lit:
+    case StoryKind::store_built:
         CHECK_FALSE(story.subject);
         break;
     default:
@@ -520,18 +521,18 @@ evo::World hunt(const evo::WorldSettings &settings, std::uint32_t seed) {
 
 TEST_CASE("every kind of chronicle event has a story of its own, and every story its drama (#647)") {
     std::set<StoryKind> kinds;
-    for (auto kind = 0; kind <= static_cast<int>(EventKind::reached); ++kind)
+    for (auto kind = 0; kind <= static_cast<int>(EventKind::store_built); ++kind)
         kinds.insert(evo::story_of(static_cast<EventKind>(kind)));
-    CHECK(kinds.size() == static_cast<std::size_t>(EventKind::reached) + 1);
-    CHECK(*kinds.rbegin() == StoryKind::reached);
+    CHECK(kinds.size() == static_cast<std::size_t>(EventKind::store_built) + 1);
+    CHECK(*kinds.rbegin() == StoryKind::store_built);
     for (std::size_t kind = 0; kind < evo::story_kinds; ++kind)
         CHECK(evo::drama_of(static_cast<StoryKind>(kind)) > 0);
     for (std::size_t kind = 0; kind < evo::story_kinds; ++kind)
         CHECK(evo::drama_of(StoryKind::died_in_night) >= evo::drama_of(static_cast<StoryKind>(kind)));
 }
 
-TEST_CASE("the drama of the sixteen kinds is what was decided (#647)") {
-    const std::array<std::pair<StoryKind, double>, 16> decided{{
+TEST_CASE("the drama of the seventeen kinds is what was decided (#647, #580)") {
+    const std::array<std::pair<StoryKind, double>, 17> decided{{
         {StoryKind::camp_founded, 4},
         {StoryKind::craft_found, 8},
         {StoryKind::fire_lit, 3},
@@ -543,6 +544,7 @@ TEST_CASE("the drama of the sixteen kinds is what was decided (#647)") {
         {StoryKind::died_in_night, 10},
         {StoryKind::crossed, 6},
         {StoryKind::reached, 8},
+        {StoryKind::store_built, 5},
         {StoryKind::caught, 7},
         {StoryKind::starved, 1},
         {StoryKind::old_age, 2},
@@ -1455,6 +1457,22 @@ TEST_CASE("a hut, a field, a kiln, an engine and a mine are each told where they
     CHECK(place(Craft::mining) == camp.mine->center);
     for (const auto site : {camp.huts[0], camp.field->center, camp.kiln->center, camp.mine->center})
         CHECK_FALSE(site == camp.center);
+}
+
+TEST_CASE("a store is told once, where it stands, as the first here only once (#580)") {
+    auto world = evo::testing::craftsmen(true);
+    const auto told = watch(world, 600, [&](const Told &) {
+        return !world.camps().empty() && world.camps()[0].store && world.camps()[0].kiln;
+    });
+    REQUIRE(world.camps().size() == 1);
+    REQUIRE(world.camps()[0].store);
+    CHECK(told.count(StoryKind::store_built) == 1);
+    const auto story = std::ranges::find(told.stories, StoryKind::store_built, &evo::Story::kind);
+    REQUIRE(story != told.stories.end());
+    CHECK(story->place == *world.camps()[0].store);
+    CHECK(story->first);
+    CHECK_FALSE(story->craft);
+    CHECK_FALSE(story->subject);
 }
 
 TEST_CASE("two huts raised at one camp in one tick are each told at their own place (#647)") {

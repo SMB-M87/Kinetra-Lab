@@ -2,6 +2,7 @@
 
 #include "drawing.h"
 #include "evo/application.h"
+#include "evo/overlays.h"
 #include "evo/picking.h"
 #include "evo/presentation/presentation.h"
 
@@ -80,6 +81,16 @@ struct SoilParts {
 };
 SoilParts soil_parts(const kinetra::SceneCamera &eye, const kinetra::Aabb &area,
                      const std::array<float, 4> &pallor);
+
+struct RoadPart {
+    RoadPoint from, to;
+    kinetra::Vec2 from_side, to_side;
+    bool starts{}, ends{};
+};
+struct ShownRoad {
+    std::vector<RoadPart> parts;
+};
+std::vector<ShownRoad> shown_roads(const Application &application, kinetra::Aabb floor);
 
 struct OverlayColors {
     kinetra::Color food, light, smoke, hearing, low, full;

@@ -271,6 +271,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#camps-and-crafts",
         },
         kinetra::ui::ExplainCard{
+            "evo.camp.store",
+            "Store",
+            "A store of wood and stone; its bar tells how full it is.",
+            "It holds four times a camp's pile, and carts take loads from it to camps that have little.",
+            "Follow a cart that leaves a store and see which camp it feeds.",
+            "labs/evo/docs/cards.md#camps-and-crafts",
+        },
+        kinetra::ui::ExplainCard{
             "evo.chronicle.built",
             "Built",
             "A camp raised a hut, laid out a field, built a kiln, made an engine or opened a mine.",
@@ -372,6 +380,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A grazer of the tribe came within sight of the meadow, the maze, the rift or the river.",
             "The places lie far apart, so a line only finds one as its camps spread towards it.",
             "Watch how long the line takes to the next place.",
+            "labs/evo/docs/cards.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.chronicle.store_built",
+            "Store raised",
+            "A camp with two huts and a burning fire raised a store in place of a third hut.",
+            "A store holds four times the wood, and carts take loads from it to camps that have little.",
+            "Watch a loaded cart leave the camp instead of coming home.",
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
@@ -1674,7 +1690,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.object.goal",
             "Its goal",
             "A line from the selected creature to its goal: food for a grazer, prey for a hunter.",
-            "The GOAL rows of its brain are this line, seen from the creature itself.",
+            "The GOAL rows of its brain are this line as it sees it; near a road they point along the road.",
             "Drop food beside it and watch the line jump.",
             "labs/evo/docs/cards.md#a-creature-up-close",
         },
@@ -1783,6 +1799,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{
+            "evo.object.road",
+            "Road",
+            "A way worn by grazers that carry wood or stone home: wider and lighter with more use.",
+            "Everyone is half as fast again on worn ground; where all is worn, the busiest ways show.",
+            "Watch a road for a while: it fades when nobody carries a load over it.",
+            "labs/evo/docs/cards.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
             "evo.object.rock",
             "Rock",
             "A rock: bodies keep off it, and creatures sense it apart from other things.",
@@ -1820,6 +1844,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A loose stone: two of them make a wedge.",
             "A grazer with enough energy gathers stones and crafts a wedge to break the gate.",
             "Watch a grazer pick one up and carry it off.",
+            "labs/evo/docs/cards.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.object.trace",
+            "Trace",
+            "A way that loads went over, too little worn to be a road.",
+            "Nobody is faster on it yet; one or two more loads make it a road, and rest wipes it out.",
+            "Watch whether the next loaded grazer takes this way too.",
             "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{

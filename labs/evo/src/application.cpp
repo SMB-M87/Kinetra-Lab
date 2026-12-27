@@ -86,6 +86,7 @@ Application::Application(std::uint32_t seed, std::vector<Founder> founders, cons
     : seed_(seed), founders_(std::move(founders)), settings_(settings), world_(settings_, seed_, founders_),
       births_deaths_(world_) {
     walks_.observe(world_);
+    road_lines_.observe(world_);
     sample();
     turn_minute();
 }
@@ -94,6 +95,7 @@ Application::Application(World world)
     : seed_(world.seed()), founders_(world.founders().begin(), world.founders().end()),
       settings_(world.settings()), began_(world), world_(std::move(world)), births_deaths_(world_) {
     walks_.observe(world_);
+    road_lines_.observe(world_);
     newcomers_.observe(world_);
     sample();
     turn_minute();
@@ -354,7 +356,9 @@ void Application::begin(World begun, std::uint32_t seed) {
     clear_selection();
     territory_.clear();
     walks_.clear();
+    road_lines_.clear();
     walks_.observe(world_);
+    road_lines_.observe(world_);
     return_to_overview_ = false;
     names_.clear();
     births_deaths_ = BirthsDeaths(world_);
@@ -722,6 +726,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
             break;
         }
     }
+    road_lines_.observe(world_);
     if (world_.ticks() >= next_cluster_tick_) {
         clusters_ = creature_clusters(world_);
         next_cluster_tick_ =

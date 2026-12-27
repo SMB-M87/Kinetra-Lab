@@ -340,6 +340,8 @@ TEST_CASE("the caption tells every kind of story in plain words, with and withou
         {first(scene_of(crossed)), {"A grazer brings the first", "stone across the river."}},
         {about(scene_of(reached, "DARA"), evo::Region::maze), {"Dara sees the maze."}},
         {first(about(scene_of(reached), evo::Region::rift)), {"A grazer is the first", "to see the rift."}},
+        {scene_of(store_built), {"A store is raised."}},
+        {first(scene_of(store_built)), {"A store is raised,", "the first here."}},
         {scene_of(caught, {}, "BO"), {"A hunter catches Bo."}},
         {first(scene_of(caught)), {"A hunter catches a grazer,", "the first caught here."}},
         {parent_of(scene_of(caught, {}, "BO"), 7), {"A hunter catches Bo,", "a parent of 7."}},

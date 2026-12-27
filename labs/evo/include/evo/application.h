@@ -167,6 +167,7 @@ class Application {
     std::set<std::string> legend_hidden;
     const Territory &territory() const { return territory_; }
     const Walks &walks() const { return walks_; }
+    const RoadLines &road_lines() const { return road_lines_; }
 
     View view() const { return view_; }
     bool lab() const { return view_ == View::lab; }
@@ -265,6 +266,7 @@ class Application {
     std::shared_ptr<WorldWatcher> watcher_;
     Territory territory_;
     Walks walks_;
+    RoadLines road_lines_;
     View view_{View::play};
     bool panel_open_{true};
     bool trails_{}, family_{}, density_{}, ground_{};

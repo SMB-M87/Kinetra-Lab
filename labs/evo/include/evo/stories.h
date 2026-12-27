@@ -27,6 +27,7 @@ enum class StoryKind : std::uint8_t {
     died_in_night,
     crossed,
     reached,
+    store_built,
     caught,
     starved,
     old_age,

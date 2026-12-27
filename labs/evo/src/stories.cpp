@@ -28,6 +28,7 @@ constexpr std::array<Rule, story_kinds> rules{{
     {StoryKind::died_in_night, 10, "died_in_night"},
     {StoryKind::crossed, 6, "crossed"},
     {StoryKind::reached, 8, "reached"},
+    {StoryKind::store_built, 5, "store_built"},
     {StoryKind::caught, 7, "caught"},
     {StoryKind::starved, 1, "starved"},
     {StoryKind::old_age, 2, "old_age"},
@@ -177,6 +178,8 @@ class Moment {
             return crossed(event.tribe);
         case EventKind::reached:
             return reached(event.region);
+        case EventKind::store_built:
+            return stored(event.tribe);
         }
         return {};
     }
@@ -344,6 +347,14 @@ class Moment {
         return scenes;
     }
 
+    std::vector<Scene> stored(std::uint8_t tribe) const {
+        std::vector<Scene> scenes;
+        for (const auto *camp : camps_of(tribe))
+            if (const auto *earlier = before(*camp); camp->store && !(earlier && earlier->store))
+                scenes.push_back({.place = *camp->store});
+        return scenes;
+    }
+
     std::vector<Scene> out(std::uint8_t tribe) const {
         std::vector<Scene> scenes;
         for (const auto *camp : camps_of(tribe))
@@ -471,6 +482,8 @@ StoryKind story_of(EventKind kind) {
         return StoryKind::crossed;
     case EventKind::reached:
         return StoryKind::reached;
+    case EventKind::store_built:
+        return StoryKind::store_built;
     case EventKind::died_in_night:
         break;
     }
