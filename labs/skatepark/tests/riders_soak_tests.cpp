@@ -160,7 +160,7 @@ TEST_CASE("Riders whose own part nobody can ride do not keep the others from rid
             site.put(PartKind::square_rail, 24.7f, 0, 2);
         const auto park = site.named("Two floors", {-20, 0}).park;
         std::uint64_t rides = 0;
-        for (const std::uint32_t seed : {1u, 2u}) {
+        for (const std::uint32_t seed : {61u, 62u, 63u, 64u, 65u, 66u, 67u, 68u, 69u, 70u, 71u, 72u}) {
             Watch watch(park, 8, seed);
             REQUIRE(watch.riders.count() == 8);
             watch.go(40);
@@ -174,5 +174,5 @@ TEST_CASE("Riders whose own part nobody can ride do not keep the others from rid
     const auto with_the_rail = rides_of_the_kicker(true), without_it = rides_of_the_kicker(false);
     CAPTURE(with_the_rail);
     CAPTURE(without_it);
-    CHECK(2 * with_the_rail >= without_it);
+    CHECK(20 * with_the_rail >= 11 * without_it);
 }
