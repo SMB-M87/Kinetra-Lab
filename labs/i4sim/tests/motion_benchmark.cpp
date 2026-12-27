@@ -1,5 +1,7 @@
 #include "i4sim/blueprint/floor_problems.h"
+#include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/testing/cut_off_floor.h"
 #include "i4sim/testing/motion_run.h"
 #include "i4sim/testing/showcase.h"
 #include "i4sim/testing/walled_floor.h"
@@ -25,11 +27,11 @@ constexpr std::uint64_t default_ticks = 1000000;
 constexpr std::uint64_t default_walled_ticks = 200;
 constexpr std::uint64_t most_ticks = 100000000;
 
-struct WalledSize {
+struct FloorSize {
     int movers{}, stations{};
 };
-WalledSize parse_walled_size(const std::string &value) {
-    WalledSize size;
+FloorSize parse_floor_size(const std::string &option, const std::string &value) {
+    FloorSize size;
     const auto *end = value.data() + value.size();
     const auto movers = std::from_chars(value.data(), end, size.movers);
     if (movers.ec == std::errc{} && movers.ptr != end && *movers.ptr == 'x') {
@@ -39,7 +41,7 @@ WalledSize parse_walled_size(const std::string &value) {
             size.stations >= 1 && size.stations <= most)
             return size;
     }
-    throw std::invalid_argument("--walled takes <movers>x<stations>, each in 1.." +
+    throw std::invalid_argument(option + " takes <movers>x<stations>, each in 1.." +
                                 std::to_string(i4sim::most_units) + ", not " + value);
 }
 
@@ -49,28 +51,46 @@ template <class Work> double milliseconds(Work work) {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
 }
 
-void time_walled(WalledSize size, std::uint32_t seed, const i4sim::MotionSettings &settings,
+void print_part(std::string_view part, double ms) {
+    std::cout << part << ',' << ms << '\n' << std::flush;
+}
+
+void time_walled(FloorSize size, std::uint32_t seed, const i4sim::MotionSettings &settings,
                  std::uint64_t ticks) {
     const auto floor = i4sim::test::walled_floor(size.movers, size.stations);
-    const auto print = [](std::string_view part, double ms) {
-        std::cout << part << ',' << ms << '\n' << std::flush;
-    };
     std::cout << "part,elapsed_ms\n";
-    print("floor_problems", milliseconds([&] { i4sim::floor_problems(floor); }));
+    print_part("floor_problems", milliseconds([&] { i4sim::floor_problems(floor); }));
     std::optional<i4sim::Simulation> simulation;
-    print("constructor", milliseconds([&] { simulation.emplace(floor, seed); }));
+    print_part("constructor", milliseconds([&] { simulation.emplace(floor, seed); }));
     simulation->configure_motion(settings);
     simulation->run();
     double total = 0, slowest = 0;
     for (std::uint64_t tick = 0; tick < ticks && simulation->running(); ++tick) {
         const double elapsed = milliseconds([&] { simulation->tick(); });
         if (tick == 0)
-            print("first_tick", elapsed);
+            print_part("first_tick", elapsed);
         total += elapsed;
         slowest = std::max(slowest, elapsed);
     }
-    print("all_" + std::to_string(simulation->ticks()) + "_ticks", total);
-    print("slowest_tick", slowest);
+    print_part("all_" + std::to_string(simulation->ticks()) + "_ticks", total);
+    print_part("slowest_tick", slowest);
+}
+
+void time_cut_off(FloorSize size, std::uint32_t seed, const i4sim::MotionSettings &settings) {
+    constexpr int ticks_after = 3;
+    i4sim::Simulation run(i4sim::test::cut_off_floor(size.movers, size.stations, false), seed);
+    run.set_workload(false);
+    run.run();
+    for (int order = 0; order < size.movers; ++order)
+        run.add_product(order % 2 ? i4sim::ProductKind::trimmer : i4sim::ProductKind::personalized);
+    run.tick();
+    run.configure_motion(settings);
+    const auto wanted = i4sim::test::cut_off_floor(size.movers, size.stations, true);
+    std::cout << "part,elapsed_ms\n";
+    std::optional<i4sim::Simulation> changed;
+    print_part("change", milliseconds([&] { changed.emplace(i4sim::changed_floor(run, wanted)); }));
+    for (int tick = 1; tick <= ticks_after; ++tick)
+        print_part("tick_" + std::to_string(tick), milliseconds([&] { changed->tick(); }));
 }
 }
 
@@ -83,7 +103,7 @@ int main(int argc, char **argv) {
         auto profile = SteeringProfile::improved;
         bool path_planning = true, heatmap = true;
         std::optional<std::uint64_t> chosen_ticks;
-        std::optional<WalledSize> walled;
+        std::optional<FloorSize> walled, cut_off;
         std::optional<std::filesystem::path> event_directory;
         std::vector<std::uint32_t> seeds;
         std::vector<std::filesystem::path> blueprints;
@@ -164,7 +184,9 @@ int main(int argc, char **argv) {
                     throw std::invalid_argument("Invalid unsigned 32-bit seed: " + value);
                 seeds.push_back(seed);
             } else if (option == "--walled") {
-                walled = parse_walled_size(value);
+                walled = parse_floor_size(option, value);
+            } else if (option == "--cut-off") {
+                cut_off = parse_floor_size(option, value);
             } else if (option == "--ticks") {
                 std::uint64_t ticks{};
                 const auto *end = value.data() + value.size();
@@ -180,7 +202,7 @@ int main(int argc, char **argv) {
                                             "[--profile improved|original|rvo|reciprocal] "
                                             "[--planner heat|astar|off] [--ticks N] "
                                             "[--events DIRECTORY] [--blueprint FILE ...] [--seed N ...] "
-                                            "[--walled MOVERSxSTATIONS]");
+                                            "[--walled MOVERSxSTATIONS] [--cut-off MOVERSxSTATIONS]");
             }
         }
         MotionSettings settings;
@@ -196,6 +218,13 @@ int main(int argc, char **argv) {
         settings.safety_stop = safety_stop;
         settings.path_planning = path_planning;
         settings.heatmap = heatmap;
+        if (cut_off) {
+            if (walled || !blueprints.empty() || event_directory || seeds.size() > 1 || chosen_ticks)
+                throw std::invalid_argument("--cut-off times one change of one floor: no --walled, no "
+                                            "--blueprint, no --events, no --ticks and one --seed at most");
+            time_cut_off(*cut_off, seeds.empty() ? 42u : seeds.front(), settings);
+            return 0;
+        }
         if (walled) {
             if (!blueprints.empty() || event_directory || seeds.size() > 1)
                 throw std::invalid_argument(
