@@ -1,0 +1,44 @@
+{
+  "lab": "i4sim",
+  "description": "Speed with parking by demand.",
+  "seconds": 660,
+  "budgetSeconds": 9600,
+  "scenarios": [
+    "test-environment",
+    "1680x960+",
+    "3840x2400",
+    "4320x2400",
+    "8640x4800"
+  ],
+  "seeds": {
+    "from": 1,
+    "count": 30
+  },
+  "baseline": "astar",
+  "variants": {
+    "astar": {
+      "profile": "reciprocal",
+      "geometry": {
+        "guaranteedAvoidance": true
+      },
+      "heatmap": false
+    },
+    "demand": {
+      "profile": "reciprocal",
+      "geometry": {
+        "guaranteedAvoidance": true
+      },
+      "heatmap": false,
+      "parkingTraffic": true,
+      "makeWay": true,
+      "departureCheck": true,
+      "planning": {
+        "waitForGraph": true,
+        "detourClearance": true,
+        "assignment": "together",
+        "reservations": true,
+        "demandParking": true
+      }
+    }
+  }
+}
