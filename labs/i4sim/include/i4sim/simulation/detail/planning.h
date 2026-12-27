@@ -100,6 +100,14 @@ class Planning {
     void stand(const Fleet &fleet, std::size_t index, double now);
     bool end_where_it_can_wait(MoverPlan &plan, std::span<const kinetra::TrajectorySegment> way, double now,
                                const kinetra::ReservationFilter &others) const;
+    kinetra::ReservationTable around_resting(const Fleet &fleet, std::size_t index,
+                                             kinetra::ReservationTable table, double now) const;
+    bool leads_on(const Fleet &fleet, std::size_t index, Vec2 place, double now);
+    bool end_where_it_leads_on(const Fleet &fleet, std::size_t index, double now,
+                               const kinetra::ReservationFilter &others);
+    std::size_t free_segments(const MoverPlan &plan, Vec2 position, double now,
+                              const kinetra::ReservationFilter &others);
+    void give_back(const Fleet &fleet, std::size_t index, double now);
     bool keep(const Fleet &fleet, std::size_t index, PlanCause cause, double now);
     bool plan(const Fleet &fleet, const PerTickSettings &motion, std::size_t index, double now);
     void invalidate(const Fleet &fleet, std::size_t index, double now);
@@ -118,6 +126,7 @@ class Planning {
     std::vector<std::uint8_t> ignored_;
     std::vector<MoverPlan> plans_;
     std::vector<PlanCause> pending_;
+    std::vector<std::optional<MoverPlan>> displaced_;
     ReservationMutation mutation_{};
     bool waits_parked_{};
     std::vector<float> node_margins_;

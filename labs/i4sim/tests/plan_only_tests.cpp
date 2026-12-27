@@ -988,6 +988,65 @@ Blueprint one_lane(const std::vector<Vec2> &places) {
 }
 }
 
+TEST_CASE("a mover that loses its plan has it back when the others leave it room, but not for ever") {
+    const Vec2 west = cell(0, 6), dead_end = cell(6, 6), niche = cell(3, 5);
+    auto lane = open_floor({dead_end, west, niche});
+    lane.zones = {{"wall", {0, 0}, {2600, 1000}},
+                  {"wall", {0, 1000}, {600, 200}},
+                  {"wall", {800, 1000}, {1800, 200}},
+                  {"wall", {0, 1400}, {2600, 1200}},
+                  {"wall", {1400, 1200}, {1200, 200}}};
+    SetFloor set(std::move(lane));
+    set.fleet.movers[1].product = 1;
+    set.fleet.movers[2].product = 2;
+    set.step();
+    set.send(0, niche);
+    for (const double until = set.now + 2; set.now < until;)
+        set.drive();
+    const auto before = set.plan(0);
+    const Vec2 waiting = set.fleet.movers[0].body.position;
+    REQUIRE(before.planned);
+    REQUIRE(position(before, set.now + 1) == waiting);
+    const auto displaced = set.caused(PlanCause::displaced);
+    set.send(1, dead_end);
+    set.drive();
+    CHECK(set.caused(PlanCause::displaced) > displaced);
+    CHECK(same_plan(set.plan(0), before));
+    bool goes_on = false;
+    for (const double until = set.now + 8; set.now < until; set.drive()) {
+        goes_on = goes_on || !set.plan(0).planned;
+        REQUIRE(set.planning.check(set.fleet).conflicts == 0);
+    }
+    CHECK(goes_on);
+}
+
+TEST_CASE("a mover does not wait where others shut it in: it goes round, or claims less of its way") {
+    const Vec2 goal = cell(12, 0), behind = cell(3, 0), ahead = cell(10, 0);
+    for (const bool waits : {true, false})
+        for (const bool shut_in : {true, false}) {
+            CAPTURE(waits);
+            CAPTURE(shut_in);
+            auto ring = open_floor({cell(1, 0), waits ? cell(8, 0) : cell(12, 12), cell(0, 3)});
+            ring.zones = {{"wall", {200, 200}, {2200, 2200}}};
+            SetFloor set(std::move(ring));
+            set.fleet.movers[1].product = 1;
+            set.step();
+            if (!waits)
+                set.send(1, ahead);
+            if (shut_in)
+                set.send(2, behind);
+            set.send(0, goal);
+            set.step();
+            const auto &plan = set.plan(0);
+            REQUIRE(plan.planned);
+            CHECK((plan.claimed.back().to.x < behind.x) == shut_in);
+            const bool straight = std::ranges::all_of(
+                plan.segments, [&](const auto &segment) { return segment.to.y == goal.y; });
+            CHECK(straight == !(waits && shut_in));
+            CHECK(set.planning.check(set.fleet).conflicts == 0);
+        }
+}
+
 TEST_CASE("a mover that stands with a product blocks a way for some seconds, a parked mover for ever") {
     const Vec2 west = cell(2, 6), middle = cell(6, 6), east = cell(10, 6);
     for (const bool goes_on : {true, false}) {
