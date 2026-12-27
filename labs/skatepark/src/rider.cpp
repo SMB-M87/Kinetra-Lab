@@ -472,12 +472,23 @@ void Rider::roll_back_from_an_edge(const kinetra::SolidScene &scene, const RideC
     body_.state(board);
 }
 
-bool Rider::slips_from_a_landing() const {
+bool Rider::touches_down(const kinetra::SolidScene &scene) const {
+    const kinetra::RollingSettings board;
+    const Vec3 path = (state_.board.velocity + board.gravity * feel::tick_seconds) * feel::tick_seconds;
+    for (std::size_t index = 0; index < kinetra::RollingState::wheel_count; ++index)
+        if (const auto met = scene.nearest(body_.wheel(index), board.wheel_radius + length(path));
+            met && met->surface.distance <= board.wheel_radius - dot(path, met->surface.normal))
+            return true;
+    return false;
+}
+
+bool Rider::slips_from_a_landing(const kinetra::SolidScene &scene) const {
     if (grinding())
         return false;
     const float aside = speed_aside(state_.board);
-    return state_.slips ? aside > feel::slip_speed
-                        : state_.air_seconds > feel::landing_air_seconds && aside > feel::slip_start_speed;
+    if (state_.air_seconds > feel::landing_air_seconds)
+        return aside > feel::slip_start_speed && touches_down(scene);
+    return state_.slips && aside > feel::slip_speed;
 }
 
 RideEvents Rider::step(const kinetra::SolidScene &scene, const RideControls &controls) {
@@ -522,7 +533,7 @@ RideEvents Rider::step(const kinetra::SolidScene &scene, const RideControls &con
             on_the_ground(controls, out);
         move_weight(controls, out);
         roll_back_from_an_edge(scene, controls);
-        slips = slips_from_a_landing();
+        slips = slips_from_a_landing(scene);
         body_.settings(settings(help_, slips ? feel::slip_grip : kinetra::RollingSettings{}.grip));
     }
     const RiderState before = state_;
