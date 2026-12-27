@@ -1041,6 +1041,13 @@ why: The yellow outline shows the piece; a station's dashed square shows where a
 try: Click another piece.
 ```
 
+```card id=i4sim.editor.deletion
+title: What a deletion does
+what: What happens to the orders at this piece of a paused run when you delete it.
+why: No order gets lost: it goes to another station or mover, or waits until one can take it.
+try: Select a busy station and read where its orders go before you delete it.
+```
+
 ```card id=i4sim.editor.turn
 title: Turn
 what: Puts the stop of this station on its next free side.

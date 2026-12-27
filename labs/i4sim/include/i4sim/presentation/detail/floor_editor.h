@@ -1,5 +1,6 @@
 #pragma once
 #include "i4sim/control/floor_draft.h"
+#include "i4sim/control/piece_note.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/settings_view.h>
@@ -80,16 +81,24 @@ struct ProblemRow {
     std::vector<std::string> title, detail;
     bool stops{};
 };
+struct NoteBox {
+    kinetra::ui::Rect rect;
+    std::vector<std::string> title, detail;
+    bool warns{};
+};
 struct PieceCard {
     kinetra::ui::Rect panel, close, turn, copy, remove;
+    std::optional<NoteBox> note{};
 };
 struct ProblemList {
     kinetra::ui::Rect panel;
     std::vector<ProblemRow> rows;
     std::size_t hidden{};
 };
-std::optional<PieceCard> piece_card(const FloorEditorLayout &layout, const FloorDraft &draft);
-std::optional<ProblemList> problem_list(const FloorEditorLayout &layout, const FloorDraft &draft);
+std::optional<PieceCard> piece_card(const FloorEditorLayout &layout, const FloorDraft &draft,
+                                    const std::optional<PieceNote> &note);
+std::optional<ProblemList> problem_list(const FloorEditorLayout &layout, const FloorDraft &draft,
+                                        const std::optional<PieceCard> &card);
 
 std::string_view tool_card(FloorTool tool);
 std::vector<std::string> editor_help();
@@ -126,6 +135,10 @@ class FloorEditor {
     kinetra::Input for_settings(kinetra::Input input) const;
 
     std::vector<EditorControl> controls(kinetra::Vec2 viewport, kinetra::GifButton gif) const;
+    std::optional<PieceCard> card(const FloorEditorLayout &layout) const;
+    std::optional<ProblemList> problems(const FloorEditorLayout &layout) const;
+    const std::optional<PieceNote> &note() const { return note_; }
+    std::uint64_t notes_asked() const { return notes_asked_; }
     kinetra::Camera2D camera(const FloorEditorLayout &layout) const;
     kinetra::Vec2 screen_point(const FloorEditorLayout &layout, kinetra::Vec2 position) const;
     void draw(kinetra::Runtime &runtime, kinetra::GifButton gif, std::optional<kinetra::Vec2> pointer) const;
@@ -141,6 +154,7 @@ class FloorEditor {
 
     const Blueprint &floor_now() const { return standing_ ? *standing_ : draft_.shown(); }
     void follow_movers();
+    void follow_selection();
     EditorEvent read(const kinetra::Input &input, const FloorEditorLayout &layout, bool blocked);
     void let_go();
     void read_keys(const kinetra::Input &input);
@@ -156,6 +170,15 @@ class FloorEditor {
 
     FloorDraft draft_;
     std::optional<Blueprint> standing_;
+    struct NoteAbout {
+        std::optional<Piece> piece;
+        std::uint64_t changes{};
+        const Simulation *run{};
+        bool operator==(const NoteAbout &) const = default;
+    };
+    NoteAbout note_about_;
+    std::optional<PieceNote> note_;
+    std::uint64_t notes_asked_{};
     FloorLabel label_;
     std::optional<double> stopped_at_;
     std::optional<kinetra::Camera2D> moved_camera_;

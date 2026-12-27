@@ -303,6 +303,43 @@ TEST_CASE("the movers of a paused run are drawn where they stand, and at their s
     }
 }
 
+TEST_CASE("the card of a busy piece draws its warning and words inside the box, at every size") {
+    Simulation run(starting_floor("MY FLOOR 1"), 42);
+    run.run();
+    const auto carrier_of = [](const Simulation &from) {
+        const auto &movers = from.fleet().movers;
+        return std::ranges::find_if(movers, [](const Mover &mover) { return mover.product.has_value(); }) -
+               movers.begin();
+    };
+    for (int i = 0; i < 1000 || std::size_t(carrier_of(run)) == run.fleet().movers.size(); ++i)
+        run.tick();
+    const auto held = std::make_shared<const Simulation>(std::move(run));
+    const auto colors = i4sim::theme().colors;
+    for (const Vec2 size : {Vec2{1280, 720}, Vec2{390, 844}, Vec2{844, 390}, Vec2{320, 568}}) {
+        CAPTURE(size.x);
+        Picture picture(int(size.x), int(size.y));
+        const auto view = [&] { return picture.editor.layout(size, GifButton::shown); };
+        const auto box = [&] { return picture.editor.card(view()).value().note; };
+        picture.editor.hold_run(held);
+        picture.draw();
+        picture.click(picture.editor.screen_point(
+            view(), held->fleet().movers[std::size_t(carrier_of(*held))].body.position));
+        REQUIRE(box().has_value());
+        const auto rect = box()->rect;
+        const auto inside = kinetra::ui::inset(rect, {4, 4});
+        CHECK(ink_in(picture.runtime, inside, colors.warning).pixels > 20);
+        const Ink words = ink_in(picture.runtime, inside, colors.text);
+        CHECK(words.pixels > 40);
+        CHECK(words.right < inside.right() - 1);
+        CHECK(words.bottom < inside.bottom());
+        CHECK(picture.shows({rect.center().x, rect.top() + 0.5f}, colors.warning));
+        picture.editor.let_run_go();
+        picture.draw();
+        CHECK_FALSE(box().has_value());
+        CHECK(ink_in(picture.runtime, inside, colors.warning).pixels == 0);
+    }
+}
+
 TEST_CASE("a selected piece, a refused cell and a problem each have their outline") {
     Picture picture(1280, 720);
     picture.draw();

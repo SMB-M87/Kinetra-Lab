@@ -95,6 +95,14 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "labs/i4sim/docs/cards.md#the-floor-editor",
         },
         kinetra::ui::ExplainCard{
+            "i4sim.editor.deletion",
+            "What a deletion does",
+            "What happens to the orders at this piece of a paused run when you delete it.",
+            "No order gets lost: it goes to another station or mover, or waits until one can take it.",
+            "Select a busy station and read where its orders go before you delete it.",
+            "labs/i4sim/docs/cards.md#the-floor-editor",
+        },
+        kinetra::ui::ExplainCard{
             "i4sim.editor.edit",
             "Edit",
             "You are editing: the floor stands still, and nothing runs until you press RUN or CONTINUE.",
