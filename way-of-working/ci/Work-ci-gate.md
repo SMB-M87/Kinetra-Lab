@@ -82,7 +82,7 @@ On `main`, and on the shared branch of a merge train, every run finishes. Each b
 
 Compiling everything takes long, so a program called ccache keeps what was compiled before. Every run may use the cache of `main`, and each run on `main` stores a new one. A pull request stores one only when it had to compile at least a tenth of the files anew, for instance after a change to a header that many files use. Its next push then finds that work done. In other cases a copy would gain little, and GitHub has only 10 GB: too many copies push out the cache of `main` that everybody uses.
 
-Jobs that build the same thing share one cache, and only the first of them stores it: the two halves of the Linux build, the three parts of the [sanitizers](Work-ci-jobs#linux), and the three parts of each Windows compiler.
+Jobs that build the same thing share one cache, and only the first of them stores it: the parts of the [Linux build and of the sanitizers](Work-ci-jobs#linux), and those of each [Windows compiler](Work-ci-jobs#windows).
 
 `CCACHE_MAXSIZE` limits each cache. One that is smaller than the build throws files away before the next run can use them, and much of the project is then compiled again every time. A run also stores its new files beside the old ones, so the limit needs room above one full build. The sanitizers and coverage need 280 to 290 MB for a full build and may hold 400 MB. The full builds on Linux and Windows may hold 250 MB, the others 100 MB.
 
