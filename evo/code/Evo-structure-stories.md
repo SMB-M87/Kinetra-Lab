@@ -31,7 +31,7 @@ A birth in a large tribe happens all the time; the first fire happens once. So a
 | A craft found, a place in sight for the first time | 8 |
 | A creature caught | 7 |
 | The first stone brought across the river | 6 |
-| Something built | 5 |
+| Something built, a store included | 5 |
 | A camp founded, a birth, a line sent in | 4 |
 | A fire lit, a fire gone out, a tribe without fire at nightfall | 3 |
 | A camp left, a tribe with fire at nightfall, a death of old age | 2 |

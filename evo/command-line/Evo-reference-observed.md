@@ -11,11 +11,11 @@ When a run without a window ends, its census is a few lines on a screen, and the
 - [One line per camp and event](#one-line-per-camp-and-event)
 - [One line per trip](#one-line-per-trip)
 - [The books of energy](#the-books-of-energy)
-- [The ground and the season](#the-ground-and-the-season)
-- [The carcasses](#the-carcasses)
 - [What always holds](#what-always-holds)
 
 [The command line](Evo-reference) · [Evo](Evo) · [Documentation index](Home)
+
+Subpages: [What an observed run says about ground, bodies, roads and stores](Evo-reference-observed-layers)
 
 ## Making one
 
@@ -44,6 +44,10 @@ You may read the files while the run is going. Every line is written whole and a
 | `ledger.jsonl` | Only with plants under a star: the books, at the same moments |
 | `ground.jsonl` | Only with a ground that wears or with seasons: both, at the same moments |
 | `carcasses.jsonl` | Only with carcasses: one line, at the same moments |
+| `roads.jsonl` | Only with roads, `watch` included: one line, at the same moments |
+| `stores.jsonl` | Only with stores: one line, at the same moments |
+
+The last four belong to options of the world, and [have a page of their own](Evo-reference-observed-layers).
 
 A `.jsonl` file holds one JSON object per line. `tick` counts from the beginning of the world, so a stored world that goes on also goes on counting. What a field means changes only together with `format` in `run.json`. That file also holds the rules a reader needs, such as the drift options, the lifespan and the length of a tick. If the run began with [rules that were changed](Evo-rules), `rules` holds those.
 
@@ -68,9 +72,9 @@ A tribe that has died out keeps its line, with nobody living. So every tribe tha
 
 ## One line per camp and event
 
-`camps.jsonl` gives each camp's place `x` and `y`, its tribe, and what stands there: `hearth`, `fire`, `huts`, `field`, `carts`, `kiln`, `engine`, `mine`, `metal` and the `stock` of wood and stone. `camp` is its place in the list, and that number shifts when an earlier camp is left. Use the position to follow one camp.
+`camps.jsonl` gives each camp's place `x` and `y`, its tribe, and what stands there: `hearth`, `fire`, `huts`, `field`, `carts`, `kiln`, `engine`, `mine`, `metal` and the `stock` of wood and stone; in a world with [stores](Evo-roads-and-stores) also `store`. `camp` is its place in the list, and that number shifts when an earlier camp is left. Use the position to follow one camp.
 
-`events.jsonl` has a `kind`: `camp_founded`, `camp_left`, `craft_found`, `fire_lit`, `fire_out` or `built`; with nights also `night_lit`, `night_dark` and `died_in_night`; with a river `crossed`; and in the [large world](Evo-habitats-regions#reaching-a-place) `reached`, with the `place`. A craft that is found or built is named in `craft`.
+`events.jsonl` has a `kind`: `camp_founded`, `camp_left`, `craft_found`, `fire_lit`, `fire_out` or `built`; with stores also `store_built`; with nights also `night_lit`, `night_dark` and `died_in_night`; with a river `crossed`; and in the [large world](Evo-habitats-regions#reaching-a-place) `reached`, with the `place`. A craft that is found or built is named in `craft`.
 
 Why did the number of creatures jump? Perhaps somebody moved a slider. Each [changed rule](Evo-rules) is a line with `kind` `rule_changed`, the `rule`, its new `value` and the world's `own`. RESET writes one for each rule it puts back.
 
@@ -85,20 +89,6 @@ For the first eight trips of each generation there is also a `path`, a point eve
 ## The books of energy
 
 `ledger.jsonl` holds the books of [a world under a star](Evo-bodies-and-ecology-plants#books-that-balance): the energy in each level (`stocks`), the nutrients (`grains`), what passed between them since the line before (`flows`), and the share each level took from the one below (`efficiency`). That share is empty when the level below took in nothing, as happens at night. Among the flows are the `light` the plants took, what grazers had `eaten` and hunters `caught`, what each level turned into heat (`respired` for plants, `grazer_heat`, `hunter_heat`), and what `died` into the litter. [observatory.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/observatory.cpp) lists every field by name.
-
-## The ground and the season
-
-`ground.jsonl` tells how [the ground and the year](Evo-ground) stand. The field `of` says what a line is about:
-
-- **`tribe`:** the mean richness under its `grazers` and at its `camps`, and the `season` in the middle of its grazers. A value is `null` where there is nobody, or no camp.
-- **`place`**, in the large world only: the mean `richness` of the cells that belong to the `place`, and its `season`. The near bank counts for the river and not for the meadow.
-- **`world`**, with a ground only: how many cells are `worn` and `fed`, the pieces that poor ground refused so far (`barren`), and `poorest_changed`, the lowest richness among the changed cells, or 1 if none is below 1. An untouched large world says 1 there, although its maze stands at 0.6; for the poorest ground, read the lines of the places.
-
-A richness or season of 1 is ordinary. Without a ground the lines have no richness, and without seasons no season. `run.json` holds the numbers of both layers.
-
-## The carcasses
-
-`carcasses.jsonl` tells what [the dead leave behind](Evo-carcasses-and-growth). `lying` is how many bodies lie there at that moment, split by cause into `starved`, `aged` and `caught`, and `held` is the energy still in them. The other four count since the line before: `laid`, what the new dead left; `eaten_by_hunters` and `eaten_by_grazers`; and `returned`, what faded into the ground. `run.json` holds the numbers of the carcasses, and those of growth when children grow.
 
 ## What always holds
 

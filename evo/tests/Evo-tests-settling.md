@@ -6,6 +6,7 @@ Settling is a chain: wood, a camp, a fire, a hut, a field. If one link breaks, t
 
 - [Camps and fire](#camps-and-fire)
 - [The later crafts](#the-later-crafts)
+- [Roads and stores](#roads-and-stores)
 - [One line and its ladder](#one-line-and-its-ladder)
 - [Night and day](#night-and-day)
 - [The river](#the-river)
@@ -36,6 +37,17 @@ Diligence is checked as a trait: a child takes a small step from its parent, sta
 Four recorded fingerprints cover whole worlds: with fire alone, up to the wheel, with every craft, and with evolving diligence. In the closed ecology, a village with a working kiln must also go on tick for tick after being stored.
 
 Not covered: what the crafts are worth, which is [measured](Evo-findings-crafts), the drawing of a cart behind its puller, and the puffs above a kiln.
+
+## Roads and stores
+
+[Both](Evo-roads-and-stores) are off by default, so the first tests compare a world with its twin: with `--roads watch` it must be the same, tick for tick, in every habitat.
+
+- **Roads** ([road_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/road_tests.cpp)): how many loads make one and when it is gone again, who wears it, which detour a walker accepts, and that no wall, gate or water lies in between. Speed is measured for another tribe and a hunter too, and must cost no more energy a unit.
+- **Stores** ([store_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/store_tests.cpp)): every piece is counted at each tick while carts haul and haulers die. A haul whose camp is full or gone must end somewhere else.
+- **Stored worlds** go on as the one that ran on, stored at 60 moments of one haul. Damaged files are refused.
+- **The lines in the window** ([overlays_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/overlays_tests.cpp)) must not jump or dim when a way shifts, closes or breaks.
+
+`kinetra_evo_world_check` records an open world with roads and a village with both. `with_wear`, `storehouse` and `with_stock` in [test_worlds.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/test_worlds.h) make a world with any road or fill at once.
 
 ## One line and its ladder
 

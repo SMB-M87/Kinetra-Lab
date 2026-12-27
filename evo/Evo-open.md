@@ -9,6 +9,7 @@ Evo answers some questions and raises more. This page collects those that nobody
 - [Hunters and calls](#hunters-and-calls)
 - [Worn ground and seasons](#worn-ground-and-seasons)
 - [Carcasses and growth](#carcasses-and-growth)
+- [Roads and stores](#roads-and-stores)
 - [Learning](#learning)
 - [The window, films and files](#the-window-films-and-files)
 - [Speed](#speed)
@@ -62,6 +63,14 @@ When two copies of the same brain fight a duel, chance decides who wins. An expe
 **Bodies can be hard to read** in two cases: one that was eaten empty nearly vanishes from far away at night, and where many die in a row, as along the river, their marks overlap.
 
 **Are the rules right?** Whether a minute is the right time for a body to lie, whether grazers should eat from their own dead, and whether a body should feed the ground more than it does, is for those who watch it to say.
+
+## Roads and stores
+
+**Should they be on because they are nice to see?** Today [roads and stores](Evo-roads-and-stores) are off everywhere. In the large world they do [no measurable harm and no proven good](Evo-findings-roads#the-verdict). Before they go on, the time of a frame has to be measured on a real graphics card.
+
+**Should a tribe be able to close its road to others?** Today a road carries everyone, hunters too. Whether roads and stores are drawn well is also for those who watch them to say.
+
+**The picture is a little off.** About a tenth of the road in the large world is drawn as a trace, and there the card *Trace* wrongly says that nobody is faster. Close by, a road shows slight corners.
 
 ## Learning
 

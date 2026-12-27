@@ -35,6 +35,8 @@ A hut keeps hunters away without a fire. Within 1.5 units of it no hunter smells
 
 A fed grazer that knows building and sees a hunter runs to the nearest hut of its camp, unless it also knows fire and the camp's fire burns. Then it goes to the fire, because a fire shelters the whole camp and a hut only its doorstep. That also means a hut matters mostly while the fire is out.
 
+In a world with [stores](Evo-roads-and-stores#a-store) a camp has two huts, and a store takes the place of the third.
+
 ## Fields
 
 A field turns a grazer's energy into more food than it cost. A fed grazer that knows farming and has nothing to fetch walks to its camp's field and sows: two seeds for half a unit of energy. Each seed becomes a piece of food worth one unit. So half a unit becomes two, for whichever grazer comes to eat it.
@@ -71,7 +73,7 @@ flowchart LR
 
 ## What limits them
 
-- **A camp among rocks can run out of sites.** Huts stand on one of six places, 4 units from the camp's center, and the other buildings need free sites too. A camp without one goes without, so a tribe with only such a camp never smelts.
+- **A camp among rocks can run out of sites.** Huts stand on one of six places, 4 units from the camp's center, and the other buildings need free sites too, a store included. A camp without one goes without, so a tribe with only such a camp never smelts.
 - **Kilns come after carts.** No camp saves stone for a kiln until a cart has been made there. Until its first cart a world is therefore the same with and without the later crafts, which is what makes a comparison with `--crafts 4` fair.
 - **Smoke kills food after its place was drawn.** The rest of the food grows exactly where it would have without the kiln.
 - **Metal is accounted for:** what the kilns made equals what camps hold, what was built from it and what the engines wore out.

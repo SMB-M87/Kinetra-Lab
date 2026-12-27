@@ -10,6 +10,7 @@ Subpage: [Births, deaths and worn soil](Evo-window-traces)
 - [Signs above a creature](#signs-above-a-creature)
 - [The ground](#the-ground)
 - [Camps](#camps)
+- [Roads and stores](#roads-and-stores)
 - [Night](#night)
 - [At an angle](#at-an-angle)
 - [A brain at work](#a-brain-at-work)
@@ -58,6 +59,14 @@ A camp is a round of trodden ground inside a ring in its tribe's color. Its pile
 - an **engine**: a pale body on a dark wheel at the edge of its field;
 - a **mine**: an entrance that goes dim when it is empty.
 
+## Roads and stores
+
+Only a world started with [`--roads on` or `--stores on`](Evo-roads-and-stores) has these; no launcher card does.
+
+- A **road** is a brown way with a dark edge and two ruts, wider and lighter the more it is used. Where the whole meadow is trodden you see its busiest ways.
+- A **trace** is a dotted line: a way that loads went over, too little worn to be a road.
+- A **store** is a building with a door and a gabled roof, taller than a hut. One bar shows how full it is, wood and stone together. In 2D it lies below the walls, at an angle it runs around them.
+
 ## Night
 
 In a world with [nights](Evo-habitats-night#night-and-day) the ground dims, and creatures and food lose color wherever no fire shines. Moonlit nights are silvery, the others darker. Fires burn a little brighter. What lies outside the light is where the hunters are.
@@ -74,7 +83,7 @@ The creatures live the same run whichever view you choose.
 
 Why does she turn left there? Switch to [LAB](Evo-playing#two-views-play-and-lab) and click her. In the world you now see how far she senses and a line to what she is after. The panel at the right answers in three steps, from the top down:
 
-- **GOAL** says in words what she is after: *To food*, *To the fire, carrying wood*, or *No goal in reach*.
+- **GOAL** says in words what she is after: *To food*, *To the fire, carrying wood*, or *No goal in reach*. In a world with roads the line ends at the camp, but she may steer along a road beside it.
 - **SENSES** are four bars: food (for a hunter its prey), rocks, hunters, and the loudest call she hears. The first three fill as the nearest one comes nearer, the last with loudness. She smells food from farther than she sees, so she can have a goal with no food in sight.
 - **BRAIN AT WORK** shows how the one becomes the other. Her 32 inputs stand at the left in seven rows, where `ROCK x8` is the strongest of eight directions. In the middle are twelve hidden units, at the right the three outputs FWD, LEFT and CALL. Orange is positive and blue negative. A thick line carries a strong signal at this moment, so you can follow one from HUNGER to the steering.
 

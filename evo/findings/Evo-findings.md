@@ -12,12 +12,13 @@ Evo is a world in which nobody tells the creatures what to do. That makes it a p
 - [One line, its nights and the river](#one-line-its-nights-and-the-river)
 - [Worn ground and seasons](#worn-ground-and-seasons)
 - [Carcasses and growing children](#carcasses-and-growing-children)
+- [Roads and stores](#roads-and-stores)
 - [Options of version 0.3.0](#options-of-version-030)
 - [Speed](#speed)
 
 [Evo](Evo) · [Project overview](Project-overview) · [Documentation index](Home)
 
-Subpages: [Is school worth it?](Evo-findings-schools) · [Hunters, calls and food in patches](Evo-findings-calls) · [What fire, fields and engines are worth](Evo-findings-crafts) · [How fast one line grows](Evo-findings-line) · [What the night does to one line](Evo-findings-night) · [Do creatures learn the ford?](Evo-findings-river) · [What carcasses and growing children do](Evo-findings-carcasses) · [Which v0.3.0 options became the default](Evo-findings-options)
+Subpages: [Is school worth it?](Evo-findings-schools) · [Hunters, calls and food in patches](Evo-findings-calls) · [What fire, fields and engines are worth](Evo-findings-crafts) · [How fast one line grows](Evo-findings-line) · [What the night does to one line](Evo-findings-night) · [Do creatures learn the ford?](Evo-findings-river) · [What carcasses and growing children do](Evo-findings-carcasses) · [What roads and stores do](Evo-findings-roads) · [Which v0.3.0 options became the default](Evo-findings-options)
 
 ## In short
 
@@ -30,6 +31,7 @@ Subpages: [Is school worth it?](Evo-findings-schools) · [Hunters, calls and foo
 - **A family that knows its ford walks straighter to it**, but one generation does no better than the last.
 - **Worn ground kills families and does not move them.**
 - **Carcasses keep a few more creatures alive; children that start small cost families**, unless there are carcasses too.
+- **Roads link more camps, and nobody can be shown to live better for it.**
 
 ## How to read a measurement
 
@@ -80,6 +82,10 @@ So [both stay off](Evo-decisions-world-ground#why-both-are-off). Eight seeds fro
 ## Carcasses and growing children
 
 With carcasses about three more creatures live in a family's world. Growth alone lets more families die out, on ordinary and on worn ground. Together they do no harm that 256 families can show, and on worn ground they save some. [What carcasses and growing children do](Evo-findings-carcasses)
+
+## Roads and stores
+
+With roads more camps are linked, and with stores nothing changes that 48 seeds can show. No harm was found either. A bar set beforehand was missed, and drawing roads makes a frame slower, so both stay off. [What roads and stores do](Evo-findings-roads)
 
 ## Options of version 0.3.0
 

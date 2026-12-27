@@ -96,7 +96,7 @@ do evo.sections.systems
 set evo.systems.grow_food off
 ```
 
-The four without a row are PREPARE TICK, DECAY CARCASSES, WEAR GROUND and ADVANCE CLOCK. Without the first or the last the world would read old lists or stand still. The other two do nothing unless the world has [carcasses](Evo-carcasses-and-growth) or [a ground that wears](Evo-ground); without DECAY CARCASSES the dead would lie there forever.
+The four without a row are PREPARE TICK, DECAY CARCASSES, WEAR GROUND and ADVANCE CLOCK. Without the first or the last the world would read old lists or stand still. The other two do nothing unless the world has [carcasses](Evo-carcasses-and-growth), [a ground that wears](Evo-ground) or [roads](Evo-roads-and-stores). Without DECAY CARCASSES the dead would lie there forever, and without WEAR GROUND no road would fade.
 
 ## In the code
 

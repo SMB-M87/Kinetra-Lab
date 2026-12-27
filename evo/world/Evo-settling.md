@@ -14,7 +14,7 @@ In a settling world a family of creatures can build a village. Its members carry
 
 [Evo](Evo) · [Parent guide](Labs) · [Documentation index](Home)
 
-Subpages: [The crafts](Evo-settling-crafts)
+Subpages: [The crafts](Evo-settling-crafts) · [Roads and stores](Evo-roads-and-stores)
 
 ## From wood to a camp
 
@@ -42,7 +42,7 @@ flowchart TD
 
 A few rules keep this sensible:
 
-- **A tribe fetches only what it needs.** A camp has room for twelve pieces of wood, and for the stones of its hearth and its next hut. A grazer leaves a piece alone when enough of its kin already carry that kind.
+- **A tribe fetches only what it needs.** A camp has room for twelve pieces of wood, and for the stones of its hearth and its next hut. Only [a store](Evo-roads-and-stores#a-store), in a world that has them, holds more. A grazer leaves a piece alone when enough of its kin already carry that kind.
 - **Camps keep their distance**, 16 units from every other camp, and the light of their fire must fall inside the world's walls. The first grazer of a tribe may have to carry its load toward the middle of the world before a camp fits.
 - **Hunger comes first.** A grazer that gets hungry goes back to looking for food and keeps what it carries. One that dies drops it on the spot.
 

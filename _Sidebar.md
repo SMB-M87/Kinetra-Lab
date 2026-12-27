@@ -123,6 +123,7 @@
 - [What Evo's dead leave behind, and how its children grow](Evo-carcasses-and-growth)
 - [How Evo's creatures build a village](Evo-settling)
 - [The crafts a tribe in Evo can learn](Evo-settling-crafts)
+- [Evo's roads and stores](Evo-roads-and-stores)
 
 </details>
 
@@ -144,6 +145,7 @@
 - [Evo's options for a run](Evo-reference-runs)
 - [Evo's stored generations and worlds](Evo-reference-files)
 - [Observed runs: writing down what happens in Evo](Evo-reference-observed)
+- [What an observed run says about ground, bodies, roads and stores](Evo-reference-observed-layers)
 - [Steering Evo from a program](Evo-reference-control)
 
 </details>
@@ -167,6 +169,7 @@
 - [Why Evo's ground and seasons work this way](Evo-decisions-world-ground)
 - [Why Evo's carcasses and growing children work this way](Evo-decisions-world-carcasses)
 - [Why Evo's camps, crafts and river work this way](Evo-decisions-settling)
+- [Why Evo's roads and stores work this way](Evo-decisions-settling-roads)
 - [Why Evo's files and codes look as they do](Evo-decisions-formats)
 - [Why Evo has one large world, and an end to a run](Evo-decisions-line)
 - [Why Evo's screen and hand work this way](Evo-decisions-window)
@@ -185,6 +188,7 @@
 - [What the night does to one family in Evo](Evo-findings-night)
 - [Do Evo's creatures learn the ford?](Evo-findings-river)
 - [What carcasses and growing children do to Evo's families](Evo-findings-carcasses)
+- [What roads and stores do for Evo's camps](Evo-findings-roads)
 - [Which v0.3.0 options became Evo's default](Evo-findings-options)
 
 </details>

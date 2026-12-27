@@ -31,7 +31,7 @@ kinetra_evo --graduates --settle --habitat open --ground on --carcasses on --gro
 
 **Which to switch on:** begin with carcasses alone. Use both together only with [a ground that wears](Evo-ground). Do not use growth alone, because it costs families their lives ([what was measured](Evo-findings-carcasses)). Why the rules are as they are is with the [decisions](Evo-decisions-world-carcasses).
 
-**The window looks the same either way.** It [shows the dead and draws children small](Evo-window-traces) in every world, also where a body is no food and a child is as able as an adult. For numbers, let an [observed run](Evo-reference-observed#the-carcasses) write down what the dead leave.
+**The window looks the same either way.** It [shows the dead and draws children small](Evo-window-traces) in every world, also where a body is no food and a child is as able as an adult. For numbers, let an [observed run](Evo-reference-observed-layers#the-carcasses) write down what the dead leave.
 
 ## What a carcass holds
 
