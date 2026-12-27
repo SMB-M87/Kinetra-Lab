@@ -25,17 +25,6 @@ void validate(const StoreSettings &settings) {
         throw std::invalid_argument("Invalid settings of the stores");
 }
 
-int World::pile_wanted(const Camp &camp, std::size_t kind) const {
-    return kind == wood ? settings_.pile_limit : stones_wanted(camp);
-}
-
-int World::pile_limit_of(const Camp &camp, std::size_t kind) const {
-    const int wanted = pile_wanted(camp, kind);
-    if (!camp.store)
-        return wanted;
-    return std::max(kind == wood ? settings_.stores.wood : settings_.stores.stone, wanted);
-}
-
 bool World::raise_store(Camp &camp, const Creature &creature) {
     const auto &stores = settings_.stores;
     if (!stores.on || camp.store || !knows(creature, Craft::building) ||

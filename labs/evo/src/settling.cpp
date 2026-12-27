@@ -155,6 +155,17 @@ int World::stones_wanted(const Camp &camp) const {
     return wanted;
 }
 
+int World::pile_wanted(const Camp &camp, std::size_t kind) const {
+    return kind == wood ? settings_.pile_limit : stones_wanted(camp);
+}
+
+int World::pile_limit_of(const Camp &camp, std::size_t kind) const {
+    const int wanted = pile_wanted(camp, kind);
+    if (!camp.store)
+        return wanted;
+    return std::max(kind == wood ? settings_.stores.wood : settings_.stores.stone, wanted);
+}
+
 bool World::takes(const Camp &camp, std::size_t kind) const {
     return camp.stock[kind] < pile_limit_of(camp, kind);
 }
@@ -168,7 +179,8 @@ std::array<int, material_kinds> World::demand_of(std::uint8_t tribe) const {
         settled = true;
         for (const auto kind : {wood, stone}) {
             demand[kind] += std::max(0, pile_wanted(camp, kind) - camp.stock[kind]);
-            room[kind] += std::max(0, pile_limit_of(camp, kind) - camp.stock[kind]);
+            if (camp.store)
+                room[kind] += std::max(0, pile_limit_of(camp, kind) - camp.stock[kind]);
         }
     }
     if (!settled)
@@ -221,8 +233,10 @@ std::optional<std::size_t> World::camp_for(const Creature &creature) const {
         }
         const bool takes_it = (creature.carried[wood] > 0 && takes(camp, wood)) ||
                               (creature.carried[stone] > 0 && takes(camp, stone));
-        const bool wants_it = (creature.carried[wood] > 0 && camp.stock[wood] < pile_wanted(camp, wood)) ||
-                              (creature.carried[stone] > 0 && camp.stock[stone] < pile_wanted(camp, stone));
+        const bool wants_it =
+            camp.store ? (creature.carried[wood] > 0 && camp.stock[wood] < pile_wanted(camp, wood)) ||
+                             (creature.carried[stone] > 0 && camp.stock[stone] < pile_wanted(camp, stone))
+                       : takes_it;
         if (takes_it &&
             (!taking || (wants_it && !taking_wants) || (wants_it == taking_wants && away < taking_away))) {
             taking = index;
