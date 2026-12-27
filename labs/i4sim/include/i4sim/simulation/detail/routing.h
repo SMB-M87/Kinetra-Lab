@@ -35,8 +35,12 @@ PassWithinReach(const kinetra::WeightedGrid &, kinetra::Vec2, float, kinetra::Ro
 
 kinetra::RouteTies route_ties(const MotionSettings &settings);
 
+bool leg_open(const FloorPlan &floor, Vec2 position, std::span<const Vec2> remaining);
+
 std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                              std::size_t mover, Vec2 destination, bool require_departure = false);
+std::vector<bool> stops_in_reach(const FloorPlan &floor, const Mover &mover, const PerTickSettings &motion,
+                                 std::span<const Vec2> stops);
 
 std::vector<Vec2> clearance_route(const FloorPlan &floor, const Mover &mover, Vec2 target,
                                   std::span<const kinetra::Body *const> obstacles, bool planning,

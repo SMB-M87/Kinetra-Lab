@@ -1,6 +1,8 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/detail/floor_plan.h"
+#include "i4sim/simulation/detail/make_way.h"
+#include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/simulation.h"
@@ -619,4 +621,106 @@ TEST_CASE("an aisle opens by any cell it covers, recorded at the cell it was clo
     CHECK(s.disruptions().back().disruption == Disruption{DisruptionKind::aisle_block, origin, false});
     CHECK(s.floor_plan().closed_aisles().empty());
     CHECK_FALSE(s.disrupt({DisruptionKind::aisle_block, std::size_t(*other), false}));
+}
+
+namespace {
+Simulation head_on_at_the_pocket() {
+    auto floor = side_pocket();
+    floor.movers = {{"eastward", Model::apm4330, {22.5f, 222.5f}},
+                    {"westward", Model::apm4330, {1222.5f, 222.5f}}};
+    Simulation s(floor);
+    s.set_workload(false);
+    auto settings = s.motion_settings();
+    settings.heatmap = false;
+    settings.profile = SteeringProfile::reciprocal;
+    settings.geometry.guaranteed_avoidance = true;
+    settings.planning.wait_for_graph = true;
+    s.configure_motion(settings);
+    REQUIRE(s.move_to(0, {1300, 300}));
+    REQUIRE(s.move_to(1, {100, 300}));
+    s.run();
+    return s;
+}
+
+bool yields(const Simulation &s) {
+    return s.fleet().yields_to_cycle(0) || s.fleet().yields_to_cycle(1);
+}
+}
+
+TEST_CASE("a mover that yields to a cycle does not drive into an aisle that closes on its way") {
+    auto s = head_on_at_the_pocket();
+    while (!yields(s)) {
+        REQUIRE(s.ticks() < 4000);
+        s.tick();
+    }
+    REQUIRE_FALSE(in_closed_cell(s));
+    const auto pocket = std::size_t(s.floor_plan().grid().cell({900, 500}));
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, pocket, true}));
+    REQUIRE_FALSE(in_closed_cell(s));
+    std::size_t entered = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        s.tick();
+        entered += in_closed_cell(s) ? 1U : 0U;
+    }
+    CHECK(entered == 0);
+    CHECK(s.motion().collisions() == 0);
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, pocket, false}));
+    for (int tick = 0; tick < 12000; ++tick)
+        s.tick();
+    CHECK_FALSE(s.fleet().movers[0].moving());
+    CHECK_FALSE(s.fleet().movers[1].moving());
+    CHECK(s.motion().collisions() == 0);
+}
+
+TEST_CASE("no mover yields to a cycle through an aisle that is closed already") {
+    auto s = head_on_at_the_pocket();
+    const auto pocket = std::size_t(s.floor_plan().grid().cell({900, 500}));
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, pocket, true}));
+    for (int tick = 0; tick < 6000; ++tick) {
+        s.tick();
+        REQUIRE_FALSE(in_closed_cell(s));
+    }
+    REQUIRE(s.fleet().movers[0].body.position.x < s.fleet().movers[1].body.position.x);
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, pocket, false}));
+    for (int tick = 0; tick < 12000; ++tick)
+        s.tick();
+    CHECK_FALSE(s.fleet().movers[0].moving());
+    CHECK_FALSE(s.fleet().movers[1].moving());
+    CHECK(s.motion().collisions() == 0);
+}
+
+TEST_CASE("a mover held while it yields does not drive into an aisle that closed meanwhile") {
+    auto s = head_on_at_the_pocket();
+    while (!yields(s)) {
+        REQUIRE(s.ticks() < 4000);
+        s.tick();
+    }
+    const std::size_t yielding = s.fleet().yields_to_cycle(0) ? 0 : 1;
+    const auto pocket = std::size_t(s.floor_plan().grid().cell({900, 500}));
+    REQUIRE(s.disrupt({DisruptionKind::mover_failure, yielding, true}));
+    s.tick();
+    REQUIRE(s.disrupt({DisruptionKind::aisle_block, pocket, true}));
+    s.tick();
+    REQUIRE(s.disrupt({DisruptionKind::mover_failure, yielding, false}));
+    for (int tick = 0; tick < 4000; ++tick) {
+        s.tick();
+        REQUIRE_FALSE(in_closed_cell(s));
+    }
+    CHECK(s.motion().collisions() == 0);
+}
+
+TEST_CASE("a mover that yields passes no corner early when the next leg crosses a closed aisle") {
+    for (const bool closed : {false, true}) {
+        CAPTURE(closed);
+        auto s = pocket_run(closed);
+        auto fleet = s.fleet();
+        const Vec2 corner{900, 300};
+        fleet.movers[1].body.position = corner + Vec2{1, 0};
+        fleet.controls.assign(fleet.movers.size(), std::nullopt);
+        fleet.yields.assign(fleet.movers.size(), std::nullopt);
+        fleet.yields[1].emplace().route.follow({corner, {900, 500}});
+        detail::MakeWay::steer_yields(s.floor_plan(), fleet, detail::per_tick_settings(s.motion_settings()));
+        REQUIRE(fleet.controls[1]);
+        CHECK((fleet.controls[1]->target == corner) == closed);
+    }
 }

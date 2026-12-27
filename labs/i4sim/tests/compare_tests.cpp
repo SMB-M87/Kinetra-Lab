@@ -326,3 +326,62 @@ TEST_CASE("a scheduled disruption the compared run applies itself is not applied
     for (std::size_t i = 0; i < run.simulation().disruptions().size(); ++i)
         CHECK(run.simulation().disruptions()[i].tick == leader.simulation().disruptions()[i].tick);
 }
+
+namespace {
+i4sim::Blueprint hall() {
+    i4sim::Blueprint floor;
+    floor.name = "hall";
+    floor.dimension = {2000, 1200};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    const auto half = i4sim::mover_spec(i4sim::Model::apm4220).dimension / 2;
+    floor.movers = {{"left", i4sim::Model::apm4220, i4sim::Vec2{300, 900} - half},
+                    {"right", i4sim::Model::apm4220, i4sim::Vec2{1700, 900} - half}};
+    floor.producers = {{"KUKA_LEFT", i4sim::Model::kuka, {500, 100}, {422.5f, 222.5f}},
+                       {"KUKA_RIGHT", i4sim::Model::kuka, {1500, 100}, {1422.5f, 222.5f}}};
+    return floor;
+}
+constexpr std::size_t passage = 3 * 10 + 5;
+
+std::vector<AppliedDisruption> mirrored_after(Disruption gone, bool ended, const i4sim::Blueprint &floor) {
+    BlueprintSession leader(seed, true, ups);
+    REQUIRE(leader.run(hall()));
+    ComparedRun run(leader, CompareChoice::guarantee);
+    play(leader, run, uneven_frames(6));
+    REQUIRE(leader.simulation().disrupt(gone));
+    REQUIRE(leader.simulation().disrupt({DisruptionKind::mover_failure, 1, true}));
+    play(leader, run, uneven_frames(6));
+    gone.active = false;
+    if (ended)
+        REQUIRE(leader.simulation().disrupt(gone));
+    REQUIRE(leader.change_floor(floor));
+    REQUIRE(leader.simulation().floor_changes().size() == 1);
+    play(leader, run, uneven_frames(6));
+    return run.simulation().disruptions();
+}
+}
+
+TEST_CASE("the compared run leaves out the failure of a mover that a floor change deleted") {
+    auto floor = hall();
+    floor.movers.erase(floor.movers.begin());
+    const auto records = mirrored_after({DisruptionKind::mover_failure, 0, true}, false, floor);
+    REQUIRE(records.size() == 1);
+    CHECK(records[0].disruption == Disruption{DisruptionKind::mover_failure, 0, true});
+}
+
+TEST_CASE("the compared run leaves out the stop of a station that a floor change deleted") {
+    auto floor = hall();
+    floor.producers.erase(floor.producers.begin());
+    const auto records = mirrored_after({DisruptionKind::producer_stop, 0, true}, false, floor);
+    REQUIRE(records.size() == 1);
+    CHECK(records[0].disruption == Disruption{DisruptionKind::mover_failure, 1, true});
+}
+
+TEST_CASE("the compared run leaves out an aisle that closed and opened where a floor change put a wall") {
+    auto floor = hall();
+    floor.zones.push_back({"wall", {1000, 600}, floor.cell_size});
+    const auto records = mirrored_after({DisruptionKind::aisle_block, passage, true}, true, floor);
+    REQUIRE(records.size() == 1);
+    CHECK(records[0].disruption == Disruption{DisruptionKind::mover_failure, 1, true});
+}

@@ -3,10 +3,12 @@
 #include "i4sim/simulation/motion_aids.h"
 
 #include <kinetra/simulation/diagnostic_record.h>
+#include <kinetra/simulation/graph.h>
 #include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/state_text.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <variant>
@@ -39,6 +41,7 @@ class MoverSteering {
     std::size_t avoidance_limited() const { return avoidance_limited_; }
     std::uint64_t infeasible_solves() const { return infeasible_solves_; }
     std::uint64_t unguarded_solves() const { return unguarded_solves_; }
+    std::span<const kinetra::DirectedEdge> bound_by() const { return bound_by_; }
     void carry_over(const MoverSteering &before);
     void keep_inputs(bool keep) { keep_inputs_ = keep; }
     bool keeps_inputs() const { return keep_inputs_; }
@@ -73,6 +76,7 @@ class MoverSteering {
 
     struct Steered {
         bool limited{}, infeasible{}, unguarded{};
+        std::vector<std::uint64_t> bound_by{};
     };
     Steered steer(std::size_t index, Mover &m, const SteeringRead &read);
     struct Call;
@@ -89,6 +93,7 @@ class MoverSteering {
     Record record_;
     PerTickSettings motion_;
     std::vector<Kept> kept_;
+    std::vector<kinetra::DirectedEdge> bound_by_;
     std::vector<kinetra::ValidBody> valid_agents_;
     std::vector<kinetra::Body> plain_neighbors_;
     const std::vector<kinetra::Body> &plain_neighbors(const Surroundings &around);

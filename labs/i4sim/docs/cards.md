@@ -95,7 +95,7 @@ try: Press F to fit the floor, then zoom in on a junction.
 
 The status strip at the bottom left shows the run's totals and its motion settings on a panel, each row wrapping where the window is narrow; a counter of a policy shows only while the policy is on.
 
-While the on-screen controls show, all the HUD's text starts a margin past the control on the left and stays in the room between the controls (`hud_place`), scaled down only where a single counter, the selected producer or the scenario's description would not fit; the strip keeps that size and wraps its rows onto more lines, so on a phone it takes more lines rather than smaller text. A message shows on a card under the toolbar, at the top centre (full width on a phone) and below the recovery panel while that panel would cover it, and fades after a few seconds. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, even once it slides off, and a tap beside them plays as anywhere else. A drag pans by where it began: one from the floor, by finger or mouse, keeps panning while it crosses a panel. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) leaves, and on its error page confirm (Enter or Space) retries.
+While the on-screen controls show, all the HUD's text starts a margin past the control on the left and stays in the room between the controls (`hud_place`), scaled down only where a single counter, the selected producer or the scenario's description would not fit; the strip keeps that size and wraps its rows onto more lines, so on a phone it takes more lines rather than smaller text. A message shows on a card under the toolbar, at the top centre (full width on a phone) and below the recovery panel while that panel would cover it, and fades after a few seconds. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, even once it slides off, and a tap beside them plays as anywhere else. A drag pans by where it began: one from the floor, by finger or mouse, keeps panning while it crosses a panel. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) closes the message about a refused file and else leaves, and on its error page confirm (Enter or Space) retries.
 
 ```card id=i4sim.hud.time
 title: Time
@@ -227,7 +227,7 @@ try: Right-click a busy producer to block it and watch the movers reroute.
 title: Scene description
 what: What the showcase scene shows.
 why: A showcase scene is a small blueprint with its own setup that plays and repeats.
-try: Pick another in BLUEPRINTS: the showcase scenes come after NEW FLOOR and your own floors.
+try: Pick another in BLUEPRINTS: the scenes come after NEW FLOOR, OPEN A FILE and your own floors.
 ```
 
 ```card id=i4sim.hud.run
@@ -1073,7 +1073,7 @@ try: Copy a mover and watch the number.
 title: Blueprints
 what: Back to the list of floors. Your floor stays in it once you changed something.
 why: A floor you only looked at is not saved, so the list holds no copies of the first floor.
-try: Go back and find your floor right after NEW FLOOR.
+try: Go back and find your floor right after OPEN A FILE.
 ```
 
 ```card id=i4sim.editor.back
@@ -1111,6 +1111,13 @@ title: New floor
 what: Opens the editor with a small floor that already runs.
 why: You start from something that works and change it, instead of from an empty floor.
 try: Open it and press RUN before you change anything.
+```
+
+```card id=i4sim.screen.open_file
+title: Open a file
+what: Makes a floor of your own from a blueprint file. You can also drop the file here.
+why: SAVE AS FILE on a floor's panel makes such a file, so you can swap floors.
+try: Save a floor as a file and open it again.
 ```
 
 ```card id=i4sim.screen.own
@@ -1167,6 +1174,13 @@ title: The new name
 what: Type the name, at most 30 characters. Enter keeps it, Esc does not.
 why: Two of your floors cannot have the same name.
 try: Name it after what you changed.
+```
+
+```card id=i4sim.floor.save_file
+title: Save as file
+what: Saves this floor as a blueprint file in your Downloads folder.
+why: Anyone with i4sim can drop the file on this screen and has your floor.
+try: Send the file to somebody and compare your runs.
 ```
 
 ```card id=i4sim.floor.delete

@@ -166,9 +166,11 @@ void Application::run_frame(const FrameInput &frame, bool restart_motion) {
     const kinetra::Vec2 viewport = frame.viewport;
     if (shown_)
         arrivals_.before_streaming(*simulation_);
-    simulation_->stream_enemies(
-        center, {viewport.x * 0.5f, viewport.y * 0.5f}, {viewport.x * active_view, viewport.y * active_view},
-        {viewport.x * 6.25f, viewport.y * 6.25f}, float(double(steps) * tick_seconds));
+    if (steps > 0)
+        simulation_->stream_enemies(center, {viewport.x * 0.5f, viewport.y * 0.5f},
+                                    {viewport.x * active_view, viewport.y * active_view},
+                                    {viewport.x * 6.25f, viewport.y * 6.25f},
+                                    float(double(steps) * tick_seconds));
     if (shown_)
         arrivals_.after_streaming(*simulation_, ticks_total_);
     auto aim = from_world(frame.commands.aim) - initial_shift;

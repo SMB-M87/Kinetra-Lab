@@ -1,6 +1,7 @@
 #pragma once
 #include <kinetra/simulation/math.h>
 
+#include <cstddef>
 #include <cstdint>
 
 namespace i4sim::detail {
@@ -12,6 +13,7 @@ inline constexpr double stop_speed_mm_s = 10;
 inline constexpr float same_point_mm = 0.05f;
 inline constexpr float same_point_epsilons = 32;
 inline constexpr float arrival_distance_mm = 0.1f;
+inline constexpr float final_approach_mm = 10;
 inline constexpr float waypoint_reach_mm = 3;
 inline constexpr float border_search_margin_mm = 10;
 inline constexpr float border_slack_mm = 32;
@@ -32,6 +34,7 @@ inline constexpr double heatmap_period_seconds = 0.05;
 inline constexpr double right_of_way_seconds = 4 * stall_seconds;
 inline constexpr double stranded_seconds = 2 * stall_seconds;
 inline constexpr double make_way_timeout_seconds = 10 * stall_seconds, make_way_retry_seconds = 0.15;
+inline constexpr double wait_retry_seconds = 0.15, yield_timeout_seconds = 3;
 inline constexpr double response_seconds = 0.005;
 inline constexpr double reaction_seconds = 0.005;
 inline constexpr double passing_bias_share = 0.05;
@@ -43,6 +46,9 @@ inline constexpr float border_distance_mm = 2;
 inline constexpr double negligible_cut_mm_s = 2;
 inline constexpr double passing_progress_seconds = 0.00025;
 inline constexpr double border_lookahead_seconds = 0.01;
+inline constexpr double plan_interval_seconds = 0.5;
+inline constexpr double planning_horizon_seconds = 4;
+inline constexpr std::size_t planning_expansions = 4000;
 inline constexpr float progress_step_fraction = 0.05f;
 
 constexpr float braking_distance(float speed, float force) {

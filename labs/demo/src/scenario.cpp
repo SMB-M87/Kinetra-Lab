@@ -34,7 +34,9 @@ constexpr std::array entries{
     Entry{Scenario::fleet, "fleet", "FLEET", "Formations follow lures around an oval and meet head-on."},
     Entry{Scenario::swarm, "swarm", "SWARM", "A swarm flows along a figure eight."},
     Entry{Scenario::rally, "rally", "RALLY",
-          "Forty agents cross between six pillars to a block of slots and back home."}};
+          "Forty agents cross between six pillars to a block of slots and back home."},
+    Entry{Scenario::rush_hour, "rush-hour", "RUSH HOUR",
+          "Groups enter on a timetable and share one gap, until the second door opens for a while."}};
 }
 
 std::vector<std::string> scenario_labels() {
@@ -76,7 +78,7 @@ Scenario parse_scenario(std::string_view name) {
     if (entry == entries.end())
         throw std::invalid_argument(
             "Demo scenario must be terrain, gravity, maze, doorway, corridor, crossing, "
-            "circle, bottleneck, chaos, fleet, swarm or rally");
+            "circle, bottleneck, chaos, fleet, swarm, rally or rush-hour");
     return entry->scenario;
 }
 }

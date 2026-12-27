@@ -18,6 +18,7 @@ enum class SavedSetting {
     sound,
     dotio_difficulty,
     dotio_hud,
+    dotio_ghost,
     view,
 };
 
@@ -42,9 +43,9 @@ class SavedSet {
     unsigned bits_{};
 };
 
-inline constexpr SavedSet saved_settings{SavedSetting::calm_mode, SavedSetting::sound,
+inline constexpr SavedSet saved_settings{SavedSetting::calm_mode,        SavedSetting::sound,
                                          SavedSetting::dotio_difficulty, SavedSetting::dotio_hud,
-                                         SavedSetting::view};
+                                         SavedSetting::dotio_ghost,      SavedSetting::view};
 
 constexpr bool saved(SavedSetting setting) {
     return saved_settings.has(setting);

@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <optional>
 #include <random>
 #include <utility>
 #include <vector>
@@ -130,7 +129,7 @@ TEST_CASE("One change keeps every other part as it was built") {
     const auto before = builder.park();
     const auto fresh = [&] {
         const auto change = skatepark::park_change(before, builder.park());
-        return std::ranges::count(change.kept, std::optional<std::size_t>{});
+        return std::ranges::count_if(change.kept, [](const auto &from) { return !from.has_value(); });
     };
     auto pad = block({4, -25}, 2, 0.25f);
     REQUIRE(builder.place(pad).allowed());

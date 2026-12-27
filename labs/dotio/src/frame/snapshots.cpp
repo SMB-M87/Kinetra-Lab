@@ -9,6 +9,9 @@ std::vector<StaticObject *> moving_objects(Simulation &simulation) {
         result.push_back(&enemy);
     for (auto &arrow : simulation.get_arrows())
         result.push_back(&arrow);
+    result.push_back(&simulation.ally());
+    for (auto &bolt : simulation.get_ally_bolts())
+        result.push_back(&bolt);
     for (auto &bolt : simulation.get_bolts())
         result.push_back(&bolt);
     return result;

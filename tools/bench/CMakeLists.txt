@@ -43,6 +43,18 @@ add_test(NAME kinetra_bench_tune_smoke COMMAND ${CMAKE_COMMAND}
     "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tune-smoke"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/tune_smoke.cmake")
 set_tests_properties(kinetra_bench_tune_smoke PROPERTIES LABELS "unit;long" TIMEOUT 300)
+add_test(NAME kinetra_bench_unmeasured COMMAND ${CMAKE_COMMAND}
+    "-DBENCH=$<TARGET_FILE:kinetra_bench>"
+    "-DEXPERIMENT=${CMAKE_CURRENT_SOURCE_DIR}/tests/unmeasured.json"
+    "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/unmeasured"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/unmeasured.cmake")
+set_tests_properties(kinetra_bench_unmeasured PROPERTIES LABELS unit TIMEOUT 120)
+add_test(NAME kinetra_bench_filtered COMMAND ${CMAKE_COMMAND}
+    "-DBENCH=$<TARGET_FILE:kinetra_bench>"
+    "-DEXPERIMENT=${CMAKE_CURRENT_SOURCE_DIR}/tests/filtered.json"
+    "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/filtered"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/filtered.cmake")
+set_tests_properties(kinetra_bench_filtered PROPERTIES LABELS unit TIMEOUT 120)
 
 foreach(check IN ITEMS "i4sim|steering_contact_s" "demo|clearance_shortfall")
     string(REPLACE "|" ";" parts "${check}")

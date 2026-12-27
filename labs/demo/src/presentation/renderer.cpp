@@ -19,7 +19,9 @@
 #include <kinetra/simulation/math3.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/inspector.h>
+#include <kinetra/view/mesh.h>
 #include <kinetra/view/scene_camera.h>
+#include <kinetra/view/solid_height.h>
 
 #include <algorithm>
 #include <array>
@@ -43,6 +45,8 @@ constexpr float aid_line_pixels = 2;
 
 constexpr Color player_route_color{0.6f, 1, 0.3f};
 
+constexpr float door_width = 0.16f;
+
 void draw_polyline(Runtime &runtime, std::span<const Vec2> points, Color color) {
     if (!points.empty())
         kinetra_lab::draw_route(runtime, points.front(), points.subspan(1), color, std::identity{});
@@ -53,6 +57,23 @@ void draw_loop(Runtime &runtime, std::span<const Vec2> points, float width, Colo
         runtime.renderer().line(points[i], points[i + 1], width, color);
     if (points.size() > 2)
         runtime.renderer().line(points.back(), points.front(), width, color);
+}
+
+float top_of(const Door &door) {
+    return door.open ? 0 : height_of(door.body, false);
+}
+
+void draw_door(Runtime &runtime, const Door &door) {
+    const Color color = door.open ? rule_color::open : rule_color::shut;
+    const float top = top_of(door);
+    if (door.body.shape == Shape::circle) {
+        const float above =
+            distinct_height_in_view_heights * runtime.camera.world_length(runtime.camera.viewport.y);
+        runtime.solids().ring(door.body.position, door.body.radius, door_width, {}, {top, above}, color);
+        return;
+    }
+    const auto on_top = runtime.raised(top);
+    draw_loop(runtime, convex_shape(door.body).core(), door_width, color);
 }
 
 void draw_showcase(Runtime &runtime, const Application &application, const Showcase &showcase) {
@@ -115,6 +136,13 @@ constexpr float heading_width = 0.05f;
 constexpr float heading_height = 0.02f;
 constexpr Color heading_color{0.03f, 0.08f, 0.1f};
 
+std::vector<std::optional<std::size_t>> groups_of(const Simulation &simulation) {
+    std::vector<std::optional<std::size_t>> groups(simulation.bodies().moving_count());
+    for (const auto &traveller : simulation.rules().travellers())
+        groups[simulation.bodies().mover_index(traveller.body)] = traveller.rule;
+    return groups;
+}
+
 Color body_color(const Body &body, bool is_player) {
     if (is_player)
         return motion_color::player;
@@ -129,9 +157,9 @@ Color body_color(const Body &body, bool is_player) {
     return motion_color::dynamic;
 }
 
-void draw_scene_body(Runtime &runtime, const Body &body, bool is_player, bool flat) {
+void draw_scene_body(Runtime &runtime, const Body &body, bool is_player, bool flat, Color color) {
     const float height = height_of(body, is_player);
-    draw_body(runtime, body, {0, height}, body_color(body, is_player));
+    draw_body(runtime, body, {0, height}, color);
     if (body.motion == Motion::fixed)
         return;
     if (flat) {
@@ -178,7 +206,8 @@ class WorldDrawing {
     WorldDrawing(Runtime &runtime, const Application &application, const Layers &layers,
                  const FrameOverlays &overlays, SceneView view)
         : runtime_(runtime), application_(application), layers_(layers), overlays_(overlays),
-          eye_(runtime.camera, view), drawn_(drawing_order(application.simulation())) {
+          eye_(runtime.camera, view), drawn_(drawing_order(application.simulation())),
+          groups_(groups_of(application.simulation())), rings_(entrance_rings(application.simulation())) {
         if (layers_.shows(Layer::paths)) {
             routes_.resize(simulation_.bodies().moving_count());
             routes_[simulation_.bodies().mover_index(player_)] = simulation_.walker().route();
@@ -206,6 +235,7 @@ class WorldDrawing {
             draw_arrows();
         }
         draw_encounters();
+        draw_entrance_numbers();
         const auto scene = runtime_.scene(eye_.view());
         draw_ranges();
         draw_over_bodies();
@@ -224,6 +254,7 @@ class WorldDrawing {
             draw_arrows();
         }
         draw_encounters();
+        draw_entrance_numbers();
         const auto scene = runtime_.scene(eye_.view());
         draw_over_bodies();
     }
@@ -284,7 +315,7 @@ class WorldDrawing {
         if (flat() && simulation_.following())
             return;
         for (const auto &body : simulation_.unloaded_terrain())
-            draw_scene_body(runtime_, body, false, flat());
+            draw_scene_body(runtime_, body, false, flat(), body_color(body, false));
     }
 
     void draw_bodies(Bodies which, BodyParts parts) const {
@@ -296,7 +327,7 @@ class WorldDrawing {
                 continue;
             const Body body = presented(handle, simulated);
             if (parts.solids)
-                draw_scene_body(runtime_, body, handle == player_, flat());
+                draw_scene_body(runtime_, body, handle == player_, flat(), color_of(id, body));
             if (parts.marks)
                 draw_marks(id, body);
         }
@@ -314,7 +345,44 @@ class WorldDrawing {
                           route_color(drawn_[id]));
     }
 
+    Color color_of(std::size_t id, const Body &body) const {
+        if (id < groups_.size() && groups_[id])
+            return group_color(simulation_.rules(), *groups_[id]);
+        return body_color(body, drawn_[id] == player_);
+    }
+
+    void draw_doors(bool open) const {
+        for (const auto &door : simulation_.rules().doors())
+            if (door.open == open)
+                draw_door(runtime_, door);
+    }
+
+    void draw_entrance_rings() const {
+        const auto solids = runtime_.solids();
+        for (const auto &ring : rings_) {
+            solids.ring(ring.at, EntranceRing::radius, EntranceRing::width / 2, {quarter_turn, 1 - ring.left},
+                        {}, rule_color::track);
+            solids.ring(ring.at, EntranceRing::radius, EntranceRing::width, {quarter_turn, -ring.left}, {},
+                        ring.color);
+        }
+    }
+
+    void draw_entrance_numbers() const {
+        for (const auto &ring : rings_) {
+            const Vec3 at = at_height(ring.at, 0);
+            const auto pixel = eye_.screen(at);
+            if (!pixel)
+                continue;
+            const auto text = std::to_string(ring.agents);
+            const float scale = eye_.pixels_per_unit(at) * EntranceRing::number_height / font::cap_height;
+            const Vec2 size{drawn_text_width(runtime_, text) * scale, font::cap_height * scale};
+            draw_text(runtime_, text, *pixel - size / 2, scale, ring.color, {.outline = rule_color::outline});
+        }
+    }
+
     void draw_under_bodies() const {
+        draw_doors(true);
+        draw_entrance_rings();
         for (std::size_t id = 0; id < routes_.size(); ++id)
             if (!routes_[id].empty())
                 draw_route(runtime_, position(drawn_[id]), routes_[id], route_color(drawn_[id]));
@@ -399,6 +467,7 @@ class WorldDrawing {
     }
 
     void draw_over_bodies() const {
+        draw_doors(false);
         if (simulation_.selection().home())
             for (const auto &agent : simulation_.population().agents())
                 if (length(agent.home() - *simulation_.selection().home()) < 0.001f) {
@@ -429,8 +498,40 @@ class WorldDrawing {
     const SceneCamera eye_;
     const BodyHandle player_{simulation_.bodies().player()};
     std::vector<BodyHandle> drawn_;
+    std::vector<std::optional<std::size_t>> groups_;
+    std::vector<EntranceRing> rings_;
     std::vector<std::span<const Vec2>> routes_;
 };
+}
+
+Color group_color(const RuleRunner &rules, std::size_t rule) {
+    constexpr auto colors = ui::default_theme().colors.categories;
+    const auto groups =
+        std::ranges::count_if(rules.rules().first(rule), [](const RulePlan &before) { return !before.open; });
+    return colors[std::size_t(groups) % colors.size()];
+}
+
+std::vector<EntranceRing> entrance_rings(const Simulation &simulation) {
+    constexpr double ticks_per_second = 1 / double(float(tick_seconds));
+    const auto &rules = simulation.rules();
+    std::vector<EntranceRing> rings;
+    for (std::size_t rule = 0; rule < rules.rules().size(); ++rule) {
+        const auto next = rules.next_group(rule, ticks_per_second);
+        if (!next || next->seconds > EntranceRing::seconds)
+            continue;
+        rings.push_back({.at = rules.entrance_center(rule, simulation.streamer()),
+                         .left = float(next->seconds / EntranceRing::seconds),
+                         .agents = next->agents,
+                         .color = group_color(rules, rule)});
+    }
+    std::ranges::stable_sort(rings, {}, &EntranceRing::left);
+    std::vector<EntranceRing> clear;
+    for (const auto &ring : rings)
+        if (std::ranges::none_of(clear, [&](const EntranceRing &sooner) {
+                return distance(sooner.at, ring.at) < 2 * EntranceRing::radius;
+            }))
+            clear.push_back(ring);
+    return clear;
 }
 
 void render(Runtime &runtime, const Application &application, const Layers &layers,
@@ -532,7 +633,15 @@ void explain_screen(kinetra::ui::Frame &frame, const Application &application, c
     for (const auto &each : simulation.population().agents())
         agent[simulation.bodies().mover_index(each.body())] = true;
     const auto drawn = drawing_order(simulation);
-    for (const bool moving : {false, true})
+    const auto groups = groups_of(simulation);
+    const auto explain_rules = [&] {
+        for (const auto &door : simulation.rules().doors())
+            kinetra::ui::explain(frame, kinetra::convex_shape(door.body), {0, top_of(door)},
+                                 "demo.object.door");
+        for (const auto &ring : entrance_rings(simulation))
+            frame.explain_world(std::array{ring.at}, EntranceRing::radius, "demo.object.entrance");
+    };
+    for (const bool moving : {false, true}) {
         for (std::size_t id = 0; id < drawn.size(); ++id) {
             const auto handle = drawn[id];
             const auto &simulated = world.body(handle);
@@ -547,11 +656,15 @@ void explain_screen(kinetra::ui::Frame &frame, const Application &application, c
             }
             const std::string_view card = !moving            ? "demo.object.obstacle"
                                           : handle == player ? "demo.object.player"
+                                          : groups[id]       ? "demo.object.group"
                                           : agent[id]        ? "demo.object.agent"
                                                              : "demo.object.prop";
             kinetra::ui::explain(frame, kinetra::convex_shape(body), {0, height_of(body, handle == player)},
                                  card);
         }
+        if (!moving)
+            explain_rules();
+    }
     const auto viewport = camera.viewport;
     if (overlays.statistics)
         frame.explain(statistics_place(frame.theme(), viewport,
