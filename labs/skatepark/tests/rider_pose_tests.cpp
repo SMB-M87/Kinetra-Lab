@@ -902,6 +902,43 @@ TEST_CASE("A head that hung at a low step while the rider slid against it still 
             }
 }
 
+TEST_CASE("A rider who slid against a wall or a low step is not wrung at the waist in the end") {
+    const auto check_slide = [](float height, Vec3 velocity, std::initializer_list<kinetra::Vec2> starts) {
+        constexpr float stopped_by_the_block = -2.2f;
+        auto side = block(height);
+        side.sizes[Size::width] = 40;
+        const auto place = park_scene({ground(), side});
+        for (const auto footing : footings)
+            for (const auto start : starts)
+                for (int turn = 0; turn < turns; ++turn) {
+                    CAPTURE(height);
+                    CAPTURE(start.x);
+                    CAPTURE(turn);
+                    CAPTURE(static_cast<int>(footing));
+                    auto state = standing_on(place.scene, start, turn);
+                    Figure figure(place.scene, state, footing);
+                    state.stance = Stance::fallen;
+                    state.board.velocity = velocity;
+                    for (int i = 0; i < feel::ticks_per_second * 3 / 2; ++i) {
+                        const Vec3 moved = velocity * feel::tick_seconds;
+                        auto &board = state.board.position;
+                        if (board.x + moved.x <= stopped_by_the_block)
+                            board.x += moved.x;
+                        board.y += moved.y;
+                        figure.hold(state, 1);
+                    }
+                    state.board.velocity = {};
+                    figure.hold(state, feel::ticks_per_second);
+                    const auto &pose = figure.pose();
+                    for (const Vec3 way : {Vec3{1, 0, 0}, Vec3{0, 0, 1}})
+                        CHECK(dot(kinetra::rotated(way, pose.pelvis), kinetra::rotated(way, pose.chest)) > 0);
+                    CHECK(trunk_distance(place.scene, pose) > 0);
+                }
+    };
+    check_slide(2, {3, 1.5f, 0}, {{-3.284f, 0.21f}, {-3.396f, 0.49f}});
+    check_slide(0.4f, {0.5f, 0.5f, 0}, {{-3.368f, 0.42f}, {-3.396f, 0.49f}});
+}
+
 TEST_CASE("Both feet stay planted in every way to ride and with every grab, however the board is turned") {
     const auto place = park_scene({ground()});
     const std::array board_turns{kinetra::Quaternion{}, kinetra::rotation_about({0, 1, 0}, 1.4f),
