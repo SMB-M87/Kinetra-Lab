@@ -1,5 +1,7 @@
 #include "i4sim/testing/transform.h"
+#include "i4sim/simulation/detail/simulation_constants.h"
 
+#include <kinetra/simulation/physics.h>
 #include <kinetra/simulation/random.h>
 
 #include <nlohmann/json.hpp>
@@ -77,6 +79,31 @@ Blueprint moved(Blueprint blueprint, Vec2 offset) {
     return blueprint;
 }
 
+kinetra::Aabb start_box(const Blueprint &blueprint, const MoverDefinition &mover) {
+    return {mover.position, mover.position + mover_spec(mover.model).dimension * blueprint.length_scale};
+}
+
+bool starts_have_room(const Blueprint &blueprint, float farthest) {
+    const auto around = [&](const MoverDefinition &mover, float room) {
+        return start_box(blueprint, mover).expanded({room, room});
+    };
+    const float clearance = detail::clearance_mm * blueprint.length_scale;
+    for (std::size_t i = 0; i < blueprint.movers.size(); ++i) {
+        const auto &mover = blueprint.movers[i];
+        const auto shifted = around(mover, farthest), kept_free = around(mover, clearance + farthest);
+        if (shifted.min.x < 0 || shifted.min.y < 0 || shifted.max.x > blueprint.dimension.x ||
+            shifted.max.y > blueprint.dimension.y)
+            return false;
+        for (const auto &zone : blueprint.zones)
+            if (kept_free.overlaps({zone.position, zone.position + zone.dimension}))
+                return false;
+        for (std::size_t j = i + 1; j < blueprint.movers.size(); ++j)
+            if (kept_free.overlaps(around(blueprint.movers[j], farthest)))
+                return false;
+    }
+    return true;
+}
+
 void check_permutation(const std::vector<std::size_t> &order, std::size_t count) {
     if (order.size() != count)
         throw std::invalid_argument("A relabeling must name every mover once");
@@ -123,6 +150,21 @@ Vec2 transformed_point(Vec2 point, Vec2 dimension, const FloorTransform &transfo
     return point;
 }
 
+Blueprint with_shifted_starts(const Blueprint &blueprint, float farthest, std::uint32_t seed) {
+    if (!starts_have_room(blueprint, farthest))
+        throw std::invalid_argument("A shifted start could come too close to another, a wall or the edge");
+    auto result = blueprint;
+    std::mt19937 random(seed ^ 0x53484946u);
+    for (auto &mover : result.movers) {
+        const Vec2 start = mover.position;
+        do {
+            const float x = kinetra::uniform_signed_unit(random), y = kinetra::uniform_signed_unit(random);
+            mover.position = start + Vec2{x, y} * farthest;
+        } while (kinetra::distance(mover.position, start) > farthest);
+    }
+    return result;
+}
+
 std::vector<std::size_t> reversed_order(std::size_t movers) {
     std::vector<std::size_t> order(movers);
     std::iota(order.rbegin(), order.rend(), std::size_t{0});
@@ -145,6 +187,11 @@ FloorTransform VariantTransform::floor(std::size_t movers, std::uint32_t seed) c
     else if (relabel == Relabel::shuffle)
         transform.order = shuffled_order(movers, seed);
     return transform;
+}
+
+Blueprint VariantTransform::of(const Blueprint &blueprint, std::uint32_t seed) const {
+    return transformed(shift_starts > 0 ? with_shifted_starts(blueprint, shift_starts, seed) : blueprint,
+                       floor(blueprint.movers.size(), seed));
 }
 
 VariantTransform parse_variant_transform(const std::string &json, const std::string &context) {
@@ -182,6 +229,10 @@ VariantTransform parse_variant_transform(const std::string &json, const std::str
                 transform.relabel = VariantTransform::Relabel::shuffle;
             else
                 fail("relabel must be \"none\", \"reverse\" or \"shuffle\"");
+        } else if (key == "shiftStarts") {
+            transform.shift_starts = value.is_number() ? value.get<float>() : -1;
+            if (!(transform.shift_starts >= 0) || !std::isfinite(transform.shift_starts))
+                fail("shiftStarts must be a finite number of mm, at least zero");
         } else {
             fail("unknown property " + key);
         }
