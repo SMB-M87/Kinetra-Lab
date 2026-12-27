@@ -87,6 +87,16 @@ bool FactoryController::run(const Blueprint &blueprint) {
     return show_from_the_start(blueprint_.run(blueprint));
 }
 
+bool FactoryController::continue_with(Blueprint floor) {
+    const auto before = blueprint_.aside();
+    if (!blueprint_.continue_with(std::move(floor)))
+        return false;
+    view_.forget_selection();
+    if (simulation().blueprint().dimension != before->blueprint().dimension)
+        view_.fit_later();
+    return true;
+}
+
 bool FactoryController::show_from_the_start(bool loaded) {
     if (!loaded)
         return false;
