@@ -1037,6 +1037,46 @@ TEST_CASE("a place where a mover stands is no departure, and a search around the
     CHECK(taken > 100);
 }
 
+TEST_CASE("a route around the movers near the way is the route around all movers") {
+    const Simulation simulation(load_blueprint(test::blueprint_directory() / "8640x4800.json"), 1);
+    const auto &floor = simulation.floor_plan();
+    const auto clearance = floor.clearance();
+    std::mt19937 random(7);
+    std::uniform_real_distribution<float> x(0, floor.dimension().x), y(0, floor.dimension().y);
+    std::size_t detours = 0, none = 0;
+    for (int floor_number = 0; floor_number < 40; ++floor_number) {
+        std::vector<kinetra::Body> bodies(std::size_t(80 + 8 * floor_number),
+                                          simulation.fleet().movers.front().body);
+        for (auto &body : bodies)
+            body.position = {x(random), y(random)};
+        std::vector<const kinetra::Body *> others;
+        for (const auto &body : bodies)
+            others.push_back(&body);
+        auto mover = simulation.fleet().movers.front();
+        const Vec2 half = mover.body.half_extents;
+        for (int trip = 0; trip < 40; ++trip) {
+            mover.body.position = {x(random), y(random)};
+            const Vec2 goal{x(random), y(random)};
+            const auto way = floor.grid().path(mover.body.position, goal, half);
+            if (way.empty())
+                continue;
+            const auto around_all =
+                kinetra::route_around_boxes(floor.grid(), mover.body.position, way, others,
+                                            {.half_extents = half,
+                                             .clearance = clearance,
+                                             .corner_margin = Vec2{3, 3} * floor.length_scale(),
+                                             .max_nodes = 256});
+            const auto route = detail::clearance_route(floor, mover, goal, others, true);
+            const bool straight = route.size() == 1 && way.size() > 1;
+            REQUIRE((straight || route == around_all));
+            detours += !straight && route != way;
+            none += route.empty();
+        }
+    }
+    CHECK(detours > 100);
+    CHECK(none > 10);
+}
+
 namespace {
 std::vector<Vec2> searched_departure(const Simulation &simulation, const detail::PerTickSettings &step,
                                      std::size_t mover, Vec2 goal) {
@@ -1131,9 +1171,10 @@ MotionSettings parking_traffic(MotionSettings motion) {
 
 class SealedPassage {
   public:
-    SealedPassage(const Blueprint &blueprint, Vec2 beneficiary_goal)
+    SealedPassage(const Blueprint &blueprint, Vec2 beneficiary_goal, bool by_plans = false)
         : floor_(blueprint), traffic_(floor_), fleet_(Simulation(blueprint).fleet()),
           step_(detail::per_tick_settings(parking_traffic(on_graph(reciprocal(true))))) {
+        step_.settings.planning.reservations = by_plans;
         send(0, beneficiary_goal);
     }
 
@@ -2010,6 +2051,32 @@ void let_the_remedy_fail(SealedPassage &scene) {
         scene.wait_for(std::nullopt, 1);
     }
 }
+}
+
+TEST_CASE("in a cycle of movers driving by plans one yields at once, and the other keeps its route") {
+    for (const bool by_plans : {false, true}) {
+        CAPTURE(by_plans);
+        SealedPassage scene(passage(600, {{900, 300}, {1100, 300}, {2100, 100}}), {2100, 300}, by_plans);
+        scene.send(1, {100, 300});
+        const auto route = [&scene] {
+            const auto places = scene.mover(0).route.route();
+            return std::vector<Vec2>(places.begin(), places.end());
+        };
+        const auto before = route();
+        scene.wait_for_each_other(1);
+        CHECK(scene.yields(1) == by_plans);
+        CHECK((route() == before) == by_plans);
+        CHECK(scene.remedies(0) == 1);
+        if (!by_plans)
+            continue;
+        REQUIRE(scene.yields(1));
+        scene.place(1, scene.refuge(1));
+        scene.steer();
+        REQUIRE(scene.yields_still(1));
+        scene.wait_for(std::nullopt, 2);
+        CHECK(route() == before);
+        CHECK(scene.remedies(0) == 1);
+    }
 }
 
 TEST_CASE("after a remedy that failed the holder is asked next, as long as it stands where it stood") {

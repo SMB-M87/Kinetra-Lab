@@ -312,6 +312,8 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                              "planning-shut-in.json",
                              "planning-graph.json",
                              "plan-only.json",
+                             "reservations-mutation.json",
+                             "reservations-mutation-smoke.json",
                              "paths.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
@@ -412,6 +414,24 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
             CHECK(faults == (smoke ? 2 : 6));
         }
     }
+    for (const char *name : {"reservations-mutation.json", "reservations-mutation-smoke.json"}) {
+        CAPTURE(name);
+        const auto [mutation, mutation_adapter] = load(name);
+        REQUIRE(mutation.gates.size() == 1);
+        CHECK(std::tuple(mutation.gates[0].metric, mutation.gates[0].rule, mutation.gates[0].limit) ==
+              std::tuple("planned_conflicts", bench::Rule::at_most, 0.0));
+        REQUIRE(mutation.baseline);
+        CHECK(mutation.matrix.variants[*mutation.baseline] == "astar");
+        const auto &variants = mutation_adapter.variants();
+        REQUIRE(variants.size() == 3);
+        for (const auto &variant : variants) {
+            CAPTURE(variant.name);
+            CHECK(i4sim::guaranteed_avoidance(variant.settings));
+            CHECK(i4sim::plans_drive(variant.settings) == (variant.name != "astar"));
+            CHECK((variant.settings.planning.reservation_mutation ==
+                   i4sim::ReservationMutation::ignore_others) == (variant.name == "ignore-others"));
+        }
+    }
     {
         const auto [planning, planning_adapter] = load("planning.json");
         CHECK(planning.matrix.scenarios ==
@@ -469,6 +489,74 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
             CHECK(variant.settings.planning.assignment == (variant.name == "assigned"
                                                                ? i4sim::WorkAssignment::together
                                                                : i4sim::WorkAssignment::nearest));
+        }
+        const auto [parking, parking_adapter] = load("demand-parking.json");
+        CHECK(parking.matrix.scenarios == planning.matrix.scenarios);
+        CHECK(parking.matrix.seeds == planning.matrix.seeds);
+        CHECK(parking.seconds == planning.seconds);
+        CHECK(parking.warmup_seconds == planning.warmup_seconds);
+        REQUIRE(parking.baseline);
+        CHECK(parking.matrix.variants[*parking.baseline] == "reservations");
+        for (const auto &variant : parking_adapter.variants()) {
+            CAPTURE(variant.name);
+            CHECK(i4sim::guaranteed_avoidance(variant.settings));
+            CHECK(i4sim::plans_drive(variant.settings));
+            CHECK(variant.settings.planning.demand_parking == (variant.name == "demand"));
+        }
+        const auto [verdict, verdict_adapter] = load("default.json");
+        CHECK(verdict.matrix.scenarios == planning.matrix.scenarios);
+        CHECK(verdict.matrix.seeds == planning.matrix.seeds);
+        CHECK(verdict.seconds == planning.seconds);
+        CHECK(verdict.warmup_seconds == planning.warmup_seconds);
+        REQUIRE(verdict.baseline);
+        CHECK(verdict.matrix.variants ==
+              std::vector<std::string>{"improved", "new-default", "astar", "heat"});
+        CHECK(verdict.variant_settings[*verdict.baseline] == "{}");
+        const auto &chosen = verdict_adapter.variants()[1].settings;
+        CHECK(i4sim::guaranteed_avoidance(chosen));
+        CHECK_FALSE(chosen.heatmap);
+        CHECK(chosen.numerics.route_ties_by_travel);
+        CHECK(chosen.planning.wait_for_graph);
+        CHECK(chosen.planning.detour_clearance);
+        CHECK(chosen.planning.assignment == i4sim::WorkAssignment::together);
+        CHECK(chosen.planning.reservations);
+        CHECK(chosen.planning.demand_parking);
+        for (const auto &[name, added] : {std::tuple("default-shifted.json", R"({"shiftStarts":0.02})"),
+                                          std::tuple("default-turned.json", R"({"rotate":180})")}) {
+            CAPTURE(name);
+            const auto other = std::get<0>(load(name));
+            CHECK(other.matrix.seeds == verdict.matrix.seeds);
+            CHECK(other.seconds == verdict.seconds);
+            CHECK(other.warmup_seconds == verdict.warmup_seconds);
+            REQUIRE(other.baseline);
+            CHECK(other.matrix.variants == std::vector<std::string>{"improved", "new-default"});
+            for (std::size_t v = 0; v < other.matrix.variants.size(); ++v) {
+                const auto parts = i4sim::test::split_variant(other.variant_settings[v]);
+                const auto plain = i4sim::test::split_variant(verdict.variant_settings[v]);
+                CHECK(parts.transform == added);
+                CHECK(std::tie(parts.motion, parts.numerics, parts.geometry, parts.planning) ==
+                      std::tie(plain.motion, plain.numerics, plain.geometry, plain.planning));
+            }
+        }
+        for (const char *name : {"default-steps.json", "default-mutation.json"}) {
+            CAPTURE(name);
+            const auto [steps, steps_adapter] = load(name);
+            CHECK(steps.matrix.scenarios == verdict.matrix.scenarios);
+            CHECK(steps.matrix.seeds == verdict.matrix.seeds);
+            CHECK(steps.seconds == verdict.seconds);
+            CHECK(std::tuple(steps.gates[0].metric, steps.gates[0].rule, steps.gates[0].limit) ==
+                  std::tuple("contacts", bench::Rule::at_most, 0.0));
+            CHECK(steps.variant_settings[0] == verdict.variant_settings[1]);
+            const bool faulty = std::string_view(name) == "default-mutation.json";
+            for (const auto &variant : steps_adapter.variants()) {
+                CAPTURE(variant.name);
+                CHECK((variant.settings.geometry.guarantee_mutation == kinetra::GuaranteeMutation::none) ==
+                      (!faulty || variant.name == "steps-200"));
+                CHECK(variant.name.ends_with("-" + std::to_string(variant.settings.steps_per_second)));
+                CHECK(i4sim::guaranteed_avoidance(variant.settings));
+                CHECK(variant.settings.planning.demand_parking);
+                CHECK(variant.settings.numerics.route_ties_by_travel);
+            }
         }
         const auto [shut_in, shut_in_adapter] = load("planning-shut-in.json");
         CHECK(shut_in.matrix.seeds == std::vector<std::uint32_t>{93, 107});
@@ -538,6 +626,7 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                                        "plans_retried",
                                        "plans_extended",
                                        "plans_displaced",
+                                       "plans_rerouted",
                                        "plans_extend_failed",
                                        "plans_start_tight",
                                        "plans_goal_tight",
