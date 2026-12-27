@@ -48,6 +48,13 @@ Park slope_behind_a_platform() {
     return park;
 }
 
+Park one_way_over_a_bank() {
+    constexpr float wide = 8;
+    return {
+        ground(28, wide),
+        {.kind = PartKind::bank, .sizes = {{Size::length, 3}, {Size::width, wide}, {Size::height, 0.9f}}}};
+}
+
 Park turned(Park park, int turn) {
     for (auto &part : park) {
         part.place = heading(turn) * part.place.x + kinetra::perpendicular(heading(turn)) * part.place.y;
@@ -986,4 +993,35 @@ TEST_CASE(
     }
     CHECK(on_the_way > 0);
     CHECK(rides > 0);
+}
+
+TEST_CASE("A rider whose ride ends on a floor without a line to any part comes back and rides on" *
+          doctest::test_suite("long")) {
+    const auto park = one_way_over_a_bank();
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    const kinetra::Vec2 before_the_bank{8, 0}, behind_it{-8, 0};
+    REQUIRE(lines.any_from(before_the_bank));
+    REQUIRE(lines.level(behind_it));
+    REQUIRE_FALSE(lines.any_from(behind_it));
+    for (std::uint32_t seed = 1; seed <= 4; ++seed) {
+        CAPTURE(seed);
+        Watch watch(park, 1, seed);
+        REQUIRE(watch.riders.count() == 1);
+        REQUIRE(lines.any_from(place_of(watch.riders.rider(0))));
+        watch.go(60);
+        CHECK(parts_ridden(watch, 0) >= 5);
+        watch.check_ride();
+    }
+}
+
+TEST_CASE("Riders on a floor that never had a line do not restart to look for one") {
+    const Park park{ground(12, 12)};
+    Riders riders(park, 2, 1);
+    REQUIRE(riders.count() == 2);
+    for (int tick = 0; tick < 10 * feel::ticks_per_second; ++tick) {
+        riders.step();
+        for (std::size_t rider = 0; rider < riders.count(); ++rider)
+            REQUIRE_FALSE(riders.controls(rider).restart);
+    }
 }
