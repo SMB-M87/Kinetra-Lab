@@ -1,9 +1,9 @@
 #include "built_parks.h"
 #include "riders_helpers.h"
 
-#include <future>
+#include <kinetra/experiment/runner.h>
+
 #include <string>
-#include <thread>
 #include <vector>
 
 using namespace skatepark;
@@ -177,18 +177,15 @@ TwoHalves ride_two_halves(const Park &park, std::uint32_t seed) {
     return seen;
 }
 
-std::vector<TwoHalves> ride_on_threads(const Park &park, std::uint32_t first_seed, std::size_t seeds) {
-    const std::size_t threads = std::clamp<std::size_t>(std::thread::hardware_concurrency(), 1, 4);
-    std::vector<TwoHalves> all(seeds);
-    std::vector<std::future<void>> rides;
-    for (std::size_t thread = 0; thread < threads; ++thread)
-        rides.push_back(std::async(std::launch::async, [&all, &park, first_seed, threads, thread] {
-            for (std::size_t i = thread; i < all.size(); i += threads)
-                all[i] = ride_two_halves(park, first_seed + static_cast<std::uint32_t>(i));
-        }));
-    for (auto &each : rides)
-        each.get();
-    return all;
+std::vector<TwoHalves> ride_at_once(const Park &park, std::uint32_t first_seed, std::uint32_t last_seed) {
+    kinetra::Experiment experiment;
+    experiment.variants = {"as it is"};
+    experiment.scenarios = {"two floors"};
+    for (std::uint32_t seed = first_seed; seed <= last_seed; ++seed)
+        experiment.seeds.push_back(seed);
+    return kinetra::run_experiment(
+        kinetra::experiment_runs(experiment), kinetra::default_jobs(),
+        [&park](const kinetra::ExperimentRun &run) { return ride_two_halves(park, run.seed); });
 }
 
 }
@@ -209,7 +206,7 @@ TEST_CASE("After 5 s for each rider whoever has not ridden a part goes first no 
     const Park park{left, right, bump, far_rail};
     REQUIRE(park_problems(park).empty());
 
-    const auto all = ride_on_threads(park, first_seed, last_seed - first_seed + 1);
+    const auto all = ride_at_once(park, first_seed, last_seed);
     REQUIRE(all.size() == 60);
     int without_more_rides = 0, reach_the_far_rail = 0, with_a_rider_on_the_bumps_floor = 0;
     for (std::size_t i = 0; i < all.size(); ++i) {
