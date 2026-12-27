@@ -1028,7 +1028,7 @@ void stores_of(std::istream &in, float site_distance, std::span<Camp> camps, std
     const auto stores = count_of(in, "stores");
     for (std::size_t at = 0; at < stores; ++at) {
         Line line(in, "u");
-        const auto index = line.whole(most_items);
+        const auto index = line.as<std::size_t>(most_items);
         if (index >= camps.size() || camps[index].store)
             line.refuse("is a store of no camp, or of one that has a store");
         auto &camp = camps[index];
