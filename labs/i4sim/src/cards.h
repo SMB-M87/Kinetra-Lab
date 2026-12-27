@@ -441,8 +441,8 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.hud.edit",
             "Edit button",
-            "Pauses this run and opens its floor in the editor. CONTINUE there goes on with it.",
-            "A shipped floor becomes a copy of yours at your first change, so the original stays as it is.",
+            "Opens this run's floor in the editor. A run that can go on pauses, and CONTINUE goes on with it.",
+            "A finished run, or one at 0:00 or with a scenario, has RUN only. A shipped floor becomes your copy.",
             "Add a mover to a floor that runs, then press CONTINUE.",
             "labs/i4sim/docs/cards.md#the-hud",
         },

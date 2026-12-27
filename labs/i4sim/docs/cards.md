@@ -239,8 +239,8 @@ try: Turn on PATHS first, then press RUN.
 
 ```card id=i4sim.hud.edit
 title: Edit button
-what: Pauses this run and opens its floor in the editor. CONTINUE there goes on with it.
-why: A shipped floor becomes a copy of yours at your first change, so the original stays as it is.
+what: Opens this run's floor in the editor. A run that can go on pauses, and CONTINUE goes on with it.
+why: A finished run, or one at 0:00 or with a scenario, has RUN only. A shipped floor becomes your copy.
 try: Add a mover to a floor that runs, then press CONTINUE.
 ```
 
