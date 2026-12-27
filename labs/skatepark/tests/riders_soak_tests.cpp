@@ -113,6 +113,16 @@ TEST_CASE("Riders who fill a small floor keep moving, as on a large one") {
         }
 }
 
+TEST_CASE("Two riders on a bare floor of 8 by 8 m keep moving, whichever way they are dealt") {
+    for (std::uint32_t seed = 1; seed <= 8; ++seed) {
+        CAPTURE(seed);
+        Watch watch({ground(8, 8)}, 8, seed);
+        REQUIRE(watch.riders.count() == 2);
+        watch.go(60);
+        watch.check_ride();
+    }
+}
+
 TEST_CASE("Riders on a floor too narrow to turn on keep moving") {
     for (const std::uint32_t seed : {1u, 84u, 93u, 116u}) {
         CAPTURE(seed);
