@@ -358,6 +358,46 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("a store counts no more of a material than it holds, and its bar fills from one end (#580)") {
+    const auto bare = evo::testing::storehouse();
+    REQUIRE(bare.camps()[0].store);
+    const auto rules = bare.settings().stores;
+    const auto share = [&](int wood, int stone) {
+        auto camp = bare.camps()[0];
+        camp.stock = {wood, stone};
+        return evo::store_share(camp, rules);
+    };
+    CHECK(share(0, 0) == 0);
+    CHECK(share(1, 0) == doctest::Approx(1. / 72));
+    CHECK(share(1000, 0) == doctest::Approx(48. / 72));
+    CHECK(share(0, 1000) == doctest::Approx(24. / 72));
+    CHECK(share(48, 24) == 1);
+
+    for (const auto look : {evo::CampLook::from_above, evo::CampLook::standing})
+        for (const int wood : {1, 12, 48}) {
+            CAPTURE(wood);
+            const auto world = evo::testing::with_stock(bare, wood, 0);
+            const auto parts = evo::camp_parts(world, look);
+            const auto of = [&](evo::PartKind kind) {
+                const auto found = std::ranges::find(parts, kind, &evo::CampPart::kind);
+                REQUIRE(found != parts.end());
+                return Aabb{found->center - found->half_extents, found->center + found->half_extents};
+            };
+            const auto empty = of(evo::PartKind::store_empty), full = of(evo::PartKind::store_full);
+            const float unit = bare.settings().creature_radius;
+            CHECK(std::abs(full.min.x - empty.min.x) < 0.1f * unit);
+            CHECK(full.max.x < empty.max.x);
+        }
+}
+
+TEST_CASE("a camp without a store shows none, however much it keeps (#580)") {
+    const auto world = evo::testing::with_stock(evo::testing::industry(), 12, 6);
+    REQUIRE_FALSE(world.camps()[0].store);
+    for (const auto look : {evo::CampLook::from_above, evo::CampLook::standing})
+        for (const auto &part : evo::camp_parts(world, look))
+            CHECK((part.kind < evo::PartKind::store || part.kind > evo::PartKind::store_full));
+}
+
 TEST_CASE("things that overlap and look different never have equal tops") {
     const auto industry = evo::testing::industry(),
                storehouse = evo::testing::with_stock(evo::testing::storehouse(), 24, 12);

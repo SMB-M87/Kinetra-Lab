@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <numeric>
 #include <random>
 #include <set>
@@ -641,4 +642,185 @@ TEST_CASE("an application follows its world's roads, and a restart begins them a
     const auto anew = application.road_lines().at(application.world().seconds());
     REQUIRE(anew.size() == 1);
     CHECK(anew[0].points[0].shown == 1);
+}
+
+namespace {
+float drawn_at(const std::vector<evo::RoadLine> &lines, kinetra::Vec2 place) {
+    float shown = 0;
+    for (const auto &line : lines) {
+        const auto count = line.points.size();
+        for (std::size_t at = 0; count > 1 && at + (line.closed ? 0 : 1) < count; ++at) {
+            const auto &from = line.points[at], &to = line.points[(at + 1) % count];
+            const auto along = to.at - from.at;
+            const float length = kinetra::dot(along, along);
+            const float share =
+                length > 0 ? std::clamp(kinetra::dot(place - from.at, along) / length, 0.f, 1.f) : 0.f;
+            if (kinetra::distance(from.at + along * share, place) < 0.5f)
+                shown = std::max(shown, kinetra::lerp(from.shown, to.shown, share));
+        }
+    }
+    return shown;
+}
+
+std::vector<kinetra::Vec2> middles_of(const std::vector<evo::RoadLine> &lines) {
+    std::vector<kinetra::Vec2> middles;
+    for (const auto &line : lines)
+        for (std::size_t at = 0; at + (line.closed ? 0 : 1) < line.points.size(); ++at)
+            middles.push_back(
+                kinetra::lerp(line.points[at].at, line.points[(at + 1) % line.points.size()].at, 0.5f));
+    return middles;
+}
+
+std::vector<evo::RoadSquare> in_order(std::vector<evo::RoadSquare> squares) {
+    std::ranges::sort(squares, {}, &evo::RoadSquare::place);
+    return squares;
+}
+
+evo::RoadLines lines_of(const evo::World &world) {
+    evo::RoadLines lines;
+    lines.observe(world);
+    return lines;
+}
+}
+
+TEST_CASE("a way shows from a wear of a half, and not below it (#580)") {
+    const auto count = [](float wear) {
+        const auto world = worn(row_of(-6, 6, 2, wear));
+        return lines_of(world).at(world.seconds()).size();
+    };
+    CHECK(count(0.5f) == 1);
+    CHECK(count(0.49f) == 0);
+}
+
+TEST_CASE("a way that shows keeps showing until it is worn less than the ground around it (#580)") {
+    const auto among = [](float way) {
+        std::vector<evo::RoadSquare> ground;
+        for (int column = -14; column <= 14; ++column)
+            for (int row = -9; row <= 9; ++row) {
+                const float edge = static_cast<float>(std::min(15 - std::abs(column), 10 - std::abs(row)));
+                ground.push_back({column, row, (row == 0 ? way : 1.f) * 6 * std::min(1.f, edge / 5)});
+            }
+        return worn(ground);
+    };
+    const kinetra::Vec2 middle{1, 1};
+    const auto clear = among(1.2f), faint = among(1.06f);
+    auto fainter = among(1.06f), faintest = among(0.85f);
+    CHECK(drawn_at(lines_of(clear).at(clear.seconds()), middle) == 1);
+    CHECK(drawn_at(lines_of(faint).at(faint.seconds()), middle) == 0);
+
+    auto lines = lines_of(clear);
+    seconds_later(fainter, 1);
+    lines.observe(fainter);
+    seconds_later(fainter, 4);
+    lines.observe(fainter);
+    CHECK(drawn_at(lines.at(fainter.seconds()), middle) == 1);
+    seconds_later(faintest, 6);
+    lines.observe(faintest);
+    seconds_later(faintest, 4);
+    lines.observe(faintest);
+    CHECK(drawn_at(lines.at(faintest.seconds() + 1), middle) == 0);
+}
+
+TEST_CASE("a strip that breaks and closes again does so without a jump, and its ends stay (#580)") {
+    const auto whole = row_of(-14, 14, 2, 5);
+    auto broken = row_of(-14, -5, 2, 5);
+    std::ranges::copy(row_of(5, 14, 2, 5), std::back_inserter(broken));
+    auto closed = worn(whole), open = worn(broken);
+    auto lines = lines_of(closed);
+    const auto places = middles_of(lines.at(closed.seconds()));
+    REQUIRE(places.size() > 20);
+    std::vector<float> last(places.size(), 1);
+    for (int second = 1; second <= 12; ++second) {
+        seconds_later(closed, 1);
+        seconds_later(open, 1);
+        lines.observe(second <= 6 ? open : closed);
+        for (int frame = 0; frame <= 10; ++frame) {
+            const auto shown = lines.at(open.seconds() + frame / 10.);
+            for (std::size_t at = 0; at < places.size(); ++at) {
+                CAPTURE(second);
+                CAPTURE(places[at].x);
+                const float here = drawn_at(shown, places[at]);
+                CHECK(std::abs(here - last[at]) < 0.11f);
+                if (std::abs(places[at].x) > 14)
+                    CHECK(here == 1);
+                last[at] = here;
+            }
+        }
+        if (second == 5)
+            CHECK(drawn_at(lines.at(open.seconds()), {1, 5}) == 0);
+    }
+    CHECK(std::ranges::all_of(last, [](float shown) { return shown == 1; }));
+}
+
+TEST_CASE("a road that goes round in a ring fades out all the way round (#580)") {
+    std::vector<evo::RoadSquare> ring;
+    for (int column = -6; column <= 6; ++column)
+        for (int row = -6; row <= 6; ++row)
+            if (std::max(std::abs(column), std::abs(row)) == 6)
+                ring.push_back({column, row, 5});
+    auto world = worn(ring), bare_again = worn({{20, 0, 0.1f}});
+    auto lines = lines_of(world);
+    const auto before = lines.at(world.seconds());
+    REQUIRE(before.size() == 1);
+    REQUIRE(before[0].closed);
+    const auto places = middles_of(before);
+    seconds_later(bare_again, 1);
+    lines.observe(bare_again);
+    const auto fading = lines.at(bare_again.seconds());
+    for (const auto place : places) {
+        CAPTURE(place.x);
+        CAPTURE(place.y);
+        CHECK(drawn_at(fading, place) == doctest::Approx(1));
+    }
+    seconds_later(bare_again, 3);
+    lines.observe(bare_again);
+    const auto gone = lines.at(bare_again.seconds() + 1);
+    for (const auto place : places)
+        CHECK(drawn_at(gone, place) == 0);
+}
+
+TEST_CASE("a road stays in full sight while a way that joins it goes and comes back (#580)") {
+    const auto road = row_of(-14, 14, 0, 5);
+    auto joined = road;
+    for (int row = 1; row <= 9; ++row)
+        joined.push_back({0, row, 5});
+    auto with_way = worn(in_order(joined)), without = worn(road);
+    auto lines = lines_of(with_way);
+    for (int second = 1; second <= 8; ++second) {
+        seconds_later(with_way, 1);
+        seconds_later(without, 1);
+        lines.observe(second % 2 == 1 ? without : with_way);
+        for (int frame = 0; frame <= 10; ++frame) {
+            const auto shown = lines.at(without.seconds() + frame / 10.);
+            for (const float x : {-23.f, -15.f, -7.f, -5.f, -3.f, 5.f, 7.f, 9.f, 17.f, 25.f}) {
+                CAPTURE(second);
+                CAPTURE(frame);
+                CAPTURE(x);
+                CHECK(strongest_near(shown, {x, 1.4f}) == doctest::Approx(1));
+            }
+        }
+    }
+}
+
+TEST_CASE("a road that shifts by less than a unit slides there in a second, in full sight (#580)") {
+    const auto lane = row_of(-10, 10, 2, 5);
+    auto wider = lane;
+    std::ranges::copy(row_of(-10, 10, 3, 2), std::back_inserter(wider));
+    auto before = worn(lane), after = worn(in_order(wider));
+    const auto height = [](const std::vector<evo::RoadLine> &lines) {
+        for (const auto &line : lines)
+            for (const auto &point : line.points)
+                if (std::abs(point.at.x) < 2 && point.shown == 1)
+                    return point.at.y;
+        return 0.f;
+    };
+    auto lines = lines_of(before);
+    seconds_later(after, 1);
+    const float target = height(lines_of(after).at(after.seconds()));
+    REQUIRE(target > 5.1f);
+    REQUIRE(target < 6);
+    lines.observe(after);
+    CHECK(height(lines.at(after.seconds())) == doctest::Approx(5));
+    CHECK(height(lines.at(after.seconds() + 0.5)) == doctest::Approx((5 + target) / 2));
+    CHECK(height(lines.at(after.seconds() + 1)) == doctest::Approx(target));
 }

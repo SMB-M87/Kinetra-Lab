@@ -920,6 +920,32 @@ TEST_CASE("a road, a trace and a store give their card in every view, on a deskt
         }
 }
 
+TEST_CASE("a way has the card of a road from the wear that makes it faster, and of a trace below it (#580)") {
+    auto settings = evo::testing::bare(1, 0);
+    settings.half_extents = {40, 32};
+    settings.settling = true;
+    settings.material_per_second = 0;
+    const evo::World plain(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    const int row = plain.creatures()[0].position.y < 0 ? 5 : -5;
+    const auto card_of_wear = [&](float wear, evo::RoadMode mode) {
+        std::vector<evo::RoadSquare> squares;
+        for (int column = -6; column <= 6; ++column)
+            squares.push_back({column, row, wear});
+        const auto world = evo::testing::with_wear(plain, squares, mode);
+        const Vec2 middle{1, 2 * static_cast<float>(row) + 1};
+        CHECK(world.roads()->carries(middle) == (mode == evo::RoadMode::on && wear >= 2));
+        Desk desk(world, scene_views[0].view, desktop);
+        desk.look_at(middle, 24);
+        return std::string(
+            desk.card_at(kinetra_lab::testing::pixel_at(desk.camera, scene_views[0].view, middle, 0)));
+    };
+    CHECK(card_of_wear(2, evo::RoadMode::on) == "evo.object.road");
+    CHECK(card_of_wear(1.95f, evo::RoadMode::on) == "evo.object.trace");
+    const auto bare_floor = card_of_wear(0.4f, evo::RoadMode::on);
+    CHECK(bare_floor != "evo.object.trace");
+    CHECK(card_of_wear(5, evo::RoadMode::watch) == bare_floor);
+}
+
 TEST_CASE("the card of a camp's thing and of a creature tells its own live values in every view") {
     for (const auto &[name, view] : scene_views) {
         CAPTURE(name);
