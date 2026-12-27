@@ -453,11 +453,10 @@ void Planning::give_back(const Fleet &fleet, std::size_t index, double now) {
     ignored_[index] = 1;
     if (free_segments(*lost, fleet.movers[index].body.position, now, {ignored_, now}) != lost->claimed.size())
         return;
-    const MoverPlan standing = std::exchange(plan, *lost);
+    plan = *lost;
     plan.tried = plan.asked = now;
     plan.blocked = plan.freed = false;
     claim(index);
-    release(index, standing, now);
 }
 
 void Planning::claim(std::size_t index) {
