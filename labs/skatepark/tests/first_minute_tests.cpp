@@ -232,6 +232,50 @@ TEST_CASE("A rider who begins to crouch at any distance before a low edge stays 
             }
 }
 
+TEST_CASE("A rider who begins to crouch with the front wheels at or on a low edge stays on the board") {
+    for (const float height : {0.05f, 0.1f, 0.15f})
+        for (const float speed : {3.f, 5.f})
+            for (const float aside : {0.f, 0.8f})
+                for (int step = 0; step <= 5; ++step) {
+                    const float before = 0.3f - 0.1f * static_cast<float>(step);
+                    CAPTURE(height);
+                    CAPTURE(speed);
+                    CAPTURE(aside);
+                    CAPTURE(before);
+                    Ride ride(with_an_edge(height), {.place = {face - 1, 0}});
+                    auto state = ride.rider.state();
+                    state.board.rotation = kinetra::rotation_about({0, 0, 1}, aside);
+                    ride.rider.state(state);
+                    ride.roll(speed);
+                    ride.go((1 - before) / speed);
+                    ride.go(1, {.pop = true});
+                    CHECK(ride.rider.state().falls == 0);
+                }
+}
+
+TEST_CASE("A rider who crouched into a low edge pops once on letting go, and stays on the board") {
+    for (const float height : {0.05f, 0.1f, 0.15f})
+        for (const float speed : {3.f, 4.f, 5.f, -4.f})
+            for (const float held_on : {0.f, 0.25f, 1.f}) {
+                CAPTURE(height);
+                CAPTURE(speed);
+                CAPTURE(held_on);
+                Ride ride(with_an_edge(height), {.place = {face - 2, 0}, .turn = speed > 0 ? 0 : 4});
+                ride.roll(speed);
+                for (int tick = 0; tick < feel::ticks_per_second && ride.rider.state().board.velocity.x > 0;
+                     ++tick)
+                    ride.go(feel::tick_seconds, {.pop = true});
+                REQUIRE(ride.rider.state().board.velocity.x < 0);
+                ride.go(held_on, {.pop = true});
+                CHECK(ride.rider.state().pops == 0);
+                ride.go(2);
+                CHECK(ride.rider.state().pops == 1);
+                CHECK(ride.highest > 0.3f);
+                CHECK(ride.at().x < face);
+                CHECK(ride.rider.state().falls == 0);
+            }
+}
+
 TEST_CASE("A rider who crouches and lets go before a low edge pops onto it") {
     for (const float height : {0.05f, 0.1f, 0.15f})
         for (const float speed : {2.f, 3.f, 4.f, 5.f}) {
@@ -681,17 +725,17 @@ TEST_CASE("A steep bank is no edge: a rider who pushes rolls up it and comes bac
 
 TEST_CASE("In the first minute a beginner who pushes or steers stays on the board" *
           doctest::test_suite("long")) {
-    check_first_minutes(Mix::push_or_steer, 12);
+    check_first_minutes(Mix::push_or_steer, 10);
 }
 TEST_CASE("In the first minute a beginner who steers while pushing stays on the board" *
           doctest::test_suite("long")) {
-    check_first_minutes(Mix::push_and_steer, 12);
+    check_first_minutes(Mix::push_and_steer, 10);
 }
 TEST_CASE("In the first minute a beginner who pops as well stays on the board" *
           doctest::test_suite("long")) {
-    check_first_minutes(Mix::push_steer_and_pop, 20);
+    check_first_minutes(Mix::push_steer_and_pop, 10);
 }
 TEST_CASE("In the first minute a beginner who tries every key in turn stays on the board" *
           doctest::test_suite("long")) {
-    check_first_minutes(Mix::all_in_turn, 12);
+    check_first_minutes(Mix::all_in_turn, 10);
 }
