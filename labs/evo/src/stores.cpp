@@ -65,7 +65,7 @@ std::optional<World::Load> World::load_to_haul(const Camp &giver) const {
     for (const auto kind : {wood, stone}) {
         const int held = giver.stock[kind];
         const int spare = held - (kind == wood ? settings_.pile_limit / 2 : stones_wanted(giver));
-        if (spare <= 0)
+        if (2 * spare < settings_.cart_load)
             continue;
         std::optional<Load> load;
         int least = 0;

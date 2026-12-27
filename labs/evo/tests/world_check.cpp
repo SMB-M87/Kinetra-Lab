@@ -24,7 +24,7 @@ constexpr std::array<Recorded, 2> native_open_world{
 constexpr std::uint64_t native_layered_world = 18098372406199639121U,
                         native_turning_world = 4292678029309211415U, native_large_world = 491955238074850076U,
                         native_mortal_world = 15252995289405984486U, native_road_world = 4640413177354175190U,
-                        native_stored_goods_world = 3778579920264532553U;
+                        native_stored_goods_world = 18391552614044522294U;
 
 std::string stored(const evo::World &world) {
     std::ostringstream out;

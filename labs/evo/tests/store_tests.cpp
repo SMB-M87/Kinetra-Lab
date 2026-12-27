@@ -372,12 +372,11 @@ TEST_CASE("a cart takes six pieces from a full store to a camp with little (#580
     CHECK(world.tally().delivered == 0);
 }
 
-TEST_CASE("what a cart takes: what the store can spare and there is room for, nothing to a camp well filled, "
-          "far off or "
-          "of another tribe (#580)") {
+TEST_CASE(
+    "a cart sets out for half a load or more, to a camp with room and little, near and of its tribe (#580)") {
     CHECK(first_load(haul_from(12, {.at = east})) == 6);
     CHECK(first_load(haul_from(9, {.at = east})) == 3);
-    CHECK(first_load(haul_from(6, {.at = east})) == 0);
+    CHECK(first_load(haul_from(8, {.at = east})) == 0);
     CHECK(first_load(haul_from(12, {.at = east, .wood = 5})) == 6);
     CHECK(first_load(haul_from(12, {.at = east, .wood = 6})) == 0);
     CHECK(first_load(haul_from(40, {.at = east, .wood = 9})) == 3);
@@ -391,7 +390,9 @@ TEST_CASE("what a cart takes: what the store can spare and there is room for, no
     stones.camps[0].stone = 6;
     CHECK(first_load(stones) == 3);
     stones.camps[0].stone = 2;
-    CHECK(first_load(stones) == 2);
+    CHECK(first_load(stones) == 0);
+    stones.camps[0].stone = 5;
+    CHECK(first_load(stones) == 3);
     stones.camps[0].hearth = stones.camps[0].fire = false;
     CHECK(first_load(stones) == 0);
     auto without = haul_from(40, {.at = east});
