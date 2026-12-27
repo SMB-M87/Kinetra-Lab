@@ -161,18 +161,40 @@ void FloorEditorLayout::make_room_for_continue() {
     run.size.x = right - run.left();
 }
 
-std::optional<PieceCard> piece_card(const FloorEditorLayout &layout, const FloorDraft &draft) {
+std::optional<PieceCard> piece_card(const FloorEditorLayout &layout, const FloorDraft &draft,
+                                    const std::optional<PieceNote> &note) {
     if (!draft.selected())
         return std::nullopt;
     const Vec2 from = layout.side.corner;
     const float unit = layout.unit, width = layout.side.size.x / unit;
     PieceCard card;
-    const float top = layout.wide ? 130 : 96, height = layout.wide ? 33 : 44, gap = 7;
+    float top = layout.wide ? 130 : 96;
+    const float below = layout.wide ? 76 : 54;
+    if (note) {
+        const float box_top = layout.wide ? 36 : 31, lowest = layout.wide ? 84 : 56;
+        const float pad = layout.wide ? 9 : 4, gap = layout.wide ? 10 : 5;
+        const float room = (width - 16 - 20) * unit, line = editor_style::line;
+        const auto fill = [&](const std::string &detail) {
+            card.note = NoteBox{{},
+                                wrapped(note->title, room, editor_style::body * unit),
+                                wrapped(detail, room, editor_style::body * unit),
+                                note->warns};
+            const auto lines = card.note->title.size() + card.note->detail.size();
+            return std::max(lowest, float(lines) * line + 2 * pad);
+        };
+        const auto buttons_at = [&](float box) { return std::max(top, box_top + box + gap); };
+        float box = fill(note->detail);
+        if ((buttons_at(box) + below) * unit > layout.side.size.y + 0.01f)
+            box = fill(note->shorter);
+        card.note->rect = scaled(from, unit, {{8, box_top}, {width - 16, box}});
+        top = buttons_at(box);
+    }
+    const float height = layout.wide ? 33 : 44, gap = 7;
     const float button = (width - 16 - 2 * gap) / 3;
     const auto place = [&](int index) {
         return scaled(from, unit, {{8 + (button + gap) * float(index), top}, {button, height}});
     };
-    card.panel = scaled(from, unit, {{0, 0}, {width, layout.wide ? 206.f : 150.f}});
+    card.panel = scaled(from, unit, {{0, 0}, {width, top + below}});
     card.close = scaled(from, unit, {{width - 27, 0}, {27, 26}});
     card.turn = place(0);
     card.copy = place(1);
@@ -180,12 +202,13 @@ std::optional<PieceCard> piece_card(const FloorEditorLayout &layout, const Floor
     return card;
 }
 
-std::optional<ProblemList> problem_list(const FloorEditorLayout &layout, const FloorDraft &draft) {
+std::optional<ProblemList> problem_list(const FloorEditorLayout &layout, const FloorDraft &draft,
+                                        const std::optional<PieceCard> &card) {
     if (draft.problems().empty())
         return std::nullopt;
     const float unit = layout.unit;
     float top = layout.side.top();
-    if (const auto card = piece_card(layout, draft)) {
+    if (card) {
         if (!layout.wide)
             return std::nullopt;
         top = card->panel.bottom() + 8 * unit;
@@ -242,6 +265,27 @@ void FloorEditor::let_run_go() {
 
 void FloorEditor::follow_movers() {
     standing_ = holds_run() ? std::optional(draft_.standing()) : std::nullopt;
+    follow_selection();
+}
+
+void FloorEditor::follow_selection() {
+    const NoteAbout about{draft_.selected(), draft_.changes(), draft_.run()};
+    if (about == note_about_)
+        return;
+    note_about_ = about;
+    note_.reset();
+    if (!about.run || !about.piece)
+        return;
+    note_ = piece_note(draft_);
+    ++notes_asked_;
+}
+
+std::optional<PieceCard> FloorEditor::card(const FloorEditorLayout &layout) const {
+    return piece_card(layout, draft_, note_);
+}
+
+std::optional<ProblemList> FloorEditor::problems(const FloorEditorLayout &layout) const {
+    return problem_list(layout, draft_, card(layout));
 }
 
 std::string FloorEditor::paused_text() const {
@@ -366,14 +410,14 @@ std::vector<EditorControl> FloorEditor::controls(const FloorEditorLayout &layout
         add(EditorButton::run, *layout.from_start, "i4sim.editor.from_start");
     } else
         add(EditorButton::run, layout.run, "i4sim.editor.run");
-    if (const auto card = piece_card(layout, draft_)) {
+    if (const auto card = this->card(layout)) {
         add(EditorButton::turn, card->turn, "i4sim.editor.turn",
             draft_.selected()->kind == PieceKind::station);
         add(EditorButton::copy, card->copy, "i4sim.editor.copy");
         add(EditorButton::remove, card->remove, "i4sim.editor.delete");
         add(EditorButton::close, card->close, "i4sim.editor.close");
     }
-    if (const auto list = problem_list(layout, draft_))
+    if (const auto list = problems(layout))
         for (const auto &row : list->rows)
             if (draft_.problems()[row.problem].cell)
                 add(EditorButton::show, row.rect, "i4sim.editor.show", true, row.problem);

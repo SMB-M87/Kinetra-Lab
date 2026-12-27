@@ -239,8 +239,8 @@ try: Turn on PATHS first, then press RUN.
 
 ```card id=i4sim.hud.edit
 title: Edit button
-what: Pauses this run and opens its floor in the editor. CONTINUE there goes on with it.
-why: A shipped floor becomes a copy of yours at your first change, so the original stays as it is.
+what: Opens this run's floor in the editor. A run that can go on pauses, and CONTINUE resumes it.
+why: A finished run, or one at 0:00 or with a scenario, has RUN only. A shipped floor is copied.
 try: Add a mover to a floor that runs, then press CONTINUE.
 ```
 
@@ -1039,6 +1039,13 @@ title: The selected piece
 what: What you selected, what it does, and what you can do with it.
 why: The yellow outline shows the piece; a station's dashed square shows where a mover stops.
 try: Click another piece.
+```
+
+```card id=i4sim.editor.deletion
+title: What a deletion does
+what: What happens to the orders at this piece of a paused run when you delete it.
+why: No order gets lost: it goes to another station or mover, or waits until one can take it.
+try: Select a busy station and read where its orders go before you delete it.
 ```
 
 ```card id=i4sim.editor.turn

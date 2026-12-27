@@ -1,4 +1,6 @@
 #include "i4sim/presentation/detail/floor_editor.h"
+#include "i4sim/presentation/detail/floor_editor_style.h"
+#include "i4sim/presentation/theme.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/floor_screen.h"
 #include "kinetra_lab/testing/explain_session.h"
@@ -149,13 +151,13 @@ void check_controls(const FloorEditor &editor, Vec2 viewport) {
             for (std::size_t j = 0; j < i; ++j)
                 CHECK_MESSAGE(!overlap(places[i], places[j]), i << " lies over " << j);
         }
-        if (const auto list = problem_list(layout, editor.draft())) {
+        if (const auto list = editor.problems(layout)) {
             CHECK(list->panel.bottom() <= layout.side.bottom() + 0.01f);
             CHECK(list->rows.size() + list->hidden == editor.draft().problems().size());
             for (const auto &row : list->rows)
                 CHECK(row.rect.bottom() <= list->panel.bottom());
         }
-        if (const auto card = piece_card(layout, editor.draft()))
+        if (const auto card = editor.card(layout))
             CHECK(card->panel.bottom() <= layout.side.bottom() + 0.01f);
     }
 }
@@ -311,6 +313,148 @@ TEST_CASE("a paused run's mover is taken where it stands now, and CONTINUE and F
         CHECK(desk.ran);
         CHECK_FALSE(desk.went_on);
         CHECK_FALSE(desk.editor.draft().can_undo());
+    }
+}
+
+TEST_CASE("the forecast is asked once for a selection and once for a change, never every frame") {
+    const auto run = run_for(2000);
+    Desk desk{desktop};
+    desk.frame(5);
+    desk.tap(desk.at(desk.floor().producers.at(0).position));
+    CHECK(desk.editor.notes_asked() == 0);
+    desk.editor.hold_run(run);
+    CHECK(desk.editor.notes_asked() == 1);
+    desk.frame(60);
+    CHECK(desk.editor.notes_asked() == 1);
+    const auto place = [&](Vec2 at) {
+        return desk.editor.screen_point(desk.editor.layout(desktop, GifButton::shown), at);
+    };
+    desk.tap(place(desk.floor().producers.at(1).position));
+    REQUIRE(desk.editor.draft().selected() == Piece{PieceKind::station, 1});
+    desk.frame(60);
+    CHECK(desk.editor.notes_asked() == 2);
+    desk.push(EditorButton::wider);
+    desk.frame(60);
+    CHECK(desk.editor.notes_asked() == 3);
+    desk.push(EditorButton::close);
+    desk.frame(60);
+    CHECK(desk.editor.notes_asked() == 3);
+    CHECK_FALSE(desk.editor.note().has_value());
+    desk.editor.let_run_go();
+    desk.frame(60);
+    CHECK(desk.editor.notes_asked() == 3);
+}
+
+TEST_CASE("the card of a busy piece keeps up with deletions and UNDO, and goes with the run") {
+    const auto run = run_for(2000);
+    for (Desk desk : desks) {
+        CAPTURE(desk.viewport.x);
+        CAPTURE(desk.touch);
+        desk.editor.hold_run(run);
+        const auto view = desk.editor.layout(desk.viewport, GifButton::shown);
+        const auto &movers = run->fleet().movers;
+        const auto carrier =
+            std::ranges::find_if(movers, [](const auto &mover) { return mover.product.has_value(); });
+        REQUIRE(carrier != movers.end());
+        desk.tap(desk.editor.screen_point(view, carrier->body.position));
+        REQUIRE(desk.editor.note().has_value());
+        CHECK(desk.editor.note()->title == "Carries an order.");
+        const auto card = desk.editor.card(view).value();
+        REQUIRE(card.note.has_value());
+        CHECK(card.note->title == std::vector<std::string>{"Carries an order."});
+        desk.push(EditorButton::remove);
+        CHECK_FALSE(desk.editor.note().has_value());
+        CHECK(desk.floor().movers.size() == movers.size() - 1);
+        desk.push(EditorButton::undo);
+        desk.tap(desk.editor.screen_point(view, carrier->body.position));
+        REQUIRE(desk.editor.note().has_value());
+        CHECK(desk.editor.note()->title == "Carries an order.");
+        desk.editor.let_run_go();
+        CHECK_FALSE(desk.editor.note().has_value());
+    }
+}
+
+TEST_CASE("whatever the card says fits in it, with its buttons in reach, at every size") {
+    constexpr std::array answers{OrderNext::goes_to_station,     OrderNext::waits_for_station,
+                                 OrderNext::no_station,          OrderNext::waits_for_repair,
+                                 OrderNext::no_station_in_reach, OrderNext::makes_way_first,
+                                 OrderNext::next_free_mover,     OrderNext::no_mover};
+    std::vector<PieceNote> notes;
+    const auto add = [&](PieceKind kind, const std::vector<OrderForecast> &orders) {
+        notes.push_back(note_about({kind, orders}));
+        notes.push_back(note_about({kind, orders, true, true}));
+    };
+    const auto long_name = [](char last) { return std::string(99, 'W') + last; };
+    add(PieceKind::station, {});
+    for (const auto first : answers) {
+        add(PieceKind::mover, {{1, first, long_name('1')}});
+        add(PieceKind::station, std::vector<OrderForecast>(12, {1, first, long_name('1')}));
+        for (const auto second : answers)
+            add(PieceKind::station, {{1, first, long_name('1')},
+                                     {2, second, long_name('2')},
+                                     {3, OrderNext::goes_to_station, long_name('3')}});
+    }
+    FloorEditor editor(starting_floor(std::string(30, 'W')));
+    editor.hold_run(run_for(200));
+    FloorDraft chosen(starting_floor("MY FLOOR 1"));
+    chosen.select(Piece{PieceKind::station, 0});
+    for (const Vec2 viewport :
+         {desktop, phone, Vec2{844, 390}, Vec2{320, 568}, Vec2{320, 480}, Vec2{390, 600}, Vec2{900, 600},
+          Vec2{1920, 1080}, Vec2{768, 1024}, Vec2{412, 915}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        const auto layout = editor.layout(viewport, GifButton::shown);
+        const float unit = layout.unit, body = editor_style::body * unit;
+        for (const auto &note : notes) {
+            CAPTURE(note.detail);
+            const auto card = piece_card(layout, chosen, note).value();
+            REQUIRE(card.note.has_value());
+            const Rect box = card.note->rect;
+            const auto lines = card.note->title.size() + card.note->detail.size();
+            float widest = 0;
+            for (const auto *words : {&card.note->title, &card.note->detail})
+                for (const auto &line : *words)
+                    widest = std::max(widest, kinetra::text_width(line) * body);
+            const bool fits = card.panel.bottom() <= layout.side.bottom() + 0.01f &&
+                              float(lines) * editor_style::line * unit <= box.size.y + 0.01f &&
+                              widest <= box.size.x - 20 * unit + 0.5f && box.top() > card.close.bottom() &&
+                              card.panel.contains(box.corner) && box.right() < card.panel.right();
+            CHECK(fits);
+            for (const Rect button : {card.turn, card.copy, card.remove})
+                if (button.top() < box.bottom() || button.bottom() > card.panel.bottom())
+                    FAIL_CHECK("a button lies outside its place");
+        }
+    }
+}
+
+TEST_CASE("the problem list stays in its place below a card with a long note") {
+    const auto long_name = [](char last) { return std::string(99, 'W') + last; };
+    const auto note = note_about({PieceKind::station,
+                                  {{1, OrderNext::goes_to_station, long_name('1')},
+                                   {2, OrderNext::goes_to_station, long_name('2')},
+                                   {3, OrderNext::waits_for_repair, ""}},
+                                  true,
+                                  true});
+    Blueprint floor = walled_in();
+    std::erase_if(floor.producers, [](const auto &producer) { return producer.model != Model::kuka; });
+    FloorDraft draft(floor);
+    draft.select(Piece{PieceKind::station, 0});
+    REQUIRE(draft.problems().size() == 4);
+    const FloorEditor editor(floor);
+    for (const Vec2 viewport : {desktop, Vec2{844, 390}, Vec2{900, 600}, Vec2{1920, 1080}, Vec2{1024, 768}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        const auto layout = editor.layout(viewport, GifButton::shown);
+        REQUIRE(layout.wide);
+        const auto card = piece_card(layout, draft, note);
+        const auto list = problem_list(layout, draft, card);
+        if (!list)
+            continue;
+        CHECK_FALSE(overlap(card->panel, list->panel));
+        CHECK(list->panel.bottom() <= layout.side.bottom() + 0.01f);
+        CHECK(list->rows.size() + list->hidden == draft.problems().size());
+        for (const auto &row : list->rows)
+            CHECK(row.rect.bottom() <= list->panel.bottom());
     }
 }
 
@@ -525,7 +669,7 @@ TEST_CASE("a problem that stops a station is listed before the missing stations,
     REQUIRE(!problem_text(floor, problems.front()).stops);
     for (const Vec2 viewport : {desktop, phone}) {
         CAPTURE(viewport.x);
-        const auto list = problem_list({viewport, GifButton::shown}, editor.draft());
+        const auto list = editor.problems({viewport, GifButton::shown});
         REQUIRE(list);
         REQUIRE(list->rows.size() >= 2);
         CHECK(list->rows.front().stops);
@@ -1146,9 +1290,9 @@ TEST_CASE("CONTINUE and FROM 0:00 lie over nothing in any window, with a piece c
                     const auto layout = desk.editor.layout(viewport, GifButton::shown);
                     REQUIRE(layout.from_start.has_value());
                     for (const Rect button : {layout.run, *layout.from_start}) {
-                        if (const auto card = piece_card(layout, desk.editor.draft()))
+                        if (const auto card = desk.editor.card(layout))
                             CHECK_FALSE(overlap(card->panel, button));
-                        if (const auto list = problem_list(layout, desk.editor.draft()))
+                        if (const auto list = desk.editor.problems(layout))
                             CHECK_FALSE(overlap(list->panel, button));
                     }
                 }
