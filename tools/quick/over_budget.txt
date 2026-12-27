@@ -436,6 +436,7 @@ kinetra_skatepark_watch:A park changed in BUILD is the park WATCH shows, and its
 kinetra_skatepark_watch:A pause in WATCH does not pause the ride
 kinetra_skatepark_watch:A press dragged from GIF turns no camera and chooses nobody
 kinetra_skatepark_watch:A ride that was paused or seen on the map is still so after watching
+kinetra_skatepark_watch:A rider who shows under the board of the one in front can be chosen there
 kinetra_skatepark_watch:BUILD and WATCH never open inside each other
 kinetra_skatepark_watch:Behind the rider a drag gives the drone the picture
 kinetra_skatepark_watch:CAMERA goes from the free camera to behind the rider while a key still flies
@@ -449,6 +450,7 @@ kinetra_skatepark_watch:Going back with A held does not make the player jump
 kinetra_skatepark_watch:Going back with a finger shows the stick, POP and TRICK at once
 kinetra_skatepark_watch:In WATCH on a narrow phone a finger between GIF and RIDE presses one of the two, never both
 kinetra_skatepark_watch:In calm mode the drone is at once at the next rider, else it glides there
+kinetra_skatepark_watch:Inside a rider who is left out of the picture a click chooses the rider who is drawn
 kinetra_skatepark_watch:Keys, controller, mouse and finger each open watching from the ride and go back
 kinetra_skatepark_watch:Letters, arrows and the controller turn the drone, choose, change the camera and pause
 kinetra_skatepark_watch:Letting go of a pinch chooses nobody and turns nothing

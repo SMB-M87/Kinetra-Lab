@@ -37,6 +37,7 @@ void ride_there(std::size_t which) {
     CHECK(watch.falls() == 0);
     CHECK(watch.nearest >= 2 * Riders::room);
     CHECK(watch.on_the_grass == 0);
+    CHECK(watch.longest <= longest_stay);
     for (std::size_t rider = 0; rider < wanted; ++rider) {
         CAPTURE(rider);
         CHECK(parts_ridden(watch, rider) > 0);
@@ -67,12 +68,26 @@ void ride_five_times(std::size_t which) {
         CHECK(watch.falls() == 0);
         CHECK(watch.nearest >= 2 * Riders::room);
         CHECK(watch.on_the_grass == 0);
+        CHECK(watch.longest <= longest_stay);
         const auto here = riders_without_a_part(watch);
         MESSAGE(kept.name << ", seed " << seed << ": " << here << " of " << wanted
                           << " riders without a part, fingerprint " << watch.riders.fingerprint());
         without += here;
     }
     CHECK(without == 0);
+}
+
+void keep_moving_there(std::size_t which) {
+    const auto parks = built_parks();
+    const auto &kept = parks.at(which);
+    CAPTURE(kept.name);
+    const auto wanted =
+        Viewer(desktop, kept.park, {.riders = look::rider_choices.front()}).session->riders().count();
+    REQUIRE(wanted > 0);
+    Watch watch(kept.park, wanted, 9);
+    REQUIRE(watch.riders.count() == wanted);
+    watch.go(60);
+    watch.check_ride();
 }
 
 }
@@ -155,4 +170,9 @@ TEST_CASE("Every rider rides a part in 120 s, five times over: the park with qua
 
 TEST_CASE("Every rider rides a part in 120 s, five times over: the bowl") {
     ride_five_times(6);
+}
+
+TEST_CASE("Nobody stands still for more than five seconds in the ten built parks, with one more seed") {
+    for (std::size_t which = 0; which < built_parks().size(); ++which)
+        keep_moving_there(which);
 }
