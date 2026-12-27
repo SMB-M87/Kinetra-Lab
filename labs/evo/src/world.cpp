@@ -347,6 +347,13 @@ void validate(const WorldSettings &s) {
         if (ticks_per_second(s) == 0)
             throw std::invalid_argument("The roads need a whole number of ticks in a second");
     }
+    if (s.stores.on) {
+        validate(s.stores);
+        if (s.ecology == Ecology::flow)
+            throw std::invalid_argument("--ecology flow is stored without stores: leave --stores out");
+        if (s.stores.wood < s.pile_limit || s.stores.cost_wood + s.pile_limit / 2 > s.pile_limit)
+            throw std::invalid_argument("A store holds no less than a camp, which can pay for it");
+    }
     if (s.night.on &&
         !(positive(s.night.day_seconds) && positive(s.night.night_seconds) && s.night.pack >= 0 &&
           positive(s.night.pack_share) && s.night.pack_share <= 1 && s.night.pack_limit >= 1 &&
@@ -2191,6 +2198,7 @@ Census census(const World &world, Counted counted) {
         count.engines += camp.engine ? 1u : 0u;
         count.metal += static_cast<std::size_t>(camp.metal);
         count.mines += static_cast<std::size_t>(camp.mine.has_value());
+        count.stores += static_cast<std::size_t>(camp.store.has_value());
     }
     if (count.population > 0) {
         count.mean_generation = static_cast<float>(generations / static_cast<double>(count.population));

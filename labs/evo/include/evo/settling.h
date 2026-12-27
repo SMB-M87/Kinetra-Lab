@@ -75,6 +75,7 @@ struct Camp {
     std::optional<Mine> mine;
     std::optional<Ford> ford;
     std::uint64_t ford_ticks{};
+    std::optional<kinetra::Vec2> store{};
 };
 
 enum class EventKind : std::uint8_t {
@@ -89,6 +90,7 @@ enum class EventKind : std::uint8_t {
     died_in_night,
     crossed,
     reached,
+    store_built,
 };
 
 struct Event {

@@ -144,8 +144,12 @@ template <class Counts, class Visit> void each_count(Counts &tally, bool with_ha
     auto &[births, starved, aged, eaten, caught, rescued, stones_collected, wedges_crafted, wedges_used,
            useful_wedges, gathered, delivered, tries, found, fires_lit, huts, fields, carts, sown, ripened,
            kilns, smelted, engines, engine_sown, smothered, mines, mined, scattered, hand_fires, hand_stones,
-           hand_wood, droughts, hand_hunters, nights, night_hunters, crossings, newcomers] = tally;
+           hand_wood, droughts, hand_hunters, nights, night_hunters, crossings, newcomers, stores, hauls,
+           hauled] = tally;
     static_cast<void>(newcomers);
+    static_cast<void>(stores);
+    static_cast<void>(hauls);
+    static_cast<void>(hauled);
     static_cast<void>(crossings);
     static_cast<void>(nights);
     static_cast<void>(night_hunters);
@@ -307,9 +311,10 @@ void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodi
     const auto &[position, velocity, facing, angular_velocity, felt, action, energy, age, brain, learned,
                  mind, seen, exploring, at_rift_gate, crafting, carried, wears_road, on_road, wayfare, cart,
                  body, temperament, mutation, know_how, id, parent, generation, tribe, role, handicap, eaten,
-                 children, grains, heard_from] = creature;
+                 children, grains, heard_from, haul] = creature;
     static_cast<void>(wears_road);
     static_cast<void>(on_road);
+    static_cast<void>(haul);
     const auto &[materials, destination, memory, ready_at] = crafting;
     Row row(out, "c");
     row.whole(id).whole(parent).whole(generation).whole(tribe).whole(static_cast<unsigned>(role));
@@ -427,7 +432,8 @@ Creature creature_of(std::istream &in, bool with_genes, const Held &held, bool r
 
 void put(std::ostream &out, const Camp &camp, bool river) {
     const auto &[center, tribe, stock, hearth, fire, burn_left, shows, huts, hut_count, field, carts, kiln,
-                 metal, engine, engine_due, engine_sowings, mine, ford, ford_ticks] = camp;
+                 metal, engine, engine_due, engine_sowings, mine, ford, ford_ticks, store] = camp;
+    static_cast<void>(store);
     Row row(out, "k");
     row.point(center).whole(tribe);
     for (const int pieces : stock)
@@ -640,7 +646,8 @@ void put_plants(std::ostream &out, const PlantsState &state) {
 }
 
 constexpr std::string_view ground_key = "ground", barren_key = "barren", seasons_key = "seasons",
-                           carcasses_key = "carcasses", growth_key = "growth", roads_key = "roads";
+                           carcasses_key = "carcasses", growth_key = "growth", roads_key = "roads",
+                           stores_key = "stores", haul_reach_key = "haul_reach";
 constexpr std::array<std::string_view, region_count> richness_keys{"meadow_richness", "maze_richness",
                                                                    "rift_richness", "river_richness"};
 constexpr std::array<std::string_view, region_count> recovery_keys{"meadow_recovery", "maze_recovery",
@@ -700,8 +707,21 @@ template <class State, class Visit> void each_road_sum(State &roads, Visit visit
     visit("walked_on_road", roads.walked_on_road);
 }
 
+template <class Settings, class Visit> void each_store_number(Settings &stores, Visit visit) {
+    visit("store_wood", stores.wood);
+    visit("store_stone", stores.stone);
+    visit("store_cost", stores.cost_wood);
+    visit("store_huts", stores.huts);
+}
+
+template <class Counts, class Visit> void each_store_count(Counts &tally, Visit visit) {
+    visit("stores_built", tally.stores);
+    visit("hauls", tally.hauls);
+    visit("hauled", tally.hauled);
+}
+
 void put_layers(std::ostream &out, const WorldSettings &settings, const GroundState *ground,
-                const Carcasses *carcasses, const RoadState *roads) {
+                const Carcasses *carcasses, const RoadState *roads, const Tally &tally) {
     Row row(out, "layers");
     const auto put = [&](std::string_view key, float value) { row.word(key).real(value); };
     if (ground != nullptr) {
@@ -728,6 +748,15 @@ void put_layers(std::ostream &out, const WorldSettings &settings, const GroundSt
         each_road_number(settings.roads, put);
         each_road_sum(*roads, [&](std::string_view key, double value) { row.word(key).time(value); });
     }
+    if (settings.stores.on) {
+        const auto whole = [&](std::string_view key, auto value) {
+            row.word(key).whole(static_cast<std::uint64_t>(value));
+        };
+        row.word(stores_key).word("on");
+        each_store_number(settings.stores, whole);
+        put(haul_reach_key, settings.stores.haul_reach);
+        each_store_count(tally, whole);
+    }
 }
 
 struct Layers {
@@ -738,6 +767,8 @@ struct Layers {
     GrowthSettings growth;
     RoadSettings roads;
     RoadState road_sums;
+    StoreSettings stores;
+    Tally store_counts;
     std::uint64_t barren{};
 };
 
@@ -749,7 +780,7 @@ Layers layers_of(std::istream &in) {
         if (std::ranges::find(seen, key) != seen.end())
             line.refuse("names '" + key + "' twice");
         bool known = key == ground_key || key == barren_key || key == seasons_key || key == carcasses_key ||
-                     key == growth_key || key == roads_key;
+                     key == growth_key || key == roads_key || key == stores_key;
         if (key == ground_key) {
             const auto mode = ground_mode_named(line.word());
             if (!mode || *mode == GroundMode::off)
@@ -774,6 +805,10 @@ Layers layers_of(std::istream &in) {
             if (!mode || *mode == RoadMode::off)
                 line.refuse("has roads that are neither watch nor on");
             layers.roads.mode = *mode;
+        } else if (key == stores_key) {
+            if (line.word() != "on")
+                line.refuse("has stores that are not on");
+            layers.stores.on = true;
         }
         const auto read = [&](std::string_view name, float &value) {
             if (name != key)
@@ -786,6 +821,7 @@ Layers layers_of(std::istream &in) {
         each_carcass_number(layers.carcasses, read);
         each_growth_number(layers.growth, read);
         each_road_number(layers.roads, read);
+        read(haul_reach_key, layers.stores.haul_reach);
         const auto sum = [&](std::string_view name, double &value) {
             if (name != key)
                 return;
@@ -796,16 +832,25 @@ Layers layers_of(std::istream &in) {
         };
         each_carcass_sum(layers.account, sum);
         each_road_sum(layers.road_sums, sum);
+        const auto whole = [&](std::string_view name, auto &value) {
+            if (name != key)
+                return;
+            known = true;
+            value = line.as<std::remove_reference_t<decltype(value)>>(most_items);
+        };
+        each_store_number(layers.stores, whole);
+        each_store_count(layers.store_counts, whole);
         if (!known)
             line.refuse("names no number of a layer: '" + key + "'");
         seen.push_back(std::move(key));
     }
     const bool with_ground = layers.ground.mode != GroundMode::off;
     const bool with_roads = layers.roads.mode != RoadMode::off;
-    if (!with_ground && !layers.climate.seasons && !layers.carcasses.on && !layers.growth.on && !with_roads)
+    if (!with_ground && !layers.climate.seasons && !layers.carcasses.on && !layers.growth.on && !with_roads &&
+        !layers.stores.on)
         line.refuse("names no layer of the world");
     const auto belongs = [&](std::string_view layer, bool present) {
-        return [&, layer, present](std::string_view name, double) {
+        return [&, layer, present](std::string_view name, auto) {
             const bool named = std::ranges::find(seen, name) != seen.end();
             if (present && !named)
                 line.refuse("is missing: the line names no '" + std::string(name) + "'");
@@ -821,6 +866,10 @@ Layers layers_of(std::istream &in) {
     each_growth_number(layers.growth, belongs(growth_key, layers.growth.on));
     each_road_number(layers.roads, belongs(roads_key, with_roads));
     each_road_sum(layers.road_sums, belongs(roads_key, with_roads));
+    const auto of_stores = belongs(stores_key, layers.stores.on);
+    each_store_number(layers.stores, of_stores);
+    of_stores(haul_reach_key, 0);
+    each_store_count(layers.store_counts, of_stores);
     if (layers.road_sums.walked_on_road > layers.road_sums.walked)
         line.refuse("names more walked on roads than walked at all");
     try {
@@ -829,6 +878,7 @@ Layers layers_of(std::istream &in) {
         validate(layers.carcasses);
         validate(layers.growth);
         validate(layers.roads);
+        validate(layers.stores);
     } catch (const std::invalid_argument &error) {
         record::refuse(kind, error.what());
     }
@@ -958,6 +1008,49 @@ RoadState roads_of(std::istream &in, const Layers &layers, std::span<Creature> c
     return roads;
 }
 
+void put_stores(std::ostream &out, std::span<const Camp> camps, std::span<const Creature> creatures) {
+    Row(out, "stores").whole(static_cast<std::uint64_t>(std::ranges::count_if(camps, [](const Camp &camp) {
+        return camp.store.has_value();
+    })));
+    for (std::size_t camp = 0; camp < camps.size(); ++camp)
+        if (camps[camp].store)
+            Row(out, "u").whole(camp).point(*camps[camp].store);
+    Row(out, "hauls")
+        .whole(static_cast<std::uint64_t>(std::ranges::count_if(
+            creatures, [](const Creature &creature) { return creature.haul.has_value(); })));
+    for (const auto &creature : creatures)
+        if (creature.haul)
+            Row(out, "h").whole(creature.id).point(creature.haul->from).point(creature.haul->to);
+}
+
+void stores_of(std::istream &in, float site_distance, std::span<Camp> camps, std::span<Creature> creatures) {
+    constexpr float beside_the_site = 0.01f;
+    const auto stores = count_of(in, "stores");
+    for (std::size_t at = 0; at < stores; ++at) {
+        Line line(in, "u");
+        const auto index = line.whole(most_items);
+        if (index >= camps.size() || camps[index].store)
+            line.refuse("is a store of no camp, or of one that has a store");
+        auto &camp = camps[index];
+        const auto place = line.point();
+        if (std::abs(kinetra::distance(place, camp.center) - site_distance) > beside_the_site)
+            line.refuse("is a store on no site of its camp");
+        camp.store = place;
+    }
+    const auto hauls = count_of(in, "hauls");
+    for (std::size_t at = 0; at < hauls; ++at) {
+        Line line(in, "h");
+        const auto hauler = std::ranges::find(creatures, line.as<std::uint32_t>(most32), &Creature::id);
+        if (hauler == creatures.end() || hauler->haul || hauler->role != Role::grazer || !hauler->cart ||
+            std::ranges::none_of(hauler->carried, [](std::uint8_t pieces) { return pieces > 0; }))
+            line.refuse("names no grazer with a load on its cart");
+        Haul haul;
+        haul.from = line.point();
+        haul.to = line.point();
+        hauler->haul = haul;
+    }
+}
+
 PlantsState plants_of(std::istream &in, float square_size, float cell_size) {
     PlantsState state;
     const auto blocks = count_of(in, "plants");
@@ -1030,7 +1123,8 @@ void World::write(std::ostream &out, bool as_shown) const {
     const bool bodies = settings_.movement == Movement::body;
     const auto own = own_rules(settings_);
     const bool pack_by_day = night_pack_ > 0 && !night();
-    const bool with_layers = ground_ || climate_ || carcasses_ || settings_.growth.on || roads_;
+    const bool with_layers =
+        ground_ || climate_ || carcasses_ || settings_.growth.on || roads_ || settings_.stores.on;
     const bool with_rules =
         with_layers || has_regions() || rules_ != own || !tick_.all_enabled() || pack_by_day;
     const bool with_hand = with_rules || with_hand_counts(tally_) || drought_ticks_ > 0;
@@ -1126,7 +1220,7 @@ void World::write(std::ostream &out, bool as_shown) const {
     }
     if (with_layers)
         put_layers(out, settings_, ground_ ? &ground_->state() : nullptr, carcasses_ ? &*carcasses_ : nullptr,
-                   roads_ ? &roads_->state() : nullptr);
+                   roads_ ? &roads_->state() : nullptr, tally_);
     const auto cells = open_ && !has_regions() ? open_->revealed() : std::vector<kinetra::GridCell>{};
     Row(out, "squares").whole(cells.size());
     for (const auto &cell : cells)
@@ -1184,6 +1278,8 @@ void World::write(std::ostream &out, bool as_shown) const {
         put_carcasses(out, carcasses_->lying(), as_shown);
     if (roads_)
         put_roads(out, roads_->state(), creatures_);
+    if (settings_.stores.on)
+        put_stores(out, camps_, creatures_);
     for (const auto *stream : {&placement_, &mutation_, &exploration_, &tool_choice_, &discovery_, &trait_})
         out << "stream " << random_state::text_of(*stream) << '\n';
     if (with_genes)
@@ -1399,6 +1495,12 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
             settings.growth = layers->growth;
         if (layers->roads.mode != RoadMode::off)
             settings.roads = layers->roads;
+        if (layers->stores.on) {
+            settings.stores = layers->stores;
+            tally.stores = layers->store_counts.stores;
+            tally.hauls = layers->store_counts.hauls;
+            tally.hauled = layers->store_counts.hauled;
+        }
     }
     std::vector<kinetra::GridCell> cells(count_of(in, "squares"));
     for (auto &cell : cells) {
@@ -1452,8 +1554,11 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     for (auto &event : chronicle) {
         Line line(in, "e");
         event.tick = line.whole(most64);
-        event.kind = line.as<EventKind>(
-            static_cast<std::uint64_t>(with_regions ? EventKind::reached : EventKind::crossed));
+        event.kind = line.as<EventKind>(static_cast<std::uint64_t>(settings.stores.on ? EventKind::store_built
+                                                                   : with_regions     ? EventKind::reached
+                                                                                      : EventKind::crossed));
+        if (event.kind == EventKind::reached && !with_regions)
+            line.refuse("reaches a place in a world without places");
         event.tribe = line.as<std::uint8_t>(255);
         event.craft = line.as<Craft>(255);
         if (std::ranges::find(ladder, event.craft) == ladder.end())
@@ -1474,6 +1579,8 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     RoadState roads;
     if (layers && layers->roads.mode != RoadMode::off)
         roads = roads_of(in, *layers, creatures);
+    if (layers && layers->stores.on)
+        stores_of(in, settings.site_distance, camps, creatures);
     if (next_patch >= std::max<std::size_t>(patches.size(), 1))
         record::refuse(kind, "the patch that grows next is not one of its patches");
     settings.food_patches = static_cast<int>(patches.size());

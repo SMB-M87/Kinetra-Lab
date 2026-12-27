@@ -60,7 +60,8 @@ constexpr const char *usage =
     "[--temperament-drift X] "
     "[--evolve-mutation] [--brain-kind reflex|mind [--reward X]] [--movement glide|body] [--ecology "
     "pieces|flow] [--ground on|watch|off] [--seasons on|off] "
-    "[--carcasses on|off] [--growth on|off] [--roads on|watch|off] [--one-founder] "
+    "[--carcasses on|off] [--growth on|off] [--roads on|watch|off] [--stores on|off] "
+    "[--one-founder] "
     "[--night on|unsheltered|off [--night-pack N]] "
     "[--settle [--crafts "
     "N] "
@@ -91,7 +92,8 @@ constexpr const char *usage =
     "[--body-drift X] "
     "[--temperament-drift X] [--evolve-mutation] [--brain-kind reflex|mind] [--reward X] "
     "[--movement glide|body] [--ecology pieces|flow] [--ground on|watch|off] "
-    "[--seasons on|off] [--carcasses on|off] [--growth on|off] [--roads on|watch|off]\n"
+    "[--seasons on|off] [--carcasses on|off] [--growth on|off] [--roads on|watch|off] "
+    "[--stores on|off]\n"
     "       kinetra_evo --open-world --seconds N --save-world [FILE] --admit-graduates\n"
     "       kinetra_evo --load-world FILE | --open-world --send FILE [the options above]\n"
     "       kinetra_evo --control-port N [--record FILE] [--observe DIR] [the options that found a world, "
@@ -138,6 +140,7 @@ constexpr auto founding_options = std::to_array<std::string_view>({
     "--carcasses",
     "--growth",
     "--roads",
+    "--stores",
     "--one-founder",
     "--night",
     "--night-pack",
@@ -195,6 +198,7 @@ constexpr auto stored_world_options = std::to_array<std::string_view>({
     "--carcasses",
     "--growth",
     "--roads",
+    "--stores",
     "--data",
     "--log",
     "--log-level",
@@ -275,6 +279,13 @@ void print_roads(evo::RoadMode mode) {
         std::cout << "Roads: watch, loads on their way home wear the ground and nobody minds it\n";
 }
 
+void print_stores(const evo::StoreSettings &stores) {
+    if (stores.on)
+        std::cout << "Stores: on, a camp with " << stores.huts << " huts raises one for " << stores.cost_wood
+                  << " wood; it holds " << stores.wood << " wood and " << stores.stone
+                  << " stones, and carts take from it to camps with little\n";
+}
+
 void print_seasons(const evo::ClimateSettings &climate) {
     if (climate.seasons)
         std::cout << "Seasons: on, a year of " << climate.year_seconds << " s, half a year apart over "
@@ -335,6 +346,9 @@ void print_settling(const evo::World &world, const evo::Ladder &ladder) {
     if (world.settings().crafts == static_cast<int>(evo::craft_count))
         std::cout << "Mining: " << count.mines << " mines standing, " << tally.mines << " opened, "
                   << tally.mined << " pieces of stone extracted\n";
+    if (world.settings().stores.on)
+        std::cout << "Stores: " << count.stores << " standing, " << tally.stores << " raised, " << tally.hauls
+                  << " loads set out, " << tally.hauled << " pieces laid down by them\n";
     struct First {
         evo::EventKind kind;
         evo::Craft craft;
@@ -352,7 +366,9 @@ void print_settling(const evo::World &world, const evo::Ladder &ladder) {
         else if (event.kind == evo::EventKind::built) {
             const auto built = evo::built_words(event.craft);
             words = std::string(built.verb) + " its first " + std::string(built.thing);
-        } else if (event.kind == evo::EventKind::craft_found)
+        } else if (event.kind == evo::EventKind::store_built)
+            words = "raised its first store";
+        else if (event.kind == evo::EventKind::craft_found)
             for (std::size_t rung = 0; rung < evo::craft_count; ++rung)
                 if (evo::ladder[rung] == event.craft)
                     words = "found " + std::string(craft_names[rung]);
@@ -1138,6 +1154,7 @@ int main(int argc, char **argv) {
         std::optional<evo::Ecology> ecology;
         std::optional<evo::GroundMode> ground;
         std::optional<evo::RoadMode> roads;
+        std::optional<bool> stores;
         std::optional<bool> seasons, carcasses, growth;
         std::optional<std::array<std::string, 2>> duel;
         std::optional<std::vector<std::string>> tournament;
@@ -1315,6 +1332,11 @@ int main(int argc, char **argv) {
                 roads = evo::road_mode_named(arguments[++i]);
                 if (!roads)
                     throw std::invalid_argument("Invalid roads: pass on, watch or off");
+            } else if (option == "--stores" && i + 1 < arguments.size()) {
+                const auto &given_stores = arguments[++i];
+                if (given_stores != "on" && given_stores != "off")
+                    throw std::invalid_argument("Invalid stores: pass on or off");
+                stores = given_stores == "on";
             } else if (option == "--seasons" && i + 1 < arguments.size()) {
                 const auto &given_seasons = arguments[++i];
                 if (given_seasons != "on" && given_seasons != "off")
@@ -1428,6 +1450,8 @@ int main(int argc, char **argv) {
                 {school_cells.value_or(evo::school::default_cells), false, school_boids}, *school_file);
             return 0;
         }
+        if (stores == true && !settle && !from_world && !open_world)
+            throw std::invalid_argument("--stores on is for a world with camps: pass --settle");
         const evo::school::Watching watching{school_cells.value_or(evo::school::default_cells),
                                              school_debug_layers, school_boids};
         if (reward.value_or(0.f) > 0 && brain_kind != evo::BrainKind::mind && !load && !duel && !from_world &&
@@ -1457,8 +1481,8 @@ int main(int argc, char **argv) {
                 "--frames, --record, --scenes, --scene, --speed, --brain, --imitation, --experience, "
                 "--no-bodies, --body-drift, --temperament-drift, "
                 "--evolve-mutation, --brain-kind, --reward, --movement, --ecology, --ground, "
-                "--seasons, --carcasses, --growth, --roads, --data, --log, --log-level, --control-port "
-                "and --send");
+                "--seasons, --carcasses, --growth, --roads, --stores, --data, --log, --log-level, "
+                "--control-port and --send");
         if (scenes && (!seconds || record || scene || frames || report || keep || keep_every || keep_world ||
                        observe || code || speed || brain))
             throw std::invalid_argument(
@@ -1519,6 +1543,8 @@ int main(int argc, char **argv) {
                 rules.ground.mode = *ground;
             if (roads)
                 rules.roads.mode = *roads;
+            if (stores)
+                rules.stores.on = *stores;
             if (seasons)
                 rules.climate.seasons = *seasons;
             if (carcasses)
@@ -1566,6 +1592,9 @@ int main(int argc, char **argv) {
             if (growth == false && stored->settings().growth.on)
                 throw std::invalid_argument("This world has --growth on, which it keeps: leave --growth "
                                             "out, or pass --growth on");
+            if (stores == false && stored->settings().stores.on)
+                throw std::invalid_argument("This world has --stores on, which it keeps: leave --stores "
+                                            "out, or pass --stores on");
             std::cout << "Loaded the " << evo::habitat_name(stored->settings().habitat)
                       << (stored->settings().habitat == evo::Habitat::open ? " world" : "") << " of seed "
                       << stored->seed() << " at tick " << stored->ticks() << " with "
@@ -1579,6 +1608,7 @@ int main(int argc, char **argv) {
             print_seasons(stored->settings().climate);
             print_bodies(stored->settings());
             print_roads(stored->settings().roads.mode);
+            print_stores(stored->settings().stores);
             if (send)
                 send_newcomer(*stored, *send);
         } else {
@@ -1637,6 +1667,7 @@ int main(int argc, char **argv) {
             print_seasons(start.settings.climate);
             print_bodies(start.settings);
             print_roads(start.settings.roads.mode);
+            print_stores(start.settings.stores);
             start.settings.crafts = crafts.value_or(start.settings.crafts);
             if (start.settings.night.on && !night &&
                 (start.settings.hunters > 0 || start.settings.ecology == evo::Ecology::flow)) {

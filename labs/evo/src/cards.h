@@ -375,6 +375,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
+            "evo.chronicle.store_built",
+            "Store raised",
+            "A camp with two huts and a burning fire raised a store in place of a third hut.",
+            "A store holds four times the wood, and carts take loads from it to camps that have little.",
+            "Watch a loaded cart leave the camp instead of coming home.",
+            "labs/evo/docs/cards.md#the-statistics",
+        },
+        kinetra::ui::ExplainCard{
             "evo.cinema.caption",
             "The story here",
             "Names the event the camera came for, with a line to where it was or who it is about.",

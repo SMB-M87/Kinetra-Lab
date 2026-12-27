@@ -2153,6 +2153,8 @@ std::string_view event_card(EventKind kind) {
         return "evo.chronicle.crossed";
     case EventKind::reached:
         return "evo.chronicle.reached";
+    case EventKind::store_built:
+        return "evo.chronicle.store_built";
     }
     return "evo.hud.chronicle";
 }
@@ -2207,6 +2209,9 @@ std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float no
             break;
         case EventKind::reached:
             words = "reached the " + std::string(region_name(event.region));
+            break;
+        case EventKind::store_built:
+            words = "raised a store";
             break;
         case EventKind::died_in_night:
             words = "died out in the night: no fire kept the hunters off";

@@ -63,7 +63,7 @@ inline World one_line() {
     return {regions_settings(Region::meadow), 3, graduate_founders(stored_schools())};
 }
 
-inline World craftsmen() {
+inline World craftsmen(bool stores = false) {
     auto settings = bare(3, 0);
     settings.settling = true;
     settings.rest_cost = settings.speed_cost = 0;
@@ -72,6 +72,7 @@ inline World craftsmen() {
     settings.sense.radii = 64;
     settings.material_per_second = 4;
     settings.fire_wood_seconds = 1e6f;
+    settings.stores.on = stores;
     std::uint8_t all = 0;
     for (const auto craft : ladder)
         all |= static_cast<std::uint8_t>(craft);

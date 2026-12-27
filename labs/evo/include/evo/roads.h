@@ -23,7 +23,7 @@ struct RoadSettings {
     RoadMode mode{RoadMode::off};
     float square{2};
     float half_life_seconds{900};
-    float road_from{3}, most_counted{6};
+    float road_from{2}, most_counted{4};
     float faster{1.5f};
     float cart_weight{3};
     float camp_edge{4};

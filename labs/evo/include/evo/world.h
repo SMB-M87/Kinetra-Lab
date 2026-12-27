@@ -14,6 +14,7 @@
 #include "evo/rules.h"
 #include "evo/senses.h"
 #include "evo/settling.h"
+#include "evo/stores.h"
 
 #include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/math.h>
@@ -133,6 +134,7 @@ struct WorldSettings {
     CarcassSettings carcasses{};
     GrowthSettings growth{};
     RoadSettings roads{};
+    StoreSettings stores{};
     float imitation_rate{0};
     float experience_rate{0};
     float reward_rate{0};
@@ -220,6 +222,7 @@ struct Creature {
     std::uint32_t eaten{}, children{};
     std::int32_t grains{};
     std::optional<std::uint32_t> heard_from{};
+    std::optional<Haul> haul{};
 };
 
 float youth_of(const Creature &creature, const WorldSettings &settings);
@@ -263,6 +266,7 @@ struct Tally {
     std::uint64_t nights{}, night_hunters{};
     std::uint64_t crossings{};
     std::uint64_t newcomers{};
+    std::uint64_t stores{}, hauls{}, hauled{};
 
     bool touched() const {
         return scattered > 0 || hand_fires > 0 || hand_stones > 0 || hand_wood > 0 || droughts > 0 ||
@@ -552,7 +556,18 @@ class World {
     std::optional<Errand> settle_target(const Creature &creature, float reach) const;
     std::optional<std::size_t> home_of(const Creature &creature) const;
     kinetra::Vec2 disc_point(kinetra::Vec2 center, float radius, std::mt19937 &random);
+    int pile_wanted(const Camp &camp, std::size_t kind) const;
+    int pile_limit_of(const Camp &camp, std::size_t kind) const;
     bool takes(const Camp &camp, std::size_t kind) const;
+    bool raise_store(Camp &camp, const Creature &creature);
+    struct Load {
+        std::size_t to{}, kind{};
+        int pieces{};
+    };
+    int under_way_to(const Camp &camp, std::size_t kind) const;
+    std::optional<Load> load_to_haul(const Camp &giver) const;
+    bool set_out_with_load(Creature &creature, Camp &giver);
+    std::optional<std::size_t> haul_end(const Creature &creature) const;
     std::array<int, material_kinds> demand_of(std::uint8_t tribe) const;
     void count_carried();
     void count_carried(const Creature &creature, int sign);
@@ -684,7 +699,7 @@ struct Census {
     std::size_t calling{};
     std::array<std::size_t, craft_count> knowing{};
     std::size_t camps{}, fires{}, huts{}, fields{}, carts{};
-    std::size_t kilns{}, smoking{}, engines{}, metal{}, mines{};
+    std::size_t kilns{}, smoking{}, engines{}, metal{}, mines{}, stores{};
     float diligence{}, least_diligence{}, most_diligence{};
     float mutation_chance{1}, mutation_strength{1};
 };
