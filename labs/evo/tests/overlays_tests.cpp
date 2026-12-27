@@ -890,3 +890,82 @@ TEST_CASE("a road that moves aside by a square is in sight all the time (#580)")
     CHECK(drawn_at(lines.at(aside.seconds()), {1, 5}) == 0);
     CHECK(drawn_at(lines.at(aside.seconds()), {1, 7}) == 1);
 }
+
+namespace {
+std::vector<evo::RoadSquare> uneven_row(int low, int high, int row, float most, float least) {
+    auto squares = row_of(low, high, row, least);
+    for (std::size_t at = 0; at < squares.size(); at += 3)
+        squares[at].wear = most;
+    return squares;
+}
+
+float wear_at(const std::vector<evo::RoadLine> &lines, float x) {
+    for (const auto &line : lines)
+        for (std::size_t at = 0; at + 1 < line.points.size(); ++at) {
+            auto from = line.points[at], to = line.points[at + 1];
+            if (from.at.x > to.at.x)
+                std::swap(from, to);
+            if (from.at.x <= x && x < to.at.x)
+                return kinetra::lerp(from.wear, to.wear, (x - from.at.x) / (to.at.x - from.at.x));
+        }
+    return 0;
+}
+}
+
+TEST_CASE("a way is a road only where the ground under it is worn enough, not near a busier square (#580)") {
+    const auto trace = worn(uneven_row(-14, 14, 2, 2.2f, 1));
+    const float road_from = trace.settings().roads.road_from;
+    std::size_t pieces = 0;
+    for (const auto &line : lines_of(trace).at(trace.seconds()))
+        for (std::size_t at = 0; at + 1 < line.points.size(); ++at) {
+            CAPTURE(line.points[at].at.x);
+            CHECK((line.points[at].wear + line.points[at + 1].wear) / 2 < road_from);
+            ++pieces;
+        }
+    CHECK(pieces > 20);
+
+    auto halves = row_of(-14, -1, 2, 5);
+    std::ranges::copy(uneven_row(0, 14, 2, 2.2f, 1), std::back_inserter(halves));
+    const auto both = worn(halves);
+    const auto shown = lines_of(both).at(both.seconds());
+    for (float x = -24; x < 24; x += 0.5f) {
+        CAPTURE(x);
+        if (x < -3)
+            CHECK(wear_at(shown, x) == doctest::Approx(5).epsilon(0.01));
+        if (x > 3)
+            CHECK(wear_at(shown, x) < road_from);
+    }
+}
+
+TEST_CASE("the wear along a way follows the ground in a second, without a jump (#580)") {
+    auto one = worn(uneven_row(-14, 14, 2, 2.2f, 1)), other = worn(uneven_row(-14, 14, 2, 1, 4));
+    auto lines = lines_of(one);
+    std::vector<float> last;
+    for (float x = -20; x <= 20; x += 0.5f)
+        last.push_back(wear_at(lines.at(one.seconds()), x));
+    const auto start = last;
+    constexpr int frames = 20;
+    float most_moved = 0;
+    for (int second = 1; second <= 4; ++second) {
+        seconds_later(one, 1);
+        seconds_later(other, 1);
+        lines.observe(second % 2 == 1 ? other : one);
+        for (int frame = 0; frame <= frames; ++frame) {
+            const auto shown = lines.at(one.seconds() + static_cast<double>(frame) / frames);
+            for (std::size_t at = 0; at < last.size(); ++at) {
+                const float x = -20 + 0.5f * static_cast<float>(at);
+                CAPTURE(second);
+                CAPTURE(frame);
+                CAPTURE(x);
+                const float here = wear_at(shown, x);
+                CHECK(std::abs(here - last[at]) < 4.f / frames);
+                CHECK(drawn_at(shown, {x, 5}) == 1);
+                most_moved = std::max(most_moved, std::abs(here - start[at]));
+                last[at] = here;
+            }
+        }
+    }
+    CHECK(most_moved > 1.5f);
+    for (std::size_t at = 0; at < last.size(); ++at)
+        CHECK(last[at] == doctest::Approx(start[at]).epsilon(0.01));
+}

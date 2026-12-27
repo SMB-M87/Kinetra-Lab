@@ -284,6 +284,21 @@ std::vector<kinetra::GridValue> RoadLines::ways(const Roads &roads) {
     return found;
 }
 
+std::vector<float> RoadLines::wear_under(const kinetra::RidgeLine &line, const Roads &roads) {
+    const auto count = line.points.size();
+    std::vector<float> worn, smooth;
+    worn.reserve(count);
+    for (const auto &point : line.points)
+        worn.push_back(roads.worn(point.position));
+    for (std::size_t at = 0; at < count; ++at) {
+        const auto before = (at + count - 1) % count, after = (at + 1) % count;
+        const float back = worn[at == 0 && !line.closed ? after : before],
+                    ahead = worn[after == 0 && !line.closed ? before : after];
+        smooth.push_back(kinetra::lerp(worn[at], kinetra::lerp(back, ahead, 0.5f), 0.5f));
+    }
+    return smooth;
+}
+
 void RoadLines::observe(const World &world) {
     const auto *roads = world.roads();
     if (!roads || roads->settings().mode != RoadMode::on)
@@ -352,28 +367,31 @@ void RoadLines::observe(const World &world) {
         const auto count = ridge.points.size();
         if (count < 2)
             continue;
+        const auto worn = wear_under(ridge, *roads);
         auto &line = lines_.emplace_back(Line{.pieces = {}, .closed = ridge.closed});
         const auto pieces = ridge.closed ? count : count - 1;
         line.pieces.reserve(pieces);
         std::vector<bool> stays(pieces);
         for (std::size_t one = 0; one < pieces; ++one) {
-            const auto &start = ridge.points[one], &end = ridge.points[(one + 1) % count];
+            const auto next = (one + 1) % count;
+            const RoadPoint start{.at = ridge.points[one].position, .wear = worn[one]},
+                end{.at = ridge.points[next].position, .wear = worn[next]};
             const float strength = first ? 1.f : 0.f;
-            RoadPoint from_start{.at = start.position, .wear = start.value, .shown = strength},
-                from_end{.at = end.position, .wear = end.value, .shown = strength};
-            if (const auto same = known(start.position, end.position)) {
+            RoadPoint from_start{.at = start.at, .wear = start.wear, .shown = strength},
+                from_end{.at = end.at, .wear = end.wear, .shown = strength};
+            if (const auto same = known(start.at, end.at)) {
                 auto &piece = drawn[*same / 2];
                 piece.goes_on = stays[one] = true;
                 from_start = *same % 2 == 0 ? piece.start : piece.end;
                 from_end = *same % 2 == 0 ? piece.end : piece.start;
             }
             if (from_start.shown < 1) {
-                renew(start.position);
-                renew(end.position);
+                renew(start.at);
+                renew(end.at);
             }
             const float shown = std::min(1.f, from_start.shown + faded);
-            line.pieces.push_back({{from_start, {.at = start.position, .wear = start.value, .shown = shown}},
-                                   {from_end, {.at = end.position, .wear = end.value, .shown = shown}}});
+            line.pieces.push_back({{from_start, {.at = start.at, .wear = start.wear, .shown = shown}},
+                                   {from_end, {.at = end.at, .wear = end.wear, .shown = shown}}});
         }
         for (std::size_t one = 0; one < pieces; ++one) {
             if (!stays[one])

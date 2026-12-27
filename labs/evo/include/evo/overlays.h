@@ -91,6 +91,7 @@ class RoadLines {
     };
     float passed(double seconds) const;
     std::vector<kinetra::GridValue> ways(const Roads &roads);
+    static std::vector<float> wear_under(const kinetra::RidgeLine &line, const Roads &roads);
 
     std::vector<std::int64_t> ways_;
     std::vector<Line> lines_;
