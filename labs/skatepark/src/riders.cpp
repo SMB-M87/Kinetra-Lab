@@ -364,8 +364,14 @@ bool Riders::near_a_climb(const Planned &rider, Vec2 place) const {
     return rider.wish && rider.wish->line.uphill && kinetra::distance(place, rider.wish->start()) < one_go;
 }
 
-bool Riders::left_every_line(const Planned &rider, Vec2 place) const {
-    return lines_.level(place) && !lines_.any_from(place) && lines_.any_from(rider.start);
+bool Riders::leads_nowhere(Vec2 place) const {
+    return !lines_.any_from(place) &&
+           std::ranges::none_of(lines_.lines(), [place](const Line &line) { return lines_up(line, place); });
+}
+
+bool Riders::stranded(const Planned &rider, Vec2 place) const {
+    const Vec2 rest = rider.path.back().to;
+    return lines_.level(rest) && leads_nowhere(place) && leads_nowhere(rest) && lines_.any_from(rider.start);
 }
 
 std::optional<Plan> Riders::idea(Planned &rider, const Rider &from) {
@@ -387,7 +393,7 @@ std::optional<Plan> Riders::idea(Planned &rider, const Rider &from) {
             return plan;
     if (straight_on)
         return straight_on;
-    if (left_every_line(rider, place))
+    if (stranded(rider, place))
         return Plan{.restart = true};
     const bool escape = stuck || (late && kinetra::uniform_index(random_, 2) == 0);
     auto plan = escape ? plan_escape(rider, place, rider.handover) : plan_line(rider, place);

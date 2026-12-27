@@ -1025,3 +1025,46 @@ TEST_CASE("Riders on a floor that never had a line do not restart to look for on
             REQUIRE_FALSE(riders.controls(rider).restart);
     }
 }
+
+TEST_CASE("A rider who only crosses a floor without a line does not restart there" *
+          doctest::test_suite("long")) {
+    const Park park{
+        ground(30, 6),
+        {.kind = PartKind::pad, .sizes = {{Size::length, 9}, {Size::width, 6}, {Size::height, 0.25f}}}};
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    REQUIRE(lines.level({0, 0}));
+    REQUIRE_FALSE(lines.any_from({0, 0}));
+    for (std::uint32_t seed = 1; seed <= 4; ++seed) {
+        CAPTURE(seed);
+        Riders riders(park, 1, seed);
+        REQUIRE(riders.count() == 1);
+        for (int tick = 0; tick < 30 * feel::ticks_per_second; ++tick) {
+            riders.step();
+            REQUIRE_FALSE(riders.controls(0).restart);
+        }
+        CHECK(riders.rides(0)[1] >= 3);
+    }
+}
+
+TEST_CASE("A rider who stops in a gap without a line, before a pad to ride, does not restart" *
+          doctest::test_suite("long")) {
+    constexpr float wide = 4, high = 0.4f, narrow = 0.5f, gap = 2.5f, length = 2;
+    const Park park{
+        ground(24, wide),
+        {.kind = PartKind::pad, .sizes = {{Size::length, narrow}, {Size::width, wide}, {Size::height, high}}},
+        {.kind = PartKind::pad,
+         .place = {narrow / 2 + gap + length / 2, 0},
+         .sizes = {{Size::length, length}, {Size::width, wide}, {Size::height, high}}}};
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    const kinetra::Vec2 in_the_gap{(narrow + gap) / 2, 0};
+    REQUIRE(lines.level(in_the_gap));
+    REQUIRE_FALSE(lines.any_from(in_the_gap));
+    Riders riders(park, 1, 4);
+    REQUIRE(riders.count() == 1);
+    for (int tick = 0; tick < 60 * feel::ticks_per_second; ++tick) {
+        riders.step();
+        REQUIRE_FALSE(riders.controls(0).restart);
+    }
+}
