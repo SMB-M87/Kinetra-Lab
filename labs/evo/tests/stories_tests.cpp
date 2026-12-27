@@ -530,8 +530,8 @@ TEST_CASE("every kind of chronicle event has a story of its own, and every story
         CHECK(evo::drama_of(StoryKind::died_in_night) >= evo::drama_of(static_cast<StoryKind>(kind)));
 }
 
-TEST_CASE("the drama of the sixteen kinds is what was decided (#647)") {
-    const std::array<std::pair<StoryKind, double>, 16> decided{{
+TEST_CASE("the drama of the seventeen kinds is what was decided (#647, #580)") {
+    const std::array<std::pair<StoryKind, double>, 17> decided{{
         {StoryKind::camp_founded, 4},
         {StoryKind::craft_found, 8},
         {StoryKind::fire_lit, 3},
@@ -543,6 +543,7 @@ TEST_CASE("the drama of the sixteen kinds is what was decided (#647)") {
         {StoryKind::died_in_night, 10},
         {StoryKind::crossed, 6},
         {StoryKind::reached, 8},
+        {StoryKind::store_built, 5},
         {StoryKind::caught, 7},
         {StoryKind::starved, 1},
         {StoryKind::old_age, 2},
@@ -1455,6 +1456,22 @@ TEST_CASE("a hut, a field, a kiln, an engine and a mine are each told where they
     CHECK(place(Craft::mining) == camp.mine->center);
     for (const auto site : {camp.huts[0], camp.field->center, camp.kiln->center, camp.mine->center})
         CHECK_FALSE(site == camp.center);
+}
+
+TEST_CASE("a store is told once, where it stands, as the first here only once (#580)") {
+    auto world = evo::testing::craftsmen(true);
+    const auto told = watch(world, 600, [&](const Told &) {
+        return !world.camps().empty() && world.camps()[0].store && world.camps()[0].kiln;
+    });
+    REQUIRE(world.camps().size() == 1);
+    REQUIRE(world.camps()[0].store);
+    CHECK(told.count(StoryKind::store_built) == 1);
+    const auto story = std::ranges::find(told.stories, StoryKind::store_built, &evo::Story::kind);
+    REQUIRE(story != told.stories.end());
+    CHECK(story->place == *world.camps()[0].store);
+    CHECK(story->first);
+    CHECK_FALSE(story->craft);
+    CHECK_FALSE(story->subject);
 }
 
 TEST_CASE("two huts raised at one camp in one tick are each told at their own place (#647)") {

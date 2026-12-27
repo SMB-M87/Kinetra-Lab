@@ -23,7 +23,8 @@ constexpr std::array<Recorded, 2> native_open_world{
 
 constexpr std::uint64_t native_layered_world = 18098372406199639121U,
                         native_turning_world = 4292678029309211415U, native_large_world = 491955238074850076U,
-                        native_mortal_world = 15252995289405984486U, native_road_world = 4640413177354175190U;
+                        native_mortal_world = 15252995289405984486U, native_road_world = 4640413177354175190U,
+                        native_stored_goods_world = 3778579920264532553U;
 
 std::string stored(const evo::World &world) {
     std::ostringstream out;
@@ -63,9 +64,10 @@ bool open_world_goes_on_as_native() {
     return holds;
 }
 
-bool layered_world_goes_on_as_native(evo::World world, std::uint64_t native, const std::string &name) {
+bool layered_world_goes_on_as_native(evo::World world, std::uint64_t native, const std::string &name,
+                                     const evo::WorldSettings &rules = {}) {
     run(world, 600);
-    auto again = restored(stored(world), {});
+    auto again = restored(stored(world), rules);
     run(world, 600);
     run(again, 600);
     const bool holds = passed(stored(again) == stored(world), "a stored " + name + " goes on");
@@ -88,12 +90,47 @@ evo::WorldSettings with_births_and_deaths(evo::WorldSettings settings) {
     return settings;
 }
 
+evo::Brain homing() {
+    evo::Genome genome{};
+    constexpr std::size_t inputs = evo::senses::count + 1, outputs = inputs * evo::hidden_count;
+    genome[0 * inputs + evo::senses::attractor_forward] = 4;
+    genome[1 * inputs + evo::senses::attractor_left] = 4;
+    genome[outputs + 0] = 4;
+    genome[outputs + (evo::hidden_count + 1) + 1] = 4;
+    return evo::Brain(genome);
+}
+
 evo::WorldSettings with_early_roads(evo::WorldSettings settings) {
     settings.roads.mode = evo::RoadMode::on;
     settings.roads.half_life_seconds = 60;
     settings.roads.road_from = 0.5f;
     settings.roads.most_counted = 1;
     return settings;
+}
+
+evo::WorldSettings village_rules() {
+    evo::WorldSettings settings;
+    settings.habitat = evo::Habitat::rift;
+    settings.settling = true;
+    settings.founders = settings.rescue_below = 24;
+    settings.sense.radii = 32;
+    settings.material_per_second = 6;
+    settings.material_limit = 60;
+    settings.movement = evo::Movement::body;
+    settings.stores.on = true;
+    return with_early_roads(settings);
+}
+
+evo::World village_with_roads_and_stores() {
+    std::uint8_t every_craft = 0;
+    for (const auto craft : evo::ladder)
+        every_craft |= static_cast<std::uint8_t>(craft);
+    auto world = evo::World(
+        village_rules(), 3,
+        std::vector<evo::Founder>{{homing(), 0, evo::Role::grazer, evo::Handicap::none, every_craft}});
+    while (world.tally().hauls == 0 && world.ticks() < 60 * 300)
+        world.tick();
+    return world;
 }
 
 std::vector<evo::Founder> founders_of(std::uint32_t seed) {
@@ -215,6 +252,11 @@ int main() {
         const auto on_roads = evo::stored_open_world(with_early_roads({}));
         holds =
             layered_world_goes_on_as_native(on_roads, native_road_world, "open world with roads") && holds;
+        const auto village = village_with_roads_and_stores();
+        holds = passed(village.tally().hauls > 0, "the village hauls between its camps") && holds;
+        holds = layered_world_goes_on_as_native(village, native_stored_goods_world,
+                                                "village with roads and stores", village_rules()) &&
+                holds;
         for (const int before : {0, 50, 900})
             holds = meadow_goes_on(before) && holds;
         for (const unsigned drawn : {0U, 1U, 624U, 1000U})
