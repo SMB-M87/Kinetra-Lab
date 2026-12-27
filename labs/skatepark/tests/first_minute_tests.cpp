@@ -679,6 +679,106 @@ TEST_CASE("A rider who comes down in front of an edge rolls back from it and sta
             }
 }
 
+TEST_CASE("A rider who comes down in front of a high wall stays on the board whatever is held") {
+    for (const RideControls held : {RideControls{}, up, RideControls{.direction = {0, -1}},
+                                    RideControls{.pop = true}, RideControls{.trick = true}})
+        for (const float speed : {2.f, 5.f, -3.f})
+            for (const float above : {0.5f, 1.5f})
+                for (const float before : {0.45f, 0.7f}) {
+                    CAPTURE(held.direction.y);
+                    CAPTURE(held.pop);
+                    CAPTURE(held.trick);
+                    CAPTURE(speed);
+                    CAPTURE(above);
+                    CAPTURE(before);
+                    Ride ride(with_an_edge(3));
+                    fly_at(ride, {face - before, 0, above + kinetra::RollingSettings{}.wheel_radius},
+                           {speed > 0 ? 1.f : -1.f, 0}, speed);
+                    ride.go(1.5f, held);
+                    CHECK(ride.rider.state().falls == 0);
+                    CHECK(ride.at().x < face);
+                    CHECK(ride.rider.height() < 0.05f);
+                }
+}
+
+TEST_CASE("A rider who rolls back from a wall in the air still lands the trick") {
+    for (const float speed : {2.f, 3.f, -3.f})
+        for (const float above : {1.f, 2.f}) {
+            CAPTURE(speed);
+            CAPTURE(above);
+            Ride ride(with_an_edge(3));
+            fly_at(ride, {face - 0.7f, 0, above + kinetra::RollingSettings{}.wheel_radius},
+                   {speed > 0 ? 1.f : -1.f, 0}, speed);
+            int started = 0, landed = 0;
+            for (int tick = 0; tick < 3 * feel::ticks_per_second / 2; ++tick) {
+                const bool flicks = tick < 6;
+                const auto events = ride.rider.step(ride.place.scene,
+                                                    {.direction = {flicks ? -1.f : 0.f, 0}, .trick = flicks});
+                started += events.trick_started;
+                landed += events.trick_landed;
+            }
+            CHECK(started == 1);
+            CHECK(landed == 1);
+            CHECK(ride.rider.state().falls == 0);
+        }
+}
+
+TEST_CASE("A rider who still rises in front of an edge is not turned back and gets on top of it") {
+    constexpr float top = 0.8f;
+    for (const float speed : {2.f, 3.f, -2.f, -3.f})
+        for (const float rising : {3.5f, 4.f}) {
+            CAPTURE(speed);
+            CAPTURE(rising);
+            Ride ride(with_an_edge(top));
+            fly_at(ride, {face - 0.45f, 0, 0.1f + kinetra::RollingSettings{}.wheel_radius},
+                   {speed > 0 ? 1.f : -1.f, 0}, speed);
+            auto state = ride.rider.state();
+            state.board.velocity.z = rising;
+            ride.rider.state(state);
+            ride.go(1, up);
+            CHECK(ride.at().x > face);
+            CHECK(ride.rider.height() > top - 0.05f);
+            CHECK(ride.rider.state().falls == 0);
+        }
+}
+
+TEST_CASE("A rider who comes down in front of an edge low enough to climb rolls on over it") {
+    for (const float height : {0.05f, 0.08f})
+        for (const float speed : {2.f, 4.f, -3.f})
+            for (const float above : {0.02f, 0.03f})
+                for (const float before : {0.35f, 0.5f}) {
+                    CAPTURE(height);
+                    CAPTURE(speed);
+                    CAPTURE(above);
+                    CAPTURE(before);
+                    Ride ride(with_an_edge(height));
+                    fly_at(ride, {face - before, 0, above + kinetra::RollingSettings{}.wheel_radius},
+                           {speed > 0 ? 1.f : -1.f, 0}, speed);
+                    ride.go(1, up);
+                    CHECK(ride.at().x > face);
+                    CHECK(ride.rider.state().falls == 0);
+                }
+}
+
+TEST_CASE("Holding up, a rider who comes off a bank just before a ledge of 25 cm stays on the board") {
+    int falls = 0;
+    for (const float degrees : {15.f, 20.f, 25.f})
+        for (const float gap : {0.6f, 0.95f, 1.3f}) {
+            const float height = bank_run * std::tan(degrees * std::numbers::pi_v<float> / 180);
+            const Park park = bank_before_a_ledge(height, gap, 0.25f);
+            REQUIRE(park_problems(park).empty());
+            Ride ride(park);
+            const auto start = ride.rider.state();
+            for (const float speed : {3.3f, 3.6f, 3.9f, -3.3f, -3.6f, -3.9f}) {
+                ride.rider.state(start);
+                roll_down_the_last_metre(ride, height, speed);
+                ride.go(1.5f, up);
+                falls += ride.rider.state().falls > 0;
+            }
+        }
+    CHECK(falls == 0);
+}
+
 TEST_CASE("A rider who comes off a bank turned aside before a ledge stays on the board") {
     for (const float degrees : {15.f, 25.f})
         for (const float gap : {0.6f, 1.3f}) {
