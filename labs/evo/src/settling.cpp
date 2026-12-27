@@ -160,17 +160,21 @@ bool World::takes(const Camp &camp, std::size_t kind) const {
 }
 
 std::array<int, material_kinds> World::demand_of(std::uint8_t tribe) const {
-    std::array<int, material_kinds> demand{};
+    std::array<int, material_kinds> demand{}, room{};
     bool settled = false;
     for (const auto &camp : camps_) {
         if (camp.tribe != tribe)
             continue;
         settled = true;
-        for (const auto kind : {wood, stone})
-            demand[kind] += std::max(0, pile_limit_of(camp, kind) - camp.stock[kind]);
+        for (const auto kind : {wood, stone}) {
+            demand[kind] += std::max(0, pile_wanted(camp, kind) - camp.stock[kind]);
+            room[kind] += std::max(0, pile_limit_of(camp, kind) - camp.stock[kind]);
+        }
     }
     if (!settled)
         return {1, 1};
+    if (demand[wood] == 0 && demand[stone] == 0)
+        demand = room;
     if (carried_counted_) {
         for (const auto kind : {wood, stone})
             demand[kind] -= carried_by_tribe_[tribe][kind];
@@ -205,6 +209,7 @@ std::optional<std::size_t> World::camp_for(const Creature &creature) const {
         return end;
     std::optional<std::size_t> nearest, taking;
     float nearest_away = 0, taking_away = 0;
+    bool taking_wants = false;
     for (std::size_t index = 0; index < camps_.size(); ++index) {
         const auto &camp = camps_[index];
         if (camp.tribe != creature.tribe)
@@ -216,8 +221,12 @@ std::optional<std::size_t> World::camp_for(const Creature &creature) const {
         }
         const bool takes_it = (creature.carried[wood] > 0 && takes(camp, wood)) ||
                               (creature.carried[stone] > 0 && takes(camp, stone));
-        if (takes_it && (!taking || away < taking_away)) {
+        const bool wants_it = (creature.carried[wood] > 0 && camp.stock[wood] < pile_wanted(camp, wood)) ||
+                              (creature.carried[stone] > 0 && camp.stock[stone] < pile_wanted(camp, stone));
+        if (takes_it &&
+            (!taking || (wants_it && !taking_wants) || (wants_it == taking_wants && away < taking_away))) {
             taking = index;
+            taking_wants = wants_it;
             taking_away = away;
         }
     }

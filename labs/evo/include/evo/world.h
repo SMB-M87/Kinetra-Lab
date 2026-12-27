@@ -556,6 +556,7 @@ class World {
     std::optional<Errand> settle_target(const Creature &creature, float reach) const;
     std::optional<std::size_t> home_of(const Creature &creature) const;
     kinetra::Vec2 disc_point(kinetra::Vec2 center, float radius, std::mt19937 &random);
+    int pile_wanted(const Camp &camp, std::size_t kind) const;
     int pile_limit_of(const Camp &camp, std::size_t kind) const;
     bool takes(const Camp &camp, std::size_t kind) const;
     bool raise_store(Camp &camp, const Creature &creature);

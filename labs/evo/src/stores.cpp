@@ -25,11 +25,15 @@ void validate(const StoreSettings &settings) {
         throw std::invalid_argument("Invalid settings of the stores");
 }
 
+int World::pile_wanted(const Camp &camp, std::size_t kind) const {
+    return kind == wood ? settings_.pile_limit : stones_wanted(camp);
+}
+
 int World::pile_limit_of(const Camp &camp, std::size_t kind) const {
-    if (kind == wood)
-        return camp.store ? settings_.stores.wood : settings_.pile_limit;
-    const int wanted = stones_wanted(camp);
-    return camp.store ? std::max(settings_.stores.stone, wanted) : wanted;
+    const int wanted = pile_wanted(camp, kind);
+    if (!camp.store)
+        return wanted;
+    return std::max(kind == wood ? settings_.stores.wood : settings_.stores.stone, wanted);
 }
 
 bool World::raise_store(Camp &camp, const Creature &creature) {
@@ -60,7 +64,8 @@ std::optional<World::Load> World::load_to_haul(const Camp &giver) const {
         return std::nullopt;
     for (const auto kind : {wood, stone}) {
         const int held = giver.stock[kind];
-        if (2 * held <= pile_limit_of(giver, kind))
+        const int spare = held - (kind == wood ? settings_.pile_limit / 2 : stones_wanted(giver));
+        if (spare <= 0)
             continue;
         std::optional<Load> load;
         int least = 0;
@@ -75,7 +80,7 @@ std::optional<World::Load> World::load_to_haul(const Camp &giver) const {
             const int room = pile_limit_of(camp, kind) - expected;
             if (room <= 0 || 2 * expected >= held || (load && expected >= least))
                 continue;
-            load = Load{.to = index, .kind = kind, .pieces = std::min(settings_.cart_load, room)};
+            load = Load{.to = index, .kind = kind, .pieces = std::min({settings_.cart_load, room, spare})};
             least = expected;
         }
         if (load)

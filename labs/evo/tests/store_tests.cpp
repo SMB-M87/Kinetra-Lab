@@ -273,6 +273,21 @@ TEST_CASE("a camp with a store takes 48 wood and 24 stones, and one without take
     }
 }
 
+TEST_CASE("every camp gets its pile before the store gets more (#580)") {
+    const auto played = [](int other_wood, int seconds) {
+        auto world = of({.walkers = {{.at = {-16, 0}, .wood = 2}, {.at = {-19, 1}}},
+                         .camps = {{.at = west, .wood = 12, .store = true},
+                                   {.at = {4, 0}, .wood = other_wood, .huts = 0}},
+                         .pieces = heap({-19, 0}, 6, evo::Material::wood)});
+        run(world, 60 * seconds);
+        return std::array{world.camps()[0].stock[wood], world.camps()[1].stock[wood],
+                          lying(world, evo::Material::wood)};
+    };
+    CHECK(played(10, 3) == std::array{12, 10, 6});
+    CHECK(played(10, 60) == std::array{18, 12, 0});
+    CHECK(played(12, 3) == std::array{20, 12, 0});
+}
+
 TEST_CASE("a camp with two huts raises a store for four wood where a third hut would stand (#580)") {
     for (const bool stores : {false, true}) {
         CAPTURE(stores);
@@ -341,7 +356,7 @@ TEST_CASE("the fire goes before the store: it is lit first, and the store leaves
     CHECK(world.chronicle()[1].kind == EventKind::store_built);
 }
 
-TEST_CASE("a cart takes six pieces from a store with more than half a pile to a camp with little (#580)") {
+TEST_CASE("a cart takes six pieces from a full store to a camp with little (#580)") {
     auto world = of(haul_from(40, {.at = east, .wood = 1}));
     run(world, 6);
     CHECK(world.camps()[0].stock[wood] == 34);
@@ -357,10 +372,14 @@ TEST_CASE("a cart takes six pieces from a store with more than half a pile to a 
     CHECK(world.tally().delivered == 0);
 }
 
-TEST_CASE("what a cart takes: never more than there is room for, nothing to a camp well filled, far off or "
+TEST_CASE("what a cart takes: what the store can spare and there is room for, nothing to a camp well filled, "
+          "far off or "
           "of another tribe (#580)") {
-    CHECK(first_load(haul_from(25, {.at = east})) == 6);
-    CHECK(first_load(haul_from(24, {.at = east})) == 0);
+    CHECK(first_load(haul_from(12, {.at = east})) == 6);
+    CHECK(first_load(haul_from(9, {.at = east})) == 3);
+    CHECK(first_load(haul_from(6, {.at = east})) == 0);
+    CHECK(first_load(haul_from(12, {.at = east, .wood = 5})) == 6);
+    CHECK(first_load(haul_from(12, {.at = east, .wood = 6})) == 0);
     CHECK(first_load(haul_from(40, {.at = east, .wood = 9})) == 3);
     CHECK(first_load(haul_from(40, {.at = east, .wood = 12})) == 0);
     CHECK(first_load(haul_from(26, {.at = east, .wood = 12, .store = true})) == 6);
@@ -369,11 +388,13 @@ TEST_CASE("what a cart takes: never more than there is room for, nothing to a ca
     CHECK(first_load(haul_from(40, {.at = {28.1f, 0}})) == 0);
     CHECK(first_load(haul_from(40, {.at = east, .tribe = 1})) == 0);
     auto stones = haul_from(0, {.at = east, .hearth = false, .fire = false});
-    stones.camps[0].stone = 13;
+    stones.camps[0].stone = 6;
     CHECK(first_load(stones) == 3);
-    stones.camps[0].stone = 12;
+    stones.camps[0].stone = 2;
+    CHECK(first_load(stones) == 2);
+    stones.camps[0].hearth = stones.camps[0].fire = false;
     CHECK(first_load(stones) == 0);
-    auto without = haul_from(12, {.at = east});
+    auto without = haul_from(40, {.at = east});
     without.camps[0].store = false;
     CHECK(first_load(without) == 0);
 }
@@ -461,9 +482,10 @@ TEST_CASE("every piece is accounted for while carts haul and haulers die (#580)"
     for (int at = 0; at < 30; ++at)
         scene.walkers.push_back({.at = {-24.f + static_cast<float>(at), static_cast<float>(at % 5) - 2.f},
                                  .age = static_cast<float>(at) * 0.6f});
-    scene.camps = {{.at = west, .wood = 48, .stone = 24, .store = true, .carts = 2},
+    scene.camps = {{.at = west, .wood = 48, .stone = 24, .store = true, .carts = 3},
                    {.at = {0, 0}, .carts = 1},
-                   {.at = east, .hearth = false, .fire = false}};
+                   {.at = east, .wood = 48, .stone = 24, .store = true, .carts = 3},
+                   {.at = {4, 18}, .hearth = false, .fire = false}};
     for (const float x : {-50.f, -30.f, -8.f, 10.f, 32.f, 50.f}) {
         const auto wooden = heap({x, 12}, 20, evo::Material::wood),
                    stones = heap({x, -12}, 10, evo::Material::stone);
@@ -521,7 +543,8 @@ TEST_CASE("every piece is accounted for while carts haul and haulers die (#580)"
         REQUIRE(now[wood] + burned == begun[wood]);
         REQUIRE(now[stone] == begun[stone]);
     }
-    CHECK(world.tally().hauled > 12);
+    CAPTURE(world.tally().hauls);
+    CHECK(world.tally().hauled > 30);
     CHECK(haulers_died > 0);
     CHECK(world.tally().tries == 0);
     CHECK(burned > 30);
