@@ -4,8 +4,11 @@
 #include "i4sim/simulation/detail/floor_plan.h"
 #include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/detail/predictive_passing.h"
+#include "i4sim/simulation/detail/reach.h"
 #include "i4sim/simulation/detail/traffic.h"
 #include "i4sim/simulation/model.h"
+
+#include <kinetra/simulation/spatial_grid.h>
 
 #include <cstdint>
 #include <vector>
@@ -27,6 +30,7 @@ struct Goals {
     EventLog &log;
     const PerTickSettings &motion;
     std::uint64_t tick;
+    mutable FloorRegions regions{};
 
     void set(Mover &mover, Vec2 destination);
     void set(Mover &mover, Vec2 destination, std::vector<Vec2> route);
@@ -47,6 +51,7 @@ struct Goals {
     PlaceOrder place_order(Vec2 approach) const;
 
   private:
+    kinetra::SpatialGrid claimed_places() const;
     std::vector<Vec2> route_over_own_cell(const Mover &mover, Vec2 destination) const;
 };
 }

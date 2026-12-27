@@ -1,5 +1,6 @@
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/geometry.h"
+#include "i4sim/simulation/detail/reach.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <kinetra/simulation/box_route.h>
@@ -99,22 +100,6 @@ std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const P
     if (floor.crosses_closed(position, route, floor.closed_aisles_at(position)))
         return {};
     return route;
-}
-namespace {
-std::vector<int> open_cells_around(const WeightedGrid &grid, Vec2 point, float rounding, int beyond) {
-    const Vec2 slack{rounding, rounding};
-    const int low = grid.cell(point - slack), high = grid.cell(point + slack), width = grid.width();
-    std::vector<int> cells;
-    if (low < 0 || high < 0)
-        return cells;
-    const int bottom = std::min(high / width + beyond, grid.height() - 1);
-    const int right = std::min(high % width + beyond, width - 1);
-    for (int row = std::max(low / width - beyond, 0); row <= bottom; ++row)
-        for (int column = std::max(low % width - beyond, 0); column <= right; ++column)
-            if (const int cell = row * width + column; !grid.blocked(cell))
-                cells.push_back(cell);
-    return cells;
-}
 }
 std::vector<bool> stops_in_reach(const FloorPlan &floor, const Mover &m, const PerTickSettings &motion,
                                  std::span<const Vec2> stops) {
