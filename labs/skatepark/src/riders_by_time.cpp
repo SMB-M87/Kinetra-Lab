@@ -57,7 +57,9 @@ void RidersByTime::frame(const FrameTook &took) {
 
 void RidersByTime::start_over() {
     tried_ = {};
-    descends_ = rests_ = false;
+    if (std::exchange(descends_, false))
+        at_ = std::max(came_from_, first_);
+    rests_ = false;
     measure_again();
 }
 

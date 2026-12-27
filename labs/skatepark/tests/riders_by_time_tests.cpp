@@ -289,6 +289,34 @@ TEST_CASE("Starting over forgets which number was too much") {
     CHECK(watching.riders.riders() == 8);
 }
 
+TEST_CASE("Starting over while riders leave begins again at the first number") {
+    for (const double seconds : {8.0, 9.5, 12.0}) {
+        CAPTURE(seconds);
+        Watching watching{{4, 8}};
+        watching.watch(slow_whoever_rides, seconds);
+        REQUIRE(watching.riders.riders() == 2);
+        watching.riders.start_over();
+        CHECK(watching.riders.riders() == 4);
+        watching.watch(slow_whoever_rides, 60);
+        CHECK(watching.riders.riders() == 4);
+        CHECK(watching.changes.size() == 3);
+        watching.watch(fast, 60);
+        CHECK(watching.riders.riders() == 4);
+    }
+}
+
+TEST_CASE("Starting over on the way down from eight does not bring the eight back") {
+    Watching watching{{4, 8}};
+    watching.watch(fast, 10);
+    REQUIRE(watching.riders.riders() == 8);
+    watching.watch(slow_whoever_rides, 8);
+    REQUIRE(watching.riders.riders() == 4);
+    watching.riders.start_over();
+    CHECK(watching.riders.riders() == 4);
+    watching.watch(slow_whoever_rides, 60);
+    CHECK(watching.riders.riders() == 4);
+}
+
 TEST_CASE("On any device the number comes to rest, on time wherever some number is on time" *
           doctest::test_suite("long")) {
     for (const std::size_t first : {2u, 4u, 8u}) {
