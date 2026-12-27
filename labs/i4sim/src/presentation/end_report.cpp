@@ -137,7 +137,8 @@ std::string cause(const RunReport &report, const ReportStall &stall) {
 ui::EndNotes stalls(const RunReport &report, bool causes) {
     ui::EndNotes notes{{"STALLS · " + std::to_string(report.stall_count) + ", LONGEST FIRST"}};
     if (report.stalls.empty())
-        notes.lines.emplace_back("No stall so far.");
+        notes.lines.emplace_back(report.stall_count == 0 ? "No stall so far."
+                                                         : "Only deleted movers have stalled.");
     for (std::size_t i = 0; i < std::min(report_stall_count, report.stalls.size()); ++i) {
         const auto &stall = report.stalls[i];
         std::string line = clock_text(stall.started_seconds) + "  " + report.movers[stall.mover].id;

@@ -2473,6 +2473,15 @@ TEST_CASE(
         }
 }
 
+TEST_CASE("the end report says that no mover stalled only when none did, also after a deletion") {
+    i4sim::RunReport report;
+    CHECK(stall_lines(i4sim::end_report_screen(report)) ==
+          std::vector<std::string>{"STALLS · 0, LONGEST FIRST", "No stall so far."});
+    report.stall_count = 2;
+    CHECK(stall_lines(i4sim::end_report_screen(report)) ==
+          std::vector<std::string>{"STALLS · 2, LONGEST FIRST", "Only deleted movers have stalled."});
+}
+
 TEST_CASE("on a small phone the end report leaves out the reasons of long stalls, not the stalls (#1150)") {
     for (const std::size_t long_stalls : {3u, 4u}) {
         CAPTURE(long_stalls);
