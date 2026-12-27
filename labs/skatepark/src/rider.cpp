@@ -123,6 +123,10 @@ bool flat_under(const kinetra::RollingState &board, float flatness) {
         board.wheels, [flatness](const auto &wheel) { return !wheel || wheel->normal.z >= flatness; });
 }
 
+bool moves_aside(const kinetra::RollingState &board) {
+    return std::abs(dot(board.velocity, cross(board.up(), board.forward()))) > feel::slip_speed;
+}
+
 float lean_at(float speed) {
     const float share = std::clamp(
         (speed - feel::turn_speed_slow) / (feel::turn_speed_fast - feel::turn_speed_slow), 0.f, 1.f);
@@ -140,6 +144,8 @@ std::uint64_t RiderState::fingerprint() const {
     add_pose(print, safe);
     add_pose(print, next_safe);
     print.add(proven);
+    if (slips)
+        print.add(slips);
     for (const auto count : {ticks, falls, pops})
         print.add(count);
     tricks.add_to(print);
@@ -150,7 +156,8 @@ void RiderState::store(std::ostream &out) const {
     board.store(out);
     kinetra::StateWriter writer(out);
     writer.line("rider") << stance << travel << stance_seconds << push_left << stopped_seconds << backing
-                         << still_seconds << air_seconds << safe_age << proven << ticks << falls << pops;
+                         << still_seconds << air_seconds << safe_age << proven << slips << ticks << falls
+                         << pops;
     store_pose(writer, "safe", safe);
     store_pose(writer, "next-safe", next_safe);
     tricks.store(writer);
@@ -162,7 +169,7 @@ RiderState RiderState::restored(std::istream &in) {
     kinetra::StateReader reader(in);
     reader.line("rider") >> state.stance >> state.travel >> state.stance_seconds >> state.push_left >>
         state.stopped_seconds >> state.backing >> state.still_seconds >> state.air_seconds >>
-        state.safe_age >> state.proven >> state.ticks >> state.falls >> state.pops;
+        state.safe_age >> state.proven >> state.slips >> state.ticks >> state.falls >> state.pops;
     if (state.stance < Stance::riding || state.stance >= Stance::count)
         throw std::runtime_error("The rider has an unknown stance");
     state.safe = read_pose(reader, "safe");
@@ -215,7 +222,7 @@ void Rider::stand_up(const kinetra::Pose &at) {
     state_.still_seconds = state_.air_seconds = 0;
     state_.safe = state_.next_safe = at;
     state_.safe_age = 0;
-    state_.proven = false;
+    state_.proven = state_.slips = false;
     state_.tricks.drop();
     body_.settings(settings(help_));
     body_.state(state_.board);
@@ -225,6 +232,7 @@ void Rider::fall() {
     state_.stance = Stance::fallen;
     state_.stance_seconds = 0;
     ++state_.falls;
+    state_.slips = false;
     state_.tricks.drop();
     body_.settings(settings(0));
 }
@@ -279,7 +287,8 @@ void Rider::push(const RideControls &controls, kinetra::RollingControls &out) {
     const float speed = std::abs(board.forward_speed());
     if (holds_up(controls) && state_.push_left <= -feel::push_rest)
         state_.push_left = feel::push_seconds;
-    if (state_.push_left > 0 && speed < feel::push_top_speed && flat_under(board, feel::push_flatness))
+    if (state_.push_left > 0 && speed < feel::push_top_speed && flat_under(board, feel::push_flatness) &&
+        !state_.slips)
         out.push = feel::push_force * state_.travel;
 }
 
@@ -436,8 +445,15 @@ void Rider::roll_back_from_an_edge(const kinetra::SolidScene &scene, const RideC
     body_.state(board);
 }
 
-void Rider::choose_help(const RideControls &controls) {
+bool Rider::slips_from_a_landing() const {
+    const bool lands = state_.air_seconds > feel::landing_air_seconds;
+    return (state_.slips || lands) && !grinding() && moves_aside(state_.board);
+}
+
+void Rider::set_the_board(const RideControls &controls, bool slips) {
     auto board = settings(help_);
+    if (slips)
+        board.grip = feel::slip_grip;
     const bool on_level_wheels =
         state_.board.wheels_touching() > 0 && flat_under(state_.board, feel::push_flatness);
     const bool slow = state_.board.board_contact ? speed() < feel::off_the_edge_speed
@@ -458,6 +474,7 @@ RideEvents Rider::step(const kinetra::SolidScene &scene, const RideControls &con
     state_.stance_seconds += feel::tick_seconds;
     state_.tricks.same_press = state_.tricks.same_press && controls.trick;
     state_.push_left = std::max(state_.push_left - feel::tick_seconds, -feel::push_rest);
+    bool slips = false;
     if (state_.stance == Stance::fallen)
         out.brake = 1;
     else {
@@ -488,12 +505,14 @@ RideEvents Rider::step(const kinetra::SolidScene &scene, const RideControls &con
             on_the_ground(controls, out);
         move_weight(controls, out);
         roll_back_from_an_edge(scene, controls);
-        choose_help(controls);
+        slips = slips_from_a_landing();
+        set_the_board(controls, slips);
     }
     const RiderState before = state_;
     body_.step(scene, out, feel::tick_seconds);
     state_.board = body_.state();
     notice_ground();
+    state_.slips = slips && (state_.slips || !airborne());
     events.grind_started = grinding() && !before.board.sliding();
     events.grind_ended = !grinding() && before.board.sliding();
     if (state_.stance == Stance::fallen) {
