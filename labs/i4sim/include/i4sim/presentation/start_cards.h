@@ -12,6 +12,7 @@
 namespace i4sim {
 enum class StartCardKind {
     new_floor,
+    open_file,
     own,
     broken,
     scene,

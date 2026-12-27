@@ -23,12 +23,12 @@ std::string file_of(const std::string &data, int version = 1) {
 
 }
 
-TEST_CASE("the list names the settings of decision O3, Dotio's HUD places and each lab's view") {
-    CHECK(kinetra_lab::saved_settings == kinetra_lab::SavedSet{SavedSetting::calm_mode, SavedSetting::sound,
-                                                               SavedSetting::dotio_difficulty,
-                                                               SavedSetting::dotio_hud, SavedSetting::view});
+TEST_CASE("the list names the settings of decision O3, Dotio's HUD places and ghost and each lab's view") {
+    CHECK(kinetra_lab::saved_settings ==
+          kinetra_lab::SavedSet{SavedSetting::calm_mode, SavedSetting::sound, SavedSetting::dotio_difficulty,
+                                SavedSetting::dotio_hud, SavedSetting::dotio_ghost, SavedSetting::view});
     for (const auto setting : {SavedSetting::calm_mode, SavedSetting::sound, SavedSetting::dotio_difficulty,
-                               SavedSetting::dotio_hud, SavedSetting::view}) {
+                               SavedSetting::dotio_hud, SavedSetting::dotio_ghost, SavedSetting::view}) {
         CHECK(kinetra_lab::saved(setting));
         CHECK_FALSE(kinetra_lab::saved_settings.without(setting).has(setting));
     }

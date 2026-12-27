@@ -1,6 +1,6 @@
 {
   "lab": "dotio",
-  "description": "Path smoothing methods of Dotio (#247, step 6): today's cell-by-cell routes against every smoothing method, each with Dotio's PassWithin and with pure pursuit, every difficulty, thirty seeds of three minutes; the gates of paths.json on every candidate, which reports them all",
+  "description": "Path smoothing methods of Dotio (#247, step 6): today's cell-by-cell routes against every smoothing method, each with Dotio's PassWithin and with pure pursuit, every difficulty, thirty seeds of three minutes; the gates of paths.json on every candidate, which reports them all. Every variant names both its smoothing and its following, because fillets with pure pursuit are the default since #247's step 8b",
   "seconds": 180,
   "budgetSeconds": 600,
   "scenarios": [
@@ -50,39 +50,46 @@
     }
   ],
   "variants": {
-    "grid": {},
+    "grid": {"paths": {"pathSmoothing": "none", "pathFollowing": "visible"}},
     "shortcut": {
       "paths": {
-        "pathSmoothing": "shortcut"
+        "pathSmoothing": "shortcut",
+        "pathFollowing": "visible"
       }
     },
     "funnel": {
       "paths": {
-        "pathSmoothing": "funnel"
+        "pathSmoothing": "funnel",
+        "pathFollowing": "visible"
       }
     },
     "catmull-rom": {
       "paths": {
-        "pathSmoothing": "catmull_rom"
+        "pathSmoothing": "catmull_rom",
+        "pathFollowing": "visible"
       }
     },
     "funnel-catmull-rom": {
       "paths": {
-        "pathSmoothing": "funnel_catmull_rom"
+        "pathSmoothing": "funnel_catmull_rom",
+        "pathFollowing": "visible"
       }
     },
     "chaikin": {
       "paths": {
-        "pathSmoothing": "chaikin"
+        "pathSmoothing": "chaikin",
+        "pathFollowing": "visible"
       }
     },
     "fillet": {
       "paths": {
-        "pathSmoothing": "fillet"
+        "pathSmoothing": "fillet",
+        "pathFollowing": "visible"
       }
     },
     "pursuit": {
       "paths": {
+        "pathSmoothing": "none",
         "pathFollowing": "pursuit"
       }
     },

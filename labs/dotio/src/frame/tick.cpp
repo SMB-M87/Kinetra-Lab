@@ -35,6 +35,7 @@ void Decide::run(TickContext &tick) {
             enemy.invulnerable = tick.input.invulnerable;
             enemy.tick();
         }
+    tick.simulation.ally().tick();
 }
 
 void PassEnemies::run(TickContext &tick) {
@@ -43,10 +44,15 @@ void PassEnemies::run(TickContext &tick) {
 
 void MoveEnemies::run(TickContext &tick) {
     tick.simulation.update_enemies(1, tick.input.invulnerable);
+    tick.simulation.ally().update(1);
 }
 
 void MoveCrates::run(TickContext &tick) {
     tick.simulation.update_objects(1);
+}
+
+void TakeGifts::run(TickContext &tick) {
+    tick.simulation.take_gifts();
 }
 
 void MoveBolts::run(TickContext &tick) {

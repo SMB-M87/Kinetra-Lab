@@ -44,6 +44,7 @@ constexpr std::array<kinetra::LayerRow<Layer>, layer_count> layer_rows{{
     {"PURSUE", Layer::pursue_paths, state_color::pursue},
     {"KAMIKAZE", Layer::kamikaze_paths, state_color::kamikaze},
     {"RECOVERY", Layer::recover_paths, state_color::recover},
+    {"PLAN", Layer::plan, layer_color::plan},
     {"COLLISION SHAPES", Layer::collision_shapes, layer_color::collisions},
     {"ACTIVE AGENTS", Layer::active_agents, layer_color::active_agents},
     {"AI STATES", Layer::ai_states},
@@ -80,6 +81,7 @@ void add_enemy_entries(Application &application, std::vector<kinetra::DebugEntry
     entries.push_back(debug_number("PURSUE FORCE", tuning.pursue_force, tuning_step::state_force));
     entries.push_back(debug_number("RECOVER FORCE", tuning.recover_force, tuning_step::state_force));
     entries.push_back(debug_number("KAMIKAZE FORCE", tuning.kamikaze_force, tuning_step::state_force));
+    entries.push_back(debug_number("HUNT FORCE", tuning.hunt_force, tuning_step::state_force));
     entries.push_back(kinetra::debug_count("STRENGTH", tuning.strength, 0, max_strength));
     entries.push_back(
         {.label = "PASSING",

@@ -24,6 +24,29 @@ TEST_CASE("Dotio's last difficulty survives a write and a read, and is written o
     CHECK_THROWS_AS(dotio::save_difficulty(store, dotio::difficulty_count), std::invalid_argument);
 }
 
+TEST_CASE("the best run's ghost is on until it is switched off, and shares the file with the difficulty "
+          "(#1120)") {
+    kinetra_lab::MemoryStore store;
+    CHECK(dotio::saved_ghost(store));
+    CHECK_FALSE(dotio::save_ghost(store, true));
+    CHECK_FALSE(store.read(dotio::settings_entry));
+    REQUIRE(dotio::save_difficulty(store, 2));
+    CHECK(dotio::save_ghost(store, false));
+    CHECK_FALSE(dotio::saved_ghost(store));
+    CHECK(dotio::saved_difficulty(store) == 2);
+    CHECK_FALSE(dotio::save_ghost(store, false));
+    CHECK(dotio::save_difficulty(store, 3));
+    CHECK_FALSE(dotio::saved_ghost(store));
+    CHECK(dotio::save_ghost(store, true));
+    CHECK(dotio::saved_ghost(store));
+    CHECK(dotio::saved_difficulty(store) == 3);
+
+    const auto without = kinetra_lab::saved_settings.without(kinetra_lab::SavedSetting::dotio_ghost);
+    CHECK_FALSE(dotio::save_ghost(store, false, without));
+    REQUIRE(dotio::save_ghost(store, false));
+    CHECK(dotio::saved_ghost(store, without));
+}
+
 TEST_CASE("a Dotio session started at a difficulty saves it in a run that keeps its settings") {
     const auto store = std::make_shared<kinetra_lab::MemoryStore>();
     const auto guide = kinetra_lab::guide_memory(store, "dotio");
@@ -54,8 +77,8 @@ TEST_CASE("Dotio's difficulty left out of the saved settings is neither read nor
 }
 
 TEST_CASE("a broken settings file of Dotio is set aside, and a newer build's is kept") {
-    for (const std::string data :
-         {R"({"difficulty":"extreme"})", R"({"difficulty":2})", R"(["hard"])", R"("hard")"}) {
+    for (const std::string data : {R"({"difficulty":"extreme"})", R"({"difficulty":2})", R"(["hard"])",
+                                   R"("hard")", R"({"best_run_ghost":"off"})"}) {
         CAPTURE(data);
         kinetra_lab::MemoryStore broken;
         REQUIRE(broken.write(dotio::settings_entry,

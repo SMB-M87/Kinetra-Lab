@@ -1,4 +1,5 @@
 #include "demo/simulation.h"
+#include "demo/testing/smoothed_paths.h"
 
 #include <kinetra/simulation/avoidance.h>
 #include <kinetra/simulation/steering.h>
@@ -843,6 +844,37 @@ TEST_CASE("the player follower detours around a wall and keeps a projected click
         scene.update(1.f / 120, {});
     CHECK_MESSAGE(length(scene.bodies().world().body(scene.bodies().player()).position - endpoint) < 0.45f,
                   "Player did not arrive at projected endpoint");
+}
+
+TEST_CASE("the player's smoothed detour turns no sharp corner, is hardly longer and arrives (#247)") {
+    const Body obstacle = wall_box(0);
+    const Vec2 from{-12, 0}, to{12, 0};
+    const auto detour = [&](demo::Simulation &scene, const demo::PathSettings &paths) {
+        scene.tuning().paths = paths;
+        scene.arrange({follower_player(from)}, 0, {obstacle}, {{-20, -20}, {20, 20}});
+        REQUIRE(scene.walk_to(to));
+        std::vector<Vec2> points{from};
+        points.insert(points.end(), scene.walker().route().begin(), scene.walker().route().end());
+        return points;
+    };
+    const auto length_of = [](const std::vector<Vec2> &points) {
+        float whole = 0;
+        for (std::size_t i = 1; i < points.size(); ++i)
+            whole += length(points[i] - points[i - 1]);
+        return whole;
+    };
+    demo::Simulation corners(0, 42), scene(0, 42);
+    const auto direct = detour(corners, {}), smooth = detour(scene, demo::testing::smoothed_paths);
+    REQUIRE(smooth.size() > 3);
+    CHECK(length_of(smooth) < 1.02f * length_of(direct));
+    for (std::size_t i = 2; i < smooth.size(); ++i)
+        CHECK(dot(normalized(smooth[i - 1] - smooth[i - 2]), normalized(smooth[i] - smooth[i - 1])) > 0.95f);
+    for (int tick = 0; tick < 2400; ++tick) {
+        scene.update(1.f / 120, {});
+        const auto contact = collide(scene.bodies().world().body(scene.bodies().player()), obstacle);
+        CHECK_MESSAGE((!contact || contact->penetration < 0.01f), "Follower cut into wall");
+    }
+    CHECK(length(scene.bodies().world().body(scene.bodies().player()).position - to) < 0.45f);
 }
 
 TEST_CASE("the player's walk keeps its goal through a replan and a click on no point ends it") {

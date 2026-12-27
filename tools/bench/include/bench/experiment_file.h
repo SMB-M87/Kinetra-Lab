@@ -17,6 +17,7 @@ struct Gate {
     Rule rule{Rule::equivalent};
     double floor{};
     double limit{};
+    std::optional<std::vector<std::string>> scenarios{};
 };
 
 struct ExperimentFile {

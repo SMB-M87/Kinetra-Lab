@@ -4,6 +4,7 @@
 #include "skatepark/offers.h"
 #include "skatepark/pieces.h"
 #include "skatepark/presentation/murals.h"
+#include "skatepark/presentation/ride_screen.h"
 #include "skatepark/presentation/rider_model.h"
 #include "skatepark/presentation/session.h"
 #include "skatepark/presentation/skateboard.h"
@@ -13,6 +14,7 @@
 
 #include <glad/glad.h>
 #include <kinetra/runtime/engine.h>
+#include <kinetra/runtime/frame_time_graph.h>
 #include <kinetra/view/synthetic_input.h>
 
 #include <doctest/doctest.h>
@@ -1485,4 +1487,95 @@ TEST_CASE("In the played ride a flip turns the drawn board over, and one started
         CHECK(upside_down > 0);
         CHECK(turned_low > 0);
     }
+}
+
+TEST_CASE(
+    "FRAME TIMES is drawn below the second row of buttons on a narrow phone, and changes nothing else") {
+    for (const kinetra::Vec2 size : {kinetra::Vec2{320, 568}, kinetra::Vec2{360, 640}}) {
+        CAPTURE(size.x);
+        Looker looker(size);
+        for (const Key key : {Key::c, Key::p}) {
+            looker.input.tap(key);
+            looker.frame();
+            looker.frame();
+        }
+        const auto picture = [&] {
+            looker.input.move_to(size / 2);
+            looker.frame();
+            looker.session->render(looker.runtime);
+            return looker.runtime.reader().frame();
+        };
+        const auto without = picture();
+        looker.choose("skatepark.settings.frame_times", 26);
+        const auto with = picture();
+        kinetra::Vec2 low = size, high{};
+        for (int y = 0; y < static_cast<int>(size.y); ++y)
+            for (int x = 0; x < static_cast<int>(size.x); ++x)
+                if (with.pixel(x, y) != without.pixel(x, y)) {
+                    const kinetra::Vec2 at{static_cast<float>(x), static_cast<float>(y)};
+                    low = {std::min(low.x, at.x), std::min(low.y, at.y)};
+                    high = {std::max(high.x, at.x + 1), std::max(high.y, at.y + 1)};
+                }
+        const auto graph = kinetra::FrameTimeGraph::bounds(skatepark::ride_frame_times_origin(size));
+        CHECK(low == graph.corner);
+        CHECK(high == graph.corner + graph.size);
+        for (const auto action : skatepark::screen_actions)
+            CHECK(low.y >= skatepark::button_rect(action, size).bottom());
+    }
+}
+
+TEST_CASE(
+    "On a narrow phone FRAME TIMES is drawn under the bar in BUILD and WATCH, and lower again in RIDE") {
+    constexpr int settling = 120;
+    const kinetra::Vec2 size{320, 568};
+    Looker looker(size);
+    const auto tap = [&](Key key) {
+        looker.input.tap(key);
+        looker.frame();
+        looker.frame();
+    };
+    const auto picture = [&] {
+        looker.input.move_to(size / 2);
+        for (int frame = 0; frame < settling; ++frame)
+            looker.frame();
+        looker.session->render(looker.runtime);
+        return looker.runtime.reader().frame();
+    };
+    const auto shaded = [](const auto &one, const auto &other) {
+        const auto [darker, lighter] = std::minmax({brightness(one), brightness(other)});
+        return 3 * darker < 2 * lighter;
+    };
+    const auto drawn_below_the_bar = [&](float below) {
+        const auto one = picture();
+        looker.choose("skatepark.settings.frame_times", 26);
+        const auto other = picture();
+        const auto graph = kinetra::FrameTimeGraph::bounds(
+            kinetra::FrameTimeGraph::origin(size) +
+            kinetra::Vec2{0, kinetra::SettingsOverlay::toolbar_height + below});
+        const int left = static_cast<int>(graph.corner.x), right = static_cast<int>(graph.right()) - 1;
+        int first = -1, last = -1;
+        for (int y = 0; y < static_cast<int>(size.y) / 2; ++y)
+            if (shaded(one.pixel(left, y), other.pixel(left, y)) &&
+                shaded(one.pixel(right, y), other.pixel(right, y))) {
+                first = first < 0 ? y : first;
+                last = y;
+            }
+        CHECK(first == static_cast<int>(graph.top()));
+        CHECK(last == static_cast<int>(graph.bottom()) - 1);
+    };
+    tap(Key::c);
+    tap(Key::p);
+    tap(Key::b);
+    REQUIRE(looker.session->build().open());
+    drawn_below_the_bar(0);
+    tap(Key::b);
+    REQUIRE_FALSE(looker.session->build().open());
+    drawn_below_the_bar(36);
+    tap(Key::v);
+    REQUIRE(looker.session->watch() != nullptr);
+    tap(Key::p);
+    drawn_below_the_bar(0);
+    tap(Key::v);
+    REQUIRE(looker.session->watch() == nullptr);
+    drawn_below_the_bar(36);
 }

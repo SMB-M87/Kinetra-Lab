@@ -1,4 +1,6 @@
 #include "evo/application.h"
+#include "evo/destination.h"
+#include "evo/newcomer.h"
 #include "evo/observatory.h"
 #include "evo/open_world.h"
 #include "evo/saves.h"
@@ -7,6 +9,7 @@
 
 #include <doctest/doctest.h>
 #include <kinetra/testing/failure_artifacts.h>
+#include <kinetra_lab/storage.h>
 
 #include <algorithm>
 #include <array>
@@ -745,4 +748,50 @@ TEST_CASE("RESTART leaves the folders of an earlier program as they are and take
     CHECK(std::filesystem::is_empty(fourth));
     for (const auto &folder : {directory, second, third, fourth, fifth})
         std::filesystem::remove_all(folder);
+}
+
+TEST_CASE("a SEND between worlds of other layers observes each with its own files, and counts the eight as "
+          "founded, not born (#615, #632, #637)") {
+    const auto directory = empty_directory("send"), second = empty_directory("send-2");
+    const auto text = evo::newcomer_text("Yara", evo::stored_open_world().creatures().front());
+    auto layers = evo::testing::calm(4, 4);
+    layers.ground.mode = evo::GroundMode::on;
+    layers.carcasses.on = true;
+    evo::WorldSettings rules;
+    rules.carcasses = layers.carcasses;
+    rules.ground = layers.ground;
+    for (const bool run_has_layers : {true, false}) {
+        CAPTURE(run_has_layers);
+        const auto observed = std::make_shared<evo::saves::ObservedRuns>(directory, schools);
+        auto application = std::make_unique<evo::Application>(
+            evo::World(run_has_layers ? layers : evo::testing::calm(4, 4), 3,
+                       std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}}));
+        application->watch(observed);
+        play(*application, 30);
+        kinetra_lab::MemoryStore store;
+        evo::saves::save_world(store,
+                               evo::testing::stores::restored(evo::testing::stored(evo::stored_open_world()),
+                                                              run_has_layers ? evo::WorldSettings{} : rules),
+                               "20261226-120000");
+        REQUIRE(evo::walk_in(*application, text, &store).refused.empty());
+        play(*application, 60);
+        application.reset();
+        REQUIRE(observed->ended().size() == 2);
+        for (const std::string_view file : {"ground.jsonl", "carcasses.jsonl"}) {
+            CAPTURE(file);
+            CHECK(std::filesystem::exists(directory / file) == run_has_layers);
+            CHECK(std::filesystem::exists(second / file) != run_has_layers);
+        }
+        std::uint64_t counted = 0, listed = 0;
+        for (const auto &line : lines_of(second / "tribes.jsonl"))
+            if (line.find("\"tribe\":4,") != std::string::npos)
+                counted += field(line, "founded");
+        for (const auto &line : lines_of(second / "lineage.jsonl"))
+            listed += line.find("\"event\":\"founded\"") != std::string::npos &&
+                      line.find("\"tribe\":4,") != std::string::npos;
+        CHECK(counted == evo::newcomer_count);
+        CHECK(listed == evo::newcomer_count);
+        std::filesystem::remove_all(directory);
+        std::filesystem::remove_all(second);
+    }
 }

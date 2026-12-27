@@ -1,4 +1,5 @@
 #pragma once
+#include "i4sim/simulation/detail/carried_pieces.h"
 #include "i4sim/simulation/detail/motion_tick.h"
 
 #include <cstddef>
@@ -22,7 +23,7 @@ class SafetyStop {
     std::uint64_t negligible_cuts() const { return negligible_cuts_; }
     std::uint64_t border_stop_ticks() const { return border_stop_ticks_; }
     std::uint64_t infeasible_stop_ticks() const { return infeasible_stop_ticks_; }
-    void carry_over(const SafetyStop &before);
+    void carry_over(const SafetyStop &before, const CarriedUnits &movers);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in);

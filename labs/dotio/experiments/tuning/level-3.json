@@ -1,0 +1,24 @@
+{
+  "description": "Tuning of the pursuit search's weights at level 3 (#248, step 5) with smoothed routes, against level 2 with the game's own weights. The parameter strength has one whole number in its range, which sets the level on the baseline's variant. A candidate's pursuits must stay within 10 % of level 2 for each player, find the player as often, and three pursuers must close the capture gap as well. Only the ratios of the weights count, so distance is high to leave small steps for the other two. Validated on seeds of its own, so the held-out seeds 101 to 130 stay unseen until the verdict files. Not run: with the game's own weights this level already passes verdict-strength.json and verdict-strength-agreed.json",
+  "experiment": "../search-tuning.json",
+  "baseline": "level-2",
+  "scenarios": ["hard", "hard:mixed", "capture-3"],
+  "seeds": {"from": 2001, "count": 60},
+  "validationSeeds": {"from": 2101, "count": 60},
+  "parameters": [
+    {"name": "strength", "path": "/strength", "min": 3, "max": 3.4, "integer": true, "start": 3},
+    {"name": "territory", "path": "/weights/territory", "min": 1, "max": 32, "scale": "log", "integer": true, "start": 2},
+    {"name": "exits", "path": "/weights/exits", "min": 1, "max": 256, "scale": "log", "integer": true, "start": 8},
+    {"name": "distance", "path": "/weights/distance", "min": 64, "max": 1000, "scale": "log", "integer": true, "start": 256}
+  ],
+  "metric": "pursuit_s",
+  "constraints": [
+    {"metric": "pursuit_s", "rule": "not_worse", "floor": 0, "relative": 0.1, "scenarios": ["hard", "hard:mixed"]},
+    {"metric": "pursuit_success", "rule": "not_worse", "floor": 0, "relative": 0.01, "scenarios": ["hard", "hard:mixed"]},
+    {"metric": "capture_gap", "rule": "not_worse", "floor": 0, "relative": 0.1, "scenarios": ["capture-3"]},
+    {"metric": "overlap_ticks", "rule": "not_worse", "floor": 1, "relative": 0, "scenarios": ["hard", "hard:mixed"]},
+    {"metric": "stuck", "rule": "not_worse", "floor": 1, "relative": 0.1, "scenarios": ["hard", "hard:mixed"]}
+  ],
+  "seed": 1,
+  "generations": 12
+}
