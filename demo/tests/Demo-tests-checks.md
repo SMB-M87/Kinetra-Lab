@@ -31,10 +31,11 @@ Fewer contacts than at 480 is not good news here, and it makes the check fail ju
 
 **A start with room.** The guarantee keeps agents apart that *are* apart. It cannot undo an overlap, and in Swarm the thirty agents begin so close together that they overlap. So Swarm has a second start: with the guarantee on, its agents begin on the same spiral, but further apart. The places they then follow are the same. A [scene file](Demo-scenes#demos-scene-file) keeps the start it was written with, so a Swarm written without the guarantee still overlaps.
 
-**The latest answer** (2026-12-22). It passes both.
+**The latest answer** (2026-12-27). It passes both.
 
-- **Contacts**: none in any of the 300 runs, against 1.88 per run without the guarantee.
-- **Trips**: 8.1 % fewer [−8.7, −7.4]. Agents brake earlier, and that costs most where it is crowded. Swarm pays the most, 25 %, partly because of its wider start.
+- **Contacts**: none in any of the 300 runs. Without the guarantee there were 1.88 per run on 2026-12-22.
+- **Trips**: 4.9 % fewer [−5.6, −4.3]. Agents brake earlier, and that costs most where it is crowded. Swarm pays the most, 19.9 %, partly because of its wider start, and Bottleneck 11.8 %.
+- **Waiting**: 6.0 seconds per run against 1.0. It has no requirement.
 
 The switch is still off by default. It is `"geometry": {"guaranteedAvoidance": true}` in a variant.
 

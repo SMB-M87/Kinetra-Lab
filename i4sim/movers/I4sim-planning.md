@@ -39,6 +39,8 @@ You turn them on in the `planning` object of a variant in an [experiment](I4sim-
 
 All but `planOnly` are `PlanningSettings` in [model.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/model.h). `planOnly` exists only in the experiment tool.
 
+**Turn `reservations` on together with `demandParking`.** Alone it is not refused, but it is not supported: a mover can be [shut out of its parking place](I4sim-planning-routes#known-limits) for more than a minute. `shipped_settings_tests.cpp` checks that no default, bundled floor, scene, menu row or comparison turns it on alone. It does not try a press of STEP from 800 steps per second.
+
 ## Who waits for whom
 
 A mover counts as waiting when it has a goal and stands still. `Simulation::wait_graph()` then draws an arrow from it to everyone who holds it up: the nearest mover on the next stretch of its route, a neighbor that its steering brakes for, the one that has the junction or corridor, or its partner in a passing.
@@ -93,7 +95,7 @@ Measured in December 2026 under the guarantee, on five floors with thirty seeds 
 
 The goals are a standstill of at most 10 seconds and a ring of at most 1 second, in *every* run. Both are just missed: with `waitForGraph` and `detourClearance` each in 2 of the 150 runs.
 
-What driving by planned routes adds is [on its own page](I4sim-planning-routes#what-it-gives-so-far).
+What driving by planned routes adds is [on its own page](I4sim-planning-routes#what-it-gives-so-far). Whether everything together can become the default is the question of the [default check](I4sim-tests-checks#default-check).
 
 ## Invariants and contracts
 
