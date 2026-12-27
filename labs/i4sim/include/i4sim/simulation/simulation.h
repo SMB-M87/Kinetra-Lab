@@ -7,6 +7,7 @@
 #include "i4sim/simulation/detail/make_way.h"
 #include "i4sim/simulation/detail/motion_step.h"
 #include "i4sim/simulation/detail/per_tick_settings.h"
+#include "i4sim/simulation/detail/planning.h"
 #include "i4sim/simulation/detail/predictive_passing.h"
 #include "i4sim/simulation/detail/production.h"
 #include "i4sim/simulation/detail/shuttle.h"
@@ -69,6 +70,7 @@ class Simulation {
     }
     const detail::Traffic &traffic() const { return traffic_; }
     const detail::PredictivePassing &passing() const { return passing_; }
+    const detail::Planning &planning() const { return planning_; }
     const detail::MotionStep &motion() const { return motion_step_; }
     const detail::StallDetector &stalls() const { return stalls_; }
     struct MoverWait {
@@ -159,6 +161,7 @@ class Simulation {
     detail::EventLog log_;
     detail::Fleet fleet_;
     detail::Production production_;
+    detail::Planning planning_;
     detail::MotionStep motion_step_;
     detail::Shuttle shuttle_;
     detail::StallDetector stalls_;
