@@ -40,6 +40,7 @@ constexpr int headings_each_way = 8;
 constexpr float free_of_the_park = 0.02f, worth_turning = 0.01f;
 constexpr float quickest_way_out = 0.08f, sole_clearance = 0.065f;
 constexpr int rounds_to_clear = 3;
+constexpr float worth_moving = 1e-3f;
 constexpr float stands_free = 0.2f;
 constexpr std::array beside_board{Vec2{-0.45f, 0},     Vec2{0.45f, 0}, Vec2{-0.45f, 0.3f},
                                   Vec2{-0.45f, -0.3f}, Vec2{-0.2f, 0}, Vec2{0.2f, 0}};
@@ -206,6 +207,11 @@ kinetra::Pose RiderFigure::chest_of(const Aim &aim) {
     return {aim.pelvis + kinetra::rotated(up * body::spine, aim.chest_turn), aim.chest_turn};
 }
 
+Vec3 RiderFigure::head_from_hips(const Aim &aim) {
+    return kinetra::rotated(up * (body::spine + body::neck), aim.chest_turn) +
+           kinetra::rotated(up * body::head, aim.head_turn);
+}
+
 RiderMoves moves_of(const RiderState &ride) {
     const auto &tricks = ride.tricks;
     const bool flips = tricks.now.kind != Trick::none && tricks.now.kind != Trick::grab;
@@ -326,13 +332,22 @@ RiderFigure::Aim RiderFigure::on_its_feet(const kinetra::SolidScene &scene, std:
     return aim;
 }
 
-RiderFigure::Aim RiderFigure::kept_out(const kinetra::SolidScene &scene, Vec3 weight, Aim aim) {
+RiderFigure::Aim RiderFigure::kept_out(const kinetra::SolidScene &scene, Vec3 weight, Aim aim,
+                                       const Aim &before, const Aim &goal) {
     aim = on_its_feet(scene, weight, aim, quickest_way_out);
-    const Vec3 head =
-        kinetra::to_world(chest_of(aim), up * body::neck) + kinetra::rotated(up * body::head, aim.head_turn);
-    const Vec3 clear = turned_clear(scene, aim.pelvis, head, body::head_radius);
-    const auto lift = kinetra::rotation_between(
-        head - aim.pelvis, head + no_further(clear - head, quickest_way_out) - aim.pelvis);
+    const Vec3 head = head_from_hips(aim), asked = aim.pelvis + head;
+    const Vec3 clear = turned_clear(scene, aim.pelvis, asked, body::head_radius);
+    const Vec3 way = no_further(clear - asked, quickest_way_out);
+    if (kinetra::length(way) == 0)
+        return aim;
+    const Vec3 last = head_from_hips(before), wanted = head_from_hips(goal);
+    const float nearer = kinetra::length(last - wanted) - kinetra::length(head + way - wanted);
+    if (nearer < worth_moving && !scene.sweep(aim.pelvis, aim.pelvis + last, body::head_radius)) {
+        aim.chest_turn = before.chest_turn;
+        aim.head_turn = before.head_turn;
+        return aim;
+    }
+    const auto lift = kinetra::rotation_between(head, head + way);
     aim.chest_turn = lift * aim.chest_turn;
     aim.head_turn = lift * aim.head_turn;
     return aim;
@@ -414,9 +429,10 @@ RiderFigure::Aim RiderFigure::fall(const kinetra::SolidScene &scene, const kinet
         fresh = bed.aim;
     } else
         fresh = lying(scene, board.position, heading_);
-    return kept_out(
-        scene, board.position,
-        mixed(shifted(aim_, moved), fresh, std::min(come_nearer(fall_seconds), quickest_settling)));
+    const Aim before = shifted(aim_, moved);
+    return kept_out(scene, board.position,
+                    mixed(before, fresh, std::min(come_nearer(fall_seconds), quickest_settling)), before,
+                    fresh);
 }
 
 RiderFigure::Aim RiderFigure::get_up(const kinetra::SolidScene &scene, const RiderState &ride) {
