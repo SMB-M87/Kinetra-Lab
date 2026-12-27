@@ -143,6 +143,21 @@ TEST_CASE("A rider who shows beside the one in front can be chosen there") {
                               finger) == 0);
 }
 
+TEST_CASE("A rider who shows under the board of the one in front can be chosen there") {
+    const auto place = skatepark::park_scene({skatepark::testing::ground()});
+    const std::vector riders{standing(place, {0, 4}), standing(place, {0.2f, 8})};
+    const auto eye = from({0, 0, 0.05f}, {0, 8, 0.05f});
+    const auto triangles = drawn(riders);
+    const auto under = *eye.screen(riders[1].board.pose.position - Vec3{0.2f, 0, 0});
+    const auto deck = *eye.screen(riders[0].board.pose.position + Vec3{0, 0, 0.06f});
+    REQUIRE(drawn_at(triangles, place.scene, eye, under) == 1);
+    REQUIRE(drawn_at(triangles, place.scene, eye, deck) == 0);
+    for (const float reach : {0.f, finger}) {
+        CHECK(skatepark::rider_at(eye, place.scene, riders, under, reach) == 1);
+        CHECK(skatepark::rider_at(eye, place.scene, riders, deck, reach) == 0);
+    }
+}
+
 TEST_CASE("Behind concrete only what still shows of a rider can be chosen") {
     const auto place = skatepark::park_scene(with_wall());
     const std::vector riders{standing(place, {3, 0})};
