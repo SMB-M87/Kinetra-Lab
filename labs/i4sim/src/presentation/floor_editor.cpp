@@ -36,14 +36,6 @@ std::string counted(std::size_t count, std::string_view one, std::string_view mo
     return std::to_string(count) + " " + std::string(count == 1 ? one : more);
 }
 
-std::string short_clock(double seconds) {
-    std::string text = clock_text(seconds);
-    if (!text.starts_with("0:"))
-        return text;
-    text.erase(0, 2);
-    return text.starts_with('0') ? text.substr(1) : text;
-}
-
 std::size_t orders_under_way(const Simulation &run) {
     return std::size_t(std::ranges::count_if(run.production().products(),
                                              [](const Product &order) { return order.mover.has_value(); }));

@@ -52,6 +52,14 @@ std::string subtitle(const RunReport &report) {
     return text + " simulated";
 }
 
+std::string floor_changed(const RunReport &report) {
+    const auto &times = report.floor_changed_at;
+    if (times.size() == 1)
+        return "Floor changed at " + short_clock(times.front()) + ".";
+    return "Floor changed " + std::to_string(times.size()) + " times, last at " + short_clock(times.back()) +
+           ".";
+}
+
 ui::EndFigure figure(std::string label, std::string value) {
     ui::EndFigure shown;
     shown.label = std::move(label);
@@ -198,11 +206,21 @@ std::string clock_text(double seconds) {
     return text;
 }
 
+std::string short_clock(double seconds) {
+    std::string text = clock_text(seconds);
+    if (!text.starts_with("0:"))
+        return text;
+    text.erase(0, 2);
+    return text.starts_with('0') ? text.substr(1) : text;
+}
+
 ui::EndScreen end_report_screen(const RunReport &report, bool stall_causes) {
     ui::EndScreen screen;
     screen.title = report.finished ? "RUN COMPLETE" : "REPORT SO FAR";
     screen.badge = report.finished ? "TIME CAP" : "PAUSED";
     screen.subtitle = subtitle(report);
+    if (!report.floor_changed_at.empty())
+        screen.subtitle += "\n" + floor_changed(report);
     screen.sections = {figures(report), throughput(report), movers(report), stalls(report, stall_causes)};
     if (!report.disruptions.empty())
         screen.sections.emplace_back(disruptions(report));

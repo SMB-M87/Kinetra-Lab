@@ -833,7 +833,7 @@ try: Open the report after a few minutes, then again later, and compare.
 ```card id=i4sim.report.screen
 title: End report
 what: Products finished, throughput, the busiest places, the longest waits and the stalls.
-why: It shows the same numbers that batch mode writes to summary.json.
+why: Batch mode writes the same numbers to summary.json. The top says when the floor changed.
 try: Run a blueprint to its time cap, or press P at any moment.
 ```
 
