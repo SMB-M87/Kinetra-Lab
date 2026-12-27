@@ -107,7 +107,7 @@ class Riders {
         RideControls given{};
         kinetra::Vec2 start{};
         Stay stay{};
-        bool yet_to_ride{};
+        bool yet_to_ride{}, no_floor_ahead{}, no_floor_behind{};
     };
     enum class Verdict { going, failed, succeeded };
 
@@ -123,7 +123,7 @@ class Riders {
                     std::uint64_t leaves) const;
     std::optional<Plan> plan_escape(const Planned &rider, kinetra::Vec2 place, std::uint64_t leaves);
     std::optional<Plan> plan_straight_on(const Planned &rider, const Rider &from);
-    Plan plan_wriggle(std::uint64_t turn);
+    Plan plan_wriggle(const Planned &rider, std::uint64_t turn);
     bool near_a_climb(const Planned &rider, kinetra::Vec2 place) const;
     std::optional<Plan> idea(Planned &rider, const Rider &from);
     std::uint64_t held_up(const Planned &rider) const;
@@ -139,6 +139,7 @@ class Riders {
     void begin(Planned &rider);
     bool hand_over(const Planned &rider, Rehearsal &thought) const;
     bool stops_elsewhere(const Planned &rider, Rehearsal &thought);
+    bool off_the_floor(const Rider &rider) const;
     bool goes_well(Rehearsal &thought) const;
     bool leads_on(const Rider &rests) const;
     bool near_a_start(const Planned &rider, kinetra::Vec2 place) const;

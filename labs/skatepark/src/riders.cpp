@@ -306,9 +306,11 @@ std::optional<Plan> Riders::plan_straight_on(const Planned &rider, const Rider &
     return std::nullopt;
 }
 
-Plan Riders::plan_wriggle(std::uint64_t turn) {
+Plan Riders::plan_wriggle(const Planned &rider, std::uint64_t turn) {
     constexpr std::array<float, 5> ways{0, 0.5f, -0.5f, 1, -1};
     Plan plan{.back_off = turn % 2 == 1, .wriggle = ways[turn / 2 % ways.size()]};
+    if (rider.no_floor_ahead != rider.no_floor_behind)
+        plan.back_off = rider.no_floor_ahead;
     plan.seconds = plan.back_off ? kinetra::uniform_between(random_, 1.8f, 3)
                                  : kinetra::uniform_between(random_, 0.5f, 1.2f);
     return plan;
@@ -377,7 +379,7 @@ std::optional<Plan> Riders::idea(Planned &rider, const Rider &from) {
     auto straight_on = stuck ? plan_straight_on(rider, from) : std::nullopt;
     const std::uint64_t each = straight_on ? wriggles_seldom : wriggles_often;
     if (from.speed() < slow && rider.setbacks % each == 1)
-        return plan_wriggle(rider.setbacks / each);
+        return plan_wriggle(rider, rider.setbacks / each);
     const int chances = stuck ? 4 : late ? 2 : 1;
     if ((late || !near_a_climb(rider, place)) && kinetra::uniform_index(random_, chances) == 0)
         if (auto plan = plan_lined_up(rider, from))
@@ -466,15 +468,19 @@ bool Riders::stops_elsewhere(const Planned &rider, Rehearsal &thought) {
     return true;
 }
 
+bool Riders::off_the_floor(const Rider &rider) const {
+    return std::ranges::any_of(rider.state().board.wheels, [this](const auto &wheel) {
+        return wheel && std::ranges::find(place_.land, wheel->solid) != place_.land.end();
+    });
+}
+
 bool Riders::goes_well(Rehearsal &thought) const {
     const auto length = thought.script.size();
     if (thought.rider.state().stance == Stance::fallen || length > longest ||
         (thought.handed_over &&
          length > thought.handed_over->length + (thought.other_stop ? 2 : 1) * longest_stop))
         return false;
-    if (std::ranges::any_of(thought.rider.state().board.wheels, [this](const auto &wheel) {
-            return wheel && std::ranges::find(place_.land, wheel->solid) != place_.land.end();
-        }))
+    if (off_the_floor(thought.rider))
         return false;
     const Vec2 place = place_of(thought.rider);
     const auto &plan = thought.pilot.plan();
@@ -607,6 +613,7 @@ void Riders::agree(std::size_t index, Rehearsal thought) {
     rider.script_begin = tick_;
     rider.handover = thought.begin + thought.handed_over->length;
     rider.setbacks = 0;
+    rider.no_floor_ahead = rider.no_floor_behind = false;
     rider.next = std::move(thought.handed_over->rider);
     rider.stay = thought.handed_over->stay;
     if (const auto &line = thought.pilot.plan().line) {
@@ -677,7 +684,10 @@ void Riders::think() {
             if (verdict == Verdict::succeeded) {
                 agree(index, std::move(thought));
             } else {
-                miss(rider, thought.pilot.plan());
+                const auto &plan = thought.pilot.plan();
+                miss(rider, plan);
+                if (plan.wriggle && off_the_floor(thought.rider))
+                    (plan.back_off ? rider.no_floor_behind : rider.no_floor_ahead) = true;
                 ++rider.setbacks;
             }
         }
