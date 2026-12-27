@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -218,15 +219,28 @@ float RoadLines::passed(double seconds) const {
 
 std::vector<RoadLine> RoadLines::at(double seconds) const {
     const float share = passed(seconds);
+    const auto now = [share](const Step &step) {
+        return RoadPoint{.at = kinetra::lerp(step.from.at, step.to.at, share),
+                         .wear = kinetra::lerp(step.from.wear, step.to.wear, share),
+                         .shown = kinetra::lerp(step.from.shown, step.to.shown, share)};
+    };
     std::vector<RoadLine> lines;
     lines.reserve(lines_.size());
     for (const auto &line : lines_) {
-        auto &shown = lines.emplace_back(RoadLine{.points = {}, .closed = line.closed});
-        shown.points.reserve(line.steps.size());
-        for (const auto &[from, to] : line.steps)
-            shown.points.push_back({.at = kinetra::lerp(from.at, to.at, share),
-                                    .wear = kinetra::lerp(from.wear, to.wear, share),
-                                    .shown = kinetra::lerp(from.shown, to.shown, share)});
+        const auto first = lines.size();
+        for (const auto &[start, end] : line.pieces) {
+            const auto begins = now(start), ends = now(end);
+            if (lines.size() == first || lines.back().points.back().at != begins.at) {
+                lines.emplace_back().points.reserve(line.pieces.size() + 1);
+                lines.back().points.push_back(begins);
+            } else if (lines.back().points.back() != begins)
+                lines.back().points.push_back(begins);
+            lines.back().points.push_back(ends);
+        }
+        auto &[points, closed] = lines.back();
+        closed = line.closed && lines.size() == first + 1 && points.front() == points.back();
+        if (closed)
+            points.pop_back();
     }
     return lines;
 }
@@ -281,79 +295,125 @@ void RoadLines::observe(const World &world) {
         return;
     const float faded = first ? 1 : static_cast<float>((now - *surveyed_at_) / fade_seconds);
     second_ = second;
-    const auto before = at(now);
 
-    std::vector<kinetra::Vec2> places;
-    std::vector<RoadPoint> earlier;
-    for (const auto &line : before)
-        for (const auto &point : line.points) {
-            places.push_back(point.at);
-            earlier.push_back(point);
+    struct Drawn {
+        RoadPoint start, end;
+        bool goes_on{};
+    };
+    std::vector<Drawn> drawn;
+    std::vector<kinetra::Vec2> ends;
+    std::vector<std::pair<std::size_t, bool>> runs;
+    for (const auto &[points, closed] : at(now)) {
+        const auto count = points.size();
+        for (std::size_t one = 0; one + (closed ? 0 : 1) < count; ++one) {
+            drawn.push_back({points[one], points[(one + 1) % count]});
+            ends.push_back(drawn.back().start.at);
+            ends.push_back(drawn.back().end.at);
         }
-    kinetra::PointIndex index(roads->settings().square);
-    index.rebuild(places);
-    std::vector<bool> goes_on(earlier.size());
+        runs.emplace_back(drawn.size(), closed);
+    }
+    const float square = roads->settings().square;
+    kinetra::PointIndex index(square);
+    index.rebuild(ends);
     std::vector<std::size_t> near;
-    const auto known = [&](kinetra::Vec2 at) {
+    const auto look_near = [&](kinetra::Vec2 place, float reach) {
         near.clear();
-        index.query({at - kinetra::Vec2{same_place, same_place}, at + kinetra::Vec2{same_place, same_place}},
-                    near);
-        std::optional<std::size_t> nearest;
-        float least = same_place;
+        index.query({place - kinetra::Vec2{reach, reach}, place + kinetra::Vec2{reach, reach}}, near);
+    };
+    std::vector<bool> renewed(ends.size());
+    const auto renew = [&](kinetra::Vec2 place) {
+        look_near(place, square);
+        for (const auto one : near)
+            if (kinetra::distance(ends[one], place) <= square)
+                renewed[one] = true;
+    };
+    const auto known = [&](kinetra::Vec2 start, kinetra::Vec2 end) {
+        look_near(start, same_place);
+        std::optional<std::size_t> best;
+        float strongest = 0, least = 0;
         for (const auto one : near) {
-            const float away = kinetra::distance(places[one], at);
-            if (away > same_place)
+            const auto &piece = drawn[one / 2];
+            const float from_start = kinetra::distance(ends[one], start),
+                        from_end = kinetra::distance(ends[one ^ 1], end), away = from_start + from_end;
+            if (piece.start.shown <= 0 || from_start > same_place || from_end > same_place)
                 continue;
-            goes_on[one] = true;
-            if (away < least || (away == least && (!nearest || one < *nearest))) {
-                nearest = one;
+            if (!best || std::tuple{-piece.start.shown, away, one} < std::tuple{-strongest, least, *best}) {
+                best = one;
+                strongest = piece.start.shown;
                 least = away;
             }
         }
-        return nearest;
+        return best;
     };
 
     const auto squares = ways(*roads);
     lines_.clear();
-    for (const auto &ridge :
-         kinetra::ridge_lines(squares, {.threshold = least_wear, .cell_size = roads->settings().square})) {
-        auto &line = lines_.emplace_back(Line{.steps = {}, .closed = ridge.closed});
-        line.steps.reserve(ridge.points.size());
-        for (const auto &[at, wear] : ridge.points) {
-            RoadPoint from{.at = at, .wear = wear, .shown = first ? 1.f : 0.f};
-            if (const auto same = known(at))
-                from = earlier[*same];
-            line.steps.push_back(
-                {from, {.at = at, .wear = wear, .shown = std::min(1.f, from.shown + faded)}});
+    for (const auto &ridge : kinetra::ridge_lines(squares, {.threshold = least_wear, .cell_size = square})) {
+        const auto count = ridge.points.size();
+        if (count < 2)
+            continue;
+        auto &line = lines_.emplace_back(Line{.pieces = {}, .closed = ridge.closed});
+        const auto pieces = ridge.closed ? count : count - 1;
+        line.pieces.reserve(pieces);
+        std::vector<bool> stays(pieces);
+        for (std::size_t one = 0; one < pieces; ++one) {
+            const auto &start = ridge.points[one], &end = ridge.points[(one + 1) % count];
+            const float strength = first ? 1.f : 0.f;
+            RoadPoint from_start{.at = start.position, .wear = start.value, .shown = strength},
+                from_end{.at = end.position, .wear = end.value, .shown = strength};
+            if (const auto same = known(start.position, end.position)) {
+                auto &piece = drawn[*same / 2];
+                piece.goes_on = stays[one] = true;
+                from_start = *same % 2 == 0 ? piece.start : piece.end;
+                from_end = *same % 2 == 0 ? piece.end : piece.start;
+            }
+            if (from_start.shown < 1) {
+                renew(start.position);
+                renew(end.position);
+            }
+            const float shown = std::min(1.f, from_start.shown + faded);
+            line.pieces.push_back({{from_start, {.at = start.position, .wear = start.value, .shown = shown}},
+                                   {from_end, {.at = end.position, .wear = end.value, .shown = shown}}});
+        }
+        for (std::size_t one = 0; one < pieces; ++one) {
+            if (!stays[one])
+                continue;
+            const auto follow = [&](std::size_t other, Step Piece::*its, const RoadPoint &place) {
+                if (stays[other])
+                    return;
+                auto &from = (line.pieces[other].*its).from;
+                from.at = place.at;
+                from.wear = place.wear;
+            };
+            if (one > 0 || ridge.closed)
+                follow((one + pieces - 1) % pieces, &Piece::end, line.pieces[one].start.from);
+            if (one + 1 < pieces || ridge.closed)
+                follow((one + 1) % pieces, &Piece::start, line.pieces[one].end.from);
         }
     }
 
-    std::size_t start = 0;
-    for (const auto &line : before) {
-        const auto count = line.points.size();
-        const auto leaves = [&](std::size_t at) { return !goes_on[start + at] && line.points[at].shown > 0; };
+    std::size_t one = 0;
+    for (const auto &[stop, closed] : runs) {
+        const auto count = stop - one;
         Line leaving;
-        const auto add = [&](std::size_t at) {
-            const auto &point = line.points[at];
-            auto fainter = point;
-            fainter.shown = std::max(0.f, point.shown - faded);
-            leaving.steps.push_back({point, fainter});
+        const auto leave = [&] {
+            if (leaving.pieces.empty())
+                return;
+            leaving.closed = closed && leaving.pieces.size() == count;
+            lines_.push_back(std::exchange(leaving, {}));
         };
-        for (std::size_t at = 0; at < count; ++at) {
-            if (leaves(at)) {
-                if (leaving.steps.empty() && at > 0)
-                    add(at - 1);
-                add(at);
+        for (; one < stop; ++one) {
+            const auto &[start, end, goes_on] = drawn[one];
+            if (goes_on || start.shown <= 0) {
+                leave();
                 continue;
             }
-            if (leaving.steps.empty())
-                continue;
-            add(at);
-            lines_.push_back(std::exchange(leaving, {}));
+            auto last_start = start, last_end = end;
+            if (!renewed[2 * one] || !renewed[2 * one + 1])
+                last_start.shown = last_end.shown = std::max(0.f, start.shown - faded);
+            leaving.pieces.push_back({{start, last_start}, {end, last_end}});
         }
-        if (!leaving.steps.empty())
-            lines_.push_back(std::move(leaving));
-        start += count;
+        leave();
     }
     surveyed_at_ = now;
     ++surveys_;

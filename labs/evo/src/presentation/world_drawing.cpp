@@ -185,14 +185,25 @@ std::vector<ShownRoad> shown_roads(const Application &application, kinetra::Aabb
             continue;
         if (line.closed)
             points.push_back(points.front());
+        const auto step = [&](std::size_t from, bool ahead) -> std::optional<std::size_t> {
+            if (from == (ahead ? count - (line.closed ? 0 : 1) : 0))
+                return line.closed ? std::optional(ahead ? 1 : count - 1) : std::nullopt;
+            return ahead ? from + 1 : from - 1;
+        };
+        const auto beside = [&](std::size_t at, bool ahead) {
+            auto other = step(at, ahead);
+            if (other && points[*other].at == points[at].at)
+                other = step(*other, ahead);
+            return points[other.value_or(at)].at;
+        };
         const auto side = [&](std::size_t at) {
-            const auto before = at > 0 ? at - 1 : line.closed ? count - 1 : at;
-            const auto after = at + 1 < points.size() ? at + 1 : line.closed ? 1 : at;
-            return kinetra::perpendicular(kinetra::normalized(points[after].at - points[before].at));
+            return kinetra::perpendicular(kinetra::normalized(beside(at, true) - beside(at, false)));
         };
         ShownRoad road;
         for (std::size_t at = 1; at < points.size(); ++at) {
             const auto &from = points[at - 1], &to = points[at];
+            if (from.at == to.at)
+                continue;
             const kinetra::Aabb covered{{std::min(from.at.x, to.at.x), std::min(from.at.y, to.at.y)},
                                         {std::max(from.at.x, to.at.x), std::max(from.at.y, to.at.y)}};
             if (from.shown + to.shown > 0 && covered.overlaps(view))

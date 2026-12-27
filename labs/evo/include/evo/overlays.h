@@ -59,6 +59,7 @@ class Walks {
 struct RoadPoint {
     kinetra::Vec2 at;
     float wear{}, shown{};
+    bool operator==(const RoadPoint &) const = default;
 };
 struct RoadLine {
     std::vector<RoadPoint> points;
@@ -81,8 +82,11 @@ class RoadLines {
     struct Step {
         RoadPoint from, to;
     };
+    struct Piece {
+        Step start, end;
+    };
     struct Line {
-        std::vector<Step> steps;
+        std::vector<Piece> pieces;
         bool closed{};
     };
     float passed(double seconds) const;

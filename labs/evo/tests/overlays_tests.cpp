@@ -824,3 +824,69 @@ TEST_CASE("a road that shifts by less than a unit slides there in a second, in f
     CHECK(height(lines.at(after.seconds() + 0.5)) == doctest::Approx((5 + target) / 2));
     CHECK(height(lines.at(after.seconds() + 1)) == doctest::Approx(target));
 }
+
+TEST_CASE(
+    "a survey changes nothing at its own moment: every piece of road is still there, at its own strength "
+    "(#580)") {
+    std::mt19937 random(580);
+    std::uniform_int_distribution<int> any(0, 9);
+    const auto ground = [&] {
+        std::vector<evo::RoadSquare> squares;
+        for (const int row : {-7, 0, 7})
+            for (int column = -14; column <= 14; ++column)
+                if (any(random) > 0)
+                    squares.push_back({column, row + (any(random) == 0 ? 1 : 0), 5});
+        for (const int column : {-14, 0, 14})
+            for (int row = -6; row <= 6; ++row)
+                if (row != 0 && row != 1 && any(random) > 0)
+                    squares.push_back({column, row, 5});
+        std::ranges::sort(squares, {}, &evo::RoadSquare::place);
+        const auto same = std::ranges::unique(squares, {}, &evo::RoadSquare::place);
+        squares.erase(same.begin(), same.end());
+        return worn(squares);
+    };
+    const auto pieces_of = [](const std::vector<evo::RoadLine> &lines) {
+        std::set<std::array<float, 6>> pieces;
+        for (const auto &line : lines)
+            for (std::size_t at = 0; at + (line.closed ? 0 : 1) < line.points.size(); ++at) {
+                auto from = line.points[at], to = line.points[(at + 1) % line.points.size()];
+                if (from.at == to.at || from.shown + to.shown <= 0)
+                    continue;
+                CHECK(from.shown == to.shown);
+                if (std::pair{from.at.x, from.at.y} > std::pair{to.at.x, to.at.y})
+                    std::swap(from, to);
+                pieces.insert({from.at.x, from.at.y, to.at.x, to.at.y, from.shown, to.shown});
+            }
+        return pieces;
+    };
+    evo::RoadLines lines;
+    std::size_t fading = 0;
+    for (int second = 0; second < 15; ++second) {
+        auto world = ground();
+        seconds_later(world, second);
+        const auto before = pieces_of(lines.at(world.seconds()));
+        lines.observe(world);
+        const auto after = pieces_of(lines.at(world.seconds()));
+        CAPTURE(second);
+        if (second > 0)
+            CHECK((before == after));
+        fading += static_cast<std::size_t>(
+            std::ranges::count_if(after, [](const auto &piece) { return piece[4] < 1; }));
+    }
+    CHECK(fading > 50);
+}
+
+TEST_CASE("a road that moves aside by a square is in sight all the time (#580)") {
+    auto here = worn(row_of(-10, 10, 2, 5)), aside = worn(row_of(-10, 10, 3, 5));
+    auto lines = lines_of(here);
+    for (int second = 1; second <= 5; ++second) {
+        seconds_later(aside, 1);
+        lines.observe(aside);
+        for (int frame = 0; frame <= 10; ++frame) {
+            const auto shown = lines.at(aside.seconds() + frame / 10.);
+            CHECK(std::max(drawn_at(shown, {1, 5}), drawn_at(shown, {1, 7})) == 1);
+        }
+    }
+    CHECK(drawn_at(lines.at(aside.seconds()), {1, 5}) == 0);
+    CHECK(drawn_at(lines.at(aside.seconds()), {1, 7}) == 1);
+}
