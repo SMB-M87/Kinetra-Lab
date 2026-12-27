@@ -67,4 +67,4 @@ Both policies are in [goals.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/
 
 ## Parking by demand
 
-With the switch `demandParking` a mover whose place is shut takes one whose owner is away, and that one gets the mover's own in return. The switch is off by default and not on `main` yet. [How i4sim's movers share their parking places](I4sim-parking-demand) tells how they choose, what it gives and where it still falls short.
+With the switch `demandParking` a mover whose place is shut takes one whose owner is away, and that one gets the mover's own in return. The switch is off by default. [How i4sim's movers share their parking places](I4sim-parking-demand) tells how they choose, what it gives and where it still falls short.

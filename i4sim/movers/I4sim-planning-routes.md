@@ -2,8 +2,6 @@
 
 Two movers have to cross the same spot. On the floor both routes are fine; they are only not fine at the same moment. If a route also says *when* a mover is where, one can leave a second later and neither has to brake. This page tells how i4sim makes such plans, how a mover follows one, and what happens when it cannot.
 
-> **On its way to `main`.** Movers that drive by their plans and the switch `reservations` are on the branch [`integration/planning-reservations`](https://github.com/SMB-M87/Kinetra-Lab/tree/integration/planning-reservations), which goes into `main` as [one train](Work-ci-gate#a-step-of-a-merge-train). On `main` only `planOnly` exists: it computes plans that nobody follows.
-
 ## Table of contents
 
 - [Switching it on](#switching-it-on)
@@ -99,7 +97,7 @@ Measured on 27 December 2026 (HEAT A\* a day earlier) on five floors with thirty
 
 No run had a contact or two plans that meet. Two goals are missed: in 2 of the 150 runs a mover stands still for more than 10 seconds, and in one a ring lasted 1.1 seconds, where 1 is the limit. With plain A\* a mover stands that long in 80 runs. With shared parking places every run meets both.
 
-On the largest floor the factory has to run at 75 % of the speed it has with plain A\*. With shared parking places it runs at 83 %. Over the first two minutes it was 68 %, in an earlier version of the same day: plain A\* slows down only when its floor fills up. The planner on `main` reaches about 60 % there.
+On the largest floor the factory has to run at 75 % of the speed it has with plain A\*. With shared parking places it runs at 83 %. Over the first two minutes it was 68 %, in an earlier version of the same day: plain A\* slows down only when its floor fills up.
 
 ## Can the check fail?
 

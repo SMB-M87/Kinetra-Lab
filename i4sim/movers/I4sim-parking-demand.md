@@ -2,8 +2,6 @@
 
 A mover comes home, and its neighbors stand parked in front of its place. A little further a place is empty, because its owner is away at a station. Why wait on the floor? This page tells how movers can share their places, how each chooses one, and what that gives.
 
-> **On its way to `main`.** The switch `demandParking` is on the branch [`integration/planning-reservations`](https://github.com/SMB-M87/Kinetra-Lab/tree/integration/planning-reservations), which goes into `main` as [one train](Work-ci-gate#a-step-of-a-merge-train). It is off by default, and only an [experiment](I4sim-planning#the-switches) can turn it on.
-
 ## Table of contents
 
 - [Swapping places](#swapping-places)
@@ -18,7 +16,7 @@ A mover comes home, and its neighbors stand parked in front of its place. A litt
 
 ## Swapping places
 
-With `demandParking` on, a mover takes the empty place, and the owner gets the mover's own in return. Only movers of the same size swap. The owner has to be away, and one that is on its way home keeps its place. So every mover has exactly one place at any moment, and no place is given out twice.
+The switch `demandParking` is off by default, and only an [experiment](I4sim-planning#the-switches) can turn it on. With it on, a mover takes the empty place, and the owner gets the mover's own in return. Only movers of the same size swap. The owner has to be away, and one that is on its way home keeps its place. So every mover has exactly one place at any moment, and no place is given out twice.
 
 A mover chooses a place at three moments:
 

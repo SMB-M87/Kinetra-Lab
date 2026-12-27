@@ -34,8 +34,8 @@ You turn them on in the `planning` object of a variant in an [experiment](I4sim-
 | `detourClearance` | Plans a detour for the mover's box, not for a circle | `false` |
 | `assignment` | `"together"` divides [the work over all free movers at once](I4sim-production#all-orders-at-once) | `"nearest"` |
 | `planOnly` | Computes [routes in space and time](#routes-planned-in-time) that nobody follows | `false` |
-| `reservations` | Lets movers drive by those routes; [not on `main` yet](I4sim-planning-routes) | `false` |
-| `demandParking` | Lets movers share [their parking places](I4sim-parking-demand); not on `main` yet | `false` |
+| `reservations` | Lets movers [drive by those routes](I4sim-planning-routes) | `false` |
+| `demandParking` | Lets movers share [their parking places](I4sim-parking-demand) | `false` |
 
 All but `planOnly` are `PlanningSettings` in [model.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/model.h). `planOnly` exists only in the experiment tool.
 
@@ -82,7 +82,7 @@ With parking traffic on, the mover stays at its refuge as long as its parking pl
 
 Better than solving a ring is never getting into one. For that a route has to say *when* a mover is where. `Planning` makes such a plan for each mover, around the plans of the others, and claims the first seconds of it. `planOnly` runs it beside the factory, where nobody follows the plans, to measure whether they are sound and what they cost. With `reservations` the movers drive by them.
 
-[How i4sim's movers drive by planned routes](I4sim-planning-routes) tells how a plan is made and followed, what it gives, and what of it is still on its way to `main`.
+[How i4sim's movers drive by planned routes](I4sim-planning-routes) tells how a plan is made and followed, and what it gives.
 
 ## What it gives so far
 

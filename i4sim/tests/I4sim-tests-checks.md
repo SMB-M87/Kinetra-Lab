@@ -88,7 +88,7 @@ Files: `departure-check.json` and `departure-check-improved.json`.
 
 ## Default check
 
-**The question.** i4sim starts with improved steering and the safety stop. A new default is planned: [guaranteed avoidance](I4sim-safety#guaranteed-avoidance), [planned routes](I4sim-planning-routes), [shared parking places](I4sim-parking-demand) and [ties by the direction of travel](I4sim-tests-metamorphic#ties-by-the-direction-of-travel). Is it good enough? No default has changed yet, and the experiment is not on `main` yet.
+**The question.** i4sim starts with improved steering and the safety stop. A new default is planned: [guaranteed avoidance](I4sim-safety#guaranteed-avoidance), [planned routes](I4sim-planning-routes), [shared parking places](I4sim-parking-demand) and [ties by the direction of travel](I4sim-tests-metamorphic#ties-by-the-direction-of-travel). Is it good enough? No default has changed yet.
 
 **The latest result** (2026-12-27, thirty seeds). The new default meets every requirement:
 
