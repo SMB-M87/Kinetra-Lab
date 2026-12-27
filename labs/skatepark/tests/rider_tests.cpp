@@ -1241,10 +1241,10 @@ TEST_CASE("A rider whose wheels stand on two parallel slopes of different height
 }
 
 TEST_CASE("A rider who starts across the joint of two banks side by side starts along their one slope") {
-    auto left = bank(1, 4), right = bank(1, 4);
-    left.place = {0, 3};
-    right.place = {0, -3};
-    Ride ride({ground(), left, right});
+    auto bank_on_the_left = bank(1, 4), bank_on_the_right = bank(1, 4);
+    bank_on_the_left.place = {0, 3};
+    bank_on_the_right.place = {0, -3};
+    Ride ride({ground(), bank_on_the_left, bank_on_the_right});
     const kinetra::Vec3 slope = normalized(kinetra::Vec3{-1, 0, 4});
     for (const float beside : {0.f, 0.05f, 0.1f})
         for (int turn = 0; turn < 8; ++turn) {
