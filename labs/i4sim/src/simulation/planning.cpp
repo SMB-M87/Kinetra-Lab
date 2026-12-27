@@ -1,0 +1,466 @@
+#include "i4sim/simulation/detail/planning.h"
+#include "i4sim/simulation/detail/simulation_constants.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdlib>
+#include <iterator>
+#include <limits>
+#include <tuple>
+#include <utility>
+
+namespace i4sim::detail {
+using namespace kinetra;
+double claimed_until(const MoverPlan &plan) {
+    return plan.planned ? plan.tried + planning_horizon_seconds : std::numeric_limits<double>::infinity();
+}
+
+namespace {
+constexpr double forever = std::numeric_limits<double>::infinity();
+
+auto rank(const Fleet &fleet, std::size_t index) {
+    const auto &product = fleet.movers[index].product;
+    return std::tuple{!product, product.value_or(0), index};
+}
+
+Vec2 planned_position(const MoverPlan &plan, double now) {
+    Vec2 position = plan.position;
+    for (const auto &segment : plan.segments)
+        if (segment.start <= now)
+            position = position_at(segment, now);
+    return position;
+}
+
+struct Claim {
+    PlanningShape shape;
+    std::vector<TrajectorySegment> segments;
+};
+
+bool in_tight_place(const MoverPlan &plan, const TrajectorySegment &segment) {
+    const auto touches = [&](Vec2 place) { return segment.from == place || segment.to == place; };
+    return (plan.start_tight && touches(plan.position)) || (plan.goal_tight && touches(plan.destination));
+}
+
+std::array<Claim, 2> claims(const MoverPlan &plan, double now) {
+    std::array<Claim, 2> result{Claim{plan.shape, {}}, Claim{{plan.shape.shape, 0}, {}}};
+    const double until = claimed_until(plan);
+    for (TrajectorySegment segment : plan.segments) {
+        if (segment.end < now || segment.start >= until)
+            continue;
+        auto &claim = result[in_tight_place(plan, segment) ? 1 : 0];
+        if (segment.end > until) {
+            segment.to = segment.from == segment.to ? segment.to : position_at(segment, until);
+            segment.end = until;
+        }
+        claim.segments.push_back(segment);
+    }
+    return result;
+}
+
+Claim wait_at_end(const MoverPlan &plan) {
+    const double until = claimed_until(plan);
+    const auto last = std::ranges::find_if(
+        plan.segments, [until](const TrajectorySegment &segment) { return segment.end >= until; });
+    const Vec2 place = planned_position(plan, until);
+    return {{plan.shape.shape, in_tight_place(plan, *last) ? 0 : plan.shape.margin},
+            {{place, place, until, forever}}};
+}
+
+ReservationTable table_of(const ReservationSettings &settings, std::size_t owner, const MoverPlan &plan,
+                          double now) {
+    ReservationTable table(settings);
+    for (const auto &claim : claims(plan, now))
+        if (!claim.segments.empty())
+            table.reserve(owner, claim.shape, claim.segments);
+    return table;
+}
+
+double free_from(const ReservationTable &table, const PlanningShape &shape, Vec2 position, double time) {
+    for (const TimeInterval &safe : table.safe_intervals(shape, position))
+        if (time <= safe.end)
+            return std::max(time, safe.begin);
+    return forever;
+}
+
+bool free_at_last(const ReservationTable &table, const PlanningShape &shape, Vec2 position) {
+    const auto safe = table.safe_intervals(shape, position);
+    return !safe.empty() && safe.back().end == forever;
+}
+}
+
+void Planning::build(const FloorPlan &floor, const Fleet &fleet) {
+    grid_ = floor.grid();
+    const int cells = grid_->width() * grid_->height();
+    for (const auto &mover : fleet.movers) {
+        const Vec2 half_extents = mover.body.half_extents;
+        if (std::ranges::find(roadmaps_, half_extents, &FloorRoadmap::half_extents) != roadmaps_.end())
+            continue;
+        std::vector<Vec2> places = floor.processing_goals();
+        for (const auto &other : fleet.movers)
+            if (other.body.half_extents == half_extents)
+                places.push_back(other.parking);
+        FloorRoadmap built{half_extents, {}, grid_roadmap(*grid_, half_extents, places), {}, {}};
+        built.cells.resize(std::size_t(cells));
+        for (std::size_t node = 0; node < built.roadmap.node_count(); ++node)
+            if (const int cell = grid_->cell(built.roadmap.position(node)); cell >= 0)
+                built.cells[std::size_t(cell)].push_back(node);
+        roadmaps_.push_back(std::move(built));
+    }
+}
+
+void Planning::close(const FloorPlan &floor) {
+    closed_ = floor.closed_aisles();
+    detours_.clear();
+    aisles_.assign(std::size_t(grid_->width()) * std::size_t(grid_->height()), {});
+    for (std::size_t cell = 0; cell < aisles_.size(); ++cell)
+        aisles_[cell] = floor.closed_aisles_at(grid_->center(int(cell)));
+}
+
+const Planning::FloorRoadmap &Planning::roadmap_from(Vec2 half_extents, Vec2 from) {
+    const auto &base = *std::ranges::find(roadmaps_, half_extents, &FloorRoadmap::half_extents);
+    if (closed_.empty())
+        return base;
+    const int at = grid_->cell(from);
+    const std::vector<int> inside = at < 0 ? std::vector<int>{} : aisles_[std::size_t(at)];
+    const auto known = std::ranges::find_if(detours_, [&](const FloorRoadmap &detour) {
+        return detour.half_extents == half_extents && detour.inside == inside;
+    });
+    if (known != detours_.end())
+        return *known;
+    WeightedGrid closed = *grid_;
+    for (std::size_t cell = 0; cell < aisles_.size(); ++cell)
+        closed.block(int(cell), std::ranges::any_of(aisles_[cell], [&](int aisle) {
+                         return std::ranges::find(inside, aisle) == inside.end();
+                     }));
+    Roadmap roadmap;
+    for (std::size_t node = 0; node < base.roadmap.node_count(); ++node)
+        roadmap.add_node(base.roadmap.position(node));
+    for (std::size_t node = 0; node < base.roadmap.node_count(); ++node)
+        for (const std::size_t next : base.roadmap.neighbors(node))
+            if (node < next && closed.clear(roadmap.position(node), roadmap.position(next)))
+                roadmap.add_edge(node, next);
+    detours_.push_back({half_extents, inside, std::move(roadmap), base.cells, std::move(closed)});
+    return detours_.back();
+}
+
+void Planning::reroute(const Fleet &fleet, double now) {
+    for (std::size_t index = 0; index < plans_.size(); ++index) {
+        auto &plan = plans_[index];
+        if (!plan.moving || pending_[index] != PlanCause::none)
+            continue;
+        if (!plan.planned) {
+            plan.freed = true;
+            continue;
+        }
+        Vec2 from = fleet.movers[index].body.position;
+        const auto &closed = roadmap_from(plan.half_extents, from).closed;
+        if (closed && !closed->clear(from, planned_position(plan, now)))
+            pending_[index] = PlanCause::displaced;
+        for (const auto &segment : plan.segments) {
+            if (segment.end < now)
+                continue;
+            if (closed && !closed->clear(from, segment.to))
+                pending_[index] = PlanCause::displaced;
+            from = segment.to;
+        }
+    }
+}
+
+Planning::Trip Planning::trip(Vec2 half_extents, Vec2 from, Vec2 to) {
+    const auto &base = roadmap_from(half_extents, from);
+    const int width = grid_->width(), height = grid_->height();
+    const auto near = [&](Vec2 position) {
+        std::vector<std::size_t> nodes;
+        const int cell = grid_->cell(position);
+        if (cell < 0)
+            return nodes;
+        for (int y = std::max(0, cell / width - 1); y <= std::min(height - 1, cell / width + 1); ++y)
+            for (int x = std::max(0, cell % width - 1); x <= std::min(width - 1, cell % width + 1); ++x)
+                for (const std::size_t node :
+                     base.cells[std::size_t(y) * std::size_t(width) + std::size_t(x)])
+                    nodes.push_back(node);
+        return nodes;
+    };
+    Trip result{&base.roadmap, 0, 0};
+    const auto place = [&](Vec2 position) {
+        const auto nodes = near(position);
+        for (const std::size_t node : nodes)
+            if (base.roadmap.position(node) == position)
+                return node;
+        if (result.roadmap != &extended_)
+            extended_ = base.roadmap;
+        result.roadmap = &extended_;
+        const std::size_t added = extended_.add_node(position);
+        for (const std::size_t node : nodes)
+            if (grid_->clear(position, extended_.position(node), half_extents) &&
+                (!base.closed || base.closed->clear(position, extended_.position(node))))
+                extended_.add_edge(added, node);
+        return added;
+    };
+    result.start = place(from);
+    result.goal = from == to ? result.start : place(to);
+    const std::size_t known = base.roadmap.node_count();
+    const int first = grid_->cell(from), last = grid_->cell(to);
+    const bool side_by_side = first >= 0 && last >= 0 && std::abs(first % width - last % width) <= 1 &&
+                              std::abs(first / width - last / width) <= 1;
+    if (side_by_side && result.start != result.goal && result.start >= known && result.goal >= known &&
+        grid_->clear(from, to, half_extents) && (!base.closed || base.closed->clear(from, to)))
+        extended_.add_edge(result.start, result.goal);
+    return result;
+}
+
+bool Planning::reachable(const Mover &mover, Vec2 from, Vec2 to) {
+    const auto [roadmap, start, goal] = trip(mover.body.half_extents, from, to);
+    return plan_route(*roadmap, ReservationTable{},
+                      {.start = start, .goal = goal, .shape = {convex_shape(mover.body), 0}})
+        .has_value();
+}
+
+void Planning::stand(const Fleet &fleet, std::size_t index, double now) {
+    Body body = fleet.movers[index].body;
+    auto &plan = plans_[index];
+    plan.planned = plan.start_tight = plan.goal_tight = false;
+    plan.position = body.position;
+    plan.half_extents = body.half_extents;
+    body.position = {};
+    plan.shape = {convex_shape(body), 0};
+    plan.segments = {{plan.position, plan.position, now, forever}};
+}
+
+ReservationTable Planning::obstacles(const Fleet &fleet, std::size_t index, double now) const {
+    struct Group {
+        std::size_t first;
+        Claim claim;
+    };
+    std::vector<Group> groups;
+    for (std::size_t other = 0; other < plans_.size(); ++other) {
+        const auto &plan = plans_[other];
+        if (other == index || (pending_[other] != PlanCause::none && !plan.blocked) ||
+            (plan.planned && rank(fleet, other) > rank(fleet, index)))
+            continue;
+        for (auto &claim : claims(plan, now)) {
+            if (claim.segments.empty())
+                continue;
+            const auto group = std::ranges::find_if(groups, [&](const Group &candidate) {
+                return candidate.claim.shape.margin == claim.shape.margin &&
+                       fleet.movers[candidate.first].body.half_extents ==
+                           fleet.movers[other].body.half_extents;
+            });
+            if (group == groups.end())
+                groups.push_back({other, std::move(claim)});
+            else
+                std::ranges::copy(claim.segments, std::back_inserter(group->claim.segments));
+        }
+    }
+    ReservationTable table(reservation_);
+    for (const auto &group : groups)
+        table.reserve(group.first, group.claim.shape, group.claim.segments);
+    return table;
+}
+
+void Planning::release(std::size_t index, const MoverPlan &old, double now) {
+    const auto before = table_of(reservation_, index, old, now);
+    const auto after = table_of(reservation_, index, plans_[index], now);
+    for (std::size_t other = 0; other < plans_.size(); ++other) {
+        auto &plan = plans_[other];
+        if (other == index || !plan.blocked || plan.freed)
+            continue;
+        if (!plan.awaited) {
+            plan.freed = true;
+            continue;
+        }
+        const PlanningShape shape{plan.shape.shape, 0};
+        const Vec2 place = *plan.awaited;
+        if (place == plan.destination)
+            plan.freed = !free_at_last(before, shape, place) && free_at_last(after, shape, place);
+        else if (before.conflicts(shape, {place, place, now, forever}))
+            plan.free_at = std::min(plan.free_at, free_from(after, shape, place, now));
+    }
+}
+
+bool Planning::plan(const Fleet &fleet, const PerTickSettings &motion, std::size_t index, double now) {
+    ++counts_.plans;
+    auto &plan = plans_[index];
+    if (!plan.blocked)
+        stand(fleet, index, now);
+    plan.tried = now;
+    const auto table = obstacles(fleet, index, now);
+    const float margin = braking_distance(motion.speed, motion.acceleration_limit);
+    const PlanningShape wide{plan.shape.shape, margin}, tight{plan.shape.shape, 0};
+    plan.awaited.reset();
+    plan.free_at = forever;
+    const bool start_tight = free_from(table, wide, plan.position, now) > now;
+    if (start_tight)
+        if (const double free = free_from(table, tight, plan.position, now); free > now) {
+            ++counts_.start_taken;
+            plan.awaited = plan.position;
+            plan.free_at = free;
+            return false;
+        }
+    const bool goal_tight = !free_at_last(table, wide, plan.destination);
+    if (goal_tight && !free_at_last(table, tight, plan.destination)) {
+        ++counts_.goal_taken;
+        plan.awaited = plan.destination;
+        return false;
+    }
+    const auto [roadmap, start, goal] =
+        trip(fleet.movers[index].body.half_extents, plan.position, plan.destination);
+    node_margins_.assign(roadmap->node_count(), margin);
+    if (start_tight)
+        node_margins_[start] = 0;
+    if (goal_tight)
+        node_margins_[goal] = 0;
+    auto route = plan_route(*roadmap, table,
+                            {.start = start,
+                             .goal = goal,
+                             .start_time = now,
+                             .speed = float(motion.settings.speed),
+                             .shape = wide,
+                             .max_expansions = planning_expansions,
+                             .node_margins = node_margins_});
+    if (!route) {
+        ++counts_.no_route;
+        return false;
+    }
+    counts_.start_tight += start_tight;
+    counts_.goal_tight += goal_tight;
+    plan.planned = true;
+    plan.shape = wide;
+    plan.start_tight = start_tight;
+    plan.goal_tight = goal_tight;
+    plan.segments = std::move(route->segments);
+    plan.segments.push_back({plan.destination, plan.destination, route->arrival, forever});
+    return true;
+}
+
+void Planning::invalidate(const Fleet &fleet, std::size_t index, double now) {
+    const auto &claim = plans_[index];
+    const auto table = table_of(reservation_, index, claim, now);
+    for (std::size_t other = 0; other < plans_.size(); ++other) {
+        const auto &plan = plans_[other];
+        if (other == index || pending_[other] != PlanCause::none || !plan.planned ||
+            (claim.planned && rank(fleet, other) < rank(fleet, index)))
+            continue;
+        if (std::ranges::any_of(claims(plan, now), [&](const Claim &part) {
+                return std::ranges::any_of(part.segments, [&](const TrajectorySegment &segment) {
+                    return table.conflicts(part.shape, segment);
+                });
+            }))
+            pending_[other] = PlanCause::displaced;
+    }
+}
+
+void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double now) {
+    const double behind = motion.settings.speed * plan_interval_seconds;
+    for (std::size_t index = 0; index < plans_.size(); ++index) {
+        const auto &mover = fleet.movers[index];
+        auto &plan = plans_[index];
+        const bool moving = mover.moving() && !mover.operator_held;
+        if (!moving) {
+            pending_[index] = PlanCause::none;
+            if (plan.moving && plan.promised && mover.body.position == plan.destination) {
+                ++counts_.arrivals;
+                counts_.planned_seconds += *plan.promised - plan.given;
+                counts_.driven_seconds += now - plan.given;
+                counts_.error_seconds += std::abs(now - *plan.promised);
+            }
+            if (plan.moving || plan.segments.empty() || mover.body.position != plan.position) {
+                plan.moving = plan.blocked = false;
+                const MoverPlan old = plan;
+                stand(fleet, index, now);
+                release(index, old, now);
+                invalidate(fleet, index, now);
+            }
+            continue;
+        }
+        if (!plan.moving || mover.destination != plan.destination) {
+            ++counts_.goals;
+            plan.moving = true;
+            plan.destination = mover.destination;
+            plan.given = now;
+            plan.promised.reset();
+            plan.blocked = false;
+            pending_[index] = PlanCause::goal;
+        } else if (distance(mover.body.position, planned_position(plan, now)) > behind) {
+            plan.blocked = false;
+            pending_[index] = PlanCause::left;
+        } else if (plan.planned && now >= plan.tried + planning_horizon_seconds / 2) {
+            pending_[index] = PlanCause::extend;
+        } else if (!plan.planned && (plan.freed || now >= plan.free_at) &&
+                   now - plan.tried >= plan_interval_seconds) {
+            pending_[index] = PlanCause::retry;
+        }
+    }
+}
+
+void Planning::update(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion, double now) {
+    const bool built = !roadmaps_.empty();
+    if (!built) {
+        build(floor, fleet);
+        plans_.assign(fleet.movers.size(), {});
+        reservation_.clearance = motion.scaled(clearance_mm);
+    }
+    pending_.assign(plans_.size(), PlanCause::none);
+    const bool changed = !built || closed_ != floor.closed_aisles();
+    if (changed)
+        close(floor);
+    watch(fleet, motion, now);
+    if (changed)
+        reroute(fleet, now);
+    while (true) {
+        std::optional<std::size_t> next;
+        for (std::size_t index = 0; index < plans_.size(); ++index)
+            if (pending_[index] != PlanCause::none && (!next || rank(fleet, index) < rank(fleet, *next)))
+                next = index;
+        if (!next)
+            break;
+        auto &mover = plans_[*next];
+        const PlanCause cause = pending_[*next];
+        ++counts_.by_cause[std::size_t(cause)];
+        const bool still_blocked = mover.blocked;
+        const MoverPlan old = mover;
+        const bool found = plan(fleet, motion, *next, now);
+        pending_[*next] = PlanCause::none;
+        if (mover.given == now)
+            mover.promised = found ? std::optional(mover.segments.back().start) : std::nullopt;
+        counts_.extend_failed += cause == PlanCause::extend && !found;
+        mover.blocked = !found;
+        mover.freed = false;
+        if (found || !still_blocked) {
+            invalidate(fleet, *next, now);
+            release(*next, old, now);
+        }
+    }
+    counts_.goals_without_plan += std::uint64_t(std::ranges::count_if(
+        plans_, [now](const MoverPlan &plan) { return plan.moving && plan.given == now && !plan.promised; }));
+}
+
+PlanCheck Planning::check(const Fleet &fleet) const {
+    ReservationTable table(reservation_);
+    std::vector<bool> waiting;
+    const auto reserve = [&](std::size_t index, const Claim &claim, bool waits) {
+        if (!claim.segments.empty())
+            table.reserve(index, claim.shape, claim.segments);
+        waiting.resize(table.reservations().size(), waits);
+    };
+    for (std::size_t index = 0; index < plans_.size(); ++index) {
+        for (const auto &claim : claims(plans_[index], 0))
+            reserve(index, claim, false);
+        if (plans_[index].planned)
+            reserve(index, wait_at_end(plans_[index]), true);
+    }
+    PlanCheck result{0, std::vector<bool>(plans_.size(), true)};
+    const auto claims = table.reservations();
+    for (const auto &[first, second] : table.conflicts()) {
+        const std::size_t one = claims[first].owner, other = claims[second].owner;
+        if (!waiting[first] && !waiting[second])
+            result.conflicts += plans_[one].planned || plans_[other].planned;
+        else if (waiting[first] && (!waiting[second] || rank(fleet, one) > rank(fleet, other)))
+            result.can_wait[one] = false;
+        else
+            result.can_wait[other] = false;
+    }
+    return result;
+}
+}

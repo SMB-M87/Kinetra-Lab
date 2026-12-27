@@ -91,11 +91,12 @@ class BenchAdapter {
 class BenchMetrics {
   public:
     enum class Pooling { difference, log_ratio, log_ratio_where_defined };
+    enum class Zero { not_measured, none, goal };
     struct Metric {
         std::string_view name, label;
         bool lower_is_better;
         Pooling pooling;
-        bool zero_goal;
+        Zero zero;
     };
     struct Tier {
         std::string_view metric;
@@ -103,21 +104,23 @@ class BenchMetrics {
     };
 
     static constexpr std::array metrics{
-        Metric{"mean_grazers", "grazers living, the mean over the run", false, Pooling::difference, false},
-        Metric{"grazers", "grazers living at the end", false, Pooling::difference, false},
+        Metric{"mean_grazers", "grazers living, the mean over the run", false, Pooling::difference,
+               Zero::none},
+        Metric{"grazers", "grazers living at the end", false, Pooling::difference, Zero::none},
         Metric{"fewest_grazers", "the fewest grazers that lived at any moment", false, Pooling::difference,
-               false},
-        Metric{"empty_ticks", "ticks without a living grazer", true, Pooling::difference, true},
-        Metric{"births", "births", false, Pooling::difference, false},
-        Metric{"starved", "creatures that starved", true, Pooling::difference, false},
-        Metric{"caught", "grazers a hunter caught", true, Pooling::difference, false},
+               Zero::none},
+        Metric{"empty_ticks", "ticks without a living grazer", true, Pooling::difference, Zero::goal},
+        Metric{"births", "births", false, Pooling::difference, Zero::none},
+        Metric{"starved", "creatures that starved", true, Pooling::difference, Zero::none},
+        Metric{"caught", "grazers a hunter caught", true, Pooling::difference, Zero::none},
         Metric{"mean_generation", "mean generation of the creatures living at the end", false,
-               Pooling::difference, false},
+               Pooling::difference, Zero::not_measured},
         Metric{"max_generation", "the youngest line's generation at the end", false, Pooling::difference,
-               false},
-        Metric{"crafts", "crafts a living grazer knows", false, Pooling::difference, false},
-        Metric{"camps", "camps at the end", false, Pooling::difference, false},
-        Metric{"ticks_per_second", "ticks per wall-clock second", false, Pooling::log_ratio, false},
+               Zero::not_measured},
+        Metric{"crafts", "crafts a living grazer knows", false, Pooling::difference, Zero::none},
+        Metric{"camps", "camps at the end", false, Pooling::difference, Zero::none},
+        Metric{"ticks_per_second", "ticks per wall-clock second", false, Pooling::log_ratio,
+               Zero::not_measured},
     };
     static constexpr std::array<Tier, 0> objective{};
 

@@ -188,7 +188,7 @@ MapContent map_content(Application &application, const ui::Theme &theme, const k
         content.world = {camera.position - half, camera.position + half};
     }
     add_cells(content, application, theme, camera.viewport, cells_of(world, content.world), style);
-    if (style.enemies != MapEnemies::none)
+    if (style.enemies != MapEnemies::none) {
         for (auto &enemy : application.simulation().get_enemies()) {
             if (!enemy.is_active)
                 continue;
@@ -197,6 +197,11 @@ MapContent map_content(Application &application, const ui::Theme &theme, const k
                 continue;
             content.marks.push_back({at, enemy_dot, enemy.state_traits().color});
         }
+        const auto &ally = application.simulation().ally();
+        if (const auto at = to_world(ally.body.position);
+            ally.is_active && (style.enemies != MapEnemies::on_screen || on_screen(at)))
+            content.marks.push_back({at, enemy_dot, ally_color::ally});
+    }
     content.marks.push_back(
         {to_world(application.simulation().get_player().body.position), player_dot, player_color});
     return content;

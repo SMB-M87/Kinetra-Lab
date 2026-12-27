@@ -84,7 +84,8 @@ Attempt stand(Park park, std::size_t part, const Part &changed, const std::vecto
             attempt.parts.push_back(park[at]);
         }
         const auto problems = park_problems(park, together);
-        const bool sunk = problems.empty() && sinks(park, before, together, stood);
+        const bool only_grass = problems.empty() || problems.front().under_the_grass;
+        const bool sunk = only_grass && sinks(park, before, together, stood);
         if (problems.empty() && !sunk)
             return attempt;
         if (!first && sunk) {

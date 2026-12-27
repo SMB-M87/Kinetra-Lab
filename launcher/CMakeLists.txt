@@ -71,6 +71,7 @@ if(KINETRA_LAB_BUILD_RUNTIME)
                 PASS_REGULAR_EXPRESSION "World seed: 42\nStart: ${place}\n.*120 frames")
         endif()
     endforeach()
+    kinetra_lab_add_smoke(launcher-evo-release-world kinetra --habitat release-world --after 2 --seed 42)
     kinetra_lab_add_smoke(launcher-evo-start-rift kinetra --start rift --after 5 --seed 42)
     if(TEST kinetra_smoke:launcher-evo-start-rift)
         set_tests_properties(kinetra_smoke:launcher-evo-start-rift PROPERTIES
@@ -102,13 +103,13 @@ if(KINETRA_LAB_BUILD_RUNTIME)
                 LABELS unit TIMEOUT 30 PASS_REGULAR_EXPRESSION "Kinetra: Invalid seed")
         endforeach()
         kinetra_lab_add_argument_check(kinetra_launcher:usage-names-scenarios kinetra
-            "--scenario terrain[|]gravity[|].*[|]swarm[|]rally[]] [[]--habitat NAME" --unknown)
+            "--scenario terrain[|]gravity[|].*[|]swarm[|]rally[|]rush-hour[]] [[]--habitat NAME" --unknown)
         kinetra_lab_add_argument_check(kinetra_launcher:frames-text kinetra
             "Kinetra: Argument outside supported range" --frames abc)
         kinetra_lab_add_argument_check(kinetra_launcher:agents-too-many kinetra
             "Kinetra: Argument outside supported range" --agents 301)
         kinetra_lab_add_argument_check(kinetra_launcher:habitat-unknown kinetra
-            "Kinetra: Habitat must be one-line, maze, rift or river" --habitat lake)
+            "Kinetra: Habitat must be one-line, maze, rift, river or release-world" --habitat lake)
         kinetra_lab_add_argument_check(kinetra_launcher:habitat-and-variant kinetra
             "Kinetra: --habitat is available for Evo" --variant dotio --habitat river)
         kinetra_lab_add_argument_check(kinetra_launcher:opponent-unknown kinetra

@@ -19,7 +19,8 @@ enum class Scenario {
     chaos,
     fleet,
     swarm,
-    rally
+    rally,
+    rush_hour
 };
 
 std::vector<std::string> scenario_labels();

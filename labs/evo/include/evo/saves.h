@@ -16,6 +16,8 @@
 
 namespace evo::saves {
 
+inline constexpr std::string_view worlds_folder = "evo/worlds/";
+
 [[nodiscard]] std::string generation_name(const std::string &stamp, std::uint32_t seed,
                                           std::uint64_t seconds);
 [[nodiscard]] std::string world_name(const std::string &stamp, std::uint64_t ticks);

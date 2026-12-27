@@ -130,6 +130,25 @@ TEST_CASE("a seed range gives its seeds in ascending order") {
     CHECK(one.matrix.seeds == std::vector<std::uint32_t>{0});
 }
 
+TEST_CASE("a gate may hold in each scenario, or in the ones it names, beside the pooled one") {
+    const auto gates = [](const std::string &scenarios) {
+        return bench::parse_experiment_file(
+                   R"({"lab": "demo", "seconds": 1, "scenarios": ["maze", "circle", "rally"], "seeds": [1], )"
+                   R"("variants": {"a": {}}, "gates": [{"metric": "x", "margin": 0.1}, )"
+                   R"({"metric": "x", "rule": "not_worse", "floor": 0, "relative": 0.05, "scenarios": )" +
+                   scenarios + "}]}")
+            .gates;
+    };
+    const auto each = gates(R"("each")");
+    REQUIRE(each.size() == 2);
+    CHECK_FALSE(each[0].scenarios);
+    REQUIRE(each[1].scenarios);
+    CHECK(each[1].scenarios->empty());
+    CHECK(each[1].rule == bench::Rule::not_worse);
+    CHECK(each[1].margin == 0.05);
+    CHECK(gates(R"(["rally", "maze"])")[1].scenarios == std::vector<std::string>{"rally", "maze"});
+}
+
 TEST_CASE("an invalid experiment file names its fault") {
     const auto expect = [](const std::string &text, const std::string &part) {
         CAPTURE(text);
@@ -212,6 +231,19 @@ TEST_CASE("an invalid experiment file names its fault") {
            "The gate x: floor and relative belong to the rule not_worse");
     expect(gate(R"({"metric": "x", "rule": "equivalent", "margin": 0, "relative": 0.1})"),
            "floor and relative belong to the rule not_worse");
+    for (const char *scenarios : {"\"all\"", "[]", "3", "null", "{}"})
+        expect(gate(std::string(R"({"metric": "x", "margin": 0, "scenarios": )") + scenarios + "}"),
+               "The gate x: scenarios, when not \"each\", must be a list of at least one scenario");
+    expect(gate(R"({"metric": "x", "margin": 0, "scenarios": ["s", ""]})"),
+           "Every scenario must be a nonempty name");
+    expect(gate(R"({"metric": "x", "margin": 0, "scenarios": ["s", "s"]})"), "Duplicate scenario: s");
+    expect(gate(R"({"metric": "x", "margin": 0, "scenarios": ["elsewhere"]})"),
+           "The gate x names the scenario elsewhere, which does not run here");
+    expect(gate(R"({"metric": "x", "rule": "at_most", "limit": 0, "scenarios": "each"})"),
+           "The gate x under the rule at_most already holds in every run; leave out scenarios");
+    expect(gate(R"({"metric": "x", "margin": 0, "scenarios": "each"}, )"
+                R"({"metric": "x", "margin": 1, "scenarios": "each"})"),
+           "Duplicate gate: x");
     expect(R"({"lab": "i4sim", "seconds": 1, "scenarios": [], "seeds": [1], "variants": {"a": {}}})",
            "scenarios");
     expect(R"({"lab": "i4sim", "seconds": 1, "scenarios": [""], "seeds": [1], "variants": {"a": {}}})",
@@ -275,7 +307,12 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                              "guarantee.json",
                              "guarantee-1600.json",
                              "guarantee-mutation.json",
-                             "guarantee-mutation-smoke.json"}) {
+                             "guarantee-mutation-smoke.json",
+                             "planning.json",
+                             "planning-shut-in.json",
+                             "planning-graph.json",
+                             "plan-only.json",
+                             "paths.json"}) {
         CAPTURE(name);
         CHECK_NOTHROW(load(name));
     }
@@ -375,6 +412,69 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
             CHECK(faults == (smoke ? 2 : 6));
         }
     }
+    {
+        const auto [planning, planning_adapter] = load("planning.json");
+        CHECK(planning.matrix.scenarios ==
+              bench::load_experiment_file(experiments / "guarantee.json").matrix.scenarios);
+        CHECK(planning.matrix.seeds.size() == 30);
+        CHECK(planning.seconds - planning.warmup_seconds == 600);
+        REQUIRE(planning.baseline);
+        CHECK(planning.matrix.variants[*planning.baseline] == "astar");
+        REQUIRE(planning.gates.size() == 2);
+        CHECK(std::tuple(planning.gates[0].metric, planning.gates[0].rule, planning.gates[0].limit) ==
+              std::tuple("longest_standstill_s", bench::Rule::at_most, 10.0));
+        CHECK(std::tuple(planning.gates[1].metric, planning.gates[1].rule, planning.gates[1].limit) ==
+              std::tuple("longest_wait_cycle_s", bench::Rule::at_most, 1.0));
+        for (const auto &variant : planning_adapter.variants()) {
+            CAPTURE(variant.name);
+            CHECK(i4sim::guaranteed_avoidance(variant.settings));
+            CHECK(variant.settings.heatmap == (variant.name == "heat"));
+            CHECK(variant.settings.make_way == (variant.name == "policies"));
+        }
+        const auto [graph, graph_adapter] = load("planning-graph.json");
+        CHECK(graph.matrix.scenarios == planning.matrix.scenarios);
+        CHECK(graph.matrix.seeds == planning.matrix.seeds);
+        CHECK(graph.seconds == planning.seconds);
+        CHECK(graph.warmup_seconds == planning.warmup_seconds);
+        REQUIRE(graph.baseline);
+        CHECK(graph.matrix.variants[*graph.baseline] == "policies");
+        REQUIRE(graph.gates.size() == planning.gates.size() + 1);
+        for (std::size_t g = 0; g < planning.gates.size(); ++g)
+            CHECK(std::tuple(graph.gates[g].metric, graph.gates[g].rule, graph.gates[g].limit) ==
+                  std::tuple(planning.gates[g].metric, planning.gates[g].rule, planning.gates[g].limit));
+        CHECK(std::tuple(graph.gates.back().metric, graph.gates.back().rule, graph.gates.back().floor,
+                         graph.gates.back().margin) ==
+              std::tuple("stuck_movers", bench::Rule::not_worse, 0.5, 0.0));
+        for (const auto &variant : graph_adapter.variants()) {
+            CAPTURE(variant.name);
+            CHECK(i4sim::guaranteed_avoidance(variant.settings));
+            CHECK(variant.settings.make_way);
+            const bool both = variant.name == "both";
+            CHECK(variant.settings.planning.wait_for_graph == (both || variant.name == "graph"));
+            CHECK(variant.settings.planning.detour_clearance == (both || variant.name == "detour"));
+        }
+        const auto [assignment, assignment_adapter] = load("planning-assignment.json");
+        CHECK(assignment.matrix.scenarios == planning.matrix.scenarios);
+        CHECK(assignment.matrix.seeds == planning.matrix.seeds);
+        CHECK(assignment.seconds == planning.seconds);
+        CHECK(assignment.warmup_seconds == planning.warmup_seconds);
+        REQUIRE(assignment.baseline);
+        CHECK(assignment.matrix.variants[*assignment.baseline] == "policies");
+        for (const auto &variant : assignment_adapter.variants()) {
+            CAPTURE(variant.name);
+            CHECK(i4sim::guaranteed_avoidance(variant.settings));
+            CHECK(variant.settings.make_way);
+            CHECK(variant.settings.planning.wait_for_graph);
+            CHECK(variant.settings.planning.detour_clearance);
+            CHECK(variant.settings.planning.assignment == (variant.name == "assigned"
+                                                               ? i4sim::WorkAssignment::together
+                                                               : i4sim::WorkAssignment::nearest));
+        }
+        const auto [shut_in, shut_in_adapter] = load("planning-shut-in.json");
+        CHECK(shut_in.matrix.seeds == std::vector<std::uint32_t>{93, 107});
+        for (const auto &variant : shut_in_adapter.variants())
+            CHECK(variant.settings.steps_per_second == 1600);
+    }
     const auto [standard, standard_adapter] = load("standard.json");
     CHECK(standard.warmup_seconds == 0);
     {
@@ -389,8 +489,59 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         };
         REQUIRE(next());
         CHECK(bench::unrecorded_columns(i4sim::test::BenchAdapter::columns, line) ==
-              std::vector<std::string>{"border_stop_ticks", "infeasible_stop_ticks", "border_contact_ticks",
-                                       "infeasible_solves", "unguarded_solves"});
+              std::vector<std::string>{"border_stop_ticks",
+                                       "infeasible_stop_ticks",
+                                       "border_contact_ticks",
+                                       "infeasible_solves",
+                                       "unguarded_solves",
+                                       "turning_per_meter",
+                                       "peak_curvature",
+                                       "path_length_ratio",
+                                       "measured_legs",
+                                       "smoothing_fallbacks",
+                                       "longest_standstill_s",
+                                       "wait_cycles",
+                                       "late_wait_cycles",
+                                       "longest_wait_cycle_s",
+                                       "seals",
+                                       "late_seals",
+                                       "longest_seal_s",
+                                       "cycle_wait_mover_s",
+                                       "seal_wait_mover_s",
+                                       "turn_wait_mover_s",
+                                       "processing_wait_mover_s",
+                                       "congestion_wait_mover_s",
+                                       "unnamed_wait_mover_s",
+                                       "replan_timers",
+                                       "route_recovery_timers",
+                                       "corridor_recovery_timers",
+                                       "right_of_way_timers",
+                                       "make_way_timers",
+                                       "stranded_timers",
+                                       "passing_timers",
+                                       "departure_timers",
+                                       "measured_products",
+                                       "empty_travel_m",
+                                       "plan_goals",
+                                       "plan_goals_without",
+                                       "plans",
+                                       "plans_start_taken",
+                                       "plans_goal_taken",
+                                       "plans_no_route",
+                                       "planned_conflicts",
+                                       "plan_arrivals",
+                                       "plan_promised_s",
+                                       "plan_driven_s",
+                                       "plan_error_s",
+                                       "plans_new_goal",
+                                       "plans_left",
+                                       "plans_retried",
+                                       "plans_extended",
+                                       "plans_displaced",
+                                       "plans_extend_failed",
+                                       "plans_start_tight",
+                                       "plans_goal_tight",
+                                       "plan_ends_taken"});
         CHECK_NOTHROW(bench::compare_recordings(
             i4sim::test::BenchAdapter::columns, line + '\n',
             bench::recording_header(i4sim::test::BenchAdapter::columns) + '\n', true));
@@ -404,6 +555,10 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         }
         CHECK_FALSE(next());
     }
+    const auto paths = std::get<0>(load("paths.json"));
+    CHECK(paths.matrix.scenarios == standard.matrix.scenarios);
+    CHECK(paths.matrix.seeds.size() == 30);
+    CHECK(paths.gates.size() == 7);
     const auto [convergence_file, convergence] = load("convergence.json");
     CHECK(convergence_file.matrix.scenarios == standard.matrix.scenarios);
     std::vector<unsigned> steps;

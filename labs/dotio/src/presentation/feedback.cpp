@@ -15,11 +15,12 @@ void Feedback::clear() {
     *this = Feedback(seed_);
 }
 
-void Feedback::ring(kinetra::Vec2 at, kinetra::Color color) {
+void Feedback::ring(kinetra::Vec2 at, kinetra::Color color, float size) {
     auto &next = rings_[next_ring_];
     next_ring_ = (next_ring_ + 1) % rings_.size();
     next.at = at;
     next.color = color;
+    next.size = size;
     next.pulse.trigger();
 }
 
@@ -75,6 +76,14 @@ void Feedback::advance(double elapsed, Simulation &simulation, const kinetra::ui
         pop_.stop();
         text_ = {};
     }
+    gift_.pop.advance(elapsed);
+    gift_.left -= std::max(elapsed, 0.0);
+    if (gift_.left <= 0)
+        gift_.pop.stop();
+    cage_.pop.advance(elapsed);
+    cage_.left -= std::max(elapsed, 0.0);
+    if (cage_.left <= 0)
+        cage_.pop.stop();
     const auto offset = simulation.world_offset();
     for (const auto &moment : simulation.moments()) {
         const auto at = moment.at + offset;
@@ -84,14 +93,39 @@ void Feedback::advance(double elapsed, Simulation &simulation, const kinetra::ui
             flash_.trigger(motion);
             break;
         case MomentKind::enemy_hit:
-            ring(at, feedback_color::enemy_hit);
+            ring(at, feedback_color::enemy_hit, moment.size);
             break;
         case MomentKind::kill:
-            ring(at, moment.color);
+            ring(at, moment.color, moment.size);
             break;
         case MomentKind::touch:
-            ring(at, feedback_color::touch);
+            ring(at, feedback_color::touch, moment.size);
             swell_.trigger();
+            break;
+        case MomentKind::gift:
+            ring(at, moment.color, moment.size);
+            gift_.at = at;
+            if (!gift_.pop.started())
+                gift_.taken = {};
+            gift_.taken[static_cast<std::size_t>(moment.gift)] += moment.portions;
+            gift_.left = gift_text_seconds;
+            gift_.pop.start();
+            break;
+        case MomentKind::ally_freed:
+            ring(at, moment.color, moment.size);
+            break;
+        case MomentKind::ally_fallen:
+            ring(at, moment.color, moment.size);
+            if (!simulation.round_over())
+                show(ally_down_text, wave_text_seconds);
+            break;
+        case MomentKind::cage_closed:
+            cage_.at = at;
+            cage_.left = cage_text_seconds;
+            if (!cage_.pop.started())
+                cage_.pop.start();
+            break;
+        case MomentKind::hunter_called:
             break;
         case MomentKind::death:
             shake_.add(1);

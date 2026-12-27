@@ -474,6 +474,35 @@ TEST_CASE("a child that rests against the closed gate of the large world grows o
     CHECK(world.creatures()[0].position.y == place.y);
 }
 
+TEST_CASE("a child that grows into the closed gate is no hit, and one that drives into it is (#637)") {
+    constexpr float newborn = 0.25f;
+    const auto child_at_the_gate = [&](evo::Habitat habitat, float forward) {
+        auto settings = idle(1, 0);
+        settings.habitat = habitat;
+        if (habitat == evo::Habitat::regions)
+            settings.start = evo::Region::rift;
+        settings.lifespan = 90;
+        const evo::World empty(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+        const auto gate = habitat == evo::Habitat::rift ? *empty.rift_gate() : evo::region_rift_gate();
+        const kinetra::Vec2 place{habitat == evo::Habitat::rift ? empty.bounds().max.x - newborn
+                                                                : gate.max.x + newborn,
+                                  gate.center().y};
+        auto world = placed(settings, {{place, 1, 0, true}}, {evo::testing::steady(forward, 0), 0});
+        evo::testing::run(world, 19 * per_second);
+        REQUIRE(world.creatures().size() == 1);
+        REQUIRE(evo::body_radius(world.creatures()[0], settings) == settings.creature_radius);
+        return world;
+    };
+    for (const auto habitat : {evo::Habitat::regions, evo::Habitat::rift}) {
+        CAPTURE(evo::habitat_name(habitat));
+        const auto still = child_at_the_gate(habitat, 0);
+        CHECK(still.rift_hits() == 0);
+        const bool gate_on_the_right = habitat == evo::Habitat::rift;
+        const auto faces_right = still.creatures()[0].facing.x > 0;
+        CHECK(child_at_the_gate(habitat, gate_on_the_right == faces_right ? 1.f : -1.f).rift_hits() > 0);
+    }
+}
+
 TEST_CASE("a child without room to grow stays between the walls, or a wall and the edge (#637)") {
     const auto settings = narrow_maze();
     constexpr float newborn = 0.5f, grown = 1, large = 2;

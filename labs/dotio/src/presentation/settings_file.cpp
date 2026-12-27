@@ -17,27 +17,42 @@ constexpr std::array<const char *, difficulty_count> difficulty_keys{"easy", "me
 static_assert(difficulty_keys.size() == difficulty_presets.size());
 
 struct Loaded {
-    std::optional<std::size_t> difficulty;
+    nlohmann::json data = nlohmann::json::object();
+    std::optional<std::size_t> difficulty{};
+    std::optional<bool> ghost{};
     bool unreadable{};
 };
 
 Loaded load(kinetra_lab::Store &store) {
     const auto result = settings_format().read(store, settings_entry, nlohmann::json::object());
     if (result.status == kinetra_lab::Document::Read::unreadable)
-        return {std::nullopt, true};
+        return {.unreadable = true};
     try {
         if (!result.data.is_object())
             throw std::invalid_argument("Dotio's settings are an object");
-        const auto found = result.data.find("difficulty");
-        if (found == result.data.end())
-            return {};
-        if (!found->is_string())
-            throw std::invalid_argument("Dotio's saved difficulty is easy, medium, hard or legendary");
-        return {difficulty_index(found->get<std::string>()), false};
+        Loaded loaded{.data = result.data};
+        if (const auto found = result.data.find("difficulty"); found != result.data.end()) {
+            if (!found->is_string())
+                throw std::invalid_argument("Dotio's saved difficulty is easy, medium, hard or legendary");
+            loaded.difficulty = difficulty_index(found->get<std::string>());
+        }
+        if (const auto found = result.data.find("best_run_ghost"); found != result.data.end()) {
+            if (!found->is_boolean())
+                throw std::invalid_argument("Dotio's saved ghost is true or false");
+            loaded.ghost = found->get<bool>();
+        }
+        return loaded;
     } catch (const std::exception &) {
         (void)kinetra_lab::Document::set_aside(store, settings_entry);
-        return {std::nullopt, true};
+        return {.unreadable = true};
     }
+}
+
+bool save(kinetra_lab::Store &store, Loaded loaded, const char *key, const nlohmann::json &value) {
+    if (loaded.unreadable && store.read(settings_entry))
+        return false;
+    loaded.data[key] = value;
+    return settings_format().write(store, settings_entry, loaded.data);
 }
 
 }
@@ -61,9 +76,22 @@ bool save_difficulty(kinetra_lab::Store &store, std::size_t difficulty, kinetra_
     const auto loaded = load(store);
     if (loaded.difficulty == difficulty)
         return false;
-    if (loaded.unreadable && store.read(settings_entry))
+    return save(store, loaded, "difficulty", difficulty_keys[difficulty]);
+}
+
+bool saved_ghost(kinetra_lab::Store &store, kinetra_lab::SavedSet which) {
+    if (!which.has(kinetra_lab::SavedSetting::dotio_ghost))
+        return ghost_by_default;
+    return load(store).ghost.value_or(ghost_by_default);
+}
+
+bool save_ghost(kinetra_lab::Store &store, bool shown, kinetra_lab::SavedSet which) {
+    if (!which.has(kinetra_lab::SavedSetting::dotio_ghost))
         return false;
-    return settings_format().write(store, settings_entry, {{"difficulty", difficulty_keys[difficulty]}});
+    const auto loaded = load(store);
+    if (loaded.ghost.value_or(ghost_by_default) == shown)
+        return false;
+    return save(store, loaded, "best_run_ghost", shown);
 }
 
 }

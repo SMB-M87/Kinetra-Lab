@@ -1,0 +1,18 @@
+{
+  "lab": "dotio",
+  "description": "Verdict on speed (#248, step 5), on the held-out seeds 101 to 130, which no tuning saw: the levels 2 to 4 against level 0, all with smoothed routes. It passes when each keeps at least half of level 0's updates per second. Compare within one run of this file only. The weights are the game's own: those tuning/level-2.json found were not shown to be better (2026-12-23) and are not used. Run once on 2026-12-23: it passes",
+  "seconds": 180,
+  "budgetSeconds": 240,
+  "scenarios": ["hard", "hard:mixed"],
+  "seeds": {"from": 101, "count": 30},
+  "baseline": "level-0",
+  "gates": [
+    {"metric": "ticks_per_second", "rule": "not_worse", "floor": 0, "relative": 0.5}
+  ],
+  "variants": {
+    "level-0": {"strength": 0, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}},
+    "level-2": {"strength": 2, "weights": {"territory": 0, "exits": 0, "distance": 8}, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}},
+    "level-3": {"strength": 3, "weights": {"territory": 0, "exits": 0, "distance": 8}, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}},
+    "level-4": {"strength": 4, "weights": {"territory": 0, "exits": 0, "distance": 8}, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}}
+  }
+}
