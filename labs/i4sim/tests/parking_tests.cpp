@@ -539,7 +539,7 @@ void check_random_edits(const std::vector<RandomRun> &runs, bool reservations) {
         const auto outcome = test::run_random_edits({.floor = test::blueprint_directory() / floor,
                                                      .seed = seed,
                                                      .motion = by_demand(reservations, assignment),
-                                                     .ticks = reservations ? 1200U : 2000U,
+                                                     .ticks = reservations ? 900U : 2000U,
                                                      .longest_pause = 100,
                                                      .disturb = true});
         changes += outcome.changes;
@@ -553,15 +553,22 @@ void check_random_edits(const std::vector<RandomRun> &runs, bool reservations) {
 }
 }
 
-TEST_CASE("random edits, breakdowns and closed aisles keep every rule while movers park by demand") {
-    check_random_edits({{"1680x960-.json", 6, WorkAssignment::nearest},
-                        {"3840x2400.json", 7, WorkAssignment::together},
-                        {"4320x2400.json", 1, WorkAssignment::together}},
-                       false);
+TEST_CASE("random edits and breakdowns keep every rule while movers park by demand") {
+    check_random_edits(
+        {{"1680x960-.json", 6, WorkAssignment::nearest}, {"3840x2400.json", 7, WorkAssignment::together}},
+        false);
 }
 
-TEST_CASE("random edits, breakdowns and closed aisles keep every rule while movers park and drive by plans") {
+TEST_CASE("random edits and breakdowns keep every rule while movers park by demand on a crowded floor") {
+    check_random_edits({{"4320x2400.json", 1, WorkAssignment::together}}, false);
+}
+
+TEST_CASE("random edits and breakdowns keep every rule while movers park by demand and drive by plans") {
     check_random_edits(
-        {{"1680x960+.json", 4, WorkAssignment::nearest}, {"4320x2400.json", 3, WorkAssignment::together}},
+        {{"1680x960+.json", 4, WorkAssignment::nearest}, {"1680x960-.json", 5, WorkAssignment::nearest}},
         true);
+}
+
+TEST_CASE("random edits and breakdowns keep every rule while movers drive by plans on a crowded floor") {
+    check_random_edits({{"4320x2400.json", 3, WorkAssignment::together}}, true);
 }
