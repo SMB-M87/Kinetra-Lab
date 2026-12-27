@@ -960,7 +960,7 @@ Park block(float height) {
 
 float longest_creep(Ride &ride, float seconds) {
     float creeping = 0, longest = 0;
-    for (float left = seconds; left > 0; left -= feel::tick_seconds) {
+    for (float remaining = seconds; remaining > 0; remaining -= feel::tick_seconds) {
         ride.go(feel::tick_seconds, up);
         creeping = ride.rider.speed() < 0.1f ? creeping + feel::tick_seconds : 0;
         longest = std::max(longest, creeping);
