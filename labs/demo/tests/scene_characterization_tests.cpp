@@ -475,6 +475,12 @@ TEST_CASE("Swarm reproduces its recorded characterization" * doctest::test_suite
                    "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=49754b5481ec4fd0");
 }
 
+TEST_CASE("Rush Hour reproduces its recorded characterization (#911)") {
+    check_authored(Scenario::rush_hour,
+                   "agents=16 bodies=24 renumbered=39 waypoints=62103 limited=5044 formed=0 ended=0 plans=0 "
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=fe14bec5c04c44e4");
+}
+
 TEST_CASE("Terrain under legacy steering reproduces its recorded characterization" *
           doctest::test_suite("long")) {
     const auto recording =

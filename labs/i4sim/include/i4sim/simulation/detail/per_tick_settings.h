@@ -34,7 +34,7 @@ struct PerTickSettings {
     std::uint64_t obstruction{}, replan{}, stall{}, route_recovery_backoff{}, departure_wait{},
         corridor_retry{}, passing_retry{}, passing_timeout{}, passing_resume{}, passing_sample{},
         processing{}, heatmap_period{}, right_of_way{}, stranded{}, make_way_timeout{}, make_way_retry{},
-        generation{};
+        wait_retry{}, yield_timeout{}, generation{};
 };
 PerTickSettings per_tick_settings(const MotionSettings &settings, float length_scale = 1);
 }

@@ -350,10 +350,11 @@ TEST_CASE("an unreadable and a newer floor are listed with the reason and never 
     shelf.store->kept["i4sim/floors/notes.txt"] = "mine";
     const auto before = shelf.store->kept;
     const auto cards = own_cards(shelf.files);
-    REQUIRE(cards.size() == 4);
+    REQUIRE(cards.size() == 5);
     CHECK(cards[0].kind == StartCardKind::new_floor);
-    CHECK(cards[1].kind == StartCardKind::own);
-    for (std::size_t i = 2; i < 4; ++i) {
+    CHECK(cards[1].kind == StartCardKind::open_file);
+    CHECK(cards[2].kind == StartCardKind::own);
+    for (std::size_t i = 3; i < 5; ++i) {
         CHECK(cards[i].kind == StartCardKind::broken);
         CHECK(cards[i].text.find(cards[i].floor->entry) != std::string::npos);
         const bool is_late = cards[i].floor->entry == late;
@@ -375,7 +376,7 @@ TEST_CASE("a floor too small to draw has a card without a picture, and the floor
     floor["producers"] = floor["movers"] = floor["forbiddenZones"] = nlohmann::json::array();
     shelf.store->kept["i4sim/floors/speck.json"] = speck.dump();
     const auto cards = own_cards(shelf.files);
-    REQUIRE(cards.size() == 3);
+    REQUIRE(cards.size() == 4);
     for (const auto &card : cards) {
         CAPTURE(card.text);
         CHECK(card.kind != StartCardKind::broken);
@@ -435,9 +436,9 @@ TEST_CASE("a folder that cannot be listed is said on a card, and nothing is writ
     const auto before = shelf.store->kept;
     shelf.store->fault = FailingStore::Fault::unlisted;
     const auto cards = own_cards(shelf.files);
-    REQUIRE(cards.size() == 2);
-    CHECK(cards[1].kind == StartCardKind::broken);
-    CHECK(cards[1].text == "Your floors cannot be listed: no access");
+    REQUIRE(cards.size() == 3);
+    CHECK(cards[2].kind == StartCardKind::broken);
+    CHECK(cards[2].text == "Your floors cannot be listed: no access");
     auto file = shelf.files.fresh(starting_floor("ANY"));
     CHECK_FALSE(shelf.files.save(file, changed_floor(0)));
     CHECK(shelf.store->kept == before);

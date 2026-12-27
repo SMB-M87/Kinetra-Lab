@@ -131,10 +131,13 @@ class ParksScreen {
     struct Note {
         std::string text{};
         bool refused{};
+        std::vector<std::string> others{};
+        double shown{};
     };
 
     struct RefusedFile {
         std::string name{}, reason{};
+        bool named{};
     };
 
     ParksPicture layout(const kinetra::ui::Theme &theme, kinetra::Vec2 viewport) const;
@@ -171,7 +174,9 @@ class ParksScreen {
     std::string why_not(ParksButton button) const;
     void hand_out();
     void bring(const kinetra_lab::TakenIn &taken, ParksStep &done);
-    void refuse_file(std::string name, std::string reason);
+    void refuse_file(const kinetra_lab::TakenIn &taken);
+    void refuse_file(std::string_view name, std::string reason);
+    void refuse_opening(std::string_view name, std::string reason);
     void tell_refused_files();
     void ask_to_open(std::string entry, std::string apart, ParksStep &done);
     void go_on(ParksStep &done);
@@ -181,7 +186,10 @@ class ParksScreen {
     void answer_offer(ParksButton button, ParksStep &done);
     void resume(ParksStep &done);
     void answer(ParksButton button, const ParkNow &now, ParksStep &done);
-    void tell(std::string text, bool refused = false) { note_ = {std::move(text), refused}; }
+    void tell(std::string text, bool refused = false) {
+        note_ = {.text = std::move(text), .refused = refused};
+    }
+    void tell_the_next(double elapsed);
 
     ParkShelf shelf_;
     ParkFiles files_;

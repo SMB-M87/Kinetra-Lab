@@ -33,12 +33,13 @@ decide nothing. Run it on the meadow start's directories for the same figures th
         -- --graduates --settle --one-founder --habitat river
     tools/evo_observe/ford.py OUT
 
-The large world, for `--control`:
+The large world, for `--control`, without the carcasses it has by default, as when the thresholds
+were fixed:
 
     tools/evo_observe/observe_seeds.py --seeds 1-150 --seconds 600 --output RUN \
-        -- --graduates --settle --one-founder --habitat regions --start river
+        -- --graduates --settle --one-founder --habitat regions --start river --carcasses off
     tools/evo_observe/observe_seeds.py --seeds 1-150 --seconds 600 --output CONTROL \
-        -- --graduates --settle --one-founder --habitat regions --start river --no-across
+        -- --graduates --settle --one-founder --habitat regions --start river --carcasses off --no-across
     tools/evo_observe/ford.py RUN --control CONTROL
 """
 

@@ -70,14 +70,14 @@ std::optional<kinetra::InspectorSnapshot> Application::inspect_enemy(std::size_t
         "ROUTE",
         {{"GOAL", enemy->route.following() ? location(*enemy->route.goal()) : "NONE"},
          {"WAYPOINTS LEFT", std::to_string(enemy->route.route().size())}}};
-    if (live.is<Attack>() || live.is<Pursue>() || live.is<Kamikaze>())
+    if (live.is<Attack>() || live.is<Pursue>() || live.is<Kamikaze>() || live.is<Hunt>())
         route.rows.push_back({"PLAYER TARGET", location(enemy->target)});
     if (live.is<Wander>() && tuning.wander == WanderMode::steering)
         route.rows.push_back({"HEADING", inspector_number(enemy->wander_heading) + " RAD"});
     std::size_t i = 0;
     for (const auto point : enemy->route.route())
         route.rows.push_back({std::to_string(++i), location(point)});
-    const auto &group = simulation_->pursuit_group();
+    const auto &group = live.is<Hunt>() ? simulation_->hunter_search() : simulation_->pursuit_group();
     std::string members;
     for (const auto member : group ? group->slots : std::vector<std::size_t>{})
         members += (members.empty() ? "" : " ") + std::to_string(member);

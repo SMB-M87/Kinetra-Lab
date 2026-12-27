@@ -1,11 +1,13 @@
 #pragma once
 
 #include "dotio/difficulty.h"
+#include "dotio/record.h"
 #include "dotio/replay.h"
 
 #include "kinetra_lab/storage.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -31,7 +33,13 @@ struct ListedReplay {
     bool best{};
 };
 
-[[nodiscard]] std::vector<ListedReplay> list_replays(const kinetra_lab::Store &store);
+[[nodiscard]] bool is_run_of(const OpenedReplay &replay, const std::optional<Record> &record);
+[[nodiscard]] std::vector<ListedReplay> list_replays(const kinetra_lab::Store &store,
+                                                     const RecordBook &records);
+
+[[nodiscard]] std::optional<OpenedReplay> best_replay(const kinetra_lab::Store &store,
+                                                      const RecordBook &records, std::uint32_t seed,
+                                                      Difficulty difficulty);
 
 struct KeptReplay {
     std::string entry;

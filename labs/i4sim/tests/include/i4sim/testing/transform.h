@@ -35,7 +35,7 @@ struct VariantTransform {
 VariantTransform parse_variant_transform(const std::string &json, const std::string &context);
 
 struct VariantParts {
-    std::string motion, transform, numerics, geometry;
+    std::string motion, transform, numerics, geometry, planning;
 };
 VariantParts split_variant(const std::string &json);
 }

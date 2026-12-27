@@ -27,7 +27,7 @@ void ParkFiles::hear(const kinetra::Input &input) {
     if (input.dropped.size() == 1)
         brought_.push_back(picker_.take_dropped(input.dropped.front()));
     else if (!input.dropped.empty())
-        brought_.push_back({State::failed, "several at once", {}, "Drop one park at a time."});
+        brought_.push_back({State::failed, {}, {}, "Drop one park at a time."});
 }
 
 kinetra_lab::TakenIn ParkFiles::take() {

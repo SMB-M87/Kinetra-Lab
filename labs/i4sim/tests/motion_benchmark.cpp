@@ -1,7 +1,10 @@
+#include "i4sim/blueprint/floor_problems.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/motion_run.h"
 #include "i4sim/testing/showcase.h"
+#include "i4sim/testing/walled_floor.h"
 
+#include <algorithm>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -14,12 +17,61 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace {
 constexpr std::uint64_t default_ticks = 1000000;
+constexpr std::uint64_t default_walled_ticks = 200;
 constexpr std::uint64_t most_ticks = 100000000;
 
+struct WalledSize {
+    int movers{}, stations{};
+};
+WalledSize parse_walled_size(const std::string &value) {
+    WalledSize size;
+    const auto *end = value.data() + value.size();
+    const auto movers = std::from_chars(value.data(), end, size.movers);
+    if (movers.ec == std::errc{} && movers.ptr != end && *movers.ptr == 'x') {
+        const auto stations = std::from_chars(movers.ptr + 1, end, size.stations);
+        const int most = int(i4sim::most_units);
+        if (stations.ec == std::errc{} && stations.ptr == end && size.movers >= 1 && size.movers <= most &&
+            size.stations >= 1 && size.stations <= most)
+            return size;
+    }
+    throw std::invalid_argument("--walled takes <movers>x<stations>, each in 1.." +
+                                std::to_string(i4sim::most_units) + ", not " + value);
+}
+
+template <class Work> double milliseconds(Work work) {
+    const auto started = std::chrono::steady_clock::now();
+    work();
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+}
+
+void time_walled(WalledSize size, std::uint32_t seed, const i4sim::MotionSettings &settings,
+                 std::uint64_t ticks) {
+    const auto floor = i4sim::test::walled_floor(size.movers, size.stations);
+    const auto print = [](std::string_view part, double ms) {
+        std::cout << part << ',' << ms << '\n' << std::flush;
+    };
+    std::cout << "part,elapsed_ms\n";
+    print("floor_problems", milliseconds([&] { i4sim::floor_problems(floor); }));
+    std::optional<i4sim::Simulation> simulation;
+    print("constructor", milliseconds([&] { simulation.emplace(floor, seed); }));
+    simulation->configure_motion(settings);
+    simulation->run();
+    double total = 0, slowest = 0;
+    for (std::uint64_t tick = 0; tick < ticks && simulation->running(); ++tick) {
+        const double elapsed = milliseconds([&] { simulation->tick(); });
+        if (tick == 0)
+            print("first_tick", elapsed);
+        total += elapsed;
+        slowest = std::max(slowest, elapsed);
+    }
+    print("all_" + std::to_string(simulation->ticks()) + "_ticks", total);
+    print("slowest_tick", slowest);
+}
 }
 
 int main(int argc, char **argv) {
@@ -30,7 +82,8 @@ int main(int argc, char **argv) {
         bool safety_stop = true;
         auto profile = SteeringProfile::improved;
         bool path_planning = true, heatmap = true;
-        std::uint64_t ticks = default_ticks;
+        std::optional<std::uint64_t> chosen_ticks;
+        std::optional<WalledSize> walled;
         std::optional<std::filesystem::path> event_directory;
         std::vector<std::uint32_t> seeds;
         std::vector<std::filesystem::path> blueprints;
@@ -110,11 +163,15 @@ int main(int argc, char **argv) {
                 if (parsed.ec != std::errc{} || parsed.ptr != end)
                     throw std::invalid_argument("Invalid unsigned 32-bit seed: " + value);
                 seeds.push_back(seed);
+            } else if (option == "--walled") {
+                walled = parse_walled_size(value);
             } else if (option == "--ticks") {
+                std::uint64_t ticks{};
                 const auto *end = value.data() + value.size();
                 const auto parsed = std::from_chars(value.data(), end, ticks);
                 if (parsed.ec != std::errc{} || parsed.ptr != end || ticks == 0 || ticks > most_ticks)
                     throw std::invalid_argument("Ticks must be in 1.." + std::to_string(most_ticks));
+                chosen_ticks = ticks;
             } else {
                 throw std::invalid_argument("Usage: kinetra_i4sim_motion_benchmark [--recovery] "
                                             "[--parking-traffic] [--junction-traffic] [--corridor-traffic] "
@@ -122,9 +179,32 @@ int main(int argc, char **argv) {
                                             "[--departure-check] [--right-of-way] [--no-safety-stop] "
                                             "[--profile improved|original|rvo|reciprocal] "
                                             "[--planner heat|astar|off] [--ticks N] "
-                                            "[--events DIRECTORY] [--blueprint FILE ...] [--seed N ...]");
+                                            "[--events DIRECTORY] [--blueprint FILE ...] [--seed N ...] "
+                                            "[--walled MOVERSxSTATIONS]");
             }
         }
+        MotionSettings settings;
+        settings.predictive_passing = predictive_passing;
+        settings.make_way = make_way;
+        settings.departure_check = departure_check;
+        settings.right_of_way = right_of_way;
+        settings.route_recovery = recovery;
+        settings.parking_traffic = parking_traffic;
+        settings.junction_traffic = junction_traffic;
+        settings.corridor_traffic = corridor_traffic;
+        settings.profile = profile;
+        settings.safety_stop = safety_stop;
+        settings.path_planning = path_planning;
+        settings.heatmap = heatmap;
+        if (walled) {
+            if (!blueprints.empty() || event_directory || seeds.size() > 1)
+                throw std::invalid_argument(
+                    "--walled times one floor: no --blueprint, no --events and one --seed at most");
+            time_walled(*walled, seeds.empty() ? 42u : seeds.front(), settings,
+                        chosen_ticks.value_or(default_walled_ticks));
+            return 0;
+        }
+        const std::uint64_t ticks = chosen_ticks.value_or(default_ticks);
         const bool numbered_logs = blueprints.size() > 1;
         if (blueprints.empty())
             blueprints = {test::fixture_blueprint("test-environment"),
@@ -146,19 +226,6 @@ int main(int argc, char **argv) {
             const auto name = file.stem().string();
             const auto log_stem = numbered_logs ? std::to_string(index + 1) + '-' + name : name;
             for (auto seed : seeds) {
-                MotionSettings settings;
-                settings.predictive_passing = predictive_passing;
-                settings.make_way = make_way;
-                settings.departure_check = departure_check;
-                settings.right_of_way = right_of_way;
-                settings.route_recovery = recovery;
-                settings.parking_traffic = parking_traffic;
-                settings.junction_traffic = junction_traffic;
-                settings.corridor_traffic = corridor_traffic;
-                settings.profile = profile;
-                settings.safety_stop = safety_stop;
-                settings.path_planning = path_planning;
-                settings.heatmap = heatmap;
                 const auto run =
                     test::run_motion(load_blueprint(file), seed, settings,
                                      {.ticks = ticks, .keep_events = event_directory.has_value()});
