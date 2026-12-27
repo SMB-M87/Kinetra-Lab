@@ -139,6 +139,62 @@ if "--ground" in args:
             counts.append((rows["grazers"], rows["soil_grazers"], rows["barren"]))
         self.assertEqual(counts, [(2, 2, 2), (2, 0, 0)])
 
+    def test_a_large_world_that_names_no_carcasses_runs_without_them(self):
+        large = ("--one-founder", "--habitat", "regions")
+        self.assertEqual(experiments.stated(large), [*large, "--carcasses", "off"])
+        self.assertEqual(experiments.stated((*large, "--carcasses", "on")), [*large, "--carcasses", "on"])
+        self.assertEqual(experiments.stated(("--habitat", "open")), ["--habitat", "open"])
+        file = self.write("large.json", {"name": "large", "world": list(large), "seeds": "1-1", "seconds": 60,
+                                         "sweep": {"settings": {"--carcasses": ["on"]}}})
+        status, text = self.run_experiments(file)
+        self.assertEqual(status, 0, text)
+        calls = (self.root / "calls.txt").read_text()
+        self.assertEqual((calls.count("--carcasses off"), calls.count("--carcasses on")), (1, 1), calls)
+
+    def test_the_recorded_setup_is_the_one_that_ran_and_equal_setups_run_once(self):
+        large = ["--one-founder", "--habitat", "regions"]
+        silent = self.write("silent.json", {"name": "silent", "world": large, "seeds": "1-2", "seconds": 60,
+                                            "control": {"name": "said", "world": ["--carcasses", "off", *large]}})
+        swept = self.write("swept.json", {"name": "swept", "world": large, "seeds": "1-2", "seconds": 60,
+                                          "sweep": {"settings": {"--carcasses": ["on", "off", False]}}})
+        status, text = self.run_experiments(silent, swept)
+        self.assertEqual(status, 0, text)
+        calls = (self.root / "calls.txt").read_text().splitlines()
+        self.assertEqual(len(calls), 2 * 2, calls)
+        recorded = {path.parent.name: json.loads(path.read_text())
+                    for path in (self.root / "out" / "runs").glob("*/setup.json")}
+        self.assertEqual(recorded, {
+            "silent": {"world": [*large, "--carcasses", "off"], "seeds": [1, 2], "seconds": 60},
+            "swept.--carcasses-on": {"world": [*large, "--carcasses", "on"], "seeds": [1, 2], "seconds": 60}})
+        for setup in recorded.values():
+            self.assertEqual(sum(" ".join(setup["world"]) in call for call in calls), 2, calls)
+
+    def test_an_option_that_needs_a_value_and_has_none_is_refused(self):
+        large = ["--one-founder", "--habitat", "regions"]
+        cases = [{"world": large, "sweep": {"settings": {"--carcasses": [True]}}},
+                 {"world": large, "sweep": {"settings": {"--carcasses": ["on", True]}}},
+                 {"world": [*large, "--carcasses"]}, {"world": ["--carcasses", *large]},
+                 {"world": large, "control": {"world": [*large, "--carcasses"]}},
+                 {"world": ["--settle"], "sweep": {"settings": {"--carcasses": [True]}}}]
+        for number, data in enumerate(cases):
+            with self.subTest(data=data):
+                file = self.write(f"bare{number}.json", {**data, "seeds": "1-1", "seconds": 60})
+                status, text = self.run_experiments(file)
+                self.assertEqual(status, 2, text)
+                self.assertIn(f"bare{number}.json", text)
+                self.assertIn("--carcasses needs a value", text)
+        self.write("control.json", {"world": ["--settle", "--drift"]})
+        status, text = self.run_experiments(self.write("named.json", {"world": ["--settle"], "seeds": "1-1",
+                                                                      "seconds": 60, "control": "control.json"}))
+        self.assertEqual(status, 2, text)
+        self.assertIn("--drift needs a value", text)
+        self.assertFalse((self.root / "calls.txt").exists())
+        switched = self.write("switched.json", {"world": large, "seeds": "1-1", "seconds": 60,
+                                                "sweep": {"settings": {"--no-bodies": [True],
+                                                                       "--carcasses": ["on", False]}}})
+        status, text = self.run_experiments(switched)
+        self.assertEqual(status, 0, text)
+
     def test_a_failed_seed_is_left_out_and_reported(self):
         failing = self.root / "failing"
         failing.write_text(f"#!{sys.executable}\nimport sys\nsys.exit(0 if '1' == sys.argv[2] else 4)\n")

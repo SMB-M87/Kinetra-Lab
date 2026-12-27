@@ -11,6 +11,7 @@
 #include "kinetra_lab/testing/page_storage.h"
 
 #include <doctest/doctest.h>
+#include <kinetra/runtime/launcher.h>
 
 #include <algorithm>
 #include <array>
@@ -517,7 +518,7 @@ TEST_CASE("a floor that cannot be opened stands on the start screen and does not
 TEST_CASE("the panel's rows stay in the window, apart and large enough for a finger") {
     for (const Vec2 viewport :
          {desktop, phone, Vec2{844, 390}, Vec2{568, 320}, Vec2{320, 568}, Vec2{2560, 1440}})
-        for (const std::size_t rows : {std::size_t{2}, std::size_t{3}, std::size_t{4}}) {
+        for (const std::size_t rows : {std::size_t{2}, std::size_t{3}, std::size_t{4}, std::size_t{5}}) {
             CAPTURE(viewport.x);
             CAPTURE(viewport.y);
             CAPTURE(rows);
@@ -835,6 +836,8 @@ TEST_CASE("every new floor and copy stays while your floors cannot be listed") {
     screen.open("i4sim.screen.scene");
     screen.click("i4sim.floor.copy");
     change();
+    REQUIRE_FALSE(shows(*screen.session, "i4sim.screen.new_floor"));
+    screen.press_at(kinetra::MenuLayout(desktop, 2 * kinetra::MenuLayout::page_size).previous_page.center());
     screen.open("i4sim.screen.new_floor");
     CHECK(screen.session->status() == "Editing | MY FLOOR 2");
     change();

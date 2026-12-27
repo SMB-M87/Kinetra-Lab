@@ -1,7 +1,9 @@
 #pragma once
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/blueprint/scenario.h"
+#include "i4sim/simulation/detail/planning.h"
 #include "i4sim/simulation/events.h"
+#include "i4sim/simulation/planning_metrics.h"
 #include "i4sim/simulation/simulation.h"
 
 #include <kinetra/simulation/log.h>
@@ -25,6 +27,24 @@ struct MotionRunOptions {
     bool check_invariants{};
     kinetra::Log *log{};
     std::vector<ScenarioDisruption> disruptions{};
+    bool plan_only{};
+};
+
+struct PlanOnlyRun {
+    detail::PlanningCounts counts;
+    std::uint64_t conflicts{}, ends_taken{};
+
+    void add(const detail::PlanCheck &check, std::span<const detail::MoverPlan> plans, double now);
+};
+
+struct PlanningRun {
+    double longest_standstill{};
+    StandstillCount cycles, seals;
+    std::array<double, wait_cause_count> waiting_seconds{};
+    std::uint64_t replans{}, route_recoveries{}, corridor_recoveries{}, right_of_ways{}, make_ways{},
+        stranded{}, passing_timeouts{}, departures{};
+    std::uint64_t products{};
+    double empty_travel{};
 };
 
 struct MotionRun {
@@ -39,12 +59,16 @@ struct MotionRun {
     std::uint64_t unguarded_solves{};
     std::uint64_t measured_ticks{};
     double products_per_hour{}, waiting_seconds{}, active_goal_seconds{};
+    PlanningRun planning;
     std::array<std::uint64_t, 3> violations{};
     std::optional<std::uint64_t> first_violation_tick;
     std::string first_violation;
     double seconds{};
     std::vector<SimulationEvent> events;
     std::size_t disruptions{};
+    double turning_per_meter{}, peak_curvature{}, path_length_ratio{};
+    std::uint64_t measured_legs{}, smoothing_fallbacks{};
+    PlanOnlyRun plan_only;
 };
 
 MotionRun run_motion(Blueprint blueprint, std::uint32_t seed, const MotionSettings &settings,

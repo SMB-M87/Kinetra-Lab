@@ -1,7 +1,11 @@
 #include "world_drawing.h"
 
 #include "evo/inspection.h"
+#include "evo/overlays.h"
+#include "evo/presentation/births_deaths.h"
+#include "evo/presentation/ground_look.h"
 #include "evo/presentation/lab_view.h"
+#include "evo/presentation/road_look.h"
 
 #include <kinetra/runtime/bitmap_text.h>
 #include <kinetra/runtime/debug_shapes.h>
@@ -13,10 +17,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -28,15 +34,15 @@ using kinetra::Runtime;
 using kinetra::Vec2;
 
 namespace {
-constexpr Color border{0.25f, 0.30f, 0.22f}, floor_color{0.07f, 0.11f, 0.08f},
-    rock_color{0.30f, 0.31f, 0.34f}, eye_color{0.96f, 0.97f, 0.92f}, range_color{0.45f, 0.55f, 0.70f},
-    graph_color{0.40f, 0.75f, 0.95f}, hunter_core{0.06f, 0.02f, 0.03f}, rift_color{0.78f, 0.54f, 0.99f},
-    rift_floor{0.19f, 0.10f, 0.25f}, stone_color{0.94f, 0.71f, 0.36f}, wedge_color{1.f, 0.92f, 0.57f},
-    patch_color{0.11f, 0.20f, 0.11f}, camp_floor{0.13f, 0.12f, 0.09f}, glow_floor{0.20f, 0.13f, 0.06f},
-    soil_color{0.21f, 0.15f, 0.08f}, sprout_color{0.55f, 0.78f, 0.30f}, hut_wall{0.56f, 0.38f, 0.20f},
-    hut_roof{0.36f, 0.22f, 0.11f}, wheel_color{0.20f, 0.15f, 0.10f}, smoke_floor{0.11f, 0.11f, 0.12f},
-    smoke_color{0.52f, 0.52f, 0.56f}, brick_color{0.62f, 0.26f, 0.17f}, metal_color{0.66f, 0.72f, 0.80f},
-    water_color{0.11f, 0.27f, 0.42f}, shallow_color{0.25f, 0.47f, 0.60f}, far_floor{0.08f, 0.15f, 0.10f};
+constexpr Color border{0.25f, 0.30f, 0.22f}, rock_color{0.30f, 0.31f, 0.34f}, eye_color{0.96f, 0.97f, 0.92f},
+    range_color{0.45f, 0.55f, 0.70f}, graph_color{0.40f, 0.75f, 0.95f}, hunter_core{0.06f, 0.02f, 0.03f},
+    rift_color{0.78f, 0.54f, 0.99f}, rift_floor{0.19f, 0.10f, 0.25f}, stone_color{0.94f, 0.71f, 0.36f},
+    wedge_color{1.f, 0.92f, 0.57f}, patch_color{0.11f, 0.20f, 0.11f}, camp_floor{0.13f, 0.12f, 0.09f},
+    glow_floor{0.20f, 0.13f, 0.06f}, soil_color{0.21f, 0.15f, 0.08f}, sprout_color{0.55f, 0.78f, 0.30f},
+    hut_wall{0.56f, 0.38f, 0.20f}, hut_roof{0.36f, 0.22f, 0.11f}, wheel_color{0.20f, 0.15f, 0.10f},
+    smoke_floor{0.11f, 0.11f, 0.12f}, smoke_color{0.52f, 0.52f, 0.56f}, brick_color{0.62f, 0.26f, 0.17f},
+    metal_color{0.66f, 0.72f, 0.80f}, water_color{0.11f, 0.27f, 0.42f}, shallow_color{0.25f, 0.47f, 0.60f},
+    far_floor{0.08f, 0.15f, 0.10f};
 constexpr float ford_stone = 0.28f;
 constexpr float mark_brightness = 0.35f;
 constexpr float limb_shade = 0.55f;
@@ -107,11 +113,6 @@ std::span<const Run> drawing_runs(kinetra::SceneView view) {
     return by_height;
 }
 
-const Creature *creature_with(const World &world, std::uint32_t id) {
-    const auto &creatures = world.creatures();
-    const auto found = std::ranges::find(creatures, id, &Creature::id);
-    return found == creatures.end() ? nullptr : &*found;
-}
 }
 
 DebugLayers shown_layers(const Application &application) {
@@ -139,6 +140,82 @@ OverlayView overlay_view(const Application &application, kinetra::Aabb view) {
     return shown;
 }
 
+namespace {
+kinetra::Aabb on_land(const World &world, const kinetra::Aabb &area) {
+    if (world.open_terrain())
+        return area;
+    const auto land = world.bounds();
+    return {{std::max(area.min.x, land.min.x), std::max(area.min.y, land.min.y)},
+            {std::min(area.max.x, land.max.x), std::min(area.max.y, land.max.y)}};
+}
+
+std::optional<Grid> ground_cells(const Application &application, const kinetra::SceneCamera &eye) {
+    if (!application.sees(SeeLayer::ground))
+        return std::nullopt;
+    const auto &world = application.world();
+    float cell = world.settings().ground.cell;
+    while (cell * eye.camera().pixels_per_unit < ground_look::narrowest_cell)
+        cell *= 2;
+    return richness_grid(world, visible_floor(eye), cell);
+}
+}
+
+SoilParts soil_parts(const kinetra::SceneCamera &eye, const kinetra::Aabb &area,
+                     const std::array<float, 4> &pallor) {
+    const auto shown = kinetra::screen_bounds(eye, area, 0, 0);
+    const kinetra::Aabb window{{-1, -1}, eye.camera().viewport + Vec2{1, 1}};
+    if (!shown || !window.overlaps({shown->corner, shown->corner + shown->size}))
+        return {};
+    const auto parts = [](float one, float other, float pixels) {
+        const float useful = std::min(std::max(std::abs(one), std::abs(other)) / ground_look::blend_step,
+                                      pixels / ground_look::blend_pixels);
+        return 1 + static_cast<int>(std::min(useful, ground_look::finest_blend - 1.f));
+    };
+    return {parts(pallor[1] - pallor[0], pallor[3] - pallor[2], shown->size.x),
+            parts(pallor[2] - pallor[0], pallor[3] - pallor[1], shown->size.y)};
+}
+
+std::vector<ShownRoad> shown_roads(const Application &application, kinetra::Aabb floor) {
+    std::vector<ShownRoad> roads;
+    const auto view = floor.expanded({road_look::widest, road_look::widest});
+    for (const auto &line : application.road_lines().at(application.world().seconds())) {
+        auto points = line.points;
+        const auto count = points.size();
+        if (count < 2)
+            continue;
+        if (line.closed)
+            points.push_back(points.front());
+        const auto step = [&](std::size_t from, bool ahead) -> std::optional<std::size_t> {
+            if (from == (ahead ? count - (line.closed ? 0 : 1) : 0))
+                return line.closed ? std::optional(ahead ? 1 : count - 1) : std::nullopt;
+            return ahead ? from + 1 : from - 1;
+        };
+        const auto beside = [&](std::size_t at, bool ahead) {
+            auto other = step(at, ahead);
+            if (other && points[*other].at == points[at].at)
+                other = step(*other, ahead);
+            return points[other.value_or(at)].at;
+        };
+        const auto side = [&](std::size_t at) {
+            return kinetra::perpendicular(kinetra::normalized(beside(at, true) - beside(at, false)));
+        };
+        ShownRoad road;
+        for (std::size_t at = 1; at < points.size(); ++at) {
+            const auto &from = points[at - 1], &to = points[at];
+            if (from.at == to.at)
+                continue;
+            const kinetra::Aabb covered{{std::min(from.at.x, to.at.x), std::min(from.at.y, to.at.y)},
+                                        {std::max(from.at.x, to.at.x), std::max(from.at.y, to.at.y)}};
+            if (from.shown + to.shown > 0 && covered.overlaps(view))
+                road.parts.push_back({from, to, side(at - 1), side(at), !line.closed && at == 1,
+                                      !line.closed && at + 1 == points.size()});
+        }
+        if (!road.parts.empty())
+            roads.push_back(std::move(road));
+    }
+    return roads;
+}
+
 OverlayColors overlay_colors(const kinetra::ui::Theme &theme) {
     const auto &category = theme.colors.categories;
     return {category[2], category[3], category[7], category[1], theme.colors.danger, theme.colors.on};
@@ -160,8 +237,8 @@ std::optional<kinetra::Aabb> line_name_box(const kinetra::SceneCamera &eye, cons
     if (!pixel)
         return std::nullopt;
     const float scale = followed ? 2.f : 1.f;
-    const float radius =
-        settings.creature_radius * creature.body.size * line_ring_radii * eye.pixels_per_unit(top);
+    const float radius = settings.creature_radius * shown_size(creature, settings) * line_ring_radii *
+                         eye.pixels_per_unit(top);
     const Vec2 size{kinetra::text_width(name) * scale, 7 * scale};
     const auto corner = kinetra::overlay::snapped(*pixel - Vec2{size.x / 2, radius + size.y + 8});
     return kinetra::Aabb{corner, corner + size};
@@ -180,7 +257,7 @@ std::optional<kinetra::Aabb> first_child_text(const kinetra::SceneCamera &eye, c
 
 float first_child_height(const Application &application) {
     const auto &world = application.world();
-    const auto *child = creature_with(world, application.first_child()->id);
+    const auto *child = creature_with(world.creatures(), application.first_child()->id);
     return child ? creature_rise(*child, world.settings()).top() : 0;
 }
 
@@ -204,8 +281,9 @@ class WorldDrawing {
           world_(application.world()), settings_(world_.settings()), eye_(eye),
           flat_(eye.view().mode == kinetra::ViewMode::flat),
           floor_(visible_floor(eye, flat_ ? 0 : tallest_solid(settings_))), look_(look), overlays_(overlays),
-          layers_(shown_layers(application)), inspected_(application.inspected()),
-          solids_(flat_ ? revealed_solids(world_, floor_, pixels(soft_edge))
+          layers_(shown_layers(application)), ground_(ground_cells(application, eye)),
+          inspected_(application.inspected()),
+          solids_(flat_ ? solids_from_above(world_, look, floor_, pixels(soft_edge))
                         : ground_solids(world_, look, floor_)),
           camp_parts_(camp_parts(world_, flat_ ? CampLook::from_above : CampLook::standing,
                                  flame_flicker(world_.ticks(), runtime.theme().motion.flashes))) {}
@@ -215,6 +293,8 @@ class WorldDrawing {
             const auto scene = runtime_.scene(eye_.view());
             for (const Run run : drawing_runs(eye_.view())) {
                 draw_ground(run);
+                if (run.floor && ground_)
+                    draw_ground_lines();
                 for (const auto &creature : world_.creatures())
                     draw_creature(run, creature);
                 draw_debug_layers(run);
@@ -228,10 +308,13 @@ class WorldDrawing {
                     draw_split_ring();
             }
         }
+        if (ground_)
+            draw_ground_numbers();
         if (application_.one_line())
             draw_names();
         else
             draw_selected_name();
+        draw_newcomer_names();
         if (application_.one_line())
             draw_first_child();
     }
@@ -271,7 +354,7 @@ class WorldDrawing {
     template <class Visit> void each_tile(Visit visit) const {
         const auto &terrain = *world_.open_terrain();
         if (flat_)
-            terrain.each(floor_, visit);
+            look_.each_from_above(terrain, floor_, visit);
         else
             look_.each(terrain, floor_, visit);
     }
@@ -285,10 +368,16 @@ class WorldDrawing {
             if (const auto beyond = world_.beyond_rift())
                 box(*beyond, world_.has_regions() ? ground_by_night(world_, rift_floor) : rift_floor);
         }
+        const bool with_soil = world_.ground() && settings_.ground.mode == GroundMode::on;
+        if (run.floor && with_soil) {
+            draw_patches();
+            draw_soil();
+            draw_grass();
+        }
         draw_solids(run, {GroundKind::gate});
         if (run.floor) {
-            for (const auto &patch : world_.patches())
-                disc(patch.center, settings_.patch_radius, patch_color);
+            if (!with_soil)
+                draw_patches();
             draw_camp_grounds();
         }
         draw_solids(run, {GroundKind::rock});
@@ -302,6 +391,8 @@ class WorldDrawing {
                     box(water, water_color);
             if (world_.river())
                 draw_fords();
+            draw_bodies();
+            draw_births();
         }
         draw_solids(run, {GroundKind::food});
         draw_solids(run, {GroundKind::tool_stone});
@@ -351,6 +442,192 @@ class WorldDrawing {
         draw_plants(bounds);
     }
 
+    void draw_ground_lines() const {
+        const auto area = on_land(world_, ground_->bounds());
+        const auto first = ground_->bounds().min;
+        const float cell = ground_->cell_size(), width = pixels(ground_look::line_pixels);
+        for (int column = 0; column <= ground_->columns(); ++column) {
+            const float x = std::clamp(first.x + static_cast<float>(column) * cell, area.min.x, area.max.x);
+            renderer_.line({x, area.min.y}, {x, area.max.y}, width, ground_look::cell_line);
+        }
+        for (int row = 0; row <= ground_->rows(); ++row) {
+            const float y = std::clamp(first.y + static_cast<float>(row) * cell, area.min.y, area.max.y);
+            renderer_.line({area.min.x, y}, {area.max.x, y}, width, ground_look::cell_line);
+        }
+    }
+
+    void draw_ground_numbers() const {
+        const float half = ground_->cell_size() / 2;
+        const Vec2 side{half, 0};
+        for (std::size_t index = 0; index < ground_->size(); ++index) {
+            const auto whole = ground_->center(ground_->cell(index));
+            const auto center =
+                on_land(world_, {whole - Vec2{half, half}, whole + Vec2{half, half}}).center();
+            const auto left = eye_.screen(kinetra::at_height(center - side, 0)),
+                       right = eye_.screen(kinetra::at_height(center + side, 0)),
+                       middle = eye_.screen(kinetra::at_height(center, 0));
+            if (!left || !right || !middle ||
+                kinetra::distance(*left, *right) < ground_look::narrowest_number)
+                continue;
+            const float richness = ground_->values()[index];
+            const auto number = ground_look::percent(richness);
+            const Vec2 size = Vec2{kinetra::text_width(number), 7} * ground_look::number_scale;
+            kinetra::draw_text(runtime_, number, kinetra::overlay::snapped(*middle - size / 2),
+                               ground_look::number_scale, ground_look::number_color(richness));
+        }
+    }
+
+    void draw_patches() const {
+        for (const auto &patch : world_.patches())
+            disc(patch.center, settings_.patch_radius, patch_color);
+    }
+
+    void draw_soil() const {
+        const float cell = settings_.ground.cell;
+        const auto soil = richness_grid(world_, floor_.expanded({cell, cell}), cell);
+        if (!soil)
+            return;
+        const auto pallor = [&](int row, int column) {
+            return ground_look::pallor(soil->at({.row = std::clamp(row, 0, soil->rows() - 1),
+                                                 .column = std::clamp(column, 0, soil->columns() - 1)}));
+        };
+        const auto land = world_.open_terrain() ? floor_ : world_.bounds();
+        const auto pale = ground_by_night(world_, ground_look::pale);
+        const Vec2 first = soil->bounds().min - Vec2{cell / 2, cell / 2};
+        for (int row = 0; row <= soil->rows(); ++row)
+            for (int column = 0; column <= soil->columns(); ++column) {
+                const Vec2 corner = first + Vec2{static_cast<float>(column), static_cast<float>(row)} * cell;
+                blend_soil({corner, corner + Vec2{cell, cell}}, land, pale,
+                           {pallor(row - 1, column - 1), pallor(row - 1, column), pallor(row, column - 1),
+                            pallor(row, column)});
+            }
+    }
+
+    void blend_soil(const kinetra::Aabb &area, const kinetra::Aabb &land, Color pale,
+                    const std::array<float, 4> &corners) const {
+        if (std::ranges::max(corners) <= 0 || !area.overlaps(land))
+            return;
+        const auto [across, up] = soil_parts(eye_, area, corners);
+        if (across == 0 || up == 0)
+            return;
+        const auto size = area.max - area.min;
+        const Vec2 step{size.x / static_cast<float>(across), size.y / static_cast<float>(up)};
+        for (int row = 0; row < up; ++row)
+            for (int column = 0; column < across; ++column) {
+                const Vec2 low =
+                    area.min + Vec2{static_cast<float>(column) * step.x, static_cast<float>(row) * step.y};
+                const Vec2 share{(static_cast<float>(column) + .5f) / static_cast<float>(across),
+                                 (static_cast<float>(row) + .5f) / static_cast<float>(up)};
+                const kinetra::Aabb part{
+                    {std::max(low.x, land.min.x), std::max(low.y, land.min.y)},
+                    {std::min(low.x + step.x, land.max.x), std::min(low.y + step.y, land.max.y)}};
+                if (part.min.x < part.max.x && part.min.y < part.max.y)
+                    box(part, see_through(pale, kinetra::lerp(kinetra::lerp(corners[0], corners[1], share.x),
+                                                              kinetra::lerp(corners[2], corners[3], share.x),
+                                                              share.y)));
+            }
+    }
+
+    void draw_grass() const {
+        const auto color = ground_by_night(world_, births_deaths_look::grass_color);
+        for (const auto &blade : grass_blades(world_, eye_, floor_))
+            renderer_.line(blade.from, blade.to, blade.width, color);
+    }
+
+    void draw_capsule(const FallenBody &body, float inset, Color color) const {
+        namespace look = births_deaths_look;
+        const float half = body.half_width - inset;
+        const auto ends = body.core();
+        const kinetra::Rotation step{kinetra::radians(180.f / look::cap_parts)};
+        std::array<Vec2, 2 * std::size_t{look::cap_parts + 1}> outline;
+        std::size_t corner = 0;
+        for (const float way : {1.f, -1.f}) {
+            auto arm = body.side * (-half * way);
+            for (int part = 0; part <= look::cap_parts; ++part, arm = kinetra::rotated(arm, step))
+                outline[corner++] = ends[way > 0 ? 1 : 0] + arm;
+        }
+        renderer_.polygon(outline, color);
+    }
+
+    void draw_mark(const FallenBody &body, Color color) const {
+        namespace look = births_deaths_look;
+        const auto &mark = *body.mark;
+        const auto strokes = [&](std::span<const look::Stroke> lines) {
+            for (const auto &line : lines)
+                renderer_.line(mark.at(line.from), mark.at(line.to), mark.width, color);
+        };
+        switch (body.carcass.cause) {
+        case Cause::starved: {
+            const kinetra::Rotation step{kinetra::radians(360.f / look::circle_parts)};
+            Vec2 arm{look::circle_radius, 0};
+            for (int part = 0; part < look::circle_parts; ++part) {
+                const auto next = kinetra::rotated(arm, step);
+                renderer_.line(mark.at(arm), mark.at(next), mark.width, color);
+                arm = next;
+            }
+            return;
+        }
+        case Cause::aged:
+            strokes(look::hourglass);
+            return;
+        case Cause::caught:
+        case Cause::left:
+            strokes(look::scratches);
+            return;
+        }
+    }
+
+    void draw_bodies() const {
+        namespace look = births_deaths_look;
+        const auto bodies = fallen_bodies(application_, eye_, floor_);
+        for (const auto &body : bodies) {
+            const auto &carcass = body.carcass;
+            const auto rim = see_through(life_mark_color(life_end(carcass.cause)), body.strength);
+            if (body.detailed)
+                for (const float ahead : {look::leg_ahead, -look::leg_ahead}) {
+                    const auto hip =
+                        carcass.position + body.along * (ahead * body.half_length / look::half_length);
+                    renderer_.line(hip + body.side * body.half_width,
+                                   hip + body.side * (body.half_width + look::leg_length * body.radius),
+                                   look::leg_width * body.radius, rim);
+                }
+            draw_capsule(body, 0, rim);
+            const auto flesh = by_night(
+                world_, carcass.position,
+                scaled(mixed(creature_color(carcass.tribe, carcass.body), look::bone, look::paleness),
+                       look::dimness));
+            draw_capsule(body, look::rim * body.radius,
+                         see_through(flesh, look::body_opacity * body.strength));
+            if (!body.detailed)
+                continue;
+            if (carcass.role == Role::hunter)
+                draw_capsule(body, look::hollow * body.radius, see_through(hunter_core, body.strength));
+            const auto eye =
+                carcass.position + body.along * (body.half_length - body.half_width) +
+                body.along * ((look::eye_ahead - look::half_length + look::half_width) * body.radius);
+            const auto across = (body.along + body.side) * (look::eye_half * body.radius);
+            renderer_.line(eye - across, eye + across, look::eye_width * body.radius,
+                           see_through(look::closed_eye, body.strength));
+        }
+        for (const auto &body : bodies)
+            if (body.mark)
+                draw_mark(body, see_through(life_mark_color(life_end(body.carcass.cause)), body.strength));
+    }
+
+    void draw_births() const {
+        namespace look = births_deaths_look;
+        const bool lines = !application_.sees(SeeLayer::family);
+        for (const auto &child : young_children(application_, floor_)) {
+            if (lines && child.parent)
+                renderer_.line(*child.parent, child.at, pixels(look::parent_line_pixels),
+                               see_through(tribe_color(child.tribe), look::parent_line_opacity));
+            if (child.ring)
+                renderer_.ellipse_outline(child.at, {look::ring_radius, look::ring_radius}, 0,
+                                          pixels(look::ring_pixels),
+                                          see_through(look::ring_color, *child.ring));
+        }
+    }
+
     void draw_plants(kinetra::Aabb area) const {
         const auto *plants = world_.plants();
         if (!plants)
@@ -395,6 +672,7 @@ class WorldDrawing {
             disc(camp.center, settings_.fire_glow * 0.66f, scaled(warm_glow, flame));
             disc(camp.center, settings_.fire_glow * 0.4f, scaled(hearth_glow, flame));
         }
+        draw_roads();
         for (const auto &camp : world_.camps()) {
             disc(camp.center, settings_.camp_radius, camp_floor);
             circle_line(camp.center, settings_.camp_radius, tribe_color(camp.tribe));
@@ -411,6 +689,97 @@ class WorldDrawing {
                                 -.7f * settings_.field_radius},
                        .12f * settings_.creature_radius, sprout_color);
         }
+    }
+
+    void road_band(const RoadPart &part, float low_from, float high_from, float low_to, float high_to,
+                   Color color) const {
+        const std::array corners{part.from.at + part.from_side * low_from, part.to.at + part.to_side * low_to,
+                                 part.to.at + part.to_side * high_to,
+                                 part.from.at + part.from_side * high_from};
+        renderer_.polygon(corners, color);
+    }
+
+    void road_cap(Vec2 at, Vec2 side, float half, Color color) const {
+        constexpr std::size_t most_parts = 8;
+        constexpr float smallest_round_cap = 8;
+        const bool small = flat_ && 2 * half * runtime_.camera.pixels_per_unit < smallest_round_cap;
+        const auto parts = small ? most_parts / 2 : most_parts;
+        const kinetra::Rotation step{kinetra::radians(180.f / static_cast<float>(parts))};
+        std::array<Vec2, most_parts + 1> corners;
+        const auto outline = std::span(corners).first(parts + 1);
+        auto arm = side * half;
+        for (auto &corner : outline) {
+            corner = at + arm;
+            arm = kinetra::rotated(arm, step);
+        }
+        renderer_.polygon(outline, color);
+    }
+
+    void draw_roads() const {
+        namespace look = road_look;
+        const auto roads = shown_roads(application_, floor_);
+        const auto &rules = settings_.roads;
+        const auto each = [&](auto draw) {
+            for (const auto &road : roads)
+                for (const auto &part : road.parts)
+                    draw(part, (part.from.shown + part.to.shown) / 2, (part.from.wear + part.to.wear) / 2);
+        };
+        const auto dot = [&](Color color, float beyond) {
+            const auto by_night = ground_by_night(world_, color);
+            each([&](const RoadPart &part, float shown, float wear) {
+                if (shown <= 0 || wear >= rules.road_from)
+                    return;
+                const float half = look::trace_width / 2 + beyond;
+                const auto side = kinetra::perpendicular(kinetra::normalized(part.to.at - part.from.at));
+                const auto shaded = see_through(by_night, shown * color.a);
+                for (const auto dash : look::dashes) {
+                    const auto from = kinetra::lerp(part.from.at, part.to.at, dash.x),
+                               to = kinetra::lerp(part.from.at, part.to.at, dash.y);
+                    renderer_.line(from, to, 2 * half, shaded);
+                    road_cap(from, side, half, shaded);
+                    road_cap(to, -side, half, shaded);
+                }
+            });
+        };
+        dot(look::trace_rim, look::trace_rim_width);
+        dot(look::trace, 0);
+        const auto half_widths = [&](const RoadPart &part, float beyond) {
+            const auto half = [&](float wear) {
+                return (look::width(wear, rules) / 2 + beyond) * look::road_share(wear, rules);
+            };
+            return std::pair{half(part.from.wear), half(part.to.wear)};
+        };
+        const auto pave = [&](float beyond, auto color_of_wear) {
+            each([&](const RoadPart &part, float shown, float wear) {
+                const auto [from, to] = half_widths(part, beyond);
+                if (shown <= 0 || from + to <= 0)
+                    return;
+                const auto color = see_through(color_of_wear(wear), shown);
+                road_band(part, -from, from, -to, to, color);
+                if (part.starts)
+                    road_cap(part.from.at, part.from_side, from, color);
+                if (part.ends)
+                    road_cap(part.to.at, -part.to_side, to, color);
+            });
+        };
+        const auto rim = ground_by_night(world_, look::rim),
+                   new_road = ground_by_night(world_, look::new_road),
+                   busy_road = ground_by_night(world_, look::busy_road);
+        pave(look::rim_width, [&](float) { return rim; });
+        pave(0, [&](float wear) { return mixed(new_road, busy_road, look::use(wear, rules)); });
+        if (!shows_detail(look::rut_width / 2))
+            return;
+        const auto rut = ground_by_night(world_, look::rut);
+        each([&](const RoadPart &part, float shown, float) {
+            const auto [from, to] = half_widths(part, 0);
+            if (shown <= 0 || from + to <= 0)
+                return;
+            const float from_half = look::rut_width / 2 * look::road_share(part.from.wear, rules),
+                        to_half = look::rut_width / 2 * look::road_share(part.to.wear, rules);
+            for (const float aside : {-look::rut_aside, look::rut_aside})
+                road_band(part, from * aside - from_half, from * aside + from_half, to * aside - to_half,
+                          to * aside + to_half, see_through(rut, shown));
+        });
     }
 
     void draw_fords() const {
@@ -499,6 +868,16 @@ class WorldDrawing {
             return background;
         case PartKind::beam:
             return part.working ? wood_color : wheel_color;
+        case PartKind::store:
+            return road_look::store_wall;
+        case PartKind::store_roof:
+            return road_look::store_roof;
+        case PartKind::store_door:
+            return road_look::store_door;
+        case PartKind::store_empty:
+            return road_look::store_empty;
+        case PartKind::store_full:
+            return road_look::store_full;
         case PartKind::spark:
             return flame_color;
         case PartKind::held_wedge:
@@ -523,6 +902,8 @@ class WorldDrawing {
             return;
         if (part.is_round)
             runtime_.solids().circle(part.center, part.half_extents.x, part.rise, color_of(part));
+        else if (part.is_gable)
+            runtime_.solids().polygon(part.gable(), part.rise, color_of(part));
         else
             runtime_.solids().box(part.center, part.half_extents, 0, part.rise, color_of(part));
     }
@@ -622,7 +1003,7 @@ class WorldDrawing {
         for (const auto &creature : world_.creatures()) {
             if (!visible.overlaps({creature.position, creature.position}))
                 continue;
-            const float own = reach * creature.body.size;
+            const float own = reach * creature.body.size * scale_of(creature, settings_).grown;
             if (run.over && layers_.velocity) {
                 const auto on_top = runtime_.raised(creature_rise(creature, settings_).top());
                 kinetra::draw_debug_arrow(
@@ -637,7 +1018,7 @@ class WorldDrawing {
             if (layers_.senses)
                 circle_line(creature.position, own, see_through(range_color, strength));
             if (layers_.goals)
-                if (const auto goal = world_.attractor_of(creature))
+                if (const auto goal = world_.goal_of(creature))
                     renderer_.line(creature.position, *goal, pixels(1),
                                    see_through(attractor_color, strength));
         }
@@ -748,7 +1129,7 @@ class WorldDrawing {
             if (share < 0.5f ? low_off : full_off)
                 continue;
             const auto on_top = runtime_.raised(creature_rise(creature, settings_).top());
-            disc(application_.drawn(creature).position, 0.4f * radius * creature.body.size,
+            disc(application_.drawn(creature).position, 0.4f * radius * shown_size(creature, settings_),
                  mixed(colors.low, colors.full, share));
         }
     }
@@ -756,17 +1137,19 @@ class WorldDrawing {
     void draw_inspected(Run run) const {
         const auto at = application_.drawn(*inspected_).position;
         const float radius = settings_.creature_radius * inspected_->body.size;
+        const float shown = settings_.creature_radius * shown_size(*inspected_, settings_);
         if (application_.lab() || application_.debug) {
             draw_listeners(run);
             if (run.floor) {
-                if (const auto attractor = world_.attractor_of(*inspected_))
-                    renderer_.line(at, *attractor, pixels(1.5f), attractor_color);
-                circle_line(at, radius * (1 + settings_.sense.radii), range_color);
+                if (const auto goal = world_.goal_of(*inspected_))
+                    renderer_.line(at, *goal, pixels(1.5f), attractor_color);
+                circle_line(at, radius * scale_of(*inspected_, settings_).grown * (1 + settings_.sense.radii),
+                            range_color);
             }
         }
         if (run.over) {
             const auto on_top = runtime_.raised(creature_rise(*inspected_, settings_).top());
-            circle_line(at, radius * selection_ring, selection_color);
+            circle_line(at, shown * selection_ring, selection_color);
         }
     }
 
@@ -797,18 +1180,27 @@ class WorldDrawing {
         const auto &colors = runtime_.theme().colors;
         const auto on_top = runtime_.raised(creature_rise(*ringed, settings_).top());
         draw_ring(runtime_, application_.drawn(*ringed).position,
-                  settings_.creature_radius * ringed->body.size * line_ring_radii,
+                  settings_.creature_radius * shown_size(*ringed, settings_) * line_ring_radii,
                   split_share(settings_, *ringed), line_ring_pixels, colors.accent,
                   scaled(colors.border, 0.8f));
     }
 
     void draw_selected_name() const {
         const auto name = application_.selected_name();
-        if (inspected_ && !name.empty())
+        if (inspected_ && !name.empty() && carried_name(world_, inspected_->id).empty())
             kinetra::draw_debug_label(
                 runtime_, eye_,
                 kinetra::at_height(inspected_->position, creature_rise(*inspected_, settings_).top()), name,
                 selection_color, name_offset);
+    }
+
+    void draw_newcomer_names() const {
+        each_newcomer_name(
+            application_, eye_,
+            [&](std::string_view name, const kinetra::Aabb &box, bool followed, std::uint32_t) {
+                kinetra::draw_text(runtime_, name, box.min, followed ? 2.f : 1.f,
+                                   runtime_.theme().colors.bright);
+            });
     }
 
     void draw_names() const {
@@ -851,6 +1243,7 @@ class WorldDrawing {
     TerrainLook &look_;
     const OverlayView *overlays_;
     DebugLayers layers_;
+    std::optional<Grid> ground_;
     const Creature *inspected_;
     std::vector<GroundSolid> solids_;
     std::vector<CampPart> camp_parts_;

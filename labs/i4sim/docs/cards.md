@@ -95,7 +95,7 @@ try: Press F to fit the floor, then zoom in on a junction.
 
 The status strip at the bottom left shows the run's totals and its motion settings on a panel, each row wrapping where the window is narrow; a counter of a policy shows only while the policy is on.
 
-While the on-screen controls show, all the HUD's text starts a margin past the control on the left and stays in the room between the controls (`hud_place`), scaled down only where a single counter, the selected producer or the scenario's description would not fit; the strip keeps that size and wraps its rows onto more lines, so on a phone it takes more lines rather than smaller text. A message shows on a card under the toolbar, at the top centre (full width on a phone) and below the recovery panel while that panel would cover it, and fades after a few seconds. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, even once it slides off, and a tap beside them plays as anywhere else. A drag pans by where it began: one from the floor, by finger or mouse, keeps panning while it crosses a panel. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) leaves, and on its error page confirm (Enter or Space) retries.
+While the on-screen controls show, all the HUD's text starts a margin past the control on the left and stays in the room between the controls (`hud_place`), scaled down only where a single counter, the selected producer or the scenario's description would not fit; the strip keeps that size and wraps its rows onto more lines, so on a phone it takes more lines rather than smaller text. A message shows on a card under the toolbar, at the top centre (full width on a phone) and below the recovery panel while that panel would cover it, and fades after a few seconds. Debug Mode, the debug menu, the layers and the inspector stay mouse and keyboard; a finger that lands on the debug menu or the inspector reaches neither the floor nor a touch control below the panel, even once it slides off, and a tap beside them plays as anywhere else. A drag pans by where it began: one from the floor, by finger or mouse, keeps panning while it crosses a panel. The blueprint screen reads Kinetra's overlay actions: back (Escape) or menu (M) closes the message about a refused file and else leaves, and on its error page confirm (Enter or Space) retries.
 
 ```card id=i4sim.hud.time
 title: Time
@@ -227,7 +227,7 @@ try: Right-click a busy producer to block it and watch the movers reroute.
 title: Scene description
 what: What the showcase scene shows.
 why: A showcase scene is a small blueprint with its own setup that plays and repeats.
-try: Pick another in BLUEPRINTS: the showcase scenes come after NEW FLOOR and your own floors.
+try: Pick another in BLUEPRINTS: the scenes come after NEW FLOOR, OPEN A FILE and your own floors.
 ```
 
 ```card id=i4sim.hud.run
@@ -239,9 +239,9 @@ try: Turn on PATHS first, then press RUN.
 
 ```card id=i4sim.hud.edit
 title: Edit button
-what: Stops this run and opens its floor in the editor. RUN there starts it again from 0:00.
-why: A shipped floor becomes a copy of yours at your first change, so the original stays as it is.
-try: Add a mover to a floor that runs, then press RUN.
+what: Opens this run's floor in the editor. A run that can go on pauses, and CONTINUE resumes it.
+why: A finished run, or one at 0:00 or with a scenario, has RUN only. A shipped floor is copied.
+try: Add a mover to a floor that runs, then press CONTINUE.
 ```
 
 ## Layers
@@ -833,7 +833,7 @@ try: Open the report after a few minutes, then again later, and compare.
 ```card id=i4sim.report.screen
 title: End report
 what: Products finished, throughput, the busiest places, the longest waits and the stalls.
-why: It shows the same numbers that batch mode writes to summary.json.
+why: Batch mode writes the same numbers to summary.json. The top says when the floor changed.
 try: Run a blueprint to its time cap, or press P at any moment.
 ```
 
@@ -882,7 +882,7 @@ The editor opens from NEW FLOOR on the blueprint screen; its state without drawi
 
 ```card id=i4sim.editor.edit
 title: Edit
-what: You are editing: the floor stands still, and nothing runs until you press RUN.
+what: You are editing: the floor stands still, and nothing runs until you press RUN or CONTINUE.
 why: A floor is easier to change while nothing moves on it.
 try: Change one thing, press RUN and look.
 ```
@@ -894,10 +894,17 @@ why: Every change saves it by itself. When that fails, this line says why, and i
 try: Make one change and read what stands beside the name.
 ```
 
+```card id=i4sim.editor.paused
+title: The run is paused
+what: When you paused the run. Movers and orders stay where they are until you press CONTINUE.
+why: The floor changes under a run that keeps its orders. Only the floor is saved, not the run.
+try: Draw a wall where the movers drive, then press CONTINUE.
+```
+
 ```card id=i4sim.editor.stopped
 title: The run stopped
 what: When you stopped the run. Every mover is back at its start, and nothing of that run is kept.
-why: A changed floor is another floor, so its run starts at the beginning.
+why: A run that is over or that plays a scenario cannot go on, so the next one starts at 0:00.
 try: Change one thing and press RUN FROM 0:00.
 ```
 
@@ -1013,11 +1020,32 @@ why: A floor without a problem in the list can still get stuck: the list does no
 try: Run it for a minute, then come back with EDIT in the top bar.
 ```
 
+```card id=i4sim.editor.continue
+title: Continue
+what: Goes on with the paused run on the floor as it is now: same clock, same orders, same movers.
+why: You see what one change does to a floor at work, without a wait until it is busy again.
+try: Copy the station with the longest queue, then press CONTINUE.
+```
+
+```card id=i4sim.editor.from_start
+title: From 0:00
+what: Starts your floor again at 0:00, with every mover at its start. The paused run is gone.
+why: Two floors compare fairly only when both runs start at the beginning.
+try: Change one thing, press it and read the report after the same time.
+```
+
 ```card id=i4sim.editor.piece
 title: The selected piece
 what: What you selected, what it does, and what you can do with it.
 why: The yellow outline shows the piece; a station's dashed square shows where a mover stops.
 try: Click another piece.
+```
+
+```card id=i4sim.editor.deletion
+title: What a deletion does
+what: What happens to the orders at this piece of a paused run when you delete it.
+why: No order gets lost: it goes to another station or mover, or waits until one can take it.
+try: Select a busy station and read where its orders go before you delete it.
 ```
 
 ```card id=i4sim.editor.turn
@@ -1064,16 +1092,16 @@ try: Click it and look for the red cell.
 
 ```card id=i4sim.editor.status
 title: What is on the floor
-what: What is on the floor: stations, movers, problems and, in a wide window, walls.
+what: Stations, movers and problems; in a wide window also walls, or the orders of a paused run.
 why: The numbers explain a run: one Viper for six movers is soon a queue.
 try: Copy a mover and watch the number.
 ```
 
 ```card id=i4sim.editor.leave
 title: Blueprints
-what: Back to the list of floors. Your floor stays in it once you changed something.
+what: Back to the list of floors, with yours once you changed something. A paused run ends here.
 why: A floor you only looked at is not saved, so the list holds no copies of the first floor.
-try: Go back and find your floor right after NEW FLOOR.
+try: Go back and find your floor right after OPEN A FILE.
 ```
 
 ```card id=i4sim.editor.back
@@ -1111,6 +1139,13 @@ title: New floor
 what: Opens the editor with a small floor that already runs.
 why: You start from something that works and change it, instead of from an empty floor.
 try: Open it and press RUN before you change anything.
+```
+
+```card id=i4sim.screen.open_file
+title: Open a file
+what: Makes a floor of your own from a blueprint file. You can also drop the file here.
+why: SAVE AS FILE on a floor's panel makes such a file, so you can swap floors.
+try: Save a floor as a file and open it again.
 ```
 
 ```card id=i4sim.screen.own
@@ -1167,6 +1202,13 @@ title: The new name
 what: Type the name, at most 30 characters. Enter keeps it, Esc does not.
 why: Two of your floors cannot have the same name.
 try: Name it after what you changed.
+```
+
+```card id=i4sim.floor.save_file
+title: Save as file
+what: Saves this floor as a blueprint file in your Downloads folder.
+why: Anyone with i4sim can drop the file on this screen and has your floor.
+try: Send the file to somebody and compare your runs.
 ```
 
 ```card id=i4sim.floor.delete

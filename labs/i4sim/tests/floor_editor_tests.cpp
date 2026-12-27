@@ -1,4 +1,7 @@
 #include "i4sim/presentation/detail/floor_editor.h"
+#include "i4sim/presentation/detail/floor_editor_style.h"
+#include "i4sim/presentation/theme.h"
+#include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/floor_screen.h"
 #include "kinetra_lab/testing/explain_session.h"
 
@@ -12,6 +15,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <random>
 #include <string>
@@ -51,19 +55,29 @@ Blueprint walled_in() {
     return draft.recorded();
 }
 
+std::shared_ptr<const Simulation> run_for(int ticks) {
+    Simulation run(starting_floor("MY FLOOR 1"), 42);
+    run.run();
+    for (int i = 0; i < ticks; ++i)
+        run.tick();
+    return std::make_shared<const Simulation>(std::move(run));
+}
+
 struct Desk {
     Vec2 viewport;
     bool touch{};
     FloorEditor editor{starting_floor("MY FLOOR 1")};
     SyntheticInput input{};
-    bool ran{};
+    bool ran{}, went_on{};
     float density{1};
 
     void frame(int count = 1) {
         for (int i = 0; i < count; ++i) {
             auto next = input.next_frame();
             next.density = density;
-            ran = editor.update(next, viewport, GifButton::shown, 1.0 / 60).run || ran;
+            const auto event = editor.update(next, viewport, GifButton::shown, 1.0 / 60);
+            ran = event.run || ran;
+            went_on = event.go_on || went_on;
         }
     }
     FloorEditorLayout layout() const { return {viewport, GifButton::shown}; }
@@ -119,8 +133,8 @@ void check_controls(const FloorEditor &editor, Vec2 viewport) {
     for (const auto gif : {GifButton::shown, GifButton::hidden}) {
         const auto layout = editor.layout(viewport, gif);
         std::vector<Rect> places{layout.edit, layout.name, layout.floor};
-        if (layout.stopped)
-            places.push_back(*layout.stopped);
+        if (layout.run_line)
+            places.push_back(*layout.run_line);
         if (layout.wide)
             places.push_back(layout.status);
         const auto controls = editor.controls(viewport, gif);
@@ -137,13 +151,13 @@ void check_controls(const FloorEditor &editor, Vec2 viewport) {
             for (std::size_t j = 0; j < i; ++j)
                 CHECK_MESSAGE(!overlap(places[i], places[j]), i << " lies over " << j);
         }
-        if (const auto list = problem_list(layout, editor.draft())) {
+        if (const auto list = editor.problems(layout)) {
             CHECK(list->panel.bottom() <= layout.side.bottom() + 0.01f);
             CHECK(list->rows.size() + list->hidden == editor.draft().problems().size());
             for (const auto &row : list->rows)
                 CHECK(row.rect.bottom() <= list->panel.bottom());
         }
-        if (const auto card = piece_card(layout, editor.draft()))
+        if (const auto card = editor.card(layout))
             CHECK(card->panel.bottom() <= layout.side.bottom() + 0.01f);
     }
 }
@@ -183,7 +197,7 @@ TEST_CASE("the line about the stopped run makes room beside every name, and leav
             FloorEditor editor(starting_floor(name));
             editor.label({name, "saved until you close the program", FloorKept::lost});
             const auto before = editor.layout(viewport, GifButton::shown);
-            CHECK_FALSE(before.stopped.has_value());
+            CHECK_FALSE(before.run_line.has_value());
             CHECK(editor.stopped_text().empty());
             CHECK(editor.run_label() == "RUN");
             editor.run_stopped(42.7);
@@ -191,7 +205,7 @@ TEST_CASE("the line about the stopped run makes room beside every name, and leav
             CHECK(editor.run_label() == "RUN FROM 0:00");
             check_controls(editor, viewport);
             const auto after = editor.layout(viewport, GifButton::shown);
-            REQUIRE(after.stopped.has_value());
+            REQUIRE(after.run_line.has_value());
             CHECK(after.floor.bottom() == doctest::Approx(before.floor.bottom()));
             CHECK(after.side.top() == doctest::Approx(before.side.top()));
             CHECK(after.run.top() == doctest::Approx(before.run.top()));
@@ -216,6 +230,232 @@ TEST_CASE("the line about the stopped run reads its time as a clock, and RUN war
     broken.run_stopped(42);
     REQUIRE_FALSE(broken.draft().problems().empty());
     CHECK(broken.run_label() == "RUN ANYWAY");
+}
+
+TEST_CASE("a paused run puts CONTINUE in RUN's place with FROM 0:00 beside it, at every size") {
+    const auto run = run_for(2000);
+    for (const Vec2 viewport : {desktop, phone, Vec2{1920, 1080}, Vec2{844, 390}, Vec2{1024, 768},
+                                Vec2{768, 1024}, Vec2{360, 640}, Vec2{320, 568}, Vec2{412, 915}})
+        for (const auto &name : {std::string("MY FLOOR 1"), std::string(30, 'W')}) {
+            CAPTURE(viewport.x);
+            FloorEditor editor(starting_floor(name));
+            editor.label({name, "saved until you close the program", FloorKept::lost});
+            const auto before = editor.layout(viewport, GifButton::shown);
+            editor.hold_run(run);
+            check_controls(editor, viewport);
+            const auto after = editor.layout(viewport, GifButton::shown);
+            REQUIRE((after.run_line && after.from_start));
+            CHECK(after.run.right() == doctest::Approx(before.run.right()));
+            CHECK(after.run.top() == doctest::Approx(before.run.top()));
+            CHECK(after.floor.bottom() == doctest::Approx(before.floor.bottom()));
+            const auto controls = editor.controls(viewport, GifButton::shown);
+            const auto button = [&](EditorButton wanted) {
+                const auto found = std::ranges::find(controls, wanted, &EditorControl::button);
+                REQUIRE(found != controls.end());
+                return *found;
+            };
+            CHECK(button(EditorButton::go_on).card == "i4sim.editor.continue");
+            CHECK(button(EditorButton::go_on).rect.left() == after.run.left());
+            CHECK(button(EditorButton::run).card == "i4sim.editor.from_start");
+            CHECK(button(EditorButton::run).rect.left() == after.from_start->left());
+            if (viewport == phone) {
+                const std::array row{after.undo, after.redo, *after.from_start, after.run};
+                const std::array wide{66.f, 66.f, 98.f, 126.f};
+                for (std::size_t i = 0; i < row.size(); ++i) {
+                    CHECK(row[i].size.x == doctest::Approx(wide[i]));
+                    CHECK(row[i].size.y == doctest::Approx(48));
+                }
+            }
+            editor.let_run_go();
+            const auto gone = editor.layout(viewport, GifButton::shown);
+            CHECK_FALSE((gone.run_line || gone.from_start));
+            CHECK(gone.run.left() == doctest::Approx(before.run.left()));
+        }
+}
+
+TEST_CASE("the words of a paused run give its time and the orders that movers carry") {
+    const auto run = run_for(2000);
+    const auto carried = std::ranges::count_if(run->fleet().movers,
+                                               [](const auto &mover) { return mover.product.has_value(); });
+    REQUIRE(carried > 1);
+    FloorEditor editor(starting_floor("MY FLOOR 1"));
+    editor.run_stopped(3);
+    editor.hold_run(run);
+    CHECK(editor.stopped_text().empty());
+    CHECK(editor.paused_text() == "Paused at 0:10.");
+    CHECK(editor.run_label() == "CONTINUE");
+    CHECK(editor.status() ==
+          "EDITING, PAUSED AT 0:10 4 STATIONS 3 MOVERS " + std::to_string(carried) + " ORDERS UNDER WAY");
+    CHECK(editor.counts() == "4 stations, 3 movers");
+    editor.run_stopped(3);
+    CHECK(editor.paused_text().empty());
+    CHECK(editor.run_label() == "RUN FROM 0:00");
+}
+
+TEST_CASE("a paused run's mover is taken where it stands now, and CONTINUE and FROM 0:00 are two events") {
+    const auto run = run_for(2000);
+    for (Desk desk : desks) {
+        CAPTURE(desk.viewport.x);
+        CAPTURE(desk.touch);
+        desk.editor.hold_run(run);
+        const auto view = desk.editor.layout(desk.viewport, GifButton::shown);
+        for (std::size_t i = 0; i < run->fleet().movers.size(); ++i) {
+            CAPTURE(i);
+            desk.tap(desk.editor.screen_point(view, run->fleet().movers[i].body.position));
+            REQUIRE(desk.editor.draft().selected().has_value());
+            CHECK(*desk.editor.draft().selected() == Piece{PieceKind::mover, i});
+        }
+        desk.push(EditorButton::go_on);
+        CHECK(desk.went_on);
+        CHECK_FALSE(desk.ran);
+        desk.went_on = false;
+        desk.push(EditorButton::run);
+        CHECK(desk.ran);
+        CHECK_FALSE(desk.went_on);
+        CHECK_FALSE(desk.editor.draft().can_undo());
+    }
+}
+
+TEST_CASE("the forecast is asked once for a selection and once for a change, never every frame") {
+    const auto run = run_for(2000);
+    Desk desk{desktop};
+    desk.frame(5);
+    desk.tap(desk.at(desk.floor().producers.at(0).position));
+    CHECK(desk.editor.notes_asked() == 0);
+    desk.editor.hold_run(run);
+    CHECK(desk.editor.notes_asked() == 1);
+    desk.frame(60);
+    CHECK(desk.editor.notes_asked() == 1);
+    const auto place = [&](Vec2 at) {
+        return desk.editor.screen_point(desk.editor.layout(desktop, GifButton::shown), at);
+    };
+    desk.tap(place(desk.floor().producers.at(1).position));
+    REQUIRE(desk.editor.draft().selected() == Piece{PieceKind::station, 1});
+    desk.frame(60);
+    CHECK(desk.editor.notes_asked() == 2);
+    desk.push(EditorButton::wider);
+    desk.frame(60);
+    CHECK(desk.editor.notes_asked() == 3);
+    desk.push(EditorButton::close);
+    desk.frame(60);
+    CHECK(desk.editor.notes_asked() == 3);
+    CHECK_FALSE(desk.editor.note().has_value());
+    desk.editor.let_run_go();
+    desk.frame(60);
+    CHECK(desk.editor.notes_asked() == 3);
+}
+
+TEST_CASE("the card of a busy piece keeps up with deletions and UNDO, and goes with the run") {
+    const auto run = run_for(2000);
+    for (Desk desk : desks) {
+        CAPTURE(desk.viewport.x);
+        CAPTURE(desk.touch);
+        desk.editor.hold_run(run);
+        const auto view = desk.editor.layout(desk.viewport, GifButton::shown);
+        const auto &movers = run->fleet().movers;
+        const auto carrier =
+            std::ranges::find_if(movers, [](const auto &mover) { return mover.product.has_value(); });
+        REQUIRE(carrier != movers.end());
+        desk.tap(desk.editor.screen_point(view, carrier->body.position));
+        REQUIRE(desk.editor.note().has_value());
+        CHECK(desk.editor.note()->title == "Carries an order.");
+        const auto card = desk.editor.card(view).value();
+        REQUIRE(card.note.has_value());
+        CHECK(card.note->title == std::vector<std::string>{"Carries an order."});
+        desk.push(EditorButton::remove);
+        CHECK_FALSE(desk.editor.note().has_value());
+        CHECK(desk.floor().movers.size() == movers.size() - 1);
+        desk.push(EditorButton::undo);
+        desk.tap(desk.editor.screen_point(view, carrier->body.position));
+        REQUIRE(desk.editor.note().has_value());
+        CHECK(desk.editor.note()->title == "Carries an order.");
+        desk.editor.let_run_go();
+        CHECK_FALSE(desk.editor.note().has_value());
+    }
+}
+
+TEST_CASE("whatever the card says fits in it, with its buttons in reach, at every size") {
+    constexpr std::array answers{OrderNext::goes_to_station,     OrderNext::waits_for_station,
+                                 OrderNext::no_station,          OrderNext::waits_for_repair,
+                                 OrderNext::no_station_in_reach, OrderNext::makes_way_first,
+                                 OrderNext::next_free_mover,     OrderNext::no_mover};
+    std::vector<PieceNote> notes;
+    const auto add = [&](PieceKind kind, const std::vector<OrderForecast> &orders) {
+        notes.push_back(note_about({kind, orders}));
+        notes.push_back(note_about({kind, orders, true, true}));
+    };
+    const auto long_name = [](char last) { return std::string(99, 'W') + last; };
+    add(PieceKind::station, {});
+    for (const auto first : answers) {
+        add(PieceKind::mover, {{1, first, long_name('1')}});
+        add(PieceKind::station, std::vector<OrderForecast>(12, {1, first, long_name('1')}));
+        for (const auto second : answers)
+            add(PieceKind::station, {{1, first, long_name('1')},
+                                     {2, second, long_name('2')},
+                                     {3, OrderNext::goes_to_station, long_name('3')}});
+    }
+    FloorEditor editor(starting_floor(std::string(30, 'W')));
+    editor.hold_run(run_for(200));
+    FloorDraft chosen(starting_floor("MY FLOOR 1"));
+    chosen.select(Piece{PieceKind::station, 0});
+    for (const Vec2 viewport :
+         {desktop, phone, Vec2{844, 390}, Vec2{320, 568}, Vec2{320, 480}, Vec2{390, 600}, Vec2{900, 600},
+          Vec2{1920, 1080}, Vec2{768, 1024}, Vec2{412, 915}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        const auto layout = editor.layout(viewport, GifButton::shown);
+        const float unit = layout.unit, body = editor_style::body * unit;
+        for (const auto &note : notes) {
+            CAPTURE(note.detail);
+            const auto card = piece_card(layout, chosen, note).value();
+            REQUIRE(card.note.has_value());
+            const Rect box = card.note->rect;
+            const auto lines = card.note->title.size() + card.note->detail.size();
+            float widest = 0;
+            for (const auto *words : {&card.note->title, &card.note->detail})
+                for (const auto &line : *words)
+                    widest = std::max(widest, kinetra::text_width(line) * body);
+            const bool fits = card.panel.bottom() <= layout.side.bottom() + 0.01f &&
+                              float(lines) * editor_style::line * unit <= box.size.y + 0.01f &&
+                              widest <= box.size.x - 20 * unit + 0.5f && box.top() > card.close.bottom() &&
+                              card.panel.contains(box.corner) && box.right() < card.panel.right();
+            CHECK(fits);
+            for (const Rect button : {card.turn, card.copy, card.remove})
+                if (button.top() < box.bottom() || button.bottom() > card.panel.bottom())
+                    FAIL_CHECK("a button lies outside its place");
+        }
+    }
+}
+
+TEST_CASE("the problem list stays in its place below a card with a long note") {
+    const auto long_name = [](char last) { return std::string(99, 'W') + last; };
+    const auto note = note_about({PieceKind::station,
+                                  {{1, OrderNext::goes_to_station, long_name('1')},
+                                   {2, OrderNext::goes_to_station, long_name('2')},
+                                   {3, OrderNext::waits_for_repair, ""}},
+                                  true,
+                                  true});
+    Blueprint floor = walled_in();
+    std::erase_if(floor.producers, [](const auto &producer) { return producer.model != Model::kuka; });
+    FloorDraft draft(floor);
+    draft.select(Piece{PieceKind::station, 0});
+    REQUIRE(draft.problems().size() == 4);
+    const FloorEditor editor(floor);
+    for (const Vec2 viewport : {desktop, Vec2{844, 390}, Vec2{900, 600}, Vec2{1920, 1080}, Vec2{1024, 768}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        const auto layout = editor.layout(viewport, GifButton::shown);
+        REQUIRE(layout.wide);
+        const auto card = piece_card(layout, draft, note);
+        const auto list = problem_list(layout, draft, card);
+        if (!list)
+            continue;
+        CHECK_FALSE(overlap(card->panel, list->panel));
+        CHECK(list->panel.bottom() <= layout.side.bottom() + 0.01f);
+        CHECK(list->rows.size() + list->hidden == draft.problems().size());
+        for (const auto &row : list->rows)
+            CHECK(row.rect.bottom() <= list->panel.bottom());
+    }
 }
 
 TEST_CASE("mouse and touch place, move, draw and undo at both sizes") {
@@ -429,7 +669,7 @@ TEST_CASE("a problem that stops a station is listed before the missing stations,
     REQUIRE(!problem_text(floor, problems.front()).stops);
     for (const Vec2 viewport : {desktop, phone}) {
         CAPTURE(viewport.x);
-        const auto list = problem_list({viewport, GifButton::shown}, editor.draft());
+        const auto list = editor.problems({viewport, GifButton::shown});
         REQUIRE(list);
         REQUIRE(list->rows.size() >= 2);
         CHECK(list->rows.front().stops);
@@ -863,7 +1103,8 @@ TEST_CASE("each RUN starts the floor as it is now") {
         screen.click(piece);
         screen.click("i4sim.editor.delete");
         CHECK(stations() == before - 1);
-        screen.click("i4sim.editor.run");
+        const std::string_view from_start = "i4sim.editor.from_start";
+        screen.click(shows(*screen.session, from_start) ? from_start : "i4sim.editor.run");
         CHECK(screen.session->status() == "MY FLOOR 1 | RUNNING");
         const auto running =
             std::ranges::count_if(screen.session->explained().entries(),
@@ -994,12 +1235,12 @@ TEST_CASE("on a phone the card of a piece takes the place of the problems, and t
 }
 
 TEST_CASE(
-    "a finger on the second card and Enter load the first scene, at the places that the web check taps") {
+    "a finger on the third card and Enter load the first scene, at the places that the web check taps") {
     for (const Vec2 viewport : {phone, Vec2{844, 390}}) {
         CAPTURE(viewport.x);
         Screen screen(viewport);
-        screen.input.touch_tap(1, viewport.x > viewport.y ? Vec2{viewport.x * 0.4f, viewport.y * 0.5f}
-                                                          : Vec2{viewport.x * 0.65f, viewport.y * 0.4f});
+        screen.input.touch_tap(1, viewport.x > viewport.y ? Vec2{viewport.x * 0.6f, viewport.y * 0.5f}
+                                                          : Vec2{viewport.x * 0.35f, viewport.y * 0.6f});
         screen.frames(10);
         screen.input.tap(Key::enter);
         screen.frames(10);
@@ -1018,4 +1259,92 @@ TEST_CASE("a button of the editor clicks once, and a press on the floor is silen
     CHECK(screen.session->sounds().size() == before);
     screen.click("i4sim.editor.columns");
     CHECK(screen.session->sounds().size() == before + 1);
+}
+
+TEST_CASE("CONTINUE and FROM 0:00 lie over nothing in any window, with a piece chosen and with problems") {
+    const auto run = run_for(200);
+    for (const bool chosen : {false, true})
+        for (const bool broken : {false, true}) {
+            CAPTURE(chosen);
+            CAPTURE(broken);
+            Desk desk{desktop};
+            desk.editor = FloorEditor(starting_floor(std::string(30, 'W')));
+            desk.editor.hold_run(run);
+            const auto choose = [&desk](std::size_t station) {
+                const auto view = desk.editor.layout(desktop, GifButton::shown);
+                desk.tap(desk.editor.screen_point(view, desk.floor().producers.at(station).position));
+                REQUIRE(desk.editor.draft().selected().has_value());
+            };
+            if (broken) {
+                choose(0);
+                desk.push(EditorButton::remove);
+                REQUIRE_FALSE(desk.editor.draft().problems().empty());
+            }
+            if (chosen)
+                choose(1);
+            REQUIRE(desk.editor.draft().selected().has_value() == chosen);
+            for (float width = 320; width <= 1920; width += 100)
+                for (float height = 240; height <= 1200; height += 80) {
+                    const Vec2 viewport{width, height};
+                    check_controls(desk.editor, viewport);
+                    const auto layout = desk.editor.layout(viewport, GifButton::shown);
+                    REQUIRE(layout.from_start.has_value());
+                    for (const Rect button : {layout.run, *layout.from_start}) {
+                        if (const auto card = desk.editor.card(layout))
+                            CHECK_FALSE(overlap(card->panel, button));
+                        if (const auto list = desk.editor.problems(layout))
+                            CHECK_FALSE(overlap(list->panel, button));
+                    }
+                }
+        }
+}
+
+TEST_CASE("the orders under way are the ones that a mover has now: none, ONE ORDER, and no finished one") {
+    auto floor = starting_floor("MY FLOOR 1");
+    floor.movers.resize(1);
+    Simulation run(floor, 42);
+    run.run();
+    std::array<bool, 2> seen{};
+    const auto look = [&] {
+        const bool busy = run.fleet().movers.at(0).product.has_value();
+        seen.at(std::size_t(busy)) = true;
+        FloorEditor editor(floor);
+        editor.hold_run(std::make_shared<const Simulation>(run));
+        CHECK(editor.status().find(busy ? " 1 MOVER 1 ORDER UNDER WAY" : " 1 MOVER 0 ORDERS UNDER WAY") !=
+              std::string::npos);
+    };
+    run.tick();
+    look();
+    const auto finished = [&run] { return run.production().completed_products().size(); };
+    for (int tick = 0; tick < 60000 && finished() < 2; ++tick) {
+        const auto before = finished();
+        const bool busy = run.fleet().movers.at(0).product.has_value();
+        run.tick();
+        if (finished() != before || run.fleet().movers.at(0).product.has_value() != busy)
+            look();
+    }
+    CHECK(finished() == 2);
+    look();
+    CHECK(seen == std::array{true, true});
+}
+
+TEST_CASE("an order that lost its mover waits, and is not under way in the next pause") {
+    const auto floor = starting_floor("MY FLOOR 1");
+    Simulation run(floor, 42);
+    run.run();
+    const auto carried = [&run] {
+        return std::ranges::all_of(run.fleet().movers,
+                                   [](const auto &mover) { return mover.product.has_value(); });
+    };
+    for (int tick = 0; tick < 20000 && !carried(); ++tick)
+        run.tick();
+    REQUIRE(carried());
+    auto fewer = floor;
+    fewer.movers.clear();
+    const auto changed = std::make_shared<const Simulation>(changed_floor(run, fewer));
+    const auto &orders = changed->production().products();
+    REQUIRE(std::ranges::count_if(orders, [](const Product &order) { return !order.mover; }) > 0);
+    FloorEditor editor(fewer);
+    editor.hold_run(changed);
+    CHECK(editor.status().find(" 0 MOVERS 0 ORDERS UNDER WAY") != std::string::npos);
 }

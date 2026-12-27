@@ -1,4 +1,5 @@
 #include "i4sim/controller.h"
+#include "i4sim/control/floor_draft.h"
 
 #include "kinetra_lab/input.h"
 
@@ -87,10 +88,24 @@ bool FactoryController::run(const Blueprint &blueprint) {
     return show_from_the_start(blueprint_.run(blueprint));
 }
 
+bool FactoryController::continue_with(Blueprint floor) {
+    const auto before = blueprint_.aside();
+    const auto generation = blueprint_.generation();
+    if (!blueprint_.continue_with(std::move(floor)))
+        return false;
+    if (blueprint_.generation() != generation)
+        view_.forget_run();
+    else
+        view_.forget_selection();
+    if (floor_size(simulation().blueprint()) != floor_size(before->blueprint()))
+        view_.fit_later();
+    return true;
+}
+
 bool FactoryController::show_from_the_start(bool loaded) {
     if (!loaded)
         return false;
-    view_.forget_selection();
+    view_.forget_run();
     view_.fit_later();
     return true;
 }
@@ -114,7 +129,7 @@ bool FactoryController::run_frame(double elapsed, const Input &input, Camera2D &
 
 void FactoryController::restart() {
     blueprint_.restart();
-    view_.forget_selection();
+    view_.forget_run();
 }
 
 void FactoryController::update_camera(Camera2D &camera, kinetra::SceneView settled) {
@@ -284,7 +299,7 @@ void FactoryController::handle_input(double elapsed, const FactoryActions &actio
     blueprint_.simulation().diagnose_forces(panels.debug_mode || view_.selected_mover().has_value());
     blueprint_.simulation().record_aids(view_.aided_movers(panels.debug_mode), view_.selected_mover());
     if (blueprint_.advance(elapsed)) {
-        view_.forget_selection();
+        view_.forget_run();
         if (!loaded())
             return;
     }

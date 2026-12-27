@@ -16,6 +16,7 @@
 #include "i4sim/simulation/inspector.h"
 
 #include "kinetra_lab/debug.h"
+#include "kinetra_lab/file_picker.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/session.h"
@@ -82,6 +83,7 @@ class FactorySession final : public kinetra_lab::Session {
                    const std::optional<std::filesystem::path> &initial, bool running, unsigned ups,
                    std::shared_ptr<kinetra_lab::GuideMemory> guide)
         : controller_(seed, running, ups), screen_(directory), desk_(kinetra_lab::store_of(guide)),
+          files_(guide ? guide->files : nullptr), picker_(floor_wanted(), files_),
           accessibility_(kinetra_lab::accessibility_of(guide)),
           chosen_view_(kinetra_lab::chosen_view_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
@@ -95,9 +97,12 @@ class FactorySession final : public kinetra_lab::Session {
     void start(const FloorStart &start) {
         if (start.run)
             controller_.run(*start.run);
-        else if (start.entry.empty())
+        else if (start.open_file) {
+            screen_.light_open_file();
+            ask_for_file_ = from_launcher_ = true;
+        } else if (start.entry.empty())
             desk_.open_new(editor_);
-        else if (!screen_.open_floor(start.entry))
+        else if (!screen_.open_floor({.entry = start.entry, .state = FloorState::saved}))
             controller_.report_error("This floor is gone or cannot be opened: " + start.entry);
     }
     ~FactorySession() override { desk_.files().save_unsaved(); }
@@ -105,8 +110,11 @@ class FactorySession final : public kinetra_lab::Session {
     FactorySession &operator=(const FactorySession &) = delete;
 
     void advance(double elapsed, const Input &raw, Camera2D &camera) override {
+        take_file(raw);
         const bool all_keys = settings_.visible() || (!editor_ && screen_.panel_open());
         const bool on_blueprint_screen = !controller_.loaded();
+        if (std::exchange(stops_for_editor_, false) && editor_ && controller_.loaded())
+            hand_run_to_editor();
         const bool running = controller_.begin_frame(elapsed);
         window_ = camera.viewport;
         const auto earlier_touches = std::exchange(touches_, raw.touch_events);
@@ -155,6 +163,8 @@ class FactorySession final : public kinetra_lab::Session {
 
     std::span<const kinetra_lab::SoundCues::Cue> sounds() const override { return sound_.pending(); }
     void render(Runtime &runtime) override {
+        picker_.render(runtime);
+        rendered_ = true;
         kinetra_lab::apply_accessibility(runtime, *accessibility_, i4sim::theme());
         sound_.flush(runtime);
         controller_.frame_rate().apply(runtime.pacer());
@@ -251,7 +261,7 @@ class FactorySession final : public kinetra_lab::Session {
         controller_.suspend(settings_.visible() || report_.has_value());
         if (settings_.request() == SessionRequest::configurations) {
             if (editor_)
-                stop_for_editor();
+                stops_for_editor_ = true;
             else
                 controller_.close_later();
             settings_.clear_request();
@@ -339,6 +349,8 @@ class FactorySession final : public kinetra_lab::Session {
             return SessionRequest::exit;
         if (leave_)
             return SessionRequest::menu;
+        if (back_to_list_)
+            return SessionRequest::configurations;
         return SessionRequest::none;
     }
 
@@ -403,6 +415,7 @@ class FactorySession final : public kinetra_lab::Session {
             sound_.click_if(kinetra_lab::pointer_pressed(pointer));
             desk_.put_away(*editor_);
             editor_.reset();
+            controller_.drop_aside();
             screen_.renew(desk_.cards(), desk_.file());
             if (renew_settings())
                 touches_before_place_ = touches_;
@@ -415,9 +428,14 @@ class FactorySession final : public kinetra_lab::Session {
         sound_.click_if(event.clicked || (kinetra_lab::pointer_pressed(pointer) &&
                                           (modal || !kinetra_lab::pointer_pressed(input))));
         desk_.follow(*editor_);
-        if (event.run && !controller_.run(desk_.named(editor_->draft().recorded()))) {
-            editor_->say(controller_.message());
-            controller_.clear_message();
+        if (event.run || event.go_on) {
+            const auto floor = desk_.named(editor_->draft().recorded());
+            if (event.go_on ? controller_.continue_with(floor) : controller_.run(floor))
+                editor_->let_run_go();
+            else {
+                editor_->say(controller_.message());
+                controller_.clear_message();
+            }
         }
         editor_frame(pointer, camera, elapsed, nullptr);
         guide_registered_ = true;
@@ -624,12 +642,16 @@ class FactorySession final : public kinetra_lab::Session {
             if (refusal)
                 controller_.show_for_a_while(*refusal);
         }
-        if (editor_)
-            stop_for_editor();
+        stops_for_editor_ = editor_.has_value();
     }
-    void stop_for_editor() {
+    void hand_run_to_editor() {
         const auto &simulation = controller_.simulation();
-        editor_->run_stopped(simulation.ticks() > 0 ? std::optional{simulation.time()} : std::nullopt);
+        const auto stopped = simulation.ticks() > 0 ? std::optional{simulation.time()} : std::nullopt;
+        if (auto run = controller_.set_aside()) {
+            editor_->hold_run(std::move(run));
+            return;
+        }
+        editor_->run_stopped(stopped);
         controller_.close_later();
     }
     Input without_toolbar_buttons(Input input) {
@@ -871,9 +893,70 @@ class FactorySession final : public kinetra_lab::Session {
         else
             screen_.removed(desk_.cards());
     }
+    static void add_sentence(std::string &text, std::string_view sentence) {
+        if (!text.empty())
+            text += text.ends_with('.') ? " " : ". ";
+        text += sentence;
+    }
+    std::string open_taken(const Input &input) {
+        std::string refusals;
+        std::optional<OpenedFloor> last;
+        const auto open = [&](const kinetra_lab::TakenIn &taken) {
+            auto opened = taken.state == kinetra_lab::TakenIn::State::chosen
+                              ? desk_.files().take_in(taken.bytes, taken.name)
+                              : OpenedFloor{.refusal = taken.refusal};
+            if (opened.file)
+                last = std::move(opened);
+            else
+                add_sentence(refusals, opened.refusal);
+        };
+        for (const auto &path : input.dropped)
+            open(picker_.take_dropped(path));
+        if (const auto picked = std::exchange(picked_, std::nullopt))
+            open(*picked);
+        if (last)
+            screen_.opened(desk_.cards(), *last, input.mouse);
+        return refusals;
+    }
+    void take_file(const Input &input) {
+        using State = kinetra_lab::TakenIn::State;
+        auto taken = picker_.take(input);
+        if (taken.state == State::waiting)
+            return;
+        const bool asked_in_launcher = std::exchange(from_launcher_, false);
+        if (taken.state != State::cancelled)
+            picked_ = std::move(taken);
+        else if (asked_in_launcher)
+            back_to_list_ = true;
+    }
+    void refuse_file(const std::string &message) {
+        screen_.close_panel();
+        controller_.report_error(message);
+    }
+    void ask_for_file() {
+        ask_for_file_ = false;
+        if (picker_.can_ask()) {
+            controller_.clear_message();
+            picker_.ask();
+        } else
+            refuse_file("No file dialog can open here: drop the file on this window instead.");
+    }
+    void open_files(const Input &input) {
+        from_launcher_ = false;
+        controller_.clear_message();
+        if (const auto refusals = open_taken(input); !refusals.empty())
+            refuse_file(refusals);
+    }
     void advance_screen(const Input &input, Vec2 viewport) {
+        if ((picked_ || !input.dropped.empty()) && screen_.available()) {
+            open_files(input);
+            return;
+        }
+        if (ask_for_file_ && (picker_.can_ask() || rendered_))
+            ask_for_file();
         const auto event = screen_.update(input, viewport, controller_.message());
         sound_.click_if(event.clicked);
+        from_launcher_ = from_launcher_ && event.action == ScreenAction::none && !event.clicked;
         switch (event.action) {
         case ScreenAction::leave:
             leave_ = true;
@@ -889,6 +972,9 @@ class FactorySession final : public kinetra_lab::Session {
             controller_.clear_message();
             desk_.open_new(editor_);
             break;
+        case ScreenAction::open_file:
+            ask_for_file();
+            break;
         case ScreenAction::run_own:
             if (controller_.run(*event.floor->floor))
                 own_run_ = event.floor;
@@ -903,6 +989,10 @@ class FactorySession final : public kinetra_lab::Session {
             break;
         case ScreenAction::rename:
             rename(*event.floor, event.name);
+            break;
+        case ScreenAction::save_file:
+            screen_.saved_file(
+                hand_out_floor(*event.floor->floor, kinetra_lab::downloads_place(files_.get())));
             break;
         case ScreenAction::remove:
             remove(*event.floor);
@@ -922,7 +1012,7 @@ class FactorySession final : public kinetra_lab::Session {
     std::optional<RunReport> report_;
     ui::EndScreenState report_state_;
     bool report_asked_{}, report_closed_{}, report_lit_{}, finish_reported_{};
-    bool edit_lit_{}, edit_asked_{};
+    bool edit_lit_{}, edit_asked_{}, stops_for_editor_{};
     CompareView compare_;
     Camera2D half_camera_{};
     bool compare_lit_{}, compare_asked_{}, compare_toggled_{};
@@ -935,6 +1025,10 @@ class FactorySession final : public kinetra_lab::Session {
     enum class Place { factory, editor, trial };
     BlueprintScreen screen_;
     FloorDesk desk_;
+    std::shared_ptr<kinetra_lab::PageFiles> files_;
+    kinetra_lab::FilePicker picker_;
+    std::optional<kinetra_lab::TakenIn> picked_;
+    bool ask_for_file_{}, from_launcher_{}, back_to_list_{}, rendered_{};
     std::optional<FloorEditor> editor_;
     std::optional<FloorFile> own_run_;
     Place place_{Place::factory};

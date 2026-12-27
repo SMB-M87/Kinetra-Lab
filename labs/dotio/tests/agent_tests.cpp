@@ -1,5 +1,6 @@
 #include "dotio/agent.h"
 #include "dotio/control.h"
+#include "dotio/ghost.h"
 #include "dotio/replay.h"
 #include "kinetra_lab/record.h"
 
@@ -192,6 +193,62 @@ TEST_CASE("the replay of an episode opens in Dotio's replay window and plays to 
     CHECK_FALSE(player.divergence());
     CHECK(dotio::round_outcome(player.shown().simulation()).number("seconds") ==
           result.outcome.number("seconds"));
+}
+
+TEST_CASE(
+    "a round with a hunter in it replays to its end, also after a jump back over its coming, and plays as "
+    "the ghost of the best run (#479)" *
+    doctest::test_suite("long")) {
+    constexpr auto difficulty = dotio::Difficulty::medium;
+    const double first = dotio::settings_for(difficulty).first_hunter_seconds;
+    const auto results = episodes(dotio::AgentPolicy::rules, difficulty, {2001}, first + 5);
+    const auto lasting = std::ranges::find_if(
+        results, [first](const auto &each) { return *each.outcome.number("seconds") > first + 1; });
+    REQUIRE(lasting != results.end());
+    const auto text = dotio::watchable_replay(*lasting, difficulty);
+    const auto opened = [&text] {
+        auto opening = dotio::open_replay(text);
+        REQUIRE(opening.replay);
+        return std::move(*opening.replay);
+    };
+    dotio::ReplayPlayer player(opened());
+    std::uint64_t called = 0, came = 0;
+    const auto to_the_end = [&] {
+        for (int frame = 0; frame < 100000 && !player.finished(); ++frame) {
+            player.step();
+            const auto &world = player.shown().simulation();
+            if (!called && world.hunts().call())
+                called = player.shown().ticks_total();
+            if (!came && world.hunter())
+                came = player.shown().ticks_total();
+        }
+        CHECK(player.finished());
+        CHECK_FALSE(player.divergence());
+    };
+    to_the_end();
+    REQUIRE(called > 0);
+    CHECK(double(came - called) / 60 == doctest::Approx(12).epsilon(0.02));
+    const auto fingerprint = player.shown().fingerprint();
+    player.seek(called - 1);
+    while (player.seeking())
+        player.advance(0);
+    CHECK_FALSE(player.shown().simulation().hunts().call());
+    CHECK_FALSE(player.shown().simulation().hunter());
+    to_the_end();
+    CHECK(player.shown().fingerprint() == fingerprint);
+
+    dotio::Ghost ghost;
+    ghost.start(opened());
+    dotio::Application beside(std::uint32_t(lasting->seed), dotio::Balance(difficulty));
+    beside.simulation().set_after_death(dotio::AfterDeath::wait);
+    beside.debug = beside.invulnerable = true;
+    kinetra::Camera2D view;
+    view.viewport = {1280, 720};
+    while (beside.ticks_total() < came + 60) {
+        beside.advance(1.0 / 60, {}, view);
+        ghost.follow(beside);
+    }
+    CHECK(ghost.shown());
 }
 
 TEST_CASE("an episode's score and the summary name the seconds, the reason and the seeds") {

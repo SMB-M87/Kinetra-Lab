@@ -3,12 +3,14 @@
 #include "kinetra_lab/scene_file.h"
 #include "kinetra_lab/storage.h"
 #include "skatepark/park_file.h"
+#include "skatepark/unsaved_park.h"
 
 #include <cstddef>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace skatepark::testing {
@@ -44,6 +46,25 @@ inline std::string deeply_nested(std::string_view field) {
 
 inline std::string newer_park(std::string_view name) {
     return kinetra_lab::encode_scene(park_format, park_version + 1, name, "", {{"parts", "unknown"}});
+}
+
+inline const std::string hidden_floor_told =
+    "This park cannot be ridden: ground lies under the grass of the terrain (parts 2 and 1)";
+
+inline std::string file_with_a_hidden_floor(std::string name) {
+    const Park park{{.kind = PartKind::terrain,
+                     .surface = Surface::grass,
+                     .grid = {.across = {-15, 15}, .along = {-15, 15}, .heights = {0, 1, 0, 1}}},
+                    {.kind = PartKind::ground,
+                     .surface = Surface::asphalt,
+                     .place = {25, 0},
+                     .sizes = {{Size::length, 9}, {Size::width, 9}}}};
+    return write_built_park({std::move(name), park, {.place = {25, 0}, .turn = 0}}).text;
+}
+
+inline std::string copy_with_a_hidden_floor() {
+    return kinetra_lab::encode_scene(unsaved_format, unsaved_version, "Hill", "",
+                                     {{"entry", ""}, {"park", file_with_a_hidden_floor("Hill")}});
 }
 
 class MoodyStore final : public kinetra_lab::Store {

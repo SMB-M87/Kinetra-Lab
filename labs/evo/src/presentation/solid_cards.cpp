@@ -77,6 +77,12 @@ std::string_view card_of(const CampPart &part) {
     case PartKind::engine_wheel:
     case PartKind::engine_hub:
         return "evo.camp.engine";
+    case PartKind::store:
+    case PartKind::store_roof:
+    case PartKind::store_door:
+    case PartKind::store_empty:
+    case PartKind::store_full:
+        return "evo.camp.store";
     case PartKind::cart_bed:
     case PartKind::cart_wheel:
         return "evo.camp.cart";

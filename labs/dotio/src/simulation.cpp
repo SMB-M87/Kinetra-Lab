@@ -27,6 +27,10 @@ constexpr std::uint32_t wander_stream = 0x57414E44;
 constexpr std::uint32_t behavior_stream = 0x42485652;
 constexpr std::uint32_t placement_stream = 0x504C4345;
 constexpr std::uint32_t search_stream = 0x53524348;
+constexpr std::uint32_t drop_stream = 0x44524F50;
+constexpr std::uint32_t elite_stream = 0x454C4954;
+constexpr std::uint32_t ally_stream = 0x414C4C59;
+constexpr std::uint32_t hunter_stream = 0x48554E54;
 constexpr int spawn_attempts = 8;
 
 }
@@ -41,6 +45,14 @@ void RandomStreams::seed(std::uint32_t seed) {
     placement.seed(placement_seed);
     std::seed_seq search_seed{seed, search_stream};
     search.seed(search_seed);
+    std::seed_seq gift_seed{seed, drop_stream};
+    gifts.seed(gift_seed);
+    std::seed_seq elite_seed{seed, elite_stream};
+    elites.seed(elite_seed);
+    std::seed_seq ally_seed{seed, ally_stream};
+    allies.seed(ally_seed);
+    std::seed_seq hunter_seed{seed, hunter_stream};
+    hunter.seed(hunter_seed);
 }
 
 std::unique_ptr<Simulation> Simulation::copy() const {
@@ -49,7 +61,9 @@ std::unique_ptr<Simulation> Simulation::copy() const {
     made->ghost_.join(*made);
     for (auto &enemy : made->get_enemies())
         enemy.join(*made);
+    made->ally_.join(*made);
     made->pursuit_.join(made->grid_);
+    made->hunter_pursuit_.join(made->grid_);
     made->neighbors_ = {};
     return made;
 }
@@ -65,10 +79,17 @@ void Simulation::initialize(std::uint32_t seed, Difficulty difficulty) {
     start_round();
     random_.seed(seed);
     pursuit_.forget(*this);
+    hunter_pursuit_.forget(*this);
+    hunts_.clear();
     offset_row_ = offset_column_ = 0;
     resident_cells_ = {-1, -1, -1, -1};
     grid_.generate(seed);
-    crates_.populate(grid_, offset_row_, offset_column_);
+    crates_.clear();
+    crates_.populate(grid_, seed_, window_corner());
+    pickups_.clear();
+    cages_.clear();
+    ally_.leave();
+    lay_dead_ends();
 
     set_player(dotio::Player(this, {Grid::cell_size * 80.5f, Grid::cell_size * 80.5f}, 0.0f));
     set_ghost(dotio::Player(this, grid_.generate_position(random_.placement), 0.0f));
@@ -97,6 +118,7 @@ kinetra::Vec2 Simulation::stream_around_player() {
     offset_row_ += rows;
     passing_.end(get_enemies(), grid_, false);
     pursuit_.shift(*this);
+    hunter_pursuit_.shift(*this);
     grid_.generate(seed_, offset_row_, offset_column_);
     resident_cells_ = {-1, -1, -1, -1};
     player_.body.position -= shift;
@@ -108,6 +130,10 @@ kinetra::Vec2 Simulation::stream_around_player() {
         if (enemy.body.position.x < Grid::cell_size * 3 || enemy.body.position.y < Grid::cell_size * 3 ||
             enemy.body.position.x > Grid::cell_size * (Grid::columns - 3) ||
             enemy.body.position.y > Grid::cell_size * (Grid::rows - 3)) {
+            if (enemy.hunter()) {
+                enemy.frozen = true;
+                continue;
+            }
             enemy.is_active = false;
             enemy.route.stop();
         }
@@ -115,7 +141,10 @@ kinetra::Vec2 Simulation::stream_around_player() {
     projectiles_.shift(shift);
     moments_.shift(shift);
     crates_.shift(shift);
-    crates_.populate(grid_, offset_row_, offset_column_);
+    crates_.populate(grid_, seed_, window_corner());
+    pickups_.shift(shift);
+    lay_dead_ends();
+    ally_.shift(shift);
     return shift;
 }
 
@@ -134,7 +163,8 @@ void Simulation::make_room_for_spawn(kinetra::Vec2 center, kinetra::Vec2 active_
             continue;
         }
         const auto offset = enemy.body.position - center;
-        if (enemy.frozen && (std::abs(offset.x) > active_half.x || std::abs(offset.y) > active_half.y))
+        if (enemy.frozen && !enemy.hunter() &&
+            (std::abs(offset.x) > active_half.x || std::abs(offset.y) > active_half.y))
             parked.push_back({kinetra::length(offset), slot});
     }
     table_filled_ = table_filled_ || room == 0;
@@ -207,6 +237,8 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
     }
     int attempts = 0;
     for (auto &enemy : get_enemies()) {
+        if (enemy.hunter())
+            continue;
         if (enemy.is_active && outside(enemy.body.position, retained_half)) {
             enemy.is_active = false;
             enemy.route.stop();
@@ -233,14 +265,15 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
                 });
             const auto delta = spawn - player_.body.position;
             const auto excluded_half = normal_half * 1.1f;
-            const bool offscreen = std::abs(delta.x) - enemy.body.radius > excluded_half.x ||
-                                   std::abs(delta.y) - enemy.body.radius > excluded_half.y;
+            const bool offscreen = std::abs(delta.x) - Enemy::radius > excluded_half.x ||
+                                   std::abs(delta.y) - Enemy::radius > excluded_half.y;
             if (!occupied && !outside(spawn, placement_half) && !outside(spawn, active_half) && offscreen) {
                 spawn_due = false;
                 enemy.body.position = spawn;
                 enemy.target = player_.body.position;
                 enemy.body.velocity = {};
                 enemy.is_active = true;
+                enemy.set_elite(kinetra::uniform_unit(random_.elites) < elite_share());
                 enemy.reset();
             }
         }
@@ -250,10 +283,42 @@ void Simulation::stream_enemies(kinetra::Vec2 center, kinetra::Vec2 normal_half,
             enemy.body.velocity = {};
         }
     }
+    hunts_.step(*this, {.center = center,
+                        .seen_half = normal_half * 1.1f,
+                        .near_half = admission_half,
+                        .active_half = active_half});
 }
 
 void Simulation::update_objects(float delta) {
     crates_.update(delta, player_, get_enemies(), grid_);
+}
+
+void Simulation::lay_dead_ends() {
+    const auto ends = dead_ends_of(grid_, seed_, window_corner());
+    pickups_.populate(ends, window_corner());
+    cages_.populate(ends, window_corner());
+}
+
+void Simulation::free_ally(const Cage &cage) {
+    const auto at = cage.position;
+    cages_.open(cage.cell);
+    ally_.free(at);
+    moments_.add({.kind = MomentKind::ally_freed,
+                  .at = at,
+                  .color = ally_color::ally,
+                  .size = Cages::radius / Enemy::radius});
+}
+
+void Simulation::drop_ally_gift(kinetra::Vec2 at, float chance) {
+    pickups_.drop_from_kill(at, chance, random_.allies);
+}
+
+void Simulation::take_gifts() {
+    if (!waiting_)
+        pickups_.take(player_, moments_);
+    pickups_.run_out();
+    if (!waiting_)
+        pickups_.aid(player_, grid_, crates_, random_.gifts);
 }
 
 void Simulation::reset_tuning() {
@@ -331,9 +396,16 @@ void Simulation::reset() {
     start_round();
     passing_.end(get_enemies(), grid_, false);
     pursuit_.forget(*this);
+    hunter_pursuit_.forget(*this);
+    hunts_.clear();
     spawn_credit_ = 0;
     survival_seconds_ = 0;
     projectiles_.clear();
+    crates_.mend(grid_, seed_, window_corner());
+    pickups_.clear();
+    cages_.clear();
+    ally_.leave();
+    lay_dead_ends();
     get_player().body.velocity = {};
     get_player().cooldown = 0;
 
@@ -381,6 +453,20 @@ void Simulation::add_bolt(const kinetra::Vec2 position, const kinetra::Vec2 velo
     projectiles_.add_bolt(position, velocity);
 }
 
+void Simulation::add_ally_bolt(const kinetra::Vec2 position, const kinetra::Vec2 velocity) {
+    projectiles_.add_ally_bolt(position, velocity);
+}
+
+Enemy *Simulation::hunter() {
+    const auto slot = hunts_.slot();
+    return slot && enemies_[*slot].hunter() ? &enemies_[*slot] : nullptr;
+}
+
+const Enemy *Simulation::hunter() const {
+    const auto slot = hunts_.slot();
+    return slot && enemies_.at(*slot).hunter() ? &enemies_.at(*slot) : nullptr;
+}
+
 void Simulation::set_passing(bool passing) {
     passing_.set(passing, get_enemies(), grid_);
 }
@@ -412,14 +498,24 @@ Tracker<Enemy> &Simulation::get_enemies() {
 
 void Simulation::update_arrows(const float delta, const bool invulnerable) {
     invulnerable_used_ = invulnerable_used_ || (invulnerable && !waiting_);
-    if (const auto lethal =
-            projectiles_.update_arrows(delta, invulnerable, waiting_, player_, grid_, crates_, moments_))
+    if (const auto lethal = projectiles_.update_arrows(delta, invulnerable, waiting_, player_, ally_, grid_,
+                                                       crates_, moments_))
         end_round(DeathCause::arrow, -*lethal);
 }
 
 void Simulation::update_bolts(const float delta) {
-    round_kills_ +=
+    const auto hits =
         projectiles_.update_bolts(delta, waiting_, get_enemies(), player_, grid_, crates_, moments_);
+    round_kills_ += int(hits.fallen.size());
+    for (const auto &enemy : hits.fallen)
+        if (enemy.hunter)
+            pickups_.drop_from_elite(enemy.at, random_.hunter);
+        else if (enemy.elite)
+            pickups_.drop_from_elite(enemy.at, random_.gifts);
+        else
+            pickups_.drop_from_kill(enemy.at, balance_.settings.kill_gift_chance, random_.gifts);
+    for (const auto &crate : hits.broken)
+        pickups_.drop(crate.gift, crate.at);
 }
 
 Tracker<Arrow> &Simulation::get_arrows() {
@@ -428,6 +524,10 @@ Tracker<Arrow> &Simulation::get_arrows() {
 
 Tracker<Bolt> &Simulation::get_bolts() {
     return projectiles_.bolts();
+}
+
+Tracker<Bolt> &Simulation::get_ally_bolts() {
+    return projectiles_.ally_bolts();
 }
 
 }

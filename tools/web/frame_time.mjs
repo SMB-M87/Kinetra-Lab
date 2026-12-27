@@ -33,6 +33,7 @@ const worlds = [
   { name: river, args: ['--habitat', 'river'] },
   { name: 'MAZE', args: ['--habitat', 'maze'] },
   { name: 'RIFT', args: ['--habitat', 'rift'] },
+  { name: 'OPEN WORLD', args: ['--habitat', 'release-world'] },
   { name: 'ONE LINE, late', args: ['--habitat', 'one-line', '--after', '1200', '--seed', '3'] },
   { name: 'ONE LINE, late, zoomed out', args: ['--habitat', 'one-line', '--after', '1200', '--seed', '3'], out: true },
   { name: 'RIVER, late', args: ['--habitat', 'river', '--after', '900', '--seed', '9'] },

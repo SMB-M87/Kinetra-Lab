@@ -9,6 +9,7 @@
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/detail/world_view.h"
 #include "i4sim/presentation/end_report.h"
+#include "i4sim/presentation/floor_files.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/theme.h"
 #include "i4sim/simulation/run_report.h"
@@ -162,7 +163,7 @@ void click_in_settings(kinetra_lab::Session &session, SyntheticInput &input, Cam
     session.advance(0, click_at(input, point), camera);
 }
 
-constexpr std::size_t new_floor_card = 1;
+constexpr std::size_t before_the_floors = 2;
 
 std::size_t showcase_scenes() {
     const auto cards = i4sim::catalog_cards(i4sim::default_blueprint_directory());
@@ -173,7 +174,7 @@ std::size_t showcase_scenes() {
 Input open_card(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &camera,
                 std::size_t blueprint) {
     constexpr std::size_t page = kinetra::MenuLayout::page_size;
-    const std::size_t card = new_floor_card + blueprint;
+    const std::size_t card = before_the_floors + blueprint;
     const kinetra::MenuLayout shelf(camera.viewport, 2 * page);
     session.advance(0, input.next_frame(), camera);
     for (std::size_t turned = 0; turned < card / page; ++turned)
@@ -183,7 +184,7 @@ Input open_card(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &
 }
 
 Vec2 blueprint_button(Vec2 viewport, FooterButton button) {
-    const MenuLayout layout(viewport, new_floor_card +
+    const MenuLayout layout(viewport, before_the_floors +
                                           i4sim::catalog_cards(i4sim::default_blueprint_directory()).size());
     return (button == FooterButton::launcher ? layout.launcher_button : layout.exit_button).center();
 }
@@ -687,7 +688,11 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     CHECK_MESSAGE(session->status() == "Loadscreen", "Enter did not rediscover a repaired catalog");
     session->advance(0, input.next_frame(), runtime.camera);
     session->advance(
-        0, input.move_to(MenuLayout(runtime.camera.viewport, 2).card(new_floor_card).center()).next_frame(),
+        0,
+        input
+            .move_to(
+                MenuLayout(runtime.camera.viewport, before_the_floors + 1).card(before_the_floors).center())
+            .next_frame(),
         runtime.camera);
     session->advance(0, choose(), runtime.camera);
     session->advance(0, choose(), runtime.camera);
@@ -2265,6 +2270,34 @@ TEST_CASE("the end report names the run and shows its numbers, its throughput be
     CHECK(i4sim::clock_text(-1) == "0:00:00");
 }
 
+TEST_CASE("the end report says under its title when the floor changed, and nothing without a change (#492)") {
+    i4sim::RunReport report;
+    report.blueprint = "MY FLOOR 1";
+    report.seconds = 300;
+    report.time_cap = 18000;
+    const std::string plain = "MY FLOOR 1 · 0:05:00 of 5:00:00 simulated";
+    CHECK(i4sim::end_report_screen(report).subtitle == plain);
+    struct Changes {
+        std::vector<double> at;
+        std::string_view line;
+    };
+    for (const auto &changes :
+         {Changes{{42.9}, "Floor changed at 0:42."}, Changes{{0.4}, "Floor changed at 0:00."},
+          Changes{{754}, "Floor changed at 12:34."}, Changes{{3599.9}, "Floor changed at 59:59."},
+          Changes{{3600}, "Floor changed at 1:00:00."},
+          Changes{{42, 190}, "Floor changed 2 times, last at 3:10."},
+          Changes{{42, 190, 36065}, "Floor changed 3 times, last at 10:01:05."}}) {
+        report.floor_changed_at = changes.at;
+        for (const bool finished : {false, true}) {
+            report.finished = finished;
+            const auto subtitle = i4sim::end_report_screen(report).subtitle;
+            CHECK(subtitle.substr(subtitle.find('\n') + 1) == changes.line);
+            CHECK(subtitle.substr(0, subtitle.find('\n')) ==
+                  (finished ? "MY FLOOR 1 · 0:05:00 simulated" : plain));
+        }
+    }
+}
+
 TEST_CASE("a stall line of the end report says why the mover stood still and who blocked it, and calls the "
           "cause of a stall that is still on its first (#1150)") {
     using i4sim::StallReason;
@@ -2385,6 +2418,68 @@ TEST_CASE("the end report keeps every section, and the reasons of its stalls, on
         }
         CHECK(layout.action.bottom() <= size.y);
     }
+}
+
+TEST_CASE("the line about a changed floor is one line at every width, and pushes no section off a phone or a "
+          "desktop (#492)") {
+    auto report = stalled_report(4);
+    report.blueprint = "MY FLOOR 1";
+    report.disruptions.emplace_back().target = "APM4230_1";
+    const auto subtitle_height = [&](Vec2 size) {
+        return fitted_report(report, size).layout.subtitle.size.y;
+    };
+    for (const Vec2 size : {Vec2{320, 844}, Vec2{390, 844}, Vec2{1280, 720}}) {
+        CAPTURE(size.x);
+        report.floor_changed_at.clear();
+        const float plain = subtitle_height(size);
+        const auto sections = sections_shown(fitted_report(report, size).layout);
+        REQUIRE(plain > 0);
+        for (const std::size_t count : {1u, 2u, 100u}) {
+            CAPTURE(count);
+            report.floor_changed_at.assign(count, 36065);
+            CHECK(subtitle_height(size) == doctest::Approx(2 * plain));
+            const auto layout = fitted_report(report, size).layout;
+            if (size.x > 320)
+                CHECK(sections_shown(layout) == sections);
+            CHECK(layout.action.bottom() <= size.y);
+        }
+    }
+}
+
+TEST_CASE(
+    "under the longest floor name the line about a changed floor adds one line, and every section stays, "
+    "also on a low window (#492)") {
+    for (const Vec2 size : {Vec2{320, 568}, Vec2{320, 844}, Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 720}})
+        for (const std::size_t long_stalls : {0u, 4u}) {
+            CAPTURE(size.x);
+            CAPTURE(size.y);
+            CAPTURE(long_stalls);
+            auto report = stalled_report(long_stalls);
+            report.finished = true;
+            const float line = fitted_report(report, size).layout.subtitle.size.y;
+            REQUIRE(line > 0);
+            report.finished = false;
+            report.blueprint = std::string(i4sim::longest_floor_name, 'W');
+            report.seconds = 36100;
+            report.time_cap = 360000;
+            const auto plain = fitted_report(report, size);
+            report.floor_changed_at = {42, 36065};
+            const auto changed = fitted_report(report, size);
+            CHECK(changed.screen.subtitle ==
+                  plain.screen.subtitle + "\nFloor changed 2 times, last at 10:01:05.");
+            CHECK(changed.layout.subtitle.size.y == doctest::Approx(plain.layout.subtitle.size.y + line));
+            CHECK(sections_shown(changed.layout) == 4);
+            CHECK(changed.layout.action.bottom() <= size.y);
+        }
+}
+
+TEST_CASE("the end report says that no mover stalled only when none did, also after a deletion") {
+    i4sim::RunReport report;
+    CHECK(stall_lines(i4sim::end_report_screen(report)) ==
+          std::vector<std::string>{"STALLS · 0, LONGEST FIRST", "No stall so far."});
+    report.stall_count = 2;
+    CHECK(stall_lines(i4sim::end_report_screen(report)) ==
+          std::vector<std::string>{"STALLS · 2, LONGEST FIRST", "Only deleted movers have stalled."});
 }
 
 TEST_CASE("on a small phone the end report leaves out the reasons of long stalls, not the stalls (#1150)") {

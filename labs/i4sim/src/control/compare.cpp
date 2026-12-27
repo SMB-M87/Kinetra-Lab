@@ -135,7 +135,8 @@ void ComparedRun::mirror(const Simulation &leader) {
     const auto next = simulation_.ticks() + 1;
     const auto due = std::ranges::equal_range(leader.disruptions(), next, {}, &AppliedDisruption::tick);
     for (const auto &applied : due)
-        simulation_.disrupt(applied.disruption);
+        if (simulation_.has_target(applied.disruption))
+            simulation_.disrupt(applied.disruption);
 }
 
 void ComparedRun::step() {

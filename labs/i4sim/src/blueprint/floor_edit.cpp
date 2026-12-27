@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <iterator>
 #include <set>
 #include <stdexcept>
@@ -52,7 +53,24 @@ Vec2 stop_size(const Blueprint &floor) {
 Aabb stop_box(const Blueprint &floor, const ProducerDefinition &station) {
     return {station.processing_position, station.processing_position + stop_size(floor)};
 }
+float held_on_side(float corner, float size, float length) {
+    corner = std::min(corner, length - size);
+    while (corner > 0 && corner + size > length)
+        corner = std::nextafter(corner, 0.f);
+    return corner;
+}
+Vec2 held_on_floor(const Blueprint &floor, Vec2 corner, Vec2 size) {
+    if (on_floor(floor, corner, size))
+        return corner;
+    return {held_on_side(corner.x, size.x, floor.dimension.x),
+            held_on_side(corner.y, size.y, floor.dimension.y)};
+}
+Vec2 wall_corner(const Blueprint &floor, const WeightedGrid &grid, int cell) {
+    return held_on_floor(floor, cell_box(grid, cell).min, floor.cell_size);
+}
 void keep_on_floor(Blueprint &floor, Vec2 position, Vec2 size) {
+    if (on_floor(floor, position, size))
+        return;
     const Vec2 far_corner = position + size;
     floor.dimension = {std::max(floor.dimension.x, far_corner.x), std::max(floor.dimension.y, far_corner.y)};
 }
@@ -192,7 +210,8 @@ bool stop_beside(const Blueprint &others, ProducerDefinition &station, SideSearc
         const int stop = beside(grid, cell, sides[(search.first + turn) % sides.size()]);
         if (refused(others, plan, stop) || blocked.grid().blocked(stop))
             continue;
-        station.processing_position = centered(grid, stop, stop_size(others));
+        const Vec2 size = stop_size(others);
+        station.processing_position = held_on_floor(others, centered(grid, stop, size), size);
         return true;
     }
     return false;
@@ -211,7 +230,6 @@ EditResult put_station(const Blueprint &others, ProducerDefinition station, int 
     if (!stop_beside(others, station, {first_side}))
         return EditRefusal::no_free_side;
     auto floor = others;
-    keep_on_floor(floor, station.processing_position, stop_size(floor));
     insert_at(floor.producers, index, std::move(station));
     return Edit{std::move(floor), Piece{PieceKind::station, index}, {}};
 }
@@ -222,21 +240,20 @@ EditResult put_mover(const Blueprint &others, MoverDefinition mover, int cell, s
     const Vec2 size = mover_spec(mover.model).dimension;
     if (!fits(size, others.cell_size))
         return EditRefusal::too_large_for_cell;
-    mover.position = centered(plan.grid(), cell, size);
+    mover.position = held_on_floor(others, centered(plan.grid(), cell, size), size);
     auto floor = others;
     insert_at(floor.movers, index, std::move(mover));
     return Edit{std::move(floor), Piece{PieceKind::mover, index}, {}};
 }
-void add_wall(Blueprint &floor, std::size_t index, std::string id, Aabb cell) {
-    keep_on_floor(floor, cell.min, floor.cell_size);
-    insert_at(floor.zones, index, Zone{std::move(id), cell.min, floor.cell_size});
+void add_wall(Blueprint &floor, std::size_t index, std::string id, const WeightedGrid &grid, int cell) {
+    insert_at(floor.zones, index, Zone{std::move(id), wall_corner(floor, grid, cell), floor.cell_size});
 }
 EditResult put_wall(const Blueprint &others, std::string id, int cell, std::size_t index) {
     const FloorPlan plan(others);
     if (const auto refusal = refused(others, plan, cell))
         return *refusal;
     auto floor = others;
-    add_wall(floor, index, std::move(id), cell_box(plan.grid(), cell));
+    add_wall(floor, index, std::move(id), plan.grid(), cell);
     return Edit{std::move(floor), Piece{PieceKind::wall, index}, {}};
 }
 
@@ -251,7 +268,7 @@ bool walls_per_cell(const Blueprint &blueprint) {
     std::set<std::string> ids;
     return std::ranges::all_of(blueprint.zones, [&](const Zone &zone) {
         const int cell = grid.cell(zone.position + zone.dimension / 2);
-        return cell >= 0 && zone.position == cell_box(grid, cell).min &&
+        return cell >= 0 && zone.position == wall_corner(blueprint, grid, cell) &&
                zone.dimension == blueprint.cell_size && cells.insert(cell).second &&
                ids.insert(zone.id).second;
     });
@@ -288,13 +305,15 @@ EditResult open_floor(const Blueprint &blueprint) {
     const auto grid = grid_of(blueprint);
     if (cell_count(grid) > most_floor_cells)
         return EditRefusal::floor_size;
+    if (std::min(blueprint.cell_size.x, blueprint.cell_size.y) < shortest_cell_side)
+        return EditRefusal::cell_size;
     Edit opened{blueprint, {}, {}};
     if (walls_per_cell(blueprint))
         return opened;
     opened.floor.zones.clear();
     for (const int cell : wall_cells(blueprint))
         add_wall(opened.floor, opened.floor.zones.size(),
-                 "wall_" + std::to_string(opened.floor.zones.size() + 1), cell_box(grid, cell));
+                 "wall_" + std::to_string(opened.floor.zones.size() + 1), grid, cell);
     return opened;
 }
 
@@ -350,6 +369,18 @@ std::vector<Piece> pieces_in(const Blueprint &floor, int cell) {
         return piece.kind != PieceKind::mover ||
                grid.cell(mover_box(floor.movers[piece.index]).center()) == cell;
     });
+    return pieces;
+}
+
+std::vector<Piece> pieces_at(const Blueprint &floor, Vec2 position) {
+    const auto cell = floor_cell(floor, position);
+    auto pieces = cell ? pieces_in(floor, *cell) : std::vector<Piece>{};
+    const auto mover = [](Piece piece) { return piece.kind == PieceKind::mover; };
+    const auto under = [&](Piece piece) {
+        return mover(piece) && mover_box(floor.movers[piece.index]).overlaps({position, position});
+    };
+    if (std::ranges::any_of(pieces, under))
+        std::erase_if(pieces, [&](Piece piece) { return mover(piece) && !under(piece); });
     return pieces;
 }
 
@@ -424,7 +455,6 @@ EditResult turn_station(const Blueprint &floor, Piece piece) {
     const SideSearch search = side ? SideSearch{*side + 1, sides.size() - 1} : SideSearch{};
     if (!stop_beside(without(floor, piece), station, search))
         return EditRefusal::no_free_side;
-    keep_on_floor(turned, station.processing_position, stop_size(turned));
     return Edit{std::move(turned), piece, {}};
 }
 
@@ -464,11 +494,8 @@ EditResult resize_floor(const Blueprint &floor, int columns, int rows) {
         auto &station = result.producers[i];
         const Piece piece{PieceKind::station, i};
         const auto turns = [&] {
-            if (!floor_cell(result, station.position) || !fits(stop_size(result), result.cell_size) ||
-                !stop_beside(without(result, piece), station, {}))
-                return false;
-            keep_on_floor(result, station.processing_position, stop_size(result));
-            return true;
+            return floor_cell(result, station.position) && fits(stop_size(result), result.cell_size) &&
+                   stop_beside(without(result, piece), station, {});
         };
         if (on_floor(result, station.processing_position, stop_size(result)) || turns()) {
             ++i;

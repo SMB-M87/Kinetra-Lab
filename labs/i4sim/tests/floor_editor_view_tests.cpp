@@ -11,6 +11,7 @@
 #include "i4sim/presentation/theme.h"
 #include "i4sim/testing/failing_store.h"
 #include "i4sim/testing/floor_screen.h"
+#include "i4sim/testing/page.h"
 #include "kinetra_lab/testing/explain_session.h"
 #include "kinetra_lab/testing/temporary_path.h"
 
@@ -33,6 +34,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -264,6 +266,80 @@ TEST_CASE("the editor draws every piece in its own cell at both sizes") {
     }
 }
 
+TEST_CASE("the movers of a paused run are drawn where they stand, and at their start once it is gone") {
+    for (const Vec2 size : {Vec2{1280, 720}, Vec2{390, 844}}) {
+        CAPTURE(size.x);
+        Simulation run(starting_floor("MY FLOOR 1"), 42);
+        run.run();
+        for (int i = 0; i < 1000; ++i)
+            run.tick();
+        const auto held = std::make_shared<const Simulation>(std::move(run));
+        Picture picture(int(size.x), int(size.y));
+        picture.editor.hold_run(held);
+        picture.draw();
+        const auto standing = picture.editor.draft().standing().movers;
+        const auto starts = picture.editor.draft().recorded().movers;
+        const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+        const auto pixel = [&](Vec2 corner) {
+            return picture.editor.screen_point(picture.editor.layout(size, GifButton::shown), corner + half);
+        };
+        std::size_t left = 0;
+        for (std::size_t i = 0; i < starts.size(); ++i) {
+            CAPTURE(i);
+            CHECK(picture.shows(pixel(standing[i].position), mover_color::normal));
+            const auto far = [&](const MoverDefinition &mover) {
+                return kinetra::distance(mover.position, starts[i].position) > 170;
+            };
+            if (std::ranges::all_of(standing, far)) {
+                ++left;
+                CHECK_FALSE(picture.shows(pixel(starts[i].position), mover_color::normal));
+            }
+        }
+        CHECK(left > 0);
+        picture.editor.let_run_go();
+        picture.draw();
+        for (const auto &mover : starts)
+            CHECK(picture.shows(pixel(mover.position), mover_color::normal));
+    }
+}
+
+TEST_CASE("the card of a busy piece draws its warning and words inside the box, at every size") {
+    Simulation run(starting_floor("MY FLOOR 1"), 42);
+    run.run();
+    const auto carrier_of = [](const Simulation &from) {
+        const auto &movers = from.fleet().movers;
+        return std::ranges::find_if(movers, [](const Mover &mover) { return mover.product.has_value(); }) -
+               movers.begin();
+    };
+    for (int i = 0; i < 1000 || std::size_t(carrier_of(run)) == run.fleet().movers.size(); ++i)
+        run.tick();
+    const auto held = std::make_shared<const Simulation>(std::move(run));
+    const auto colors = i4sim::theme().colors;
+    for (const Vec2 size : {Vec2{1280, 720}, Vec2{390, 844}, Vec2{844, 390}, Vec2{320, 568}}) {
+        CAPTURE(size.x);
+        Picture picture(int(size.x), int(size.y));
+        const auto view = [&] { return picture.editor.layout(size, GifButton::shown); };
+        const auto box = [&] { return picture.editor.card(view()).value().note; };
+        picture.editor.hold_run(held);
+        picture.draw();
+        picture.click(picture.editor.screen_point(
+            view(), held->fleet().movers[std::size_t(carrier_of(*held))].body.position));
+        REQUIRE(box().has_value());
+        const auto rect = box()->rect;
+        const auto inside = kinetra::ui::inset(rect, {4, 4});
+        CHECK(ink_in(picture.runtime, inside, colors.warning).pixels > 20);
+        const Ink words = ink_in(picture.runtime, inside, colors.text);
+        CHECK(words.pixels > 40);
+        CHECK(words.right < inside.right() - 1);
+        CHECK(words.bottom < inside.bottom());
+        CHECK(picture.shows({rect.center().x, rect.top() + 0.5f}, colors.warning));
+        picture.editor.let_run_go();
+        picture.draw();
+        CHECK_FALSE(box().has_value());
+        CHECK(ink_in(picture.runtime, inside, colors.warning).pixels == 0);
+    }
+}
+
 TEST_CASE("a selected piece, a refused cell and a problem each have their outline") {
     Picture picture(1280, 720);
     picture.draw();
@@ -422,11 +498,11 @@ TEST_CASE("a floor's panel stays in view under an error, and both go when there 
         FloorFiles files(std::make_shared<kinetra_lab::MemoryStore>());
         auto file = files.fresh(starting_floor("ANY"));
         REQUIRE(files.save(file, starting_floor("ANY")));
-        return std::pair{std::move(files), file.entry};
+        return std::pair{std::move(files), std::move(file)};
     };
     for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
         CAPTURE(size.x);
-        auto [files, entry] = files_with();
+        auto [files, file] = files_with();
         Runtime runtime("i4sim panel under an error", int(size.x), int(size.y));
         runtime.reader().read_back(true);
         runtime.set_theme(i4sim::theme());
@@ -444,7 +520,7 @@ TEST_CASE("a floor's panel stays in view under an error, and both go when there 
             return std::pair{pixels_in(runtime, panel.rows.back()), pixels_in(runtime, {{0, 0}, size})};
         };
         const auto plain = drawn("");
-        REQUIRE(screen.open_floor(entry));
+        REQUIRE(screen.open_floor(file));
         const auto open = drawn("");
         const auto under = drawn(error);
         CHECK(open.first != plain.first);
@@ -557,7 +633,7 @@ TEST_CASE("the longest name ends in dots inside its card and the grown card, at 
     }
 }
 
-TEST_CASE("EDIT is drawn in a run, and the line about the stopped run in the editor, at both sizes") {
+TEST_CASE("EDIT is drawn in a run, and the line about the paused run in the editor, at both sizes") {
     for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
         CAPTURE(size.x);
         Runtime runtime("i4sim edit a run", int(size.x), int(size.y));
@@ -593,9 +669,11 @@ TEST_CASE("EDIT is drawn in a run, and the line about the stopped run in the edi
         CHECK(shown_in("i4sim.hud.edit", colors.accent));
         screen.click("i4sim.hud.edit");
         draw();
-        CHECK(shown_in("i4sim.editor.stopped", colors.accent));
-        CHECK(shown_in("i4sim.editor.stopped", colors.surface));
-        CHECK(shown_in("i4sim.editor.run", colors.accent));
+        CHECK(shown_in("i4sim.editor.paused", colors.on));
+        CHECK(shown_in("i4sim.editor.paused", colors.surface));
+        CHECK(shown_in("i4sim.editor.continue", colors.accent));
+        CHECK(shown_in("i4sim.editor.from_start", colors.bright));
+        CHECK_FALSE(shown_in("i4sim.editor.from_start", colors.accent));
     }
 }
 
@@ -642,7 +720,7 @@ TEST_CASE("at 320 wide EDIT is drawn whole in a run, and the toolbar's words fit
     }
 }
 
-TEST_CASE("the line in the editor gives the time of the run that EDIT stopped, counted from its restart") {
+TEST_CASE("the line in the editor gives the time of the run that EDIT paused, counted from its restart") {
     constexpr double ticks_per_second = 200;
     for (const Vec2 size : {i4sim::testing::desktop, i4sim::testing::phone}) {
         CAPTURE(size.x);
@@ -679,20 +757,24 @@ TEST_CASE("the line in the editor gives the time of the run that EDIT stopped, c
                 REQUIRE(rect.has_value());
                 return *rect;
             };
-            line = pixels_in(runtime, place("i4sim.editor.stopped"));
-            run = pixels_in(runtime, place("i4sim.editor.run"));
+            line = pixels_in(runtime, place("i4sim.editor.paused"));
+            run = pixels_in(runtime, place("i4sim.editor.continue"));
             screen.session->attach_log(nullptr);
         }
         CAPTURE(seconds);
         REQUIRE(seconds > 2);
         REQUIRE(seconds < 3);
-        const auto drawn_at = [&](double stopped) {
+        const auto drawn_at = [&](double at) {
             Picture picture(int(size.x), int(size.y));
             picture.editor.label({"MY FLOOR 1", "saved at your first change", FloorKept::untouched});
-            picture.editor.run_stopped(stopped);
+            Simulation held(starting_floor("MY FLOOR 1"), 42);
+            held.run();
+            while (held.time() < at)
+                held.tick();
+            picture.editor.hold_run(std::make_shared<const Simulation>(std::move(held)));
             picture.draw();
             const auto layout = picture.editor.layout(size, GifButton::shown);
-            return std::pair{pixels_in(picture.runtime, layout.stopped.value()),
+            return std::pair{pixels_in(picture.runtime, layout.run_line.value()),
                              pixels_in(picture.runtime, layout.run)};
         };
         const auto [same_line, same_run] = drawn_at(seconds);
@@ -711,7 +793,8 @@ TEST_CASE("the start screen shows a picture of your floor, on its card and in it
         FloorFiles files(store);
         auto file = files.fresh(starting_floor("ANY"));
         REQUIRE(files.save(file, starting_floor("ANY")));
-        i4sim::testing::Screen screen(size, store);
+        const auto page = std::make_shared<i4sim::testing::Page>();
+        i4sim::testing::Screen screen(size, store, page);
         const auto draw = [&] {
             for (int i = 0; i < 2; ++i) {
                 REQUIRE(runtime.poll(false));
@@ -736,27 +819,68 @@ TEST_CASE("the start screen shows a picture of your floor, on its card and in it
             CHECK(shown_in(*card, color));
         screen.open("i4sim.screen.own");
         draw();
-        const FloorPanelLayout panel(size, 4);
+        const FloorPanelLayout panel(size, 5);
         for (const Color color : pieces)
             CHECK(shown_in(panel.picture, color));
         CHECK(shown_in(panel.rows[0], i4sim::theme().colors.accent));
         CHECK_FALSE(shown_in(panel.rows[1], i4sim::theme().colors.accent));
         const auto &colors = i4sim::theme().colors;
-        CHECK(shown_in(panel.rows[3], colors.danger));
-        CHECK_FALSE(shown_in(panel.rows[2], colors.danger));
+        CHECK(shown_in(panel.rows[4], colors.danger));
+        CHECK_FALSE(shown_in(panel.rows[3], colors.danger));
+        CHECK_FALSE(shown_in(panel.rows[3], colors.warning));
+        screen.click("i4sim.floor.save_file");
+        draw();
+        CHECK(shown_in(panel.rows[3], colors.text));
+        CHECK_FALSE(shown_in(panel.rows[3], colors.warning));
+        page->refuses = true;
+        screen.click("i4sim.floor.save_file");
+        draw();
+        CHECK(shown_in(panel.rows[3], colors.warning));
+        CHECK_FALSE(shown_in(panel.rows[4], colors.warning));
         FloorPanelLayout asked = panel;
         asked.ask();
         screen.click("i4sim.floor.delete");
         draw();
         CHECK(shown_in(asked.question, colors.bright));
-        CHECK(shown_in(panel.rows[2], colors.danger));
-        CHECK_FALSE(shown_in(panel.rows[3], colors.danger));
-        CHECK(shown_in(panel.rows[3], colors.accent));
+        CHECK(shown_in(panel.rows[3], colors.danger));
+        CHECK_FALSE(shown_in(panel.rows[4], colors.danger));
+        CHECK(shown_in(panel.rows[4], colors.accent));
         store->fault = i4sim::testing::FailingStore::Fault::throws;
         screen.click("i4sim.floor.delete_it");
         draw();
-        CHECK(shown_in(panel.rows[3], colors.danger));
-        CHECK(shown_in(panel.rows[3], colors.warning));
+        CHECK(shown_in(panel.rows[4], colors.danger));
+        CHECK(shown_in(panel.rows[4], colors.warning));
+    }
+}
+
+TEST_CASE(
+    "RENAME of a floor from the file dialog needs a keyboard at once when you opened it with a finger") {
+    for (const bool touch : {false, true}) {
+        CAPTURE(touch);
+        const Vec2 size = i4sim::testing::phone;
+        Runtime runtime("i4sim opened by touch", int(size.x), int(size.y));
+        runtime.reader().read_back(true);
+        const auto page = std::make_shared<i4sim::testing::Page>();
+        i4sim::testing::Screen screen(size, std::make_shared<i4sim::testing::FailingStore>(), page);
+        screen.touch = touch;
+        screen.click("i4sim.screen.open_file");
+        if (page->wanted.empty())
+            screen.click("i4sim.screen.open_file");
+        REQUIRE(page->wanted.size() == 1);
+        page->pick = {kinetra_lab::TakenIn::State::chosen, "friend.json",
+                      format_blueprint(starting_floor("FRIEND"))};
+        for (int i = 0; i < 2; ++i) {
+            REQUIRE(runtime.poll(false));
+            screen.frames(1);
+            screen.session->render(runtime);
+        }
+        REQUIRE(kinetra_lab::testing::shows(*screen.session, "i4sim.floor.rename"));
+        const auto row = FloorPanelLayout(size, 5).rows[2];
+        bool bright = false;
+        for (float y = row.top(); y < row.bottom(); ++y)
+            for (float x = row.left(); x < row.right(); ++x)
+                bright = bright || shows_color(runtime, {x, y}, i4sim::theme().colors.bright);
+        CHECK(bright != touch);
     }
 }
 
@@ -769,7 +893,7 @@ TEST_CASE(
         Runtime runtime("i4sim first draw", int(size.x), int(size.y));
         runtime.reader().read_back(true);
         runtime.set_theme(i4sim::theme());
-        const ShippedCards expected(size, 1);
+        const ShippedCards expected(size, 2);
         for (std::size_t page = 0; page < expected.layout.pages; ++page) {
             CAPTURE(page);
             FloorFiles files(std::make_shared<kinetra_lab::MemoryStore>());
@@ -816,7 +940,7 @@ TEST_CASE(
                 for (auto *screen : {early.get(), late.get()}) {
                     turn_to(*screen, 1, size);
                     if (panel)
-                        REQUIRE(screen->open_floor(file.entry));
+                        REQUIRE(screen->open_floor(file));
                     screen->update(SyntheticInput().next_frame(), size, message);
                 }
                 const auto wanted = drawn(*early, message);
@@ -825,8 +949,8 @@ TEST_CASE(
                 CHECK(late->panel_open() == panel);
             }
         const auto screen = fresh();
-        const ShippedCards shipped(size, 2);
-        const kinetra::ui::Rect card = shipped.layout.card(2);
+        const ShippedCards shipped(size, 3);
+        const kinetra::ui::Rect card = shipped.layout.card(3);
         const auto idle = SyntheticInput().next_frame();
         const auto theme = kinetra::ui::default_theme();
         kinetra::ui::FrameState state;
@@ -875,9 +999,14 @@ TEST_CASE("the first frame of the blueprint screen after a run shows the shipped
         for (int i = 0; i < 5 && screen.session->status() != "Loadscreen"; ++i)
             frame();
         REQUIRE(screen.session->status() == "Loadscreen");
-        const ShippedCards expected(size, 1);
+        const ShippedCards expected(size, 2);
         const auto drawn = expected.pictures(runtime, 0);
         CHECK((drawn == expected.painted(runtime, 0)));
+        screen.input.move_to(expected.layout.next_page.center()).click();
+        for (int i = 0; i < 2; ++i)
+            frame();
+        const auto next = expected.pictures(runtime, 1);
+        CHECK((next == expected.painted(runtime, 1)));
         CHECK(glGetError() == GL_NO_ERROR);
     }
 }
@@ -892,7 +1021,7 @@ TEST_CASE("a shipped floor's picture shows its file at the first draw, and stays
     const auto small = [&] { floors.put("floor.json", "1680x960+.json"); };
     const auto large = [&] { floors.put("floor.json", "3840x2400.json"); };
     small();
-    const ShippedCards shipped(size, 1, floors.path());
+    const ShippedCards shipped(size, 2, floors.path());
     const auto small_picture = shipped.painted(runtime, 0);
     large();
     const auto large_picture = shipped.painted(runtime, 0);
@@ -928,18 +1057,25 @@ TEST_CASE("a shipped floor that cannot be read has no picture at the first draw,
         floors.write("a.json", "{ \"name\": ");
         floors.put("b.json", "1680x960+.json");
         floors.put("c.json", "3840x2400.json");
-        const ShippedCards shipped(size, 1, floors.path());
-        REQUIRE(shipped.layout.pages == 1);
+        const ShippedCards shipped(size, 2, floors.path());
+        REQUIRE(shipped.layout.pages == 2);
 
         FloorFiles files(std::make_shared<kinetra_lab::MemoryStore>());
-        BlueprintScreen screen{floors.path()};
-        screen.refresh(own_cards(files));
+        BlueprintScreen first{floors.path()}, second{floors.path()};
+        first.refresh(own_cards(files));
+        second.refresh(own_cards(files));
+        turn_to(second, 1, size);
         floors.remove("b.json");
-        REQUIRE_NOTHROW(screen.draw(runtime, ""));
-        const auto drawn = shipped.pictures(runtime, 0);
-        const auto wanted = shipped.drawn(runtime, 0, [](const CatalogCard &card) {
+        REQUIRE_NOTHROW(first.draw(runtime, ""));
+        auto drawn = shipped.pictures(runtime, 0);
+        REQUIRE(drawn.size() == 2);
+        REQUIRE_NOTHROW(second.draw(runtime, ""));
+        std::ranges::copy(shipped.pictures(runtime, 1), std::back_inserter(drawn));
+        const auto only_c = [](const CatalogCard &card) {
             return card.name == "c" ? floor_picture(load_blueprint(card.path)) : nullptr;
-        });
+        };
+        auto wanted = shipped.drawn(runtime, 0, only_c);
+        std::ranges::copy(shipped.drawn(runtime, 1, only_c), std::back_inserter(wanted));
         REQUIRE(drawn.size() == 3);
         REQUIRE(wanted.size() == 3);
         for (std::size_t card = 0; card < drawn.size(); ++card) {
@@ -948,15 +1084,16 @@ TEST_CASE("a shipped floor that cannot be read has no picture at the first draw,
         }
 
         const auto press = [&](std::size_t slot) {
-            return screen.update(
+            return first.update(
                 SyntheticInput().move_to(shipped.layout.card(slot).center()).click().next_frame(), size);
         };
-        const auto unreadable = press(1);
+        const auto unreadable = press(2);
         CHECK(unreadable.action == ScreenAction::load);
         CHECK(unreadable.blueprint == floors.path() / "a.json");
-        CHECK_FALSE(screen.panel_open());
-        CHECK(press(3).action == ScreenAction::none);
-        CHECK(screen.panel_open());
+        CHECK_FALSE(first.panel_open());
+        turn_to(first, 1, size);
+        CHECK(press(0).action == ScreenAction::none);
+        CHECK(first.panel_open());
         CHECK(glGetError() == GL_NO_ERROR);
     }
 }
@@ -986,26 +1123,33 @@ TEST_CASE("your floors that change before the first draw leave each shipped floo
             CHECK((drawn == shipped.painted(runtime, page)));
         }
     };
-    check(2);
+    check(3);
 
+    BlueprintScreen further{KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR};
     screen.refresh(own_cards(files));
+    further.refresh(own_cards(files));
     keep();
     keep();
     screen.renew(own_cards(files));
+    further.renew(own_cards(files));
     turn_to(screen, 1, size);
     screen.draw(runtime, "");
-    const ShippedCards more(size, 4);
+    const ShippedCards more(size, 5);
     const auto with_more = more.pictures(runtime, 1);
     CHECK((with_more == more.painted(runtime, 1)));
+    turn_to(further, 2, size);
+    further.draw(runtime, "");
+    const auto with_more_further = more.pictures(runtime, 2);
+    CHECK((with_more_further == more.painted(runtime, 2)));
 
     screen.refresh(own_cards(files));
-    REQUIRE(screen.open_floor(first.entry));
+    REQUIRE(screen.open_floor(first));
     REQUIRE_FALSE(files.remove(first).has_value());
     screen.removed(own_cards(files));
     screen.draw(runtime, "");
-    const ShippedCards fewer(size, 3);
-    const auto with_fewer = fewer.pictures(runtime, 0);
-    CHECK((with_fewer == fewer.painted(runtime, 0)));
+    const ShippedCards fewer(size, 4);
+    const auto with_fewer = fewer.pictures(runtime, 1);
+    CHECK((with_fewer == fewer.painted(runtime, 1)));
     CHECK(glGetError() == GL_NO_ERROR);
 }
 
@@ -1025,7 +1169,7 @@ TEST_CASE("floors found again after a failed search show their pictures in the f
     screen.frames(1);
     REQUIRE(screen.session->status() == "Loadscreen");
     screen.session->render(runtime);
-    const ShippedCards shipped(size, 1, floors.path());
+    const ShippedCards shipped(size, 2, floors.path());
     const auto drawn = shipped.pictures(runtime, 0);
     CHECK((drawn == shipped.painted(runtime, 0)));
     CHECK(glGetError() == GL_NO_ERROR);

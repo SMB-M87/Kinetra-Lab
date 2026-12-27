@@ -155,6 +155,18 @@ class CiStep(unittest.TestCase):
         self.assertTrue(re.match(coverage["filter"]["exclude"]["name"], "kinetra_evo_arguments:school-exam"))
         self.assertIsNone(re.match(coverage["filter"]["exclude"]["name"], "kinetra_lab_run_log"))
 
+    def test_the_engine_is_optimized_and_only_labs_own_code_counts(self):
+        presets = json.loads((ROOT / "CMakePresets.json").read_text())
+        coverage = next(p for p in presets["configurePresets"] if p["name"] == "coverage")["cacheVariables"]
+        self.assertEqual(coverage["KINETRA_LAB_COVERAGE"], "ON")
+        self.assertNotIn("CMAKE_CXX_FLAGS", coverage)
+        before, after = (ROOT / "CMakeLists.txt").read_text().split('add_subdirectory("${KINETRA_SOURCE_DIR}"')
+        self.assertIn('string(APPEND CMAKE_CXX_FLAGS_DEBUG " -O2")', before)
+        self.assertNotIn("(--coverage)", before)
+        self.assertIn('set(CMAKE_CXX_FLAGS_DEBUG "${lab_debug_flags}")', after)
+        self.assertIn("add_compile_options(--coverage)", after)
+        self.assertLess(after.index("add_compile_options(--coverage)"), after.index("add_subdirectory("))
+
 
 if __name__ == "__main__":
     unittest.main()

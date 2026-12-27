@@ -1,0 +1,18 @@
+{
+  "lab": "demo",
+  "description": "Verdict on how smoothed routes look with today's motion (#247, #248), on the held-out seeds 101 to 130, the runs of verdict-motion.json: today's game against smoothed routes and assigned slots together. Fleet and Swarm are left out, because an agent with an assigned slot follows no route, so its side would measure nothing, and Terrain, whose agents steer without one. It passes when, over all scenarios together, turning per unit on routes is better beyond 5 %, peak curvature on routes better beyond 10 % and the path length per leg not worse than 1 %. An inconclusive gate is a miss, and verdict-motion.json and verdict-motion-rally.json must pass too. The variant tuned holds today's MotionTuning, because the values of tuning/motion-paths.json were not taken. Run on 2026-12-23 (run 51402481928): the verdict missed on turning (-4.7 % [-5.3, -4.0]) and peak curvature (-10.4 % [-11.5, -9.4]), so Demo's default stayed: cell-by-cell routes, no pursuit and no assigned slots. Every variant names its paths and motion, so a later default does not move them",
+  "seconds": 60,
+  "budgetSeconds": 300,
+  "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "rally"],
+  "seeds": {"from": 101, "count": 30},
+  "baseline": "today",
+  "gates": [
+    {"metric": "turning_per_unit", "rule": "better", "margin": 0.05},
+    {"metric": "peak_curvature", "rule": "better", "margin": 0.1},
+    {"metric": "path_length_ratio", "rule": "not_worse", "floor": 0, "relative": 0.01}
+  ],
+  "variants": {
+    "today": {"paths": {"pathSmoothing": "none", "pathFollowing": "visible", "slotAssignment": false}, "motion": {"responseTime": 0.25, "horizon": 1.5, "clearance": 0.05, "passingBias": 0.05}},
+    "tuned": {"paths": {"pathSmoothing": "funnel_catmull_rom", "pathFollowing": "pursuit", "slotAssignment": true}, "motion": {"responseTime": 0.25, "horizon": 1.5, "clearance": 0.05, "passingBias": 0.05}}
+  }
+}

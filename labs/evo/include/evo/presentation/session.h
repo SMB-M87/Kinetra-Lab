@@ -5,6 +5,7 @@
 #include "kinetra_lab/session.h"
 
 #include <kinetra/runtime/ui/end_screen.h>
+#include <kinetra/view/camera.h>
 
 #include <cstdint>
 #include <memory>
@@ -13,12 +14,14 @@
 
 namespace evo {
 class Application;
+struct ShownScene;
 
 class Session : public kinetra_lab::Session {
   public:
     virtual Application &application() = 0;
     virtual const std::optional<kinetra::ui::ExplainCard> &shown_card() const = 0;
     virtual const kinetra::ui::EndScreen *end_screen() const = 0;
+    virtual void show(const ShownScene &shown, const kinetra::Camera2D &camera) = 0;
 };
 
 std::unique_ptr<Session> create_session(std::uint32_t seed, std::vector<Founder> founders,
