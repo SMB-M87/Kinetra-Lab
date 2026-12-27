@@ -101,12 +101,16 @@ There is an older, separate program for a few very long runs: `kinetra_i4sim_mot
 
 It takes about five minutes and is not in CTest. Use it for the speed of the simulation and for problems that show only after hours of factory time. For a verdict on a policy, use an experiment, because two seeds prove nothing.
 
-With `--walled` the same program times a floor where no mover can reach a station, because a wall stands between them. Such a floor is allowed, so the editor and RUN have to stay quick on it:
+Two options time one floor instead, where a wall keeps every mover from every station. The editor and RUN have to stay quick there too. The size is movers by stations:
 
 ```sh
 ./build-release/kinetra_i4sim_motion_benchmark --walled 4000x2700
+./build-release/kinetra_i4sim_motion_benchmark --cut-off 700x175
 ```
 
-The size is movers by stations. It writes the milliseconds of `floor_problems`, of building the simulation, of the first tick, of all ticks together and of the slowest one. It runs 200 ticks unless `--ticks` says otherwise, and takes one `--seed` at most and no `--blueprint` or `--events`.
+- `--walled` starts with the wall. It writes the milliseconds of `floor_problems`, of building the simulation, of the first tick, of all ticks (200, or `--ticks`) and of the slowest.
+- `--cut-off` adds the wall to a run in which the movers carry orders. It writes the milliseconds of [the change](I4sim-floor-change-orders#only-stations-in-reach) and of each of the three ticks after it, and takes no `--ticks`.
+
+Both take at most one `--seed`, and no `--blueprint` or `--events`.
 
 What the long runs have shown: predictive passing makes reciprocal steering faster without contacts and gives mixed results under improved steering. Parking traffic does not help on every floor. Junction and corridor traffic change nothing on these three floors, because they have no junction or corridor that qualifies. Earlier figures are in the [benchmark baselines](https://github.com/SMB-M87/Kinetra-Lab/wiki/History-i4sim-motion-baselines).
