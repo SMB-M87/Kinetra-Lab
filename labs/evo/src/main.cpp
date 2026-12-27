@@ -1405,8 +1405,6 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("--settle and --tools do not go together yet");
         if ((crafts || diligence || drift) && !settle)
             throw std::invalid_argument("--crafts, --diligence and --drift are for --settle");
-        if (stores == true && !settle && !from_world && !open_world)
-            throw std::invalid_argument("--stores on is for a world with camps: pass --settle");
         if (admit_graduates && (!open_world || !keep_world))
             throw std::invalid_argument("--admit-graduates requires --open-world and --save-world FILE");
         if (hunter_file) {
@@ -1452,6 +1450,8 @@ int main(int argc, char **argv) {
                 {school_cells.value_or(evo::school::default_cells), false, school_boids}, *school_file);
             return 0;
         }
+        if (stores == true && !settle && !from_world && !open_world)
+            throw std::invalid_argument("--stores on is for a world with camps: pass --settle");
         const evo::school::Watching watching{school_cells.value_or(evo::school::default_cells),
                                              school_debug_layers, school_boids};
         if (reward.value_or(0.f) > 0 && brain_kind != evo::BrainKind::mind && !load && !duel && !from_world &&

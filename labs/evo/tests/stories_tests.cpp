@@ -54,7 +54,7 @@ struct Before {
 };
 
 bool of_chronicle(const evo::Story &story) {
-    return story.kind <= StoryKind::reached;
+    return story.kind <= StoryKind::store_built;
 }
 
 bool same(const evo::Story &story, const evo::Event &event) {
@@ -74,6 +74,7 @@ void check_event(const evo::World &world, const Before &before, const evo::Story
     case StoryKind::built:
     case StoryKind::camp_left:
     case StoryKind::night_lit:
+    case StoryKind::store_built:
         CHECK_FALSE(story.subject);
         break;
     default:
