@@ -98,6 +98,30 @@ int rides_with_a_fall(const Part &quarter, std::initializer_list<float> reaches,
     return fell;
 }
 
+int falls_at_a_back_edge(const RideControls &controls, float way = 1, float aside = 0) {
+    constexpr float length = 4, above = 0.1f, falling = 4;
+    const kinetra::Vec2 course{std::cos(aside), std::sin(aside)};
+    int fell = 0;
+    for (const float height : {0.4f, 0.5f, 0.6f})
+        for (const float speed : {2.f, 3.f})
+            for (const float past : {0.05f, 0.1f, 0.15f, 0.2f, 0.25f, 0.3f}) {
+                Ride ride({ground(),
+                           {.kind = PartKind::platform,
+                            .sizes = {{Size::length, length}, {Size::width, 8}, {Size::height, height}}}});
+                fly_at(ride,
+                       {length / 2 + past - course.x * speed * above / falling, 0,
+                        height + kinetra::RollingSettings{}.wheel_radius + above},
+                       course * way, speed * way);
+                auto state = ride.rider.state();
+                state.board.velocity.z = -falling;
+                ride.rider.state(state);
+                ride.go(2, controls);
+                CHECK(ride.at().x > length / 2);
+                fell += ride.rider.state().falls > 0;
+            }
+    return fell;
+}
+
 float turned(const RideControls &controls, float speed, float help = feel::help) {
     Ride ride({ground()}, {}, help);
     ride.roll(speed);
@@ -319,23 +343,68 @@ TEST_CASE("Pumping stretches the legs in the curve forwards and backwards, and n
     }
 }
 
-TEST_CASE("Holding up between two low quarters, a known number of riders falls at each height and no more" *
-          doctest::test_suite("long")) {
-    struct Low {
-        float height;
-        int most_falls;
-    };
-    for (const auto &[height, most_falls] : {Low{0.4f, 3}, Low{0.5f, 1}, Low{0.6f, 0}}) {
-        CAPTURE(height);
-        int fell = 0;
-        for (const float radius : {1.f, 1.4f})
-            fell += rides_with_a_fall({.kind = PartKind::quarter,
-                                       .sizes = {{Size::radius, radius},
-                                                 {Size::height, height},
-                                                 {Size::width, 8},
-                                                 {Size::deck, 2}}},
-                                      {4, 5, 6, 7}, {2.5f, 3.5f, 4.5f}, 8);
-        CHECK(fell <= most_falls);
+TEST_CASE("Holding up between two low quarters, a rider stays on the board" * doctest::test_suite("long")) {
+    for (const float height : {0.4f, 0.5f, 0.6f})
+        for (const float radius : {1.f, 1.4f}) {
+            CAPTURE(height);
+            CAPTURE(radius);
+            CHECK(rides_with_a_fall({.kind = PartKind::quarter,
+                                     .sizes = {{Size::radius, radius},
+                                               {Size::height, height},
+                                               {Size::width, 8},
+                                               {Size::deck, 2}}},
+                                    {4, 5, 6, 7}, {2.5f, 3.5f, 4.5f}, 8) == 0);
+        }
+}
+
+TEST_CASE("A rider who lands with the rear wheels on a deck's back edge stays on the board") {
+    CHECK(falls_at_a_back_edge({}) == 0);
+}
+
+TEST_CASE("Holding up, a rider who lands with the rear wheels on a deck's back edge stays on the board too") {
+    CHECK(falls_at_a_back_edge(up) == 0);
+}
+
+TEST_CASE("A rider who lands backwards on a deck's back edge stays on the board") {
+    CHECK(falls_at_a_back_edge({}, -1) == 0);
+}
+
+TEST_CASE("A rider who lands at a slant on a deck's back edge stays on the board") {
+    CHECK(falls_at_a_back_edge({}, 1, 0.3f) == 0);
+}
+
+TEST_CASE("Braking, a rider who lands on a deck's back edge stays on the board") {
+    CHECK(falls_at_a_back_edge(down) == 0);
+}
+
+TEST_CASE("A rider who rolls slowly off a deck of 0.6 to 0.8 m stays on the board") {
+    constexpr float length = 4, before = 1;
+    for (const float height : {0.6f, 0.7f, 0.8f})
+        for (const float speed : {0.6f, 1.f, 1.4f, 1.8f}) {
+            CAPTURE(height);
+            CAPTURE(speed);
+            Ride ride({ground(),
+                       {.kind = PartKind::platform,
+                        .sizes = {{Size::length, length}, {Size::width, 8}, {Size::height, height}}}},
+                      {.place = {length / 2 - before, 0}});
+            ride.roll(speed);
+            ride.go(before / speed + 2);
+            CHECK(ride.at().x > length / 2);
+            CHECK(ride.rider.state().falls == 0);
+        }
+}
+
+TEST_CASE("A rider whose nose falls high in the air keeps the legs as they are") {
+    for (const float way : {1.f, -1.f}) {
+        CAPTURE(way);
+        Ride ride({ground()});
+        fly_at(ride, {0, 0, 4}, {way, 0}, 3 * way);
+        auto state = ride.rider.state();
+        state.board.angular_velocity = {0, 5, 0};
+        ride.rider.state(state);
+        ride.go(0.1f);
+        REQUIRE(ride.rider.airborne());
+        CHECK(ride.rider.state().board.weight.z == Approx(feel::stand).epsilon(0.05));
     }
 }
 

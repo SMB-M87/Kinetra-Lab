@@ -369,6 +369,11 @@ void Rider::move_weight(const RideControls &controls, kinetra::RollingControls &
         out.weight.z = feel::edge_end_stand;
         out.weight_speed = feel::pump_speed;
         out.weight_acceleration = feel::pump_acceleration;
+    } else if (state_.backing == 0 && state_.air_seconds < feel::left_the_ground &&
+               nose_rise_rate(board, state_.travel) < -feel::nose_thrown) {
+        out.weight.z = feel::tucked;
+        out.weight_speed = feel::pump_speed;
+        out.weight_acceleration = feel::pump_acceleration;
     } else if (state_.backing == 0 && noses_down(board, state_.travel) &&
                flat_under(board, feel::push_flatness)) {
         out.weight = {-feel::lean_back * state_.travel, 0, feel::crouch};
