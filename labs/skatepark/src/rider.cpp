@@ -86,13 +86,9 @@ float nose_rise_rate(const kinetra::RollingState &board, float travel) {
     return -kinetra::rotated(board.angular_velocity, kinetra::conjugate(board.rotation)).y * travel;
 }
 
-float calm_reach(const kinetra::RollingState &board) {
-    const float rising = std::max(0.f, board.weight_velocity.z);
-    return board.weight.z + rising * rising / (2 * feel::weight_acceleration);
-}
-
 bool only_lightly_off_the_ground(const RiderState &state) {
-    const float reach = calm_reach(state.board);
+    const float reach =
+        kinetra::peak_height(state.board.weight.z, state.board.weight_velocity.z, feel::weight_acceleration);
     return state.air_seconds > 0 && state.air_seconds < feel::trick_air_seconds &&
            state.board.up().z >= feel::push_flatness && reach > feel::stand && reach < feel::stretch;
 }
