@@ -60,7 +60,7 @@ Before you delete a busy station you want to know what happens to its products. 
 
 It does not reason this out. It makes the change on a copy of the run and lets the copy go on until every order has its answer, for at most one and a half simulated seconds. So the answer comes from the same code that decides in the real run, and the run itself notices nothing. An order that is still undecided then counts as waiting for a station.
 
-`FloorDraft::forecast` asks it for the selected piece. No screen shows it yet.
+`FloorDraft::forecast` asks it for the selected piece, and the editor [puts the answer on its card](I4sim-editor-paused-run#what-a-deletion-does).
 
 ## Invariants and contracts
 
@@ -72,7 +72,7 @@ It does not reason this out. It makes the change on a copy of the run and lets t
 
 ## Known limits
 
-- **A crowded station can keep an order waiting long.** A station that is full when the order comes to it is passed over.
+- **An old order can wait without end while newer ones are served.** A station that is full at the moment the order looks for one is passed over.
 - **With route planning off** a straight line counts as a way, even where a wall stops the mover. Its order can then keep a place and never arrive.
 - **The first tick after a change can be slow,** up to seconds, when it cuts off the stations of very many carried orders.
 

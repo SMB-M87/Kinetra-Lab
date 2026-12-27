@@ -15,7 +15,7 @@ You watch a factory jam and think: with one more station this would not happen. 
 - [Known limits](#known-limits)
 - [Tests](#tests)
 
-[i4sim](I4sim) · [Keeping your floors](I4sim-floors) · [Playing i4sim](I4sim-playing) · [Documentation index](Home)
+[i4sim](I4sim) · [Pausing a run](I4sim-editor-paused-run) · [Keeping your floors](I4sim-floors) · [Playing i4sim](I4sim-playing) · [Documentation index](Home)
 
 ## Try it
 
@@ -81,14 +81,16 @@ stateDiagram-v2
     state "Run" as Run
     List --> Editor: NEW FLOOR, EDIT, EDIT A COPY
     List --> Run: RUN
-    Editor --> Run: RUN
+    Editor --> Run: RUN or CONTINUE
     Run --> Editor: EDIT in the top bar
     Editor --> List: BLUEPRINTS
 ```
 
-*Takeaway:* from every run you can go to the editor of that floor and back.
+*Takeaway:* from every run you can go to the editor of that floor and back, and most runs can go on where they were.
 
-**EDIT** stands last in the top bar of a run, after COMPARE. It stops the run and opens the editor on the same floor. A changed floor is another floor, so the run is not kept: a line says "The run stopped at 42.", and the button now reads RUN FROM 0:00.
+**EDIT** stands last in the top bar of a run, after COMPARE. It pauses the run and opens the editor on the same floor. With **CONTINUE** the same movers go on with the same orders on the floor you changed; **FROM 0:00** starts it from the beginning. What the paused run shows you, and what you read before you delete a busy piece, is on [pausing a run to change its floor](I4sim-editor-paused-run).
+
+A run that has a scenario, is finished or has not begun [cannot go on](I4sim-editor-paused-run#which-runs-can-go-on). The editor then offers RUN. If that run had begun, a line says "The run stopped at 0:42." and the button reads RUN FROM 0:00.
 
 What you find in the editor depends on where the run came from:
 
@@ -96,7 +98,7 @@ What you find in the editor depends on where the run came from:
 - **From one of [your floors](I4sim-floors):** that floor.
 - **From a floor that comes with i4sim:** a copy. The original never changes. A showcase scene loses its scenario, because its goals name movers that you may remove.
 
-There is no key for EDIT, since one slip would throw a run away. It is hidden while [two runs](I4sim-comparison) are compared, under the report and while the settings are open.
+EDIT has no key. It is hidden while [two runs](I4sim-comparison) are compared, under the report and while the settings are open.
 
 ## Who does what
 
@@ -120,7 +122,7 @@ An edit takes a floor and gives back a new one, or an `EditRefusal`. It never ch
 - **`open_floor` comes first.** It turns the zones of a file into one wall per closed cell. The floor runs as before.
 - **`floor_problems` and the simulation agree** on what can be reached.
 - **Problems are looked for only after a recorded change,** never during a drag, because on the largest floors it takes a tenth of a second.
-- **RUN after EDIT equals a fresh start** of that floor, tick for tick.
+- **RUN and FROM 0:00 equal a fresh start** of that floor, tick for tick.
 
 ## Known limits
 

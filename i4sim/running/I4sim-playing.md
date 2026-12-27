@@ -21,7 +21,7 @@ i4sim opens on pages of cards. The first is NEW FLOOR, where you [draw a floor o
 
 Choose a card and press RUN. A scene repeats itself, so you can watch it as often as you like; the [blueprint guide](I4sim-blueprints#showcase-scenes) describes each. A blueprint loads paused, with a RUN button in the middle of the screen. The launcher's i4sim page has the same cards.
 
-EDIT in the top bar stops a run and [opens its floor in the editor](I4sim-editor#run-look-change-again).
+EDIT in the top bar pauses a run and opens its floor in the editor. Change something, press CONTINUE, and [the same run goes on](I4sim-editor-paused-run).
 
 ## Moving around
 
