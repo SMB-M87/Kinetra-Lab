@@ -40,7 +40,7 @@ constexpr int headings_each_way = 8;
 constexpr float free_of_the_park = 0.02f, worth_turning = 0.01f;
 constexpr float quickest_way_out = 0.08f, sole_clearance = 0.065f;
 constexpr int rounds_to_clear = 3;
-constexpr float worth_moving = 1e-3f;
+constexpr float worth_moving = 1e-3f, smallest_share = 0.125f;
 constexpr float stands_free = 0.2f;
 constexpr std::array beside_board{Vec2{-0.45f, 0},     Vec2{0.45f, 0}, Vec2{-0.45f, 0.3f},
                                   Vec2{-0.45f, -0.3f}, Vec2{-0.2f, 0}, Vec2{0.2f, 0}};
@@ -340,14 +340,22 @@ RiderFigure::Aim RiderFigure::kept_out(const kinetra::SolidScene &scene, Vec3 we
     const Vec3 way = no_further(clear - asked, quickest_way_out);
     if (kinetra::length(way) == 0)
         return aim;
-    const Vec3 last = head_from_hips(before), wanted = head_from_hips(goal);
-    const float nearer = kinetra::length(last - wanted) - kinetra::length(head + way - wanted);
-    if (nearer < worth_moving && !scene.sweep(aim.pelvis, aim.pelvis + last, body::head_radius)) {
-        aim.chest_turn = before.chest_turn;
-        aim.head_turn = before.head_turn;
-        return aim;
+    const Vec3 last = kinetra::normalized(head_from_hips(before)) * kinetra::length(head);
+    const Vec3 wanted = head_from_hips(goal);
+    const auto blocked = [&](Vec3 place, float radius) {
+        return scene.sweep(aim.pelvis, aim.pelvis + place, radius).has_value();
+    };
+    Vec3 next = head + way;
+    if (kinetra::length(last - wanted) - kinetra::length(next - wanted) < worth_moving &&
+        !blocked(last, body::head_radius - wall_gap)) {
+        next = last;
+        for (float share = 0.5f; share >= smallest_share; share /= 2)
+            if (const Vec3 nearer = kinetra::lerp(last, head, share); !blocked(nearer, body::head_radius)) {
+                next = nearer;
+                break;
+            }
     }
-    const auto lift = kinetra::rotation_between(head, head + way);
+    const auto lift = kinetra::rotation_between(head, next);
     aim.chest_turn = lift * aim.chest_turn;
     aim.head_turn = lift * aim.head_turn;
     return aim;
