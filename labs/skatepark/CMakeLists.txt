@@ -82,6 +82,8 @@ kinetra_lab_add_argument_check(kinetra_skatepark_arguments:frames-text kinetra_s
     "^Invalid frame count" --frames abc)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:unknown kinetra_skatepark
     "^Usage: kinetra_skatepark" --unknown)
+kinetra_lab_add_argument_check(kinetra_skatepark_arguments:usage-watch kinetra_skatepark
+    "--riders N.auto . --watch .--riders auto.. .--frames N" --unknown)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:parts-frames kinetra_skatepark
     "^--parts prints without a window" --parts --frames 3)
 kinetra_lab_add_argument_check(kinetra_skatepark_arguments:parts-watch kinetra_skatepark

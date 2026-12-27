@@ -102,8 +102,8 @@ int main(int argc, char **argv) {
                 ++i;
             else
                 throw std::invalid_argument(
-                    "Usage: kinetra_skatepark [--parts | [--watch] [--riders N|auto] [--frames N]] "
-                    "[--data DIR|memory] " +
+                    "Usage: kinetra_skatepark [--parts | [--riders N|auto | --watch [--riders auto]] "
+                    "[--frames N]] [--data DIR|memory] " +
                     std::string(kinetra_lab::control_usage) + ' ' + std::string(kinetra_lab::record_usage) +
                     ' ' + std::string(kinetra_lab::log_usage));
         }
