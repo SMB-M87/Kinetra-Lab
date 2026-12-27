@@ -427,6 +427,37 @@ TEST_CASE("whatever the card says fits in it, with its buttons in reach, at ever
     }
 }
 
+TEST_CASE("the problem list stays in its place below a card with a long note") {
+    const auto long_name = [](char last) { return std::string(99, 'W') + last; };
+    const auto note = note_about({PieceKind::station,
+                                  {{1, OrderNext::goes_to_station, long_name('1')},
+                                   {2, OrderNext::goes_to_station, long_name('2')},
+                                   {3, OrderNext::waits_for_repair, ""}},
+                                  true,
+                                  true});
+    Blueprint floor = walled_in();
+    std::erase_if(floor.producers, [](const auto &producer) { return producer.model != Model::kuka; });
+    FloorDraft draft(floor);
+    draft.select(Piece{PieceKind::station, 0});
+    REQUIRE(draft.problems().size() == 4);
+    const FloorEditor editor(floor);
+    for (const Vec2 viewport : {desktop, Vec2{844, 390}, Vec2{900, 600}, Vec2{1920, 1080}, Vec2{1024, 768}}) {
+        CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
+        const auto layout = editor.layout(viewport, GifButton::shown);
+        REQUIRE(layout.wide);
+        const auto card = piece_card(layout, draft, note);
+        const auto list = problem_list(layout, draft, card);
+        if (!list)
+            continue;
+        CHECK_FALSE(overlap(card->panel, list->panel));
+        CHECK(list->panel.bottom() <= layout.side.bottom() + 0.01f);
+        CHECK(list->rows.size() + list->hidden == draft.problems().size());
+        for (const auto &row : list->rows)
+            CHECK(row.rect.bottom() <= list->panel.bottom());
+    }
+}
+
 TEST_CASE("mouse and touch place, move, draw and undo at both sizes") {
     for (Desk desk : desks) {
         CAPTURE(desk.viewport.x);

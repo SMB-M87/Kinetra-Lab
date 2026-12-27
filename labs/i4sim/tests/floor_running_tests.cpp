@@ -1711,6 +1711,35 @@ TEST_CASE("a mover added to a paused run drives after CONTINUE, and the file kee
     }
 }
 
+TEST_CASE("the box about a deletion has its own explain card, in a paused run only") {
+    for (const auto &[viewport, touch] : {hands.front(), hands.back()}) {
+        CAPTURE(viewport.x);
+        CAPTURE(touch);
+        Screen screen(viewport);
+        screen.touch = touch;
+        screen.open_editor();
+        screen.click("i4sim.editor.kuka");
+        REQUIRE(shows(*screen.session, "i4sim.editor.delete"));
+        CHECK_FALSE(shows(*screen.session, "i4sim.editor.deletion"));
+        screen.click("i4sim.editor.run");
+        screen.frames(150);
+        screen.click("i4sim.hud.edit");
+        REQUIRE(screen.session->status().starts_with("Editing"));
+        if (!shows(*screen.session, "i4sim.editor.delete"))
+            screen.click("i4sim.editor.kuka");
+        const auto box = rect_of(*screen.session, "i4sim.editor.deletion");
+        const auto card = rect_of(*screen.session, "i4sim.editor.piece");
+        REQUIRE(box.has_value());
+        REQUIRE(card.has_value());
+        CHECK(card->contains(box->center()));
+        CHECK(unexplained(*screen.session) == 0);
+        screen.press_at(box->center());
+        CHECK(shows(*screen.session, "i4sim.editor.deletion"));
+        screen.click("i4sim.editor.delete");
+        CHECK_FALSE(shows(*screen.session, "i4sim.editor.deletion"));
+    }
+}
+
 TEST_CASE("a finished run and a run with a scenario offer RUN only") {
     const auto store = memory_store();
     auto floor = starting_floor("ANY");
