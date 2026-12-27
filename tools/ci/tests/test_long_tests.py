@@ -152,22 +152,6 @@ class LabelLongTests(unittest.TestCase):
         self.assertIn("long", self.built_labels()["by_case:long"])
 
 
-def cases_that_start_first() -> list[tuple[Path, str]]:
-    call = re.compile(r'^\s*kinetra_lab_start_first\(\s*"[^":]+:([^"]+)"\)', re.M)
-    return [(file.parent, name) for area in AREAS for file in sorted((ROOT / area).rglob("CMakeLists.txt"))
-            for name in call.findall(file.read_text(encoding="utf-8"))]
-
-
-class CasesThatStartFirstTests(unittest.TestCase):
-    def test_each_name_is_that_of_a_case_beside_it(self):
-        named = cases_that_start_first()
-        self.assertTrue(named)
-        for folder, name in named:
-            with self.subTest(name=name):
-                sources = [path.read_text(encoding="utf-8") for path in (folder / "tests").rglob("*.cpp")]
-                self.assertEqual(sum(source.count(f'TEST_CASE("{name}"') for source in sources), 1)
-
-
 class CallsThatStartATestFirstTests(unittest.TestCase):
     def test_each_call_names_a_case_that_a_suite_above_it_registers(self):
         checked = 0
