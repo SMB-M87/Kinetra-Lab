@@ -5,7 +5,9 @@
 
 #include <algorithm>
 #include <numeric>
+#include <set>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 #include <variant>
 
@@ -64,6 +66,12 @@ std::optional<Piece> piece_named(const Blueprint &floor, PieceKind kind, const s
         if (const Piece piece{kind, i}; piece_id(floor, piece) == id)
             return piece;
     return std::nullopt;
+}
+
+template <class Units, class Definition> bool has_unit(const Units &units, const Definition &piece) {
+    return std::ranges::any_of(units, [&piece](const auto &unit) {
+        return unit.definition.id == piece.id && unit.definition.model == piece.model;
+    });
 }
 
 bool wall_at(const Blueprint &floor, int cell) {
@@ -179,7 +187,7 @@ ProblemText problem_text(const Blueprint &floor, const FloorProblem &problem) {
     throw std::invalid_argument("Unknown problem of a floor");
 }
 
-FloorDraft::FloorDraft(Blueprint floor) : history_(std::move(floor), undo_steps) {
+FloorDraft::FloorDraft(Blueprint floor) : history_({std::move(floor), {}}, undo_steps) {
     judge();
 }
 
@@ -193,6 +201,7 @@ void FloorDraft::edit_run(std::shared_ptr<const Simulation> run) {
         throw std::invalid_argument("A draft edits only a run of its own floor");
     cancel();
     run_ = std::move(run);
+    run_placings_ = run_ ? history_.current().placings : Placings{};
 }
 
 Blueprint FloorDraft::standing(const Blueprint &floor) const {
@@ -201,6 +210,21 @@ Blueprint FloorDraft::standing(const Blueprint &floor) const {
 
 std::optional<std::vector<OrderForecast>> FloorDraft::forecast() const {
     return run_ && selected_ ? deletion_forecast(*run_, recorded(), *selected_) : std::nullopt;
+}
+
+bool FloorDraft::took_name_in_run(Piece piece) const {
+    if (!run_ || piece.kind == PieceKind::wall)
+        return false;
+    const auto &floor = recorded();
+    const bool in_run = piece.kind == PieceKind::mover
+                            ? has_unit(run_->fleet().movers, floor.movers.at(piece.index))
+                            : has_unit(run_->production().producers(), floor.producers.at(piece.index));
+    const std::pair key{piece.kind, piece_id(floor, piece)};
+    const auto placing = [&key](const Placings &placings) {
+        const auto found = placings.find(key);
+        return found == placings.end() ? 0 : found->second;
+    };
+    return in_run && placing(history_.current().placings) != placing(run_placings_);
 }
 
 std::optional<ChangeRefusal> FloorDraft::conflict(const Blueprint &from, const Edit &edit) const {
@@ -399,7 +423,16 @@ void FloorDraft::record(Edit edit) {
     say({});
     if (edit.floor == recorded())
         return;
-    history_.record(std::move(edit.floor));
+    auto placings = history_.current().placings;
+    for (const auto kind : {PieceKind::station, PieceKind::mover}) {
+        std::set<std::string_view> before;
+        for (std::size_t i = 0; i < pieces_of(recorded(), kind); ++i)
+            before.insert(piece_id(recorded(), {kind, i}));
+        for (std::size_t i = 0; i < pieces_of(edit.floor, kind); ++i)
+            if (const auto &id = piece_id(edit.floor, {kind, i}); !before.contains(id))
+                placings[{kind, id}] = ++placed_;
+    }
+    history_.record({std::move(edit.floor), std::move(placings)});
     ++changes_;
     judge();
 }
@@ -455,8 +488,8 @@ void FloorDraft::resize(FloorSize size) {
             (removed == 1 ? "it" : "them") + " back.");
 }
 
-void FloorDraft::step(bool (kinetra::UndoHistory<Blueprint>::*there)(),
-                      bool (kinetra::UndoHistory<Blueprint>::*back)()) {
+void FloorDraft::step(bool (kinetra::UndoHistory<Step>::*there)(),
+                      bool (kinetra::UndoHistory<Step>::*back)()) {
     cancel();
     const auto from = recorded();
     if (!(history_.*there)())
@@ -475,10 +508,10 @@ void FloorDraft::step(bool (kinetra::UndoHistory<Blueprint>::*there)(),
 }
 
 void FloorDraft::undo() {
-    step(&kinetra::UndoHistory<Blueprint>::undo, &kinetra::UndoHistory<Blueprint>::redo);
+    step(&kinetra::UndoHistory<Step>::undo, &kinetra::UndoHistory<Step>::redo);
 }
 
 void FloorDraft::redo() {
-    step(&kinetra::UndoHistory<Blueprint>::redo, &kinetra::UndoHistory<Blueprint>::undo);
+    step(&kinetra::UndoHistory<Step>::redo, &kinetra::UndoHistory<Step>::undo);
 }
 }

@@ -1,5 +1,5 @@
 add_library(kinetra_i4sim_logic src/controller.cpp src/control/blueprint_session.cpp src/control/compare.cpp src/control/controller_menu.cpp
-    src/control/floor_draft.cpp src/control/picking.cpp src/control/view_control.cpp
+    src/control/floor_draft.cpp src/control/picking.cpp src/control/piece_note.cpp src/control/view_control.cpp
     src/blueprint/blueprint.cpp src/blueprint/blueprint_format.cpp src/blueprint/floor_edit.cpp
     src/blueprint/floor_problems.cpp src/blueprint/scenario.cpp
     src/simulation/contact_resolver.cpp src/simulation/floor_plan.cpp
@@ -202,7 +202,7 @@ if(BUILD_TESTING)
         SOURCES tests/floor_change_tests.cpp tests/floor_change_contract_tests.cpp
                 tests/floor_change_orders_tests.cpp tests/floor_change_rooms_tests.cpp
                 tests/floor_paused_tests.cpp
-                tests/floor_paused_contract_tests.cpp
+                tests/floor_paused_contract_tests.cpp tests/piece_note_tests.cpp
         LIBRARIES kinetra_i4sim_floor_changes)
     kinetra_lab_label_long(kinetra_i4sim_floor_change_tests kinetra_i4sim_floor_change --test-suite=long)
     kinetra_add_doctest(kinetra_i4sim_floor_change_soak PREFIX kinetra_i4sim_floor_change_soak
