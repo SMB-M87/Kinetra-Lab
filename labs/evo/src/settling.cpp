@@ -480,7 +480,7 @@ std::optional<World::Errand> World::settle_target(const Creature &creature, floa
         if (const auto piece = wanted_piece(creature.position, work_reach, demand))
             return Errand{materials_[*piece].position};
     }
-    if (river_ && !creature.haul)
+    if (river_)
         if (const auto way = way_across(creature, carrying, demand[stone]))
             return Errand{*way, carrying > 0};
     if (carrying > 0)

@@ -1047,8 +1047,6 @@ void stores_of(std::istream &in, float site_distance, std::span<Camp> camps, std
         Haul haul;
         haul.from = line.point();
         haul.to = line.point();
-        if (haul.from == haul.to)
-            line.refuse("is a haul from a camp to itself");
         hauler->haul = haul;
     }
 }

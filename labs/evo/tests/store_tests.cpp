@@ -3,6 +3,7 @@
 #include "evo/observatory.h"
 #include "evo/open_world.h"
 #include "evo/regions.h"
+#include "evo/river.h"
 #include "evo/roads.h"
 #include "evo/stores.h"
 #include "evo/world.h"
@@ -82,6 +83,7 @@ struct Place {
     int huts{2}, carts{};
     bool hearth{true}, fire{true};
     std::uint8_t tribe{}, shows{every_craft};
+    std::optional<evo::Ford> ford{};
 };
 
 struct Scene {
@@ -119,7 +121,10 @@ std::string line_of(const Place &camp, bool river) {
     for (std::size_t hut = 0; hut < evo::hut_limit; ++hut)
         line +=
             ' ' + words(static_cast<int>(hut) < camp.huts ? camp.at + sites.at(hut) * 4 : kinetra::Vec2{});
-    return line + ' ' + std::to_string(camp.carts) + " 0 0 " + hex(0) + " 0 0 0 0" + (river ? " 0" : "");
+    return line + ' ' + std::to_string(camp.carts) + " 0 0 " + hex(0) + " 0 0 0 0" +
+           (!river      ? ""
+            : camp.ford ? " 1 " + std::to_string(static_cast<int>(*camp.ford)) + " 0"
+                        : " 0");
 }
 
 std::vector<evo::Founder> settlers() {
@@ -582,6 +587,50 @@ TEST_CASE("a world stored at any moment of a haul goes on as the world that ran 
     CHECK(stored(whole) == stored(world));
 }
 
+TEST_CASE("a world stored while a load goes back to its giver goes on as the world that ran on (#580)") {
+    const Scene scene{
+        .walkers = {{.at = {0, 0}, .wood = 6, .cart = true, .haul = evo::Haul{.from = west, .to = east}}},
+        .camps = {{.at = west, .wood = 20, .store = true}, {.at = east, .wood = 12}}};
+    auto world = of(scene);
+    const auto rules = settings_of(scene);
+    int going_back = 0;
+    for (int stretch = 0; stretch < 60; ++stretch) {
+        run(world, 17);
+        const auto &haul = world.creatures()[0].haul;
+        going_back += haul && haul->to == haul->from ? 1 : 0;
+        auto again = restored(stored(world), rules);
+        REQUIRE(stored(again) == stored(world));
+        run(again, 17);
+        auto on = world;
+        run(on, 17);
+        REQUIRE(stored(again) == stored(on));
+    }
+    CHECK(going_back > 10);
+    CHECK_FALSE(world.creatures()[0].haul);
+    CHECK(world.camps()[0].stock[wood] == 26);
+}
+
+TEST_CASE("a hauler on the far bank goes home over the ford (#580)") {
+    auto settings = evo::river_settings();
+    const auto river = evo::river_of(settings);
+    const auto near = river.near_bank().center(), far = river.stone_ground.center();
+    const Scene scene{.walkers = {{.at = far,
+                                   .wood = 6,
+                                   .cart = true,
+                                   .haul = evo::Haul{.from = near, .to = near + kinetra::Vec2{0, 8}},
+                                   .know_how = every_craft | evo::across_know_how}},
+                      .camps = {{.at = near, .wood = 20, .store = true, .ford = evo::Ford::narrow},
+                                {.at = near + kinetra::Vec2{0, 8}}}};
+    settings = settings_of(scene);
+    settings.habitat = evo::Habitat::river;
+    settings.half_extents = evo::river_settings().half_extents;
+    settings.across = true;
+    const auto world = of(scene, settings);
+    const auto goal = world.attractor_of(world.creatures()[0]);
+    REQUIRE(goal);
+    CHECK(*goal == river.ford_beyond(evo::Ford::narrow, true));
+}
+
 TEST_CASE("a village stored halfway through a haul goes on as the one that ran on (#580)") {
     struct Village {
         evo::Habitat habitat;
@@ -648,8 +697,6 @@ TEST_CASE("stored stores and hauls that are unknown or out of range are refused 
                   "names no grazer with a load");
     check_refused(changed(text, "hauls 1\n" + haul, "hauls 2\n" + haul + '\n' + haul),
                   "names no grazer with a load");
-    check_refused(changed(text, haul, "h 1 " + words(west) + ' ' + words(west)),
-                  "is a haul from a camp to itself");
     check_refused(changed(text, " stores on", " stores off"), "has stores that are not on");
     check_refused(changed(text, " haul_reach ", " haul_far "), "names no number of a layer");
     check_refused(changed(text, " store_wood 48", ""), "names no 'store_wood'");
