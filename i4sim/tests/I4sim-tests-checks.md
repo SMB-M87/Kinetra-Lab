@@ -1,6 +1,6 @@
-# Four questions about i4sim, asked after every change
+# Five questions about i4sim, asked after every change
 
-Some questions about i4sim come back with every change to the engine or the factory. Does the result depend on how finely we cut the time? Does the guarantee against contacts really hold? Is that one policy still worth having? For each there is an experiment that answers it. This page explains the four, with their latest answer.
+Some questions about i4sim come back with every change to the engine or the factory. Does the result depend on how finely we cut the time? Does the guarantee against contacts really hold? Is that one policy still worth having? Is a new default better than the old one? For each there is an experiment that answers it. This page explains the five, with their latest answer.
 
 ## Table of contents
 
@@ -8,6 +8,7 @@ Some questions about i4sim come back with every change to the engine or the fact
 - [Guarantee check](#guarantee-check)
 - [Mutation check](#mutation-check)
 - [Departure check](#departure-check)
+- [Default check](#default-check)
 
 [i4sim's tests](I4sim-tests) · [Running i4sim's experiments](I4sim-tests-experiments) · [Documentation index](Home)
 
@@ -84,3 +85,29 @@ The number of products no longer changes. For reciprocal steering the verdict is
 That average comes from a few bad runs. On the floor `1680x960+`, seed 27, movers wait 269 seconds in total without the policy and 11 with it, and 37 products are finished instead of 44. The policy does nothing on most days and prevents a jam on a few. So it stays, as an option that is off by default.
 
 Files: `departure-check.json` and `departure-check-improved.json`.
+
+## Default check
+
+**The question.** i4sim starts with improved steering and the safety stop. A new default is planned: [guaranteed avoidance](I4sim-safety#guaranteed-avoidance), [planned routes](I4sim-planning-routes), [shared parking places](I4sim-parking-demand) and [ties by the direction of travel](I4sim-tests-metamorphic#ties-by-the-direction-of-travel). Is it good enough? No default has changed yet, and the experiment is not on `main` yet.
+
+**The latest result** (2026-12-27, thirty seeds). The new default meets every requirement:
+
+| Requirement | Result |
+| --- | --- |
+| No contact in any run, at 200, 400, 800 and 1600 steps per second | None in 600 runs |
+| Products against today's default: not worse, within 1 % | +8.7 % [+8.3, +9.0], and more on every floor |
+| Products against plain A\*: better; against HEAT A\*: not worse | +57.1 % [+45.2, +71.7]; +13.1 % [+12.5, +13.8] |
+| Waiting against plain A\*: better | −93.8 % [−104.8, −84.6] |
+| Longest standstill: at most 10 seconds | 8.6 |
+| Longest ring of waiting movers: at most 1 second | 0.375 |
+| No two plans closer than the clearance | None in 150 runs |
+| Ticks per second on `8640x4800`: at least 75 % of plain A\*'s | 81.0 % [79.0, 83.0] |
+| Each fault of the [mutation check](#mutation-check) is noticed | Yes, at every step length |
+
+Plain A\* jams on `4320x2400`, and most of the gain on it comes from there. The smallest gain on a floor is 3.4 %. With every start shifted a hair, or with `8640x4800` turned by a half, the answers are the same.
+
+**What is worse than today's default.** Movers wait 30.1 % longer [24.0, 36.0], 43 seconds per goal hour against 33. That comes from the three large floors, most of all from two: 49.9 against 20.7 on `8640x4800`, and 90.4 against 41.7 on `4320x2400`. The simulation also computes 42.0 % fewer ticks per second. No requirement covers these two, so whoever decides on the default has to weigh them.
+
+**What it does not show.** These runs have no closed aisles, breakdowns or goals set by hand. With them movers can still touch in spite of the guarantee, because one that gets a route again drives on at its old speed. That happened in 3 of 1,320 random runs without planned routes, and in an earlier version in 2 of 300 with them. It has to be repaired before the default changes.
+
+Files: `default.json`, and `default-shifted.json`, `default-turned.json`, `default-steps.json` and `default-mutation.json` for the variations.

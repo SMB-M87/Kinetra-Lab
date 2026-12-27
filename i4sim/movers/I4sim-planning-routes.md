@@ -115,7 +115,7 @@ On the largest floor the factory has to run at 75 % of the speed it has with pla
 
 ## Known limits
 
-- **Without `demandParking`** a mover on its way home can find its parking place shut in by parked neighbors, and waits until one leaves. In one of the 150 runs that took 90.8 seconds. It is planned that `reservations` will be refused without `demandParking`. That is not built yet.
+- **Without `demandParking`** a mover on its way home can find its parking place shut in by parked neighbors, and waits until one leaves. In one of the 150 runs that took 90.8 seconds. Such a run is [not supported](I4sim-planning#the-switches).
 - The place a mover waits at is checked for a new plan only. A plan that is kept or given back can end where others shut the mover in, and so can a new one when a neighbor gets its goal later.
 - A mover with a product between two parked neighbors can have room to turn out where the planner has no road.
 - At other speeds, on 26 December, there was no contact or conflict either. But at 40 and 100 mm/s a ring lasted longer than a second in 3 of 100 half-hour runs, 5.7 at most, and at 800 mm/s movers queue at the stations of `test-environment`.

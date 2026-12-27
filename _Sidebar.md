@@ -263,7 +263,7 @@
 - [A factory turned, moved and relabeled](I4sim-tests-metamorphic)
 - [Running i4sim's experiments](I4sim-tests-experiments)
 - [What a run of i4sim measures](I4sim-tests-metrics)
-- [Four questions about i4sim, asked after every change](I4sim-tests-checks)
+- [Five questions about i4sim, asked after every change](I4sim-tests-checks)
 - [Fuzzing i4sim's blueprints](I4sim-tests-fuzzing)
 
 </details>
