@@ -357,3 +357,53 @@ TEST_CASE("a long name of a station keeps its start and its end") {
     auto draft = paused(busy(floor, 1, true));
     CHECK(note_of(draft, "KUKA_1")->detail == "Delete it and the order goes to WWWWWWWWWW...WWW_2.");
 }
+
+TEST_CASE("stations whose shortened names are alike are counted without a name") {
+    const std::string north = "Assembly_line_north_Kuka_1", south = "Assembly_line_south_Kuka_1";
+    const auto words = [](const std::vector<OrderForecast> &orders, std::vector<std::string> stations = {}) {
+        return note_about({PieceKind::station, orders, false, false, std::move(stations)}).detail;
+    };
+    const OrderForecast to_north{1, OrderNext::goes_to_station, north},
+        to_south{2, OrderNext::goes_to_station, south}, to_kuka{3, OrderNext::goes_to_station, "Kuka_2"};
+    CHECK(words({to_north, to_south}) == "Delete it and both go to other stations.");
+    CHECK(words({to_north, to_south, to_kuka}) == "Delete it: 2 go to other stations, 1 goes to Kuka_2.");
+    CHECK(words({to_north}, {north, "Kuka_2"}) == "Delete it and the order goes to Assembly_l...uka_1.");
+    CHECK(words({to_north}, {north, south}) == "Delete it and the order goes to another station.");
+    CHECK(words({to_north, to_north}, {north, south}) == "Delete it and both go to another station.");
+    CHECK(words({to_kuka}, {north, south, "Kuka_2"}) == "Delete it and the order goes to Kuka_2.");
+}
+
+TEST_CASE("the card never sends an order to a name that also reads as the deleted station") {
+    auto floor = workshop();
+    floor.producers[0].id = "Assembly_line_north_Kuka_1";
+    floor.producers[1].id = "Assembly_line_south_Kuka_1";
+    auto draft = paused(busy(floor, 1, true));
+    CHECK(note_of(draft, floor.producers[0].id)->detail ==
+          "Delete it and the order goes to another station.");
+}
+
+TEST_CASE("the shorter text does not count an order for the next free mover as waiting") {
+    const OrderForecast go{1, OrderNext::goes_to_station, "Assembly_line_12"},
+        mover{2, OrderNext::next_free_mover, ""}, wait{3, OrderNext::waits_for_repair, ""};
+    const auto three = note_about({PieceKind::station, {go, mover, wait}});
+    CHECK(three.shorter == "Delete it: 1 goes to another station, 1 goes to a mover, 1 waits.");
+    const auto alone = note_about({PieceKind::station, {mover}, true});
+    CHECK(alone.shorter.ends_with("Delete it and the order goes to a mover."));
+    const auto many =
+        note_about({PieceKind::station, {go, mover, mover, wait, {4, OrderNext::no_station, ""}}});
+    CHECK(many.detail == "Delete it: 1 goes to another station, 2 go to movers, 2 wait.");
+}
+
+TEST_CASE("the shorter text says other stations only for more than one, and is never the longer") {
+    const OrderForecast go{1, OrderNext::goes_to_station, "Kuka_2"}, wait{2, OrderNext::waits_for_repair, ""},
+        mover{3, OrderNext::next_free_mover, ""};
+    CHECK(note_about({PieceKind::station, {go, go, wait}}).shorter ==
+          "Delete it: 2 go to another station, 1 waits.");
+    const auto note = note_about({PieceKind::station, {go, mover}});
+    CHECK(note.detail == "Delete it: 1 goes to Kuka_2, 1 goes to the next free mover.");
+    CHECK(note.shorter == "Delete it: 1 goes to another station, 1 goes to a mover.");
+    const auto brief = note_about({PieceKind::station, {go, {4, OrderNext::goes_to_station, "Kuka_3"}, go}});
+    CHECK(brief.shorter == "Delete it and all 3 go to other stations.");
+    CHECK(note_about({PieceKind::station, {go}, true}).shorter ==
+          "It gets the order and the counts. Delete it and the order goes to Kuka_2.");
+}

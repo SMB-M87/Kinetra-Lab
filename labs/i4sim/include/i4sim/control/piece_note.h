@@ -17,6 +17,7 @@ struct NoteFacts {
     PieceKind kind{};
     std::vector<OrderForecast> orders;
     bool takes_over{}, broken{};
+    std::vector<std::string> stations{};
 };
 
 std::string short_name(std::string_view name);

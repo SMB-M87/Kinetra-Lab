@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace i4sim {
@@ -17,11 +19,11 @@ template <class Units, class Definition> auto unit_of(const Units &units, const 
     });
 }
 
-std::string outcome(const OrderForecast &order, bool one) {
+std::string outcome(OrderNext next, bool one) {
     const std::string them = one ? "it" : "them", wait = one ? "waits until " : "wait until ";
-    switch (order.next) {
+    switch (next) {
     case OrderNext::goes_to_station:
-        return (one ? "goes to " : "go to ") + short_name(order.station);
+        return one ? "goes to another station" : "go to other stations";
     case OrderNext::waits_for_station:
         return wait + "a station can take " + them;
     case OrderNext::no_station:
@@ -60,26 +62,68 @@ std::string deletion(const std::vector<Part> &parts) {
     return text + ".";
 }
 
-std::vector<Part> each_outcome(const std::vector<OrderForecast> &orders) {
-    std::vector<Part> parts;
-    for (const auto &order : orders) {
-        const auto one = outcome(order, true);
-        const auto known = std::ranges::find(parts, one, &Part::one);
-        if (known == parts.end())
-            parts.push_back({1, one, outcome(order, false)});
+Part to_unnamed_stations(const std::vector<OrderForecast> &orders) {
+    const bool same = std::ranges::all_of(
+        orders, [&orders](const auto &order) { return order.station == orders.front().station; });
+    const auto one = outcome(OrderNext::goes_to_station, true);
+    return {orders.size(), one, same ? "go to another station" : outcome(OrderNext::goes_to_station, false)};
+}
+
+bool reads_as_another(const std::string &station, const NoteFacts &facts) {
+    const auto alike = [&station, brief = short_name(station)](const std::string &other) {
+        return other != station && short_name(other) == brief;
+    };
+    return std::ranges::any_of(facts.stations, alike) ||
+           std::ranges::any_of(facts.orders, [&alike](const OrderForecast &order) {
+               return order.next == OrderNext::goes_to_station && alike(order.station);
+           });
+}
+
+std::vector<Part> each_outcome(const NoteFacts &facts) {
+    struct Answer {
+        OrderNext next{};
+        std::string station;
+        std::vector<OrderForecast> orders;
+    };
+    std::vector<Answer> answers;
+    for (const auto &order : facts.orders) {
+        const bool named =
+            order.next == OrderNext::goes_to_station && !reads_as_another(order.station, facts);
+        const auto station = named ? order.station : std::string();
+        const auto known = std::ranges::find_if(answers, [&](const Answer &answer) {
+            return answer.next == order.next && answer.station == station;
+        });
+        if (known == answers.end())
+            answers.push_back({order.next, station, {order}});
         else
-            ++known->count;
+            known->orders.push_back(order);
     }
+    std::vector<Part> parts;
+    for (const auto &[next, station, orders] : answers)
+        if (next != OrderNext::goes_to_station)
+            parts.push_back({orders.size(), outcome(next, true), outcome(next, false)});
+        else if (station.empty())
+            parts.push_back(to_unnamed_stations(orders));
+        else
+            parts.push_back(
+                {orders.size(), "goes to " + short_name(station), "go to " + short_name(station)});
     return parts;
 }
 
 std::vector<Part> go_or_wait(const std::vector<OrderForecast> &orders) {
-    const auto go = std::size_t(std::ranges::count(orders, OrderNext::goes_to_station, &OrderForecast::next));
+    std::vector<OrderForecast> to_station;
+    std::ranges::copy_if(orders, std::back_inserter(to_station),
+                         [](const OrderForecast &order) { return order.next == OrderNext::goes_to_station; });
+    const auto to_mover =
+        std::size_t(std::ranges::count(orders, OrderNext::next_free_mover, &OrderForecast::next));
+    const auto waiting = orders.size() - to_station.size() - to_mover;
     std::vector<Part> parts;
-    if (go > 0)
-        parts.push_back({go, "goes to another station", "go to other stations"});
-    if (go < orders.size())
-        parts.push_back({orders.size() - go, "waits", "wait"});
+    if (!to_station.empty())
+        parts.push_back(to_unnamed_stations(to_station));
+    if (to_mover > 0)
+        parts.push_back({to_mover, "goes to a mover", "go to movers"});
+    if (waiting > 0)
+        parts.push_back({waiting, "waits", "wait"});
     return parts;
 }
 
@@ -103,7 +147,7 @@ bool is_broken(const Simulation &run, const Blueprint &floor, Piece piece) {
 
 std::string what_comes_along(const NoteFacts &facts) {
     const auto orders = facts.orders.size();
-    std::string text = "Same name, so it gets the ";
+    std::string text = "gets the ";
     if (orders > 0)
         text += orders == 1 ? "order and the " : "orders and the ";
     text += "counts.";
@@ -131,14 +175,16 @@ PieceNote note_about(const NoteFacts &facts) {
     if (mover && orders.size() == 1 && orders.front().next == OrderNext::next_free_mover)
         full = brief = "Delete it and another mover takes it over.";
     else if (!orders.empty()) {
-        const auto parts = each_outcome(orders);
+        const auto parts = each_outcome(facts);
         brief = deletion(parts.size() == 1 && !facts.takes_over ? parts : go_or_wait(orders));
         full = deletion(parts.size() > most_parts ? go_or_wait(orders) : parts);
+        if (full.size() < brief.size())
+            brief = full;
     }
     if (facts.takes_over) {
         const auto along = what_comes_along(facts) + (orders.empty() ? "" : " ");
         return {mover ? "Takes over from the deleted mover." : "Takes over from the deleted station.",
-                along + full, along + brief};
+                "Same name, so it " + along + full, "It " + along + brief};
     }
     if (orders.empty()) {
         const std::string detail = "It may still get an order of a piece you deleted.";
@@ -161,7 +207,10 @@ std::optional<PieceNote> piece_note(const FloorDraft &draft) {
     const bool takes_over = draft.took_name_in_run(piece);
     if (orders->empty() && !takes_over && !lost_a_busy_piece(run, floor))
         return std::nullopt;
-    return note_about(
-        {piece.kind, *std::move(orders), takes_over, takes_over && is_broken(run, floor, piece)});
+    std::vector<std::string> stations;
+    for (const auto &station : floor.producers)
+        stations.push_back(station.id);
+    return note_about({piece.kind, *std::move(orders), takes_over, takes_over && is_broken(run, floor, piece),
+                       std::move(stations)});
 }
 }
