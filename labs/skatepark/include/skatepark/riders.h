@@ -122,6 +122,7 @@ class Riders {
     bool looks_free(const Planned &rider, kinetra::Vec2 from, kinetra::Vec2 to, float speed,
                     std::uint64_t leaves) const;
     std::optional<Plan> plan_escape(const Planned &rider, kinetra::Vec2 place, std::uint64_t leaves);
+    std::optional<Plan> plan_straight_on(const Planned &rider, const Rider &from);
     Plan plan_wriggle(std::uint64_t turn);
     bool near_a_climb(const Planned &rider, kinetra::Vec2 place) const;
     std::optional<Plan> idea(Planned &rider, const Rider &from);
@@ -139,6 +140,7 @@ class Riders {
     bool hand_over(const Planned &rider, Rehearsal &thought) const;
     bool stops_elsewhere(const Planned &rider, Rehearsal &thought);
     bool goes_well(Rehearsal &thought) const;
+    bool near_a_start(const Planned &rider, kinetra::Vec2 place) const;
     bool room_for(const Planned &rider, const Rehearsal &thought) const;
     static void book(Rehearsal &thought, std::uint64_t now);
     Verdict rehearse(const Planned &rider, Rehearsal &thought) const;

@@ -51,6 +51,7 @@ class Lines {
     std::vector<kinetra::Vec2> route(kinetra::Vec2 from, kinetra::Vec2 to) const;
     kinetra::Vec2 ahead(kinetra::Vec2 place, std::vector<kinetra::Vec2> &route, float sight) const;
     std::optional<kinetra::Vec2> resting_place(kinetra::Vec2 near, float reach, std::mt19937 &random) const;
+    std::vector<kinetra::Vec2> straight_on(kinetra::Vec2 from, kinetra::Vec2 way) const;
     std::vector<Spot> starts(std::size_t count, std::mt19937 &random,
                              const std::function<bool(const Spot &)> &stands) const;
 

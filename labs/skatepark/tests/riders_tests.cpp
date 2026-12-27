@@ -165,6 +165,31 @@ TEST_CASE("A route goes around what stands in the way, in the places of the park
     CHECK(kinetra::distance(route.back(), whole.back()) < 0.001f);
 }
 
+TEST_CASE("The ways straight on lead ahead or behind, two to five metres, with nothing in between") {
+    const Park park{
+        ground(20, 20),
+        {.kind = PartKind::platform, .sizes = {{Size::length, 2}, {Size::width, 10}, {Size::height, 1}}}};
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    const kinetra::Vec2 from{-4, 0}, way{1, 0};
+    const auto goals = lines.straight_on(from, way);
+    REQUIRE_FALSE(goals.empty());
+    for (const auto goal : goals) {
+        CAPTURE(goal.x);
+        CAPTURE(goal.y);
+        const float far = kinetra::distance(from, goal);
+        CHECK(far >= 1.9f);
+        CHECK(far <= 5);
+        CHECK(std::abs(kinetra::dot(goal - from, way)) >= 0.7f * far);
+        CHECK(lines.level(goal));
+        CHECK(goal.x < -1);
+    }
+    const auto behind = [from](kinetra::Vec2 goal) { return goal.x < from.x; };
+    CHECK(std::ranges::any_of(goals, behind));
+    CHECK_FALSE(std::ranges::all_of(goals, behind));
+    CHECK(lines.straight_on({-1.2f, 0}, way).empty());
+}
+
 TEST_CASE("A rider who starts lined up crosses the part and says so") {
     const auto park = small_park();
     const auto place = park_scene(park);
