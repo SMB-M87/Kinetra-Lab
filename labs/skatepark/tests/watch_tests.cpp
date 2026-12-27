@@ -112,6 +112,23 @@ struct Way {
     Key turn, next, camera;
 };
 
+SeenRider moved(SeenRider rider, Vec3 by) {
+    for (Vec3 &joint : rider.body.joints)
+        joint = joint + by;
+    return rider;
+}
+
+bool on_the_picture(const kinetra::EyeCamera &eye, const SeenRider &rider) {
+    return std::ranges::any_of(rider.body.joints, [&eye](Vec3 joint) {
+        const auto at = eye.screen(joint);
+        return at && at->x >= 0 && at->x <= eye.viewport().x && at->y >= 0 && at->y <= eye.viewport().y;
+    });
+}
+
+Vec3 sun_at(skatepark::look::Hour hour) {
+    return skatepark::daylight(hour).toward_sun;
+}
+
 }
 
 TEST_CASE("A click on a rider chooses that rider, and the one in front when two stand in line") {
@@ -156,6 +173,79 @@ TEST_CASE("Behind concrete only what still shows of a rider can be chosen") {
                               0) == 0);
     CHECK_FALSE(skatepark::rider_at(higher, place.scene, riders,
                                     *higher.screen(riders[0].body.at(Joint::left_ankle)), 0));
+}
+
+TEST_CASE("A rider is in view in the picture and up to 3 metres around it, on every side") {
+    const auto place = skatepark::park_scene({skatepark::testing::ground()});
+    const auto rider = standing(place, {0, 0});
+    const Vec3 middle = rider.body.at(Joint::pelvis);
+    const auto eye = from(middle - Vec3{0, 10, 0}, middle);
+    CHECK(skatepark::in_view(eye, rider));
+    struct Side {
+        Vec3 way;
+        float beside, beyond;
+    };
+    for (const auto &[way, beside, beyond] : {Side{{-1, 0, 0}, 9, 11.5f}, Side{{1, 0, 0}, 9, 11.5f},
+                                              Side{{0, 0, 1}, 7, 9.5f}, Side{{0, 0, -1}, 7, 9.5f}}) {
+        CAPTURE(way.x);
+        CAPTURE(way.z);
+        const auto near = moved(rider, way * beside);
+        REQUIRE_FALSE(on_the_picture(eye, near));
+        CHECK(skatepark::in_view(eye, near));
+        CHECK_FALSE(skatepark::in_view(eye, moved(rider, way * beyond)));
+        CHECK_FALSE(skatepark::in_view(eye, moved(rider, way * 100)));
+    }
+    CHECK_FALSE(skatepark::in_view(eye, moved(rider, {0, -12, 0})));
+    CHECK_FALSE(skatepark::in_view(eye, moved(rider, {0, -100, 0})));
+}
+
+TEST_CASE("Under a low sun the shadow of a rider beside the picture still lies in it") {
+    using skatepark::look::Hour;
+    const auto place = skatepark::park_scene({skatepark::testing::ground()});
+    const auto eye = from({0, -10, 2}, {0, 0, 0});
+    const auto rider = standing(place, {-12.5f, 0});
+    REQUIRE_FALSE(skatepark::in_view(eye, rider));
+    const Vec3 head = rider.body.at(Joint::head), evening = sun_at(Hour::evening);
+    const auto lands = place.scene.cast({head, -evening}, 100);
+    REQUIRE(lands);
+    CHECK(kinetra::distance(Vec2{head.x, head.y}, Vec2{lands->point().x, lands->point().y}) > 3.6f * head.z);
+    CHECK(skatepark::shadow_in_view(eye, place.scene, rider, evening));
+    CHECK_FALSE(skatepark::shadow_in_view(eye, place.scene, rider, sun_at(Hour::noon)));
+    CHECK_FALSE(skatepark::shadow_in_view(eye, place.scene, standing(place, {12.5f, 0}), evening));
+    CHECK_FALSE(skatepark::shadow_in_view(eye, place.scene, standing(place, {-20, 0}), evening));
+}
+
+TEST_CASE("A rider behind the camera is not in view, and the shadow ahead of it is") {
+    const auto place = skatepark::park_scene({skatepark::testing::ground()});
+    const Vec3 evening = sun_at(skatepark::look::Hour::evening);
+    const auto rider = standing(place, {evening.x * 2, evening.y * 2});
+    const auto eye = from({0, 0, 1.7f}, {-evening.x * 10, -evening.y * 10, 1});
+    REQUIRE(std::ranges::none_of(rider.body.joints,
+                                 [&eye](Vec3 joint) { return eye.screen(joint).has_value(); }));
+    CHECK_FALSE(skatepark::in_view(eye, rider));
+    CHECK(skatepark::shadow_in_view(eye, place.scene, rider, evening));
+    CHECK_FALSE(skatepark::shadow_in_view(eye, place.scene, rider, {-evening.x, -evening.y, evening.z}));
+}
+
+TEST_CASE("The higher a rider is in the air, the farther away the shadow is looked for") {
+    const auto place = skatepark::park_scene({skatepark::testing::ground()});
+    const Vec3 afternoon = sun_at(skatepark::look::Hour::afternoon);
+    const auto eye = from({0, -10, 2}, {0, 0, 0});
+    const auto rider = standing(place, {13, 2});
+    const auto flies = moved(rider, {0, 0, 3});
+    REQUIRE_FALSE(skatepark::in_view(eye, rider));
+    REQUIRE_FALSE(skatepark::in_view(eye, flies));
+    CHECK_FALSE(skatepark::shadow_in_view(eye, place.scene, rider, afternoon));
+    CHECK(skatepark::shadow_in_view(eye, place.scene, flies, afternoon));
+}
+
+TEST_CASE("Where the light meets nothing behind a rider there is no shadow to see") {
+    const auto place = skatepark::park_scene({skatepark::testing::ground()});
+    const Vec3 evening = sun_at(skatepark::look::Hour::evening);
+    const auto rider = standing(place, {0, 0});
+    const auto eye = from({0, -10, 2}, {0, 0, 0});
+    CHECK(skatepark::shadow_in_view(eye, place.scene, rider, evening));
+    CHECK_FALSE(skatepark::shadow_in_view(eye, kinetra::SolidScene{}, rider, evening));
 }
 
 TEST_CASE("Whatever rider is drawn at a pixel is the rider a click there chooses" *
