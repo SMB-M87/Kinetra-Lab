@@ -242,6 +242,20 @@ std::optional<Aabb> pile_box(const Camp &camp, const WorldSettings &settings) {
     return box;
 }
 
+float store_share(const Camp &camp, const StoreSettings &settings) {
+    const int held = std::min(camp.stock[static_cast<std::size_t>(Material::wood)], settings.wood) +
+                     std::min(camp.stock[static_cast<std::size_t>(Material::stone)], settings.stone);
+    return static_cast<float>(held) / static_cast<float>(std::max(1, settings.wood + settings.stone));
+}
+
+Aabb store_box(Vec2 center, const WorldSettings &settings) {
+    const float unit = settings.creature_radius;
+    return {center - Vec2{footprint::store_roof,
+                          footprint::store.y + footprint::store_bar_below + footprint::store_bar.y} *
+                         unit,
+            center + Vec2{footprint::store_roof, footprint::store.y + footprint::store_gable} * unit};
+}
+
 std::optional<Vec2> engine_center(const Camp &camp, const WorldSettings &settings) {
     if (!camp.engine || !camp.field)
         return std::nullopt;
@@ -290,6 +304,8 @@ class CampBuilder {
                 add_mine(*camp.mine);
             if (const auto center = engine_center(camp, settings_))
                 add_engine(*center, camp.fire && camp.metal > 0);
+            if (camp.store)
+                add_store(*camp.store, store_share(camp, settings_.stores));
             for (int cart = 0; cart < camp.carts; ++cart)
                 for (const auto &part : cart_parts(cart_center(camp, settings_, cart), Vec2{1, 0}, unit_))
                     parts_.push_back(part);
@@ -360,6 +376,44 @@ class CampBuilder {
             box(PartKind::roof, center + Vec2{0, footprint::roof_rise * unit_}, footprint::hut_roof, roof);
     }
 
+    void add_store(Vec2 center, float share) {
+        const auto walls = footprint::store, bar = footprint::store_bar;
+        const float full = 2 * bar.x * share, proud = footprint::store_proud;
+        box(PartKind::store, center, walls, rise(0, in_radii::store));
+        if (!standing_) {
+            const Vec2 gable{footprint::store_roof, footprint::store_gable / 2};
+            box(PartKind::store_roof, center + Vec2{0, walls.y + gable.y} * unit_, gable,
+                rise(in_radii::store, in_radii::store_roof_step))
+                .is_gable = true;
+            const auto door = footprint::store_door;
+            box(PartKind::store_door, center + Vec2{0, door.y - walls.y} * unit_, door,
+                rise(0, in_radii::store));
+            const Vec2 below{0, -walls.y - footprint::store_bar_below};
+            box(PartKind::store_empty, center + below * unit_, bar, rise(0, in_radii::store));
+            if (share > 0)
+                box(PartKind::store_full, center + (below + Vec2{full / 2 - bar.x, 0}) * unit_,
+                    {full / 2, bar.y}, rise(0, in_radii::store));
+            return;
+        }
+        constexpr int roof_steps = 3;
+        for (int step = 0; step < roof_steps; ++step) {
+            const float narrower = 1 - static_cast<float>(step) / roof_steps;
+            box(PartKind::store_roof, center, {footprint::store_roof * narrower, walls.y + 3 * proud},
+                rise(in_radii::store + in_radii::store_roof_step * static_cast<float>(step),
+                     in_radii::store_roof_step));
+        }
+        box(PartKind::store_door, center, {footprint::store_door.x, walls.y + proud},
+            rise(0, in_radii::store_door));
+        const auto band = rise(in_radii::store_bar_base, in_radii::store_bar);
+        box(PartKind::store_empty, center, walls + Vec2{proud, proud}, band);
+        if (share > 0) {
+            const float reach = walls.x + 2 * proud;
+            box(PartKind::store_full, center + Vec2{reach * (share - 1), 0} * unit_,
+                {reach * share, walls.y + 2 * proud},
+                rise(in_radii::store_bar_base - proud / 2, in_radii::store_bar + proud));
+        }
+    }
+
     void add_puff(Vec2 center, Vec2 drawn_above, float height, float radius) {
         disc(PartKind::smoke, center + Vec2{drawn_above.x, standing_ ? 0 : drawn_above.y} * unit_,
              radius * unit_, rise(height - radius / 2, radius));
@@ -422,6 +476,8 @@ std::vector<CampPart> camp_parts(const World &world, CampLook look, float flicke
 void stand(kinetra::SolidPicker &picker, const CampPart &part) {
     if (part.is_round)
         picker.circle(part.center, part.half_extents.x, part.rise);
+    else if (part.is_gable)
+        picker.polygon(part.gable(), part.rise);
     else
         picker.box(part.center, part.half_extents, 0, part.rise);
 }
@@ -490,6 +546,11 @@ bool hides(PartKind kind) {
     case PartKind::engine:
     case PartKind::engine_wheel:
     case PartKind::engine_hub:
+    case PartKind::store:
+    case PartKind::store_roof:
+    case PartKind::store_door:
+    case PartKind::store_empty:
+    case PartKind::store_full:
         return true;
     default:
         return false;
