@@ -358,6 +358,203 @@ TEST_CASE(
     CHECK_FALSE(ride.rider.state().slips);
 }
 
+namespace {
+
+struct Descent {
+    float speed, degrees, falling{2}, above{0.05f};
+};
+
+void come_down(Ride &ride, const Descent &descent, float ground_height = 0) {
+    const float turn = descent.degrees * std::numbers::pi_v<float> / 180;
+    fly_at(ride, {0, 0, ground_height + kinetra::RollingSettings{}.wheel_radius + descent.above},
+           {std::cos(turn), std::sin(turn)}, std::abs(descent.degrees) > 90 ? -descent.speed : descent.speed);
+    auto state = ride.rider.state();
+    state.board.velocity = {descent.speed, 0, -descent.falling};
+    ride.rider.state(state);
+}
+
+float flat_speed_across(const kinetra::RollingState &board) {
+    const auto ahead = board.forward();
+    return std::abs(board.velocity.x * ahead.y - board.velocity.y * ahead.x) / std::hypot(ahead.x, ahead.y);
+}
+
+void slide_for(Ride &ride, int ticks) {
+    while (ride.rider.airborne())
+        ride.go(feel::tick_seconds);
+    ride.go(static_cast<float>(ticks) * feel::tick_seconds);
+    REQUIRE_FALSE(ride.rider.airborne());
+    REQUIRE(ride.rider.state().slips);
+}
+
+}
+
+TEST_CASE("A crosswise landing slides from 2 m/s across the board") {
+    for (const float degrees : {-90.f, 90.f})
+        for (const auto &[speed, slides] : {std::pair{1.95f, false}, std::pair{2.05f, true}}) {
+            CAPTURE(degrees);
+            CAPTURE(speed);
+            Ride ride({ground()});
+            come_down(ride, {.speed = speed, .degrees = degrees});
+            bool slid = false;
+            for (int tick = 0; tick < feel::ticks_per_second; ++tick) {
+                ride.go(feel::tick_seconds);
+                slid |= ride.rider.state().slips;
+            }
+            CHECK(slid == slides);
+        }
+}
+
+TEST_CASE("Who was crosswise in the air but turned on and lands nearly straight does not slide") {
+    constexpr float clear_of_the_ground = 0.03f;
+    int nearly_straight = 0;
+    for (const auto &controls : {left, right})
+        for (const float speed : {4.f, 5.f})
+            for (float above = 0.3f; above < 0.9f; above += 0.02f) {
+                CAPTURE(controls.direction.x);
+                CAPTURE(speed);
+                CAPTURE(above);
+                Ride ride({ground()});
+                come_down(ride, {.speed = speed,
+                                 .degrees = controls.direction.x > 0 ? 90.f : -90.f,
+                                 .falling = 0,
+                                 .above = above});
+                float across = 0;
+                while (ride.rider.airborne()) {
+                    if (ride.rider.height() > clear_of_the_ground)
+                        across = flat_speed_across(ride.rider.state().board);
+                    ride.go(feel::tick_seconds, controls);
+                }
+                if (across < 1.4f || across > 1.85f)
+                    continue;
+                ++nearly_straight;
+                CAPTURE(across);
+                bool slid = false;
+                for (int tick = 0; tick < feel::ticks_per_second / 2; ++tick) {
+                    slid |= ride.rider.state().slips;
+                    ride.go(feel::tick_seconds);
+                }
+                CHECK_FALSE(slid);
+                CHECK(ride.rider.state().falls == 0);
+            }
+    CHECK(nearly_straight >= 4);
+}
+
+TEST_CASE("A hop of less than 0.08 s does not start a slide, however fast the board goes sideways") {
+    for (const float speed : {3.f, 5.f}) {
+        CAPTURE(speed);
+        Ride ride({ground()});
+        come_down(ride, {.speed = speed, .degrees = 90, .falling = 1, .above = 0.02f});
+        auto state = ride.rider.state();
+        state.air_seconds = 0;
+        ride.rider.state(state);
+        float longest = 0;
+        for (int tick = 0; tick < feel::ticks_per_second / 4; ++tick) {
+            ride.go(feel::tick_seconds);
+            longest = std::max(longest, ride.rider.state().air_seconds);
+            REQUIRE_FALSE(ride.rider.state().slips);
+        }
+        CHECK(longest < feel::landing_air_seconds);
+    }
+}
+
+TEST_CASE("A slide after a landing at 3 to 5 m/s ends within a second and 3 m") {
+    for (const float speed : {3.25f, 4.25f, 4.75f})
+        for (const float degrees : {-125.f, -65.f, 55.f, 95.f}) {
+            CAPTURE(speed);
+            CAPTURE(degrees);
+            Ride ride({ground()});
+            come_down(ride, {.speed = speed, .degrees = degrees});
+            while (ride.rider.airborne())
+                ride.go(feel::tick_seconds);
+            REQUIRE(ride.rider.state().slips);
+            const auto from = ride.at();
+            int ticks = 0;
+            for (; ride.rider.state().slips && ticks < 2 * feel::ticks_per_second; ++ticks)
+                ride.go(feel::tick_seconds);
+            CHECK(ticks <= feel::ticks_per_second);
+            CHECK(kinetra::length(ride.at() - from) < 3);
+            CHECK(ride.rider.state().falls == 0);
+        }
+}
+
+TEST_CASE("After a slide the leg pushes again, to the usual top speed") {
+    Ride ride({ground()}, {.place = {-20, 0}});
+    come_down(ride, {.speed = 4, .degrees = 75});
+    slide_for(ride, 0);
+    ride.go(1.5f, up);
+    CHECK_FALSE(ride.rider.state().slips);
+    ride.go(4, up);
+    CHECK(ride.fastest == Approx(feel::push_top_speed).epsilon(0.05));
+    CHECK(ride.rider.state().falls == 0);
+}
+
+TEST_CASE("A slide to one side is the mirror of a slide to the other") {
+    for (const float degrees : {50.f, 90.f, 120.f}) {
+        CAPTURE(degrees);
+        Ride one({ground()}), other({ground()});
+        come_down(one, {.speed = 4, .degrees = degrees});
+        come_down(other, {.speed = 4, .degrees = -degrees});
+        int one_slid = 0, other_slid = 0;
+        for (int tick = 0; tick < feel::ticks_per_second; ++tick) {
+            one.go(feel::tick_seconds, left);
+            other.go(feel::tick_seconds, right);
+            one_slid += one.rider.state().slips;
+            other_slid += other.rider.state().slips;
+        }
+        CHECK(one_slid > 0);
+        CHECK(std::abs(one_slid - other_slid) <= 2);
+        CHECK(one.at().x == Approx(other.at().x).epsilon(0.02));
+        CHECK(one.at().y == Approx(-other.at().y).scale(1).epsilon(0.05));
+    }
+}
+
+TEST_CASE("Starting again or falling ends a slide") {
+    Ride ride({ground()});
+    come_down(ride, {.speed = 5, .degrees = 90});
+    slide_for(ride, 3);
+    ride.go(feel::tick_seconds, {.restart = true});
+    CHECK_FALSE(ride.rider.state().slips);
+    Ride fresh({ground()});
+    ride.go(1, up);
+    fresh.go(1, up);
+    CHECK(ride.at() == fresh.at());
+
+    Ride at_a_wall({ground(), wall()});
+    come_down(at_a_wall, {.speed = 5, .degrees = 90});
+    auto state = at_a_wall.rider.state();
+    state.board = kinetra::rolling_state_at(
+        {{4.2f, 0, kinetra::RollingSettings{}.wheel_radius + 0.05f}, state.board.pose().rotation},
+        {0, 0, feel::stand});
+    state.board.velocity = {8, 0, -2};
+    at_a_wall.rider.state(state);
+    bool slid = false;
+    for (int tick = 0; tick < 2 * feel::ticks_per_second && at_a_wall.rider.state().falls == 0; ++tick) {
+        slid |= at_a_wall.rider.state().slips;
+        at_a_wall.go(feel::tick_seconds);
+    }
+    CHECK(slid);
+    REQUIRE(at_a_wall.rider.state().stance == Stance::fallen);
+    CHECK_FALSE(at_a_wall.rider.state().slips);
+}
+
+TEST_CASE("Who lands on a rail with the board across it grinds and does not slide on the wheels") {
+    Ride ride({ground(), rail(PartKind::square_rail)});
+    int grinds = 0;
+    for (const float degrees : {-45.f, 45.f}) {
+        CAPTURE(degrees);
+        come_down(ride, {.speed = 5, .degrees = degrees}, rail_top);
+        for (int tick = 0; tick < feel::ticks_per_second / 4; ++tick) {
+            const bool ground_before = ride.rider.grinding();
+            ride.go(feel::tick_seconds);
+            if (ground_before && ride.rider.grinding()) {
+                ++grinds;
+                REQUIRE_FALSE(ride.rider.state().slips);
+            }
+        }
+    }
+    CHECK(grinds > 10);
+}
+
 TEST_CASE("A rider drops in from the deck of a quarter and comes out at the other side of the hollow") {
     const Part near{
         .kind = PartKind::quarter,
