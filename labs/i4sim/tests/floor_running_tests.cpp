@@ -1705,6 +1705,45 @@ TEST_CASE("the report is one line taller after CONTINUE on a changed floor, and 
     }
 }
 
+TEST_CASE("the report gives the moment that the editor showed at the pause, and leaves out a pause without a "
+          "change") {
+    PausedRun run(plain);
+    const auto &simulation = run.controller.simulation();
+    const auto report_line = [&] {
+        const auto subtitle = end_report_screen(run_report(simulation)).subtitle;
+        const auto at = subtitle.find('\n');
+        return at == std::string::npos ? std::string() : subtitle.substr(at + 1);
+    };
+    const auto pause_and_go_on = [&](bool widen) {
+        REQUIRE(run.pause());
+        const std::string paused = run.editor->paused_text();
+        REQUIRE(paused.starts_with("Paused at "));
+        auto floor = run.editor->draft().recorded();
+        if (widen) {
+            const auto [columns, rows] = floor_size(floor);
+            floor = std::get<Edit>(resize_floor(floor, columns + 1, rows)).floor;
+        }
+        REQUIRE(run.controller.continue_with(floor));
+        return paused.substr(std::string_view("Paused at ").size());
+    };
+    run.frames(70);
+    pause_and_go_on(false);
+    CHECK(report_line().empty());
+    run.frames(70);
+    const auto first = pause_and_go_on(true);
+    CHECK(first == "0:02.");
+    CHECK(report_line() == "Floor changed at " + first);
+    run.frames(130);
+    pause_and_go_on(false);
+    CHECK(report_line() == "Floor changed at " + first);
+    const auto last = pause_and_go_on(true);
+    CHECK(last == "0:04.");
+    run.frames(70);
+    CHECK(report_line() == "Floor changed 2 times, last at " + last);
+    run.controller.restart();
+    CHECK(report_line().empty());
+}
+
 TEST_CASE("a mover added to a paused run drives after CONTINUE, and the file keeps start places only") {
     for (const Hand hand : {hands.front(), hands.back()}) {
         CAPTURE(hand.viewport.x);

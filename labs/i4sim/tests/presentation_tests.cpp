@@ -9,6 +9,7 @@
 #include "i4sim/presentation/detail/hud.h"
 #include "i4sim/presentation/detail/world_view.h"
 #include "i4sim/presentation/end_report.h"
+#include "i4sim/presentation/floor_files.h"
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/theme.h"
 #include "i4sim/simulation/run_report.h"
@@ -2443,6 +2444,33 @@ TEST_CASE("the line about a changed floor is one line at every width, and pushes
             CHECK(layout.action.bottom() <= size.y);
         }
     }
+}
+
+TEST_CASE(
+    "under the longest floor name the line about a changed floor adds one line, and every section stays, "
+    "also on a low window (#492)") {
+    for (const Vec2 size : {Vec2{320, 568}, Vec2{320, 844}, Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 720}})
+        for (const std::size_t long_stalls : {0u, 4u}) {
+            CAPTURE(size.x);
+            CAPTURE(size.y);
+            CAPTURE(long_stalls);
+            auto report = stalled_report(long_stalls);
+            report.finished = true;
+            const float line = fitted_report(report, size).layout.subtitle.size.y;
+            REQUIRE(line > 0);
+            report.finished = false;
+            report.blueprint = std::string(i4sim::longest_floor_name, 'W');
+            report.seconds = 36100;
+            report.time_cap = 360000;
+            const auto plain = fitted_report(report, size);
+            report.floor_changed_at = {42, 36065};
+            const auto changed = fitted_report(report, size);
+            CHECK(changed.screen.subtitle ==
+                  plain.screen.subtitle + "\nFloor changed 2 times, last at 10:01:05.");
+            CHECK(changed.layout.subtitle.size.y == doctest::Approx(plain.layout.subtitle.size.y + line));
+            CHECK(sections_shown(changed.layout) == 4);
+            CHECK(changed.layout.action.bottom() <= size.y);
+        }
 }
 
 TEST_CASE("on a small phone the end report leaves out the reasons of long stalls, not the stalls (#1150)") {

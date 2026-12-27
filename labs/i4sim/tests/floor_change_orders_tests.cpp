@@ -13,6 +13,7 @@
 #include <kinetra/simulation/math.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -1681,6 +1682,66 @@ TEST_CASE("the report tells when the floor changed, in the time of the run, also
     tick(twice, 10);
     CHECK(run_report(twice).floor_changed_at == times);
     CHECK(run_report(restored(snapshot_of(twice))).floor_changed_at == times);
+}
+
+TEST_CASE("the report counts every kind of floor change once, and two at one moment as two") {
+    const auto floor = placed(starting_floor("factory"), Model::kuka, {840, 120});
+    const auto kuka = floor.producers.back().id;
+    auto run = small_factory(floor, 1);
+    tick(run, 200);
+    const int columns = int(std::lround(floor.dimension.x / 240)),
+              rows = int(std::lround(floor.dimension.y / 240));
+    const auto now = draft_of(run);
+    for (const auto &wanted : std::vector<Blueprint>{
+             deleted(now, kuka), moved(now, kuka, {840, 1080}), turned(now, kuka), walled(now, {1560, 120}),
+             placed(now, Model::apm4220, {1560, 120}), edited(resize_floor(now, columns + 1, rows)),
+             edited(resize_floor(now, columns, rows + 1))}) {
+        const auto once = changed_floor(run, wanted);
+        CHECK(run_report(once).floor_changed_at == std::vector<double>{1});
+        const auto back = changed_floor(once, now);
+        CHECK(run_report(back).floor_changed_at == std::vector<double>{1, 1});
+    }
+    CHECK(run_report(run).floor_changed_at.empty());
+}
+
+TEST_CASE("the report keeps the time of each floor change when the tick rate changes at that same moment") {
+    auto run = factory("1680x960+");
+    const auto rate = [](Simulation &changing, unsigned steps_per_second) {
+        auto motion = changing.motion_settings();
+        motion.steps_per_second = steps_per_second;
+        changing.configure_motion(motion);
+    };
+    const auto without_first = [](const Simulation &changing) {
+        return deleted(draft_of(changing), changing.fleet().movers.front().definition.id);
+    };
+    REQUIRE(run.updates_per_second() == 200);
+    tick(run, 300);
+    rate(run, 50);
+    auto once = changed_floor(run, without_first(run));
+    tick(once, 100);
+    auto twice = changed_floor(once, without_first(once));
+    rate(twice, 400);
+    tick(twice, 200);
+    auto thrice = changed_floor(twice, without_first(twice));
+    rate(thrice, 100);
+    tick(thrice, 50);
+    const std::vector<double> expected{1.5, 3.5, 4};
+    CHECK(run_report(thrice).floor_changed_at == expected);
+    CHECK(run_report(thrice).seconds == 4.5);
+    CHECK(run_report(restored(snapshot_of(thrice))).floor_changed_at == expected);
+}
+
+TEST_CASE("the report of a run that reached its time cap still tells when its floor changed") {
+    auto floor = starting_floor("factory");
+    floor.time_cap = 3;
+    auto run = small_factory(floor, 1);
+    tick(run, 200);
+    auto changed = changed_floor(run, walled(draft_of(run), {1560, 120}));
+    tick(changed, 1000);
+    const auto report = run_report(changed);
+    REQUIRE(report.finished);
+    CHECK(report.seconds == 3);
+    CHECK(report.floor_changed_at == std::vector<double>{1});
 }
 
 TEST_CASE("the summary lists the orders without a mover, and finished ones without the mover that is gone") {
