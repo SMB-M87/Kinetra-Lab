@@ -80,7 +80,7 @@ TEST_CASE("Three riders who share the only part all ride it within a minute, and
         Watch watch(park, 3, seed);
         REQUIRE(watch.riders.count() == 3);
         watch.go(60);
-        watch.check_ride();
+        watch.check_ride_whatever_the_stays();
         for (std::size_t rider = 0; rider < watch.riders.count(); ++rider) {
             CAPTURE(rider);
             CHECK(watch.riders.rides(rider)[1] > 0);

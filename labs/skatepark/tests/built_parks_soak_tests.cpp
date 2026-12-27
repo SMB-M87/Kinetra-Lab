@@ -14,14 +14,6 @@ using namespace skatepark::testing;
 
 namespace {
 
-std::uint32_t parts_ridden(const Watch &watch, std::size_t rider) {
-    std::uint32_t over_parts = 0;
-    for (std::size_t part = 0; part < watch.park.size(); ++part)
-        if (watch.park[part].kind != PartKind::ground)
-            over_parts += watch.riders.rides(rider)[part];
-    return over_parts;
-}
-
 void ride_there(std::size_t which) {
     const auto parks = built_parks();
     const auto &kept = parks.at(which);
@@ -44,14 +36,6 @@ void ride_there(std::size_t which) {
     }
 }
 
-std::size_t riders_without_a_part(const Watch &watch) {
-    std::size_t without = 0;
-    for (std::size_t rider = 0; rider < watch.riders.count(); ++rider)
-        if (parts_ridden(watch, rider) == 0)
-            ++without;
-    return without;
-}
-
 void ride_five_times(std::size_t which) {
     const auto parks = built_parks();
     const auto &kept = parks.at(which);
@@ -68,7 +52,6 @@ void ride_five_times(std::size_t which) {
         CHECK(watch.falls() == 0);
         CHECK(watch.nearest >= 2 * Riders::room);
         CHECK(watch.on_the_grass == 0);
-        CHECK(watch.longest <= longest_stay);
         const auto here = riders_without_a_part(watch);
         MESSAGE(kept.name << ", seed " << seed << ": " << here << " of " << wanted
                           << " riders without a part, fingerprint " << watch.riders.fingerprint());

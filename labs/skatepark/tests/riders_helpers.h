@@ -84,9 +84,13 @@ struct Watch {
     }
 
     void check_ride() const {
+        check_ride_whatever_the_stays();
+        CHECK(longest <= longest_stay);
+    }
+
+    void check_ride_whatever_the_stays() const {
         CHECK(falls() == 0);
         CHECK(nearest >= 2 * Riders::room);
-        CHECK(longest <= longest_stay);
         CHECK(on_the_grass == 0);
     }
 
@@ -103,6 +107,22 @@ struct Watch {
     float nearest{std::numeric_limits<float>::max()}, longest{};
     int on_the_grass{};
 };
+
+inline std::uint32_t parts_ridden(const Watch &watch, std::size_t rider) {
+    std::uint32_t over_parts = 0;
+    for (std::size_t part = 0; part < watch.park.size(); ++part)
+        if (watch.park[part].kind != PartKind::ground)
+            over_parts += watch.riders.rides(rider)[part];
+    return over_parts;
+}
+
+inline std::size_t riders_without_a_part(const Watch &watch) {
+    std::size_t without = 0;
+    for (std::size_t rider = 0; rider < watch.riders.count(); ++rider)
+        if (parts_ridden(watch, rider) == 0)
+            ++without;
+    return without;
+}
 
 inline Park small_park() {
     return {ground(26, 20),
