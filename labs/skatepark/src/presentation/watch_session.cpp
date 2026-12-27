@@ -274,11 +274,17 @@ class ParkWatch final : public WatchSession {
     }
 
     void come_and_go(double elapsed, kinetra::Vec2 viewport) {
-        const auto eye = camera_.eye(viewport);
-        std::vector<bool> watched;
-        for (const auto &rider : seen())
-            watched.push_back(in_view(eye, rider));
-        shown_.advance(by_time_->riders(), chosen_, watched, elapsed);
+        const auto wanted = by_time_->riders();
+        std::vector<bool> watched(crowd_->count(), true);
+        if (shown_.count() != wanted) {
+            const auto eye = camera_.eye(viewport);
+            const auto riders = seen();
+            for (std::size_t rider = 0; rider < riders.size(); ++rider)
+                watched[rider] =
+                    in_view(eye, riders[rider]) ||
+                    shadow_in_view(eye, watched_.place.scene, riders[rider], scene_.light.toward_sun);
+        }
+        shown_.advance(wanted, chosen_, watched, elapsed);
     }
 
     void choose_first() { chosen_ = crowd_->count() > 0 ? std::optional<std::size_t>{0} : std::nullopt; }

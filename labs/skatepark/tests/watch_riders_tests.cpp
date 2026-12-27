@@ -51,8 +51,11 @@ struct Chooser : Viewer {
                 continue;
             const auto seen = session->seen();
             for (std::size_t rider = 0; rider < before.size(); ++rider)
-                if (std::abs(session->shown().share(rider) - before[rider]) > 0.1f)
+                if (std::abs(session->shown().share(rider) - before[rider]) > 0.1f) {
                     popped += skatepark::in_view(eye(), seen[rider]);
+                    shadows_popped += skatepark::shadow_in_view(eye(), lent.place.scene, seen[rider],
+                                                                session->scene().light.toward_sun);
+                }
             lost += session->chosen() && session->shown().share(*session->chosen()) < 1;
         }
     }
@@ -64,7 +67,7 @@ struct Chooser : Viewer {
             tap(key);
     }
 
-    int popped{}, lost{};
+    int popped{}, shadows_popped{}, lost{};
 };
 
 }
@@ -82,6 +85,20 @@ TEST_CASE("Asked to choose by itself, WATCH opens with four riders and reaches e
     CHECK(viewer.popped == 0);
     CHECK(viewer.lost == 0);
     CHECK(viewer.unexplained() == 0);
+}
+
+TEST_CASE("In the evening no shadow comes or goes at once in the picture" * doctest::test_suite("long")) {
+    Chooser viewer(watched_park(), {.seed = 2});
+    viewer.lent.appearance.hour = skatepark::look::Hour::evening;
+    viewer.show(skatepark::WatchView::free);
+    viewer.run(12, {on_time, idle});
+    CHECK(viewer.here() == 8);
+    CHECK(viewer.popped == 0);
+    CHECK(viewer.shadows_popped == 0);
+    viewer.run(12, [](std::size_t riders) { return Pace{riders > 4 ? very_late : on_time, busy}; });
+    CHECK(viewer.here() == 4);
+    CHECK(viewer.popped == 0);
+    CHECK(viewer.shadows_popped == 0);
 }
 
 TEST_CASE("Where eight riders are too many the followed one stays, whoever that is" *
