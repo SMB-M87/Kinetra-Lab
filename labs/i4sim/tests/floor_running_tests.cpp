@@ -1939,3 +1939,54 @@ TEST_CASE("a paused run goes on under the new name when another window changed i
         CHECK(stands(file, Model::viper) == (file.name == "MY FLOOR 2"));
     }
 }
+
+TEST_CASE("trails stay after a pause without a change, and a new run starts without them") {
+    PausedRun run(plain);
+    auto &controller = run.controller;
+    for (const std::string_view label : {"LAYERS", "AIDS", "TRAIL", "ALL BODIES"}) {
+        const auto entries = controller.menu();
+        const auto row = std::ranges::find(entries, label, &kinetra::DebugEntry::label);
+        REQUIRE(row != entries.end());
+        if (label == "LAYERS" || !row->active())
+            row->action();
+    }
+    run.frames(60);
+    REQUIRE(controller.trail(0) != nullptr);
+    const auto seen = controller.trail(0)->points().size();
+    REQUIRE(seen > 10);
+    REQUIRE(run.pause());
+    REQUIRE(run.go_on());
+    REQUIRE(controller.trail(0) != nullptr);
+    CHECK(controller.trail(0)->points().size() == seen);
+    REQUIRE(run.pause());
+    REQUIRE(controller.run(run.editor->draft().recorded()));
+    CHECK(controller.trail(0) == nullptr);
+    run.frames(5);
+    REQUIRE(controller.trail(0) != nullptr);
+    controller.restart();
+    CHECK(controller.trail(0) == nullptr);
+}
+
+TEST_CASE("the view stays after CONTINUE when a wall fills the last cell of a floor with uneven cells") {
+    auto floor = starting_floor("ODD CELLS");
+    floor.cell_size = {200.3f, 200.3f};
+    floor.dimension = {1802.7f, 1602.4f};
+    FactoryController controller{42, true, 200};
+    REQUIRE(controller.run(floor));
+    kinetra::Camera2D camera{.viewport = desktop};
+    const auto frames = [&](int count) {
+        for (int frame = 0; frame < count; ++frame)
+            controller.run_frame(1.0 / 60, {}, camera);
+    };
+    frames(20);
+    camera.position += Vec2{100, 50};
+    camera.pixels_per_unit *= 2;
+    const auto place = camera.position;
+    const auto zoom = camera.pixels_per_unit;
+    REQUIRE(controller.set_aside() != nullptr);
+    REQUIRE(controller.continue_with(std::get<Edit>(place_wall(floor, 71)).floor));
+    REQUIRE(controller.simulation().floor_changes().size() == 1);
+    frames(5);
+    CHECK(camera.position == place);
+    CHECK(camera.pixels_per_unit == zoom);
+}
