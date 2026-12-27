@@ -879,7 +879,7 @@ TEST_CASE("A head that hung at a low step while the rider slid against it still 
     auto step = block(0.3f);
     step.sizes[Size::width] = 30;
     const auto place = park_scene({ground(), step});
-    constexpr float speed = 1, stopped_by_the_step = -2.2f, down = 0.2f;
+    constexpr float speed = 1, stopped_by_the_step = -2.2f, low = 0.2f;
     for (const auto footing : footings)
         for (const float x : {-3.2f, -3.3f, -3.36f, -3.37f})
             for (int turn = 0; turn < turns; ++turn) {
@@ -898,7 +898,7 @@ TEST_CASE("A head that hung at a low step while the rider slid against it still 
                 }
                 state.board.velocity = {};
                 figure.hold(state, feel::ticks_per_second);
-                CHECK(distance_to(place.scene, figure.pose().at(Joint::head)) < down);
+                CHECK(distance_to(place.scene, figure.pose().at(Joint::head)) < low);
             }
 }
 
