@@ -105,6 +105,32 @@ Vec3 way_ahead(const kinetra::RollingState &board, float travel) {
     return kinetra::normalized(ahead - ground * dot(ahead, ground));
 }
 
+bool stands_on_one_plane(const kinetra::SolidScene &scene, const kinetra::Pose &pose, Vec3 slope) {
+    constexpr float same_plane = 0.9999f, off_the_plane = 0.002f;
+    const kinetra::RollingBody board({}, kinetra::rolling_state_at(pose));
+    const float radius = board.settings().wheel_radius;
+    for (std::size_t wheel = 0; wheel < kinetra::RollingState::wheel_count; ++wheel) {
+        const auto under = scene.cast({board.wheel(wheel), -slope}, 2 * radius);
+        if (!under || dot(under->surface.normal, slope) < same_plane ||
+            std::abs(under->distance - radius) > off_the_plane)
+            return false;
+    }
+    return true;
+}
+
+kinetra::Pose starting_at(const kinetra::SolidScene &scene, const Spot &spot) {
+    constexpr float level_ground = 0.9999f;
+    const kinetra::Pose level = standing_at(scene, spot);
+    const auto hit =
+        scene.cast({kinetra::at_height(spot.place, above_everything), -up}, 2 * above_everything);
+    if (!hit || hit->surface.normal.z > level_ground || hit->surface.normal.z < feel::push_flatness)
+        return level;
+    const Vec3 slope = hit->surface.normal;
+    const kinetra::Pose along{hit->point() + slope * kinetra::RollingSettings{}.wheel_radius,
+                              kinetra::rotation_between(up, slope) * level.rotation};
+    return stands_on_one_plane(scene, along, slope) ? along : level;
+}
+
 kinetra::Pose upright(const kinetra::RollingState &board) {
     const auto pose = board.pose();
     return {pose.position, pose.rotation * kinetra::rotation_about({1, 0, 0}, board.axle_lean.front())};
@@ -186,7 +212,7 @@ kinetra::Pose standing_at(const kinetra::SolidScene &scene, const Spot &spot) {
 }
 
 Rider::Rider(const kinetra::SolidScene &scene, const Spot &start, float help)
-    : body_(settings(help)), start_(standing_at(scene, start)), help_(help) {
+    : body_(settings(help)), start_(starting_at(scene, start)), help_(help) {
     state_.safe = state_.next_safe = start_;
     stand_up(start_);
 }
