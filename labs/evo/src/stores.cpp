@@ -67,7 +67,7 @@ std::optional<World::Load> World::load_to_haul(const Camp &giver) const {
                 continue;
             const int expected = camp.stock[kind] + under_way_to(camp, kind);
             const int room = pile_limit_of(camp, kind) - expected;
-            if (room <= 0 || 2 * expected >= held || (load && expected >= least))
+            if (2 * room < settings_.cart_load || 2 * expected >= held || (load && expected >= least))
                 continue;
             load = Load{.to = index, .kind = kind, .pieces = std::min({settings_.cart_load, room, spare})};
             least = expected;
@@ -98,12 +98,18 @@ bool World::set_out_with_load(Creature &creature, Camp &giver) {
 std::optional<std::size_t> World::haul_end(const Creature &creature) const {
     if (!creature.haul)
         return std::nullopt;
-    std::optional<std::size_t> nearest;
+    std::optional<std::size_t> nearest, giver;
     for (std::size_t index = 0; index < camps_.size(); ++index) {
         const auto &camp = camps_[index];
         const bool has_room = (creature.carried[wood] > 0 && takes(camp, wood)) ||
                               (creature.carried[stone] > 0 && takes(camp, stone));
-        if (camp.tribe != creature.tribe || !has_room || camp.center == creature.haul->from)
+        if (camp.tribe != creature.tribe || !has_room)
+            continue;
+        if (camp.center == creature.haul->from) {
+            giver = index;
+            continue;
+        }
+        if (walled_off(creature.position, camp.center))
             continue;
         if (camp.center == creature.haul->to)
             return index;
@@ -111,7 +117,7 @@ std::optional<std::size_t> World::haul_end(const Creature &creature) const {
                             kinetra::distance(camps_[*nearest].center, creature.position))
             nearest = index;
     }
-    return nearest;
+    return nearest ? nearest : giver;
 }
 
 }

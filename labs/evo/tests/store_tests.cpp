@@ -452,14 +452,15 @@ TEST_CASE("a load whose camp is full or gone goes to another, and back to the gi
         std::vector<int> stock;
         for (const auto &camp : world.camps())
             stock.push_back(camp.stock[wood]);
+        stock.push_back(static_cast<int>(world.tally().hauled));
         return stock;
     };
     const Place giver{.at = west, .wood = 20, .store = true};
-    CHECK(laid({giver, {.at = east}, {.at = third}}) == std::vector{20, 6, 0});
-    CHECK(laid({giver, {.at = east, .wood = 12}, {.at = third}}) == std::vector{20, 12, 6});
-    CHECK(laid({giver, {.at = third}}) == std::vector{20, 6});
-    CHECK(laid({giver, {.at = east, .wood = 9, .huts = 0}, {.at = third}}) == std::vector{20, 12, 3});
-    CHECK(laid({giver, {.at = east, .wood = 12}, {.at = third, .wood = 12}}) == std::vector{26, 12, 12});
+    CHECK(laid({giver, {.at = east}, {.at = third}}) == std::vector{20, 6, 0, 6});
+    CHECK(laid({giver, {.at = east, .wood = 12}, {.at = third}}) == std::vector{20, 12, 6, 6});
+    CHECK(laid({giver, {.at = third}}) == std::vector{20, 6, 6});
+    CHECK(laid({giver, {.at = east, .wood = 9, .huts = 0}, {.at = third}}) == std::vector{20, 12, 3, 6});
+    CHECK(laid({giver, {.at = east, .wood = 12}, {.at = third, .wood = 12}}) == std::vector{26, 12, 12, 0});
 }
 
 TEST_CASE("a grazer that hauls picks nothing up and founds no camp on its way (#580)") {
@@ -796,6 +797,9 @@ TEST_CASE("a load whose camp is full goes to a camp in reach, not to a nearer on
     scene.camps.push_back({.at = behind});
     const auto world = of(scene, settings);
     CHECK(world.attractor_of(world.creatures()[0]) == std::optional(open));
+    scene.camps[2].wood = 12;
+    const auto walled = of(scene, settings);
+    CHECK(walled.attractor_of(walled.creatures()[0]) == std::optional(giver));
 }
 
 TEST_CASE("a haul wears a road between its two camps, and a cart that stays wears none (#580)") {

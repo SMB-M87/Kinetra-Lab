@@ -603,7 +603,10 @@ void World::settle(Creature &creature) {
     }
     if (river_ && stone_laid > 0 && creature.wayfare.stone_across)
         bring_across(creature, store);
-    (creature.haul ? tally_.hauled : tally_.delivered) += static_cast<std::uint64_t>(laid);
+    if (!creature.haul)
+        tally_.delivered += static_cast<std::uint64_t>(laid);
+    else if (store.center != creature.haul->from)
+        tally_.hauled += static_cast<std::uint64_t>(laid);
     if (held(creature) == 0)
         creature.haul.reset();
     if (laid > 0)
