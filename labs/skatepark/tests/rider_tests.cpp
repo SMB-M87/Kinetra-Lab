@@ -1239,3 +1239,23 @@ TEST_CASE("A rider whose wheels stand on two parallel slopes of different height
         CHECK(ride.rider.state().board.up().z < 0.98f);
     }
 }
+
+TEST_CASE("A rider who starts across the joint of two banks side by side starts along their one slope") {
+    auto left = bank(1, 4), right = bank(1, 4);
+    left.place = {0, 3};
+    right.place = {0, -3};
+    Ride ride({ground(), left, right});
+    const kinetra::Vec3 slope = normalized(kinetra::Vec3{-1, 0, 4});
+    for (const float beside : {0.f, 0.05f, 0.1f})
+        for (int turn = 0; turn < 8; ++turn) {
+            CAPTURE(beside);
+            CAPTURE(turn);
+            const Spot start{.place = {0, beside}, .turn = turn};
+            ride.rider = Rider(ride.place.scene, start);
+            CHECK(dot(ride.rider.state().board.up(), slope) == Approx(1));
+            ride.go(feel::tick_seconds);
+            CHECK(ride.rider.state().board.wheels_touching() == kinetra::RollingState::wheel_count);
+            if (turn == 0)
+                check_that_up_climbs(ride, start, true);
+        }
+}
