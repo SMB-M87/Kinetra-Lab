@@ -1116,3 +1116,91 @@ TEST_CASE("a button of the editor clicks once, and a press on the floor is silen
     screen.click("i4sim.editor.columns");
     CHECK(screen.session->sounds().size() == before + 1);
 }
+
+TEST_CASE("CONTINUE and FROM 0:00 lie over nothing in any window, with a piece chosen and with problems") {
+    const auto run = run_for(200);
+    for (const bool chosen : {false, true})
+        for (const bool broken : {false, true}) {
+            CAPTURE(chosen);
+            CAPTURE(broken);
+            Desk desk{desktop};
+            desk.editor = FloorEditor(starting_floor(std::string(30, 'W')));
+            desk.editor.hold_run(run);
+            const auto choose = [&desk](std::size_t station) {
+                const auto view = desk.editor.layout(desktop, GifButton::shown);
+                desk.tap(desk.editor.screen_point(view, desk.floor().producers.at(station).position));
+                REQUIRE(desk.editor.draft().selected().has_value());
+            };
+            if (broken) {
+                choose(0);
+                desk.push(EditorButton::remove);
+                REQUIRE_FALSE(desk.editor.draft().problems().empty());
+            }
+            if (chosen)
+                choose(1);
+            REQUIRE(desk.editor.draft().selected().has_value() == chosen);
+            for (float width = 320; width <= 1920; width += 100)
+                for (float height = 240; height <= 1200; height += 80) {
+                    const Vec2 viewport{width, height};
+                    check_controls(desk.editor, viewport);
+                    const auto layout = desk.editor.layout(viewport, GifButton::shown);
+                    REQUIRE(layout.from_start.has_value());
+                    for (const Rect button : {layout.run, *layout.from_start}) {
+                        if (const auto card = piece_card(layout, desk.editor.draft()))
+                            CHECK_FALSE(overlap(card->panel, button));
+                        if (const auto list = problem_list(layout, desk.editor.draft()))
+                            CHECK_FALSE(overlap(list->panel, button));
+                    }
+                }
+        }
+}
+
+TEST_CASE("the orders under way are the ones that a mover has now: none, ONE ORDER, and no finished one") {
+    auto floor = starting_floor("MY FLOOR 1");
+    floor.movers.resize(1);
+    Simulation run(floor, 42);
+    run.run();
+    std::array<bool, 2> seen{};
+    const auto look = [&] {
+        const bool busy = run.fleet().movers.at(0).product.has_value();
+        seen.at(std::size_t(busy)) = true;
+        FloorEditor editor(floor);
+        editor.hold_run(std::make_shared<const Simulation>(run));
+        CHECK(editor.status().find(busy ? " 1 MOVER 1 ORDER UNDER WAY" : " 1 MOVER 0 ORDERS UNDER WAY") !=
+              std::string::npos);
+    };
+    run.tick();
+    look();
+    const auto finished = [&run] { return run.production().completed_products().size(); };
+    for (int tick = 0; tick < 60000 && finished() < 2; ++tick) {
+        const auto before = finished();
+        const bool busy = run.fleet().movers.at(0).product.has_value();
+        run.tick();
+        if (finished() != before || run.fleet().movers.at(0).product.has_value() != busy)
+            look();
+    }
+    CHECK(finished() == 2);
+    look();
+    CHECK(seen == std::array{true, true});
+}
+
+TEST_CASE("an order that lost its mover waits, and is not under way in the next pause") {
+    const auto floor = starting_floor("MY FLOOR 1");
+    Simulation run(floor, 42);
+    run.run();
+    const auto carried = [&run] {
+        return std::ranges::all_of(run.fleet().movers,
+                                   [](const auto &mover) { return mover.product.has_value(); });
+    };
+    for (int tick = 0; tick < 20000 && !carried(); ++tick)
+        run.tick();
+    REQUIRE(carried());
+    auto fewer = floor;
+    fewer.movers.clear();
+    const auto changed = std::make_shared<const Simulation>(changed_floor(run, fewer));
+    const auto &orders = changed->production().products();
+    REQUIRE(std::ranges::count_if(orders, [](const Product &order) { return !order.mover; }) > 0);
+    FloorEditor editor(fewer);
+    editor.hold_run(changed);
+    CHECK(editor.status().find(" 0 MOVERS 0 ORDERS UNDER WAY") != std::string::npos);
+}
