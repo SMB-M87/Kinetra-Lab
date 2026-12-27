@@ -22,6 +22,8 @@ The toolbar above the report is the exception: a press on `?`, SETTINGS or [GIF]
 
 ## What it shows
 
+**Under the title** stands which floor it was and how long it ran. Did you [change the floor on the way](I4sim-editor-paused-run)? Then two floors made these numbers together, and a line says so: "Floor changed at 0:42.", or "Floor changed 3 times, last at 4:10."
+
 **The figures at the top** are the short answer: products finished, products per hour, contacts, safety stops, stalls and the longest one, the share of all mover time spent waiting, and the number of movers.
 
 **Throughput over time** shows in which part of the run the products came out. It cuts the run into equal pieces and picks the smallest piece that gives at most 48 of them. A run of ten minutes is cut into pieces of 30 seconds, a run of five hours into pieces of 15 minutes.
@@ -30,9 +32,9 @@ The toolbar above the report is the exception: a press on `?`, SETTINGS or [GIF]
 
 **The movers that waited most** and **the longest stalls** name four of each. A *stall* is a mover that wants to go somewhere and gets no closer. A line reads for example `0:00:10  M2 near Kuka_1 · 2 s · blocked by M4`: when it began, which mover, the nearest producer, how long it took, and why.
 
-The reason is what the [stall detector](I4sim-stalls#noticing-a-stall) found at the start: *blocked by*, *head-on with* or *pushed back by* another mover, or *back and forth*. When it found none, the line ends at the length. A stall that has not ended says *still on*, and its reason begins with *first*, as in *first blocked by M4*, because that mover may have left since. In a window so small that the reasons would push a whole section off the report, all stall lines leave them out.
+The reason is what the [stall detector](I4sim-stalls#noticing-a-stall) found at the start: *blocked by*, *head-on with* or *pushed back by* another mover, or *back and forth*. When it found none, the line ends at the length. A stall that has not ended says *still on*, and its reason begins with *first*, as in *first blocked by M4*, because that mover may have left since. In a window so small that the reasons would push a whole section off the report, all stall lines leave them out. The stalls of a mover that you deleted stay in the count, but no longer have a line.
 
-**Disruptions** appears once you have broken something. It lists the latest four and tells whether the floor came back to its old pace ([how the floor recovers](I4sim-disruptions#how-the-floor-recovers)).
+**Disruptions** appears once you have broken something. It lists the latest four and tells whether the floor came back to its old pace ([how the floor recovers](I4sim-disruptions#how-the-floor-recovers)). A broken mover or stopped station that you deleted reads *deleted at*, not *repaired at* or *started at*.
 
 ## What a run counts
 
@@ -57,6 +59,8 @@ The run collects all this whether you ask for it or not, and none of it influenc
 | Per producer | `interactions`, `processingTicks`, `idleTicks`, its `queue`, and `blocked` if it is stopped |
 | Per product | `kind`, `step` in its recipe, `state`, when it was `created` and `finished`, and its transport and processing time |
 | `disruptions` | Only when there were any: what, when, and the numbers of the recovery |
+
+The file does not say that a floor changed, because a run without a window cannot change it.
 
 Two things to know before you compare files:
 

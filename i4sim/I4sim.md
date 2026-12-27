@@ -22,7 +22,7 @@ i4sim is a factory seen from above. Small vehicles carry products from one stati
 
 Subpages:
 
-- Your own floor: [Drawing a floor](I4sim-editor) · [Keeping your floors](I4sim-floors)
+- Your own floor: [Drawing a floor](I4sim-editor) · [Pausing a run to change it](I4sim-editor-paused-run) · [Keeping your floors](I4sim-floors)
 - The game: [Playing i4sim](I4sim-playing) · [Breaking things on purpose](I4sim-disruptions) · [Two runs side by side](I4sim-comparison) · [The run report](I4sim-run-report) · [Command line](I4sim-command-line) · [Blueprints](I4sim-blueprints)
 - The factory: [From order to product](I4sim-production) · [How a mover moves](I4sim-motion) · [Keeping movers apart](I4sim-safety)
 - Traffic: [Traffic policies](I4sim-traffic) · [Passing head-on](I4sim-passing) · [Parking and leaving](I4sim-parking) · [When a mover gets stuck](I4sim-stalls) · [Planning together](I4sim-planning) · [Driving by planned routes](I4sim-planning-routes)

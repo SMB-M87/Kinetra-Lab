@@ -1,6 +1,6 @@
 # Changing the floor under a running factory in i4sim
 
-A mover is halfway its route, a product waits at a station, and a wall appears in the next aisle. What should happen? The simulation can answer that: it carries a run over to a changed floor, and the factory goes on where it was. This page tells what goes along, what becomes of pieces you move or delete, and which changes are refused. It is for whoever works on the code, because no button does this: [EDIT](I4sim-editor#run-look-change-again) in a run starts the floor again from the beginning.
+A mover is halfway its route, a product waits at a station, and a wall appears in the next aisle. What should happen? The simulation can answer that: it carries a run over to a changed floor, and the factory goes on where it was. This page tells what goes along, what becomes of pieces you move or delete, and which changes are refused. It is for whoever works on the code; on the screen this is [EDIT and CONTINUE](I4sim-editor-paused-run).
 
 ## Table of contents
 
@@ -57,7 +57,7 @@ A piece is the same one when name and model are the same. Delete a mover and pla
 
 ## What is refused
 
-A refusal throws `FloorChangeRefused` with the reason, a `ChangeRefusal`, and the old run is untouched. `refusal_message` turns the reason into a line for the player, such as "A mover parks there.", and `BlueprintSession::change_floor` shows it for a while.
+A refusal throws `FloorChangeRefused` with the reason, a `ChangeRefusal`, and the old run is untouched. `refusal_message` turns the reason into a line for the player, such as "A mover parks there.", and `BlueprintSession` shows it for a while.
 
 - **What the run is standing on:** a wall, or a new or moved mover, where a mover is or parks. Only movers that stay put count, so the old place of a moved one is free.
 - **A wall on a station's stop,** or a mover without room in its new cell.
@@ -77,7 +77,7 @@ The draft is stricter at two points, because the run could not tell what you mea
 - **A smaller floor may not take a mover of the run with it.** To the run a missing mover is a deleted one, and you only wanted less room.
 - **A mover that is away cannot be dragged onto its own parking place.** The floor would be the one the run has already, so the mover would stay where it is and your drag would seem to do nothing.
 
-`standing()` gives the floor with each mover where it is at that moment, for drawing and for finding what is under the pointer. No screen uses this part yet.
+`standing()` gives the floor with each mover where it is at that moment, for drawing and for finding what is under the pointer. [The editor](I4sim-editor-paused-run) uses all of this between EDIT and CONTINUE.
 
 ## In the log and in a snapshot
 
@@ -90,7 +90,7 @@ A [snapshot](Shared-diagnostics#snapshots) of a changed run holds the list of it
 - **The same run, floor and tick give the same result,** whatever the order of the edits.
 - **No net change, no change.** Draw a wall and erase it, and you get the same run back, without an event.
 - **The old simulation stays as it was.** `changed_floor` returns another one, so you can let both go on and compare.
-- **After `change_floor` a reference to `simulation()` is no longer valid,** as after a load. `generation()` goes up only when something changed.
+- **After `change_floor` or `continue_with` a reference to `simulation()` is no longer valid,** as after a load. `generation()` goes up only when something changed.
 - **A disruption may have lost its target.** Its `target` is then `no_target` and `gone` holds the name, so check `Simulation::has_target` before you apply it to another run.
 - **`change_refusal` does not check the floor itself.** `changed_floor` does, with `check_blueprint`.
 - **A part that remembers something needs a `carry_over`.** Give a part of the simulation a member that changes during a run, and decide there whether it goes along, next to storing it for a snapshot.
