@@ -299,9 +299,8 @@ std::optional<Plan> Riders::plan_straight_on(const Planned &rider, const Rider &
             continue;
         Plan plan{.speed = speed, .back_off = kinetra::dot(goal - place, way) < 0};
         plan.seconds = kinetra::distance(place, goal) / speed + (plan.back_off ? 2.f : 1.f);
-        plan.route = lines_.route(place, goal);
-        if (!plan.route.empty())
-            return plan;
+        plan.route = {goal};
+        return plan;
     }
     return std::nullopt;
 }
@@ -384,8 +383,11 @@ std::optional<Plan> Riders::idea(Planned &rider, const Rider &from) {
     if ((late || !near_a_climb(rider, place)) && kinetra::uniform_index(random_, chances) == 0)
         if (auto plan = plan_lined_up(rider, from))
             return plan;
-    if (straight_on)
-        return straight_on;
+    if (straight_on) {
+        straight_on->route = lines_.route(place, straight_on->route.back());
+        if (!straight_on->route.empty())
+            return straight_on;
+    }
     const bool escape = stuck || (late && kinetra::uniform_index(random_, 2) == 0);
     auto plan = escape ? plan_escape(rider, place, rider.handover) : plan_line(rider, place);
     if (plan)
@@ -472,6 +474,12 @@ bool Riders::off_the_floor(const Rider &rider) const {
     return std::ranges::any_of(rider.state().board.wheels, [this](const auto &wheel) {
         return wheel && std::ranges::find(place_.land, wheel->solid) != place_.land.end();
     });
+}
+
+void Riders::blame_the_edge(Planned &rider, const Rehearsal &thought) const {
+    const auto &plan = thought.pilot.plan();
+    if (plan.wriggle && !thought.other_stop && off_the_floor(thought.rider))
+        (plan.back_off ? rider.no_floor_behind : rider.no_floor_ahead) = true;
 }
 
 bool Riders::goes_well(Rehearsal &thought) const {
@@ -676,6 +684,8 @@ void Riders::think() {
         while (rider.thought && left > kept) {
             left -= price(rider.thought->rider);
             const auto verdict = rehearse(rider, *rider.thought);
+            if (verdict == Verdict::failed)
+                blame_the_edge(rider, *rider.thought);
             if (verdict == Verdict::going ||
                 (verdict == Verdict::failed && stops_elsewhere(rider, *rider.thought)))
                 continue;
@@ -684,10 +694,7 @@ void Riders::think() {
             if (verdict == Verdict::succeeded) {
                 agree(index, std::move(thought));
             } else {
-                const auto &plan = thought.pilot.plan();
-                miss(rider, plan);
-                if (plan.wriggle && off_the_floor(thought.rider))
-                    (plan.back_off ? rider.no_floor_behind : rider.no_floor_ahead) = true;
+                miss(rider, thought.pilot.plan());
                 ++rider.setbacks;
             }
         }

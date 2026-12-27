@@ -6,12 +6,16 @@
 using namespace skatepark;
 using namespace skatepark::testing;
 
+namespace {
+
 void three_riders_keep_moving(std::uint32_t seed) {
     CAPTURE(seed);
     Watch watch(bump_aslant(12), 3, seed);
     REQUIRE(watch.riders.count() == 3);
     watch.go(60);
     watch.check_ride();
+}
+
 }
 
 TEST_CASE("Eight riders ride the reference park for ten minutes and use every kind of part") {

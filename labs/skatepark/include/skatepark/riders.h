@@ -140,6 +140,7 @@ class Riders {
     bool hand_over(const Planned &rider, Rehearsal &thought) const;
     bool stops_elsewhere(const Planned &rider, Rehearsal &thought);
     bool off_the_floor(const Rider &rider) const;
+    void blame_the_edge(Planned &rider, const Rehearsal &thought) const;
     bool goes_well(Rehearsal &thought) const;
     bool leads_on(const Rider &rests) const;
     bool near_a_start(const Planned &rider, kinetra::Vec2 place) const;
