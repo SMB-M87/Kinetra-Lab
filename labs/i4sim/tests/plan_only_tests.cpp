@@ -307,11 +307,15 @@ struct SetFloor {
     double now{};
 };
 
-bool same_plan(const MoverPlan &a, const MoverPlan &b) {
-    return std::ranges::equal(a.segments, b.segments, [](const auto &one, const auto &other) {
+bool same_way(std::span<const kinetra::TrajectorySegment> a, std::span<const kinetra::TrajectorySegment> b) {
+    return std::ranges::equal(a, b, [](const auto &one, const auto &other) {
         return one.from == other.from && one.to == other.to && one.start == other.start &&
                one.end == other.end;
     });
+}
+
+bool same_plan(const MoverPlan &a, const MoverPlan &b) {
+    return same_way(a.segments, b.segments);
 }
 }
 
@@ -872,6 +876,8 @@ TEST_CASE("a claim ends where its mover can stand on, on random floors, whatever
         auto set = random_floor(random, 10);
         auto &movers = set.fleet.movers;
         const auto cells = free_cells(set.floor.grid(), movers[0].body.half_extents);
+        std::vector<MoverPlan> checked(movers.size());
+        detail::PlanCheck check;
         for (int tick = 0; tick < 4800; ++tick) {
             for (std::size_t index = 0; index < movers.size(); ++index)
                 if (!movers[index].moving() && random() % 240 == 0) {
@@ -883,7 +889,16 @@ TEST_CASE("a claim ends where its mover can stand on, on random floors, whatever
             set.drive();
             if (tick % 5 != 0)
                 continue;
-            const auto check = set.planning.check(set.fleet);
+            const auto plans = set.planning.plans();
+            const bool changed =
+                !std::ranges::equal(checked, plans, [](const MoverPlan &before, const MoverPlan &plan) {
+                    return before.planned == plan.planned && before.moving == plan.moving &&
+                           same_way(before.claimed, plan.claimed);
+                });
+            if (changed) {
+                checked.assign(plans.begin(), plans.end());
+                check = set.planning.check(set.fleet);
+            }
             REQUIRE(check.conflicts == 0);
             for (std::size_t index = 0; index < movers.size(); ++index) {
                 CAPTURE(index);
