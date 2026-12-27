@@ -4,6 +4,7 @@
 
 #include <kinetra/simulation/cell_grid.h>
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/ridge_lines.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -53,6 +54,45 @@ class Walks {
 
   private:
     std::deque<std::vector<std::pair<std::uint32_t, kinetra::Vec2>>> steps_;
+};
+
+struct RoadPoint {
+    kinetra::Vec2 at;
+    float wear{}, shown{};
+};
+struct RoadLine {
+    std::vector<RoadPoint> points;
+    bool closed{};
+};
+
+class RoadLines {
+  public:
+    static constexpr float least_wear = 0.5f;
+    static constexpr int squares_around = 2;
+    static constexpr float stands_out_above = 1.1f, stays_above = 0.95f;
+    static constexpr float fade_seconds = 2, same_place = 1;
+
+    void observe(const World &world);
+    void clear();
+    std::vector<RoadLine> at(double seconds) const;
+    std::uint64_t surveys() const { return surveys_; }
+
+  private:
+    struct Step {
+        RoadPoint from, to;
+    };
+    struct Line {
+        std::vector<Step> steps;
+        bool closed{};
+    };
+    float passed(double seconds) const;
+    std::vector<kinetra::GridValue> ways(const Roads &roads);
+
+    std::vector<std::int64_t> ways_;
+    std::vector<Line> lines_;
+    std::optional<double> surveyed_at_;
+    std::uint64_t second_{};
+    std::uint64_t surveys_{};
 };
 
 struct HeardCall {

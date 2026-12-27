@@ -431,6 +431,20 @@ why: Bodies left lying and the ash of fires feed the soil, and more food grows w
 try: Come back to a place of many deaths and look for food.
 ```
 
+```card id=evo.object.road
+title: Road
+what: A way worn by grazers that carry wood or stone home: wider and lighter with more use.
+why: Everyone is half as fast again on worn ground; where all is worn, the busiest ways show.
+try: Watch a road for a while: it fades when nobody carries a load over it.
+```
+
+```card id=evo.object.trace
+title: Trace
+what: A way that loads went over, too little worn to be a road.
+why: Nobody is faster on it yet; one or two more loads make it a road, and rest wipes it out.
+try: Watch whether the next loaded grazer takes this way too.
+```
+
 ```card id=evo.object.trail
 title: Trail
 what: Where a creature was at the start of this frame, when it moved farther than its width.
@@ -601,6 +615,13 @@ title: Hut
 what: A hut: built by a creature that knows BUILDING, from wood and stone.
 why: Its shelter keeps hunters off, fire or not.
 try: Watch the hut in STATS light up after the first BUILDING.
+```
+
+```card id=evo.camp.store
+title: Store
+what: A store of wood and stone; its bar tells how full it is.
+why: It holds four times a camp's pile, and carts take loads from it to camps that have little.
+try: Follow a cart that leaves a store and see which camp it feeds.
 ```
 
 ```card id=evo.camp.shelter
@@ -1199,7 +1220,7 @@ try: In LAB, turn SENSES on and off: on, every creature shows its circle.
 ```card id=evo.object.goal
 title: Its goal
 what: A line from the selected creature to its goal: food for a grazer, prey for a hunter.
-why: The GOAL rows of its brain are this line, seen from the creature itself.
+why: The GOAL rows of its brain are this line as it sees it; near a road they point along the road.
 try: Drop food beside it and watch the line jump.
 ```
 

@@ -30,6 +30,8 @@ inline constexpr float mine = 1.12f, shaft = 1.2f, post = 0.5f, mine_beam = 0.3f
 inline constexpr float engine = 1.24f, engine_wheel = 0.76f, engine_hub = 0.86f;
 inline constexpr float smoke_above = 0.5f, highest_smoke = 5.1f;
 inline constexpr float cart = 0.63f, cart_wheel = 0.4f;
+inline constexpr float store = 1.9f, store_roof_step = 0.32f, store_door = 1.05f;
+inline constexpr float store_bar_base = 1.12f, store_bar = 0.5f;
 inline constexpr float limb = 0.248f, rim = 0.504f, body = 0.848f, hollow = 0.924f, mark = 0.97f;
 inline constexpr float spark = 1, eye_base = 0.84f, eye = 1.108f;
 inline constexpr float carried_above = 0.25f, carried = 0.3f, load = 0.3f;
@@ -46,6 +48,9 @@ inline constexpr float flame = .80f, flame_core = .40f;
 inline constexpr kinetra::Vec2 hut_walls{1.5f, 1.2f}, hut_roof{1.7f, .7f}, standing_roof{1.7f, 1.4f};
 inline constexpr float roof_rise = .5f;
 inline constexpr kinetra::Vec2 kiln{.9f, 1.1f}, mine{1.7f, 1.25f}, engine{.9f, .7f};
+inline constexpr kinetra::Vec2 store{1.7f, 1.2f}, store_door{.36f, .42f}, store_bar{1.7f, .22f};
+inline constexpr float store_roof = 2.05f, store_gable = 1.05f, store_bar_below = .36f;
+inline constexpr float store_proud = .06f;
 inline constexpr float cart_bed = .40f, wheel = .20f, wheels = .42f;
 inline constexpr float spark_behind = .45f, spark = .22f, cart_behind = 1.7f, carried_above = 1.4f;
 inline constexpr kinetra::Vec2 wedge{.65f, .22f}, carried{.65f, .24f};
@@ -113,6 +118,8 @@ std::vector<GroundSolid> solids_from_above(const World &world, TerrainLook &look
 void stand(kinetra::SolidPicker &picker, const GroundSolid &solid);
 
 std::optional<kinetra::Aabb> pile_box(const Camp &camp, const WorldSettings &settings);
+float store_share(const Camp &camp, const StoreSettings &settings);
+kinetra::Aabb store_box(kinetra::Vec2 center, const WorldSettings &settings);
 std::optional<kinetra::Vec2> engine_center(const Camp &camp, const WorldSettings &settings);
 kinetra::Vec2 cart_center(const Camp &camp, const WorldSettings &settings, int cart);
 
@@ -135,6 +142,11 @@ enum class PartKind : std::uint8_t {
     engine,
     engine_wheel,
     engine_hub,
+    store,
+    store_roof,
+    store_door,
+    store_empty,
+    store_full,
     cart_bed,
     cart_wheel,
     spark,
@@ -147,10 +159,14 @@ struct CampPart {
     PartKind kind{PartKind::pile_wood};
     kinetra::Vec2 center, half_extents;
     kinetra::SolidHeight rise;
-    bool is_round{}, working{};
+    bool is_round{}, working{}, is_gable{};
     float detail_radius{};
     std::size_t camp{};
     bool of_engine{};
+    std::array<kinetra::Vec2, 3> gable() const {
+        return {center - half_extents, center + kinetra::Vec2{half_extents.x, -half_extents.y},
+                center + kinetra::Vec2{0, half_extents.y}};
+    }
 };
 enum class CampLook : std::uint8_t { from_above, standing };
 std::vector<CampPart> camp_parts(const World &world, CampLook look, float flicker = 1);

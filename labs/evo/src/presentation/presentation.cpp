@@ -7,6 +7,7 @@
 #include "evo/presentation/documentary_view.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/newcomer_view.h"
+#include "evo/presentation/road_look.h"
 #include "evo/presentation/rule_panel.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
@@ -1737,7 +1738,21 @@ void note_camp(const kinetra::ui::Frame &frame, std::vector<LiveObject> *live, s
             live->push_back({entry, true, static_cast<std::uint32_t>(camp)});
 }
 
-void explain_camp_grounds(kinetra::ui::Frame &frame, const World &world, std::vector<LiveObject> *live) {
+void explain_roads(kinetra::ui::Frame &frame, const Application &application, kinetra::Aabb floor) {
+    const auto &settings = application.world().settings().roads;
+    for (const auto &line : shown_roads(application, floor))
+        for (const auto &part : line.parts) {
+            const float wear = (part.from.wear + part.to.wear) / 2;
+            const bool road = wear >= settings.road_from;
+            const std::array core{part.from.at, part.to.at};
+            frame.explain_world(core, road ? road_look::width(wear, settings) / 2 : road_look::trace_width / 2,
+                                road ? "evo.object.road" : "evo.object.trace");
+        }
+}
+
+void explain_camp_grounds(kinetra::ui::Frame &frame, const Application &application, kinetra::Aabb floor,
+                          std::vector<LiveObject> *live) {
+    const auto &world = application.world();
     const auto &settings = world.settings();
     for (std::size_t index = 0; index < world.camps().size(); ++index)
         if (const auto &camp = world.camps()[index]; camp.kiln && camp.kiln->working) {
@@ -1751,6 +1766,7 @@ void explain_camp_grounds(kinetra::ui::Frame &frame, const World &world, std::ve
             explain_disc(frame, camp.center, settings.fire_glow, "evo.camp.glow");
             note_camp(frame, live, first, index);
         }
+    explain_roads(frame, application, floor);
     for (std::size_t index = 0; index < world.camps().size(); ++index) {
         const auto &camp = world.camps()[index];
         const auto first = frame.explained().entries().size();
@@ -1789,6 +1805,8 @@ void explain_camps(kinetra::ui::Frame &frame, const World &world, std::vector<Li
             explain_box(frame, centered(camp.kiln->center, parts::kiln * unit), "evo.camp.kiln");
         if (camp.mine)
             explain_box(frame, centered(camp.mine->center, parts::mine * unit), "evo.camp.mine");
+        if (camp.store)
+            explain_box(frame, store_box(*camp.store, settings), "evo.camp.store");
         if (const auto engine = engine_center(camp, settings))
             explain_box(frame, centered(*engine, parts::engine * unit), "evo.camp.engine");
         for (int cart = 0; cart < camp.carts; ++cart)
@@ -2453,7 +2471,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     explain_discs(frame, application, eye, overlays, chosen);
     if (const auto gate = world.rift_gate(); gate && flat)
         box(*gate, "evo.object.rift_gate");
-    explain_camp_grounds(frame, world, live);
+    explain_camp_grounds(frame, application, floor, live);
     if (flat) {
         for (const auto &rock : world.rocks())
             circle(rock.position, rock.radius, "evo.object.rock");

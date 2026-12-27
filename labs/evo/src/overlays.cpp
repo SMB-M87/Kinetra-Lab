@@ -1,6 +1,9 @@
 #include "evo/overlays.h"
 
+#include <kinetra/simulation/point_index.h>
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <unordered_map>
 #include <unordered_set>
@@ -207,6 +210,154 @@ TerritoryGrid Territory::grid(const World &world, kinetra::Aabb area, float cell
 void Territory::clear() {
     marks_.clear();
     pruned_at_ = 0;
+}
+
+float RoadLines::passed(double seconds) const {
+    return surveyed_at_ ? static_cast<float>(std::clamp(seconds - *surveyed_at_, 0., 1.)) : 1;
+}
+
+std::vector<RoadLine> RoadLines::at(double seconds) const {
+    const float share = passed(seconds);
+    std::vector<RoadLine> lines;
+    lines.reserve(lines_.size());
+    for (const auto &line : lines_) {
+        auto &shown = lines.emplace_back(RoadLine{.points = {}, .closed = line.closed});
+        shown.points.reserve(line.steps.size());
+        for (const auto &[from, to] : line.steps)
+            shown.points.push_back({.at = kinetra::lerp(from.at, to.at, share),
+                                    .wear = kinetra::lerp(from.wear, to.wear, share),
+                                    .shown = kinetra::lerp(from.shown, to.shown, share)});
+    }
+    return lines;
+}
+
+void RoadLines::clear() {
+    *this = {};
+}
+
+std::vector<kinetra::GridValue> RoadLines::ways(const Roads &roads) {
+    const auto &squares = roads.state().squares;
+    constexpr int side = 2 * squares_around + 1;
+    std::array<std::size_t, side> first{};
+    const auto around = [&](const RoadSquare &middle) {
+        float wear = 0;
+        for (int column = 0; column < side; ++column) {
+            RoadSquare edge{.column = middle.column + column - squares_around,
+                            .row = middle.row - squares_around};
+            const auto lowest = edge.place();
+            edge.row = middle.row + squares_around;
+            const auto highest = edge.place();
+            auto &at = first[static_cast<std::size_t>(column)];
+            while (at < squares.size() && squares[at].place() < lowest)
+                ++at;
+            for (auto next = at; next < squares.size() && squares[next].place() <= highest; ++next)
+                wear += squares[next].wear;
+        }
+        return wear / (side * side);
+    };
+    std::vector<kinetra::GridValue> found;
+    std::vector<std::int64_t> places;
+    for (const auto &one : squares) {
+        if (one.wear < least_wear)
+            continue;
+        const bool was = std::ranges::binary_search(ways_, one.place());
+        if (one.wear < (was ? stays_above : stands_out_above) * around(one))
+            continue;
+        found.push_back({.cell = {.row = one.row, .column = one.column}, .value = one.wear});
+        places.push_back(one.place());
+    }
+    ways_ = std::move(places);
+    return found;
+}
+
+void RoadLines::observe(const World &world) {
+    const auto *roads = world.roads();
+    if (!roads || roads->settings().mode != RoadMode::on)
+        return;
+    const double now = world.seconds();
+    const auto second = world.ticks() / static_cast<std::uint64_t>(ticks_per_second(world.settings()));
+    const bool first = !surveyed_at_;
+    if (!first && second == second_)
+        return;
+    const float faded = first ? 1 : static_cast<float>((now - *surveyed_at_) / fade_seconds);
+    second_ = second;
+    const auto before = at(now);
+
+    std::vector<kinetra::Vec2> places;
+    std::vector<RoadPoint> earlier;
+    for (const auto &line : before)
+        for (const auto &point : line.points) {
+            places.push_back(point.at);
+            earlier.push_back(point);
+        }
+    kinetra::PointIndex index(roads->settings().square);
+    index.rebuild(places);
+    std::vector<bool> goes_on(earlier.size());
+    std::vector<std::size_t> near;
+    const auto known = [&](kinetra::Vec2 at) {
+        near.clear();
+        index.query({at - kinetra::Vec2{same_place, same_place}, at + kinetra::Vec2{same_place, same_place}},
+                    near);
+        std::optional<std::size_t> nearest;
+        float least = same_place;
+        for (const auto one : near) {
+            const float away = kinetra::distance(places[one], at);
+            if (away > same_place)
+                continue;
+            goes_on[one] = true;
+            if (away < least || (away == least && (!nearest || one < *nearest))) {
+                nearest = one;
+                least = away;
+            }
+        }
+        return nearest;
+    };
+
+    const auto squares = ways(*roads);
+    lines_.clear();
+    for (const auto &ridge :
+         kinetra::ridge_lines(squares, {.threshold = least_wear, .cell_size = roads->settings().square})) {
+        auto &line = lines_.emplace_back(Line{.steps = {}, .closed = ridge.closed});
+        line.steps.reserve(ridge.points.size());
+        for (const auto &[at, wear] : ridge.points) {
+            RoadPoint from{.at = at, .wear = wear, .shown = first ? 1.f : 0.f};
+            if (const auto same = known(at))
+                from = earlier[*same];
+            line.steps.push_back({from, {.at = at, .wear = wear, .shown = std::min(1.f, from.shown + faded)}});
+        }
+    }
+
+    std::size_t start = 0;
+    for (const auto &line : before) {
+        const auto count = line.points.size();
+        const auto leaves = [&](std::size_t at) {
+            return !goes_on[start + at] && line.points[at].shown > 0;
+        };
+        Line leaving;
+        const auto add = [&](std::size_t at) {
+            const auto &point = line.points[at];
+            auto fainter = point;
+            fainter.shown = std::max(0.f, point.shown - faded);
+            leaving.steps.push_back({point, fainter});
+        };
+        for (std::size_t at = 0; at < count; ++at) {
+            if (leaves(at)) {
+                if (leaving.steps.empty() && at > 0)
+                    add(at - 1);
+                add(at);
+                continue;
+            }
+            if (leaving.steps.empty())
+                continue;
+            add(at);
+            lines_.push_back(std::exchange(leaving, {}));
+        }
+        if (!leaving.steps.empty())
+            lines_.push_back(std::move(leaving));
+        start += count;
+    }
+    surveyed_at_ = now;
+    ++surveys_;
 }
 
 }
