@@ -86,7 +86,9 @@ void time_cut_off(FloorSize size, std::uint32_t seed, const i4sim::MotionSetting
     run.tick();
     run.configure_motion(settings);
     const auto wanted = i4sim::test::cut_off_floor(size.movers, size.stations, true);
-    std::cout << "part,elapsed_ms\n";
+    std::cout << std::ranges::count_if(run.fleet().movers,
+                                       [](const i4sim::Mover &mover) { return mover.product.has_value(); })
+              << " of " << size.movers << " movers carry an order\npart,elapsed_ms\n";
     std::optional<i4sim::Simulation> changed;
     print_part("change", milliseconds([&] { changed.emplace(i4sim::changed_floor(run, wanted)); }));
     for (int tick = 1; tick <= ticks_after; ++tick)
