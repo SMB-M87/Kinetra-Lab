@@ -7,6 +7,8 @@
 #include "i4sim/simulation/detail/traffic.h"
 #include "i4sim/simulation/model.h"
 
+#include <kinetra/simulation/spatial_grid.h>
+
 #include <cstdint>
 #include <vector>
 
@@ -47,6 +49,7 @@ struct Goals {
     PlaceOrder place_order(Vec2 approach) const;
 
   private:
+    kinetra::SpatialGrid claimed_places() const;
     std::vector<Vec2> route_over_own_cell(const Mover &mover, Vec2 destination) const;
 };
 }

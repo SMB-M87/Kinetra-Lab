@@ -1,5 +1,6 @@
 #pragma once
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/simulation/detail/reach.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/model.h"
 
@@ -29,6 +30,7 @@ class FloorPlan {
 
     const kinetra::WeightedGrid &grid() const { return grid_; }
     int area(Vec2 position) const { return areas_told_apart_ ? areas_.area(position) : 0; }
+    CellRegions &regions(Vec2 half_extents) const { return regions_.of(grid_, half_extents); }
     std::span<const kinetra::Segment> borders() const { return borders_; }
     const kinetra::SpatialGrid &border_index() const { return border_index_; }
     std::span<const kinetra::Aabb> border_boxes() const { return border_boxes_; }
@@ -83,6 +85,7 @@ class FloorPlan {
     kinetra::WeightedGrid closed_grid_;
     bool areas_told_apart_{};
     kinetra::GridAreas areas_;
+    mutable FloorRegions regions_;
     kinetra::SpatialGrid zone_index_, border_index_;
     std::vector<kinetra::Segment> borders_;
     std::vector<kinetra::Aabb> border_boxes_;
