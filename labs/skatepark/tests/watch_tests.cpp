@@ -159,6 +159,41 @@ TEST_CASE("A rider who shows under the board of the one in front can be chosen t
     }
 }
 
+TEST_CASE("A limb or a board just in front of the outline of another rider is chosen there") {
+    struct Close {
+        SeenRider front, behind;
+        Vec3 eye;
+        Vec2 from, to;
+    };
+    const auto place = skatepark::park_scene({skatepark::testing::ground()});
+    for (const auto &[front, behind, eye_place, first, last] : {Close{standing(place, {0.55f, -0.15f}, 3),
+                                                                      standing(place, {0, 0}, 1),
+                                                                      {1.2f, 1.5f, 1.6f},
+                                                                      {588, 314},
+                                                                      {600, 342}},
+                                                                Close{standing(place, {-0.25f, 0.25f}, 3),
+                                                                      standing(place, {0, 0}, 1),
+                                                                      {-0.2f, 2.4f, 0.3f},
+                                                                      {618, 684},
+                                                                      {680, 694}}}) {
+        CAPTURE(eye_place.z);
+        const std::vector riders{front, behind};
+        const auto eye = from(eye_place, {0, 0, 0.8f});
+        const auto triangles = drawn(riders), hidden = drawn(std::span(riders).subspan(1));
+        int hits = 0, wrong = 0;
+        for (float x = first.x; x <= last.x; ++x)
+            for (float y = first.y; y <= last.y; ++y)
+                if (drawn_at(triangles, place.scene, eye, {x, y}) == 0 &&
+                    drawn_at(hidden, place.scene, eye, {x, y})) {
+                    ++hits;
+                    wrong += skatepark::rider_at(eye, place.scene, riders, {x, y}, 0) != 0;
+                }
+        CAPTURE(hits);
+        CHECK(hits > 20);
+        CHECK(wrong == 0);
+    }
+}
+
 TEST_CASE("Far away the rider drawn at a pixel is still the one chosen, in whatever order they come") {
     const auto place = skatepark::park_scene({skatepark::testing::ground()});
     const std::vector riders{standing(place, {0.25f, 1.5f}, 1), standing(place, {0, 0})};

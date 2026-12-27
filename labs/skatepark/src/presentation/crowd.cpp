@@ -86,6 +86,14 @@ struct Corner {
     std::optional<Vec2> seen;
 };
 
+Vec3 outward(const std::array<Corner, 3> &face) {
+    return kinetra::cross(face[1].place - face[0].place, face[2].place - face[0].place);
+}
+
+bool turned_to(Vec3 eye, const std::array<Corner, 3> &face) {
+    return kinetra::dot(outward(face), eye - face[0].place) > 0;
+}
+
 std::optional<Vec2> cut_on_screen(const kinetra::EyeCamera &eye, Vec3 seen, Vec3 unseen) {
     const float from = eye.depth(seen), to = eye.depth(unseen);
     const float share = (from - eye.range().nearest * inside_range) / (from - to);
@@ -123,7 +131,7 @@ kinetra::Solid slab_under(const std::array<Corner, 3> &face) {
     const auto &[one, other, last] = face;
     const Vec3 along = other.place - one.place, across = last.place - one.place;
     const float half = kinetra::length(along) + kinetra::length(across);
-    const auto lying = kinetra::rotation_between({0, 0, 1}, kinetra::cross(along, across));
+    const auto lying = kinetra::rotation_between({0, 0, 1}, outward(face));
     return kinetra::Solid{kinetra::box_block({half, half, face_depth}),
                           {kinetra::to_world({one.place, lying}, {0, 0, -face_depth}), lying}};
 }
@@ -149,7 +157,7 @@ Owned drawn_at(const kinetra::EyeCamera &eye, std::span<const SeenRider> riders,
             for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
                 const std::array face{corners[mesh.indices[i]], corners[mesh.indices[i + 1]],
                                       corners[mesh.indices[i + 2]]};
-                if (shows_at(eye, face, pixel))
+                if (turned_to(eye.eye(), face) && shows_at(eye, face, pixel))
                     faces.add(rider, slab_under(face));
             }
         }
