@@ -3,137 +3,52 @@ name: Bench
 on:
   push:
     branches: ["bench/**"]
-  workflow_dispatch:
-    inputs:
-      experiments:
-        description: "Experiment files, each with optional --variant, --scenario or --seed filters, or tuning files; separated by ;"
-        type: string
-        required: true
 
 permissions:
   contents: read
 
 jobs:
-  plan:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      jobs: ${{ steps.plan.outputs.jobs }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Read the experiments
-        id: plan
-        env:
-          INPUT: ${{ inputs.experiments }}
-          MESSAGE: ${{ github.event.head_commit.message }}
-        run: python3 -B tools/ci/bench_plan.py >> "$GITHUB_OUTPUT"
-
-  run:
-    needs: plan
-    name: run (${{ matrix.name }})
+  speed:
+    name: speed (${{ matrix.machine }})
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
+        machine: [0, 1]
     env:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_COMPILERCHECK: content
-      COMMAND: ${{ matrix.command }}
-      EXPERIMENT: ${{ matrix.file }}
-      FILTERS: ${{ matrix.filters }}
-      OUT: dist/bench
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: true
           persist-credentials: false
-
       - name: Install Ubuntu's packages
-        timeout-minutes: 10
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends ccache ninja-build nlohmann-json3-dev
-
-      - name: Restore the compiler cache
-        uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@v6
         with:
           path: .cache/ccache
           key: ccache-linux-bench-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-linux-bench-
-
       - name: Build kinetra_bench (headless preset, Release)
-        timeout-minutes: 30
         run: |
           export CCACHE_DIR="$GITHUB_WORKSPACE/.cache/ccache"
           cmake --preset headless
           cmake --build --preset headless --target kinetra_bench
-
-      - name: Run the experiment
-        timeout-minutes: ${{ matrix.command == 'tune' && 300 || 350 }}
-        run: |
-          read -r -a options <<< "$FILTERS"
-          if [ "$COMMAND" = tune ]; then
-            options+=(--budget 17400)
-          fi
-          status=0
-          build-headless/kinetra_bench "$COMMAND" "$EXPERIMENT" "${options[@]}" --jobs "$(nproc)" --output "$OUT" || status=$?
-          case "$status" in
-            0) ;;
-            1) echo "::warning title=A candidate does not pass::$EXPERIMENT ended with exit code 1: worse, or a failed gate or constraint; the report names it." ;;
-            3) echo "::warning title=A candidate is inconclusive::$EXPERIMENT ended with exit code 3: too few runs, or too much spread, to say." ;;
-            *) exit "$status" ;;
-          esac
-
-      - name: Print the results
+          lscpu
+      - name: Pairs, one job at a time
+        timeout-minutes: 330
+        run: python3 tools/speed/pairs.py build-headless/kinetra_bench 4 ${{ matrix.machine }} pairs.csv | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Print the pairs
         if: ${{ !cancelled() }}
-        run: |
-          for file in report.md validation/report.md; do
-            if [ -f "$OUT/$file" ]; then
-              cat "$OUT/$file" >> "$GITHUB_STEP_SUMMARY"
-            fi
-          done
-          for file in report.md tuning.csv tuned.json {summary,statistics,floors,runs}.csv validation/{report.md,comparison.csv,{summary,statistics,floors,runs}.csv}; do
-            if [ -f "$OUT/$file" ]; then
-              echo "=== $file"
-              cat "$OUT/$file"
-            fi
-          done
-          if [ -f "$OUT/tuning.csv" ]; then
-            echo "=== sha256"
-            (cd "$OUT" && sha256sum tuning.csv)
-          fi
-          if [ -f "$OUT/tuning.csv" ] && [ -f "$OUT/report.md" ]; then
-            awk -v file="$EXPERIMENT" '
-              /^## / { parameters = ($0 == "## Parameters") }
-              parameters && /^\| / && !/^\| (Parameter|---) \|/ {
-                split($0, cell, / \| /)
-                sub(/^\| /, "", cell[1])
-                sub(/ \|$/, "", cell[6])
-                values = values (values == "" ? "" : ", ") cell[1] " " cell[6] " (baseline " cell[5] ")"
-              }
-              /^- Search: / { search = substr($0, 11) }
-              /^\*\*Conclusion:\*\* / { verdict = substr($0, 17) }
-              END {
-                message = values ". " toupper(substr(verdict, 1, 1)) substr(verdict, 2) " " search
-                gsub(/%/, "%25", message)
-                print "::notice title=Tuned values of " file "::" message
-              }
-            ' "$OUT/report.md"
-          fi
-
+        run: cat pairs.csv
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: bench-${{ matrix.name }}
-          path: ${{ env.OUT }}
-          if-no-files-found: error
+          name: speed-${{ matrix.machine }}
+          path: pairs.csv
           retention-days: 30
