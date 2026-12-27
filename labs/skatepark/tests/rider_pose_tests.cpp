@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <initializer_list>
+#include <numbers>
 #include <random>
 #include <utility>
 #include <vector>
@@ -1035,6 +1036,38 @@ TEST_CASE("Holding UP takes the foot to the ground once for every push, and back
     });
     CHECK(pushes == 3);
     CHECK(strokes == pushes);
+}
+
+TEST_CASE("Holding UP, a rider who lands crosswise keeps both feet on the board until the slide ends") {
+    for (const auto footing : footings)
+        for (const float side : {-1.f, 1.f}) {
+            CAPTURE(static_cast<int>(footing));
+            CAPTURE(side);
+            Watched watched({ground()}, footing);
+            auto state = watched.state();
+            state.board = kinetra::rolling_state_at(
+                {{0, 0, kinetra::RollingSettings{}.wheel_radius + 0.02f},
+                 kinetra::rotation_about({0, 0, 1}, side * std::numbers::pi_v<float> / 2)},
+                {0, 0, feel::stand});
+            state.board.velocity = {4, 0, -1};
+            state.air_seconds = 0.2f;
+            state.push_left = -feel::push_rest;
+            watched.ride.rider.state(state);
+            watched.figure = RiderFigure(watched.ride.place.scene, watched.state(), footing);
+            while (watched.ride.rider.airborne())
+                watched.go(feel::tick_seconds, up);
+            int slid = 0;
+            for (; watched.state().slips && slid < feel::ticks_per_second; ++slid) {
+                CHECK(both_feet(watched.pose()));
+                watched.go(feel::tick_seconds, up);
+            }
+            CHECK(slid > feel::ticks_per_second / 10);
+            CHECK_FALSE(watched.state().slips);
+            bool pushed = false;
+            watched.go(feel::push_seconds + feel::push_rest, up, {},
+                       [&] { pushed |= !both_feet(watched.pose()); });
+            CHECK(pushed);
+        }
 }
 
 TEST_CASE("A figure made in the middle of a push has its foot off the board, as the ride has") {
