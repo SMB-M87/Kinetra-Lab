@@ -499,6 +499,30 @@ TEST_CASE("a stored run goes on with the places its movers have") {
     }
 }
 
+TEST_CASE("a planned route does not depend on which mover owns which place") {
+    const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
+    for (std::size_t mover = 0; mover < blueprint.movers.size(); ++mover) {
+        CAPTURE(mover);
+        std::vector<std::vector<Vec2>> ways;
+        for (const bool exchanged : {false, true}) {
+            Parked parked(blueprint);
+            auto &movers = parked.fleet.movers;
+            if (exchanged)
+                for (std::size_t place = 0; place < movers.size() / 2; ++place)
+                    std::swap(movers[place].parking, movers[movers.size() - 1 - place].parking);
+            const auto stops = parked.floor.processing_goals();
+            parked.drives(mover, stops[mover % stops.size()], stops[(mover + 2) % stops.size()]);
+            detail::Planning planning;
+            planning.update(parked.floor, parked.fleet, parked.motion, 0);
+            REQUIRE(planning.plans()[mover].planned);
+            auto &way = ways.emplace_back();
+            for (const auto &segment : planning.plans()[mover].segments)
+                way.push_back(segment.to);
+        }
+        CHECK(ways[0] == ways[1]);
+    }
+}
+
 TEST_CASE("a stored run whose movers do not share out the places is refused") {
     const auto text = snapshot_of(on_floor("1680x960+", by_demand()));
     const auto own = stored_place(text, 0), next = stored_place(text, 1),

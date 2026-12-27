@@ -1,4 +1,5 @@
 #include "i4sim/simulation/detail/planning.h"
+#include "i4sim/simulation/detail/parking.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <algorithm>
@@ -254,7 +255,7 @@ void Planning::build(const FloorPlan &floor, const Fleet &fleet, const PerTickSe
         std::vector<Vec2> places = floor.processing_goals();
         for (const auto &other : fleet.movers)
             if (other.body.half_extents == half_extents)
-                places.push_back(other.parking);
+                places.push_back(start_place(other));
         FloorRoadmap built{half_extents, {}, grid_roadmap(*grid_, half_extents, places), {}, {}};
         built.cells.resize(std::size_t(cells));
         for (std::size_t node = 0; node < built.roadmap.node_count(); ++node)
