@@ -2090,3 +2090,297 @@ TEST_CASE("the view stays after CONTINUE when a wall fills the last cell of a fl
     CHECK(camera.position == place);
     CHECK(camera.pixels_per_unit == zoom);
 }
+
+namespace {
+struct Player {
+    static constexpr auto gif = kinetra::GifButton::shown;
+    Vec2 window;
+    bool touch{};
+    FactoryController controller{42, true, 200};
+    kinetra::Camera2D camera{.viewport = window};
+    kinetra::SyntheticInput input{};
+    FloorEditor editor;
+
+    Player(const Hand &hand, const Blueprint &floor)
+        : window(hand.viewport), touch(hand.touch), editor(floor) {
+        REQUIRE(controller.run(floor));
+    }
+    const Simulation &run() const { return controller.simulation(); }
+    const Blueprint &floor() const { return editor.draft().recorded(); }
+    void frames(int count) {
+        for (int frame = 0; frame < count; ++frame)
+            controller.run_frame(1.0 / 60, {}, camera);
+    }
+    void edit() {
+        auto held = controller.set_aside();
+        REQUIRE(held != nullptr);
+        editor.hold_run(std::move(held));
+    }
+    void tap(Vec2 pixel) {
+        if (touch)
+            input.touch_tap(1, pixel);
+        else
+            input.move_to(pixel).click();
+        for (int frame = 0; frame < 3; ++frame) {
+            const auto event = editor.update(input.next_frame(), window, gif, 1.0 / 60);
+            if (!event.run && !event.go_on)
+                continue;
+            REQUIRE((event.run ? controller.run(floor()) : controller.continue_with(floor())));
+            editor.let_run_go();
+        }
+    }
+    void push(EditorButton button, std::size_t index = 0) {
+        CAPTURE(int(button));
+        const auto controls = editor.controls(window, gif);
+        const auto found = std::ranges::find_if(controls, [&](const EditorControl &control) {
+            return control.button == button && control.index == index;
+        });
+        REQUIRE(found != controls.end());
+        tap(found->rect.center());
+    }
+    void let_go() {
+        if (editor.draft().selected())
+            push(EditorButton::close);
+    }
+    void choose(PieceKind kind, const std::string &id) {
+        CAPTURE(id);
+        let_go();
+        const auto standing = editor.draft().standing();
+        const auto index = index_of(standing, kind, id);
+        REQUIRE(index.has_value());
+        const Vec2 at = kind == PieceKind::mover
+                            ? standing.movers[*index].position + mover_spec(Model::apm4220).dimension / 2
+                            : standing.producers[*index].position;
+        tap(pixel(at));
+        REQUIRE(editor.draft().selected() == Piece{kind, *index});
+    }
+    static std::size_t count_of(const Blueprint &floor, PieceKind kind) {
+        return kind == PieceKind::mover ? floor.movers.size() : floor.producers.size();
+    }
+    static std::optional<std::size_t> index_of(const Blueprint &floor, PieceKind kind,
+                                               const std::string &id) {
+        for (std::size_t i = 0; i < count_of(floor, kind); ++i)
+            if (piece_id(floor, {kind, i}) == id)
+                return i;
+        return std::nullopt;
+    }
+    Vec2 pixel(Vec2 place) const { return editor.screen_point(editor.layout(window, gif), place); }
+    std::string words() const {
+        const auto &note = editor.note();
+        return note ? note->title + " " + note->detail : std::string();
+    }
+    bool open(std::uint64_t order) const {
+        return std::ranges::count(run().production().products(), order, &Product::id) > 0;
+    }
+    std::string station_of(std::uint64_t order) const {
+        const auto &orders = run().production().products();
+        const auto found = std::ranges::find(orders, order, &Product::id);
+        REQUIRE(found != orders.end());
+        return found->producer ? run().production().producers()[*found->producer].definition.id : "";
+    }
+    void take_away(PieceKind kind, const std::string &id) {
+        choose(kind, id);
+        push(EditorButton::remove);
+        REQUIRE_FALSE(index_of(floor(), kind, id).has_value());
+    }
+    std::string report_line() const {
+        const auto subtitle = end_report_screen(run_report(run())).subtitle;
+        const auto at = subtitle.find('\n');
+        return at == std::string::npos ? std::string() : subtitle.substr(at + 1);
+    }
+};
+}
+
+TEST_CASE("the order of a deleted station goes where the card said, and the next pause counts it there") {
+    auto floor = starting_floor("TWO KUKAS");
+    floor = std::get<Edit>(resize_floor(floor, 11, 5)).floor;
+    floor = std::get<Edit>(place_unit(floor, Model::kuka, floor_cell(floor, {2040, 120}).value())).floor;
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        Player player(hand, floor);
+        player.frames(40);
+        player.edit();
+        player.choose(PieceKind::station, "Kuka_2");
+        CHECK(player.words() ==
+              "Busy with an order. Delete it and the order waits until a station can take it.");
+        player.choose(PieceKind::station, "Kuka_1");
+        CHECK(player.words() == "Busy with 2 orders. Delete it: 1 goes to Kuka_2, 1 waits until a station "
+                                "can take it.");
+        const auto told = player.editor.draft().forecast().value();
+        REQUIRE(told.size() == 2);
+        player.push(EditorButton::remove);
+        player.push(EditorButton::go_on);
+        const auto changed = player.report_line();
+        player.frames(90);
+        for (const auto &order : told) {
+            const auto station = player.station_of(order.order);
+            CHECK(station == (order.next == OrderNext::goes_to_station ? "Kuka_2" : ""));
+        }
+        player.edit();
+        player.choose(PieceKind::station, "Kuka_2");
+        CHECK(player.words() == "Busy with 2 orders. Delete it and both wait until you add a station for "
+                                "them.");
+        player.push(EditorButton::go_on);
+        CHECK(changed == "Floor changed at 0:00.");
+        CHECK(player.report_line() == changed);
+    }
+}
+
+TEST_CASE("a pause in which you read every card, delete and UNDO leaves the run and its report alone") {
+    const auto floor = starting_floor("ANY");
+    for (const Hand hand : {hands.front(), hands.back()}) {
+        CAPTURE(hand.viewport.x);
+        Player looks(hand, floor), never(hand, floor);
+        for (int pause = 0; pause < 3; ++pause) {
+            CAPTURE(pause);
+            looks.frames(130);
+            never.frames(130);
+            looks.edit();
+            std::size_t busy = 0;
+            for (const auto kind : {PieceKind::mover, PieceKind::station})
+                for (std::size_t i = 0; i < Player::count_of(floor, kind); ++i) {
+                    looks.choose(kind, piece_id(floor, {kind, i}));
+                    busy += looks.editor.note().has_value() ? 1u : 0u;
+                }
+            CHECK(busy > 0);
+            looks.push(EditorButton::remove);
+            looks.push(EditorButton::undo);
+            looks.push(EditorButton::go_on);
+            CHECK(looks.run().fingerprint() == never.run().fingerprint());
+        }
+        looks.frames(100);
+        never.frames(100);
+        CHECK(looks.run().fingerprint() == never.run().fingerprint());
+        CHECK(looks.report_line().empty());
+    }
+}
+
+TEST_CASE("a run goes on without any station or mover, and after UNDO in the next pause it finishes its "
+          "orders") {
+    const auto floor = starting_floor("ANY");
+    for (const Hand hand : {hands.front(), hands.back()}) {
+        CAPTURE(hand.viewport.x);
+        Player player(hand, floor);
+        player.frames(150);
+        std::vector<std::uint64_t> orders;
+        for (const auto &order : player.run().production().products())
+            orders.push_back(order.id);
+        REQUIRE(orders.size() == 3);
+        player.edit();
+        for (const auto kind : {PieceKind::mover, PieceKind::station})
+            for (std::size_t i = 0; i < Player::count_of(floor, kind); ++i)
+                player.take_away(kind, piece_id(floor, {kind, i}));
+        player.push(EditorButton::go_on);
+        CHECK(player.run().fleet().movers.empty());
+        CHECK(player.run().production().producers().empty());
+        const auto emptied = player.run().ticks();
+        player.frames(200);
+        CHECK(player.run().ticks() > emptied);
+        CHECK(player.report_line() == "Floor changed at 0:02.");
+        for (const auto id : orders)
+            CHECK(player.open(id));
+        player.edit();
+        CHECK(player.editor.status().starts_with(
+            "EDITING, PAUSED AT 0:05 0 STATIONS 0 MOVERS 0 ORDERS UNDER WAY"));
+        for (std::size_t i = 0; i < floor.movers.size() + floor.producers.size(); ++i)
+            player.push(EditorButton::undo);
+        REQUIRE(player.floor() == floor);
+        player.push(EditorButton::go_on);
+        CHECK(player.report_line() == "Floor changed 2 times, last at 0:05.");
+        if (hand.touch)
+            continue;
+        const auto finished = [&] {
+            return std::ranges::none_of(orders, [&](std::uint64_t id) { return player.open(id); });
+        };
+        for (int second = 0; second < 120 && !finished(); ++second)
+            player.frames(60);
+        CHECK(finished());
+    }
+}
+
+TEST_CASE("a failed mover that you delete and place again is as failed after CONTINUE as its card said") {
+    for (const Hand hand : hands) {
+        CAPTURE(hand.viewport.x);
+        CAPTURE(hand.touch);
+        Player player(hand, starting_floor("ANY"));
+        player.frames(100);
+        const auto &movers = player.run().fleet().movers;
+        const auto carrier =
+            std::ranges::find_if(movers, [](const Mover &mover) { return mover.product.has_value(); });
+        REQUIRE(carrier != movers.end());
+        const auto id = carrier->definition.id;
+        const auto order = carrier->product;
+        const auto find = [&]() -> const Mover & {
+            return *std::ranges::find(player.run().fleet().movers, id,
+                                      [](const Mover &mover) { return mover.definition.id; });
+        };
+        REQUIRE(player.controller.disrupt(
+            {DisruptionKind::mover_failure, std::size_t(carrier - movers.begin()), true}));
+        player.frames(10);
+        player.edit();
+        player.take_away(PieceKind::mover, id);
+        player.let_go();
+        player.push(EditorButton::tool, std::size_t(FloorTool::mover));
+        player.tap(player.pixel({120, 600}));
+        REQUIRE(Player::index_of(player.floor(), PieceKind::mover, id).has_value());
+        CHECK(player.words() ==
+              "Takes over from the deleted mover. Same name, so it gets the order and the counts. It has "
+              "failed too. Delete it and another mover takes it over.");
+        player.push(EditorButton::go_on);
+        CHECK(find().operator_held);
+        CHECK(find().product == order);
+        CHECK(find().body.position == Vec2{120, 600});
+        player.frames(60);
+        CHECK(find().body.position == Vec2{120, 600});
+        player.edit();
+        player.choose(PieceKind::mover, id);
+        CHECK(player.words().starts_with("Carries an order. Delete it and "));
+        player.push(EditorButton::remove);
+        player.push(EditorButton::go_on);
+        CHECK(player.report_line() == "Floor changed 2 times, last at 0:02.");
+        CHECK(player.run().fleet().movers.size() == 2);
+        CHECK(player.open(*order));
+    }
+}
+
+TEST_CASE("the report that opens at the end tells of the change, and the one of the next RUN does not") {
+    for (const Hand hand : {hands.front(), hands.back()}) {
+        CAPTURE(hand.viewport.x);
+        const auto store = memory_store();
+        auto floor = starting_floor("ANY");
+        floor.time_cap = 2;
+        FloorFiles files(store);
+        auto file = files.fresh(floor);
+        REQUIRE(files.save(file, floor));
+        Screen screen(hand.viewport, store);
+        screen.touch = hand.touch;
+        const auto height_at_the_end = [&] {
+            for (int frame = 0; frame < 200 && !shows(*screen.session, report_screen_card); ++frame)
+                screen.frames(1);
+            const auto card = rect_of(*screen.session, report_screen_card);
+            REQUIRE(card.has_value());
+            CHECK(unexplained(*screen.session) == 0);
+            screen.frames(30);
+            screen.input.tap(Key::escape);
+            screen.frames(3);
+            REQUIRE_FALSE(shows(*screen.session, report_screen_card));
+            return card->size.y;
+        };
+        run_own(screen);
+        screen.click("i4sim.hud.edit");
+        if (!shows(*screen.session, "i4sim.editor.columns"))
+            screen.click("i4sim.editor.size");
+        screen.click("i4sim.editor.columns", 1);
+        screen.click("i4sim.editor.continue");
+        const float changed = height_at_the_end();
+        screen.click("i4sim.hud.edit");
+        CHECK(shows(*screen.session, "i4sim.editor.stopped"));
+        CHECK_FALSE(shows(*screen.session, "i4sim.editor.paused"));
+        CHECK_FALSE(shows(*screen.session, "i4sim.editor.continue"));
+        screen.click("i4sim.editor.run");
+        const float next = height_at_the_end();
+        CHECK(changed - next > 8);
+        CHECK(changed - next < 24);
+    }
+}
