@@ -724,7 +724,7 @@ TEST_CASE("Dotio hides its touch sticks for digits typed into its debug menu") {
 }
 
 TEST_CASE("the best run's ghost, its trail, its shots and the kills ahead answer with their cards (#1120)") {
-    std::ifstream in(DOTIO_TEST_DATA "/replay-v2-seed-42.txt");
+    std::ifstream in(DOTIO_TEST_DATA "/replay-v3-seed-42.txt");
     std::ostringstream text;
     text << in.rdbuf();
     for (const Vec2 viewport : {Vec2{1280, 720}, Vec2{390, 844}}) {

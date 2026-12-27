@@ -29,6 +29,10 @@ namespace {
 using evo::testing::bare;
 using evo::testing::run;
 using evo::testing::stored;
+using evo::testing::stores::changed;
+using evo::testing::stores::hex;
+using evo::testing::stores::restored;
+using evo::testing::stores::with_cells;
 
 constexpr kinetra::Vec2 here{4, 4}, there{-4, 4}, beyond{-4, -4};
 
@@ -52,31 +56,6 @@ evo::WorldSettings with_ground(evo::WorldSettings settings, evo::GroundMode mode
 evo::WorldSettings untouched(evo::WorldSettings settings) {
     settings.ground.feet = settings.ground.ash = settings.ground.smoke = 0;
     return settings;
-}
-
-evo::World restored(const std::string &text, const evo::WorldSettings &rules) {
-    std::istringstream in(text);
-    return evo::World::restored(in, rules);
-}
-
-std::string changed(std::string text, const std::string &from, const std::string &to) {
-    const auto at = text.find(from);
-    REQUIRE(at != std::string::npos);
-    return text.replace(at, from.size(), to);
-}
-
-std::string hex(float value) {
-    std::ostringstream out;
-    out << std::hex << std::setw(8) << std::setfill('0') << std::bit_cast<std::uint32_t>(value);
-    return out.str();
-}
-
-std::string with_cells(const std::string &text, const std::vector<std::array<int, 2>> &cells,
-                       float richness) {
-    std::string lines = "\nground " + std::to_string(cells.size()) + "\n";
-    for (const auto &[column, row] : cells)
-        lines += "g " + std::to_string(column) + ' ' + std::to_string(row) + ' ' + hex(richness) + '\n';
-    return changed(text, "\nground 0\n", lines);
 }
 
 std::string without_ground(std::string text) {

@@ -15,6 +15,55 @@ std::string text(kinetra::Vec2 v) {
     out << '(' << v.x << ", " << v.y << ')';
     return out.str();
 }
+
+bool connected(const detail::FloorPlan &floor, kinetra::Vec2 from, kinetra::Vec2 to) {
+    const auto &grid = floor.grid();
+    const auto inside = floor.closed_aisles_at(from);
+    const int start = grid.cell(from), end = grid.cell(to), width = grid.width();
+    std::vector<bool> seen(std::size_t(width) * std::size_t(grid.height()), false);
+    std::vector<int> open{start};
+    while (!open.empty()) {
+        const int cell = open.back();
+        open.pop_back();
+        if (cell == end)
+            return true;
+        const int column = cell % width, row = cell / width;
+        for (int y = std::max(row - 1, 0); y <= std::min(row + 1, grid.height() - 1); ++y)
+            for (int x = std::max(column - 1, 0); x <= std::min(column + 1, width - 1); ++x) {
+                const int next = y * width + x;
+                if (seen[std::size_t(next)] || grid.blocked(next) || floor.closed_for(next, inside) ||
+                    grid.blocked(row * width + x) || grid.blocked(y * width + column))
+                    continue;
+                seen[std::size_t(next)] = true;
+                open.push_back(next);
+            }
+    }
+    return false;
+}
+
+std::string cannot_be_brought(const Simulation &run, const Producer &station, const Product &order) {
+    const auto &movers = run.fleet().movers;
+    const auto &floor = run.floor_plan();
+    const auto stop = floor.processing_goal(station.definition.processing_position);
+    if (!order.mover)
+        return "has no mover";
+    if (station.product == order.id || std::ranges::all_of(movers, &Mover::operator_held))
+        return {};
+    if (movers[*order.mover].operator_held)
+        return "has a mover that failed";
+    if (!connected(floor, movers[*order.mover].body.position, stop))
+        return "has a mover that is cut off from it";
+    if (std::ranges::any_of(movers, [&](const Mover &mover) {
+            const auto apart = mover.body.position - stop;
+            const auto needed =
+                movers[*order.mover].body.half_extents + mover.body.half_extents + floor.clearance();
+            const float rounding = floor.same_point();
+            return mover.operator_held && std::abs(apart.x) + rounding < needed.x &&
+                   std::abs(apart.y) + rounding < needed.y;
+        }))
+        return "waits for a stop where a failed mover stands";
+    return {};
+}
 }
 
 std::string_view invariant_name(Invariant invariant) {
@@ -102,13 +151,13 @@ void InvariantChecker::check_conservation(const Simulation &simulation) {
     const auto &movers = simulation.fleet().movers;
     const auto &producers = production.producers();
     const auto tick = simulation.ticks();
+    if (opened_ == 0 && !completed.empty())
+        opened_ = std::ranges::max(completed, {}, &Product::id).id;
     open_.clear();
     for (std::size_t p = 0; p < products.size(); ++p) {
         open_.emplace_back(products[p].id, p);
         opened_ = std::max(opened_, products[p].id);
     }
-    if (!completed.empty())
-        opened_ = std::max(opened_, completed.back().id);
     std::sort(open_.begin(), open_.end());
     const auto fault = [&]() -> std::string {
         for (std::size_t p = 1; p < open_.size(); ++p)
@@ -146,6 +195,10 @@ void InvariantChecker::check_conservation(const Simulation &simulation) {
                 return "producer " + std::to_string(q) + " processes product " +
                        std::to_string(*producers[q].product) + ", which is not open there";
             for (const auto id : producers[q].queue) {
+                if (const auto *open = find(id); open && !simulation.floor_changes().empty())
+                    if (const auto why = cannot_be_brought(simulation, producers[q], *open); !why.empty())
+                        return "on a changed floor producer " + std::to_string(q) + " queues product " +
+                               std::to_string(id) + ", which " + why;
                 if (!assigned(id))
                     return "producer " + std::to_string(q) + " queues product " + std::to_string(id) +
                            ", which is not open there";

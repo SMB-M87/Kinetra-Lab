@@ -37,7 +37,7 @@ constexpr auto hard = static_cast<std::size_t>(Difficulty::hard);
 constexpr std::string_view ghost_switch = "dotio.settings.best_run_ghost";
 
 std::string kept_run() {
-    std::ifstream in(DOTIO_TEST_DATA "/replay-v2-seed-42.txt");
+    std::ifstream in(DOTIO_TEST_DATA "/replay-v3-seed-42.txt");
     std::ostringstream text;
     text << in.rdbuf();
     return text.str();
@@ -135,11 +135,14 @@ TEST_CASE("the best run's ghost shows only in its own maze at its own difficulty
 }
 
 TEST_CASE("a best run of an older version or a damaged file shows no ghost and stays as it is (#1120)") {
-    auto older = kept_run();
-    const auto at = older.find("dotio-replay 2");
-    REQUIRE(at != std::string::npos);
-    older.replace(at, 14, "dotio-replay 1");
-    for (const auto &text : {older, kept_run().substr(0, 2000), std::string("no replay")}) {
+    const auto older = [](char version) {
+        auto run = kept_run();
+        const auto at = run.find("dotio-replay 3");
+        REQUIRE(at != std::string::npos);
+        run[at + 13] = version;
+        return run;
+    };
+    for (const auto &text : {older('1'), older('2'), kept_run().substr(0, 2000), std::string("no replay")}) {
         const auto store = store_with(text);
         Played played(store);
         played.run(20);

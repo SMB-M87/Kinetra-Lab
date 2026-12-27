@@ -5,6 +5,7 @@
 #include "dotio/entities/pickups.h"
 #include "dotio/frame/snapshots.h"
 #include "dotio/moments.h"
+#include "dotio/navigation/route.h"
 #include "dotio/simulation.h"
 #include "dotio/testing/worlds.h"
 
@@ -301,6 +302,33 @@ TEST_CASE("an ally walks on to a player who takes one more step round a corner a
         CHECK_FALSE(ally.route().following());
         CHECK(kinetra::length(ally.body.position - player.body.position) <= Ally::beside);
     }
+}
+
+TEST_CASE("an ally walks its route cell by cell, however the enemies' routes are smoothed (#247, #480)") {
+    const auto walked = [](const PathSettings &paths) {
+        auto world = testing::walled_world();
+        testing::carve(world->grid(), 147, 140, 147, 146);
+        testing::carve(world->grid(), 140, 146, 147, 146);
+        quiet(*world);
+        world->enemy_tuning().paths = paths;
+        world->get_player().body.position = cell_center(141, 146);
+        auto &ally = world->ally();
+        ally.free(cell_center(147, 141));
+        ally.tick();
+        REQUIRE(ally.route().following());
+        const auto planned = plan_route(world->grid(), ally.body.position, *ally.route().goal());
+        CHECK(std::ranges::equal(ally.route().route(), planned));
+        std::vector<Vec2> way;
+        for (int tick = 0; tick < 600; ++tick) {
+            live(*world, 1);
+            way.push_back(ally.body.position);
+        }
+        CHECK(kinetra::length(way.back() - world->get_player().body.position) <= Ally::beside);
+        return way;
+    };
+    const auto usual = walked(PathSettings{});
+    CHECK(walked(cell_by_cell_paths) == usual);
+    CHECK(walked({.smoothing = kinetra::PathSmoothing::funnel, .pursuit = true}) == usual);
 }
 
 TEST_CASE("an ally walks faster than the player, so it catches up in a long corridor (#480)") {

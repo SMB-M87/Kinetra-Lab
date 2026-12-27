@@ -340,7 +340,9 @@ ParkFile load_park(const kinetra_lab::Store &store, std::string_view entry) {
             return read_park(*text);
         return refused_file("This park is no longer there", "is missing");
     } catch (const std::runtime_error &error) {
-        return refused_file("This park could not be read", error.what());
+        auto file = refused_file("This park could not be read", error.what());
+        file.unread = true;
+        return file;
     }
 }
 

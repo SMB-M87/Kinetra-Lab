@@ -16,31 +16,29 @@ inline std::string lower(std::string s) {
         c = char(std::tolower(static_cast<unsigned char>(c)));
     return s;
 }
-inline Json normalize(const Json &value) {
-    Json result;
-    std::vector<std::pair<const Json *, Json *>> pending{{&value, &result}};
+inline Json normalize(Json value) {
+    std::vector<Json *> pending{&value};
     while (!pending.empty()) {
-        const auto [from, to] = pending.back();
+        auto &item = *pending.back();
         pending.pop_back();
-        if (from->is_object()) {
-            *to = Json::object();
-            for (auto it = from->begin(); it != from->end(); ++it) {
-                const auto key = lower(it.key());
-                if (to->contains(key))
-                    throw std::runtime_error("Duplicate case-insensitive property: " + key);
-                pending.emplace_back(&it.value(), &(*to)[key]);
+        if (item.is_object()) {
+            auto &fields = item.get_ref<Json::object_t &>();
+            Json::object_t renamed;
+            while (!fields.empty()) {
+                auto field = fields.extract(fields.begin());
+                field.key() = lower(std::move(field.key()));
+                const auto added = renamed.insert(std::move(field));
+                if (!added.inserted)
+                    throw std::runtime_error("Duplicate case-insensitive property: " + added.node.key());
+                pending.push_back(&added.position->second);
             }
-        } else if (from->is_array()) {
-            *to = Json::array();
-            auto &items = to->get_ref<Json::array_t &>();
-            items.resize(from->size());
-            for (std::size_t i = 0; i < items.size(); ++i)
-                pending.emplace_back(&(*from)[i], &items[i]);
-        } else {
-            *to = *from;
+            fields = std::move(renamed);
+        } else if (item.is_array()) {
+            for (auto &child : item)
+                pending.push_back(&child);
         }
     }
-    return result;
+    return value;
 }
 inline float number(const Json &v) {
     if (!v.is_number())

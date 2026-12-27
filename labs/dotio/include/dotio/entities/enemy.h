@@ -102,6 +102,7 @@ class Enemy final : public PhysicsObject {
     Simulation &simulation();
 
     std::vector<kinetra::Vec2> smoothed(std::vector<kinetra::Vec2> planned);
+    std::vector<kinetra::Vec2> smoothed(kinetra::Vec2 from, std::vector<kinetra::Vec2> planned);
 
     template <class State> bool is() const { return states_.template is<State>(); }
     template <class Next> void enter() { states_.template change<Next>(*this); }

@@ -24,12 +24,29 @@ class Enemy;
 class Grid;
 class Simulation;
 
+inline constexpr kinetra::PursuitWeights pursuit_weights{.territory = 0, .exits = 0, .distance = 8};
+inline constexpr kinetra::GameValue most_pursuit_weight = 1000;
+
+bool valid_weights(const kinetra::PursuitWeights &weights);
+
 struct StrengthLevel {
     std::size_t group_size;
     std::uint64_t budget;
     std::size_t monte_carlo_from;
     int noise;
     int reaction_decisions;
+    kinetra::GameValue territory_weight = pursuit_weights.territory;
+    kinetra::GameValue exits_weight = pursuit_weights.exits;
+    kinetra::GameValue distance_weight = pursuit_weights.distance;
+
+    kinetra::PursuitWeights weights() const {
+        return {.territory = territory_weight, .exits = exits_weight, .distance = distance_weight};
+    }
+    void set_weights(const kinetra::PursuitWeights &weights) {
+        territory_weight = weights.territory;
+        exits_weight = weights.exits;
+        distance_weight = weights.distance;
+    }
 
     friend bool operator==(const StrengthLevel &, const StrengthLevel &) = default;
 };
@@ -45,13 +62,14 @@ inline constexpr std::array<StrengthLevel, max_strength + 1> strength_levels{{
 inline constexpr double monte_carlo_exploration = 0.1;
 inline constexpr std::size_t playout_rounds = 0;
 
-inline constexpr kinetra::PursuitWeights pursuit_weights{.territory = 0, .exits = 0, .distance = 8};
 inline constexpr std::size_t pursuit_distance_cap = 64;
 
-kinetra::PursuitRules pursuit_rules(std::vector<std::uint32_t> speeds, kinetra::PursuitCapture capture);
+kinetra::PursuitRules pursuit_rules(std::vector<std::uint32_t> speeds, kinetra::PursuitCapture capture,
+                                    const kinetra::PursuitWeights &weights = pursuit_weights);
 
 inline constexpr int window_reach = 6;
 inline constexpr std::size_t goal_rounds = 3;
+std::size_t rounds_to_goal(std::size_t depth);
 
 std::uint32_t speed_quarters(float pursuer_speed, float player_speed);
 
@@ -144,10 +162,16 @@ class NoisyPursuitGame {
     bool quiet_ = true;
 };
 
+struct PursuitMove {
+    std::size_t mover{}, round{}, vertex{};
+
+    friend bool operator==(const PursuitMove &, const PursuitMove &) = default;
+};
+
 struct PursuitPlan {
     std::vector<std::size_t> goals;
     std::vector<std::vector<std::size_t>> paths;
-    std::vector<std::size_t> line;
+    std::vector<PursuitMove> line;
     std::size_t depth{};
     kinetra::GameValue value{};
     std::uint64_t nodes{};
@@ -178,6 +202,29 @@ struct PursuitGroup {
     bool monte_carlo{};
 };
 
+struct PursuitStep {
+    kinetra::Vec2 at;
+    std::size_t round{};
+
+    friend bool operator==(const PursuitStep &, const PursuitStep &) = default;
+};
+
+struct PursuitTrack {
+    std::size_t slot{};
+    std::uint64_t generation{};
+    std::vector<PursuitStep> steps;
+
+    friend bool operator==(const PursuitTrack &, const PursuitTrack &) = default;
+};
+
+struct ExpectedPursuit {
+    std::vector<PursuitStep> player;
+    std::vector<PursuitTrack> pursuers;
+    std::size_t goal_round{};
+
+    friend bool operator==(const ExpectedPursuit &, const ExpectedPursuit &) = default;
+};
+
 enum class PursuitParty { horde, hunter };
 
 inline constexpr int hunter_strength = 2;
@@ -189,6 +236,7 @@ class PursuitPlanner {
     void forget(Simulation &world);
     void shift(Simulation &world);
     const std::optional<PursuitGroup> &group() const { return group_; }
+    std::optional<ExpectedPursuit> expected() const;
     void override_level(std::optional<StrengthLevel> level) { override_ = level; }
     void join(const Grid &grid);
 
@@ -196,6 +244,7 @@ class PursuitPlanner {
     void restore_state(kinetra::StateReader &in, const Grid &grid, std::size_t enemy_slots);
 
   private:
+    static constexpr std::size_t identity_size = 3;
     struct Key {
         std::size_t player{};
         std::vector<std::size_t> members;
@@ -206,6 +255,8 @@ class PursuitPlanner {
     bool searches_for(const Enemy &enemy) const;
     void clear_goals(Simulation &world);
     void drop_plan();
+    std::size_t planned(std::size_t slot) const;
+    PursuitGroup group_of(std::vector<std::size_t> slots, math::GridEntry player_cell) const;
     std::optional<math::GridEntry> seen_cell(const Simulation &world, int reaction) const;
 
     PursuitParty party_;

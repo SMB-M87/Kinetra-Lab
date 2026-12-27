@@ -1,6 +1,7 @@
 #include "demo/world/terrain_streamer.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <utility>
 
 namespace demo {
@@ -42,6 +43,40 @@ std::vector<Body> TerrainStreamer::unloaded(Aabb area) const {
                 found.push_back(std::move(body));
         }
     return found;
+}
+
+bool TerrainStreamer::way_clear(float radius, Vec2 from, Vec2 to, const ContactSettings &contact) const {
+    return way_clear(radius, radius, from, to, contact);
+}
+
+bool TerrainStreamer::way_clear(float radius, float core, Vec2 from, Vec2 to,
+                                const ContactSettings &contact) const {
+    Body sweep;
+    sweep.shape = Shape::circle;
+    sweep.position = from;
+    sweep.radius = radius;
+    for (const auto index : loaded_near(swept_box_bounds(from, to, {radius, radius}))) {
+        const auto hit = sweep_circle(sweep, to, loaded_[index], contact);
+        if (!hit)
+            continue;
+        const float beside = radius - hit->contact.penetration;
+        if (hit->fraction > 0 || beside <= core)
+            return false;
+        Body narrowed = sweep;
+        narrowed.radius = beside - contact.penetration_slop;
+        if (sweep_circle(narrowed, to, loaded_[index], contact))
+            return false;
+    }
+    return true;
+}
+
+BodySweep TerrainStreamer::body_clear(const Body &body, const ContactSettings &contact) const {
+    return {this, &contact, bounding_radius(body) - contact.penetration_slop,
+            inner_radius(body) - contact.penetration_slop};
+}
+
+bool BodySweep::operator()(Vec2 from, Vec2 to) const {
+    return terrain->way_clear(radius, core, from, to, *contact);
 }
 
 void TerrainStreamer::index_loaded() {
@@ -118,6 +153,27 @@ void TerrainStreamer::arrange(std::vector<Body> obstacles, Aabb navigation_area)
     sources_.assign(loaded_.size(), std::nullopt);
     handles_.assign(loaded_.size(), BodyHandle{});
     index_loaded();
+}
+
+void TerrainStreamer::insert(std::size_t index, const Body &body, BodyStore &bodies) {
+    const auto at = std::ptrdiff_t(index);
+    loaded_.insert(loaded_.begin() + at, body);
+    sources_.insert(sources_.begin() + at, std::nullopt);
+    handles_.insert(handles_.begin() + at, bodies.insert_terrain(body));
+}
+
+void TerrainStreamer::remove(std::size_t index, BodyStore &bodies) {
+    const auto at = std::ptrdiff_t(index);
+    bodies.remove_terrain(handles_[index]);
+    loaded_.erase(loaded_.begin() + at);
+    sources_.erase(sources_.begin() + at);
+    handles_.erase(handles_.begin() + at);
+}
+
+void TerrainStreamer::rebuild_navigation() {
+    index_loaded();
+    navigation_.rebuild(navigation_area_, loaded_);
+    ++navigation_revision_;
 }
 
 void TerrainStreamer::place(BodyStore &bodies) {

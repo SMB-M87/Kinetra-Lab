@@ -1,0 +1,13 @@
+{
+  "name": "meadow",
+  "world": ["--settle", "--roads", "watch"],
+  "seeds": "1-60",
+  "seconds": 1800,
+  "sweep": {
+    "measure": "grazers",
+    "settings": {
+      "--roads": ["on"],
+      "--stores": ["on"]
+    }
+  }
+}

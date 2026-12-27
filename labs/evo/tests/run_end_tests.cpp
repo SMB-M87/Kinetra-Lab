@@ -301,32 +301,37 @@ TEST_CASE("a loaded world takes the next seed after a win, and its own start aga
 
 TEST_CASE("a loaded world's ladder says of an earlier step only what the world still tells (#1206)") {
     constexpr std::uint32_t loaded_seed = 2;
-    auto camera = window();
-    evo::Application played(loaded_seed, line_founders(), evo::regions_settings(Region::meadow));
-    played.stop_at_end = true;
-    run_to_end(played, camera);
+    for (const auto &[carcasses, loaded_at] : {std::pair{false, 240}, std::pair{true, 350}}) {
+        CAPTURE(carcasses);
+        auto settings = evo::regions_settings(Region::meadow);
+        settings.carcasses.on = carcasses;
+        auto camera = window();
+        evo::Application played(loaded_seed, line_founders(), settings);
+        played.stop_at_end = true;
+        run_to_end(played, camera);
 
-    evo::World world(evo::regions_settings(Region::meadow), loaded_seed, line_founders());
-    evo::testing::run(world, 60 * 240);
-    evo::Application loaded(world);
-    loaded.stop_at_end = true;
-    run_to_end(loaded, camera);
-    REQUIRE(loaded.run_end()->tick == played.run_end()->tick);
+        evo::World world(settings, loaded_seed, line_founders());
+        evo::testing::run(world, 60 * loaded_at);
+        evo::Application loaded(world);
+        loaded.stop_at_end = true;
+        run_to_end(loaded, camera);
+        REQUIRE(loaded.run_end()->tick == played.run_end()->tick);
 
-    const auto &whole = played.run_end()->ladder, &part = loaded.run_end()->ladder;
-    REQUIRE(part.reached(Rung::child));
-    CHECK_FALSE(part.reached(Rung::child)->tick);
-    CHECK_FALSE(part.reached(Rung::child)->generation);
-    for (const auto rung : {Rung::camp, Rung::fire, Rung::hut}) {
-        CAPTURE(evo::rung_name(rung));
-        REQUIRE(whole.reached(rung));
-        REQUIRE(part.reached(rung));
-        CHECK(whole.reached(rung)->generation);
-        CHECK(part.reached(rung)->tick == whole.reached(rung)->tick);
-        CHECK_FALSE(part.reached(rung)->generation);
+        const auto &whole = played.run_end()->ladder, &part = loaded.run_end()->ladder;
+        REQUIRE(part.reached(Rung::child));
+        CHECK_FALSE(part.reached(Rung::child)->tick);
+        CHECK_FALSE(part.reached(Rung::child)->generation);
+        for (const auto rung : {Rung::camp, Rung::fire, Rung::hut}) {
+            CAPTURE(evo::rung_name(rung));
+            REQUIRE(whole.reached(rung));
+            REQUIRE(part.reached(rung));
+            CHECK(whole.reached(rung)->generation);
+            CHECK(part.reached(rung)->tick == whole.reached(rung)->tick);
+            CHECK_FALSE(part.reached(rung)->generation);
+        }
+        REQUIRE(whole.reached(Rung::field)->tick.value() > world.ticks());
+        CHECK(part.reached(Rung::field) == whole.reached(Rung::field));
     }
-    REQUIRE(whole.reached(Rung::field)->tick.value() > world.ticks());
-    CHECK(part.reached(Rung::field) == whole.reached(Rung::field));
 }
 
 TEST_CASE("a cart from before the first look at a world is told as earlier (#1206)") {

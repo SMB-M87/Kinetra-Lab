@@ -1,0 +1,19 @@
+{
+  "lab": "dotio",
+  "description": "Verdict on Easy and Medium (#248, step 5), on the held-out seeds 101 to 130, which no tuning saw: today's game against level 2 with smoothed routes, the game's own weights and presets. It passes when pursuit success and pursuit duration stay equivalent within 10 % of today's, wall overlaps not worse than one enemy-tick per run and stuck episodes not worse than one per run or 10 %. The gates pool the scenarios, as game-band.json does: thirty seeds of one scenario leave intervals wider than the band. The weights are the game's own: those tuning/level-2.json found were not shown to be better (2026-12-23) and are not used. Run once on 2026-12-23: it passes. The variant today pins the cell-by-cell routes of the day it was written: smoothed routes are the default since #247's step 8b",
+  "seconds": 180,
+  "budgetSeconds": 240,
+  "scenarios": ["easy", "easy:mixed", "medium", "medium:mixed"],
+  "seeds": {"from": 101, "count": 30},
+  "baseline": "today",
+  "gates": [
+    {"metric": "pursuit_success", "rule": "equivalent", "margin": 0.1},
+    {"metric": "pursuit_s", "rule": "equivalent", "margin": 0.1},
+    {"metric": "overlap_ticks", "rule": "not_worse", "floor": 1, "relative": 0},
+    {"metric": "stuck", "rule": "not_worse", "floor": 1, "relative": 0.1}
+  ],
+  "variants": {
+    "today": {"strength": 0, "paths": {"pathSmoothing": "none", "pathFollowing": "visible"}},
+    "level-2": {"strength": 2, "weights": {"territory": 0, "exits": 0, "distance": 8}, "paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}}
+  }
+}

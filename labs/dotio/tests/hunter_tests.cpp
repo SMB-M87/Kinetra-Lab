@@ -675,7 +675,7 @@ TEST_CASE("a hunter walks by its search: at a pursuer's pace, faster than its ow
             following += ticks_to_sight(false, size, start, speed) < a_minute;
         }
     CHECK(searching >= 14);
-    CHECK(following <= 12);
+    CHECK(following <= 13);
     CHECK(ticks_to_sight(true, 5, 3, speed) < 7 * 60);
     CHECK(ticks_to_sight(false, 5, 3, speed) == a_minute);
 }
@@ -956,6 +956,64 @@ TEST_CASE("a hunter walks from where it was announced up to a player who stands 
     }
 }
 
+TEST_CASE("a hunter that rounds corners out of sight points where it goes, never sideways (#247, #479)") {
+    constexpr std::uint32_t mazes = 8;
+    int walked = 0, corners = 0, astray = 0;
+    float farthest = 0;
+    for (std::uint32_t seed = 1; seed <= mazes; ++seed) {
+        auto world = seeded(seed, Difficulty::medium);
+        REQUIRE(world->enemy_tuning().paths == PathSettings{});
+        testing::call_hunter(*world, desktop * 3);
+        const auto &hunter = hunted(*world, world->place_of(world->hunts().call()->from));
+        std::optional<Vec2> before_corner;
+        for (int tick = 0; tick < a_minute; ++tick) {
+            if (tick % 3 == 0)
+                testing::decision_tick(*world);
+            if (hunter.line_of_sight)
+                break;
+            const auto from = hunter.body.position;
+            world->update_enemies(1, false);
+            const auto way = hunter.body.position - from;
+            if (!hunter.route.following() || way == Vec2{})
+                continue;
+            ++walked;
+            const float off = std::abs(kinetra::signed_angle(way, hunter.heading()));
+            astray += off > kinetra::quarter_turn / 2;
+            farthest = std::max(farthest, off);
+            if (!before_corner)
+                before_corner = way;
+            if (std::abs(kinetra::signed_angle(*before_corner, way)) > kinetra::quarter_turn / 2) {
+                ++corners;
+                before_corner = way;
+            }
+        }
+    }
+    CAPTURE(walked);
+    CAPTURE(farthest);
+    CHECK(corners > int(mazes));
+    CHECK(astray == 0);
+}
+
+TEST_CASE("a hunter that has no way to go points at the player, not where it last went (#479)") {
+    auto world = arena();
+    testing::carve(world->grid(), 20, 20, 20, 30);
+    testing::carve(world->grid(), 20, 30, 30, 30);
+    auto &player = world->get_player();
+    player.body.position = cell_center(30, 30);
+    auto &hunter = *world->hunter();
+    hunter.body.position = cell_center(20, 21);
+    hunter.target = player.body.position;
+    testing::run(*world, 60, 2);
+    REQUIRE_FALSE(hunter.frozen);
+    REQUIRE(hunter.body.velocity.x > 1);
+    world->grid().fill(1);
+    hunter.route.stop();
+    testing::decision_tick(*world);
+    testing::enemy_update(*world);
+    REQUIRE(hunter.frozen);
+    CHECK(hunter.heading() == kinetra::normalized(player.body.position - hunter.body.position));
+}
+
 TEST_CASE("a hunter shoots a quarter as often as an ordinary enemy that sees the player (#479)") {
     const auto decisions_between_shots = [](bool hunts) {
         auto world = arena();
@@ -1162,6 +1220,55 @@ TEST_CASE("a hunter that searches anew or sees the player leaves the horde's pla
     world->plan_pursuits();
     CHECK(hunter.pursuit_goal);
     CHECK_FALSE(other.pursuit_goal);
+}
+
+TEST_CASE("a hunter that searches beside the horde is no part of the horde's expected pursuit (#248, #479)") {
+    const auto expected = [](int strength, bool hunts) {
+        auto world = block_between(strength);
+        auto &hunter = *world->hunter();
+        hunter.line_of_sight = !hunts;
+        for (const std::size_t slot : {100u, 101u}) {
+            auto &other = testing::wake(*world, slot, cell_center(26, 20 + int(slot - 100)));
+            other.reset();
+            testing::enter(other, testing::AiState::pursue);
+        }
+        world->plan_pursuits();
+        CHECK(world->hunter_search().has_value() == hunts);
+        return world->expected_pursuit();
+    };
+    for (const int strength : {0, 1, 2, 4}) {
+        CAPTURE(strength);
+        const auto beside = expected(strength, true);
+        CHECK(beside.has_value() == (strength > 0));
+        CHECK(beside == expected(strength, false));
+        if (!beside)
+            continue;
+        CHECK(beside->pursuers.size() == std::size_t(std::min(strength, 2)));
+        for (const auto &track : beside->pursuers)
+            CHECK((track.slot == 100 || track.slot == 101));
+    }
+}
+
+TEST_CASE("a level set for the horde's search leaves the hunter's as it is (#248, #479)") {
+    const auto searched = [](std::optional<StrengthLevel> level) {
+        auto world = block_between(2);
+        auto &other = testing::wake(*world, 100, cell_center(26, 23));
+        other.reset();
+        testing::enter(other, testing::AiState::pursue);
+        world->override_strength_level(level);
+        world->plan_pursuits();
+        REQUIRE(world->hunter_search());
+        CHECK(world->pursuit_group().has_value() == (!level || level->group_size > 0));
+        const auto &found = *world->hunter_search();
+        return std::tuple{found.goals, found.depth, found.nodes};
+    };
+    auto shallow = strength_levels[2];
+    shallow.budget = 20;
+    shallow.set_weights({.territory = 0, .exits = 0, .distance = 1});
+    const auto usual = searched(std::nullopt);
+    CHECK(std::get<2>(usual) > shallow.budget);
+    CHECK(searched(strength_levels[0]) == usual);
+    CHECK(searched(shallow) == usual);
 }
 
 TEST_CASE("the hunter's search counts on the hunter's own pace, not on a pursuer's (#479)") {

@@ -37,6 +37,7 @@ class ParkShelf {
     [[nodiscard]] const std::vector<ShelfPark> &parks() const { return parks_; }
     [[nodiscard]] const std::string &message() const { return message_; }
 
+    [[nodiscard]] static bool keeps(std::string_view entry);
     [[nodiscard]] const ShelfPark *at(std::string_view entry) const;
     [[nodiscard]] const ShelfPark *named(std::string_view name);
     [[nodiscard]] bool has(std::string_view name);

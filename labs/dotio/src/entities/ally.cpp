@@ -115,7 +115,7 @@ void Ally::walk(const float delta) {
     auto to = simulation_->get_player().body.position;
     const bool arrived = !route_.following() && kinetra::length(to - body.position) <= beside;
     if (route_.following())
-        to = steer_along(route_, body.position, delta, {waypoint_reach});
+        to = steer_along(route_, body.position, delta, FollowRoute{waypoint_reach});
     if (!arrived)
         apply_force(kinetra::normalized(to - body.position) * (force * delta), 0.5f * get_mass());
     PhysicsObject::update(delta);

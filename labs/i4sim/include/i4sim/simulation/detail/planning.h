@@ -1,0 +1,91 @@
+#pragma once
+#include "i4sim/simulation/detail/fleet.h"
+#include "i4sim/simulation/detail/floor_plan.h"
+#include "i4sim/simulation/detail/per_tick_settings.h"
+
+#include <kinetra/simulation/reservations.h>
+#include <kinetra/simulation/roadmap.h>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace i4sim::detail {
+enum class PlanCause : std::uint8_t { none, goal, left, retry, extend, displaced };
+
+struct PlanningCounts {
+    std::uint64_t goals{}, goals_without_plan{};
+    std::uint64_t plans{}, start_taken{}, goal_taken{}, no_route{};
+    std::array<std::uint64_t, 6> by_cause{};
+    std::uint64_t extend_failed{};
+    std::uint64_t start_tight{}, goal_tight{};
+    std::uint64_t arrivals{};
+    double planned_seconds{}, driven_seconds{}, error_seconds{};
+};
+
+struct MoverPlan {
+    bool moving{}, planned{}, blocked{}, freed{}, start_tight{}, goal_tight{};
+    Vec2 position, destination, half_extents;
+    kinetra::PlanningShape shape;
+    std::vector<kinetra::TrajectorySegment> segments;
+    double given{}, tried{}, free_at{};
+    std::optional<double> promised;
+    std::optional<Vec2> awaited;
+};
+
+double claimed_until(const MoverPlan &plan);
+
+struct PlanCheck {
+    std::size_t conflicts{};
+    std::vector<bool> can_wait;
+};
+
+class Planning {
+  public:
+    void update(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion, double now);
+
+    std::span<const MoverPlan> plans() const { return plans_; }
+    const PlanningCounts &counts() const { return counts_; }
+    PlanCheck check(const Fleet &fleet) const;
+    bool reachable(const Mover &mover, Vec2 from, Vec2 to);
+
+  private:
+    struct FloorRoadmap {
+        Vec2 half_extents;
+        std::vector<int> inside;
+        kinetra::Roadmap roadmap;
+        std::vector<std::vector<std::size_t>> cells;
+        std::optional<kinetra::WeightedGrid> closed;
+    };
+    struct Trip {
+        const kinetra::Roadmap *roadmap;
+        std::size_t start, goal;
+    };
+
+    void build(const FloorPlan &floor, const Fleet &fleet);
+    void close(const FloorPlan &floor);
+    void reroute(const Fleet &fleet, double now);
+    const FloorRoadmap &roadmap_from(Vec2 half_extents, Vec2 from);
+    Trip trip(Vec2 half_extents, Vec2 from, Vec2 to);
+    void watch(const Fleet &fleet, const PerTickSettings &motion, double now);
+    void stand(const Fleet &fleet, std::size_t index, double now);
+    bool plan(const Fleet &fleet, const PerTickSettings &motion, std::size_t index, double now);
+    void invalidate(const Fleet &fleet, std::size_t index, double now);
+    void release(std::size_t index, const MoverPlan &old, double now);
+    kinetra::ReservationTable obstacles(const Fleet &fleet, std::size_t index, double now) const;
+
+    std::optional<kinetra::WeightedGrid> grid_;
+    std::vector<int> closed_;
+    std::vector<std::vector<int>> aisles_;
+    std::vector<FloorRoadmap> roadmaps_, detours_;
+    kinetra::Roadmap extended_;
+    kinetra::ReservationSettings reservation_;
+    std::vector<MoverPlan> plans_;
+    std::vector<PlanCause> pending_;
+    std::vector<float> node_margins_;
+    PlanningCounts counts_;
+};
+}

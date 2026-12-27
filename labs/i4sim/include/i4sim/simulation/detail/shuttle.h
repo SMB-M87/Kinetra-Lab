@@ -1,4 +1,5 @@
 #pragma once
+#include "i4sim/simulation/detail/carried_pieces.h"
 #include "i4sim/simulation/model.h"
 
 #include <array>
@@ -21,6 +22,7 @@ class Shuttle {
     bool contains(std::size_t mover) const;
     std::vector<ShuttleLeg> update(const std::vector<Mover> &movers, std::uint64_t tick,
                                    std::uint64_t pause_steps);
+    void carry_over(const Shuttle &before, const CarriedUnits &movers);
 
     void store_state(kinetra::StateWriter &out) const;
     void restore_state(kinetra::StateReader &in, std::size_t movers);

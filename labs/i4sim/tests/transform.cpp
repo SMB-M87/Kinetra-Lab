@@ -192,9 +192,9 @@ VariantTransform parse_variant_transform(const std::string &json, const std::str
 VariantParts split_variant(const std::string &json) {
     const auto object_or_null = nlohmann::json::parse(json, nullptr, false);
     if (!object_or_null.is_object())
-        return {json, "{}", "{}", "{}"};
+        return {json, "{}", "{}", "{}", "{}"};
     auto object = object_or_null;
-    VariantParts parts{{}, "{}", "{}", "{}"};
+    VariantParts parts{{}, "{}", "{}", "{}", "{}"};
     if (const auto found = object.find("transform"); found != object.end()) {
         parts.transform = found->dump();
         object.erase(found);
@@ -205,6 +205,10 @@ VariantParts split_variant(const std::string &json) {
     }
     if (const auto found = object.find("geometry"); found != object.end()) {
         parts.geometry = found->dump();
+        object.erase(found);
+    }
+    if (const auto found = object.find("planning"); found != object.end()) {
+        parts.planning = found->dump();
         object.erase(found);
     }
     parts.motion = object.dump();

@@ -1,4 +1,5 @@
 #include "i4sim/control/blueprint_session.h"
+#include "i4sim/control/floor_draft.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -211,6 +212,9 @@ bool BlueprintSession::change_floor(Blueprint floor) {
             ++generation_;
         clear_message();
         return true;
+    } catch (const FloorChangeRefused &e) {
+        show_for_a_while(refusal_message(e.refusal));
+        return false;
     } catch (const std::exception &e) {
         show_for_a_while(e.what());
         return false;

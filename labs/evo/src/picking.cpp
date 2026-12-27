@@ -26,7 +26,8 @@ constexpr float lean_shift = 0.3f, tail_bend = 0.8f;
 }
 
 CreatureRise creature_rise(const Creature &creature, const WorldSettings &settings) {
-    const float radius = settings.creature_radius * creature.body.size * scale_of(creature.body).width;
+    const float radius =
+        settings.creature_radius * shown_size(creature, settings) * scale_of(creature.body).width;
     const float step =
         solid_height::lowest_creature_step +
         solid_height::between_creatures * static_cast<float>(creature.id % solid_height::creature_steps);
@@ -88,8 +89,9 @@ CreatureShape creature_shape(const Application &application, const Creature &cre
     shape.pose = application.drawn(creature);
     shape.hunter = creature.role == Role::hunter;
     const float phase = application.gait_phase(creature.id).value_or(0);
-    shape.radius = settings.creature_radius * creature.body.size * scale.width;
-    shape.core = settings.creature_radius * creature.body.size * scale.length - shape.radius;
+    const float shown = settings.creature_radius * shown_size(creature, settings);
+    shape.radius = shown * scale.width;
+    shape.core = shown * scale.length - shape.radius;
     shape.spine = body_spine(shape.pose, shape.core, shape.radius, phase);
     shape.limbs = limbs(shape.pose, shape.core, shape.radius, phase);
     shape.back = back_of(shape.spine, shape.core, shape.pose.facing);
@@ -185,9 +187,10 @@ std::vector<GroundSolid> ground_solids(const World &world, TerrainLook &look, Aa
     });
 }
 
-std::vector<GroundSolid> revealed_solids(const World &world, Aabb floor, float margin) {
-    return solids_on(world, floor, margin,
-                     [&](const OpenTerrain &terrain, const auto &visit) { terrain.each(floor, visit); });
+std::vector<GroundSolid> solids_from_above(const World &world, TerrainLook &look, Aabb floor, float margin) {
+    return solids_on(world, floor, margin, [&](const OpenTerrain &terrain, const auto &visit) {
+        look.each_from_above(terrain, floor, visit);
+    });
 }
 
 void stand(kinetra::SolidPicker &picker, const GroundSolid &solid) {
@@ -527,6 +530,13 @@ std::optional<std::uint32_t> creature_at(const Application &application, Terrain
     if (nearest && (seen[*nearest].creature || seen[*nearest].hides))
         return seen[*nearest].creature;
     return application.creature_near(floor);
+}
+
+bool on_body(const Application &application, const kinetra::SceneCamera &eye, Vec2 pixel) {
+    kinetra::SolidPicker picker;
+    for (const auto &creature : application.world().creatures())
+        stand(picker, creature_shape(application, creature));
+    return picker.nearest(eye, pixel).has_value();
 }
 
 }

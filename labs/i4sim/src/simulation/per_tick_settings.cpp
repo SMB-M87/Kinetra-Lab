@@ -58,6 +58,8 @@ PerTickSettings per_tick_settings(const MotionSettings &settings, float length_s
             .stranded = steps(stranded_seconds),
             .make_way_timeout = steps(make_way_timeout_seconds),
             .make_way_retry = steps(make_way_retry_seconds),
+            .wait_retry = steps(wait_retry_seconds),
+            .yield_timeout = steps(yield_timeout_seconds),
             .generation = steps(generation_seconds)};
 }
 
