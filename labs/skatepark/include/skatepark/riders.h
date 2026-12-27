@@ -131,7 +131,9 @@ class Riders {
     void choose_way(Plan &plan, const Rider &from);
     int stand_on(Planned &rider, std::uint64_t until, int steps);
     void postpone(Planned &rider);
-    void put_off(Planned &rider, std::uint64_t handover);
+    std::uint64_t lead(const Planned &rider) const;
+    void take_time(Planned &rider);
+    void leave_at(Planned &rider, std::uint64_t handover);
     void miss(Planned &rider, const Plan &plan);
     void begin(Planned &rider);
     bool hand_over(const Planned &rider, Rehearsal &thought) const;
