@@ -6,6 +6,14 @@
 using namespace skatepark;
 using namespace skatepark::testing;
 
+void three_riders_keep_moving(std::uint32_t seed) {
+    CAPTURE(seed);
+    Watch watch(bump_aslant(12), 3, seed);
+    REQUIRE(watch.riders.count() == 3);
+    watch.go(60);
+    watch.check_ride();
+}
+
 TEST_CASE("Eight riders ride the reference park for ten minutes and use every kind of part") {
     Watch watch(reference_park(), 8, 1);
     REQUIRE(watch.riders.count() == 8);
@@ -78,6 +86,19 @@ TEST_CASE("Three riders who share the only part all ride it within a minute, and
             CHECK(watch.riders.rides(rider)[1] > 0);
         }
     }
+}
+
+TEST_CASE("Whoever is held up rolls straight out, ahead or behind, before 5 s") {
+    three_riders_keep_moving(213);
+    three_riders_keep_moving(241);
+}
+
+TEST_CASE("Whoever stands still thinks a plan through to its end and leaves before 5 s") {
+    three_riders_keep_moving(49);
+}
+
+TEST_CASE("Whoever rolled off the floor on a short move tries the other way, and leaves before 5 s") {
+    three_riders_keep_moving(282);
 }
 
 TEST_CASE("Riders who fill a small floor keep moving, as on a large one") {
