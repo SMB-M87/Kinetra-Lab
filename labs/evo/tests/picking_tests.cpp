@@ -304,35 +304,88 @@ TEST_CASE("a building stands on the floor, and what 2D draws north of it stands 
     CHECK(beam.rise.base == doctest::Approx(post.rise.top()));
 }
 
+TEST_CASE("a store stands taller than a hut, with a door, a roof and a bar as long as its store is full (#580)") {
+    const auto bare = evo::testing::storehouse();
+    REQUIRE(bare.camps().size() == 1);
+    REQUIRE(bare.camps()[0].store);
+    const auto rules = bare.settings().stores;
+    const auto full_share = [&](int wood, int stone, evo::CampLook look) {
+        const auto world = evo::testing::with_stock(bare, wood, stone);
+        float full = 0, empty = 0;
+        for (const auto &part : evo::camp_parts(world, look)) {
+            if (part.kind == evo::PartKind::store_full)
+                full = 2 * part.half_extents.x;
+            if (part.kind == evo::PartKind::store_empty)
+                empty = 2 * part.half_extents.x;
+        }
+        REQUIRE(empty > 0);
+        return full / empty;
+    };
+    for (const auto look : {evo::CampLook::from_above, evo::CampLook::standing}) {
+        CHECK(full_share(0, 0, look) == 0);
+        CHECK(full_share(rules.wood / 2, rules.stone / 2, look) == doctest::Approx(0.5).epsilon(0.05));
+        CHECK(full_share(rules.wood, 0, look) == doctest::Approx(2. / 3).epsilon(0.05));
+        CHECK(full_share(rules.wood, rules.stone, look) == doctest::Approx(1).epsilon(0.05));
+    }
+    CHECK(evo::store_share({.stock = {1000, 1000}}, rules) == 1);
+
+    std::map<evo::PartKind, float> top;
+    std::set<evo::PartKind> flat;
+    const auto box = evo::store_box(*bare.camps()[0].store, bare.settings());
+    for (const auto &part : evo::camp_parts(bare, evo::CampLook::standing)) {
+        top[part.kind] = std::max(top[part.kind], part.rise.top());
+        CHECK(part.rise.top() <= evo::tallest_solid(bare.settings()));
+    }
+    for (const auto &part : evo::camp_parts(bare, evo::CampLook::from_above)) {
+        flat.insert(part.kind);
+        if (part.kind < evo::PartKind::store || part.kind > evo::PartKind::store_full)
+            continue;
+        const Aabb covered{part.center - part.half_extents, part.center + part.half_extents};
+        CHECK(covered.min.x >= box.min.x - 1e-4f);
+        CHECK(covered.min.y >= box.min.y - 1e-4f);
+        CHECK(covered.max.x <= box.max.x + 1e-4f);
+        CHECK(covered.max.y <= box.max.y + 1e-4f);
+    }
+    CHECK(top.at(evo::PartKind::store) > top.at(evo::PartKind::hut));
+    CHECK(top.at(evo::PartKind::store_roof) > top.at(evo::PartKind::roof));
+    for (const auto kind : {evo::PartKind::store, evo::PartKind::store_roof, evo::PartKind::store_door,
+                            evo::PartKind::store_empty}) {
+        CHECK(top.contains(kind));
+        CHECK(flat.contains(kind));
+    }
+}
+
 TEST_CASE("things that overlap and look different never have equal tops") {
-    const auto industry = evo::testing::industry();
-    evo::TerrainLook look;
+    const auto industry = evo::testing::industry(),
+               storehouse = evo::testing::with_stock(evo::testing::storehouse(), 24, 12);
     struct Top {
         int looks;
         Aabb area;
         float height;
     };
-    std::vector<Top> tops;
-    const auto parts = evo::camp_parts(industry, evo::CampLook::standing);
-    for (const auto &part : parts)
-        tops.push_back({static_cast<int>(part.kind),
-                        {part.center - part.half_extents, part.center + part.half_extents},
-                        part.rise.top()});
-    for (const auto &solid : evo::ground_solids(industry, look, industry.bounds()))
-        tops.push_back({100 + static_cast<int>(solid.kind),
-                        {solid.center - solid.half_extents, solid.center + solid.half_extents},
-                        solid.rise.top()});
-    std::size_t overlapping = 0;
-    for (std::size_t one = 0; one < tops.size(); ++one)
-        for (std::size_t other = one + 1; other < tops.size(); ++other) {
-            if (tops[one].looks == tops[other].looks || !tops[one].area.overlaps(tops[other].area))
-                continue;
-            ++overlapping;
-            CAPTURE(tops[one].looks);
-            CAPTURE(tops[other].looks);
-            CHECK(std::abs(tops[one].height - tops[other].height) > 0.003f);
-        }
-    CHECK(overlapping > 10);
+    for (const auto *world : {&industry, &storehouse}) {
+        evo::TerrainLook look;
+        std::vector<Top> tops;
+        for (const auto &part : evo::camp_parts(*world, evo::CampLook::standing))
+            tops.push_back({static_cast<int>(part.kind),
+                            {part.center - part.half_extents, part.center + part.half_extents},
+                            part.rise.top()});
+        for (const auto &solid : evo::ground_solids(*world, look, world->bounds()))
+            tops.push_back({100 + static_cast<int>(solid.kind),
+                            {solid.center - solid.half_extents, solid.center + solid.half_extents},
+                            solid.rise.top()});
+        std::size_t overlapping = 0;
+        for (std::size_t one = 0; one < tops.size(); ++one)
+            for (std::size_t other = one + 1; other < tops.size(); ++other) {
+                if (tops[one].looks == tops[other].looks || !tops[one].area.overlaps(tops[other].area))
+                    continue;
+                ++overlapping;
+                CAPTURE(tops[one].looks);
+                CAPTURE(tops[other].looks);
+                CHECK(std::abs(tops[one].height - tops[other].height) > 0.003f);
+            }
+        CHECK(overlapping > 10);
+    }
 }
 
 namespace {
@@ -365,6 +418,8 @@ std::vector<Top> tops_of_things() {
     };
     for (const auto &[name, world, middle] : places())
         add_all(world, Aabb{middle, middle}.expanded({200, 200}));
+    const auto storehouse = evo::testing::with_stock(evo::testing::storehouse(), 24, 12);
+    add_all(storehouse, storehouse.bounds());
     auto industry = evo::testing::industry();
     for (int tick = 0; tick < 60; ++tick) {
         add_all(industry, industry.bounds());
@@ -410,7 +465,7 @@ TEST_CASE("no two kinds of things have equal tops, and no layer of a creature is
     std::set<std::string> looks;
     for (const auto &thing : things)
         looks.insert(thing.look);
-    CHECK(looks.size() == 24);
+    CHECK(looks.size() == 29);
     check_apart(things, things, 0.009f);
     std::vector<Top> first_size;
     for (std::uint32_t id = 0; id < evo::solid_height::creature_steps; ++id) {

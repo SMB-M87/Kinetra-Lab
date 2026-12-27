@@ -194,6 +194,14 @@ const std::vector<Named> &all_worlds() {
         {"rift", [] { return region(evo::Region::rift, 0); }},
         {"river", [] { return region(evo::Region::river, 0); }},
         {"industry", [] { return evo::testing::industry(); }},
+        {"roads and a store",
+         [] {
+             std::vector<evo::RoadSquare> squares;
+             for (int column = -9; column <= 9; ++column)
+                 squares.push_back({column, 4, column < 0 ? 1.f : 6.f});
+             return evo::testing::with_wear(evo::testing::with_stock(evo::testing::storehouse(), 24, 12),
+                                            squares);
+         }},
         {"bodies", [] { return bodies(); }},
         {"bounded maze", [] { return habitat(evo::Habitat::maze); }},
         {"bounded river", [] { return habitat(evo::Habitat::river); }},
@@ -715,6 +723,99 @@ TEST_CASE(
             const bool same = played.picture(window.runtime) == before;
             CHECK(same);
             CHECK(played.state() == state);
+        }
+    }
+}
+
+TEST_CASE("a road, a trace and bare ground look different in every view, on a desktop and a phone, and on pale "
+          "soil too, and a road is wider with use (#580)") {
+    auto settings = evo::testing::bare(1, 0);
+    settings.half_extents = {40, 32};
+    settings.settling = true;
+    settings.material_per_second = 0;
+    const evo::World plain(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    const int side = plain.creatures()[0].position.y < 0 ? 1 : -1;
+    std::map<int, float> wear{{2 * side, 20.f}, {5 * side, 2.5f}, {8 * side, 1.f}};
+    std::vector<evo::RoadSquare> squares;
+    std::vector<std::array<int, 2>> cells;
+    for (int column = -8; column <= 8; ++column)
+        for (const auto &[row, worn] : wear)
+            squares.push_back({column, row, worn});
+    for (int column = -5; column < 5; ++column)
+        for (int row = -4; row < 4; ++row)
+            cells.push_back({column, row});
+    const auto roads = evo::testing::with_wear(plain, squares);
+    for (const Vec2 size : {desktop, phone}) {
+        Window window(size);
+        for (const auto &[name, view] : scene_views)
+            for (const float richness : {1.f, 0.5f, 0.f}) {
+                CAPTURE(size.x);
+                CAPTURE(name);
+                CAPTURE(richness);
+                Played played(evo::testing::with_richness(roads, cells, richness), view, size);
+                played.pause();
+                const auto state = played.state();
+                const auto changed_across = [&](int row, float x) {
+                    const float middle = 2 * float(row) + 1;
+                    played.look_at({x, middle}, 40);
+                    static_cast<void>(played.picture(window.runtime));
+                    const auto color = [&](float y) {
+                        const auto pixel = kinetra_lab::testing::pixel_at(played.camera, view, {x, y});
+                        return window.runtime.reader().frame().pixel(int(pixel.x), int(pixel.y));
+                    };
+                    const auto ground = color(middle + 1.6f);
+                    int apart = 0;
+                    for (float y = middle - 1.2f; y <= middle + 1.2f; y += 0.05f) {
+                        const auto here = color(y);
+                        int difference = 0;
+                        for (std::size_t part = 0; part < 3; ++part)
+                            difference += std::abs(int(here[part]) - int(ground[part]));
+                        apart += difference > 24;
+                    }
+                    return apart;
+                };
+                const int busy = changed_across(2 * side, 0.3f), new_road = changed_across(5 * side, 0.3f);
+                CHECK(new_road >= 12);
+                CHECK(busy > new_road + 5);
+                int dotted = 0, open = 0;
+                for (float x = -2; x < 2; x += 0.1f) {
+                    const int here = changed_across(8 * side, x);
+                    dotted += here > 3;
+                    open += here == 0;
+                }
+                CHECK(dotted >= 10);
+                CHECK(open >= 4);
+                CHECK(played.state() == state);
+            }
+    }
+}
+
+TEST_CASE("a store's bar shows how full it is in every view (#580)") {
+    const auto bare = evo::testing::storehouse();
+    const auto rules = bare.settings().stores;
+    for (const Vec2 size : {desktop, phone}) {
+        Window window(size);
+        for (const auto &[name, view] : scene_views) {
+            CAPTURE(size.x);
+            CAPTURE(name);
+            const auto pixels = [&](int wood, int stone) {
+                Played played(evo::testing::with_stock(bare, wood, stone), view, size);
+                played.pause();
+                played.look_at(*bare.camps()[0].store, 60);
+                static_cast<void>(played.picture(window.runtime));
+                const auto &frame = window.runtime.reader().frame();
+                int full = 0;
+                for (int y = int(size.y) / 2 - 90; y < int(size.y) / 2 + 90; ++y)
+                    for (int x = int(size.x) / 2 - 70; x < int(size.x) / 2 + 70; ++x) {
+                        const auto drawn = frame.pixel(x, y);
+                        full += drawn[0] > 180 && drawn[1] > 125 && drawn[1] < 185 && drawn[2] < 100;
+                    }
+                return full;
+            };
+            const int empty = pixels(0, 0), half = pixels(rules.wood / 2, rules.stone / 2),
+                      whole = pixels(rules.wood, rules.stone);
+            CHECK(half > empty + 100);
+            CHECK(whole > half + 100);
         }
     }
 }

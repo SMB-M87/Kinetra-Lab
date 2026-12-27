@@ -489,3 +489,150 @@ TEST_CASE("a trail belongs to its creature: it starts where the creature was bor
     CHECK(world.tally().births > 0);
     CHECK(world.tally().starved + world.tally().aged > 0);
 }
+
+namespace {
+evo::World worn(const std::vector<evo::RoadSquare> &squares, evo::RoadMode mode = evo::RoadMode::on) {
+    auto settings = bare(1, 0);
+    settings.half_extents = {48, 24};
+    settings.settling = true;
+    settings.material_per_second = 0;
+    return with_wear(evo::World(settings, 3, std::vector<evo::Founder>{{steady(0, 0), 0}}), squares, mode);
+}
+
+std::vector<evo::RoadSquare> row_of(int low, int high, int row, float wear) {
+    std::vector<evo::RoadSquare> squares;
+    for (int column = low; column <= high; ++column)
+        squares.push_back({column, row, wear});
+    return squares;
+}
+
+float strongest_near(const std::vector<evo::RoadLine> &lines, kinetra::Vec2 at) {
+    float shown = 0;
+    for (const auto &line : lines)
+        for (const auto &point : line.points)
+            if (kinetra::distance(point.at, at) < 1.5f)
+                shown = std::max(shown, point.shown);
+    return shown;
+}
+
+void seconds_later(evo::World &world, int seconds) {
+    run(world, seconds * evo::ticks_per_second(world.settings()));
+}
+}
+
+TEST_CASE("a worn strip gives one line along it with its wear, and only in a world whose roads are on (#580)") {
+    const auto strip = row_of(-6, 6, 2, 5);
+    const auto world = worn(strip);
+    evo::RoadLines lines;
+    lines.observe(world);
+    const auto shown = lines.at(world.seconds());
+    REQUIRE(shown.size() == 1);
+    CHECK_FALSE(shown[0].closed);
+    REQUIRE(shown[0].points.size() > 5);
+    for (const auto &point : shown[0].points) {
+        CHECK(point.at.y == doctest::Approx(5));
+        CHECK(point.wear == doctest::Approx(5).epsilon(0.01));
+        CHECK(point.shown == 1);
+    }
+    lines.clear();
+    CHECK(lines.at(world.seconds()).empty());
+
+    for (const auto &silent : {worn(strip, evo::RoadMode::watch), evo::testing::one_line(),
+                               worn(row_of(-6, 6, 2, evo::RoadLines::least_wear / 2))}) {
+        evo::RoadLines none;
+        none.observe(silent);
+        CHECK(none.at(silent.seconds()).empty());
+    }
+}
+
+TEST_CASE("the lines of the roads are surveyed once a simulated second, however often they are asked for, and "
+          "leave the world alone (#580)") {
+    const auto strip = row_of(-6, 6, 2, 5);
+    auto world = worn(strip), alone = worn(strip);
+    evo::RoadLines lines;
+    lines.observe(world);
+    const auto first = lines.surveys();
+    for (int tick = 0; tick < 5 * evo::ticks_per_second(world.settings()); ++tick) {
+        world.tick();
+        alone.tick();
+        for (int frame = 0; frame < 3; ++frame)
+            lines.observe(world);
+    }
+    CHECK(lines.surveys() - first == 5);
+    CHECK(world.fingerprint() == alone.fingerprint());
+    CHECK(stored(world) == stored(alone));
+    seconds_later(world, 40);
+    lines.observe(world);
+    CHECK(lines.surveys() - first == 6);
+}
+
+TEST_CASE("a road that vanishes fades out and one that appears fades in, without a jump (#580)") {
+    const kinetra::Vec2 old_place{1, 5}, new_place{1, -15}, lasting{-31, 5};
+    auto before = row_of(-20, -12, 2, 5), after = before;
+    for (int column = -5; column <= 5; ++column) {
+        before.push_back({column, 2, 5});
+        after.push_back({column, -8, 5});
+    }
+    auto world = worn(before), next = worn(after);
+    evo::RoadLines lines;
+    lines.observe(world);
+    seconds_later(next, 1);
+    lines.observe(next);
+    float fading = 1, coming = 0;
+    const int frames = 30;
+    for (int second = 0; second < 4; ++second) {
+        for (int frame = 0; frame <= frames; ++frame) {
+            const auto shown = lines.at(next.seconds() + static_cast<double>(frame) / frames);
+            const float old_one = strongest_near(shown, old_place),
+                        new_one = strongest_near(shown, new_place);
+            CHECK(old_one <= fading);
+            CHECK(fading - old_one < 0.05f);
+            CHECK(new_one >= coming);
+            CHECK(new_one - coming < 0.05f);
+            CHECK(strongest_near(shown, lasting) == 1);
+            fading = old_one;
+            coming = new_one;
+        }
+        seconds_later(next, 1);
+        lines.observe(next);
+    }
+    CHECK(fading == 0);
+    CHECK(coming == 1);
+    CHECK(lines.at(next.seconds()).size() == 2);
+}
+
+TEST_CASE("on ground worn all over the lines follow the busiest ways (#580)") {
+    std::vector<evo::RoadSquare> ground;
+    for (int column = -14; column <= 14; ++column)
+        for (int row = -9; row <= 9; ++row)
+            ground.push_back({column, row, row == -4 || row == 5 ? 20.f : 6.f});
+    const auto world = worn(ground);
+    evo::RoadLines lines;
+    lines.observe(world);
+    const auto shown = lines.at(world.seconds());
+    std::set<int> rows;
+    for (const auto &line : shown)
+        for (const auto &point : line.points)
+            if (std::abs(point.at.x) < 20) {
+                const float away = std::min(std::abs(point.at.y + 7), std::abs(point.at.y - 11));
+                CHECK(away < 1.5f);
+                rows.insert(point.at.y < 0 ? -4 : 5);
+            }
+    CHECK(rows == std::set{-4, 5});
+}
+
+TEST_CASE("an application follows its world's roads, and a restart begins them anew (#580)") {
+    evo::Application application(worn(row_of(-6, 6, 2, 5)));
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    CHECK(application.road_lines().at(application.world().seconds()).size() == 1);
+    const auto first = application.road_lines().surveys();
+    for (int frame = 0; frame < 120; ++frame)
+        application.advance(1. / 60, {}, camera);
+    CHECK(application.road_lines().surveys() - first == 2);
+    application.restart();
+    CHECK(application.road_lines().surveys() == 1);
+    const auto anew = application.road_lines().at(application.world().seconds());
+    REQUIRE(anew.size() == 1);
+    CHECK(anew[0].points[0].shown == 1);
+}

@@ -135,6 +135,45 @@ inline World with_richness(const World &world, const std::vector<std::array<int,
     return stores::restored(cells.empty() ? fresh : stores::with_cells(fresh, cells, richness), settings);
 }
 
+inline World with_wear(const World &world, const std::vector<RoadSquare> &squares,
+                       RoadMode mode = RoadMode::on) {
+    auto settings = world.settings();
+    settings.roads.mode = mode;
+    std::string lines = "\nroads " + std::to_string(squares.size()) + "\n";
+    for (const auto &[column, row, wear] : squares)
+        lines +=
+            "o " + std::to_string(column) + ' ' + std::to_string(row) + ' ' + stores::hex(wear) + '\n';
+    const auto fresh = stored(stores::restored(stored(world), settings));
+    return stores::restored(stores::changed(fresh, "\nroads 0\n", lines), settings);
+}
+
+inline World storehouse() {
+    auto world = craftsmen(true);
+    for (int tick = 0; tick < 60 * 600 && (world.camps().empty() || !world.camps()[0].store); ++tick)
+        world.tick();
+    return world;
+}
+
+inline World with_stock(const World &world, int wood, int stone) {
+    std::istringstream in(stored(world));
+    std::string text;
+    for (std::string line; std::getline(in, line);) {
+        if (line.starts_with("k ")) {
+            std::istringstream split(line);
+            std::vector<std::string> words;
+            for (std::string word; split >> word;)
+                words.push_back(word);
+            words.at(4) = std::to_string(wood);
+            words.at(5) = std::to_string(stone);
+            line.clear();
+            for (const auto &word : words)
+                line += (line.empty() ? "" : " ") + word;
+        }
+        text += line + '\n';
+    }
+    return stores::restored(text, world.settings());
+}
+
 template <class Change> World with_creature_words(const World &world, Change change) {
     std::istringstream in(stored(world));
     std::ostringstream out;

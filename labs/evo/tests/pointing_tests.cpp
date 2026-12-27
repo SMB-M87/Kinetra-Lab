@@ -212,6 +212,11 @@ const std::map<evo::PartKind, std::string> part_cards{{evo::PartKind::pile_wood,
                                                       {evo::PartKind::engine, "evo.camp.engine"},
                                                       {evo::PartKind::engine_wheel, "evo.camp.engine"},
                                                       {evo::PartKind::engine_hub, "evo.camp.engine"},
+                                                      {evo::PartKind::store, "evo.camp.store"},
+                                                      {evo::PartKind::store_roof, "evo.camp.store"},
+                                                      {evo::PartKind::store_door, "evo.camp.store"},
+                                                      {evo::PartKind::store_empty, "evo.camp.store"},
+                                                      {evo::PartKind::store_full, "evo.camp.store"},
                                                       {evo::PartKind::cart_bed, "evo.camp.cart"},
                                                       {evo::PartKind::cart_wheel, "evo.camp.cart"},
                                                       {evo::PartKind::spark, "evo.object.spark"},
@@ -880,6 +885,38 @@ TEST_CASE("bare floor and what lies flat on it have the same card in 2.5D and 3D
         CAPTURE(card);
         CHECK(found.contains(card));
     }
+}
+
+TEST_CASE("a road, a trace and a store give their card in every view, on a desktop and a phone (#580)") {
+    const auto plain = evo::testing::with_stock(evo::testing::storehouse(), 24, 12);
+    const auto &camp = plain.camps()[0];
+    const int column = kinetra::grid_cell(camp.center, 2).column, row = kinetra::grid_cell(camp.center, 2).row;
+    const int up = row < 0 ? 1 : -1, road = row + 5 * up, trace = row + 9 * up;
+    std::vector<evo::RoadSquare> squares;
+    for (int at = column - 5; at <= column + 5; ++at)
+        for (const int line : {std::min(road, trace), std::max(road, trace)})
+            squares.push_back({at, line, line == road ? 6.f : 1.2f});
+    const auto world = evo::testing::with_wear(plain, squares);
+    for (const auto &[name, view] : scene_views)
+        for (const Vec2 window : {desktop, phone}) {
+            CAPTURE(name);
+            CAPTURE(window.x);
+            Desk desk(world, view, window);
+            const auto card = [&](Vec2 at, float height = 0) {
+                desk.look_at(at, 24);
+                return desk.card_at(kinetra_lab::testing::pixel_at(desk.camera, view, at, height));
+            };
+            const auto seen = [&](int line, std::string_view wanted) {
+                int found = 0;
+                for (int at = column - 3; at <= column + 3; ++at)
+                    found += card(kinetra::grid_cell_center({.row = line, .column = at}, 2)) == wanted;
+                return found;
+            };
+            CHECK(seen(road, "evo.object.road") >= 4);
+            CHECK(seen(trace, "evo.object.trace") >= 4);
+            const float roof = view.mode == kinetra::ViewMode::flat ? 0 : 1.3f;
+            CHECK(card(*world.camps()[0].store, roof) == "evo.camp.store");
+        }
 }
 
 TEST_CASE("the card of a camp's thing and of a creature tells its own live values in every view") {
