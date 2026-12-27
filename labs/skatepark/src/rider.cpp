@@ -438,8 +438,11 @@ void Rider::roll_back_from_an_edge(const kinetra::SolidScene &scene, const RideC
 
 void Rider::choose_help(const RideControls &controls) {
     auto board = settings(help_);
-    const float slow = state_.board.board_contact ? feel::off_the_edge_speed : feel::hung_up_speed;
-    if (holds_up(controls) && speed() < slow)
+    const bool on_level_wheels =
+        state_.board.wheels_touching() > 0 && flat_under(state_.board, feel::push_flatness);
+    const bool slow = state_.board.board_contact ? speed() < feel::off_the_edge_speed
+                                                 : on_level_wheels && speed() < feel::hung_up_speed;
+    if (holds_up(controls) && slow)
         board.settle_help = 0;
     body_.settings(board);
 }
