@@ -1139,6 +1139,90 @@ TEST_CASE("A rider whose short pop leaves one axle on an edge rides on when up i
         }
 }
 
+namespace {
+
+constexpr float edge_patience = 2;
+
+Ride placed(const Park &park, kinetra::Vec3 deck_place, float facing, float along) {
+    Ride ride(park);
+    auto state = ride.rider.state();
+    state.board = kinetra::rolling_state_at(
+        {deck_place + kinetra::Vec3{0, 0, kinetra::RollingSettings{}.wheel_radius},
+         kinetra::rotation_about({0, 0, 1}, along < 0 ? facing + std::numbers::pi_v<float> : facing)},
+        {0, 0, feel::stand});
+    state.travel = along < 0 ? -1.f : 1.f;
+    ride.rider.state(state);
+    ride.roll(along);
+    return ride;
+}
+
+float longest_creep_on_the_board(Ride &ride, float seconds, const RideControls &controls) {
+    float creeping = 0, longest = 0;
+    for (long tick = std::lround(seconds * feel::ticks_per_second); tick > 0; --tick) {
+        ride.go(feel::tick_seconds, controls);
+        const bool creeps = ride.rider.state().stance != Stance::fallen && ride.rider.speed() < 0.1f;
+        creeping = creeps ? creeping + feel::tick_seconds : 0;
+        longest = std::max(longest, creeping);
+    }
+    return longest;
+}
+
+}
+
+TEST_CASE("A rider who comes to a block or off its deck, aslant or steering, does not creep on its edge") {
+    struct Start {
+        float x, along, aside;
+        bool on_the_deck;
+    };
+    for (const float height : {0.2f, 0.3f, 0.4f, 0.5f, 0.6f})
+        for (const auto &[x, along, aside, on_the_deck] :
+             {Start{-block_edge - 1.2f, 1.5f, 0, false}, Start{-block_edge - 0.8f, -1, 1.2f, false},
+              Start{block_edge - 0.8f, -0.7f, 0.4f, true}, Start{block_edge - 0.45f, 0.3f, 0.4f, true}})
+            for (const float steer : {0.f, 0.4f}) {
+                CAPTURE(height);
+                CAPTURE(x);
+                CAPTURE(along);
+                CAPTURE(steer);
+                Ride ride = placed(block(height), {x, 0, on_the_deck ? height : 0}, aside, along);
+                ride.go(0.1f, {.direction = {steer, 1}, .pop = true});
+                CHECK(longest_creep_on_the_board(ride, 5, {.direction = {steer, 1}}) < edge_patience);
+            }
+}
+
+TEST_CASE("Holding up, a rider with the board on a ledge narrower than the board does not creep on it") {
+    for (const float width : {0.3f, 0.6f})
+        for (const float height : {0.3f, 0.5f})
+            for (const float past : {-0.15f, 0.f, 0.15f})
+                for (const float aside : {0.4f, 2.75f}) {
+                    CAPTURE(width);
+                    CAPTURE(height);
+                    CAPTURE(past);
+                    CAPTURE(aside);
+                    const Park park{
+                        ground(),
+                        {.kind = PartKind::ledge,
+                         .sizes = {{Size::length, 4}, {Size::width, width}, {Size::height, height}}}};
+                    Ride ride =
+                        placed(park, {0, width / 2 + past, height}, aside + std::numbers::pi_v<float> / 2, 0);
+                    CHECK(longest_creep_on_the_board(ride, 5, up) < edge_patience);
+                }
+}
+
+TEST_CASE("A ride stored on an edge while up is held goes on exactly as the one it was taken from") {
+    const Park park = block(0.4f);
+    Ride ride = placed(park, {block_edge, 0, 0.4f}, std::numbers::pi_v<float>, 0);
+    ride.go(1.5f);
+    REQUIRE(ride.rider.state().board.board_contact);
+    for (int part = 0; part < 40; ++part) {
+        CAPTURE(part);
+        Ride other(park);
+        other.rider.state(ride.rider.state());
+        ride.go(0.05f, up);
+        other.go(0.05f, up);
+        CHECK(other.rider.state() == ride.rider.state());
+    }
+}
+
 TEST_CASE("A rider who was just placed, at the start or after a fall, is not in the air") {
     Ride ride({ground(), wall()});
     CHECK_FALSE(ride.rider.airborne());
