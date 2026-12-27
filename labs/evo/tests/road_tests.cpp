@@ -225,25 +225,23 @@ TEST_CASE("roads are off, watch or on, and off is what a world has (#580)") {
     CHECK(stored(world).find("road") == std::string::npos);
 }
 
-TEST_CASE("three crossings make a road, a cart's crossing counts for three, and nothing beside it wears "
+TEST_CASE("two crossings make a road, a cart's crossing counts for three, and nothing beside it wears "
           "(#580)") {
     evo::Roads roads(with_roads(evo::RoadMode::on));
-    for (int crossing = 0; crossing < 2; ++crossing) {
-        carry(roads, {0, 1}, {12, 1});
-        CHECK_FALSE(roads.is_road({5, 1}));
-    }
+    carry(roads, {0, 1}, {12, 1});
+    CHECK_FALSE(roads.is_road({5, 1}));
     carry(roads, {12, 1}, {0, 1});
     REQUIRE(roads.state().squares.size() == 6);
     for (const auto &[column, row, wear] : roads.state().squares) {
         CHECK(row == 0);
-        CHECK(wear == doctest::Approx(3));
-        CHECK(wear >= 3);
+        CHECK(wear == doctest::Approx(2));
+        CHECK(wear >= 2);
     }
     CHECK(roads.is_road({5, 1}));
     CHECK_FALSE(roads.is_road({5, 3}));
     CHECK(roads.carries({5, 1}));
     CHECK_FALSE(roads.carries({5, 3}));
-    CHECK(roads.state().walked == doctest::Approx(36));
+    CHECK(roads.state().walked == doctest::Approx(24));
     CHECK(roads.state().walked_on_road == 0);
     carry(roads, {0, 1}, {12, 1});
     CHECK(roads.state().walked_on_road == doctest::Approx(12));
@@ -261,14 +259,14 @@ TEST_CASE("three crossings make a road, a cart's crossing counts for three, and 
 
 TEST_CASE("wear halves in a half-life, so an unused road is gone after the time that follows from it "
           "(#580)") {
-    auto roads = strip(0, 4, 0, 6);
+    auto roads = strip(0, 4, 0, 4);
     for (int second = 0; second < 890; ++second)
         roads.fade();
     CHECK(roads.is_road({5, 1}));
     for (int second = 0; second < 20; ++second)
         roads.fade();
     CHECK_FALSE(roads.is_road({5, 1}));
-    CHECK(roads.worn({5, 1}) == doctest::Approx(6 * std::pow(0.5, 910.0 / 900)).epsilon(1e-3));
+    CHECK(roads.worn({5, 1}) == doctest::Approx(4 * std::pow(0.5, 910.0 / 900)).epsilon(1e-3));
     for (int second = 0; second < 900 * 10; ++second)
         roads.fade();
     CHECK(roads.state().squares.empty());
@@ -285,7 +283,7 @@ TEST_CASE("a walker takes a road beside it when the detour is small, and leaves 
     const auto below = strip(0, 20, -1).aim(from, camp, open_ground);
     CHECK(below.y < from.y - 1);
     CHECK(strip(0, 20, 3).aim(from, camp, open_ground) == camp);
-    CHECK(strip(0, 20, 1, 0.5f).aim(from, camp, open_ground) == camp);
+    CHECK(strip(0, 20, 1, 0.3f).aim(from, camp, open_ground) == camp);
 
     evo::RoadState across;
     for (int row = 0; row < 20; ++row)
@@ -535,7 +533,7 @@ TEST_CASE("stored roads that name something unknown or out of range are refused 
     const Scene scene{.walkers = {{{-9, 1}}}};
     auto world = of(scene, evo::RoadMode::on);
     const auto fresh = stored(world);
-    const auto one = hex(3), from = "road_from " + one;
+    const auto one = hex(2), from = "road_from " + one;
     check_refused(changed(fresh, from, "way_from " + one), "names no number of a layer: 'way_from'");
     check_refused(changed(fresh, ' ' + from, ""), "names no 'road_from'");
     check_refused(changed(fresh, from, from + ' ' + from), "names 'road_from' twice");
@@ -596,7 +594,7 @@ TEST_CASE("a camp is linked when a road reaches from it to another camp, and the
         state.squares.push_back({column, 0, 3});
     for (int column = 20; column < 23; ++column)
         state.squares.push_back({column, column - 20, 4});
-    state.squares.push_back({30, 30, 2});
+    state.squares.push_back({30, 30, 1});
     const evo::Roads roads(with_roads(evo::RoadMode::watch), state);
     const std::vector<kinetra::Vec2> camps{{0, 0}, {28, 0}, {36, 0}, {60, 60}};
     const auto survey = roads.survey(camps);
@@ -716,7 +714,7 @@ TEST_CASE("over any worn ground a walker keeps within 50 degrees of its camp and
             for (int row = -8; row < 8; ++row) {
                 const float wear = 12 * kinetra::uniform_unit(random);
                 wild.squares.push_back({column, row, wear});
-                counted.squares.push_back({column, row, std::min(wear, 6.f)});
+                counted.squares.push_back({column, row, std::min(wear, 4.f)});
             }
         const evo::Roads roads(with_roads(evo::RoadMode::on), wild),
             as_counted(with_roads(evo::RoadMode::on), counted);
@@ -734,7 +732,7 @@ TEST_CASE("over any worn ground a walker keeps within 50 degrees of its camp and
             const float cosine = kinetra::dot(ahead, aside);
             REQUIRE(cosine > 0.6427f);
             const auto counted_wear = [&](kinetra::Vec2 way) {
-                return std::min(roads.worn(from + way * 4), 6.f) / 6;
+                return std::min(roads.worn(from + way * 4), 4.f) / 4;
             };
             REQUIRE(counted_wear(aside) - (1 - cosine) > counted_wear(ahead) - 1e-4f);
         }
