@@ -1455,15 +1455,15 @@ float longest_creep_on_the_board(Ride &ride, float seconds, const RideControls &
 
 }
 
-TEST_CASE("A rider who comes to a block or off its deck, aslant or steering, does not creep on its edge") {
-    struct Start {
-        float x, along, aside;
-        bool on_the_deck;
-    };
+namespace {
+
+struct AtABlock {
+    float x, along, aside;
+};
+
+void check_that_no_rider_creeps_on_a_block(bool on_the_deck, std::initializer_list<AtABlock> starts) {
     for (const float height : {0.2f, 0.3f, 0.4f, 0.5f, 0.6f})
-        for (const auto &[x, along, aside, on_the_deck] :
-             {Start{-block_edge - 1.2f, 1.5f, 0, false}, Start{-block_edge - 0.8f, -1, 1.2f, false},
-              Start{block_edge - 0.8f, -0.7f, 0.4f, true}, Start{block_edge - 0.45f, 0.3f, 0.4f, true}})
+        for (const auto &[x, along, aside] : starts)
             for (const float steer : {0.f, 0.4f}) {
                 CAPTURE(height);
                 CAPTURE(x);
@@ -1475,23 +1475,44 @@ TEST_CASE("A rider who comes to a block or off its deck, aslant or steering, doe
             }
 }
 
-TEST_CASE("Holding up, a rider with the board on a ledge narrower than the board does not creep on it") {
-    for (const float width : {0.3f, 0.6f})
-        for (const float height : {0.3f, 0.5f})
-            for (const float past : {-0.15f, 0.f, 0.15f})
-                for (const float aside : {0.4f, 2.75f}) {
-                    CAPTURE(width);
-                    CAPTURE(height);
-                    CAPTURE(past);
-                    CAPTURE(aside);
-                    const Park park{
-                        ground(),
-                        {.kind = PartKind::ledge,
-                         .sizes = {{Size::length, 4}, {Size::width, width}, {Size::height, height}}}};
-                    Ride ride =
-                        placed(park, {0, width / 2 + past, height}, aside + std::numbers::pi_v<float> / 2, 0);
-                    CHECK(longest_creep_on_the_board(ride, 5, up) < edge_patience);
-                }
+}
+
+TEST_CASE("A rider who comes to a block, aslant or steering, does not creep on its edge") {
+    check_that_no_rider_creeps_on_a_block(false,
+                                          {{-block_edge - 1.2f, 1.5f, 0}, {-block_edge - 0.8f, -1, 1.2f}});
+}
+
+TEST_CASE("A rider who comes off the deck of a block, aslant or steering, does not creep on its edge") {
+    check_that_no_rider_creeps_on_a_block(
+        true, {{block_edge - 0.8f, -0.7f, 0.4f}, {block_edge - 0.45f, 0.3f, 0.4f}});
+}
+
+namespace {
+
+void check_that_no_rider_creeps_on_a_ledge(float width) {
+    for (const float height : {0.3f, 0.5f})
+        for (const float past : {-0.15f, 0.f, 0.15f})
+            for (const float aside : {0.4f, 2.75f}) {
+                CAPTURE(height);
+                CAPTURE(past);
+                CAPTURE(aside);
+                const Park park{ground(),
+                                {.kind = PartKind::ledge,
+                                 .sizes = {{Size::length, 4}, {Size::width, width}, {Size::height, height}}}};
+                Ride ride =
+                    placed(park, {0, width / 2 + past, height}, aside + std::numbers::pi_v<float> / 2, 0);
+                CHECK(longest_creep_on_the_board(ride, 5, up) < edge_patience);
+            }
+}
+
+}
+
+TEST_CASE("Holding up, a rider with the board on a ledge of 0.3 m, narrower than the board, does not creep") {
+    check_that_no_rider_creeps_on_a_ledge(0.3f);
+}
+
+TEST_CASE("Holding up, a rider with the board on a ledge of 0.6 m, narrower than the board, does not creep") {
+    check_that_no_rider_creeps_on_a_ledge(0.6f);
 }
 
 TEST_CASE("A ride stored on an edge while up is held goes on exactly as the one it was taken from") {
