@@ -26,13 +26,14 @@ inline Blueprint cut_off_floor(int movers, int stations, bool cut_off) {
                                {float(column) * cell, float(wall_row) * cell},
                                floor.cell_size});
     for (int i = 0; i < movers; ++i) {
-        const Vec2 center{(float(i % columns) + 0.5f) * cell, (float(i / columns) + 0.5f) * cell};
+        const int column = i % columns, row = i / columns;
+        const Vec2 center{(float(column) + 0.5f) * cell, (float(row) + 0.5f) * cell};
         floor.movers.push_back({model_name(Model::apm4220) + "_" + std::to_string(i), Model::apm4220,
                                 center - mover_spec(Model::apm4220).dimension / 2});
     }
     for (int i = 0; i < stations; ++i) {
-        const Vec2 corner{float(1 + 2 * (i % per_row)) * cell,
-                          float(wall_row + 1 + 2 * (i / per_row)) * cell};
+        const int column = 1 + 2 * (i % per_row), row = wall_row + 1 + 2 * (i / per_row);
+        const Vec2 corner{float(column) * cell, float(row) * cell};
         floor.producers.push_back({model_name(Model::kuka) + "_" + std::to_string(i), Model::kuka,
                                    corner + Vec2{0.5f * cell, 1.5f * cell}, corner + Vec2{2.5f, 2.5f}});
     }
