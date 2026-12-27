@@ -217,6 +217,12 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "variants.a.transform: relabel must be");
     expect(fault({"test-environment"}, {{"a", R"({"transform": {"translate": {"x": 100, "y": 0}}})"}}),
            "variants.a.transform on test-environment: An offset must be a whole number of cells");
+    for (const char *shift : {R"("much")", "-0.02", "true", "1e60"})
+        expect(fault({"test-environment"},
+                     {{"a", R"({"transform": {"shiftStarts": )" + std::string(shift) + "}}"}}),
+               "variants.a.transform: shiftStarts must be a finite number of mm, at least zero");
+    expect(fault({"test-environment"}, {{"a", R"({"transform": {"shiftStarts": 2}})"}}),
+           "variants.a.transform on test-environment: A shifted start could come too close");
     expect(fault({"3840x2400"}, {{"a", R"({"transform": {"rotate": 90}})"}}),
            "variants.a.transform on 3840x2400: A quarter turn needs square movers");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": []})"}}),
@@ -385,6 +391,31 @@ TEST_CASE("a variant's transform turns, moves or relabels the floor of each of i
                                      bench.variants()[3].settings,
                                      {.ticks = bench.ticks(bench.variants()[3]), .check_invariants = true});
     check_same(shuffled, results[7]);
+}
+
+TEST_CASE("shifted starts are the same for every variant of a seed, turned or relabeled with the floor") {
+    const auto bench =
+        adapter({"test-environment"},
+                {{"improved", R"({"transform": {"shiftStarts": 0.02}})"},
+                 {"zero", R"({"transform": {"shiftStarts": 0}})"},
+                 {"turned", R"({"transform": {"shiftStarts": 0.02, "rotate": 180}})"},
+                 {"reversed", R"({"transform": {"shiftStarts": 0.02, "relabel": "reverse"}})"},
+                 {"reciprocal", R"({"transform": {"shiftStarts": 0.02}, "profile": "reciprocal"})"}},
+                15);
+    const auto &floor = bench.floors()[0].blueprint;
+    const auto &variants = bench.variants();
+    CHECK(variants[1].transform.identity());
+    const auto shifted = with_shifted_starts(floor, 0.02f, 3);
+    CHECK(variants[0].transform.of(floor, 3) == shifted);
+    CHECK(variants[4].transform.of(floor, 3) == shifted);
+    CHECK(variants[2].transform.of(floor, 3) == transformed(shifted, {2, {}, {}}));
+    CHECK(variants[3].transform.of(floor, 3) ==
+          transformed(shifted, {0, {}, reversed_order(floor.movers.size())}));
+    const auto run = bench.run({.variant = 0, .scenario = 0, .seed = 3}, std::nullopt);
+    check_same(run, run_motion(shifted, 3, variants[0].settings,
+                               {.ticks = bench.ticks(variants[0]), .check_invariants = true}));
+    CHECK(run.acceleration_change !=
+          bench.run({.variant = 1, .scenario = 0, .seed = 3}, std::nullopt).acceleration_change);
 }
 
 TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal run_motion()'s") {

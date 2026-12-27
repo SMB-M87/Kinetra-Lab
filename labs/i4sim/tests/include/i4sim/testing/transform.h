@@ -19,6 +19,8 @@ Blueprint transformed(const Blueprint &blueprint, const FloorTransform &transfor
 
 Vec2 transformed_point(Vec2 point, Vec2 dimension, const FloorTransform &transform);
 
+Blueprint with_shifted_starts(const Blueprint &blueprint, float farthest, std::uint32_t seed);
+
 std::vector<std::size_t> reversed_order(std::size_t movers);
 
 std::vector<std::size_t> shuffled_order(std::size_t movers, std::uint32_t seed);
@@ -28,9 +30,13 @@ struct VariantTransform {
     int quarter_turns{};
     Vec2 offset{};
     Relabel relabel{Relabel::none};
+    float shift_starts{};
 
-    bool identity() const { return quarter_turns == 0 && offset == Vec2{} && relabel == Relabel::none; }
+    bool identity() const {
+        return quarter_turns == 0 && offset == Vec2{} && relabel == Relabel::none && shift_starts == 0;
+    }
     FloorTransform floor(std::size_t movers, std::uint32_t seed) const;
+    Blueprint of(const Blueprint &blueprint, std::uint32_t seed) const;
 };
 VariantTransform parse_variant_transform(const std::string &json, const std::string &context);
 
