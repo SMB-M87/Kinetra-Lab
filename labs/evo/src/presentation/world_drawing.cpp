@@ -700,9 +700,13 @@ class WorldDrawing {
     }
 
     void road_cap(Vec2 at, Vec2 side, float half, Color color) const {
-        constexpr int cap_parts = 8;
-        const kinetra::Rotation step{kinetra::radians(180.f / cap_parts)};
-        std::array<Vec2, cap_parts + 1> outline;
+        constexpr std::size_t most_parts = 8;
+        constexpr float smallest_round_cap = 8;
+        const bool small = flat_ && 2 * half * runtime_.camera.pixels_per_unit < smallest_round_cap;
+        const auto parts = small ? most_parts / 2 : most_parts;
+        const kinetra::Rotation step{kinetra::radians(180.f / static_cast<float>(parts))};
+        std::array<Vec2, most_parts + 1> corners;
+        const auto outline = std::span(corners).first(parts + 1);
         auto arm = side * half;
         for (auto &corner : outline) {
             corner = at + arm;
@@ -715,21 +719,19 @@ class WorldDrawing {
         namespace look = road_look;
         const auto roads = shown_roads(application_, floor_);
         const auto &rules = settings_.roads;
-        const auto shade = [&](Color color, float alpha) {
-            return see_through(ground_by_night(world_, color), alpha);
-        };
         const auto each = [&](auto draw) {
             for (const auto &road : roads)
                 for (const auto &part : road.parts)
                     draw(part, (part.from.shown + part.to.shown) / 2, (part.from.wear + part.to.wear) / 2);
         };
         const auto dot = [&](Color color, float beyond) {
+            const auto by_night = ground_by_night(world_, color);
             each([&](const RoadPart &part, float shown, float wear) {
                 if (shown <= 0 || wear >= rules.road_from)
                     return;
                 const float half = look::trace_width / 2 + beyond;
                 const auto side = kinetra::perpendicular(kinetra::normalized(part.to.at - part.from.at));
-                const auto shaded = shade(color, shown * color.a);
+                const auto shaded = see_through(by_night, shown * color.a);
                 for (const auto dash : look::dashes) {
                     const auto from = kinetra::lerp(part.from.at, part.to.at, dash.x),
                                to = kinetra::lerp(part.from.at, part.to.at, dash.y);
@@ -752,7 +754,7 @@ class WorldDrawing {
                 const auto [from, to] = half_widths(part, beyond);
                 if (shown <= 0 || from + to <= 0)
                     return;
-                const auto color = shade(color_of_wear(wear), shown);
+                const auto color = see_through(color_of_wear(wear), shown);
                 road_band(part, -from, from, -to, to, color);
                 if (part.starts)
                     road_cap(part.from.at, part.from_side, from, color);
@@ -760,10 +762,14 @@ class WorldDrawing {
                     road_cap(part.to.at, -part.to_side, to, color);
             });
         };
-        pave(look::rim_width, [](float) { return look::rim; });
-        pave(0, [&](float wear) { return mixed(look::new_road, look::busy_road, look::use(wear, rules)); });
+        const auto rim = ground_by_night(world_, look::rim),
+                   new_road = ground_by_night(world_, look::new_road),
+                   busy_road = ground_by_night(world_, look::busy_road);
+        pave(look::rim_width, [&](float) { return rim; });
+        pave(0, [&](float wear) { return mixed(new_road, busy_road, look::use(wear, rules)); });
         if (!shows_detail(look::rut_width / 2))
             return;
+        const auto rut = ground_by_night(world_, look::rut);
         each([&](const RoadPart &part, float shown, float) {
             const auto [from, to] = half_widths(part, 0);
             if (shown <= 0 || from + to <= 0)
@@ -772,7 +778,7 @@ class WorldDrawing {
                         to_half = look::rut_width / 2 * look::road_share(part.to.wear, rules);
             for (const float aside : {-look::rut_aside, look::rut_aside})
                 road_band(part, from * aside - from_half, from * aside + from_half, to * aside - to_half,
-                          to * aside + to_half, shade(look::rut, shown));
+                          to * aside + to_half, see_through(rut, shown));
         });
     }
 
