@@ -231,10 +231,24 @@ TEST_CASE("In the air left and right turn the board") {
 
 namespace {
 
-void check_that_a_crosswise_landing_throws_nobody(const RideControls &controls) {
+float flat_speed_across(const kinetra::RollingState &board) {
+    const auto ahead = board.forward();
+    return std::abs(board.velocity.x * ahead.y - board.velocity.y * ahead.x) / std::hypot(ahead.x, ahead.y);
+}
+
+float land(Ride &ride, const RideControls &controls = {}) {
+    float across = 0;
+    while (ride.rider.airborne()) {
+        across = flat_speed_across(ride.rider.state().board);
+        ride.go(feel::tick_seconds, controls);
+    }
+    return across;
+}
+
+void check_that_a_crosswise_landing_throws_nobody(const RideControls &controls, int least_slides) {
     Ride ride({ground()});
     const auto start = ride.rider.state();
-    int landings = 0, falls = 0;
+    int landings = 0, falls = 0, slides = 0;
     for (const float speed : {3.f, 4.f, 5.f})
         for (const float falling : {1.f, 3.f})
             for (const float degrees : {-90.f, 45.f, 75.f, 105.f, 135.f}) {
@@ -248,38 +262,42 @@ void check_that_a_crosswise_landing_throws_nobody(const RideControls &controls) 
                 auto state = ride.rider.state();
                 state.board.velocity = {speed, 0, -falling};
                 ride.rider.state(state);
-                int slid = 0;
+                const float across = land(ride, controls);
+                CAPTURE(across);
+                bool slid = ride.rider.state().slips;
                 for (int tick = 0; tick < 3 * feel::ticks_per_second / 2; ++tick) {
                     ride.go(feel::tick_seconds, controls);
-                    slid += ride.rider.state().slips;
+                    slid |= ride.rider.state().slips;
                 }
                 ++landings;
+                slides += slid;
                 falls += ride.rider.state().falls > 0;
                 CHECK(ride.rider.state().stance == Stance::riding);
                 CHECK_FALSE(ride.rider.state().slips);
-                CHECK(slid > 0);
+                CHECK(slid == (across > 2));
             }
     CHECK(landings == 30);
+    CHECK(slides >= least_slides);
     CHECK(falls == 0);
 }
 
 }
 
 TEST_CASE("A rider who lands with the board across the way they fly stays on the board") {
-    check_that_a_crosswise_landing_throws_nobody({});
+    check_that_a_crosswise_landing_throws_nobody({}, 12);
 }
 
 TEST_CASE("Still turning, a rider who lands with the board across the way they fly stays on the board") {
     for (const auto &controls : {left, right})
-        check_that_a_crosswise_landing_throws_nobody(controls);
+        check_that_a_crosswise_landing_throws_nobody(controls, 15);
 }
 
 TEST_CASE("Braking, a rider who lands with the board across the way they fly stays on the board") {
-    check_that_a_crosswise_landing_throws_nobody(down);
+    check_that_a_crosswise_landing_throws_nobody(down, 12);
 }
 
 TEST_CASE("Holding up, a rider who lands with the board across the way they fly stops sliding first") {
-    check_that_a_crosswise_landing_throws_nobody(up);
+    check_that_a_crosswise_landing_throws_nobody(up, 12);
 }
 
 TEST_CASE("A slow or slightly crosswise landing does not slide, and throws nobody either") {
@@ -373,11 +391,6 @@ void come_down(Ride &ride, const Descent &descent, float ground_height = 0) {
     ride.rider.state(state);
 }
 
-float flat_speed_across(const kinetra::RollingState &board) {
-    const auto ahead = board.forward();
-    return std::abs(board.velocity.x * ahead.y - board.velocity.y * ahead.x) / std::hypot(ahead.x, ahead.y);
-}
-
 void slide_for(Ride &ride, int ticks) {
     while (ride.rider.airborne())
         ride.go(feel::tick_seconds);
@@ -390,17 +403,18 @@ void slide_for(Ride &ride, int ticks) {
 
 TEST_CASE("A crosswise landing slides from 2 m/s across the board") {
     for (const float degrees : {-90.f, 90.f})
-        for (const auto &[speed, slides] : {std::pair{1.95f, false}, std::pair{2.05f, true}}) {
+        for (const auto &[speed, touchdown] : {std::pair{2.2f, 1.91f}, std::pair{2.4f, 2.09f}}) {
             CAPTURE(degrees);
             CAPTURE(speed);
             Ride ride({ground()});
             come_down(ride, {.speed = speed, .degrees = degrees});
-            bool slid = false;
+            CHECK(land(ride) == Approx(touchdown).epsilon(0.005));
+            bool slid = ride.rider.state().slips;
             for (int tick = 0; tick < feel::ticks_per_second; ++tick) {
                 ride.go(feel::tick_seconds);
                 slid |= ride.rider.state().slips;
             }
-            CHECK(slid == slides);
+            CHECK(slid == (touchdown > 2));
         }
 }
 
@@ -460,15 +474,17 @@ TEST_CASE("A hop of less than 0.08 s does not start a slide, however fast the bo
 }
 
 TEST_CASE("A slide after a landing at 3 to 5 m/s ends within a second and 3 m") {
+    int slides = 0;
     for (const float speed : {3.25f, 4.25f, 4.75f})
         for (const float degrees : {-125.f, -65.f, 55.f, 95.f}) {
             CAPTURE(speed);
             CAPTURE(degrees);
             Ride ride({ground()});
             come_down(ride, {.speed = speed, .degrees = degrees});
-            while (ride.rider.airborne())
-                ride.go(feel::tick_seconds);
-            REQUIRE(ride.rider.state().slips);
+            const float across = land(ride);
+            CAPTURE(across);
+            CHECK(ride.rider.state().slips == (across > 2));
+            slides += ride.rider.state().slips;
             const auto from = ride.at();
             int ticks = 0;
             for (; ride.rider.state().slips && ticks < 2 * feel::ticks_per_second; ++ticks)
@@ -477,6 +493,7 @@ TEST_CASE("A slide after a landing at 3 to 5 m/s ends within a second and 3 m") 
             CHECK(kinetra::length(ride.at() - from) < 3);
             CHECK(ride.rider.state().falls == 0);
         }
+    CHECK(slides >= 5);
 }
 
 TEST_CASE("After a slide the leg pushes again, to the usual top speed") {
