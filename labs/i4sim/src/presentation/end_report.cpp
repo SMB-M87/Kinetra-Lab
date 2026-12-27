@@ -52,6 +52,14 @@ std::string subtitle(const RunReport &report) {
     return text + " simulated";
 }
 
+std::string floor_changed(const RunReport &report) {
+    const auto &times = report.floor_changed_at;
+    if (times.size() == 1)
+        return "Floor changed at " + short_clock(times.front()) + ".";
+    return "Floor changed " + std::to_string(times.size()) + " times, last at " + short_clock(times.back()) +
+           ".";
+}
+
 ui::EndFigure figure(std::string label, std::string value) {
     ui::EndFigure shown;
     shown.label = std::move(label);
@@ -129,7 +137,8 @@ std::string cause(const RunReport &report, const ReportStall &stall) {
 ui::EndNotes stalls(const RunReport &report, bool causes) {
     ui::EndNotes notes{{"STALLS · " + std::to_string(report.stall_count) + ", LONGEST FIRST"}};
     if (report.stalls.empty())
-        notes.lines.emplace_back("No stall so far.");
+        notes.lines.emplace_back(report.stall_count == 0 ? "No stall so far."
+                                                         : "Only deleted movers have stalled.");
     for (std::size_t i = 0; i < std::min(report_stall_count, report.stalls.size()); ++i) {
         const auto &stall = report.stalls[i];
         std::string line = clock_text(stall.started_seconds) + "  " + report.movers[stall.mover].id;
@@ -172,7 +181,8 @@ ui::EndNotes disruptions(const RunReport &report) {
         std::string line =
             clock_text(recovery.start_seconds) + "  " + recovery.target + std::string(words.started);
         if (recovery.ended_seconds)
-            line += std::string(words.ended) + clock_text(*recovery.ended_seconds);
+            line += std::string(recovery.deleted ? ", deleted at " : words.ended) +
+                    clock_text(*recovery.ended_seconds);
         if (recovery.lead_seconds) {
             line += " · lead " + clock_text(*recovery.lead_seconds);
             if (recovery.usual_lead_seconds)
@@ -198,11 +208,21 @@ std::string clock_text(double seconds) {
     return text;
 }
 
+std::string short_clock(double seconds) {
+    std::string text = clock_text(seconds);
+    if (!text.starts_with("0:"))
+        return text;
+    text.erase(0, 2);
+    return text.starts_with('0') ? text.substr(1) : text;
+}
+
 ui::EndScreen end_report_screen(const RunReport &report, bool stall_causes) {
     ui::EndScreen screen;
     screen.title = report.finished ? "RUN COMPLETE" : "REPORT SO FAR";
     screen.badge = report.finished ? "TIME CAP" : "PAUSED";
     screen.subtitle = subtitle(report);
+    if (!report.floor_changed_at.empty())
+        screen.subtitle += "\n" + floor_changed(report);
     screen.sections = {figures(report), throughput(report), movers(report), stalls(report, stall_causes)};
     if (!report.disruptions.empty())
         screen.sections.emplace_back(disruptions(report));

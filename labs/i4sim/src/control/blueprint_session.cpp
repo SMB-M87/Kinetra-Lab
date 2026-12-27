@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <utility>
 
@@ -46,6 +47,7 @@ bool BlueprintSession::run(const Blueprint &blueprint) {
 
 void BlueprintSession::start(Simulation next, std::optional<Scenario> scenario, bool waits) {
     simulation_ = std::move(next);
+    aside_.reset();
     ++generation_;
     scenario_ = std::move(scenario);
     restart_timer_ = {};
@@ -199,14 +201,42 @@ void BlueprintSession::restart() {
         awaiting_start_ = !simulation_->running();
 }
 
+bool BlueprintSession::can_go_on() const {
+    return loaded() && !scenario_ && simulation_->ticks() > 0 && simulation_->state() != RunState::finished;
+}
+
+std::shared_ptr<const Simulation> BlueprintSession::set_aside() {
+    if (!can_go_on())
+        return nullptr;
+    aside_ = std::make_shared<const Simulation>(*std::move(simulation_));
+    close();
+    return aside_;
+}
+
+bool BlueprintSession::continue_with(Blueprint floor) {
+    if (!aside_)
+        throw std::logic_error("No run is set aside");
+    if (!take_changed(*aside_, std::move(floor)))
+        return false;
+    aside_.reset();
+    awaiting_start_ = false;
+    close_requested_ = false;
+    hold(false);
+    return true;
+}
+
 bool BlueprintSession::change_floor(Blueprint floor) {
     if (scenario_) {
         show_for_a_while("A run with a scenario keeps its floor");
         return false;
     }
+    return take_changed(*simulation_, std::move(floor));
+}
+
+bool BlueprintSession::take_changed(const Simulation &run, Blueprint floor) {
     try {
-        auto changed = changed_floor(*simulation_, std::move(floor));
-        const bool differs = changed.floor_changes().size() != simulation_->floor_changes().size();
+        auto changed = changed_floor(run, std::move(floor));
+        const bool differs = changed.floor_changes().size() != run.floor_changes().size();
         simulation_ = std::move(changed);
         if (differs)
             ++generation_;
