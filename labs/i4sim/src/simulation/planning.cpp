@@ -569,7 +569,10 @@ bool Planning::plan(const Fleet &fleet, const PerTickSettings &motion, std::size
     const PlanningShape wide{plan.shape.shape, margin}, tight{plan.shape.shape, 0};
     plan.awaited.reset();
     plan.free_at = forever;
-    const bool start_tight = free_from(table_, wide, plan.position, now, others) > now;
+    const auto tight_at_start = [&](const ReservationTable &table) {
+        return free_from(table, wide, plan.position, now, others) > now;
+    };
+    const bool start_tight = tight_at_start(table_);
     if (start_tight)
         if (const double free = free_from(table_, tight, plan.position, now, others); free > now) {
             ++counts_.start_taken;
@@ -586,10 +589,10 @@ bool Planning::plan(const Fleet &fleet, const PerTickSettings &motion, std::size
         plan.awaited = plan.destination;
         return false;
     }
-    const auto drive = [&](const ReservationTable &table, bool tight_goal) {
+    const auto drive = [&](const ReservationTable &table, bool tight_start, bool tight_goal) {
         const auto way = trip(plan.half_extents, plan.position, plan.destination);
         node_margins_.assign(way.roadmap->node_count(), margin);
-        if (start_tight)
+        if (tight_start)
             node_margins_[way.start] = 0;
         if (tight_goal)
             node_margins_[way.goal] = 0;
@@ -606,14 +609,14 @@ bool Planning::plan(const Fleet &fleet, const PerTickSettings &motion, std::size
             return false;
         plan.planned = true;
         plan.shape = wide;
-        plan.start_tight = start_tight;
+        plan.start_tight = tight_start;
         plan.goal_tight = tight_goal;
         plan.segments = std::move(found->segments);
         plan.segments.push_back({plan.destination, plan.destination, found->arrival, forever});
         return true;
     };
     const MoverPlan standing = plan;
-    if (!drive(table_, goal_tight)) {
+    if (!drive(table_, start_tight, goal_tight)) {
         ++counts_.no_route;
         return false;
     }
@@ -628,11 +631,11 @@ bool Planning::plan(const Fleet &fleet, const PerTickSettings &motion, std::size
         (waits_at(plan, place) || !end_where_it_leads_on(fleet, index, now, others))) {
         const auto resting = around_resting(fleet, index, table_, now);
         const MoverPlan shut_in = plan;
-        if (!drive(resting, goal_tight || resting.conflicts(wide, stay, others)) ||
+        if (!drive(resting, tight_at_start(resting), goal_tight || resting.conflicts(wide, stay, others)) ||
             !end_where_it_can_wait(plan, plan.segments, now, others))
             plan = shut_in;
     }
-    counts_.start_tight += start_tight;
+    counts_.start_tight += plan.start_tight;
     counts_.goal_tight += plan.goal_tight;
     return true;
 }

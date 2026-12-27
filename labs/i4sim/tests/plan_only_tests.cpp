@@ -167,7 +167,7 @@ TEST_CASE("a mover without a plan waits only while something holds the place it 
     const auto braking = float(detail::braking_distance(run.motion.speed, run.motion.acceleration_limit));
     std::vector<int> ticks_free(simulation.fleet().movers.size());
     int waiting = 0, longest_free = 0;
-    for (int tick = 0; tick < 12000; ++tick) {
+    for (int tick = 0; tick < 19200; ++tick) {
         run.tick();
         const double now = simulation.time();
         const auto plans = run.planning.plans();
@@ -1035,15 +1035,21 @@ TEST_CASE("a mover that loses its plan has it back when the others leave it room
     CHECK(goes_on);
 }
 
+namespace {
+Blueprint ring_road(const std::vector<Vec2> &places) {
+    auto ring = open_floor(places);
+    ring.zones = {{"wall", {200, 200}, {2200, 2200}}};
+    return ring;
+}
+}
+
 TEST_CASE("a mover does not wait where others shut it in: it goes round, or claims less of its way") {
     const Vec2 goal = cell(12, 0), behind = cell(3, 0), ahead = cell(10, 0);
     for (const bool waits : {true, false})
         for (const bool shut_in : {true, false}) {
             CAPTURE(waits);
             CAPTURE(shut_in);
-            auto ring = open_floor({cell(1, 0), waits ? cell(8, 0) : cell(12, 12), cell(0, 3)});
-            ring.zones = {{"wall", {200, 200}, {2200, 2200}}};
-            SetFloor set(std::move(ring));
+            SetFloor set(ring_road({cell(1, 0), waits ? cell(8, 0) : cell(12, 12), cell(0, 3)}));
             set.fleet.movers[1].product = 1;
             set.step();
             if (!waits)
@@ -1060,6 +1066,26 @@ TEST_CASE("a mover does not wait where others shut it in: it goes round, or clai
             CHECK(straight == !(waits && shut_in));
             CHECK(set.planning.check(set.fleet).conflicts == 0);
         }
+}
+
+TEST_CASE("a mover goes round others that shut it in, also from a place close beside another's") {
+    const Vec2 from = cell(1, 0), goal = cell(12, 0), behind = cell(3, 0);
+    for (const float apart : {15.f, 5.f}) {
+        CAPTURE(apart);
+        const Vec2 beside = from + Vec2{mover_spec(Model::apm4220).dimension.x + apart, 0};
+        SetFloor set(ring_road({from, cell(8, 0), cell(0, 3), cell(12, 12)}));
+        set.fleet.movers[1].product = 1;
+        set.step();
+        set.send(2, behind);
+        set.send(3, beside);
+        set.send(0, goal);
+        set.step();
+        const auto &plan = set.plan(0);
+        REQUIRE(plan.planned);
+        CHECK(plan.claimed.back().to.x < behind.x);
+        CHECK(plan.start_tight == (apart < 10));
+        CHECK(set.planning.check(set.fleet).conflicts == 0);
+    }
 }
 
 TEST_CASE("a mover that stands with a product blocks a way for some seconds, a parked mover for ever") {
