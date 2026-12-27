@@ -154,3 +154,44 @@ TEST_CASE("no choice of the comparison lets movers drive by plans without parkin
             CHECK_FALSE(alone(i4sim::compared(start.settings, choice)));
         }
 }
+
+TEST_CASE("no own floor, floor change, restart or compared run lets movers drive by plans without parking by "
+          "demand") {
+    const auto floor = i4sim::load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json");
+    auto smaller = floor;
+    smaller.movers.pop_back();
+    for (const auto &start : starts()) {
+        CAPTURE(start.name);
+        i4sim::BlueprintSession session(42, false, 200);
+        const auto motion = [&]() -> const MotionSettings & {
+            return session.simulation().motion_settings();
+        };
+        REQUIRE(session.run(floor));
+        CHECK_FALSE(alone(motion()));
+        for (const auto choice : i4sim::compare_choices) {
+            CAPTURE(i4sim::compare_name(choice));
+            const auto other = i4sim::compared(start.settings, choice);
+            if (i4sim::plans_drive(other) && !i4sim::can_drive_by_plans(other))
+                continue;
+            session.motion_setter().set({});
+            i4sim::ComparedRun follower(session, choice);
+            CHECK_FALSE(alone(follower.simulation().motion_settings()));
+            session.motion_setter().set(start.settings);
+            REQUIRE(session.message().empty());
+            follower.follow(session);
+            CHECK_FALSE(alone(follower.simulation().motion_settings()));
+            CHECK_FALSE(alone(i4sim::ComparedRun(session, choice).simulation().motion_settings()));
+        }
+        session.motion_setter().set(start.settings);
+        REQUIRE(session.message().empty());
+        const auto generation = session.generation();
+        REQUIRE(session.change_floor(smaller));
+        CHECK(session.generation() == generation + 1);
+        CHECK(i4sim::plans_drive(motion()) == i4sim::plans_drive(start.settings));
+        CHECK_FALSE(alone(motion()));
+        session.restart();
+        REQUIRE(session.loaded());
+        CHECK(i4sim::plans_drive(motion()) == i4sim::plans_drive(start.settings));
+        CHECK_FALSE(alone(motion()));
+    }
+}
