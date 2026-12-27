@@ -1,3 +1,6 @@
+#include "demo/input/commands.h"
+#include "demo/simulation.h"
+#include "demo/zoom.h"
 #include "evo/brain.h"
 #include "evo/code.h"
 #include "evo/lessons.h"
@@ -7,9 +10,13 @@
 #include "evo/school/founders.h"
 #include "evo/school/habitat_school.h"
 #include "evo/school/i4sim_teacher.h"
+#include "evo/senses.h"
 #include "evo/trials.h"
 #include "evo/world.h"
 #include "school/encounter.h"
+
+#include <kinetra/simulation/math.h>
+#include <kinetra/view/camera.h>
 
 #include <doctest/doctest.h>
 
@@ -60,6 +67,53 @@ TEST_CASE("watching the same showcase twice gives the same lessons") {
         CHECK(first[index].action.forward == second[index].action.forward);
         CHECK(first[index].action.left == second[index].action.left);
     }
+}
+
+TEST_CASE("a Demo lesson's attractor is the point the agent steers to, also in a bend (#1587)") {
+    constexpr std::uint32_t seed = 1;
+    constexpr int seconds = 6, lessons_per_second = 10;
+    demo::Simulation scene(0, seed, demo::Scenario::maze);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = demo::initial_zoom;
+    const float dt = 1.f / static_cast<float>(demo::real_time_ups);
+    const auto agents = scene.population().agents();
+    std::vector<kinetra::Vec2> facings(agents.size(), {1, 0}), expected;
+    std::size_t bends = 0;
+    for (unsigned tick = 0; tick < seconds * demo::real_time_ups; ++tick) {
+        if (tick % (demo::real_time_ups / lessons_per_second) == 0)
+            for (std::size_t index = 0; index < agents.size(); ++index) {
+                const auto &agent = agents[index];
+                if (!agent.active())
+                    continue;
+                const auto &body = scene.bodies().body(agent.body());
+                facings[index] = evo::facing(body.velocity, scene.tuning().motion.max_speed, facings[index]);
+                const auto towards = [&](kinetra::Vec2 point) {
+                    return evo::to_body(kinetra::normalized(point - body.position), facings[index]);
+                };
+                expected.push_back(towards(scene.steering_point(agent)));
+                bends += !agent.route().empty() &&
+                         kinetra::dot(expected.back(), towards(agent.route().front())) < 0.8f;
+            }
+        scene.follow(camera);
+        scene.stream(camera);
+        scene.update(dt, demo::PlayerControl{});
+    }
+    REQUIRE(bends > 20);
+    const auto lessons = evo::school::watch_demo({"maze", seed, seconds});
+    REQUIRE(lessons.size() > expected.size() / 2);
+    std::size_t next = 0, matched = 0;
+    for (const auto &lesson : lessons) {
+        const kinetra::Vec2 attractor{lesson.senses[evo::senses::attractor_forward],
+                                      lesson.senses[evo::senses::attractor_left]};
+        while (next < expected.size() && kinetra::distance(expected[next], attractor) > 1e-4f)
+            ++next;
+        if (next == expected.size())
+            break;
+        ++next;
+        ++matched;
+    }
+    CHECK(matched == lessons.size());
 }
 
 TEST_CASE("an unknown showcase and a course without time are refused") {

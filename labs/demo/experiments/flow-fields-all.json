@@ -1,0 +1,18 @@
+{
+  "lab": "demo",
+  "description": "Flow fields in every showcase (#247): each agent's own route against one flow field per destination group, thirty seeds of a minute that no value was chosen on (the group radius of 3 and leaving the field once the own goal is in sight were chosen on seeds 1 to 30 and checked on 31 to 60, the walk of 3 units on seeds 201 to 240, and the gates passed on seeds 61 to 90 with an older engine whose avoidance has changed since); it passes when deep overlaps and contact episodes are not worse over all showcases together and legs per minute not worse than 5 % in each showcase by itself. Rally and Bottleneck keep their contact episodes near zero: read those in the rows per scenario of the report. Judged once, on 2026-12-23 on seeds 6001 to 6030, with no rerun: it misses. Rally's legs per minute change by -3.5 % [-7.6, +0.3], so a loss of more than 5 % is not ruled out and that gate is inconclusive; the +3.5 % that Rally showed on seeds 201 to 240 did not repeat. Every other gate passes: the legs of the other nine showcases (Bottleneck +18.3 %), no deep overlaps, contact episodes -67.2 % over all showcases (Rally 8.67 to 0 per run, Bottleneck 8.60 to 0.17). So the fields stay off by default",
+  "seconds": 60,
+  "budgetSeconds": 300,
+  "scenarios": ["maze", "doorway", "corridor", "crossing", "circle", "bottleneck", "chaos", "fleet", "swarm", "rally"],
+  "seeds": {"from": 6001, "count": 30},
+  "baseline": "routes",
+  "gates": [
+    {"metric": "deep_overlaps_and_exhausted_sweeps", "rule": "not_worse", "floor": 1, "relative": 0},
+    {"metric": "contact_episodes", "rule": "not_worse", "floor": 1, "relative": 0.05},
+    {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.05, "scenarios": "each"}
+  ],
+  "variants": {
+    "routes": {},
+    "fields": {"paths": {"flowFields": true}}
+  }
+}

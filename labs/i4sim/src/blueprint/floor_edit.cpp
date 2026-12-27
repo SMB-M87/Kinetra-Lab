@@ -288,6 +288,8 @@ EditResult open_floor(const Blueprint &blueprint) {
     const auto grid = grid_of(blueprint);
     if (cell_count(grid) > most_floor_cells)
         return EditRefusal::floor_size;
+    if (std::min(blueprint.cell_size.x, blueprint.cell_size.y) < shortest_cell_side)
+        return EditRefusal::cell_size;
     Edit opened{blueprint, {}, {}};
     if (walls_per_cell(blueprint))
         return opened;
@@ -350,6 +352,18 @@ std::vector<Piece> pieces_in(const Blueprint &floor, int cell) {
         return piece.kind != PieceKind::mover ||
                grid.cell(mover_box(floor.movers[piece.index]).center()) == cell;
     });
+    return pieces;
+}
+
+std::vector<Piece> pieces_at(const Blueprint &floor, Vec2 position) {
+    const auto cell = floor_cell(floor, position);
+    auto pieces = cell ? pieces_in(floor, *cell) : std::vector<Piece>{};
+    const auto mover = [](Piece piece) { return piece.kind == PieceKind::mover; };
+    const auto under = [&](Piece piece) {
+        return mover(piece) && mover_box(floor.movers[piece.index]).overlaps({position, position});
+    };
+    if (std::ranges::any_of(pieces, under))
+        std::erase_if(pieces, [&](Piece piece) { return mover(piece) && !under(piece); });
     return pieces;
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "skatepark/build_controls.h"
+#include "skatepark/presentation/screen_words.h"
 
 #include <kinetra/runtime/ui/frame.h>
 #include <kinetra/runtime/ui/status_strip.h>
@@ -59,7 +60,7 @@ struct BarPress {
 };
 
 BarPress bar_frame(kinetra::ui::Frame &frame, const std::vector<Tool> &tools, const BarLayout &layout,
-                   const BarLook &look);
+                   const BarLook &look, ScreenWords &words);
 
 struct BuildTold {
     std::string holding{};
@@ -72,6 +73,6 @@ struct BuildTold {
 std::vector<kinetra::ui::StatusRow> build_rows(const kinetra::ui::Theme &theme, const BuildTold &told,
                                                float width);
 kinetra::ui::Rect build_strip_frame(kinetra::ui::Frame &frame, kinetra::Vec2 viewport,
-                                    const BarLayout &layout, const BuildTold &told);
+                                    const BarLayout &layout, const BuildTold &told, ScreenWords &words);
 
 }

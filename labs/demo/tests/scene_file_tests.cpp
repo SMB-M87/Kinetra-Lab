@@ -17,6 +17,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -119,6 +120,30 @@ TEST_CASE("every authored scene written as a file and read back runs as the code
         CHECK(from_file.simulation().population().agents().size() ==
               from_code.simulation().population().agents().size());
     }
+}
+
+TEST_CASE("Rush Hour from its file runs as the code's world while its door opens and shuts (#911)") {
+    const auto file = demo::read_scene(
+        demo::scene_json(demo::builtin_layout(Scenario::rush_hour), "RUSH HOUR", "Written and read"));
+    INFO(listed(file));
+    REQUIRE(file.playable());
+    Application from_code(0, seed, Scenario::rush_hour);
+    Application from_file(seed, file.layout, file.name);
+    int changes = 0;
+    bool open = false;
+    for (int second = 0; second < 26; ++second) {
+        CAPTURE(second);
+        for (int tick = 0; tick < 120; ++tick)
+            for (auto *application : {&from_code, &from_file}) {
+                auto camera = demo::testing::session_camera();
+                application->advance(demo::testing::frame_seconds, {}, camera);
+            }
+        REQUIRE(from_file.simulation().fingerprint() == from_code.simulation().fingerprint());
+        const bool now = from_file.simulation().rules().doors().front().open;
+        changes += now != open;
+        open = now;
+    }
+    CHECK(changes == 2);
 }
 
 TEST_CASE("the README's example scene file plays") {
@@ -304,7 +329,7 @@ TEST_CASE("the rules of a scene file become the layout's, with the defaults of w
     REQUIRE(again.layout.rules.size() == rules.size());
     for (std::size_t i = 0; i < rules.size(); ++i) {
         CAPTURE(i);
-        const auto &[at, every, times, enter] = again.layout.rules[i];
+        const auto &[at, every, times, enter, open] = again.layout.rules[i];
         CHECK(at == rules[i].at);
         CHECK(every == rules[i].every);
         CHECK(times == rules[i].times);
@@ -313,6 +338,7 @@ TEST_CASE("the rules of a scene file become the layout's, with the defaults of w
         CHECK(enter.area.max == rules[i].enter.area.max);
         CHECK(enter.stops == rules[i].enter.stops);
         CHECK(enter.leave == rules[i].enter.leave);
+        CHECK_FALSE(open);
     }
     Application first(seed, file.layout, file.name), second(seed, again.layout, again.name);
     CHECK(run(first) == run(second));
@@ -435,12 +461,12 @@ TEST_CASE("every mistake in a rule is a problem with its place (#911)") {
         only(broken([](json &rule, json &) { rule.erase("enter"); }), "/data/rules/0", "needs an action");
         const auto lines = broken([](json &rule, json &) {
             rule.erase("enter");
-            rule["open"] = "south";
+            rule["close"] = "south";
         });
         INFO(joined(lines));
         CHECK(lines.size() == 2);
         CHECK(has_problem(lines, "/data/rules/0", "needs an action"));
-        CHECK(has_problem(lines, "/data/rules/0/open", "is not a known field"));
+        CHECK(has_problem(lines, "/data/rules/0/close", "is not a known field"));
     }
     SUBCASE("an unknown field") {
         only(broken([](json &rule, json &) { rule["for"] = 3; }), "/data/rules/0/for",
@@ -571,6 +597,249 @@ bool is_point(const json &value) {
     return value.is_array() && value.size() == 2 && value[0].is_number() && value[1].is_number();
 }
 
+}
+
+namespace {
+
+json one_door() {
+    return json::parse(R"({"walls": [{"box": [0, 8], "half": [0.35, 6]},
+                                     {"box": [0, 0], "half": [0.35, 2], "name": "south"},
+                                     {"circle": [6, 2], "radius": 1.5, "name": "round"}],
+        "player": [-12, 0], "agents": [[-5, 0]],
+        "rules": [{"at": 12, "every": 24, "for": 12, "open": "south"}]})");
+}
+
+}
+
+TEST_CASE("a door of a scene file opens at its seconds, and is written as it was read (#911)") {
+    const auto file = file_of(one_door());
+    INFO(listed(file));
+    REQUIRE(file.playable());
+    CHECK(file.layout.walls[0].name.empty());
+    CHECK(file.layout.walls[1].name == "south");
+    CHECK(file.layout.walls[2].name == "round");
+    REQUIRE(file.layout.rules.size() == 1);
+    REQUIRE(file.layout.rules[0].open);
+    CHECK(file.layout.rules[0].open->wall == "south");
+    CHECK(file.layout.rules[0].open->seconds == 12);
+    CHECK(file.layout.rules[0].every == 24);
+    const auto written = demo::scene_json(file.layout, file.name, file.summary);
+    const auto again = demo::read_scene(written);
+    INFO(listed(again));
+    REQUIRE(again.playable());
+    CHECK(again.layout.walls == file.layout.walls);
+    CHECK(demo::scene_json(again.layout, file.name, file.summary) == written);
+    demo::Simulation simulation(again.layout, seed, "Test");
+    REQUIRE(simulation.rules().doors().size() == 1);
+    for (int i = 0; i < 120 * 40; ++i) {
+        simulation.update(demo::testing::tick, {});
+        const bool open = (i >= 120 * 12 && i < 120 * 24) || i >= 120 * 36;
+        REQUIRE(simulation.rules().doors()[0].open == open);
+    }
+}
+
+TEST_CASE("every mistake with a door is a problem with its place (#911)") {
+    const auto only = [](auto change, std::string_view where, std::string_view words) {
+        auto data = one_door();
+        change(data);
+        const auto lines = problems_of(data);
+        INFO(joined(lines));
+        CHECK(lines.size() == 1);
+        CHECK(has_problem(lines, where, words));
+    };
+    CHECK(problems_of(one_door()).empty());
+    SUBCASE("the name") {
+        const auto with = [&](const json &name, std::string_view words) {
+            only([&](json &data) { data["walls"][1]["name"] = name; }, "/data/walls/1/name", words);
+        };
+        with("", "is empty");
+        with(3, "expected text");
+        with(nullptr, "expected text");
+        with(std::string(61, 'x'), "is 61 bytes long, at most 60");
+        only([](json &data) { data["walls"][2]["name"] = "south"; }, "/data/walls/2/name",
+             "is also the name of wall 1");
+    }
+    SUBCASE("what it opens") {
+        const auto with = [&](const json &wall, std::string_view words) {
+            only([&](json &data) { data["rules"][0]["open"] = wall; }, "/data/rules/0/open", words);
+        };
+        with("north", "names no wall: \"north\"");
+        with("", "names no wall: \"\"");
+        with(1, "expected text");
+        with(nullptr, "expected text");
+        with(std::string(61, 'x'), "is 61 bytes long, at most 60");
+        only(
+            [](json &data) {
+                while (data["walls"].size() <= demo::scene_most_walls)
+                    data["walls"].push_back({{"circle", {18, 10}}, {"radius", 1}});
+            },
+            "/data/walls", "has 201 elements, at most 200");
+    }
+    SUBCASE("how often") {
+        only(
+            [](json &data) {
+                data["rules"][0].erase("every");
+                data["rules"][0]["times"] = 2;
+            },
+            "/data/rules/0/times", "needs every: without it the rule runs once");
+    }
+    SUBCASE("for how long") {
+        const auto with = [&](const json &seconds, std::string_view words) {
+            only([&](json &data) { data["rules"][0]["for"] = seconds; }, "/data/rules/0/for", words);
+        };
+        with(0, "must be above 0");
+        with(1e-60, "must be above 0");
+        with(-1, "-1 is below 0");
+        with("long", "expected a number");
+        with(nullptr, "expected a number");
+        with(3601, "3601 is above 3600");
+        with(24.5, "24.5 is longer than every, 24");
+        only([](json &data) { data["rules"][0].erase("for"); }, "/data/rules/0/for", "is missing");
+        only([](json &data) { data["rules"][0]["every"] = 0.5; }, "/data/rules/0/every", "0.5 is below 1");
+        auto data = one_door();
+        data["rules"][0]["for"] = 24;
+        CHECK(problems_of(data).empty());
+        data["rules"][0]["for"] = 100;
+        data["rules"][0].erase("every");
+        CHECK(problems_of(data).empty());
+    }
+    SUBCASE("beside enter") {
+        const auto enter = one_wave()["rules"][0]["enter"];
+        only([&](json &data) { data["rules"][0]["enter"] = enter; }, "/data/rules/0", "has two actions");
+        only(
+            [&](json &data) {
+                data["rules"][0].erase("open");
+                data["rules"][0]["enter"] = enter;
+            },
+            "/data/rules/0/for", "it goes with open");
+        only([](json &data) { data["rules"][0] = {{"at", 2}}; }, "/data/rules/0", "needs an action");
+    }
+    SUBCASE("who stands in it at the start") {
+        only([](json &data) { data["player"] = {-0.9, 1}; }, "/data/player", "stands in the wall \"south\"");
+        only([](json &data) { data["agents"][0] = {0.8, 1}; }, "/data/agents/0", "stands in the wall");
+        only(
+            [](json &data) {
+                data["player"] = "x";
+                data["walls"][1]["box"] = {-20, -12};
+            },
+            "/data/player", "is not a point");
+        auto data = one_door();
+        data["agents"][0] = {6, 2};
+        CHECK(problems_of(data).empty());
+    }
+}
+
+TEST_CASE("a name belongs to one wall of a scene file, opened or not, and keeps any text (#911)") {
+    auto data = one_door();
+    data["rules"] = json::array();
+    data["walls"][2]["name"] = "south";
+    const auto lines = problems_of(data);
+    INFO(joined(lines));
+    CHECK(lines.size() == 1);
+    CHECK(has_problem(lines, "/data/walls/2/name", "is also the name of wall 1"));
+
+    const std::string longest = "dörr \"süd\" / \\ " + std::string(60 - 17, 'x');
+    REQUIRE(longest.size() == 60);
+    data = one_door();
+    data["walls"][1]["name"] = longest;
+    data["rules"][0]["open"] = longest;
+    const auto file = file_of(data);
+    INFO(listed(file));
+    REQUIRE(file.playable());
+    const auto again = demo::read_scene(demo::scene_json(file.layout, file.name, file.summary));
+    REQUIRE(again.playable());
+    CHECK(again.layout.walls[1].name == longest);
+    CHECK(again.layout.rules[0].open->wall == longest);
+}
+
+TEST_CASE("who only touches a door at the start stands outside it, and a default place counts (#911)") {
+    auto data = json::parse(R"({"radius": 0.5, "agents": [[1, 0]],
+        "walls": [{"box": [0, 0], "half": [0.5, 2], "name": "door"}],
+        "rules": [{"at": 1, "for": 1, "open": "door"}]})");
+    CHECK(problems_of(data).empty());
+    data["player"] = {-1.15, 0};
+    CHECK(problems_of(data).empty());
+    data["agents"][0] = {0.95, 0};
+    CHECK(has_problem(problems_of(data), "/data/agents/0", "stands in the wall \"door\""));
+    data["agents"][0] = {1, 0};
+    data["player"] = {-1.1, 0};
+    CHECK(has_problem(problems_of(data), "/data/player", "stands in the wall \"door\""));
+    data.erase("player");
+    data["walls"][0]["box"] = {-20, -12};
+    const auto lines = problems_of(data);
+    INFO(joined(lines));
+    CHECK(lines.size() == 1);
+    CHECK(has_problem(lines, "/data/player", "stands in the wall \"door\""));
+}
+
+TEST_CASE("a door over the starting place of a prop is a problem of the props (#911)") {
+    auto data = json::parse(R"({"props": true, "player": [-20, -12],
+        "walls": [{"box": [18, -10], "half": [0.25, 0.25], "name": "door"}],
+        "rules": [{"at": 1, "for": 1, "open": "door"}]})");
+    REQUIRE(problems_of(data).empty());
+    const demo::Simulation simulation(file_of(data).layout, seed, "Test");
+    const auto movers = simulation.bodies().movers();
+    REQUIRE(movers.size() == 7);
+    for (std::size_t i = 1; i < movers.size(); ++i) {
+        CAPTURE(i);
+        const auto place = simulation.bodies().body(movers[i]).position;
+        data["props"] = true;
+        data["walls"][0]["box"] = {place.x, place.y};
+        const auto lines = problems_of(data);
+        INFO(joined(lines));
+        CHECK(lines.size() == 1);
+        CHECK(has_problem(lines, "/data/props", "in the wall \"door\", which opens and closes"));
+        data["walls"][0]["box"] = {place.x, place.y + 1.5};
+        CHECK(problems_of(data).empty());
+        data["walls"][0]["box"] = {place.x, place.y};
+        data["props"] = false;
+        CHECK(problems_of(data).empty());
+        data["props"] = true;
+        const auto rules = std::exchange(data["rules"], json::array());
+        CHECK(problems_of(data).empty());
+        data["rules"] = rules;
+    }
+
+    data["walls"][0]["box"] = {-12, 4.9};
+    CHECK(problems_of(data).empty());
+    data["walls"][0]["box"] = {-12, 5};
+    CHECK(has_problem(problems_of(data), "/data/props", "puts a prop at [-12,6] in the wall"));
+}
+
+TEST_CASE("every rule of a file may open a door at the limits of its fields, and the file runs (#911)") {
+    auto data = json::parse(R"({"walls": [], "rules": []})");
+    for (int i = 0; i < 200; ++i)
+        data["walls"].push_back({{"box", {-19 + 2 * (i % 20), -9 + 2 * (i / 20)}},
+                                 {"half", {0.5, 0.5}},
+                                 {"name", std::to_string(i)}});
+    for (int i = 0; i < 32; ++i)
+        data["rules"].push_back({{"open", std::to_string(199 - 6 * i)}, {"for", 1.1}, {"every", 1.1}});
+    data["rules"][1] = {{"open", "0"}, {"for", 3600}, {"at", 3600}};
+    data["rules"][2] = {{"open", "0"}, {"for", 1e-30}, {"every", 1}, {"times", 10000}};
+    data["rules"][3] = {{"open", "0"}, {"for", 3600}, {"every", 3600}, {"times", 1}, {"at", 0.5}};
+    const auto file = file_of(data);
+    INFO(listed(file));
+    REQUIRE(file.playable());
+    demo::Simulation simulation(file.layout, seed, "Test");
+    REQUIRE(simulation.rules().doors().size() == 30);
+    const auto open = [&] { return std::ranges::count(simulation.rules().doors(), true, &demo::Door::open); };
+    simulation.update(demo::testing::tick, {});
+    CHECK(open() == 30);
+    simulation.update(demo::testing::tick, {});
+    CHECK(open() == 29);
+    for (int i = 0; i < 240; ++i)
+        simulation.update(demo::testing::tick, {});
+    CHECK(open() == 30);
+}
+
+TEST_CASE("an entrance that only a door fills is a problem, as the door is closed at the start (#911)") {
+    auto data = one_door();
+    data["rules"].push_back(
+        {{"enter", {{"agents", 1}, {"area", {{-0.2, -1}, {0.2, 1}}}, {"stops", {{12, 0}}}}}});
+    const auto lines = problems_of(data);
+    INFO(joined(lines));
+    CHECK(lines.size() == 1);
+    CHECK(has_problem(lines, "/data/rules/1/enter/area", "walls fill it"));
 }
 
 TEST_CASE("an entrance is a problem exactly where the world lets nobody in (#911)") {

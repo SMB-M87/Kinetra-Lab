@@ -12,7 +12,7 @@ constexpr float back_off_seconds = 3.5f, rolling_back = 0.6f;
 constexpr float sight = 2.5f, line_sight = 1.5f, reached = 0.8f;
 constexpr float steer_gain = 2.5f, too_slow = 0.3f, slow_enough = 1;
 constexpr float sharp_turn = 0.8f, turning_speed = 2, speed_slack = 0.25f;
-constexpr float cross_seconds = 7, reach_seconds = 4.5f;
+constexpr float cross_seconds = 7, drop_in_seconds = 2.5f, reach_seconds = 4.5f;
 constexpr float run_out = 1.2f, back_out = 0.8f;
 constexpr float crouch_seconds = 0.3f;
 constexpr std::uint64_t brake_ticks = 48;
@@ -50,7 +50,7 @@ RideControls Pilot::approach(const Rider &rider, Vec2 place) {
     }
     const Vec2 target = lines_->ahead(place, route, sight);
     if (route.size() == 1 && kinetra::distance(place, target) < reached)
-        enter(Stage::finished);
+        enter(plan_.line ? Stage::cross : Stage::finished);
     return toward(rider, target);
 }
 
@@ -60,8 +60,9 @@ RideControls Pilot::cross(const Rider &rider, Vec2 place) {
     been_over_ = been_over_ || line.over(place);
     const bool past = along > line.half_length + run_out;
     const bool came_back = been_over_ && along < -line.half_length - back_out;
+    const float over_seconds = line.uphill ? drop_in_seconds : cross_seconds;
     if (((past || came_back) && !rider.airborne()) ||
-        stage_seconds_ > (been_over_ ? cross_seconds : reach_seconds)) {
+        stage_seconds_ > (been_over_ ? over_seconds : reach_seconds)) {
         enter(Stage::finished);
         return {};
     }
@@ -99,7 +100,7 @@ RideControls Pilot::steer(const Rider &rider) {
         const bool turned = travel != first_travel_ && rider.speed() > rolling_back;
         if (plan_.back_off && !turned && stage_seconds_ < back_off_seconds)
             return {.direction = {0, -1}};
-        enter(plan_.line ? Stage::cross : Stage::approach);
+        enter(plan_.line && plan_.route.empty() ? Stage::cross : Stage::approach);
     }
     if (slow_seconds_ > slow_enough) {
         enter(Stage::finished);

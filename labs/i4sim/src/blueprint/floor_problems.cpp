@@ -43,9 +43,14 @@ bool starts_order(const ProducerDefinition &station) {
 
 struct Place {
     Mover mover;
-    int cell{};
+    int cell{}, floor_area{};
     std::set<int> exits, areas;
     bool as_center{};
+};
+struct Standing {
+    Model model{};
+    Vec2 position;
+    const Place *place{};
 };
 
 class Reach {
@@ -58,7 +63,14 @@ class Reach {
             at->second = found(model, position);
         return at->second;
     }
+    const Place &place(Standing &standing) {
+        if (!standing.place)
+            standing.place = &place(standing.model, standing.position);
+        return *standing.place;
+    }
     bool reaches(const Place &from, const Place &to) const {
+        if (from.floor_area != to.floor_area)
+            return false;
         const bool joined = std::ranges::find_first_of(from.areas, to.areas) != from.areas.end();
         const auto &body = from.mover.body;
         const bool neighbors =
@@ -78,6 +90,7 @@ class Reach {
         place.mover.body.half_extents = mover_spec(model).dimension * floor_.length_scale / 2;
         place.mover.body.position = position;
         place.cell = grid.cell(position);
+        place.floor_area = plan_.area(position);
         const Vec2 half = place.mover.body.half_extents;
         if (grid.blocked(place.cell))
             return place;
@@ -126,15 +139,20 @@ class Reach {
     std::map<std::tuple<Model, float, float>, Place> places_;
 };
 
-struct Standing {
-    Model model{};
-    Vec2 position;
-};
 struct Stop {
     std::size_t station{};
     Vec2 goal;
     int cell{};
 };
+bool stops_at(Reach &reach, std::vector<Standing> &movers, Vec2 goal) {
+    std::array<Standing, std::size_t(Model::manuel) + 1> goals;
+    return std::ranges::any_of(movers, [&](Standing &mover) {
+        auto &stop = goals[std::size_t(mover.model)];
+        if (!stop.place)
+            stop = {mover.model, goal};
+        return reach.reaches(reach.place(mover), reach.place(stop));
+    });
+}
 struct Carrier {
     std::size_t start{};
     Model model{};
@@ -148,18 +166,16 @@ std::vector<Carrier> carriers_at(const std::vector<Standing> &movers, const Stop
             carriers.push_back({stop.station, mover.model, stop.goal, {}});
     return carriers;
 }
-bool arrives(Reach &reach, const std::vector<Standing> &movers, Carrier &carrier) {
+bool arrives(Reach &reach, std::vector<Standing> &movers, Carrier &carrier) {
     if (!carrier.arrives) {
         const auto &goal = reach.place(carrier.model, carrier.position);
-        carrier.arrives = std::ranges::any_of(movers, [&](const Standing &mover) {
-            return mover.model == carrier.model &&
-                   reach.reaches(reach.place(mover.model, mover.position), goal);
+        carrier.arrives = std::ranges::any_of(movers, [&](Standing &mover) {
+            return mover.model == carrier.model && reach.reaches(reach.place(mover), goal);
         });
     }
     return *carrier.arrives;
 }
-std::vector<FloorProblem> stations_apart(const Blueprint &floor, Reach &reach,
-                                         const std::vector<Standing> &movers,
+std::vector<FloorProblem> stations_apart(const Blueprint &floor, Reach &reach, std::vector<Standing> &movers,
                                          const std::vector<Stop> &reached) {
     std::vector<FloorProblem> problems;
     std::vector<Carrier> carriers;
@@ -202,10 +218,7 @@ std::vector<FloorProblem> floor_problems(const Blueprint &floor) {
     for (std::size_t i = 0; i < floor.producers.size(); ++i) {
         const auto goal = plan.processing_goal(floor.producers[i].processing_position);
         const int cell = grid.cell(goal);
-        const auto stops_here = [&](const Standing &mover) {
-            return reach.reaches(reach.place(mover.model, mover.position), reach.place(mover.model, goal));
-        };
-        if (grid.blocked(cell) || (!movers.empty() && std::ranges::none_of(movers, stops_here)))
+        if (grid.blocked(cell) || (!movers.empty() && !stops_at(reach, movers, goal)))
             problems.push_back(
                 {FloorProblemKind::stop_unreachable, Piece{PieceKind::station, i}, known(cell), {}});
         else

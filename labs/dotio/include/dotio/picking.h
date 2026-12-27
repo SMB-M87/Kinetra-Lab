@@ -11,7 +11,8 @@
 namespace dotio {
 
 namespace solid_height {
-inline constexpr float wall = 1, crate = 0.9f, enemy = 1.1f, player = 1.2f, between_states = 0.02f;
+inline constexpr float wall = 1, crate = 0.9f, enemy = 1.1f, player = 1.2f, between_states = 0.02f,
+                       ally = 1.05f, cage = 0.8f, hunter = 1.22f, tallest = hunter;
 }
 
 float standing_height(const Enemy &enemy);

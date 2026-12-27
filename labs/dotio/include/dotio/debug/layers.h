@@ -13,6 +13,7 @@ inline constexpr kinetra::Color state_force{1, 0.4f, 0.9f}, passing_force{0.2f, 
     separation_force{0.6f, 0.35f, 1}, result_force{1, 1, 1};
 inline constexpr kinetra::Color encounter{1, 0.55f, 0.1f}, wanted{0.2f, 0.95f, 0.8f}, trail{0.8f, 0.8f, 0.8f},
     sensing{1, 0.85f, 0.5f};
+inline constexpr kinetra::Color plan{0.8f, 0.475f, 0.655f}, plan_player{0.9f, 0.7f, 0.5f};
 }
 
 enum class Layer {
@@ -33,12 +34,13 @@ enum class Layer {
     pursue_paths,
     kamikaze_paths,
     recover_paths,
+    plan,
     collision_shapes,
     active_agents,
     ai_states,
     hiding_hits,
 };
-inline constexpr std::size_t layer_count = 21;
+inline constexpr std::size_t layer_count = 22;
 
 constexpr Layer parent_layer(Layer layer) {
     switch (layer) {

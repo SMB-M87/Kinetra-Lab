@@ -14,14 +14,16 @@ namespace dotio {
 std::vector<std::string> difficulty_names();
 std::vector<std::string> difficulty_summaries();
 std::size_t difficulty_index(std::string_view name);
-inline constexpr std::size_t settings_action_rows = 1;
+inline constexpr std::size_t settings_action_rows = 2;
 class Application;
+class Ghost;
 
 class Session : public kinetra_lab::Session {
   public:
     virtual Application &application() = 0;
     virtual const kinetra::ui::EndScreen *end_screen() const = 0;
     virtual std::uint32_t seed() const = 0;
+    virtual const Ghost &best_run_ghost() const = 0;
 };
 
 std::unique_ptr<Session> create_session(std::uint32_t seed, std::size_t difficulty,

@@ -3,14 +3,14 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'integration/**']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  group: ci-${{ (github.event_name == 'push' || github.ref == 'refs/heads/main') && github.run_id || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -21,8 +21,12 @@ jobs:
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     outputs:
       skip_build: ${{ steps.decide.outputs.skip_build }}
+      train_run: ${{ steps.train.outputs.train_run }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,7 +45,7 @@ jobs:
       - name: Decide whether build and tests are needed
         id: decide
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event_name == 'push' && github.ref != 'refs/heads/main' && 'origin/main' || github.event.before }}
         run: |
           if ! mb=$(git merge-base "$BASE" "$HEAD" 2>/dev/null); then
             echo "::warning title=No merge base::Could not find the merge base of $BASE and $HEAD; this pull request counts as one that needs the build."
@@ -51,6 +55,11 @@ jobs:
             echo "workflows=true" >> "$GITHUB_OUTPUT"
           else
             echo "workflows=false" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -q -x -F '.github/workflows/ci.yml' <<< "$(git diff --no-renames --name-only "$mb" "$HEAD")"; then
+            echo "own_gate=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "own_gate=false" >> "$GITHUB_OUTPUT"
           fi
           if [ "$(git diff --no-renames --name-only "$mb" "$HEAD")" = "external/Kinetra" ]; then
             new=$(git rev-parse "$HEAD:external/Kinetra")
@@ -99,7 +108,7 @@ jobs:
       - name: No new mathematics in the applications
         if: ${{ !cancelled() }}
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event_name == 'push' && github.ref != 'refs/heads/main' && 'origin/main' || github.event.before }}
         run: |
           if mb=$(git merge-base "$BASE" "$HEAD" 2>/dev/null); then
             python3 tools/math_check/check_math.py --base "$mb"
@@ -111,7 +120,7 @@ jobs:
       - name: No file access in the applications' logic
         if: ${{ !cancelled() }}
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event_name == 'push' && github.ref != 'refs/heads/main' && 'origin/main' || github.event.before }}
         run: |
           if mb=$(git merge-base "$BASE" "$HEAD" 2>/dev/null); then
             python3 tools/logic_io/check_logic_io.py --base "$mb"
@@ -158,11 +167,54 @@ jobs:
           git -C external/Kinetra archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/kinetra-pages"
           python3 external/Kinetra/tools/check_docs.py --other-pages "$RUNNER_TEMP/kinetra-pages" .
 
+      - name: Find the full run of this train's branch
+        id: train
+        if: >-
+          ${{ steps.decide.outputs.skip_build != 'true' && steps.decide.outputs.own_gate == 'false'
+          && github.event_name == 'pull_request'
+          && startsWith(github.event.pull_request.head.ref, 'integration/')
+          && !startsWith(github.event.pull_request.base.ref, 'integration/')
+          && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$(git rev-parse "HEAD^{tree}")" != "$(git rev-parse "$HEAD^{tree}")" ]; then
+            echo "main holds changes that this branch does not have yet: this run builds the merge of both."
+            exit 0
+          fi
+          if ! git clone -q --depth 1 "$GITHUB_SERVER_URL/SMB-M87/Kinetra" "$RUNNER_TEMP/kinetra-main"; then
+            echo "::warning title=The train's run not read::Could not clone Kinetra's main, which holds train_run.py; this run builds."
+            exit 0
+          fi
+          python3 -B "$RUNNER_TEMP/kinetra-main/tools/train_run.py" find --repo "$GITHUB_REPOSITORY" --branch "$BRANCH" --sha "$HEAD"
+
+  train:
+    needs: changes
+    if: ${{ needs.changes.outputs.train_run != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: SMB-M87/Kinetra
+          ref: main
+
+      - name: Wait for the full run of the train's branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.changes.outputs.train_run }}
+        run: python3 -B tools/train_run.py wait --repo "$GITHUB_REPOSITORY" --run "$RUN"
+
   linux:
     needs: changes
     if: >-
       ${{ !cancelled() && !startsWith(github.event.pull_request.base.ref, 'integration/')
-      && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
+      && (needs.changes.result != 'success' || (needs.changes.outputs.skip_build != 'true' && !needs.changes.outputs.train_run)) }}
     name: linux (${{ matrix.check }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -173,12 +225,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: ${{ fromJSON(github.event_name == 'pull_request' && '["build", "clang-tidy"]' || '["build", "clang-tidy", "sanitizers-1", "sanitizers-2", "fuzz", "coverage"]') }}
+        check: ${{ fromJSON(github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' && '["build-1", "build-2", "headless", "clang-tidy"]' || '["build-1", "build-2", "headless", "clang-tidy", "sanitizers-1", "sanitizers-2", "sanitizers-3", "fuzz", "coverage"]') }}
     env:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_COMPILERCHECK: content
-      CCACHE_MAXSIZE: ${{ (startsWith(matrix.check, 'sanitizers-') || matrix.check == 'coverage') && '400M' || '100M' }}
+      CCACHE_MAXSIZE: ${{ (startsWith(matrix.check, 'sanitizers-') || matrix.check == 'coverage') && '400M' || startsWith(matrix.check, 'build-') && '250M' || '100M' }}
     defaults:
       run:
         shell: bash
@@ -189,7 +241,8 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: |
           case "${{ matrix.check }}" in
-            build) extra="libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 python3-venv python3-yaml" ;;
+            build-*) extra="libsdl2-dev libgl-dev libegl-dev libgl1-mesa-dri libegl-mesa0 python3-venv python3-yaml" ;;
+            headless) extra="python3-venv python3-yaml" ;;
             fuzz) extra="clang libclang-rt-18-dev" ;;
             coverage) extra="python3-venv python3-yaml" ;;
             clang-tidy) extra="clang clang-tidy python3 libsdl2-dev libgl-dev libegl-dev zlib1g-dev" ;;
@@ -231,8 +284,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .cache/ccache
-          key: ccache-linux-${{ matrix.check }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ccache-linux-${{ matrix.check }}-
+          key: ccache-linux-${{ startsWith(matrix.check, 'sanitizers-') && 'sanitizers' || startsWith(matrix.check, 'build-') && 'build' || matrix.check }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-linux-${{ startsWith(matrix.check, 'sanitizers-') && 'sanitizers' || startsWith(matrix.check, 'build-') && 'build' || matrix.check }}-
 
       - name: Point ccache at the cache
         run: |
@@ -240,7 +293,7 @@ jobs:
           CCACHE_DIR="$GITHUB_WORKSPACE/.cache/ccache" ccache --zero-stats
 
       - name: Install pinned clang-format
-        if: matrix.check == 'build'
+        if: matrix.check == 'build-1'
         timeout-minutes: 5
         run: |
           python3 -m venv --system-site-packages "$RUNNER_TEMP/clang-format"
@@ -248,13 +301,13 @@ jobs:
           echo "$RUNNER_TEMP/clang-format/bin" >> "$GITHUB_PATH"
 
       - name: Format check (clang-format)
-        if: matrix.check == 'build'
+        if: matrix.check == 'build-1'
         run: |
           clang-format --version
           git ls-files -- '*.h' '*.cpp' | xargs clang-format --dry-run --Werror
 
       - name: Documentation links
-        if: matrix.check == 'build'
+        if: matrix.check == 'build-1' || matrix.check == 'build-2' || matrix.check == 'headless'
         run: |
           echo "KINETRA_WIKI_FETCH=1" >> "${GITHUB_ENV:-/dev/null}"
           branch=$(python3 -B external/Kinetra/tools/wiki_publish.py branch)
@@ -269,41 +322,48 @@ jobs:
           python3 external/Kinetra/tools/check_docs.py --other-pages "$RUNNER_TEMP/kinetra-pages" .
 
       - name: Tests and the capture tool take their input from a SyntheticInput
-        if: matrix.check == 'build'
+        if: matrix.check == 'build-1'
         run: >-
           python3 external/Kinetra/tools/check_test_input.py
           launcher/tests labs/demo/tests labs/dotio/tests labs/i4sim/tests labs/reversi/tests
           labs/skatepark/tests labs/shared/tests tools/capture
 
       - name: Folder for a failed test's evidence
-        if: matrix.check == 'build'
+        if: matrix.check == 'build-1' || matrix.check == 'build-2' || matrix.check == 'headless'
         run: echo "KINETRA_ARTIFACTS=$GITHUB_WORKSPACE/failure-evidence" >> "$GITHUB_ENV"
 
       - name: Headless build and test (application logic without SDL2/OpenGL)
-        if: matrix.check == 'build'
+        if: matrix.check == 'headless'
         run: cmake --workflow --preset headless
 
-      - name: Full build and test (applications, engine and Lab warnings as errors, graphics tests and smoke runs with software OpenGL)
-        if: matrix.check == 'build'
-        run: cmake --workflow --preset ci
+      - name: Full build and test (applications, engine and Lab warnings as errors, graphics tests and smoke runs with software OpenGL; every second test)
+        if: matrix.check == 'build-1' || matrix.check == 'build-2'
+        run: |
+          part='${{ matrix.check }}'
+          cmake --preset ci
+          cmake --build --preset ci
+          ctest --preset ci -I "${part##*-},,2"
 
       - name: No quick test is slow, and every test that dev-quick leaves out ran here
-        if: matrix.check == 'build'
+        if: matrix.check == 'build-1' || matrix.check == 'build-2'
         run: >-
           python3 -B tools/quick/quick_budget.py --preset ci --results build-ci/ctest.xml
-          ${{ github.event_name != 'pull_request' && '--slow-only-warns' || '' }}
+          --part ${{ matrix.check == 'build-1' && '1/2' || '2/2' }}
+          ${{ (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') && '--slow-only-warns' || '' }}
 
       - name: Soak and slow tests (main and manual runs only)
-        if: matrix.check == 'build' && github.event_name != 'pull_request'
-        run: ctest --preset ci-slow
-
-      - name: AddressSanitizer and UndefinedBehaviorSanitizer (asan preset, headless, without soak runs, every other test)
-        if: matrix.check == 'sanitizers-1' || matrix.check == 'sanitizers-2'
+        if: (matrix.check == 'build-1' || matrix.check == 'build-2') && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
         run: |
-          half='${{ matrix.check }}'
+          part='${{ matrix.check }}'
+          ctest --preset ci-slow -I "${part##*-},,2"
+
+      - name: AddressSanitizer and UndefinedBehaviorSanitizer (asan preset, headless, without soak runs, every third test)
+        if: matrix.check == 'sanitizers-1' || matrix.check == 'sanitizers-2' || matrix.check == 'sanitizers-3'
+        run: |
+          part='${{ matrix.check }}'
           cmake --preset asan
           cmake --build --preset asan
-          ctest --preset asan -LE 'soak|release-shot' -I "${half##*-},,2" -j 4
+          ctest --preset asan -LE 'soak|release-shot' -I "${part##*-},,3" -j 4
 
       - name: Fuzz the blueprint loaders (fuzz preset, libFuzzer, 20 seconds)
         if: matrix.check == 'fuzz'
@@ -344,7 +404,7 @@ jobs:
       - name: clang-tidy on the changed C++ files (tools/tidy)
         if: matrix.check == 'clang-tidy'
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event_name == 'push' && github.ref != 'refs/heads/main' && 'origin/main' || github.event.before }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           clang-tidy --version
@@ -367,30 +427,39 @@ jobs:
           category: clang-tidy
 
       - name: Keep a failed test's evidence
-        if: ${{ failure() && matrix.check == 'build' }}
+        if: ${{ failure() && (matrix.check == 'build-1' || matrix.check == 'build-2' || matrix.check == 'headless') }}
         uses: actions/upload-artifact@v7
         with:
-          name: failure-evidence-linux
+          name: failure-evidence-linux-${{ matrix.check }}
           path: failure-evidence/
           if-no-files-found: ignore
           retention-days: 14
 
       - name: Compiler cache statistics
+        id: compiled
         if: ${{ !cancelled() }}
-        run: ccache --show-stats
+        run: |
+          ccache --show-stats
+          ccache --print-stats | awk '
+            $1 == "cache_miss" { misses = $2 }
+            $1 == "direct_cache_hit" || $1 == "preprocessed_cache_hit" { hits += $2 }
+            END { print "many=" (misses * 10 >= misses + hits && misses > 0 ? "true" : "false") }' >> "$GITHUB_OUTPUT"
 
-      - name: Save the compiler cache (main only)
-        if: ${{ !cancelled() && github.event_name == 'push' }}
+      - name: Save the compiler cache (main, and a pull request that compiled much anew)
+        if: >-
+          ${{ !cancelled() && matrix.check != 'build-2' && matrix.check != 'sanitizers-2' && matrix.check != 'sanitizers-3'
+          && (github.event_name == 'push' && github.ref == 'refs/heads/main'
+          || github.event_name != 'workflow_dispatch' && matrix.check != 'clang-tidy' && steps.compiled.outputs.many == 'true') }}
         uses: actions/cache/save@v6
         with:
           path: .cache/ccache
-          key: ccache-linux-${{ matrix.check }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache-linux-${{ startsWith(matrix.check, 'sanitizers-') && 'sanitizers' || startsWith(matrix.check, 'build-') && 'build' || matrix.check }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   bench:
     needs: changes
     if: >-
-      ${{ github.event_name != 'pull_request' && !cancelled()
-      && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
+      ${{ (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') && !cancelled()
+      && (needs.changes.result != 'success' || (needs.changes.outputs.skip_build != 'true' && !needs.changes.outputs.train_run)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     continue-on-error: true
@@ -432,7 +501,7 @@ jobs:
           ccache --show-stats | sed -n 1,8p
 
       - name: Save the compiler cache (main only)
-        if: ${{ !cancelled() && github.event_name == 'push' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'push' }}
         uses: actions/cache/save@v6
         with:
           path: .cache/ccache
@@ -460,9 +529,9 @@ jobs:
           retention-days: 7
 
   checks:
-    needs: [changes, linux, windows, web]
+    needs: [changes, train, linux, windows, web]
     if: ${{ always() }}
-    name: ${{ startsWith(github.event.pull_request.base.ref, 'integration/') && 'checks (train step)' || 'checks' }}
+    name: ${{ startsWith(github.event.pull_request.base.ref, 'integration/') && 'checks (train step)' || startsWith(github.ref, 'refs/heads/integration/') && 'checks (train)' || 'checks' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -474,11 +543,17 @@ jobs:
           LINUX: ${{ needs.linux.result }}
           WINDOWS: ${{ needs.windows.result }}
           WEB: ${{ needs.web.result }}
+          TRAIN_RUN: ${{ needs.changes.outputs.train_run }}
+          TRAIN: ${{ needs.train.result }}
         run: |
-          echo "changes: $CHANGES, skip_build: $SKIP, train step: $TRAIN_STEP, linux: $LINUX, windows: $WINDOWS, web: $WEB"
+          echo "changes: $CHANGES, skip_build: $SKIP, train step: $TRAIN_STEP, linux: $LINUX, windows: $WINDOWS, web: $WEB, run of the train: ${TRAIN_RUN:-none} $TRAIN"
+          if [ "$CHANGES" = success ] && [ -n "$TRAIN_RUN" ] && [ "$LINUX" = skipped ] && [ "$WINDOWS" = skipped ] && [ "$WEB" = skipped ]; then
+            test "$TRAIN" = success
+            exit
+          fi
           if [ "$CHANGES" = success ] && { [ "$SKIP" = true ] || [ "$TRAIN_STEP" = true ]; } && [ "$LINUX" = skipped ] && [ "$WINDOWS" = skipped ] && [ "$WEB" = skipped ]; then
             if [ "$TRAIN_STEP" = true ]; then
-              echo "::notice title=Light checks only::This pull request goes into an integration branch: the builds and tests run on the train's pull request into main."
+              echo "::notice title=Light checks only::This pull request goes into an integration branch: the builds and tests run on the push that merges it there, under the gate 'checks (train)'."
             fi
             exit 0
           fi
@@ -492,14 +567,15 @@ jobs:
     needs: changes
     if: >-
       ${{ !cancelled() && !startsWith(github.event.pull_request.base.ref, 'integration/')
-      && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
-    name: windows (${{ matrix.msystem }})
+      && (needs.changes.result != 'success' || (needs.changes.outputs.skip_build != 'true' && !needs.changes.outputs.train_run)) }}
+    name: windows (${{ matrix.msystem }}, ${{ matrix.part }} of 3)
     runs-on: windows-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         msystem: [UCRT64, CLANG64]
+        part: [1, 2, 3]
     env:
       PACKAGE_PREFIX: ${{ matrix.msystem == 'UCRT64' && 'mingw-w64-ucrt-x86_64' || 'mingw-w64-clang-x86_64' }}
       COMPILER_PACKAGE: ${{ matrix.msystem == 'UCRT64' && 'gcc' || 'clang' }}
@@ -508,7 +584,7 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_COMPILERCHECK: content
-      CCACHE_MAXSIZE: 100M
+      CCACHE_MAXSIZE: 250M
     defaults:
       run:
         shell: msys2 {0}
@@ -592,27 +668,39 @@ jobs:
         run: echo "KINETRA_ARTIFACTS=$(cygpath -m "$GITHUB_WORKSPACE")/failure-evidence" >> "$GITHUB_ENV"
 
       - name: Build and test on Windows (engine and Lab warnings as errors, graphics tests and smoke runs with software OpenGL)
-        run: cmake --workflow --preset windows-native
+        run: |
+          cmake --preset windows-native
+          cmake --build --preset windows-native
+          ctest --preset windows-native -I "${{ matrix.part }},,3"
 
       - name: Soak and slow tests on Windows (main and manual runs only)
-        if: github.event_name != 'pull_request'
-        run: ctest --preset windows-native-slow
+        if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
+        run: ctest --preset windows-native-slow -I "${{ matrix.part }},,3"
 
       - name: Keep a failed test's evidence
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
-          name: failure-evidence-windows-${{ matrix.msystem }}
+          name: failure-evidence-windows-${{ matrix.msystem }}-${{ matrix.part }}
           path: failure-evidence/
           if-no-files-found: ignore
           retention-days: 14
 
       - name: Compiler cache statistics
+        id: compiled
         if: ${{ !cancelled() }}
-        run: ccache --show-stats
+        run: |
+          ccache --show-stats
+          ccache --print-stats | awk '
+            $1 == "cache_miss" { misses = $2 }
+            $1 == "direct_cache_hit" || $1 == "preprocessed_cache_hit" { hits += $2 }
+            END { print "many=" (misses * 10 >= misses + hits && misses > 0 ? "true" : "false") }' >> "$GITHUB_OUTPUT"
 
-      - name: Save the compiler cache (main only)
-        if: ${{ !cancelled() && github.event_name == 'push' }}
+      - name: Save the compiler cache (main, and a pull request that compiled much anew)
+        if: >-
+          ${{ !cancelled() && matrix.part == 1
+          && (github.event_name == 'push' && github.ref == 'refs/heads/main'
+          || github.event_name != 'workflow_dispatch' && steps.compiled.outputs.many == 'true') }}
         uses: actions/cache/save@v6
         with:
           path: .cache/ccache
@@ -622,9 +710,14 @@ jobs:
     needs: changes
     if: >-
       ${{ !cancelled() && !startsWith(github.event.pull_request.base.ref, 'integration/')
-      && (needs.changes.result != 'success' || needs.changes.outputs.skip_build != 'true') }}
+      && (needs.changes.result != 'success' || (needs.changes.outputs.skip_build != 'true' && !needs.changes.outputs.train_run)) }}
+    name: web (${{ matrix.check }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [site, frame-time]
     env:
       EMSDK_VERSION: 7.0.3
       PLAYWRIGHT_VERSION: 1.55.0
@@ -661,10 +754,12 @@ jobs:
           cmake --build --preset web
 
       - name: The committed Dotio agent weights play the recorded table under node
+        if: matrix.check == 'site'
         timeout-minutes: 10
         run: node build-web/kinetra_dotio_agent_check.js
 
       - name: Stored Evo worlds go on as in the native build under node
+        if: matrix.check == 'site'
         timeout-minutes: 10
         run: node build-web/kinetra_evo_world_check.js
 
@@ -676,34 +771,41 @@ jobs:
           key: emsdk-${{ env.EMSDK_VERSION }}-sdl2-v1
 
       - name: Package the site
+        if: matrix.check == 'site'
         run: |
           source ./emsdk/emsdk_env.sh > /dev/null
           tools/release/package_web.sh build-web dist/web
 
-      - name: Browser smoke test (headless Chromium, WebGL 2 on SwiftShader)
+      - name: Install headless Chromium for the browser checks
         timeout-minutes: 15
         run: |
           smoke="$RUNNER_TEMP/web-smoke"
           mkdir -p "$smoke"
           cp tools/web/web_smoke.mjs tools/web/web_store.mjs tools/web/frame_time.mjs "$smoke/"
           (cd "$smoke" && npm install --silent --no-save "playwright@$PLAYWRIGHT_VERSION" && npx playwright install --with-deps chromium > /dev/null)
-          node "$smoke/web_smoke.mjs" dist/web --site
+
+      - name: Browser smoke test (headless Chromium, WebGL 2 on SwiftShader)
+        if: matrix.check == 'site'
+        timeout-minutes: 15
+        run: node "$RUNNER_TEMP/web-smoke/web_smoke.mjs" dist/web --site
 
       - name: Browser storage check (an entry kept in localStorage across a reload)
+        if: matrix.check == 'site'
         timeout-minutes: 5
         run: node "$RUNNER_TEMP/web-smoke/web_store.mjs" build-web
 
       - name: Evo's frame time on a slowed processor (a measurement, no gate)
+        if: matrix.check == 'frame-time'
         timeout-minutes: 12
         continue-on-error: true
         run: node "$RUNNER_TEMP/web-smoke/frame_time.mjs" build-web --seconds 10
 
       - name: Download size
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.check == 'site' }}
         run: tools/web/download_size.sh dist/web >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the site
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.check == 'site' }}
         uses: actions/upload-artifact@v7
         with:
           name: kinetra-lab-web

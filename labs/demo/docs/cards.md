@@ -14,7 +14,7 @@ The explain cards of everything Demo draws, as `card` blocks: Kinetra's [make_ca
 
 ## The objects
 
-The world holds four kinds of body. The player and the agents steer; props are only pushed; obstacles never move.
+The world holds four kinds of body. The player and the agents steer; props are only pushed; obstacles never move. A scene with rules adds groups that enter and walls that open.
 
 ```card id=demo.object.player
 title: Player
@@ -42,6 +42,27 @@ title: Obstacle
 what: Fixed terrain: walls, pillars, ramps and the streamed rocks.
 why: A fixed body has no mass to move; contacts push only the body that hits it.
 try: Walk the player into a wall at an angle and watch it slide along.
+```
+
+```card id=demo.object.group
+title: Group agent
+what: An agent that a rule let in; its color is its group's color.
+why: It walks to the stops of its group, one after the other, and leaves at the last.
+try: Follow one color in Rush Hour from its entrance to its last stop.
+```
+
+```card id=demo.object.entrance
+title: Entrance
+what: A ring where a group is about to enter, with the number of agents in it.
+why: The ring runs out in the last 5 seconds; when it is gone, the group walks in.
+try: Stand the player inside the ring and see the agents enter around it.
+```
+
+```card id=demo.object.door
+title: Door
+what: A wall that opens for a while: red outlined when shut, a green outline when open.
+why: The agents plan a new route whenever it opens or shuts, so the shortest way changes.
+try: Stand the player in the open doorway: the door waits until it is clear.
 ```
 
 ## Layers

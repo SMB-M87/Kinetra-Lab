@@ -1,0 +1,2490 @@
+#include "i4sim/blueprint/blueprint.h"
+#include "i4sim/blueprint/floor_edit.h"
+#include "i4sim/blueprint/scenario.h"
+#include "i4sim/simulation/detail/goals.h"
+#include "i4sim/simulation/detail/make_way.h"
+#include "i4sim/simulation/detail/per_tick_settings.h"
+#include "i4sim/simulation/detail/routing.h"
+#include "i4sim/simulation/detail/stall_detector.h"
+#include "i4sim/simulation/detail/wait_graph.h"
+#include "i4sim/simulation/floor_change.h"
+#include "i4sim/simulation/flow_metrics.h"
+#include "i4sim/simulation/planning_metrics.h"
+#include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/snapshot.h"
+#include "i4sim/testing/showcase.h"
+
+#include <doctest/doctest.h>
+#include <kinetra/simulation/box_route.h>
+#include <kinetra/simulation/geometry.h>
+#include <kinetra/simulation/graph.h>
+#include <kinetra/simulation/math.h>
+#include <kinetra/simulation/state_text.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <limits>
+#include <map>
+#include <optional>
+#include <random>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+using namespace i4sim;
+
+namespace {
+using Cycles = std::vector<std::vector<std::size_t>>;
+
+MotionSettings reciprocal(bool guaranteed) {
+    MotionSettings motion;
+    motion.profile = SteeringProfile::reciprocal;
+    motion.geometry.guaranteed_avoidance = guaranteed;
+    return motion;
+}
+
+Simulation corridor(const MotionSettings &motion, std::optional<float> parked = std::nullopt) {
+    auto blueprint = load_blueprint(test::showcase_blueprint("corridor-passing"));
+    if (parked)
+        blueprint.movers[0].position.x = *parked;
+    Simulation simulation(blueprint);
+    simulation.set_workload(false);
+    simulation.configure_motion(motion);
+    if (!parked)
+        REQUIRE(simulation.move_to(0, {1900, 700}));
+    REQUIRE(simulation.move_to(1, {300, 700}));
+    simulation.run();
+    return simulation;
+}
+
+bool stands(const Simulation &simulation, std::size_t mover) {
+    const auto step =
+        detail::per_tick_settings(simulation.motion_settings(), simulation.blueprint().length_scale);
+    return detail::stands_on_its_way(simulation.fleet().movers[mover], step);
+}
+
+struct Observed {
+    FlowMetrics flow;
+    PlanningMetrics planning;
+
+    void tick(Simulation &simulation) {
+        if (simulation.ticks() == 0)
+            planning.start(simulation, flow.windows());
+        simulation.tick();
+        flow.observe(simulation);
+        planning.observe(simulation, flow.windows());
+    }
+};
+}
+
+TEST_CASE("a head-on pair in a corridor is a cycle in the tick both stand, until one of them moves on") {
+    for (const bool guaranteed : {false, true}) {
+        CAPTURE(guaranteed);
+        auto simulation = corridor(reciprocal(guaranteed));
+        Observed observed;
+        observed.tick(simulation);
+        while (!(stands(simulation, 0) && stands(simulation, 1))) {
+            CHECK(simulation.wait_graph().cycles().empty());
+            CHECK(observed.planning.cycles().found == 0);
+            REQUIRE(simulation.ticks() < 2000);
+            observed.tick(simulation);
+        }
+        const double closed = simulation.time();
+        CHECK(simulation.wait_graph().cycles() == Cycles{{0, 1}});
+        CHECK(observed.planning.cycles().found == 1);
+        CHECK(observed.planning.cycles().longest_seconds == 0);
+        if (!guaranteed)
+            continue;
+        for (int tick = 0; tick < 2400; ++tick)
+            observed.tick(simulation);
+        auto cycles = observed.planning.cycles();
+        CHECK(cycles.found == 1);
+        CHECK(cycles.late == 1);
+        CHECK(cycles.longest_seconds == doctest::Approx(simulation.time() - closed));
+        CHECK(observed.planning.seals().found == 0);
+        CHECK(observed.planning.waiting_seconds(WaitCause::cycle) ==
+              doctest::Approx(observed.flow.waiting_by_displacement()));
+        CHECK(observed.planning.longest_standstill() > 5);
+        CHECK(observed.planning.longest_standstill() <= simulation.time());
+        const auto length = cycles.longest_seconds;
+        simulation.toggle_mover(0);
+        observed.tick(simulation);
+        cycles = observed.planning.cycles();
+        CHECK(cycles.found == 1);
+        CHECK(cycles.longest_seconds == doctest::Approx(length + 0.005));
+        CHECK(simulation.wait_graph().cycles().empty());
+        for (int tick = 0; tick < 400; ++tick)
+            observed.tick(simulation);
+        CHECK(observed.planning.cycles().longest_seconds == doctest::Approx(length + 0.005));
+    }
+}
+
+TEST_CASE("a mover before a parked one is a seal, whether steering or corridor traffic holds it") {
+    for (const bool traffic : {false, true}) {
+        CAPTURE(traffic);
+        auto motion = reciprocal(true);
+        motion.corridor_traffic = traffic;
+        auto simulation = corridor(motion, 1043.5f);
+        Observed observed;
+        while (!stands(simulation, 1) || simulation.ticks() < 5) {
+            REQUIRE(simulation.ticks() < 2000);
+            observed.tick(simulation);
+        }
+        const auto graph = simulation.wait_graph();
+        CHECK(graph.holders(1) == std::vector<std::size_t>{0});
+        CHECK(graph.holders(0).empty());
+        CHECK(graph.cycles().empty());
+        CHECK(simulation.fleet().movers[1].coordination.corridor_waiting == traffic);
+        CHECK(wait_causes(simulation, graph, {})[1] == WaitCause::seal);
+        CHECK(observed.planning.seals().found == 1);
+        for (int tick = 0; tick < 1000; ++tick)
+            observed.tick(simulation);
+        CHECK(observed.planning.seals().found == 1);
+        CHECK(observed.planning.seals().late == 1);
+        CHECK(observed.planning.cycles().found == 0);
+        CHECK(observed.planning.waiting_seconds(WaitCause::seal) ==
+              doctest::Approx(observed.flow.waiting_by_displacement()));
+        REQUIRE(simulation.move_to(0, {300, 900}));
+        for (int tick = 0; tick < 2000 && simulation.fleet().movers[1].moving(); ++tick)
+            observed.tick(simulation);
+        CHECK_FALSE(simulation.fleet().movers[1].moving());
+        CHECK(observed.planning.seals().longest_seconds < 7);
+    }
+}
+
+TEST_CASE("a wait takes the worst end of its chain: a cycle over a seal over a mover on its way") {
+    auto blueprint = load_blueprint(test::fixture_blueprint("test-environment"));
+    REQUIRE(blueprint.movers.size() >= 6);
+    Simulation simulation(blueprint);
+    simulation.set_workload(false);
+    const auto &movers = simulation.fleet().movers;
+    std::size_t going = movers.size();
+    for (std::size_t i = 0; i < movers.size() && going == movers.size(); ++i)
+        for (std::size_t j = 0; j < movers.size() && going == movers.size(); ++j)
+            if (i != j && simulation.move_to(i, {movers[j].parking.x + 1, movers[j].parking.y}))
+                going = i;
+    REQUIRE(going < movers.size());
+    std::vector<std::size_t> others;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        if (i != going)
+            others.push_back(i);
+    kinetra::WaitForGraph graph(movers.size());
+    graph.add_wait(others[0], others[1]);
+    graph.add_wait(others[1], going);
+    const auto on_its_way = wait_causes(simulation, graph, graph.cycles());
+    CHECK(on_its_way[others[0]] == WaitCause::congestion);
+    CHECK(on_its_way[others[1]] == WaitCause::congestion);
+    CHECK(on_its_way[going] == WaitCause::unnamed);
+    graph.add_wait(others[1], others[2]);
+    CHECK(wait_causes(simulation, graph, graph.cycles())[others[0]] == WaitCause::seal);
+    graph.add_wait(others[2], others[3]);
+    graph.add_wait(others[3], others[2]);
+    const auto cycles = graph.cycles();
+    REQUIRE(cycles.size() == 1);
+    const auto behind = wait_causes(simulation, graph, cycles);
+    for (std::size_t i = 0; i < 4; ++i)
+        CHECK(behind[others[i]] == WaitCause::cycle);
+    CHECK(behind[others[4]] == WaitCause::unnamed);
+}
+
+TEST_CASE("asking for the wait-for graph every tick changes nothing in the run") {
+    for (const bool policies : {false, true}) {
+        CAPTURE(policies);
+        auto motion = reciprocal(true);
+        motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic =
+            motion.predictive_passing = motion.make_way = motion.departure_check = motion.right_of_way =
+                policies;
+        const auto blueprint = load_blueprint(test::fixture_blueprint("test-environment"));
+        Simulation watched(blueprint, 3), alone(blueprint, 3);
+        for (auto *simulation : {&watched, &alone}) {
+            simulation->configure_motion(motion);
+            simulation->run();
+        }
+        Observed observed;
+        for (int tick = 0; tick < 4000; ++tick) {
+            observed.tick(watched);
+            alone.tick();
+        }
+        CHECK(watched.fingerprint() == alone.fingerprint());
+        double causes = 0;
+        for (std::size_t cause = 0; cause < wait_cause_count; ++cause)
+            causes += observed.planning.waiting_seconds(WaitCause(cause));
+        CHECK(causes == doctest::Approx(observed.flow.waiting_by_displacement()));
+    }
+}
+
+TEST_CASE("empty travel is the way to a product and back, not the way with one") {
+    Simulation simulation(load_blueprint(test::fixture_blueprint("test-environment")), 5);
+    simulation.configure_motion(reciprocal(true));
+    simulation.run();
+    Observed observed;
+    double with_product = 0;
+    std::vector<double> before(simulation.fleet().movers.size());
+    for (int tick = 0; tick < 12000; ++tick) {
+        observed.tick(simulation);
+        for (std::size_t i = 0; i < before.size(); ++i) {
+            const auto &mover = simulation.fleet().movers[i];
+            for (const auto &product : simulation.production().products())
+                if (product.id == mover.product && product.step > 0)
+                    with_product += mover.distance - before[i];
+            before[i] = mover.distance;
+        }
+    }
+    double driven = 0;
+    for (const auto &mover : simulation.fleet().movers)
+        driven += mover.distance;
+    CHECK(with_product > 0);
+    CHECK(observed.planning.empty_travel() > 0);
+    CHECK(observed.planning.empty_travel() + with_product == doctest::Approx(driven));
+}
+
+TEST_CASE("each remedy's timer counts its firings, and only its own") {
+    auto motion = reciprocal(true);
+    auto plain = corridor(motion);
+    motion.route_recovery = true;
+    auto recovering = corridor(motion);
+    for (int tick = 0; tick < 3000; ++tick)
+        for (auto *simulation : {&plain, &recovering})
+            simulation->tick();
+    const auto &replanned = plain.fleet().timers;
+    CHECK(replanned.replans > 10);
+    CHECK(replanned.route_recoveries == 0);
+    CHECK(recovering.fleet().timers.route_recoveries > 0);
+    for (const auto *simulation : {&plain, &recovering}) {
+        CHECK(simulation->fleet().timers.corridor_recoveries == 0);
+        CHECK(simulation->fleet().timers.stranded == 0);
+        CHECK(simulation->fleet().timers.departures == 0);
+    }
+}
+
+TEST_CASE("planning metrics reject invalid limits and a simulation they did not start with") {
+    CHECK_THROWS_AS(PlanningMetrics({.progress_distance = 0}), std::invalid_argument);
+    CHECK_THROWS_AS(PlanningMetrics({.resolved_seconds = std::nan("")}), std::invalid_argument);
+    auto simulation = corridor(reciprocal(true));
+    FlowMetrics flow;
+    PlanningMetrics planning;
+    flow.observe(simulation);
+    CHECK_THROWS_AS(planning.observe(simulation, flow.windows()), std::invalid_argument);
+}
+
+namespace {
+MotionSettings every_policy() {
+    auto motion = reciprocal(true);
+    motion.heatmap = false;
+    motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic =
+        motion.predictive_passing = motion.make_way = motion.departure_check = motion.right_of_way = true;
+    return motion;
+}
+
+Simulation factory(const MotionSettings &motion, std::uint32_t seed) {
+    Simulation simulation(load_blueprint(test::fixture_blueprint("test-environment")), seed);
+    simulation.configure_motion(motion);
+    simulation.run();
+    return simulation;
+}
+
+std::vector<std::vector<std::size_t>> holders_of_all(const Simulation &simulation) {
+    const auto graph = simulation.wait_graph();
+    std::vector<std::vector<std::size_t>> result;
+    for (std::size_t mover = 0; mover < graph.agents(); ++mover)
+        result.push_back(graph.holders(mover));
+    return result;
+}
+
+void drive_until_head_on(Simulation &simulation, Observed &observed) {
+    while (simulation.wait_graph().cycles().empty()) {
+        REQUIRE(simulation.ticks() < 2000);
+        observed.tick(simulation);
+    }
+}
+}
+
+TEST_CASE("only a mover that stands short of its goal waits, in its last 10 mm for one that holds it") {
+    std::size_t waits = 0;
+    for (const std::uint32_t seed : {1U, 2U, 3U}) {
+        CAPTURE(seed);
+        auto simulation = factory(every_policy(), seed);
+        for (int tick = 0; tick < 12000; ++tick) {
+            simulation.tick();
+            const auto graph = simulation.wait_graph();
+            const auto &movers = simulation.fleet().movers;
+            REQUIRE(graph.agents() == movers.size());
+            for (const auto &wait : graph.waits()) {
+                ++waits;
+                const auto &mover = movers[wait.from];
+                REQUIRE(wait.from != wait.to);
+                REQUIRE(mover.moving());
+                REQUIRE_FALSE(mover.operator_held);
+                if (kinetra::distance(mover.body.position, mover.destination) <= 10)
+                    REQUIRE(std::ranges::any_of(simulation.motion().bound_by(), [&](const auto &bound) {
+                        return bound.from == wait.from && bound.to == wait.to;
+                    }));
+                REQUIRE(kinetra::length(mover.body.velocity) * 200 < 10.001f);
+            }
+        }
+    }
+    CHECK(waits > 0);
+}
+
+TEST_CASE("a mover that traffic stops waits for the one that has the way, its recovery's partner included") {
+    for (const std::string_view name : {"corridor-passing", "junction-crossing", "corridor-recovery"}) {
+        CAPTURE(name);
+        const auto path = test::showcase_blueprint(name);
+        Simulation simulation(load_blueprint(path), 7);
+        const auto scenario = load_scenario(path);
+        REQUIRE(scenario);
+        apply_scenario(*scenario, simulation);
+        simulation.run();
+        std::size_t stopped = 0, recovering = 0;
+        for (int tick = 0; tick < 6000; ++tick) {
+            simulation.tick();
+            const auto graph = simulation.wait_graph();
+            for (std::size_t mover = 0; mover < 2; ++mover) {
+                if (!stands(simulation, mover))
+                    continue;
+                const std::vector<std::size_t> other{1 - mover};
+                const auto &coordination = simulation.fleet().movers[mover].coordination;
+                if (coordination.junction_waiting || coordination.corridor_waiting) {
+                    ++stopped;
+                    REQUIRE(graph.holders(mover) == other);
+                }
+                if (const auto partner = simulation.traffic().recovery_partner(mover)) {
+                    ++recovering;
+                    REQUIRE(*partner == other[0]);
+                    REQUIRE(graph.holders(mover) == other);
+                }
+            }
+        }
+        CHECK(stopped > 0);
+        CHECK((recovering > 0) == (name == "corridor-recovery"));
+    }
+}
+
+TEST_CASE("a mover held by the operator waits for nobody and seals the one behind it") {
+    auto simulation = corridor(reciprocal(true));
+    Observed observed;
+    drive_until_head_on(simulation, observed);
+    simulation.toggle_mover(0);
+    observed.tick(simulation);
+    while (!stands(simulation, 1)) {
+        CHECK(simulation.wait_graph().waits().empty());
+        CHECK(observed.planning.seals().found == 0);
+        REQUIRE(simulation.ticks() < 4000);
+        observed.tick(simulation);
+    }
+    REQUIRE(simulation.fleet().movers[0].operator_held);
+    const auto graph = simulation.wait_graph();
+    CHECK(graph.holders(0).empty());
+    CHECK(graph.holders(1) == std::vector<std::size_t>{0});
+    CHECK(wait_causes(simulation, graph, graph.cycles())[1] == WaitCause::seal);
+    CHECK(observed.planning.seals().found == 1);
+}
+
+TEST_CASE("a wait behind a mover being processed is processing: over congestion, under a seal") {
+    auto simulation = factory(reciprocal(true), 5);
+    const auto &movers = simulation.fleet().movers;
+    std::optional<std::size_t> processed, going, idle;
+    while (!processed || !going || !idle) {
+        REQUIRE(simulation.ticks() < 40000);
+        simulation.tick();
+        processed = going = idle = std::nullopt;
+        for (const auto &product : simulation.production().products())
+            if (product.state == ProductState::processing && product.mover)
+                processed = product.mover;
+        for (std::size_t i = 0; i < movers.size(); ++i) {
+            if (movers[i].moving() && !movers[i].operator_held)
+                going = i;
+            if (movers[i].lifecycle == MoverLifecycle::idle && !movers[i].product)
+                idle = i;
+        }
+    }
+    std::vector<std::size_t> waiters;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        if (i != *processed && i != *going && i != *idle)
+            waiters.push_back(i);
+    REQUIRE(waiters.size() >= 3);
+    kinetra::WaitForGraph graph(movers.size());
+    graph.add_wait(waiters[2], waiters[1]);
+    graph.add_wait(waiters[1], waiters[0]);
+    graph.add_wait(waiters[0], *going);
+    CHECK(wait_causes(simulation, graph, {})[waiters[2]] == WaitCause::congestion);
+    graph.add_wait(waiters[0], *processed);
+    for (std::size_t i = 0; i < 3; ++i)
+        CHECK(wait_causes(simulation, graph, {})[waiters[i]] == WaitCause::processing);
+    graph.add_wait(waiters[1], *idle);
+    const auto causes = wait_causes(simulation, graph, {});
+    CHECK(causes[waiters[0]] == WaitCause::processing);
+    CHECK(causes[waiters[1]] == WaitCause::seal);
+    CHECK(causes[waiters[2]] == WaitCause::seal);
+    CHECK(causes[*processed] == WaitCause::unnamed);
+}
+
+TEST_CASE("a new goal ends a cycle, and the same pair standing on is a new one") {
+    auto simulation = corridor(reciprocal(true));
+    Observed observed;
+    drive_until_head_on(simulation, observed);
+    for (int tick = 0; tick < 100; ++tick)
+        observed.tick(simulation);
+    REQUIRE(observed.planning.cycles().found == 1);
+    CHECK(observed.planning.cycles().longest_seconds == doctest::Approx(0.5));
+    REQUIRE(simulation.move_to(1, {320, 700}));
+    for (int tick = 0; tick < 60; ++tick)
+        observed.tick(simulation);
+    REQUIRE(simulation.wait_graph().cycles() == Cycles{{0, 1}});
+    CHECK(observed.planning.cycles().found == 2);
+    CHECK(observed.planning.cycles().late == 0);
+    CHECK(observed.planning.cycles().longest_seconds == doctest::Approx(0.505));
+}
+
+TEST_CASE("a cycle open for exactly the limit is not late, one tick more is, at whichever tick it closed") {
+    for (const int head_start : {0, 1, 2, 3, 5, 8, 13, 21, 34, 55}) {
+        CAPTURE(head_start);
+        auto simulation = corridor(reciprocal(true));
+        Observed observed;
+        drive_until_head_on(simulation, observed);
+        for (int tick = 0; tick < head_start; ++tick)
+            observed.tick(simulation);
+        observed.planning.start(simulation, observed.flow.windows());
+        for (int tick = 0; tick < 201; ++tick)
+            observed.tick(simulation);
+        REQUIRE(observed.planning.cycles().found == 1);
+        CHECK(observed.planning.cycles().longest_seconds == doctest::Approx(1));
+        CHECK(observed.planning.cycles().late == 0);
+        observed.tick(simulation);
+        CHECK(observed.planning.cycles().late == 1);
+    }
+}
+
+TEST_CASE("the causes add up to the waiting wherever the measurement starts, inside a waiting window too") {
+    for (const int offset : {0, 1, 7, 10, 19}) {
+        CAPTURE(offset);
+        auto simulation = corridor(reciprocal(true));
+        Observed observed;
+        drive_until_head_on(simulation, observed);
+        while (simulation.ticks() % 20 != 0 || observed.flow.waiting_by_displacement() < 0.35)
+            observed.tick(simulation);
+        for (int tick = 0; tick < offset; ++tick)
+            observed.tick(simulation);
+        const double before = observed.flow.waiting_by_displacement();
+        observed.planning.start(simulation, observed.flow.windows());
+        for (int tick = 0; tick < 400; ++tick)
+            observed.tick(simulation);
+        double causes = 0;
+        for (std::size_t cause = 0; cause < wait_cause_count; ++cause)
+            causes += observed.planning.waiting_seconds(WaitCause(cause));
+        CHECK(observed.flow.waiting_by_displacement() - before > 1);
+        CHECK(causes == doctest::Approx(observed.flow.waiting_by_displacement() - before));
+    }
+}
+
+TEST_CASE("a measurement counts from its start: no standstill is longer than the time measured") {
+    auto simulation = corridor(reciprocal(true));
+    Observed observed;
+    drive_until_head_on(simulation, observed);
+    while (simulation.ticks() % 20 != 0 || observed.planning.cycles().longest_seconds < 3)
+        observed.tick(simulation);
+    REQUIRE(observed.planning.longest_standstill() > 2);
+    observed.planning.start(simulation, observed.flow.windows());
+    CHECK(observed.planning.longest_standstill() == 0);
+    CHECK(observed.planning.cycles().found == 0);
+    CHECK(observed.planning.empty_travel() == 0);
+    for (int tick = 0; tick < 200; ++tick)
+        observed.tick(simulation);
+    CHECK(observed.planning.cycles().found == 1);
+    CHECK(observed.planning.cycles().longest_seconds <= 1);
+    CHECK(observed.planning.longest_standstill() >= 0.9);
+    CHECK(observed.planning.longest_standstill() <= doctest::Approx(1));
+}
+
+TEST_CASE(
+    "a copied and a restored simulation give the same wait-for graph, and count their timers from zero") {
+    auto simulation = corridor(reciprocal(true));
+    Observed observed;
+    drive_until_head_on(simulation, observed);
+    while (simulation.fleet().timers.replans < 3)
+        simulation.tick();
+    std::stringstream stored;
+    simulation.store(stored);
+    auto restored = Simulation::restored(stored);
+    auto copied = simulation;
+    CHECK(restored.fingerprint() == simulation.fingerprint());
+    CHECK(restored.fleet().timers.replans == 0);
+    CHECK(holders_of_all(copied) == holders_of_all(simulation));
+    std::size_t waits = 0;
+    for (int tick = 0; tick < 200; ++tick) {
+        simulation.tick();
+        restored.tick();
+        copied.tick();
+        waits += simulation.wait_graph().waits().size();
+        REQUIRE(holders_of_all(restored) == holders_of_all(simulation));
+        REQUIRE(holders_of_all(copied) == holders_of_all(simulation));
+    }
+    CHECK(waits > 0);
+}
+
+TEST_CASE("planning metrics refuse every limit that is not positive and finite") {
+    for (const float distance : {-1.f, std::numeric_limits<float>::infinity(), std::nanf("")})
+        CHECK_THROWS_AS(PlanningMetrics({.progress_distance = distance}), std::invalid_argument);
+    for (const double seconds : {0.0, -1.0, std::numeric_limits<double>::infinity()})
+        CHECK_THROWS_AS(PlanningMetrics({.resolved_seconds = seconds}), std::invalid_argument);
+}
+
+namespace {
+MotionSettings on_graph(MotionSettings motion) {
+    motion.planning.wait_for_graph = true;
+    return motion;
+}
+
+std::size_t yielding(const Simulation &simulation) {
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i)
+        count += simulation.fleet().yields_to_cycle(i) ? 1U : 0U;
+    return count;
+}
+
+void drive_until_yielding(Simulation &simulation) {
+    while (yielding(simulation) == 0) {
+        REQUIRE(simulation.ticks() < 4000);
+        simulation.tick();
+    }
+}
+
+std::size_t blocked_detours(bool detour_clearance) {
+    std::size_t planned = 0, blocked = 0;
+    for (const std::uint32_t seed : {1U, 2U, 3U}) {
+        auto simulation = factory(every_policy(), seed);
+        auto motion = simulation.motion_settings();
+        motion.planning.detour_clearance = detour_clearance;
+        const auto step = detail::per_tick_settings(motion, simulation.blueprint().length_scale);
+        for (int tick = 0; tick < 12000; ++tick) {
+            simulation.tick();
+            if (tick % 200 != 0)
+                continue;
+            for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i) {
+                auto fleet = simulation.fleet();
+                auto &m = fleet.movers[i];
+                if (!m.moving())
+                    continue;
+                m.detour = false;
+                detail::recover_route(simulation.floor_plan(), fleet, step, i);
+                if (!m.detour)
+                    continue;
+                ++planned;
+                bool clear = true;
+                kinetra::Vec2 from = m.body.position;
+                for (const auto corner : m.route.route()) {
+                    clear = clear && simulation.floor_plan().grid().clear(from, corner, m.body.half_extents);
+                    from = corner;
+                }
+                for (std::size_t other = 0; other < fleet.movers.size(); ++other)
+                    clear = clear && (other == i || !kinetra::swept_path_overlaps(
+                                                        m.body.position, m.route.route(), m.body.half_extents,
+                                                        fleet.movers[other].body));
+                blocked += clear ? 0U : 1U;
+            }
+        }
+    }
+    CHECK(planned > 100);
+    return blocked;
+}
+}
+
+TEST_CASE("on the wait-for graph a head-on pair is parted within a second, and both reach their own goal") {
+    auto simulation = corridor(on_graph(reciprocal(true)));
+    Observed observed;
+    drive_until_head_on(simulation, observed);
+    const auto closed = simulation.ticks();
+    while (yielding(simulation) == 0) {
+        REQUIRE(simulation.ticks() < closed + 200);
+        observed.tick(simulation);
+    }
+    const std::vector<Vec2> goals{simulation.fleet().movers[0].destination,
+                                  simulation.fleet().movers[1].destination};
+    while (simulation.fleet().movers[0].moving() || simulation.fleet().movers[1].moving()) {
+        REQUIRE(simulation.ticks() < closed + 6000);
+        observed.tick(simulation);
+        CHECK(simulation.fleet().movers[0].destination == goals[0]);
+        CHECK(simulation.fleet().movers[1].destination == goals[1]);
+    }
+    CHECK(yielding(simulation) == 0);
+    CHECK(observed.planning.cycles().found >= 1);
+    CHECK(observed.planning.cycles().late == 0);
+    CHECK(observed.planning.longest_standstill() < 5);
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE(
+    "on the wait-for graph a free parked mover makes way within a second of the seal, without MAKE WAY") {
+    auto simulation = corridor(on_graph(reciprocal(true)), 1043.5f);
+    REQUIRE_FALSE(simulation.motion_settings().make_way);
+    Observed observed;
+    while (observed.planning.seals().found == 0) {
+        REQUIRE(simulation.ticks() < 2000);
+        CHECK(simulation.fleet().movers[0].goal_source != GoalKind::making_way);
+        observed.tick(simulation);
+    }
+    const auto closed = simulation.ticks();
+    while (simulation.fleet().movers[0].goal_source != GoalKind::making_way) {
+        REQUIRE(simulation.ticks() < closed + 200);
+        observed.tick(simulation);
+    }
+    for (int tick = 0; tick < 6000 && simulation.fleet().movers[1].moving(); ++tick)
+        observed.tick(simulation);
+    CHECK_FALSE(simulation.fleet().movers[1].moving());
+    CHECK(observed.planning.seals().late == 0);
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("a cycle through a mover that is almost at its goal is resolved too") {
+    auto simulation = corridor(reciprocal(true));
+    Observed observed;
+    drive_until_head_on(simulation, observed);
+    const Vec2 near = simulation.fleet().movers[0].body.position + Vec2{5, 0};
+    REQUIRE(simulation.move_to(0, near));
+    for (int tick = 0; tick < 600; ++tick)
+        simulation.tick();
+    REQUIRE(simulation.fleet().movers[0].moving());
+    REQUIRE_FALSE(stands(simulation, 0));
+    REQUIRE(stands(simulation, 1));
+    REQUIRE_FALSE(simulation.wait_graph().cycles().empty());
+    simulation.configure_motion(on_graph(simulation.motion_settings()));
+    for (int tick = 0; tick < 200 && yielding(simulation) == 0; ++tick)
+        simulation.tick();
+    CHECK(yielding(simulation) == 1);
+    CHECK(simulation.fleet().movers[0].destination == near);
+    for (int tick = 0; tick < 2000; ++tick)
+        simulation.tick();
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("the wait-for graph moves no mover that the operator holds") {
+    auto simulation = corridor(on_graph(reciprocal(true)));
+    simulation.toggle_mover(0);
+    const auto position = simulation.fleet().movers[0].body.position;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        REQUIRE_FALSE(simulation.fleet().yields_to_cycle(0));
+    }
+    CHECK(simulation.fleet().movers[0].operator_held);
+    CHECK(kinetra::distance(simulation.fleet().movers[0].body.position, position) < 1);
+    CHECK(simulation.fleet().movers[1].moving());
+    CHECK(stands(simulation, 1));
+    const auto graph = simulation.wait_graph();
+    CHECK(
+        std::ranges::any_of(graph.waits(), [](const auto &wait) { return wait.from == 1 && wait.to == 0; }));
+}
+
+TEST_CASE("switching the wait-for graph off lets a yielding mover go on to its goal") {
+    auto simulation = corridor(on_graph(reciprocal(true)));
+    drive_until_yielding(simulation);
+    const auto goals =
+        std::vector{simulation.fleet().movers[0].destination, simulation.fleet().movers[1].destination};
+    simulation.configure_motion(reciprocal(true));
+    CHECK(yielding(simulation) == 0);
+    for (int tick = 0; tick < 1000; ++tick) {
+        simulation.tick();
+        REQUIRE(yielding(simulation) == 0);
+    }
+    for (const std::size_t i : {0U, 1U}) {
+        CHECK(simulation.fleet().movers[i].destination == goals[i]);
+        CHECK(simulation.fleet().movers[i].moving());
+    }
+}
+
+TEST_CASE("in the factory a yielding mover keeps its goal and its product, and nothing touches") {
+    std::size_t yields = 0;
+    for (const std::uint32_t seed : {17U, 64U, 73U}) {
+        CAPTURE(seed);
+        auto simulation = factory(on_graph(every_policy()), seed);
+        for (int tick = 0; tick < 24000; ++tick) {
+            const auto before = simulation.fleet();
+            simulation.tick();
+            const auto &movers = simulation.fleet().movers;
+            for (std::size_t i = 0; i < movers.size(); ++i) {
+                if (!simulation.fleet().yields_to_cycle(i))
+                    continue;
+                ++yields;
+                REQUIRE(movers[i].moving());
+                if (before.yields_to_cycle(i)) {
+                    REQUIRE(movers[i].destination == before.movers[i].destination);
+                    REQUIRE(movers[i].product == before.movers[i].product);
+                }
+            }
+        }
+        CHECK(simulation.motion().collisions() == 0);
+    }
+    CHECK(yields > 0);
+}
+
+TEST_CASE("a detour planned for the mover's box is clear on every leg, one planned with a radius is not") {
+    CHECK(blocked_detours(true) == 0);
+    CHECK(blocked_detours(false) > 0);
+}
+
+TEST_CASE("a mover wedged between a wall and a mover waits for that mover, and the pair is a cycle") {
+    const kinetra::Vec2 beside_the_corner{562.5f, 625}, past_the_corner{1835, 430};
+    const auto wedge = [&](float x, bool with_mover, bool with_wall) {
+        auto blueprint = load_blueprint(test::fixture_blueprint("test-environment"));
+        blueprint.movers = {blueprint.movers[4], blueprint.movers[6]};
+        blueprint.movers[0].position = with_mover ? kinetra::Vec2{510, 490} : kinetra::Vec2{1200, 400};
+        blueprint.movers[1].position = {x, 605};
+        if (!with_wall)
+            REQUIRE(std::erase_if(blueprint.zones, [](const auto &zone) { return zone.id == "D3"; }) == 1);
+        Simulation simulation(blueprint);
+        simulation.set_workload(false);
+        simulation.configure_motion(every_policy());
+        if (with_mover)
+            REQUIRE(simulation.move_to(0, beside_the_corner));
+        REQUIRE(simulation.move_to(1, past_the_corner));
+        simulation.run();
+        return simulation;
+    };
+    for (const float x : {595.f, 598.f, 601.f}) {
+        CAPTURE(x);
+        for (const bool with_mover : {false, true}) {
+            CAPTURE(with_mover);
+            auto simulation = wedge(x, with_mover, !with_mover);
+            for (int tick = 0; tick < 3000; ++tick)
+                simulation.tick();
+            CHECK_FALSE(simulation.fleet().movers[1].moving());
+        }
+        auto simulation = wedge(x, true, true);
+        Observed observed;
+        std::size_t both_stand = 0;
+        for (int tick = 0; tick < 3000; ++tick) {
+            observed.tick(simulation);
+            if (!stands(simulation, 0) || !stands(simulation, 1))
+                continue;
+            ++both_stand;
+            REQUIRE(simulation.wait_graph().cycles() == Cycles{{0, 1}});
+        }
+        CHECK(both_stand > 2900);
+        CHECK(observed.planning.cycles().longest_seconds > 14.5);
+        CHECK(observed.planning.waiting_seconds(WaitCause::cycle) ==
+              doctest::Approx(observed.flow.waiting_by_displacement()));
+    }
+}
+
+TEST_CASE("a mover that another keeps from the last millimeters to its goal waits for it") {
+    for (const float short_of_it : {2.f, 5.f, 8.f}) {
+        CAPTURE(short_of_it);
+        Simulation simulation(load_blueprint(test::showcase_blueprint("corridor-passing")));
+        simulation.set_workload(false);
+        simulation.configure_motion(reciprocal(true));
+        REQUIRE(simulation.move_to(0, {900, 700}));
+        REQUIRE(simulation.move_to(1, {1015 - short_of_it, 700}));
+        simulation.run();
+        Observed observed;
+        for (int tick = 0; tick < 3000; ++tick)
+            observed.tick(simulation);
+        const auto &movers = simulation.fleet().movers;
+        REQUIRE(movers[0].moving());
+        REQUIRE_FALSE(movers[1].moving());
+        CHECK(movers[0].body.position.x == doctest::Approx(900 - short_of_it));
+        for (int tick = 0; tick < 100; ++tick) {
+            observed.tick(simulation);
+            REQUIRE(simulation.wait_graph().holders(0) == std::vector<std::size_t>{1});
+        }
+        CHECK(observed.planning.seals().found == 1);
+        CHECK(observed.planning.seals().late == 1);
+    }
+}
+
+TEST_CASE("a mover holds another on its route within the look-ahead, not at a corner past it") {
+    const auto simulation = corridor(reciprocal(true));
+    const auto motion =
+        detail::per_tick_settings(simulation.motion_settings(), simulation.blueprint().length_scale);
+    const float reach = detail::stall_observation(motion).lookahead;
+    auto fleet = simulation.fleet();
+    const kinetra::Vec2 half = fleet.movers[1].body.half_extents;
+    const float touching = 2 * half.x + motion.clearance().x;
+    const auto holder = [&](kinetra::Vec2 from, kinetra::Vec2 corner, kinetra::Vec2 end,
+                            kinetra::Vec2 other) {
+        fleet.movers[1].body.position = from;
+        fleet.movers[1].route.follow({corner, end});
+        fleet.movers[0].body.position = other;
+        return detail::nearest_on_route(fleet, motion, 1);
+    };
+    for (int step = 0; step < 200; ++step) {
+        CAPTURE(step);
+        const kinetra::Vec2 from{300 + 1.37f * float(step), 400 + 0.73f * float(step)};
+        const kinetra::Vec2 past{from.x + reach + touching + 1, from.y};
+        CHECK_FALSE(holder(from, past, {past.x, past.y + 400}, past));
+        CHECK(holder(from, past, {past.x, past.y + 400}, {past.x - 2, past.y}) == 0);
+        const kinetra::Vec2 within{from.x + reach / 2, from.y};
+        const kinetra::Vec2 beside{within.x, within.y + touching + reach / 2 - 1};
+        CHECK(holder(from, within, {within.x, within.y + 400}, beside) == 0);
+        CHECK_FALSE(holder(from, within, {within.x, within.y + 400}, {beside.x, beside.y + 2}));
+    }
+}
+
+TEST_CASE("a wait behind a mover that waits for its turn is a turn, and a seal once the operator holds it") {
+    auto simulation = factory(reciprocal(true), 5);
+    const auto &movers = simulation.fleet().movers;
+    std::optional<std::size_t> processed, queued;
+    while (!processed || !queued) {
+        REQUIRE(simulation.ticks() < 40000);
+        simulation.tick();
+        processed = queued = std::nullopt;
+        for (const auto &product : simulation.production().products()) {
+            if (!product.mover || movers[*product.mover].moving())
+                continue;
+            (product.state == ProductState::processing ? processed : queued) = product.mover;
+        }
+    }
+    std::vector<std::size_t> waiters;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        if (i != *processed && i != *queued)
+            waiters.push_back(i);
+    REQUIRE(waiters.size() >= 2);
+    kinetra::WaitForGraph graph(movers.size());
+    graph.add_wait(waiters[1], waiters[0]);
+    graph.add_wait(waiters[0], *processed);
+    CHECK(wait_causes(simulation, graph, {})[waiters[1]] == WaitCause::processing);
+    graph.add_wait(waiters[0], *queued);
+    for (std::size_t i = 0; i < 2; ++i)
+        CHECK(wait_causes(simulation, graph, {})[waiters[i]] == WaitCause::turn);
+    for (const auto held : {*processed, *queued}) {
+        auto stopped = simulation;
+        stopped.toggle_mover(held);
+        REQUIRE(stopped.fleet().movers[held].operator_held);
+        CHECK(wait_causes(stopped, graph, {})[waiters[1]] == WaitCause::seal);
+    }
+}
+
+namespace {
+MotionSettings on_work(WorkAssignment assignment) {
+    auto motion = on_graph(every_policy());
+    motion.planning.detour_clearance = true;
+    motion.planning.assignment = assignment;
+    return motion;
+}
+
+double travel_of_first_pairs(WorkAssignment assignment, std::uint32_t seed) {
+    auto simulation = factory(on_work(assignment), seed);
+    simulation.set_workload(false);
+    for (int i = 0; i < 4; ++i)
+        simulation.add_product(i % 2 == 0 ? ProductKind::trimmer : ProductKind::personalized);
+    simulation.tick();
+    double travel = 0;
+    std::size_t pairs = 0;
+    for (const auto &product : simulation.production().products()) {
+        if (!product.mover)
+            continue;
+        ++pairs;
+        const auto &m = simulation.fleet().movers[*product.mover];
+        const auto &producer = simulation.production().producers()[*product.producer];
+        const auto goal = simulation.floor_plan().processing_goal(producer.definition.processing_position);
+        travel += kinetra::polyline_length(
+            m.previous_position,
+            simulation.floor_plan().grid().path(m.previous_position, goal, m.body.half_extents));
+    }
+    REQUIRE(pairs == 2);
+    return travel;
+}
+
+std::size_t reassigned(Simulation &simulation, int ticks) {
+    std::size_t changes = 0;
+    std::map<std::uint64_t, std::size_t> before;
+    std::map<std::uint64_t, bool> departed;
+    for (int tick = 0; tick < ticks; ++tick) {
+        simulation.tick();
+        std::vector<std::size_t> carrying(simulation.fleet().movers.size());
+        for (const auto &product : simulation.production().products()) {
+            if (!product.mover) {
+                REQUIRE(product.step == 0);
+                continue;
+            }
+            ++carrying[*product.mover];
+            REQUIRE(simulation.fleet().movers[*product.mover].product == product.id);
+            if (const auto last = before.find(product.id);
+                last != before.end() && last->second != *product.mover) {
+                ++changes;
+                REQUIRE(product.step == 0);
+                REQUIRE_FALSE(departed[product.id]);
+            }
+            before[product.id] = *product.mover;
+            const auto &m = simulation.fleet().movers[*product.mover];
+            departed[product.id] = product.step > 0 || kinetra::distance(m.destination, m.parking) > 1;
+        }
+        for (std::size_t i = 0; i < carrying.size(); ++i)
+            REQUIRE(carrying[i] == (simulation.fleet().movers[i].product ? 1U : 0U));
+    }
+    return changes;
+}
+}
+
+TEST_CASE(
+    "work assigned together travels no farther than work given to the nearest mover, and less on some") {
+    bool less = false;
+    for (std::uint32_t seed = 1; seed <= 3; ++seed) {
+        const double together = travel_of_first_pairs(WorkAssignment::together, seed);
+        const double nearest = travel_of_first_pairs(WorkAssignment::nearest, seed);
+        CAPTURE(together);
+        CAPTURE(nearest);
+        CHECK(together <= nearest);
+        less = less || together < nearest;
+    }
+    CHECK(less);
+}
+
+TEST_CASE("work assigned together is assigned again until its mover departs, and never after") {
+    std::size_t changes = 0;
+    for (const std::uint32_t seed : {1U, 2U}) {
+        auto simulation = factory(on_work(WorkAssignment::together), seed);
+        changes += reassigned(simulation, 24000);
+        CHECK(simulation.production().completed() > 5);
+        CHECK(simulation.motion().collisions() == 0);
+    }
+    CHECK(changes > 0);
+    auto nearest = factory(on_work(WorkAssignment::nearest), 1);
+    CHECK(reassigned(nearest, 24000) == 0);
+}
+
+TEST_CASE("work assigned together survives a stopped producer, a held mover and a change of the switch") {
+    auto simulation = factory(on_work(WorkAssignment::together), 2);
+    reassigned(simulation, 1500);
+    for (std::size_t round = 0; round < 8; ++round) {
+        CAPTURE(round);
+        simulation.toggle_producer(round % simulation.production().producers().size());
+        simulation.toggle_mover(round % simulation.fleet().movers.size());
+        for (int tick = 0; tick < 700; ++tick)
+            simulation.tick();
+        simulation.toggle_producer(round % simulation.production().producers().size());
+        simulation.toggle_mover(round % simulation.fleet().movers.size());
+        simulation.configure_motion(
+            on_work(round % 2 == 0 ? WorkAssignment::nearest : WorkAssignment::together));
+        for (int tick = 0; tick < 700; ++tick)
+            simulation.tick();
+    }
+    const auto completed = simulation.production().completed();
+    reassigned(simulation, 12000);
+    CHECK(simulation.production().completed() > completed);
+}
+
+TEST_CASE("work that waits for a mover leaves a stopped producer, and a mover let go takes it") {
+    Simulation simulation(load_blueprint(test::blueprint_directory() / "3840x2400.json"), 1);
+    simulation.configure_motion(on_work(WorkAssignment::together));
+    simulation.set_workload(false);
+    simulation.run();
+    const auto movers = simulation.fleet().movers.size();
+    for (std::size_t i = 0; i < movers; ++i)
+        simulation.toggle_mover(i);
+    simulation.add_product(ProductKind::trimmer);
+    simulation.tick();
+    const auto &product = simulation.production().products().front();
+    REQUIRE(product.producer);
+    CHECK_FALSE(product.mover);
+    const auto stopped = *product.producer;
+    simulation.toggle_producer(stopped);
+    simulation.tick();
+    REQUIRE(product.producer);
+    CHECK(*product.producer != stopped);
+    CHECK(simulation.production().producers()[stopped].queue.empty());
+    simulation.toggle_mover(movers - 1);
+    simulation.tick();
+    CHECK(product.mover == movers - 1);
+    CHECK(simulation.fleet().movers[movers - 1].product == product.id);
+}
+
+TEST_CASE("a place where a mover stands is no departure, and a search around the movers finds none either") {
+    Simulation simulation(load_blueprint(test::blueprint_directory() / "3840x2400.json"), 4);
+    simulation.configure_motion(on_work(WorkAssignment::together));
+    simulation.run();
+    const auto step =
+        detail::per_tick_settings(simulation.motion_settings(), simulation.blueprint().length_scale);
+    const auto &floor = simulation.floor_plan();
+    const auto &fleet = simulation.fleet();
+    std::size_t taken = 0;
+    for (int tick = 0; tick < 24000; ++tick) {
+        simulation.tick();
+        if (tick % 1200 != 0)
+            continue;
+        for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
+            const auto &m = fleet.movers[i];
+            std::vector<const kinetra::Body *> standing;
+            for (std::size_t j = 0; j < fleet.movers.size(); ++j)
+                if (j != i &&
+                    (!fleet.movers[j].moving() || fleet.progress[j].no_progress >= step.obstruction))
+                    standing.push_back(&fleet.movers[j].body);
+            for (const auto &producer : simulation.production().producers()) {
+                const auto goal = floor.processing_goal(producer.definition.processing_position);
+                if (std::ranges::none_of(standing, [&](const kinetra::Body *other) {
+                        return kinetra::swept_box_overlaps(goal, goal,
+                                                           m.body.half_extents + floor.clearance(), *other);
+                    }))
+                    continue;
+                ++taken;
+                REQUIRE(detail::plan_route(floor, fleet, step, i, goal, true).empty());
+                const auto way = floor.grid().path(m.body.position, goal, m.body.half_extents);
+                REQUIRE_FALSE(way.empty());
+                REQUIRE(kinetra::route_around_boxes(floor.grid(), m.body.position, way, standing,
+                                                    {.half_extents = m.body.half_extents,
+                                                     .clearance = floor.clearance(),
+                                                     .corner_margin = Vec2{3, 3} * floor.length_scale(),
+                                                     .max_nodes = 256})
+                            .empty());
+            }
+        }
+    }
+    CHECK(taken > 100);
+}
+
+namespace {
+std::vector<Vec2> searched_departure(const Simulation &simulation, const detail::PerTickSettings &step,
+                                     std::size_t mover, Vec2 goal) {
+    const auto &floor = simulation.floor_plan();
+    const auto &fleet = simulation.fleet();
+    const auto &m = fleet.movers[mover];
+    const Vec2 from = m.body.position;
+    const auto inside = floor.closed_aisles_at(from);
+    auto route = floor.grid().path(from, goal, m.body.half_extents);
+    if (route.empty())
+        return {};
+    std::vector<const kinetra::Body *> standing;
+    for (std::size_t j = 0; j < fleet.movers.size(); ++j)
+        if (const auto &other = fleet.movers[j];
+            j != mover &&
+            (!other.moving() || other.operator_held || fleet.progress[j].no_progress >= step.obstruction))
+            standing.push_back(&other.body);
+    const auto around = kinetra::route_around_boxes(floor.grid(), from, route, standing,
+                                                    {.half_extents = m.body.half_extents,
+                                                     .clearance = floor.clearance(),
+                                                     .corner_margin = Vec2{3, 3} * floor.length_scale(),
+                                                     .max_nodes = 256});
+    if (!floor.crosses_closed(from, around, inside) || floor.crosses_closed(from, route, inside))
+        route = around;
+    if (!step.settings.path_planning && !route.empty())
+        route = {goal};
+    return floor.crosses_closed(from, route, inside) ? std::vector<Vec2>{} : route;
+}
+
+struct Departures {
+    std::size_t covered{}, possible{};
+
+    void compare(const Simulation &simulation) {
+        const auto step =
+            detail::per_tick_settings(simulation.motion_settings(), simulation.blueprint().length_scale);
+        const auto &fleet = simulation.fleet();
+        for (std::size_t i = 0; i < fleet.movers.size(); ++i)
+            for (const Vec2 goal : simulation.floor_plan().processing_goals()) {
+                const auto route = detail::plan_route(simulation.floor_plan(), fleet, step, i, goal, true);
+                REQUIRE(route == searched_departure(simulation, step, i, goal));
+                ++(route.empty() ? covered : possible);
+            }
+    }
+};
+}
+
+TEST_CASE("a departure is the one a whole search finds, past closed aisles and after a floor change too") {
+    for (const bool path_planning : {true, false})
+        for (const auto *name : {"1680x960+", "3840x2400"}) {
+            CAPTURE(path_planning);
+            CAPTURE(name);
+            MotionSettings motion;
+            motion.path_planning = path_planning;
+            Simulation simulation(load_blueprint(test::blueprint_directory() / (std::string(name) + ".json")),
+                                  4);
+            simulation.configure_motion(motion);
+            simulation.run();
+            Departures departures;
+            const auto drive = [&] {
+                for (int tick = 1; tick <= 1000; ++tick) {
+                    simulation.tick();
+                    if (tick % 500 == 0)
+                        departures.compare(simulation);
+                }
+            };
+            drive();
+            const auto cells = simulation.floor_plan().presence().size();
+            std::size_t closed = 0;
+            for (std::size_t cell = cells / 3; cell < cells && closed < 2; ++cell)
+                if (simulation.floor_plan().aisle_origin(int(cell)) &&
+                    simulation.disrupt({DisruptionKind::aisle_block, cell, true}))
+                    ++closed;
+            REQUIRE(closed > 0);
+            simulation.toggle_mover(0);
+            drive();
+            const auto &grid = simulation.floor_plan().grid();
+            simulation = changed_floor(
+                simulation,
+                std::get<Edit>(resize_floor(simulation.blueprint(), grid.width() + 1, grid.height())).floor);
+            REQUIRE(simulation.floor_plan().any_closed());
+            drive();
+            CHECK(departures.covered > 50);
+            CHECK(departures.possible > 50);
+        }
+}
+
+namespace {
+MotionSettings parking_traffic(MotionSettings motion) {
+    motion.parking_traffic = true;
+    return motion;
+}
+
+class SealedPassage {
+  public:
+    SealedPassage(const Blueprint &blueprint, Vec2 beneficiary_goal)
+        : floor_(blueprint), traffic_(floor_), fleet_(Simulation(blueprint).fleet()),
+          step_(detail::per_tick_settings(parking_traffic(on_graph(reciprocal(true))))) {
+        send(0, beneficiary_goal);
+    }
+
+    void send(std::size_t mover, Vec2 goal) {
+        auto now = goals();
+        now.set(fleet_.movers[mover], goal);
+    }
+    void stage(std::size_t mover, Vec2 place) {
+        auto &m = fleet_.movers[mover];
+        m.body.position = m.destination = place;
+        m.goal_source = GoalKind::parking_staging;
+    }
+    void place(std::size_t mover, Vec2 position) { fleet_.movers[mover].body.position = position; }
+    void drive(std::size_t mover, float speed) {
+        fleet_.movers[mover].body.velocity = {speed * step_.stop_speed, 0};
+    }
+    detail::RouteProgress &progress(std::size_t mover) { return fleet_.progress[mover]; }
+    bool yields(std::size_t mover) const { return fleet_.yields_to_cycle(mover); }
+    bool yields_still(std::size_t mover) const { return yields(mover) && fleet_.yields[mover]->arrived; }
+    Vec2 refuge(std::size_t mover) const { return fleet_.yields[mover]->route.route().back(); }
+    void wait_for_each_other(std::uint64_t ticks) { wait_along({{0, 1}, {1, 0}}, ticks); }
+    void wait_along(const std::vector<kinetra::DirectedEdge> &waits, std::uint64_t ticks) {
+        kinetra::WaitForGraph graph(fleet_.movers.size());
+        for (const auto &wait : waits)
+            graph.add_wait(wait.from, wait.to);
+        wait_in(graph, ticks);
+    }
+    std::string stored() const {
+        std::ostringstream out;
+        kinetra::StateWriter writer(out);
+        make_way_.store_state(writer);
+        make_way_.store_waits(writer, fleet_);
+        return out.str();
+    }
+    unsigned remedies(std::size_t mover) const {
+        std::istringstream lines(stored());
+        std::string line;
+        for (std::size_t waits = 0; std::getline(lines, line);)
+            if (line.starts_with("wait ") && waits++ == mover)
+                break;
+        std::istringstream words(line);
+        const std::vector<std::string> word{std::istream_iterator<std::string>(words), {}};
+        return word.size() > 5 ? unsigned(std::stoul(word[word.size() - 5])) : 0;
+    }
+    std::size_t trips() const {
+        std::istringstream lines(stored());
+        std::size_t trips = 0;
+        for (std::string line; std::getline(lines, line);)
+            trips += line.starts_with("makeway.trip 1");
+        return trips;
+    }
+    void switch_off() {
+        auto now = goals();
+        make_way_.forget_waits(now);
+    }
+    void store_and_restore() {
+        std::istringstream in(stored());
+        kinetra::StateReader reader(in);
+        make_way_ = {};
+        fleet_.yields.clear();
+        make_way_.restore_state(reader, fleet_.movers.size());
+        make_way_.restore_waits(reader, fleet_);
+    }
+    void steer() {
+        fleet_.controls.assign(fleet_.movers.size(), std::nullopt);
+        detail::MakeWay::steer_yields(floor_, fleet_, step_);
+    }
+    void coordinate_parking() { goals().coordinate_parking(); }
+    void arrive(std::size_t mover) {
+        auto &m = fleet_.movers[mover];
+        m.body.position = m.destination;
+        m.lifecycle = MoverLifecycle::idle;
+        m.route.stop();
+    }
+    void keep_with_a_product(std::size_t mover) { fleet_.movers[mover].product = 1; }
+    void wait_for(std::optional<std::size_t> holder, std::uint64_t ticks) {
+        kinetra::WaitForGraph graph(fleet_.movers.size());
+        if (holder)
+            graph.add_wait(0, *holder);
+        wait_in(graph, ticks);
+    }
+    void wait_in(const kinetra::WaitForGraph &graph, std::uint64_t ticks) {
+        for (std::uint64_t tick = 0; tick < ticks; ++tick) {
+            ++now_;
+            auto now = goals();
+            make_way_.observe(now, graph);
+            make_way_.update(now, {}, shuttle_, stalls_);
+        }
+    }
+    const Mover &mover(std::size_t index) const { return fleet_.movers[index]; }
+    bool makes_way(std::size_t index) const { return mover(index).goal_source == GoalKind::making_way; }
+    std::uint64_t retry() const { return step_.wait_retry; }
+
+  private:
+    detail::Goals goals() { return {floor_, fleet_, traffic_, passing_, log_, step_, now_}; }
+
+    detail::FloorPlan floor_;
+    detail::Traffic traffic_;
+    detail::PredictivePassing passing_;
+    detail::EventLog log_;
+    detail::Fleet fleet_;
+    detail::PerTickSettings step_;
+    detail::MakeWay make_way_;
+    detail::Shuttle shuttle_;
+    detail::StallDetector stalls_{fleet_.movers.size()};
+    std::uint64_t now_{};
+};
+
+Blueprint passage(float width, std::vector<Vec2> centers) {
+    Blueprint floor;
+    floor.name = "a passage with a bay and a side room";
+    floor.dimension = {2200, 200 + width};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"before the bay", {0, 0}, {1000, 200}}, {"past the bay", {1200, 0}, {600, 200}}};
+    for (std::size_t i = 0; i < centers.size(); ++i)
+        floor.movers.push_back(
+            {std::to_string(i), Model::apm4220, centers[i] - mover_spec(Model::apm4220).dimension / 2});
+    return floor;
+}
+}
+
+TEST_CASE("a mover that waits for its parking place makes way, and stays there while the place is taken") {
+    const Vec2 parking{1900, 100}, in_the_lane{1100, 300};
+    for (const bool taken : {true, false}) {
+        CAPTURE(taken);
+        SealedPassage scene(passage(200, {{900, 300}, parking, {2100, 100}}), {2100, 300});
+        if (taken)
+            scene.send(2, {1900, 300});
+        scene.stage(1, in_the_lane);
+        scene.wait_for(1, 1);
+        REQUIRE(scene.makes_way(1));
+        const Vec2 refuge = scene.mover(1).destination;
+        CHECK(kinetra::distance(refuge, in_the_lane) > 100);
+        scene.arrive(1);
+        scene.arrive(0);
+        scene.wait_for(std::nullopt, 3);
+        if (taken) {
+            CHECK(scene.mover(1).destination == refuge);
+            scene.arrive(1);
+            scene.wait_for(std::nullopt, 1);
+            CHECK(scene.mover(1).goal_source == GoalKind::parking_staging);
+        } else {
+            CHECK(scene.mover(1).destination == parking);
+            CHECK(scene.makes_way(1));
+        }
+    }
+}
+
+TEST_CASE("a mover whose trip out of the lane ends on the way still drives to its refuge") {
+    const Vec2 parking{1900, 100}, in_the_lane{1100, 300}, on_the_way{1100, 250};
+    SealedPassage scene(passage(200, {{900, 300}, parking, {2100, 100}}), {2100, 300});
+    scene.send(2, {1900, 300});
+    scene.stage(1, in_the_lane);
+    scene.wait_for(1, 1);
+    REQUIRE(scene.makes_way(1));
+    const Vec2 refuge = scene.mover(1).destination;
+    REQUIRE(kinetra::distance(refuge, on_the_way) > 100);
+    scene.place(1, on_the_way);
+    scene.send(0, {1900, 300});
+    scene.wait_for(std::nullopt, 3);
+    CHECK(scene.makes_way(1));
+    CHECK(scene.mover(1).moving());
+    CHECK(scene.mover(1).destination == refuge);
+    scene.arrive(1);
+    scene.wait_for(std::nullopt, 1);
+    CHECK(scene.mover(1).goal_source == GoalKind::parking_staging);
+    CHECK(scene.mover(1).body.position == refuge);
+}
+
+TEST_CASE("a mover that finds its refuge taken on the way goes on to its parking place") {
+    const Vec2 parking{1900, 100}, in_the_lane{1100, 300};
+    SealedPassage scene(passage(200, {{900, 300}, parking, {2100, 100}, {300, 300}}), {2100, 300});
+    scene.send(2, {1900, 300});
+    scene.stage(1, in_the_lane);
+    scene.wait_for(1, 1);
+    REQUIRE(scene.makes_way(1));
+    scene.place(3, scene.mover(1).destination);
+    scene.wait_for(std::nullopt, 1);
+    REQUIRE(scene.mover(1).destination == in_the_lane);
+    scene.arrive(1);
+    scene.send(0, {300, 300});
+    scene.wait_for(std::nullopt, 3);
+    CHECK(scene.makes_way(1));
+    CHECK(scene.mover(1).destination == parking);
+}
+
+TEST_CASE("a seal that lasts asks the mover that holds, not the nearest parked one on the route") {
+    SealedPassage scene(passage(400, {{900, 500}, {1100, 300}, {1100, 500}}), {1700, 500});
+    scene.keep_with_a_product(2);
+    scene.wait_for(1, 1);
+    CHECK_FALSE(scene.makes_way(1));
+    scene.wait_for(1, scene.retry());
+    CHECK(scene.makes_way(1));
+}
+
+TEST_CASE("a mover that made way while its parking place was taken drives home once the place is free") {
+    const Vec2 parking{1900, 100}, in_the_lane{1100, 300};
+    SealedPassage scene(passage(200, {{900, 300}, parking, {2100, 100}}), {2100, 300});
+    scene.send(2, {1900, 300});
+    scene.stage(1, in_the_lane);
+    scene.wait_for(1, 1);
+    REQUIRE(scene.makes_way(1));
+    const Vec2 refuge = scene.mover(1).destination;
+    scene.arrive(1);
+    scene.arrive(0);
+    scene.wait_for(std::nullopt, 3);
+    scene.arrive(1);
+    scene.wait_for(std::nullopt, 1);
+    REQUIRE(scene.mover(1).goal_source == GoalKind::parking_staging);
+    scene.coordinate_parking();
+    CHECK(scene.mover(1).destination == refuge);
+    scene.arrive(2);
+    scene.coordinate_parking();
+    CHECK(scene.mover(1).destination == parking);
+    CHECK(scene.mover(1).goal_source == GoalKind::automatic);
+    CHECK(scene.mover(1).moving());
+}
+
+TEST_CASE(
+    "a mover held while it yields to a cycle stands still, and both reach their goal once it is freed") {
+    auto simulation = corridor(on_graph(reciprocal(true)));
+    drive_until_yielding(simulation);
+    const std::size_t yielder = simulation.fleet().yields_to_cycle(0) ? 0 : 1;
+    const std::vector<Vec2> goals{simulation.fleet().movers[0].destination,
+                                  simulation.fleet().movers[1].destination};
+    for (int tick = 0; tick < 100; ++tick)
+        simulation.tick();
+    simulation.toggle_mover(yielder);
+    const auto held_at = simulation.fleet().movers[yielder].body.position;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        REQUIRE(simulation.fleet().movers[yielder].body.position == held_at);
+    }
+    simulation.toggle_mover(yielder);
+    for (int tick = 0; tick < 12000; ++tick)
+        simulation.tick();
+    for (const std::size_t i : {0U, 1U}) {
+        CAPTURE(i);
+        CHECK_FALSE(simulation.fleet().movers[i].moving());
+        CHECK(kinetra::distance(simulation.fleet().movers[i].body.position, goals[i]) < 1);
+    }
+    CHECK(yielding(simulation) == 0);
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE(
+    "a new goal for a mover that yields to a cycle ends the yielding, and the mover reaches that goal") {
+    auto simulation = corridor(on_graph(reciprocal(true)));
+    drive_until_yielding(simulation);
+    const std::size_t yielder = simulation.fleet().yields_to_cycle(0) ? 0 : 1;
+    const Vec2 behind = yielder == 0 ? Vec2{300, 300} : Vec2{1900, 1100};
+    REQUIRE(simulation.move_to(yielder, behind));
+    CHECK_FALSE(simulation.fleet().yields_to_cycle(yielder));
+    const Vec2 goal = simulation.fleet().movers[yielder].destination;
+    for (int tick = 0; tick < 12000 && simulation.fleet().movers[yielder].moving(); ++tick) {
+        simulation.tick();
+        REQUIRE(simulation.fleet().movers[yielder].destination == goal);
+    }
+    CHECK_FALSE(simulation.fleet().movers[yielder].moving());
+    CHECK(kinetra::distance(simulation.fleet().movers[yielder].body.position, goal) < 1);
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("two shuttles through one corridor go on turning on the wait-for graph") {
+    auto blueprint = load_blueprint(test::showcase_blueprint("corridor-passing"));
+    Simulation simulation(blueprint);
+    simulation.set_workload(false);
+    simulation.configure_motion(on_graph(reciprocal(true)));
+    REQUIRE(simulation.shuttle(0, {1900, 700}));
+    REQUIRE(simulation.shuttle(1, {300, 700}));
+    simulation.run();
+    Observed observed;
+    std::vector<std::size_t> turns(2);
+    std::size_t yields = 0;
+    for (int tick = 0; tick < 96000; ++tick) {
+        const std::vector<Vec2> before{simulation.fleet().movers[0].destination,
+                                       simulation.fleet().movers[1].destination};
+        observed.tick(simulation);
+        yields += yielding(simulation);
+        for (const std::size_t i : {0U, 1U})
+            turns[i] += simulation.fleet().movers[i].destination == before[i] ? 0U : 1U;
+    }
+    CHECK(yields > 0);
+    CHECK(turns[0] >= 6);
+    CHECK(turns[1] >= 6);
+    CHECK(observed.planning.cycles().late == 0);
+    CHECK(observed.planning.longest_standstill() <= 10);
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("a remedy that finds nothing is tried again every 0.15 s, whatever the steps per second") {
+    for (const unsigned rate : {200U, 400U, 800U, 1600U}) {
+        CAPTURE(rate);
+        Blueprint floor;
+        floor.name = "a lane without a refuge";
+        floor.dimension = {1400, 200};
+        floor.cell_size = {200, 200};
+        floor.mover_max_extent = 155;
+        floor.producer_max_queue = 2;
+        const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+        floor.movers = {{"waiting", Model::apm4220, Vec2{100, 100} - half},
+                        {"parked", Model::apm4220, Vec2{700, 100} - half}};
+        Simulation simulation(floor);
+        simulation.set_workload(false);
+        simulation.record_events(true);
+        auto motion = on_graph(reciprocal(true));
+        motion.steps_per_second = rate;
+        simulation.configure_motion(motion);
+        REQUIRE(simulation.move_to(0, {1300, 100}));
+        simulation.run();
+        for (unsigned tick = 0; tick < 6 * rate; ++tick)
+            simulation.tick();
+        std::vector<std::uint64_t> tried;
+        for (const auto &event : simulation.event_log().events())
+            if (event.kind == EventKind::make_way_unavailable)
+                tried.push_back(event.tick);
+        REQUIRE(tried.size() > 10);
+        for (std::size_t i = 1; i < tried.size(); ++i)
+            CHECK(tried[i] - tried[i - 1] == std::uint64_t(std::lround(0.15 * rate)));
+        CHECK(simulation.fleet().movers[1].body.position == Vec2{700, 100});
+    }
+}
+
+TEST_CASE("a head-on pair is parted within a second at every number of steps per second") {
+    for (const unsigned rate : {200U, 400U, 1600U}) {
+        CAPTURE(rate);
+        auto motion = on_graph(reciprocal(true));
+        motion.steps_per_second = rate;
+        auto simulation = corridor(motion);
+        Observed observed;
+        for (unsigned tick = 0; tick < 20 * rate; ++tick)
+            observed.tick(simulation);
+        CHECK(observed.planning.cycles().found > 0);
+        CHECK(observed.planning.cycles().late == 0);
+        CHECK_FALSE(simulation.fleet().movers[0].moving());
+        CHECK_FALSE(simulation.fleet().movers[1].moving());
+        CHECK(simulation.motion().collisions() == 0);
+    }
+}
+
+namespace {
+bool has_detour_through_a_gap(Model model, float cell, bool along_x, bool for_box) {
+    const auto turned = [along_x](Vec2 v) { return along_x ? Vec2{v.y, v.x} : v; };
+    Blueprint floor;
+    floor.name = "a wall with a gap of one cell";
+    floor.dimension = {7 * cell, 7 * cell};
+    floor.cell_size = {cell, cell};
+    floor.mover_max_extent = 240;
+    floor.producer_max_queue = 2;
+    const Vec2 wall_size = turned({3 * cell, cell});
+    const std::vector<Vec2> walls{turned({0, 3 * cell}), turned({4 * cell, 3 * cell})};
+    floor.zones = {{"before the gap", walls[0], wall_size}, {"past the gap", walls[1], wall_size}};
+    const Vec2 size = mover_spec(model).dimension;
+    const Vec2 from{1.5f * cell, 1.5f * cell}, to = turned({1.5f * cell, 5.5f * cell});
+    floor.movers = {{"mover", model, from - size / 2}};
+    auto fleet = Simulation(floor).fleet();
+    auto &mover = fleet.movers[0];
+    mover.destination = to;
+    mover.lifecycle = MoverLifecycle::moving;
+    auto motion = reciprocal(true);
+    motion.planning.detour_clearance = for_box;
+    detail::recover_route(detail::FloorPlan(floor), fleet, detail::per_tick_settings(motion), 0);
+    if (!mover.detour)
+        return false;
+    CHECK(kinetra::distance(mover.route.route().back(), to) < 0.1f);
+    if (!for_box)
+        return true;
+    for (const Vec2 corner : walls) {
+        kinetra::Body wall;
+        wall.half_extents = wall_size / 2;
+        wall.position = corner + wall_size / 2;
+        CHECK_FALSE(kinetra::swept_path_overlaps(from, mover.route.route(), size / 2, wall));
+    }
+    return true;
+}
+}
+
+TEST_CASE("a detour for the mover's box takes a gap that fits the box, and none that does not") {
+    REQUIRE(mover_spec(Model::apm4350).dimension == Vec2{155, 235});
+    CHECK_FALSE(has_detour_through_a_gap(Model::apm4350, 240, false, false));
+    CHECK(has_detour_through_a_gap(Model::apm4350, 240, false, true));
+    CHECK_FALSE(has_detour_through_a_gap(Model::apm4350, 240, true, true));
+}
+
+TEST_CASE("a detour planned for the mover's box goes wherever one planned with a radius goes") {
+    for (const Model model : {Model::apm4220, Model::apm4330})
+        for (const float cell : {200.f, 240.f})
+            for (const bool along_x : {false, true}) {
+                CAPTURE(int(model));
+                CAPTURE(cell);
+                CAPTURE(along_x);
+                REQUIRE(has_detour_through_a_gap(model, cell, along_x, false));
+                CHECK(has_detour_through_a_gap(model, cell, along_x, true));
+            }
+}
+
+namespace {
+bool has_detour_along_the_edge(Model model, bool far_edge, bool touching) {
+    Blueprint floor;
+    floor.name = "a wall that leaves one cell along the edge of the floor";
+    floor.dimension = {1400, 1400};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 240;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"wall", {far_edge ? 0.f : 200.f, 600}, {1200, 200}}};
+    const Vec2 size = mover_spec(model).dimension, half = size / 2;
+    const float beside = touching ? half.x : 300;
+    const Vec2 from{far_edge ? 1400 - beside : beside, 300}, to{from.x, 1100};
+    floor.movers = {{"mover", model, from - half}};
+    auto fleet = Simulation(floor).fleet();
+    auto &mover = fleet.movers[0];
+    mover.destination = to;
+    mover.lifecycle = MoverLifecycle::moving;
+    auto motion = reciprocal(true);
+    motion.planning.detour_clearance = true;
+    detail::recover_route(detail::FloorPlan(floor), fleet, detail::per_tick_settings(motion), 0);
+    for (const Vec2 corner : mover.route.route()) {
+        CHECK(corner.x >= half.x);
+        CHECK(corner.x <= 1400 - half.x);
+    }
+    return mover.detour;
+}
+}
+
+TEST_CASE("a detour for the mover's box runs along the edge of the floor, and never over it") {
+    REQUIRE(mover_spec(Model::apm4550).dimension.x > 200);
+    for (const bool far_edge : {false, true})
+        for (const bool touching : {false, true}) {
+            CAPTURE(far_edge);
+            CAPTURE(touching);
+            CHECK(has_detour_along_the_edge(Model::apm4330, far_edge, touching));
+            CHECK_FALSE(has_detour_along_the_edge(Model::apm4550, far_edge, touching));
+        }
+}
+
+namespace {
+struct Meddled {
+    std::size_t yields{};
+    std::uint64_t contacts{};
+    std::vector<std::uint64_t> fingerprints;
+};
+
+Meddled meddle_with(Simulation simulation, std::uint32_t seed) {
+    std::mt19937 random(seed);
+    const auto draw = [&random](std::size_t count) { return std::size_t(random()) % count; };
+    Meddled result;
+    for (int tick = 0; tick < 8000; ++tick) {
+        if (tick % 97 == 0) {
+            const auto count = simulation.fleet().movers.size();
+            std::size_t mover = draw(count);
+            for (std::size_t i = 0; i < count; ++i)
+                if (simulation.fleet().yields_to_cycle(i))
+                    mover = i;
+            const std::size_t action = draw(5);
+            const float x = float(draw(1000)) / 1000, y = float(draw(1000)) / 1000;
+            const Vec2 size = simulation.blueprint().dimension;
+            if (action <= 1)
+                simulation.toggle_mover(mover);
+            else if (action == 2)
+                simulation.move_to(mover, {size.x * x, size.y * y});
+            else if (action == 3) {
+                auto motion = simulation.motion_settings();
+                motion.planning.wait_for_graph = !motion.planning.wait_for_graph;
+                simulation.configure_motion(motion);
+            } else {
+                auto motion = simulation.motion_settings();
+                motion.make_way = !motion.make_way;
+                motion.parking_traffic = !motion.parking_traffic;
+                simulation.configure_motion(motion);
+            }
+        }
+        const auto before = simulation.fleet().movers;
+        simulation.tick();
+        result.yields += yielding(simulation);
+        if (!simulation.motion_settings().planning.wait_for_graph)
+            REQUIRE(yielding(simulation) == 0);
+        for (std::size_t i = 0; i < before.size(); ++i)
+            if (before[i].operator_held)
+                REQUIRE(simulation.fleet().movers[i].body.position == before[i].body.position);
+        if (tick % 1000 == 0)
+            result.fingerprints.push_back(simulation.fingerprint());
+    }
+    result.contacts = simulation.motion().collisions();
+    return result;
+}
+}
+
+TEST_CASE(
+    "holding, freeing, sending and switching while movers yield moves no held mover and causes no contact") {
+    std::size_t yields = 0;
+    for (const std::uint32_t seed : {1U, 2U, 3U, 4U}) {
+        CAPTURE(seed);
+        auto motion = on_graph(every_policy());
+        motion.corridor_traffic = motion.right_of_way = motion.predictive_passing = false;
+        Simulation shuttles(load_blueprint(test::showcase_blueprint("corridor-passing")), seed);
+        shuttles.set_workload(false);
+        shuttles.configure_motion(motion);
+        REQUIRE(shuttles.shuttle(0, {1900, 700}));
+        REQUIRE(shuttles.shuttle(1, {300, 700}));
+        shuttles.run();
+        for (const auto &simulation : {shuttles, factory(on_graph(every_policy()), seed)}) {
+            const auto once = meddle_with(simulation, seed);
+            CHECK(once.contacts == 0);
+            yields += once.yields;
+            CHECK(meddle_with(simulation, seed).fingerprints == once.fingerprints);
+        }
+    }
+    CHECK(yields > 1000);
+}
+
+namespace {
+Simulation on_two_lanes(float length, const std::vector<Vec2> &starts, const std::vector<Vec2> &goals) {
+    Blueprint floor;
+    floor.name = "movers on two lanes";
+    floor.dimension = {length, 400};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    for (std::size_t i = 0; i < starts.size(); ++i)
+        floor.movers.push_back(
+            {std::to_string(i), Model::apm4330, starts[i] - mover_spec(Model::apm4330).dimension / 2});
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(on_graph(reciprocal(true)));
+    for (std::size_t i = 0; i < goals.size(); ++i)
+        REQUIRE(simulation.move_to(i, goals[i]));
+    simulation.run();
+    return simulation;
+}
+
+Simulation yielding_into_a_third() {
+    return on_two_lanes(1000, {{300, 300}, {100, 300}, {100, 100}, {700, 300}},
+                        {{300, 100}, {900, 100}, {500, 100}, {100, 100}});
+}
+
+Simulation meeting_the_one_let_pass() {
+    return on_two_lanes(1200, {{1100, 300}, {900, 300}, {700, 300}, {900, 100}, {1100, 100}},
+                        {{700, 300}, {500, 100}, {1100, 100}, {900, 100}, {100, 300}});
+}
+
+std::size_t most_yields_for_one(const Simulation &simulation) {
+    std::vector<std::size_t> yields(simulation.fleet().movers.size());
+    for (const auto &yield : simulation.fleet().yields)
+        if (yield)
+            ++yields[yield->beneficiary];
+    return *std::ranges::max_element(yields);
+}
+
+std::string stored(const Simulation &simulation) {
+    std::ostringstream out;
+    simulation.store(out);
+    return out.str();
+}
+}
+
+TEST_CASE("a cycle whose remedy runs into a third mover is tried again until its movers progress") {
+    auto simulation = yielding_into_a_third();
+    Observed observed;
+    for (int tick = 0; tick < 4000; ++tick)
+        observed.tick(simulation);
+    CHECK(observed.planning.cycles().found > 0);
+    CHECK(observed.planning.cycles().late == 0);
+    CHECK(observed.planning.longest_standstill() < 1);
+    for (const auto &mover : simulation.fleet().movers)
+        CHECK_FALSE(mover.moving());
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("a snapshot at any tick of a wait that is still open goes on as the run does") {
+    auto simulation = yielding_into_a_third();
+    std::size_t open = 0;
+    for (int tick = 0; tick < 1600; ++tick) {
+        simulation.tick();
+        const auto text = stored(simulation);
+        if (tick % 5 != 0 || text.find("\nwait 1 ") == std::string::npos)
+            continue;
+        CAPTURE(tick);
+        ++open;
+        std::istringstream in(text);
+        auto again = Simulation::restored(in);
+        REQUIRE(stored(again) == text);
+        auto ran_on = simulation;
+        for (int i = 0; i < 100; ++i) {
+            ran_on.tick();
+            again.tick();
+        }
+        REQUIRE(stored(again) == stored(ran_on));
+    }
+    CHECK(open > 0);
+}
+
+TEST_CASE("a mover that meets the one being let pass yields to it too, and all reach their goal") {
+    auto simulation = meeting_the_one_let_pass();
+    Observed observed;
+    std::size_t most = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        observed.tick(simulation);
+        most = std::max(most, most_yields_for_one(simulation));
+    }
+    CHECK(most == 2);
+    CHECK(observed.planning.cycles().found > 0);
+    CHECK(observed.planning.cycles().late == 0);
+    for (const auto &mover : simulation.fleet().movers)
+        CHECK_FALSE(mover.moving());
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+namespace {
+void goes_on_after_a_snapshot(const Simulation &simulation) {
+    CAPTURE(simulation.ticks());
+    const auto text = stored(simulation);
+    std::istringstream in(text);
+    auto again = Simulation::restored(in);
+    REQUIRE(stored(again) == text);
+    auto ran_on = simulation;
+    for (int i = 0; i < 600; ++i) {
+        ran_on.tick();
+        again.tick();
+    }
+    REQUIRE(stored(again) == stored(ran_on));
+}
+
+bool rests(const Simulation &simulation) {
+    std::istringstream lines(stored(simulation));
+    for (std::string line; std::getline(lines, line);) {
+        if (!line.starts_with("wait 1 "))
+            continue;
+        std::istringstream words(line);
+        const std::vector<std::string> word{std::istream_iterator<std::string>(words), {}};
+        REQUIRE(word.size() > 4);
+        if (std::stoull(word[word.size() - 4]) > simulation.ticks())
+            return true;
+    }
+    return false;
+}
+}
+
+TEST_CASE("a snapshot while two movers yield to one goes on as the run does") {
+    auto simulation = meeting_the_one_let_pass();
+    std::size_t twice = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        if (most_yields_for_one(simulation) == 2 && twice++ % 40 == 0)
+            goes_on_after_a_snapshot(simulation);
+    }
+    CHECK(twice > 0);
+}
+
+namespace {
+Simulation with_one_row_more(const Simulation &simulation) {
+    const auto &grid = simulation.floor_plan().grid();
+    return changed_floor(
+        simulation,
+        std::get<Edit>(resize_floor(simulation.blueprint(), grid.width(), grid.height() + 1)).floor);
+}
+
+void goes_on_after_a_floor_change(const Simulation &simulation) {
+    CAPTURE(simulation.ticks());
+    auto changed = with_one_row_more(simulation);
+    REQUIRE(changed.floor_changes().size() == 1);
+    CHECK(yielding(changed) == 0);
+    const auto &movers = simulation.fleet().movers;
+    for (std::size_t i = 0; i < movers.size(); ++i)
+        CHECK(changed.fleet().movers[i].destination == movers[i].destination);
+    const auto text = stored(changed);
+    std::istringstream in(text);
+    auto again = Simulation::restored(in);
+    REQUIRE(stored(again) == text);
+    CHECK(again.floor_changes() == changed.floor_changes());
+    for (int tick = 0; tick < 4000; ++tick) {
+        changed.tick();
+        again.tick();
+    }
+    CHECK(stored(again) == stored(changed));
+    CHECK(changed.motion().contact_ticks() == 0);
+    for (std::size_t i = 0; i < movers.size(); ++i) {
+        CAPTURE(i);
+        const auto &mover = changed.fleet().movers[i];
+        CHECK_FALSE(mover.moving());
+        CHECK(kinetra::distance(mover.body.position, movers[i].destination) < 1);
+    }
+}
+}
+
+TEST_CASE("a floor change during a yield and during a second yield lets every mover reach its own goal") {
+    auto simulation = meeting_the_one_let_pass();
+    std::size_t during_one = 0, during_two = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        const auto most = most_yields_for_one(simulation);
+        if ((most == 1 && during_one++ % 160 == 0) || (most == 2 && during_two++ % 160 == 0))
+            goes_on_after_a_floor_change(simulation);
+    }
+    CHECK(during_one > 0);
+    CHECK(during_two > 0);
+}
+
+TEST_CASE("on the wait-for graph a mover that makes way at a floor change has its own place as its goal") {
+    auto simulation = corridor(on_graph(reciprocal(true)), 1043.5f);
+    while (simulation.fleet().movers[0].goal_source != GoalKind::making_way) {
+        REQUIRE(simulation.ticks() < 2000);
+        simulation.tick();
+    }
+    for (int tick = 0; tick < 20; ++tick)
+        simulation.tick();
+    REQUIRE(simulation.fleet().movers[0].goal_source == GoalKind::making_way);
+    REQUIRE(simulation.fleet().movers[0].destination != simulation.fleet().movers[0].parking);
+    const auto goal = simulation.fleet().movers[1].destination;
+    auto changed = with_one_row_more(simulation);
+    CHECK(changed.fleet().movers[0].destination == changed.fleet().movers[0].parking);
+    CHECK(changed.fleet().movers[0].goal_source == GoalKind::automatic);
+    std::istringstream in(stored(changed));
+    auto again = Simulation::restored(in);
+    for (int tick = 0; tick < 6000; ++tick) {
+        changed.tick();
+        again.tick();
+    }
+    CHECK(stored(again) == stored(changed));
+    CHECK_FALSE(changed.fleet().movers[1].moving());
+    CHECK(kinetra::distance(changed.fleet().movers[1].body.position, goal) < 1);
+    CHECK(changed.motion().contact_ticks() == 0);
+}
+
+TEST_CASE("a mover deleted during a yield, whichever one it is, leaves the others their goals") {
+    auto floor = load_blueprint(test::showcase_blueprint("corridor-passing"));
+    floor.movers.insert(floor.movers.begin(),
+                        {"idle", Model::apm4220, Vec2{100, 1100} - mover_spec(Model::apm4220).dimension / 2});
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(on_graph(reciprocal(true)));
+    REQUIRE(simulation.move_to(1, {1900, 700}));
+    REQUIRE(simulation.move_to(2, {300, 700}));
+    simulation.run();
+    const auto &movers = simulation.fleet().movers;
+    std::size_t changes = 0, yields = 0;
+    while (movers[1].moving() || movers[2].moving()) {
+        REQUIRE(simulation.ticks() < 8000);
+        simulation.tick();
+        if (yielding(simulation) == 0 || yields++ % 100 != 0)
+            continue;
+        for (std::size_t gone = 0; gone < movers.size(); ++gone) {
+            CAPTURE(simulation.ticks());
+            CAPTURE(gone);
+            auto left = movers;
+            left.erase(left.begin() + std::ptrdiff_t(gone));
+            auto fewer = simulation.blueprint();
+            fewer.movers.erase(fewer.movers.begin() + std::ptrdiff_t(gone));
+            auto changed = changed_floor(simulation, std::move(fewer));
+            ++changes;
+            CHECK(yielding(changed) == 0);
+            std::istringstream in(stored(changed));
+            auto again = Simulation::restored(in);
+            for (int tick = 0; tick < 6000; ++tick) {
+                changed.tick();
+                again.tick();
+            }
+            CHECK(stored(again) == stored(changed));
+            CHECK(changed.motion().contact_ticks() == 0);
+            REQUIRE(changed.fleet().movers.size() == left.size());
+            for (std::size_t i = 0; i < left.size(); ++i) {
+                CHECK_FALSE(changed.fleet().movers[i].moving());
+                CHECK(kinetra::distance(changed.fleet().movers[i].body.position, left[i].destination) < 1);
+            }
+        }
+    }
+    CHECK(changes >= 9);
+}
+
+TEST_CASE("a snapshot in the tick in which a yield has cleared goes on as the run does") {
+    auto simulation = meeting_the_one_let_pass();
+    std::size_t cleared = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        if (std::ranges::any_of(simulation.fleet().yields,
+                                [](const auto &yield) { return yield && yield->cleared; })) {
+            ++cleared;
+            goes_on_after_a_snapshot(simulation);
+        }
+    }
+    CHECK(cleared > 0);
+}
+
+TEST_CASE("a snapshot while movers rest from their remedies goes on as the run does") {
+    auto simulation = on_two_lanes(1000, {{300, 100}, {900, 100}, {900, 300}, {500, 300}},
+                                   {{900, 100}, {100, 300}, {300, 100}, {500, 300}});
+    std::size_t resting = 0;
+    for (int tick = 0; tick < 6000 && resting < 4; ++tick) {
+        simulation.tick();
+        if (tick % 100 == 0 && rests(simulation)) {
+            ++resting;
+            goes_on_after_a_snapshot(simulation);
+        }
+    }
+    CHECK(resting > 0);
+}
+
+TEST_CASE("one member of each cycle yields in the tick the cycle closes, and all reach their goal") {
+    Blueprint floor;
+    floor.name = "two lanes with a bay each";
+    floor.dimension = {1400, 1000};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"northwest", {0, 200}, {600, 200}},
+                   {"northeast", {1200, 200}, {200, 200}},
+                   {"between", {0, 400}, {1400, 200}},
+                   {"southwest", {0, 600}, {600, 200}},
+                   {"southeast", {1200, 600}, {200, 200}}};
+    const std::vector<Vec2> starts{{100, 100}, {1300, 100}, {100, 900}, {1300, 900}};
+    for (std::size_t i = 0; i < starts.size(); ++i)
+        floor.movers.push_back(
+            {std::to_string(i), Model::apm4330, starts[i] - mover_spec(Model::apm4330).dimension / 2});
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(on_graph(reciprocal(true)));
+    for (const std::size_t i : {0U, 1U, 2U, 3U})
+        REQUIRE(simulation.move_to(i, starts[i ^ 1U]));
+    simulation.run();
+    std::vector<std::uint64_t> closed(2), yielded(2);
+    for (int tick = 0; tick < 6000; ++tick) {
+        simulation.tick();
+        for (const auto &cycle : simulation.wait_graph().cycles())
+            if (auto &first = closed[cycle.front() / 2]; first == 0)
+                first = simulation.ticks();
+        for (const std::size_t lane : {0U, 1U}) {
+            const bool west = simulation.fleet().yields_to_cycle(2 * lane),
+                       east = simulation.fleet().yields_to_cycle(2 * lane + 1);
+            REQUIRE_FALSE((west && east));
+            if ((west || east) && yielded[lane] == 0)
+                yielded[lane] = simulation.ticks();
+        }
+    }
+    CHECK(closed[0] > 0);
+    CHECK(closed[1] > 0);
+    CHECK(yielded == closed);
+    for (const std::size_t i : {0U, 1U, 2U, 3U})
+        CHECK_FALSE(simulation.fleet().movers[i].moving());
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+namespace {
+SealedPassage head_on_after_a_remedy(float width = 400) {
+    SealedPassage scene(passage(width, {{900, 300}, {1100, 300}, {2100, 100}}), {2100, 300});
+    scene.send(1, {100, 300});
+    scene.wait_for_each_other(1);
+    for (std::uint64_t tick = 0; tick < 4 * scene.retry() && !scene.yields(1); ++tick)
+        scene.wait_for_each_other(1);
+    REQUIRE(scene.yields(1));
+    REQUIRE_FALSE(scene.yields(0));
+    return scene;
+}
+
+bool yields_within(SealedPassage &scene, std::size_t mover, std::uint64_t ticks) {
+    for (std::uint64_t tick = 0; tick < ticks; ++tick) {
+        scene.wait_for(std::nullopt, 1);
+        if (scene.yields(mover))
+            return true;
+    }
+    return false;
+}
+
+bool yields_along(const std::vector<kinetra::DirectedEdge> &waits, SealedPassage &scene, std::size_t mover,
+                  std::uint64_t ticks) {
+    for (std::uint64_t tick = 0; tick < ticks && !scene.yields(mover); ++tick)
+        scene.wait_along(waits, 1);
+    return scene.yields(mover);
+}
+
+void let_the_remedy_fail(SealedPassage &scene) {
+    for (std::uint64_t tick = 0; scene.yields(1); ++tick) {
+        REQUIRE(tick < 4 * scene.retry());
+        scene.wait_for(std::nullopt, 1);
+    }
+}
+}
+
+TEST_CASE("after a remedy that failed the holder is asked next, as long as it stands where it stood") {
+    auto scene = head_on_after_a_remedy();
+    let_the_remedy_fail(scene);
+    CHECK(yields_within(scene, 0, 4 * scene.retry()));
+}
+
+TEST_CASE("after a remedy that failed nobody is asked once the holder or the mover itself has moved on") {
+    for (const std::size_t moved_on : {0U, 1U})
+        for (const bool waits_again : {false, true}) {
+            CAPTURE(moved_on);
+            CAPTURE(waits_again);
+            auto scene = head_on_after_a_remedy();
+            let_the_remedy_fail(scene);
+            scene.place(moved_on,
+                        scene.mover(moved_on).body.position + Vec2{moved_on == 0 ? -50.f : 50.f, 0});
+            if (waits_again)
+                scene.wait_for(2, 1);
+            CHECK_FALSE(yields_within(scene, 0, 8 * scene.retry()));
+        }
+}
+
+TEST_CASE("after a remedy that failed nobody is asked while the holder or the mover itself drives") {
+    for (const std::size_t driving : {0U, 1U}) {
+        CAPTURE(driving);
+        auto scene = head_on_after_a_remedy();
+        let_the_remedy_fail(scene);
+        scene.drive(driving, 1.5f);
+        CHECK_FALSE(yields_within(scene, 0, 8 * scene.retry()));
+        CHECK_FALSE(scene.yields(1));
+        scene.drive(driving, 0.5f);
+        CHECK(yields_within(scene, 0, 4 * scene.retry()));
+    }
+}
+
+namespace {
+SealedPassage another_meets_the_one_let_pass(bool arrived) {
+    auto scene = head_on_after_a_remedy(200);
+    scene.place(1, arrived ? scene.refuge(1) : Vec2{1100, 250});
+    if (!arrived)
+        scene.drive(1, 2);
+    scene.steer();
+    REQUIRE(scene.yields_still(1) == arrived);
+    scene.place(2, {1500, 300});
+    scene.send(2, {100, 300});
+    return scene;
+}
+}
+
+TEST_CASE("a second mover yields at once when it meets the one that is let pass, also after a snapshot") {
+    for (const bool arrived : {false, true}) {
+        CAPTURE(arrived);
+        std::vector<std::string> states;
+        for (const bool restored : {false, true}) {
+            auto scene = another_meets_the_one_let_pass(arrived);
+            REQUIRE(yields_along({{0, 2}, {2, 0}}, scene, 2, 1));
+            CHECK(scene.yields(1));
+            CHECK_FALSE(scene.yields(0));
+            if (restored)
+                scene.store_and_restore();
+            for (std::uint64_t tick = 0; tick < 6 * scene.retry(); ++tick) {
+                scene.wait_for(std::nullopt, 1);
+                scene.steer();
+            }
+            states.push_back(scene.stored());
+        }
+        CHECK(states[0] == states[1]);
+    }
+}
+
+TEST_CASE("in one cycle with a mover on its way aside nobody else is asked, and somebody is once it stands") {
+    const std::vector<kinetra::DirectedEdge> waits{{0, 2}, {0, 1}, {1, 0}, {2, 0}};
+    auto on_its_way = another_meets_the_one_let_pass(false);
+    on_its_way.wait_for(std::nullopt, on_its_way.retry());
+    CHECK_FALSE(yields_along(waits, on_its_way, 2, on_its_way.retry() - 1));
+    CHECK(on_its_way.yields(1));
+    auto standing = another_meets_the_one_let_pass(true);
+    standing.wait_for(std::nullopt, standing.retry());
+    CHECK(yields_along(waits, standing, 2, 1));
+    CHECK(standing.yields(1));
+}
+
+TEST_CASE("while only the mover that stands aside holds the one it lets pass, nothing new is tried") {
+    auto scene = head_on_after_a_remedy(200);
+    const Vec2 refuge = scene.refuge(1);
+    scene.place(1, refuge);
+    scene.steer();
+    scene.wait_for(std::nullopt, 2 * scene.retry());
+    scene.progress(0).best_remaining = 1;
+    for (std::uint64_t tick = 0; tick < 3 * scene.retry(); ++tick) {
+        scene.place(1, refuge - Vec2{0, (tick / 10) % 2 == 0 ? 15.f : 0.f});
+        scene.wait_for_each_other(1);
+        REQUIRE(scene.yields_still(1));
+        REQUIRE_FALSE(scene.yields(0));
+        REQUIRE(scene.progress(0).best_remaining == 1);
+    }
+}
+
+TEST_CASE("a mover let pass by a second is let pass by another once the first yield has ended") {
+    auto scene = another_meets_the_one_let_pass(true);
+    REQUIRE(yields_along({{0, 2}, {2, 0}}, scene, 2, 1));
+    scene.place(2, scene.refuge(2));
+    scene.steer();
+    scene.send(1, {100, 300});
+    REQUIRE_FALSE(scene.yields(1));
+    scene.place(1, {1100, 300});
+    scene.wait_for(std::nullopt, scene.retry());
+    REQUIRE(scene.yields(2));
+    CHECK(yields_along({{0, 1}, {1, 0}}, scene, 1, scene.retry()));
+    CHECK(scene.yields(2));
+    CHECK(scene.trips() == 2);
+}
+
+TEST_CASE("a second yield that a new goal ended leaves nothing behind when the mover yields again") {
+    auto scene = another_meets_the_one_let_pass(true);
+    REQUIRE(yields_along({{0, 2}, {2, 0}}, scene, 2, 1));
+    scene.place(2, scene.refuge(2));
+    scene.steer();
+    scene.send(1, {100, 300});
+    scene.place(1, {500, 300});
+    scene.wait_for(std::nullopt, scene.retry());
+    REQUIRE(scene.trips() == 1);
+    scene.send(2, {100, 300});
+    scene.place(2, {1500, 300});
+    REQUIRE_FALSE(scene.yields(2));
+    REQUIRE(yields_along({{0, 2}, {2, 0}}, scene, 2, 1));
+    CHECK(scene.trips() == 1);
+}
+
+TEST_CASE("switching the wait-for graph off forgets the first and the second yield") {
+    auto scene = another_meets_the_one_let_pass(true);
+    REQUIRE(yields_along({{0, 2}, {2, 0}}, scene, 2, 1));
+    REQUIRE(scene.trips() == 2);
+    scene.switch_off();
+    CHECK_FALSE(scene.yields(1));
+    CHECK_FALSE(scene.yields(2));
+    CHECK(scene.trips() == 0);
+}
+
+TEST_CASE("a seal whose remedies keep failing is left alone longer and longer") {
+    const Vec2 in_the_lane{1100, 300};
+    SealedPassage scene(passage(200, {{900, 300}, {1900, 100}, {2100, 100}}), {2100, 300});
+    scene.stage(1, in_the_lane);
+    std::vector<std::uint64_t> begun;
+    for (std::uint64_t tick = 0; tick < 12000; ++tick) {
+        scene.wait_for(1, 1);
+        if (!scene.makes_way(1))
+            continue;
+        begun.push_back(tick);
+        scene.arrive(1);
+        scene.stage(1, in_the_lane);
+    }
+    REQUIRE(begun.size() > 4);
+    CHECK(begun.size() < 14);
+    CHECK(begun.back() - begun[begun.size() - 2] > 10 * 200);
+}
+
+TEST_CASE("a mover that stands at its refuge stays there while the other has yet to pass") {
+    auto scene = head_on_after_a_remedy(200);
+    REQUIRE(scene.refuge(1) == Vec2{1100, 100});
+    scene.place(1, scene.refuge(1));
+    for (std::uint64_t tick = 0; tick < 3 * scene.retry(); ++tick) {
+        scene.wait_for(std::nullopt, 1);
+        scene.steer();
+        REQUIRE(scene.yields_still(1));
+        REQUIRE_FALSE(scene.yields(0));
+    }
+}
+
+TEST_CASE("remedies that keep failing leave the movers alone longer and longer, also while they shuffle") {
+    for (const float shuffle : {0.f, 12.f}) {
+        CAPTURE(shuffle);
+        SealedPassage scene(passage(200, {{900, 300}, {1100, 300}}), {2100, 300});
+        scene.send(1, {100, 300});
+        const std::vector<Vec2> places{scene.mover(0).body.position, scene.mover(1).body.position};
+        std::vector<std::uint64_t> begun;
+        for (std::uint64_t tick = 0; tick < 12000; ++tick) {
+            const bool before = scene.yields(0) || scene.yields(1);
+            for (const std::size_t i : {0U, 1U})
+                scene.place(i, places[i] + Vec2{(tick / 40) % 2 == 0 ? 0.f : shuffle, 0});
+            scene.wait_for_each_other(1);
+            if (!before && (scene.yields(0) || scene.yields(1)))
+                begun.push_back(tick);
+        }
+        REQUIRE(begun.size() > 4);
+        CHECK(begun.size() < 14);
+        CHECK(begun.back() - begun[begun.size() - 2] > 10 * 200);
+    }
+}
+
+TEST_CASE("a yield is one remedy for each of the two, also once the mover that yields stands aside") {
+    auto scene = head_on_after_a_remedy(200);
+    scene.place(1, scene.refuge(1));
+    scene.steer();
+    scene.wait_for_each_other(3);
+    REQUIRE(scene.yields_still(1));
+    CHECK(scene.remedies(0) == 1);
+    CHECK(scene.remedies(1) == 1);
+}
+
+namespace {
+constexpr Vec2 mouth_of_the_corridor{1300, 500}, end_of_the_corridor{1300, 1900};
+constexpr float far_side = 3300;
+
+SealedPassage search_of_the_floor(Vec2 goal) {
+    Blueprint floor;
+    floor.name = "a lane into a room, with a long corridor aside";
+    floor.dimension = {3400, 2000};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"above the lane", {0, 0}, {1600, 200}},
+                   {"before the corridor", {0, 400}, {1200, 1600}},
+                   {"past the corridor", {1400, 400}, {200, 1600}}};
+    std::vector<Vec2> centers{{900, 300}, {1100, 300}, {far_side, mouth_of_the_corridor.y}};
+    for (float y = mouth_of_the_corridor.y + 200; y < end_of_the_corridor.y; y += 200)
+        centers.push_back({end_of_the_corridor.x, y});
+    for (std::size_t i = 0; i < centers.size(); ++i)
+        floor.movers.push_back(
+            {std::to_string(i), Model::apm4220, centers[i] - mover_spec(Model::apm4220).dimension / 2});
+    SealedPassage scene(floor, goal);
+    scene.send(1, {100, 300});
+    scene.send(2, mouth_of_the_corridor);
+    for (std::size_t i = 3; i < centers.size(); ++i)
+        scene.place(i, {far_side, centers[i].y});
+    return scene;
+}
+}
+
+TEST_CASE("a search of the floor that stops goes on in the next round, also after a snapshot") {
+    for (const bool restored : {false, true}) {
+        CAPTURE(restored);
+        auto scene = search_of_the_floor({1500, 300});
+        scene.wait_for_each_other(1 + 3 * scene.retry());
+        CHECK_FALSE(scene.yields(1));
+        if (restored)
+            scene.store_and_restore();
+        scene.wait_for_each_other(scene.retry() - 1);
+        CHECK_FALSE(scene.yields(1));
+        REQUIRE(yields_along({{0, 1}, {1, 0}}, scene, 1, 1));
+        CHECK(scene.refuge(1) == end_of_the_corridor);
+    }
+}
+
+TEST_CASE("a search of the floor starts anew for another mover, and finds what has come free near it") {
+    auto scene = search_of_the_floor({1500, 300});
+    scene.wait_for_each_other(1 + 3 * scene.retry());
+    REQUIRE_FALSE(scene.yields(1));
+    scene.send(2, {far_side, mouth_of_the_corridor.y});
+    scene.place(1, {far_side, 1900});
+    scene.place(3, {1100, 300});
+    scene.send(3, {100, 300});
+    REQUIRE(yields_along({{0, 3}, {3, 0}}, scene, 3, 2 * scene.retry()));
+    CHECK(scene.refuge(3) == mouth_of_the_corridor);
+}
+
+TEST_CASE("a search of the floor that ends in an even round without a place aside takes any place") {
+    auto scene = search_of_the_floor({1500, 300});
+    scene.send(4, end_of_the_corridor);
+    scene.place(5, {700, 300});
+    scene.wait_for_each_other(1 + 3 * scene.retry());
+    REQUIRE_FALSE(scene.yields(1));
+    REQUIRE(yields_along({{0, 1}, {1, 0}}, scene, 1, 8 * scene.retry()));
+    CHECK(scene.refuge(1) == Vec2{1200, 300});
+}
+
+TEST_CASE("a search for any place goes on in the next round too, past places that no way leads to") {
+    for (const bool restored : {false, true}) {
+        CAPTURE(restored);
+        auto scene = search_of_the_floor({1100, 300});
+        scene.place(3, {1500, 300});
+        scene.send(4, {1300, 300});
+        for (int round = 0; round < 8 && !scene.yields(1); ++round) {
+            if (restored)
+                scene.store_and_restore();
+            yields_along({{0, 1}, {1, 0}}, scene, 1, scene.retry());
+        }
+        REQUIRE(scene.yields(1));
+        CHECK(scene.refuge(1) == end_of_the_corridor);
+    }
+}
+
+TEST_CASE("a search of the floor that found nothing starts again, and finds a place once the way is free") {
+    auto scene = search_of_the_floor({1500, 300});
+    scene.place(3, {1300, 300});
+    scene.place(4, {700, 300});
+    for (std::uint64_t tick = 0; tick < 16 * scene.retry(); ++tick) {
+        scene.wait_for_each_other(1);
+        REQUIRE_FALSE((scene.yields(0) || scene.yields(1)));
+    }
+    scene.place(3, {far_side, 700});
+    CHECK(yields_along({{0, 1}, {1, 0}}, scene, 1, 16 * scene.retry()));
+}
+
+TEST_CASE("a mover that stands on the goal of the one it lets pass goes to any place in the next odd round") {
+    auto scene = search_of_the_floor({1100, 300});
+    scene.wait_for_each_other(3 * scene.retry());
+    CHECK_FALSE(scene.yields(1));
+    scene.wait_for_each_other(1);
+    REQUIRE(scene.yields(1));
+    CHECK(scene.refuge(1) == Vec2{1300, 300});
+}
+
+namespace {
+constexpr Vec2 shut_pocket{1100, 100}, open_bay{1500, 700}, left_place{975, 300}, right_place{1225, 300};
+
+SealedPassage pocket_behind(const std::vector<Vec2> &places, const std::vector<Vec2> &closed) {
+    Blueprint floor;
+    floor.name = "a lane with a pocket behind two processing places, and a bay on its other side";
+    floor.dimension = {2200, 800};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {
+        {"before the pocket", {0, 0}, {800, 400}},      {"left of the pocket", {800, 0}, {200, 200}},
+        {"right of the pocket", {1200, 0}, {200, 200}}, {"past the pocket", {1400, 0}, {800, 400}},
+        {"before the bay", {0, 600}, {1400, 200}},      {"past the bay", {1600, 600}, {600, 200}}};
+    for (const Vec2 center : closed)
+        floor.zones.push_back({"closed", center - floor.cell_size / 2, floor.cell_size});
+    const Vec2 widest{floor.mover_max_extent, floor.mover_max_extent};
+    for (const Vec2 place : places)
+        floor.producers.push_back({"producer", Model::kuka, {100, 100}, place - widest / 2});
+    const std::vector<Vec2> centers{{900, 500}, {1100, 500}, {300, 500}, {500, 500}};
+    for (std::size_t i = 0; i < centers.size(); ++i)
+        floor.movers.push_back(
+            {std::to_string(i), Model::apm4220, centers[i] - mover_spec(Model::apm4220).dimension / 2});
+    SealedPassage scene(floor, {2100, 500});
+    scene.send(1, {100, 500});
+    return scene;
+}
+
+}
+
+TEST_CASE(
+    "a mover makes way into no pocket that movers sent to the stations before it afterwards would shut") {
+    auto scene = pocket_behind({left_place, right_place}, {});
+    REQUIRE(yields_along({{0, 1}, {1, 0}}, scene, 1, 2 * scene.retry()));
+    CHECK(scene.refuge(1) == open_bay);
+    scene.send(2, left_place);
+    scene.send(3, right_place);
+    scene.place(2, left_place);
+    scene.place(3, right_place);
+    scene.wait_along({{0, 1}, {1, 0}}, 1);
+    REQUIRE(scene.yields(1));
+    CHECK(scene.refuge(1) == open_bay);
+}
+
+TEST_CASE("a pocket behind two processing places is taken in the third round when there is no other refuge") {
+    auto scene = pocket_behind({left_place, right_place}, {open_bay});
+    scene.wait_for_each_other(2 * scene.retry());
+    CHECK_FALSE(scene.yields(1));
+    scene.wait_for_each_other(1);
+    REQUIRE(scene.yields(1));
+    CHECK(scene.refuge(1) == shut_pocket);
+}
+
+TEST_CASE(
+    "a pocket behind the mover's own processing place is a refuge at once, behind another's it is not") {
+    for (const bool own : {true, false}) {
+        CAPTURE(own);
+        auto scene = pocket_behind({left_place}, {open_bay, {1300, 300}});
+        if (own)
+            scene.send(1, left_place);
+        CHECK(yields_along({{0, 1}, {1, 0}}, scene, 1, 2 * scene.retry()) == own);
+        if (own)
+            CHECK(scene.refuge(1) == shut_pocket);
+    }
+}
+
+TEST_CASE("a remedy that fails puts none of the timers of the last resort back") {
+    auto scene = head_on_after_a_remedy();
+    scene.progress(1).no_progress = 700;
+    scene.progress(1).route_recovery_attempts = 3;
+    scene.progress(1).best_remaining = 10;
+    let_the_remedy_fail(scene);
+    CHECK(scene.progress(1).no_progress == 700);
+    CHECK(scene.progress(1).route_recovery_attempts == 3);
+    CHECK(scene.progress(1).best_remaining == 10);
+}
+
+namespace {
+struct Parting {
+    double seconds{};
+    std::uint64_t contacts{};
+};
+
+struct Trip {
+    Vec2 start, goal;
+};
+
+Parting time_to_part(Blueprint floor, const std::vector<Trip> &trips, const MotionSettings &motion,
+                     double limit) {
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    for (std::size_t i = 0; i < trips.size(); ++i)
+        floor.movers.push_back(
+            {std::to_string(i), Model::apm4330, trips[i].start - mover_spec(Model::apm4330).dimension / 2});
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(motion);
+    for (std::size_t i = 0; i < trips.size(); ++i)
+        REQUIRE(simulation.move_to(i, trips[i].goal));
+    simulation.run();
+    const auto &movers = simulation.fleet().movers;
+    while (std::ranges::any_of(movers, &Mover::moving) && simulation.time() < limit)
+        simulation.tick();
+    return {simulation.time(), simulation.motion().collisions()};
+}
+
+Parting head_on(int cells_to_the_bay, bool mirrored, const MotionSettings &motion, double limit) {
+    const float bay = 2000 + 200.f * float(cells_to_the_bay), end = std::max(4200.f, bay + 400);
+    const auto placed = [&](Vec2 position, float width) {
+        return mirrored ? Vec2{end - position.x - width, position.y} : position;
+    };
+    Blueprint floor;
+    floor.name = "a lane of one cell with its only bay behind the pair";
+    floor.dimension = {end, 600};
+    floor.zones = {{"north", {0, 0}, {end, 200}},
+                   {"before the bay", placed({0, 400}, bay), {bay, 200}},
+                   {"past the bay", placed({bay + 200, 400}, end - bay - 200), {end - bay - 200, 200}}};
+    return time_to_part(floor,
+                        {{placed({300, 300}, 0), placed({end - 100, 300}, 0)},
+                         {placed({3700, 300}, 0), placed({100, 300}, 0)}},
+                        motion, limit);
+}
+
+Parting ring_of_three(int cells_to_the_bay, std::size_t late, float behind, const MotionSettings &motion,
+                      double limit) {
+    const float middle = 1600, bay = middle - 200.f * float(cells_to_the_bay), end = 2 * middle + 200;
+    Blueprint floor;
+    floor.name = "three lanes that meet, with one bay";
+    floor.dimension = {end, middle + 400};
+    floor.zones = {{"northwest", {0, 0}, {middle, middle}},
+                   {"northeast", {middle + 200, 0}, {middle, middle}},
+                   {"before the bay", {0, middle + 200}, {bay, 200}},
+                   {"past the bay", {bay + 200, middle + 200}, {end - bay - 200, 200}}};
+    const float lane = middle + 100;
+    std::vector<Trip> trips{{{lane - 1000, lane}, {lane, 100}},
+                            {{lane, lane - 1000}, {end - 100, lane}},
+                            {{lane + 1000, lane}, {100, lane}}};
+    const std::vector<Vec2> back{{-behind, 0}, {0, -behind}, {behind, 0}};
+    trips[late].start = trips[late].start + back[late];
+    return time_to_part(floor, trips, motion, limit);
+}
+}
+
+TEST_CASE("the wait-for graph parts a head-on pair no later than the policies, however far the bay lies") {
+    for (const bool mirrored : {false, true})
+        for (const int cells : {1, 2, 3, 5, 8, 13}) {
+            CAPTURE(mirrored);
+            CAPTURE(cells);
+            const auto graph = head_on(cells, mirrored, on_graph(every_policy()), 60);
+            const auto policies = head_on(cells, mirrored, every_policy(), 60);
+            CHECK(graph.seconds < 60);
+            CHECK(graph.seconds <= policies.seconds);
+            CHECK(graph.contacts == 0);
+        }
+}
+
+TEST_CASE("the wait-for graph parts every ring of three, over seven starts no later than the policies") {
+    for (const int cells : {0, 1, 3, 6}) {
+        CAPTURE(cells);
+        double on_the_graph = 0, by_policies = 0;
+        for (const auto &[late, behind] : std::vector<std::pair<std::size_t, float>>{
+                 {0, 0.f}, {0, 60.f}, {0, 120.f}, {1, 60.f}, {1, 120.f}, {2, 60.f}, {2, 120.f}}) {
+            CAPTURE(late);
+            CAPTURE(behind);
+            const auto graph = ring_of_three(cells, late, behind, on_graph(every_policy()), 60);
+            CHECK(graph.seconds < 60);
+            CHECK(graph.contacts == 0);
+            on_the_graph += graph.seconds;
+            by_policies += ring_of_three(cells, late, behind, every_policy(), 60).seconds;
+        }
+        CHECK(on_the_graph <= by_policies);
+    }
+}
