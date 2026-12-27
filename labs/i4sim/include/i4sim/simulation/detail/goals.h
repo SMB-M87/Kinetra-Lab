@@ -4,7 +4,6 @@
 #include "i4sim/simulation/detail/floor_plan.h"
 #include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/detail/predictive_passing.h"
-#include "i4sim/simulation/detail/reach.h"
 #include "i4sim/simulation/detail/traffic.h"
 #include "i4sim/simulation/model.h"
 
@@ -30,7 +29,6 @@ struct Goals {
     EventLog &log;
     const PerTickSettings &motion;
     std::uint64_t tick;
-    mutable FloorRegions regions{};
 
     void set(Mover &mover, Vec2 destination);
     void set(Mover &mover, Vec2 destination, std::vector<Vec2> route);

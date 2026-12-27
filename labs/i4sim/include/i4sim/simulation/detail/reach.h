@@ -36,7 +36,7 @@ class FloorRegions {
 
 class PlacesInReach {
   public:
-    PlacesInReach(const FloorPlan &floor, FloorRegions &regions, Vec2 from, Vec2 half_extents);
+    PlacesInReach(const FloorPlan &floor, Vec2 from, Vec2 half_extents);
 
     bool may_reach_center(int cell) const;
     bool may_reach(Vec2 place) const;

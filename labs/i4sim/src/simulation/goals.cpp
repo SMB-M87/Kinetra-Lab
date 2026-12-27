@@ -46,7 +46,7 @@ void Goals::resume(Mover &m, Vec2 target) {
             set(m, target, std::move(route));
 }
 bool Goals::reaches(const Mover &m, Vec2 target) const {
-    if (!PlacesInReach(floor, regions, m.body.position, m.body.half_extents).may_reach(target))
+    if (!PlacesInReach(floor, m.body.position, m.body.half_extents).may_reach(target))
         return false;
     return !plan_route(floor, fleet, motion, fleet.index(m), target).empty() ||
            !route_over_own_cell(m, target).empty();
@@ -167,7 +167,7 @@ SpatialGrid Goals::claimed_places() const {
 Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
     const bool carrying = m.product.has_value();
     const auto &grid = floor.grid();
-    const PlacesInReach in_reach(floor, regions, m.body.position, m.body.half_extents);
+    const PlacesInReach in_reach(floor, m.body.position, m.body.half_extents);
     const auto has_way = [&](Vec2 place) {
         return !grid.path(m.body.position, place, m.body.half_extents, route_ties(motion.settings)).empty();
     };

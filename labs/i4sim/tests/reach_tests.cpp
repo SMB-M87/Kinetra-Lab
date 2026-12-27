@@ -6,12 +6,14 @@
 #include "i4sim/testing/cut_off_floor.h"
 
 #include <doctest/doctest.h>
+#include <kinetra/simulation/state_text.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <random>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -41,8 +43,11 @@ class RandomHall {
     Vec2 place(const detail::FloorPlan &plan, Vec2 half) {
         const Vec2 offsets[]{blueprint.cell_size / 2, half, blueprint.cell_size - half, {}};
         Vec2 at{};
-        while (!plan.grid().clear(at, at, half))
-            at = corner() + Vec2{offsets[below(4)].x, offsets[below(4)].y};
+        while (!plan.grid().clear(at, at, half)) {
+            const Vec2 low = corner();
+            const Vec2 offset{offsets[below(4)].x, offsets[below(4)].y};
+            at = low + offset;
+        }
         return at;
     }
 
@@ -109,8 +114,7 @@ TEST_CASE("no place that a search finds a way to is ruled out of reach") {
         const auto &grid = plan.grid();
         const Vec2 half = mover_spec(hall.blueprint.movers[0].model).dimension / 2;
         const Vec2 from = hall.blueprint.movers[0].position + half;
-        detail::FloorRegions regions;
-        const detail::PlacesInReach in_reach(plan, regions, from, half);
+        const detail::PlacesInReach in_reach(plan, from, half);
         const auto check = [&](Vec2 to, bool may_reach) {
             CAPTURE(to.x);
             CAPTURE(to.y);
@@ -132,6 +136,24 @@ TEST_CASE("no place that a search finds a way to is ruled out of reach") {
     CHECK(reached >= 2000);
     CHECK(cut_off >= 1000);
     CHECK(20 * in_vain < cut_off);
+}
+
+TEST_CASE("a floor that takes over another floor's walls forgets what was in reach before") {
+    const auto open = test::cut_off_floor(4, 2, false);
+    detail::FloorPlan plan(open);
+    const detail::FloorPlan walled(test::cut_off_floor(4, 2, true));
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    const Vec2 from = open.movers[0].position + half;
+    const Vec2 stop = plan.processing_goal(open.producers[0].processing_position);
+    const auto in_reach = [&] { return detail::PlacesInReach(plan, from, half).may_reach(stop); };
+    REQUIRE(in_reach());
+
+    std::stringstream state;
+    kinetra::StateWriter out(state);
+    walled.store_state(out);
+    kinetra::StateReader in(state);
+    plan.restore_state(in);
+    CHECK_FALSE(in_reach());
 }
 
 TEST_CASE("a mover waits at the place that a search to every free place would choose") {

@@ -57,10 +57,10 @@ CellRegions &FloorRegions::of(const WeightedGrid &grid, Vec2 half_extents) {
     const auto known = std::ranges::find(sizes_, half_extents, &CellRegions::half_extents);
     return known != sizes_.end() ? *known : sizes_.emplace_back(grid, half_extents);
 }
-PlacesInReach::PlacesInReach(const FloorPlan &floor, FloorRegions &regions, Vec2 from, Vec2 half_extents)
-    : floor_(floor), cells_(regions.of(floor.grid(), half_extents)), from_(from) {
+PlacesInReach::PlacesInReach(const FloorPlan &floor, Vec2 from, Vec2 half_extents)
+    : floor_(floor), cells_(floor.regions(half_extents)), from_(from) {
     const auto &grid = floor.grid();
-    auto &cells = regions.of(grid, half_extents);
+    auto &cells = floor.regions(half_extents);
     for (const int cell : open_cells_around(grid, from, floor.same_point(), 1))
         if (grid.clear(from, grid.center(cell), half_extents, RouteTies::travel))
             if (const int region = cells.region_from(grid, cell);
