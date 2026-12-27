@@ -1,13 +1,18 @@
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/control/blueprint_session.h"
+#include "i4sim/control/floor_draft.h"
 #include "i4sim/simulation/detail/parking.h"
 #include "i4sim/simulation/floor_change.h"
+#include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/snapshot.h"
+#include "i4sim/testing/floor_changes.h"
 #include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
 #include <kinetra/simulation/math.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <sstream>
 #include <string>
@@ -304,4 +309,50 @@ TEST_CASE("a run stored after a floor change keeps its places and every planning
                 CHECK(again.fingerprint() == run.fingerprint());
             }
     CHECK(elsewhere > 0);
+}
+
+TEST_CASE("a run by plans and with parking by demand goes on after EDIT, with and without a changed floor") {
+    const auto floor = load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json");
+    BlueprintSession session(1, true, 200), never_paused(1, true, 200);
+    const auto drive = [](BlueprintSession &one, int ticks) {
+        for (int tick = 0; tick < ticks; ++tick)
+            one.simulation().tick();
+    };
+    for (auto *one : {&session, &never_paused}) {
+        REQUIRE(one->run(floor));
+        one->motion_setter().set(settings_of(true, true));
+        REQUIRE(one->message().empty());
+        one->simulation().run();
+        drive(*one, 2500);
+    }
+    auto paused = session.set_aside();
+    REQUIRE(paused);
+    FloorDraft draft(i4sim::test::draft_of(*paused));
+    draft.edit_run(paused);
+    REQUIRE(session.continue_with(draft.recorded()));
+    drive(session, 200);
+    drive(never_paused, 200);
+    CHECK(session.simulation().fingerprint() == never_paused.simulation().fingerprint());
+
+    paused = session.set_aside();
+    REQUIRE(paused);
+    draft.edit_run(paused);
+    const auto &movers = paused->fleet().movers;
+    const auto parks_at_home = [](const Mover &mover) { return mover.parking == detail::start_place(mover); };
+    REQUIRE_FALSE(std::ranges::all_of(movers, parks_at_home));
+    const auto leaves = std::ranges::find_if(movers, parks_at_home);
+    REQUIRE(leaves != movers.end());
+    draft.select(Piece{PieceKind::mover, std::size_t(leaves - movers.begin())});
+    draft.remove();
+    REQUIRE(draft.message().empty());
+    REQUIRE(session.continue_with(draft.recorded()));
+    const auto &after = session.simulation();
+    CHECK(after.motion_settings().planning.reservations);
+    CHECK(after.motion_settings().planning.demand_parking);
+    CHECK(i4sim::test::faults_of_change(*paused, after) == std::vector<std::string>{});
+    CHECK(run_report(after).floor_changed_at == std::vector{paused->time()});
+    for (int tick = 0; tick < 400; ++tick) {
+        drive(session, 1);
+        REQUIRE(after.planning().check(after.fleet()).conflicts == 0);
+    }
 }
