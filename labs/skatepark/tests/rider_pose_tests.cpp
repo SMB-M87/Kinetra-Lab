@@ -778,6 +778,34 @@ TEST_CASE("A rider who fell beside a wall or a low step lies still in the end") 
     }
 }
 
+TEST_CASE("A rider who lies against a wall or a slope is not wrung at the waist, and no part is in it") {
+    auto slope = bank();
+    slope.place = {};
+    slope.turn = 0;
+    const auto check_lies = [](const Park &park, float x, float lean) {
+        const auto place = park_scene(park);
+        for (const auto footing : footings)
+            for (int turn = 0; turn < turns; ++turn) {
+                CAPTURE(x);
+                CAPTURE(turn);
+                CAPTURE(static_cast<int>(footing));
+                auto state = lean > 0 ? leaning_on(place.scene, {x, 0}, lean, turn)
+                                      : standing_on(place.scene, {x, 0}, turn);
+                Figure figure(place.scene, state, footing);
+                state.stance = Stance::fallen;
+                figure.hold(state, 2 * feel::ticks_per_second);
+                const auto &pose = figure.pose();
+                const Vec3 ahead{1, 0, 0};
+                CHECK(dot(kinetra::rotated(ahead, pose.pelvis), kinetra::rotated(ahead, pose.chest)) > 0);
+                CHECK(trunk_distance(place.scene, pose) > 0);
+            }
+    };
+    for (const float x : {-2.9f, -2.5f, -2.45f})
+        check_lies({ground(), block(2)}, x, 0.5f);
+    for (const float x : {-2.68f, -2.57f})
+        check_lies({ground(), slope}, x, 0);
+}
+
 TEST_CASE("A head that is in the wall of a corner when the fall starts ends on the side of the hips") {
     auto other = block(2);
     other.place = {-4, 4};
@@ -845,6 +873,33 @@ TEST_CASE("A head that came out of a wall at most brushes it while the rider sli
             CHECK(nearest > -brushes);
             CHECK(trunk_distance(place.scene, figure.pose()) > 0);
         }
+}
+
+TEST_CASE("A head that hung at a low step while the rider slid against it still comes down in the end") {
+    auto step = block(0.3f);
+    step.sizes[Size::width] = 30;
+    const auto place = park_scene({ground(), step});
+    constexpr float speed = 1, stopped_by_the_step = -2.2f, down = 0.2f;
+    for (const auto footing : footings)
+        for (const float x : {-3.2f, -3.3f, -3.36f, -3.37f})
+            for (int turn = 0; turn < turns; ++turn) {
+                CAPTURE(x);
+                CAPTURE(turn);
+                CAPTURE(static_cast<int>(footing));
+                auto state = standing_on(place.scene, {x, 0}, turn);
+                Figure figure(place.scene, state, footing);
+                state.stance = Stance::fallen;
+                state.board.velocity = {speed, speed / 2, 0};
+                for (int i = 0; i < feel::ticks_per_second * 3 / 2; ++i) {
+                    auto &board = state.board.position;
+                    board.x = std::min(board.x + speed * feel::tick_seconds, stopped_by_the_step);
+                    board.y += speed / 2 * feel::tick_seconds;
+                    figure.hold(state, 1);
+                }
+                state.board.velocity = {};
+                figure.hold(state, feel::ticks_per_second);
+                CHECK(distance_to(place.scene, figure.pose().at(Joint::head)) < down);
+            }
 }
 
 TEST_CASE("Both feet stay planted in every way to ride and with every grab, however the board is turned") {
