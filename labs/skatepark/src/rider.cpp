@@ -89,8 +89,8 @@ float nose_rise_rate(const kinetra::RollingState &board, float travel) {
 bool only_lightly_off_the_ground(const RiderState &state) {
     const float reach =
         kinetra::peak_height(state.board.weight.z, state.board.weight_velocity.z, feel::weight_acceleration);
-    return state.air_seconds > 0 && state.air_seconds < feel::trick_air_seconds &&
-           state.board.up().z >= feel::push_flatness && reach > feel::stand && reach < feel::stretch;
+    return state.air_seconds < feel::trick_air_seconds && state.board.up().z >= feel::push_flatness &&
+           reach > feel::stand && reach < feel::stretch;
 }
 
 std::array<std::size_t, 2> leading_wheels(float travel) {
@@ -384,11 +384,11 @@ void Rider::move_weight(const RideControls &controls, kinetra::RollingControls &
     } else if (state_.backing == 0 && noses_down(board, state_.travel) &&
                flat_under(board, feel::push_flatness)) {
         out.weight = {-feel::lean_back * state_.travel, 0, feel::crouch};
-    } else if (only_lightly_off_the_ground(state_)) {
-        return;
     } else if (airborne()) {
-        out.weight_speed = feel::tuck_speed;
-        out.weight_acceleration = feel::pop_acceleration;
+        if (!only_lightly_off_the_ground(state_)) {
+            out.weight_speed = feel::tuck_speed;
+            out.weight_acceleration = feel::pop_acceleration;
+        }
     } else if (holds_up(controls)) {
         const bool hollow = nose_rise_rate(board, state_.travel) > feel::pump_turning;
         if (hollow || !flat_under(board, feel::push_flatness)) {
