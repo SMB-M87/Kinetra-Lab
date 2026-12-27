@@ -737,6 +737,116 @@ TEST_CASE("A head that is through a thin ledge when the fall starts comes back t
     fall_with_the_head_in(0.1f);
 }
 
+namespace {
+
+constexpr float still = 3e-3f, brushes = 0.05f;
+
+RiderState leaning_on(const kinetra::SolidScene &scene, kinetra::Vec2 place, float lean, int turn) {
+    auto state = standing_on(scene, place, turn);
+    const auto board = state.board.pose();
+    state.board = kinetra::rolling_state_at(
+        {board.position + Vec3{0, 0, 0.24f}, kinetra::rotation_about({0, 1, 0}, lean) * board.rotation},
+        {0, 0, feel::stand});
+    return state;
+}
+
+float trunk_distance(const kinetra::SolidScene &scene, const RiderPose &pose) {
+    float least = 1000;
+    for (const auto joint : {Joint::pelvis, Joint::chest, Joint::neck, Joint::head})
+        least = std::min(least, distance_to(scene, pose.at(joint)));
+    return least;
+}
+
+}
+
+TEST_CASE("A rider who fell beside a wall or a low step lies still in the end") {
+    for (const float height : {2.f, 0.4f, 0.2f}) {
+        const auto place = park_scene({ground(), block(height)});
+        for (const float x : {-2.8f, -2.6f})
+            for (int turn = 0; turn < turns; ++turn) {
+                CAPTURE(height);
+                CAPTURE(x);
+                CAPTURE(turn);
+                auto state = standing_on(place.scene, {x, 0}, turn);
+                Figure figure(place.scene, state);
+                state.stance = Stance::fallen;
+                figure.hold(state, feel::ticks_per_second);
+                figure.biggest = 0;
+                figure.hold(state, feel::ticks_per_second / 10);
+                CHECK(figure.biggest < still);
+            }
+    }
+}
+
+TEST_CASE("A head that is in the wall of a corner when the fall starts ends on the side of the hips") {
+    auto other = block(2);
+    other.place = {-4, 4};
+    const auto place = park_scene({ground(), block(2), other});
+    for (const auto footing : footings)
+        for (const float y : {1.4f, 1.7f})
+            for (int turn = 0; turn < turns; ++turn) {
+                CAPTURE(y);
+                CAPTURE(turn);
+                auto state = leaning_on(place.scene, {-2.5f, y}, 0.5f, turn);
+                Figure figure(place.scene, state, footing);
+                REQUIRE(distance_to(place.scene, figure.pose().at(Joint::head)) < -0.05f);
+                REQUIRE(distance_to(place.scene, figure.pose().at(Joint::pelvis)) > 0);
+                state.stance = Stance::fallen;
+                figure.hold(state, feel::ticks_per_second);
+                const auto &pose = figure.pose();
+                CHECK(trunk_distance(place.scene, pose) > 0);
+                CHECK_FALSE(place.scene.sweep(pose.at(Joint::pelvis), pose.at(Joint::head), 0));
+                CHECK(figure.biggest < biggest_move);
+                check_body(pose);
+            }
+}
+
+TEST_CASE("A head that is in a wall by a slope when the fall starts comes out and stays out") {
+    auto slope = bank();
+    slope.place = {-5, 0};
+    const auto place = park_scene({ground(), slope, block(2)});
+    for (const auto footing : footings)
+        for (int turn = 0; turn < turns; ++turn) {
+            CAPTURE(turn);
+            auto state = leaning_on(place.scene, {-2.5f, 0}, 0.5f, turn);
+            Figure figure(place.scene, state, footing);
+            REQUIRE(distance_to(place.scene, figure.pose().at(Joint::head)) < -0.05f);
+            state.stance = Stance::fallen;
+            figure.hold(state, sixth_of_a_second);
+            float nearest = 1000;
+            for (int i = 0; i < feel::ticks_per_second; ++i) {
+                figure.hold(state, 1);
+                nearest = std::min(nearest, trunk_distance(place.scene, figure.pose()));
+            }
+            CHECK(nearest > 0);
+        }
+}
+
+TEST_CASE("A head that came out of a wall at most brushes it while the rider slides along it") {
+    auto side = block(2);
+    side.sizes[Size::width] = 30;
+    const auto place = park_scene({ground(), side});
+    constexpr float speed = 3;
+    for (const auto footing : footings)
+        for (int turn = 0; turn < turns; ++turn) {
+            CAPTURE(turn);
+            auto state = leaning_on(place.scene, {-2.5f, 0}, 0.5f, turn);
+            Figure figure(place.scene, state, footing);
+            REQUIRE(distance_to(place.scene, figure.pose().at(Joint::head)) < -0.05f);
+            state.stance = Stance::fallen;
+            state.board.velocity = {0, speed, 0};
+            float nearest = 1000;
+            for (int i = 0; i < feel::ticks_per_second; ++i) {
+                state.board.position.y += speed * feel::tick_seconds;
+                figure.hold(state, 1);
+                if (i >= sixth_of_a_second)
+                    nearest = std::min(nearest, trunk_distance(place.scene, figure.pose()));
+            }
+            CHECK(nearest > -brushes);
+            CHECK(trunk_distance(place.scene, figure.pose()) > 0);
+        }
+}
+
 TEST_CASE("Both feet stay planted in every way to ride and with every grab, however the board is turned") {
     const auto place = park_scene({ground()});
     const std::array board_turns{kinetra::Quaternion{}, kinetra::rotation_about({0, 1, 0}, 1.4f),
