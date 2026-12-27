@@ -848,6 +848,42 @@ TEST_CASE("Riders do not come to rest at the edge of a floor, where no way leads
     }
 }
 
+TEST_CASE("A rider comes to rest where a way leads on: on level ground, or facing a line" *
+          doctest::test_suite("long")) {
+    const auto park = bump_aslant(12);
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    int rests = 0;
+    for (const std::uint32_t seed : {1u, 6u}) {
+        CAPTURE(seed);
+        Riders riders(park, 3, seed);
+        REQUIRE(riders.count() == 3);
+        std::vector<int> still(riders.count());
+        for (int tick = 0; tick < 30 * feel::ticks_per_second; ++tick) {
+            riders.step();
+            const double now = static_cast<double>(riders.ticks()) / feel::ticks_per_second;
+            for (std::size_t i = 0; i < riders.count(); ++i) {
+                still[i] = riders.rider(i).speed() < 0.05f ? still[i] + 1 : 0;
+                if (still[i] != feel::ticks_per_second / 2 || riders.booked(i).back().start > now)
+                    continue;
+                ++rests;
+                const auto place = place_of(riders.rider(i));
+                const auto forward = riders.rider(i).state().board.forward();
+                CAPTURE(tick);
+                CAPTURE(i);
+                const bool faces_a_line = std::ranges::any_of(lines.lines(), [&](const Line &line) {
+                    const float behind = -line.along(place) - line.half_length;
+                    return behind > 0.75f && behind < line.run_ups.back() + 1.05f &&
+                           std::abs(line.aside(place)) < line.half_width + behind / 3 &&
+                           std::abs(kinetra::dot(line.way, {forward.x, forward.y})) > 0.89f;
+                });
+                CHECK((lines.level(place) || faces_a_line));
+            }
+        }
+    }
+    CHECK(rests > 0);
+}
+
 TEST_CASE("The others' controls give a player the same ride in the whole park, trees and houses included") {
     const auto park = small_park();
     const auto whole = park_scene(park);

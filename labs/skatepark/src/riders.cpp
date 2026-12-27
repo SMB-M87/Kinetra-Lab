@@ -35,7 +35,8 @@ constexpr int most_tries = 5, most_looks = 8, settling_ticks = 60, rolls_off_tic
 constexpr float far_enough = 5, last_stretch = 0.6f, on_the_run_up = 2, one_go = 20, spare_seconds = 2,
                 escape_reach = 8, near_enough = 20, off_too_long = 0.3f;
 constexpr float at_rest = 0.05f, rest_long_enough = 0.3f, flat_enough = 0.97f, slow = 0.3f;
-constexpr float nearest_start = 0.8f, beyond_start = 1, widest_start = 0.35f, farthest_pop = 1.2f;
+constexpr float nearest_start = 0.8f, beyond_start = 1, widest_start = 0.35f, faces = 0.9f,
+                farthest_pop = 1.2f;
 constexpr float front_wheels =
                     kinetra::RollingSettings{}.wheelbase / 2 + kinetra::RollingSettings{}.wheel_radius,
                 pop_builds_up = feel::pop_speed / feel::pop_acceleration;
@@ -72,6 +73,13 @@ Vec2 place_of(const Rider &rider) {
 Vec2 direction_of(const Rider &rider) {
     const auto forward = rider.state().board.forward() * rider.state().travel;
     return kinetra::normalized(Vec2{forward.x, forward.y});
+}
+
+bool lines_up(const Line &line, Vec2 place) {
+    const float behind = -line.along(place) - line.half_length;
+    const float off = std::abs(line.aside(place)) - line.reach();
+    return behind >= nearest_start && behind <= line.run_ups.back() + beyond_start &&
+           off <= behind * widest_start;
 }
 
 bool on_the_level(const Rider &rider) {
@@ -212,10 +220,7 @@ void Riders::miss(Planned &rider, const Plan &plan) {
 std::optional<Plan> Riders::plan_lined_up(const Planned &rider, const Rider &from) {
     const Vec2 place = place_of(from), going = direction_of(from);
     const Line *best = cheapest(rider, place, [place, rolls = from.speed() >= slow](const Line &line) {
-        const float behind = -line.along(place) - line.half_length;
-        const float off = std::abs(line.aside(place)) - line.reach();
-        return behind >= nearest_start && behind <= line.run_ups.back() + beyond_start &&
-               off <= behind * widest_start && (rolls || !line.uphill);
+        return lines_up(line, place) && (rolls || !line.uphill);
     });
     if (!best)
         return std::nullopt;
@@ -487,6 +492,14 @@ bool Riders::goes_well(Rehearsal &thought) const {
     return thought.off_seconds <= off_too_long && thought.tilted_seconds <= rest_long_enough;
 }
 
+bool Riders::leads_on(const Rider &rests) const {
+    const Vec2 place = place_of(rests), way = direction_of(rests);
+    return !lines_.straight_on(place, way).empty() ||
+           std::ranges::any_of(lines_.lines(), [place, way](const Line &line) {
+               return !line.uphill && lines_up(line, place) && std::abs(kinetra::dot(line.way, way)) >= faces;
+           });
+}
+
 bool Riders::near_a_start(const Planned &rider, Vec2 place) const {
     return std::ranges::any_of(riders_, [&rider, place](const Planned &other) {
         return &other != &rider && kinetra::distance(other.start, place) < clear_of_starts;
@@ -497,7 +510,9 @@ bool Riders::room_for(const Planned &rider, const Rehearsal &thought) const {
     const auto &rest = thought.path.back();
     const auto &plan = thought.pilot.plan();
     const float clear = plan.restart ? room : room_to_leave;
-    return (plan.restart || (plan.line && !thought.other_stop) || lines_.level(rest.from)) &&
+    const bool crossed = plan.line && !thought.other_stop, level = lines_.level(rest.from),
+               may_tilt = crossed || held_up(rider) > restless;
+    return (plan.restart || (crossed && level) || ((level || may_tilt) && leads_on(thought.rider))) &&
            !rider.others.conflicts(shape(clear), rest) && !near_a_start(rider, rest.from) &&
            std::ranges::none_of(riders_,
                                 [&](const Planned &other) {

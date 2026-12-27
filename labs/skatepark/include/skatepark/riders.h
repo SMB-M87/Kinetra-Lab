@@ -140,6 +140,7 @@ class Riders {
     bool hand_over(const Planned &rider, Rehearsal &thought) const;
     bool stops_elsewhere(const Planned &rider, Rehearsal &thought);
     bool goes_well(Rehearsal &thought) const;
+    bool leads_on(const Rider &rests) const;
     bool near_a_start(const Planned &rider, kinetra::Vec2 place) const;
     bool room_for(const Planned &rider, const Rehearsal &thought) const;
     static void book(Rehearsal &thought, std::uint64_t now);
