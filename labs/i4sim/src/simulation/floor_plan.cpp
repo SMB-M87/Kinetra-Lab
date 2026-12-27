@@ -8,9 +8,22 @@
 
 namespace i4sim::detail {
 using namespace kinetra;
+namespace {
+constexpr float area_epsilons = 4;
+
+bool wide_enough_for_areas(const Blueprint &blueprint) {
+    const Vec2 smallest{rounding_guard(area_epsilons, blueprint.dimension.x),
+                        rounding_guard(area_epsilons, blueprint.dimension.y)};
+    return std::ranges::all_of(blueprint.movers, [&](const MoverDefinition &mover) {
+        const Vec2 half = mover_spec(mover.model).dimension * blueprint.length_scale / 2;
+        return half.x > smallest.x && half.y > smallest.y;
+    });
+}
+}
 
 FloorPlan::FloorPlan(const Blueprint &blueprint)
     : grid_(blueprint.dimension, blueprint.cell_size), closed_grid_(blueprint.dimension, blueprint.cell_size),
+      areas_told_apart_(wide_enough_for_areas(blueprint)),
       zone_index_(std::max(blueprint.cell_size.x, blueprint.cell_size.y)),
       border_index_(std::max(blueprint.cell_size.x, blueprint.cell_size.y)), cell_size_(blueprint.cell_size),
       dimension_(blueprint.dimension), mover_max_extent_(blueprint.mover_max_extent),
@@ -30,6 +43,7 @@ FloorPlan::FloorPlan(const Blueprint &blueprint)
     for (const auto &definition : blueprint.producers)
         if (!grid_.blocked(grid_.cell(definition.position)))
             block_area(definition.position - Vec2{radius, radius}, {radius * 2, radius * 2});
+    areas_ = GridAreas(grid_);
     borders_ = grid_.borders();
     border_boxes_.reserve(borders_.size());
     border_walls_.reserve(borders_.size());
@@ -219,6 +233,13 @@ bool FloorPlan::crosses_closed(Vec2 from, std::span<const Vec2> route, std::span
         from = to;
     }
     return false;
+}
+
+std::vector<Vec2> FloorPlan::processing_goals() const {
+    std::vector<Vec2> goals;
+    for (const auto &reservation : processing_reservations_)
+        goals.push_back(processing_goal(reservation.min));
+    return goals;
 }
 
 bool FloorPlan::processing_clear(Aabb footprint) const {

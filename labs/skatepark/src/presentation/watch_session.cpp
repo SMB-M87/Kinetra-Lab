@@ -11,6 +11,7 @@
 #include "skatepark/presentation/park_model.h"
 #include "skatepark/presentation/ride_screen.h"
 #include "skatepark/presentation/rider_model.h"
+#include "skatepark/presentation/screen_parts.h"
 #include "skatepark/presentation/skateboard.h"
 #include "skatepark/presentation/theme.h"
 #include "skatepark/presentation/watch_screen.h"
@@ -67,7 +68,7 @@ class ParkWatch final : public WatchSession {
           crowd_(std::in_place, watched.park, room_.riders, start.seed), camera_(watched.park, watched.place),
           accessibility_(kinetra_lab::accessibility_of(guide)), my_data_(guide),
           sound_(kinetra_lab::sound_of(guide), kinetra_lab::silent_of(guide)),
-          gif_(kinetra_lab::gif_press_of(guide)),
+          gif_press_(kinetra_lab::gif_press_of(guide)), gif_(gif_press_),
           guide_(ui::CardCatalog{skatepark_cards()}, guide, "skatepark.hud.help") {
         scene_.murals = watched.murals;
         dress(scene_, watched_.appearance);
@@ -85,7 +86,11 @@ class ParkWatch final : public WatchSession {
         if (my_data_.renewed(settings_, panels))
             settings_ = settings_panel();
         const bool modal = settings_.update(panels, camera);
+        settings_pointer_ = kinetra::ui_actions(panels).point.position;
         gif_.follow(settings_);
+        gif_beside_ = !modal && another_finger_taps_gif(settings_, panels);
+        if (gif_beside_)
+            gif_press_->ask();
         const kinetra::Input input = gif_.left_for_game(settings_, panels);
         const bool live = !modal && !guide_.explaining();
         auto controls = read(live ? input : nothing_pressed(input), camera.viewport);
@@ -125,8 +130,9 @@ class ParkWatch final : public WatchSession {
         if (shown_hour_ != watched_.appearance.hour)
             show_park();
         show_riders();
-        sound_.click_if((watches && pressed) || (kinetra_lab::pointer_pressed(pointer) &&
-                                                 (modal || !kinetra_lab::pointer_pressed(input))));
+        sound_.click_if(
+            gif_beside_ || (watches && pressed) ||
+            (kinetra_lab::pointer_pressed(pointer) && (modal || !kinetra_lab::pointer_pressed(input))));
     }
 
     void render(kinetra::Runtime &runtime) override {
@@ -138,9 +144,9 @@ class ParkWatch final : public WatchSession {
         runtime.begin(scene_.light.horizon);
         runtime.draw(scene_, camera_.eye(runtime.camera.viewport));
         if (watched_.frame_times) {
-            const auto times = kinetra::FrameTimeGraph::origin(runtime.camera.viewport);
+            const auto viewport = runtime.camera.viewport;
             kinetra::draw_frame_times(runtime, runtime.pacer().frame_times(),
-                                      times + kinetra::Vec2{0, kinetra::SettingsOverlay::toolbar_height});
+                                      watch_frame_times_origin(viewport));
         }
         screen_frame(guide_.shown_input(), runtime.camera, 0, &runtime);
         runtime.end();
@@ -360,22 +366,25 @@ class ParkWatch final : public WatchSession {
     std::optional<WatchAction> screen_frame(const kinetra::Input &input, const kinetra::Camera2D &camera,
                                             double elapsed, kinetra::Runtime *runtime) {
         std::optional<WatchAction> pressed;
+        ScreenWords words;
         guide_.frame(input, camera, elapsed, runtime, settings_.visible(), [&](ui::Frame &frame) {
             const auto eye = camera_.eye(camera.viewport);
             const auto riders = seen();
             if (guide_.explaining())
                 explain_world(frame, eye, riders);
             if (chosen_)
-                mark_frame(frame, eye, riders.at(*chosen_), *chosen_);
+                mark_frame(frame, eye, riders.at(*chosen_), *chosen_, words);
             strip_ = strip_frame(frame, camera.viewport, touch_.free_span(camera.viewport), strip(),
-                                 "skatepark.watch.strip");
-            if (runtime)
-                touch_.draw(*runtime, frame.theme());
+                                 "skatepark.watch.strip", words);
+            if (runtime && touch_.shown())
+                draw_controls(frame, touch_.states(), camera.viewport, words);
             touch_.explain(frame, std::array<std::string_view, 1>{"skatepark.watch.stick"});
             if (!settings_.visible())
-                pressed = watch_buttons_frame(frame, camera.viewport, paused());
+                pressed = watch_buttons_frame(frame, settings_, camera.viewport, paused(), words);
             if (runtime)
-                settings_.draw(*runtime);
+                draw_settings(frame, settings_, settings_pointer_, words);
+            if (runtime && guide_.explaining())
+                words.draw(*runtime, frame.theme());
             settings_.explain(frame, camera.viewport,
                               {.panel = "skatepark.settings.panel",
                                .settings_button = "skatepark.settings.settings_button",
@@ -384,7 +393,9 @@ class ParkWatch final : public WatchSession {
                                .resume = "skatepark.settings.resume",
                                .exit = "skatepark.settings.exit"});
         });
-        return settings_.pointer_taken() ? std::nullopt : pressed;
+        if (runtime)
+            words.draw(*runtime, guide_.theme());
+        return pressed;
     }
 
     void explain_world(ui::Frame &frame, const kinetra::EyeCamera &eye,
@@ -425,8 +436,11 @@ class ParkWatch final : public WatchSession {
     std::shared_ptr<kinetra::Accessibility> accessibility_;
     kinetra_lab::DataRows my_data_;
     kinetra_lab::SoundCues sound_;
+    std::shared_ptr<kinetra_lab::GifPress> gif_press_;
     kinetra_lab::GifToolbar gif_;
+    bool gif_beside_{};
     kinetra::SettingsOverlay settings_{settings_panel()};
+    kinetra::Vec2 settings_pointer_{-1, -1};
     kinetra_lab::Guide guide_;
 };
 

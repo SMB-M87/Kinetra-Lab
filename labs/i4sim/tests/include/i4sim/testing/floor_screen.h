@@ -19,10 +19,12 @@ namespace i4sim::testing {
 inline constexpr Vec2 desktop{1280, 720}, phone{390, 844};
 
 inline std::shared_ptr<kinetra_lab::GuideMemory>
-window_memory(std::shared_ptr<kinetra_lab::Store> store = std::make_shared<kinetra_lab::MemoryStore>()) {
+window_memory(std::shared_ptr<kinetra_lab::Store> store = std::make_shared<kinetra_lab::MemoryStore>(),
+              std::shared_ptr<kinetra_lab::PageFiles> page = nullptr) {
     auto memory = std::make_shared<kinetra_lab::GuideMemory>();
     memory->gif = std::make_shared<kinetra_lab::GifPress>();
     memory->store = std::move(store);
+    memory->files = std::move(page);
     return memory;
 }
 
@@ -34,8 +36,9 @@ struct Screen {
     bool touch{};
 
     explicit Screen(Vec2 viewport,
-                    std::shared_ptr<kinetra_lab::Store> store = std::make_shared<kinetra_lab::MemoryStore>())
-        : memory(window_memory(std::move(store))),
+                    std::shared_ptr<kinetra_lab::Store> store = std::make_shared<kinetra_lab::MemoryStore>(),
+                    std::shared_ptr<kinetra_lab::PageFiles> page = nullptr)
+        : memory(window_memory(std::move(store), std::move(page))),
           session(create_session(42, KINETRA_I4SIM_BLUEPRINT_SOURCE_DIR, std::nullopt, false, 200, memory)) {
         camera.viewport = viewport;
         frames(2);

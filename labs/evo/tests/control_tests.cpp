@@ -1,4 +1,6 @@
+#include "evo/configuration.h"
 #include "evo/control.h"
+#include "evo/destination.h"
 #include "evo/graduates.h"
 #include "evo/open_world.h"
 #include "kinetra_lab/record.h"
@@ -219,6 +221,39 @@ TEST_CASE("a newcomer sent by a command walks in, and the run replays with it (#
     for (std::size_t line = 0; line < evo::newcomer_lines; ++line)
         made->application().send(newcomer);
     refused(*made, evo::send_command(newcomer), "no tribe left");
+}
+
+TEST_CASE("a line sent from the end of its run is one command, which replays the open world it left for "
+          "(#615)") {
+    auto line = evo::one_line_settings();
+    line.food_per_second = 0;
+    evo::ControlledRun window(7, evo::graduate_founders(evo::stored_schools()), line,
+                              evo::stored_open_world_hunter());
+    auto &application = window.application();
+    application.ups = 600;
+    for (int frame = 0; frame < 6000 && !application.run_end(); ++frame)
+        window.frame();
+    REQUIRE(application.run_end());
+    application.ups = evo::Application::real_time_ups;
+    const auto text = evo::leaving_text(application);
+    REQUIRE(text);
+    std::string command;
+    application.executed = [&](std::string_view told) { command = told; };
+    CHECK(evo::walk_in(application, *text, nullptr).refused.empty());
+    REQUIRE(command.starts_with("send "));
+    const auto entered = application.world().ticks();
+    while (application.world().ticks() < entered + 300)
+        window.frame();
+
+    Session session(open_world);
+    session.done(command);
+    session.done("step 300");
+    const auto recorded = session.end();
+    CHECK(recorded.run->application().world().ticks() == application.world().ticks());
+    CHECK(recorded.run->fingerprint() == window.fingerprint());
+    const auto again = open_world();
+    CHECK(kinetra_lab::replay_run(*again, recorded.record, std::nullopt, nullptr).passed());
+    CHECK(again->fingerprint() == window.fingerprint());
 }
 
 TEST_CASE("each command Evo cannot obey is refused with its reason and changes nothing (#1203)") {

@@ -120,6 +120,7 @@ class Line {
         for (std::size_t index = 0; index < values.size(); ++index)
             values[index] = record::float_of(std::string_view(text).substr(index * 8, 8), kind, what_);
     }
+    bool more() { return !(line_ >> std::ws).eof(); }
     std::string word() {
         next();
         std::string text;
@@ -819,15 +820,18 @@ GroundState ground_of(std::istream &in, const Layers &layers) {
     return ground;
 }
 
-void put_carcasses(std::ostream &out, std::span<const Carcass> lying) {
+void put_carcasses(std::ostream &out, std::span<const Carcass> lying, bool as_shown) {
     Row(out, "carcasses").whole(lying.size());
     for (const auto &carcass : lying) {
-        const auto &[id, tribe, role, cause, position, facing, body, grown, tick, laid, left] = carcass;
+        const auto &[id, tribe, role, cause, position, facing, body, grown, shown, tick, laid, left] =
+            carcass;
         Row row(out, "d");
         row.whole(id).whole(tribe).whole(static_cast<unsigned>(role)).whole(static_cast<unsigned>(cause));
         row.point(position).point(facing);
         put_genes(row, body, {}, {});
         row.real(grown).whole(tick).real(laid).real(left);
+        if (as_shown && shown != grown)
+            row.real(shown);
     }
 }
 
@@ -855,6 +859,9 @@ CarcassState carcasses_of(std::istream &in, const CarcassAccount &account) {
         carcass.left = line.real();
         if (!(carcass.left >= 0 && carcass.left <= carcass.laid))
             line.refuse("is not from 0 to what the carcass held");
+        carcass.shown = line.more() ? line.real() : carcass.grown;
+        if (!(carcass.shown > 0 && carcass.shown <= 1))
+            line.refuse("is no share of a full size");
     }
     if (!balances(state))
         record::refuse(kind, "its carcasses do not hold what its account says");
@@ -919,6 +926,10 @@ PlantsState plants_of(std::istream &in, float square_size, float cell_size) {
 }
 
 void World::store(std::ostream &out) const {
+    write(out, true);
+}
+
+void World::write(std::ostream &out, bool as_shown) const {
     const bool flow = plants_.has_value();
     const bool with_hand_food = std::ranges::find(food_sources_, FoodSource::hand) != food_sources_.end();
     const bool with_hand_fires = tally_.hand_fires > 0;
@@ -1080,7 +1091,7 @@ void World::store(std::ostream &out) const {
     if (ground_)
         put_ground(out, ground_->state());
     if (carcasses_)
-        put_carcasses(out, carcasses_->lying());
+        put_carcasses(out, carcasses_->lying(), as_shown);
     for (const auto *stream : {&placement_, &mutation_, &exploration_, &tool_choice_, &discovery_, &trait_})
         out << "stream " << random_state::text_of(*stream) << '\n';
     if (with_genes)
@@ -1094,7 +1105,7 @@ void World::store(std::ostream &out) const {
 
 std::uint64_t World::fingerprint() const {
     std::ostringstream out;
-    store(out);
+    write(out, false);
     kinetra::Fingerprint hash;
     hash.add(std::string_view(out.view()));
     return hash.value();

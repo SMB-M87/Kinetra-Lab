@@ -3,14 +3,15 @@ add_library(kinetra_i4sim_logic src/controller.cpp src/control/blueprint_session
     src/blueprint/blueprint.cpp src/blueprint/blueprint_format.cpp src/blueprint/floor_edit.cpp
     src/blueprint/floor_problems.cpp src/blueprint/scenario.cpp
     src/simulation/contact_resolver.cpp src/simulation/floor_plan.cpp
-    src/simulation/floor_change.cpp src/simulation/flow_metrics.cpp src/simulation/geometry.cpp src/simulation/goals.cpp
+    src/simulation/deletion_forecast.cpp src/simulation/floor_change.cpp src/simulation/flow_metrics.cpp src/simulation/geometry.cpp src/simulation/goals.cpp
     src/simulation/inspector.cpp src/simulation/make_way.cpp src/simulation/model.cpp
     src/simulation/motion_step.cpp
     src/simulation/mover_motion.cpp src/simulation/mover_steering.cpp
-    src/simulation/neighbor_query.cpp src/simulation/predictive_passing.cpp
+    src/simulation/neighbor_query.cpp src/simulation/planning.cpp src/simulation/predictive_passing.cpp
     src/simulation/production.cpp src/simulation/right_of_way_adapter.cpp src/simulation/routing.cpp
     src/simulation/safety_stop.cpp src/simulation/shuttle.cpp src/simulation/simulation.cpp src/simulation/snapshot.cpp src/simulation/state.cpp
-    src/simulation/disruptions.cpp src/simulation/run_report.cpp src/simulation/stall_detector.cpp src/simulation/per_tick_settings.cpp src/simulation/traffic.cpp)
+    src/simulation/disruptions.cpp src/simulation/run_report.cpp src/simulation/stall_detector.cpp src/simulation/per_tick_settings.cpp src/simulation/traffic.cpp
+    src/simulation/planning_metrics.cpp src/simulation/wait_graph.cpp)
 target_include_directories(kinetra_i4sim_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(kinetra_i4sim_logic PUBLIC Kinetra::Simulation kinetra_lab
     PRIVATE nlohmann_json::nlohmann_json)
@@ -128,14 +129,16 @@ if(KINETRA_LAB_FUZZ_TARGETS)
             -seed=1 -max_total_time=20 -timeout=10 -rss_limit_mb=2048 -print_final_stats=1
             "-dict=${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/blueprint.dict"
             "-artifact_prefix=${fuzz_directory}/"
-            "${fuzz_directory}/corpus" "${CMAKE_CURRENT_SOURCE_DIR}/blueprints")
+            "${fuzz_directory}/corpus" "${CMAKE_CURRENT_SOURCE_DIR}/blueprints"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/seeds")
         set_tests_properties(kinetra_i4sim_blueprint_fuzz:smoke PROPERTIES LABELS fuzz TIMEOUT 120)
     endif()
 endif()
 if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_add_doctest(kinetra_i4sim_explain_tests PREFIX kinetra_i4sim_explain
-        SOURCES tests/explain_tests.cpp tests/floor_editor_tests.cpp tests/floor_files_tests.cpp tests/floor_running_tests.cpp tests/floor_start_tests.cpp
+        SOURCES tests/explain_tests.cpp tests/floor_editor_tests.cpp tests/floor_files_tests.cpp tests/floor_running_tests.cpp tests/floor_share_tests.cpp tests/floor_start_tests.cpp
         LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing)
+    kinetra_lab_label_long(kinetra_i4sim_explain_tests kinetra_i4sim_explain --test-suite=long)
     kinetra_add_doctest(kinetra_i4sim_feedback_tests PREFIX kinetra_i4sim_feedback
         SOURCES tests/feedback_tests.cpp LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing)
 endif()
@@ -185,7 +188,8 @@ if(BUILD_TESTING)
     kinetra_i4sim_bundle_blueprints(kinetra_i4sim_bench_adapter_tests)
     kinetra_add_doctest(kinetra_i4sim_tests PREFIX kinetra_i4sim
         SOURCES tests/simulation_tests.cpp tests/snapshot_tests.cpp tests/disruption_tests.cpp
-        LIBRARIES kinetra_i4sim_testing nlohmann_json::nlohmann_json)
+            tests/planning_tests.cpp tests/assignment_tests.cpp tests/plan_only_tests.cpp
+        LIBRARIES kinetra_i4sim_floor_changes nlohmann_json::nlohmann_json)
     kinetra_lab_label_long(kinetra_i4sim_tests kinetra_i4sim --test-suite=long)
     kinetra_i4sim_bundle_blueprints(kinetra_i4sim_tests)
     kinetra_add_doctest(kinetra_i4sim_floor_tests PREFIX kinetra_i4sim_floor
@@ -195,7 +199,12 @@ if(BUILD_TESTING)
     add_library(kinetra_i4sim_floor_changes STATIC tests/floor_changes.cpp tests/invariants.cpp)
     target_link_libraries(kinetra_i4sim_floor_changes PUBLIC kinetra_i4sim_testing)
     kinetra_add_doctest(kinetra_i4sim_floor_change_tests PREFIX kinetra_i4sim_floor_change
-        SOURCES tests/floor_change_tests.cpp tests/floor_change_contract_tests.cpp LIBRARIES kinetra_i4sim_floor_changes)
+        SOURCES tests/floor_change_tests.cpp tests/floor_change_contract_tests.cpp
+                tests/floor_change_orders_tests.cpp tests/floor_change_rooms_tests.cpp
+                tests/floor_paused_tests.cpp
+                tests/floor_paused_contract_tests.cpp
+        LIBRARIES kinetra_i4sim_floor_changes)
+    kinetra_lab_label_long(kinetra_i4sim_floor_change_tests kinetra_i4sim_floor_change --test-suite=long)
     kinetra_add_doctest(kinetra_i4sim_floor_change_soak PREFIX kinetra_i4sim_floor_change_soak
         SOURCES tests/floor_change_soak.cpp LIBRARIES kinetra_i4sim_floor_changes LABELS soak TIMEOUT 900)
     kinetra_add_doctest(kinetra_i4sim_golden_tests PREFIX kinetra_i4sim_golden
