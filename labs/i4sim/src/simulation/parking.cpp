@@ -33,11 +33,16 @@ std::vector<Body> standing(const Fleet &fleet, std::size_t mover) {
     return bodies;
 }
 
-std::vector<Body> parked_soon(const Fleet &fleet, const PerTickSettings &motion, std::size_t mover) {
-    auto bodies = standing(fleet, mover);
+std::vector<Body> parked_soon(const Fleet &fleet, const PerTickSettings &motion, std::size_t mover,
+                              std::optional<std::size_t> neighbour = {}) {
+    std::vector<Body> bodies;
     for (std::size_t other = 0; other < fleet.movers.size(); ++other) {
         const auto &m = fleet.movers[other];
-        if (other == mover || !m.moving() || leaves_parking(m, motion))
+        if (other == mover || other == neighbour)
+            continue;
+        if (stands(m))
+            bodies.push_back(m.body);
+        if (leaves_parking(m, motion) || (stands(m) && m.body.position == m.parking))
             continue;
         bodies.push_back(m.body);
         bodies.back().position = m.parking;
@@ -77,8 +82,7 @@ std::optional<std::size_t> who_moves_up(const Goals &goals, std::size_t mover) {
             parked.goal_source != GoalKind::automatic || parked.body.half_extents != m.body.half_extents ||
             !heads_for_parking(parked, goals.motion) || distance(parked.body.position, m.parking) >= least)
             continue;
-        auto others = parked_soon(fleet, goals.motion, mover);
-        std::erase_if(others, [&](const Body &body) { return body.position == parked.body.position; });
+        const auto others = parked_soon(fleet, goals.motion, mover, index);
         const auto up = way_to(goals, parked, m.parking, others);
         const float drive = polyline_length(parked.body.position, up);
         if (up.empty() || drive >= least || way_to(goals, m, parked.parking, others).empty())

@@ -234,6 +234,26 @@ TEST_CASE("a place beside a mover that stands there costs more than a longer dri
     }
 }
 
+TEST_CASE("a mover that stands on its way home counts at the place it will take") {
+    const Vec2 behind{1100, 100}, before{1100, 300}, beside{1218, 700};
+    const auto niche = hall({west, behind, before}, {{4, 0}, {6, 0}, {4, 1}, {6, 1}});
+    const auto row = hall({{900, 700}, {1100, 700}, beside});
+    for (const auto &floor : {niche, row})
+        for (const auto kind : {GoalKind::automatic, GoalKind::parking_staging}) {
+            CAPTURE(int(kind));
+            Parked parked(floor);
+            parked.away(0, {1100, 900}, false);
+            parked.away(1, {300, 900});
+            parked.away(2, {1700, 900}, false);
+            parked.fleet.movers[2].goal_source = kind;
+            const bool comes_home = kind == GoalKind::parking_staging;
+            if (!comes_home)
+                parked.fleet.movers[2].product = 3;
+            parked.take(0);
+            CHECK((parked.place(0) == detail::start_place(parked.fleet.movers[0])) == comes_home);
+        }
+}
+
 TEST_CASE("a place with a mover on it or shut in by standing movers is not taken") {
     const std::vector<Vec2> walls{{4, 0}, {6, 0}};
     for (const int standing : {0, 1, 2}) {
