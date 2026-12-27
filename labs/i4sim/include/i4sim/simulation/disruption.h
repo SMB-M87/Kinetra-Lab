@@ -53,6 +53,7 @@ struct Recovery {
     std::optional<std::uint64_t> ended;
     double start_seconds{};
     std::optional<double> ended_seconds;
+    bool deleted{};
     double window_seconds{};
     std::optional<double> before_per_minute;
     std::optional<double> now_per_minute;
