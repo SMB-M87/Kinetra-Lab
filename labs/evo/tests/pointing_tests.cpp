@@ -890,7 +890,8 @@ TEST_CASE("bare floor and what lies flat on it have the same card in 2.5D and 3D
 TEST_CASE("a road, a trace and a store give their card in every view, on a desktop and a phone (#580)") {
     const auto plain = evo::testing::with_stock(evo::testing::storehouse(), 24, 12);
     const auto &camp = plain.camps()[0];
-    const int column = kinetra::grid_cell(camp.center, 2).column, row = kinetra::grid_cell(camp.center, 2).row;
+    const int column = kinetra::grid_cell(camp.center, 2).column,
+              row = kinetra::grid_cell(camp.center, 2).row;
     const int up = row < 0 ? 1 : -1, road = row + 5 * up, trace = row + 9 * up;
     std::vector<evo::RoadSquare> squares;
     for (int at = column - 5; at <= column + 5; ++at)

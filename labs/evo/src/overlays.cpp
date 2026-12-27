@@ -323,16 +323,15 @@ void RoadLines::observe(const World &world) {
             RoadPoint from{.at = at, .wear = wear, .shown = first ? 1.f : 0.f};
             if (const auto same = known(at))
                 from = earlier[*same];
-            line.steps.push_back({from, {.at = at, .wear = wear, .shown = std::min(1.f, from.shown + faded)}});
+            line.steps.push_back(
+                {from, {.at = at, .wear = wear, .shown = std::min(1.f, from.shown + faded)}});
         }
     }
 
     std::size_t start = 0;
     for (const auto &line : before) {
         const auto count = line.points.size();
-        const auto leaves = [&](std::size_t at) {
-            return !goes_on[start + at] && line.points[at].shown > 0;
-        };
+        const auto leaves = [&](std::size_t at) { return !goes_on[start + at] && line.points[at].shown > 0; };
         Line leaving;
         const auto add = [&](std::size_t at) {
             const auto &point = line.points[at];

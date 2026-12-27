@@ -30,8 +30,8 @@ inline constexpr float mine = 1.12f, shaft = 1.2f, post = 0.5f, mine_beam = 0.3f
 inline constexpr float engine = 1.24f, engine_wheel = 0.76f, engine_hub = 0.86f;
 inline constexpr float smoke_above = 0.5f, highest_smoke = 5.1f;
 inline constexpr float cart = 0.63f, cart_wheel = 0.4f;
-inline constexpr float store = 1.9f, store_roof_step = 0.32f, store_door = 1.05f;
-inline constexpr float store_bar_base = 1.12f, store_bar = 0.5f;
+inline constexpr float store = 1.9f, store_roof_step = 0.32f, store_door = 0.82f;
+inline constexpr float store_bar_base = 1.08f, store_bar = 0.46f;
 inline constexpr float limb = 0.248f, rim = 0.504f, body = 0.848f, hollow = 0.924f, mark = 0.97f;
 inline constexpr float spark = 1, eye_base = 0.84f, eye = 1.108f;
 inline constexpr float carried_above = 0.25f, carried = 0.3f, load = 0.3f;

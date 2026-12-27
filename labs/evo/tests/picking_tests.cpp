@@ -304,7 +304,8 @@ TEST_CASE("a building stands on the floor, and what 2D draws north of it stands 
     CHECK(beam.rise.base == doctest::Approx(post.rise.top()));
 }
 
-TEST_CASE("a store stands taller than a hut, with a door, a roof and a bar as long as its store is full (#580)") {
+TEST_CASE(
+    "a store stands taller than a hut, with a door, a roof and a bar as long as its store is full (#580)") {
     const auto bare = evo::testing::storehouse();
     REQUIRE(bare.camps().size() == 1);
     REQUIRE(bare.camps()[0].store);
@@ -327,7 +328,9 @@ TEST_CASE("a store stands taller than a hut, with a door, a roof and a bar as lo
         CHECK(full_share(rules.wood, 0, look) == doctest::Approx(2. / 3).epsilon(0.05));
         CHECK(full_share(rules.wood, rules.stone, look) == doctest::Approx(1).epsilon(0.05));
     }
-    CHECK(evo::store_share({.stock = {1000, 1000}}, rules) == 1);
+    auto crowded = bare.camps()[0];
+    crowded.stock = {1000, 1000};
+    CHECK(evo::store_share(crowded, rules) == 1);
 
     std::map<evo::PartKind, float> top;
     std::set<evo::PartKind> flat;

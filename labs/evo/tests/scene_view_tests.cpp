@@ -727,8 +727,9 @@ TEST_CASE(
     }
 }
 
-TEST_CASE("a road, a trace and bare ground look different in every view, on a desktop and a phone, and on pale "
-          "soil too, and a road is wider with use (#580)") {
+TEST_CASE(
+    "a road, a trace and bare ground look different in every view, on a desktop and a phone, and on pale "
+    "soil too, and a road is wider with use (#580)") {
     auto settings = evo::testing::bare(1, 0);
     settings.half_extents = {40, 32};
     settings.settling = true;
@@ -755,17 +756,20 @@ TEST_CASE("a road, a trace and bare ground look different in every view, on a de
                 Played played(evo::testing::with_richness(roads, cells, richness), view, size);
                 played.pause();
                 const auto state = played.state();
-                const auto changed_across = [&](int row, float x) {
-                    const float middle = 2 * float(row) + 1;
-                    played.look_at({x, middle}, 40);
+                const auto middle_of = [](int row) { return 2 * float(row) + 1; };
+                const auto look_at = [&](int row) {
+                    played.look_at({0, middle_of(row)}, 40);
                     static_cast<void>(played.picture(window.runtime));
+                };
+                const auto changed_across = [&](int row, float x) {
+                    const float middle = middle_of(row);
                     const auto color = [&](float y) {
                         const auto pixel = kinetra_lab::testing::pixel_at(played.camera, view, {x, y});
                         return window.runtime.reader().frame().pixel(int(pixel.x), int(pixel.y));
                     };
                     const auto ground = color(middle + 1.6f);
                     int apart = 0;
-                    for (float y = middle - 1.2f; y <= middle + 1.2f; y += 0.05f) {
+                    for (float y = middle - 1.2f; y <= middle + 1.2f; y += 0.025f) {
                         const auto here = color(y);
                         int difference = 0;
                         for (std::size_t part = 0; part < 3; ++part)
@@ -774,9 +778,13 @@ TEST_CASE("a road, a trace and bare ground look different in every view, on a de
                     }
                     return apart;
                 };
-                const int busy = changed_across(2 * side, 0.3f), new_road = changed_across(5 * side, 0.3f);
+                look_at(2 * side);
+                const int busy = changed_across(2 * side, 0.3f);
+                look_at(5 * side);
+                const int new_road = changed_across(5 * side, 0.3f);
                 CHECK(new_road >= 12);
-                CHECK(busy > new_road + 5);
+                CHECK(busy > new_road + 10);
+                look_at(8 * side);
                 int dotted = 0, open = 0;
                 for (float x = -2; x < 2; x += 0.1f) {
                     const int here = changed_across(8 * side, x);

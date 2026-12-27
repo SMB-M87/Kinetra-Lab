@@ -1745,7 +1745,8 @@ void explain_roads(kinetra::ui::Frame &frame, const Application &application, ki
             const float wear = (part.from.wear + part.to.wear) / 2;
             const bool road = wear >= settings.road_from;
             const std::array core{part.from.at, part.to.at};
-            frame.explain_world(core, road ? road_look::width(wear, settings) / 2 : road_look::trace_width / 2,
+            frame.explain_world(core,
+                                road ? road_look::width(wear, settings) / 2 : road_look::trace_width / 2,
                                 road ? "evo.object.road" : "evo.object.trace");
         }
 }

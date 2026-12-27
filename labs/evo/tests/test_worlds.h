@@ -141,8 +141,7 @@ inline World with_wear(const World &world, const std::vector<RoadSquare> &square
     settings.roads.mode = mode;
     std::string lines = "\nroads " + std::to_string(squares.size()) + "\n";
     for (const auto &[column, row, wear] : squares)
-        lines +=
-            "o " + std::to_string(column) + ' ' + std::to_string(row) + ' ' + stores::hex(wear) + '\n';
+        lines += "o " + std::to_string(column) + ' ' + std::to_string(row) + ' ' + stores::hex(wear) + '\n';
     const auto fresh = stored(stores::restored(stored(world), settings));
     return stores::restored(stores::changed(fresh, "\nroads 0\n", lines), settings);
 }

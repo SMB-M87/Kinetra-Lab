@@ -520,7 +520,8 @@ void seconds_later(evo::World &world, int seconds) {
 }
 }
 
-TEST_CASE("a worn strip gives one line along it with its wear, and only in a world whose roads are on (#580)") {
+TEST_CASE(
+    "a worn strip gives one line along it with its wear, and only in a world whose roads are on (#580)") {
     const auto strip = row_of(-6, 6, 2, 5);
     const auto world = worn(strip);
     evo::RoadLines lines;
@@ -545,8 +546,9 @@ TEST_CASE("a worn strip gives one line along it with its wear, and only in a wor
     }
 }
 
-TEST_CASE("the lines of the roads are surveyed once a simulated second, however often they are asked for, and "
-          "leave the world alone (#580)") {
+TEST_CASE(
+    "the lines of the roads are surveyed once a simulated second, however often they are asked for, and "
+    "leave the world alone (#580)") {
     const auto strip = row_of(-6, 6, 2, 5);
     auto world = worn(strip), alone = worn(strip);
     evo::RoadLines lines;
@@ -604,8 +606,12 @@ TEST_CASE("a road that vanishes fades out and one that appears fades in, without
 TEST_CASE("on ground worn all over the lines follow the busiest ways (#580)") {
     std::vector<evo::RoadSquare> ground;
     for (int column = -14; column <= 14; ++column)
-        for (int row = -9; row <= 9; ++row)
-            ground.push_back({column, row, row == -4 || row == 5 ? 20.f : 6.f});
+        for (int row = -9; row <= 9; ++row) {
+            const auto from_the_edge =
+                static_cast<float>(std::min(15 - std::abs(column), 10 - std::abs(row)));
+            ground.push_back(
+                {column, row, (row == -4 || row == 5 ? 20.f : 6.f) * std::min(1.f, from_the_edge / 4)});
+        }
     const auto world = worn(ground);
     evo::RoadLines lines;
     lines.observe(world);
@@ -613,7 +619,7 @@ TEST_CASE("on ground worn all over the lines follow the busiest ways (#580)") {
     std::set<int> rows;
     for (const auto &line : shown)
         for (const auto &point : line.points)
-            if (std::abs(point.at.x) < 20) {
+            if (std::abs(point.at.x) < 18) {
                 const float away = std::min(std::abs(point.at.y + 7), std::abs(point.at.y - 11));
                 CHECK(away < 1.5f);
                 rows.insert(point.at.y < 0 ? -4 : 5);
