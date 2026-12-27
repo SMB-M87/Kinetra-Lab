@@ -946,6 +946,46 @@ TEST_CASE("a way has the card of a road from the wear that makes it faster, and 
     CHECK(card_of_wear(5, evo::RoadMode::watch) == bare_floor);
 }
 
+TEST_CASE("no card promises a road where the ground carries nobody, however uneven the wear (#580)") {
+    auto settings = evo::testing::bare(1, 0);
+    settings.half_extents = {40, 32};
+    settings.settling = true;
+    settings.material_per_second = 0;
+    const evo::World plain(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    const int row = plain.creatures()[0].position.y < 0 ? 5 : -5;
+    std::vector<evo::RoadSquare> squares;
+    for (int column = -9; column <= 9; ++column)
+        for (const int line : {row, row + 1})
+            if (line == row || column > 3)
+                squares.push_back({column, line, column % 3 == 0 ? 2.2f : column > 3 ? 1.9f : 1.f});
+    const auto world = evo::testing::with_wear(plain, squares);
+    const float middle = 2 * static_cast<float>(row) + 1;
+    for (const auto &[name, view] : scene_views) {
+        CAPTURE(name);
+        Desk desk(world, view, desktop);
+        int roads = 0, traces = 0, carried = 0;
+        for (int column = -8; column <= 8; ++column) {
+            desk.look_at({2 * static_cast<float>(column) + 1, middle}, 24);
+            for (const float along : {0.3f, 0.7f, 1.f, 1.3f, 1.7f})
+                for (float aside = -1; aside < 2.5f; aside += 0.15f) {
+                    const Vec2 at{2 * static_cast<float>(column) + along, middle + aside};
+                    const auto card = desk.card_at(kinetra_lab::testing::pixel_at(desk.camera, view, at, 0));
+                    const bool carries = world.roads()->carries(at);
+                    CAPTURE(at.x);
+                    CAPTURE(at.y);
+                    if (card == "evo.object.road")
+                        CHECK(carries);
+                    roads += card == "evo.object.road";
+                    traces += card == "evo.object.trace";
+                    carried += carries && card == "evo.object.trace";
+                }
+        }
+        CHECK(roads > 20);
+        CHECK(traces > 60);
+        CHECK(carried < roads);
+    }
+}
+
 TEST_CASE("the card of a camp's thing and of a creature tells its own live values in every view") {
     for (const auto &[name, view] : scene_views) {
         CAPTURE(name);

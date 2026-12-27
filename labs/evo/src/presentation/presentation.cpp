@@ -26,6 +26,7 @@
 #include <kinetra/runtime/ui/grip.h>
 #include <kinetra/runtime/ui/status_strip.h>
 #include <kinetra/runtime/ui/widgets.h>
+#include <kinetra/simulation/collision_grid.h>
 
 #include <algorithm>
 #include <array>
@@ -1738,16 +1739,65 @@ void note_camp(const kinetra::ui::Frame &frame, std::vector<LiveObject> *live, s
             live->push_back({entry, true, static_cast<std::uint32_t>(camp)});
 }
 
+struct RoadUnder {
+    bool everywhere{true}, somewhere{};
+};
+
+RoadUnder road_under(const Roads &roads, std::span<const Vec2> patch) {
+    const float square = roads.settings().square;
+    auto low = kinetra::grid_cell(patch.front(), square), high = low;
+    for (const auto corner : patch.subspan(1)) {
+        const auto [row, column] = kinetra::grid_cell(corner, square);
+        low = {.row = std::min(low.row, row), .column = std::min(low.column, column)};
+        high = {.row = std::max(high.row, row), .column = std::max(high.column, column)};
+    }
+    RoadUnder under;
+    for (int row = low.row; row <= high.row; ++row)
+        for (int column = low.column; column <= high.column; ++column) {
+            const bool carries =
+                roads.carries(kinetra::grid_cell_center({.row = row, .column = column}, square));
+            under.everywhere = under.everywhere && carries;
+            under.somewhere = under.somewhere || carries;
+        }
+    return under;
+}
+
 void explain_roads(kinetra::ui::Frame &frame, const Application &application, kinetra::Aabb floor) {
+    constexpr int along = 4, across = 3;
+    const auto *roads = application.world().roads();
     const auto &settings = application.world().settings().roads;
+    const auto share = [](int at, int count) { return static_cast<float>(at) / static_cast<float>(count); };
     for (const auto &line : shown_roads(application, floor))
         for (const auto &part : line.parts) {
             const float wear = (part.from.wear + part.to.wear) / 2;
-            const bool road = wear >= settings.road_from;
-            const std::array core{part.from.at, part.to.at};
-            frame.explain_world(core,
-                                road ? road_look::width(wear, settings) / 2 : road_look::trace_width / 2,
-                                road ? "evo.object.road" : "evo.object.trace");
+            const float half =
+                (wear >= settings.road_from ? road_look::width(wear, settings) : road_look::trace_width) / 2;
+            const float beyond = half / kinetra::distance(part.from.at, part.to.at);
+            const float first = part.starts ? -beyond : 0, last = part.ends ? 1 + beyond : 1;
+            const auto corner = [&](int step, int lane) {
+                const float ahead = kinetra::lerp(first, last, share(step, along)),
+                            aside = kinetra::lerp(-half, half, share(lane, across));
+                return kinetra::lerp(part.from.at + part.from_side * aside, part.to.at + part.to_side * aside,
+                                     ahead);
+            };
+            const auto patch = [&](int step, int lane, int steps, int lanes) {
+                return std::array{corner(step, lane), corner(step + steps, lane),
+                                  corner(step + steps, lane + lanes), corner(step, lane + lanes)};
+            };
+            const auto whole = patch(0, 0, along, across);
+            const auto under = road_under(*roads, whole);
+            frame.explain_world(whole, 0, under.everywhere ? "evo.object.road" : "evo.object.trace");
+            if (under.everywhere || !under.somewhere)
+                continue;
+            for (int lane = 0; lane < across; ++lane)
+                for (int step = 0; step < along;) {
+                    int end = step;
+                    while (end < along && road_under(*roads, patch(end, lane, 1, 1)).everywhere)
+                        ++end;
+                    if (end > step)
+                        frame.explain_world(patch(step, lane, end - step, 1), 0, "evo.object.road");
+                    step = end + 1;
+                }
         }
 }
 
