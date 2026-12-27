@@ -1,6 +1,8 @@
 #include "evo/configuration.h"
+#include "evo/ladder.h"
 #include "evo/observatory.h"
 #include "evo/open_world.h"
+#include "evo/regions.h"
 #include "evo/roads.h"
 #include "evo/stores.h"
 #include "evo/world.h"
@@ -109,7 +111,7 @@ evo::WorldSettings settings_of(const Scene &scene) {
     return settings;
 }
 
-std::string line_of(const Place &camp) {
+std::string line_of(const Place &camp, bool river) {
     std::string line = "\nk " + words(camp.at) + ' ' + std::to_string(camp.tribe) + ' ' +
                        std::to_string(camp.wood) + ' ' + std::to_string(camp.stone) + ' ' +
                        (camp.hearth ? "1 " : "0 ") + (camp.fire ? "1 " : "0 ") + hex(1e6f) + ' ' +
@@ -117,15 +119,14 @@ std::string line_of(const Place &camp) {
     for (std::size_t hut = 0; hut < evo::hut_limit; ++hut)
         line +=
             ' ' + words(static_cast<int>(hut) < camp.huts ? camp.at + sites.at(hut) * 4 : kinetra::Vec2{});
-    return line + ' ' + std::to_string(camp.carts) + " 0 0 " + hex(0) + " 0 0 0 0";
+    return line + ' ' + std::to_string(camp.carts) + " 0 0 " + hex(0) + " 0 0 0 0" + (river ? " 0" : "");
 }
 
 std::vector<evo::Founder> settlers() {
     return {{chaser(), 0, evo::Role::grazer, evo::Handicap::none, every_craft}};
 }
 
-evo::World of(const Scene &scene) {
-    const auto settings = settings_of(scene);
+evo::World of(const Scene &scene, const evo::WorldSettings &settings) {
     const evo::World empty(settings, 3, settlers());
     std::istringstream in(stored(empty));
     std::string text;
@@ -159,7 +160,7 @@ evo::World of(const Scene &scene) {
         } else if (line == "camps 0") {
             line = "camps " + std::to_string(scene.camps.size());
             for (const auto &camp : scene.camps)
-                line += line_of(camp);
+                line += line_of(camp, evo::has_river(settings.habitat));
         } else if (line == "rocks 0") {
             line = "rocks " + std::to_string(scene.rocks.size());
             for (const auto rock : scene.rocks)
@@ -179,6 +180,10 @@ evo::World of(const Scene &scene) {
         text += line + '\n';
     }
     return restored(text, settings);
+}
+
+evo::World of(const Scene &scene) {
+    return of(scene, settings_of(scene));
 }
 
 std::vector<evo::Loose> heap(kinetra::Vec2 at, int count, evo::Material kind) {
@@ -714,4 +719,121 @@ TEST_CASE("an observatory writes the stores and their hauls, only of a world tha
         CHECK(hauls == world.tally().hauls);
         CHECK(hauled == world.tally().hauled);
     }
+}
+
+TEST_CASE("no cart sets out with less than half a load, however much its store holds (#580)") {
+    CHECK(first_load(haul_from(48, {.at = east, .wood = 9})) == 3);
+    for (const int other_wood : {10, 11}) {
+        CAPTURE(other_wood);
+        CHECK(first_load(haul_from(48, {.at = east, .wood = other_wood})) == 0);
+    }
+    auto under_way = haul_from(48, {.at = east, .wood = 4});
+    under_way.walkers.push_back(
+        {.at = {0, 0}, .wood = 6, .cart = true, .haul = evo::Haul{.from = west, .to = east}});
+    auto world = of(under_way);
+    run(world, 6);
+    CHECK_FALSE(world.creatures()[0].haul);
+}
+
+TEST_CASE("a haul goes to the camp with the least, loads under way counted, not to the nearest (#580)") {
+    constexpr kinetra::Vec2 near{0, 0};
+    const auto end = [&](int near_wood, int far_wood, bool far_first, bool load_to_near) {
+        const Place nearer{.at = near, .wood = near_wood}, farther{.at = east, .wood = far_wood};
+        Scene scene{.walkers = {{.at = west, .cart = true}},
+                    .camps = {{.at = west, .wood = 40, .store = true},
+                              far_first ? farther : nearer,
+                              far_first ? nearer : farther}};
+        if (load_to_near)
+            scene.walkers.push_back(
+                {.at = {-10, 6}, .wood = 6, .cart = true, .haul = evo::Haul{.from = west, .to = near}});
+        auto world = of(scene);
+        run(world, 6);
+        REQUIRE(world.creatures()[0].haul);
+        return world.creatures()[0].haul->to;
+    };
+    for (const bool far_first : {false, true}) {
+        CAPTURE(far_first);
+        CHECK(end(3, 1, far_first, false) == east);
+        CHECK(end(1, 3, far_first, false) == near);
+        CHECK(end(1, 3, far_first, true) == east);
+    }
+}
+
+TEST_CASE("carts that set out together bring a camp no more than it has room for (#580)") {
+    auto scene = haul_from(40, {.at = east, .huts = 0});
+    scene.walkers.assign(3, {.at = west, .cart = true});
+    auto world = of(scene);
+    run(world, 6);
+    CHECK(world.tally().hauls == 2);
+    CHECK(world.camps()[0].stock[wood] == 28);
+    run(world, 60 * 25);
+    CHECK(world.tally().hauls == 2);
+    CHECK(world.tally().hauled == 12);
+    CHECK(world.camps()[1].stock[wood] == 12);
+}
+
+TEST_CASE("two stores do not send one load back and forth (#580)") {
+    auto world = of(haul_from(26, {.at = east, .wood = 12, .store = true}));
+    run(world, 60 * 120);
+    CHECK(world.tally().hauls == 1);
+    CHECK(world.camps()[0].stock[wood] == 20);
+    CHECK(world.camps()[1].stock[wood] == 18);
+}
+
+TEST_CASE("a load whose camp is full goes to a camp in reach, not to a nearer one behind a wall (#580)") {
+    constexpr kinetra::Vec2 cart{-58.5f, 110}, behind{-49, 110}, full{-60, 94}, giver{-62, 92}, open{-60, 90};
+    REQUIRE(evo::region_wall_between(cart, behind));
+    REQUIRE_FALSE(evo::region_wall_between(cart, open));
+    REQUIRE_FALSE(evo::region_wall_between(cart, giver));
+    REQUIRE(kinetra::distance(cart, behind) < kinetra::distance(cart, open));
+    Scene scene{
+        .walkers = {{.at = cart, .wood = 6, .cart = true, .haul = evo::Haul{.from = giver, .to = full}}},
+        .camps = {{.at = giver, .wood = 20, .store = true}, {.at = full, .wood = 12}, {.at = open}}};
+    auto settings = settings_of(scene);
+    settings.habitat = evo::Habitat::regions;
+    const auto without = of(scene, settings);
+    REQUIRE(without.attractor_of(without.creatures()[0]) == std::optional(open));
+    scene.camps.push_back({.at = behind});
+    const auto world = of(scene, settings);
+    CHECK(world.attractor_of(world.creatures()[0]) == std::optional(open));
+}
+
+TEST_CASE("a haul wears a road between its two camps, and a cart that stays wears none (#580)") {
+    for (const int giver_wood : {40, 8}) {
+        CAPTURE(giver_wood);
+        const auto scene = haul_from(giver_wood, {.at = east, .wood = 6});
+        auto settings = settings_of(scene);
+        settings.roads.mode = evo::RoadMode::watch;
+        auto world = of(scene, settings);
+        run(world, 60 * 20);
+        const bool hauls = giver_wood == 40;
+        REQUIRE(world.tally().hauled == (hauls ? 6 : 0));
+        REQUIRE(world.roads());
+        CHECK(world.roads()->survey(std::array{west, east}).linked == (hauls ? 2 : 0));
+    }
+}
+
+TEST_CASE("a store is no rung of the ladder (#580)") {
+    CHECK_FALSE(evo::rung_of({0, EventKind::store_built, 0, evo::Craft::building}));
+}
+
+TEST_CASE("an observatory of a restored world counts only the hauls it saw (#580)") {
+    const auto scene = haul_from(40, {.at = east, .wood = 6, .huts = 0});
+    auto before = of(scene);
+    run(before, 60 * 20);
+    REQUIRE(before.tally().hauls == 1);
+    REQUIRE(before.tally().hauled == 6);
+    auto world = restored(stored(before), settings_of(scene));
+    REQUIRE(world.tally().hauled == 6);
+    StoreLines sink;
+    constexpr std::array<std::string_view, 1> schools{"settlers"};
+    evo::Observatory observatory(sink, world, schools);
+    for (int tick = 0; tick < 60 * 61; ++tick) {
+        world.tick();
+        observatory.observe(world);
+    }
+    observatory.close(world);
+    REQUIRE_FALSE(sink.lines.empty());
+    CHECK(sink.lines[0].find("\"stores\":1,") != std::string::npos);
+    CHECK(sink.lines[0].find("\"hauls\":0,\"hauled\":0}") != std::string::npos);
 }
