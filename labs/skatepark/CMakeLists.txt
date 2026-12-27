@@ -20,6 +20,9 @@ if(BUILD_TESTING)
     kinetra_add_doctest(kinetra_skatepark_riders_tests PREFIX kinetra_skatepark_riders
         SOURCES tests/riders_soak_tests.cpp LIBRARIES kinetra_skatepark_logic Threads::Threads
         LABELS soak TIMEOUT 2400)
+    kinetra_add_doctest(kinetra_skatepark_stays_tests PREFIX kinetra_skatepark_stays
+        SOURCES tests/stays_soak_tests.cpp LIBRARIES kinetra_skatepark_saves Kinetra::Experiment
+        LABELS soak TIMEOUT 2400 ALONE SKIP "counted in a release build on Linux only")
     kinetra_add_doctest(kinetra_skatepark_park_file_tests PREFIX kinetra_skatepark_park_file
         SOURCES tests/park_file_tests.cpp tests/park_shelf_tests.cpp tests/unsaved_park_tests.cpp
         LIBRARIES kinetra_skatepark_saves Kinetra::Control)
