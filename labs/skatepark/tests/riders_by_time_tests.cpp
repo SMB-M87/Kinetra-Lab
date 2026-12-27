@@ -199,3 +199,127 @@ TEST_CASE("Riders who come by themselves never take the surroundings away") {
     CHECK(room(limit - 4 * rider + 1) == FrameRoom{2, true});
     CHECK(room(limit) == FrameRoom{2, false});
 }
+
+namespace {
+
+struct Beat {
+    int on_time{}, late{};
+    double quick{}, slow{};
+};
+
+std::size_t riders_after(const Beat &beat, double work, double seconds = 30, std::size_t first = 4) {
+    RidersByTime riders(first, 8);
+    for (double at = 0; at < seconds; at += beat.on_time * beat.quick + beat.late * beat.slow) {
+        for (int frame = 0; frame < beat.on_time; ++frame)
+            riders.frame({.interval = beat.quick, .work = work, .counts = true});
+        for (int frame = 0; frame < beat.late; ++frame)
+            riders.frame({.interval = beat.slow, .work = work, .counts = true});
+    }
+    return riders.riders();
+}
+
+}
+
+TEST_CASE("A frame is late over 22 milliseconds, so a display of 50 frames a second keeps its riders") {
+    constexpr double busy = 0.019;
+    CHECK(riders_after({.on_time = 1, .quick = 0.020}, busy, 8) == 4);
+    CHECK(riders_after({.on_time = 1, .quick = 0.022}, busy, 8) == 4);
+    CHECK(riders_after({.on_time = 1, .quick = 0.0221}, busy, 8) == 2);
+}
+
+TEST_CASE("One frame in five may be late, and more than that takes riders away") {
+    constexpr double busy = 0.012, quick = 1.0 / 64, slow = 4.0 / 64;
+    CHECK(riders_after({.on_time = 64, .late = 16, .quick = quick, .slow = slow}, busy, 8) == 4);
+    CHECK(riders_after({.on_time = 60, .late = 17, .quick = quick, .slow = slow}, busy, 8) == 2);
+}
+
+TEST_CASE("More riders come while one frame in twenty is late, and not while more are") {
+    constexpr double idle = 0.002, quick = 3.0 / 256, slow = 7.0 / 256;
+    CHECK(riders_after({.on_time = 19, .late = 1, .quick = quick, .slow = slow}, idle) == 8);
+    CHECK(riders_after({.on_time = 145, .late = 11, .quick = quick, .slow = slow}, idle) == 4);
+}
+
+TEST_CASE("There is room when the work, scaled to the higher number, fits in 80% of a frame") {
+    constexpr Beat steady{.on_time = 1, .quick = refresh};
+    for (const std::size_t first : {4u, 2u}) {
+        CAPTURE(first);
+        CHECK(riders_after(steady, 0.0067, 60, first) == first);
+        CHECK(riders_after(steady, 0.0066, 60, first) == 8);
+    }
+}
+
+TEST_CASE("The work of one frame in twelve may be long, of one in five not") {
+    const auto after = [](int every) {
+        RidersByTime riders(4, 8);
+        for (int frame = 0; frame < 1800; ++frame)
+            riders.frame({.interval = refresh, .work = frame % every == 0 ? 0.015 : 0.002, .counts = true});
+        return riders.riders();
+    };
+    CHECK(after(12) == 8);
+    CHECK(after(5) == 4);
+}
+
+TEST_CASE("Late frames count only when they last, wherever in the measurement they begin") {
+    for (double before = 5; before < 7; before += 0.13) {
+        CAPTURE(before);
+        constexpr Machine busy{.processor = 0.012};
+        Watching watching{{4, 8}};
+        watching.watch(busy, before);
+        for (int time = 0; time < 10; ++time) {
+            for (double at = 0; at < 2.4; at += 2 * refresh)
+                watching.frame(2 * refresh, 0.012);
+            watching.watch(busy, 4.1);
+        }
+        CHECK(watching.changes.empty());
+        for (double at = 0; at < 8.5; at += 2 * refresh)
+            watching.frame(2 * refresh, 0.012);
+        CHECK(watching.riders.riders() == 2);
+    }
+}
+
+TEST_CASE("Starting over forgets which number was too much") {
+    Watching watching{{4, 8}};
+    watching.watch(eight_cost_too_much_drawing, 180);
+    REQUIRE(watching.riders.riders() == 4);
+    watching.watch(fast, 120);
+    CHECK(watching.riders.riders() == 4);
+    watching.riders.start_over();
+    CHECK(watching.riders.riders() == 4);
+    watching.watch(fast, 10);
+    CHECK(watching.riders.riders() == 8);
+}
+
+TEST_CASE("On any device the number comes to rest, on time wherever some number is on time" *
+          doctest::test_suite("long")) {
+    for (const std::size_t first : {2u, 4u, 8u}) {
+        for (double picture = 0.002; picture < 0.05; picture += 0.006) {
+            for (double each = 0; each < 0.006; each += 0.0013) {
+                CAPTURE(first);
+                CAPTURE(picture);
+                CAPTURE(each);
+                const Machine machine{.processor = 0.001, .picture = picture, .picture_each = each};
+                Watching watching{{first, 8}};
+                watching.watch(machine, 300);
+                const auto changes = watching.changes.size();
+                const auto riders = watching.riders.riders();
+                watching.watch(machine, 900);
+                CHECK(watching.changes.size() == changes);
+                CHECK(watching.riders.riders() == riders);
+                if (machine.interval(2) <= refresh)
+                    CHECK(machine.interval(riders) <= refresh);
+            }
+        }
+    }
+}
+
+TEST_CASE("From two riders the number grows to four where eight would take the surroundings away") {
+    using skatepark::FrameRoom, skatepark::room_to_grow;
+    constexpr std::size_t limit = 150000, around = 14000, rider = 8000;
+    const auto room = [](std::size_t park, std::size_t first) {
+        return room_to_grow({.park = park, .surroundings = around, .rider = rider}, first);
+    };
+    CHECK(room(limit - around - 8 * rider, 2) == FrameRoom{8, true});
+    CHECK(room(limit - around - 8 * rider + 1, 2) == FrameRoom{4, true});
+    CHECK(room(limit - around - 4 * rider + 1, 2) == FrameRoom{2, true});
+    CHECK(room(limit - around - 8 * rider + 1, 8) == FrameRoom{8, false});
+}
