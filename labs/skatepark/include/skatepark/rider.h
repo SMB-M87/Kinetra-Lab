@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <istream>
+#include <optional>
 #include <ostream>
 
 namespace skatepark {
@@ -63,8 +64,13 @@ class Rider {
     void judge_tricks(const RiderState &before, RideEvents &events);
     void push(const RideControls &controls, kinetra::RollingControls &out);
     void slow_down(const RideControls &controls, kinetra::RollingControls &out);
-    bool meets_an_edge(const kinetra::SolidScene &scene) const;
+    struct Edge {
+        kinetra::Vec3 away;
+        bool above_the_legs;
+    };
+    std::optional<Edge> meets_an_edge(const kinetra::SolidScene &scene) const;
     void roll_back_from_an_edge(const kinetra::SolidScene &scene, const RideControls &controls);
+    void drift_back_in_the_air(const Edge &edge, float slowest);
     void move_weight(const RideControls &controls, kinetra::RollingControls &out);
 
     kinetra::RollingBody body_;

@@ -32,7 +32,7 @@ inline constexpr float pump_low = 0.45f, pump_high = 0.75f;
 inline constexpr float pump_turning = 0.8f;
 inline constexpr float pump_speed = 3, pump_acceleration = 50;
 
-inline constexpr float air_turn = 5, left_the_ground = 0.15f;
+inline constexpr float air_turn = 5, left_the_ground = 0.15f, light_wheels_seconds = 0.03f;
 
 inline constexpr float trick_air_seconds = 0.03f, flip_seconds = 0.4f, grab_seconds = 0.2f;
 inline constexpr float trick_begun = 0.25f, catch_help = 0.25f;
