@@ -524,3 +524,35 @@ TEST_CASE("the starting floor finishes orders") {
         simulation.tick();
     CHECK(simulation.production().completed() >= 3);
 }
+
+TEST_CASE("a floor of uneven cells keeps its size when it opens and when its last cell is filled") {
+    std::size_t uneven = 0;
+    const auto check_cells = [&uneven](int columns, int rows, float side) {
+        CAPTURE(side);
+        auto floor = empty_floor(columns, rows);
+        floor.cell_size = {side, side};
+        floor.dimension = {float(double(columns) * side), float(double(rows) * side)};
+        floor.mover_max_extent = std::min(side, 235.f);
+        const auto last = columns * rows - 1;
+        const Vec2 corner{side * float(columns - 2), side * float(rows - 2)};
+        uneven += corner.x + 2 * side > floor.dimension.x || corner.y + 2 * side > floor.dimension.y;
+        auto thick = floor;
+        thick.zones.push_back({"block", corner, {side * 1.99f, side * 1.99f}});
+        const auto opened = done(open_floor(thick)).floor;
+        CHECK(opened.dimension == floor.dimension);
+        CHECK(opened.zones.size() == 4);
+        CHECK(test::blocked_cells(opened) == test::blocked_cells(thick));
+        CHECK(done(open_floor(opened)).floor == opened);
+        CHECK(done(place_wall(floor, last)).floor.dimension == floor.dimension);
+        CHECK(done(place_unit(floor, Model::apm4220, last)).floor.dimension == floor.dimension);
+        const auto beside = done(place_unit(floor, Model::kuka, last - 1)).floor;
+        const auto turned = done(turn_station(beside, {PieceKind::station, 0})).floor;
+        CHECK(beside.dimension == floor.dimension);
+        CHECK(turned.dimension == floor.dimension);
+    };
+    for (int tenths = 2000; tenths < 3600; tenths += 37)
+        check_cells(9, 8, float(tenths) / 10);
+    for (const float side : {9999.9f, 9876.5f, 3333.3f})
+        check_cells(1501, 2, side);
+    CHECK(uneven > 0);
+}

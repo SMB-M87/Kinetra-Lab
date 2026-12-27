@@ -113,6 +113,8 @@ class FactorySession final : public kinetra_lab::Session {
         take_file(raw);
         const bool all_keys = settings_.visible() || (!editor_ && screen_.panel_open());
         const bool on_blueprint_screen = !controller_.loaded();
+        if (std::exchange(stops_for_editor_, false) && editor_ && controller_.loaded())
+            hand_run_to_editor();
         const bool running = controller_.begin_frame(elapsed);
         window_ = camera.viewport;
         const auto earlier_touches = std::exchange(touches_, raw.touch_events);
@@ -259,7 +261,7 @@ class FactorySession final : public kinetra_lab::Session {
         controller_.suspend(settings_.visible() || report_.has_value());
         if (settings_.request() == SessionRequest::configurations) {
             if (editor_)
-                stop_for_editor();
+                stops_for_editor_ = true;
             else
                 controller_.close_later();
             settings_.clear_request();
@@ -413,6 +415,7 @@ class FactorySession final : public kinetra_lab::Session {
             sound_.click_if(kinetra_lab::pointer_pressed(pointer));
             desk_.put_away(*editor_);
             editor_.reset();
+            controller_.drop_aside();
             screen_.renew(desk_.cards(), desk_.file());
             if (renew_settings())
                 touches_before_place_ = touches_;
@@ -425,9 +428,14 @@ class FactorySession final : public kinetra_lab::Session {
         sound_.click_if(event.clicked || (kinetra_lab::pointer_pressed(pointer) &&
                                           (modal || !kinetra_lab::pointer_pressed(input))));
         desk_.follow(*editor_);
-        if (event.run && !controller_.run(desk_.named(editor_->draft().recorded()))) {
-            editor_->say(controller_.message());
-            controller_.clear_message();
+        if (event.run || event.go_on) {
+            const auto floor = desk_.named(editor_->draft().recorded());
+            if (event.go_on ? controller_.continue_with(floor) : controller_.run(floor))
+                editor_->let_run_go();
+            else {
+                editor_->say(controller_.message());
+                controller_.clear_message();
+            }
         }
         editor_frame(pointer, camera, elapsed, nullptr);
         guide_registered_ = true;
@@ -634,12 +642,16 @@ class FactorySession final : public kinetra_lab::Session {
             if (refusal)
                 controller_.show_for_a_while(*refusal);
         }
-        if (editor_)
-            stop_for_editor();
+        stops_for_editor_ = editor_.has_value();
     }
-    void stop_for_editor() {
+    void hand_run_to_editor() {
         const auto &simulation = controller_.simulation();
-        editor_->run_stopped(simulation.ticks() > 0 ? std::optional{simulation.time()} : std::nullopt);
+        const auto stopped = simulation.ticks() > 0 ? std::optional{simulation.time()} : std::nullopt;
+        if (auto run = controller_.set_aside()) {
+            editor_->hold_run(std::move(run));
+            return;
+        }
+        editor_->run_stopped(stopped);
         controller_.close_later();
     }
     Input without_toolbar_buttons(Input input) {
@@ -1000,7 +1012,7 @@ class FactorySession final : public kinetra_lab::Session {
     std::optional<RunReport> report_;
     ui::EndScreenState report_state_;
     bool report_asked_{}, report_closed_{}, report_lit_{}, finish_reported_{};
-    bool edit_lit_{}, edit_asked_{};
+    bool edit_lit_{}, edit_asked_{}, stops_for_editor_{};
     CompareView compare_;
     Camera2D half_camera_{};
     bool compare_lit_{}, compare_asked_{}, compare_toggled_{};

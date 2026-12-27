@@ -99,6 +99,13 @@ void rush_lead(const Simulation &simulation, const AppliedDisruption &rush, Reco
     if (count > 0)
         recovery.usual_lead_seconds = total / double(count);
 }
+
+bool ended_by_deletion(const Simulation &simulation, const AppliedDisruption &end) {
+    return !end.gone.empty() &&
+           std::ranges::any_of(simulation.floor_changes(), [&end](const FloorChange &change) {
+               return change.removed > 0 && change.tick + 1 == end.tick;
+           });
+}
 }
 
 std::vector<Recovery> recoveries(const Simulation &simulation) {
@@ -133,6 +140,7 @@ std::vector<Recovery> recoveries(const Simulation &simulation) {
                     applied[j].gone == applied[i].gone) {
                     recovery.ended = applied[j].tick;
                     recovery.ended_seconds = boundary(applied[j].tick);
+                    recovery.deleted = ended_by_deletion(simulation, applied[j]);
                     break;
                 }
         const double start = recovery.start_seconds;
@@ -183,6 +191,8 @@ RunReport run_report(const Simulation &simulation) {
     report.throughput = throughput_of(simulation);
     report.presence = presence_of(simulation);
     report.disruptions = recoveries(simulation);
+    for (const auto &change : simulation.floor_changes())
+        report.floor_changed_at.push_back(simulation.time_at(change.tick));
     for (std::size_t i = 0; i < movers.size(); ++i) {
         const auto &mover = movers[i];
         report.movers.push_back(

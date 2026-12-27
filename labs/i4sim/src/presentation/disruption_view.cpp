@@ -92,7 +92,7 @@ std::vector<std::string> recovery_lines(const Simulation &simulation) {
     std::vector<std::string> lines{"RECOVERY"};
     std::string what = last.target + std::string(words.started) + clock_text(last.start_seconds);
     if (last.ended_seconds)
-        what += std::string(words.ended) + clock_text(*last.ended_seconds);
+        what += std::string(last.deleted ? ", DELETED AT " : words.ended) + clock_text(*last.ended_seconds);
     lines.push_back(std::move(what));
     if (last.lead_seconds)
         lines.push_back("LEAD TIME " + clock_text(*last.lead_seconds) +
