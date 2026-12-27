@@ -522,12 +522,20 @@ ReservationTable Planning::around_resting(const Fleet &fleet, std::size_t index,
 bool Planning::leads_on(const Fleet &fleet, std::size_t index, Vec2 place, double now) {
     const auto &plan = plans_[index];
     const auto resting = around_resting(fleet, index, ReservationTable(reservation_), now);
+    const PlanningShape tight{plan.shape.shape, 0};
+    if (resting.conflicts(tight, {plan.destination, plan.destination, now, forever}))
+        return false;
+    if (place == plan.claimed.back().to &&
+        std::ranges::none_of(after_the_claim(plan), [&](const TrajectorySegment &segment) {
+            return resting.conflicts(tight, segment);
+        }))
+        return true;
     const auto way = trip(plan.half_extents, place, plan.destination);
     return route(way, resting,
                  {.start = way.start,
                   .goal = way.goal,
                   .start_time = now,
-                  .shape = {plan.shape.shape, 0},
+                  .shape = tight,
                   .max_expansions = planning_expansions})
         .has_value();
 }
