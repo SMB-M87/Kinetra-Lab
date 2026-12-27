@@ -1296,6 +1296,14 @@ TEST_CASE("movers that drive by their planned routes, scaled by a power of two, 
                   load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json"), motion, {}, 30);
 }
 
+TEST_CASE("movers that park by demand, scaled by a power of two, run bit for bit scaled") {
+    auto motion = motion_together();
+    motion.parking_traffic = motion.make_way = motion.departure_check = true;
+    motion.planning.wait_for_graph = motion.planning.detour_clearance = motion.planning.demand_parking = true;
+    check_scaling("1680x960+ with parking by demand",
+                  load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json"), motion, {}, 40);
+}
+
 TEST_CASE("work assigned together picks the same movers in any order of the list and on a turned floor") {
     for (const std::string name : {"1680x960+", "3840x2400"}) {
         CAPTURE(name);

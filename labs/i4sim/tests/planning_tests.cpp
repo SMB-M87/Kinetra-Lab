@@ -1171,9 +1171,10 @@ MotionSettings parking_traffic(MotionSettings motion) {
 
 class SealedPassage {
   public:
-    SealedPassage(const Blueprint &blueprint, Vec2 beneficiary_goal)
+    SealedPassage(const Blueprint &blueprint, Vec2 beneficiary_goal, bool by_plans = false)
         : floor_(blueprint), traffic_(floor_), fleet_(Simulation(blueprint).fleet()),
           step_(detail::per_tick_settings(parking_traffic(on_graph(reciprocal(true))))) {
+        step_.settings.planning.reservations = by_plans;
         send(0, beneficiary_goal);
     }
 
@@ -2050,6 +2051,32 @@ void let_the_remedy_fail(SealedPassage &scene) {
         scene.wait_for(std::nullopt, 1);
     }
 }
+}
+
+TEST_CASE("in a cycle of movers driving by plans one yields at once, and the other keeps its route") {
+    for (const bool by_plans : {false, true}) {
+        CAPTURE(by_plans);
+        SealedPassage scene(passage(600, {{900, 300}, {1100, 300}, {2100, 100}}), {2100, 300}, by_plans);
+        scene.send(1, {100, 300});
+        const auto route = [&scene] {
+            const auto places = scene.mover(0).route.route();
+            return std::vector<Vec2>(places.begin(), places.end());
+        };
+        const auto before = route();
+        scene.wait_for_each_other(1);
+        CHECK(scene.yields(1) == by_plans);
+        CHECK((route() == before) == by_plans);
+        CHECK(scene.remedies(0) == 1);
+        if (!by_plans)
+            continue;
+        REQUIRE(scene.yields(1));
+        scene.place(1, scene.refuge(1));
+        scene.steer();
+        REQUIRE(scene.yields_still(1));
+        scene.wait_for(std::nullopt, 2);
+        CHECK(route() == before);
+        CHECK(scene.remedies(0) == 1);
+    }
 }
 
 TEST_CASE("after a remedy that failed the holder is asked next, as long as it stands where it stood") {

@@ -536,6 +536,8 @@ class CycleWorld : public MakeWayWorld {
 
     std::vector<Vec2> route(std::size_t index, Vec2 target, MakeWayRoute purpose,
                             std::optional<MakeWayRelocation> relocated) const override {
+        if (purpose == MakeWayRoute::beneficiary && !relocated && plans_drive(goals_.motion.settings))
+            return {};
         const auto phase = waits_[index] && purpose == MakeWayRoute::beneficiary && !relocated
                                ? waits_[index]->round % 3
                                : 0;

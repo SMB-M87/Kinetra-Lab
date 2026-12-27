@@ -260,6 +260,8 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
                "variants.a.planning.reservationMutation must be \"ignore_others\"");
     expect(fault({"test-environment"}, {{"a", R"({"planning": {"reservationMutation": "ignore_others"}})"}}),
            "variants.a.planning.reservationMutation needs reservations");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"demandParking": "on"}})"}}),
+           "variants.a.planning.demandParking must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"planning": {"waitForGraph": 1}})"}}),
            "variants.a.planning.waitForGraph must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"planning": {"detourClearance": null}})"}}),

@@ -490,6 +490,19 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                                                                ? i4sim::WorkAssignment::together
                                                                : i4sim::WorkAssignment::nearest));
         }
+        const auto [parking, parking_adapter] = load("demand-parking.json");
+        CHECK(parking.matrix.scenarios == planning.matrix.scenarios);
+        CHECK(parking.matrix.seeds == planning.matrix.seeds);
+        CHECK(parking.seconds == planning.seconds);
+        CHECK(parking.warmup_seconds == planning.warmup_seconds);
+        REQUIRE(parking.baseline);
+        CHECK(parking.matrix.variants[*parking.baseline] == "reservations");
+        for (const auto &variant : parking_adapter.variants()) {
+            CAPTURE(variant.name);
+            CHECK(i4sim::guaranteed_avoidance(variant.settings));
+            CHECK(i4sim::plans_drive(variant.settings));
+            CHECK(variant.settings.planning.demand_parking == (variant.name == "demand"));
+        }
         const auto [shut_in, shut_in_adapter] = load("planning-shut-in.json");
         CHECK(shut_in.matrix.seeds == std::vector<std::uint32_t>{93, 107});
         for (const auto &variant : shut_in_adapter.variants())

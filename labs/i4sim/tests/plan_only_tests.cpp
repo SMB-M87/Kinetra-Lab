@@ -167,7 +167,7 @@ TEST_CASE("a mover without a plan waits only while something holds the place it 
     const auto braking = float(detail::braking_distance(run.motion.speed, run.motion.acceleration_limit));
     std::vector<int> ticks_free(simulation.fleet().movers.size());
     int waiting = 0, longest_free = 0;
-    for (int tick = 0; tick < 12000; ++tick) {
+    for (int tick = 0; tick < 19200; ++tick) {
         run.tick();
         const double now = simulation.time();
         const auto plans = run.planning.plans();
@@ -307,11 +307,15 @@ struct SetFloor {
     double now{};
 };
 
-bool same_plan(const MoverPlan &a, const MoverPlan &b) {
-    return std::ranges::equal(a.segments, b.segments, [](const auto &one, const auto &other) {
+bool same_way(std::span<const kinetra::TrajectorySegment> a, std::span<const kinetra::TrajectorySegment> b) {
+    return std::ranges::equal(a, b, [](const auto &one, const auto &other) {
         return one.from == other.from && one.to == other.to && one.start == other.start &&
                one.end == other.end;
     });
+}
+
+bool same_plan(const MoverPlan &a, const MoverPlan &b) {
+    return same_way(a.segments, b.segments);
 }
 }
 
@@ -872,6 +876,8 @@ TEST_CASE("a claim ends where its mover can stand on, on random floors, whatever
         auto set = random_floor(random, 10);
         auto &movers = set.fleet.movers;
         const auto cells = free_cells(set.floor.grid(), movers[0].body.half_extents);
+        std::vector<MoverPlan> checked(movers.size());
+        detail::PlanCheck check;
         for (int tick = 0; tick < 4800; ++tick) {
             for (std::size_t index = 0; index < movers.size(); ++index)
                 if (!movers[index].moving() && random() % 240 == 0) {
@@ -883,7 +889,16 @@ TEST_CASE("a claim ends where its mover can stand on, on random floors, whatever
             set.drive();
             if (tick % 5 != 0)
                 continue;
-            const auto check = set.planning.check(set.fleet);
+            const auto plans = set.planning.plans();
+            const bool changed =
+                !std::ranges::equal(checked, plans, [](const MoverPlan &before, const MoverPlan &plan) {
+                    return before.planned == plan.planned && before.moving == plan.moving &&
+                           same_way(before.claimed, plan.claimed);
+                });
+            if (changed) {
+                checked.assign(plans.begin(), plans.end());
+                check = set.planning.check(set.fleet);
+            }
             REQUIRE(check.conflicts == 0);
             for (std::size_t index = 0; index < movers.size(); ++index) {
                 CAPTURE(index);
@@ -986,6 +1001,131 @@ Blueprint one_lane(const std::vector<Vec2> &places) {
     result.zones.push_back({"wall", {0, 1400}, {2600, 1200}});
     return result;
 }
+}
+
+TEST_CASE("a mover that loses its plan has it back when the others leave it room, but not for ever") {
+    const Vec2 west = cell(0, 6), dead_end = cell(6, 6), niche = cell(3, 5);
+    auto lane = open_floor({dead_end, west, niche});
+    lane.zones = {{"wall", {0, 0}, {2600, 1000}},
+                  {"wall", {0, 1000}, {600, 200}},
+                  {"wall", {800, 1000}, {1800, 200}},
+                  {"wall", {0, 1400}, {2600, 1200}},
+                  {"wall", {1400, 1200}, {1200, 200}}};
+    SetFloor set(std::move(lane));
+    set.fleet.movers[1].product = 1;
+    set.fleet.movers[2].product = 2;
+    set.step();
+    set.send(0, niche);
+    for (const double until = set.now + 2; set.now < until;)
+        set.drive();
+    const auto before = set.plan(0);
+    const Vec2 waiting = set.fleet.movers[0].body.position;
+    REQUIRE(before.planned);
+    REQUIRE(position(before, set.now + 1) == waiting);
+    const auto displaced = set.caused(PlanCause::displaced);
+    set.send(1, dead_end);
+    set.drive();
+    CHECK(set.caused(PlanCause::displaced) > displaced);
+    CHECK(same_plan(set.plan(0), before));
+    bool goes_on = false;
+    for (const double until = set.now + 8; set.now < until; set.drive()) {
+        goes_on = goes_on || !set.plan(0).planned;
+        REQUIRE(set.planning.check(set.fleet).conflicts == 0);
+    }
+    CHECK(goes_on);
+}
+
+namespace {
+Blueprint ring_road(const std::vector<Vec2> &places) {
+    auto ring = open_floor(places);
+    ring.zones = {{"wall", {200, 200}, {2200, 2200}}};
+    return ring;
+}
+}
+
+TEST_CASE("a mover does not wait where others shut it in: it goes round, or claims less of its way") {
+    const Vec2 goal = cell(12, 0), behind = cell(3, 0), ahead = cell(10, 0);
+    for (const bool waits : {true, false})
+        for (const bool shut_in : {true, false}) {
+            CAPTURE(waits);
+            CAPTURE(shut_in);
+            SetFloor set(ring_road({cell(1, 0), waits ? cell(8, 0) : cell(12, 12), cell(0, 3)}));
+            set.fleet.movers[1].product = 1;
+            set.step();
+            if (!waits)
+                set.send(1, ahead);
+            if (shut_in)
+                set.send(2, behind);
+            set.send(0, goal);
+            set.step();
+            const auto &plan = set.plan(0);
+            REQUIRE(plan.planned);
+            CHECK((plan.claimed.back().to.x < behind.x) == shut_in);
+            const bool straight = std::ranges::all_of(
+                plan.segments, [&](const auto &segment) { return segment.to.y == goal.y; });
+            CHECK(straight == !(waits && shut_in));
+            CHECK(set.planning.check(set.fleet).conflicts == 0);
+        }
+}
+
+TEST_CASE("a mover goes round others that shut it in, also from a place close beside another's") {
+    const Vec2 from = cell(1, 0), goal = cell(12, 0), behind = cell(3, 0);
+    for (const float apart : {15.f, 5.f}) {
+        CAPTURE(apart);
+        const Vec2 beside = from + Vec2{mover_spec(Model::apm4220).dimension.x + apart, 0};
+        SetFloor set(ring_road({from, cell(8, 0), cell(0, 3), cell(12, 12)}));
+        set.fleet.movers[1].product = 1;
+        set.step();
+        set.send(2, behind);
+        set.send(3, beside);
+        set.send(0, goal);
+        set.step();
+        const auto &plan = set.plan(0);
+        REQUIRE(plan.planned);
+        CHECK(plan.claimed.back().to.x < behind.x);
+        CHECK(plan.start_tight == (apart < 10));
+        CHECK(set.planning.check(set.fleet).conflicts == 0);
+    }
+}
+
+TEST_CASE("a mover goes round others that shut it in, also to a goal close beside another's") {
+    const Vec2 from = cell(1, 0), goal = cell(12, 0), behind = cell(3, 0);
+    for (const float apart : {15.f, 5.f}) {
+        CAPTURE(apart);
+        const Vec2 beside = goal - Vec2{mover_spec(Model::apm4220).dimension.x + apart, 0};
+        SetFloor set(ring_road({from, cell(8, 0), cell(0, 3), cell(12, 12)}));
+        set.fleet.movers[1].product = 1;
+        set.step();
+        set.send(2, behind);
+        set.send(3, beside);
+        set.send(0, goal);
+        set.step();
+        const auto &plan = set.plan(0);
+        REQUIRE(plan.planned);
+        CHECK(plan.claimed.back().to.x < behind.x);
+        CHECK(plan.goal_tight == (apart < 10));
+        CHECK(set.planning.check(set.fleet).conflicts == 0);
+    }
+}
+
+TEST_CASE("a mover whose goal is out of reach from here too keeps a claim that ends where it stands") {
+    const Vec2 niche = cell(3, 5) - Vec2{0, 40}, close_behind = cell(3, 6) - Vec2{380, 0};
+    auto lane = open_floor({niche, close_behind});
+    lane.zones = {{"wall", {0, 0}, {2600, 1000}},
+                  {"wall", {0, 1000}, {600, 200}},
+                  {"wall", {800, 1000}, {1800, 200}},
+                  {"wall", {0, 1400}, {2600, 1200}}};
+    SetFloor set(std::move(lane));
+    set.fleet.movers[1].product = 1;
+    set.send(1, cell(11, 6));
+    set.send(0, cell(12, 6));
+    set.step();
+    const auto &plan = set.plan(0);
+    REQUIRE(plan.planned);
+    REQUIRE(plan.segments.front().from != plan.segments.front().to);
+    CHECK(plan.claimed.back().from == niche);
+    CHECK(plan.claimed.back().to == niche);
+    CHECK(set.planning.check(set.fleet).conflicts == 0);
 }
 
 TEST_CASE("a mover that stands with a product blocks a way for some seconds, a parked mover for ever") {
@@ -1370,6 +1510,35 @@ TEST_CASE("a plan ends when its mover is given another route, and the next plan 
         CHECK(set.route(0) == (goal_taken ? around : places_of(set.plan(0))));
         set.step();
         CHECK(set.caused(PlanCause::rerouted) == 1);
+    }
+}
+
+TEST_CASE("a route past the next bend ends the plan of a mover over half a second of driving before it") {
+    auto floor = open_floor({cell(2, 2)});
+    floor.zones.push_back({"wall", {600, 0}, {2000, 1800}});
+    for (const float before : {260.f, 140.f}) {
+        CAPTURE(before);
+        DrivenFloor set(floor);
+        const auto half_a_second = float(set.motion.settings.speed / 2);
+        const auto left = [&set](Vec2 place) {
+            return kinetra::distance(set.fleet.movers[0].body.position, place);
+        };
+        set.send_along(0, cell(10, 10));
+        set.step();
+        const auto places = places_of(set.plan(0));
+        const auto past = std::ranges::find_if(places, [&](Vec2 place) { return place.x > places[0].x; });
+        REQUIRE(past - places.begin() > 3);
+        REQUIRE(past != places.end());
+        const Vec2 bend = *(past - 1);
+        while (left(bend) > before) {
+            REQUIRE(set.now < 20);
+            set.drive();
+        }
+        REQUIRE((left(bend) > half_a_second) == (before > half_a_second));
+        REQUIRE(set.caused(PlanCause::rerouted) == 0);
+        set.fleet.movers[0].route.follow({past, places.end()});
+        set.step();
+        CHECK(set.caused(PlanCause::rerouted) == (before > half_a_second ? 1 : 0));
     }
 }
 

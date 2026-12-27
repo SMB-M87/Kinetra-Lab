@@ -1,4 +1,5 @@
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/detail/parking.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/detail/wait_graph.h"
@@ -154,6 +155,7 @@ void Simulation::configure_motion(MotionSettings settings) {
         return motion.right_of_way && supports_right_of_way(motion.profile);
     };
     const bool right_of_way_ends = right_of_way_runs(step_.settings) && !right_of_way_runs(in_force);
+    const bool parking_ends = motion_.planning.demand_parking && !settings.planning.demand_parking;
     traffic_.configure(floor_, step);
     for (auto &m : fleet_.movers) {
         auto &coordination = m.coordination;
@@ -167,6 +169,7 @@ void Simulation::configure_motion(MotionSettings settings) {
     fleet_.stops.clear();
     if (settings.planning.reservations != motion_.planning.reservations ||
         settings.planning.reservation_mutation != motion_.planning.reservation_mutation ||
+        settings.planning.demand_parking != motion_.planning.demand_parking ||
         settings.speed != motion_.speed || settings.acceleration_limit != motion_.acceleration_limit ||
         settings.steps_per_second != motion_.steps_per_second) {
         planning_ = {};
@@ -196,6 +199,10 @@ void Simulation::configure_motion(MotionSettings settings) {
     }
     if (motion_.planning.assignment == WorkAssignment::nearest)
         production_.forget_matching();
+    if (parking_ends) {
+        auto goals_now = goals();
+        return_to_start_places(goals_now);
+    }
     if (right_of_way_ends)
         motion_step_.end_right_of_way(fleet_, ticks_, log_);
     for (auto &m : fleet_.movers) {
@@ -325,6 +332,8 @@ void Simulation::tick() {
     if ((ticks_ - 1) % step_.heatmap_period == 0)
         floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
     auto goals_now = goals();
+    if (motion_.planning.demand_parking)
+        leave_shut_parking(goals_now, production_);
     goals_now.coordinate_parking();
     if (plans_drive(motion_)) {
         planning_.update(floor_, fleet_, step_, time_at(ticks_ - 1));
