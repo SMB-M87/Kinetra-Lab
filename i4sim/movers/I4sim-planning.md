@@ -35,6 +35,7 @@ You turn them on in the `planning` object of a variant in an [experiment](I4sim-
 | `assignment` | `"together"` divides [the work over all free movers at once](I4sim-production#all-orders-at-once) | `"nearest"` |
 | `planOnly` | Computes [routes in space and time](#routes-planned-in-time) that nobody follows | `false` |
 | `reservations` | Lets movers drive by those routes; [not on `main` yet](I4sim-planning-routes) | `false` |
+| `demandParking` | Lets movers share [their parking places](I4sim-parking-demand); not on `main` yet | `false` |
 
 All but `planOnly` are `PlanningSettings` in [model.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/model.h). `planOnly` exists only in the experiment tool.
 

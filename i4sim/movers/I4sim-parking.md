@@ -9,8 +9,9 @@ Every mover has a parking place of its own and goes there when it has no work. T
 - [Leaving a parking place](#leaving-a-parking-place)
 - [Departure check](#departure-check)
 - [Parking traffic](#parking-traffic)
+- [Parking by demand](#parking-by-demand)
 
-[i4sim](I4sim) · [Traffic policies](I4sim-traffic) · [Documentation index](Home)
+[Sharing the parking places](I4sim-parking-demand) · [i4sim](I4sim) · [Traffic policies](I4sim-traffic) · [Documentation index](Home)
 
 ## Shut in by the neighbors
 
@@ -27,7 +28,7 @@ A product may have to wait until its station is free. The simplest is to let its
 
 So such a mover waits at a *holding place*: the free cell nearest to the station that is not in anyone's way. It is not the station's own processing place, not a spot where another mover stands or is going, and not a passage one cell wide, such as the aisle between two stations. There the waiting mover would shut off the way through for everyone.
 
-A disadvantage remains. A mover whose own place is shut in while it has no work waits in the aisle, sometimes for minutes.
+A disadvantage remains. A mover whose own place is shut in while it has no work waits in the aisle, sometimes for minutes. [Parking by demand](#parking-by-demand) is made for that.
 
 ## Leaving a parking place
 
@@ -63,3 +64,7 @@ If there is no free cell to wait at, the mover parks as usual.
 It works only for movers that are on their way home. A mover that is already parked, or that you sent somewhere, is not moved. `Park wait` on the [status strip](I4sim-playing#the-status-strip) counts the movers that wait. On the bundled floors the policy is no gain everywhere: sometimes the waiting costs more than it saves.
 
 Both policies are in [goals.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/goals.h) and [routing.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/routing.h).
+
+## Parking by demand
+
+With the switch `demandParking` a mover whose place is shut takes one that is empty, and its owner gets the other in return. The switch is off by default and not on `main` yet. [How i4sim's movers share their parking places](I4sim-parking-demand) tells how they choose, what it gives and where it still falls short.

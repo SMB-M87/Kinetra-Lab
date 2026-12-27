@@ -58,7 +58,7 @@ Standing flush against a wall is not a contact. A wall is given a thickness of 0
 **What the policies cannot do yet**
 
 - A parked mover can still close off an exit that [make way](I4sim-stalls#make-way) cannot open. The [departure check](I4sim-parking#departure-check) only postpones driving into it.
-- A free mover whose own parking place is shut in waits in the aisle, up to 150 seconds ([standstills](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-make-way-standstills#open-points)). Right of way notices a first standstill only after a route has been planned anew.
+- A free mover whose own parking place is shut in waits in the aisle, up to 150 seconds ([standstills](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-make-way-standstills#open-points)). [Parking by demand](I4sim-parking-demand), not on `main` yet, is made for this. Right of way notices a first standstill only after a route has been planned anew.
 - Passing and right of way stay off by default. The first gives mixed results under improved steering; the second costs a few products ([design](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-27-stall-remedies-in-the-engine)).
 
 **What still depends on the length of a tick**
