@@ -50,7 +50,10 @@ flowchart TD
 
 *Takeaway:* a station that is cut off costs an order some time, but does not hold it forever.
 
-Looking for a route is expensive, and a wall can cut off many orders at once. So the number of failed searches in a tick is limited, and an order or station that failed is left alone for half a second.
+Looking for a route is expensive, and most of all when there is none: the search then visits everything it can get to before it gives up. One new wall can cause that for hundreds of orders at once. Two things keep it cheap.
+
+- **Look up before you search.** The floor is divided into *regions*: groups of cells between which a mover of a certain size can drive. A place outside the mover's region is ruled out without a search. That holds for a station, and also for the [place where a mover waits](I4sim-parking#waiting-for-a-producer). The code is `PlacesInReach` in [reach.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/reach.h).
+- **Do not keep trying.** The number of failed searches in a tick is limited, and an order or station that failed is left alone for half a second.
 
 An order that is already on a mover searches the floor once, for all stops together. That says which stops are in reach, but other movers can still be in the way of the route itself. When the second choice fails for that reason, the order tries the remaining stations in turn, two at each look, and starts at another one each time. Without that it would choose the same blocked station again and again.
 
@@ -68,17 +71,19 @@ It does not reason this out. It makes the change on a copy of the run and lets t
 - **No forecast is not an empty forecast.** Without a value the piece cannot be deleted. An empty list means that no order of the paused run is at it.
 - **A forecast is about the orders at the piece in the paused run,** not about those that earlier edits of the same draft would send there.
 - **`station_for` may name a station out of reach** in a changed run, unless you pass the stations to skip.
+- **A region only rules out.** It can be slightly too large, never too small, so a place inside it still needs a search to confirm the route.
+- **Regions depend on the walls and the mover's size alone,** not on other movers or closed aisles. `FloorPlan` works them out at the first question for each size, and drops them when a restored state replaces the walls.
 - **A change to the rules for reach or room** in [production.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/src/simulation/production.cpp) needs a look at `deletion_forecast.cpp`, which asks some of the same questions itself.
 
 ## Known limits
 
 - **An old order can wait without end while newer ones are served.** A station that is full at the moment the order looks for one is passed over.
 - **With route planning off** a straight line counts as a way, even where a wall stops the mover. Its order can then keep a place and never arrive.
-- **The first tick after a change can be slow,** up to seconds, when it cuts off the stations of very many carried orders.
+- **A change that cuts off every station still costs a moment** on a large floor. With 700 movers and 175 stations, building the changed floor takes about half a second and the first tick after it about 0.08 seconds. The [motion benchmark](I4sim-tests-experiments#the-motion-benchmark) measures both with `--cut-off`.
 
 ## Tests
 
-`floor_change_orders_tests.cpp` has a case for each rule above. `floor_change_rooms_tests.cpp` cuts floors into rooms and checks that no order waits for a station that it can reach. The soak suite deletes movers and a station from the floors that come with i4sim, and requires every open order to be finished.
+`floor_change_orders_tests.cpp` has a case for each rule above. `floor_change_rooms_tests.cpp` cuts floors into rooms and checks that no order waits for a station that it can reach. `reach_tests.cpp` compares the regions with a real search on random halls. The soak suite deletes movers and a station from the floors that come with i4sim, and requires every open order to be finished.
 
 ```sh
 ctest --preset dev -R '^kinetra_i4sim_floor_change:'
