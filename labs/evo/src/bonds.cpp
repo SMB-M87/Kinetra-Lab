@@ -116,14 +116,14 @@ void World::meet() {
             float gain = bonds.closeness;
             if (fire_near[index] != no_fire && fire_near[index] == fire_near[place])
                 gain += bonds.fire;
-            if (creature.eaten > creature.eaten_at_round && other.eaten > other.eaten_at_round)
+            if (creature.ate && other.ate)
                 gain += bonds.meal;
             met.push_back({other.id, distance, gain});
         }
         remember(creature.known, met, bonds, one_sided[index]);
     }
     for (auto &creature : creatures_)
-        creature.eaten_at_round = creature.role == Role::grazer ? creature.eaten : 0;
+        creature.ate = false;
 }
 
 bool kin(const Creature &one, const Creature &other) {

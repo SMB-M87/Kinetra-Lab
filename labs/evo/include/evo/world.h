@@ -226,7 +226,7 @@ struct Creature {
     std::optional<std::uint32_t> heard_from{};
     std::optional<Haul> haul{};
     std::vector<Acquaintance> known{};
-    std::uint32_t eaten_at_round{};
+    bool ate{};
 };
 
 float youth_of(const Creature &creature, const WorldSettings &settings);

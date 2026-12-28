@@ -312,12 +312,12 @@ void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodi
     const auto &[position, velocity, facing, angular_velocity, felt, action, energy, age, brain, learned,
                  mind, seen, exploring, at_rift_gate, crafting, carried, wears_road, on_road, wayfare, cart,
                  body, temperament, mutation, know_how, id, parent, generation, tribe, role, handicap, eaten,
-                 children, grains, heard_from, haul, known, eaten_at_round] = creature;
+                 children, grains, heard_from, haul, known, ate] = creature;
     static_cast<void>(wears_road);
     static_cast<void>(on_road);
     static_cast<void>(haul);
     static_cast<void>(known);
-    static_cast<void>(eaten_at_round);
+    static_cast<void>(ate);
     const auto &[materials, destination, memory, ready_at] = crafting;
     Row row(out, "c");
     row.whole(id).whole(parent).whole(generation).whole(tribe).whole(static_cast<unsigned>(role));
@@ -1088,7 +1088,7 @@ BondSettings bonds_of(std::istream &in, bool &with_layers) {
 }
 
 bool acquainted(const Creature &creature) {
-    return !creature.known.empty() || creature.eaten_at_round > 0;
+    return !creature.known.empty() || creature.ate;
 }
 
 void put_acquaintances(std::ostream &out, std::span<const Creature> creatures) {
@@ -1097,7 +1097,7 @@ void put_acquaintances(std::ostream &out, std::span<const Creature> creatures) {
         if (!acquainted(creature))
             continue;
         Row row(out, "knows");
-        row.whole(creature.id).whole(creature.eaten_at_round).whole(creature.known.size());
+        row.whole(creature.id).whole(creature.ate).whole(creature.known.size());
         for (const auto &[id, familiarity] : creature.known)
             row.whole(id).real(familiarity);
     }
@@ -1110,9 +1110,7 @@ void acquaintances_of(std::istream &in, std::uint32_t next_id, std::span<Creatur
         const auto creature = std::ranges::find(creatures, line.as<std::uint32_t>(most32), &Creature::id);
         if (creature == creatures.end() || creature->role != Role::grazer || acquainted(*creature))
             line.refuse("is no grazer, or one named before");
-        creature->eaten_at_round = line.as<std::uint32_t>(most32);
-        if (creature->eaten_at_round > creature->eaten)
-            line.refuse("is more than it ever ate");
+        creature->ate = line.flag();
         const auto known = line.as<std::size_t>(most_known);
         for (std::size_t entry = 0; entry < known; ++entry) {
             Acquaintance other;
@@ -1673,9 +1671,6 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         stores_of(in, settings.site_distance, camps, creatures);
     if (version >= bonds_version)
         acquaintances_of(in, next_id, creatures);
-    else if (settings.bonds.on)
-        for (auto &creature : creatures)
-            creature.eaten_at_round = creature.role == Role::grazer ? creature.eaten : 0;
     if (next_patch >= std::max<std::size_t>(patches.size(), 1))
         record::refuse(kind, "the patch that grows next is not one of its patches");
     settings.food_patches = static_cast<int>(patches.size());

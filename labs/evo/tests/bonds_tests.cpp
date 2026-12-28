@@ -144,6 +144,43 @@ TEST_CASE("a meal that both had since the last round adds to being near, and a m
     CHECK(after(false) == doctest::Approx(bonds.closeness));
 }
 
+TEST_CASE("two that eat from the same body in the same second share a meal, also when the world is stored "
+          "before they next look around, and one that eats alone does not (#638)") {
+    auto settings = with_bonds(3);
+    settings.carcasses.on = true;
+    settings.birth_energy = 1;
+    settings.rest_cost = 0;
+    const auto after = [&](kinetra::Vec2 beside, bool both) {
+        auto world = at_places(evo::World(settings, 1, idle()), {{0, 0}, beside, {-0.5f, 0}});
+        for (const std::size_t hungry : {0u, 1u})
+            world = evo::testing::with_energy(world, hungry, 0.25f);
+        world = evo::testing::with_energy(world, 2, 2);
+        world = evo::testing::with_last_days(world, {{2, evo::Cause::aged}});
+        run(world, second);
+        REQUIRE(world.creatures().size() == 2);
+        REQUIRE(world.creatures()[0].energy == doctest::Approx(1.25f));
+        REQUIRE(world.creatures()[1].energy == doctest::Approx(both ? 1.25f : 0.25f));
+        CHECK(knows(world, 0, 1) == 0.05f);
+        run(world, second / 2);
+        auto taken = evo::testing::stores::restored(stored(world), settings);
+        const bool same = stored(taken) == stored(world);
+        CHECK(same);
+        float gained = 0;
+        for (auto *shown : {&world, &taken}) {
+            run(*shown, second / 2);
+            gained = knows(*shown, 0, 1) - 0.05f;
+            CHECK(knows(*shown, 1, 0) - 0.05f == gained);
+            run(*shown, second);
+            CHECK(knows(*shown, 0, 1) - 0.05f - gained == doctest::Approx(0.05f));
+        }
+        const bool still_same = stored(taken) == stored(world);
+        CHECK(still_same);
+        return gained;
+    };
+    CHECK(after({0.4f, 0}, true) == doctest::Approx(0.15f));
+    CHECK(after({2.5f, 0}, false) == doctest::Approx(0.05f));
+}
+
 TEST_CASE("the light of the same fire adds to being near (#638)") {
     auto world = evo::testing::craftsmen();
     for (int tick = 0; tick < 60 * second && (world.camps().empty() || !world.camps()[0].fire); ++tick)
@@ -297,11 +334,17 @@ TEST_CASE(
         settings.food_at_start = 40;
         settings.food_per_second = 6;
         evo::World world(settings, 3, founders);
+        const auto between_meal_and_round = [&] {
+            return std::ranges::any_of(world.creatures(), [](const evo::Creature &creature) {
+                return !creature.known.empty() && creature.ate;
+            });
+        };
         run(world, 3 * second + 7);
+        for (int tick = 0; tick < 2 * second && !between_meal_and_round(); ++tick)
+            world.tick();
+        REQUIRE(between_meal_and_round());
+        REQUIRE(world.ticks() % second != 0);
         REQUIRE(stored(world).starts_with("evo-world 13\n"));
-        REQUIRE(std::ranges::any_of(world.creatures(), [](const evo::Creature &creature) {
-            return !creature.known.empty() && creature.eaten_at_round > 0;
-        }));
         settings.bonds = {};
         evo::testing::restore_and_compare(world, settings, 2, [](bool same) { REQUIRE(same); });
     };
@@ -326,7 +369,7 @@ TEST_CASE("a stored world without bonds takes them, counting only the meals from
                               [](const evo::Creature &creature) { return creature.eaten > 0; }));
     for (const auto &creature : taken.creatures()) {
         CHECK(creature.known.empty());
-        CHECK(creature.eaten_at_round == creature.eaten);
+        CHECK_FALSE(creature.ate);
     }
     CHECK(evo::testing::pulse(taken) == evo::testing::pulse(world));
 }
