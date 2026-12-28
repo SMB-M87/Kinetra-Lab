@@ -1108,3 +1108,104 @@ TEST_CASE("A rider whose ride ends where a line lines up does not restart on the
                                          .park,
                                      4);
 }
+
+TEST_CASE("Whether any line starts from a floor is told floor by floor, for the floor nearest to the place") {
+    auto with_a_pad = ground(16, 12), bare = ground(16, 12);
+    with_a_pad.place = {-15, 0};
+    bare.place = {15, 0};
+    const Park park{with_a_pad, bare, offered(PartKind::pad, with_a_pad.place)};
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    for (const kinetra::Vec2 place : {kinetra::Vec2{-10, 4}, {-20, -4}, {-24, 0}, {-3, 0}}) {
+        CAPTURE(place.x);
+        CHECK(lines.any_from(place));
+    }
+    for (const kinetra::Vec2 place : {kinetra::Vec2{15, 0}, {10, 4}, {24, 0}, {3, 0}}) {
+        CAPTURE(place.x);
+        CHECK_FALSE(lines.any_from(place));
+    }
+    const Park nothing{};
+    CHECK_FALSE(Lines(nothing, park_scene(nothing)).any_from({0, 0}));
+}
+
+TEST_CASE("Riders who start on a bare floor stay on it, also when the floor next to it has a part to ride") {
+    auto with_a_pad = ground(14, 12), bare = ground(14, 12);
+    with_a_pad.place = {-9, 0};
+    bare.place = {9, 0};
+    const Park park{with_a_pad, bare, offered(PartKind::pad, with_a_pad.place)};
+    REQUIRE(park_problems(park).empty());
+    Riders riders(park, 8, 2);
+    std::vector<std::size_t> on_the_bare_floor;
+    for (std::size_t rider = 0; rider < riders.count(); ++rider)
+        if (place_of(riders.rider(rider)).x > 0)
+            on_the_bare_floor.push_back(rider);
+    REQUIRE_FALSE(on_the_bare_floor.empty());
+    REQUIRE(on_the_bare_floor.size() < riders.count());
+    for (int tick = 0; tick < 4 * feel::ticks_per_second; ++tick) {
+        riders.step();
+        for (const std::size_t rider : on_the_bare_floor) {
+            REQUIRE_FALSE(riders.controls(rider).restart);
+            REQUIRE(place_of(riders.rider(rider)).x > 0);
+        }
+    }
+}
+
+TEST_CASE("Two riders with a one-way bank between their floor and a bare one both ride it again every 30 s" *
+          doctest::test_suite("long")) {
+    for (const int turn : {0, 5})
+        for (std::uint32_t seed = 1; seed <= 2; ++seed) {
+            CAPTURE(turn);
+            CAPTURE(seed);
+            Watch watch(turned(one_way_over_a_bank(), turn), 2, seed);
+            REQUIRE(watch.riders.count() == 2);
+            std::vector<std::uint32_t> before(watch.riders.count());
+            for (int half_minute = 0; half_minute < 3; ++half_minute) {
+                CAPTURE(half_minute);
+                watch.go(30);
+                for (std::size_t rider = 0; rider < before.size(); ++rider) {
+                    CAPTURE(rider);
+                    const auto now = parts_ridden(watch, rider);
+                    CHECK(now > before[rider]);
+                    before[rider] = now;
+                }
+            }
+            watch.check_ride();
+        }
+}
+
+TEST_CASE("A rider restarts only from a floor without a line or after a second in one place, and at the own "
+          "start" *
+          doctest::test_suite("long")) {
+    int from_a_bare_floor = 0;
+    for (const auto &park : {one_way_over_a_bank(), small_park(), random_park(5, 12), random_park(6, 12)}) {
+        const Lines lines(park, park_scene(park));
+        Riders riders(park, 3, 5);
+        REQUIRE(riders.count() >= 2);
+        std::vector<kinetra::Vec2> starts;
+        for (std::size_t rider = 0; rider < riders.count(); ++rider)
+            starts.push_back(place_of(riders.rider(rider)));
+        auto last = starts, stays = starts;
+        std::vector<int> stayed(starts.size());
+        for (int tick = 0; tick < 40 * feel::ticks_per_second; ++tick) {
+            riders.step();
+            for (std::size_t rider = 0; rider < starts.size(); ++rider) {
+                CAPTURE(rider);
+                CAPTURE(tick);
+                const auto here = place_of(riders.rider(rider));
+                if (riders.controls(rider).restart) {
+                    const bool bare = !lines.any_from(last[rider]);
+                    from_a_bare_floor += bare ? 1 : 0;
+                    REQUIRE((bare || stayed[rider] >= feel::ticks_per_second));
+                    REQUIRE(kinetra::distance(here, starts[rider]) < 0.05f);
+                }
+                last[rider] = here;
+                ++stayed[rider];
+                if (kinetra::distance(here, stays[rider]) > same_place) {
+                    stays[rider] = here;
+                    stayed[rider] = 0;
+                }
+            }
+        }
+    }
+    CHECK(from_a_bare_floor > 0);
+}
