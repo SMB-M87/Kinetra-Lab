@@ -5522,122 +5522,174 @@ void let_camera_go(Window &seen) {
     seen.application().advance(0, unlock, seen.camera);
 }
 
-void check_menu_beside_panels(const Screen &screen, bool lab) {
+void open_hand_in_few_frames(Window &seen, Vec2 at) {
+    if (!seen.touch) {
+        open_hand(*seen.session, seen.input, seen.camera, at);
+        return;
+    }
+    seen.input.touch_down(seen.finger, at);
+    seen.frames(1);
+    seen.session->advance(0.5, seen.input.next_frame(), seen.camera);
+    seen.input.touch_up(seen.finger++);
+    seen.frames(1);
+}
+
+void check_menu_beside_panels(const Screen &screen, bool lab, bool statistics) {
     CAPTURE(screen.viewport.x);
     CAPTURE(screen.viewport.y);
     CAPTURE(lab);
+    CAPTURE(statistics);
     const bool low = screen.viewport.y <= 600;
     Window seen(evo::Configuration::open_world, screen);
     auto &application = seen.application();
     application.set_view(lab ? evo::View::lab : evo::View::play);
-    for (const bool statistics : {false, true})
-        for (const bool chosen : {false, true})
-            for (const bool brain : {false, true})
-                for (const bool folded : {false, true}) {
-                    if (brain && !chosen)
-                        continue;
-                    CAPTURE(statistics);
-                    CAPTURE(chosen);
-                    CAPTURE(brain);
-                    CAPTURE(folded);
-                    application.clear_selection();
-                    close_hand(*seen.session, seen.input, seen.camera);
-                    if (chosen)
-                        application.follow(application.world().creatures().front().id);
-                    let_camera_go(seen);
-                    application.debug = brain;
-                    application.statistics = statistics;
-                    application.map_folded = folded;
-                    seen.frames(2);
-                    const bool crowded =
-                        brain ? lab || statistics : lab && low && (statistics || (chosen && !folded));
-                    auto places = free_places(seen);
-                    REQUIRE_FALSE(places.empty());
-                    if (places.size() > 3)
-                        places = {places.front(), places[places.size() / 2], places.back()};
-                    for (const Vec2 at : places) {
-                        CAPTURE(at.x);
-                        CAPTURE(at.y);
-                        if (const auto old = rect_of(*seen.session, "evo.hand.menu");
-                            old && old->contains(at))
-                            close_hand(*seen.session, seen.input, seen.camera);
-                        const auto levels = rect_of(*seen.session, "evo.zoom.bar");
-                        open_hand(*seen.session, seen.input, seen.camera, at);
-                        const auto menu = rect_of(*seen.session, "evo.hand.menu");
-                        REQUIRE(menu.has_value());
-                        CHECK(inside(*menu, {{}, screen.viewport}));
-                        auto panels = open_panels(seen);
-                        if (std::ranges::any_of(panels,
-                                                [&](const auto &panel) { return overlap(*menu, panel); })) {
-                            CHECK(crowded);
-                            CHECK_FALSE_MESSAGE(room_left(seen, menu->size, panels),
-                                                "it lies over a panel only where no place is left");
-                        }
-                        if (const auto bar = rect_of(*seen.session, "evo.zoom.bar"))
-                            CHECK_FALSE(overlap(*menu, *bar));
-                        else if (levels) {
-                            panels.push_back(*levels);
-                            CHECK_FALSE_MESSAGE(room_left(seen, menu->size, panels),
-                                                "the levels give way only where no place is left");
-                        }
+    for (const bool chosen : {false, true})
+        for (const bool brain : {false, true})
+            for (const bool folded : {false, true}) {
+                if (brain && !chosen)
+                    continue;
+                CAPTURE(chosen);
+                CAPTURE(brain);
+                CAPTURE(folded);
+                application.clear_selection();
+                if (chosen)
+                    application.follow(application.world().creatures().front().id);
+                let_camera_go(seen);
+                application.debug = brain;
+                application.statistics = statistics;
+                application.map_folded = folded;
+                seen.frames(2);
+                const bool crowded =
+                    brain ? lab || statistics : lab && low && (statistics || (chosen && !folded));
+                auto places = free_places(seen);
+                REQUIRE_FALSE(places.empty());
+                if (places.size() > 3)
+                    places = {places.front(), places[places.size() / 2], places.back()};
+                for (const Vec2 at : places) {
+                    CAPTURE(at.x);
+                    CAPTURE(at.y);
+                    const auto levels = rect_of(*seen.session, "evo.zoom.bar");
+                    open_hand_in_few_frames(seen, at);
+                    const auto menu = rect_of(*seen.session, "evo.hand.menu");
+                    REQUIRE(menu.has_value());
+                    CHECK(inside(*menu, {{}, screen.viewport}));
+                    auto panels = open_panels(seen);
+                    if (std::ranges::any_of(panels,
+                                            [&](const auto &panel) { return overlap(*menu, panel); })) {
+                        CHECK(crowded);
+                        CHECK_FALSE_MESSAGE(room_left(seen, menu->size, panels),
+                                            "it lies over a panel only where no place is left");
                     }
+                    if (const auto bar = rect_of(*seen.session, "evo.zoom.bar"))
+                        CHECK_FALSE(overlap(*menu, *bar));
+                    else if (levels) {
+                        panels.push_back(*levels);
+                        CHECK_FALSE_MESSAGE(room_left(seen, menu->size, panels),
+                                            "the levels give way only where no place is left");
+                    }
+                    close_hand(*seen.session, seen.input, seen.camera);
                 }
+            }
 }
 
 constexpr std::array low_windows{Screen{{640, 480}, false}, Screen{{800, 600}, false}};
 constexpr std::array high_windows{Screen{{1280, 800}, false}, Screen{{1920, 1080}, false}};
 }
 
-TEST_CASE(
-    "the hand's menu opens at the free places tried, over no panel where one leaves it room, in PLAY in a "
-    "low window (#694, #1229)") {
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in PLAY "
+          "in a low window (#694, #1229)") {
     for (const auto &screen : low_windows)
-        check_menu_beside_panels(screen, false);
+        check_menu_beside_panels(screen, false, false);
 }
 
-TEST_CASE(
-    "the hand's menu opens at the free places tried, over no panel where one leaves it room, in PLAY on a "
-    "desktop (#694, #1229)") {
-    for (const auto &screen : high_windows)
-        check_menu_beside_panels(screen, false);
-}
-
-TEST_CASE(
-    "the hand's menu opens at the free places tried, over no panel where one leaves it room, in PLAY on a "
-    "phone (#694, #1229)") {
-    check_menu_beside_panels({{390, 844}, true}, false);
-}
-
-TEST_CASE(
-    "the hand's menu opens at the free places tried, over no panel where one leaves it room, in PLAY on a "
-    "phone on its side (#694, #1229)") {
-    check_menu_beside_panels({{844, 390}, true}, false);
-}
-
-TEST_CASE(
-    "the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB in a "
-    "low window (#694, #1229)") {
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in PLAY "
+          "in a low window with STATS open (#694, #1229)") {
     for (const auto &screen : low_windows)
-        check_menu_beside_panels(screen, true);
+        check_menu_beside_panels(screen, false, true);
 }
 
-TEST_CASE(
-    "the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB on a "
-    "desktop (#694, #1229)") {
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in PLAY "
+          "on a desktop (#694, #1229)") {
     for (const auto &screen : high_windows)
-        check_menu_beside_panels(screen, true);
+        check_menu_beside_panels(screen, false, false);
 }
 
-TEST_CASE(
-    "the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB on a "
-    "phone (#694, #1229)") {
-    check_menu_beside_panels({{390, 844}, true}, true);
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in PLAY "
+          "on a desktop with STATS open (#694, #1229)") {
+    for (const auto &screen : high_windows)
+        check_menu_beside_panels(screen, false, true);
 }
 
-TEST_CASE(
-    "the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB on a "
-    "phone on its side (#694, #1229)") {
-    check_menu_beside_panels({{844, 390}, true}, true);
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in PLAY "
+          "on a phone (#694, #1229)") {
+    check_menu_beside_panels({{390, 844}, true}, false, false);
+}
+
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in PLAY "
+          "on a phone with STATS open (#694, #1229)") {
+    check_menu_beside_panels({{390, 844}, true}, false, true);
+}
+
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in PLAY "
+          "on a phone on its side (#694, #1229)") {
+    check_menu_beside_panels({{844, 390}, true}, false, false);
+}
+
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in PLAY "
+          "on a phone on its side with STATS open (#694, #1229)") {
+    check_menu_beside_panels({{844, 390}, true}, false, true);
+}
+
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB in "
+          "a low window (#694, #1229)") {
+    for (const auto &screen : low_windows)
+        check_menu_beside_panels(screen, true, false);
+}
+
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB in "
+          "a window of 640 by 480 with STATS open (#694, #1229)") {
+    check_menu_beside_panels(low_windows[0], true, true);
+}
+
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB in "
+          "a window of 800 by 600 with STATS open (#694, #1229)") {
+    check_menu_beside_panels(low_windows[1], true, true);
+}
+
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB on "
+          "a desktop (#694, #1229)") {
+    for (const auto &screen : high_windows)
+        check_menu_beside_panels(screen, true, false);
+}
+
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB in "
+          "a window of 1280 by 800 with STATS open (#694, #1229)") {
+    check_menu_beside_panels(high_windows[0], true, true);
+}
+
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB in "
+          "a window of 1920 by 1080 with STATS open (#694, #1229)") {
+    check_menu_beside_panels(high_windows[1], true, true);
+}
+
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB on "
+          "a phone (#694, #1229)") {
+    check_menu_beside_panels({{390, 844}, true}, true, false);
+}
+
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB on "
+          "a phone with STATS open (#694, #1229)") {
+    check_menu_beside_panels({{390, 844}, true}, true, true);
+}
+
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB on "
+          "a phone on its side (#694, #1229)") {
+    check_menu_beside_panels({{844, 390}, true}, true, false);
+}
+
+TEST_CASE("the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB on "
+          "a phone on its side with STATS open (#694, #1229)") {
+    check_menu_beside_panels({{844, 390}, true}, true, true);
 }
 
 TEST_CASE("the hand's menu keeps clear of a chosen mind's attention panel, which lies under its brain panel "
@@ -6254,10 +6306,16 @@ TEST_CASE(
     check_lines_over({"evo.lab.rule_food", {{640, 480}, true}, true, false, false, false, true});
 }
 
-TEST_CASE("a line of the menu that lies over the map or a creature's panel works, and the panel gets nothing "
+TEST_CASE("a line of the menu that lies over the map works by finger and by mouse, and the map gets nothing "
           "(#694)") {
     check_lines_over({"evo.hud.map", {{844, 390}, true}, true, false, true, true, false});
+    check_lines_over({"evo.hud.map", {{800, 600}, false}, true, true, true, false, false});
+}
+
+TEST_CASE("a line of the menu that lies over a creature's panel works by mouse and by finger, and the panel "
+          "gets nothing (#694)") {
     check_lines_over({"evo.lab.panel", {{800, 600}, false}, true, true, true, false, true});
+    check_lines_over({"evo.lab.panel", {{640, 480}, true}, true, false, true, false, true});
 }
 
 TEST_CASE("a line of the menu that lies over a creature's whole brain works, and the brain gets nothing "
