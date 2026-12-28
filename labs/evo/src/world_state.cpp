@@ -1,4 +1,5 @@
 #include "evo/newcomer.h"
+#include "evo/relations.h"
 #include "evo/tick_systems.h"
 #include "evo/world.h"
 #include "random_state.h"
@@ -1119,6 +1120,10 @@ void acquaintances_of(std::istream &in, std::uint32_t next_id, std::span<Creatur
             if (other.id == creature->id || other.id >= next_id ||
                 familiarity_with(creature->known, other.id) > 0)
                 line.refuse("is no other creature, or one it named before");
+            if (other.id == creature->parent || std::ranges::any_of(creatures, [&](const Creature &one) {
+                    return one.id == other.id && kin(*creature, one);
+                }))
+                line.refuse("is family, which is no acquaintance");
             other.familiarity = line.real();
             if (!(other.familiarity > 0 && other.familiarity <= 1))
                 line.refuse("is no familiarity");

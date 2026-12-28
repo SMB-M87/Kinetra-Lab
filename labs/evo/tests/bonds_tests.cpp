@@ -577,3 +577,40 @@ TEST_CASE("one whose six are all bonds both ways keeps them when it walks away t
     for (const auto &entry : known)
         CHECK(evo::familiarity_with(world.creatures()[0].known, entry.id) > 0);
 }
+
+TEST_CASE(
+    "a stored world that names a parent, a child, a brother or a sister as acquaintance is refused, the "
+    "dead parent too (#638)") {
+    auto settings = with_bonds(2);
+    settings.population_limit = 4;
+    auto world = at_places(evo::World(settings, 1, idle()), {{0, 0}, {1, 0}});
+    world = evo::testing::with_energy(world, 0, settings.breed_energy + 2.5f);
+    run(world, second);
+    REQUIRE(world.creatures().size() == 4);
+    const auto orphans = [&] {
+        auto shown = evo::testing::with_last_days(world, {{0, evo::Cause::aged}});
+        run(shown, 1);
+        REQUIRE(shown.creatures().size() == 3);
+        return shown;
+    }();
+    const auto refused = [](const evo::World &shown, std::uint32_t knower, std::uint32_t known) {
+        CAPTURE(knower);
+        CAPTURE(known);
+        const auto text = stored(shown), line = "\nknows " + std::to_string(knower) + " 0 1 ";
+        CHECK_NOTHROW(evo::testing::stores::restored(text, {}));
+        CHECK_THROWS_WITH_AS(evo::testing::stores::restored(
+                                 evo::testing::stores::changed(text, line,
+                                                               "\nknows " + std::to_string(knower) + " 0 2 " +
+                                                                   std::to_string(known) + ' ' +
+                                                                   evo::testing::stores::hex(0.5f) + ' '),
+                                 {}),
+                             doctest::Contains("is family"), std::runtime_error);
+    };
+    const auto parent = world.creatures()[0].id, one = world.creatures()[2].id,
+               other = world.creatures()[3].id;
+    refused(world, parent, one);
+    refused(world, one, parent);
+    refused(world, one, other);
+    refused(orphans, one, parent);
+    refused(orphans, other, one);
+}
