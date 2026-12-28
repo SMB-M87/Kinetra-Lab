@@ -28,7 +28,8 @@ using ui::Rect;
 using ui::TextRole;
 
 constexpr float edge = 6, line_height = 24, least_width = 184, mark = 7, inset = 7, charge_gap = 3;
-constexpr float dot = 2, dot_step = 7, least_clear = 28, clear_share = 0.2f, sentence_step = 13;
+constexpr float dot = 2, dot_step = 7, least_clear = 28, window_slack = 1, clear_share = 0.2f,
+                sentence_step = 13;
 
 HandMenuRoom room_of(const Application &application, const kinetra::SceneCamera &eye,
                      const HandControls &controls, const ui::Theme &theme) {
@@ -167,14 +168,17 @@ std::string hand_menu_title(const Application &application, const HandThing &thi
 std::optional<Vec2> hand_menu_anchor(const Application &application, const kinetra::SceneCamera &eye,
                                      const HandMenu &menu) {
     const auto place = place_of(application, menu.thing());
-    return place ? eye.screen(kinetra::at_height(*place, 0)) : std::nullopt;
+    if (!place)
+        return std::nullopt;
+    const bool of_camp = menu.thing().target == HandTarget::camp;
+    return eye.screen(kinetra::at_height(of_camp ? menu.clicked() : *place, 0));
 }
 
 bool place_hand_menu(const Application &application, const kinetra::SceneCamera &eye,
                      const HandControls &controls, const ui::Theme &theme, float density, HandMenu &menu) {
     const auto viewport = eye.camera().viewport;
     const auto anchor = hand_menu_anchor(application, eye, menu);
-    if (!anchor || !Rect{{}, viewport}.contains(*anchor))
+    if (!anchor || !ui::inset(Rect{{}, viewport}, -window_slack).contains(*anchor))
         return false;
     menu.offer(application.lab());
     HandMenuSize size;

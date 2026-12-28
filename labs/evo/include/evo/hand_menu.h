@@ -53,9 +53,12 @@ kinetra::Vec2 hand_menu_corner(kinetra::Vec2 size, kinetra::Vec2 anchor, float c
 
 class HandMenu {
   public:
-    HandMenu(const Application &application, const HandThing &thing);
+    HandMenu(const Application &application, const HandThing &thing, kinetra::Vec2 clicked);
+    HandMenu(const Application &application, const HandThing &thing)
+        : HandMenu(application, thing, thing.place) {}
 
     const HandThing &thing() const { return thing_; }
+    kinetra::Vec2 clicked() const { return clicked_; }
     HandTool lit() const { return lit_; }
     void light(HandTool tool) { lit_ = tool; }
     std::span<const HandTool> tools() const { return tools_; }
@@ -67,6 +70,7 @@ class HandMenu {
 
   private:
     HandThing thing_;
+    kinetra::Vec2 clicked_;
     std::vector<HandTool> tools_;
     HandTool lit_{HandTool::food};
     HandMenuSize size_;

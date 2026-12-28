@@ -119,7 +119,8 @@ Vec2 hand_menu_corner(Vec2 size, Vec2 anchor, float clear, const HandMenuRoom &r
     return best.second;
 }
 
-HandMenu::HandMenu(const Application &application, const HandThing &thing) : thing_(thing) {
+HandMenu::HandMenu(const Application &application, const HandThing &thing, Vec2 clicked)
+    : thing_(thing), clicked_(clicked) {
     offer(application.lab());
 }
 

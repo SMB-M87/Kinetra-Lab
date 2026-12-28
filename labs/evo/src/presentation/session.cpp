@@ -381,9 +381,9 @@ class EvoSession final : public Session {
                overlay_legend_rect(application_, theme_, camera.viewport, rows, &controls_).contains(at);
     }
 
-    void open_hand(const HandThing &thing) {
+    void open_hand(const HandThing &thing, kinetra::Vec2 clicked) {
         application_.give_camera_back();
-        hand_.emplace(application_, thing);
+        hand_.emplace(application_, thing, clicked);
     }
 
     void press_hand(kinetra::Vec2 at, bool pressed, bool by_touch, Commands &commands) {
@@ -400,7 +400,7 @@ class EvoSession final : public Session {
         hand_used_ = true;
     }
 
-    void click_world(const HandThing &thing, bool on_world, Commands &commands) {
+    void click_world(const HandThing &thing, kinetra::Vec2 clicked, bool on_world, Commands &commands) {
         const auto open = hand_ ? std::optional{hand_->thing()} : std::nullopt;
         const bool of_creature = thing.target == HandTarget::creature;
         if (open && (thing.target == HandTarget::ground || thing == *open)) {
@@ -408,7 +408,7 @@ class EvoSession final : public Session {
             if (!of_creature)
                 return;
         } else if (on_world) {
-            open_hand(thing);
+            open_hand(thing, clicked);
         }
         commands.choose = Choice{of_creature ? std::optional{thing.creature} : std::nullopt};
     }
@@ -524,7 +524,7 @@ class EvoSession final : public Session {
             if (on_words)
                 application_.give_camera_back();
             else
-                open_hand(thing(place));
+                open_hand(thing(place), eye.ground(place));
         };
         if (long_pressed && on_meadow(long_pressed->at, camera)) {
             spent_touches_.push_back(long_pressed->touch);
@@ -538,7 +538,7 @@ class EvoSession final : public Session {
         } else if (pressed && over_brain)
             commands.toggle_camera_lock = panel.camera_button.overlaps(pointer);
         else if (pressed)
-            click_world(thing(at), on_meadow(at, camera), commands);
+            click_world(thing(at), eye.ground(at), on_meadow(at, camera), commands);
         if (input.right_clicked && !over_brain && !on_menu && !on_chrome(input.mouse, camera) &&
             !on_lab_chrome(application_, input.mouse, camera.viewport, &controls_, theme_))
             open_beside(input.mouse, on_caption(input.mouse));
