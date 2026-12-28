@@ -4,6 +4,7 @@
 #include "evo/observatory.h"
 #include "evo/regions.h"
 #include "evo/relations.h"
+#include "evo/river.h"
 #include "evo/senses.h"
 #include "evo/world.h"
 
@@ -206,6 +207,44 @@ TEST_CASE("food, work and a wall come before the way to a partner (#638)") {
     REQUIRE(evo::region_wall_between(left, right));
     CHECK_FALSE(goal_from(placed(walled, {{left, 4.1f}, {right, 3}}, {{1, 2}}), 0).has_value());
     CHECK(goal_from(placed(walled, {{beside, 4.1f}, {right, 3}}, {{1, 2}}), 0) == right);
+}
+
+TEST_CASE(
+    "a partner behind a maze wall, across water or behind the gate of the rift is not walked to, and one "
+    "past the wall's end or over a ford is (#638)") {
+    const auto walks = [](evo::Habitat habitat, Vec2 from, Vec2 to) {
+        auto settings = doing(near_only, 2);
+        settings.habitat = habitat;
+        settings.half_extents = {32, 20};
+        const auto world = placed(settings, {{from, 4.1f}, {to, 3}}, {{1, 2}});
+        const auto goal = goal_from(world, 0);
+        CHECK((!goal || *goal == to));
+        return goal.has_value();
+    };
+    CHECK_FALSE(walks(evo::Habitat::maze, {4, 0}, {10, 0}));
+    CHECK(walks(evo::Habitat::maze, {4, 9}, {10, 9}));
+    CHECK(walks(evo::Habitat::meadow, {4, 0}, {10, 0}));
+
+    evo::WorldSettings wide;
+    wide.half_extents = {32, 20};
+    for (const auto &[habitat, river] : {std::pair{evo::Habitat::river, evo::river_of(wide)},
+                                         std::pair{evo::Habitat::regions, evo::region_river()}}) {
+        CAPTURE(evo::habitat_name(habitat));
+        constexpr Vec2 bank{3.5f, 0};
+        for (const auto ford : evo::fords) {
+            const auto center = river.ford_center(ford);
+            CHECK(walks(habitat, center - bank, center + bank));
+            CHECK(walks(habitat, center + bank, center - bank));
+        }
+        const Vec2 water{river.ford_center(evo::Ford::narrow).x, 0};
+        CHECK_FALSE(walks(habitat, water - bank, water + bank));
+        CHECK_FALSE(walks(habitat, water + bank, water - bank));
+        CHECK(walks(habitat, water - bank, water - bank - Vec2{0, 5}));
+    }
+
+    const auto gate = evo::region_rift_gate().center();
+    CHECK_FALSE(walks(evo::Habitat::regions, gate + Vec2{4, 0}, gate - Vec2{4, 0}));
+    CHECK(walks(evo::Habitat::regions, gate + Vec2{4, 0}, gate + Vec2{4, 6}));
 }
 
 TEST_CASE(
