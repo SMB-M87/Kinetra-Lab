@@ -3,9 +3,13 @@
 #include "evo/births_deaths.h"
 #include "evo/relations.h"
 
+#include <kinetra/simulation/math.h>
 #include <kinetra/simulation/point_index.h>
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
+#include <numbers>
 #include <optional>
 #include <stdexcept>
 #include <tuple>
@@ -29,7 +33,7 @@ void validate(const BondSettings &settings) {
     const auto addition = [](float value) { return value >= 0 && value <= 1; };
     if (!(settings.reach > 0 && settings.reach <= 1e6f) || !share(settings.closeness) ||
         !addition(settings.fire) || !addition(settings.meal) || !share(settings.fading) ||
-        !share(settings.bond))
+        !share(settings.bond) || !addition(settings.preference_drift))
         throw std::invalid_argument("Invalid settings of the bonds");
 }
 
@@ -118,6 +122,8 @@ void World::meet() {
                 gain += bonds.fire;
             if (creature.ate && other.ate)
                 gain += bonds.meal;
+            if (bonds.two_parents)
+                gain *= kinetra::exp(attraction(creature, other) * std::numbers::ln2_v<float>);
             met.push_back({other.id, distance, gain});
         }
         remember(creature.known, met, bonds, one_sided[index]);
@@ -126,8 +132,25 @@ void World::meet() {
         creature.ate = false;
 }
 
+ParentIds parents_of(const Creature &creature) {
+    ParentIds parents;
+    if (creature.parent != creature.id)
+        parents.ids[parents.count++] = creature.parent;
+    if (creature.second_parent)
+        parents.ids[parents.count++] = *creature.second_parent;
+    return parents;
+}
+
+bool is_parent_of(std::uint32_t id, const Creature &child) {
+    return std::ranges::count(parents_of(child), id) > 0;
+}
+
 bool kin(const Creature &one, const Creature &other) {
-    return one.parent == other.parent || one.parent == other.id || other.parent == one.id;
+    const auto is_of = [](std::uint32_t id, const Creature &creature) {
+        return creature.parent == id || creature.second_parent == id;
+    };
+    return is_of(one.parent, other) || (one.second_parent && is_of(*one.second_parent, other)) ||
+           is_of(other.id, one) || is_of(one.id, other);
 }
 
 float mutual_familiarity(const Creature &one, const Creature &other) {
@@ -138,14 +161,60 @@ bool bonded(const Creature &one, const Creature &other, const BondSettings &sett
     return mutual_familiarity(one, other) >= settings.bond;
 }
 
+Preferences traits_seen(const Creature &by, const Creature &other) {
+    const float size = other.body.size;
+    const float turned = std::abs(by.body.hue - other.body.hue);
+    const auto known = std::popcount(static_cast<std::uint8_t>(other.know_how & ~across_know_how));
+    return {.size = std::clamp(size < 1 ? 2 * (size - 1) : size - 1, -1.f, 1.f),
+            .color = 1 - 4 * std::min(turned, 1 - turned),
+            .diligence = 2 * other.temperament.diligence - 1,
+            .know_how = 2 * static_cast<float>(known) / static_cast<float>(craft_count) - 1,
+            .calling = 2 * std::clamp(other.action.call, 0.f, 1.f) - 1};
+}
+
+float attraction(const Creature &by, const Creature &other) {
+    const auto &likes = by.preferences;
+    if (neutral(likes))
+        return 0;
+    const auto traits = traits_seen(by, other);
+    return std::clamp(likes.size * traits.size + likes.color * traits.color +
+                          likes.diligence * traits.diligence + likes.know_how * traits.know_how +
+                          likes.calling * traits.calling,
+                      -1.f, 1.f);
+}
+
+Creature *World::mate_of(const Creature &creature) {
+    const auto &bonds = settings_.bonds;
+    if (!bonds.two_parents || creature.role != Role::grazer)
+        return nullptr;
+    std::optional<std::size_t> best;
+    std::tuple<float, float, std::uint32_t> foremost;
+    for (const auto &entry : creature.known) {
+        const auto *other = creature_with(creatures_, entry.id);
+        if (!other || other->role != Role::grazer || !fed(*other) || !bonded(creature, *other, bonds) ||
+            kin(creature, *other) || kinetra::distance(creature.position, other->position) > bonds.reach)
+            continue;
+        const auto place = static_cast<std::size_t>(other - creatures_.data());
+        if (place >= caught_.size() || caught_[place])
+            continue;
+        const float both = attraction(creature, *other) + attraction(*other, creature);
+        const std::tuple order{-both, -mutual_familiarity(creature, *other), other->id};
+        if (best && !(order < foremost))
+            continue;
+        best = place;
+        foremost = order;
+    }
+    return best ? &creatures_[*best] : nullptr;
+}
+
 Relations relations_of(const World &world, const Creature &creature) {
     const auto creatures = world.creatures();
     const auto &bonds = world.settings().bonds;
     Relations relations;
-    if (creature.parent != creature.id)
-        relations.parents.push_back({creature.parent, creature_with(creatures, creature.parent) != nullptr});
+    for (const auto parent : parents_of(creature))
+        relations.parents.push_back({parent, creature_with(creatures, parent) != nullptr});
     for (const auto &other : creatures)
-        if (other.id != creature.id && other.parent == creature.id)
+        if (is_parent_of(creature.id, other))
             relations.children.push_back(other.id);
     relations.acquainted = bonds.on && creature.role == Role::grazer;
     if (!relations.acquainted)
@@ -172,10 +241,10 @@ std::vector<Link> links_shown(const World &world, const Creature *followed, bool
     std::vector<Link> links;
     const auto of = [&](const Creature &creature) {
         const auto is_followed = [&](std::uint32_t id) { return followed && followed->id == id; };
-        if (creature.parent != creature.id && creature_with(creatures, creature.parent)) {
-            const bool own = is_followed(creature.id) || is_followed(creature.parent);
-            if (own || everybody)
-                links.push_back({creature.parent, creature.id, LinkKind::family, 1, own});
+        for (const auto parent : parents_of(creature)) {
+            const bool own = is_followed(creature.id) || is_followed(parent);
+            if ((own || everybody) && creature_with(creatures, parent))
+                links.push_back({parent, creature.id, LinkKind::family, 1, own});
         }
         if (!bonds.on)
             return;
@@ -203,6 +272,11 @@ std::vector<Link> links_shown(const World &world, const Creature *followed, bool
 std::size_t bond_count(const World &world) {
     return static_cast<std::size_t>(
         std::ranges::count(links_shown(world, nullptr, true), LinkKind::bond, &Link::kind));
+}
+
+std::size_t of_two_parents(const World &world) {
+    return static_cast<std::size_t>(std::ranges::count_if(
+        world.creatures(), [](const Creature &creature) { return creature.second_parent.has_value(); }));
 }
 
 }

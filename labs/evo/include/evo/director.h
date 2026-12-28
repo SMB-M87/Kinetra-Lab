@@ -22,6 +22,7 @@ struct Scene {
     std::string subject_name, other_name;
     double score{}, seconds{};
     bool cuts{};
+    std::string second_name{};
 
     bool worth_reading() const;
 };
@@ -44,7 +45,7 @@ class Director {
 
     struct Names {
         Story story;
-        std::string subject, other;
+        std::string subject, other, second;
     };
 
     Stories stories_;

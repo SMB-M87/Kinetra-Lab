@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <unordered_map>
 #include <utility>
 
 namespace evo {
@@ -169,7 +170,30 @@ std::vector<ui::TreeNode> family_nodes(const std::vector<Kin> &family) {
     nodes.reserve(family.size());
     for (const auto &kin : family)
         nodes.push_back({kin.parent, !kin.died});
+    std::vector<bool> leads(family.size());
+    for (std::size_t child = family.size(); child-- > 0;) {
+        const auto &kin = family[child];
+        if (kin.died && !leads[child])
+            continue;
+        if (kin.parent)
+            leads[*kin.parent] = true;
+        if (kin.second_parent)
+            leads[*kin.second_parent] = nodes[*kin.second_parent].marked = true;
+    }
     return nodes;
+}
+
+std::vector<std::pair<std::size_t, std::size_t>> second_lines(const std::vector<Kin> &family,
+                                                              std::span<const ui::TreePlace> places) {
+    std::unordered_map<std::size_t, std::size_t> shown;
+    for (std::size_t place = 0; place < places.size(); ++place)
+        shown.emplace(places[place].node, place);
+    std::vector<std::pair<std::size_t, std::size_t>> lines;
+    for (std::size_t child = 0; child < places.size(); ++child)
+        if (const auto second = family[places[child].node].second_parent)
+            if (const auto parent = shown.find(*second); parent != shown.end())
+                lines.emplace_back(parent->second, child);
+    return lines;
 }
 
 std::optional<std::size_t> last_to_die(const std::vector<Kin> &family,
@@ -253,10 +277,14 @@ void EndCard::draw_family(ui::Frame &frame, ui::Rect view) {
         runtime.renderer().line(camera.screen_to_world(from), camera.screen_to_world(to), tree_line * unit,
                                 painted);
     };
-    for (const bool living : {false, true})
+    for (const bool living : {false, true}) {
+        for (const auto &[parent, child] : second_lines(family_, places_))
+            if (places_[child].marked == living)
+                line(places_[parent].cell.center(), places_[child].cell.center(), color(places_[child]));
         for (const auto &place : places_)
             if (place.above && place.marked == living)
                 line(places_[*place.above].cell.center(), place.cell.center(), color(place));
+    }
     for (const auto &place : places_) {
         const float largest = dot_share * std::min(place.cell.size.x, place.cell.size.y);
         const float radius = std::min((place.above ? dot : founder_dot) * frame.scale(), largest);

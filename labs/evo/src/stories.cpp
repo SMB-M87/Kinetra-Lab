@@ -580,7 +580,8 @@ void Stories::tell(Story story, std::span<const std::uint32_t> named) {
         return id && std::ranges::find(named, *id) != named.end();
     };
     story.first = !std::exchange(told(story), true);
-    story.named = story.kind == StoryKind::newcomer || known(story.subject) || known(story.other);
+    story.named = story.kind == StoryKind::newcomer || known(story.subject) || known(story.other) ||
+                  known(story.second);
     story.score = drama_of(story.kind) / static_cast<double>(1 + earlier.size());
     if (story.first)
         story.score *= 2;
@@ -666,6 +667,7 @@ void Stories::observe(const World &world, std::span<const std::uint32_t> named) 
                               {.place = creature.position, .subject = creature.id, .other = creature.parent},
                               creature.tribe);
         story.role = creature.role;
+        story.second = creature.second_parent;
         tell(story, named);
     }
     remember(world);

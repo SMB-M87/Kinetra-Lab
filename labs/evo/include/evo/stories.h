@@ -56,6 +56,7 @@ struct Story {
     std::uint32_t children{};
     bool first{}, named{}, guessed{};
     double score{};
+    std::optional<std::uint32_t> second{};
 
     bool operator==(const Story &) const = default;
 };

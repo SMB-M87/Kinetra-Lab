@@ -88,12 +88,14 @@ Newcomer read_newcomer(std::string_view text) {
     newcomer.founder.body = decoded.body;
     newcomer.founder.temperament = decoded.temperament;
     newcomer.founder.mutation = decoded.mutation;
+    newcomer.founder.preferences = decoded.preferences;
     return newcomer;
 }
 
 std::string newcomer_text(std::string_view name, const Creature &creature) {
     return newcomer_name(name) + ' ' +
-           encode(creature.brain, creature.role, creature.body, creature.temperament, creature.mutation) +
+           encode(creature.brain, creature.role, creature.body, creature.temperament, creature.mutation,
+                  creature.preferences) +
            '\n';
 }
 
@@ -229,7 +231,7 @@ void NewcomerWatch::observe(const World &world) {
         for (const auto &creature : world.creatures())
             if (creature.tribe == tribe) {
                 ++line->living;
-                line->generation = std::max(line->generation, creature.generation);
+                line->generation = std::max(line->generation, creature.carried_generation);
             }
         line->most = std::max(line->most, line->living);
         if (line->living == 0) {

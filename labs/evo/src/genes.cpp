@@ -25,28 +25,37 @@ bool usual(const Mutation &mutation) {
     return mutation == Mutation{};
 }
 
-std::vector<float> genes_of(const Body &body, const Temperament &temperament, const Mutation &mutation) {
+bool neutral(const Preferences &preferences) {
+    return preferences == Preferences{};
+}
+
+std::vector<float> genes_of(const Body &body, const Temperament &temperament, const Mutation &mutation,
+                            const Preferences &preferences) {
+    const bool chooses = !neutral(preferences), mutates = chooses || !usual(mutation);
     std::vector<float> genes{body.size, body.elongation, body.hue, body.pattern};
-    if (!usual(temperament) || !usual(mutation))
+    if (mutates || !usual(temperament))
         genes.insert(genes.end(), {temperament.boldness, temperament.curiosity, temperament.sociability});
-    if (!usual(mutation))
+    if (mutates)
         genes.insert(genes.end(), {mutation.chance, mutation.strength});
+    if (chooses)
+        genes.insert(genes.end(), {preferences.size, preferences.color, preferences.diligence,
+                                   preferences.know_how, preferences.calling});
     return genes;
 }
 
 std::optional<LineGenes> genes_from(std::span<const float> genes) {
-    if (genes.size() > line_gene_count)
+    if (genes.size() > line_gene_count && genes.size() != choosing_gene_count)
         return std::nullopt;
     const LineGenes defaults;
-    std::array<float, line_gene_count> values{defaults.body.size,
-                                              defaults.body.elongation,
-                                              defaults.body.hue,
-                                              defaults.body.pattern,
-                                              defaults.temperament.boldness,
-                                              defaults.temperament.curiosity,
-                                              defaults.temperament.sociability,
-                                              defaults.mutation.chance,
-                                              defaults.mutation.strength};
+    std::array<float, choosing_gene_count> values{defaults.body.size,
+                                                  defaults.body.elongation,
+                                                  defaults.body.hue,
+                                                  defaults.body.pattern,
+                                                  defaults.temperament.boldness,
+                                                  defaults.temperament.curiosity,
+                                                  defaults.temperament.sociability,
+                                                  defaults.mutation.chance,
+                                                  defaults.mutation.strength};
     std::ranges::copy(genes, values.begin());
     LineGenes read;
     read.body = {values[0], values[1], values[2], values[3]};
@@ -54,6 +63,7 @@ std::optional<LineGenes> genes_from(std::span<const float> genes) {
     read.temperament.curiosity = values[5];
     read.temperament.sociability = values[6];
     read.mutation = {values[7], values[8]};
+    read.preferences = {values[9], values[10], values[11], values[12], values[13]};
     const auto within = [](float value, const float (&range)[2]) {
         return value >= range[0] && value <= range[1];
     };
@@ -64,7 +74,9 @@ std::optional<LineGenes> genes_from(std::span<const float> genes) {
         !within(temperament.boldness, boldness_range) ||
         !(temperament.curiosity >= 0 && temperament.curiosity <= 1) ||
         !within(temperament.sociability, sociability_range) ||
-        !within(read.mutation.chance, mutation_range) || !within(read.mutation.strength, mutation_range))
+        !within(read.mutation.chance, mutation_range) || !within(read.mutation.strength, mutation_range) ||
+        !std::ranges::all_of(std::span(values).last<preference_count>(),
+                             [&](float value) { return within(value, preference_range); }))
         return std::nullopt;
     return read;
 }
@@ -152,6 +164,39 @@ Mutation adapted(const Mutation &mutation, std::mt19937 &random, float adaptatio
     Mutation child;
     child.chance = step(mutation.chance);
     child.strength = step(mutation.strength);
+    return child;
+}
+
+Preferences drifted(const Preferences &preferences, std::mt19937 &random, float drift) {
+    if (drift <= 0)
+        return preferences;
+    Preferences child = preferences;
+    for (float *gene : {&child.size, &child.color, &child.diligence, &child.know_how, &child.calling})
+        *gene = std::clamp(*gene + static_cast<float>(kinetra::standard_normal(random)) * drift,
+                           preference_range[0], preference_range[1]);
+    return child;
+}
+
+LineGenes crossed(const LineGenes &one, const LineGenes &other, std::mt19937 &random) {
+    const auto pick = [&](float first, float second) {
+        return kinetra::uniform_unit(random) < 0.5f ? first : second;
+    };
+    LineGenes child;
+    child.body.size = kinetra::lerp(one.body.size, other.body.size, 0.5f);
+    child.body.elongation = pick(one.body.elongation, other.body.elongation);
+    child.body.hue = pick(one.body.hue, other.body.hue);
+    child.body.pattern = pick(one.body.pattern, other.body.pattern);
+    child.temperament.diligence = pick(one.temperament.diligence, other.temperament.diligence);
+    child.temperament.boldness = pick(one.temperament.boldness, other.temperament.boldness);
+    child.temperament.curiosity = pick(one.temperament.curiosity, other.temperament.curiosity);
+    child.temperament.sociability = pick(one.temperament.sociability, other.temperament.sociability);
+    child.mutation.chance = pick(one.mutation.chance, other.mutation.chance);
+    child.mutation.strength = pick(one.mutation.strength, other.mutation.strength);
+    child.preferences.size = pick(one.preferences.size, other.preferences.size);
+    child.preferences.color = pick(one.preferences.color, other.preferences.color);
+    child.preferences.diligence = pick(one.preferences.diligence, other.preferences.diligence);
+    child.preferences.know_how = pick(one.preferences.know_how, other.preferences.know_how);
+    child.preferences.calling = pick(one.preferences.calling, other.preferences.calling);
     return child;
 }
 

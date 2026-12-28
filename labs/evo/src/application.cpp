@@ -1,5 +1,6 @@
 #include "evo/application.h"
 #include "evo/configuration.h"
+#include "evo/relations.h"
 #include "evo/tick_systems.h"
 
 #include "kinetra_lab/debug.h"
@@ -387,7 +388,7 @@ void Application::find_first_child() {
     if (first_child_ || world_.tally().births == 0)
         return;
     for (const auto &creature : world_.creatures())
-        if (creature.parent == line_founder_ && creature.id != line_founder_) {
+        if (is_parent_of(line_founder_, creature)) {
             first_child_ = Birth{creature.id, creature.position, world_.ticks()};
             names_.try_emplace(creature.id, "BO");
             return;

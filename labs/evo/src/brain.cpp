@@ -392,4 +392,14 @@ Brain Brain::mutated(std::mt19937 &random, float chance, float strength) const {
     return child;
 }
 
+Brain Brain::crossed(const Brain &other, std::mt19937 &random) const {
+    if (kind_ != other.kind_)
+        throw std::invalid_argument("Two brains of different kinds have no child together");
+    Brain child = *this;
+    for (std::size_t gene = 0; gene < child.genome_.size(); ++gene)
+        if (kinetra::uniform_unit(random) >= 0.5f)
+            child.genome_[gene] = other.genome_[gene];
+    return child;
+}
+
 }

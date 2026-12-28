@@ -116,6 +116,7 @@ class Brain {
                 const Mood &mood = {}, const Objects &objects = {}, Teaching teaching = Teaching::life,
                 const AttentionTarget *attend = nullptr);
     Brain mutated(std::mt19937 &random, float chance, float strength) const;
+    Brain crossed(const Brain &other, std::mt19937 &random) const;
     void reinforce(const MindState &earlier, MindState &state, const Action &done, float rate);
 
   private:

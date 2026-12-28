@@ -249,6 +249,59 @@ inline World family_and_friends(bool bonds = true, int seconds = 12, bool open =
     return world;
 }
 
+struct Friends {
+    std::uint32_t one{}, other{};
+    float familiarity{1};
+};
+
+inline World befriended(const World &world, const std::vector<Friends> &pairs) {
+    std::string rows;
+    std::size_t knowing = 0;
+    for (const auto &creature : world.creatures()) {
+        std::string row;
+        std::size_t many = 0;
+        for (const auto &[one, other, familiarity] : pairs)
+            if (creature.id == one || creature.id == other) {
+                row +=
+                    ' ' + std::to_string(creature.id == one ? other : one) + ' ' + stores::hex(familiarity);
+                ++many;
+            }
+        if (many == 0)
+            continue;
+        rows += "\nknows " + std::to_string(creature.id) + " 0 " + std::to_string(many) + row;
+        ++knowing;
+    }
+    return stores::restored(stores::changed(stored(world), "\nacquaintances 0",
+                                            "\nacquaintances " + std::to_string(knowing) + rows),
+                            world.settings());
+}
+
+inline WorldSettings choosing(int grazers, int most = 320) {
+    auto settings = calm(grazers, most);
+    settings.bodies = false;
+    settings.mutation_chance = 0;
+    settings.bonds.on = settings.bonds.two_parents = true;
+    settings.bonds.preference_drift = 0;
+    return settings;
+}
+
+inline World couple_with_a_child(bool open = false) {
+    auto settings = choosing(2, 3);
+    if (open) {
+        settings.habitat = Habitat::open;
+        settings.half_extents = {32, 32};
+    }
+    World world{settings, 1, std::vector<Founder>{{steady(0, 0), 0}, {steady(0, 0), 1}}};
+    const std::array<kinetra::Vec2, 3> places{{{-2, 0}, {0.9f, 0}, {0, 2}}};
+    for (const std::size_t creature : {0u, 1u}) {
+        world = with_creature_at(world, creature, places[creature]);
+        world = with_energy(world, creature, settings.breed_energy * 1.01f);
+    }
+    world = befriended(world, {{1, 2}});
+    world.tick();
+    return with_creature_at(world, 2, places[2]);
+}
+
 struct LastDay {
     std::size_t creature{};
     Cause cause{Cause::aged};

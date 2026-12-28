@@ -1,6 +1,7 @@
 #include "evo/presentation/births_deaths.h"
 
 #include "evo/overlays.h"
+#include "evo/relations.h"
 
 #include <kinetra/simulation/fingerprint.h>
 #include <kinetra/simulation/geometry.h>
@@ -108,10 +109,10 @@ std::vector<FallenBody> fallen_bodies(const Application &application, const kine
 }
 
 namespace {
-bool links_kin(const Application &application, const Creature &child) {
+bool links_kin(const Application &application, const Creature &child, std::uint32_t parent) {
     const auto *followed = application.lab() ? application.inspected() : nullptr;
     return application.sees(SeeLayer::bonds) ||
-           (followed && (followed->id == child.id || followed->id == child.parent));
+           (followed && (followed->id == child.id || followed->id == parent));
 }
 }
 
@@ -122,20 +123,20 @@ std::vector<YoungChild> young_children(const Application &application, Aabb floo
         if (youth_of(creature, world.settings()) >= 1)
             continue;
         const auto at = application.drawn(creature).position;
-        const auto *parent = creature_with(world.creatures(), creature.parent);
-        YoungChild child{.at = at,
-                         .parent = {},
-                         .tribe = creature.tribe,
-                         .ring = {},
-                         .linked = links_kin(application, creature)};
-        if (parent)
-            child.parent = application.drawn(*parent).position;
+        YoungChild child{.at = at, .parents = {}, .tribe = creature.tribe, .ring = {}};
+        Aabb all{at, at};
+        for (const auto id : parents_of(creature)) {
+            const auto *parent = creature_with(world.creatures(), id);
+            if (!parent)
+                continue;
+            const auto from = application.drawn(*parent).position;
+            child.parents.push_back({from, links_kin(application, creature, id)});
+            all = {{std::min(all.min.x, from.x), std::min(all.min.y, from.y)},
+                   {std::max(all.max.x, from.x), std::max(all.max.y, from.y)}};
+        }
         if (creature.age < look::ring_seconds)
             child.ring = 1 - creature.age / look::ring_seconds;
-        const auto other = child.parent.value_or(at);
-        const Aabb both{{std::min(at.x, other.x), std::min(at.y, other.y)},
-                        {std::max(at.x, other.x), std::max(at.y, other.y)}};
-        if (floor.expanded({look::ring_radius, look::ring_radius}).overlaps(both))
+        if (floor.expanded({look::ring_radius, look::ring_radius}).overlaps(all))
             children.push_back(child);
     }
     return children;

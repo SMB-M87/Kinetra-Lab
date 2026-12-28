@@ -15,6 +15,7 @@ struct Kin {
     std::uint32_t generation{};
     std::optional<std::size_t> parent{};
     std::optional<std::uint64_t> died{};
+    std::optional<std::size_t> second_parent{};
     bool operator==(const Kin &) const = default;
 };
 

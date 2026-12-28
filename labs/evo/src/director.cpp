@@ -48,7 +48,7 @@ void Director::observe(const World &world, std::span<const NamedCreature> named)
     };
     for (const auto &story : stories_.fresh())
         if (story.named)
-            names_.push_back({story, name_of(story.subject), name_of(story.other)});
+            names_.push_back({story, name_of(story.subject), name_of(story.other), name_of(story.second)});
 }
 
 bool Director::told(const Story &story) const {
@@ -90,6 +90,7 @@ bool Director::advance(double viewer_seconds, const World &world, kinetra::Aabb 
     if (const auto names = std::ranges::find(names_, *story, &Names::story); names != names_.end()) {
         scene.subject_name = names->subject;
         scene.other_name = names->other;
+        scene.second_name = names->second;
     }
     const auto *subject = living_subject(world, *story);
     scene.cuts = calm || !near_view(subject ? subject->position : story->place, view);

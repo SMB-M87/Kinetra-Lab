@@ -45,12 +45,15 @@ struct FallenBody {
 std::vector<FallenBody> fallen_bodies(const Application &application, const kinetra::SceneCamera &eye,
                                       kinetra::Aabb floor);
 
+struct ParentLine {
+    kinetra::Vec2 from;
+    bool linked{};
+};
 struct YoungChild {
     kinetra::Vec2 at;
-    std::optional<kinetra::Vec2> parent;
+    std::vector<ParentLine> parents;
     std::uint8_t tribe{};
     std::optional<float> ring;
-    bool linked{};
 };
 std::vector<YoungChild> young_children(const Application &application, kinetra::Aabb floor);
 

@@ -1,5 +1,7 @@
 #include "evo/overlays.h"
 
+#include "evo/relations.h"
+
 #include <kinetra/simulation/point_index.h>
 
 #include <algorithm>
@@ -118,8 +120,9 @@ std::vector<FamilyLink> family_links(const World &world) {
         living.insert(creature.id);
     std::vector<FamilyLink> links;
     for (const auto &creature : world.creatures())
-        if (creature.parent != creature.id && living.contains(creature.parent))
-            links.push_back({creature.parent, creature.id});
+        for (const auto parent : parents_of(creature))
+            if (living.contains(parent))
+                links.push_back({parent, creature.id});
     return links;
 }
 
