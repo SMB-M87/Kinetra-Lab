@@ -274,6 +274,22 @@ TEST_CASE("at one station the nearest mover goes to the rushed product, which is
     }
 }
 
+TEST_CASE("a mover that stands on a station's place gets its work, no other mover does") {
+    const std::vector<Cell> movers{{2, 0}, {6, 0}}, stations{{6, 0}};
+    for (const auto assignment : {WorkAssignment::nearest, WorkAssignment::together}) {
+        CAPTURE(int(assignment));
+        auto simulation = working(hall({9, 3}, movers, stations), assignment);
+        const auto id = simulation.add_product(ProductKind::trimmer);
+        simulation.tick();
+        CHECK(mover_of(simulation, id) == 1U);
+        auto held = working(hall({9, 3}, movers, stations), assignment);
+        held.toggle_mover(1);
+        const auto waiting = held.add_product(ProductKind::trimmer);
+        held.tick();
+        CHECK(mover_of(held, waiting) == std::nullopt);
+    }
+}
+
 TEST_CASE("a mover that can reach only the newest work gets it while older work waits for a busy station") {
     const std::vector<Cell> movers{{6, 0}, {14, 2}, {12, 2}, {15, 0}}, stations{{1, 0}, {9, 0}};
     for (const auto assignment : {WorkAssignment::nearest, WorkAssignment::together}) {

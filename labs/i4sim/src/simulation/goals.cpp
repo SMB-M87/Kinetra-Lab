@@ -1,11 +1,19 @@
 #include "i4sim/simulation/detail/goals.h"
 #include "i4sim/simulation/detail/geometry.h"
+#include "i4sim/simulation/detail/reach.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
+#include <kinetra/simulation/physics.h>
+#include <kinetra/simulation/spatial_grid.h>
+
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <limits>
+#include <optional>
+#include <queue>
+#include <tuple>
 #include <utility>
 
 namespace i4sim::detail {
@@ -38,6 +46,8 @@ void Goals::resume(Mover &m, Vec2 target) {
             set(m, target, std::move(route));
 }
 bool Goals::reaches(const Mover &m, Vec2 target) const {
+    if (!PlacesInReach(floor, m.body.position, m.body.half_extents).may_reach(target))
+        return false;
     return !plan_route(floor, fleet, motion, fleet.index(m), target).empty() ||
            !route_over_own_cell(m, target).empty();
 }
@@ -102,77 +112,156 @@ bool PlaceOrder::prefers(Vec2 candidate, float score, Vec2 chosen, float chosen_
     const float forward = dot(ahead, step);
     return forward < -same || (forward <= same && cross(ahead, step) > same);
 }
+namespace {
+bool passes_parking(const Mover &mover, const PerTickSettings &motion) {
+    return !mover.operator_held && mover.moving() && mover.goal_source != GoalKind::parking_staging &&
+           (mover.goal_source == GoalKind::manual || distance(mover.destination, mover.parking) >=
+                                                         motion.same_point(mover.destination, mover.parking));
+}
+
+bool crosses(const Mover &mover, const PerTickSettings &motion, const Body &parked) {
+    return swept_path_overlaps(mover.body.position, mover.route.route(),
+                               mover.body.half_extents + motion.clearance(), parked);
+}
+
+struct Driving {
+    const Mover *mover;
+    Aabb area;
+};
+
+std::vector<Driving> movers_past_parking(const Fleet &fleet, const PerTickSettings &motion) {
+    std::vector<Driving> driving;
+    for (const auto &mover : fleet.movers) {
+        if (!passes_parking(mover, motion))
+            continue;
+        const Vec2 around = mover.body.half_extents + motion.clearance() * 2;
+        Aabb area = swept_box_bounds(mover.body.position, mover.body.position, around);
+        for (const Vec2 place : mover.route.route())
+            area = area.merged(swept_box_bounds(place, place, around));
+        driving.push_back({&mover, area});
+    }
+    return driving;
+}
+
+bool in_the_way(const std::vector<Driving> &driving, const PerTickSettings &motion, const Mover &m,
+                Vec2 position) {
+    Body parked = m.body;
+    parked.position = position;
+    const Aabb area = bounds(parked);
+    return std::ranges::any_of(driving, [&](const Driving &other) {
+        return other.mover != &m && other.area.overlaps(area) && crosses(*other.mover, motion, parked);
+    });
+}
+}
+SpatialGrid Goals::claimed_places() const {
+    std::vector<Aabb> places;
+    for (const auto &mover : fleet.movers) {
+        places.push_back({mover.body.position, mover.body.position});
+        const Vec2 claimed = mover.moving() ? mover.destination : mover.body.position;
+        places.push_back({claimed, claimed});
+    }
+    SpatialGrid claims(std::max(floor.cell_size().x, floor.cell_size().y));
+    claims.rebuild(places);
+    return claims;
+}
 Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
     const bool carrying = m.product.has_value();
-    if (!(carrying && fleet.parks_enclosed(fleet.index(m))) &&
-        floor.grid().cell(m.parking) != floor.grid().cell(target) &&
+    const auto &grid = floor.grid();
+    const PlacesInReach in_reach(floor, m.body.position, m.body.half_extents);
+    const auto has_way = [&](Vec2 place) {
+        return !grid.path(m.body.position, place, m.body.half_extents, route_ties(motion.settings)).empty();
+    };
+    if (!(carrying && fleet.parks_enclosed(fleet.index(m))) && grid.cell(m.parking) != grid.cell(target) &&
         distance(m.parking, target) > length(m.body.half_extents) * 2 &&
         (!motion.settings.parking_traffic || !parking_conflict(m, m.parking)) &&
-        !floor.grid()
-             .path(m.body.position, m.parking, m.body.half_extents, route_ties(motion.settings))
-             .empty())
+        in_reach.may_reach(m.parking) && has_way(m.parking))
         return m.parking;
     const float goal_clearance =
         carrying ? length(m.body.half_extents + fleet.max_half) + 2 * floor.mover_max_extent() : 0;
     const float spacing = motion.scaled(10);
+    const auto apart_from = [&](Vec2 half_extents) {
+        return length(m.body.half_extents + half_extents) + spacing;
+    };
+    const auto claims = claimed_places();
+    const auto driving =
+        motion.settings.parking_traffic ? movers_past_parking(fleet, motion) : std::vector<Driving>{};
+    const float most_apart = apart_from(fleet.max_half) + floor.same_point();
+    std::vector<std::size_t> near;
+    const auto suits = [&](int cell) {
+        const auto candidate = grid.center(cell);
+        claims.query(swept_box_bounds(candidate, candidate, {most_apart, most_apart}), near);
+        return std::ranges::none_of(near,
+                                    [&](std::size_t claim) {
+                                        const auto &other = fleet.movers[claim / 2];
+                                        const Vec2 place = claims.bounds()[claim].min;
+                                        return &other != &m && distance(candidate, place) <
+                                                                   apart_from(other.body.half_extents);
+                                    }) &&
+               !in_the_way(driving, motion, m, candidate) && has_way(candidate);
+    };
+    struct Place {
+        float score;
+        int cell;
+        bool operator>(const Place &other) const {
+            return std::tie(score, cell) > std::tie(other.score, other.cell);
+        }
+    };
+    std::vector<Place> places;
+    for (int id = 0; id < grid.width() * grid.height(); ++id) {
+        if (grid.blocked(id) || floor.processing_cell(id) || floor.passage_cell(id) ||
+            (plans_drive(motion.settings) && floor.behind_stations(id)) || !in_reach.may_reach_center(id))
+            continue;
+        const float apart = distance(grid.center(id), target);
+        if (apart >= goal_clearance)
+            places.push_back(
+                {apart + grid.weight(id) * std::max(floor.cell_size().x, floor.cell_size().y), id});
+    }
+    const auto order = place_order(approach(m, target));
+    if (!order.by_travel) {
+        std::priority_queue nearest(std::greater<Place>{}, std::move(places));
+        while (!nearest.empty()) {
+            if (suits(nearest.top().cell))
+                return grid.center(nearest.top().cell);
+            nearest.pop();
+        }
+        return m.parking;
+    }
     float best = std::numeric_limits<float>::infinity();
     Vec2 result = m.parking;
-    const auto order = place_order(approach(m, target));
-    for (int id = 0; id < floor.grid().width() * floor.grid().height(); ++id) {
-        if (floor.grid().blocked(id))
-            continue;
-        const auto candidate = floor.grid().center(id);
-        bool available = !floor.processing_cell(id) && distance(candidate, target) >= goal_clearance &&
-                         !floor.passage_cell(id);
-        for (const auto &other : fleet.movers)
-            if (&other != &m &&
-                (distance(candidate, other.body.position) <
-                     length(m.body.half_extents + other.body.half_extents) + spacing ||
-                 (other.moving() && distance(candidate, other.destination) <
-                                        length(m.body.half_extents + other.body.half_extents) + spacing)))
-                available = false;
-        if (!available || (motion.settings.parking_traffic && parking_conflict(m, candidate)))
-            continue;
-        const float score = distance(candidate, target) +
-                            floor.grid().weight(id) * std::max(floor.cell_size().x, floor.cell_size().y);
-        if (order.prefers(candidate, score, result, best) &&
-            !floor.grid()
-                 .path(m.body.position, candidate, m.body.half_extents, route_ties(motion.settings))
-                 .empty()) {
+    for (const auto &[score, cell] : places)
+        if (order.prefers(grid.center(cell), score, result, best) && suits(cell)) {
             best = std::min(best, score);
-            result = candidate;
+            result = grid.center(cell);
         }
-    }
     return result;
 }
 bool Goals::parking_conflict(const Mover &m, Vec2 position) const {
     Body parked = m.body;
     parked.position = position;
-    for (const auto &other : fleet.movers) {
-        if (&other == &m || other.operator_held || !other.moving() ||
-            other.goal_source == GoalKind::parking_staging ||
-            (other.goal_source != GoalKind::manual &&
-             distance(other.destination, other.parking) <
-                 motion.same_point(other.destination, other.parking)))
-            continue;
-        if (swept_path_overlaps(other.body.position, other.route.route(),
-                                other.body.half_extents + motion.clearance(), parked))
-            return true;
-    }
-    return false;
+    return std::ranges::any_of(fleet.movers, [&](const Mover &other) {
+        return &other != &m && passes_parking(other, motion) && crosses(other, motion, parked);
+    });
 }
 void Goals::coordinate_parking() {
     if (!motion.settings.parking_traffic)
         return;
+    std::optional<std::vector<Driving>> driving;
+    const auto conflict = [&](const Mover &m) {
+        if (!driving)
+            driving = movers_past_parking(fleet, motion);
+        return in_the_way(*driving, motion, m, m.parking);
+    };
     for (auto &m : fleet.movers) {
         const bool staging = m.goal_source == GoalKind::parking_staging;
         if (m.operator_held || m.goal_source == GoalKind::manual || m.goal_source == GoalKind::making_way ||
             (!staging && (!m.moving() ||
                           distance(m.destination, m.parking) >= motion.same_point(m.destination, m.parking))))
             continue;
-        if (!parking_conflict(m, m.parking)) {
-            if (staging)
+        if (!conflict(m)) {
+            if (staging) {
                 set(m, m.parking);
+                driving.reset();
+            }
             continue;
         }
         if (staging)
@@ -181,6 +270,7 @@ void Goals::coordinate_parking() {
         if (distance(staging_place, m.parking) > motion.same_point(staging_place, m.parking)) {
             set(m, staging_place);
             m.goal_source = GoalKind::parking_staging;
+            driving.reset();
         }
     }
 }

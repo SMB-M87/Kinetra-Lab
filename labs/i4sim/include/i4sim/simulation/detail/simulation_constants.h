@@ -48,6 +48,7 @@ inline constexpr double passing_progress_seconds = 0.00025;
 inline constexpr double border_lookahead_seconds = 0.01;
 inline constexpr double plan_interval_seconds = 0.5;
 inline constexpr double planning_horizon_seconds = 4;
+inline constexpr double plan_wait_seconds = 2.1;
 inline constexpr std::size_t planning_expansions = 4000;
 inline constexpr float progress_step_fraction = 0.05f;
 

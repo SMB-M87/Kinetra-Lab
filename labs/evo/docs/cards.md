@@ -6,6 +6,7 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 
 - [The worlds](#the-worlds)
 - [One line](#one-line)
+- [CINEMA](#cinema)
 - [The end of a run](#the-end-of-a-run)
 - [The objects](#the-objects)
 - [Camps and crafts](#camps-and-crafts)
@@ -201,6 +202,24 @@ title: First child
 what: The founder's first child, just born where the ring widens, named BO.
 why: The split is the line's first step; every creature of the line comes from it.
 try: Click BO to follow it instead, then press LAB to see its brain at work.
+```
+
+## CINEMA
+
+CINEMA gives the camera to the lab itself: it goes to the event that has most to tell, stays with it for six to twenty seconds and names it in a caption beside it. It films in PLAY and in LAB, and every press that asks for the camera, a creature or a panel gives it back.
+
+```card id=evo.hud.cinema
+title: CINEMA
+what: Press C or this button: the window finds the story by itself and follows it.
+why: Births, fires and catches happen far apart; it goes to the one with most to tell.
+try: Drag, zoom or tap and the camera is yours; C or CINEMA stops it too.
+```
+
+```card id=evo.cinema.caption
+title: The story here
+what: Names the event the camera came for, with a line to where it was or who it is about.
+why: It tells that moment while the world goes on: a fire that was lit may be out by now.
+try: Press it to take the camera back and look around yourself.
 ```
 
 ## The end of a run
@@ -412,6 +431,20 @@ why: Bodies left lying and the ash of fires feed the soil, and more food grows w
 try: Come back to a place of many deaths and look for food.
 ```
 
+```card id=evo.object.road
+title: Road
+what: A way worn by grazers that carry wood or stone home: wider and lighter with more use.
+why: Everyone is half as fast again on worn ground; where all is worn, the busiest ways show.
+try: Watch a road for a while: it fades when nobody carries a load over it.
+```
+
+```card id=evo.object.trace
+title: Trace
+what: A way that loads went over, too little worn to be a road.
+why: Nobody is faster on it yet; one or two more loads make it a road, and rest wipes it out.
+try: Watch whether the next loaded grazer takes this way too.
+```
+
 ```card id=evo.object.trail
 title: Trail
 what: Where a creature was at the start of this frame, when it moved farther than its width.
@@ -582,6 +615,13 @@ title: Hut
 what: A hut: built by a creature that knows BUILDING, from wood and stone.
 why: Its shelter keeps hunters off, fire or not.
 try: Watch the hut in STATS light up after the first BUILDING.
+```
+
+```card id=evo.camp.store
+title: Store
+what: A store of wood and stone; its bar tells how full it is.
+why: It holds four times a camp's pile, and carts take loads from it to camps that have little.
+try: Follow a cart that leaves a store and see which camp it feeds.
 ```
 
 ```card id=evo.camp.shelter
@@ -966,6 +1006,13 @@ why: The places lie far apart, so a line only finds one as its camps spread towa
 try: Watch how long the line takes to the next place.
 ```
 
+```card id=evo.chronicle.store_built
+title: Store raised
+what: A camp with two huts and a burning fire raised a store in place of a third hut.
+why: A store holds four times the wood, and carts take loads from it to camps that have little.
+try: Watch a loaded cart leave the camp instead of coming home.
+```
+
 ```card id=evo.hud.mines
 title: Mines
 what: The mines at work now; dim: none any more.
@@ -1173,7 +1220,7 @@ try: In LAB, turn SENSES on and off: on, every creature shows its circle.
 ```card id=evo.object.goal
 title: Its goal
 what: A line from the selected creature to its goal: food for a grazer, prey for a hunter.
-why: The GOAL rows of its brain are this line, seen from the creature itself.
+why: The GOAL rows of its brain are this line as it sees it; near a road they point along the road.
 try: Drop food beside it and watch the line jump.
 ```
 
@@ -1901,7 +1948,7 @@ try: Turn it on and raise UPS.
 
 ```card id=evo.settings.calm_mode
 title: Calm mode
-what: The campfires burn steady and the brain panel's surprise frame holds still.
+what: Campfires burn steady, the brain panel's surprise frame holds still, CINEMA cuts, not glides.
 why: Flicker and flashes can cause discomfort or seizures; the creatures still move as before.
 try: Turn it on and watch a camp's fire.
 ```

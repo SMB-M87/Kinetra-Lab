@@ -77,6 +77,7 @@ FloorPlan::FloorPlan(const Blueprint &blueprint)
         if (const int id = grid_.cell(processing_goal(corner)); id >= 0)
             processing_cells_[std::size_t(id)] = true;
     }
+    find_places_behind_stations();
 }
 
 Vec2 FloorPlan::junction_center(std::size_t index) const {
@@ -256,6 +257,24 @@ bool FloorPlan::passage_cell(int id) const {
                grid_.blocked(cy * grid_.width() + cx);
     };
     return (closed(x - 1, y) && closed(x + 1, y)) || (closed(x, y - 1) && closed(x, y + 1));
+}
+
+void FloorPlan::find_places_behind_stations() {
+    auto without_stations = grid_;
+    for (std::size_t id = 0; id < processing_cells_.size(); ++id)
+        if (processing_cells_[id])
+            without_stations.block(int(id));
+    const GridAreas parts(without_stations), whole(grid_);
+    std::vector<int> cells(std::size_t(parts.count())), widest(std::size_t(whole.count()));
+    const auto each_free = [&](const auto &use) {
+        for (int id = 0; id < int(processing_cells_.size()); ++id)
+            if (!without_stations.blocked(id))
+                use(std::size_t(id), cells[std::size_t(parts.area(id))], widest[std::size_t(whole.area(id))]);
+    };
+    each_free([](std::size_t, int &part, int &) { ++part; });
+    each_free([](std::size_t, int part, int &most) { most = std::max(most, part); });
+    behind_stations_.assign(processing_cells_.size(), false);
+    each_free([&](std::size_t id, int part, int most) { behind_stations_[id] = part < most; });
 }
 
 void FloorPlan::find_junctions() {

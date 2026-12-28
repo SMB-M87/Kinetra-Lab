@@ -69,6 +69,7 @@ struct RunReport {
     std::vector<ReportMover> movers;
     std::vector<ReportStall> stalls;
     std::vector<Recovery> disruptions;
+    std::vector<double> floor_changed_at;
 };
 
 unsigned throughput_bin_seconds(double seconds);

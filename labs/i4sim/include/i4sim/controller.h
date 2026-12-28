@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -70,6 +71,9 @@ class FactoryController {
 
     bool load(const std::filesystem::path &path);
     bool run(const Blueprint &blueprint);
+    std::shared_ptr<const Simulation> set_aside() { return blueprint_.set_aside(); }
+    void drop_aside() { blueprint_.drop_aside(); }
+    bool continue_with(Blueprint floor);
     bool loaded() const { return blueprint_.loaded(); }
     const Simulation &simulation() const { return blueprint_.simulation(); }
     const BlueprintSession &blueprint() const { return blueprint_; }
