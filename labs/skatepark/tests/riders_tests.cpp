@@ -1206,6 +1206,129 @@ TEST_CASE(
     CHECK(Lines(nothing, park_scene(nothing)).resting_places({0, 0}, 5).empty());
 }
 
+TEST_CASE("Each place belongs to the floor it lies on, and off the floors to the nearest, however far away") {
+    auto small = ground(8, 8);
+    small.place = {9, 20};
+    const Park park{ground(20, 14), small};
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    const auto large_floor = lines.region({0, 0}), small_floor = lines.region(small.place);
+    REQUIRE(large_floor);
+    REQUIRE(small_floor);
+    REQUIRE(large_floor != small_floor);
+    for (const float x : {-9.9f, -6.3f, 0.2f, 5.7f, 9.9f})
+        for (const float y : {-6.9f, -3.1f, 2.6f, 6.9f}) {
+            CAPTURE(x);
+            CAPTURE(y);
+            CHECK(lines.region({x, y}) == large_floor);
+        }
+    for (const float x : {-3.9f, 0.1f, 3.9f})
+        for (const float y : {-3.9f, 0.1f, 3.9f}) {
+            CAPTURE(x);
+            CAPTURE(y);
+            CHECK(lines.region(small.place + kinetra::Vec2{x, y}) == small_floor);
+        }
+    for (const kinetra::Vec2 off : {kinetra::Vec2{-90, 0}, {30, -20}, {0, -400}, {9, 10}, {-8, 16}})
+        CHECK(lines.region(off) == large_floor);
+    for (const kinetra::Vec2 off : {kinetra::Vec2{9, 40}, {20, 19}, {9, 13}, {400, 1000}})
+        CHECK(lines.region(off) == small_floor);
+}
+
+TEST_CASE("A rider may rest anywhere on the own floor within reach, from a place on it or beside it") {
+    constexpr float half = 4, from_the_edge = 1.5f, apart = 0.5f, near_enough = 0.35f, reach = 5;
+    auto next = ground(2 * half, 2 * half);
+    next.place = {2 * half + 1, 0};
+    const Park park{ground(2 * half, 2 * half), next};
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    for (const kinetra::Vec2 middle : {kinetra::Vec2{0, 0}, next.place})
+        for (const kinetra::Vec2 off :
+             {kinetra::Vec2{0, 0}, {2.2f, -1.3f}, {-3.9f, 3.9f}, {0.7f, half + 0.4f}}) {
+            const kinetra::Vec2 from = middle + off;
+            CAPTURE(from.x);
+            CAPTURE(from.y);
+            const auto places = lines.resting_places(from, reach);
+            for (const auto &place : places) {
+                CHECK(std::max(std::abs(place.x - middle.x), std::abs(place.y - middle.y)) < half);
+                CHECK(kinetra::distance(place, from) <= reach);
+            }
+            for (float x = from_the_edge - half; x <= half - from_the_edge; x += apart)
+                for (float y = from_the_edge - half; y <= half - from_the_edge; y += apart) {
+                    const kinetra::Vec2 spot = middle + kinetra::Vec2{x, y};
+                    if (kinetra::distance(spot, from) > reach - near_enough)
+                        continue;
+                    CAPTURE(spot.x);
+                    CAPTURE(spot.y);
+                    CHECK(std::ranges::any_of(places, [spot](kinetra::Vec2 place) {
+                        return kinetra::distance(place, spot) <= near_enough;
+                    }));
+                }
+        }
+}
+
+TEST_CASE(
+    "A slope a rider rolls on belongs to its floor, and the places to rest lie on the level before it") {
+    constexpr float run = 12.5f, foot = 1;
+    const auto park = slope_to_a_platform(4, run);
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    const kinetra::Vec2 on_the_slope{-run / 2, 0}, before{-run - 2, 0}, above{1.5f, 0};
+    REQUIRE(lines.level(on_the_slope));
+    REQUIRE(lines.region(before));
+    CHECK(lines.region(on_the_slope) == lines.region(before));
+    CHECK(lines.region(above) != lines.region(before));
+    const auto places = lines.resting_places(on_the_slope, 2 * run);
+    CHECK_FALSE(places.empty());
+    for (const auto &place : places) {
+        CAPTURE(place.x);
+        CHECK(place.x < foot - run);
+    }
+    CHECK(lines.resting_places(on_the_slope, 2).empty());
+}
+
+TEST_CASE(
+    "Any two places of a floor split by walls have a route, level all the way, and two floors have none") {
+    auto next = ground(8, 14);
+    next.place = {12, 0};
+    const auto wall = [](kinetra::Vec2 place) {
+        return Part{.kind = PartKind::platform,
+                    .place = place,
+                    .sizes = {{Size::length, 1}, {Size::width, 11}, {Size::height, 1}}};
+    };
+    const Park park{ground(14, 14), next, wall({-2.5f, -1.5f}), wall({2.5f, 1.5f})};
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    std::mt19937 random(1846);
+    const auto somewhere = [&] {
+        const float x = kinetra::uniform_between(random, -7, 16);
+        return kinetra::Vec2{x, kinetra::uniform_between(random, -7, 7)};
+    };
+    int joined = 0, apart = 0;
+    for (int i = 0; i < 300; ++i) {
+        const kinetra::Vec2 from = somewhere(), to = somewhere();
+        if (!lines.level(from) || !lines.level(to))
+            continue;
+        CAPTURE(from.x);
+        CAPTURE(from.y);
+        CAPTURE(to.x);
+        CAPTURE(to.y);
+        const auto route = lines.route(from, to);
+        const bool same_floor = (from.x < 7.5f) == (to.x < 7.5f);
+        REQUIRE(route.empty() != same_floor);
+        ++(same_floor ? joined : apart);
+        kinetra::Vec2 before = from;
+        for (const auto &corner : route) {
+            for (int step = 0; step <= 20; ++step)
+                REQUIRE(lines.level(before + (corner - before) * (static_cast<float>(step) / 20)));
+            before = corner;
+        }
+        if (same_floor)
+            CHECK(kinetra::distance(before, to) < 0.01f);
+    }
+    CHECK(joined > 30);
+    CHECK(apart > 30);
+}
+
 TEST_CASE("Riders who start on a bare floor stay on it, also when the floor next to it has a part to ride") {
     auto with_a_pad = ground(14, 12), bare = ground(14, 12);
     with_a_pad.place = {-9, 0};
