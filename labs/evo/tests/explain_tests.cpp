@@ -65,7 +65,6 @@ using evo::testing::hand_open;
 using evo::testing::hold;
 using evo::testing::open_hand;
 using evo::testing::press_line;
-using evo::testing::use_hand;
 using evo::testing::wake_touch;
 using kinetra::SyntheticInput;
 using kinetra::Vec2;
@@ -75,7 +74,6 @@ using kinetra_lab::testing::count_shown;
 using kinetra_lab::testing::overlap;
 using kinetra_lab::testing::rect_of;
 using kinetra_lab::testing::run;
-using kinetra_lab::testing::toolbar;
 using kinetra_lab::testing::unexplained;
 
 constexpr Vec2 help_button{kinetra::SettingsOverlay::settings_button_right + 12, 12};
