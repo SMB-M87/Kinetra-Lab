@@ -139,9 +139,8 @@ TEST_CASE("a meal that both had since the last round adds to being near, and a m
         CHECK(knows(world, 0, 1) - before - gained == doctest::Approx(world.settings().bonds.closeness));
         return gained;
     };
-    const auto &bonds = settings.bonds;
-    CHECK(after(true) == doctest::Approx(bonds.closeness + bonds.meal));
-    CHECK(after(false) == doctest::Approx(bonds.closeness));
+    CHECK(after(true) == doctest::Approx(0.15f));
+    CHECK(after(false) == doctest::Approx(0.05f));
 }
 
 TEST_CASE("two that eat from the same body in the same second share a meal, also when the world is stored "
@@ -202,8 +201,8 @@ TEST_CASE("the light of the same fire adds to being near (#638)") {
         while (shown.ticks() % second != 0);
         return knows(shown, 0, 1);
     };
-    CHECK(after_a_round(lit) == settings.bonds.closeness + settings.bonds.fire);
-    CHECK(after_a_round(dark) == settings.bonds.closeness);
+    CHECK(after_a_round(lit) == doctest::Approx(0.1f));
+    CHECK(after_a_round(dark) == doctest::Approx(0.05f));
 }
 
 TEST_CASE("kin are known from birth by their parent's id and take no place among the known (#638)") {
