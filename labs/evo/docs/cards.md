@@ -1442,7 +1442,7 @@ try: Drop food in an empty corner and watch the squares light up.
 title: BONDS
 what: Everybody's lines: pink between creatures that know each other, gold from parent to child.
 why: Living side by side, sharing a fire or eating together makes familiar; a thick line is a bond.
-try: Turn it on in a crowd, then follow one creature to see only its own lines.
+try: Turn it on in a crowd, then off, and follow one creature to see only its own lines.
 ```
 
 ```card id=evo.lab.see_ground
@@ -1517,7 +1517,7 @@ try: Close it and see your rules at work.
 
 ```card id=evo.lab.hint
 title: Tap a creature
-what: In LAB a tap on a creature opens its panel: its senses, its goal and its brain.
+what: In LAB a tap on a creature opens its panel: its senses, goal, family and brain.
 why: One creature at a time shows how a brain turns what it senses into a move.
 try: Tap the founder.
 ```
@@ -1531,7 +1531,7 @@ try: Watch the trail bend when food drops nearby.
 
 ```card id=evo.object.family
 title: Family line
-what: Joins a living parent and child; gold for the followed creature's own, or with BONDS.
+what: Joins a living parent and child: gold if you follow one, or with BONDS on and FAMILY off.
 why: Children start beside their parent and carry a changed copy of its brain.
 try: Follow a creature and count its gold lines.
 ```

@@ -1161,7 +1161,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.lab.hint",
             "Tap a creature",
-            "In LAB a tap on a creature opens its panel: its senses, its goal and its brain.",
+            "In LAB a tap on a creature opens its panel: its senses, goal, family and brain.",
             "One creature at a time shows how a brain turns what it senses into a move.",
             "Tap the founder.",
             "labs/evo/docs/cards.md#the-lab-view",
@@ -1339,7 +1339,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "BONDS",
             "Everybody's lines: pink between creatures that know each other, gold from parent to child.",
             "Living side by side, sharing a fire or eating together makes familiar; a thick line is a bond.",
-            "Turn it on in a crowd, then follow one creature to see only its own lines.",
+            "Turn it on in a crowd, then off, and follow one creature to see only its own lines.",
             "labs/evo/docs/cards.md#the-lab-view",
         },
         kinetra::ui::ExplainCard{
@@ -1729,7 +1729,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.object.family",
             "Family line",
-            "Joins a living parent and child; gold for the followed creature's own, or with BONDS.",
+            "Joins a living parent and child: gold if you follow one, or with BONDS on and FAMILY off.",
             "Children start beside their parent and carry a changed copy of its brain.",
             "Follow a creature and count its gold lines.",
             "labs/evo/docs/cards.md#the-lab-view",

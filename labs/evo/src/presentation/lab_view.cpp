@@ -45,7 +45,7 @@ constexpr std::array<std::string_view, 2> view_labels{"PLAY", "LAB"},
 constexpr float text = 1.4f, text_height = 7 * text;
 constexpr float strip_least_top = 36, strip_height = 30, see_gap = 6, see_pad = 8, see_label_width = 32;
 constexpr float see_inset = 8, see_button_height = 28, strip_button_height = 24;
-constexpr std::string_view see_hint = "Tap a creature: senses, goal, brain";
+constexpr std::string_view see_hint = "Tap a creature: senses, goal, family, brain";
 constexpr std::array<std::string_view, static_cast<std::size_t>(SeeLayer::ground) + 1> see_cards{
     "evo.lab.see_senses",  "evo.lab.see_goals", "evo.lab.see_trails", "evo.lab.see_family",
     "evo.lab.see_density", "evo.lab.see_bonds", "evo.lab.see_ground"};
