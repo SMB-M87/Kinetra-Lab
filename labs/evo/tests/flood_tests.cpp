@@ -1,4 +1,6 @@
+#include "evo/application.h"
 #include "evo/configuration.h"
+#include "evo/hand.h"
 #include "evo/open_world.h"
 #include "evo/tick_systems.h"
 #include "evo/world.h"
@@ -678,4 +680,40 @@ TEST_CASE("a flood goes on tick for tick in every kind of world that is stored i
         run(world, 40);
         evo::testing::restore_and_compare(world, settings, 1, [](bool same) { REQUIRE(same); });
     }
+}
+
+TEST_CASE("the hand's FLOOD shows its reach and its time, refuses with its reason and tells what it did "
+          "(#694)") {
+    auto settings = bare(1, 0);
+    settings.half_extents = {30, 30};
+    evo::Application application(1, {{steady(0, 0), 0}}, settings);
+    application.set_view(evo::View::lab);
+    const auto told = [&](evo::HandTool tool, Vec2 at) { return application.hand_preview(tool, at); };
+    const Vec2 center{2, 3};
+    const auto free = told(evo::HandTool::flood, center);
+    CHECK(free.ready);
+    CHECK(free.center == center);
+    CHECK(free.radius == settings.flood_radius);
+    CHECK(free.hint == "Water closes the ring for 60 s.");
+    CHECK(application.touch_refusal(evo::HandTool::flood, {31, 0}) == "This lies outside the world.");
+    CHECK(application.flood_countdown().empty());
+    CHECK(application.touched().empty());
+
+    application.touch(evo::HandTool::flood, center);
+    REQUIRE(application.world().flood());
+    CHECK(application.world().flood()->center == center);
+    CHECK(application.flood_countdown() == "FLOOD 60 S");
+    CHECK(application.touched().size() == 1);
+    CHECK(application.status().find(" floods 1") != std::string::npos);
+    auto later = application.world();
+    run(later, 1);
+    CHECK(evo::Application(later).flood_countdown() == "FLOOD 60 S");
+    run(later, 60);
+    CHECK(evo::Application(later).flood_countdown() == "FLOOD 59 S");
+    CHECK(application.touch_refusal(evo::HandTool::flood, {-20, 0}) == "A flood runs: 60 s to go.");
+    CHECK(application.touch_refusal(evo::HandTool::food, center) == "This lies under water.");
+    CHECK(application.touch_refusal(evo::HandTool::food, {-20, 0}).empty());
+    CHECK(application.touch_refusal(evo::HandTool::drought, center).empty());
+    application.touch(evo::HandTool::flood, {-20, 0});
+    CHECK(application.world().tally().floods == 1);
 }

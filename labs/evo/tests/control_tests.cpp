@@ -228,6 +228,25 @@ TEST_CASE("a run with every tool and every rule replays frame by frame on the st
     replays(played(open_world), open_world);
 }
 
+TEST_CASE("a flood is a command: a recorded run replays it, and a second one is refused (#694)") {
+    Session session(settlers);
+    session.done("step 5");
+    const auto place = session.world().creatures().front().position;
+    session.done("hand flood" + at(place));
+    REQUIRE(session.world().flood());
+    CHECK(session.world().flood()->center == place);
+    CHECK(session.world().tally().floods == 1);
+    CHECK(session.ask("hand flood" + at(place)).find("A flood runs: 60 s to go.") != std::string::npos);
+    session.done("step 60");
+    const auto recorded = session.end();
+    CHECK(std::ranges::count(recorded.record.commands, "hand flood" + at(place),
+                             &kinetra::RunCommand::line) == 1);
+    const auto again = settlers();
+    CHECK(kinetra_lab::replay_run(*again, recorded.record, std::nullopt, nullptr).passed());
+    CHECK(again->application().world().tally().floods == 1);
+    CHECK(again->fingerprint() == recorded.run->fingerprint());
+}
+
 TEST_CASE("a newcomer sent by a command walks in, and the run replays with it (#615)") {
     const auto made = open_world();
     const auto code = evo::newcomer_text("", made->application().world().creatures().front());

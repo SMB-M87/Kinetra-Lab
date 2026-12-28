@@ -2492,6 +2492,57 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("a flood is drawn as blue water that rises, stands and falls, with waves that lie still in a calm "
+          "picture (#694)") {
+    kinetra::Runtime runtime("Evo flood", 640, 480);
+    runtime.reader().read_back(true);
+    auto settings = evo::testing::bare(1, 0);
+    settings.half_extents = {30, 30};
+    settings.flood_seconds = 20;
+    const auto dry = evo::testing::with_creature_at(
+        evo::World(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}}), 0, {-20, -20});
+    auto flooded = dry;
+    REQUIRE(flooded.start_flood({0, 0}));
+    using Pixels = std::vector<std::array<std::uint8_t, 4>>;
+    const auto line = [&](const evo::World &start, int ticks, bool calm = false) {
+        auto world = start;
+        evo::testing::run(world, ticks);
+        auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+        memory->accessibility->calm = calm;
+        auto session = evo::create_session(std::move(world), memory);
+        session->application().time().set_paused(true);
+        kinetra::SyntheticInput input;
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        runtime.camera.position = {0, 0};
+        runtime.camera.pixels_per_unit = 16;
+        session->render(runtime);
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        Pixels pixels;
+        for (int step = 0; step < 60; ++step) {
+            const auto at = runtime.camera.world_to_screen({static_cast<float>(step) / 8, 0}) * scale;
+            pixels.push_back(frame.pixel(static_cast<int>(at.x), static_cast<int>(at.y)));
+        }
+        return pixels;
+    };
+    const auto blue = [](const Pixels &pixels) {
+        return std::ranges::count_if(
+            pixels, [](const auto &pixel) { return pixel[2] > pixel[0] + 40 && pixel[2] > pixel[1] + 20; });
+    };
+    constexpr std::size_t near_the_edge = 40;
+    const auto ground = line(dry, 0), standing = line(flooded, 300);
+    CHECK(blue(ground) == 0);
+    CHECK(blue(standing) >= 47);
+    CHECK(blue(standing) <= 49);
+    CHECK(standing.back() == ground.back());
+    CHECK(line(flooded, 0)[near_the_edge] != standing[near_the_edge]);
+    CHECK(line(flooded, 1195)[near_the_edge] != standing[near_the_edge]);
+    CHECK(line(flooded, 330) != standing);
+    CHECK(line(flooded, 330, true) == line(flooded, 300, true));
+    CHECK(line(flooded, 1200) == ground);
+}
+
 TEST_CASE("the bar of levels that gives way to the hand's menu is not drawn beside it (#694, #630)") {
     kinetra::Runtime runtime("Evo bar", 844, 390);
     runtime.reader().read_back(true);

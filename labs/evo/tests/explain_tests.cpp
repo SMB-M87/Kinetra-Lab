@@ -783,6 +783,38 @@ TEST_CASE("a running drought's countdown has its card at the top right, under th
     }
 }
 
+TEST_CASE("a running flood has its card on the water and its countdown beside a drought's, each with its own "
+          "place (#694)") {
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}}) {
+        INFO(viewport.x);
+        auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
+        auto &application = session->application();
+        auto camera = window(viewport);
+        SyntheticInput input;
+        run(*session, input, camera);
+        CHECK_FALSE(shows(*session, "evo.hand.flood_countdown"));
+        CHECK_FALSE(shows(*session, "evo.object.flood", true));
+        application.set_view(evo::View::lab);
+        application.touch(evo::HandTool::flood, {0, 0});
+        application.set_view(evo::View::play);
+        run(*session, input, camera);
+        CHECK(shows(*session, "evo.object.flood", true));
+        const auto alone = rect_of(*session, "evo.hand.flood_countdown");
+        REQUIRE(alone.has_value());
+        CHECK(alone->right() <= viewport.x);
+        application.set_view(evo::View::lab);
+        application.touch(evo::HandTool::drought, {0, 0});
+        application.set_view(evo::View::play);
+        run(*session, input, camera);
+        const auto flood = rect_of(*session, "evo.hand.flood_countdown");
+        const auto drought = rect_of(*session, "evo.hand.drought_countdown");
+        REQUIRE(flood.has_value());
+        REQUIRE(drought.has_value());
+        CHECK_FALSE(overlap(*flood, *drought));
+        CHECK(unexplained(*session) == 0);
+    }
+}
+
 TEST_CASE(
     "a first start shows neither a tour nor a hint strip, with the launcher's memory or without (#938)") {
     for (const bool launched : {true, false}) {
