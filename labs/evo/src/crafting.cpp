@@ -54,7 +54,7 @@ std::optional<std::size_t> World::nearest_stone(kinetra::Vec2 position, float re
     std::optional<std::size_t> nearest;
     for (std::size_t index = 0; index < stones_.size(); ++index) {
         const float distance = kinetra::distance(stones_[index], position);
-        if (distance < reach) {
+        if (distance < reach && !flooded(stones_[index])) {
             nearest = index;
             reach = distance;
         }

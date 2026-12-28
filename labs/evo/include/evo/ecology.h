@@ -115,6 +115,7 @@ struct PlantMark {
     static constexpr std::uint8_t sown = 2;
     static constexpr std::uint8_t engine = 4;
     static constexpr std::uint8_t smoke = 8;
+    static constexpr std::uint8_t water = 16;
 
     kinetra::Vec2 center;
     float radius{};

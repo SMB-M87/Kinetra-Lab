@@ -249,7 +249,8 @@ void validate(const WorldSettings &s) {
         s.speed_cost >= 0 && std::isfinite(s.rest_cost) && std::isfinite(s.speed_cost) && s.call_cost >= 0 &&
         std::isfinite(s.call_cost) && positive(s.lifespan) && positive(s.rescue_seconds) &&
         positive(s.prey_energy) && s.food_per_second >= 0 && std::isfinite(s.food_per_second) &&
-        positive(s.drought_seconds) && share(s.drought_factor);
+        positive(s.drought_seconds) && share(s.drought_factor) && positive(s.flood_radius) &&
+        positive(s.flood_seconds) && positive(s.flood_wash);
     const bool mutation = share(s.mutation_chance) && s.mutation_strength >= 0 &&
                           std::isfinite(s.mutation_strength) && s.imitation_rate >= 0 &&
                           std::isfinite(s.imitation_rate) && share(s.experience_rate) && s.reward_rate >= 0 &&
@@ -589,6 +590,7 @@ void World::open_region_rift(kinetra::Aabb gate) {
 }
 
 void World::open_rift(kinetra::Aabb gate) {
+    ways_out_.clear();
     if (has_regions()) {
         open_region_rift(gate);
         return;
@@ -614,7 +616,7 @@ void World::open_rift(kinetra::Aabb gate) {
 }
 
 std::optional<kinetra::Aabb> World::hand_square(kinetra::Vec2 center, float radius, float margin) const {
-    if (!std::isfinite(center.x) || !std::isfinite(center.y))
+    if (!std::isfinite(center.x) || !std::isfinite(center.y) || flooded(center))
         return std::nullopt;
     kinetra::Aabb square{center - kinetra::Vec2{radius, radius}, center + kinetra::Vec2{radius, radius}};
     if (!open_) {
@@ -747,7 +749,7 @@ void World::explore(kinetra::Aabb view) {
 void World::cover_revealed(bool at_start) {
     if (open_->size() == plants_->blocks().size())
         return;
-    const auto ground = [this](kinetra::Vec2 center) { return clear(center, 0); };
+    const auto ground = [this](kinetra::Vec2 center) { return off_rocks(center, 0); };
     for (const auto square : open_->revealed())
         plants_->add_square(square, ground, at_start);
 }
@@ -913,7 +915,7 @@ std::optional<World::Errand> World::errand_near(const Creature &creature, Places
         const auto point = hunter ? creatures_[index].position : food_[index];
         const float away = kinetra::distance(point, creature.position);
         if (away < nearest && (!hunter || (creatures_[index].role == Role::grazer && !sheltered(point))) &&
-            !walled_off(creature.position, point)) {
+            !walled_off(creature.position, point) && (hunter || !flooded(point))) {
             nearest = away;
             attractor = Errand{point};
         }
@@ -1004,6 +1006,13 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
         const float beyond = (1 + settings_.sense.radii) * radius_of(creature);
         each_near(&places->obstacles, places->found, obstacles_.size(), creature.position, beyond,
                   [&](std::size_t index) { next_obstacle() = obstacles_[index]; });
+        local = true;
+    }
+    if (flood_) {
+        if (!local)
+            for (const auto &obstacle : obstacles_)
+                next_obstacle() = obstacle;
+        next_obstacle() = round_shape(flood_->center, flood_->radius);
         local = true;
     }
     const auto shapes = local ? std::span<const kinetra::ConvexShape>(local_obstacles.data(), used)
@@ -1243,7 +1252,7 @@ void World::move(Creature &creature, float pace) {
         {creature.action.forward * scale.forward, creature.action.left * scale.sideways}, creature.facing);
     creature.velocity = kinetra::limited(creature.velocity + push * (settings_.max_acceleration * pace * dt),
                                          settings_.max_speed * scale.speed * pace);
-    travel(creature, creature.velocity * dt);
+    travel(creature, creature.velocity * dt, wash_step());
 }
 
 void World::move_body(Creature &creature, const BodyScale &scale, float pace) {
@@ -1267,7 +1276,7 @@ void World::move_body(Creature &creature, const BodyScale &scale, float pace) {
     creature.velocity = next.velocity;
     creature.facing = next.heading;
     creature.angular_velocity = next.angular_velocity;
-    travel(creature, creature.velocity * dt);
+    travel(creature, creature.velocity * dt, wash_step());
 }
 
 void World::part() {
@@ -1358,7 +1367,14 @@ void World::part_pass(Parting &parting) {
                 part_by_lookup(parting, first);
 }
 
-void World::travel(Creature &creature, kinetra::Vec2 step) {
+void World::travel(Creature &creature, kinetra::Vec2 step, float wash) {
+    if (flood_)
+        travel_by_water(creature, step, wash);
+    else
+        walk(creature, step);
+}
+
+void World::walk(Creature &creature, kinetra::Vec2 step) {
     const float radius = radius_of(creature);
     const auto face_the_way = [&] {
         if (settings_.movement == Movement::glide)
@@ -1444,7 +1460,8 @@ void World::eat(Creature &creature) {
     std::vector<std::size_t> touching;
     each_near(&food_at_tick_, found_at_tick_, food_.size(), creature.position, touch, [&](std::size_t first) {
         const auto piece = food_now_[first];
-        if (piece != gone && kinetra::distance(food_[piece], creature.position) < touch)
+        if (piece != gone && kinetra::distance(food_[piece], creature.position) < touch &&
+            !flooded(food_[piece]))
             touching.push_back(piece);
     });
     std::ranges::sort(touching, std::greater{});
@@ -1567,7 +1584,7 @@ void World::feed_on_carcasses() {
     const auto lying = carcasses_->lying();
     for (std::size_t body = 0; body < lying.size(); ++body) {
         const auto &carcass = lying[body];
-        if (carcass.tick == ticks_)
+        if (carcass.tick == ticks_ || flooded(carcass.position))
             continue;
         const float width = settings_.creature_radius * carcass.body.size * carcass.grown;
         for (std::size_t index = 0; index < creatures_.size() && carcass.left > 0; ++index) {
@@ -1796,7 +1813,7 @@ void World::rest_squares() {
 void World::grow_plants() {
     if (open_ && ticks_ % static_cast<std::uint64_t>(ticks_per_second(settings_)) == 0)
         rest_squares();
-    if (settings_.settling)
+    if (settings_.settling || flood_)
         plants_->set_marks(plant_marks());
     plants_->set_wild_growth(static_cast<double>(rules_.food_share) *
                              (drought_ticks_ > 0 ? static_cast<double>(settings_.drought_factor) : 1.0));
@@ -1856,6 +1873,8 @@ void World::grow_piece(const std::optional<FoodSeason> &season) {
     }
     auto &patch = patches_[next_patch_];
     next_patch_ = (next_patch_ + 1) % patches_.size();
+    if (flooded(patch.center))
+        return;
     const auto in_patch = [&](std::mt19937 &random) { return ResourcePoint{patch_point(patch, random)}; };
     if (grow(in_patch, patch.center) && ++patch.grown >= settings_.patch_pieces)
         patch = {resource_point(settings_.patch_radius, placement_).at};

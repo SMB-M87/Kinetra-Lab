@@ -372,7 +372,7 @@ bool Plants::covers(kinetra::Vec2 point, float margin) const {
 bool Plants::can_bear(const PlantBlock &block, std::size_t index) const {
     const auto marks = block.marks.values()[index];
     const bool smothered = (marks & PlantMark::smoke) != 0 && (marks & PlantMark::field) == 0;
-    return block.ground.values()[index] != 0 && !smothered &&
+    return block.ground.values()[index] != 0 && !smothered && (marks & PlantMark::water) == 0 &&
            block.fruit.values()[index] < flow_.fruit_per_cell &&
            block.plants.values()[index] >= fruit_quanta_ &&
            block.plant_grains.values()[index] >= fruit_grains_;
@@ -465,6 +465,8 @@ void Plants::update_cell(PlantBlock &block, std::size_t index, const Fits &fits)
     double tended = wild_growth_;
     if ((marks & PlantMark::sown) != 0)
         tended = static_cast<double>(flow_.field_growth) * ((marks & PlantMark::engine) != 0 ? 2.0 : 1.0);
+    if ((marks & PlantMark::water) != 0)
+        tended = 0;
     const auto room = (static_cast<std::int64_t>(grains) + soil) * quanta_per_grain_ - plants;
     const auto grown = std::clamp(whole(tended * growth(flow_, star_, plants, capacity_, soil)),
                                   std::int64_t{0}, std::max(room, std::int64_t{0}));
