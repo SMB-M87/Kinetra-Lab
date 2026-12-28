@@ -64,7 +64,7 @@ class SeedTests(unittest.TestCase):
 class ActsWorkflowTests(unittest.TestCase):
     def test_it_measures_each_act_alone_beside_worlds_without_and_only_reads(self):
         text = (ROOT / ".github" / "workflows" / "evo-acts.yml").read_text(encoding="utf-8")
-        self.assertEqual(dict(re.findall(r'- \{ arm: ([a-z-]+), options: "([^"]*)" \}', text)),
+        self.assertEqual(dict(re.findall(r"(?m)^ {10}([a-z-]+)\|(.*)$", text)),
                          {"none": "", "one-parent": "--bonds --asexual", "two-parents": "--bonds",
                           "near": "--bonds --acts near", "share": "--bonds --acts share",
                           "call": "--bonds --acts call", "all": "--bonds --acts all"})

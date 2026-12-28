@@ -25,26 +25,12 @@ concurrency:
 
 jobs:
   measure:
-    name: measure (${{ matrix.arm }})
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arm: none, options: "" }
-          - { arm: one-parent, options: "--bonds --asexual" }
-          - { arm: two-parents, options: "--bonds" }
-          - { arm: near, options: "--bonds --acts near" }
-          - { arm: share, options: "--bonds --acts share" }
-          - { arm: call, options: "--bonds --acts call" }
-          - { arm: all, options: "--bonds --acts all" }
     env:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_COMPILERCHECK: content
-      ARM: ${{ matrix.arm }}
-      OPTIONS: ${{ matrix.options }}
       SEEDS: ${{ inputs.seeds }}
       SECONDS_EACH: ${{ inputs.seconds }}
       WORLD: ${{ inputs.world }}
@@ -77,23 +63,32 @@ jobs:
           cmake --preset headless
           cmake --build --preset headless --target kinetra_evo
 
-      - name: Run the seeds
+      - name: Run every arm over the seeds
+        timeout-minutes: 90
         run: |
-          read -r -a world <<< "$WORLD $OPTIONS"
-          python3 -B tools/evo_observe/observe_seeds.py --program build-headless/kinetra_evo --seeds "$SEEDS" \
-            --seconds "$SECONDS_EACH" --jobs "$(nproc)" --output "dist/acts/$ARM" -- "${world[@]}"
-
-      - name: Print the summary
-        if: ${{ !cancelled() }}
-        run: |
-          if [ -f "dist/acts/$ARM/summary.md" ]; then
-            { echo "## $ARM"; echo; cat "dist/acts/$ARM/summary.md"; } >> "$GITHUB_STEP_SUMMARY"
-          fi
+          status=0
+          while IFS='|' read -r arm options; do
+            read -r -a world <<< "$WORLD $options"
+            python3 -B tools/evo_observe/observe_seeds.py --program build-headless/kinetra_evo --seeds "$SEEDS" \
+              --seconds "$SECONDS_EACH" --jobs "$(nproc)" --output "dist/acts/$arm" -- "${world[@]}" || status=$?
+            if [ -f "dist/acts/$arm/summary.md" ]; then
+              { echo "## $arm"; echo; cat "dist/acts/$arm/summary.md"; echo; } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done <<'ARMS'
+          none|
+          one-parent|--bonds --asexual
+          two-parents|--bonds
+          near|--bonds --acts near
+          share|--bonds --acts share
+          call|--bonds --acts call
+          all|--bonds --acts all
+          ARMS
+          exit "$status"
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: evo-acts-${{ matrix.arm }}
+          name: evo-acts
           path: dist/acts
           if-no-files-found: error
           retention-days: 30
