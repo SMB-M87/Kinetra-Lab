@@ -1173,9 +1173,10 @@ TEST_CASE("Two riders with a one-way bank between their floor and a bare one bot
         }
 }
 
-TEST_CASE("A rider restarts only from a floor without a line or after a second in one place, and at the own "
-          "start" *
-          doctest::test_suite("long")) {
+TEST_CASE(
+    "A rider restarts only from a floor without a line or after two seconds in one place, and at the own "
+    "start" *
+    doctest::test_suite("long")) {
     int from_a_bare_floor = 0;
     for (const auto &park : {one_way_over_a_bank(), small_park(), random_park(5, 12), random_park(6, 12)}) {
         const Lines lines(park, park_scene(park));
@@ -1195,7 +1196,7 @@ TEST_CASE("A rider restarts only from a floor without a line or after a second i
                 if (riders.controls(rider).restart) {
                     const bool bare = !lines.any_from(last[rider]);
                     from_a_bare_floor += bare ? 1 : 0;
-                    REQUIRE((bare || stayed[rider] >= feel::ticks_per_second));
+                    REQUIRE((bare || stayed[rider] >= 2 * feel::ticks_per_second));
                     REQUIRE(kinetra::distance(here, starts[rider]) < 0.05f);
                 }
                 last[rider] = here;
