@@ -108,6 +108,8 @@ TEST_CASE("the water carries a creature out at its own limited pace, whatever th
         world.tick();
         for (std::size_t creature = 0; creature < before.size(); ++creature)
             if (in_water(world, world.creatures()[creature])) {
+                REQUIRE(kinetra::length(world.creatures()[creature].velocity) ==
+                        doctest::Approx(settings.flood_wash).epsilon(0.001));
                 const auto now = world.creatures()[creature].position, then = before[creature].position;
                 REQUIRE(kinetra::distance(now, then) == doctest::Approx(step).epsilon(0.001));
                 REQUIRE(kinetra::length(now) - kinetra::length(then) == doctest::Approx(step).epsilon(0.001));
@@ -115,6 +117,73 @@ TEST_CASE("the water carries a creature out at its own limited pace, whatever th
     }
     for (const auto &creature : world.creatures())
         CHECK_FALSE(in_water(world, creature));
+}
+
+TEST_CASE("a creature that walks into the water slides along its edge and gets past it (#694)") {
+    for (const auto movement : {evo::Movement::glide, evo::Movement::body}) {
+        CAPTURE(evo::movement_name(movement));
+        auto settings = tireless(1);
+        settings.half_extents = {40, 40};
+        settings.movement = movement;
+        auto world = evo::testing::with_creature_words(
+            standing(settings, {{-9, 1.5f}}, steady(1, 0)),
+            [](std::size_t, std::vector<std::string> &words) { words[19] = hex(1), words[20] = hex(0); });
+        REQUIRE(world.start_flood({0, 0}));
+        float reached = -9;
+        for (int tick = 0; tick < 1200; ++tick) {
+            world.tick();
+            const auto &creature = world.creatures()[0];
+            REQUIRE_FALSE(in_water(world, creature));
+            const auto outward = kinetra::normalized(creature.position);
+            if (kinetra::length(creature.position) < settings.flood_radius + body + 1e-4f)
+                REQUIRE(kinetra::dot(creature.velocity, outward) > -1e-3f);
+            reached = std::max(reached, creature.position.x);
+        }
+        CHECK(reached > 7);
+    }
+}
+
+TEST_CASE("a creature that stands with its feet in the water gets no deeper, not beside a wall and not "
+          "pushed by another (#694)") {
+    const float least = evo::WorldSettings{}.flood_radius + body;
+    const auto gets_out = [](evo::World world, Vec2 center) {
+        REQUIRE(world.start_flood(center));
+        REQUIRE(in_water(world, world.creatures()[0]));
+        const float before = kinetra::distance(world.creatures()[0].position, center);
+        for (int tick = 0; tick < 120; ++tick) {
+            world.tick();
+            REQUIRE(kinetra::distance(world.creatures()[0].position, center) > before - 1e-3f);
+        }
+        CHECK_FALSE(in_water(world, world.creatures()[0]));
+    };
+    SUBCASE("a wall behind it") {
+        for (const float depth : {0.02f, 0.05f, 0.1f})
+            for (const float along : {-0.3f, 0.f, 0.2f, 0.45f}) {
+                CAPTURE(depth);
+                CAPTURE(along);
+                const Vec2 at{12 - body, along};
+                gets_out(standing(tireless(1), {at}), at - Vec2{least - depth, 0});
+            }
+    }
+    SUBCASE("another behind it") {
+        for (const float gap : {0.2f, 0.5f, 0.8f}) {
+            CAPTURE(gap);
+            gets_out(standing(tireless(2), {{least - 0.05f, 0}, {least - 0.05f + gap, 0}}), {0, 0});
+        }
+    }
+}
+
+TEST_CASE("the water covers ground that nobody has seen yet, and its way out knows the rocks there (#694)") {
+    auto settings = tireless(1);
+    settings.habitat = evo::Habitat::open;
+    settings.flood_radius = 60;
+    auto world = standing(settings, {{0, 0}});
+    REQUIRE(world.start_flood({0, 0}));
+    const auto seen = world.open_terrain()->revealed().size();
+    world.tick();
+    const auto across = static_cast<std::size_t>(2 * settings.flood_radius / evo::OpenTerrain::tile_size);
+    REQUIRE(seen < across * across);
+    CHECK(world.open_terrain()->revealed().size() >= across * across);
 }
 
 TEST_CASE("a creature between the water's middle and a wall is washed along the wall to dry ground (#694)") {
@@ -135,6 +204,13 @@ TEST_CASE("a creature between the water's middle and a wall is washed along the 
         REQUIRE(world.start_flood({bank - 2, 0}));
         check_washed_out(world, 300);
         CHECK(world.creatures()[0].position.x < bank);
+
+        evo::Founder large{steady(0, 0), 0};
+        large.body.size = 1.6f;
+        const Vec2 beside{bank - 0.8f, 5.327f};
+        auto wide = evo::testing::with_creature_at(evo::World(settings, 3, std::vector{large}), 0, beside);
+        REQUIRE(wide.start_flood({20.133f, beside.y}));
+        check_washed_out(wide, 300);
     }
 }
 
@@ -300,6 +376,20 @@ TEST_CASE("nothing grows under water: no food, on patches or beside them, no woo
         CHECK(sea.materials().size() == loose);
         settings.flood_radius = 6;
     }
+    settings.food_patches = 1;
+    settings.patch_pieces = 5;
+    settings.flood_radius = 100;
+    for (const auto habitat : {evo::Habitat::meadow, evo::Habitat::regions}) {
+        CAPTURE(evo::habitat_name(habitat));
+        settings.habitat = habitat;
+        evo::World world(settings, 3, founders);
+        REQUIRE(world.start_flood({}));
+        const auto patch = world.patches()[0];
+        run(world, 30);
+        CHECK_MESSAGE((world.patches()[0].center == patch.center && world.patches()[0].grown == patch.grown),
+                      "a patch under water waits");
+    }
+    settings.habitat = evo::Habitat::meadow;
     settings.food_patches = 0;
     settings.ecology = evo::Ecology::flow;
     settings.flood_seconds = 1;
@@ -358,7 +448,7 @@ evo::World with_village(const evo::World &empty, const Village &village) {
                        " 127 1" + point(village.center + village.hut);
     for (std::size_t hut = 1; hut < evo::hut_limit; ++hut)
         line += point({});
-    line += " 0 2 1 " + hex(1) + " 0 1" + point(village.center + village.field) + " 3 " + hex(1) + " 1" +
+    line += " 2 2 1 " + hex(1) + " 0 1" + point(village.center + village.field) + " 3 " + hex(1) + " 1" +
             point(village.center + village.kiln) + ' ' + hex(1) + " 1 1" +
             point(village.center + village.mine) + " 9 0000000000000000\n";
     return restored(changed(stored(empty), "\ncamps 0\n", line), empty.settings());
@@ -401,6 +491,7 @@ TEST_CASE("a fire in the water goes out and the camp stands still with its stock
     REQUIRE(world.start_flood({1, 0}));
     const auto &camp = world.camps()[0];
     CHECK_FALSE(camp.fire);
+    CHECK(camp.burn_left == 0);
     CHECK(camp.stock[wood] == 8);
     CHECK(camp.stock[stone] == 3);
     REQUIRE_FALSE(world.chronicle().empty());
@@ -457,6 +548,26 @@ TEST_CASE("nobody brings wood to a camp under water or takes a cart there, from 
     CHECK(world.creatures()[0].carried[wood] == 2);
     CHECK(dry.creatures()[0].carried[wood] == 0);
     CHECK(dry.camps()[0].fire);
+}
+
+TEST_CASE("nobody takes a cart out of a camp under water, from the dry side (#694)") {
+    const auto settings_of = [](const evo::World &world) {
+        auto settings = world.settings();
+        settings.sense.radii = 64;
+        return settings;
+    };
+    auto world = village({{1.6f, 0}}, {.wood = 0, .fire = false});
+    world = restored(
+        changed(stored(world), "\nmaterials 0\n", "\nmaterials 1\nm " + hex(12) + ' ' + hex(0) + " 0\n"),
+        settings_of(world));
+    auto dry = world;
+    REQUIRE(world.start_flood({-5.2f, 0}));
+    run(world, 30);
+    run(dry, 30);
+    CHECK_FALSE(world.creatures()[0].cart);
+    CHECK(world.camps()[0].carts == 2);
+    CHECK(dry.creatures()[0].cart);
+    CHECK(dry.camps()[0].carts == 1);
 }
 
 TEST_CASE("no camp is founded where it would stand in the water (#694)") {
@@ -626,6 +737,15 @@ TEST_CASE("a flood falls when its time is up, stays while its system is off, and
     run(kept, 90);
     REQUIRE(kept.flood());
     CHECK(kept.flood()->ticks_left == 30);
+
+    auto twice = standing(settings, {{0.5f, 0}});
+    REQUIRE(twice.start_flood({0, 0}));
+    run(twice, 30);
+    REQUIRE_FALSE(twice.flood());
+    const auto before = twice.creatures()[0].position;
+    REQUIRE(twice.start_flood(before + Vec2{1, 0}));
+    run(twice, 10);
+    CHECK_MESSAGE(twice.creatures()[0].position.x < before.x, "the way out is that of the flood that runs");
 }
 
 TEST_CASE("a world in a flood is stored with its place and the ticks it has left, and goes on tick for tick, "
