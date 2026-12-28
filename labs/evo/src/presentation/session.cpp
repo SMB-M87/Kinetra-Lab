@@ -386,7 +386,7 @@ class EvoSession final : public Session {
         hand_.emplace(application_, thing, clicked);
     }
 
-    void press_hand(kinetra::Vec2 at, bool pressed, bool by_touch, Commands &commands) {
+    void press_hand(kinetra::Vec2 at, bool pressed, bool by_touch, bool explaining, Commands &commands) {
         const auto line = hand_menu_line(*hand_, at);
         if (!line)
             return;
@@ -394,7 +394,8 @@ class EvoSession final : public Session {
         if (pressed || !by_touch)
             hand_->light(*line);
         const auto place = place_of(application_, hand_->thing());
-        if (!pressed || !place || (by_touch && !shown) || !application_.touch_refusal(*line, *place).empty())
+        if (!pressed || !place || (by_touch && (!shown || explaining)) ||
+            !application_.touch_refusal(*line, *place).empty())
             return;
         commands.hand = HandUse{*line, *place};
         hand_used_ = true;
@@ -534,7 +535,7 @@ class EvoSession final : public Session {
         }
         if (on_menu) {
             if (pressed || actions.device == kinetra::Device::mouse)
-                press_hand(at, pressed, by_touch, commands);
+                press_hand(at, pressed, by_touch, explaining, commands);
         } else if (pressed && over_brain)
             commands.toggle_camera_lock = panel.camera_button.overlaps(pointer);
         else if (pressed)
