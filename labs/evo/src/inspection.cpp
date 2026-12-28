@@ -1,5 +1,7 @@
 #include "evo/inspection.h"
 
+#include "evo/relations.h"
+
 #include <algorithm>
 #include <optional>
 #include <string_view>
@@ -41,6 +43,9 @@ std::string_view place_words(const World &world, const Creature &creature, kinet
         return "a work site";
     if (creature.role == Role::hunter)
         return "its prey";
+    if (world.settings().bonds.acts.stays_near)
+        if (const auto *partner = partner_of(world, creature); partner && partner->position == at)
+            return "its partner";
     if (std::ranges::find(world.food(), at) != world.food().end())
         return "food";
     if (const auto *river = world.river()) {

@@ -7,16 +7,22 @@
 #include <kinetra/simulation/point_index.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <numbers>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <tuple>
+#include <utility>
 
 namespace evo {
 namespace {
 constexpr std::size_t no_fire = 0;
+
+constexpr std::array<std::pair<std::string_view, bool BondActs::*>, 3> each_act{
+    {{"near", &BondActs::stays_near}, {"share", &BondActs::shares}, {"call", &BondActs::calls}}};
 
 const Acquaintance *entry_of(std::span<const Acquaintance> known, std::uint32_t id) {
     const auto found = std::ranges::find(known, id, &Acquaintance::id);
@@ -26,6 +32,31 @@ const Acquaintance *entry_of(std::span<const Acquaintance> known, std::uint32_t 
 bool met_now(std::span<const Meeting> met, std::uint32_t id) {
     return std::ranges::find(met, id, &Meeting::id) != met.end();
 }
+}
+
+std::string acts_name(const BondActs &acts) {
+    std::string names;
+    for (const auto &[name, act] : each_act)
+        if (acts.*act)
+            names.append(names.empty() ? "" : ",").append(name);
+    return names;
+}
+
+std::optional<BondActs> acts_named(std::string_view names) {
+    if (names == "all")
+        return BondActs{true, true, true};
+    BondActs acts;
+    for (bool more = true; more;) {
+        const auto comma = names.find(',');
+        const auto act = std::ranges::find(each_act, names.substr(0, comma),
+                                           &std::pair<std::string_view, bool BondActs::*>::first);
+        if (act == each_act.end() || acts.*(act->second))
+            return std::nullopt;
+        acts.*(act->second) = true;
+        more = comma != std::string_view::npos;
+        names.remove_prefix(more ? comma + 1 : names.size());
+    }
+    return acts;
 }
 
 void validate(const BondSettings &settings) {
@@ -132,6 +163,107 @@ void World::meet() {
         creature.ate = false;
 }
 
+bool World::in_range(const Creature &from, const Creature &to, float radii) const {
+    const float radius = radius_of(from);
+    return kinetra::distance(from.position, to.position) - radius_of(to) - radius < radii * radius;
+}
+
+bool World::close_to(const Creature &one, const Creature &other) const {
+    return one.role == Role::grazer && other.role == Role::grazer &&
+           (kin(one, other) || bonded(one, other, settings_.bonds));
+}
+
+std::optional<kinetra::Vec2> World::way_to_partner(const Creature &creature) const {
+    const auto &bonds = settings_.bonds;
+    if (!bonds.acts.stays_near || !fed(creature))
+        return std::nullopt;
+    const auto *partner = partner_of(*this, creature);
+    const float radii =
+        creature.handicap == Handicap::deaf ? settings_.sense.radii : settings_.sense.hearing_radii;
+    if (!partner || kinetra::distance(creature.position, partner->position) <= bonds.reach ||
+        !in_range(creature, *partner, radii) || walled_off(creature.position, partner->position))
+        return std::nullopt;
+    return partner->position;
+}
+
+bool World::calls_a_friend(const Creature &creature) const {
+    const auto &bonds = settings_.bonds;
+    if (!bonds.acts.calls || creature.role != Role::grazer)
+        return false;
+    return std::ranges::any_of(creature.known, [&](const Acquaintance &entry) {
+        const auto *other = creature_with(creatures_, entry.id);
+        return other && bonded(creature, *other, bonds) &&
+               kinetra::distance(creature.position, other->position) > bonds.reach &&
+               in_range(*other, creature, settings_.sense.hearing_radii);
+    });
+}
+
+void World::share() {
+    const auto &bonds = settings_.bonds;
+    struct Gift {
+        std::tuple<float, float, std::uint32_t> order;
+        std::size_t to{};
+        float energy{};
+    };
+    std::vector<std::optional<Gift>> gifts(creatures_.size());
+    std::vector<float> offered(creatures_.size(), 0.f);
+    const auto wanted = [&](const Creature &creature) {
+        return std::min(newborn_energy(creature, settings_), most_energy(creature, settings_)) -
+               creature.energy;
+    };
+    const float wide = bonds.reach * 1.001f + 0.001f;
+    const kinetra::Vec2 around{wide, wide};
+    std::vector<kinetra::Vec2> points;
+    points.reserve(creatures_.size());
+    for (const auto &creature : creatures_)
+        points.push_back(creature.position);
+    kinetra::PointIndex places{wide};
+    places.rebuild(points);
+    std::vector<std::size_t> found;
+    for (std::size_t index = 0; index < creatures_.size(); ++index) {
+        const auto &hungry = creatures_[index];
+        const float held = hungry.energy / newborn_energy(hungry, settings_);
+        if (held >= hungry_share || wanted(hungry) <= 0)
+            continue;
+        places.query({hungry.position - around, hungry.position + around}, found);
+        for (const auto place : found) {
+            const auto &giver = creatures_[place];
+            const float spare = giver.energy - newborn_energy(giver, settings_);
+            const float distance = kinetra::distance(giver.position, hungry.position);
+            if (place == index || spare <= 0 || distance > bonds.reach || !close_to(giver, hungry))
+                continue;
+            const std::tuple order{held, distance, hungry.id};
+            if (!gifts[place] || order < gifts[place]->order)
+                gifts[place] = Gift{order, index, std::min(settings_.food_energy, spare)};
+        }
+    }
+    for (const auto &gift : gifts)
+        if (gift)
+            offered[gift->to] += gift->energy;
+    std::vector<float> taken(creatures_.size(), 1.f);
+    for (std::size_t index = 0; index < creatures_.size(); ++index)
+        if (offered[index] > 0)
+            taken[index] = std::min(1.f, wanted(creatures_[index]) / offered[index]);
+    const auto carry = [&](Creature &creature, float energy) {
+        const float before = creature.energy;
+        creature.energy += energy;
+        if (plants_)
+            plants_->book_body(before, creature.energy, 0, false, level_of(creature.role));
+    };
+    for (std::size_t index = 0; index < creatures_.size(); ++index) {
+        if (!gifts[index])
+            continue;
+        auto &giver = creatures_[index];
+        auto &hungry = creatures_[gifts[index]->to];
+        const float energy = gifts[index]->energy * taken[gifts[index]->to];
+        carry(giver, -energy);
+        carry(hungry, energy);
+        auto &told = kin(giver, hungry) ? tally_.to_kin : tally_.to_friends;
+        ++told.count;
+        told.energy += energy;
+    }
+}
+
 ParentIds parents_of(const Creature &creature) {
     ParentIds parents;
     if (creature.parent != creature.id)
@@ -207,6 +339,27 @@ Creature *World::mate_of(const Creature &creature) {
     return best ? &creatures_[*best] : nullptr;
 }
 
+const Creature *partner_of(const World &world, const Creature &creature) {
+    const auto creatures = world.creatures();
+    const auto &bonds = world.settings().bonds;
+    if (!bonds.on || creature.role != Role::grazer)
+        return nullptr;
+    const Creature *partner = nullptr;
+    std::tuple<float, float, std::uint32_t> foremost;
+    for (const auto &entry : creature.known) {
+        const auto *other = creature_with(creatures, entry.id);
+        if (!other || !bonded(creature, *other, bonds))
+            continue;
+        const std::tuple order{-mutual_familiarity(creature, *other),
+                               kinetra::distance(creature.position, other->position), other->id};
+        if (partner && !(order < foremost))
+            continue;
+        partner = other;
+        foremost = order;
+    }
+    return partner;
+}
+
 Relations relations_of(const World &world, const Creature &creature) {
     const auto creatures = world.creatures();
     const auto &bonds = world.settings().bonds;
@@ -219,17 +372,11 @@ Relations relations_of(const World &world, const Creature &creature) {
     relations.acquainted = bonds.on && creature.role == Role::grazer;
     if (!relations.acquainted)
         return relations;
-    for (const auto &entry : creature.known) {
-        const auto *other = creature_with(creatures, entry.id);
-        if (!other)
-            continue;
-        relations.known.push_back(entry);
-        const float both = mutual_familiarity(creature, *other);
-        if (both >= bonds.bond &&
-            (!relations.partner || both > relations.partner->familiarity ||
-             (both == relations.partner->familiarity && entry.id < relations.partner->id)))
-            relations.partner = Acquaintance{entry.id, both};
-    }
+    for (const auto &entry : creature.known)
+        if (creature_with(creatures, entry.id))
+            relations.known.push_back(entry);
+    if (const auto *partner = partner_of(world, creature))
+        relations.partner = Acquaintance{partner->id, mutual_familiarity(creature, *partner)};
     std::ranges::sort(relations.known, {},
                       [](const Acquaintance &entry) { return std::tuple(-entry.familiarity, entry.id); });
     return relations;

@@ -188,7 +188,8 @@ constexpr std::string_view run_file = "run.json", tribes_file = "tribes.jsonl", 
                            events_file = "events.jsonl", lineage_file = "lineage.jsonl",
                            ledger_file = "ledger.jsonl", trips_file = "trips.jsonl",
                            ground_file = "ground.jsonl", carcasses_file = "carcasses.jsonl",
-                           roads_file = "roads.jsonl", stores_file = "stores.jsonl";
+                           roads_file = "roads.jsonl", stores_file = "stores.jsonl",
+                           gifts_file = "gifts.jsonl";
 
 void write(ObservationSink &sink, std::string_view file, const Line &line) {
     sink.line(file, line.done());
@@ -352,6 +353,13 @@ Observatory::Observatory(ObservationSink &sink, const World &world, std::span<co
             .number("bond", settings.bonds.bond);
         if (settings.bonds.two_parents)
             bonds.flag("two_parents", true).number("preference_drift", settings.bonds.preference_drift);
+        if (settings.bonds.acts.any())
+            bonds.text("acts", acts_name(settings.bonds.acts));
+        if (settings.bonds.acts.shares) {
+            sink.open(gifts_file);
+            to_kin_at_ = world.tally().to_kin;
+            to_friends_at_ = world.tally().to_friends;
+        }
         run.object("bonds", bonds);
     }
     if (const auto *roads = world.roads()) {
@@ -686,6 +694,8 @@ void Observatory::observation(const World &world) {
         roads(world);
     if (world.settings().stores.on)
         stores(world);
+    if (world.settings().bonds.acts.shares)
+        gifts(world);
     sink_->flush();
 }
 
@@ -740,6 +750,20 @@ void Observatory::stores(const World &world) {
               .whole("hauled", tally.hauled - hauled_at_));
     hauls_at_ = tally.hauls;
     hauled_at_ = tally.hauled;
+}
+
+void Observatory::gifts(const World &world) {
+    const auto &[to_kin, to_friends] = std::pair(world.tally().to_kin, world.tally().to_friends);
+    write(*sink_, gifts_file,
+          Line()
+              .whole("tick", world.ticks())
+              .number("seconds", world.seconds())
+              .whole("to_kin", to_kin.count - to_kin_at_.count)
+              .number("energy_to_kin", to_kin.energy - to_kin_at_.energy)
+              .whole("to_friends", to_friends.count - to_friends_at_.count)
+              .number("energy_to_friends", to_friends.energy - to_friends_at_.energy));
+    to_kin_at_ = to_kin;
+    to_friends_at_ = to_friends;
 }
 
 void Observatory::carcasses(const World &world) {

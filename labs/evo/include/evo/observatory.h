@@ -67,6 +67,7 @@ class Observatory {
     void observation(const World &world);
     void ground(const World &world);
     void carcasses(const World &world);
+    void gifts(const World &world);
     void roads(const World &world);
     void stores(const World &world);
     std::string_view tribe_name(std::uint8_t tribe) const;
@@ -77,6 +78,7 @@ class Observatory {
     CarcassAccount carcasses_at_{};
     double walked_at_{}, walked_on_road_at_{};
     std::uint64_t hauls_at_{}, hauled_at_{};
+    Gifts to_kin_at_{}, to_friends_at_{};
     WorldRules rules_at_;
     std::uint32_t last_id_{};
     std::size_t events_written_{}, trips_written_{};
