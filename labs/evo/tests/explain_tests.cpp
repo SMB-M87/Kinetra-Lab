@@ -5312,7 +5312,7 @@ TEST_CASE(
 
 TEST_CASE(
     "the menu closes by a click on the ground beside it, which then does nothing else, by a second click "
-    "on its own place, and when its place leaves the view; another place's click moves it there (#694)") {
+    "on its own place, and when its place leaves the view, and another place's click moves it there (#694)") {
     for (const auto &screen : screens) {
         CAPTURE(screen.viewport.x);
         Window seen(evo::Configuration::open_world, screen);
