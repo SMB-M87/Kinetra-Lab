@@ -596,7 +596,8 @@ TEST_CASE(
     for (const auto &wrong : std::vector<std::string>{
              "\n", "\ngifts " + none + '\n', "\ngifts " + none + " 0 3ff0000000000000\n",
              "\ngifts " + none + " 1 0000000000000000\n", "\ngifts " + none + " 1 bff0000000000000\n",
-             "\ngifts " + none + " 1 7ff0000000000000\n", "\ngifts " + none + " 1 7ff8000000000000\n"})
+             "\ngifts " + none + " 0 bff0000000000000\n", "\ngifts " + none + " 1 7ff0000000000000\n",
+             "\ngifts " + none + " 1 7ff8000000000000\n"})
         CHECK_THROWS_AS(restored(changed(text, gifts, wrong), {}), std::runtime_error);
 }
 
