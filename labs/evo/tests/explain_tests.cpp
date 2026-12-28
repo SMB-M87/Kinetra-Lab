@@ -5388,6 +5388,145 @@ TEST_CASE(
     CHECK_FALSE(hand_open(*seen.session));
 }
 
+TEST_CASE("the menu of a creature stays while it lives and closes when it dies (#694)") {
+    auto settings = settings_of(evo::Configuration::meadow);
+    settings.lifespan = 2;
+    settings.rest_cost = settings.speed_cost = 0;
+    std::mt19937 random(7);
+    Window seen(evo::create_session(7, {{evo::Brain::random(random, 0.6f), 0}}, settings,
+                                    std::make_shared<kinetra_lab::GuideMemory>()),
+                screens[0]);
+    auto &application = seen.application();
+    const auto id = seen.press_creature().id;
+    REQUIRE(hand_open(*seen.session));
+    const auto lives = [&] {
+        return std::ranges::count(application.world().creatures(), id, &evo::Creature::id) == 1;
+    };
+    application.time().set_paused(false);
+    for (int frame = 0; frame < 60 * 10 && lives(); ++frame) {
+        CAPTURE(frame);
+        REQUIRE(hand_open(*seen.session));
+        seen.frames(1);
+    }
+    REQUIRE_FALSE(lives());
+    REQUIRE_FALSE(application.ended());
+    CHECK_FALSE(hand_open(*seen.session));
+}
+
+TEST_CASE("a restart closes the menu of a creature of the old world, also where the new world has one of the "
+          "same number (#694)") {
+    Window seen(evo::Configuration::meadow, screens[0]);
+    auto &application = seen.application();
+    const auto id = seen.press_creature().id;
+    REQUIRE(hand_open(*seen.session));
+    application.restart();
+    const auto &creatures = application.world().creatures();
+    const auto same = std::ranges::find(creatures, id, &evo::Creature::id);
+    REQUIRE(same != creatures.end());
+    seen.camera.position = same->position;
+    seen.frames(1);
+    CHECK(application.chosen() == nullptr);
+    CHECK_FALSE(hand_open(*seen.session));
+}
+
+TEST_CASE("a right click or a resting finger opens another creature's menu and leaves the chosen one chosen, "
+          "and a click on that creature then closes its menu and chooses it (#694)") {
+    for (const auto &screen : {screens[0], screens[2]}) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::meadow, screen);
+        auto &application = seen.application();
+        application.map_folded = true;
+        const auto chosen = seen.press_creature().id;
+        const auto &creatures = application.world().creatures();
+        const auto &other = creatures.back();
+        REQUIRE(other.id != chosen);
+        application.follow(chosen);
+        if (application.camera_locked()) {
+            evo::Commands unlock;
+            unlock.toggle_camera_lock = true;
+            application.advance(0, unlock, seen.camera);
+        }
+        const Vec2 spot = screen.viewport * 0.5f;
+        seen.camera.position += application.drawn(other).position - seen.camera.screen_to_world(spot);
+        seen.frames(1);
+        open_hand(*seen.session, seen.input, seen.camera, spot);
+        REQUIRE(hand_open(*seen.session));
+        REQUIRE(application.chosen());
+        CHECK(application.chosen()->id == chosen);
+        seen.press(seen.camera.world_to_screen(application.drawn(other).position));
+        CHECK_FALSE(hand_open(*seen.session));
+        REQUIRE(application.chosen());
+        CHECK(application.chosen()->id == other.id);
+        CHECK(application.world().tally().scattered == 0);
+    }
+}
+
+TEST_CASE("a line that cannot work now stays in the menu, and pressing it uses nothing and closes nothing "
+          "(#694)") {
+    for (const auto &screen : {screens[0], screens[2]}) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::open_world, screen);
+        auto &application = seen.application();
+        application.map_folded = true;
+        application.set_view(evo::View::lab);
+        application.rules_open = false;
+        const Vec2 spot{screen.viewport.x * 0.5f, screen.viewport.y * 0.45f};
+        seen.camera.position +=
+            application.world().bounds().max - Vec2{6, 6} - seen.camera.screen_to_world(spot);
+        seen.frames(1);
+        application.touch(evo::HandTool::drought, {});
+        REQUIRE(application.world().tally().droughts == 1);
+        const auto left = application.world().drought_ticks();
+        open_hand(*seen.session, seen.input, seen.camera, spot);
+        for (int press = 0; press < 3; ++press) {
+            CAPTURE(press);
+            press_line(*seen.session, seen.input, seen.camera, "evo.hand.drought");
+            CHECK(hand_open(*seen.session));
+        }
+        CHECK(application.world().tally().droughts == 1);
+        CHECK(application.world().drought_ticks() == left);
+        press_line(*seen.session, seen.input, seen.camera, "evo.hand.food");
+        if (seen.touch)
+            press_line(*seen.session, seen.input, seen.camera, "evo.hand.food");
+        CHECK(application.world().tally().scattered > 0);
+        CHECK(hand_open(*seen.session));
+    }
+}
+
+TEST_CASE("the menu's box holds still on the screen while its creature walks and while the camera is dragged "
+          "(#694)") {
+    Window seen(evo::Configuration::meadow, screens[0]);
+    auto &application = seen.application();
+    seen.press_creature();
+    const auto box = rect_of(*seen.session, "evo.hand.menu");
+    REQUIRE(box.has_value());
+    const auto still = [&] {
+        const auto now = rect_of(*seen.session, "evo.hand.menu");
+        REQUIRE(now.has_value());
+        CHECK(*now == *box);
+    };
+    application.time().set_paused(false);
+    for (int second = 0; second < 5; ++second) {
+        seen.frames(60);
+        still();
+    }
+    application.time().set_paused(true);
+    const auto start = seen.camera.position;
+    const Vec2 grip{box->center().x, seen.camera.viewport.y - 120};
+    REQUIRE_FALSE(box->contains(grip));
+    seen.input.move_to(grip).press_button(kinetra::MouseButton::left);
+    seen.frames(1);
+    for (int step = 1; step <= 6; ++step) {
+        seen.input.move_to(grip + Vec2{10, 0} * static_cast<float>(step));
+        seen.frames(1);
+        still();
+    }
+    seen.input.release_button(kinetra::MouseButton::left);
+    seen.frames();
+    CHECK_FALSE(seen.camera.position == start);
+    still();
+}
+
 TEST_CASE("the window logs a hand's tool and a changed rule as the commands of a controlled run (#1203)") {
     const auto session = session_of(evo::Configuration::settlers, nullptr);
     kinetra::Log log(kinetra::LogLevel::info);

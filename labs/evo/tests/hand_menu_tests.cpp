@@ -11,6 +11,7 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <random>
 #include <vector>
 
 using evo::HandTarget;
@@ -75,6 +76,43 @@ TEST_CASE(
                 CHECK_FALSE(box.contains({x, y}));
             }
     }
+}
+
+TEST_CASE("whatever panels are open, the menu covers none of them while any place in the window is left free "
+          "for it (#694)") {
+    constexpr float margin = 6, step = 8;
+    std::mt19937 random(694);
+    const auto between = [&](float low, float high) {
+        return std::uniform_real_distribution<float>(low, high)(random);
+    };
+    const evo::HandMenuSize size{1, 24, 184, 3};
+    const Vec2 whole{size.width, size.height()};
+    const Rect area{{6, 30}, {788, 564}};
+    int crowded = 0;
+    for (int round = 0; round < 300; ++round) {
+        CAPTURE(round);
+        evo::HandMenuRoom room{area, {}}, wide{area, {}};
+        const int panels = std::uniform_int_distribution(1, 12)(random);
+        for (int panel = 0; panel < panels; ++panel) {
+            const Rect taken{{between(0, 700), between(0, 500)}, {between(40, 400), between(40, 300)}};
+            room.taken.push_back(taken);
+            wide.taken.push_back(
+                {taken.corner - Vec2{margin, margin}, taken.size + Vec2{margin, margin} * 2});
+        }
+        bool left_free = false;
+        for (float x = area.left(); x + whole.x <= area.right() && !left_free; x += step)
+            for (float y = area.top(); y + whole.y <= area.bottom() && !left_free; y += step)
+                left_free = wide.free({{x, y}, whole});
+        const Vec2 anchor{between(6, 794), between(30, 594)};
+        const Rect box{evo::hand_menu_corner(whole, anchor, 40, room), whole};
+        CHECK(inside(box, area));
+        if (left_free)
+            CHECK(std::ranges::none_of(room.taken, [&](const Rect &panel) { return overlap(box, panel); }));
+        else
+            ++crowded;
+    }
+    CHECK(crowded > 0);
+    CHECK(crowded < 300);
 }
 
 TEST_CASE("the menu opens to the right of its place, and to the left where the window ends (#694)") {
@@ -242,4 +280,50 @@ TEST_CASE("a line's sentence says what its tool will do, or why it cannot (#694)
     const auto drought = evo::hand_sentence(application, HandTool::drought, {});
     CHECK_FALSE(drought.ready);
     CHECK(drought.text == "A drought runs: 60 s to go.");
+}
+
+namespace {
+void check_promise(evo::Application &application, HandTool tool, Vec2 place) {
+    CAPTURE(application.lab());
+    CAPTURE(evo::hand_tool_label(tool));
+    CAPTURE(place.x);
+    CAPTURE(place.y);
+    const auto &world = application.world();
+    const auto sentence = evo::hand_sentence(application, tool, place);
+    CHECK_FALSE(sentence.text.empty());
+    const auto touched = application.touched();
+    const auto food = world.food().size(), creatures = world.creatures().size();
+    const int charges = application.charges().left(tool);
+    application.touch(tool, place);
+    CHECK((application.touched() != touched) == sentence.ready);
+    CHECK((world.food().size() > food) == (sentence.ready && tool == HandTool::food));
+    CHECK((world.creatures().size() > creatures) == (sentence.ready && tool == HandTool::hunters));
+    CHECK(application.charges().left(tool) == charges - (sentence.ready && evo::play_tool(tool) ? 1 : 0));
+}
+}
+
+TEST_CASE(
+    "a sentence that promises something comes true and one that refuses changes nothing, for every tool, "
+    "outside the world, on its ground and at every camp, in PLAY and in LAB (#694)") {
+    const evo::Founder hunter{evo::testing::chaser(), 1, evo::Role::hunter};
+    evo::Application walled(1, {{evo::testing::chaser(), 0}}, evo::testing::bare(2, 0));
+    evo::Application open(evo::stored_open_world());
+    for (auto *application : {&walled, &open}) {
+        application->give_hunter_founder(hunter);
+        const auto &world = application->world();
+        const auto bounds = world.bounds();
+        std::vector<Vec2> places{bounds.max + Vec2{1e5f, 0}, bounds.min - Vec2{0, 50}, bounds.max,
+                                 bounds.center()};
+        for (const auto &camp : world.camps())
+            places.push_back(camp.center);
+        for (const auto view : {evo::View::play, evo::View::lab}) {
+            application->set_view(view);
+            for (const auto tool : evo::hand_tools)
+                for (int round = 0; round < 2; ++round)
+                    for (const auto place : places)
+                        check_promise(*application, tool, place);
+        }
+    }
+    CHECK(walled.touched().size() == 3);
+    CHECK(open.touched().size() == evo::hand_tools.size());
 }
