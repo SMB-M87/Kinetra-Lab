@@ -88,6 +88,7 @@ BrainState brain_state(const World &world, const Creature &creature) {
     state.felt = world.senses_of(creature, nullptr, state.mind ? &state.objects : nullptr);
     state.thought = creature.learned.think(
         state.felt, creature.mind, mood_of(creature.temperament, world.settings().diligence), state.objects);
+    state.thought.action.call = world.call_of(creature, state.thought.action.call);
     return state;
 }
 

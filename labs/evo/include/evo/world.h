@@ -439,6 +439,7 @@ class World {
     const Tally &tally() const { return tally_; }
     Senses senses_of(const Creature &creature, std::optional<std::uint32_t> *heard_from = nullptr,
                      Objects *objects = nullptr) const;
+    float call_of(const Creature &creature, float wanted) const;
     std::optional<kinetra::Vec2> goal_of(const Creature &creature) const;
     std::optional<kinetra::Vec2> attractor_of(const Creature &creature) const;
     std::uint64_t ticks() const { return ticks_; }

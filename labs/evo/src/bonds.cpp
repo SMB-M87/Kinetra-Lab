@@ -198,6 +198,12 @@ bool World::calls_a_friend(const Creature &creature) const {
     });
 }
 
+float World::call_of(const Creature &creature, float wanted) const {
+    if (creature.handicap == Handicap::mute)
+        return 0;
+    return calls_a_friend(creature) ? 1 : wanted;
+}
+
 void World::share() {
     const auto &bonds = settings_.bonds;
     struct Gift {

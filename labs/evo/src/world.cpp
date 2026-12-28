@@ -1079,10 +1079,7 @@ void World::decide() {
         creature.wears_road = roads_ && places_.heads_home && !in_camp(creature.position);
         creature.action = creature.learned.decide(
             creature.felt, creature.mind, mood_of(creature.temperament, settings_.diligence), creature.seen);
-        if (creature.handicap == Handicap::mute)
-            creature.action.call = 0;
-        else if (calls_a_friend(creature))
-            creature.action.call = 1;
+        creature.action.call = call_of(creature, creature.action.call);
     }
     carried_counted_ = false;
     if (settings_.imitation_rate > 0)
