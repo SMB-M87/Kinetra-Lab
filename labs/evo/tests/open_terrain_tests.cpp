@@ -79,6 +79,23 @@ TEST_CASE("a look shows a revealed tile itself and keeps only the ones nobody re
     }
 }
 
+TEST_CASE("from above a look shows the uncovered land, and the whole land only when asked for it (#647)") {
+    evo::OpenTerrain terrain(17, 1, 1.2f, 3);
+    terrain.explore(Aabb{{1, 1}, {2, 2}});
+    evo::TerrainLook look;
+    const Aabb area{{-tile + 1, 1}, {2 * tile - 1, 2}};
+    const auto from_above = [&] {
+        std::vector<const evo::OpenTile *> tiles;
+        look.each_from_above(terrain, area, [&](const evo::OpenTile &seen) { tiles.push_back(&seen); });
+        return tiles;
+    };
+    CHECK(from_above() == std::vector{terrain.at({1, 1})});
+    look.show_whole_land();
+    CHECK(from_above() == looked_at(look, terrain, area));
+    CHECK(from_above().size() == 3);
+    CHECK(terrain.size() == 1);
+}
+
 TEST_CASE("a look never mixes the ground of two worlds") {
     const Aabb area{{-100, -100}, {100, 100}};
     const evo::OpenTerrain first(17, 1, 1.2f, 3), second(18, 1, 1.2f, 3), large(17, 1, 1.2f, 3, true),

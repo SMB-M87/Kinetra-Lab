@@ -30,6 +30,8 @@
 
 namespace evo {
 
+struct Caption;
+
 PlayAction tool_action(HandTool tool);
 enum class DroughtLook : std::uint8_t { frame, wash, quiet };
 inline constexpr DroughtLook drought_look = DroughtLook::frame;
@@ -268,7 +270,8 @@ void render(kinetra::Runtime &runtime, Application &application, kinetra::SceneV
             kinetra::ui::FrameState &census, const kinetra::Input &input,
             std::optional<std::string_view> name_draft = std::nullopt, bool explaining = false,
             const std::function<void(const kinetra::Camera2D &)> &on_top = {},
-            const HandControls *controls = nullptr, std::optional<LiveRule> chosen_rule = std::nullopt);
+            const HandControls *controls = nullptr, std::optional<LiveRule> chosen_rule = std::nullopt,
+            const Caption *caption = nullptr);
 
 struct LiveObject {
     std::size_t entry{};
@@ -283,6 +286,7 @@ void explain_settings(kinetra::ui::Frame &frame, const kinetra::SettingsOverlay 
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
                     const kinetra::SceneCamera &eye, TerrainLook &look, bool naming,
-                    std::vector<LiveObject> *live = nullptr, const HandControls *controls = nullptr);
+                    std::vector<LiveObject> *live = nullptr, const HandControls *controls = nullptr,
+                    const Caption *caption = nullptr);
 
 }

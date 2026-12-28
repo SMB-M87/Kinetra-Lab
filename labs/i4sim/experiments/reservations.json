@@ -1,0 +1,22 @@
+{
+  "lab": "i4sim",
+  "description": "Movers that drive by their planned routes (#246, step 6b): plain A* and `reservations`, both under Reciprocal with the guarantee, five floors, 30 seeds of 600 s measured after 60 s of warm-up; the gates are #246's acceptance against plain A*, on every floor: no contact, no two plans that meet, products and waiting better, no long standstill and no long cycle. planning-assignment.json has the same runs with every traffic policy and no plans (`assigned`, step 4); reservations-heat.json compares with HEAT A*.",
+  "seconds": 660,
+  "warmupSeconds": 60,
+  "budgetSeconds": 9600,
+  "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "astar",
+  "gates": [
+    {"metric": "contacts", "rule": "at_most", "limit": 0},
+    {"metric": "planned_conflicts", "rule": "at_most", "limit": 0},
+    {"metric": "products_per_hour", "rule": "better", "margin": 0.01, "scenarios": "each"},
+    {"metric": "waiting_s_per_goal_h", "rule": "better", "margin": 0.05, "scenarios": "each"},
+    {"metric": "longest_standstill_s", "rule": "at_most", "limit": 10},
+    {"metric": "longest_wait_cycle_s", "rule": "at_most", "limit": 1}
+  ],
+  "variants": {
+    "astar": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false},
+    "reservations": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true}}
+  }
+}

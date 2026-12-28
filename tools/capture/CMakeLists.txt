@@ -58,7 +58,7 @@ if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_capture_flash_tests PREFIX kinetra_capture_flash
             SOURCES tests/flash_tests.cpp LIBRARIES kinetra_capture_core LABELS graphics)
         kinetra_add_doctest(kinetra_capture_motion_tests PREFIX kinetra_capture_motion
-            SOURCES tests/motion_tests.cpp LIBRARIES kinetra_capture_core LABELS graphics)
+            SOURCES tests/motion_tests.cpp LIBRARIES kinetra_capture_core kinetra_lab_testing LABELS graphics)
         kinetra_add_doctest(kinetra_capture_reversi_tests PREFIX kinetra_capture_reversi
             SOURCES tests/reversi_tests.cpp LIBRARIES kinetra_capture_core kinetra_lab_testing LABELS graphics)
         target_compile_definitions(kinetra_capture_reversi_tests PRIVATE

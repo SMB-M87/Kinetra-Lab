@@ -86,8 +86,8 @@ inline constexpr std::array<kinetra::SystemSwitch, MotionPipeline::size> motion_
 
 class MotionStep {
   public:
-    void run(Goals &goals, Production &production) {
-        MotionTick tick{goals, production};
+    void run(Goals &goals, Production &production, const Planning *planning = nullptr) {
+        MotionTick tick{goals, production, planning};
         pipeline_.run(tick);
     }
 

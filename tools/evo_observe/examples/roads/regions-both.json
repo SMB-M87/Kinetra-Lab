@@ -1,0 +1,10 @@
+{
+  "name": "regions-both",
+  "world": ["--graduates", "--settle", "--one-founder", "--habitat", "regions", "--roads", "on", "--stores", "on"],
+  "seeds": "1-60",
+  "seconds": 1800,
+  "control": {
+    "name": "regions",
+    "world": ["--graduates", "--settle", "--one-founder", "--habitat", "regions", "--roads", "watch"]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "lab": "i4sim",
+  "description": "Smoke of the mutation check of the planned routes (#246, step 6b), for CI: movers that drive by their plans never have two plans that meet (planned_conflicts at most 0 in every run), a planner that ignores the others' reservations does. Two floors, two seeds of 60 s; plain A*, which plans nothing, is the baseline.",
+  "seconds": 60,
+  "scenarios": ["3840x2400", "4320x2400"],
+  "seeds": [1, 2],
+  "baseline": "astar",
+  "gates": [
+    {"metric": "planned_conflicts", "rule": "at_most", "limit": 0}
+  ],
+  "variants": {
+    "astar": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false},
+    "reservations": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true}},
+    "ignore-others": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true, "reservationMutation": "ignore_others"}}
+  }
+}

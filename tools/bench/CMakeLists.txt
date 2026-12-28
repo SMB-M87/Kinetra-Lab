@@ -70,6 +70,14 @@ foreach(check IN ITEMS "i4sim|steering_contact_s" "demo|clearance_shortfall")
     set_tests_properties(kinetra_bench_guarantee_mutation:${lab} PROPERTIES LABELS "unit;gate" TIMEOUT 900)
 endforeach()
 
+add_test(NAME kinetra_bench_reservations_mutation COMMAND ${CMAKE_COMMAND}
+    "-DBENCH=$<TARGET_FILE:kinetra_bench>"
+    "-DEXPERIMENT=${PROJECT_SOURCE_DIR}/labs/i4sim/experiments/reservations-mutation-smoke.json"
+    -DBASELINE=astar -DGUARANTEED=reservations -DMUTATIONS=ignore-others -DMETRIC=planned_conflicts
+    "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/reservations-mutation"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/guarantee_mutation.cmake")
+set_tests_properties(kinetra_bench_reservations_mutation PROPERTIES LABELS "unit;gate" TIMEOUT 900)
+
 foreach(slice IN ITEMS "demo|--seed;1" "dotio|--seed;1" "evo|--seed;1" "i4sim|--seed;1;--scenario;3840x2400")
     string(REPLACE "|" ";" parts "${slice}")
     list(POP_FRONT parts lab)
