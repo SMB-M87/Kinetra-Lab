@@ -146,6 +146,61 @@ std::optional<evo::NewcomerPanel> panel_of(Play &play) {
                                evo::theme());
 }
 
+void expect_panel_free(bool touch) {
+    const auto chrome = [](std::string_view card) {
+        return card.starts_with("evo.hud.") || card.starts_with("evo.hand.") ||
+               card.starts_with("evo.lab.") || card == "evo.overlay.legend";
+    };
+    for (const std::size_t lines : {1u, 2u, 4u}) {
+        std::vector<std::string> names{"YARA", std::string(24, 'W'), "Zed", "SAMI"};
+        names.resize(lines);
+        const auto world = with_lines(names, graduate());
+        for (const auto viewport : windows) {
+            Play play(world, viewport);
+            auto &application = play.application();
+            application.time().set_paused(true);
+            application.follow(application.world().arrivals()[0]->first);
+            if (touch)
+                play.input.touch_tap(1, viewport / 2 + Vec2{0, 40});
+            play.frames(2);
+            for (const bool lab : {false, true})
+                for (const bool folded : {false, true})
+                    for (const bool statistics : {false, true}) {
+                        CAPTURE(viewport.x);
+                        CAPTURE(lines);
+                        CAPTURE(touch);
+                        CAPTURE(lab);
+                        CAPTURE(folded);
+                        CAPTURE(statistics);
+                        application.set_view(lab ? evo::View::lab : evo::View::play);
+                        application.map_folded = folded;
+                        application.statistics = statistics;
+                        application.overlays.territory = lab;
+                        play.frames(2);
+                        const auto panel = play.rect(panel_card);
+                        if (!lab && !statistics) {
+                            REQUIRE_MESSAGE(panel, "the panel shows in play");
+                            CHECK(play.rect("evo.hud.map"));
+                            CHECK(play.rect(touch ? "evo.hand.food_button" : "evo.hand.toolbar"));
+                        }
+                        if (!panel)
+                            continue;
+                        CHECK(panel->left() >= 0);
+                        CHECK(panel->right() <= viewport.x);
+                        CHECK(panel->bottom() <= viewport.y);
+                        CHECK(panel->top() >= evo::chrome_bottom(application, viewport));
+                        CHECK_FALSE(panel->contains(viewport / 2));
+                        for (const auto &entry : play.session->explained().entries())
+                            if (chrome(entry.card)) {
+                                CAPTURE(entry.card);
+                                CHECK_FALSE(overlap(*panel, entry.rect));
+                            }
+                        CHECK(play.explained());
+                    }
+        }
+    }
+}
+
 void expect_lasted_card_after_lab(bool dies, bool card_first) {
     CAPTURE(card_first);
     const auto rules = lifespan(5);
@@ -250,58 +305,13 @@ TEST_CASE("a world without newcomers shows no panel, no name and no card (#615)"
 }
 
 TEST_CASE("the panel lies free of the map, the hand, the toolbar, the sheets and the followed creature, "
-          "narrow and wide, by mouse and finger (#615)") {
-    const auto chrome = [](std::string_view card) {
-        return card.starts_with("evo.hud.") || card.starts_with("evo.hand.") ||
-               card.starts_with("evo.lab.") || card == "evo.overlay.legend";
-    };
-    for (const auto viewport : windows)
-        for (const std::size_t lines : {1u, 2u, 4u})
-            for (const bool touch : {false, true}) {
-                std::vector<std::string> names{"YARA", std::string(24, 'W'), "Zed", "SAMI"};
-                names.resize(lines);
-                Play play(with_lines(names, graduate()), viewport);
-                auto &application = play.application();
-                application.time().set_paused(true);
-                application.follow(application.world().arrivals()[0]->first);
-                if (touch)
-                    play.input.touch_tap(1, viewport / 2 + Vec2{0, 40});
-                play.frames(2);
-                for (const bool lab : {false, true})
-                    for (const bool folded : {false, true})
-                        for (const bool statistics : {false, true}) {
-                            CAPTURE(viewport.x);
-                            CAPTURE(lines);
-                            CAPTURE(touch);
-                            CAPTURE(lab);
-                            CAPTURE(folded);
-                            CAPTURE(statistics);
-                            application.set_view(lab ? evo::View::lab : evo::View::play);
-                            application.map_folded = folded;
-                            application.statistics = statistics;
-                            application.overlays.territory = lab;
-                            play.frames(2);
-                            const auto panel = play.rect(panel_card);
-                            if (!lab && !statistics) {
-                                REQUIRE_MESSAGE(panel, "the panel shows in play");
-                                CHECK(play.rect("evo.hud.map"));
-                                CHECK(play.rect(touch ? "evo.hand.food_button" : "evo.hand.toolbar"));
-                            }
-                            if (!panel)
-                                continue;
-                            CHECK(panel->left() >= 0);
-                            CHECK(panel->right() <= viewport.x);
-                            CHECK(panel->bottom() <= viewport.y);
-                            CHECK(panel->top() >= evo::chrome_bottom(application, viewport));
-                            CHECK_FALSE(panel->contains(viewport / 2));
-                            for (const auto &entry : play.session->explained().entries())
-                                if (chrome(entry.card)) {
-                                    CAPTURE(entry.card);
-                                    CHECK_FALSE(overlap(*panel, entry.rect));
-                                }
-                            CHECK(play.explained());
-                        }
-            }
+          "narrow and wide, by mouse (#615)") {
+    expect_panel_free(false);
+}
+
+TEST_CASE("the panel lies free of the map, the hand, the toolbar, the sheets and the followed creature, "
+          "narrow and wide, by finger (#615)") {
+    expect_panel_free(true);
 }
 
 TEST_CASE("a click or a tap on a line in the panel goes to the one that carries its name, and nothing falls "
