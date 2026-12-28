@@ -629,3 +629,261 @@ TEST_CASE(
             "\"to_kin\":0,\"energy_to_kin\":0,\"to_friends\":0,\"energy_to_friends\":0}"));
     }
 }
+
+namespace {
+std::vector<Place> crowd() {
+    constexpr std::array<float, 7> energies{0.8f, 3.7f, 1.6f, 0.85f, 2.3f, 3.1f, 0.55f};
+    std::vector<Place> places;
+    for (int row = 0; row < 5; ++row)
+        for (int column = 0; column < 7; ++column) {
+            const int place = row * 7 + column;
+            const float jitter = 0.01f * static_cast<float>(place * 11 % 29);
+            places.push_back({{-5 + 1.5f * static_cast<float>(column) + jitter,
+                               -4 + 1.5f * static_cast<float>(row) - jitter * 0.7f},
+                              energies[static_cast<std::size_t>(place * 3 + row) % energies.size()] +
+                                  0.003f * static_cast<float>(place)});
+        }
+    return places;
+}
+
+evo::World brothers(const evo::BondActs &acts, const std::array<Place, 3> &places) {
+    auto world = placed(doing(acts, 3), {places[0], places[1], places[2]}, {});
+    return evo::testing::with_creature_words(world,
+                                             [](std::size_t creature, std::vector<std::string> &words) {
+                                                 if (creature == 0)
+                                                     return;
+                                                 words[2] = "1";
+                                                 words[3] = "1";
+                                             });
+}
+}
+
+TEST_CASE("what a crowd gives does not depend on who came first, loses nothing, and leaves no giver hungry "
+          "and nobody beyond a newborn's start (#638)") {
+    const auto places = crowd();
+    const auto many = static_cast<std::uint32_t>(places.size());
+    std::vector<evo::testing::Friends> pairs;
+    for (std::uint32_t one = 1; one <= many; ++one)
+        for (const std::uint32_t further : {1u, 7u, 8u})
+            if (one + further <= many)
+                pairs.push_back({one, one + further});
+    auto turned_places = places;
+    std::ranges::reverse(turned_places);
+    auto turned_pairs = pairs;
+    for (auto &[one, other, familiarity] : turned_pairs) {
+        one = many + 1 - one;
+        other = many + 1 - other;
+    }
+    auto world = placed(doing(share_only, static_cast<int>(many)), places, pairs);
+    run(world, second);
+    auto turned = energies_after_a_second(
+        placed(doing(share_only, static_cast<int>(many)), turned_places, turned_pairs));
+    std::ranges::reverse(turned);
+
+    std::uint64_t givers = 0;
+    std::size_t helped = 0;
+    double given = 0, taken = 0;
+    REQUIRE(world.creatures().size() == places.size());
+    for (std::size_t creature = 0; creature < places.size(); ++creature) {
+        CAPTURE(creature);
+        const float before = places[creature].energy, after = world.creatures()[creature].energy;
+        CHECK(after == doctest::Approx(turned[creature]).epsilon(1e-5));
+        if (before < 1) {
+            CHECK(after >= before);
+            CHECK(after <= 2 + 1e-5f);
+            helped += after > before ? 1u : 0u;
+            taken += after - before;
+        } else {
+            CHECK(after <= before);
+            CHECK(after >= std::min(before, 2.f) - 1e-5f);
+            CHECK(before - after <= 1 + 1e-5f);
+            givers += after < before ? 1u : 0u;
+            given += before - after;
+        }
+    }
+    CHECK(helped > 3);
+    CHECK(givers > helped);
+    CHECK(given == doctest::Approx(taken).epsilon(1e-5));
+    CHECK(world.tally().to_friends.count == givers);
+    CHECK(world.tally().to_friends.energy == doctest::Approx(taken).epsilon(1e-5));
+    CHECK(world.tally().to_kin == evo::Gifts{});
+}
+
+TEST_CASE("one with half a newborn's energy is not hungry, one a hair below is, exactly at reach is within "
+          "it, and of two that are alike the lowest id is given to (#638)") {
+    const auto after = [](float hungry, float away) {
+        return energies_after_a_second(
+            placed(doing(share_only, 2), {{{0, 0}, 3.5f}, {{away, 0}, hungry}}, {{1, 2}}));
+    };
+    const float below = std::nextafter(1.f, 0.f);
+    CHECK(after(1, 2) == std::vector{3.5f, 1.f});
+    CHECK(same(after(below, 2), {2.5f, 2}));
+    CHECK(same(after(0.5f, 3), {2.5f, 1.5f}));
+    CHECK(after(0.5f, std::nextafter(3.f, 4.f)) == std::vector{3.5f, 0.5f});
+    CHECK(
+        same(energies_after_a_second(placed(
+                 doing(share_only, 3), {{{2, 0}, 0.5f}, {{-2, 0}, 0.5f}, {{0, 0}, 3.5f}}, {{1, 3}, {2, 3}})),
+             {1.5f, 0.5f, 2.5f}));
+}
+
+TEST_CASE("a gift is no meal: those who were fed do not know each other better for it and have eaten "
+          "nothing (#638)") {
+    const auto known = [](const evo::BondActs &acts) {
+        auto settings = doing(acts, 4);
+        settings.bonds.meal = 0.2f;
+        auto world =
+            placed(settings, {{{-2, 0}, 3.5f}, {{-1, 1.5f}, 0.3f}, {{1, 1.5f}, 0.3f}, {{2, 0}, 3.5f}},
+                   {{1, 2}, {3, 4}});
+        run(world, second);
+        CHECK(world.tally().to_friends.count == (acts.shares ? 2u : 0u));
+        for (const auto &creature : world.creatures()) {
+            CHECK_FALSE(creature.ate);
+            CHECK(creature.eaten == 0);
+        }
+        CHECK(world.tally().eaten == 0);
+        run(world, second);
+        return evo::mutual_familiarity(world.creatures()[1], world.creatures()[2]);
+    };
+    const float strangers = known({});
+    REQUIRE(strangers > 0);
+    CHECK(known(share_only) == strangers);
+}
+
+TEST_CASE("a second parent and a brother give as kin (#638)") {
+    auto settings = evo::testing::couple_with_a_child().settings();
+    settings.bonds.acts = share_only;
+    const auto family = restored(stored(evo::testing::couple_with_a_child()), settings);
+    const auto &child = family.creatures()[2];
+    REQUIRE(child.second_parent.has_value());
+    REQUIRE(child.parent != *child.second_parent);
+    for (const std::size_t giver : {0u, 1u}) {
+        CAPTURE(giver);
+        auto world = with_energy(with_energy(with_energy(family, 2, 0.5f), giver, 3.5f), 1 - giver, 1.5f);
+        const float before = world.creatures()[giver].energy;
+        run(world, second);
+        CHECK(world.tally().to_kin.count == 1);
+        CHECK(world.tally().to_friends == evo::Gifts{});
+        CHECK(world.creatures()[giver].energy < before - 0.9f);
+        CHECK(world.creatures()[2].energy > 1.4f);
+    }
+
+    auto world = brothers(share_only, {{{{9, 9}, 3.5f}, {{0, 0}, 3.5f}, {{2, 0}, 0.5f}}});
+    run(world, second);
+    CHECK(same({world.creatures()[1].energy, world.creatures()[2].energy}, {2.5f, 1.5f}));
+    CHECK(world.tally().to_kin.count == 1);
+    CHECK(world.tally().to_friends == evo::Gifts{});
+}
+
+TEST_CASE("kin alone make nobody call or walk, and one calls to any friend out of reach while it stays with "
+          "its partner (#638)") {
+    const evo::BondActs near_and_call{true, false, true};
+    auto family = brothers(near_and_call, {{{{0, 0}, 4.1f}, {{6, 0}, 4.1f}, {{-6, 0}, 4.1f}}});
+    family.tick();
+    for (std::size_t creature = 0; creature < 3; ++creature) {
+        CHECK(family.creatures()[creature].action.call == 0);
+        CHECK_FALSE(goal_from(family, creature).has_value());
+    }
+
+    auto friends = placed(doing(near_and_call, 3), {{{0, 0}, 4.1f}, {{2, 0}, 3}, {{-7, 0}, 3}},
+                          {{1, 2, 0.9f}, {1, 3, 0.7f}});
+    friends.tick();
+    CHECK(friends.creatures()[0].action.call == 1);
+    CHECK(friends.creatures()[1].action.call == 0);
+    CHECK(friends.creatures()[2].action.call == 1);
+    CHECK_FALSE(goal_from(friends, 0).has_value());
+}
+
+TEST_CASE("a call to a friend is what others see it do, and a mute one is seen silent (#638)") {
+    const auto calling = [](const evo::BondActs &acts, evo::Handicap handicap) {
+        auto world =
+            placed(doing(acts, 3), {{{0, 0}, 3, that_is(handicap)}, {{7, 0}, 3}, {{0, 4}, 3}}, {{1, 2}});
+        world.tick();
+        return evo::traits_seen(world.creatures()[2], world.creatures()[0]).calling;
+    };
+    CHECK(calling(call_only, evo::Handicap::none) == 1);
+    CHECK(calling(call_only, evo::Handicap::mute) == -1);
+    CHECK(calling({}, evo::Handicap::none) == -1);
+}
+
+TEST_CASE("one whose friend died calls, walks and gives to nobody any more (#638)") {
+    auto settings = doing(every_act, 2);
+    auto world = placed(settings, {{{0, 0}, 4.1f}, {{7, 0}, 3}}, {{1, 2}});
+    world.tick();
+    REQUIRE(world.creatures()[0].action.call == 1);
+    REQUIRE(goal_from(world, 0).has_value());
+    world = evo::testing::with_last_days(world, {{1, evo::Cause::aged}});
+    world.tick();
+    REQUIRE(world.creatures().size() == 1);
+    CHECK_FALSE(goal_from(world, 0).has_value());
+    CHECK(evo::partner_of(world, world.creatures()[0]) == nullptr);
+    run(world, second / 5);
+    CHECK(world.creatures()[0].action.call == 0);
+    run(world, second);
+    CHECK(world.tally().to_friends == evo::Gifts{});
+}
+
+TEST_CASE("a fed grazer walks to its hungry partner and feeds it there, which neither act does alone "
+          "(#638)") {
+    const evo::Founder follower{evo::testing::chaser(), 0};
+    const auto fed = [&](const evo::BondActs &acts) {
+        auto world = placed(doing(acts, 2), {{{-4, 0}, 4.5f, follower}, {{3, 0}, 0.4f}}, {{1, 2}});
+        run(world, 8 * second);
+        REQUIRE(world.creatures().size() == 2);
+        CHECK(world.tally().to_friends.count == (world.creatures()[1].energy > 0.4f ? 1u : 0u));
+        return world.creatures()[1].energy;
+    };
+    CHECK(fed({true, true, false}) == doctest::Approx(1.4f));
+    CHECK(fed(near_only) == doctest::Approx(0.4f));
+    CHECK(fed(share_only) == doctest::Approx(0.4f));
+}
+
+TEST_CASE("where nobody has kin or a bond, a world with all acts goes as one without them (#638)") {
+    const auto lived = [](const evo::BondActs &acts) {
+        auto settings = bare(12, 2);
+        settings.food_at_start = 40;
+        settings.food_per_second = 4;
+        settings.breed_energy = settings.energy_limit = 50;
+        settings.experience_rate = 0.1f;
+        settings.imitation_rate = 0.1f;
+        settings.bonds.on = settings.bonds.two_parents = true;
+        settings.bonds.closeness = 1e-4f;
+        settings.bonds.fire = settings.bonds.meal = 0;
+        settings.bonds.acts = acts;
+        evo::World world(settings, 7,
+                         std::vector<evo::Founder>{{evo::testing::chaser(), 0},
+                                                   shouting(),
+                                                   {evo::testing::chaser(), 1},
+                                                   {shouting().brain, 1},
+                                                   {evo::testing::chaser(), 2, evo::Role::hunter}});
+        run(world, 20 * second);
+        CHECK(world.tally().births == 0);
+        CHECK(std::ranges::any_of(world.creatures(),
+                                  [](const evo::Creature &one) { return one.heard_from.has_value(); }));
+        return stored(world);
+    };
+    const auto with = lived(every_act);
+    const auto without = changed(with, " acts near,share,call\n", "\n");
+    const bool alike = changed(without, "\ngifts 0 0000000000000000 0 0000000000000000\n", "\n") == lived({});
+    CHECK(alike);
+}
+
+TEST_CASE("an observatory that opens on a world with gifts behind it counts only those that follow "
+          "(#638)") {
+    auto settings = doing(share_only, 3);
+    auto world = placed(settings, {{{0, 0}, 3.9f}, {{2, 0}, 0.5f}, {{0, 9}, 3}}, {{1, 2}});
+    run(world, second);
+    REQUIRE(world.tally().to_friends.count == 1);
+    world = with_energy(world, 1, 0.25f);
+    REQUIRE(world.tally().to_friends.count == 1);
+    Written sink;
+    constexpr std::array<std::string_view, 1> tribes{"meadow"};
+    evo::Observatory observatory(sink, world, tribes);
+    for (int tick = 0; tick < 61 * second; ++tick) {
+        world.tick();
+        observatory.observe(world);
+    }
+    CHECK(world.tally().to_friends.count == 2);
+    const auto &gifts = sink.lines["gifts.jsonl"];
+    REQUIRE_FALSE(gifts.empty());
+    CHECK(gifts.front().find("\"to_friends\":1,") != std::string::npos);
+}
