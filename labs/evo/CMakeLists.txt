@@ -258,6 +258,10 @@ if(BUILD_TESTING)
         "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/hold-school"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/hold_school.cmake")
     set_tests_properties(kinetra_evo_arguments:hold-school PROPERTIES LABELS "unit;long" TIMEOUT 120)
+    add_test(NAME kinetra_evo_arguments:parents COMMAND ${CMAKE_COMMAND}
+        "-DPROGRAM=$<TARGET_FILE:kinetra_evo>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/parents"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/parents_options.cmake")
+    set_tests_properties(kinetra_evo_arguments:parents PROPERTIES LABELS "unit;long" TIMEOUT 60)
     add_test(NAME kinetra_evo_arguments:stored-schools COMMAND kinetra_evo --stored-schools)
     set_tests_properties(kinetra_evo_arguments:stored-schools PROPERTIES LABELS unit TIMEOUT 30
         PASS_REGULAR_EXPRESSION
