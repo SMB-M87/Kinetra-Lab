@@ -1,3 +1,4 @@
+#include "../src/cards.h"
 #include "evo/application.h"
 #include "evo/configuration.h"
 #include "evo/graduates.h"
@@ -535,6 +536,29 @@ TEST_CASE("the family tree draws a line from the second parent too, and gold lea
     CHECK(places[lines[0].first].node == 2);
     CHECK(places[lines[0].second].node == 3);
     CHECK(evo::second_lines(family, std::span(places).last(1)).empty());
+}
+
+TEST_CASE("the family tree puts a child of two generations one row below the parent that carried it, and its "
+          "card says so (#638)") {
+    const std::vector<evo::Kin> family{
+        {1, 0, {}, {}}, {2, 1, 0, {}}, {3, 1, 0, {}}, {4, 2, 1, {}}, {5, 3, 2, {}, 3}};
+    const auto places = ui::tree_rows({{0, 0}, {100, 100}}, evo::family_nodes(family));
+    REQUIRE(places.size() == family.size());
+    std::vector<float> height(family.size());
+    for (const auto &place : places)
+        height[place.node] = place.cell.center().y;
+    const float row = height[1] - height[0];
+    REQUIRE(row > 0);
+    CHECK(height[4] == doctest::Approx(height[2] + row));
+    CHECK(height[4] == doctest::Approx(height[3]));
+    const auto lines = evo::second_lines(family, places);
+    REQUIRE(lines.size() == 1);
+    CHECK(places[lines[0].first].node == 3);
+    CHECK(places[lines[0].second].node == 4);
+    const auto cards = evo::evo_cards();
+    const auto *card = cards.find("evo.end.tree");
+    REQUIRE(card);
+    CHECK(card->what.find("one row below the parent that carried it") != std::string_view::npos);
 }
 
 TEST_CASE("gold leads through the second parent of a dead ancestor, and not to one whose children all died "

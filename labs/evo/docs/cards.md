@@ -264,9 +264,9 @@ try: Point at a step to read what it asks.
 
 ```card id=evo.end.tree
 title: Family tree
-what: Founder on top, each row a generation, a line from each parent; gold leads to the living.
-why: Most branches end. At most 12 generations of 9 are drawn, the living and the largest first.
-try: Follow the gold down: how many of the founder's children still have a family?
+what: Founder on top, each child one row below the parent that carried it, with a line from each.
+why: Most branches end. At most 12 rows of 9 are drawn, the living and the largest first.
+try: Follow the gold down to the living: how many of the founder's children still have a family?
 ```
 
 ```card id=evo.end.again

@@ -513,9 +513,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.end.tree",
             "Family tree",
-            "Founder on top, each row a generation, a line from each parent; gold leads to the living.",
-            "Most branches end. At most 12 generations of 9 are drawn, the living and the largest first.",
-            "Follow the gold down: how many of the founder's children still have a family?",
+            "Founder on top, each child one row below the parent that carried it, with a line from each.",
+            "Most branches end. At most 12 rows of 9 are drawn, the living and the largest first.",
+            "Follow the gold down to the living: how many of the founder's children still have a family?",
             "labs/evo/docs/cards.md#the-end-of-a-run",
         },
         kinetra::ui::ExplainCard{
