@@ -194,7 +194,7 @@ try: Press LOOK IN LAB and help the camp with WOOD and STONE toward a kiln.
 ```card id=evo.line.ring
 title: Energy ring
 what: The ring around the creature the camera follows fills with its energy, clockwise from the top.
-why: At full it splits: a child is born beside it and the ring starts again at half.
+why: At full it splits: a child beside it, the ring back to about half. Two parents need less each.
 try: Drop FOOD in its way and watch the ring grow as it eats.
 ```
 
@@ -264,9 +264,9 @@ try: Point at a step to read what it asks.
 
 ```card id=evo.end.tree
 title: Family tree
-what: Founder on top, each row a generation, a line from parent to child; gold leads to the living.
-why: Most branches end. At most 12 generations of 9 are drawn, the living and the largest first.
-try: Follow the gold down: how many of the founder's children still have a family?
+what: Founder on top, each child one row below the parent that carried it, with a line from each.
+why: Most branches end. At most 12 rows of 9 are drawn, the living and the largest first.
+try: Follow the gold down to the living: how many of the founder's children still have a family?
 ```
 
 ```card id=evo.end.again
@@ -327,7 +327,7 @@ try: Send one after a longer run: a family that had more children often lives lo
 
 ```card id=evo.end.line_figures
 title: The line in numbers
-what: Its time in this world, its newest generation, and the most of it alive at once.
+what: Its time in this world, how many generations it has had here, and the most of it alive at once.
 why: A line has lasted after thirty minutes: by then most lines from elsewhere are gone.
 try: Send another line, and compare its time and its most alive with these.
 ```
@@ -414,14 +414,14 @@ try: Follow a hunter: where it is not hungry, it leaves more on the body.
 ```card id=evo.object.birth_ring
 title: Birth
 what: A newborn child: the ring goes with it for three seconds. It is drawn small until it is grown.
-why: Its parent gave it part of its energy and a changed copy of its brain.
-try: Watch a well-fed grazer: it splits as soon as it holds enough energy.
+why: It got energy and a changed copy of a brain; two parents each give half of both.
+try: Watch a well-fed grazer: it splits once it holds enough energy; two parents need less each.
 ```
 
 ```card id=evo.object.parent_line
 title: Child to parent
-what: Joins a child to its living parent until the child is grown, a fifth of its life.
-why: A child starts beside its parent, but its own brain leads it away.
+what: Joins a child to each living parent until the child is grown, a fifth of its life.
+why: A child starts beside the parent that carried it, but its own brain leads it away.
 try: See which families stay together and which scatter.
 ```
 
@@ -841,8 +841,8 @@ try: Compare Wedges placed with Wedges helped in a world with tools.
 
 ```card id=evo.hud.generation
 title: Generation
-what: The highest generation alive: how many births lie between it and its founder.
-why: A child gets its parent's brain with small changes, so skill builds up over generations.
+what: The highest generation alive: how many births lie between it and a founder, the longest way.
+why: A child gets the brain of one parent or a mix of two, slightly changed, so skill builds up.
 try: Raise SPEED in LAB's RULES and watch it climb.
 ```
 
@@ -1249,7 +1249,7 @@ try: Pause and press SINGLE TICK to watch one decision at a time.
 ```card id=evo.brain.title
 title: Brain title
 what: BRAIN or HUNTER, the creature's id, its generation (GEN) and its energy (E).
-why: Its generation counts the births back to its founder; energy is what it lives on.
+why: Its generation counts the births back to a founder, the longest way; energy keeps it alive.
 try: Follow a creature for a while and watch E rise as it eats.
 ```
 
@@ -1529,7 +1529,7 @@ try: Halve it, wait a minute and compare the bar under STATS.
 
 ```card id=evo.lab.rule_mutation
 title: MUTATION
-what: The chance that a child changes one weight of the brain it gets from its parent.
+what: The chance that a child changes one weight of the brain it is born with.
 why: Without change nothing new is born; with too much, children forget what parents knew.
 try: Set it to 0% for some generations, then to 25%, and see which line does better.
 ```
@@ -1586,7 +1586,7 @@ try: Watch the trail bend when food drops nearby.
 ```card id=evo.object.family
 title: Family line
 what: Joins a living parent and child: gold if you follow one, or with BONDS on and FAMILY off.
-why: Children start beside their parent and carry a changed copy of its brain.
+why: A child has a changed copy of its parent's brain, or of a mix of the brains of two.
 try: Follow a creature and count its gold lines.
 ```
 
@@ -1599,8 +1599,8 @@ try: Follow one of them and watch the line swell while they stay together.
 
 ```card id=evo.object.bond
 title: Bond
-what: These two know each other well, and both ways: a bond.
-why: It takes about ten seconds side by side, or less at one fire, and apart it fades slowly.
+what: These two know each other well, and both ways: a bond. A child of two parents comes of one.
+why: Side by side it takes 5 to 20 seconds, by how they like each other; less at one fire.
 try: Follow one of them and see how long the bond outlasts a walk apart.
 ```
 
@@ -1628,7 +1628,7 @@ try: Pause, then read them from the top down: what it senses, wants and does.
 ```card id=evo.lab.title
 title: Creature
 what: Its name or its number, its generation (GEN) and its energy (E) of the most it can store.
-why: Its generation counts the births back to its founder; energy is what it lives on.
+why: Its generation counts the births back to a founder, the longest way; energy keeps it alive.
 try: Follow it for a while and watch its energy rise as it eats.
 ```
 
@@ -1684,7 +1684,7 @@ try: Go to the partner and see whether this creature is its partner too.
 ```card id=evo.lab.parents
 title: PARENTS
 what: Who it was born from. Tap the name to go there; GONE means that one died.
-why: A child begins with a changed copy of its parent's brain. A founder has no parents here.
+why: Of two parents, each gave about half of the brain. A founder has no parents here.
 try: Go from parent to parent, back to the oldest still alive.
 ```
 

@@ -1,5 +1,7 @@
 #include "evo/births_deaths.h"
 
+#include "evo/relations.h"
+
 #include <algorithm>
 #include <utility>
 
@@ -67,18 +69,20 @@ void BirthsDeaths::welcome(const World &world, const Names &names) {
         --first;
     for (const auto &child : creatures.subspan(first)) {
         last_id_ = child.id;
-        const auto parent = names.find(child.parent);
-        if (child.parent == child.id || parent == names.end())
-            continue;
-        std::erase_if(told_,
-                      [&](const LifeEvent &event) { return event.id == child.parent && !event.death; });
         const auto name = names.find(child.id);
-        tell({.tick = world.ticks(),
-              .id = child.parent,
-              .tribe = child.tribe,
-              .name = parent->second,
-              .children = children_of(world, child.parent),
-              .child = name == names.end() ? std::string() : name->second});
+        for (const auto id : parents_of(child)) {
+            const auto parent = names.find(id);
+            if (parent == names.end())
+                continue;
+            const auto *living = creature_with(creatures, id);
+            std::erase_if(told_, [&](const LifeEvent &event) { return event.id == id && !event.death; });
+            tell({.tick = world.ticks(),
+                  .id = id,
+                  .tribe = living ? living->tribe : child.tribe,
+                  .name = parent->second,
+                  .children = children_of(world, id),
+                  .child = name == names.end() ? std::string() : name->second});
+        }
     }
 }
 

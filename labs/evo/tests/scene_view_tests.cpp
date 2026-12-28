@@ -1,3 +1,4 @@
+#include "../src/presentation/world_drawing.h"
 #include "deaths_told.h"
 #include "evo/application.h"
 #include "evo/configuration.h"
@@ -39,6 +40,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <random>
 #include <set>
@@ -2003,6 +2005,103 @@ TEST_CASE("in every view BONDS joins a parent and its child in gold, and draws n
         CHECK(2 * gold > lines.pixels());
         CHECK(lines_of_bonds(window, without, view).pixels() == 0);
     }
+}
+
+TEST_CASE("in every view a followed creature has a gold line to each parent, and a young child's own line "
+          "lies only where there is no gold one (#638)") {
+    Window window;
+    auto family = evo::testing::couple_with_a_child();
+    REQUIRE(family.creatures().size() == 3);
+    for (const auto &[creature, place] : {std::pair{0u, Vec2{-3, 0}}, {1u, {3, 0}}, {2u, {0, 2.5f}}})
+        family = evo::testing::with_creature_at(family, creature, place);
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        Played young(evo::testing::with_age(family, 2, ringless), view),
+            old(evo::testing::with_age(family, 2, grown), view);
+        for (auto *played : {&young, &old}) {
+            played->pause();
+            played->application().set_view(evo::View::lab);
+        }
+        for (const std::uint32_t followed : {2u, 3u}) {
+            CAPTURE(followed);
+            std::array<Picture, 2> pictures;
+            for (std::size_t one = 0; auto *played : {&young, &old}) {
+                played->look_at({}, 60);
+                played->application().follow(followed);
+                played->run(1, 0);
+                pictures.at(one++) = played->picture(window.runtime);
+            }
+            REQUIRE(young.camera.position == old.camera.position);
+            for (const std::uint32_t parent : {1u, 2u}) {
+                CAPTURE(parent);
+                const auto place = [&](std::uint32_t id) {
+                    return young.application().drawn(young.world().creatures()[id - 1]).position;
+                };
+                const bool own = followed == 3 || followed == parent;
+                int gold = 0, changed = 0;
+                constexpr int points = 20;
+                for (int point = 0; point < points; ++point) {
+                    const Vec2 at = kinetra::lerp(place(parent), place(3),
+                                                  0.3f + 0.4f * float(point) / float(points - 1));
+                    const auto pixel = kinetra_lab::testing::pixel_at(young.camera, view, at);
+                    bool seen_gold = false, differs = false;
+                    for (int y = -1; y <= 1; ++y)
+                        for (int x = -1; x <= 1; ++x) {
+                            const auto spot = 4 * (std::size_t(pixel.y + float(y)) * std::size_t(desktop.x) +
+                                                   std::size_t(pixel.x + float(x)));
+                            const auto part = [&](std::size_t color) {
+                                return int(pictures[1][spot + color]);
+                            };
+                            seen_gold =
+                                seen_gold || (part(0) > 150 && part(1) > 110 && 2 * part(2) < part(0));
+                            for (std::size_t color = 0; color < 3; ++color)
+                                differs = differs || pictures[0][spot + color] != pictures[1][spot + color];
+                        }
+                    gold += seen_gold;
+                    changed += differs;
+                }
+                CHECK(gold == (own ? points : 0));
+                CHECK(changed == (own ? 0 : points));
+            }
+        }
+    }
+}
+
+TEST_CASE("the energy ring is full where the creature splits: of one that could choose a mate and is alone, "
+          "later than of one that needs none (#638)") {
+    Window window;
+    for (const bool two : {true, false})
+        for (const float energy : {4.1f, 4.85f}) {
+            CAPTURE(two);
+            CAPTURE(energy);
+            auto settings = evo::testing::choosing(1, 2);
+            settings.settling = true;
+            settings.rescue_below = 0;
+            settings.bonds.two_parents = two;
+            evo::World world(settings, 1, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+            world = evo::testing::with_energy(world, 0, energy);
+            Played played(world);
+            played.pause();
+            REQUIRE(played.application().one_line());
+            const auto &founder = played.world().creatures()[0];
+            REQUIRE(founder.energy == doctest::Approx(energy));
+            played.look_at(founder.position, 60);
+            played.application().follow(founder.id);
+            played.run(1, 0);
+            played.picture(window.runtime);
+            const auto center = played.application().drawn(founder).position;
+            const float radius = settings.creature_radius * evo::line_ring_radii;
+            const auto filled = [&](float share) {
+                const float turned = 2 * std::numbers::pi_v<float> * share;
+                const auto pixel =
+                    played.camera.world_to_screen(center + kinetra::rotated(Vec2{0, -radius}, turned));
+                return window.shows_near(pixel, window.runtime.theme().colors.accent);
+            };
+            CHECK(filled(0.5f));
+            CHECK(filled(0.8f));
+            CHECK(filled(0.9f) == (!two || energy > 4.8f));
+            CHECK(filled(0.95f) == (!two || energy > 4.8f));
+        }
 }
 
 TEST_CASE("the lines of BONDS fade with the creatures and are gone at WORLD, in every view (#638)") {

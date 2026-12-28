@@ -665,9 +665,19 @@ std::string words_within(const RelationWords &name, float room) {
     return words;
 }
 
-void lay_names(RelationRow &row, const std::vector<RelationWords> &names) {
+std::optional<float> width_of_second(const std::vector<RelationWords> &names, float room) {
+    if (names.size() != 2)
+        return std::nullopt;
+    const float half = (room - name_gap) / 2, small = kinetra::text_width(words_within(names[1], half)),
+                second = small * text <= half ? small * text : small, rest = room - name_gap - second;
+    const bool fits = second <= half && kinetra::text_width(words_within(names[0], rest)) <= rest;
+    return fits ? std::optional(second) : std::nullopt;
+}
+
+void lay_names(RelationRow &row, const std::vector<RelationWords> &names, bool share = false) {
     const float right = row.bounds.right();
     float left = row.bounds.left() + relation_label;
+    const auto second = share ? width_of_second(names, right - left) : std::nullopt;
     const auto lay = [&](RelationName name) {
         name.bounds = {{left, row.bounds.top()},
                        {kinetra::text_width(name.words) * name.scale, row.bounds.size.y}};
@@ -677,11 +687,12 @@ void lay_names(RelationRow &row, const std::vector<RelationWords> &names) {
     for (std::size_t name = 0; name < names.size(); ++name) {
         const auto &[forms, ending, id, lit] = names[name];
         const auto others = "+" + std::to_string(names.size() - name);
-        const float after = name + 1 == names.size() ? 0 : name_gap + kinetra::text_width(others) * text;
+        const float after =
+            name + 1 == names.size() ? 0 : name_gap + second.value_or(kinetra::text_width(others) * text);
         const float room = right - left - after;
-        const auto words = name == 0 ? words_within(names[name], room) : forms.front() + ending;
+        const auto words = name == 0 || second ? words_within(names[name], room) : forms.front() + ending;
         const bool whole = kinetra::text_width(words) * text <= room;
-        if (name > 0 && !whole) {
+        if (name > 0 && !whole && !second) {
             lay({.words = others, .lit = true, .scale = text});
             return;
         }
@@ -697,9 +708,9 @@ std::vector<RelationRow> relation_rows(const Application &application, const Lab
         return rows;
     const auto relations = relations_of(application.world(), *creature);
     const auto add = [&](std::string_view label, std::string_view card, Color color,
-                         const std::vector<RelationWords> &names) {
+                         const std::vector<RelationWords> &names, bool share = false) {
         RelationRow row{label, card, color, panel.relations[rows.size()], {}};
-        lay_names(row, names);
+        lay_names(row, names, share);
         rows.push_back(std::move(row));
     };
     if (relations.acquainted)
@@ -715,7 +726,7 @@ std::vector<RelationRow> relation_rows(const Application &application, const Lab
         children.push_back(related(application, id, creature->role));
     if (children.empty())
         children.push_back(dim_words(creature->children > 0 ? "NONE ALIVE" : "NONE YET"));
-    add("PARENTS", "evo.lab.parents", kin_color, parents);
+    add("PARENTS", "evo.lab.parents", kin_color, parents, true);
     add("CHILDREN", "evo.lab.children", kin_color, children);
     if (relations.acquainted) {
         const auto many = relations.known.size();

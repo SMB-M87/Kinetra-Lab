@@ -8,7 +8,7 @@
 namespace evo {
 
 std::string encode(const Brain &brain, Role role, const Body &body = {}, const Temperament &temperament = {},
-                   const Mutation &mutation = {});
+                   const Mutation &mutation = {}, const Preferences &preferences = {});
 
 struct Decoded {
     Brain brain;
@@ -16,6 +16,7 @@ struct Decoded {
     Body body{};
     Temperament temperament{};
     Mutation mutation{};
+    Preferences preferences{};
 };
 
 Decoded decode(std::string_view code);

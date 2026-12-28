@@ -14,7 +14,8 @@ Duel duel_between(const std::array<Decoded, 2> &duelists) {
                                  .role = decoded.role,
                                  .body = decoded.body,
                                  .temperament = decoded.temperament,
-                                 .mutation = decoded.mutation});
+                                 .mutation = decoded.mutation,
+                                 .preferences = decoded.preferences});
         (decoded.role == Role::hunter ? duel.settings.hunters : duel.settings.founders) +=
             decoded.role == Role::hunter ? duel_hunters : duel_grazers;
     }

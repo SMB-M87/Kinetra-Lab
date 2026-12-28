@@ -89,6 +89,9 @@ class Line {
         quoted(value);
         return *this;
     }
+    Line &second_parent(const Creature &creature) {
+        return creature.second_parent ? whole("second_parent", *creature.second_parent) : *this;
+    }
     Line &crafts(std::string_view key, std::uint8_t know_how) {
         name(key);
         text_ += '[';
@@ -339,14 +342,18 @@ Observatory::Observatory(ObservationSink &sink, const World &world, std::span<co
                                  .number("youth", settings.growth.youth)
                                  .number("smallest", settings.growth.smallest)
                                  .number("slowest", settings.growth.slowest));
-    if (settings.bonds.on)
-        run.object("bonds", Line()
-                                .number("reach", settings.bonds.reach)
-                                .number("closeness", settings.bonds.closeness)
-                                .number("fire", settings.bonds.fire)
-                                .number("meal", settings.bonds.meal)
-                                .number("fading", settings.bonds.fading)
-                                .number("bond", settings.bonds.bond));
+    if (settings.bonds.on) {
+        Line bonds;
+        bonds.number("reach", settings.bonds.reach)
+            .number("closeness", settings.bonds.closeness)
+            .number("fire", settings.bonds.fire)
+            .number("meal", settings.bonds.meal)
+            .number("fading", settings.bonds.fading)
+            .number("bond", settings.bonds.bond);
+        if (settings.bonds.two_parents)
+            bonds.flag("two_parents", true).number("preference_drift", settings.bonds.preference_drift);
+        run.object("bonds", bonds);
+    }
     if (const auto *roads = world.roads()) {
         run.object("roads", Line()
                                 .text("mode", road_mode_name(settings.roads.mode))
@@ -389,6 +396,7 @@ Observatory::Observatory(ObservationSink &sink, const World &world, std::span<co
                   .text("event", "present")
                   .whole("id", creature.id)
                   .whole("parent", creature.parent)
+                  .second_parent(creature)
                   .whole("tribe", creature.tribe)
                   .text("role", role_name(creature.role))
                   .whole("generation", creature.generation)
@@ -478,6 +486,7 @@ void Observatory::lineage(const World &world) {
                   .text("event", founded ? "founded" : "born")
                   .whole("id", creature.id)
                   .whole("parent", creature.parent)
+                  .second_parent(creature)
                   .whole("tribe", creature.tribe)
                   .text("role", role_name(creature.role))
                   .whole("generation", creature.generation)
@@ -551,6 +560,7 @@ void Observatory::observation(const World &world) {
         double energy{}, generation{}, diligence{}, mutation_chance{}, mutation_strength{};
         double size{}, size_squared{}, elongation{}, boldness{}, curiosity{}, sociability{};
         double time_constant{};
+        std::array<double, preference_count> preferences{};
         std::uint64_t eaten{};
         std::uint32_t max_generation{};
         std::array<std::uint64_t, craft_count> knowing{};
@@ -573,6 +583,10 @@ void Observatory::observation(const World &world) {
         tribe.boldness += creature.temperament.boldness;
         tribe.curiosity += creature.temperament.curiosity;
         tribe.sociability += creature.temperament.sociability;
+        const auto &likes = creature.preferences;
+        const std::array genes{likes.size, likes.color, likes.diligence, likes.know_how, likes.calling};
+        for (std::size_t gene = 0; gene < genes.size(); ++gene)
+            tribe.preferences.at(gene) += genes.at(gene);
         double time_constant = 0;
         for (std::size_t unit = 0; unit < hidden_count; ++unit)
             time_constant += creature.brain.time_constant(unit);
@@ -625,6 +639,14 @@ void Observatory::observation(const World &world) {
                         static_cast<double>(tribe.cells.size()) * territory_cell * territory_cell)
                 .whole("camps", tribe.camps)
                 .whole("fires", tribe.fires);
+        if (key.second == Role::grazer && world.settings().bonds.two_parents) {
+            constexpr std::array<std::string_view, preference_count> names{"size", "color", "diligence",
+                                                                           "know_how", "calling"};
+            Line likes;
+            for (std::size_t gene = 0; gene < names.size(); ++gene)
+                likes.number(names.at(gene), tribe.preferences.at(gene) / living);
+            line.object("preferences", likes);
+        }
         write(*sink_, tribes_file, line);
         changes = {};
     }

@@ -50,11 +50,14 @@ Lines with_life(std::string words, const Story &story, std::string_view first) {
 
 Lines birth_lines(const Scene &scene) {
     const auto &story = scene.story;
-    const auto child = told_name(scene.subject_name), parent = told_name(scene.other_name);
-    if (!child.empty() && !parent.empty())
-        return {child + " is born,", parent + (story.first ? "'s first child." : "'s child.")};
-    if (!parent.empty())
-        return with_first(parent + " has a child", story, "the first here");
+    const auto child = told_name(scene.subject_name), other = told_name(scene.other_name),
+               second = told_name(scene.second_name);
+    const bool both = !other.empty() && !second.empty();
+    const auto parents = both ? other + " and " + second : other + second;
+    if (!child.empty() && !parents.empty())
+        return {child + " is born,", parents + (story.first ? "'s first child." : "'s child.")};
+    if (!parents.empty())
+        return with_first(parents + (both ? " have a child" : " has a child"), story, "the first here");
     if (child.empty() && story.first)
         return {"The first child here", "is born."};
     const std::string who = !child.empty() ? child : story.role == Role::hunter ? "A hunter" : "A child";

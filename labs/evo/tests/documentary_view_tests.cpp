@@ -75,6 +75,11 @@ evo::Scene parent_of(evo::Scene scene, std::uint32_t children) {
     return scene;
 }
 
+evo::Scene beside(evo::Scene scene, std::string second) {
+    scene.second_name = std::move(second);
+    return scene;
+}
+
 evo::Scene hunter(evo::Scene scene) {
     scene.story.role = evo::Role::hunter;
     return scene;
@@ -369,6 +374,8 @@ TEST_CASE("the caption tells every kind of story in plain words, with and withou
         {scene_of(birth, {}, "DARA"), {"Dara has a child."}},
         {scene_of(birth, "BO", "DARA"), {"Bo is born,", "Dara's child."}},
         {first(scene_of(birth, "BO", "DARA")), {"Bo is born,", "Dara's first child."}},
+        {beside(scene_of(birth, "BO", "DARA"), "CY"), {"Bo is born,", "Dara and Cy's child."}},
+        {beside(scene_of(birth, {}, "DARA"), "CY"), {"Dara and Cy have a child."}},
     };
     std::array<bool, evo::story_kinds> seen{};
     for (const auto &[scene, lines] : told) {

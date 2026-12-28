@@ -11,7 +11,8 @@
 
 namespace evo {
 namespace {
-constexpr std::string_view prefix = "EVO1-", genes_prefix = "EVO2-", mind_prefix = "EVO3-";
+constexpr std::string_view prefix = "EVO1-", genes_prefix = "EVO2-", mind_prefix = "EVO3-",
+                           choosing_prefix = "EVO4-";
 constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 constexpr int steps = 127;
 constexpr std::size_t head = 3 + 1 + 4;
@@ -68,12 +69,13 @@ int nearest_step(float value) {
 }
 
 std::string encode(const Brain &brain, Role role, const Body &body, const Temperament &temperament,
-                   const Mutation &mutation) {
+                   const Mutation &mutation, const Preferences &preferences) {
     const auto &genome = brain.genome();
     const bool mind = brain.kind() == BrainKind::mind;
+    const bool chooses = !neutral(preferences);
     std::vector<std::uint8_t> bytes;
-    if (mind)
-        bytes.push_back(static_cast<std::uint8_t>(BrainKind::mind));
+    if (mind || chooses)
+        bytes.push_back(static_cast<std::uint8_t>(brain.kind()));
     bytes.insert(bytes.end(),
                  {static_cast<std::uint8_t>(senses::count), static_cast<std::uint8_t>(hidden_count),
                   static_cast<std::uint8_t>(output_count)});
@@ -93,17 +95,17 @@ std::string encode(const Brain &brain, Role role, const Body &body, const Temper
         for (std::size_t gene = starts[group]; gene < starts[group + 1]; ++gene)
             bytes.push_back(static_cast<std::uint8_t>(static_cast<std::int8_t>(
                 scales[group] > 0 ? nearest_step(genome[gene] / scales[group]) : 0)));
-    const bool with_genes = body != Body{} || !usual(temperament) || !usual(mutation);
+    const bool with_genes = chooses || body != Body{} || !usual(temperament) || !usual(mutation);
     if (mind && !with_genes)
         bytes.push_back(0);
     if (with_genes) {
-        const auto genes = genes_of(body, temperament, mutation);
+        const auto genes = genes_of(body, temperament, mutation, preferences);
         bytes.push_back(static_cast<std::uint8_t>(genes.size()));
         for (const float gene : genes)
             put32(bytes, std::bit_cast<std::uint32_t>(gene));
     }
     put32(bytes, checksum(bytes, bytes.size()));
-    std::string code(mind ? mind_prefix : with_genes ? genes_prefix : prefix);
+    std::string code(chooses ? choosing_prefix : mind ? mind_prefix : with_genes ? genes_prefix : prefix);
     for (std::size_t at = 0; at < bytes.size(); at += 3) {
         const std::size_t count = std::min<std::size_t>(3, bytes.size() - at);
         std::uint32_t group = 0;
@@ -120,11 +122,12 @@ Decoded decode(std::string_view code) {
     for (const char c : code)
         if (c != ' ' && c != '\n' && c != '\r' && c != '\t')
             clean += c;
-    const bool mind = clean.starts_with(mind_prefix);
-    const bool with_genes = mind || clean.starts_with(genes_prefix);
+    const bool chooses = clean.starts_with(choosing_prefix),
+               with_kind = chooses || clean.starts_with(mind_prefix);
+    const bool with_genes = with_kind || clean.starts_with(genes_prefix);
     if (!with_genes && !clean.starts_with(prefix))
-        refuse("it does not start with " + std::string(prefix) + ", " + std::string(genes_prefix) + " or " +
-               std::string(mind_prefix));
+        refuse("it does not start with " + std::string(prefix) + ", " + std::string(genes_prefix) + ", " +
+               std::string(mind_prefix) + " or " + std::string(choosing_prefix));
     const std::string_view text = std::string_view(clean).substr(prefix.size());
     std::vector<std::uint8_t> bytes;
     std::uint32_t group = 0;
@@ -141,9 +144,11 @@ Decoded decode(std::string_view code) {
             group &= (1u << bits) - 1;
         }
     }
-    const std::size_t at = mind ? 1 : 0;
-    if (mind && !bytes.empty() && bytes[0] != static_cast<std::uint8_t>(BrainKind::mind))
-        refuse("its kind of brain " + std::to_string(bytes[0]) + " is not a mind");
+    const std::size_t at = with_kind ? 1 : 0;
+    const bool mind = with_kind && (bytes.empty() || bytes[0] == static_cast<std::uint8_t>(BrainKind::mind));
+    if (with_kind && !mind && !(chooses && bytes[0] == static_cast<std::uint8_t>(BrainKind::reflex)))
+        refuse("its kind of brain " + std::to_string(bytes[0]) + " is " +
+               (chooses ? "unknown" : "not a mind"));
     if (bytes.size() >= at + 3 &&
         (bytes[at] != senses::count || bytes[at + 1] != hidden_count || bytes[at + 2] != output_count))
         refuse("its brain has " + std::to_string(bytes[at]) + " senses, " + std::to_string(bytes[at + 1]) +
@@ -154,7 +159,7 @@ Decoded decode(std::string_view code) {
         refuse("its mind attends to " + std::to_string(bytes[4]) + " objects, and this program's to " +
                std::to_string(mind::attention_slots));
     const std::size_t slots = mind && bytes.size() >= 5 ? bytes[4] : 0;
-    const std::size_t brain_bytes = mind ? mind_payload(slots) : brain_payload;
+    const std::size_t brain_bytes = mind ? mind_payload(slots) : at + brain_payload;
     const std::size_t body_genes =
         with_genes && bytes.size() > brain_bytes ? std::size_t{bytes[brain_bytes]} : 0;
     const std::size_t payload = with_genes ? brain_bytes + 1 + 4 * body_genes : brain_bytes;
@@ -163,10 +168,13 @@ Decoded decode(std::string_view code) {
                std::to_string(payload + 4) + ": a part is missing or added");
     if (checksum(bytes, payload) != get32(bytes, payload))
         refuse("its checksum does not match: a character was changed");
-    if (body_genes > line_gene_count)
+    if (body_genes > line_gene_count && !chooses)
         refuse("it has " + std::to_string(body_genes) + " genes beside its brain, and this program knows " +
                std::to_string(line_gene_count));
-    const std::size_t role_at = mind ? 5 : 3;
+    if (chooses && body_genes != choosing_gene_count)
+        refuse("it has " + std::to_string(body_genes) + " genes beside its brain, and one of " +
+               std::string(choosing_prefix) + " has " + std::to_string(choosing_gene_count));
+    const std::size_t role_at = mind ? 5 : at + 3;
     if (bytes[role_at] > static_cast<std::uint8_t>(Role::hunter))
         refuse("its role " + std::to_string(bytes[role_at]) + " is unknown");
     const std::array<std::size_t, 2> reflex_group{0, gene_count};
@@ -185,9 +193,14 @@ Decoded decode(std::string_view code) {
         genes[gene] = std::bit_cast<float>(get32(bytes, brain_bytes + 1 + 4 * gene));
     const auto line = genes_from(genes);
     if (!line)
-        refuse("a gene of its body, temperament or mutation is out of its range");
+        refuse(chooses ? "a gene of its body, temperament, mutation or preferences is out of its range"
+                       : "a gene of its body, temperament or mutation is out of its range");
     return {Brain(mind ? BrainKind::mind : BrainKind::reflex, std::move(genome)),
-            static_cast<Role>(bytes[role_at]), line->body, line->temperament, line->mutation};
+            static_cast<Role>(bytes[role_at]),
+            line->body,
+            line->temperament,
+            line->mutation,
+            line->preferences};
 }
 
 }
