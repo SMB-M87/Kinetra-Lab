@@ -13,6 +13,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <map>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -340,5 +342,237 @@ TEST_CASE("a bounded habitat keeps its farthest zoom and lets a creature come as
         CHECK(limits.minimum == doctest::Approx(fit / 2));
         CHECK(limits.maximum ==
               doctest::Approx(std::max(fit, evo::closest_zoom(application.world().settings(), viewport))));
+    }
+}
+
+namespace {
+struct Outside {
+    std::vector<std::pair<int, int>> revealed;
+    std::uint64_t life{};
+    bool operator==(const Outside &) const = default;
+};
+
+Outside outside_of(const evo::World &world) {
+    Outside found{.revealed = {}, .life = pulse(world)};
+    for (const auto cell : world.open_terrain()->revealed())
+        found.revealed.emplace_back(cell.row, cell.column);
+    return found;
+}
+
+evo::World far_apart(Vec2 one, Vec2 other) {
+    auto settings = bare(2, 0);
+    settings.habitat = evo::Habitat::open;
+    const std::vector<evo::Founder> founders{{steady(0, 0), 0}, {steady(0, 0), 1}};
+    return with_creature_at(with_creature_at(evo::World{settings, 3, founders}, 0, one), 1, other);
+}
+
+bool inside(std::span<const Vec2> outline, Vec2 point) {
+    bool left = false, right = false;
+    for (std::size_t corner = 0; corner < outline.size(); ++corner) {
+        const auto from = outline[corner], to = outline[(corner + 1) % outline.size()];
+        const float side = kinetra::cross(to - from, point - from);
+        left = left || side > -0.01f;
+        right = right || side < 0.01f;
+    }
+    return left != right;
+}
+
+bool drawn_at(const evo::TribeTerritory &land, Vec2 point) {
+    return std::ranges::any_of(land.whole, [&](const auto &area) { return area.overlaps({point, point}); }) ||
+           std::ranges::any_of(land.pieces,
+                               [&](const auto &piece) { return inside(piece.outline(), point); });
+}
+}
+
+TEST_CASE("one tap on WORLD changes nothing in a paused world, with and without motion (#630)") {
+    evo::WorldSettings growing;
+    growing.habitat = evo::Habitat::open;
+    growing.ecology = evo::Ecology::flow;
+    growing.founders = 12;
+    const std::vector<evo::Founder> founders{{chaser(), 0}};
+    for (const bool plants : {false, true})
+        for (const bool calm : {true, false}) {
+            CAPTURE(plants);
+            CAPTURE(calm);
+            Watched watched(plants ? evo::World(growing, 7, founders) : evo::stored_open_world());
+            watched.application.calm = calm;
+            REQUIRE((watched.application.world().plants() != nullptr) == plants);
+            const auto before = outside_of(watched.application.world());
+            watched.ask(evo::ZoomLevel::world);
+            watched.pass(3);
+            REQUIRE(watched.level() == evo::ZoomLevel::world);
+            const auto after = outside_of(watched.application.world());
+            CHECK(after.revealed.size() == before.revealed.size());
+            CHECK(after.life == before.life);
+        }
+}
+
+TEST_CASE("looking around at CAMP explores the ground, and at WORLD it does not (#630)") {
+    for (const auto level : {evo::ZoomLevel::camp, evo::ZoomLevel::world}) {
+        CAPTURE(evo::zoom_level_label(level));
+        Watched watched(evo::stored_open_world());
+        watched.ask(level);
+        watched.pass(3);
+        const auto before = outside_of(watched.application.world());
+        evo::Commands look;
+        look.look_at = evo::explored_land(watched.application.world()).max + Vec2{900, 900};
+        watched.application.advance(1.0 / 60, look, watched.camera);
+        watched.pass(3);
+        CHECK((outside_of(watched.application.world()) == before) == (level == evo::ZoomLevel::world));
+    }
+}
+
+TEST_CASE("each tribe keeps its land however far apart the tribes live (#630)") {
+    for (const float away : {40.f, 300.f, 700.f, 3000.f}) {
+        CAPTURE(away);
+        const Vec2 near{1, 2}, far{away, away};
+        const auto lands = evo::territories(far_apart(near, far));
+        CHECK(lands.tribes.size() == 2);
+        CHECK(lands.holder(near) == std::uint8_t{0});
+        CHECK(lands.holder(far) == std::uint8_t{1});
+    }
+}
+
+TEST_CASE("the border of each tribe's land closes around its heart (#630)") {
+    const auto lands = evo::territories(evo::stored_open_world());
+    REQUIRE(lands.tribes.size() >= 2);
+    for (const auto &land : lands.tribes) {
+        CAPTURE(int{land.tribe});
+        std::map<std::pair<long, long>, int> ends;
+        for (const auto &[from, to] : land.border)
+            for (const auto end : {from, to})
+                ++ends[{std::lround(end.x * 100), std::lround(end.y * 100)}];
+        CHECK_FALSE(ends.empty());
+        CHECK(std::ranges::none_of(ends, [](const auto &end) { return end.second % 2 != 0; }));
+        CHECK(lands.holder(land.heart) == land.tribe);
+        CHECK(drawn_at(land, land.heart + Vec2{0.05f, 0.03f}));
+    }
+}
+
+TEST_CASE("no spot is drawn as the land of two tribes (#630)") {
+    const auto lands = evo::territories(evo::stored_open_world());
+    REQUIRE(lands.tribes.size() >= 2);
+    const float cell = lands.influence.front().strength.cell_size();
+    int shared = 0;
+    for (std::size_t one = 0; one < lands.tribes.size(); ++one)
+        for (std::size_t other = one + 1; other < lands.tribes.size(); ++other)
+            for (const auto &piece : lands.tribes[one].pieces)
+                for (const auto &rival : lands.tribes[other].pieces) {
+                    if (kinetra::distance(piece.corners[0], rival.corners[0]) > 1.5f * cell)
+                        continue;
+                    auto box = kinetra::Aabb{piece.corners[0], piece.corners[0]};
+                    for (const auto corner : piece.outline())
+                        box = box.merged({corner, corner});
+                    const auto step = (box.max - box.min) / 16;
+                    for (int row = 0; row < 16; ++row)
+                        for (int column = 0; column < 16; ++column) {
+                            const auto at = box.min + Vec2{(static_cast<float>(column) + 0.5f) * step.x,
+                                                           (static_cast<float>(row) + 0.5f) * step.y};
+                            if (!inside(piece.outline(), at) || !inside(rival.outline(), at))
+                                continue;
+                            if (shared++ == 0)
+                                MESSAGE("tribes " << int{lands.tribes[one].tribe} << " and "
+                                                  << int{lands.tribes[other].tribe} << " both at " << at.x
+                                                  << ", " << at.y);
+                        }
+                }
+    CHECK(shared == 0);
+}
+
+TEST_CASE("the line to a neighbor points at it, whichever way the creature faces it (#630)") {
+    const std::vector<evo::Founder> founders{{steady(0, 0), 0}, {steady(0, 0), 0}};
+    const auto alone = with_creature_at(evo::World{bare(2, 0), 3, founders}, 0, {0, 0});
+    constexpr float sector = kinetra::radians(360.f / static_cast<float>(evo::senses::sectors));
+    for (std::size_t turn = 0; turn < evo::senses::sectors; ++turn) {
+        CAPTURE(turn);
+        const auto facing = alone.creatures()[0].facing;
+        const auto there = kinetra::rotated(facing, sector * (static_cast<float>(turn) + 0.3f)) * 2.f;
+        const auto world = with_creature_at(alone, 1, there);
+        const auto &creature = world.creatures()[0];
+        const auto rays = evo::sense_rays(world, creature, creature.position, creature.facing);
+        int lines = 0;
+        for (const auto &ray : rays) {
+            if (ray.kind != evo::SenseRayKind::neighbor)
+                continue;
+            ++lines;
+            const auto along = kinetra::normalized(ray.to - ray.from);
+            CHECK(kinetra::dot(along, kinetra::normalized(there)) > 0.9f);
+            CHECK(kinetra::distance(ray.to, there) < 2 * world.settings().creature_radius);
+        }
+        CHECK(lines == 1);
+    }
+}
+
+TEST_CASE("WORLD lets go of the followed creature for as long as it lasts, and CREATURE leads back (#630)") {
+    Watched watched(evo::stored_open_world());
+    auto &application = watched.application;
+    const auto chosen = application.world().creatures().back().id;
+    application.follow(chosen);
+    watched.ask(evo::ZoomLevel::creature);
+    watched.pass(3);
+    watched.ask(evo::ZoomLevel::world);
+    watched.pass(3);
+    const auto place = watched.camera.position;
+    application.time().set_paused(false);
+    watched.pass(0.5);
+    CHECK(watched.camera.position == place);
+    CHECK(watched.level() == evo::ZoomLevel::world);
+    application.time().set_paused(true);
+    REQUIRE(application.selected());
+    CHECK(application.selected()->id == chosen);
+    watched.ask(evo::ZoomLevel::creature);
+    watched.pass(3);
+    REQUIRE(application.selected());
+    CHECK(application.selected()->id == chosen);
+    CHECK(kinetra::distance(watched.camera.position, application.drawn(*application.selected()).position) <
+          0.01f);
+}
+
+TEST_CASE("a second tap on WORLD brings a view that was moved away back to the land (#630)") {
+    Watched watched(evo::stored_open_world());
+    watched.ask(evo::ZoomLevel::world);
+    watched.pass(3);
+    const auto place = watched.camera.position;
+    const float zoom = watched.camera.pixels_per_unit;
+    evo::Commands look;
+    look.look_at = place + Vec2{400, -300};
+    watched.application.advance(1.0 / 60, look, watched.camera);
+    REQUIRE(kinetra::distance(watched.camera.position, place) > 100);
+    watched.ask(evo::ZoomLevel::world);
+    watched.pass(3);
+    CHECK_FALSE(watched.application.gliding());
+    CHECK(kinetra::distance(watched.camera.position, place) < 0.01f);
+    CHECK(watched.camera.pixels_per_unit == zoom);
+}
+
+TEST_CASE("a glide ends at the same view at every frame rate (#630)") {
+    for (const auto level : evo::zoom_levels) {
+        CAPTURE(evo::zoom_level_label(level));
+        Watched smooth(evo::stored_open_world()), slow(evo::stored_open_world());
+        smooth.ask(level);
+        smooth.pass(3);
+        slow.ask(level);
+        for (int frame = 0; frame < 6; ++frame)
+            slow.application.advance(0.5, {}, slow.camera);
+        CHECK_FALSE(slow.application.gliding());
+        CHECK(slow.camera.pixels_per_unit == smooth.camera.pixels_per_unit);
+        CHECK(kinetra::distance(slow.camera.position, smooth.camera.position) < 0.001f);
+    }
+}
+
+TEST_CASE("each level is reached in the smallest and the largest window (#630)") {
+    for (const auto viewport : {Vec2{240, 240}, Vec2{320, 568}, Vec2{3840, 2160}, Vec2{7680, 1000}}) {
+        CAPTURE(viewport.x);
+        Watched watched(evo::stored_open_world(), viewport);
+        watched.application.calm = true;
+        const auto limits = watched.application.zoom_limits(viewport);
+        for (const auto level : evo::zoom_levels) {
+            CAPTURE(evo::zoom_level_label(level));
+            watched.ask(level);
+            watched.pass(0.05);
+            CHECK(watched.level() == level);
+            CHECK(watched.camera.pixels_per_unit >= limits.minimum);
+            CHECK(watched.camera.pixels_per_unit <= limits.maximum);
+        }
     }
 }
