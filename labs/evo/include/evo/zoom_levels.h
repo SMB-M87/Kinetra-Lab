@@ -26,6 +26,8 @@ struct ZoomShares {
 };
 inline constexpr float explained_share = 0.25f;
 ZoomShares zoom_shares(float pixels_per_unit);
+inline constexpr float camp_light_pixels = 2.5f, fire_light_pixels = 14;
+float camp_light_reach(bool burns);
 ZoomLevel zoom_level_at(float pixels_per_unit);
 
 float closest_zoom(const WorldSettings &settings, kinetra::Vec2 viewport);

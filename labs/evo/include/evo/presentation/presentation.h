@@ -31,16 +31,12 @@
 namespace evo {
 
 struct Caption;
+class HandMenu;
 
-PlayAction tool_action(HandTool tool);
 enum class DroughtLook : std::uint8_t { frame, wash, quiet };
 inline constexpr DroughtLook drought_look = DroughtLook::frame;
-enum class PackLook : std::uint8_t { figures, number, hint };
-inline constexpr PackLook pack_look = PackLook::figures;
 inline constexpr float hold_ring_from = 0.25f;
 void draw_hold_ring(kinetra::Runtime &runtime, kinetra::Vec2 at, float share);
-bool on_tool_name(const HandControls &controls, const kinetra::ui::Theme &theme, kinetra::Vec2 viewport,
-                  kinetra::Vec2 at);
 const kinetra::Bindings<PlayAction> &bindings();
 HandControls touch_controls();
 
@@ -153,11 +149,6 @@ inline constexpr float statistics_sheet_share = 1.f / 3;
 std::optional<StatisticsSheet>
 statistics_sheet(const Application &application, kinetra::Vec2 viewport, const HandControls *controls,
                  const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
-HandToolbar placed_hand(const Application &application, kinetra::Vec2 viewport,
-                        const HandControls *controls = nullptr,
-                        const kinetra::ui::Theme &theme = kinetra::ui::default_theme());
-HandToolbar placed_hand(const Application &application, kinetra::Vec2 viewport, const HandControls *controls,
-                        const kinetra::ui::Theme &theme, const std::optional<StatisticsSheet> &sheet);
 inline constexpr float stats_button_width = 48;
 kinetra::ui::Rect stats_button(bool debug, kinetra::GifButton gif = kinetra::GifButton::hidden);
 kinetra::ui::Rect stats_button(const Application &application);
@@ -269,11 +260,10 @@ kinetra::SettingsOverlay make_settings(Application &application, kinetra::Access
 
 void render(kinetra::Runtime &runtime, Application &application, kinetra::SceneView view, TerrainLook &look,
             const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
-            kinetra::ui::FrameState &census, const kinetra::Input &input,
-            std::optional<std::string_view> name_draft = std::nullopt, bool explaining = false,
+            kinetra::ui::FrameState &census, std::optional<std::string_view> name_draft = std::nullopt,
             const std::function<void(const kinetra::Camera2D &)> &on_top = {},
             const HandControls *controls = nullptr, std::optional<LiveRule> chosen_rule = std::nullopt,
-            const Caption *caption = nullptr);
+            const Caption *caption = nullptr, const HandMenu *hand = nullptr);
 
 struct LiveObject {
     std::size_t entry{};
@@ -289,6 +279,6 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
                     const kinetra::SceneCamera &eye, TerrainLook &look, bool naming,
                     std::vector<LiveObject> *live = nullptr, const HandControls *controls = nullptr,
-                    const Caption *caption = nullptr);
+                    const Caption *caption = nullptr, const HandMenu *hand = nullptr);
 
 }

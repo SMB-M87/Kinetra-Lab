@@ -73,8 +73,6 @@ std::vector<Rect> obstacles(const Application &application, Vec2 viewport, const
     if (touched(controls)) {
         const auto thumbs = controls->areas(theme);
         taken.insert(taken.end(), thumbs.begin(), thumbs.end());
-    } else {
-        taken.push_back(rect_of(placed_hand(application, viewport, controls, theme, sheet).bounds()));
     }
     return taken;
 }

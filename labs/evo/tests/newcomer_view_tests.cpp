@@ -13,6 +13,7 @@
 #include "evo/presentation/theme.h"
 #include "evo/saves.h"
 
+#include "hand_session.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/storage.h"
 #include "kinetra_lab/testing/scene_views.h"
@@ -249,23 +250,25 @@ TEST_CASE("a world without newcomers shows no panel, no name and no card (#615)"
     CHECK_FALSE(play.session->end_screen());
 }
 
-TEST_CASE("the panel lies free of the map, the hand, the toolbar, the sheets and the followed creature, "
+TEST_CASE("the panel lies free of the map, the hand's menu, the sheets and the followed creature, "
           "narrow and wide, by mouse and finger (#615)") {
     const auto chrome = [](std::string_view card) {
         return card.starts_with("evo.hud.") || card.starts_with("evo.hand.") ||
                card.starts_with("evo.lab.") || card == "evo.overlay.legend";
     };
-    for (const auto viewport : windows)
-        for (const std::size_t lines : {1u, 2u, 4u})
+    for (const std::size_t lines : {1u, 2u, 4u}) {
+        std::vector<std::string> names{"YARA", std::string(24, 'W'), "Zed", "SAMI"};
+        names.resize(lines);
+        const auto world = with_lines(names, graduate());
+        for (const auto viewport : windows)
             for (const bool touch : {false, true}) {
-                std::vector<std::string> names{"YARA", std::string(24, 'W'), "Zed", "SAMI"};
-                names.resize(lines);
-                Play play(with_lines(names, graduate()), viewport);
+                Play play(world, viewport);
                 auto &application = play.application();
                 application.time().set_paused(true);
                 application.follow(application.world().arrivals()[0]->first);
                 if (touch)
-                    play.input.touch_tap(1, viewport / 2 + Vec2{0, 40});
+                    evo::testing::wake_touch(*play.session, play.input, play.camera,
+                                             viewport / 2 + Vec2{0, 40});
                 play.frames(2);
                 for (const bool lab : {false, true})
                     for (const bool folded : {false, true})
@@ -280,12 +283,13 @@ TEST_CASE("the panel lies free of the map, the hand, the toolbar, the sheets and
                             application.map_folded = folded;
                             application.statistics = statistics;
                             application.overlays.territory = lab;
-                            play.frames(2);
+                            play.frames(1);
                             const auto panel = play.rect(panel_card);
                             if (!lab && !statistics) {
                                 REQUIRE_MESSAGE(panel, "the panel shows in play");
                                 CHECK(play.rect("evo.hud.map"));
-                                CHECK(play.rect(touch ? "evo.hand.food_button" : "evo.hand.toolbar"));
+                                evo::testing::open_hand(*play.session, play.input, play.camera, viewport / 2);
+                                CHECK(play.rect("evo.hand.menu"));
                             }
                             if (!panel)
                                 continue;
@@ -302,6 +306,7 @@ TEST_CASE("the panel lies free of the map, the hand, the toolbar, the sheets and
                             CHECK(play.explained());
                         }
             }
+    }
 }
 
 TEST_CASE("a click or a tap on a line in the panel goes to the one that carries its name, and nothing falls "
@@ -337,7 +342,7 @@ TEST_CASE("a click or a tap on a line in the panel goes to the one that carries 
                 CHECK(play.world().tally().scattered == 0);
                 play.input.move_to(panel->bounds.center()).click(kinetra::MouseButton::right);
                 play.frames(1);
-                CHECK(play.world().tally().scattered == 0);
+                CHECK_FALSE(play.rect("evo.hand.menu"));
             }
 }
 
@@ -571,7 +576,10 @@ TEST_CASE("a press on a line's name follows the one that carries it, at every zo
                 for (const auto at : presses) {
                     CAPTURE(at.x);
                     CAPTURE(at.y);
-                    REQUIRE_FALSE(evo::on_body(application, kinetra::SceneCamera{play.camera, {}}, at));
+                    REQUIRE(
+                        std::ranges::none_of(application.world().creatures(), [&](const evo::Creature &each) {
+                            return evo::on_body(application, kinetra::SceneCamera{play.camera, {}}, at, each);
+                        }));
                     const auto camera = play.camera;
                     if (touch)
                         play.input.touch_tap(1, at);
@@ -639,17 +647,20 @@ TEST_CASE("a name under the map, the hand or a sheet leaves the press to them (#
                 application.time().set_paused(true);
                 application.statistics = card == "evo.hud.statistics";
                 if (touch)
-                    play.input.touch_tap(1, viewport / 2 + Vec2{0, 40});
+                    evo::testing::wake_touch(*play.session, play.input, play.camera,
+                                             viewport / 2 + Vec2{0, 40});
                 play.frames(2);
                 application.clear_selection();
-                const auto over = play.button(card != "hand" ? card
-                                              : touch        ? "evo.hand.food_button"
-                                                             : "evo.hand.toolbar")
-                                      .center();
                 const auto name = play.button("evo.newcomer.name").center();
+                const bool hand = card == "hand";
+                if (hand)
+                    evo::testing::open_hand(*play.session, play.input, play.camera,
+                                            viewport / 2 + Vec2{0, 40});
+                const auto over = play.button(hand ? "evo.hand.menu" : card).center();
                 play.camera.position += play.camera.screen_to_world(name) - play.camera.screen_to_world(over);
                 play.frames(1);
                 REQUIRE(evo::pressed_name(application, kinetra::SceneCamera{play.camera, {}}, over, 0));
+                REQUIRE(evo::testing::hand_open(*play.session) == hand);
                 if (touch)
                     play.input.touch_tap(1, over);
                 else

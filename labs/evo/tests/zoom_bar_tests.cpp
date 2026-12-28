@@ -9,6 +9,7 @@
 #include "evo/presentation/theme.h"
 #include "evo/presentation/zoom_bar.h"
 #include "evo/zoom_levels.h"
+#include "hand_session.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/storage.h"
 #include "kinetra_lab/testing/scene_views.h"
@@ -434,4 +435,249 @@ TEST_CASE("the bar of levels and the panel's rows of who is who leave each other
         }
     CHECK(with_rows > 12);
     CHECK(together > 6);
+}
+
+namespace {
+constexpr std::array hand_screens{std::pair{Vec2{1280, 800}, false}, std::pair{Vec2{390, 844}, true}};
+
+void set_hands(Play &play, bool touch, Vec2 camera) {
+    if (touch)
+        evo::testing::wake_touch(*play.session, play.input, play.camera, play.camera.viewport / 2);
+    play.application().clear_selection();
+    play.camera.position = camera;
+    play.camera.pixels_per_unit = 30;
+    play.frames(2);
+}
+
+int charges(const evo::Application &application) {
+    int left = 0;
+    for (const auto tool : evo::hand_tools)
+        left += application.charges().left(tool);
+    return left;
+}
+}
+
+TEST_CASE("a press on the bar of levels opens no hand's menu, by either button of the mouse, by a tap and by "
+          "a finger that rests on it (#694, #630)") {
+    for (const auto &[viewport, touch] : hand_screens) {
+        CAPTURE(touch);
+        Play play(evo::stored_open_world(), viewport);
+        set_hands(play, touch, play.camera.position);
+        for (const auto card : level_cards) {
+            CAPTURE(card);
+            const auto cell = play.rect(card);
+            REQUIRE(cell);
+            evo::testing::open_hand(*play.session, play.input, play.camera, cell->center());
+            CHECK_FALSE(evo::testing::hand_open(*play.session));
+            play.press(play.rect(card).value().center(), touch);
+            CHECK(play.application().gliding());
+            CHECK_FALSE(evo::testing::hand_open(*play.session));
+            play.glide();
+            CHECK_FALSE(evo::testing::hand_open(*play.session));
+        }
+        const auto bar = play.rect("evo.zoom.bar");
+        REQUIRE(bar);
+        play.press(bar->corner + Vec2{1, 1}, touch);
+        CHECK_FALSE(evo::testing::hand_open(*play.session));
+        CHECK(charges(play.application()) ==
+              static_cast<int>(evo::hand_tools.size()) * evo::HandCharges::full);
+    }
+}
+
+TEST_CASE(
+    "with the hand's menu open a press on the bar of levels glides, closes no menu and uses no tool, by "
+    "mouse and by finger (#694, #630)") {
+    for (const auto &[viewport, touch] : hand_screens) {
+        CAPTURE(touch);
+        Play play(evo::stored_open_world(), viewport);
+        const auto stands = play.application().world().camps().front().center;
+        for (std::size_t level = 0; level < level_cards.size(); ++level) {
+            CAPTURE(level);
+            set_hands(play, touch, stands);
+            evo::testing::open_hand(*play.session, play.input, play.camera, viewport * 0.4f);
+            const auto menu = play.rect("evo.hand.menu"), cell = play.rect(level_cards[level]);
+            REQUIRE(menu);
+            REQUIRE(cell);
+            REQUIRE_FALSE(menu->contains(cell->center()));
+            play.press(cell->center(), touch);
+            CHECK(play.application().gliding());
+            CHECK(play.rect("evo.hand.menu") == menu);
+            const auto edge = play.rect("evo.zoom.bar").value().corner + Vec2{1, 1};
+            play.press(edge, touch);
+            CHECK(play.rect("evo.hand.menu") == menu);
+            CHECK(play.application().touched().empty());
+            CHECK(charges(play.application()) ==
+                  static_cast<int>(evo::hand_tools.size()) * evo::HandCharges::full);
+            play.glide();
+            evo::testing::close_hand(*play.session, play.input, play.camera);
+        }
+    }
+}
+
+TEST_CASE("the hand's menu opened beside the bar of levels does not cover it, in PLAY and LAB, on a desktop "
+          "and on a phone (#694, #630)") {
+    for (const auto &[viewport, touch] : hand_screens) {
+        CAPTURE(touch);
+        Play play(evo::stored_open_world(), viewport);
+        const auto stands = play.application().world().camps().front().center;
+        for (const bool lab : {false, true}) {
+            CAPTURE(lab);
+            play.application().set_view(lab ? evo::View::lab : evo::View::play);
+            play.application().rules_open = false;
+            set_hands(play, touch, stands);
+            const auto bar = play.rect("evo.zoom.bar");
+            REQUIRE(bar);
+            const std::array places{Vec2{bar->left() - 8, bar->center().y}, Vec2{bar->left() - 8, bar->top()},
+                                    Vec2{bar->left() - 90, bar->bottom()},
+                                    Vec2{bar->center().x, bar->top() - 8}};
+            int opened = 0;
+            for (const auto place : places) {
+                CAPTURE(place.x);
+                CAPTURE(place.y);
+                evo::testing::open_hand(*play.session, play.input, play.camera, place);
+                const auto menu = play.rect("evo.hand.menu");
+                if (!menu)
+                    continue;
+                ++opened;
+                CHECK_FALSE(overlap(*menu, play.rect("evo.zoom.bar").value()));
+                evo::testing::close_hand(*play.session, play.input, play.camera);
+            }
+            CHECK(opened >= 3);
+        }
+    }
+}
+
+TEST_CASE(
+    "while the view zooms out and in the hand's menu holds still, and it closes once its place leaves the "
+    "window (#694, #630)") {
+    for (const auto &[viewport, touch] : hand_screens) {
+        CAPTURE(touch);
+        Play play(evo::stored_open_world(), viewport);
+        set_hands(play, touch, play.application().world().camps().front().center);
+        const Vec2 at = viewport * 0.4f;
+        const auto place = play.camera.screen_to_world(at);
+        evo::testing::open_hand(*play.session, play.input, play.camera, at);
+        const auto menu = play.rect("evo.hand.menu");
+        REQUIRE(menu);
+        const auto zoom = [&](int step, bool closer) {
+            if (!touch) {
+                play.input.scroll(closer ? 6.f : -6.f);
+                play.frames(1);
+                return;
+            }
+            const Vec2 middle{viewport.x / 2, viewport.y * 0.2f}, narrow{30, 0}, wide{150, 0};
+            const std::int64_t first = 100 + 2 * step, second = first + 1;
+            const auto from = closer ? narrow : wide, to = closer ? wide : narrow;
+            play.input.touch_down(first, middle - from).touch_down(second, middle + from);
+            play.frames(1);
+            for (const float share : {0.5f, 1.f}) {
+                const auto reach = kinetra::lerp(from, to, share);
+                play.input.touch_move(first, middle - reach).touch_move(second, middle + reach);
+                play.frames(1);
+            }
+            play.input.touch_up(first).touch_up(second);
+            play.frames(1);
+        };
+        play.input.move_to(at);
+        int step = 0;
+        for (; step < 20 && play.camera.pixels_per_unit > evo::creatures_gone_zoom; ++step) {
+            zoom(step, false);
+            CHECK(play.rect("evo.hand.menu") == menu);
+        }
+        CHECK(play.camera.pixels_per_unit <= evo::creatures_gone_zoom);
+        const auto in_window = [&] {
+            return ui::Rect{{}, viewport}.contains(play.camera.world_to_screen(place));
+        };
+        for (const int most = step + 6; step < most && in_window(); ++step) {
+            CHECK(play.rect("evo.hand.menu") == menu);
+            zoom(step, true);
+        }
+        CHECK(play.camera.pixels_per_unit > evo::creatures_gone_zoom);
+        CHECK(play.shows("evo.hand.menu") == in_window());
+        play.camera.position.x += play.camera.world_length(2 * viewport.x);
+        play.frames(1);
+        CHECK_FALSE(play.shows("evo.hand.menu"));
+    }
+}
+
+TEST_CASE(
+    "on a low phone in LAB, where a creature's panel leaves no room for both, the bar of levels gives way "
+    "to the hand's menu and comes back when it closes (#694, #630)") {
+    Play play(evo::stored_open_world(), {844, 390});
+    play.application().set_view(evo::View::lab);
+    play.application().rules_open = play.application().map_folded = false;
+    const Vec2 place{700, 100};
+    const auto stands = play.application().world().camps().front().center;
+    set_hands(play, true, stands);
+    play.application().follow(play.application().world().creatures()[0].id);
+    play.frames(2);
+    REQUIRE(play.shows("evo.lab.panel"));
+    const auto bar = play.rect("evo.zoom.bar");
+    REQUIRE(bar);
+    evo::testing::open_hand(*play.session, play.input, play.camera, place);
+    const auto menu = play.rect("evo.hand.menu");
+    REQUIRE(menu);
+    CHECK(overlap(*menu, *bar));
+    CHECK_FALSE(play.shows("evo.zoom.bar"));
+    const Vec2 below{bar->center().x, menu->bottom() + 8};
+    REQUIRE(bar->contains(below));
+    const float zoom = play.camera.pixels_per_unit;
+    evo::testing::hold(*play.session, play.input, play.camera, 73, below);
+    CHECK_MESSAGE(play.shows("evo.hand.menu"), "the land is free where the bar gave way");
+    CHECK(play.rect("evo.hand.menu") != menu);
+    play.press(below, true);
+    CHECK_FALSE(play.shows("evo.hand.menu"));
+    evo::testing::open_hand(*play.session, play.input, play.camera, place);
+    REQUIRE(play.rect("evo.hand.menu") == menu);
+    play.press(below, true);
+    CHECK_MESSAGE(play.camera.pixels_per_unit == zoom, "no level hides there");
+    evo::testing::open_hand(*play.session, play.input, play.camera, place);
+    play.press(place, true);
+    CHECK_FALSE(play.shows("evo.hand.menu"));
+    CHECK(play.rect("evo.zoom.bar") == bar);
+}
+
+TEST_CASE(
+    "in LAB the menu of a clicked creature opens beside its panel with who is who, and a press on such a "
+    "row, on a name or beside it, closes no menu and falls through to nothing (#694, #638)") {
+    const auto friends = evo::testing::family_and_friends(true, 12, true);
+    for (const auto viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 720}, Vec2{1280, 800}}) {
+        const bool touch = viewport.x < 1000;
+        CAPTURE(viewport.x);
+        Play play(friends, viewport);
+        auto &application = play.application();
+        application.set_view(evo::View::lab);
+        application.lab_tab = evo::LabTab::goal;
+        application.rules_open = false;
+        const auto &clicked = application.world().creatures()[0];
+        set_hands(play, touch, clicked.position);
+        play.press(play.camera.world_to_screen(clicked.position), touch);
+        play.frames(2);
+        REQUIRE(application.selected());
+        const auto chosen = application.selected()->id;
+        CHECK(chosen == clicked.id);
+        const auto panel = play.rect("evo.lab.panel"), menu = play.rect("evo.hand.menu");
+        REQUIRE(panel);
+        REQUIRE(menu);
+        CHECK_FALSE(overlap(*menu, *panel));
+        int names = 0;
+        for (const auto card : {"evo.lab.knows", "evo.lab.children", "evo.lab.parents", "evo.lab.partner"}) {
+            CAPTURE(card);
+            const auto row = play.rect(card);
+            REQUIRE(row);
+            play.press({row->right() - 1, row->center().y}, touch);
+            CHECK(application.selected());
+            CHECK(play.rect("evo.hand.menu") == menu);
+            const auto before = application.selected()->id;
+            play.press({row->left() + 70, row->center().y}, touch);
+            REQUIRE(application.selected());
+            names += application.selected()->id != before;
+            CHECK(play.rect("evo.hand.menu") == menu);
+            application.follow(chosen);
+            play.frames(2);
+        }
+        CHECK(names >= 1);
+        CHECK(application.touched().empty());
+        CHECK(charges(application) == static_cast<int>(evo::hand_tools.size()) * evo::HandCharges::full);
+    }
 }

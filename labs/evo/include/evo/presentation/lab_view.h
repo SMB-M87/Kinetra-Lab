@@ -75,6 +75,7 @@ std::optional<LabPanel> lab_panel(const Application &application, kinetra::Vec2 
 std::optional<LabPanel> lab_panel(const Application &application, kinetra::Vec2 viewport,
                                   const HandControls *controls, const kinetra::ui::Theme &theme,
                                   const std::optional<StatisticsSheet> &sheet);
+std::string creature_title(const Application &application, const Creature &creature);
 std::string lab_panel_title(const Application &application, const Creature &creature, float width);
 struct RelationName {
     std::string words;
