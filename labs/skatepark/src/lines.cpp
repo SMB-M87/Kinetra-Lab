@@ -170,6 +170,11 @@ std::optional<std::uint32_t> Lines::region(Vec2 place) const {
     return near ? std::optional(near->region) : std::nullopt;
 }
 
+bool Lines::any_from(Vec2 place) const {
+    return std::ranges::any_of(lines_,
+                               [region = region(place)](const Line &line) { return line.region == region; });
+}
+
 std::vector<Vec2> Lines::route(Vec2 from, Vec2 to) const {
     const auto *near = level(from) ? nullptr : nearest_level(from);
     const Vec2 start = near ? near->place : from;
