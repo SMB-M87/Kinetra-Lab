@@ -175,7 +175,8 @@ std::optional<Vec2> hand_menu_anchor(const Application &application, const kinet
 }
 
 bool place_hand_menu(const Application &application, const kinetra::SceneCamera &eye,
-                     const HandControls &controls, const ui::Theme &theme, float density, HandMenu &menu) {
+                     const HandControls &controls, const ui::Theme &theme, float density,
+                     const std::optional<Rect> &above, HandMenu &menu) {
     const auto viewport = eye.camera().viewport;
     const auto anchor = hand_menu_anchor(application, eye, menu);
     if (!anchor || !ui::inset(Rect{{}, viewport}, -window_slack).contains(*anchor))
@@ -194,6 +195,8 @@ bool place_hand_menu(const Application &application, const kinetra::SceneCamera 
     const float most = std::max(least_clear, clear_share * std::min(viewport.x, viewport.y));
     const float clear = std::clamp(reach * eye.camera().pixels_per_unit, least_clear, most);
     auto room = room_of(application, eye, controls, theme);
+    if (above)
+        room.taken.push_back(*above);
     if (const auto bar = zoom_bar(application, eye, &controls, theme)) {
         const Vec2 whole{size.width, size.height()};
         auto beside_bar = room;

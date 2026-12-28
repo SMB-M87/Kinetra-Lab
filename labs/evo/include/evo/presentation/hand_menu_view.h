@@ -25,7 +25,7 @@ std::optional<kinetra::Vec2> hand_menu_anchor(const Application &application, co
                                               const HandMenu &menu);
 bool place_hand_menu(const Application &application, const kinetra::SceneCamera &eye,
                      const HandControls &controls, const kinetra::ui::Theme &theme, float density,
-                     HandMenu &menu);
+                     const std::optional<kinetra::ui::Rect> &above, HandMenu &menu);
 std::optional<HandTool> hand_menu_line(const HandMenu &menu, kinetra::Vec2 at);
 bool on_hand_menu(const HandMenu &menu, kinetra::Vec2 at);
 

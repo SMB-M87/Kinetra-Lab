@@ -423,7 +423,8 @@ class EvoSession final : public Session {
         const bool done = std::exchange(hand_used_, false) && hand_ &&
                           (!play_tool(hand_->lit()) || application_.charges().left(hand_->lit()) == 0);
         if (hand_ && (hidden || done || application_.documentary() || application_.ended() ||
-                      !place_hand_menu(application_, eye_of(camera), controls_, theme_, density, *hand_)))
+                      !place_hand_menu(application_, eye_of(camera), controls_, theme_, density,
+                                       debug_menu(camera.viewport), *hand_)))
             hand_.reset();
     }
 

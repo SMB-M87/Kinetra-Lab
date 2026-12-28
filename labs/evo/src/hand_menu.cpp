@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <tuple>
 #include <utility>
 
 namespace evo {
@@ -97,8 +98,9 @@ Vec2 hand_menu_corner(Vec2 size, Vec2 anchor, float clear, const HandMenuRoom &r
         down.insert(down.end(), {other.bottom() + room_gap, other.top() - room_gap - size.y});
     }
     const Rect around{anchor - Vec2{clear, clear}, Vec2{clear, clear} * 2};
-    constexpr float over_panel = 1e6f, over_place = 1e5f, over_reach = 1e4f, second_choice = 8;
-    std::pair<float, Vec2> best{std::numeric_limits<float>::max(), {}};
+    constexpr float over_reach = 1e4f, second_choice = 8;
+    std::optional<std::tuple<bool, bool, int, float, float>> least;
+    Vec2 best;
     for (const float x : across)
         for (const float y : down) {
             const auto box = ui::kept_inside({{x, y}, size}, room.area);
@@ -106,17 +108,23 @@ Vec2 hand_menu_corner(Vec2 size, Vec2 anchor, float clear, const HandMenuRoom &r
             for (std::size_t side = 0; side < beside.size(); ++side)
                 cost = std::min(cost, kinetra::distance(box.corner, beside[side]) +
                                           second_choice * static_cast<float>(side));
+            int panels = 0;
+            float covered = 0;
             for (const auto &other : room.taken)
-                if (const float covered = overlap(box, other); covered > 0)
-                    cost += over_panel + covered;
-            if (box.contains(anchor))
-                cost += over_place;
-            else if (overlap(box, around) > 0)
+                if (const float shared = overlap(box, other); shared > 0) {
+                    ++panels;
+                    covered += shared;
+                }
+            const bool over_place = box.contains(anchor);
+            if (!over_place && overlap(box, around) > 0)
                 cost += over_reach - ui::distance_to(box, anchor);
-            if (cost < best.first)
-                best = {cost, box.corner};
+            const std::tuple here{panels > 0, over_place, panels, covered, cost};
+            if (!least || here < *least) {
+                least = here;
+                best = box.corner;
+            }
         }
-    return best.second;
+    return best;
 }
 
 HandMenu::HandMenu(const Application &application, const HandThing &thing, Vec2 clicked)
