@@ -537,6 +537,18 @@ TEST_CASE("the family tree draws a line from the second parent too, and gold lea
     CHECK(evo::second_lines(family, std::span(places).last(1)).empty());
 }
 
+TEST_CASE("gold leads through the second parent of a dead ancestor, and not to one whose children all died "
+          "(#638)") {
+    const std::vector<evo::Kin> family{{1, 0, {}, 50},   {2, 0, {}, 60},   {3, 0, {}, 60},
+                                       {4, 1, 0, 90, 1}, {5, 1, 0, 95, 2}, {6, 2, 3, {}}};
+    const auto places = ui::tree_rows({{0, 0}, {100, 100}}, evo::family_nodes(family));
+    REQUIRE(places.size() == family.size());
+    for (const auto &place : places) {
+        CAPTURE(place.node);
+        CHECK(place.marked == (place.node != 2 && place.node != 4));
+    }
+}
+
 TEST_CASE("the last picture stands a second, and the card takes no press for half a second more (#1206)") {
     Play play;
     play.run_out();

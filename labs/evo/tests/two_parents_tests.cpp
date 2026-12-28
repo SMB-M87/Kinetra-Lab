@@ -3,6 +3,7 @@
 #include "evo/captions.h"
 #include "evo/code.h"
 #include "evo/lineage.h"
+#include "evo/newcomer.h"
 #include "evo/observatory.h"
 #include "evo/overlays.h"
 #include "evo/relations.h"
@@ -14,13 +15,16 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <random>
+#include <set>
 #include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -661,4 +665,299 @@ TEST_CASE("half brothers are kin by either parent, and a parent that is gone sta
     CHECK(evo::relations_of(world, world.creatures()[1]).parents ==
           std::vector<evo::Relations::Parent>{{1, true}, {2, false}});
     CHECK(evo::testing::stored(restored(stored(world), {})) == stored(world));
+}
+
+namespace {
+struct Couples {
+    evo::World world;
+    std::size_t many{};
+    const evo::Creature &carrier(std::size_t couple) const { return world.creatures()[2 * couple]; }
+    const evo::Creature &mate(std::size_t couple) const { return world.creatures()[2 * couple + 1]; }
+    const evo::Creature &child(std::size_t couple) const { return world.creatures()[2 * many + couple]; }
+};
+
+Couples couples_with_children(const evo::Founder &carrier, const evo::Founder &mate, std::size_t many,
+                              evo::WorldSettings settings = choosing(0), float mate_diligence = 0.675f) {
+    settings.founders = static_cast<int>(2 * many);
+    settings.population_limit = static_cast<int>(3 * many);
+    settings.half_extents = {static_cast<float>(12 + 4 * many), 10};
+    evo::World world(settings, 1, std::vector{carrier, mate});
+    world =
+        evo::testing::with_creature_words(world, [&](std::size_t creature, std::vector<std::string> &words) {
+            const float size = (creature % 2 == 0 ? carrier : mate).body.size;
+            const auto place = static_cast<float>(creature) - static_cast<float>(many);
+            words[15] = hex(place);
+            words[16] = hex(0);
+            words[21] = hex(4.1f * size * size);
+            if (creature % 2 == 1)
+                words[23] = hex(mate_diligence);
+        });
+    std::vector<evo::testing::Friends> pairs;
+    for (std::uint32_t couple = 0; couple < many; ++couple)
+        pairs.push_back({2 * couple + 1, 2 * couple + 2});
+    Couples couples{befriended(world, pairs), many};
+    couples.world.tick();
+    REQUIRE(couples.world.creatures().size() == 3 * many);
+    for (std::size_t couple = 0; couple < many; ++couple) {
+        REQUIRE(couples.child(couple).parent == couples.carrier(couple).id);
+        REQUIRE(couples.child(couple).second_parent == couples.mate(couple).id);
+    }
+    return couples;
+}
+}
+
+TEST_CASE("a child born in a world takes every gene, diligence too, from either parent and not always from "
+          "the one that carries it (#638)") {
+    auto carrier = idle(), mate = idle();
+    carrier.body = {1, 1, 0.25f, 0};
+    mate.body = {1, 2, 0.5f, 1};
+    carrier.temperament = {0.675f, 0.5f, 0, 0.5f};
+    mate.temperament = {0.675f, 1.5f, 1, 2};
+    carrier.mutation = {0.5f, 0.25f};
+    mate.mutation = {2, 4};
+    carrier.preferences = {0.125f, 0.25f, 0.375f, 0.5f, 0.625f};
+    mate.preferences = {-0.125f, -0.25f, -0.375f, -0.5f, -0.625f};
+    constexpr std::size_t many = 30;
+    const auto couples = couples_with_children(carrier, mate, many, choosing(0), 0.25f);
+    const auto genes = [](const evo::Creature &creature) {
+        const auto &[body, temperament, likes] =
+            std::tie(creature.body, creature.temperament, creature.preferences);
+        return std::vector{body.elongation,
+                           body.hue,
+                           body.pattern,
+                           temperament.diligence,
+                           temperament.boldness,
+                           temperament.curiosity,
+                           temperament.sociability,
+                           creature.mutation.chance,
+                           creature.mutation.strength,
+                           likes.size,
+                           likes.color,
+                           likes.diligence,
+                           likes.know_how,
+                           likes.calling};
+    };
+    const auto one = genes(couples.carrier(0)), other = genes(couples.mate(0));
+    for (std::size_t gene = 0; gene < one.size(); ++gene) {
+        CAPTURE(gene);
+        REQUIRE(one[gene] != other[gene]);
+        std::size_t from_one = 0, from_other = 0;
+        for (std::size_t couple = 0; couple < many; ++couple) {
+            const float value = genes(couples.child(couple))[gene];
+            from_one += value == one[gene];
+            from_other += value == other[gene];
+        }
+        CHECK(from_one + from_other == many);
+        CHECK(from_one > 0);
+        CHECK(from_other > 0);
+    }
+}
+
+TEST_CASE("a child has the tribe, handicap and know-how of the parent that carries it, whichever that is "
+          "(#638)") {
+    auto learned = idle(0), deaf = idle(1);
+    learned.know_how = 5;
+    deaf.know_how = 2;
+    deaf.handicap = evo::Handicap::deaf;
+    for (const auto &[carrier, mate] : {std::pair{learned, deaf}, {deaf, learned}}) {
+        const auto couples = couples_with_children(carrier, mate, 1);
+        CHECK(couples.child(0).tribe == carrier.tribe);
+        CHECK(couples.child(0).handicap == carrier.handicap);
+        CHECK(couples.child(0).know_how == carrier.know_how);
+        CHECK(couples.child(0).role == evo::Role::grazer);
+    }
+}
+
+TEST_CASE(
+    "the child of the smallest and the largest is not born ready to breed, whichever carries it (#638)") {
+    auto small = idle(), large = idle();
+    small.body.size = evo::size_range[0];
+    large.body.size = evo::size_range[1];
+    for (const auto &[carrier, mate] : {std::pair{small, large}, {large, small}}) {
+        const auto couples = couples_with_children(carrier, mate, 8);
+        for (std::size_t couple = 0; couple < couples.many; ++couple) {
+            const auto &child = couples.child(couple);
+            CHECK(child.energy == doctest::Approx(4.25f));
+            CHECK(child.energy < couples.world.settings().breed_energy * child.body.size * child.body.size);
+        }
+    }
+}
+
+TEST_CASE("a child's likes drift by a tenth times its own mutation strength (#638)") {
+    constexpr std::size_t many = 60;
+    auto settings = choosing(0);
+    settings.bonds.preference_drift = evo::BondSettings{}.preference_drift;
+    for (const float strength : {0.25f, 1.f}) {
+        CAPTURE(strength);
+        auto parent = idle();
+        parent.mutation.strength = strength;
+        const auto couples = couples_with_children(parent, parent, many, settings);
+        double squares = 0;
+        for (std::size_t couple = 0; couple < many; ++couple) {
+            const auto &likes = couples.child(couple).preferences;
+            for (const float like : {likes.size, likes.color, likes.diligence, likes.know_how, likes.calling})
+                squares += static_cast<double>(like) * like;
+        }
+        const double spread = std::sqrt(squares / (5 * many)) / (0.1 * strength);
+        CHECK(spread > 0.85);
+        CHECK(spread < 1.15);
+    }
+}
+
+TEST_CASE("no child comes of a partner caught in the same tick, and the one left pays nothing (#638)") {
+    for (const bool caught : {false, true}) {
+        CAPTURE(caught);
+        auto settings = choosing(2, 4);
+        settings.hunters = 1;
+        auto hunter = idle(2);
+        hunter.role = evo::Role::hunter;
+        auto world = in_a_row(settings, {idle(0), idle(1), hunter}, std::array{4.1f, 4.1f, 1.f});
+        world = with_creature_at(world, 2, {caught ? 1.f : 9.f, 0});
+        world = befriended(world, {{1, 2}});
+        world.tick();
+        CHECK(world.tally().caught == (caught ? 1 : 0));
+        CHECK(world.tally().births == (caught ? 0 : 1));
+        const auto &carrier = world.creatures()[0];
+        REQUIRE(carrier.id == 1);
+        CHECK(carrier.children == (caught ? 0 : 1));
+        CHECK(carrier.energy == doctest::Approx(caught ? 4.1f : 3.1f).epsilon(0.001));
+    }
+}
+
+TEST_CASE("in a world that is full two that are bonded have no child and neither pays (#638)") {
+    auto world = befriended(in_a_row(choosing(2, 2), {idle()}, std::array{4.1f, 4.1f}), {{1, 2}});
+    world.tick();
+    REQUIRE(world.creatures().size() == 2);
+    for (const auto &creature : world.creatures()) {
+        CHECK(creature.energy == doctest::Approx(4.1f).epsilon(0.001));
+        CHECK(creature.children == 0);
+    }
+}
+
+TEST_CASE("a creature sent to another world brings its likes to all eight of its line, and leaves them where "
+          "one parent is enough (#638)") {
+    auto sent = couple_with_a_child().creatures()[2];
+    sent.preferences = {-1, 0.5f, 0.25f, -0.125f, 1};
+    const auto newcomer = evo::read_newcomer(evo::newcomer_text("Ada", sent));
+    CHECK(newcomer.code.starts_with("EVO4-"));
+    for (const bool two : {true, false}) {
+        CAPTURE(two);
+        auto settings = choosing(2, 40);
+        settings.bonds.two_parents = two;
+        evo::World world(settings, 1, std::vector{idle()});
+        const auto tribe = world.admit_line(newcomer.founder, newcomer.name);
+        const auto likes = two ? sent.preferences : evo::Preferences{};
+        const auto theirs = [&](const evo::World &in) {
+            return std::ranges::count_if(in.creatures(), [&](const evo::Creature &creature) {
+                return creature.tribe == tribe && creature.preferences == likes;
+            });
+        };
+        CHECK(theirs(world) == static_cast<std::ptrdiff_t>(evo::newcomer_count));
+        CHECK(theirs(restored(stored(world), {})) == static_cast<std::ptrdiff_t>(evo::newcomer_count));
+    }
+}
+
+TEST_CASE("a world stored without any bonds takes two parents when asked, and its grazers then have a child "
+          "together (#638)") {
+    auto settings = choosing(2, 3);
+    settings.bonds = {};
+    const auto before = in_a_row(settings, {idle()}, std::array{4.1f, 4.1f});
+    REQUIRE(stored(before).find("\nbonds ") == std::string::npos);
+    settings.bonds.on = settings.bonds.two_parents = true;
+    settings.rest_cost = 0;
+    auto world = befriended(restored(stored(before), settings), {{1, 2}});
+    CHECK(world.settings().bonds.two_parents);
+    world.tick();
+    REQUIRE(world.creatures().size() == 3);
+    CHECK(world.creatures()[2].second_parent == 2);
+}
+
+namespace {
+std::set<std::uint32_t> own_family(const evo::Creature &creature) {
+    return {creature.id, creature.parent, creature.second_parent.value_or(creature.parent)};
+}
+
+void check_books(const evo::World &world) {
+    std::vector<float> energies;
+    std::vector<std::int32_t> grains;
+    for (const auto &creature : world.creatures()) {
+        energies.push_back(creature.energy);
+        grains.push_back(creature.grains);
+    }
+    const auto &kept = world.plants()->ledger();
+    const auto counted = world.plants()->audited(world.food().size(), energies, grains);
+    CHECK(counted.energy_error() == 0);
+    CHECK(counted.grain_error() == 0);
+    CHECK(counted.body_grains == kept.body_grains);
+    const double bound = 1e-9 * std::max(1.0, kept.body_flowed);
+    CHECK(std::abs(counted.bodies - kept.bodies) <= bound);
+    CHECK(std::abs(counted.body_residual()) <= bound);
+}
+
+std::size_t born_of_two_in_a_life(evo::WorldSettings settings, std::uint32_t seed, int seconds) {
+    auto small = evo::Founder{evo::testing::chaser(), 0}, large = evo::Founder{evo::testing::chaser(), 1};
+    small.body.size = 0.8f;
+    large.body.size = 1.3f;
+    const auto hunter = evo::Founder{evo::testing::chaser(), 2, evo::Role::hunter};
+    evo::World world(settings, seed, std::vector{small, large, hunter});
+    std::map<std::uint32_t, evo::Creature> lived;
+    for (const auto &creature : world.creatures())
+        lived.emplace(creature.id, creature);
+    std::size_t of_two = 0;
+    for (int time = 0; time < seconds; ++time) {
+        CAPTURE(seed);
+        CAPTURE(time);
+        for (int tick = 0; tick < second; ++tick) {
+            world.tick();
+            for (const auto &creature : world.creatures()) {
+                if (!lived.emplace(creature.id, creature).second || !creature.second_parent)
+                    continue;
+                ++of_two;
+                const auto &one = lived.at(creature.parent), &other = lived.at(*creature.second_parent);
+                CHECK(one.role == evo::Role::grazer);
+                CHECK(other.role == evo::Role::grazer);
+                auto family = own_family(one);
+                family.merge(own_family(other));
+                CHECK(family.size() == own_family(one).size() + own_family(other).size());
+                CHECK(creature.generation == std::max(one.generation, other.generation) + 1);
+            }
+        }
+        if (world.plants())
+            check_books(world);
+        const auto text = stored(world);
+        CHECK(stored(restored(text, {})) == text);
+    }
+    return of_two;
+}
+
+evo::WorldSettings full_of_change() {
+    auto settings = bare(24, 3);
+    settings.population_limit = 80;
+    settings.food_at_start = 80;
+    settings.food_per_second = 30;
+    settings.flow.birth_grains = 1;
+    settings.growth.on = true;
+    settings.body_drift = settings.temperament_drift = 0.1f;
+    settings.mutation_adaptation = 0.2f;
+    settings.breed_energy = 2.5f;
+    settings.birth_energy = 1.25f;
+    settings.lifespan = 12;
+    settings.bonds.on = settings.bonds.two_parents = true;
+    settings.bonds.closeness = 0.5f;
+    settings.bonds.reach = 6;
+    return settings;
+}
+}
+
+TEST_CASE("whatever a world of two parents lives through, every child stands below two grazers who are no "
+          "family, and it can always be stored and restored (#638)") {
+    CHECK(born_of_two_in_a_life(full_of_change(), 5, 5) >= 5);
+}
+
+TEST_CASE(
+    "whatever a world of plants and two parents of unequal size lives through, its books close (#638)") {
+    auto settings = full_of_change();
+    settings.growth.on = false;
+    settings.ecology = evo::Ecology::flow;
+    CHECK(born_of_two_in_a_life(settings, 5, 5) >= 5);
 }
