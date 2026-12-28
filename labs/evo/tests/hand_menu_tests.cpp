@@ -1,0 +1,245 @@
+#include "evo/hand_menu.h"
+#include "evo/open_world.h"
+#include "test_worlds.h"
+
+#include <kinetra/view/camera.h>
+#include <kinetra/view/scene_camera.h>
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <optional>
+#include <vector>
+
+using evo::HandTarget;
+using evo::HandTool;
+using kinetra::Vec2;
+using kinetra::ui::Rect;
+
+namespace {
+bool overlap(const Rect &one, const Rect &other) {
+    return one.left() < other.right() && other.left() < one.right() && one.top() < other.bottom() &&
+           other.top() < one.bottom();
+}
+
+bool inside(const Rect &box, const Rect &area) {
+    return box.left() >= area.left() && box.top() >= area.top() && box.right() <= area.right() &&
+           box.bottom() <= area.bottom();
+}
+
+struct Screen {
+    Vec2 viewport;
+    evo::HandMenuSize size;
+    float clear{};
+    evo::HandMenuRoom room;
+};
+
+std::vector<Screen> screens() {
+    const evo::HandMenuSize by_mouse{1.5f, 36, 276, 4}, by_thumb{1.3f, 44, 239.2f, 4},
+        on_its_side{0.93f, 44, 171, 4};
+    const auto room = [](Vec2 viewport, float top, std::vector<Rect> taken) {
+        return evo::HandMenuRoom{{{6, top}, {viewport.x - 12, viewport.y - top - 6}}, std::move(taken)};
+    };
+    const Vec2 desktop{1280, 800}, phone{390, 844}, side{844, 390};
+    return {{desktop, by_mouse, 75, room(desktop, 30, {})},
+            {desktop, by_mouse, 75,
+             room(desktop, 30,
+                  {{{8, 40}, {200, 160}},
+                   {{930, 72}, {340, 640}},
+                   {{4, 752}, {420, 44}},
+                   {{8, 330}, {240, 230}}})},
+            {phone, by_thumb, 78, room(phone, 96, {})},
+            {phone, by_thumb, 78,
+             room(phone, 96, {{{8, 100}, {130, 24}}, {{0, 600}, {390, 244}}, {{23, 526}, {51, 51}}})},
+            {side, on_its_side, 78, room(side, 60, {{{23, 316}, {51, 51}}, {{8, 66}, {200, 140}}})}};
+}
+}
+
+TEST_CASE(
+    "the hand's menu stands beside every place of the window, whole, over no panel and not over the place "
+    "itself, on a desktop and on a phone (#694)") {
+    for (const auto &screen : screens()) {
+        CAPTURE(screen.viewport.x);
+        CAPTURE(screen.room.taken.size());
+        const Vec2 size{screen.size.width, screen.size.height()};
+        for (float x = 1; x < screen.viewport.x; x += screen.viewport.x / 16)
+            for (float y = 1; y < screen.viewport.y; y += screen.viewport.y / 16) {
+                CAPTURE(x);
+                CAPTURE(y);
+                const Rect box{evo::hand_menu_corner(size, {x, y}, screen.clear, screen.room), size};
+                CHECK(inside(box, screen.room.area));
+                CHECK(std::ranges::none_of(screen.room.taken,
+                                           [&](const Rect &panel) { return overlap(box, panel); }));
+                CHECK_FALSE(box.contains({x, y}));
+            }
+    }
+}
+
+TEST_CASE("the menu opens to the right of its place, and to the left where the window ends (#694)") {
+    const evo::HandMenuSize size{1.5f, 36, 276, 3};
+    const Vec2 whole{size.width, size.height()};
+    const evo::HandMenuRoom room{{{6, 30}, {1268, 764}}, {}};
+    const auto right = evo::hand_menu_corner(whole, {600, 400}, 75, room);
+    CHECK(right == Vec2{675, 400 - whole.y / 2});
+    const auto left = evo::hand_menu_corner(whole, {1200, 400}, 75, room);
+    CHECK(left == Vec2{1200 - 75 - whole.x, 400 - whole.y / 2});
+}
+
+TEST_CASE("a menu's lines lie in it under one another, large enough for a thumb, between its title and its "
+          "sentence (#694)") {
+    for (const auto &screen : screens()) {
+        CAPTURE(screen.viewport.x);
+        for (std::size_t lines = 1; lines <= evo::hand_tools.size(); ++lines) {
+            auto size = screen.size;
+            size.lines = lines;
+            const auto layout = evo::hand_menu_layout({40, 60}, size);
+            REQUIRE(layout.lines.size() == lines);
+            CHECK(layout.bounds == Rect{{40, 60}, {size.width, size.height()}});
+            float above = layout.title.bottom();
+            for (const auto &line : layout.lines) {
+                CHECK(line.top() >= above);
+                CHECK(line.size.y == size.line);
+                CHECK(inside(line, layout.bounds));
+                above = line.bottom();
+            }
+            CHECK(layout.sentence.top() >= above);
+            CHECK(inside(layout.title, layout.bounds));
+            CHECK(inside(layout.sentence, layout.bounds));
+        }
+    }
+}
+
+TEST_CASE("the menu stands still while its place moves, and steps aside only for a panel that opens over it "
+          "(#694)") {
+    evo::Application application(evo::stored_open_world());
+    evo::HandMenu menu(application, {HandTarget::ground, {1, 2}});
+    CHECK_FALSE(menu.layout());
+    const evo::HandMenuSize size{1.5f, 36, 276, 1};
+    evo::HandMenuRoom room{{{6, 30}, {1268, 764}}, {}};
+    menu.place(size, {600, 400}, 75, room);
+    REQUIRE(menu.layout());
+    const auto stands = menu.layout()->bounds;
+    for (const Vec2 anchor : {Vec2{620, 390}, Vec2{900, 700}, Vec2{40, 40}}) {
+        menu.place(size, anchor, 75, room);
+        CHECK(menu.layout()->bounds == stands);
+    }
+    room.taken.push_back({{0, 700}, {1280, 100}});
+    menu.place(size, {620, 390}, 75, room);
+    CHECK(menu.layout()->bounds == stands);
+    room.taken.push_back({{800, 72}, {440, 640}});
+    menu.place(size, {620, 390}, 75, room);
+    CHECK_FALSE(menu.layout()->bounds == stands);
+    CHECK(room.free(menu.layout()->bounds));
+}
+
+TEST_CASE("in a room too small for it the menu keeps its corner instead of jumping after its place (#694)") {
+    evo::Application application(evo::stored_open_world());
+    evo::HandMenu menu(application, {HandTarget::ground, {1, 2}});
+    const evo::HandMenuSize size{1, 44, 184, 3};
+    const evo::HandMenuRoom room{{{6, 30}, {200, 150}}, {{{0, 100}, {212, 80}}}};
+    menu.place(size, {100, 90}, 40, room);
+    REQUIRE(menu.layout());
+    const auto stands = menu.layout()->bounds;
+    menu.place(size, {30, 140}, 40, room);
+    CHECK(menu.layout()->bounds == stands);
+}
+
+TEST_CASE(
+    "a click hits a creature's body first, then a name, then the camp, then who is near, then the ground "
+    "(#694)") {
+    auto settings = evo::testing::bare(2, 0);
+    settings.settling = true;
+    settings.material_per_second = 4;
+    settings.crafts = 1;
+    settings.fire_wood = 1000;
+    settings.sense.radii = 64;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 1000;
+    evo::Application application(2, {{evo::testing::chaser(), 2}}, settings);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    const auto &world = application.world();
+    const auto near_camp = [&]() -> const evo::Creature * {
+        if (world.camps().empty())
+            return nullptr;
+        const auto found = std::ranges::find_if(world.creatures(), [&](const evo::Creature &creature) {
+            const float away = kinetra::distance(creature.position, world.camps().front().center);
+            return away > 0.4f && away < 1;
+        });
+        return found == world.creatures().end() ? nullptr : &*found;
+    };
+    while (!near_camp() && world.seconds() < 120)
+        application.advance(1.0 / 60, {}, camera);
+    REQUIRE(near_camp());
+    application.time().set_paused(true);
+    camera.position = world.camps().front().center;
+    camera.pixels_per_unit = 40;
+    const kinetra::SceneCamera eye{camera, {}};
+    evo::TerrainLook look;
+    const auto &camp = world.camps().front();
+    const auto &creature = *near_camp();
+    const auto at = [&](Vec2 place, std::optional<std::uint32_t> named = std::nullopt) {
+        return evo::thing_at(application, look, eye, camera.world_to_screen(place), named);
+    };
+    const evo::HandThing its_body{HandTarget::creature, {}, creature.id},
+        its_camp{HandTarget::camp, camp.center};
+    const auto drawn = application.drawn(creature).position;
+    CHECK(at(drawn) == its_body);
+    CHECK(at(drawn, 77) == its_body);
+    const auto away = kinetra::normalized(drawn - camp.center);
+    const auto beside = drawn + away * (2.2f * settings.creature_radius);
+    REQUIRE(application.creature_near(beside));
+    REQUIRE(world.camp_for_hand(beside));
+    CHECK(at(beside) == its_camp);
+    CHECK(at(beside, creature.id) == its_body);
+    CHECK(at(camp.center + Vec2{0, 1.5f}).target != HandTarget::ground);
+    const Vec2 far = camp.center + Vec2{0, 12};
+    const auto ground = at(far);
+    CHECK(ground.target == HandTarget::ground);
+    CHECK(kinetra::distance(ground.place, far) < 0.01f);
+
+    CHECK(evo::place_of(application, its_body) == drawn);
+    CHECK(evo::place_of(application, its_camp) == camp.center);
+    CHECK_FALSE(evo::place_of(application, {HandTarget::creature, {}, 100'000}));
+    CHECK_FALSE(evo::place_of(application, {HandTarget::camp, far}));
+}
+
+TEST_CASE("the menu of what was clicked lights a tool it has, also after a switch from LAB to PLAY (#694)") {
+    evo::Application application(evo::stored_open_world());
+    REQUIRE_FALSE(application.world().camps().empty());
+    application.set_view(evo::View::lab);
+    evo::HandMenu menu(application, {HandTarget::camp, application.world().camps().front().center});
+    CHECK(menu.lit() == HandTool::food);
+    CHECK(menu.tools().size() == 4);
+    menu.light(HandTool::fire);
+    menu.offer(true);
+    CHECK(menu.lit() == HandTool::fire);
+    menu.offer(false);
+    CHECK(menu.tools().size() == 3);
+    CHECK(menu.lit() == HandTool::food);
+}
+
+TEST_CASE("a line's sentence says what its tool will do, or why it cannot (#694)") {
+    evo::Application application(evo::stored_open_world());
+    application.set_view(evo::View::lab);
+    const auto &camps = application.world().camps();
+    const auto burning = std::ranges::find_if(camps, &evo::Camp::fire);
+    const auto cold =
+        std::ranges::find_if(camps, [](const evo::Camp &camp) { return camp.hearth && !camp.fire; });
+    REQUIRE(cold != camps.end());
+    const auto lights = evo::hand_sentence(application, HandTool::fire, cold->center);
+    CHECK(lights.ready);
+    CHECK(lights.text == "Lights this camp's cold hearth.");
+    if (burning != camps.end())
+        CHECK(evo::hand_sentence(application, HandTool::fire, burning->center).text ==
+              "The fire burns already.");
+    const auto hunters = evo::hand_sentence(application, HandTool::hunters, cold->center);
+    CHECK_FALSE(hunters.ready);
+    CHECK(hunters.text == "This world has no hunter to release.");
+    application.touch(HandTool::drought, {});
+    const auto drought = evo::hand_sentence(application, HandTool::drought, {});
+    CHECK_FALSE(drought.ready);
+    CHECK(drought.text == "A drought runs: 60 s to go.");
+}

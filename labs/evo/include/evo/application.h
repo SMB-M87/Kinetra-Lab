@@ -44,11 +44,15 @@ struct Choice {
     std::optional<std::uint32_t> creature{};
 };
 
+struct HandUse {
+    HandTool tool{};
+    kinetra::Vec2 point;
+};
+
 struct Commands {
     std::optional<kinetra::Vec2> select{};
     std::optional<Choice> choose{};
-    std::optional<kinetra::Vec2> hand{};
-    std::optional<HandTool> pick{};
+    std::optional<HandUse> hand{};
     float zoom_steps{};
     kinetra::Vec2 pan{};
     kinetra::Vec2 drag{};
@@ -131,18 +135,15 @@ class Application {
     bool statistics{}, debug{}, frame_times{}, gif_button{};
     std::optional<bool> rules_open{};
     bool map_folded{};
-    HandTool hand_tool{HandTool::food};
     void give_hunter_founder(Founder founder);
     const std::optional<Founder> &hunter_founder() const { return hunter_founder_; }
     bool tool_available(HandTool tool) const;
-    HandToolFlags available_tools() const;
-    HandPreview hand_preview(kinetra::Vec2 point) const { return hand_preview(hand_tool, point); }
     HandPreview hand_preview(HandTool tool, kinetra::Vec2 point) const;
     std::string touch_refusal(HandTool tool, kinetra::Vec2 point) const;
     void touch(HandTool tool, kinetra::Vec2 point);
     const HandCharges &charges() const { return charges_; }
-    std::string_view fire_feedback() const;
     std::string drought_countdown() const;
+    std::uint64_t drought_seconds() const;
     std::vector<std::pair<HandTool, std::uint64_t>> touched() const;
     double update_rate() const { return update_rate_.rate(); }
     double set_rate() const { return static_cast<double>(ups) * speed(); }
@@ -277,7 +278,6 @@ class Application {
     void set_rule(LiveRule rule, float value);
     bool fitted_{}, camera_locked_{};
     bool return_to_overview_{};
-    std::optional<bool> fire_lit_by_hand_;
     HandCharges charges_;
     bool use_hand(HandTool tool, kinetra::Vec2 point);
     kinetra::DebugFolds folds_;
