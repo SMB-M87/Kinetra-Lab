@@ -48,6 +48,6 @@ The whole sheet follows this one rule: the bar, the curve, the rings, the genera
 
 **A low window draws less and never smaller**, because smaller letters cannot be read. The curve, the rings and the village go before the bar does.
 
-**In LAB on a phone in landscape** the thumb buttons keep their place, and what is left is the bar with one line under it.
+**In LAB on a phone in landscape** the G button keeps its place, and what is left is the bar with one line under it.
 
 **With a creature chosen in debug mode** the sheet ends at the left edge of its brain panel. That panel is drawn over the sheet and would hide the living and the close button.

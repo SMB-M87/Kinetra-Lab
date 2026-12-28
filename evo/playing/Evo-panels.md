@@ -32,7 +32,7 @@ After you load a stored world the bar is complete, but the curve starts empty, b
 
 The sheet covers about a third of the window. In a low window it leaves parts out instead of shrinking its letters.
 
-While it is open the sheet belongs to itself. A click or a finger that starts on it selects no creature, moves no camera and uses no tool, also not a touch button that happens to lie underneath. On a computer [your hand](Evo-hand) stays usable: it moves up and stands on the sheet's edge.
+While it is open the sheet belongs to itself. A click or a finger that starts on it selects no creature, moves no camera and uses no tool, also not a touch button that happens to lie underneath. If the menu of [your hand](Evo-hand) is open where the sheet comes up, it moves aside.
 
 ## What debug mode adds
 

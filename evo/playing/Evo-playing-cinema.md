@@ -19,7 +19,7 @@ Hundreds of small lives go on at once, and the best moment is nearly always some
 
 Press **C**, or **CINEMA** beside STATS. The button is lit while Evo films, in PLAY as well as in LAB. C or CINEMA stops it again.
 
-You rarely need to stop it, because whatever you do in the world takes the camera back. Drag, zoom, tap a creature, use the hand, open STATS, press the map or change a rule: filming ends, and your press does what it always does. The camera stays where it is. Only a press on the caption does nothing more than that, so you do not drop food on ground you could not see.
+You rarely need to stop it, because whatever you do in the world takes the camera back. Drag, zoom, tap a creature, use the hand, open STATS, press the map or change a rule: filming ends, and your press does what it always does. The camera stays where it is. Only a press on the caption does nothing more than that, so no menu opens for ground you could not see.
 
 What is about the program and not about the world keeps CINEMA on: pause, speed, sound, SETTINGS and the debug menu, except its ZOOM row. A [card that stops the world](Evo-playing-end) appears as usual, and the scene waits with it.
 

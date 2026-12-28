@@ -15,7 +15,7 @@ Evo is a world where creatures eat, breed, die and slowly learn to live together
 
 [Evo](Evo) · [Project overview](Project-overview) · [Documentation index](Home)
 
-Subpages: [Why brains and schools work this way](Evo-decisions-minds) · [Why the world and its bodies work this way](Evo-decisions-world) · [Why the ground and the seasons work this way](Evo-decisions-world-ground) · [Why carcasses and growing children work this way](Evo-decisions-world-carcasses) · [Why camps, crafts and the river work this way](Evo-decisions-settling) · [Why roads and stores work this way](Evo-decisions-settling-roads) · [Why files and codes look as they do](Evo-decisions-formats) · [Why one large world, and an end to a run](Evo-decisions-line) · [Why the screen and the hand work this way](Evo-decisions-window) · [Why the statistics are one bar](Evo-decisions-window-statistics)
+Subpages: [Why brains and schools work this way](Evo-decisions-minds) · [Why the world and its bodies work this way](Evo-decisions-world) · [Why the ground and the seasons work this way](Evo-decisions-world-ground) · [Why carcasses and growing children work this way](Evo-decisions-world-carcasses) · [Why camps, crafts and the river work this way](Evo-decisions-settling) · [Why roads and stores work this way](Evo-decisions-settling-roads) · [Why files and codes look as they do](Evo-decisions-formats) · [Why one large world, and an end to a run](Evo-decisions-line) · [Why the screen and the hand work this way](Evo-decisions-window) · [Why the hand opens a menu where you click](Evo-decisions-window-hand) · [Why the statistics are one bar](Evo-decisions-window-statistics)
 
 ## The choices that shape everything
 
@@ -63,7 +63,7 @@ The launcher's cards start one large world at four places, so that a family find
 
 ## The screen and the hand
 
-The screen starts with one named creature. Numbers come when you ask for them, and the hand has a few charges, so that using it is a choice. What the window draws never influences the world. [Read the reasons](Evo-decisions-window).
+The screen starts with one named creature. Numbers come when you ask for them, and the hand has a few charges, so that using it is a choice. You click a thing, and a menu beside it says [what the hand can do there](Evo-decisions-window-hand). What the window draws never influences the world. [Read the reasons](Evo-decisions-window).
 
 In LAB the rules of the world are sliders, and a changed rule is part of the world: stored, replayed and observed with it. [Read the reasons](Evo-rules#why-it-works-this-way).
 

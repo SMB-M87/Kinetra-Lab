@@ -12,10 +12,11 @@ What a player sees and touches is the hardest part to test, and the part where m
 - [The levels of the zoom](#the-levels-of-the-zoom)
 - [Everything has a card](#everything-has-a-card)
 - [The map and the card at the end](#the-map-and-the-card-at-the-end)
-- [Fingers](#fingers)
 - [Tests that share one cursor](#tests-that-share-one-cursor)
 
 [Evo: tests](Evo-tests) · [Documentation index](Home)
+
+Subpage: [Testing Evo's hand and what a finger does](Evo-tests-window-hand)
 
 ## A session without a window
 
@@ -27,15 +28,7 @@ Groups and overlays are checked the same way. A group from the fast search must 
 
 ## The hand
 
-Each tool has a preview, a use and a reason not to work, and all three are tested.
-
-**Charges.** A use spends one of three; an empty tool does nothing and says so. One comes back per ten seconds of the *world's* time, each tool apart, whatever the speed. Time does not count while a tool is full. A restart gives a full hand.
-
-**Who may use what.** FOOD, WOOD and STONE are for playing, the other three appear only in LAB, with debug mode on or off. Going back to PLAY puts FOOD back in the hand. WOOD and STONE wait until there is a camp.
-
-**The effect.** Wood gives a camp five pieces and stone four. A click where there is no camp changes nothing. A drought runs once at a time, with a countdown, and ends. Without a stored hunter, HUNTERS is dimmed and its card says why.
-
-A run that was touched says so. The same touches at the same moments give the same world.
+A click opens a small menu with [what the hand can do](Evo-hand) at that place. What it offers, what it stands beside and what one finger does with it have [a page of their own](Evo-tests-window-hand).
 
 ## Smooth drawing
 
@@ -65,7 +58,7 @@ Pressing `?` explains whatever is under the pointer. A new button without a card
 
 It also checks what lies on top. A creature inside a debug circle keeps its own card, and in a camp each fire, hut and pile keeps its card over the ground beneath it.
 
-The same suite guards the layout. Buttons in the top row must not overlap, in the launcher's smallest window and in a large one. The hand must keep clear of the map and of the brain panel's buttons, with the statistics open and shut, and every tool that is drawn must pick when you click it. The statistics sheet stays shut until STATS opens it.
+The same suite guards the layout. Buttons in the top row must not overlap, in the launcher's smallest window and in a large one. The statistics sheet stays shut until STATS opens it.
 
 The picture on that sheet is plain data, so the tests read it without drawing. Its numbers must be the world's own, checked in a world where every count is different. At every tick the lives must add up to the founders, the births, the rescued and the hunters released by hand, also through nights with a pack. No two parts may overlap or leave the sheet, in windows from a small phone to a large desktop. In a window that is too low nothing may be drawn smaller or without room. The colors, rings and icons themselves are checked in the window's pixels.
 
@@ -79,24 +72,11 @@ On the map no name may overlap another or leave the map, at any size of the land
 
 The [card at the end](Evo-playing-end) and its buttons, SEND among them, must fit from 360 pixels wide to a phone on its side ([end_screen_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/end_screen_tests.cpp)). Every key, click and tap that starts the next run is tried, also too early, and none of them may reach the world or the hand behind the card.
 
-## Fingers
-
-On a phone one finger can mean three things. The suite plays each of them, and the mixtures:
-
-- a tap selects, a drag moves the camera, a hold of 0.4 seconds places, once;
-- a hold over a creature places and does not also select it when the finger lifts;
-- a finger that has placed does nothing more until it lifts, also with a second finger down;
-- a drag that begins on the map, a button or a panel moves no camera;
-- a tap or hold on the open statistics sheet reaches nothing beneath it;
-- after a pinch, after the window lost focus, or in explain mode, a hold places nothing.
-
-With the mouse, a drag keeps the point you grabbed under the pointer. Arrow keys, WASD and a gamepad must do nothing in the world; in the open settings panel they walk the rows. Space, T and V pause, step and slow the world only in debug mode.
-
 ## Tests that share one cursor
 
-A film may show nothing of the mouse that happens to lie over the window: two films of one world must stay the same file, wherever that mouse is. So Evo draws the hand's ring, and the frame of a drought, at the pointer in the input its session was last given, never at the desktop's. In play the two are the same mouse; a film is given no pointer, so it has no ring.
+A film may show nothing of the mouse that happens to lie over the window: two films of one world must stay the same file, wherever that mouse is. So everything that depends on a pointer, such as where the hand's menu opens, uses the one in the input its session was last given, never the desktop's. In play the two are the same mouse; a film is given no pointer, so it shows no menu and no ring.
 
-A case about the ring therefore gives the session a pointer or a finger, and leaves the desktop alone. Only the cases that prove the rule move the *real* mouse pointer: they put it over the window and check that the picture does not follow it.
+A case about the menu or its ring therefore gives the session a pointer or a finger, and leaves the desktop alone. Only the cases that prove the rule move the *real* mouse pointer: they put it over the window and check that the picture does not follow it.
 
 On Windows all programs on a desktop share that pointer, so two such cases at the same time disturb each other. For that reason every case of `kinetra_evo_graphics:` holds the lock `os_cursor` and they run one after another. A separate test (`kinetra_evo_graphics_cursor_lock`) fails when a new case lacks it.
 

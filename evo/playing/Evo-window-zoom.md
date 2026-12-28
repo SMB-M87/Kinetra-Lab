@@ -21,7 +21,7 @@ Where do the four tribes live, and what does this one creature feel at this mome
 | CAMP | The creatures and everything around them, as [Reading the world](Evo-window) describes |
 | CREATURE | One creature that fills much of the window, with lines to what it senses |
 
-There is no hard step between them. As you zoom out, the creatures fade while the land of their tribe comes up, so one of the two is always in view. What belongs to a creature fades with it: its trail, its load, and in LAB its circles and lines. The ring around the creature you chose and the names stay, so that you can still find it.
+There is no hard step between them. As you zoom out, the creatures fade while the land of their tribe comes up, so one of the two is always in view. What belongs to a creature fades with it: its trail, its load, and in LAB its circles and lines. The ring around the creature you chose and the names stay, so that you can still find it. A click hits only what is drawn: from afar that is a camp, as wide as its light, and no longer a creature.
 
 The fades happen at fixed zooms, counted in pixels per unit of the world, and not at a share of the window. A creature of three pixels is unreadable on a large screen too.
 
@@ -37,7 +37,7 @@ The bar at the right edge names the three levels, and the lit one is where you a
 
 WORLD and CAMP let the camera go but keep your creature chosen, so CREATURE leads back to the same one. A glide takes from half a second to about two seconds, longer the farther it goes, and is skipped in calm mode. Zoom, drag or choose something on the way and the glide ends at once: the camera is yours.
 
-By touch the bar starts low, near your thumb, because in the middle it covered the land on a phone. It moves aside for open panels, and is left out when no free place remains.
+By touch the bar starts low, near your thumb, because in the middle it covered the land on a phone. It moves aside for open panels, and is left out when no free place remains. The menu of [your hand](Evo-hand) opens beside it; where there is no room for both, the bar is gone until the menu closes.
 
 ## Whose land it is
 
