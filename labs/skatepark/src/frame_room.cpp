@@ -23,4 +23,13 @@ FrameRoom room_for(const FrameLoad &load, std::size_t wanted) {
     }
 }
 
+FrameRoom room_to_grow(const FrameLoad &load, std::size_t first) {
+    const auto opens = room_for(load, first);
+    for (const auto choice : look::rider_choices)
+        if (const auto room = room_for(load, choice);
+            room.surroundings == opens.surroundings && room.riders >= opens.riders)
+            return room;
+    return opens;
+}
+
 }

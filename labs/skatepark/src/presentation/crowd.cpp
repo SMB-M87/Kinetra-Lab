@@ -17,7 +17,7 @@ using kinetra::Vec2;
 using kinetra::Vec3;
 
 constexpr Vec3 board_half{0.40f, 0.117f, 0.076f}, board_middle{0, 0, 0.049f};
-constexpr float ring_apart = 2, face_depth = 0.001f, inside_range = 1.01f;
+constexpr float ring_apart = 2, around_the_picture = 3, face_depth = 0.001f, inside_range = 1.01f;
 
 struct Part {
     Vec3 from, to;
@@ -165,6 +165,13 @@ Owned drawn_at(const kinetra::EyeCamera &eye, std::span<const SeenRider> riders,
     return faces;
 }
 
+bool near_the_picture(const kinetra::EyeCamera &eye, Vec3 point) {
+    const auto at = eye.screen(point);
+    const float around = eye.pixels_per_unit(point) * around_the_picture;
+    return at && at->x > -around && at->x < eye.viewport().x + around && at->y > -around &&
+           at->y < eye.viewport().y + around;
+}
+
 }
 
 Filmed SeenRider::filmed() const {
@@ -205,6 +212,19 @@ std::vector<SeenRider> Crowd::seen(float share) const {
         all.push_back(
             {shown_[i].board.seen(share), shown_[i].body.seen(share), riders_.rider(i).state().travel});
     return all;
+}
+
+bool in_view(const kinetra::EyeCamera &eye, const SeenRider &rider) {
+    return std::ranges::any_of(rider.body.joints,
+                               [&eye](Vec3 joint) { return near_the_picture(eye, joint); });
+}
+
+bool shadow_in_view(const kinetra::EyeCamera &eye, const kinetra::SolidScene &park, const SeenRider &rider,
+                    Vec3 toward_sun) {
+    return std::ranges::any_of(rider.body.joints, [&](Vec3 joint) {
+        const auto lands = park.cast({joint, -toward_sun}, eye.range().farthest);
+        return lands && near_the_picture(eye, lands->point());
+    });
 }
 
 std::optional<std::size_t> rider_at(const kinetra::EyeCamera &eye, const kinetra::SolidScene &park,
