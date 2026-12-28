@@ -5,6 +5,7 @@
 #include "evo/overlays.h"
 #include "evo/picking.h"
 #include "evo/presentation/presentation.h"
+#include "evo/relations.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/simulation/math.h>
@@ -66,6 +67,18 @@ template <class Each> void each_family(const Application &application, Each each
         for (const auto &link : family_links(application.world()))
             if (own == (inspected && (link.parent == inspected->id || link.child == inspected->id)))
                 each(drawn.at(link.parent), drawn.at(link.child), own);
+}
+
+template <class Each> void each_link(const Application &application, Each each) {
+    if (!application.lab())
+        return;
+    std::unordered_map<std::uint32_t, kinetra::Vec2> drawn;
+    for (const auto &creature : application.world().creatures())
+        drawn.emplace(creature.id, application.drawn(creature).position);
+    for (const auto &link :
+         links_shown(application.world(), application.inspected(), application.sees(SeeLayer::bonds)))
+        if (link.kind != LinkKind::family || !application.sees(SeeLayer::family))
+            each(drawn.at(link.from), drawn.at(link.to), link);
 }
 
 struct OverlayView {

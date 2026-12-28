@@ -28,14 +28,6 @@ namespace {
 constexpr std::string_view panel_card = "evo.newcomer.panel";
 constexpr float clearance = 6, middle_reach = 64, swatch_share = 0.7f;
 
-std::string capitals(std::string_view name) {
-    std::string shown(name);
-    std::ranges::transform(shown, shown.begin(), [](char letter) {
-        return static_cast<char>(std::toupper(static_cast<unsigned char>(letter)));
-    });
-    return shown;
-}
-
 std::string family_of(std::string_view name) {
     return (capitals(name) == name ? written_name(name) : std::string(name)) + "'s line";
 }

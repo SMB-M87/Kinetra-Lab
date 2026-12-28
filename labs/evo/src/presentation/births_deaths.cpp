@@ -107,6 +107,14 @@ std::vector<FallenBody> fallen_bodies(const Application &application, const kine
     return bodies;
 }
 
+namespace {
+bool links_kin(const Application &application, const Creature &child) {
+    const auto *followed = application.lab() ? application.inspected() : nullptr;
+    return application.sees(SeeLayer::bonds) ||
+           (followed && (followed->id == child.id || followed->id == child.parent));
+}
+}
+
 std::vector<YoungChild> young_children(const Application &application, Aabb floor) {
     const auto &world = application.world();
     std::vector<YoungChild> children;
@@ -116,7 +124,7 @@ std::vector<YoungChild> young_children(const Application &application, Aabb floo
         const auto at = application.drawn(creature).position;
         const auto *parent = creature_with(world.creatures(), creature.parent);
         YoungChild child{.at = at, .parent = {}, .tribe = creature.tribe, .ring = {}};
-        if (parent)
+        if (parent && !links_kin(application, creature))
             child.parent = application.drawn(*parent).position;
         if (creature.age < look::ring_seconds)
             child.ring = 1 - creature.age / look::ring_seconds;

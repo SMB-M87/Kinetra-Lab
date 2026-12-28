@@ -1683,6 +1683,12 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
     if (application.sees(SeeLayer::family))
         each_family(application,
                     [&](Vec2 parent, Vec2 child, bool) { segment(parent, child, "evo.object.family"); });
+    each_link(application, [&](Vec2 from, Vec2 to, const Link &link) {
+        segment(from, to,
+                link.kind == LinkKind::family ? "evo.object.family"
+                : link.kind == LinkKind::bond ? "evo.object.bond"
+                                              : "evo.object.acquaintance");
+    });
     if (chosen && overlays.inspected)
         if (const auto goal = world.goal_of(*chosen))
             segment(*overlays.at, *goal, "evo.object.goal");

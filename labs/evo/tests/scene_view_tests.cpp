@@ -1936,3 +1936,33 @@ TEST_CASE("the name of a line stays whole over a body that lies behind it, in 2.
 TEST_CASE("the name of a line stays whole over a body that lies behind it, in 3D (#615, #637)") {
     a_lines_name_lies_over_a_body(scene_views[2].view);
 }
+
+TEST_CASE(
+    "BONDS draws its lines in every view, a bond wider than an acquaintance, and none in a world without "
+    "bonds (#638)") {
+    Window window;
+    const auto strangers = evo::testing::family_and_friends(true, 2),
+               friends = evo::testing::family_and_friends(true, 12),
+               without = evo::testing::family_and_friends(false, 2);
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        const auto drawn = [&](const evo::World &world) {
+            Played played(world, view);
+            played.pause();
+            auto &application = played.application();
+            application.set_view(evo::View::lab);
+            for (const auto layer : evo::see_layers)
+                if (application.sees(layer))
+                    application.toggle(layer);
+            played.look_at({1, 1}, 60);
+            const auto bare = played.picture(window.runtime);
+            CHECK(played.picture(window.runtime) == bare);
+            application.toggle(evo::SeeLayer::bonds);
+            return changed_in_the_world(played.picture(window.runtime), bare);
+        };
+        const int thin = drawn(strangers), thick = drawn(friends);
+        CHECK(thin > 100);
+        CHECK(thick > 1.5 * thin);
+        CHECK(drawn(without) == 0);
+    }
+}

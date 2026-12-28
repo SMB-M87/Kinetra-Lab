@@ -1111,6 +1111,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-lab-view",
         },
         kinetra::ui::ExplainCard{
+            "evo.lab.children",
+            "CHILDREN",
+            "Its living children; +2 means two more than fit. Tap a name to go there.",
+            "What a creature does well lives on in its children, with small changes.",
+            "Go to a child and compare its brain with its parent's.",
+            "labs/evo/docs/cards.md#the-lab-view",
+        },
+        kinetra::ui::ExplainCard{
             "evo.lab.close",
             "Close the panel",
             "Closes the panel; the creature stays followed, and the next tap opens the panel again.",
@@ -1183,6 +1191,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-lab-view",
         },
         kinetra::ui::ExplainCard{
+            "evo.lab.knows",
+            "KNOWS",
+            "How many living creatures it knows, of six at most, its own family not counted.",
+            "When a seventh comes near, the faintest that is away and no bond makes room.",
+            "Watch the number rise as it walks through a crowd.",
+            "labs/evo/docs/cards.md#the-lab-view",
+        },
+        kinetra::ui::ExplainCard{
             "evo.lab.lab",
             "LAB",
             "The view to look closer: what creatures sense and think, six tools and the RULES.",
@@ -1193,9 +1209,25 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.lab.panel",
             "Creature panel",
-            "The followed creature up close: its senses, its goal and its brain at work.",
-            "The three together tell why it does what it does.",
+            "The followed creature up close: its senses, its goal, its family and its brain at work.",
+            "Together they tell why it does what it does.",
             "Pause, then read them from the top down: what it senses, wants and does.",
+            "labs/evo/docs/cards.md#the-lab-view",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.lab.parents",
+            "PARENTS",
+            "Who it was born from. Tap the name to go there; GONE means that one died.",
+            "A child begins with a changed copy of its parent's brain. A founder has no parents here.",
+            "Go from parent to parent, back to the oldest still alive.",
+            "labs/evo/docs/cards.md#the-lab-view",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.lab.partner",
+            "PARTNER",
+            "The creature it has its strongest bond with, and that one's tribe. Tap the name to go there.",
+            "A bond counts both ways, and never between parent, child, brother or sister.",
+            "Go to the partner and see whether this creature is its partner too.",
             "labs/evo/docs/cards.md#the-lab-view",
         },
         kinetra::ui::ExplainCard{
@@ -1303,6 +1335,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-lab-view",
         },
         kinetra::ui::ExplainCard{
+            "evo.lab.see_bonds",
+            "BONDS",
+            "Everybody's lines: pink between creatures that know each other, gold from parent to child.",
+            "Those who live side by side, share a fire or eat together grow familiar; a thick line is a bond.",
+            "Turn it on in a crowd, then follow one creature to see only its own lines.",
+            "labs/evo/docs/cards.md#the-lab-view",
+        },
+        kinetra::ui::ExplainCard{
             "evo.lab.see_density",
             "DENSITY",
             "How many creatures stand in each square: the fuller, the brighter.",
@@ -1313,7 +1353,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.lab.see_family",
             "FAMILY",
-            "Lines between living parents and children; those of the followed creature in gold.",
+            "Lines between all living parents and children; those of the followed creature in gold.",
             "A line lives on through its children: this shows who is whose.",
             "Follow a creature with many children and see how far they spread.",
             "labs/evo/docs/cards.md#the-lab-view",
@@ -1361,7 +1401,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.lab.tab_goal",
             "GOAL tab",
-            "Shows its goal in words, with FOLLOW and RENAME.",
+            "Shows its goal in words and who it belongs with, with FOLLOW and RENAME.",
             "A small screen shows one part of the panel at a time.",
             "Open it and give the creature a name.",
             "labs/evo/docs/cards.md#the-lab-view",
@@ -1591,6 +1631,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
+            "evo.object.acquaintance",
+            "Acquaintance",
+            "These two know each other a little; the line grows thicker as they grow familiar.",
+            "Being near adds to it, a shared fire or meal adds more, and apart it fades.",
+            "Follow one of them and watch the line swell while they stay together.",
+            "labs/evo/docs/cards.md#the-lab-view",
+        },
+        kinetra::ui::ExplainCard{
             "evo.object.birth_ring",
             "Birth",
             "A newborn child: the ring goes with it for three seconds. It is drawn small until it is grown.",
@@ -1621,6 +1669,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A body holds flesh and what energy was left; in a world with carcasses the hungry eat from it.",
             "Count the empty circles around a camp whose food has run out.",
             "labs/evo/docs/cards.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.object.bond",
+            "Bond",
+            "These two know each other well, and both ways: a bond.",
+            "It takes about ten seconds side by side, or less at one fire, and apart it fades slowly.",
+            "Follow one of them and see how long the bond outlasts a walk apart.",
+            "labs/evo/docs/cards.md#the-lab-view",
         },
         kinetra::ui::ExplainCard{
             "evo.object.call",
@@ -1673,7 +1729,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.object.family",
             "Family line",
-            "Joins a living parent and its living child; gold for the followed creature's own.",
+            "Joins a living parent and its living child; gold for the followed creature's own, or with BONDS.",
             "Children start beside their parent and carry a changed copy of its brain.",
             "Follow a creature and count its gold lines.",
             "labs/evo/docs/cards.md#the-lab-view",

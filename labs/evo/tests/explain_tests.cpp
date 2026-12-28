@@ -4527,6 +4527,165 @@ TEST_CASE("in LAB a press on a creature opens its panel, x closes it and leaves 
     }
 }
 
+namespace {
+Window friends_window(Screen screen, bool bonds = true) {
+    Window seen(evo::create_session(evo::testing::family_and_friends(bonds),
+                                    std::make_shared<kinetra_lab::GuideMemory>()),
+                screen);
+    seen.application().set_view(evo::View::lab);
+    seen.application().lab_tab = evo::LabTab::goal;
+    seen.frames();
+    return seen;
+}
+
+std::vector<evo::RelationRow> relations_shown(Window &seen) {
+    const auto panel = evo::lab_panel(seen.application(), seen.camera.viewport, nullptr, evo::theme());
+    return panel ? evo::relation_rows(seen.application(), *panel) : std::vector<evo::RelationRow>{};
+}
+}
+
+TEST_CASE("the panel names the followed creature's partner, parents and children and counts whom it knows, "
+          "and a press on a name goes there (#638)") {
+    for (const auto &screen : screens) {
+        CAPTURE(screen.viewport.x);
+        auto seen = friends_window(screen);
+        auto &application = seen.application();
+        const auto id = [&](std::size_t creature) { return application.world().creatures()[creature].id; };
+        const auto visit = [&](std::string_view card, std::size_t name) {
+            const auto rows = relations_shown(seen);
+            const auto row = std::ranges::find(rows, card, &evo::RelationRow::card);
+            REQUIRE(row != rows.end());
+            REQUIRE(name < row->names.size());
+            const auto shown = rect_of(*seen.session, card);
+            REQUIRE(shown.has_value());
+            seen.press(shown->corner - row->bounds.corner + row->names[name].bounds.center());
+        };
+        application.follow(id(0));
+        seen.frames();
+        const auto rows = relations_shown(seen);
+        REQUIRE(rows.size() == 4);
+        CHECK(rows[0].names.front().id == id(1));
+        CHECK(rows[1].names.front().words == "NONE");
+        CHECK(rows[2].names.front().id == id(3));
+        CHECK(rows[3].names.front().words == "2 CREATURES");
+        const auto panel = evo::lab_panel(application, screen.viewport, nullptr, evo::theme());
+        for (std::size_t row = 0; row < rows.size(); ++row) {
+            CAPTURE(rows[row].label);
+            CHECK(seen.sees(rows[row].card));
+            CHECK(inside(rows[row].bounds, panel->bounds));
+            CHECK_FALSE(overlap(rows[row].bounds, *panel->goal));
+            CHECK_FALSE((panel->brain && overlap(rows[row].bounds, *panel->brain)));
+            for (std::size_t other = row + 1; other < rows.size(); ++other)
+                CHECK_FALSE(overlap(rows[row].bounds, rows[other].bounds));
+            for (const auto &name : rows[row].names)
+                CHECK(inside(name.bounds, rows[row].bounds));
+        }
+        CHECK(unexplained(*seen.session) == 0);
+
+        const auto ticks = application.world().ticks();
+        visit("evo.lab.children", 0);
+        REQUIRE(application.inspected());
+        CHECK(application.inspected()->id == id(3));
+        CHECK(application.camera_locked());
+        visit("evo.lab.parents", 0);
+        REQUIRE(application.inspected());
+        CHECK(application.inspected()->id == id(0));
+        visit("evo.lab.partner", 0);
+        REQUIRE(application.inspected());
+        CHECK(application.inspected()->id == id(1));
+        visit("evo.lab.knows", 0);
+        CHECK(application.inspected()->id == id(1));
+        CHECK(application.world().ticks() == ticks);
+    }
+}
+
+TEST_CASE("without bonds the panel keeps PARENTS and CHILDREN, and nothing tells of partners (#638)") {
+    for (const auto &screen : screens) {
+        CAPTURE(screen.viewport.x);
+        auto seen = friends_window(screen, false);
+        auto &application = seen.application();
+        application.follow(application.world().creatures()[0].id);
+        seen.frames();
+        CHECK(relations_shown(seen).size() == 2);
+        CHECK(seen.sees("evo.lab.parents"));
+        CHECK(seen.sees("evo.lab.children"));
+        for (const auto *card : {"evo.lab.partner", "evo.lab.knows", "evo.lab.see_bonds"})
+            CHECK_FALSE(seen.sees(card));
+        CHECK(shows(*seen.session, "evo.object.family", true));
+        for (const auto *card : {"evo.object.bond", "evo.object.acquaintance"})
+            CHECK_FALSE(shows(*seen.session, card, true));
+    }
+}
+
+TEST_CASE("many children fit on one row with a count of those left out (#638)") {
+    auto settings = evo::testing::calm(1, 12);
+    settings.energy_limit = 1000;
+    settings.breed_energy = 2.5f;
+    evo::World world(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    world = evo::testing::with_energy(world, 0, 2.5f + 2 * 11);
+    evo::testing::run(world, 30);
+    REQUIRE(world.creatures().size() == 12);
+    for (const auto &screen : screens) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::create_session(world, std::make_shared<kinetra_lab::GuideMemory>()), screen);
+        seen.application().set_view(evo::View::lab);
+        seen.application().lab_tab = evo::LabTab::goal;
+        seen.application().follow(world.creatures()[0].id);
+        seen.frames();
+        const auto rows = relations_shown(seen);
+        REQUIRE(rows.size() == 2);
+        const auto &names = rows[1].names;
+        REQUIRE(names.size() > 1);
+        CHECK(names.back().words == "+" + std::to_string(11 - (names.size() - 1)));
+        CHECK_FALSE(names.back().id.has_value());
+        CHECK(names.back().bounds.right() <= rows[1].bounds.right());
+    }
+}
+
+TEST_CASE("BONDS stands after DENSITY in a world with bonds, is off at first and draws everybody's, while "
+          "the followed creature's own lines need no button (#638)") {
+    for (const auto &screen : screens) {
+        CAPTURE(screen.viewport.x);
+        auto seen = friends_window(screen);
+        auto &application = seen.application();
+        const auto lines = [&](std::string_view card) {
+            const auto entries = seen.session->explained().entries();
+            return std::ranges::count_if(
+                entries, [&](const auto &entry) { return entry.world && entry.card == card; });
+        };
+        const auto layers = evo::see_row_layers(application);
+        REQUIRE(layers.size() == evo::see_layers.size() + 1);
+        CHECK(layers[4] == evo::SeeLayer::density);
+        CHECK(layers[5] == evo::SeeLayer::bonds);
+        CHECK_FALSE(application.sees(evo::SeeLayer::bonds));
+        CHECK(lines("evo.object.bond") == 0);
+        CHECK(lines("evo.object.family") == 0);
+
+        application.see_scroll = 1000;
+        seen.frames();
+        seen.press("evo.lab.see_bonds");
+        CHECK(application.sees(evo::SeeLayer::bonds));
+        CHECK(lines("evo.object.bond") == 5);
+        CHECK(lines("evo.object.family") == 1);
+        CHECK(unexplained(*seen.session) == 0);
+        seen.press("evo.lab.see_bonds");
+        CHECK_FALSE(application.sees(evo::SeeLayer::bonds));
+        CHECK(lines("evo.object.bond") == 0);
+
+        application.follow(application.world().creatures()[3].id);
+        seen.frames();
+        CHECK(lines("evo.object.bond") == 2);
+        CHECK(lines("evo.object.family") == 1);
+        application.toggle(evo::SeeLayer::family);
+        seen.frames();
+        CHECK(lines("evo.object.family") == 1);
+        application.set_view(evo::View::play);
+        seen.frames();
+        CHECK(lines("evo.object.bond") == 0);
+        CHECK(lines("evo.object.family") == 0);
+    }
+}
+
 TEST_CASE("RENAME in LAB's panel takes a name by the keyboard (#1202)") {
     for (const Screen screen : {screens[0], screens[1]}) {
         CAPTURE(screen.viewport.x);
