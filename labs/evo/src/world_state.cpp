@@ -1118,6 +1118,10 @@ void acquaintances_of(std::istream &in, std::uint32_t next_id, std::span<Creatur
             if (other.id == creature->id || other.id >= next_id ||
                 familiarity_with(creature->known, other.id) > 0)
                 line.refuse("is no other creature, or one it named before");
+            if (std::ranges::any_of(creatures, [&](const Creature &one) {
+                    return one.id == other.id && one.role != Role::grazer;
+                }))
+                line.refuse("is a hunter, whom nobody gets to know");
             if (other.id == creature->parent || std::ranges::any_of(creatures, [&](const Creature &one) {
                     return one.id == other.id && kin(*creature, one);
                 }))

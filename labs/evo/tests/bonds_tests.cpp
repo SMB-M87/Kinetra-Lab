@@ -247,6 +247,22 @@ TEST_CASE("hunters have kin and no acquaintances, and nobody gets to know them (
         CHECK(creature.known.empty());
     CHECK(evo::relations_of(world, world.creatures()[0]).acquainted);
     CHECK_FALSE(evo::relations_of(world, world.creatures()[1]).acquainted);
+    const auto of_a_hunter = "\nknows " + std::to_string(world.creatures()[0].id) + " 0 1 " +
+                             std::to_string(world.creatures()[1].id) + ' ' + evo::testing::stores::hex(0.5f);
+    CHECK_THROWS_WITH_AS(
+        evo::testing::stores::restored(evo::testing::stores::changed(stored(world), "\nacquaintances 0",
+                                                                     "\nacquaintances 1" + of_a_hunter),
+                                       settings),
+        doctest::Contains("is a hunter"), std::runtime_error);
+
+    world = evo::testing::with_energy(world, 1, settings.breed_energy + 2.5f);
+    run(world, 1);
+    REQUIRE(world.creatures().size() == 4);
+    const auto &parent = world.creatures()[1], &child = world.creatures()[3];
+    REQUIRE(child.role == evo::Role::hunter);
+    CHECK(evo::kin(parent, child));
+    CHECK(evo::relations_of(world, parent).children == std::vector{child.id});
+    CHECK(evo::relations_of(world, child).parents == std::vector<evo::Relations::Parent>{{parent.id, true}});
 }
 
 TEST_CASE(
@@ -387,10 +403,19 @@ TEST_CASE("a stored acquaintance that cannot be is refused (#638)") {
     refused(line, "\nknows 1 0 1 99 " + evo::testing::stores::hex(0.05f));
     refused(line, "\nknows 1 0 1 2 " + evo::testing::stores::hex(1.5f));
     refused(line, "\nknows 1 4 1 2 " + evo::testing::stores::hex(0.05f));
-    refused(line, "\nknows 1 0 7 2 " + evo::testing::stores::hex(0.05f));
-    refused("\nknows 2 ", "\nknows 1 ");
+    refused("\nknows 2 0 1 1 ", "\nknows 1 0 1 2 ");
     refused(" reach ", " rich ");
     refused("\nbonds 0", "\nbonds 1");
+
+    const auto knowing = [&](std::uint32_t many) {
+        std::string known = "\nknows 1 0 " + std::to_string(many);
+        for (std::uint32_t other = 2; other < 2 + many; ++other)
+            known += ' ' + std::to_string(other) + ' ' + evo::testing::stores::hex(0.05f);
+        return evo::testing::stores::changed(evo::testing::stores::changed(text, "\nnext 3 ", "\nnext 9 "),
+                                             line, known);
+    };
+    CHECK_NOTHROW(evo::testing::stores::restored(knowing(6), {}));
+    CHECK_THROWS_AS(evo::testing::stores::restored(knowing(7), {}), std::runtime_error);
 }
 
 TEST_CASE("settings of the bonds that make no sense are refused (#638)") {
