@@ -133,7 +133,7 @@ float flat_on_the_ground(float phase) {
 
 bool pushes(const RiderState &ride) {
     const auto &board = ride.board;
-    return ride.stance == Stance::riding && ride.push_left > 0 && ride.air_seconds == 0 &&
+    return ride.stance == Stance::riding && !ride.slips && ride.push_left > 0 && ride.air_seconds == 0 &&
            board.wheels_touching() > 0 && std::abs(board.forward_speed()) < feel::push_top_speed &&
            std::ranges::all_of(
                board.wheels,
