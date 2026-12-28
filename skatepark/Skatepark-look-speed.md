@@ -25,7 +25,7 @@ It looks at the median of a *window*, which lasts at least 2 seconds and 12 fram
 
 It never goes up again to try, because the picture would flicker between two levels. There is one exception. If LOW is not at least 15% faster, fewer pixels do not help this device. The level from before then comes back, the strip says so, and the lab leaves DETAIL alone.
 
-Choose a level yourself, and it stays for the session. Only frames that show the park in 3D count, so not the map, the settings or the list of parks. Replays, captures and tests always keep their picture. The rules are in [picture_detail.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/src/picture_detail.cpp), without a clock or a window.
+Choose a level yourself, and it stays for the session. Only frames that show the park in 3D count, so not the map, the settings or the list of parks. When you let [the frame time choose the riders](Skatepark-watch-riders#together-with-detail) in WATCH, frames with extra riders do not count either. Replays, captures and tests always keep their picture. The rules are in [picture_detail.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/src/picture_detail.cpp), without a clock or a window.
 
 Know its limits:
 

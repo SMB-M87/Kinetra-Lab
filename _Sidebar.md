@@ -296,6 +296,7 @@
 - [Other riders in the skatepark](Skatepark-riders)
 - [How Skatepark's riders find and plan a ride](Skatepark-riders-planning)
 - [Watching the riders in Skatepark](Skatepark-watch)
+- [Letting the frame time choose how many riders WATCH shows](Skatepark-watch-riders)
 - [Look and sound of the skatepark](Skatepark-look)
 - [Keeping the skatepark fast enough for a phone](Skatepark-look-speed)
 - [The BUILD screen of Skatepark](Skatepark-build)

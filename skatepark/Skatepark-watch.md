@@ -27,7 +27,7 @@ The lab's own program can also begin there:
 ./build-dev/kinetra_skatepark --watch
 ```
 
-`--watch` brings its own riders, so it does not go together with `--riders`.
+`--watch` brings its own riders, so it takes no number with `--riders`. Only `--riders auto` goes with it, which lets [the frame time choose how many](Skatepark-watch-riders).
 
 ## The controls
 
@@ -62,7 +62,7 @@ The strip also names the camera, and tells its controls until you have used them
 
 ## How many riders
 
-WATCH opens with 4. RIDERS in the settings offers 8, 4 and 2, and your choice stays until you leave the lab. Eight take [more time than planned](Skatepark-riders#the-time-it-takes), which is why they are not the default.
+WATCH opens with 4. RIDERS in the settings offers 8, 4 and 2, and your choice stays until you leave the lab. Eight take [more time than planned](Skatepark-riders#the-time-it-takes), which is why they are not the default. The number does not follow the speed of your device, unless you start the program with [`--riders auto`](Skatepark-watch-riders), a trial that measures the frames.
 
 A large park leaves less room to draw riders, because [a frame has a budget](Skatepark-look-speed#the-budget) of 150,000 triangles:
 
@@ -105,7 +105,7 @@ Two things bring you back to your ride by themselves:
 ## Known limits
 
 - **Opening takes a moment,** because the riders first [look for their lines](Skatepark-riders-planning#finding-lines-in-any-park).
-- **The number of riders does not follow the speed of your device.** Choose fewer when the picture is slow.
+- **The number of riders stays when the picture is slow.** Choose fewer yourself, or try [`--riders auto`](Skatepark-watch-riders).
 - **The riders make no sound.**
 - **The [launcher](Launcher) has no card for it.** Open WATCH from the ride.
 
