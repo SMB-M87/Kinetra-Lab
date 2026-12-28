@@ -86,6 +86,13 @@ float nose_rise_rate(const kinetra::RollingState &board, float travel) {
     return -kinetra::rotated(board.angular_velocity, kinetra::conjugate(board.rotation)).y * travel;
 }
 
+bool only_lightly_off_the_ground(const RiderState &state) {
+    const float reach =
+        kinetra::peak_height(state.board.weight.z, state.board.weight_velocity.z, feel::weight_acceleration);
+    return state.air_seconds < feel::light_wheels_seconds && state.board.up().z >= feel::push_flatness &&
+           reach > feel::stand && reach < feel::stretch;
+}
+
 std::array<std::size_t, 2> leading_wheels(float travel) {
     return travel > 0 ? std::array<std::size_t, 2>{0, 1} : std::array<std::size_t, 2>{2, 3};
 }
@@ -420,8 +427,10 @@ void Rider::move_weight(const RideControls &controls, kinetra::RollingControls &
                flat_under(board, feel::push_flatness)) {
         out.weight = {-feel::lean_back * state_.travel, 0, feel::crouch};
     } else if (airborne()) {
-        out.weight_speed = feel::tuck_speed;
-        out.weight_acceleration = feel::pop_acceleration;
+        if (!only_lightly_off_the_ground(state_)) {
+            out.weight_speed = feel::tuck_speed;
+            out.weight_acceleration = feel::pop_acceleration;
+        }
     } else if (holds_up(controls)) {
         const bool hollow = nose_rise_rate(board, state_.travel) > feel::pump_turning;
         if (hollow || !flat_under(board, feel::push_flatness)) {
@@ -432,7 +441,7 @@ void Rider::move_weight(const RideControls &controls, kinetra::RollingControls &
     }
 }
 
-bool Rider::meets_an_edge(const kinetra::SolidScene &scene) const {
+std::optional<Rider::Edge> Rider::meets_an_edge(const kinetra::SolidScene &scene) const {
     const auto &board = state_.board;
     const Vec3 ahead = way_ahead(board, state_.travel);
     const float reach = std::max(0.f, dot(board.velocity, ahead)) * feel::tick_seconds + feel::edge_seen;
@@ -444,37 +453,60 @@ bool Rider::meets_an_edge(const kinetra::SolidScene &scene) const {
         return normal.z < steepness && dot(normal, board.up()) < steepness &&
                dot(normal, ahead) < -feel::edge_facing;
     };
-    return std::ranges::any_of(leading_wheels(state_.travel), [&](std::size_t index) {
-        const Vec3 wheel = body_.wheel(index), over = wheel + above;
+    const auto rises_above = [&](const Vec3 &from) {
+        return steep(scene.sweep(from, from + ahead * (reach + feel::edge_climbed), feel::edge_feeler),
+                     feel::edge_corner);
+    };
+    for (const std::size_t index : leading_wheels(state_.travel)) {
+        const Vec3 wheel = body_.wheel(index);
         const auto met = scene.sweep(wheel, wheel + ahead * reach, feel::edge_feeler);
         const bool edge =
             steep(met, feel::edge_steepness) ||
             (steep(met, feel::edge_corner) &&
              steep(scene.cast({wheel, ahead}, reach + 2 * feel::edge_feeler), feel::edge_steepness));
-        if (!edge || state_.stance == Stance::crouching)
-            return edge;
-        return steep(scene.sweep(over, over + ahead * (reach + feel::edge_climbed), feel::edge_feeler),
-                     feel::edge_corner);
-    });
+        if (edge && (state_.stance == Stance::crouching || rises_above(wheel + above)))
+            return Edge{.away = met->surface.normal,
+                        .above_the_legs = rises_above(wheel + board.up() * feel::stand)};
+    }
+    return std::nullopt;
+}
+
+void Rider::drift_back_in_the_air(const Edge &edge, float slowest) {
+    auto &board = state_.board;
+    const Vec3 away = kinetra::normalized({edge.away.x, edge.away.y, 0});
+    const float into = -dot(board.velocity, away), back = std::max(into * feel::edge_back_share, slowest);
+    if (into + back <= 0)
+        return;
+    const bool keeps_falling = edge.above_the_legs || board.velocity.z < -feel::pop_speed;
+    board.velocity = board.velocity + away * (into + back);
+    if (!keeps_falling)
+        board.velocity.z = board.forward().z * (-back * state_.travel);
 }
 
 void Rider::roll_back_from_an_edge(const kinetra::SolidScene &scene, const RideControls &controls) {
     const bool rolls = state_.stance == Stance::riding || state_.stance == Stance::crouching;
     auto &board = state_.board;
+    const bool comes_down = airborne() && board.velocity.z < 0;
     const bool stands = state_.stance == Stance::crouching
                             ? state_.air_seconds < feel::edge_crouch_lift
                             : board.wheels_touching() == kinetra::RollingState::wheel_count ||
                                   leads_on_level_ground(board, state_.travel);
-    if (!rolls || !stands || state_.backing != 0 || grinding() ||
+    if (!rolls || !(stands || comes_down) || state_.backing != 0 || grinding() ||
         nose_rise_rate(board, state_.travel) < -feel::edge_tipping)
         return;
     const float along = board.forward_speed() * state_.travel;
     const bool arrives = along > feel::edge_slowest || (holds_up(controls) && along > -feel::edge_slowest);
-    if (!arrives || along > feel::edge_catch_speed * help_ || !meets_an_edge(scene))
+    if (!arrives || along > feel::edge_catch_speed * help_)
         return;
-    const float back =
-        std::max(along * feel::edge_back_share, holds_up(controls) ? feel::edge_back_speed : 0);
-    board.velocity = board.forward() * (-back * state_.travel);
+    const auto edge = meets_an_edge(scene);
+    if (!edge)
+        return;
+    const float slowest = holds_up(controls) ? feel::edge_back_speed : 0;
+    if (stands)
+        board.velocity =
+            board.forward() * (-std::max(along * feel::edge_back_share, slowest) * state_.travel);
+    else
+        drift_back_in_the_air(*edge, slowest);
     body_.state(board);
 }
 
