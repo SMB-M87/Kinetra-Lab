@@ -16,7 +16,7 @@ These options decide what kind of world you get: where it lies, who lives in it,
 
 ## The place and its food
 
-[Habitats](Evo-habitats) explains the places and patches, [A star and plants](Evo-bodies-and-ecology-plants) the ecology, [Ground and seasons](Evo-ground) those two, and [Carcasses and growth](Evo-carcasses-and-growth) the last two.
+[Habitats](Evo-habitats) explains the places and patches, [A star and plants](Evo-bodies-and-ecology-plants) the ecology, [Ground and seasons](Evo-ground) those two, and [Carcasses and growth](Evo-carcasses-and-growth) those two.
 
 | Option | Meaning | Default |
 | --- | --- | --- |
@@ -30,6 +30,7 @@ These options decide what kind of world you get: where it lies, who lives in it,
 | `--seasons on` or `off` | A year in which wild food rises and falls, with north and south in turn | `off` |
 | `--carcasses on` or `off` | The dead lie for a minute, are eaten from and feed the ground | on with `--one-founder --habitat regions`, else `off` |
 | `--growth on` or `off` | A child starts at half its size and grows; best used only [with carcasses and the ground on](Evo-carcasses-and-growth#asking-for-them) | `off` |
+| `--bonds` | Grazers get to know each other and [form bonds](Evo-family-and-bonds); nobody acts on them | off |
 | `--no-across` | Where a river lies: nobody learns the ford, for comparison | it is learned |
 
 ## Who founds it

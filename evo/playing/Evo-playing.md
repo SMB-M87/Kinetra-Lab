@@ -60,6 +60,7 @@ Each button of the SEE row draws one thing over the world. SENSES and GOALS star
 | TRAILS | Where each creature walked in the last six seconds |
 | FAMILY | Lines between living parents and their children, gold for the creature you follow |
 | DENSITY | Squares, brighter where more creatures stand |
+| BONDS | Everybody's [family and bonds](Evo-family-and-bonds#seeing-it-in-lab), in gold and pink; only in a world with `--bonds` |
 | GROUND | How rich the soil is, [in percent](Evo-window-traces#how-rich-exactly); only in a world with `--ground on` |
 
 ## Moving around
@@ -88,7 +89,7 @@ Evo is played with the pointer. The arrow keys, WASD and a gamepad do nothing in
 
 A click selects at the moment you let go, and only if the pointer hardly moved. So you can drag starting on a creature without selecting it.
 
-In PLAY the creature you follow gets a ring, and its name if it has one. In LAB a panel opens as well, with its goal, its senses and [its brain at work](Evo-window#a-brain-at-work). Going to LAB while you already follow a creature opens its panel at once. The `×` closes the panel and you keep following; the next click on a creature opens it again.
+In PLAY the creature you follow gets a ring, and its name if it has one. In LAB a panel opens as well, with its goal, its senses, [its family](Evo-family-and-bonds#seeing-it-in-lab) and [its brain at work](Evo-window#a-brain-at-work). Going to LAB while you already follow a creature opens its panel at once. The `×` closes the panel and you keep following; the next click on a creature opens it again.
 
 Dragging the ground releases the camera and leaves the panel open. FOLLOW in the panel is lit while the camera follows, and switches that on and off. RENAME gives the creature a name, and KEEP saves a grazer [as a file](Evo-playing-newcomer#a-creature-as-a-file).
 
@@ -98,7 +99,7 @@ When you let go of a creature in a walled world, the camera returns to the overv
 
 Tap instead of click, drag with one finger to move, pinch to zoom, and [hold one finger still](Evo-hand#by-touch) to use the tool you picked. The buttons 1, 2 and 3 are your hand. The G button jumps to the next group, and the map folds to one line with its `-`.
 
-The top row is too short for everything, so the ladder moves to a second row. In LAB the SEE buttons form a strip below it, which you drag sideways. A creature's panel comes up as a sheet from the bottom, one part at a time behind the tabs SENSES, GOAL and BRAIN; FOLLOW and RENAME are behind GOAL. In landscape it stands between the thumb buttons. STATS and RULES need the same room, so each takes the place of the other two; tap a creature and its panel comes back.
+The top row is too short for everything, so the ladder moves to a second row. In LAB the SEE buttons form a strip below it, which you drag sideways. A creature's panel comes up as a sheet from the bottom, one part at a time behind the tabs SENSES, GOAL and BRAIN; FOLLOW, RENAME and its family are behind GOAL. In landscape it stands between the thumb buttons. STATS and RULES need the same room, so each takes the place of the other two; tap a creature and its panel comes back.
 
 Typing a name needs a keyboard. If you pressed RENAME without one, a tap beside the field cancels it.
 

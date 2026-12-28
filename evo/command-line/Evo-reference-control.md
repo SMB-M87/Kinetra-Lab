@@ -89,14 +89,14 @@ A controlled run and a replay take the options that found a world, and further o
 
 ## Switching a system off
 
-A tick of Evo is a row of fifteen [systems](Evo-creature#in-what-order). Eleven of them have a row under SYSTEMS in the debug menu, and a program can press it. The rows of a section exist only while it is open, so open it first:
+A tick of Evo is a row of sixteen [systems](Evo-creature#in-what-order). Eleven of them have a row under SYSTEMS in the debug menu, and a program can press it. The rows of a section exist only while it is open, so open it first:
 
 ```text
 do evo.sections.systems
 set evo.systems.grow_food off
 ```
 
-The four without a row are PREPARE TICK, DECAY CARCASSES, WEAR GROUND and ADVANCE CLOCK. Without the first or the last the world would read old lists or stand still. The other two do nothing unless the world has [carcasses](Evo-carcasses-and-growth), [a ground that wears](Evo-ground) or [roads](Evo-roads-and-stores). Without DECAY CARCASSES the dead would lie there forever, and without WEAR GROUND no road would fade.
+The five without a row are PREPARE TICK, GET TO KNOW, DECAY CARCASSES, WEAR GROUND and ADVANCE CLOCK. Without the first or the last the world would read old lists or stand still. The other three do nothing unless the world has [bonds](Evo-family-and-bonds), [carcasses](Evo-carcasses-and-growth), [a ground that wears](Evo-ground) or [roads](Evo-roads-and-stores). Without DECAY CARCASSES the dead would lie there forever, and without WEAR GROUND no road would fade.
 
 ## In the code
 
