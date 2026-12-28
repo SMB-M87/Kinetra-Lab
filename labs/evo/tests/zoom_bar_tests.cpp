@@ -623,3 +623,48 @@ TEST_CASE(
     CHECK_FALSE(play.shows("evo.hand.menu"));
     CHECK(play.rect("evo.zoom.bar") == bar);
 }
+
+TEST_CASE(
+    "in LAB the menu of a clicked creature opens beside its panel with who is who, and a press on such a "
+    "row, on a name or beside it, closes no menu and falls through to nothing (#694, #638)") {
+    const auto friends = evo::testing::family_and_friends(true, 12, true);
+    for (const auto viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 720}, Vec2{1280, 800}}) {
+        const bool touch = viewport.x < 1000;
+        CAPTURE(viewport.x);
+        Play play(friends, viewport);
+        auto &application = play.application();
+        application.set_view(evo::View::lab);
+        application.lab_tab = evo::LabTab::goal;
+        application.rules_open = false;
+        const auto &clicked = application.world().creatures()[0];
+        set_hands(play, touch, clicked.position);
+        play.press(play.camera.world_to_screen(clicked.position), touch);
+        play.frames(2);
+        REQUIRE(application.selected());
+        const auto chosen = application.selected()->id;
+        CHECK(chosen == clicked.id);
+        const auto panel = play.rect("evo.lab.panel"), menu = play.rect("evo.hand.menu");
+        REQUIRE(panel);
+        REQUIRE(menu);
+        CHECK_FALSE(overlap(*menu, *panel));
+        int names = 0;
+        for (const auto card : {"evo.lab.knows", "evo.lab.children", "evo.lab.parents", "evo.lab.partner"}) {
+            CAPTURE(card);
+            const auto row = play.rect(card);
+            REQUIRE(row);
+            play.press({row->right() - 1, row->center().y}, touch);
+            CHECK(application.selected());
+            CHECK(play.rect("evo.hand.menu") == menu);
+            const auto before = application.selected()->id;
+            play.press({row->left() + 70, row->center().y}, touch);
+            REQUIRE(application.selected());
+            names += application.selected()->id != before;
+            CHECK(play.rect("evo.hand.menu") == menu);
+            application.follow(chosen);
+            play.frames(2);
+        }
+        CHECK(names >= 1);
+        CHECK(application.touched().empty());
+        CHECK(charges(application) == static_cast<int>(evo::hand_tools.size()) * evo::HandCharges::full);
+    }
+}
