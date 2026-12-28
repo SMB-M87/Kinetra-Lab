@@ -238,6 +238,7 @@ kinetra_skatepark:Any row of steps keeps the park valid, and undoing them walks 
 kinetra_skatepark:Between two quarters a rider pumps over the coping both ways, and loses it when up is let go
 kinetra_skatepark:Every part on offer can stand in every turn, on the grid, and be built
 kinetra_skatepark:Every sunk part of the reference park stays, may be removed and comes back
+kinetra_skatepark:Holding up after a crosswise landing at 5 m/s, a rider still rides two seconds later
 kinetra_skatepark:No part on offer can be put over a rider who then rides on inside it
 kinetra_skatepark:Riders ask for no more than a player's keys, buttons and stick can give
 kinetra_skatepark:Riders do not come to rest at the edge of a floor, where no way leads on
@@ -246,6 +247,7 @@ kinetra_skatepark:Riders start on level ground, apart, each with room to roll
 kinetra_skatepark:Riders start where they can stand still, also between parts nobody drew
 kinetra_skatepark:The others' controls give a player the same ride in the whole park, trees and houses included
 kinetra_skatepark:Two separate floors both get riders, and a scrap of floor beside them gets none
+kinetra_skatepark:Who rolls crouched off a low deck and lands crosswise slides, also while the legs stretch
 kinetra_skatepark_park_file:A broken, hostile or newer copy waits with words and without a park
 kinetra_skatepark_park_file:A damaged value is refused and names its place
 kinetra_skatepark_park_file:A hostile file is refused without a crash

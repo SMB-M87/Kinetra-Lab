@@ -561,6 +561,20 @@ class ASanitizerEntryOnItsOwnTests(unittest.TestCase):
                 failed = [entry for entry in sanitizer_entries() if run_entry(entry, tests).returncode != 0]
                 self.assertEqual(len(failed), 1, failed)
 
+    def test_a_costly_test_starts_first_in_the_one_entry_that_runs_it(self) -> None:
+        entries = sanitizer_entries()
+        count = 6 * len(entries)
+        for position in (count - len(entries), count - 1):
+            tests = [sample_test(f"sample_{i}", "unit", "true", **({"COST": "3000"} if i == position else {}))
+                     for i in range(count)]
+            with self.subTest(position=position):
+                started = [re.findall(r"^ +Start +\d+: (\S+)$", run_entry(entry, tests).stdout, re.M)
+                           for entry in entries]
+                holding = [names for names in started if f"sample_{position}" in names]
+                self.assertEqual(len(holding), 1, started)
+                self.assertGreater(len(holding[0]), 1)
+                self.assertEqual(holding[0][0], f"sample_{position}")
+
     def test_long_tests_that_stand_together_are_shared_evenly(self) -> None:
         together = ["unit"] * 3 + ["long"] * 8 + ["unit"] * 5
         between_soak_runs = ["soak", "long"] * 8
