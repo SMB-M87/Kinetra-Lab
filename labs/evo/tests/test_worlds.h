@@ -231,6 +231,24 @@ inline World with_a_birth(WorldSettings settings = calm(1, 2)) {
     return with_energy(world, 0, settings.breed_energy * 1.1f);
 }
 
+inline World family_and_friends(bool bonds = true, int seconds = 12, bool open = false) {
+    auto settings = calm(3, 4);
+    if (open) {
+        settings.habitat = Habitat::open;
+        settings.half_extents = {32, 32};
+    }
+    settings.bodies = false;
+    settings.mutation_chance = 0;
+    settings.bonds.on = bonds;
+    World world{settings, 1, std::vector<Founder>{{steady(0, 0), 0}, {steady(0, 0), 1}}};
+    const std::array<kinetra::Vec2, 3> places{{{0, 0}, {2, 0}, {2, 2}}};
+    for (std::size_t creature = 0; creature < places.size(); ++creature)
+        world = with_creature_at(world, creature, places[creature]);
+    world = with_energy(world, 0, settings.breed_energy * 1.01f);
+    run(world, seconds * ticks_per_second(settings));
+    return world;
+}
+
 struct LastDay {
     std::size_t creature{};
     Cause cause{Cause::aged};

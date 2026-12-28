@@ -7,6 +7,7 @@
 #include "evo/lessons.h"
 #include "evo/newcomer.h"
 #include "evo/open_world.h"
+#include "evo/relations.h"
 #include "evo/saves.h"
 #include "evo/scene_run.h"
 #include "evo/school/curricula.h"
@@ -60,7 +61,7 @@ constexpr const char *usage =
     "[--temperament-drift X] "
     "[--evolve-mutation] [--brain-kind reflex|mind [--reward X]] [--movement glide|body] [--ecology "
     "pieces|flow] [--ground on|watch|off] [--seasons on|off] "
-    "[--carcasses on|off] [--growth on|off] [--roads on|watch|off] [--stores on|off] "
+    "[--carcasses on|off] [--growth on|off] [--roads on|watch|off] [--stores on|off] [--bonds] "
     "[--one-founder] "
     "[--night on|unsheltered|off [--night-pack N]] "
     "[--settle [--crafts "
@@ -93,7 +94,7 @@ constexpr const char *usage =
     "[--temperament-drift X] [--evolve-mutation] [--brain-kind reflex|mind] [--reward X] "
     "[--movement glide|body] [--ecology pieces|flow] [--ground on|watch|off] "
     "[--seasons on|off] [--carcasses on|off] [--growth on|off] [--roads on|watch|off] "
-    "[--stores on|off]\n"
+    "[--stores on|off] [--bonds]\n"
     "       kinetra_evo --open-world --seconds N --save-world [FILE] --admit-graduates\n"
     "       kinetra_evo --load-world FILE | --open-world --send FILE [the options above]\n"
     "       kinetra_evo --control-port N [--record FILE] [--observe DIR] [the options that found a world, "
@@ -141,6 +142,7 @@ constexpr auto founding_options = std::to_array<std::string_view>({
     "--growth",
     "--roads",
     "--stores",
+    "--bonds",
     "--one-founder",
     "--night",
     "--night-pack",
@@ -199,6 +201,7 @@ constexpr auto stored_world_options = std::to_array<std::string_view>({
     "--growth",
     "--roads",
     "--stores",
+    "--bonds",
     "--data",
     "--log",
     "--log-level",
@@ -290,6 +293,14 @@ void print_seasons(const evo::ClimateSettings &climate) {
     if (climate.seasons)
         std::cout << "Seasons: on, a year of " << climate.year_seconds << " s, half a year apart over "
                   << climate.half_year_distance << " units from south to north\n";
+}
+
+void print_bonds(const evo::BondSettings &bonds) {
+    if (bonds.on)
+        std::cout << "Bonds: on, grazers that are no kin get to know up to " << evo::most_known
+                  << " others within " << bonds.reach
+                  << " units; two have a bond once each knows the other for " << bonds.bond
+                  << " or more, of 1 at most\n";
 }
 
 void print_bodies(const evo::WorldSettings &settings) {
@@ -1087,6 +1098,8 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     }
     if (world.settings().settling)
         print_settling(world, ladder);
+    if (world.settings().bonds.on)
+        std::cout << "Bonds: " << evo::bond_count(world) << " between the living\n";
     if (one_line)
         print_ladder(ladder, world.settings().tick_seconds);
     for (const auto &line : newcomers.lines())
@@ -1155,6 +1168,7 @@ int main(int argc, char **argv) {
         std::optional<evo::GroundMode> ground;
         std::optional<evo::RoadMode> roads;
         std::optional<bool> stores;
+        bool bonds = false;
         std::optional<bool> seasons, carcasses, growth;
         std::optional<std::array<std::string, 2>> duel;
         std::optional<std::vector<std::string>> tournament;
@@ -1337,6 +1351,8 @@ int main(int argc, char **argv) {
                 if (given_stores != "on" && given_stores != "off")
                     throw std::invalid_argument("Invalid stores: pass on or off");
                 stores = given_stores == "on";
+            } else if (option == "--bonds") {
+                bonds = true;
             } else if (option == "--seasons" && i + 1 < arguments.size()) {
                 const auto &given_seasons = arguments[++i];
                 if (given_seasons != "on" && given_seasons != "off")
@@ -1481,7 +1497,7 @@ int main(int argc, char **argv) {
                 "--frames, --record, --scenes, --scene, --speed, --brain, --imitation, --experience, "
                 "--no-bodies, --body-drift, --temperament-drift, "
                 "--evolve-mutation, --brain-kind, --reward, --movement, --ecology, --ground, "
-                "--seasons, --carcasses, --growth, --roads, --stores, --data, --log, --log-level, "
+                "--seasons, --carcasses, --growth, --roads, --stores, --bonds, --data, --log, --log-level, "
                 "--control-port and --send");
         if (scenes && (!seconds || record || scene || frames || report || keep || keep_every || keep_world ||
                        observe || code || speed || brain))
@@ -1545,6 +1561,8 @@ int main(int argc, char **argv) {
                 rules.roads.mode = *roads;
             if (stores)
                 rules.stores.on = *stores;
+            if (bonds)
+                rules.bonds.on = true;
             if (seasons)
                 rules.climate.seasons = *seasons;
             if (carcasses)
@@ -1609,6 +1627,7 @@ int main(int argc, char **argv) {
             print_bodies(stored->settings());
             print_roads(stored->settings().roads.mode);
             print_stores(stored->settings().stores);
+            print_bonds(stored->settings().bonds);
             if (send)
                 send_newcomer(*stored, *send);
         } else {
@@ -1668,6 +1687,7 @@ int main(int argc, char **argv) {
             print_bodies(start.settings);
             print_roads(start.settings.roads.mode);
             print_stores(start.settings.stores);
+            print_bonds(start.settings.bonds);
             start.settings.crafts = crafts.value_or(start.settings.crafts);
             if (start.settings.night.on && !night &&
                 (start.settings.hunters > 0 || start.settings.ecology == evo::Ecology::flow)) {

@@ -1480,7 +1480,7 @@ try: Compare the trail of a hungry creature with that of a fed one.
 
 ```card id=evo.lab.see_family
 title: FAMILY
-what: Lines between living parents and children; those of the followed creature in gold.
+what: Lines between all living parents and children; those of the followed creature in gold.
 why: A line lives on through its children: this shows who is whose.
 try: Follow a creature with many children and see how far they spread.
 ```
@@ -1490,6 +1490,13 @@ title: DENSITY
 what: How many creatures stand in each square: the fuller, the brighter.
 why: A crowd eats its ground bare, and hunters go where the crowd is.
 try: Drop food in an empty corner and watch the squares light up.
+```
+
+```card id=evo.lab.see_bonds
+title: BONDS
+what: Everybody's lines: pink between creatures that know each other, gold from parent to child.
+why: Living side by side, sharing a fire or eating together makes familiar; a thick line is a bond.
+try: Turn it on in a crowd, then off, and follow one creature to see only its own lines.
 ```
 
 ```card id=evo.lab.see_ground
@@ -1564,7 +1571,7 @@ try: Close it and see your rules at work.
 
 ```card id=evo.lab.hint
 title: Tap a creature
-what: In LAB a tap on a creature opens its panel: its senses, its goal and its brain.
+what: In LAB a tap on a creature opens its panel: its senses, goal, family and brain.
 why: One creature at a time shows how a brain turns what it senses into a move.
 try: Tap the founder.
 ```
@@ -1578,9 +1585,23 @@ try: Watch the trail bend when food drops nearby.
 
 ```card id=evo.object.family
 title: Family line
-what: Joins a living parent and its living child; gold for the followed creature's own.
+what: Joins a living parent and child: gold if you follow one, or with BONDS on and FAMILY off.
 why: Children start beside their parent and carry a changed copy of its brain.
 try: Follow a creature and count its gold lines.
+```
+
+```card id=evo.object.acquaintance
+title: Acquaintance
+what: These two know each other a little; the line grows thicker as they grow familiar.
+why: Being near adds to it, a shared fire or meal adds more, and apart it fades.
+try: Follow one of them and watch the line swell while they stay together.
+```
+
+```card id=evo.object.bond
+title: Bond
+what: These two know each other well, and both ways: a bond.
+why: It takes about ten seconds side by side, or less at one fire, and apart it fades slowly.
+try: Follow one of them and see how long the bond outlasts a walk apart.
 ```
 
 ```card id=evo.overlay.ground
@@ -1599,8 +1620,8 @@ try: Watch the brightest square move as the food runs out.
 
 ```card id=evo.lab.panel
 title: Creature panel
-what: The followed creature up close: its senses, its goal and its brain at work.
-why: The three together tell why it does what it does.
+what: The followed creature up close: its senses, its goal, its family and its brain at work.
+why: Together they tell why it does what it does.
 try: Pause, then read them from the top down: what it senses, wants and does.
 ```
 
@@ -1651,6 +1672,34 @@ title: GOAL
 what: In words, what the creature is after now and what it carries there.
 why: The gold line in the world points at the same place; the brain steers toward it.
 try: Drop food beside a wanderer and watch the words change.
+```
+
+```card id=evo.lab.partner
+title: PARTNER
+what: The one it has its strongest bond with, and its tribe if it fits. Tap the name to go there.
+why: A bond counts both ways, and never between parent, child, brother or sister.
+try: Go to the partner and see whether this creature is its partner too.
+```
+
+```card id=evo.lab.parents
+title: PARENTS
+what: Who it was born from. Tap the name to go there; GONE means that one died.
+why: A child begins with a changed copy of its parent's brain. A founder has no parents here.
+try: Go from parent to parent, back to the oldest still alive.
+```
+
+```card id=evo.lab.children
+title: CHILDREN
+what: Its living children; +2 means two more than fit. Tap a name to go there.
+why: What a creature does well lives on in its children, with small changes.
+try: Go to a child and compare its brain with its parent's.
+```
+
+```card id=evo.lab.knows
+title: KNOWS
+what: How many living creatures it knows, of six at most, its own family not counted.
+why: When a seventh comes near, the faintest that is away and no bond makes room.
+try: Watch the number rise as it walks through a crowd.
 ```
 
 ```card id=evo.lab.food
@@ -1704,7 +1753,7 @@ try: Open it while the creature passes a rock.
 
 ```card id=evo.lab.tab_goal
 title: GOAL tab
-what: Shows its goal in words, with FOLLOW and RENAME.
+what: Shows its goal in words and who it belongs with, with FOLLOW and RENAME.
 why: A small screen shows one part of the panel at a time.
 try: Open it and give the creature a name.
 ```

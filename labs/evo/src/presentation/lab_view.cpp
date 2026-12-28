@@ -1,6 +1,7 @@
 #include "evo/presentation/lab_view.h"
 
 #include "drawing.h"
+#include "evo/births_deaths.h"
 #include "evo/configuration.h"
 #include "evo/inspection.h"
 #include "evo/ladder.h"
@@ -9,6 +10,7 @@
 #include "evo/presentation/ground_look.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/rule_panel.h"
+#include "evo/relations.h"
 #include "world_drawing.h"
 
 #include <kinetra/runtime/bitmap_text.h>
@@ -43,16 +45,10 @@ constexpr std::array<std::string_view, 2> view_labels{"PLAY", "LAB"},
 constexpr float text = 1.4f, text_height = 7 * text;
 constexpr float strip_least_top = 36, strip_height = 30, see_gap = 6, see_pad = 8, see_label_width = 32;
 constexpr float see_inset = 8, see_button_height = 28, strip_button_height = 24;
-constexpr std::string_view see_hint = "Tap a creature: senses, goal, brain";
-constexpr auto layers_with_ground = [] {
-    std::array<SeeLayer, see_layers.size() + 1> layers{};
-    std::ranges::copy(see_layers, layers.begin());
-    layers.back() = SeeLayer::ground;
-    return layers;
-}();
-constexpr std::array<std::string_view, layers_with_ground.size()> see_cards{
-    "evo.lab.see_senses", "evo.lab.see_goals",   "evo.lab.see_trails",
-    "evo.lab.see_family", "evo.lab.see_density", "evo.lab.see_ground"};
+constexpr std::string_view see_hint = "Tap a creature: senses, goal, family, brain";
+constexpr std::array<std::string_view, static_cast<std::size_t>(SeeLayer::ground) + 1> see_cards{
+    "evo.lab.see_senses",  "evo.lab.see_goals", "evo.lab.see_trails", "evo.lab.see_family",
+    "evo.lab.see_density", "evo.lab.see_bonds", "evo.lab.see_ground"};
 
 constexpr float panel_pad = 14, panel_top = 72, panel_margin = 10, panel_gap = 6, close_size = 24;
 constexpr float full_least = 520, tabbed_least = 168, sheet_least = 150, sheet_grip = 6;
@@ -60,6 +56,8 @@ constexpr float button_width = 84, button_height = 24, tab_height = 28, tabs_top
 constexpr float bar_step = 23, bar_height = 16, bar_label_share = 0.45f;
 constexpr std::array<std::string_view, lab_tab_count> tab_labels{"SENSES", "GOAL", "BRAIN"},
     tab_cards{"evo.lab.tab_senses", "evo.lab.tab_goal", "evo.lab.tab_brain"};
+constexpr float relation_step = 18, least_relation_step = 14, least_relation_width = 130, relation_label = 58,
+                name_gap = 10;
 constexpr std::array<std::string_view, 4> bar_cards{"evo.lab.food", "evo.lab.rocks", "evo.lab.hunters",
                                                     "evo.lab.heard"};
 constexpr std::string_view naming_keys = "ENTER SAVE   ESC CANCEL";
@@ -69,6 +67,10 @@ constexpr std::array<std::string_view, sense_groups.size()> group_labels{
 constexpr std::array<std::string_view, output_count> output_labels{"FWD", "LEFT", "CALL"},
     output_cards{"evo.brain.forward", "evo.brain.left", "evo.brain.call"};
 constexpr float node = 9, heavy = 0.35f, working = 0.12f, thickest = 4;
+
+std::string_view see_card(SeeLayer layer) {
+    return see_cards[static_cast<std::size_t>(layer)];
+}
 
 float drawn_height(float scale) {
     return 7 * scale;
@@ -117,17 +119,42 @@ void lay_bars(LabPanel &panel, float top, float step) {
         bars[bar] = {{left, top + step * static_cast<float>(bar)}, {width, std::min(bar_height, step - 2)}};
 }
 
-void lay_whole(LabPanel &panel) {
+std::size_t relation_count(const Application &application) {
+    const auto *creature = application.panel_creature();
+    return application.world().settings().bonds.on && creature->role == Role::grazer ? 4 : 2;
+}
+
+void lay_relations(LabPanel &panel, Rect room, std::size_t rows) {
+    std::size_t columns = 1;
+    if (room.size.y < least_relation_step * static_cast<float>(rows))
+        columns = 2;
+    const std::size_t lines = rows / columns;
+    const float step = std::min(relation_step, room.size.y / static_cast<float>(lines));
+    const auto across = static_cast<float>(columns);
+    const float width = (room.size.x - (across - 1) * name_gap) / across;
+    if (step < least_relation_step || width < least_relation_width)
+        return;
+    for (std::size_t row = 0; row < rows; ++row) {
+        const std::size_t column = row / lines, line = row % lines;
+        panel.relations.push_back({room.corner + Vec2{static_cast<float>(column) * (width + name_gap),
+                                                      static_cast<float>(line) * step},
+                                   {width, step - 2}});
+    }
+}
+
+void lay_whole(LabPanel &panel, std::size_t relations) {
     const auto &bounds = panel.bounds;
     const float left = bounds.left() + panel_pad, width = bounds.size.x - 2 * panel_pad;
     lay_buttons(panel, bounds.top() + 40);
     panel.goal = Rect{{left, bounds.top() + 80}, {width, 40}};
     lay_bars(panel, bounds.top() + 156, bar_step);
-    const float brain = bounds.top() + 290;
+    const float related = relation_step * static_cast<float>(relations);
+    lay_relations(panel, {{left, bounds.top() + 252}, {width, related}}, relations);
+    const float brain = bounds.top() + 276 + related;
     panel.brain = Rect{{left, brain}, {width, bounds.bottom() - panel_pad - brain}};
 }
 
-void lay_tabs(LabPanel &panel, LabTab shown) {
+void lay_tabs(LabPanel &panel, LabTab shown, std::size_t relations) {
     const auto &bounds = panel.bounds;
     const float left = bounds.left() + panel_pad, width = bounds.size.x - 2 * panel_pad;
     const auto many = static_cast<float>(lab_tab_count);
@@ -144,6 +171,8 @@ void lay_tabs(LabPanel &panel, LabTab shown) {
     case LabTab::goal:
         lay_buttons(panel, body.top());
         panel.goal = Rect{{left, body.top() + button_height + 14}, {width, 40}};
+        lay_relations(panel, {{left, panel.goal->bottom()}, {width, body.bottom() - panel.goal->bottom()}},
+                      relations);
         break;
     case LabTab::brain:
         panel.brain = body;
@@ -398,9 +427,14 @@ TopBar top_bar(const Application &application, Vec2 viewport) {
     return bar;
 }
 
-std::span<const SeeLayer> see_row_layers(const Application &application) {
-    const bool with_ground = application.world().settings().ground.mode == GroundMode::on;
-    return std::span(layers_with_ground).first(with_ground ? layers_with_ground.size() : see_layers.size());
+std::vector<SeeLayer> see_row_layers(const Application &application) {
+    const auto &settings = application.world().settings();
+    std::vector<SeeLayer> layers(see_layers.begin(), see_layers.end());
+    if (settings.bonds.on)
+        layers.push_back(SeeLayer::bonds);
+    if (settings.ground.mode == GroundMode::on)
+        layers.push_back(SeeLayer::ground);
+    return layers;
 }
 
 namespace {
@@ -541,9 +575,9 @@ std::optional<LabPanel> lab_panel(const Application &application, Vec2 viewport,
                    {close_size, close_size}};
     panel.title = {panel.bounds.left() + panel_pad, panel.close.center().y - text_height / 2};
     if (panel.tabbed)
-        lay_tabs(panel, application.lab_tab);
+        lay_tabs(panel, application.lab_tab, relation_count(application));
     else
-        lay_whole(panel);
+        lay_whole(panel, relation_count(application));
     return panel;
 }
 
@@ -565,6 +599,133 @@ std::string lab_panel_title(const Application &application, const Creature &crea
         title = name + "." + generation + energy_words(settings, creature, false);
     }
     return title;
+}
+
+namespace {
+struct RelationWords {
+    std::vector<std::string> forms;
+    std::string ending{};
+    std::optional<std::uint32_t> id{};
+    bool lit{};
+};
+
+RelationWords dim_words(std::string words) {
+    return {.forms = {std::move(words)}};
+}
+
+RelationWords related(const Application &application, std::uint32_t id, Role role) {
+    RelationWords words{.forms = {}, .id = id, .lit = true};
+    if (const auto name = application.name_of(id); !name.empty())
+        words.forms = {std::string(name)};
+    else
+        words.forms = {(role == Role::hunter ? "HUNTER " : "GRAZER ") + std::to_string(id),
+                       std::to_string(id)};
+    return words;
+}
+
+std::string tribe_words(const Application &application, std::uint8_t tribe) {
+    const auto line = newcomer_line_name(application.world(), tribe);
+    return capitals(line.empty() ? feed_origin(application, tribe) : std::string(line) + "'S LINE");
+}
+
+RelationWords partner_words(const Application &application, std::uint32_t id) {
+    auto words = related(application, id, Role::grazer);
+    const auto *partner = creature_with(application.world().creatures(), id);
+    const auto of_tribe = " OF " + tribe_words(application, partner->tribe);
+    const auto names = words.forms;
+    for (std::size_t form = 0; form < names.size(); ++form)
+        words.forms.insert(words.forms.begin() + static_cast<std::ptrdiff_t>(form), names[form] + of_tribe);
+    return words;
+}
+
+RelationWords gone_words(const Application &application, std::uint32_t id, Role role) {
+    auto words = related(application, id, role);
+    words.ending = ", GONE";
+    words.id.reset();
+    words.lit = false;
+    return words;
+}
+
+std::string words_within(const RelationWords &name, float room) {
+    const auto fits = [room](const std::string &words, float scale) {
+        return kinetra::text_width(words) * scale <= room;
+    };
+    for (const float scale : {text, 1.f})
+        for (const auto &form : name.forms)
+            if (fits(form + name.ending, scale))
+                return form + name.ending;
+    auto start = name.forms.back();
+    auto words = start + name.ending;
+    while (!fits(words, 1) && start.size() > 1) {
+        do
+            start.pop_back();
+        while (start.ends_with(' ') && start.size() > 1);
+        words = start + "." + name.ending;
+    }
+    return words;
+}
+
+void lay_names(RelationRow &row, const std::vector<RelationWords> &names) {
+    const float right = row.bounds.right();
+    float left = row.bounds.left() + relation_label;
+    const auto lay = [&](RelationName name) {
+        name.bounds = {{left, row.bounds.top()},
+                       {kinetra::text_width(name.words) * name.scale, row.bounds.size.y}};
+        left = name.bounds.right() + name_gap;
+        row.names.push_back(std::move(name));
+    };
+    for (std::size_t name = 0; name < names.size(); ++name) {
+        const auto &[forms, ending, id, lit] = names[name];
+        const auto others = "+" + std::to_string(names.size() - name);
+        const float after = name + 1 == names.size() ? 0 : name_gap + kinetra::text_width(others) * text;
+        const float room = right - left - after;
+        const auto words = name == 0 ? words_within(names[name], room) : forms.front() + ending;
+        const bool whole = kinetra::text_width(words) * text <= room;
+        if (name > 0 && !whole) {
+            lay({.words = others, .lit = true, .scale = text});
+            return;
+        }
+        lay({.words = words, .id = id, .lit = lit, .scale = whole ? text : 1});
+    }
+}
+}
+
+std::vector<RelationRow> relation_rows(const Application &application, const LabPanel &panel) {
+    std::vector<RelationRow> rows;
+    const auto *creature = application.panel_creature();
+    if (!creature || panel.relations.empty())
+        return rows;
+    const auto relations = relations_of(application.world(), *creature);
+    const auto add = [&](std::string_view label, std::string_view card, Color color,
+                         const std::vector<RelationWords> &names) {
+        RelationRow row{label, card, color, panel.relations[rows.size()], {}};
+        lay_names(row, names);
+        rows.push_back(std::move(row));
+    };
+    if (relations.acquainted)
+        add("PARTNER", "evo.lab.partner", bond_color,
+            {relations.partner ? partner_words(application, relations.partner->id) : dim_words("NONE YET")});
+    std::vector<RelationWords> parents, children;
+    for (const auto &[id, lives] : relations.parents)
+        parents.push_back(lives ? related(application, id, creature->role)
+                                : gone_words(application, id, creature->role));
+    if (parents.empty())
+        parents.push_back(dim_words("NONE"));
+    for (const auto id : relations.children)
+        children.push_back(related(application, id, creature->role));
+    if (children.empty())
+        children.push_back(dim_words(creature->children > 0 ? "NONE ALIVE" : "NONE YET"));
+    add("PARENTS", "evo.lab.parents", kin_color, parents);
+    add("CHILDREN", "evo.lab.children", kin_color, children);
+    if (relations.acquainted) {
+        const auto many = relations.known.size();
+        add("KNOWS", "evo.lab.knows", bond_color,
+            {many == 0
+                 ? dim_words("NOBODY YET")
+                 : RelationWords{.forms = {std::to_string(many) + (many == 1 ? " CREATURE" : " CREATURES")},
+                                 .lit = true}});
+    }
+    return rows;
 }
 
 namespace {
@@ -617,12 +778,20 @@ LabPress press_lab(const Application &application, Vec2 at, float minimum, Vec2 
         std::vector<Rect> targets{panel->close, panel->follow.value_or(Rect{}),
                                   panel->rename.value_or(Rect{}), panel->keep.value_or(Rect{})};
         targets.insert(targets.end(), panel->tabs.begin(), panel->tabs.end());
+        std::vector<std::optional<std::uint32_t>> related;
+        for (const auto &row : relation_rows(application, *panel))
+            for (const auto &name : row.names) {
+                targets.push_back(name.bounds);
+                related.push_back(name.id);
+            }
         if (const auto hit = ui::touch_hit(targets, at, minimum)) {
             press.close = *hit == 0;
             press.follow = *hit == 1;
             press.rename = *hit == 2;
             press.keep = *hit == 3;
-            if (*hit > 3)
+            if (const std::size_t names = 4 + panel->tabs.size(); *hit >= names)
+                press.visit = related[*hit - names];
+            else if (*hit > 3)
                 press.tab = static_cast<LabTab>(*hit - 4);
         }
         return press;
@@ -750,6 +919,17 @@ void draw_lab_panel(Runtime &runtime, const Application &application, const Hand
                                colors.dim);
         draw_bars(runtime, application, creature, *panel->bars);
     }
+    for (const auto &row : relation_rows(application, *panel)) {
+        const float middle = row.bounds.center().y;
+        kinetra::draw_text(runtime, row.label,
+                           kinetra::overlay::snapped({row.bounds.left(), middle - drawn_height(1) / 2}), 1,
+                           colors.dim);
+        for (const auto &name : row.names)
+            kinetra::draw_text(
+                runtime, name.words,
+                kinetra::overlay::snapped({name.bounds.left(), middle - drawn_height(name.scale) / 2}),
+                name.scale, name.lit ? row.color : colors.dim);
+    }
     if (panel->brain) {
         if (!panel->tabbed)
             kinetra::draw_text(runtime, "BRAIN AT WORK", kinetra::overlay::snapped(above(*panel->brain)), 1,
@@ -770,12 +950,13 @@ void explain_see_row(ui::Frame &frame, const Application &application, Vec2 view
     if (!row)
         return;
     frame.explain(row->bounds, "evo.lab.see");
+    const auto layers = see_row_layers(application);
     for (std::size_t index = 0; index < row->buttons.size(); ++index) {
         const auto &button = row->buttons[index];
         const float left = std::max(button.left(), row->bounds.left()),
                     right = std::min(button.right(), row->bounds.right());
         if (right > left)
-            frame.explain({{left, button.top()}, {right - left, button.size.y}}, see_cards[index]);
+            frame.explain({{left, button.top()}, {right - left, button.size.y}}, see_card(layers[index]));
     }
     if (row->ground)
         frame.explain(row->ground->bounds, "evo.overlay.ground");
@@ -814,6 +995,8 @@ void explain_lab_panel(ui::Frame &frame, const Application &application, Vec2 vi
     if (panel->bars)
         for (std::size_t bar = 0; bar < panel->bars->size(); ++bar)
             frame.explain((*panel->bars)[bar], bar_cards[bar]);
+    for (const auto &row : relation_rows(application, *panel))
+        frame.explain(row.bounds, row.card);
     if (!panel->brain)
         return;
     frame.explain(*panel->brain, "evo.lab.brain");
