@@ -1338,7 +1338,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.lab.see_bonds",
             "BONDS",
             "Everybody's lines: pink between creatures that know each other, gold from parent to child.",
-            "Those who live side by side, share a fire or eat together grow familiar; a thick line is a bond.",
+            "Living side by side, sharing a fire or eating together makes familiar; a thick line is a bond.",
             "Turn it on in a crowd, then follow one creature to see only its own lines.",
             "labs/evo/docs/cards.md#the-lab-view",
         },
@@ -1729,7 +1729,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.object.family",
             "Family line",
-            "Joins a living parent and its living child; gold for the followed creature's own, or with BONDS.",
+            "Joins a living parent and child; gold for the followed creature's own, or with BONDS.",
             "Children start beside their parent and carry a changed copy of its brain.",
             "Follow a creature and count its gold lines.",
             "labs/evo/docs/cards.md#the-lab-view",

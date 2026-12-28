@@ -1441,7 +1441,7 @@ try: Drop food in an empty corner and watch the squares light up.
 ```card id=evo.lab.see_bonds
 title: BONDS
 what: Everybody's lines: pink between creatures that know each other, gold from parent to child.
-why: Those who live side by side, share a fire or eat together grow familiar; a thick line is a bond.
+why: Living side by side, sharing a fire or eating together makes familiar; a thick line is a bond.
 try: Turn it on in a crowd, then follow one creature to see only its own lines.
 ```
 
@@ -1531,7 +1531,7 @@ try: Watch the trail bend when food drops nearby.
 
 ```card id=evo.object.family
 title: Family line
-what: Joins a living parent and its living child; gold for the followed creature's own, or with BONDS.
+what: Joins a living parent and child; gold for the followed creature's own, or with BONDS.
 why: Children start beside their parent and carry a changed copy of its brain.
 try: Follow a creature and count its gold lines.
 ```
