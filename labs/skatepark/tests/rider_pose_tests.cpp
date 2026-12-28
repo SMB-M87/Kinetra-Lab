@@ -779,32 +779,40 @@ TEST_CASE("A rider who fell beside a wall or a low step lies still in the end") 
     }
 }
 
-TEST_CASE("A rider who lies against a wall or a slope is not wrung at the waist, and no part is in it") {
+namespace {
+
+void check_lies_unwrung(const Park &park, float x, float lean) {
+    const auto place = park_scene(park);
+    for (const auto footing : footings)
+        for (int turn = 0; turn < turns; ++turn) {
+            CAPTURE(x);
+            CAPTURE(turn);
+            CAPTURE(static_cast<int>(footing));
+            auto state = lean > 0 ? leaning_on(place.scene, {x, 0}, lean, turn)
+                                  : standing_on(place.scene, {x, 0}, turn);
+            Figure figure(place.scene, state, footing);
+            state.stance = Stance::fallen;
+            figure.hold(state, 2 * feel::ticks_per_second);
+            const auto &pose = figure.pose();
+            const Vec3 ahead{1, 0, 0};
+            CHECK(dot(kinetra::rotated(ahead, pose.pelvis), kinetra::rotated(ahead, pose.chest)) > 0);
+            CHECK(trunk_distance(place.scene, pose) > 0);
+        }
+}
+
+}
+
+TEST_CASE("A rider who lies against a wall is not wrung at the waist, and no part is in it") {
+    for (const float x : {-2.9f, -2.5f, -2.45f})
+        check_lies_unwrung({ground(), block(2)}, x, 0.5f);
+}
+
+TEST_CASE("A rider who lies against a slope is not wrung at the waist, and no part is in it") {
     auto slope = bank();
     slope.place = {};
     slope.turn = 0;
-    const auto check_lies = [](const Park &park, float x, float lean) {
-        const auto place = park_scene(park);
-        for (const auto footing : footings)
-            for (int turn = 0; turn < turns; ++turn) {
-                CAPTURE(x);
-                CAPTURE(turn);
-                CAPTURE(static_cast<int>(footing));
-                auto state = lean > 0 ? leaning_on(place.scene, {x, 0}, lean, turn)
-                                      : standing_on(place.scene, {x, 0}, turn);
-                Figure figure(place.scene, state, footing);
-                state.stance = Stance::fallen;
-                figure.hold(state, 2 * feel::ticks_per_second);
-                const auto &pose = figure.pose();
-                const Vec3 ahead{1, 0, 0};
-                CHECK(dot(kinetra::rotated(ahead, pose.pelvis), kinetra::rotated(ahead, pose.chest)) > 0);
-                CHECK(trunk_distance(place.scene, pose) > 0);
-            }
-    };
-    for (const float x : {-2.9f, -2.5f, -2.45f})
-        check_lies({ground(), block(2)}, x, 0.5f);
     for (const float x : {-2.68f, -2.57f})
-        check_lies({ground(), slope}, x, 0);
+        check_lies_unwrung({ground(), slope}, x, 0);
 }
 
 TEST_CASE("A head that is in the wall of a corner when the fall starts ends on the side of the hips") {
@@ -971,7 +979,8 @@ TEST_CASE("A rider who slid against a wall or a low step is not wrung at the wai
     check_slide(0.4f, {0.5f, 0.5f, 0}, {{-3.368f, 0.42f}, {-3.396f, 0.49f}});
 }
 
-TEST_CASE("A head that is clear of the walls stays clear while the rider slides into a corner") {
+TEST_CASE(
+    "A head that is clear of the walls does not end up inside one while the rider slides into a corner") {
     auto other = block(2);
     other.place = {-4, 4};
     const auto place = park_scene({ground(), block(2), other});
