@@ -3,6 +3,7 @@
 #include "evo/zoom_levels.h"
 #include "test_worlds.h"
 
+#include <kinetra/simulation/random.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/scene_camera.h>
 
@@ -80,13 +81,12 @@ TEST_CASE(
     }
 }
 
-TEST_CASE("whatever panels are open, the menu covers none of them while any place in the window is left free "
-          "for it (#694)") {
+TEST_CASE(
+    "whatever panels are open, the menu covers none of them while a place 6 pixels clear of them all is "
+    "left in the window (#694)") {
     constexpr float margin = 6, step = 8;
     std::mt19937 random(694);
-    const auto between = [&](float low, float high) {
-        return std::uniform_real_distribution<float>(low, high)(random);
-    };
+    const auto between = [&](float low, float high) { return kinetra::uniform_between(random, low, high); };
     const evo::HandMenuSize size{1, 24, 184, 3};
     const Vec2 whole{size.width, size.height()};
     const Rect area{{6, 30}, {788, 564}};
@@ -94,7 +94,7 @@ TEST_CASE("whatever panels are open, the menu covers none of them while any plac
     for (int round = 0; round < 300; ++round) {
         CAPTURE(round);
         evo::HandMenuRoom room{area, {}}, wide{area, {}};
-        const int panels = std::uniform_int_distribution(1, 12)(random);
+        const int panels = 1 + kinetra::uniform_index(random, 12);
         for (int panel = 0; panel < panels; ++panel) {
             const Rect taken{{between(0, 700), between(0, 500)}, {between(40, 400), between(40, 300)}};
             room.taken.push_back(taken);
@@ -117,14 +117,12 @@ TEST_CASE("whatever panels are open, the menu covers none of them while any plac
     CHECK(crowded < 300);
 }
 
-TEST_CASE(
-    "where no free place is left the menu covers as few panels, and as little of them, as it can without "
-    "lying over its own place (#694)") {
+TEST_CASE("where no free place is left the menu covers as few panels, and as little of them, as the places 6 "
+          "pixels "
+          "from a panel let it, without lying over its own place (#694)") {
     constexpr float step = 8, gap = 6;
     std::mt19937 random(1840);
-    const auto between = [&](float low, float high) {
-        return std::uniform_real_distribution<float>(low, high)(random);
-    };
+    const auto between = [&](float low, float high) { return kinetra::uniform_between(random, low, high); };
     const auto covered = [](const Rect &box, const evo::HandMenuRoom &room, float around) {
         std::pair<int, float> covers;
         for (const auto &taken : room.taken) {
@@ -141,10 +139,10 @@ TEST_CASE(
     const Vec2 whole{200, 140};
     const Rect area{{6, 30}, {628, 444}};
     int crowded = 0;
-    for (int round = 0; round < 300; ++round) {
+    for (int round = 0; round < 700; ++round) {
         CAPTURE(round);
         evo::HandMenuRoom room{area, {}};
-        const int panels = std::uniform_int_distribution(3, 8)(random);
+        const int panels = 3 + kinetra::uniform_index(random, 6);
         for (int panel = 0; panel < panels; ++panel)
             room.taken.push_back({{between(0, 540), between(0, 380)}, {between(60, 400), between(60, 300)}});
         const Vec2 anchor{between(6, 634), between(30, 474)};
