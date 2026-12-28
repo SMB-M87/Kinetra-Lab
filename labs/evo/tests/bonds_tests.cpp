@@ -9,7 +9,10 @@
 #include <algorithm>
 #include <cstdint>
 #include <initializer_list>
+#include <random>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -359,4 +362,204 @@ TEST_CASE("settings of the bonds that make no sense are refused (#638)") {
     refused([](evo::WorldSettings &settings) { settings.bonds.meal = -1; });
     refused([](evo::WorldSettings &settings) { settings.bonds.bond = 1.5f; });
     refused([](evo::WorldSettings &settings) { settings.tick_seconds = 0.017f; });
+}
+
+namespace {
+evo::World full_crowd() {
+    auto world = at_places(evo::World(with_bonds(9), 1, idle()), {{0, 0},
+                                                                  {1, 0},
+                                                                  {0.5f, 0.8f},
+                                                                  {-0.5f, 0.8f},
+                                                                  {-1, 0},
+                                                                  {-0.5f, -0.8f},
+                                                                  {0.5f, -0.8f},
+                                                                  {12, 0},
+                                                                  {-12, 0}});
+    run(world, 12 * second);
+    world = with_creature_at(world, 7, {1.9f, 0});
+    run(world, 11 * second);
+    return world;
+}
+}
+
+TEST_CASE(
+    "ten seconds side by side make a bond and nine do not, and a full one outlasts fifty apart (#638)") {
+    const evo::BondSettings settings;
+    std::vector<evo::Acquaintance> known;
+    for (int round = 0; round < 9; ++round)
+        evo::remember(known, {near(7)}, settings);
+    CHECK(evo::familiarity_with(known, 7) < settings.bond);
+    evo::remember(known, {near(7)}, settings);
+    CHECK(evo::familiarity_with(known, 7) >= settings.bond);
+
+    known = {{7, 1.f}};
+    for (int round = 0; round < 50; ++round)
+        evo::remember(known, {}, settings);
+    CHECK(evo::familiarity_with(known, 7) >= settings.bond);
+    evo::remember(known, {}, settings);
+    CHECK(evo::familiarity_with(known, 7) < settings.bond);
+}
+
+TEST_CASE("in a crowd each gets to know its nearest six within reach, whoever they are (#638)") {
+    constexpr int many = 40;
+    std::mt19937 random(638);
+    const auto coordinate = [&] { return static_cast<float>(random() % 1201) / 100 - 6; };
+    evo::World world(with_bonds(many), 1, idle(2));
+    for (std::size_t creature = 0; creature < many; ++creature) {
+        const float x = coordinate();
+        world = with_creature_at(world, creature, {x, coordinate()});
+    }
+    run(world, second);
+    REQUIRE(world.creatures().size() == many);
+    std::size_t full = 0, partly = 0;
+    for (const auto &creature : world.creatures()) {
+        std::vector<std::tuple<float, std::uint32_t>> nearest;
+        for (const auto &other : world.creatures())
+            if (const float distance = kinetra::distance(creature.position, other.position);
+                other.id != creature.id && distance <= 3)
+                nearest.emplace_back(distance, other.id);
+        std::ranges::sort(nearest);
+        (nearest.size() > 6 ? full : partly) += 1;
+        nearest.resize(std::min<std::size_t>(nearest.size(), 6));
+        CAPTURE(creature.id);
+        CHECK(creature.known.size() == nearest.size());
+        for (const auto &[distance, id] : nearest)
+            CHECK(evo::familiarity_with(creature.known, id) == 0.05f);
+    }
+    CHECK(full > 0);
+    CHECK(partly > 0);
+}
+
+TEST_CASE("three units apart is near, and a hair more is not (#638)") {
+    const auto met = [](float apart) {
+        auto world = at_places(evo::World(with_bonds(2), 1, idle()), {{0, 0}, {apart, 0}});
+        run(world, second);
+        return knows(world, 0, 1) > 0 && knows(world, 1, 0) > 0;
+    };
+    CHECK(met(3));
+    CHECK_FALSE(met(3.001f));
+}
+
+TEST_CASE("getting to know goes by the second, whatever the length of a tick (#638)") {
+    auto settings = with_bonds(2);
+    settings.tick_seconds = 1.f / 30;
+    REQUIRE(evo::ticks_per_second(settings) == 30);
+    auto world = at_places(evo::World(settings, 1, idle()), {{0, 0}, {1, 0}});
+    run(world, 29);
+    CHECK(knows(world, 0, 1) == 0);
+    run(world, 1);
+    CHECK(knows(world, 0, 1) == 0.05f);
+    run(world, 29);
+    CHECK(knows(world, 0, 1) == 0.05f);
+    run(world, 1);
+    CHECK(knows(world, 0, 1) == doctest::Approx(0.1f));
+}
+
+TEST_CASE("knowing somebody who does not know you is no bond, no partner and one thin line (#638)") {
+    const auto world = full_crowd();
+    REQUIRE(world.creatures().size() == 9);
+    const auto &late = world.creatures()[7];
+    REQUIRE(late.known.size() == 6);
+    for (std::size_t other = 0; other < 7; ++other)
+        CHECK(knows(world, other, 7) == 0);
+    for (const auto &entry : late.known)
+        CHECK(entry.familiarity >= world.settings().bonds.bond);
+
+    const auto relations = evo::relations_of(world, late);
+    CHECK_FALSE(relations.partner.has_value());
+    CHECK(relations.known.size() == 6);
+    CHECK(evo::bond_count(world) == 21);
+    const auto everybody = evo::links_shown(world, nullptr, true);
+    CHECK(everybody.size() == 27);
+    CHECK(std::ranges::count(everybody, evo::LinkKind::known, &evo::Link::kind) == 6);
+    const auto own = evo::links_shown(world, &late, false);
+    CHECK(own.size() == 6);
+    CHECK(std::ranges::count(own, evo::LinkKind::bond, &evo::Link::kind) == 0);
+}
+
+TEST_CASE("one who is away and never knew you back is no bond, so it makes room for a stranger (#638)") {
+    auto world = full_crowd();
+    REQUIRE(world.creatures()[7].known.size() == 6);
+    world = with_creature_at(world, 7, {-12, 1});
+    run(world, second);
+    CHECK(knows(world, 8, 7) > 0);
+    CHECK(knows(world, 7, 8) > 0);
+}
+
+TEST_CASE("the place of a friend who died goes to a stranger in the same second (#638)") {
+    auto world = full_crowd();
+    REQUIRE(knows(world, 0, 1) >= world.settings().bonds.bond);
+    REQUIRE(knows(world, 0, 7) == 0);
+    world = evo::testing::with_last_days(world, {{1, evo::Cause::aged}});
+    const auto gone = world.creatures()[1].id, late = world.creatures()[7].id;
+    run(world, second);
+    REQUIRE(world.creatures().size() == 8);
+    const auto &first = world.creatures()[0];
+    CHECK(evo::familiarity_with(first.known, gone) == 0);
+    CHECK(evo::familiarity_with(first.known, late) > 0);
+    CHECK(first.known.size() == 6);
+}
+
+TEST_CASE("brother and sister stay kin when their parent is gone, and the parent is still named (#638)") {
+    auto settings = with_bonds(2);
+    settings.population_limit = 4;
+    auto world = at_places(evo::World(settings, 1, idle()), {{0, 0}, {1, 0}});
+    world = evo::testing::with_energy(world, 0, settings.breed_energy + 2.5f);
+    run(world, second);
+    REQUIRE(world.creatures().size() == 4);
+    const auto parent = world.creatures()[0].id, stranger = world.creatures()[1].id;
+    world = evo::testing::with_last_days(world, {{0, evo::Cause::aged}});
+    run(world, 3 * second);
+    REQUIRE(world.creatures().size() == 3);
+    const auto &one = world.creatures()[1], &other = world.creatures()[2];
+    CHECK(evo::kin(one, other));
+    for (const auto *child : {&one, &other}) {
+        REQUIRE(child->known.size() == 1);
+        CHECK(child->known.front().id == stranger);
+        CHECK(evo::relations_of(world, *child).parents ==
+              std::vector<evo::Relations::Parent>{{parent, false}});
+    }
+}
+
+TEST_CASE("a stored world with bonds that takes on growth and carcasses keeps who knows whom (#638)") {
+    auto world = at_places(evo::World(with_bonds(3), 1, idle()), {{0, 0}, {2, 0}, {0, 2}});
+    run(world, 3 * second + 7);
+    auto rules = world.settings();
+    rules.bonds = {};
+    rules.growth.on = rules.carcasses.on = true;
+    const auto taken = evo::testing::stores::restored(stored(world), rules);
+    CHECK(taken.settings().bonds.on);
+    CHECK(taken.settings().growth.on);
+    CHECK(taken.settings().carcasses.on);
+    const auto again = evo::testing::stores::restored(stored(taken), {});
+    CHECK(again.settings().growth.on);
+    REQUIRE(again.creatures().size() == 3);
+    for (std::size_t creature = 0; creature < 3; ++creature) {
+        CHECK(world.creatures()[creature].known.size() == 2);
+        CHECK(taken.creatures()[creature].known == world.creatures()[creature].known);
+        CHECK(again.creatures()[creature].known == world.creatures()[creature].known);
+    }
+}
+
+TEST_CASE("parent and child are never each other's partner, even if a stored world says they bonded (#638)") {
+    const auto world = evo::testing::family_and_friends();
+    REQUIRE(world.creatures().size() == 4);
+    const auto parent = std::to_string(world.creatures()[0].id),
+               child = std::to_string(world.creatures()[3].id);
+    REQUIRE(evo::kin(world.creatures()[0], world.creatures()[3]));
+    auto text = stored(world);
+    for (const auto &[knower, known] : {std::pair{parent, child}, std::pair{child, parent}})
+        text = evo::testing::stores::changed(text, "\nknows " + knower + " 0 2 ",
+                                             "\nknows " + knower + " 0 3 " + known + ' ' +
+                                                 evo::testing::stores::hex(1) + ' ');
+    const auto partnered_with_kin = [&] {
+        try {
+            const auto taken = evo::testing::stores::restored(text, {});
+            const auto partner = evo::relations_of(taken, taken.creatures()[0]).partner;
+            return partner && std::to_string(partner->id) == child;
+        } catch (const std::runtime_error &) {
+            return false;
+        }
+    };
+    CHECK_FALSE(partnered_with_kin());
 }

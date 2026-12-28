@@ -4642,6 +4642,47 @@ TEST_CASE("many children fit on one row with a count of those left out (#638)") 
     }
 }
 
+TEST_CASE(
+    "in an old world, where the numbers of the creatures are long, every name of the panel's rows and the "
+    "count of those left out stay inside their row (#638)") {
+    auto settings = evo::testing::calm(3, 10);
+    settings.energy_limit = 1000;
+    settings.breed_energy = 2.5f;
+    settings.bodies = false;
+    settings.mutation_chance = 0;
+    settings.bonds.on = true;
+    evo::World world(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    for (std::size_t creature = 0; creature < 3; ++creature)
+        world = evo::testing::with_creature_at(world, creature, {static_cast<float>(creature), 0});
+    world = evo::testing::with_energy(world, 0, 2.5f + 2 * 7);
+    world = evo::testing::stores::restored(
+        evo::testing::stores::changed(evo::testing::stored(world), "\nnext 4 ", "\nnext 1234 "), settings);
+    evo::testing::run(world, 12 * evo::ticks_per_second(settings));
+    REQUIRE(world.creatures().size() == 10);
+    REQUIRE(world.creatures()[3].id == 1234);
+    std::vector<Screen> sizes(std::begin(screens), std::end(screens));
+    sizes.push_back({{667, 375}, true});
+    sizes.push_back({{740, 360}, false});
+    for (const auto &screen : sizes) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::create_session(world, std::make_shared<kinetra_lab::GuideMemory>()), screen);
+        seen.application().set_view(evo::View::lab);
+        seen.application().lab_tab = evo::LabTab::goal;
+        for (const std::size_t followed : {0u, 1u, 3u}) {
+            CAPTURE(followed);
+            seen.application().follow(world.creatures()[followed].id);
+            seen.frames();
+            const auto rows = relations_shown(seen);
+            REQUIRE(rows.size() == 4);
+            for (const auto &row : rows)
+                for (const auto &name : row.names) {
+                    CAPTURE(name.words);
+                    CHECK(inside(name.bounds, row.bounds));
+                }
+        }
+    }
+}
+
 TEST_CASE("BONDS stands after DENSITY in a world with bonds, is off at first and draws everybody's, while "
           "the followed creature's own lines need no button (#638)") {
     for (const auto &screen : screens) {
