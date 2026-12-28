@@ -29,7 +29,7 @@ inline void wake_touch(Session &session, kinetra::SyntheticInput &input, kinetra
 inline void hold(Session &session, kinetra::SyntheticInput &input, kinetra::Camera2D &camera,
                  std::int64_t finger, kinetra::Vec2 at) {
     input.touch_down(finger, at);
-    for (int frame = 0; frame < 5; ++frame)
+    for (int frame = 0; frame < 6; ++frame)
         session.advance(0.1, input.next_frame(), camera);
     input.touch_up(finger);
     kinetra_lab::testing::run(session, input, camera, 2);
