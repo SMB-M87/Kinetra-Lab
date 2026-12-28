@@ -15,6 +15,7 @@ constexpr int cells_across = 40;
 constexpr int cells_looked_round = 3;
 constexpr float body_step = 0.125f;
 constexpr float at_the_edge = 0.999f;
+constexpr float wet_feet = 0.25f;
 
 float cell_of(const Flood &flood, float body) {
     return 2 * (flood.radius + body) / static_cast<float>(cells_across - 4);
@@ -76,8 +77,7 @@ kinetra::Vec2 WayOut::direction(kinetra::Vec2 position) const {
         for (int aside = -1; aside <= 1; ++aside)
             for (int above = -1; above <= 1; ++above) {
                 const auto beside = cell(own.column + aside, own.row + above);
-                if (beside && field_.time(*beside) < soonest && cell(own.column + aside, own.row) &&
-                    cell(own.column, own.row + above)) {
+                if (beside && field_.time(*beside) < soonest) {
                     soonest = field_.time(*beside);
                     next = beside;
                 }
@@ -146,11 +146,15 @@ void World::travel_by_water(Creature &creature, kinetra::Vec2 step, float wash) 
         return kinetra::distance(creature.position, flood_->center) < least * at_the_edge;
     };
     if (in_water()) {
-        if (wash > 0) {
-            const auto out = way_out(radius_of(creature)).direction(before);
-            step = out * wash;
-            creature.velocity = out * settings_.flood_wash;
+        if (wash > 0)
+            step = way_out(radius_of(creature)).direction(before) * wash;
+        const auto offset = before - flood_->center;
+        if (kinetra::length(offset) > least - radius_of(creature) * wet_feet) {
+            const auto outward = kinetra::normalized(offset);
+            step -= outward * std::min(kinetra::dot(step, outward), 0.f);
         }
+        if (wash > 0)
+            creature.velocity = step * (settings_.flood_wash / wash);
         walk(creature, step);
         return;
     }

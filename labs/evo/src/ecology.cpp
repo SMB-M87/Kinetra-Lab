@@ -372,7 +372,7 @@ bool Plants::covers(kinetra::Vec2 point, float margin) const {
 bool Plants::can_bear(const PlantBlock &block, std::size_t index) const {
     const auto marks = block.marks.values()[index];
     const bool smothered = (marks & PlantMark::smoke) != 0 && (marks & PlantMark::field) == 0;
-    return block.ground.values()[index] != 0 && !smothered && (marks & PlantMark::water) == 0 &&
+    return block.ground.values()[index] != 0 && !smothered &&
            block.fruit.values()[index] < flow_.fruit_per_cell &&
            block.plants.values()[index] >= fruit_quanta_ &&
            block.plant_grains.values()[index] >= fruit_grains_;
