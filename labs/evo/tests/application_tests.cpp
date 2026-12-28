@@ -3,6 +3,7 @@
 #include "evo/graduates.h"
 #include "evo/hand.h"
 #include "evo/open_world.h"
+#include "evo/zoom_levels.h"
 
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/testing/menu_ids.h"
@@ -314,7 +315,7 @@ TEST_CASE("pan moves the camera and the wheel zooms within its limits") {
     evo::Commands zoom;
     zoom.zoom_steps = 200;
     application.advance(0, zoom, camera);
-    CHECK(camera.pixels_per_unit == 120);
+    CHECK(camera.pixels_per_unit == evo::closest_zoom(application.world().settings(), camera.viewport));
     zoom.zoom_steps = -400;
     application.advance(0, zoom, camera);
     CHECK(camera.pixels_per_unit == doctest::Approx(fit / 2));

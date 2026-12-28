@@ -191,6 +191,9 @@ template <class Solids> void each_solid(Solids &&solids, const CreatureShape &sh
     solids.disc(shape.eye(), shape.radius * footprint_in_radii::eye, shape.rise.eye);
 }
 
+bool creatures_shown(const Application &application, const kinetra::SceneCamera &eye);
+bool lands_shown(const Application &application, const kinetra::SceneCamera &eye);
+const Camp *camp_at(const Application &application, const kinetra::SceneCamera &eye, kinetra::Vec2 pixel);
 std::optional<std::uint32_t> creature_at(const Application &application, TerrainLook &look,
                                          const kinetra::SceneCamera &eye, kinetra::Vec2 pixel);
 bool on_body(const Application &application, const kinetra::SceneCamera &eye, kinetra::Vec2 pixel);

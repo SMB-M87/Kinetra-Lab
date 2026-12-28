@@ -1,6 +1,7 @@
 #include "evo/picking.h"
 #include "evo/application.h"
 #include "evo/regions.h"
+#include "evo/zoom_levels.h"
 
 #include <kinetra/simulation/geometry.h>
 #include <kinetra/view/ui/layout.h>
@@ -561,6 +562,30 @@ struct Seen {
     std::optional<std::uint32_t> creature;
     bool hides{};
 };
+}
+
+bool creatures_shown(const Application &application, const kinetra::SceneCamera &eye) {
+    return !application.world().open_terrain() || zoom_shares(eye.camera().pixels_per_unit).creatures > 0;
+}
+
+bool lands_shown(const Application &application, const kinetra::SceneCamera &eye) {
+    return application.world().open_terrain() &&
+           zoom_shares(eye.camera().pixels_per_unit).territory >= explained_share;
+}
+
+const Camp *camp_at(const Application &application, const kinetra::SceneCamera &eye, Vec2 pixel) {
+    const auto &world = application.world();
+    const Vec2 floor = eye.ground(pixel);
+    const Camp *nearest = world.camp_for_hand(floor);
+    if (nearest || !lands_shown(application, eye))
+        return nearest;
+    for (const auto &camp : world.camps()) {
+        const float away = kinetra::distance(camp.center, floor);
+        if (away <= eye.camera().world_length(camp_light_reach(camp.fire)) &&
+            (!nearest || away < kinetra::distance(nearest->center, floor)))
+            nearest = &camp;
+    }
+    return nearest;
 }
 
 std::optional<std::uint32_t> creature_at(const Application &application, TerrainLook &look,

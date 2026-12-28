@@ -11,7 +11,9 @@
 #include "evo/overlays.h"
 #include "evo/rules.h"
 #include "evo/run_end.h"
+#include "evo/territories.h"
 #include "evo/world.h"
+#include "evo/zoom_levels.h"
 
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/camera.h>
@@ -61,6 +63,7 @@ struct Commands {
     bool toggle_camera_lock{};
     bool next_cluster{};
     std::optional<kinetra::Vec2> look_at{};
+    std::optional<ZoomLevel> level{};
 };
 
 std::string hand_command(HandTool tool, kinetra::Vec2 point);
@@ -241,6 +244,11 @@ class Application {
     const std::vector<HistorySample> &history() const { return history_; }
     const std::optional<MinuteFlows> &minute_flows() const { return minute_flows_; }
     float fit_zoom(kinetra::Vec2 viewport) const;
+    float world_zoom(kinetra::Vec2 viewport) const;
+    kinetra::ZoomLimits zoom_limits(kinetra::Vec2 viewport) const;
+    bool gliding() const { return level_glide_.has_value(); }
+    const Territories &tribe_lands() const { return tribe_lands_; }
+    const Creature *creature_up_close(const kinetra::Camera2D &camera) const;
 
     static constexpr double glide_seconds = 1.5;
     bool calm{};
@@ -332,6 +340,23 @@ class Application {
     kinetra::Vec2 scene_place_;
     kinetra::Camera2D glide_from_;
     kinetra::Transition glide_{glide_seconds, true};
+    struct LevelGlide {
+        ZoomLevel level{};
+        kinetra::Camera2D from;
+        float to{};
+        int steps{};
+        kinetra::Vec2 place;
+        kinetra::Transition passed{0};
+    };
+    std::optional<LevelGlide> level_glide_;
+    std::optional<kinetra::Aabb> land_;
+    Territories tribe_lands_;
+    std::optional<std::uint64_t> tribe_lands_tick_;
+    double tribe_lands_age_{};
+    kinetra::Aabb land() const { return land_.value_or(world_.bounds()); }
+    void glide_to(ZoomLevel level, const kinetra::Camera2D &camera);
+    void glide(double elapsed, kinetra::Camera2D &camera);
+    const Creature *nearest_creature(kinetra::Vec2 point) const;
     std::vector<NamedCreature> named_creatures() const;
     void begin_documentary();
     void film(double elapsed, bool running, kinetra::Camera2D &camera);

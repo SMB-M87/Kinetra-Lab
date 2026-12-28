@@ -14,6 +14,7 @@
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/rule_panel.h"
 #include "evo/presentation/theme.h"
+#include "evo/presentation/zoom_bar.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
@@ -85,7 +86,7 @@ class EvoSession final : public Session {
         const auto sheet = statistics_sheet(application_, camera.viewport, &controls_, theme_);
         return (map && map->bounds.contains(at)) || (sheet && sheet->bounds.contains(at)) ||
                camera_buttons(camera.viewport).contains(at) || on_legend(at, camera) ||
-               on_newcomers(at, camera) || on_debug_menu(at, camera.viewport);
+               on_newcomers(at, camera) || on_zoom_bar(at, camera) || on_debug_menu(at, camera.viewport);
     }
 
     ui::Rect camera_buttons(kinetra::Vec2 viewport) const {
@@ -98,6 +99,11 @@ class EvoSession final : public Session {
     bool on_newcomers(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
         const auto panel = newcomer_panel(application_, eye_of(camera), &controls_, theme_);
         return panel && panel->bounds.contains(at);
+    }
+
+    bool on_zoom_bar(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
+        const auto bar = zoom_bar(application_, eye_of(camera), &controls_, theme_);
+        return bar && bar->bounds.contains(at);
     }
 
     bool on_hand(kinetra::Vec2 at) const { return hand_ && on_hand_menu(*hand_, at); }
@@ -483,6 +489,15 @@ class EvoSession final : public Session {
                 commands.choose = Choice{line.follow};
             return commands;
         }
+        if (actions.point.started && !on_menu && !over_brain)
+            if (const auto press =
+                    press_zoom_bar(application_, at, ui::touch_minimum(actions.device, input.density), eye,
+                                   &controls_, theme_);
+                press.taken) {
+                application_.give_camera_back();
+                commands.level = press.level;
+                return commands;
+            }
         const bool pressed = actions.point.started && (on_menu || !on_legend(at, camera));
         const bool told = pressed_caption(at, input) && !on_menu && !over_brain;
         if (pressed && (on_menu || over_brain || told))

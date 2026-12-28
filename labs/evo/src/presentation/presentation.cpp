@@ -10,6 +10,7 @@
 #include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/road_look.h"
 #include "evo/presentation/rule_panel.h"
+#include "evo/presentation/zoom_bar.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
@@ -1185,8 +1186,10 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
     draw_newcomers(runtime, application, eye, controls);
     if (shown)
         draw_overlay_legend(runtime, application, *shown, controls);
-    if (!settings.visible())
+    if (!settings.visible()) {
         draw_see_row(runtime, application, controls);
+        draw_zoom_bar(runtime, application, eye, controls);
+    }
     draw_drought_countdown(runtime, application);
     if (application.frame_times)
         kinetra::draw_frame_times(runtime, runtime.pacer().frame_times(),
@@ -1215,14 +1218,15 @@ struct Overlays {
     bool inspected{};
 };
 
-Overlays overlays_of(const Application &application, kinetra::Aabb floor, const Creature *chosen) {
+Overlays overlays_of(const Application &application, const kinetra::SceneCamera &eye, kinetra::Aabb floor,
+                     const Creature *chosen) {
     const auto &world = application.world();
     const auto &settings = world.settings();
     const auto layers = shown_layers(application);
     Overlays overlays;
     overlays.reach = (1 + settings.sense.radii) * settings.creature_radius;
     const auto visible = floor.expanded({overlays.reach * size_range[1], overlays.reach * size_range[1]});
-    if (layers.velocity || layers.senses || layers.goals) {
+    if (creatures_shown(application, eye) && (layers.velocity || layers.senses || layers.goals)) {
         if (chosen && visible.overlaps({chosen->position, chosen->position}))
             overlays.drawn.push_back(chosen);
         for (const auto &creature : world.creatures())
@@ -1231,7 +1235,7 @@ Overlays overlays_of(const Application &application, kinetra::Aabb floor, const 
     }
     if (chosen) {
         overlays.at = application.drawn(*chosen).position;
-        overlays.inspected = application.lab() || application.debug;
+        overlays.inspected = creatures_shown(application, eye) && (application.lab() || application.debug);
     }
     if (overlays.inspected) {
         for (const auto &creature : world.creatures())
@@ -1368,12 +1372,12 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
         segment_on(*listener, listener->position + direction * ring,
                    listener->position + direction * (ring + arrow_length), "evo.object.listener");
     }
-    if (application.sees(SeeLayer::trails))
+    if (creatures_shown(application, eye) && application.sees(SeeLayer::trails))
         each_walk(application, floor, [&](const Creature &, const std::vector<Vec2> &path) {
             for (std::size_t step = 1; step < path.size(); ++step)
                 segment(path[step - 1], path[step], "evo.object.walk");
         });
-    if (application.sees(SeeLayer::family))
+    if (creatures_shown(application, eye) && application.sees(SeeLayer::family))
         each_family(application,
                     [&](Vec2 parent, Vec2 child, bool) { segment(parent, child, "evo.object.family"); });
     if (chosen && overlays.inspected)
@@ -1385,6 +1389,59 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
             if (const auto line = attention_line(world, *chosen, state.objects, state.thought.attention))
                 segment(line->from, line->to, "evo.brain.attention");
     }
+}
+
+bool explains_rays(const kinetra::SceneCamera &eye) {
+    return zoom_shares(eye.camera().pixels_per_unit).rays >= explained_share;
+}
+
+void explain_tribe_lands(kinetra::ui::Frame &frame, const Application &application,
+                         const kinetra::SceneCamera &eye) {
+    if (!lands_shown(application, eye))
+        return;
+    const auto view = visible_floor(eye);
+    for (const auto &land : application.tribe_lands().tribes) {
+        for (const auto &area : land.whole)
+            if (area.overlaps(view))
+                explain_box(frame, area, "evo.zoom.territory");
+        for (const auto &piece : land.pieces)
+            if (std::ranges::any_of(piece.outline(),
+                                    [&](Vec2 corner) { return view.overlaps({corner, corner}); }))
+                frame.explain_world(piece.outline(), 0, "evo.zoom.territory");
+    }
+}
+
+void explain_camp_lights(kinetra::ui::Frame &frame, const Application &application,
+                         const kinetra::SceneCamera &eye) {
+    const auto &camera = eye.camera();
+    if (!lands_shown(application, eye))
+        return;
+    for (const auto &light : camp_lights(application.world()))
+        explain_disc(frame, light.at, camera.world_length(camp_light_reach(light.burns)),
+                     "evo.zoom.camp_light");
+}
+
+void explain_rays(kinetra::ui::Frame &frame, const Application &application,
+                  const kinetra::SceneCamera &eye) {
+    if (!explains_rays(eye))
+        return;
+    if (const auto shown = creature_rays(application, eye))
+        for (const auto &ray : shown->rays) {
+            const std::array core{ray.from, ray.to};
+            frame.explain_world(core, eye.camera().world_length(line_reach), "evo.zoom.rays");
+        }
+}
+
+void explain_zoom_words(kinetra::ui::Frame &frame, const Application &application,
+                        const kinetra::SceneCamera &eye) {
+    if (lands_shown(application, eye))
+        for (const auto &name : tribe_names(application, eye))
+            frame.explain(rect_of(name.box), "evo.zoom.territory");
+    if (!explains_rays(eye))
+        return;
+    if (const auto shown = creature_rays(application, eye))
+        for (const auto &word : shown->words)
+            frame.explain(rect_of(word.box), "evo.zoom.rays");
 }
 
 void explain_grass(kinetra::ui::Frame &frame, const World &world, const kinetra::SceneCamera &eye,
@@ -1409,6 +1466,8 @@ void explain_births_deaths(kinetra::ui::Frame &frame, const Application &applica
             frame.explain_world(box, 0, card);
         }
     }
+    if (!creatures_shown(application, eye))
+        return;
     for (const auto &child : young_children(application, floor)) {
         if (child.parent && !application.sees(SeeLayer::family))
             segment(*child.parent, child.at, births_deaths_look::line_card, "evo.object.parent_line");
@@ -2132,7 +2191,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             cells(*shown.light, "evo.overlay.light");
         if (shown.smoke)
             cells(*shown.smoke, "evo.overlay.smoke");
-        if (!shown.calls.empty()) {
+        if (creatures_shown(application, eye) && !shown.calls.empty()) {
             std::unordered_map<std::uint32_t, Vec2> drawn;
             for (const auto &creature : world.creatures())
                 drawn.emplace(creature.id, application.drawn(creature).position);
@@ -2144,10 +2203,13 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     }
     const auto *chosen = application.inspected(), *whole = application.whole_brain();
     const bool of_line = application.one_line();
-    const auto overlays = overlays_of(application, floor, chosen);
+    const auto overlays = overlays_of(application, eye, floor, chosen);
     explain_discs(frame, application, eye, overlays, chosen);
     if (const auto gate = world.rift_gate(); gate && flat)
         box(*gate, "evo.object.rift_gate");
+    explain_tribe_lands(frame, application, eye);
+    explain_camp_lights(frame, application, eye);
+    explain_rays(frame, application, eye);
     explain_camp_grounds(frame, application, floor, live);
     if (flat) {
         for (const auto &rock : world.rocks())
@@ -2196,7 +2258,10 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     "evo.object.cobble");
         explain_camps(frame, world, live);
     }
+    const bool with_creatures = creatures_shown(application, eye);
     for (const auto &creature : world.creatures()) {
+        if (!with_creatures)
+            break;
         const auto start = application.trail_start(creature.id);
         const auto end = application.drawn(creature).position;
         const float radius = rules.creature_radius;
@@ -2207,8 +2272,10 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     }
     explain_lines(frame, application, eye, look, floor, overlays, chosen);
     if (!flat)
-        explain_solids(frame, application, look, floor, live);
+        explain_solids(frame, application, look, floor, with_creatures, live);
     for (const auto &creature : world.creatures()) {
+        if (!with_creatures)
+            break;
         const auto pose = application.drawn(creature);
         const auto scale = scale_of(creature.body);
         const float shown = rules.creature_radius * shown_size(creature, rules);
@@ -2228,6 +2295,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                             creature.role == Role::hunter ? "evo.object.hunter" : "evo.object.grazer");
         explain_carried(frame, application, creature, radius, core);
     }
+    explain_zoom_words(frame, application, eye);
     each_newcomer_name(application, eye,
                        [&](std::string_view, const kinetra::Aabb &name_box, bool, std::uint32_t) {
                            frame.explain(rect_of(name_box), "evo.newcomer.name");
@@ -2301,6 +2369,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         explain_rules_button(frame, application, viewport);
         explain_view_switch(frame, application, viewport);
         explain_see_row(frame, application, viewport, controls);
+        explain_zoom_bar(frame, application, eye, controls);
     }
     if (of_line) {
         const auto rungs = rungs_of(application.world().settings().habitat);

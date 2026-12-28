@@ -88,6 +88,7 @@ inline constexpr kinetra::Color light_flow_color{0.95f, 0.85f, 0.35f}, plants_fl
 
 std::string tribe_origin(const World &world, std::uint8_t tribe);
 std::string feed_origin(const Application &application, std::uint8_t tribe);
+std::string land_name(const Application &application, std::uint8_t tribe);
 
 struct CensusTribe {
     std::uint8_t tribe{};

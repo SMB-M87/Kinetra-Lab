@@ -23,9 +23,22 @@ std::uint64_t whole_seconds(double left) {
 }
 
 constexpr float fit_margin = 24, fit_footer = 96;
-constexpr float closest_zoom = 120;
 constexpr float select_radii = 3;
 constexpr float gait_radii = 0.6f;
+constexpr double least_level_seconds = 0.5, level_seconds_per_step = 0.025;
+constexpr int steps_that_lead = 3;
+constexpr double tribe_lands_seconds = 0.1;
+
+float fit_of(kinetra::Aabb area, kinetra::Vec2 viewport) {
+    const auto size = area.max - area.min;
+    const float across = std::max(1.f, viewport.x - 2 * fit_margin) / size.x;
+    const float down = std::max(1.f, viewport.y - fit_margin - fit_footer) / size.y;
+    return std::min(across, down);
+}
+
+kinetra::Vec2 middle_of(kinetra::Aabb area, float zoom_level) {
+    return area.center() + kinetra::Vec2{0, -(fit_footer - fit_margin) / (2 * zoom_level)};
+}
 }
 
 std::string_view see_label(SeeLayer layer) {
@@ -167,11 +180,113 @@ void Application::toggle(SeeLayer layer) {
 }
 
 float Application::fit_zoom(kinetra::Vec2 viewport) const {
-    const auto bounds = world_.bounds();
-    const auto size = bounds.max - bounds.min;
-    const float across = std::max(1.f, viewport.x - 2 * fit_margin) / size.x;
-    const float down = std::max(1.f, viewport.y - fit_margin - fit_footer) / size.y;
-    return std::min(across, down);
+    return fit_of(world_.bounds(), viewport);
+}
+
+float Application::world_zoom(kinetra::Vec2 viewport) const {
+    return std::min(fit_of(land(), viewport), creatures_gone_zoom);
+}
+
+kinetra::ZoomLimits Application::zoom_limits(kinetra::Vec2 viewport) const {
+    const float fit = fit_zoom(viewport), closest = closest_zoom(world_.settings(), viewport);
+    const float farthest = std::min(fit / 2, closest);
+    return {world_.open_terrain() ? std::min(farthest, world_zoom(viewport)) : farthest,
+            std::max(fit, closest)};
+}
+
+const Creature *Application::nearest_creature(kinetra::Vec2 point) const {
+    const Creature *nearest = nullptr;
+    for (const auto &creature : world_.creatures())
+        if (!nearest ||
+            kinetra::distance(creature.position, point) < kinetra::distance(nearest->position, point))
+            nearest = &creature;
+    return nearest;
+}
+
+const Creature *Application::creature_up_close(const kinetra::Camera2D &camera) const {
+    if (zoom_shares(camera.pixels_per_unit).rays <= 0)
+        return nullptr;
+    const auto view = camera_view(camera);
+    const auto seen = [&](const Creature *creature) {
+        const auto at = creature ? drawn(*creature).position : kinetra::Vec2{};
+        return creature && view.overlaps({at, at});
+    };
+    if (const auto *followed = selected(); seen(followed))
+        return followed;
+    const auto *nearest = nearest_creature(camera.position);
+    return seen(nearest) ? nearest : nullptr;
+}
+
+void Application::glide_to(ZoomLevel level, const kinetra::Camera2D &camera) {
+    give_camera_back();
+    return_to_overview_ = false;
+    LevelGlide next{.level = level, .from = camera, .to = 0, .steps = 0, .place = camera.position};
+    const auto &settings = world_.settings();
+    if (level == ZoomLevel::creature) {
+        if (!selected())
+            if (const auto *nearest = nearest_creature(camera.position))
+                follow(nearest->id);
+        const auto *creature = selected();
+        if (!creature)
+            return;
+        camera_locked_ = true;
+        next.to = creature_zoom(settings, *creature, camera.viewport);
+    } else {
+        camera_locked_ = following_line_ = false;
+        next.to =
+            level == ZoomLevel::world ? world_zoom(camera.viewport) : camp_zoom(settings, camera.viewport);
+    }
+    if (level == ZoomLevel::world)
+        next.place = middle_of(land(), next.to);
+    if (level == ZoomLevel::camp) {
+        const Camp *nearest = nullptr;
+        for (const auto &camp : world_.camps())
+            if (!nearest || kinetra::distance(camp.center, camera.position) <
+                                kinetra::distance(nearest->center, camera.position))
+                nearest = &camp;
+        if (nearest)
+            next.place = nearest->center;
+        else if (const auto *creature = nearest_creature(camera.position))
+            next.place = creature->position;
+    }
+    const auto limits = zoom_limits(camera.viewport);
+    next.to = std::clamp(next.to, limits.minimum, limits.maximum);
+    for (float far = std::min(camera.pixels_per_unit, next.to),
+               near = std::max(camera.pixels_per_unit, next.to);
+         far < near; far *= kinetra::zoom_factor)
+        ++next.steps;
+    next.passed = kinetra::Transition(least_level_seconds + level_seconds_per_step * next.steps);
+    next.passed.open();
+    level_glide_ = next;
+}
+
+void Application::glide(double elapsed, kinetra::Camera2D &camera) {
+    if (!level_glide_)
+        return;
+    auto &[level, from, to, steps, place, passed] = *level_glide_;
+    if (level == ZoomLevel::creature) {
+        const auto *creature = selected();
+        if (!creature) {
+            level_glide_.reset();
+            return;
+        }
+        place = drawn(*creature).position;
+    }
+    passed.advance(elapsed, calm ? kinetra::ui::calm_motion : kinetra::ui::Motion{});
+    const float share = kinetra::ease_in_out_cubic(passed.progress());
+    const bool closer = to > from.pixels_per_unit;
+    camera.pixels_per_unit = from.pixels_per_unit;
+    kinetra::zoom(camera, static_cast<float>(closer ? steps : -steps) * share,
+                  {std::min(from.pixels_per_unit, to), std::max(from.pixels_per_unit, to)});
+    if (passed.settled())
+        camera.pixels_per_unit = to;
+    const float whole = from.world_length(1) - 1 / to;
+    camera.position = kinetra::lerp(
+        from.position, place,
+        steps < steps_that_lead ? share : (from.world_length(1) - camera.world_length(1)) / whole);
+    if (passed.settled())
+        level_glide_.reset();
+    zoom.observe(camera);
 }
 
 std::string creature_name(std::string_view text) {
@@ -221,6 +336,7 @@ void Application::rename_selected(std::string_view text) {
 
 void Application::follow(std::uint32_t id) {
     give_camera_back();
+    level_glide_.reset();
     following_line_ = false;
     panel_open_ = true;
     selected_.reset();
@@ -361,6 +477,9 @@ void Application::begin(World begun, std::uint32_t seed) {
     ++worlds_begun_;
     clear_selection();
     territory_.clear();
+    level_glide_.reset();
+    land_.reset();
+    tribe_lands_tick_.reset();
     walks_.clear();
     road_lines_.clear();
     walks_.observe(world_);
@@ -534,7 +653,12 @@ namespace {
 bool asks_for_camera(const Commands &commands) {
     return commands.pan != kinetra::Vec2{} || commands.drag != kinetra::Vec2{} || commands.select ||
            commands.choose || commands.hand || commands.toggle_camera_lock || commands.next_cluster ||
-           commands.look_at;
+           commands.look_at || commands.level;
+}
+
+bool moves_camera(const Commands &commands) {
+    return commands.pan != kinetra::Vec2{} || commands.drag != kinetra::Vec2{} || commands.select ||
+           commands.choose || commands.toggle_camera_lock || commands.next_cluster || commands.look_at;
 }
 }
 
@@ -547,6 +671,7 @@ void Application::set_documentary(bool on) {
         return;
     documentary_ = on;
     begin_documentary();
+    level_glide_.reset();
     if (on) {
         if (following_line_)
             clear_selection();
@@ -627,9 +752,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         throw std::invalid_argument("UPS must be at least one");
     if (!std::isfinite(elapsed) || elapsed < 0)
         throw std::invalid_argument("Frame time must be finite and not negative");
-    const auto overview_position = [&](float zoom_level) {
-        return world_.bounds().center() + kinetra::Vec2{0, -(fit_footer - fit_margin) / (2 * zoom_level)};
-    };
+    const auto overview_position = [&](float zoom_level) { return middle_of(world_.bounds(), zoom_level); };
     const float fit = fit_zoom(camera.viewport);
     if (!std::exchange(fitted_, true)) {
         camera.position = overview_position(fit);
@@ -638,7 +761,9 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     const float zoom_steps = commands.zoom_steps + zoom.take_steps();
     if (zoom_steps != 0 || asks_for_camera(commands))
         give_camera_back();
-    kinetra::zoom(camera, zoom_steps, {std::min(fit / 2, closest_zoom), std::max(fit, closest_zoom)});
+    if (zoom_steps != 0 || moves_camera(commands))
+        level_glide_.reset();
+    kinetra::zoom(camera, zoom_steps, zoom_limits(camera.viewport));
     zoom.observe(camera);
     take_up_line(camera);
     const bool from_overview =
@@ -663,6 +788,8 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         choose({creature_near(*commands.select)});
     if (commands.choose)
         choose(*commands.choose);
+    if (commands.level)
+        glide_to(*commands.level, camera);
     if (commands.hand)
         touch(commands.hand->tool, commands.hand->point);
     if (commands.toggle_camera_lock && selected_) {
@@ -728,6 +855,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     road_lines_.observe(world_);
     if (world_.ticks() >= next_cluster_tick_) {
         clusters_ = creature_clusters(world_);
+        land_ = explored_land(world_);
         next_cluster_tick_ =
             world_.ticks() +
             std::max<std::uint64_t>(1, static_cast<std::uint64_t>(ticks_per_second(world_.settings())));
@@ -756,12 +884,25 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         camera.position = overview_position(camera.pixels_per_unit);
         zoom.observe(camera);
     }
+    glide(elapsed, camera);
     film(elapsed, running, camera);
     if (world_.open_terrain()) {
         constexpr float limit = OpenTerrain::coordinate_limit - OpenTerrain::tile_size;
         camera.position.x = std::clamp(camera.position.x, -limit, limit);
         camera.position.y = std::clamp(camera.position.y, -limit, limit);
-        world_.explore(camera_view(camera));
+        const auto shares = zoom_shares(camera.pixels_per_unit);
+        if (shares.creatures > 0 && !gliding()) {
+            auto looking = camera;
+            looking.pixels_per_unit = std::max(camera.pixels_per_unit, fit / 2);
+            world_.explore(camera_view(looking));
+        }
+        tribe_lands_age_ += elapsed;
+        if (shares.territory > 0 && tribe_lands_tick_ != world_.ticks() &&
+            (!tribe_lands_tick_ || tribe_lands_age_ >= tribe_lands_seconds)) {
+            tribe_lands_ = territories(world_);
+            tribe_lands_tick_ = world_.ticks();
+            tribe_lands_age_ = 0;
+        }
     }
 }
 

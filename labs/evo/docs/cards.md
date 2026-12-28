@@ -13,6 +13,7 @@ The explain cards of everything Evo draws, as `card` blocks: Kinetra's [make_car
 - [The statistics](#the-statistics)
 - [The hand](#the-hand)
 - [A creature up close](#a-creature-up-close)
+- [The levels of the zoom](#the-levels-of-the-zoom)
 - [The LAB view](#the-lab-view)
 - [The debug menu](#the-debug-menu)
 - [The settings panel](#the-settings-panel)
@@ -1320,6 +1321,59 @@ title: Surprise
 what: TD: how much better (green) or worse (red) things went than the mind expected.
 why: A mind learns within its life from this error, as in reward learning.
 try: Watch the panel flash when the creature eats.
+```
+
+## The levels of the zoom
+
+One world, three distances: the whole open world with its tribes' land, a camp, and one creature with what it senses. The bar at the right names them.
+
+```card id=evo.zoom.bar
+title: Zoom levels
+what: Three distances to one world; the lit one is where you are now.
+why: A tribe, a camp and a creature each show at their own distance, never all in one look.
+try: Tap WORLD, then CREATURE, and watch one turn into the other.
+```
+
+```card id=evo.zoom.world
+title: WORLD
+what: A tap glides out until the whole explored land fits: each tribe's ground and the camp fires.
+why: One creature is too small to see from here, but its tribe is not.
+try: Tap it and look which tribe holds the most land.
+```
+
+```card id=evo.zoom.camp
+title: CAMP
+what: A tap glides to the camp nearest to the middle, or without a camp to the nearest creature.
+why: Around a camp you see who shares a fire, a store and a hut.
+try: Tap it after WORLD to land at a tribe's fire.
+```
+
+```card id=evo.zoom.creature
+title: CREATURE
+what: A tap glides in to one creature and follows it: the one you chose, or the nearest.
+why: Up close you see what it senses and where it wants to go.
+try: Tap a creature first, then tap CREATURE.
+```
+
+```card id=evo.zoom.territory
+title: Tribe's land
+what: The ground where one tribe's camps and grazers count most, in its color, with its name.
+why: Where two tribes meet, the border lies where both count as much.
+try: Zoom in slowly and watch the land turn into its creatures.
+```
+
+```card id=evo.zoom.camp_light
+title: Camp from afar
+what: One camp: a warm glow while its fire burns, a small dot while it does not.
+why: A lit fire is the first sign from afar that a tribe lives there.
+try: Glide to it with CAMP.
+```
+
+```card id=evo.zoom.rays
+title: What it senses
+what: A line to the nearest thing in each of eight directions, red for a hunter, and one to its goal.
+why: Its brain gets no picture of the world: only short senses like these, and calls it hears.
+try: Follow it past a rock and watch the line grow short.
 ```
 
 ## The LAB view

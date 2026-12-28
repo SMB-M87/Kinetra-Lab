@@ -26,14 +26,15 @@ float overlap(const Rect &one, const Rect &other) {
 HandThing thing_at(const Application &application, TerrainLook &look, const kinetra::SceneCamera &eye,
                    Vec2 pixel, std::optional<std::uint32_t> named) {
     const auto floor = eye.ground(pixel);
-    const auto creature = creature_at(application, look, eye, pixel);
+    const auto creature =
+        creatures_shown(application, eye) ? creature_at(application, look, eye, pixel) : std::nullopt;
     const auto world = application.worlds_begun();
     const auto of_creature = [&](std::uint32_t id) { return HandThing{HandTarget::creature, {}, id, world}; };
     if (creature && on_body(application, eye, pixel))
         return of_creature(*creature);
     if (named)
         return of_creature(*named);
-    if (const auto *camp = application.world().camp_for_hand(floor))
+    if (const auto *camp = camp_at(application, eye, pixel))
         return {HandTarget::camp, camp->center, {}, world};
     if (creature)
         return of_creature(*creature);

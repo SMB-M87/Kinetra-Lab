@@ -36,10 +36,13 @@ std::string capitals(std::string_view name) {
     return shown;
 }
 
+}
+
 std::string family_of(std::string_view name) {
     return (capitals(name) == name ? written_name(name) : std::string(name)) + "'s line";
 }
 
+namespace {
 std::string shortened(const ui::Theme &theme, TextRole role, std::string name, std::string_view after,
                       float room) {
     std::string shown = name + std::string(after);

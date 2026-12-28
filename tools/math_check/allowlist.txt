@@ -39,6 +39,7 @@ exception labs/evo/src/observatory.cpp root 1 the standard deviation of a tribe'
 exception labs/evo/src/presentation/presentation.cpp root 1 the flows panel's band height by the square root of a ratio of energies, a drawing scale and no geometry (#653)
 exception labs/evo/src/run_end.cpp raster 1 rounds a time of the ladder to whole seconds, as pace.py prints them, no position to a cell (#1032)
 exception labs/evo/src/presentation/presentation.cpp pi 1 the energy ring's arcs step through a full turn for kinetra::rotated; Evo's own rules let the drawing start in Evo until it settles (#1032)
+exception labs/evo/src/zoom_levels.cpp interpolation 1 how far a zoom is through a fade between two levels of detail, a share for a color; Evo's own rules let the drawing start in Evo until it settles (#630)
 exception labs/evo/src/genes.cpp root 2 Kleiber's powers of a body's size and the fourth root of its elongation as square roots, no geometry (#650)
 exception labs/evo/src/main.cpp raster 1 rounds a ladder rung's seconds to whole seconds for the printed ladder, as pace.py prints them, no position to a cell (#1032)
 exception labs/evo/src/school/dotio_teacher.cpp raster 1 rounds a scaled count of enemies for a variation of the school, no position to a cell (#633)
