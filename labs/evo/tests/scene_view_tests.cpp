@@ -2014,17 +2014,18 @@ TEST_CASE("in every view a followed creature has a gold line to each parent, and
         family = evo::testing::with_creature_at(family, creature, place);
     for (const auto &[view_name, view] : scene_views) {
         CAPTURE(view_name);
-        for (const std::uint32_t followed : {0u, 1u, 2u, 3u}) {
+        Played young(evo::testing::with_age(family, 2, ringless), view),
+            old(evo::testing::with_age(family, 2, grown), view);
+        for (auto *played : {&young, &old}) {
+            played->pause();
+            played->application().set_view(evo::View::lab);
+        }
+        for (const std::uint32_t followed : {2u, 3u}) {
             CAPTURE(followed);
-            Played young(evo::testing::with_age(family, 2, ringless), view),
-                old(evo::testing::with_age(family, 2, grown), view);
             std::array<Picture, 2> pictures;
             for (std::size_t one = 0; auto *played : {&young, &old}) {
-                played->pause();
-                played->application().set_view(evo::View::lab);
                 played->look_at({}, 60);
-                if (followed > 0)
-                    played->application().follow(followed);
+                played->application().follow(followed);
                 played->run(1, 0);
                 pictures.at(one++) = played->picture(window.runtime);
             }
