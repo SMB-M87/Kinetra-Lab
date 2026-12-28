@@ -244,6 +244,10 @@ TEST_CASE(
     CHECK(same(after({true, false, true}, 4, 0.9f, 2.5f, 0.8f), {4, 0.9f}));
     CHECK(same(after(share_only, 0.9f, 4, 2.5f, 0.8f), {1.9f, 3}));
 
+    const auto askew =
+        energies_after_a_second(placed(doing(share_only, 2), {{{0, 0}, 4}, {{2.5f, 2.5f}, 0.9f}}, {{1, 2}}));
+    CHECK(same(askew, {4, 0.9f}));
+
     auto world = placed(doing(share_only, 2), {{{0, 0}, 4.5f}, {{2, 0}, 0.1f}}, {{1, 2}});
     run(world, second);
     CHECK(world.creatures()[0].energy == doctest::Approx(3.5f));
@@ -312,6 +316,15 @@ TEST_CASE(
         CHECK(family.tally().to_kin.energy == doctest::Approx(1));
         CHECK(family.tally().to_friends == evo::Gifts{});
     }
+
+    settings.growth = {.on = true, .youth = 1, .smallest = 0.2f, .slowest = 1};
+    const auto young = with_energy(with_energy(restored(stored(world), settings), 1, 0.5f), 0, 4);
+    const float most = evo::most_energy(young.creatures()[1], settings);
+    REQUIRE(most < 1.1f);
+    const auto filled = energies_after_a_second(young);
+    CHECK(filled[1] >= most);
+    CHECK(filled[1] < most + 0.1f);
+    CHECK(filled[0] == doctest::Approx(4.5f - filled[1]));
 
     const evo::Founder resident{steady(0, 0), 0}, newcomer{steady(0, 0), evo::first_newcomer_tribe};
     for (const bool resident_gives : {true, false}) {
