@@ -17,9 +17,8 @@ using kinetra::Vec3;
 constexpr float above_everything = 100;
 constexpr Vec3 up{0, 0, 1};
 
-kinetra::RollingSettings settings(float help, float grip = kinetra::RollingSettings{}.grip) {
+kinetra::RollingSettings settings(float help) {
     kinetra::RollingSettings board;
-    board.grip = grip;
     board.brake_grip = feel::brake_grip;
     board.balance_help = feel::balance_help * help;
     board.settle_help = feel::settle_help * help;
@@ -489,9 +488,22 @@ bool Rider::lands_crosswise(const RiderState &before) const {
            !flies(state_.board) && !grinding() && speed_aside(before.board) > feel::slip_start_speed;
 }
 
-void Rider::roll(const kinetra::SolidScene &scene, const kinetra::RollingControls &controls, bool slips) {
-    body_.settings(settings(state_.stance == Stance::fallen ? 0 : help_,
-                            slips ? feel::slip_grip : kinetra::RollingSettings{}.grip));
+kinetra::RollingSettings Rider::board_under(const RideControls &controls) const {
+    auto board = settings(state_.stance == Stance::fallen ? 0 : help_);
+    const bool on_level_wheels =
+        state_.board.wheels_touching() > 0 && flat_under(state_.board, feel::push_flatness);
+    const bool slow = state_.board.board_contact ? speed() < feel::off_the_edge_speed
+                                                 : on_level_wheels && speed() < feel::hung_up_speed;
+    if (holds_up(controls) && slow)
+        board.settle_help = 0;
+    return board;
+}
+
+void Rider::roll(const kinetra::SolidScene &scene, const kinetra::RollingControls &controls,
+                 kinetra::RollingSettings board, bool slips) {
+    if (slips)
+        board.grip = feel::slip_grip;
+    body_.settings(board);
     body_.step(scene, controls, feel::tick_seconds);
     state_.board = body_.state();
     state_.slips = slips;
@@ -540,10 +552,11 @@ RideEvents Rider::step(const kinetra::SolidScene &scene, const RideControls &con
         roll_back_from_an_edge(scene, controls);
     }
     const RiderState before = state_;
-    roll(scene, out, keeps_sliding());
+    const auto board = board_under(controls);
+    roll(scene, out, board, keeps_sliding());
     if (!state_.slips && lands_crosswise(before)) {
         body_.state(before.board);
-        roll(scene, out, true);
+        roll(scene, out, board, true);
     }
     notice_ground();
     events.grind_started = grinding() && !before.board.sliding();

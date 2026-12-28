@@ -67,7 +67,9 @@ class Rider {
     void roll_back_from_an_edge(const kinetra::SolidScene &scene, const RideControls &controls);
     bool keeps_sliding() const;
     bool lands_crosswise(const RiderState &before) const;
-    void roll(const kinetra::SolidScene &scene, const kinetra::RollingControls &controls, bool slips);
+    kinetra::RollingSettings board_under(const RideControls &controls) const;
+    void roll(const kinetra::SolidScene &scene, const kinetra::RollingControls &controls,
+              kinetra::RollingSettings board, bool slips);
     void move_weight(const RideControls &controls, kinetra::RollingControls &out);
 
     kinetra::RollingBody body_;
