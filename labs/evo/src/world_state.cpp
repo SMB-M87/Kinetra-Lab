@@ -11,6 +11,7 @@
 #include <bit>
 #include <charconv>
 #include <cmath>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -1207,7 +1208,6 @@ void put_carried_generations(std::ostream &out, std::span<const Creature> creatu
 void carried_generations_of(std::istream &in, std::span<Creature> creatures) {
     const auto many = count_of(in, "carried_generations");
     const auto living = [&](std::uint32_t id) { return std::ranges::find(creatures, id, &Creature::id); };
-    std::vector<std::span<Creature>::iterator> children;
     for (std::size_t at = 0; at < many; ++at) {
         Line line(in, "carried");
         const auto child = living(line.as<std::uint32_t>(most32));
@@ -1218,13 +1218,18 @@ void carried_generations_of(std::istream &in, std::span<Creature> creatures) {
         if (carried == 0 || carried >= child->generation)
             line.refuse("is no generation below that of the creature");
         child->carried_generation = carried;
-        children.push_back(child);
     }
-    for (const auto child : children)
-        if (const auto carrier = living(child->parent);
-            carrier != creatures.end() && child->carried_generation != carrier->carried_generation + 1)
-            record::refuse(kind, "creature " + std::to_string(child->id) +
+    std::map<std::uint32_t, std::uint32_t> carried_by;
+    for (const auto &child : creatures) {
+        if (child.role != Role::grazer || child.parent == child.id)
+            continue;
+        const auto carrier = living(child.parent);
+        const auto sibling = carried_by.try_emplace(child.parent, child.carried_generation).first;
+        if (child.carried_generation != sibling->second ||
+            (carrier != creatures.end() && child.carried_generation != carrier->carried_generation + 1))
+            record::refuse(kind, "creature " + std::to_string(child.id) +
                                      " is not one generation below the parent that carried it");
+    }
 }
 
 PlantsState plants_of(std::istream &in, float square_size, float cell_size) {
