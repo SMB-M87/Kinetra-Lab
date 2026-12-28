@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -45,6 +46,9 @@ if "--ecology" in args and args[args.index("--ecology") + 1] == "flow":
     ledger = [{"seconds": 60.0, "flows": {"light": 1000.0, "eaten": 10.0 + seed, "caught": 1.0}},
               {"seconds": 120.0, "flows": {"light": 0.0, "eaten": 0.0, "caught": 0.0}}]
     (directory / "ledger.jsonl").write_text("".join(json.dumps(line) + "\\n" for line in ledger))
+if "--acts" in args:
+    gifts = [{"to_kin": seed, "energy_to_kin": 1.5, "to_friends": 2, "energy_to_friends": 0.25}] * 2
+    (directory / "gifts.jsonl").write_text("".join(json.dumps(line) + "\\n" for line in gifts))
 """
 
 
@@ -55,6 +59,19 @@ class SeedTests(unittest.TestCase):
         for text in ("", "3-1", "a", "1,,2", "-2"):
             with self.assertRaises(ValueError, msg=text):
                 runner.parse_seeds(text)
+
+
+class ActsWorkflowTests(unittest.TestCase):
+    def test_it_measures_each_act_alone_beside_worlds_without_and_only_reads(self):
+        text = (ROOT / ".github" / "workflows" / "evo-acts.yml").read_text(encoding="utf-8")
+        self.assertEqual(dict(re.findall(r'- \{ arm: ([a-z-]+), options: "([^"]*)" \}', text)),
+                         {"none": "", "one-parent": "--bonds --asexual", "two-parents": "--bonds",
+                          "near": "--bonds --acts near", "share": "--bonds --acts share",
+                          "call": "--bonds --acts call", "all": "--bonds --acts all"})
+        self.assertEqual(re.findall(r"(?m)^on:\n  (\w+):", text), ["workflow_dispatch"])
+        self.assertEqual(re.findall(r"(?m)^ *permissions:\n((?: +\S.*\n)+)", text), ["  contents: read\n"])
+        for block in re.findall(r"run: \|\n((?: {10}.*\n|\n)+)", text):
+            self.assertNotIn("${{", block)
 
 
 class RunnerTests(unittest.TestCase):
@@ -111,6 +128,19 @@ class RunnerTests(unittest.TestCase):
         self.assertAlmostEqual(flows[0]["efficiency_grazers"], 0.011)
         self.assertAlmostEqual(flows[1]["efficiency_hunters"], 1 / 12)
         self.assertIn("| 1 | 1000 | 11 | 1.0 | 1.10% | 9.09% |", (out / "summary.md").read_text())
+
+    def test_runs_that_share_sum_their_gifts_to_kin_and_to_friends(self):
+        status, text = self.run_runner("--seeds", "3-4", "--seconds", "120", "--", "--bonds", "--acts", "share")
+        self.assertEqual(status, 0, text)
+        out = self.root / "out"
+        gifts = [json.loads(line) for line in (out / "gifts.jsonl").read_text().splitlines()]
+        self.assertEqual(gifts, [{"seed": 3, "to_kin": 6, "energy_to_kin": 3.0, "to_friends": 4,
+                                  "energy_to_friends": 0.5},
+                                 {"seed": 4, "to_kin": 8, "energy_to_kin": 3.0, "to_friends": 4,
+                                  "energy_to_friends": 0.5}])
+        self.assertIn("| 4 | 8 | 3.0 | 4 | 0.5 |", (out / "summary.md").read_text())
+        self.assertEqual(self.run_runner("--seeds", "3-4", "--seconds", "120")[0], 0)
+        self.assertFalse((out / "gifts.jsonl").exists())
 
     def test_a_second_run_into_the_same_directory_keeps_nothing_of_the_first(self):
         self.run_runner("--seeds", "1", "--seconds", "120", "--", "--ecology", "flow")
