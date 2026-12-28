@@ -9,6 +9,7 @@
 #include "evo/ground.h"
 #include "evo/hand.h"
 #include "evo/hand_menu.h"
+#include "evo/inspection.h"
 #include "evo/open_world.h"
 #include "evo/overlays.h"
 #include "evo/presentation/births_deaths.h"
@@ -4444,6 +4445,42 @@ TEST_CASE("the panel names the followed creature's partner, parents and children
         press_name(seen, "evo.lab.knows", 0);
         CHECK(application.inspected()->id == id(1));
         CHECK(application.world().ticks() == ticks);
+    }
+}
+
+TEST_CASE("the panel and the line in the world say that a fed grazer goes to its partner, on every screen "
+          "(#638)") {
+    auto settings = evo::testing::choosing(2, 2);
+    settings.bonds.acts.stays_near = true;
+    const evo::Founder still{evo::testing::steady(0, 0), 0};
+    evo::World world(settings, 1, std::vector{still});
+    world = evo::testing::with_creature_at(world, 0, {-3, 0});
+    world = evo::testing::with_creature_at(world, 1, {3, 0});
+    world = evo::testing::with_energy(world, 0, settings.breed_energy * 1.05f);
+    world = evo::testing::befriended(world, {{1, 2}});
+    std::vector<Screen> sizes(std::begin(screens), std::end(screens));
+    sizes.insert(sizes.end(), {{{667, 375}, true}, {{740, 360}, true}});
+    for (const auto &screen : sizes) {
+        CAPTURE(screen.viewport.x);
+        CAPTURE(screen.viewport.y);
+        Window seen(evo::create_session(world, std::make_shared<kinetra_lab::GuideMemory>()), screen);
+        auto &application = seen.application();
+        application.set_view(evo::View::lab);
+        application.lab_tab = evo::LabTab::goal;
+        application.time().set_paused(true);
+        application.follow(1);
+        seen.frames();
+        const auto panel = panel_shown(seen);
+        REQUIRE(panel.has_value());
+        REQUIRE(panel->goal.has_value());
+        REQUIRE(application.inspected());
+        const auto words = evo::goal_words(application.world(), *application.inspected());
+        CHECK(words == "To its partner");
+        CHECK(kinetra::text_width(words) <= panel->goal->size.x);
+        CHECK(shows(*seen.session, "evo.object.goal", true));
+        application.follow(2);
+        seen.frames();
+        CHECK_FALSE(shows(*seen.session, "evo.object.goal", true));
     }
 }
 

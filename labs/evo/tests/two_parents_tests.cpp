@@ -492,11 +492,11 @@ TEST_CASE("a stored child of two that are family is refused, also when one of th
     const auto refused = [](const evo::World &family) {
         std::string text = stored(evo::testing::with_creature_words(
             family, [&](std::size_t creature, std::vector<std::string> &words) {
-                if (family.creatures()[creature].id == 4)
-                    words[3] = "2";
                 if (family.creatures()[creature].id == 2 || family.creatures()[creature].id == 3)
                     words[9] = "1";
             }));
+        text = changed(changed(text, "\nc 4 1 1 ", "\nc 4 1 2 "), "\ncarried_generations 0",
+                       "\ncarried_generations 1\ncarried 4 1");
         CHECK_THROWS_WITH_AS(
             restored(changed(text, "\nsecond_parents 0", "\nsecond_parents 1\nsecond 4 3"), {}),
             doctest::Contains("the parents of creature 4 are family"), std::runtime_error);
@@ -995,7 +995,7 @@ TEST_CASE("a stored generation along the carriers that cannot be is refused (#63
     const auto text = stored(newcomer_and_resident(seed).world);
     REQUIRE(stored(restored(text, {})) == text);
     const std::string line = "\ncarried_generations 1\ncarried 11 1\n";
-    for (const auto *rows : {"1\ncarried 11 0", "1\ncarried 11 2", "1\ncarried 11 41", "1\ncarried 3 1",
+    for (const auto *rows : {"0", "1\ncarried 11 0", "1\ncarried 11 2", "1\ncarried 11 41", "1\ncarried 3 1",
                              "1\ncarried 12 1", "2\ncarried 11 1\ncarried 11 1"}) {
         CAPTURE(rows);
         CHECK_THROWS_AS(
@@ -1012,6 +1012,30 @@ TEST_CASE("a stored generation along the carriers that cannot be is refused (#63
     CHECK_NOTHROW(after("40"));
     CHECK_THROWS_AS(after("41"), std::runtime_error);
     CHECK_THROWS_AS(after("0"), std::runtime_error);
+}
+
+TEST_CASE("children of one carrier that is gone are stored along it as one generation, or refused (#638)") {
+    auto settings = choosing(1, 3);
+    auto world = with_energy(evo::World(settings, 1, std::vector{idle()}), 0, 4.95f);
+    world.tick();
+    world = with_energy(world, 0, 4.95f);
+    world.tick();
+    REQUIRE(world.creatures().size() == 3);
+    world = evo::testing::with_last_days(world, {{0, evo::Cause::aged}});
+    world.tick();
+    REQUIRE(world.creatures().size() == 2);
+    REQUIRE(world.creatures()[0].parent == world.creatures()[1].parent);
+    world = evo::testing::with_creature_words(
+        world, [](std::size_t, std::vector<std::string> &words) { words[3] = "5"; });
+    const auto text = stored(world);
+    const auto with = [&](const std::string &rows) {
+        return restored(changed(text, "\ncarried_generations 0\n", "\ncarried_generations " + rows + "\n"),
+                        {});
+    };
+    CHECK_NOTHROW(with("2\ncarried 2 2\ncarried 3 2"));
+    CHECK_THROWS_AS(with("2\ncarried 2 2\ncarried 3 3"), std::runtime_error);
+    CHECK_THROWS_AS(with("1\ncarried 2 2"), std::runtime_error);
+    CHECK_THROWS_AS(with("1\ncarried 3 2"), std::runtime_error);
 }
 
 TEST_CASE("a world stored without any bonds takes two parents when asked, and its grazers then have a child "

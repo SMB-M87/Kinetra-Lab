@@ -98,13 +98,15 @@ Senses sense(const Sensor &sensor, std::span<const Neighbor> neighbors,
     out[senses::hunger] = sensor.hunger;
     const float hearing = range.hearing_radii * sensor.radius;
     float loudest = 0;
+    bool from_close = false;
     for (const auto &neighbor : neighbors) {
         const auto offset = neighbor.position - sensor.position;
         const float gap = kinetra::length(offset) - neighbor.radius - sensor.radius;
         if (neighbor.call > 0 && gap < hearing) {
             const float loud = neighbor.call * nearness(gap, hearing);
-            if (loud > loudest) {
+            if (neighbor.close == from_close ? loud > loudest : neighbor.close) {
                 loudest = loud;
+                from_close = neighbor.close;
                 const auto direction = to_body(kinetra::normalized(offset), sensor.facing);
                 out[senses::heard_forward] = direction.x;
                 out[senses::heard_left] = direction.y;

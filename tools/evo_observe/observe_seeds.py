@@ -5,7 +5,9 @@ Each seed runs `kinetra_evo --seed N --seconds S --report S --observe OUTPUT/see
 given world options, on its own thread, within a time limit. The runner writes
 `OUTPUT/runs.jsonl`, a line per seed with its status and wall time, `OUTPUT/summary.jsonl`, a
 line per seed and tribe from the seed's `tribes.jsonl`, and `OUTPUT/summary.md`, the same as a
-table. Exit codes: 0 every run done, 1 a run failed or ran out of time, 2 invalid input.
+table. Where creatures share food (`--acts share`), `OUTPUT/gifts.jsonl` holds a line per seed with
+the gifts to kin and to friends, and the summary a second table.
+Exit codes: 0 every run done, 1 a run failed or ran out of time, 2 invalid input.
 
 Example (issue 634):
     tools/evo_observe/observe_seeds.py --seeds 1-8 --seconds 7200 --output /tmp/observed
@@ -120,6 +122,18 @@ def summarize_flows(directory: Path) -> dict | None:
             "efficiency_hunters": caught / eaten if eaten > 0 else None}
 
 
+def summarize_gifts(directory: Path) -> dict | None:
+    path = directory / "gifts.jsonl"
+    if not path.exists():
+        return None
+    total = {"to_kin": 0, "energy_to_kin": 0.0, "to_friends": 0, "energy_to_friends": 0.0}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        row = json.loads(line)
+        for key in total:
+            total[key] += row[key]
+    return total
+
+
 def percent(share: float | None) -> str:
     return "" if share is None else f"{100 * share:.2f}%"
 
@@ -170,6 +184,21 @@ def write_summary(output: Path, runs: list[Run]) -> None:
         for row in flows:
             lines.append(f"| {row['seed']} | {row['light']:.0f} | {row['eaten']:.0f} | {row['caught']:.1f} | "
                          f"{percent(row['efficiency_grazers'])} | {percent(row['efficiency_hunters'])} |")
+    gifts = []
+    for run in runs:
+        given = summarize_gifts(output / f"seed-{run.seed}")
+        if given is not None:
+            gifts.append({"seed": run.seed, **given})
+    (output / "gifts.jsonl").unlink(missing_ok=True)
+    if gifts:
+        with open(output / "gifts.jsonl", "w", encoding="utf-8") as file:
+            for row in gifts:
+                file.write(json.dumps(row) + "\n")
+        lines += ["", "| Seed | Gifts to kin | Energy | Gifts to friends | Energy |",
+                  "| ---: | ---: | ---: | ---: | ---: |"]
+        for row in gifts:
+            lines.append(f"| {row['seed']} | {row['to_kin']} | {row['energy_to_kin']:.1f} | {row['to_friends']} | "
+                         f"{row['energy_to_friends']:.1f} |")
     (output / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

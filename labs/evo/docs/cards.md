@@ -365,7 +365,7 @@ try: Click a hunter and watch it pick its prey.
 ```card id=evo.object.call
 title: Call
 what: A creature that calls: the pale circle grows with the call's loudness.
-why: Others within reach hear the loudest call as a direction; nobody taught what it means.
+why: Others hear the loudest as a direction; where friends call, first that of kin or a friend.
 try: In debug mode, click a caller: HEARD BY counts who heard it.
 ```
 
@@ -737,7 +737,7 @@ try: Rest the pointer on a part, or hold a finger on it, to read what it counts.
 ```card id=evo.hud.starved
 title: Starved
 what: The lives that ended without energy.
-why: Moving costs energy, and only food gives it back.
+why: Moving costs energy, and only food gives it back: its own, or where friends share, a gift.
 try: Drop food where the hungry ones are.
 ```
 
@@ -1164,7 +1164,7 @@ try: In LAB, turn SENSES on and off: on, every creature shows its circle.
 
 ```card id=evo.object.goal
 title: Its goal
-what: A line from the selected creature to its goal: food for a grazer, prey for a hunter.
+what: A line from the selected creature to its goal: food, prey, its work or a partner it goes to.
 why: The GOAL rows of its brain are this line as it sees it; near a road they point along the road.
 try: Drop food beside it and watch the line jump.
 ```
@@ -1207,7 +1207,7 @@ try: Lock it, then raise UPS in the debug menu.
 ```card id=evo.brain.heard_by
 title: Heard by
 what: How many creatures heard this one's call at their last decision.
-why: Only the loudest call within reach is heard, so a call can go unheard.
+why: One hears a single call, the loudest; where friends call, that of kin or a friend comes first.
 try: Select a caller in a crowd, then one alone.
 ```
 
@@ -1228,7 +1228,7 @@ try: Clear a name by saving it empty.
 ```card id=evo.brain.goal
 title: GOAL senses
 what: The goal's direction, forward (F) and left (L), and its nearness (N).
-why: The goal is food for a grazer and prey for a hunter; all zero with none in reach.
+why: The goal is food, prey, its work or a partner it goes to; all zero with none in reach.
 try: Drop food ahead of it and watch GOAL F turn orange.
 ```
 
@@ -1269,8 +1269,8 @@ try: In a world with hunters, select a grazer near one.
 
 ```card id=evo.brain.hear
 title: HEAR senses
-what: The loudest call heard: its direction, forward (F) and left (L), and its loudness (N).
-why: A tribe's brains give a call its meaning, or none.
+what: The one call it hears: its direction, forward (F) and left (L), and its loudness (N).
+why: It is the loudest, or where friends call that of kin or a friend; the brain gives it a meaning.
 try: Select a listener of a caller and watch its HEAR rows.
 ```
 
@@ -1305,7 +1305,7 @@ try: Drop food at its left and watch LEFT.
 ```card id=evo.brain.call
 title: CALL action
 what: How loud it calls: above zero it calls, and creatures within reach hear it.
-why: Nobody taught a meaning: a call is worth what its listeners make of it.
+why: Nobody taught a meaning. Where friends call, it is full while one it has a bond with is away.
 try: In debug mode, click a caller: HEARD BY counts its listeners.
 ```
 
@@ -1410,7 +1410,7 @@ try: Drop food just outside a creature's circle and watch it turn to it all the 
 
 ```card id=evo.lab.see_goals
 title: GOALS
-what: A line from each creature to what it is after: food, prey, wood, stone or its camp.
+what: A line from each creature to its goal: food, prey, wood, stone, its camp or its partner.
 why: The brain steers toward the goal; the line shows what it is drawn to.
 try: Drop food and watch the lines swing to it.
 ```
@@ -1621,7 +1621,7 @@ try: Drop food beside a wanderer and watch the words change.
 ```card id=evo.lab.partner
 title: PARTNER
 what: The one it has its strongest bond with, and its tribe if it fits. Tap the name to go there.
-why: A bond counts both ways, and never between parent, child, brother or sister.
+why: A bond counts both ways, never between kin; of two that are as strong it is the nearer one.
 try: Go to the partner and see whether this creature is its partner too.
 ```
 
@@ -1669,7 +1669,7 @@ try: In a world with hunters, watch the bar when the creature turns and runs.
 
 ```card id=evo.lab.heard
 title: Heard
-what: The loudest call it hears now; the bar is how loud.
+what: The call it hears now, the loudest or, where friends call, a friend's; the bar is how loud.
 why: Nobody taught what a call means; what listeners do is what it means to them.
 try: Watch what it does when the bar jumps.
 ```
@@ -1783,7 +1783,7 @@ try: Drop food just outside a creature's circle and watch it turn to it all the 
 
 ```card id=evo.layer.goals
 title: Goals
-what: A line from each creature to its goal: food for a grazer, prey for a hunter.
+what: A line from each creature to its goal: food, prey, its work or a partner it goes to.
 why: The brain steers toward the goal; the line shows what it is drawn to.
 try: Drop food and watch the lines swing to it.
 ```

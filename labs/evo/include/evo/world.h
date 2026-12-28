@@ -243,6 +243,9 @@ inline float body_radius(const Creature &creature, const WorldSettings &settings
 float most_energy(const Creature &creature, const WorldSettings &settings);
 float split_energy(const Creature &creature, const WorldSettings &settings);
 float flesh_of(const Creature &creature, const WorldSettings &settings);
+float newborn_energy(const Creature &creature, const WorldSettings &settings);
+
+inline constexpr float hungry_share = 0.5f;
 
 enum class Cause : std::uint8_t { starved, aged, caught, left };
 
@@ -257,6 +260,12 @@ struct Death {
     float age{};
     std::uint32_t eaten{}, children{};
     std::uint8_t know_how{};
+};
+
+struct Gifts {
+    std::uint64_t count{};
+    double energy{};
+    bool operator==(const Gifts &) const = default;
 };
 
 struct Tally {
@@ -276,6 +285,7 @@ struct Tally {
     std::uint64_t crossings{};
     std::uint64_t newcomers{};
     std::uint64_t stores{}, hauls{}, hauled{};
+    Gifts to_kin{}, to_friends{};
 
     bool touched() const {
         return scattered > 0 || hand_fires > 0 || hand_stones > 0 || hand_wood > 0 || droughts > 0 ||
@@ -429,6 +439,7 @@ class World {
     const Tally &tally() const { return tally_; }
     Senses senses_of(const Creature &creature, std::optional<std::uint32_t> *heard_from = nullptr,
                      Objects *objects = nullptr) const;
+    float call_of(const Creature &creature, float wanted) const;
     std::optional<kinetra::Vec2> goal_of(const Creature &creature) const;
     std::optional<kinetra::Vec2> attractor_of(const Creature &creature) const;
     std::uint64_t ticks() const { return ticks_; }
@@ -671,6 +682,11 @@ class World {
     Preferences preferences_held(const Founder &founder) const;
     void breed_and_die();
     void meet();
+    void share();
+    bool in_range(const Creature &from, const Creature &to, float radii) const;
+    bool close_to(const Creature &one, const Creature &other) const;
+    std::optional<kinetra::Vec2> way_to_partner(const Creature &creature) const;
+    bool calls_a_friend(const Creature &creature) const;
     void write(std::ostream &out, bool as_shown) const;
     void record_death(const Creature &creature, Cause cause);
     void lay_carcass(const Creature &creature, Cause cause, float swallowed = 0);

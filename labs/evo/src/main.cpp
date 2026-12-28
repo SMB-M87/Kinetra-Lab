@@ -61,7 +61,8 @@ constexpr const char *usage =
     "[--temperament-drift X] "
     "[--evolve-mutation] [--brain-kind reflex|mind [--reward X]] [--movement glide|body] [--ecology "
     "pieces|flow] [--ground on|watch|off] [--seasons on|off] "
-    "[--carcasses on|off] [--growth on|off] [--roads on|watch|off] [--stores on|off] [--bonds [--asexual]] "
+    "[--carcasses on|off] [--growth on|off] [--roads on|watch|off] [--stores on|off] "
+    "[--bonds [--asexual] [--acts near,share,call|all]] "
     "[--one-founder] "
     "[--night on|unsheltered|off [--night-pack N]] "
     "[--settle [--crafts "
@@ -94,7 +95,7 @@ constexpr const char *usage =
     "[--temperament-drift X] [--evolve-mutation] [--brain-kind reflex|mind] [--reward X] "
     "[--movement glide|body] [--ecology pieces|flow] [--ground on|watch|off] "
     "[--seasons on|off] [--carcasses on|off] [--growth on|off] [--roads on|watch|off] "
-    "[--stores on|off] [--bonds [--asexual]]\n"
+    "[--stores on|off] [--bonds [--asexual] [--acts near,share,call|all]]\n"
     "       kinetra_evo --open-world --seconds N --save-world [FILE] --admit-graduates\n"
     "       kinetra_evo --load-world FILE | --open-world --send FILE [the options above]\n"
     "       kinetra_evo --control-port N [--record FILE] [--observe DIR] [the options that found a world, "
@@ -144,6 +145,7 @@ constexpr auto founding_options = std::to_array<std::string_view>({
     "--stores",
     "--bonds",
     "--asexual",
+    "--acts",
     "--one-founder",
     "--night",
     "--night-pack",
@@ -204,6 +206,7 @@ constexpr auto stored_world_options = std::to_array<std::string_view>({
     "--stores",
     "--bonds",
     "--asexual",
+    "--acts",
     "--data",
     "--log",
     "--log-level",
@@ -306,6 +309,18 @@ void print_bonds(const evo::BondSettings &bonds) {
     if (bonds.two_parents)
         std::cout << "Parents: two, who have a bond, are both fed and within " << bonds.reach
                   << " units; a grazer without one breeds alone when it is full\n";
+    if (bonds.acts.any())
+        std::cout << "Acts: " << evo::acts_name(bonds.acts) << '\n';
+    if (bonds.acts.stays_near)
+        std::cout
+            << "  near: a fed grazer without work goes to its partner within hearing, until it is within "
+            << bonds.reach << " units\n";
+    if (bonds.acts.shares)
+        std::cout << "  share: each second a grazer gives a hungry one of its kin or bonds within "
+                  << bonds.reach << " units a meal at most, and keeps what a newborn gets\n";
+    if (bonds.acts.calls)
+        std::cout << "  call: a grazer calls to those it has a bond with while they are out of reach, and "
+                     "hears its kin and bonds before strangers\n";
 }
 
 void print_bodies(const evo::WorldSettings &settings) {
@@ -1112,6 +1127,11 @@ evo::World print_run(evo::World world, std::uint64_t seconds, std::uint64_t repo
     if (world.settings().bonds.two_parents)
         std::cout << "Parents: " << evo::of_two_parents(world) << " of " << world.creatures().size()
                   << " living have two\n";
+    if (world.settings().bonds.acts.shares) {
+        const auto &[to_kin, to_friends] = std::pair(world.tally().to_kin, world.tally().to_friends);
+        std::cout << "Gifts: " << to_kin.count << " to kin, " << to_kin.energy << " of energy, and "
+                  << to_friends.count << " to others it has a bond with, " << to_friends.energy << '\n';
+    }
     if (one_line)
         print_ladder(ladder, world.settings().tick_seconds);
     for (const auto &line : newcomers.lines())
@@ -1181,6 +1201,7 @@ int main(int argc, char **argv) {
         std::optional<evo::RoadMode> roads;
         std::optional<bool> stores;
         bool bonds = false, asexual = false;
+        std::optional<evo::BondActs> acts;
         std::optional<bool> seasons, carcasses, growth;
         std::optional<std::array<std::string, 2>> duel;
         std::optional<std::vector<std::string>> tournament;
@@ -1367,6 +1388,11 @@ int main(int argc, char **argv) {
                 bonds = true;
             } else if (option == "--asexual") {
                 asexual = true;
+            } else if (option == "--acts" && i + 1 < arguments.size()) {
+                acts = evo::acts_named(arguments[++i]);
+                if (!acts)
+                    throw std::invalid_argument("Invalid acts: pass all, or one or more of near, share and "
+                                                "call with commas between them");
             } else if (option == "--seasons" && i + 1 < arguments.size()) {
                 const auto &given_seasons = arguments[++i];
                 if (given_seasons != "on" && given_seasons != "off")
@@ -1511,7 +1537,8 @@ int main(int argc, char **argv) {
                 "--frames, --record, --scenes, --scene, --speed, --brain, --imitation, --experience, "
                 "--no-bodies, --body-drift, --temperament-drift, "
                 "--evolve-mutation, --brain-kind, --reward, --movement, --ecology, --ground, "
-                "--seasons, --carcasses, --growth, --roads, --stores, --bonds, --asexual, --data, --log, "
+                "--seasons, --carcasses, --growth, --roads, --stores, --bonds, --asexual, --acts, --data, "
+                "--log, "
                 "--log-level, --control-port and --send");
         if (scenes && (!seconds || record || scene || frames || report || keep || keep_every || keep_world ||
                        observe || code || speed || brain))
@@ -1579,6 +1606,8 @@ int main(int argc, char **argv) {
                 rules.bonds.on = rules.bonds.two_parents = true;
             if (asexual)
                 rules.bonds.two_parents = false;
+            if (acts)
+                rules.bonds.acts = *acts;
             if (seasons)
                 rules.climate.seasons = *seasons;
             if (carcasses)
@@ -1632,6 +1661,10 @@ int main(int argc, char **argv) {
             if (asexual && stored->settings().bonds.two_parents)
                 throw std::invalid_argument("This world has children of two parents, which it keeps: leave "
                                             "--asexual out");
+            if (const auto kept = stored->settings().bonds.acts; acts && *acts != kept)
+                throw std::invalid_argument("This world is of --acts " + evo::acts_name(kept) +
+                                            ", which it keeps: leave --acts out, or pass --acts " +
+                                            evo::acts_name(kept));
             std::cout << "Loaded the " << evo::habitat_name(stored->settings().habitat)
                       << (stored->settings().habitat == evo::Habitat::open ? " world" : "") << " of seed "
                       << stored->seed() << " at tick " << stored->ticks() << " with "
