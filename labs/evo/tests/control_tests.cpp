@@ -345,7 +345,7 @@ TEST_CASE("each command Evo cannot obey is refused with its reason and changes n
              {"hand food 1", "usage: hand <tool> <x> <y>"},
              {"hand rain 0 0", "no tool rain"},
              {"hand food 0 here", "not a number: here"},
-             {"hand food 900 0", "OUTSIDE THE WORLD"},
+             {"hand food 900 0", "This lies outside the world."},
              {"hand wood 0 0", "WOOD needs a camp"},
              {"hand stone 0 0", "STONE needs a camp"}})
         refused(*run, line, reason);
@@ -353,7 +353,7 @@ TEST_CASE("each command Evo cannot obey is refused with its reason and changes n
     evo::ControlledRun plain(1, evo::graduate_founders(evo::stored_schools()), evo::testing::bare(2, 0),
                              std::nullopt);
     refused(plain, "rule hunters 3", "hunters: this world has no nights");
-    refused(plain, "hand hunters 0 0", "HUNTERS has no hunter to release");
+    refused(plain, "hand hunters 0 0", "This world has no hunter to release.");
     refused(plain, "hand fire 0 0", "FIRE needs a world that settles");
 }
 
@@ -363,7 +363,7 @@ TEST_CASE("a tool without a charge is refused until it refills (#1203)") {
     const auto &charges = run->application().charges();
     while (charges.left(evo::HandTool::food) > 0)
         REQUIRE(control.execute("hand food 0 0").value_or("").starts_with(R"({"ok":true)"));
-    refused(*run, "hand food 0 0", "NO CHARGE LEFT: IT REFILLS");
+    refused(*run, "hand food 0 0", "No charge left: the next comes in 10 s.");
 }
 
 TEST_CASE("only the commands that were obeyed reach the record (#1203)") {
@@ -403,12 +403,11 @@ TEST_CASE(
                 CAPTURE(evo::hand_tool_label(tool));
                 CAPTURE(point.x);
                 CAPTURE(point.y);
-                application.hand_tool = tool;
                 const bool refused = !application.touch_refusal(tool, point).empty();
                 const auto before = application.world().fingerprint();
                 told.clear();
                 evo::Commands commands;
-                commands.hand = point;
+                commands.hand = evo::HandUse{tool, point};
                 application.advance(0, commands, camera);
                 if (refused) {
                     ++refusals;

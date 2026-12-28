@@ -10,6 +10,7 @@
 #include "evo/run_end.h"
 #include "evo/saves.h"
 
+#include "hand_session.h"
 #include "kinetra_lab/guide.h"
 
 #include <kinetra/runtime/debug_menu.h>
@@ -664,7 +665,6 @@ TEST_CASE("no input reaches the world or the hand behind the card (#1206)") {
     play.to_card();
     auto &application = play.session->application();
     const auto before = application.world().fingerprint();
-    const auto tool = application.hand_tool;
     const auto zoom = play.camera.pixels_per_unit;
     const auto position = play.camera.position;
     play.input.move_to({20, 400}).click(MouseButton::right).tap(Key::two).scroll(3);
@@ -673,7 +673,7 @@ TEST_CASE("no input reaches the world or the hand behind the card (#1206)") {
     play.frames(10);
     CHECK(application.world().fingerprint() == before);
     CHECK_FALSE(application.world().tally().touched());
-    CHECK(application.hand_tool == tool);
+    CHECK_FALSE(evo::testing::hand_open(*play.session));
     CHECK(play.camera.pixels_per_unit == zoom);
     CHECK(play.camera.position == position);
 }

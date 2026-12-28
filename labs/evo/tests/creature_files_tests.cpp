@@ -218,7 +218,6 @@ TEST_CASE("the three buttons of a creature fit its panel, and a hunter has no KE
             REQUIRE(grazer != creatures.end());
             application.follow(grazer->id);
             auto controls = evo::touch_controls();
-            controls.set_lab(true);
             if (by_touch) {
                 evo::PlayActions touched;
                 touched.device = kinetra::Device::touch;

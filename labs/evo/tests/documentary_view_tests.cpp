@@ -12,6 +12,7 @@
 #include "evo/presentation/theme.h"
 #include "evo/scene_run.h"
 
+#include "hand_session.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/testing/explain_session.h"
 #include "test_worlds.h"
@@ -129,10 +130,7 @@ struct Play {
         application().set_documentary(true);
         to_caption();
     }
-    void touch() {
-        input.touch_tap(1, camera.viewport / 2 + Vec2{0, 40});
-        frames(2);
-    }
+    void touch() { evo::testing::wake_touch(*session, input, camera, camera.viewport / 2 + Vec2{0, 40}); }
     void frame(float density) {
         auto dense = input.next_frame();
         dense.density = density;
@@ -190,7 +188,7 @@ void expect_free_run(Play &play, bool lab) {
         application.rules_open = false;
         play.frames(1);
         play.touch();
-        REQUIRE(play.rect("evo.hand.food_button"));
+        REQUIRE(play.session->device() == kinetra::Device::touch);
     }
     application.set_documentary(true);
     std::size_t scenes = 0, shown = 0, moves = 0;
@@ -268,10 +266,8 @@ struct Pressed {
         const auto &under = play.application().world().creatures().front();
         id = under.id;
         if (gesture == "hold") {
-            for (int frame = 0; frame < 12 && told.empty(); ++frame) {
-                ground = play.camera.screen_to_world(at);
+            for (int frame = 0; frame < 12 && told.empty(); ++frame)
                 play.frames(1, 0.05);
-            }
             play.input.touch_up(6);
         } else {
             play.camera.position +=
@@ -287,7 +283,7 @@ struct Pressed {
 
     Play &play;
     std::string_view gesture;
-    Vec2 at, ground;
+    Vec2 at;
     std::uint32_t id{};
     std::vector<std::string> told;
 };
@@ -731,17 +727,22 @@ TEST_CASE("a press on any panel or button in PLAY gives the camera back and does
                       shown([](Shown it) { return it.selected() != nullptr; }));
 }
 
-TEST_CASE("a press on the hand's own edge or on a tool gives the camera back (#647)") {
-    for (const bool edge : {false, true}) {
-        CAPTURE(edge);
-        Play play(open_world());
-        auto &application = play.application();
-        play.film();
-        const auto hand = play.button("evo.hand.toolbar");
-        play.press(edge ? hand.corner + Vec2{2, 2} : play.button("evo.hand.wood").center());
-        CHECK_FALSE(application.documentary());
-        CHECK((application.hand_tool == evo::HandTool::wood) == !edge);
-    }
+TEST_CASE(
+    "the hand's menu closes when the film starts, and a right click that opens it gives the camera back "
+    "(#647, #694)") {
+    Play play(open_world());
+    auto &application = play.application();
+    play.frames(1);
+    const Vec2 at = play.camera.viewport / 2;
+    evo::testing::open_hand(*play.session, play.input, play.camera, at);
+    REQUIRE(evo::testing::hand_open(*play.session));
+    play.film();
+    CHECK_FALSE(evo::testing::hand_open(*play.session));
+    REQUIRE(application.documentary());
+    evo::testing::open_hand(*play.session, play.input, play.camera, at);
+    CHECK_FALSE(application.documentary());
+    CHECK(evo::testing::hand_open(*play.session));
+    CHECK_FALSE(application.world().tally().touched());
 }
 
 TEST_CASE("a press on LAB's buttons and the legend gives the camera back and does what it always does "
@@ -761,7 +762,7 @@ TEST_CASE("a press on LAB's buttons and the legend gives the camera back and doe
 }
 
 TEST_CASE("a press on a chosen creature's panel gives the camera back and does what it always does (#647)") {
-    expect_given_back("evo.lab.tab_goal", phone, true, with_creature,
+    expect_given_back("evo.lab.tab_goal", {390, 620}, true, with_creature,
                       shown([](Shown it) { return it.lab_tab == evo::LabTab::goal; }));
     expect_given_back("evo.lab.panel", desktop, true, with_creature,
                       shown([](Shown it) { return it.selected() && !it.documentary(); }));
@@ -842,24 +843,19 @@ TEST_CASE("a press on a creature, a line's name or the caption gives the camera 
 }
 
 TEST_CASE(
-    "a tap, a hold, a right click, a held tool or a drag on the caption gives the camera back, and never "
-    "uses the hand on the ground under it (#647)") {
-    for (const std::string_view gesture : {"tap", "hold", "right click", "held tool", "drag"}) {
+    "a tap, a hold, a right click or a drag on the caption gives the camera back, and never opens the hand's "
+    "menu on the ground under it (#647)") {
+    for (const std::string_view gesture : {"tap", "hold", "right click", "drag"}) {
         CAPTURE(gesture);
         Play play(open_world());
         auto &application = play.application();
         if (gesture != "right click")
             play.touch();
         application.clear_selection();
-        if (gesture == "held tool") {
-            play.input.touch_down(5, play.button("evo.hand.food_button").center());
-            play.frames(2);
-        }
         play.film();
         std::vector<std::string> told;
         application.executed = [&](std::string_view line) { told.emplace_back(line); };
         const auto at = play.button(caption_card).center();
-        const auto ground = play.camera.screen_to_world(at);
         const auto place = play.camera.position;
         const auto act = [&](std::int64_t finger) {
             if (gesture == "tap")
@@ -884,11 +880,12 @@ TEST_CASE(
         CHECK_FALSE(application.world().tally().touched());
         CHECK((play.camera.position != place) == (gesture == "drag"));
         CHECK_FALSE(play.rect(caption_card));
+        CHECK_FALSE(evo::testing::hand_open(*play.session));
         if (gesture == "tap" || gesture == "drag")
             continue;
         act(7);
-        CHECK_MESSAGE(told.back() == evo::hand_command(evo::HandTool::food, ground),
-                      "the same press is the hand's once the caption is gone");
+        CHECK_MESSAGE(evo::testing::hand_open(*play.session),
+                      "the same press opens the hand's menu once the caption is gone");
     }
 }
 
@@ -949,8 +946,7 @@ TEST_CASE("a hold, a tap or a click that began on open ground does what it alway
         press.finish();
         CHECK_FALSE(application.documentary());
         if (gesture == "hold") {
-            REQUIRE_FALSE(press.told.empty());
-            CHECK(press.told.back() == evo::hand_command(evo::HandTool::food, press.ground));
+            CHECK_MESSAGE(evo::testing::hand_open(*play.session), "the hold opens the menu where it rests");
         } else {
             REQUIRE(application.selected());
             CHECK(application.selected()->id == press.id);
@@ -1301,32 +1297,17 @@ TEST_CASE(
     }
 }
 
-TEST_CASE(
-    "a press on a tool of the hand that this world does not have gives the camera back, and the key of a "
-    "tool that is not shown does not (#647)") {
-    for (const bool finger : {false, true}) {
-        CAPTURE(finger);
-        Play play(evo::create_session(open_world(), nullptr), phone);
-        auto &application = play.application();
-        application.set_view(evo::View::lab);
-        application.rules_open = false;
-        play.touch();
-        REQUIRE_FALSE(application.tool_available(evo::HandTool::hunters));
-        const auto button = play.button("evo.hand.hunters_absent").center();
-        application.set_documentary(true);
-        if (finger)
-            play.input.touch_tap(2, button);
-        else
-            play.input.tap(Key::six);
-        play.frames(1);
-        CHECK_FALSE(application.documentary());
-        CHECK(application.hand_tool != evo::HandTool::hunters);
-    }
+TEST_CASE("the digits, which once picked a tool, are no keys of Evo and leave the film alone (#647, #694)") {
     Play play(open_world());
-    play.application().set_documentary(true);
-    play.input.tap(Key::six);
-    play.frames(1);
-    CHECK(play.application().documentary());
+    auto &application = play.application();
+    application.set_view(evo::View::lab);
+    application.set_documentary(true);
+    for (const auto key : {Key::one, Key::two, Key::three, Key::four, Key::five, Key::six}) {
+        play.input.tap(key);
+        play.frames(1);
+        CHECK(application.documentary());
+    }
+    CHECK_FALSE(application.world().tally().touched());
 }
 
 TEST_CASE(

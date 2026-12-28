@@ -8,6 +8,7 @@
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
 #include "evo/regions.h"
+#include "hand_session.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/testing/explain_session.h"
 #include "kinetra_lab/testing/scene_views.h"
@@ -85,15 +86,20 @@ struct Desk {
         const auto *creature = application().selected();
         return creature ? std::optional{creature->id} : std::nullopt;
     }
+    std::optional<std::uint32_t> back_to(const Camera2D &before) {
+        const auto found = chosen();
+        application().clear_selection();
+        evo::testing::close_hand(*session, input, camera);
+        camera = before;
+        run(1);
+        return found;
+    }
+    void feed() { evo::testing::press_line(*session, input, camera, "evo.hand.food"); }
     std::optional<std::uint32_t> click(Vec2 pixel) {
         const Camera2D before = camera;
         input.move_to(pixel).click();
         run(1);
-        const auto found = chosen();
-        application().clear_selection();
-        camera = before;
-        run(1);
-        return found;
+        return back_to(before);
     }
     std::optional<std::uint32_t> tap(Vec2 pixel) {
         const Camera2D before = camera;
@@ -101,11 +107,7 @@ struct Desk {
         run(2);
         input.touch_up(9);
         run(2);
-        const auto found = chosen();
-        application().clear_selection();
-        camera = before;
-        run(1);
-        return found;
+        return back_to(before);
     }
     bool open(Vec2 pixel, float around = 0) const {
         if (!in_window(camera, pixel))
@@ -426,7 +428,9 @@ TEST_CASE("what a creature holds is drawn, clicked and explained at one place") 
     CHECK(kinds[evo::PartKind::load_stone] == 1);
 }
 
-TEST_CASE("the hand works on the floor under the pointer: right click, long press and a held tool") {
+TEST_CASE(
+    "the hand's menu opens on the floor under the pointer and its FOOD lands there: click, right click, "
+    "tap and long press") {
     for (const auto &[name, view] : scene_views) {
         CAPTURE(name);
         const auto near = [&](const std::string &command, const Desk &desk, Vec2 pixel) {
@@ -434,12 +438,16 @@ TEST_CASE("the hand works on the floor under the pointer: right click, long pres
             CHECK(at.x == doctest::Approx(wanted.x).epsilon(1e-3));
             CHECK(at.y == doctest::Approx(wanted.y).epsilon(1e-3));
         };
-        SUBCASE("right click") {
-            Desk desk(region(evo::Region::meadow), view);
+        SUBCASE("click and right click") {
+            int left = 0;
             for (const Vec2 pixel : {Vec2{500, 150}, Vec2{640, 400}, Vec2{900, 600}}) {
-                desk.hand.clear();
-                desk.input.move_to(pixel).click(kinetra::MouseButton::right);
+                Desk desk(region(evo::Region::meadow), view);
+                const bool right = ++left % 2 == 0;
+                desk.input.move_to(pixel).click(right ? kinetra::MouseButton::right
+                                                      : kinetra::MouseButton::left);
                 desk.run(1);
+                CHECK(desk.hand.empty());
+                desk.feed();
                 REQUIRE(desk.hand.size() == 1);
                 near(desk.hand.front(), desk, pixel);
             }
@@ -451,26 +459,23 @@ TEST_CASE("the hand works on the floor under the pointer: right click, long pres
                 const Vec2 pixel = window / 2 - Vec2{40, 60};
                 desk.input.touch_down(3, pixel);
                 desk.run(40);
-                REQUIRE(desk.hand.size() == 1);
-                near(desk.hand.front(), desk, pixel);
+                CHECK(desk.hand.empty());
                 desk.input.touch_up(3);
                 desk.run(2);
-                CHECK(desk.hand.size() == 1);
+                desk.feed();
+                REQUIRE(desk.hand.size() == 1);
+                near(desk.hand.front(), desk, pixel);
                 CHECK_FALSE(desk.chosen());
             }
         }
-        SUBCASE("a held tool and a tap") {
+        SUBCASE("tap") {
             Desk desk(region(evo::Region::meadow), view, phone);
-            desk.input.touch_tap(1, {195, 330});
-            desk.run(3);
-            desk.hand.clear();
-            const auto food = kinetra_lab::testing::rect_of(*desk.session, "evo.hand.food_button");
-            REQUIRE(food);
-            desk.input.touch_down(4, food->center());
-            desk.run(2);
+            desk.application().clear_selection();
             const Vec2 pixel{150, 250};
-            desk.input.touch_down(5, pixel);
-            desk.run(1);
+            desk.input.touch_tap(5, pixel);
+            desk.run(2);
+            CHECK(desk.hand.empty());
+            desk.feed();
             REQUIRE(desk.hand.size() == 1);
             near(desk.hand.front(), desk, pixel);
         }
@@ -769,7 +774,7 @@ TEST_CASE("TAB while the meadow is dragged keeps the drag, and the next move fol
     }
 }
 
-TEST_CASE("TAB during a long press lets it work once, on the floor that is under the finger then") {
+TEST_CASE("TAB during a long press lets it open the menu once, on the floor that is under the finger then") {
     Switched desk(region(evo::Region::meadow), {}, phone);
     desk.application().clear_selection();
     const Vec2 pixel{150, 300};
@@ -777,14 +782,19 @@ TEST_CASE("TAB during a long press lets it work once, on the floor that is under
     desk.run(12);
     desk.tab();
     CHECK(desk.mode() == kinetra::ViewMode::angled);
-    for (int frame = 0; frame < 60 && desk.hand.empty(); ++frame) {
-        const Vec2 wanted = desk.eye().ground(pixel);
+    Vec2 wanted;
+    for (int frame = 0; frame < 60 && !evo::testing::hand_open(*desk.session); ++frame) {
+        wanted = desk.eye().ground(pixel);
         desk.run(1);
-        if (!desk.hand.empty())
-            CHECK(kinetra::distance(landed(desk.hand.front()), wanted) < .01f);
     }
+    REQUIRE(evo::testing::hand_open(*desk.session));
     desk.run(60);
-    CHECK(desk.hand.size() == 1);
+    CHECK(desk.hand.empty());
+    desk.input.touch_up(3);
+    desk.run(2);
+    desk.feed();
+    REQUIRE(desk.hand.size() == 1);
+    CHECK(kinetra::distance(landed(desk.hand.front()), wanted) < .01f);
 }
 
 TEST_CASE("switching with TAB leaves Evo's run as it was, tick for tick") {
@@ -1158,8 +1168,8 @@ TEST_CASE(
     }
 }
 
-TEST_CASE(
-    "halfway a switch a click still chooses the creature that is drawn under it, and the hand its floor") {
+TEST_CASE("halfway a switch a click still chooses the creature that is drawn under it, and feeds it where it "
+          "stands") {
     Switched desk(meadow(), {});
     const auto creatures = desk.world().creatures();
     int asked = 0;
@@ -1188,12 +1198,11 @@ TEST_CASE(
             if (desk.application().charges().left(evo::HandTool::food) == 0)
                 continue;
             const Camera2D camera = desk.camera;
-            const Vec2 floor = desk.eye().ground(*top);
-            desk.input.click(kinetra::MouseButton::right);
-            desk.run(1);
+            desk.feed();
             CHECK(camera.position == desk.camera.position);
             REQUIRE(desk.hand.size() == 1);
-            CHECK(kinetra::distance(landed(desk.hand.front()), floor) < .01f);
+            CHECK(kinetra::distance(landed(desk.hand.front()), desk.application().drawn(creature).position) <
+                  .01f);
         }
         desk.settle();
     }
