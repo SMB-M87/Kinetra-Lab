@@ -32,6 +32,7 @@ These options decide what kind of world you get: where it lies, who lives in it,
 | `--growth on` or `off` | A child starts at half its size and grows; best used only [with carcasses and the ground on](Evo-carcasses-and-growth#asking-for-them) | `off` |
 | `--bonds` | Grazers get to know each other and [form bonds](Evo-family-and-bonds), and two with a bond can [have a child together](Evo-family-and-bonds-parents) | off |
 | `--asexual` | With `--bonds`: every child still has one parent, for comparison. Without it, no effect | off |
+| `--acts LIST` | With `--bonds`, which it needs: what grazers [do for each other](Evo-family-and-bonds-acts). `near`, `share` and `call` with commas between them, or `all` | none |
 | `--no-across` | Where a river lies: nobody learns the ford, for comparison | it is learned |
 
 ## Who founds it

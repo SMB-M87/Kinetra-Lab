@@ -47,7 +47,7 @@ A ground can wear out and a year can turn, but only when you ask: worn ground co
 
 The dead can lie as food for others and children can start small, also only when you ask: small children alone cost families their lives. [Read the reasons](Evo-decisions-world-carcasses).
 
-Grazers can get to know each other, again only when you ask: a bond counts both ways, and family is kept apart. [Read the reasons](Evo-family-and-bonds#why-it-works-this-way). Two with a bond can have a child, and one alone has to eat itself full first. [Read the reasons](Evo-family-and-bonds-parents#why-it-works-this-way).
+Grazers can get to know each other, again only when you ask: a bond counts both ways, and family is kept apart. [Read the reasons](Evo-family-and-bonds#why-it-works-this-way). Two with a bond can have a child, and one alone has to eat itself full first. [Read the reasons](Evo-family-and-bonds-parents#why-it-works-this-way). Staying near, sharing food and calling to a friend are three separate switches, so that each can be measured alone. [Read the reasons](Evo-family-and-bonds-acts#why-it-works-this-way).
 
 ## Camps, crafts and the river
 

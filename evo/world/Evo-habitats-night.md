@@ -46,6 +46,8 @@ Besides steering, every brain has a third output: how loud to call. Above zero t
 
 A call has no meaning. The teachers do not call, so school does not touch this part of a brain, and it starts out random. What a call comes to mean, if anything, is left to evolution. A creature hears at its next decision what was called at the last one, and it remembers who it heard, which is how the window can draw a line from a caller to its listeners.
 
+In a world with bonds you can ask for one exception: creatures then [call to a friend that is away](Evo-family-and-bonds-acts#calling), and hear family and friends before strangers.
+
 ## Deaf and mute lines
 
 Is calling worth anything? To find out, Evo can take a sense away from a whole line of creatures without touching a gene. `--handicap deaf` takes its hearing, `--handicap mute` its voice. A child inherits this like its tribe. In a [duel](Evo-schools-and-duels#codes-duels-and-tournaments) only the second creature's line is handicapped, so you can let a creature fight its own deaf twin. In any other run every creature is.

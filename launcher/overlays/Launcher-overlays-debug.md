@@ -73,7 +73,7 @@ With everything on, neither appears, so normal runs and their recordings stay ex
 
 It is a tool for looking and never a setting. No scene file, experiment or option can do it. RESET PARAMETERS switches everything on again.
 
-Evo differs in two ways. It has no RESET PARAMETERS, and a RESTART keeps what is off. And a world that is stored with a system off [says so in its file](Evo-reference-files#versions), because it could not go on the same way otherwise.
+Evo differs in two ways. It has no RESET PARAMETERS, and a RESTART keeps what is off. And a world that is stored with a system off [says so in its file](Evo-reference-files-versions), because it could not go on the same way otherwise.
 
 Not every system has a row. It gets one only when the systems after it can do without its output. A system that a normal setting already switches has none either, since two switches for one thing would contradict each other. The lab's own page says why each may be off.
 

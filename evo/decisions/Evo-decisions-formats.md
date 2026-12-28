@@ -42,7 +42,7 @@ Some changes go one way only:
 - A world of moving bodies cannot be read as `glide`; that would drop every turn it was making. A world of gliders can go on as bodies and starts without rotation.
 - A world keeps its ecology. Changing it would invent or drop a whole layer of plants and soil.
 - A world can gain a [ground or seasons](Evo-decisions-world-ground), [carcasses or growth](Evo-carcasses-and-growth), and [roads or stores](Evo-roads-and-stores), but keeps those it has.
-- A world can gain [bonds](Evo-family-and-bonds) and [two parents](Evo-family-and-bonds-parents), but keeps them: a world of one parent has no place for a second.
+- A world can gain [bonds](Evo-family-and-bonds) and [two parents](Evo-family-and-bonds-parents), but keeps them: a world of one parent has no place for a second. It keeps its [acts](Evo-family-and-bonds-acts) too, or one file would mix two measurements.
 - A reflex world can go on as a world of minds, not the other way round.
 
 If you add something to a stored world, append it, give it a default that means "as before", and raise the version only when a file really uses it.

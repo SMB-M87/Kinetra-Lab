@@ -67,6 +67,7 @@ Start with `summary.md`, which is printed as well. It has a table per seed, and 
 - **`runs.jsonl`** has a line per seed: `done`, `failed` or `timeout`, and how long it took.
 - **`seed-N/`** holds everything Evo [recorded](Evo-reference-observed) about that seed, with its printed report in `census.txt`.
 - **`flows.jsonl`** appears only for worlds with `--ecology flow`. It says how much light the plants took, how much of that the grazers ate, and how much of that the hunters caught.
+- **`gifts.jsonl`** appears only for worlds where creatures [share food](Evo-family-and-bonds-acts#sharing-food). It has a line per seed with the gifts to family and to friends, and `summary.md` shows them in a second table. It does not say how many of each stood near, so more gifts to friends need not mean that friends are preferred.
 
 ## How it works
 

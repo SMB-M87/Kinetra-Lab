@@ -1,6 +1,6 @@
 # Family and bonds between Evo's creatures
 
-Follow one creature for a while and you may wonder who the others around it are. Is that one its child, or a stranger that happens to eat at the same spot? Evo can tell you about family in every world. With one option its grazers also get to know the others they live beside. Two that know each other well have a bond, and can [have a child together](Evo-family-and-bonds-parents). This page tells how that grows and fades, how you see it, and what the code promises.
+Follow one creature for a while and you may wonder who the others around it are. Is that one its child, or a stranger that happens to eat at the same spot? Evo can tell you about family in every world. With one option its grazers also get to know the others they live beside. Two that know each other well have a bond. They can [have a child together](Evo-family-and-bonds-parents) and, if you ask for it, [look after each other](Evo-family-and-bonds-acts). This page tells how that grows and fades, how you see it, and what the code promises.
 
 ## Table of contents
 
@@ -14,7 +14,7 @@ Follow one creature for a while and you may wonder who the others around it are.
 
 [The life of a creature](Evo-creature) · [Evo](Evo) · [Documentation index](Home)
 
-Subpage: [A child of two parents](Evo-family-and-bonds-parents)
+Subpages: [A child of two parents](Evo-family-and-bonds-parents) · [Looking after each other](Evo-family-and-bonds-acts)
 
 ## Family and others
 
@@ -28,7 +28,7 @@ kinetra_evo --graduates --bonds --seed 7
 
 It goes with every habitat, and with [plants under a star](Evo-bodies-and-ecology-plants) too. A stored world can gain it and then keeps it: there is no option that takes it away. Tribes play no part, so a grazer may know somebody from another one. Hunters have family but know nobody, and nobody gets to know them.
 
-**What a bond is good for** is a child. Two grazers with a bond that have both eaten enough can [have one together](Evo-family-and-bonds-parents), unless you add `--asexual`. A bond changes neither where a creature goes nor what it eats.
+**What a bond is good for** is first of all a child. Two grazers with a bond that have both eaten enough can [have one together](Evo-family-and-bonds-parents), unless you add `--asexual`. With `--acts` they also [stay near each other, share food and call](Evo-family-and-bonds-acts). Without it a bond changes neither where a creature goes nor what it eats.
 
 ## From stranger to bond
 
@@ -77,7 +77,7 @@ The panel puts names to the lines. A press on a name goes to that creature.
 
 | Row | What it says | In |
 | --- | --- | --- |
-| PARTNER | The one it has its strongest bond with, and that one's tribe | `--bonds`, grazers |
+| PARTNER | The one it has its strongest bond with, of equals the nearest, and that one's tribe | `--bonds`, grazers |
 | PARENTS | Whom it was born from, one or two; GONE when that one died | Every world |
 | CHILDREN | Those alive; `+2` means two more than fit | Every world |
 | KNOWS | How many of its six places are taken | `--bonds`, grazers |
@@ -97,8 +97,8 @@ A run without a window counts the bonds at the end. After a minute the world abo
 
 ## What always holds
 
-- **Bonds by themselves only watch.** With `--bonds --asexual` a world lives the same life, tick for tick, as its twin without bonds. What two parents change, and what they promise, is on [their page](Evo-family-and-bonds-parents#what-always-holds). Without `--bonds` a world also writes the same file as ever.
-- **A stored world goes on as itself.** Its [file](Evo-reference-files#versions) holds who knows whom and how well, and the numbers of the table above. A file that lists a hunter or a relative as an acquaintance is refused.
+- **Bonds by themselves only watch.** With `--bonds --asexual`, and without `--acts`, a world lives the same life, tick for tick, as its twin without bonds. What [two parents](Evo-family-and-bonds-parents#what-always-holds) and [the acts](Evo-family-and-bonds-acts#what-always-holds) change is on their own pages. Without `--bonds` a world also writes the same file as ever.
+- **A stored world goes on as itself.** Its [file](Evo-reference-files-versions#bonds-parents-and-acts) holds who knows whom and how well, and the numbers of the table above. A file that lists a hunter or a relative as an acquaintance is refused.
 - **The dead are known to nobody** after the next round.
 - **The round cannot be switched off** in the [debug menu](Evo-reference-control#switching-a-system-off). It needs a whole number of ticks in a second.
 

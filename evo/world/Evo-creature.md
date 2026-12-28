@@ -35,7 +35,7 @@ A newborn begins with 2 units of energy and does not know that it is a newborn. 
 
 Ten times per second a creature gets 32 numbers. All are relative to itself: ahead or behind, left or right, near or far.
 
-- **What it is drawn to** (3): the direction and nearness of its *attractor*. For a grazer that is the nearest food it smells, within 18 units, or a camp or piece of wood when it has [work](Evo-settling#from-wood-to-a-camp) to do. For a hunter it is the nearest grazer.
+- **What it is drawn to** (3): the direction and nearness of its *attractor*. For a grazer that is the nearest food it smells, within 18 units, or a camp or piece of wood when it has [work](Evo-settling#from-wood-to-a-camp) to do. In a world where creatures [stay near each other](Evo-family-and-bonds-acts#staying-near) it can be its partner. For a hunter it is the nearest grazer.
 - **Itself** (2): its speed and its hunger.
 - **What is around it** (24): in each of eight directions how near the nearest creature, the nearest wall or rock, and the nearest hunter is, up to 6 units away.
 - **What it hears** (3): the direction and loudness of the loudest [call](Evo-habitats-night#calls).
@@ -70,7 +70,7 @@ A creature with 4 units of energy has a child at once. It gives 2 to the child. 
 
 A child can do from birth what a grown creature can, unless you ask for [growth](Evo-carcasses-and-growth#a-child-that-grows). The window [draws it small](Evo-window-traces#the-newborn) at first either way.
 
-In a world with [bonds](Evo-family-and-bonds) two grazers can have a child together. Each pays half, and one without a partner [breeds later](Evo-family-and-bonds-parents).
+In a world with [bonds](Evo-family-and-bonds) two grazers can have a child together. Each pays half, and one without a partner [breeds later](Evo-family-and-bonds-parents). They can also [look after each other](Evo-family-and-bonds-acts).
 
 A child inherits the brain its parent was *born* with, not what the parent learned since. What it does get from its parent's experience is the [know-how](Evo-settling#how-know-how-travels) of crafts.
 
@@ -95,7 +95,7 @@ The world moves in steps, *ticks*, of a sixtieth of a second. In each one:
 1. every sixth tick, everyone senses and decides, after a turn of camp work for grazers;
 2. everyone moves, eats or hunts, and pays, the oldest first;
 3. overlapping bodies are pushed apart;
-4. a broken gate opens, children are born, the dead are removed, and once a second grazers [get to know](Evo-family-and-bonds) who is near in a world with bonds;
+4. a broken gate opens, children are born, the dead are removed, and once a second grazers [get to know](Evo-family-and-bonds) who is near in a world with bonds, and may share food;
 5. food grows, camps burn their wood and fields ripen, [carcasses](Evo-carcasses-and-growth) are eaten and fade, the [ground](Evo-ground) wears and [roads](Evo-roads-and-stores) fade in a world that has them, newcomers walk in, and night falls or ends.
 
 A grazer that is caught early in a tick does nothing more in it, and has no child. The order is part of the rules: change it and every world changes. It is written once, as the list `World::TickPipeline` in [world.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/world.h): sixteen small *systems* with a name each, from DECIDE to TURN NIGHT. What each one does is in [world.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/world.cpp).
