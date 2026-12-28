@@ -1248,7 +1248,7 @@ TEST_CASE("a camp with every craft, a grazer that carries and the open world's s
         CHECK(session->shown_card()->what == session->cards().find(session->shown_card()->id)->what);
     }
     SUBCASE("a shaded square keeps its card over the open ground, and a rock on it its own") {
-        camera.pixels_per_unit = 8;
+        camera.pixels_per_unit = 8.5f;
         run(*session, input, camera, 1);
         CHECK(unexplained(*session) == 0);
         bool square = false, rock = false;

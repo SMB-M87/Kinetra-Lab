@@ -27,11 +27,13 @@ using ui::TextRole;
 namespace {
 constexpr std::string_view panel_card = "evo.newcomer.panel";
 constexpr float clearance = 6, middle_reach = 64, swatch_share = 0.7f;
+}
 
 std::string family_of(std::string_view name) {
     return (capitals(name) == name ? written_name(name) : std::string(name)) + "'s line";
 }
 
+namespace {
 std::string shortened(const ui::Theme &theme, TextRole role, std::string name, std::string_view after,
                       float room) {
     std::string shown = name + std::string(after);
