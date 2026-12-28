@@ -123,8 +123,12 @@ std::vector<YoungChild> young_children(const Application &application, Aabb floo
             continue;
         const auto at = application.drawn(creature).position;
         const auto *parent = creature_with(world.creatures(), creature.parent);
-        YoungChild child{.at = at, .parent = {}, .tribe = creature.tribe, .ring = {}};
-        if (parent && !links_kin(application, creature))
+        YoungChild child{.at = at,
+                         .parent = {},
+                         .tribe = creature.tribe,
+                         .ring = {},
+                         .linked = links_kin(application, creature)};
+        if (parent)
             child.parent = application.drawn(*parent).position;
         if (creature.age < look::ring_seconds)
             child.ring = 1 - creature.age / look::ring_seconds;

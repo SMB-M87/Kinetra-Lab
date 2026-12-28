@@ -72,11 +72,14 @@ template <class Each> void each_family(const Application &application, Each each
 template <class Each> void each_link(const Application &application, Each each) {
     if (!application.lab())
         return;
+    const auto links =
+        links_shown(application.world(), application.inspected(), application.sees(SeeLayer::bonds));
+    if (links.empty())
+        return;
     std::unordered_map<std::uint32_t, kinetra::Vec2> drawn;
     for (const auto &creature : application.world().creatures())
         drawn.emplace(creature.id, application.drawn(creature).position);
-    for (const auto &link :
-         links_shown(application.world(), application.inspected(), application.sees(SeeLayer::bonds)))
+    for (const auto &link : links)
         if (link.kind != LinkKind::family || !application.sees(SeeLayer::family))
             each(drawn.at(link.from), drawn.at(link.to), link);
 }

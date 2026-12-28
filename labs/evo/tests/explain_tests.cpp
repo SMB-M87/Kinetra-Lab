@@ -5158,8 +5158,9 @@ std::unique_ptr<evo::Session> on_ground(evo::Configuration configuration, evo::G
 }
 }
 
-TEST_CASE("a world whose food follows the ground has a sixth SEE button, GROUND, that by mouse and by finger "
-          "turns on its own layer, legend and cards, and every other world keeps its five (#632)") {
+TEST_CASE(
+    "a world whose food follows the ground has one more SEE button, GROUND, that by mouse and by finger "
+    "turns on its own layer, legend and cards, and a world whose food does not has the usual five (#632)") {
     for (const auto &screen : screens) {
         CAPTURE(screen.viewport.x);
         for (const auto mode : evo::ground_modes) {
@@ -7270,6 +7271,16 @@ TEST_CASE("each child is tied to its own parent, and to nobody once that parent 
         CHECK(*tied[child].ring > 0.95f);
     }
     CHECK(evo::young_children(both, {{900, 900}, {901, 901}}).empty());
+    evo::Application followed(world);
+    followed.set_view(evo::View::lab);
+    followed.follow(world.creatures()[3].id);
+    const auto shown = evo::young_children(followed, everywhere);
+    REQUIRE(shown.size() == 2);
+    for (std::size_t child = 0; child < 2; ++child) {
+        CHECK_FALSE(tied[child].linked);
+        CHECK(shown[child].linked == (child == 1));
+        CHECK(shown[child].parent == tied[child].parent);
+    }
     auto orphaned = evo::testing::with_last_days(world, {{0, evo::Cause::aged}});
     orphaned.tick();
     REQUIRE(orphaned.creatures().size() == 3);
