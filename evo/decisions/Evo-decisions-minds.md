@@ -61,8 +61,9 @@ A body, a temperament and a mutation rate are numbers *beside* the brain. The br
 - **Temperament** scales three thresholds: boldness the sight of a threat, curiosity the chance to explore, sociability the distance from home. A founder and a code carry it, because it belongs to a line.
 - **Diligence** stays out of codes. The settling measurements rest on founders taking its default.
 - **Mutation** has two factors, each a multiple of the world's own rate, so a world with mutation 0 stays without mutation. With `--evolve-mutation` a birth multiplies them by a random step in which halving and doubling are equally likely; without selection they go nowhere in particular. They change *before* the other genes do, so a line's rate is judged by the children it gives.
+- **Preferences** say whom a grazer likes. They count only where [two parents](Evo-family-and-bonds-parents#a-taste-for-others) choose each other.
 
-With one parent, a second copy of each gene would be a copy of the same line. Dominance waits until creatures have two parents.
+A creature holds one copy of each gene, also when it has two parents: the child takes each gene from one of them. So there is no dominance, in which one copy hides another.
 
 ## Minds, attention and reward
 

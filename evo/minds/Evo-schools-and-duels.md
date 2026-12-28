@@ -36,7 +36,7 @@ The other labs in this repository, Demo, Dotio and i4sim, have moving characters
 
 ## Codes, duels and tournaments
 
-A creature fits in a chat message. `--code` ends a run by printing the living creature with the most children as a line of about 600 characters that starts with `EVO1-`. It holds the brain, whether it is a grazer or a hunter, and a check that catches typing errors. Codes that start with `EVO2-` also carry a body or temperament that is not the ordinary one, and `EVO3-` a [mind](Evo-minds), which takes about 1,260 characters.
+A creature fits in a chat message. `--code` ends a run by printing the living creature with the most children as a line of about 600 characters that starts with `EVO1-`. It holds the brain, whether it is a grazer or a hunter, and a check that catches typing errors. Codes that start with `EVO2-` also carry a body or temperament that is not the ordinary one, and `EVO3-` a [mind](Evo-minds), which takes about 1,260 characters. `EVO4-` is for a grazer with a [taste for others](Evo-family-and-bonds-parents#a-taste-for-others), whatever its brain.
 
 Each gene is rounded to one byte. A creature read from a code therefore decides almost, but not exactly, as the original did, and gives the same code again.
 

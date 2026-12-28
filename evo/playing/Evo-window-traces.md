@@ -28,7 +28,7 @@ Many circles around a camp mean that its food has run out. Creatures, food and c
 
 ## The newborn
 
-A child stands in a pale ring for its first three seconds. It is drawn at half its size and grows during the first fifth of its life, 18 seconds for an ordinary body. As long as it grows, a thin line joins it to its parent, if that one still lives. In LAB a gold line takes its place when you follow one of the two or [BONDS](Evo-family-and-bonds#seeing-it-in-lab) is lit, and the layer FAMILY draws lines of its own.
+A child stands in a pale ring for its first three seconds. It is drawn at half its size and grows during the first fifth of its life, 18 seconds for an ordinary body. As long as it grows, a thin line joins it to each parent that still lives. In LAB a gold line takes its place when you follow the child or that parent, or when [BONDS](Evo-family-and-bonds#seeing-it-in-lab) is lit, and the layer FAMILY draws lines of its own.
 
 **A small child is only drawn small**, unless the world has [growth](Evo-carcasses-and-growth#a-child-that-grows). Without it the child runs, eats and bumps into others as a grown creature does. Founders and newcomers that walk in are grown from the start.
 

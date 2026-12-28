@@ -123,6 +123,7 @@
 - [Evo's ground that wears, and its seasons](Evo-ground)
 - [What Evo's dead leave behind, and how its children grow](Evo-carcasses-and-growth)
 - [Family and bonds between Evo's creatures](Evo-family-and-bonds)
+- [How two of Evo's grazers have a child together](Evo-family-and-bonds-parents)
 - [How Evo's creatures build a village](Evo-settling)
 - [The crafts a tribe in Evo can learn](Evo-settling-crafts)
 - [Evo's roads and stores](Evo-roads-and-stores)

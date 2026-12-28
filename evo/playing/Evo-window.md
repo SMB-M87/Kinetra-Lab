@@ -39,7 +39,7 @@ At high speed a creature may move farther than its own width between two picture
 - **Wood or stone** above it: what it carries.
 - **A spark** on its back: it knows fire. Watch these to see a discovery spread through a tribe.
 - **A name**: in ONE LINE the members of the family you follow have names, and you can name any creature yourself. In the open world [a line that was sent in](Evo-playing-newcomer#following-the-line) has its name over one of its members.
-- **A mint ring** that fills up: the energy of the creature you follow in ONE LINE. When it is full, a child is born.
+- **A mint ring** that fills up: the energy of the creature you follow in ONE LINE. When it is full, a child is born; with [two parents](Evo-family-and-bonds-parents) one may come sooner.
 
 ## The ground
 
@@ -81,7 +81,7 @@ The creatures live the same run whichever view you choose.
 
 ## A brain at work
 
-Why does she turn left there? Switch to [LAB](Evo-playing#two-views-play-and-lab) and click her. In the world you now see how far she senses, a line to what she is after, and gold lines to her parent and children. The panel at the right answers in three steps, from the top down:
+Why does she turn left there? Switch to [LAB](Evo-playing#two-views-play-and-lab) and click her. In the world you now see how far she senses, a line to what she is after, and gold lines to her parents and children. The panel at the right answers in three steps, from the top down:
 
 - **GOAL** says in words what she is after: *To food*, *To the fire, carrying wood*, or *No goal in reach*. In a world with roads the line ends at the camp, but she may steer along a road beside it.
 - **SENSES** are four bars: food (for a hunter its prey), rocks, hunters, and the loudest call she hears. The first three fill as the nearest one comes nearer, the last with loudness. She smells food from farther than she sees, so she can have a goal with no food in sight.
