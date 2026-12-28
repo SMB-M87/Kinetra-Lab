@@ -1386,7 +1386,7 @@ One world, three distances: the whole open world with its tribes' land, a camp, 
 ```card id=evo.zoom.bar
 title: Zoom levels
 what: Three distances to one world; the lit one is where you are now.
-why: A tribe, a camp and a creature each show at their own distance, so one look never holds all three.
+why: A tribe, a camp and a creature each show at their own distance, never all in one look.
 try: Tap WORLD, then CREATURE, and watch one turn into the other.
 ```
 
@@ -1399,21 +1399,21 @@ try: Tap it and look which tribe holds the most land.
 
 ```card id=evo.zoom.camp
 title: CAMP
-what: A tap glides to the camp nearest to the middle of the view, or to the nearest creature without a camp.
+what: A tap glides to the camp nearest to the middle, or without a camp to the nearest creature.
 why: Around a camp you see who shares a fire, a store and a hut.
 try: Tap it after WORLD to land at a tribe's fire.
 ```
 
 ```card id=evo.zoom.creature
 title: CREATURE
-what: A tap glides in until one creature fills the view and follows it: the one you chose, or the nearest.
+what: A tap glides in to one creature and follows it: the one you chose, or the nearest.
 why: Up close you see what it senses and where it wants to go.
 try: Tap a creature first, then tap CREATURE.
 ```
 
 ```card id=evo.zoom.territory
 title: Tribe's land
-what: The ground where one tribe's camps and grazers count most, in the tribe's color and with its name.
+what: The ground where one tribe's camps and grazers count most, in its color, with its name.
 why: Where two tribes meet, the border lies where both count as much.
 try: Zoom in slowly and watch the land turn into its creatures.
 ```
@@ -1427,7 +1427,7 @@ try: Glide to it with CAMP.
 
 ```card id=evo.zoom.rays
 title: What it senses
-what: A line to the nearest thing in each of its eight directions, red for a hunter, and one to its goal.
+what: A line to the nearest thing in each of eight directions, red for a hunter, and one to its goal.
 why: These few lines are all that its brain knows of the world around it.
 try: Follow it past a rock and watch the line grow short.
 ```

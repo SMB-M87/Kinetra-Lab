@@ -2266,14 +2266,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.zoom.bar",
             "Zoom levels",
             "Three distances to one world; the lit one is where you are now.",
-            "A tribe, a camp and a creature each show at their own distance, so one look never holds all three.",
+            "A tribe, a camp and a creature each show at their own distance, never all in one look.",
             "Tap WORLD, then CREATURE, and watch one turn into the other.",
             "labs/evo/docs/cards.md#the-levels-of-the-zoom",
         },
         kinetra::ui::ExplainCard{
             "evo.zoom.camp",
             "CAMP",
-            "A tap glides to the camp nearest to the middle of the view, or to the nearest creature without a camp.",
+            "A tap glides to the camp nearest to the middle, or without a camp to the nearest creature.",
             "Around a camp you see who shares a fire, a store and a hut.",
             "Tap it after WORLD to land at a tribe's fire.",
             "labs/evo/docs/cards.md#the-levels-of-the-zoom",
@@ -2289,7 +2289,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.zoom.creature",
             "CREATURE",
-            "A tap glides in until one creature fills the view and follows it: the one you chose, or the nearest.",
+            "A tap glides in to one creature and follows it: the one you chose, or the nearest.",
             "Up close you see what it senses and where it wants to go.",
             "Tap a creature first, then tap CREATURE.",
             "labs/evo/docs/cards.md#the-levels-of-the-zoom",
@@ -2297,7 +2297,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.zoom.rays",
             "What it senses",
-            "A line to the nearest thing in each of its eight directions, red for a hunter, and one to its goal.",
+            "A line to the nearest thing in each of eight directions, red for a hunter, and one to its goal.",
             "These few lines are all that its brain knows of the world around it.",
             "Follow it past a rock and watch the line grow short.",
             "labs/evo/docs/cards.md#the-levels-of-the-zoom",
@@ -2305,7 +2305,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.zoom.territory",
             "Tribe's land",
-            "The ground where one tribe's camps and grazers count most, in the tribe's color and with its name.",
+            "The ground where one tribe's camps and grazers count most, in its color, with its name.",
             "Where two tribes meet, the border lies where both count as much.",
             "Zoom in slowly and watch the land turn into its creatures.",
             "labs/evo/docs/cards.md#the-levels-of-the-zoom",
