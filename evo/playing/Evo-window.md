@@ -81,11 +81,13 @@ The creatures live the same run whichever view you choose.
 
 ## A brain at work
 
-Why does she turn left there? Switch to [LAB](Evo-playing#two-views-play-and-lab) and click her. In the world you now see how far she senses and a line to what she is after. The panel at the right answers in three steps, from the top down:
+Why does she turn left there? Switch to [LAB](Evo-playing#two-views-play-and-lab) and click her. In the world you now see how far she senses, a line to what she is after, and gold lines to her parent and children. The panel at the right answers in three steps, from the top down:
 
 - **GOAL** says in words what she is after: *To food*, *To the fire, carrying wood*, or *No goal in reach*. In a world with roads the line ends at the camp, but she may steer along a road beside it.
 - **SENSES** are four bars: food (for a hunter its prey), rocks, hunters, and the loudest call she hears. The first three fill as the nearest one comes nearer, the last with loudness. She smells food from farther than she sees, so she can have a goal with no food in sight.
 - **BRAIN AT WORK** shows how the one becomes the other. Her 32 inputs stand at the left in seven rows, where `ROCK x8` is the strongest of eight directions. In the middle are twelve hidden units, at the right the three outputs FWD, LEFT and CALL. Orange is positive and blue negative. A thick line carries a strong signal at this moment, so you can follow one from HUNGER to the steering.
+
+Above her brain stand her parents and children, and in a world with bonds her partner and how many she knows. [Family and bonds](Evo-family-and-bonds#seeing-it-in-lab) explains those rows and lines.
 
 The title has her name or number, her generation, and her energy with the most she can store. RENAME gives a creature a name of up to 24 letters, digits, spaces or hyphens. The game pauses while you type; Enter saves, and Escape or a press beside the field cancels. The name lasts for this run.
 

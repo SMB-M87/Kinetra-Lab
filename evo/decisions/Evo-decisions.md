@@ -47,6 +47,8 @@ A ground can wear out and a year can turn, but only when you ask: worn ground co
 
 The dead can lie as food for others and children can start small, also only when you ask: small children alone cost families their lives. [Read the reasons](Evo-decisions-world-carcasses).
 
+Grazers can get to know each other, again only when you ask: a bond counts both ways, and family is kept apart. [Read the reasons](Evo-family-and-bonds#why-it-works-this-way).
+
 ## Camps, crafts and the river
 
 The crafts come in a fixed order, from fire to an engine, so that a run tells a story. Most of their prices were set after something went wrong: piles that stayed full, fires that went out, carts that took all the wood. The river map puts all stone on the other side and asks whether a family learns the way. [Read the reasons](Evo-decisions-settling).

@@ -122,6 +122,7 @@
 - [Evo's one large world and its four starts](Evo-habitats-regions)
 - [Evo's ground that wears, and its seasons](Evo-ground)
 - [What Evo's dead leave behind, and how its children grow](Evo-carcasses-and-growth)
+- [Family and bonds between Evo's creatures](Evo-family-and-bonds)
 - [How Evo's creatures build a village](Evo-settling)
 - [The crafts a tribe in Evo can learn](Evo-settling-crafts)
 - [Evo's roads and stores](Evo-roads-and-stores)
