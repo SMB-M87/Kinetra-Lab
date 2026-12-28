@@ -603,7 +603,7 @@ TEST_CASE(
 TEST_CASE(
     "on a low phone in LAB, where a creature's panel leaves no room for both, the bar of levels gives way "
     "to the hand's menu and comes back when it closes (#694, #630)") {
-    Play play(evo::stored_open_world(), {844, 390});
+    Play play(evo::stored_open_world(), {932, 430});
     play.application().set_view(evo::View::lab);
     play.application().rules_open = play.application().map_folded = false;
     const Vec2 place{700, 80};

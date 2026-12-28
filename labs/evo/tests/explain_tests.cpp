@@ -5561,7 +5561,7 @@ TEST_CASE(
             use("evo.hand.drought", evo::HandTool::drought);
             open_at(ground);
             use("evo.hand.hunters", evo::HandTool::hunters);
-            open_at(ground);
+            open_at(ground - Vec2{0, 12});
             use("evo.hand.flood", evo::HandTool::flood);
             CHECK(application.chosen() == nullptr);
             CHECK(application.touched().size() == evo::hand_tools.size());
