@@ -46,10 +46,11 @@ You may read the files while the run is going. Every line is written whole and a
 | `carcasses.jsonl` | Only with carcasses: one line, at the same moments |
 | `roads.jsonl` | Only with roads, `watch` included: one line, at the same moments |
 | `stores.jsonl` | Only with stores: one line, at the same moments |
+| `gifts.jsonl` | Only where creatures [share food](Evo-family-and-bonds-acts#sharing-food): one line, at the same moments |
 
-The last four belong to options of the world, and [have a page of their own](Evo-reference-observed-layers).
+Those of the ground, carcasses, roads and stores [have a page of their own](Evo-reference-observed-layers). A line of `gifts.jsonl` counts the gifts since the line before: `to_kin` and `energy_to_kin` for family, `to_friends` and `energy_to_friends` for others with a bond.
 
-A `.jsonl` file holds one JSON object per line. `tick` counts from the beginning of the world, so a stored world that goes on also goes on counting. What a field means changes only together with `format` in `run.json`. That file also holds the rules a reader needs, such as the drift options, the lifespan, the length of a tick and the numbers of the [bonds](Evo-family-and-bonds) where there are any. If the run began with [rules that were changed](Evo-rules), `rules` holds those.
+A `.jsonl` file holds one JSON object per line. `tick` counts from the beginning of the world, so a stored world that goes on also goes on counting. What a field means changes only together with `format` in `run.json`. That file also holds the rules a reader needs, such as the drift options, the lifespan, the length of a tick and the numbers of the [bonds](Evo-family-and-bonds) where there are any, with their `acts`. If the run began with [rules that were changed](Evo-rules), `rules` holds those.
 
 ## One line per creature
 

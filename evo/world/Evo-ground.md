@@ -90,7 +90,7 @@ One case is not evened out. With `--patches` in an open world, or in the large w
 - **Off changes nothing.** A world without the options draws no number for them and writes the same file as ever.
 - **`watch` changes nothing** in the world but the ground itself. With one seed, the founders of `off`, `watch` and `on` also start at the same spots.
 - **The ground chooses first, then the season.** A piece that the season refuses counts nowhere: not as refused by poor ground, not toward a patch, and no other piece makes room for it.
-- **Only changed cells are kept.** A cell that is back at its own richness is forgotten, also in a [stored world](Evo-reference-files#versions).
+- **Only changed cells are kept.** A cell that is back at its own richness is forgotten, also in a [stored world](Evo-reference-files-versions#ground-carcasses-roads-and-stores).
 - **The highest richness is never below that of any place**, or the settings are refused.
 - **`--ecology flow` is refused**, because its plants have a [soil and a day of their own](Evo-bodies-and-ecology-plants). Schools and tournaments do not take the options either.
 

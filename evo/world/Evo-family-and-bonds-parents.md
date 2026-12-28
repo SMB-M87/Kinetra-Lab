@@ -98,7 +98,7 @@ A run without a window counts them at the end. After a minute the world of seed 
 - **One parent changes nothing.** With `--asexual`, or without `--bonds`, a world lives and is stored as if two parents did not exist. The chances of this page have a random stream of their own, which such a world never draws from.
 - **Nothing is made or lost.** The child holds exactly what its parents paid, and an odd grain is paid by the one that carries.
 - **A stored world of two parents stays one,** and refuses `--asexual`. A world of one parent takes two from the moment it is loaded with `--bonds`.
-- **A [file](Evo-reference-files#versions) that cannot be is refused:** a second parent that is a hunter, family of the first, or younger than the child, for example.
+- **A [file](Evo-reference-files-versions#bonds-parents-and-acts) that cannot be is refused:** a second parent that is a hunter, family of the first, or younger than the child, for example.
 - **Only grazers in a world of two parents have preferences.** Elsewhere those of a [code](Evo-schools-and-duels#codes-duels-and-tournaments) are dropped.
 
 ## In the code

@@ -104,7 +104,7 @@ Everything beyond the basic meadow is an option, off until you or a launcher car
 - **[A star and plants](Evo-bodies-and-ecology-plants)**: food that grows from light, with energy that always adds up.
 - **[A ground that wears, and seasons](Evo-ground)**: places that can be used up, and a year.
 - **[Carcasses and growth](Evo-carcasses-and-growth)**: the dead feed others, and children start small.
-- **[Bonds](Evo-family-and-bonds)**: grazers that live side by side get to know each other, and two can [have a child together](Evo-family-and-bonds-parents).
+- **[Bonds](Evo-family-and-bonds)**: grazers that live side by side get to know each other, and two can [have a child together](Evo-family-and-bonds-parents) and [look after each other](Evo-family-and-bonds-acts).
 - **[Roads and stores](Evo-roads-and-stores)**: ways that loads wear into roads, and camps that keep more and share it.
 - **[Minds and learning](Evo-minds)**: brains with memory, and learning during life.
 

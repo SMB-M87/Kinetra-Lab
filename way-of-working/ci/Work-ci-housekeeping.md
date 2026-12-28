@@ -12,6 +12,7 @@ Besides building and publishing, a number of small workflows keep the project ti
 - [Empty branches](#empty-branches)
 - [Posting in Discussions](#posting-in-discussions)
 - [Training Dotio's agent](#training-dotios-agent)
+- [Measuring Evo's acts](#measuring-evos-acts)
 
 [Continuous integration](Work-ci) · [Documentation index](Home)
 
@@ -83,3 +84,9 @@ The post appears under the name `github-actions[bot]`, never under a person's. T
 ## Training Dotio's agent
 
 [dotio-agent.yml](https://github.com/SMB-M87/Kinetra-Lab/blob/main/.github/workflows/dotio-agent.yml) lets the computer that plays Dotio look for better settings. A training may take up to five hours, so it runs on GitHub's machines and only when someone starts it. Afterwards the run shows a table that compares the result with a player that stands still and one that only flees. The same workflow can also play the rounds of the [player that looks ahead](Dotio-agent#looking-ahead), divided over eight machines. Nothing changes in the game until someone puts the new weights into it with a pull request. [Training the agent](Dotio-agent-training) explains the choices.
+
+## Measuring Evo's acts
+
+Does a tribe do better when its creatures [look after each other](Evo-family-and-bonds-acts)? One seed cannot tell. [evo-acts.yml](https://github.com/SMB-M87/Kinetra-Lab/blob/main/.github/workflows/evo-acts.yml), called *Evo acts*, plays seven kinds of world over the same seeds with [observe_seeds.py](Tools-evo_observe): `none` without bonds, `one-parent` and `two-parents` without acts, and with two parents `near`, `share`, `call` and `all`. It runs only when someone starts it, and you choose the seeds, the length of a run and the world.
+
+The run shows a summary for each kind, and keeps all recordings for 30 days in the artifact `evo-acts`. Look first whether `none` and `one-parent` are equal for every seed. They must be, since bonds alone change nothing, so a difference means that the measurement is wrong. Everything runs in one job, because building Evo takes longer than playing the seeds.

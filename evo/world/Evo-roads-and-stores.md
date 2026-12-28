@@ -90,7 +90,7 @@ Colors, widths and dashes stand together in [road_look.h](https://github.com/SMB
 - **Off changes nothing**, and `watch` changes nothing but the count of the wear.
 - **Neither draws a random number.** A world with them differs only by what creatures do differently.
 - **Material adds up.** Every piece that is gathered is carried, stored, built with or burned, also when a hauler dies on its way and drops its load.
-- **A stored world keeps both**, a haul in progress included ([versions](Evo-reference-files#versions)). It can gain roads or stores, but not lose or change them.
+- **A stored world keeps both**, a haul in progress included ([versions](Evo-reference-files-versions#ground-carcasses-roads-and-stores)). It can gain roads or stores, but not lose or change them.
 - **`--ecology flow` is refused**, because its files have no place for them.
 - **Ask `World::goal_of()` where a creature is going.** `attractor_of()` gives the point it steers at, which on a road lies aside.
 

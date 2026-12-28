@@ -92,6 +92,6 @@ Founders, and newcomers that walk in, are grown. A child that grows beside a wal
 - **`--ecology flow` refuses both.** Its dead go back to [a soil of its own](Evo-bodies-and-ecology-plants). Schools, exams and tournaments do not take the options either.
 - **Fading cannot be switched off** in the [debug menu](Evo-reference-control#switching-a-system-off), or bodies would lie there forever.
 
-The numbers are fields of `CarcassSettings` in [carcass.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/carcass.h) and `GrowthSettings` in [genes.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/genes.h). They have no options. In a stored world you can change them by hand, on its [line `layers`](Evo-reference-files#versions).
+The numbers are fields of `CarcassSettings` in [carcass.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/carcass.h) and `GrowthSettings` in [genes.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/genes.h). They have no options. In a stored world you can change them by hand, on its [line `layers`](Evo-reference-files-versions#ground-carcasses-roads-and-stores).
 
 In the code, `World::carcasses()` gives what lies where, or nothing when the option is off. Ask `body_radius()`, `scale_of()` and `most_energy()` with the creature and the settings for its size as it is at that moment. The `scale_of()` that takes only a body answers for a grown one.

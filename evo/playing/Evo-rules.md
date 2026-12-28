@@ -50,7 +50,7 @@ RESTART begins again *with* the rules you changed, so you can see the same rules
 
 ## What is kept
 
-A changed rule belongs to the state of the world. A [stored world](Evo-reference-files#versions) and a snapshot hold it, the fingerprint of the world depends on it, and an [observed run](Evo-reference-observed#one-line-per-camp-and-event) gets a line for each change. A world whose rules never changed is stored exactly as before.
+A changed rule belongs to the state of the world. A [stored world](Evo-reference-files-versions) and a snapshot hold it, the fingerprint of the world depends on it, and an [observed run](Evo-reference-observed#one-line-per-camp-and-event) gets a line for each change. A world whose rules never changed is stored exactly as before.
 
 The speed is not part of the world, so none of these know it. A [recorded run](Evo-reference-control) does keep it, because it decides how many ticks go into a frame.
 
