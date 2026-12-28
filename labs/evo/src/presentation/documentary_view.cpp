@@ -7,6 +7,7 @@
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/presentation.h"
+#include "evo/presentation/zoom_bar.h"
 #include "world_drawing.h"
 
 #include <kinetra/runtime/debug_menu.h>
@@ -199,6 +200,8 @@ CaptionRoom room_for(const Application &application, const ShownScene &shown, co
          {viewport.x, std::max(clock_bottom(application, viewport), chrome_bottom(application, viewport))}});
     if (const auto lines = newcomer_panel(application, eye, controls, theme))
         room.taken.push_back(lines->bounds);
+    if (const auto levels = zoom_bar(application, eye, controls, theme))
+        room.taken.push_back(levels->bounds);
     add_names(room, application, eye);
     add_births_and_deaths(room, application, eye, shown);
     for (const auto &creature : application.world().creatures()) {

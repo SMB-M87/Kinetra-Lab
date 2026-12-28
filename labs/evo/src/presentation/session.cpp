@@ -13,11 +13,13 @@
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/rule_panel.h"
 #include "evo/presentation/theme.h"
+#include "evo/presentation/zoom_bar.h"
 #include "kinetra_lab/debug.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/sound.h"
+#include "world_drawing.h"
 
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/long_press.h>
@@ -82,7 +84,7 @@ class EvoSession final : public Session {
         const auto sheet = statistics_sheet(application_, camera.viewport, &controls_, theme_);
         return (map && map->bounds.contains(at)) || (sheet && sheet->bounds.contains(at)) ||
                camera_buttons(camera.viewport).contains(at) || on_legend(at, camera) ||
-               on_newcomers(at, camera) || on_debug_menu(at, camera.viewport);
+               on_newcomers(at, camera) || on_zoom_bar(at, camera) || on_debug_menu(at, camera.viewport);
     }
 
     ui::Rect camera_buttons(kinetra::Vec2 viewport) const {
@@ -95,6 +97,11 @@ class EvoSession final : public Session {
     bool on_newcomers(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
         const auto panel = newcomer_panel(application_, eye_of(camera), &controls_, theme_);
         return panel && panel->bounds.contains(at);
+    }
+
+    bool on_zoom_bar(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
+        const auto bar = zoom_bar(application_, eye_of(camera), &controls_, theme_);
+        return bar && bar->bounds.contains(at);
     }
 
     bool on_hand(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
@@ -438,6 +445,15 @@ class EvoSession final : public Session {
                 commands.choose = Choice{line.follow};
             return commands;
         }
+        if (actions.point.started && !on_toolbar && !over_brain)
+            if (const auto press =
+                    press_zoom_bar(application_, at, ui::touch_minimum(actions.device, input.density), eye,
+                                   &controls_, theme_);
+                press.taken) {
+                application_.give_camera_back();
+                commands.level = press.level;
+                return commands;
+            }
         const bool pressed = actions.point.started && (on_toolbar || !on_legend(at, camera));
         const bool told = pressed_caption(at, input) && !on_toolbar && !over_brain;
         if (pressed && (on_toolbar || over_brain || told))
@@ -495,7 +511,9 @@ class EvoSession final : public Session {
             if (over_brain)
                 commands.toggle_camera_lock = panel.camera_button.overlaps(pointer);
             else {
-                const auto creature = creature_at(application_, look_, eye, at);
+                const auto creature = creatures_shown(application_, eye)
+                                          ? creature_at(application_, look_, eye, at)
+                                          : std::nullopt;
                 const bool on_creature = creature && on_body(application_, eye, at);
                 const auto bearer = on_creature || !on_meadow(at, camera)
                                         ? std::nullopt

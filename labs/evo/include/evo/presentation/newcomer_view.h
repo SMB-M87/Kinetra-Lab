@@ -64,6 +64,7 @@ void explain_newcomers(kinetra::ui::Frame &frame, const Application &application
                        const kinetra::SceneCamera &eye, const HandControls *controls);
 
 inline constexpr std::string_view go_on_label = "KEEP WATCHING";
+std::string family_of(std::string_view name);
 std::string line_end_title(const NewcomerEnd &end, bool brief = false);
 std::string line_end_reason(const NewcomerEnd &end, const WorldSettings &settings);
 kinetra::ui::EndScreen line_end_screen(const NewcomerEnd &end, const WorldSettings &settings);

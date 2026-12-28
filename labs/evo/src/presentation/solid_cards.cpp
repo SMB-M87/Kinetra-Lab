@@ -114,7 +114,7 @@ void explain_one(kinetra::ui::Frame &frame, const Solid &solid, std::string_view
 }
 
 void explain_solids(kinetra::ui::Frame &frame, const Application &application, TerrainLook &look,
-                    kinetra::Aabb floor, std::vector<LiveObject> *live) {
+                    kinetra::Aabb floor, bool with_creatures, std::vector<LiveObject> *live) {
     const auto &world = application.world();
     for (const auto &solid : ground_solids(world, look, floor))
         explain_one(frame, solid, card_of(solid.kind));
@@ -131,6 +131,8 @@ void explain_solids(kinetra::ui::Frame &frame, const Application &application, T
         note(true, static_cast<std::uint32_t>(part.camp));
         explain_one(frame, part, card_of(part));
     }
+    if (!with_creatures)
+        return;
     for (const auto &creature : world.creatures()) {
         const auto shape = creature_shape(application, creature);
         constexpr float reach = 4;
