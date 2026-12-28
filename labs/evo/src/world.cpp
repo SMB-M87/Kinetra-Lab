@@ -1856,7 +1856,7 @@ void World::grow_piece(const std::optional<FoodSeason> &season) {
         const auto choice =
             chosen ? ground_->choose(std::span(places).first(drawn)) : std::optional<std::size_t>{0};
         const auto point = places[choice.value_or(0)];
-        if (!falls_at({point, round_creature[choice.value_or(0)]}))
+        if (flooded(point) || !falls_at({point, round_creature[choice.value_or(0)]}))
             return false;
         if (!choice)
             ground_->refuse();
