@@ -2316,3 +2316,74 @@ TEST_CASE(
         CHECK(tribes.size() >= 2);
     }
 }
+
+namespace {
+evo::World open_industry() {
+    auto settings = evo::testing::bare(3, 0);
+    settings.habitat = evo::Habitat::open;
+    settings.half_extents = {20, 16};
+    settings.settling = true;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 1000;
+    settings.population_limit = 3;
+    settings.sense.radii = 64;
+    settings.material_per_second = 4;
+    settings.fire_wood_seconds = 1e6f;
+    std::uint8_t all = 0;
+    for (const auto craft : evo::ladder)
+        all |= static_cast<std::uint8_t>(craft);
+    evo::World world{
+        settings, 5,
+        std::vector<evo::Founder>{{evo::testing::chaser(), 2, evo::Role::grazer, evo::Handicap::none, all}}};
+    const auto complete = [&] {
+        return std::ranges::any_of(
+            world.camps(), [](const evo::Camp &camp) { return camp.fire && camp.field && camp.mine; });
+    };
+    for (int tick = 0; tick < 60 * 600 && !complete(); ++tick)
+        world.tick();
+    return world;
+}
+}
+
+TEST_CASE(
+    "at REGION a fire, a field and a mine can be told apart by their signs, each with its card, in every "
+    "view (#630)") {
+    Window window;
+    const auto world = open_industry();
+    const auto camp = std::ranges::find_if(
+        world.camps(), [](const evo::Camp &one) { return one.fire && one.field && one.mine; });
+    REQUIRE(camp != world.camps().end());
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        Played played(world, view);
+        played.pause();
+        const std::array places{std::pair{camp->center, std::string_view{"evo.camp.fire"}},
+                                std::pair{camp->field->center, std::string_view{"evo.camp.field"}},
+                                std::pair{camp->mine->center, std::string_view{"evo.camp.mine"}}};
+        played.look_at(camp->center, evo::region_zoom);
+        static_cast<void>(played.picture(window.runtime));
+        const auto colors_around = [&](Vec2 place) {
+            const auto pixel = SceneCamera{played.camera, view}.screen(kinetra::at_height(place, 0));
+            REQUIRE(pixel);
+            return std::array{window.shows_near(*pixel, evo::flame_core, 3),
+                              window.shows_near(*pixel, {0.55f, 0.78f, 0.30f}, 3),
+                              window.shows_near(*pixel, evo::cobble_color, 5)};
+        };
+        CHECK(colors_around(places[0].first)[0]);
+        CHECK(colors_around(places[1].first)[1]);
+        CHECK(colors_around(places[2].first)[2]);
+        const auto shows = [&](std::string_view card, Vec2 at) {
+            const auto &registry = played.session->explained();
+            return std::ranges::any_of(registry.entries(), [&](const auto &entry) {
+                const auto core = registry.core(entry);
+                return entry.card == card && core.size() == 1 && kinetra::distance(core.front(), at) < 0.01f;
+            });
+        };
+        for (const auto &[place, card] : places) {
+            CAPTURE(card);
+            CHECK(shows(card, place));
+        }
+        played.look_at(camp->center, 30);
+        CHECK_FALSE(shows("evo.camp.mine", camp->mine->center));
+    }
+}

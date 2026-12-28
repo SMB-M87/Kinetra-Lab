@@ -659,7 +659,8 @@ TEST_CASE("a larger creature keeps its body from further away, and one in a boun
         CHECK(shares.body == 1);
     }
     settings.habitat = evo::Habitat::open;
-    settings.creature_radius = 1;
+    settings.half_extents = {32, 32};
+    settings.creature_radius = 2;
     const auto large = evo::creature_shares(evo::World{settings, 3, founders}, evo::region_zoom);
     CHECK(large.dot == 0);
     CHECK(large.body == 1);

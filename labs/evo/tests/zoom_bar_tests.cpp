@@ -708,19 +708,23 @@ TEST_CASE(
             int picked = 0;
             for (const auto &creature : creatures) {
                 const auto at = dot(creature);
-                if (!at || !ui::Rect{viewport * 0.2f, viewport * 0.5f}.contains(*at) || picked == 4)
+                if (!at || !ui::Rect{{}, viewport}.contains(*at) || picked == 4)
                     continue;
+                const bool covered =
+                    std::ranges::any_of(play.session->explained().entries(), [&](const auto &entry) {
+                        return !entry.world && entry.rect.contains(*at);
+                    });
                 const bool alone = std::ranges::none_of(creatures, [&](const evo::Creature &other) {
                     const auto beside = dot(other);
                     return other.id != creature.id && beside &&
                            kinetra::distance(*beside, *at) < 4 * evo::dot_pixels;
                 });
-                if (!alone)
+                if (!alone || covered)
                     continue;
                 ++picked;
                 const Vec2 edge{0.7f * evo::dot_pixels, 0};
                 CHECK(evo::dot_at(application, eye, *at + edge) == creature.id);
-                CHECK_FALSE(evo::dot_at(application, eye, *at + 3 * edge));
+                CHECK_FALSE(evo::dot_at(application, eye, *at + edge * 3));
                 evo::TerrainLook look;
                 CHECK(evo::creature_at(application, look, eye, *at) == creature.id);
                 const auto *top = ui::explained_at(play.session->explained(), *at, eye);
@@ -728,6 +732,6 @@ TEST_CASE(
                 CHECK(top->card ==
                       (creature.role == evo::Role::hunter ? "evo.object.hunter" : "evo.object.grazer"));
             }
-            CHECK(picked >= 2);
+            CHECK(picked == 4);
         }
 }
