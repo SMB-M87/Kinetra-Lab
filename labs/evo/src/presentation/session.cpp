@@ -146,13 +146,18 @@ class EvoSession final : public Session {
                      .bounds.overlaps(point));
     }
 
-    kinetra::Input beside_sheet(kinetra::Input input, const kinetra::Camera2D &camera) {
+    kinetra::Input free_of_panels(kinetra::Input input, const kinetra::Camera2D &camera) {
         if (!controls_.shown())
             return input;
         if (const auto sheet = statistics_sheet(application_, camera.viewport, &controls_, theme_))
             std::erase_if(input.fingers, [&](const kinetra::Finger &finger) {
-                return sheet->bounds.contains(finger.start);
+                return sheet->bounds.contains(finger.start) && !on_hand(finger.start);
             });
+        for (auto &finger : input.fingers)
+            if (finger.started && on_hand(finger.start)) {
+                finger.started = false;
+                finger.company = 0;
+            }
         return input;
     }
 
@@ -213,7 +218,7 @@ class EvoSession final : public Session {
             return;
         }
         rule_grips_.take(input, application_, *panel, !guide_.explaining(),
-                         [&](kinetra::Vec2 at) { return on_debug_menu(at, viewport); });
+                         [&](kinetra::Vec2 at) { return on_hand(at) || on_debug_menu(at, viewport); });
         rule_grips_.press_keys(menu_.keys_captured() ? kinetra::without_keys(input) : input, application_);
     }
 
@@ -493,7 +498,7 @@ class EvoSession final : public Session {
                 commands.choose = Choice{line.follow};
             return commands;
         }
-        if (actions.point.started && !on_menu && !over_brain)
+        if (actions.point.started && !over_brain)
             if (const auto press =
                     press_zoom_bar(application_, at, ui::touch_minimum(actions.device, input.density), eye,
                                    &controls_, theme_, hand_ ? &*hand_ : nullptr);
@@ -651,7 +656,7 @@ class EvoSession final : public Session {
         const bool grabbing = actions_.drag_from.has_value();
         const kinetra::Vec2 ground{camera.viewport.x,
                                    thumb_floor(application_, camera.viewport, &controls_, theme_)};
-        actions_ = controls_.read(beside_sheet(played, camera), bindings(), actions_, ground, input);
+        actions_ = controls_.read(free_of_panels(played, camera), bindings(), actions_, ground, input);
         if (actions_.drag_from && !grabbing && (captured || on_chrome(*actions_.drag_from, camera)))
             actions_.drag_from.reset();
         const auto long_pressed = long_press_.update(actions_.press, elapsed);
