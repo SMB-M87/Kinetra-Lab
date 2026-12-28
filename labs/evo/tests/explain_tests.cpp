@@ -5183,6 +5183,7 @@ TEST_CASE("the hand's menu opens over no panel and inside the window, on every s
                     CAPTURE(chosen);
                     application.set_view(lab ? evo::View::lab : evo::View::play);
                     application.clear_selection();
+                    close_hand(*seen.session, seen.input, seen.camera);
                     if (chosen)
                         application.follow(application.world().creatures().front().id);
                     application.debug = chosen && !screen.touch && screen.viewport.x > 1000;
@@ -5194,6 +5195,7 @@ TEST_CASE("the hand's menu opens over no panel and inside the window, on every s
                     for (const auto panel : panels)
                         if (const auto rect = rect_of(*seen.session, panel))
                             taken.push_back(*rect);
+                    const bool levels = seen.sees("evo.zoom.bar");
                     int opened = 0;
                     for (const Vec2 share : {Vec2{0.3f, 0.3f}, Vec2{0.5f, 0.45f}, Vec2{0.85f, 0.8f}}) {
                         const Vec2 at{screen.viewport.x * share.x, screen.viewport.y * share.y};
@@ -5210,6 +5212,10 @@ TEST_CASE("the hand's menu opens over no panel and inside the window, on every s
                             continue;
                         ++opened;
                         CHECK(inside(*menu, {{}, screen.viewport}));
+                        if (const auto bar = rect_of(*seen.session, "evo.zoom.bar"))
+                            CHECK_FALSE(overlap(*menu, *bar));
+                        else
+                            CHECK((!levels || screen.viewport.y <= 400));
                         if (!crowded)
                             for (const auto &panel : taken)
                                 CHECK_FALSE(overlap(*menu, panel));

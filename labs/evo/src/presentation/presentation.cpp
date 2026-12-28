@@ -1188,7 +1188,7 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
         draw_overlay_legend(runtime, application, *shown, controls);
     if (!settings.visible()) {
         draw_see_row(runtime, application, controls);
-        draw_zoom_bar(runtime, application, eye, controls);
+        draw_zoom_bar(runtime, application, eye, controls, hand);
     }
     draw_drought_countdown(runtime, application);
     if (application.frame_times)
@@ -2369,7 +2369,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         explain_rules_button(frame, application, viewport);
         explain_view_switch(frame, application, viewport);
         explain_see_row(frame, application, viewport, controls);
-        explain_zoom_bar(frame, application, eye, controls);
+        explain_zoom_bar(frame, application, eye, controls, hand);
     }
     if (of_line) {
         const auto rungs = rungs_of(application.world().settings().habitat);

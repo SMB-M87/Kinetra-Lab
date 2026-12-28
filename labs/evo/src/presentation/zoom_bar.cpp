@@ -24,6 +24,11 @@ constexpr float text = 1.4f;
 constexpr std::array<std::string_view, zoom_levels.size()> cards{"evo.zoom.world", "evo.zoom.camp",
                                                                  "evo.zoom.creature"};
 
+bool overlap(const Rect &one, const Rect &other) {
+    return kinetra::Aabb{one.corner, one.corner + one.size}.overlaps(
+        {other.corner, other.corner + other.size});
+}
+
 std::optional<Vec2> free_place(const std::vector<Rect> &taken, Vec2 viewport, float top, Vec2 size,
                                bool low_first) {
     const auto clear = [&](Vec2 corner) {
@@ -51,7 +56,7 @@ std::optional<Vec2> free_place(const std::vector<Rect> &taken, Vec2 viewport, fl
 }
 
 std::optional<ZoomBar> zoom_bar(const Application &application, const kinetra::SceneCamera &eye,
-                                const HandControls *controls, const ui::Theme &theme) {
+                                const HandControls *controls, const ui::Theme &theme, const HandMenu *hand) {
     if (!application.world().open_terrain())
         return std::nullopt;
     const auto viewport = eye.camera().viewport;
@@ -68,6 +73,8 @@ std::optional<ZoomBar> zoom_bar(const Application &application, const kinetra::S
     if (!corner)
         return std::nullopt;
     ZoomBar bar{.bounds = {kinetra::overlay::snapped(*corner), size}, .cells = {}};
+    if (const auto menu = hand ? hand->layout() : std::nullopt; menu && overlap(menu->bounds, bar.bounds))
+        return std::nullopt;
     for (std::size_t level = 0; level < bar.cells.size(); ++level)
         bar.cells[level] = {
             bar.bounds.corner + Vec2{inset, inset + static_cast<float>(level) * (each.y + gap)}, each};
@@ -76,9 +83,9 @@ std::optional<ZoomBar> zoom_bar(const Application &application, const kinetra::S
 
 ZoomPress press_zoom_bar(const Application &application, Vec2 at, float minimum,
                          const kinetra::SceneCamera &eye, const HandControls *controls,
-                         const ui::Theme &theme) {
+                         const ui::Theme &theme, const HandMenu *hand) {
     ZoomPress press;
-    const auto bar = zoom_bar(application, eye, controls, theme);
+    const auto bar = zoom_bar(application, eye, controls, theme, hand);
     if (!bar || !bar->bounds.contains(at))
         return press;
     press.taken = true;
@@ -88,8 +95,8 @@ ZoomPress press_zoom_bar(const Application &application, Vec2 at, float minimum,
 }
 
 void draw_zoom_bar(kinetra::Runtime &runtime, const Application &application, const kinetra::SceneCamera &eye,
-                   const HandControls *controls) {
-    const auto bar = zoom_bar(application, eye, controls, ui::overlay_theme(runtime));
+                   const HandControls *controls, const HandMenu *hand) {
+    const auto bar = zoom_bar(application, eye, controls, ui::overlay_theme(runtime), hand);
     if (!bar)
         return;
     const auto &colors = runtime.theme().colors;
@@ -102,8 +109,8 @@ void draw_zoom_bar(kinetra::Runtime &runtime, const Application &application, co
 }
 
 void explain_zoom_bar(ui::Frame &frame, const Application &application, const kinetra::SceneCamera &eye,
-                      const HandControls *controls) {
-    const auto bar = zoom_bar(application, eye, controls, frame.theme());
+                      const HandControls *controls, const HandMenu *hand) {
+    const auto bar = zoom_bar(application, eye, controls, frame.theme(), hand);
     if (!bar)
         return;
     frame.explain(bar->bounds, "evo.zoom.bar");

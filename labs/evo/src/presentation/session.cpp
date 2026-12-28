@@ -102,7 +102,8 @@ class EvoSession final : public Session {
     }
 
     bool on_zoom_bar(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
-        const auto bar = zoom_bar(application_, eye_of(camera), &controls_, theme_);
+        const auto bar =
+            zoom_bar(application_, eye_of(camera), &controls_, theme_, hand_ ? &*hand_ : nullptr);
         return bar && bar->bounds.contains(at);
     }
 
@@ -492,7 +493,7 @@ class EvoSession final : public Session {
         if (actions.point.started && !on_menu && !over_brain)
             if (const auto press =
                     press_zoom_bar(application_, at, ui::touch_minimum(actions.device, input.density), eye,
-                                   &controls_, theme_);
+                                   &controls_, theme_, hand_ ? &*hand_ : nullptr);
                 press.taken) {
                 application_.give_camera_back();
                 commands.level = press.level;

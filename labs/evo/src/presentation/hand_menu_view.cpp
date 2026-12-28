@@ -3,6 +3,7 @@
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/presentation.h"
+#include "evo/presentation/zoom_bar.h"
 #include "world_drawing.h"
 
 #include <kinetra/runtime/debug_menu.h>
@@ -195,7 +196,15 @@ bool place_hand_menu(const Application &application, const kinetra::SceneCamera 
     const float reach = menu.thing().target == HandTarget::camp ? rules.camp_radius : rules.hand_radius;
     const float most = std::max(least_clear, clear_share * std::min(viewport.x, viewport.y));
     const float clear = std::clamp(reach * eye.camera().pixels_per_unit, least_clear, most);
-    menu.place(size, *anchor, clear, room_of(application, eye, controls, theme));
+    auto room = room_of(application, eye, controls, theme);
+    if (const auto bar = zoom_bar(application, eye, &controls, theme)) {
+        const Vec2 whole{size.width, size.height()};
+        auto beside_bar = room;
+        beside_bar.taken.push_back(bar->bounds);
+        if (beside_bar.free({hand_menu_corner(whole, *anchor, clear, beside_bar), whole}))
+            room = std::move(beside_bar);
+    }
+    menu.place(size, *anchor, clear, std::move(room));
     return true;
 }
 

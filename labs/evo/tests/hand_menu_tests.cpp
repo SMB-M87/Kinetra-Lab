@@ -1,5 +1,6 @@
 #include "evo/hand_menu.h"
 #include "evo/open_world.h"
+#include "evo/zoom_levels.h"
 #include "test_worlds.h"
 
 #include <kinetra/view/camera.h>
@@ -242,6 +243,42 @@ TEST_CASE(
     CHECK(evo::place_of(application, its_camp) == camp.center);
     CHECK_FALSE(evo::place_of(application, {HandTarget::creature, {}, 100'000}));
     CHECK_FALSE(evo::place_of(application, {HandTarget::camp, far}));
+}
+
+TEST_CASE("from afar a click hits the light of a camp as wide as it is drawn, and no creature that is not "
+          "drawn (#694, #630)") {
+    evo::Application application(evo::stored_open_world());
+    const auto &world = application.world();
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    evo::TerrainLook look;
+    const auto at = [&](Vec2 pixel) {
+        return evo::thing_at(application, look, kinetra::SceneCamera{camera, {}}, pixel);
+    };
+    const auto lone = std::ranges::find_if(world.creatures(), [&](const evo::Creature &creature) {
+        return std::ranges::all_of(world.camps(), [&](const evo::Camp &camp) {
+            return kinetra::distance(camp.center, creature.position) > 20;
+        });
+    });
+    REQUIRE(lone != world.creatures().end());
+    const auto body = application.drawn(*lone).position;
+    camera.position = body;
+    camera.pixels_per_unit = 2 * evo::creatures_whole_zoom;
+    CHECK(at(camera.viewport / 2).creature == lone->id);
+    camera.pixels_per_unit = 0.8f * evo::creatures_gone_zoom;
+    CHECK(at(camera.viewport / 2).target == HandTarget::ground);
+    REQUIRE_FALSE(world.camps().empty());
+    for (const auto &camp : world.camps()) {
+        CAPTURE(camp.fire);
+        camera.position = camp.center;
+        const float edge = evo::camp_light_reach(camp.fire);
+        const auto thing = at(camera.viewport / 2 + Vec2{0, edge - 0.5f});
+        CHECK(thing.target == HandTarget::camp);
+        CHECK(kinetra::distance(thing.place, camera.screen_to_world(camera.viewport / 2 + Vec2{0, edge})) <=
+              camera.world_length(edge) + 0.01f);
+    }
+    camera.position = body;
+    CHECK(at(camera.viewport / 2 + Vec2{evo::fire_light_pixels, 0}).target == HandTarget::ground);
 }
 
 TEST_CASE("the menu of what was clicked lights a tool it has, also after a switch from LAB to PLAY (#694)") {
