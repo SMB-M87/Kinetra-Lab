@@ -5588,47 +5588,55 @@ constexpr std::array low_windows{Screen{{640, 480}, false}, Screen{{800, 600}, f
 constexpr std::array high_windows{Screen{{1280, 800}, false}, Screen{{1920, 1080}, false}};
 }
 
-TEST_CASE("the hand's menu opens at every free place, over no panel where one leaves it room, in PLAY in a "
-          "low window (#694, #1229)") {
+TEST_CASE(
+    "the hand's menu opens at the free places tried, over no panel where one leaves it room, in PLAY in a "
+    "low window (#694, #1229)") {
     for (const auto &screen : low_windows)
         check_menu_beside_panels(screen, false);
 }
 
-TEST_CASE("the hand's menu opens at every free place, over no panel where one leaves it room, in PLAY on a "
-          "desktop (#694, #1229)") {
+TEST_CASE(
+    "the hand's menu opens at the free places tried, over no panel where one leaves it room, in PLAY on a "
+    "desktop (#694, #1229)") {
     for (const auto &screen : high_windows)
         check_menu_beside_panels(screen, false);
 }
 
-TEST_CASE("the hand's menu opens at every free place, over no panel where one leaves it room, in PLAY on a "
-          "phone (#694, #1229)") {
+TEST_CASE(
+    "the hand's menu opens at the free places tried, over no panel where one leaves it room, in PLAY on a "
+    "phone (#694, #1229)") {
     check_menu_beside_panels({{390, 844}, true}, false);
 }
 
-TEST_CASE("the hand's menu opens at every free place, over no panel where one leaves it room, in PLAY on a "
-          "phone on its side (#694, #1229)") {
+TEST_CASE(
+    "the hand's menu opens at the free places tried, over no panel where one leaves it room, in PLAY on a "
+    "phone on its side (#694, #1229)") {
     check_menu_beside_panels({{844, 390}, true}, false);
 }
 
-TEST_CASE("the hand's menu opens at every free place, over no panel where one leaves it room, in LAB in a "
-          "low window (#694, #1229)") {
+TEST_CASE(
+    "the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB in a "
+    "low window (#694, #1229)") {
     for (const auto &screen : low_windows)
         check_menu_beside_panels(screen, true);
 }
 
-TEST_CASE("the hand's menu opens at every free place, over no panel where one leaves it room, in LAB on a "
-          "desktop (#694, #1229)") {
+TEST_CASE(
+    "the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB on a "
+    "desktop (#694, #1229)") {
     for (const auto &screen : high_windows)
         check_menu_beside_panels(screen, true);
 }
 
-TEST_CASE("the hand's menu opens at every free place, over no panel where one leaves it room, in LAB on a "
-          "phone (#694, #1229)") {
+TEST_CASE(
+    "the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB on a "
+    "phone (#694, #1229)") {
     check_menu_beside_panels({{390, 844}, true}, true);
 }
 
-TEST_CASE("the hand's menu opens at every free place, over no panel where one leaves it room, in LAB on a "
-          "phone on its side (#694, #1229)") {
+TEST_CASE(
+    "the hand's menu opens at the free places tried, over no panel where one leaves it room, in LAB on a "
+    "phone on its side (#694, #1229)") {
     check_menu_beside_panels({{844, 390}, true}, true);
 }
 
