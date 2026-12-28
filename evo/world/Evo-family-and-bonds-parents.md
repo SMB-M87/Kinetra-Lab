@@ -83,7 +83,7 @@ The *attraction* to somebody is each preference times what it sees, added up and
 - **[The family tree](Evo-playing-end#the-family-tree)** at the end of a run has a second line, from the other parent.
 - **The energy ring** in ONE LINE is full where a creature would split alone. With a partner a child can come sooner.
 
-A run without a window counts them at the end. After a minute the world of seed 7 with `--bonds` says `Parents: 7 of 193 living have two`. It stays the exception: in seven worlds that were tried, between 3.5 and 9.1 of every hundred children had two parents.
+A run without a window counts them at the end. After a minute the world of seed 7 with `--bonds` says `Parents: 7 of 193 living have two`. It stays the exception: in seven worlds that were tried for a few minutes at most, between 3.5 and 9.1 of every hundred children had two parents. In runs of two hours with camps and hunters it was [about one in six](Evo-findings-bonds#why-this-does-not-blame-the-choice).
 
 ## Why it works this way
 

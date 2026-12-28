@@ -93,7 +93,7 @@ After a minute the world of seed 7 with `--acts all` says:
 Gifts: 36 to kin, 19.81 of energy, and 53 to others it has a bond with, 31.13
 ```
 
-An [observed run](Evo-reference-observed#the-files) writes the gifts down minute by minute. One seed says little about an act: each act changes the whole course of a world, so another tribe may die out for no other reason. To compare the acts over many seeds there is [a workflow](Work-ci-housekeeping#measuring-evos-acts).
+An [observed run](Evo-reference-observed#the-files) writes the gifts down minute by minute. One seed says little about an act: each act changes the whole course of a world, so another tribe may die out for no other reason. On eight seeds of two hours [none was shown to help](Evo-findings-bonds) diligence or the number of grazers. [A workflow](Work-ci-housekeeping#measuring-evos-acts) measures it again.
 
 ## Why it works this way
 

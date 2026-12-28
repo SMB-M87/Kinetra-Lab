@@ -13,12 +13,13 @@ Evo is a world in which nobody tells the creatures what to do. That makes it a p
 - [Worn ground and seasons](#worn-ground-and-seasons)
 - [Carcasses and growing children](#carcasses-and-growing-children)
 - [Roads and stores](#roads-and-stores)
+- [Bonds and two parents](#bonds-and-two-parents)
 - [Options of version 0.3.0](#options-of-version-030)
 - [Speed](#speed)
 
 [Evo](Evo) · [Project overview](Project-overview) · [Documentation index](Home)
 
-Subpages: [Is school worth it?](Evo-findings-schools) · [Hunters, calls and food in patches](Evo-findings-calls) · [What fire, fields and engines are worth](Evo-findings-crafts) · [How fast one line grows](Evo-findings-line) · [What the night does to one line](Evo-findings-night) · [Do creatures learn the ford?](Evo-findings-river) · [What carcasses and growing children do](Evo-findings-carcasses) · [What roads and stores do](Evo-findings-roads) · [Which v0.3.0 options became the default](Evo-findings-options)
+Subpages: [Is school worth it?](Evo-findings-schools) · [Hunters, calls and food in patches](Evo-findings-calls) · [What fire, fields and engines are worth](Evo-findings-crafts) · [How fast one line grows](Evo-findings-line) · [What the night does to one line](Evo-findings-night) · [Do creatures learn the ford?](Evo-findings-river) · [What carcasses and growing children do](Evo-findings-carcasses) · [What roads and stores do](Evo-findings-roads) · [Does choosing a mate make them work?](Evo-findings-bonds) · [Which v0.3.0 options became the default](Evo-findings-options)
 
 ## In short
 
@@ -32,6 +33,7 @@ Subpages: [Is school worth it?](Evo-findings-schools) · [Hunters, calls and foo
 - **Worn ground kills families and does not move them.**
 - **Carcasses keep a few more creatures alive; children that start small cost families**, unless there are carcasses too.
 - **Roads link more camps, and nobody can be shown to live better for it.**
+- **Choosing a mate does not keep creatures at work.** They grow lazier with two parents too.
 
 ## How to read a measurement
 
@@ -45,7 +47,7 @@ A few words return on every page:
 - A **control** is the same world with one thing left out.
 - ***g*** is the size of an effect compared with how much the seeds differ. Around 0 is nothing; beyond 0.5 either way is worth a look.
 
-**Mind the date.** On 2026-12-09 creatures got bodies with momentum. Before that they glided. The measurements of schools, hunters, calls, crafts and diligence from the days before still show the right relations, but today's numbers differ: hunters catch a third less, and the first engine comes some four minutes later. The options, the mines, one line, the night, the river and the speed table were measured with bodies or compare both.
+**Mind the date.** On 2026-12-09 creatures got bodies with momentum. Before that they glided. The measurements of schools, hunters, calls, crafts and diligence from the days before still show the right relations, but today's numbers differ: hunters catch a third less, and the first engine comes some four minutes later. The options, the mines, one line, the night, the river, two parents and the speed table were measured with bodies or compare both.
 
 ## Schools and evolution
 
@@ -86,6 +88,10 @@ With carcasses about three more creatures live in a family's world. Growth alone
 ## Roads and stores
 
 With roads more camps are linked, and with stores nothing changes that 48 seeds can show. No harm was found either. A bar set beforehand was missed, and drawing roads makes a frame slower, so both stay off. [What roads and stores do](Evo-findings-roads)
+
+## Bonds and two parents
+
+Diligence fell in all 56 runs of two hours, with one parent and with two, and with every way of looking after each other. With two parents it fell further, but that world differs in more than the choice of a mate. [Does choosing a mate make them work?](Evo-findings-bonds)
 
 ## Options of version 0.3.0
 

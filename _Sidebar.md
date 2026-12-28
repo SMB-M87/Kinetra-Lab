@@ -195,6 +195,7 @@
 - [Do Evo's creatures learn the ford?](Evo-findings-river)
 - [What carcasses and growing children do to Evo's families](Evo-findings-carcasses)
 - [What roads and stores do for Evo's camps](Evo-findings-roads)
+- [Does choosing a mate make Evo's creatures work?](Evo-findings-bonds)
 - [Which v0.3.0 options became Evo's default](Evo-findings-options)
 
 </details>
