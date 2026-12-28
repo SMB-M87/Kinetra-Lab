@@ -430,6 +430,14 @@ TEST_CASE("each tribe keeps its land however far apart the tribes live (#630)") 
         CHECK(lands.tribes.size() == 2);
         CHECK(lands.holder(near) == std::uint8_t{0});
         CHECK(lands.holder(far) == std::uint8_t{1});
+        for (const auto &land : lands.tribes) {
+            std::map<std::pair<long, long>, int> ends;
+            for (const auto &[from, to] : land.border)
+                for (const auto end : {from, to})
+                    ++ends[{std::lround(end.x * 100), std::lround(end.y * 100)}];
+            CHECK_FALSE(ends.empty());
+            CHECK(std::ranges::none_of(ends, [](const auto &end) { return end.second % 2 != 0; }));
+        }
     }
 }
 
@@ -575,4 +583,20 @@ TEST_CASE("each level is reached in the smallest and the largest window (#630)")
             CHECK(watched.camera.pixels_per_unit <= limits.maximum);
         }
     }
+}
+
+TEST_CASE("zooming out by hand explores no further than a view of twice the start area (#630)") {
+    Watched halfway(evo::stored_open_world()), farthest(evo::stored_open_world());
+    evo::Commands out;
+    out.zoom_steps = -1;
+    const float least = halfway.application.fit_zoom(halfway.camera.viewport) / 2;
+    while (halfway.camera.pixels_per_unit > 1.2f * least) {
+        halfway.application.advance(0, out, halfway.camera);
+        farthest.application.advance(0, out, farthest.camera);
+    }
+    const auto known = outside_of(halfway.application.world()).revealed.size();
+    for (int step = 0; step < 60; ++step)
+        farthest.application.advance(0, out, farthest.camera);
+    REQUIRE(farthest.level() == evo::ZoomLevel::world);
+    CHECK(outside_of(farthest.application.world()).revealed.size() <= known + 8);
 }

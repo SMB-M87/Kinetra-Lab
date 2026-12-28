@@ -7,6 +7,8 @@ namespace evo {
 namespace {
 using kinetra::Vec2;
 
+constexpr float least_reach_cells = 1.5f;
+
 struct Source {
     Vec2 at;
     std::uint8_t tribe{};
@@ -24,15 +26,15 @@ std::vector<Source> sources_of(const World &world) {
 }
 
 void add(Grid &grid, const Source &source) {
-    const float cell = grid.cell_size();
-    const Vec2 reach{source.reach, source.reach};
+    const float cell = grid.cell_size(), far = std::max(source.reach, least_reach_cells * cell);
+    const Vec2 reach{far, far};
     const auto low = kinetra::grid_cell(source.at - reach, cell, grid.bounds().min),
                high = kinetra::grid_cell(source.at + reach, cell, grid.bounds().min);
     for (int row = std::max(low.row, 0); row <= std::min(high.row, grid.rows() - 1); ++row)
         for (int column = std::max(low.column, 0); column <= std::min(high.column, grid.columns() - 1);
              ++column) {
             const kinetra::GridCell at{.row = row, .column = column};
-            const auto away = (grid.center(at) - source.at) / source.reach;
+            const auto away = (grid.center(at) - source.at) / far;
             const float left = 1 - kinetra::dot(away, away);
             if (left > 0)
                 grid.at(at) += source.strength * left * left;
@@ -112,6 +114,22 @@ TribeTerritory land_of(std::span<const TribeInfluence> influence, std::size_t ow
                 crossings[crossed] = held[from] ? cross(from, to) : cross(to, from);
                 corner(crossings[crossed++]);
             }
+            if (crossed == around.size()) {
+                float together = 0;
+                for (const auto node : around)
+                    together += lead[node];
+                if (together <= 0) {
+                    for (std::size_t own_corner = 0; own_corner < around.size(); ++own_corner) {
+                        if (!held[around[own_corner]])
+                            continue;
+                        const auto before = crossings[(own_corner + 3) % 4], after = crossings[own_corner];
+                        land.pieces.push_back(
+                            {{before, grid.center(grid.cell(around[own_corner])), after}, 3});
+                        land.border.emplace_back(before, after);
+                    }
+                    continue;
+                }
+            }
             for (std::size_t first = leaves_first ? 0 : 1; first < crossed; first += 2)
                 land.border.emplace_back(crossings[first], crossings[(first + 1) % crossed]);
             land.pieces.push_back(piece);
@@ -129,7 +147,8 @@ std::vector<TribeInfluence> tribe_influence(const World &world) {
     for (const auto &source : sources)
         area = area.merged(kinetra::Aabb{source.at, source.at}.expanded({source.reach, source.reach}));
     const float cell = overlay_cell_for(area);
-    area = area.expanded({cell, cell});
+    const float margin = cell + std::max(0.f, least_reach_cells * cell - grazer_influence_reach);
+    area = area.expanded({margin, margin});
     const auto empty = grid_over(area, area, cell);
     std::map<std::uint8_t, Grid> grids;
     for (const auto &source : sources)
