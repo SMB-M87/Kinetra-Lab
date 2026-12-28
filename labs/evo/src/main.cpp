@@ -298,8 +298,9 @@ void print_seasons(const evo::ClimateSettings &climate) {
 void print_bonds(const evo::BondSettings &bonds) {
     if (bonds.on)
         std::cout << "Bonds: on, grazers that are no kin get to know up to " << evo::most_known
-                  << " others within " << bonds.reach << " units, and bond where both know the other for "
-                  << bonds.bond << " of the most\n";
+                  << " others within " << bonds.reach
+                  << " units; two have a bond once each knows the other for " << bonds.bond
+                  << " or more, of 1 at most\n";
 }
 
 void print_bodies(const evo::WorldSettings &settings) {
