@@ -173,8 +173,9 @@ Vec3 turned_clear(const kinetra::SolidScene &scene, Vec3 pivot, Vec3 end, float 
         if (!wall)
             break;
         const Vec3 normal = wall->surface.normal;
-        const Vec3 mirrored = pivot + normal * (2 * (dot(wall->center - pivot, normal) + wall_gap));
-        end = kinetra::two_joint_reach(pivot, mirrored, reach, reach, end - pivot + up * (reach / 2)).joint;
+        const Vec3 offset = normal * (2 * (dot(wall->center - pivot, normal) + wall_gap));
+        end =
+            pivot + kinetra::two_joint_reach({}, offset, reach, reach, end - pivot + up * (reach / 2)).joint;
     }
     return end;
 }

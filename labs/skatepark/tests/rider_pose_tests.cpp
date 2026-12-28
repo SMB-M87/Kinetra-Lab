@@ -851,6 +851,37 @@ TEST_CASE("A head that is in a wall by a slope when the fall starts comes out an
         }
 }
 
+TEST_CASE("A head that is in the slope the hips rest against comes out at once and stays out") {
+    constexpr float lean = 1.7f, higher = 0.26f, foot_of_the_slope = 2.5f;
+    for (const kinetra::Vec2 at : {kinetra::Vec2{6, 0}, kinetra::Vec2{6, 10}}) {
+        auto slope = bank();
+        slope.place = at;
+        const auto place = park_scene({ground(), slope});
+        for (const auto footing : footings)
+            for (const float x : {at.x - foot_of_the_slope, at.x - foot_of_the_slope + 0.1f})
+                for (int turn = 0; turn < turns; ++turn) {
+                    CAPTURE(at.y);
+                    CAPTURE(x);
+                    CAPTURE(turn);
+                    CAPTURE(static_cast<int>(footing));
+                    auto state = leaning_on(place.scene, {x, at.y}, lean, turn);
+                    state.board.position.z += higher;
+                    Figure figure(place.scene, state, footing);
+                    REQUIRE(distance_to(place.scene, figure.pose().at(Joint::head)) < -0.05f);
+                    REQUIRE(distance_to(place.scene, figure.pose().at(Joint::pelvis)) > 0);
+                    state.stance = Stance::fallen;
+                    figure.hold(state, feel::ticks_per_second / 10);
+                    float nearest = 1000;
+                    for (int i = 0; i < feel::ticks_per_second / 2; ++i) {
+                        figure.hold(state, 1);
+                        nearest = std::min(nearest, distance_to(place.scene, figure.pose().at(Joint::head)));
+                    }
+                    CHECK(nearest > 0);
+                    CHECK(figure.biggest < biggest_move);
+                }
+    }
+}
+
 TEST_CASE("A head that came out of a wall at most brushes it while the rider slides along it") {
     auto side = block(2);
     side.sizes[Size::width] = 30;
