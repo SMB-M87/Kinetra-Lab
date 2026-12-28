@@ -1451,6 +1451,18 @@ void explain_zoom_words(kinetra::ui::Frame &frame, const Application &applicatio
             frame.explain(rect_of(word.box), "evo.zoom.rays");
 }
 
+void explain_dots(kinetra::ui::Frame &frame, const Application &application, const kinetra::SceneCamera &eye,
+                  std::vector<LiveObject> *live) {
+    for (const auto &creature : application.world().creatures()) {
+        const auto place = dot_place(application, creature);
+        if (live)
+            live->push_back({frame.explained().entries().size(), false, creature.id});
+        const std::array core{Vec2{place.x, place.y}};
+        frame.explain_world(core, eye.camera().world_length(dot_pixels), {place.z, 0},
+                            creature.role == Role::hunter ? "evo.object.hunter" : "evo.object.grazer");
+    }
+}
+
 void explain_grass(kinetra::ui::Frame &frame, const World &world, const kinetra::SceneCamera &eye,
                    kinetra::Aabb floor) {
     for (const auto &blade : grass_blades(world, eye, floor)) {
@@ -2266,9 +2278,9 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     "evo.object.cobble");
         explain_camps(frame, world, live);
     }
-    const bool with_creatures = creatures_shown(application, eye);
+    const bool with_bodies = bodies_shown(application, eye), with_dots = dots_shown(application, eye);
     for (const auto &creature : world.creatures()) {
-        if (!with_creatures)
+        if (!with_bodies)
             break;
         const auto start = application.trail_start(creature.id);
         const auto end = application.drawn(creature).position;
@@ -2280,9 +2292,9 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     }
     explain_lines(frame, application, eye, look, floor, overlays, chosen);
     if (!flat)
-        explain_solids(frame, application, look, floor, with_creatures, live);
+        explain_solids(frame, application, look, floor, with_bodies, live);
     for (const auto &creature : world.creatures()) {
-        if (!with_creatures)
+        if (!with_bodies)
             break;
         const auto pose = application.drawn(creature);
         const auto scale = scale_of(creature.body);
@@ -2303,6 +2315,8 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                             creature.role == Role::hunter ? "evo.object.hunter" : "evo.object.grazer");
         explain_carried(frame, application, creature, radius, core);
     }
+    if (with_dots)
+        explain_dots(frame, application, eye, live);
     explain_zoom_words(frame, application, eye);
     each_newcomer_name(application, eye,
                        [&](std::string_view, const kinetra::Aabb &name_box, bool, std::uint32_t) {

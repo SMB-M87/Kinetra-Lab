@@ -50,6 +50,14 @@ float body_share(const WorldSettings &settings, float pixels_per_unit) {
     return passed(settings.creature_radius * pixels_per_unit, bodies_gone_pixels, bodies_whole_pixels);
 }
 
+CreatureShares creature_shares(const World &world, float pixels_per_unit) {
+    if (!world.open_terrain())
+        return {};
+    const float shown = zoom_shares(pixels_per_unit).creatures,
+                body = body_share(world.settings(), pixels_per_unit);
+    return {.dot = shown * (1 - body), .body = shown * body};
+}
+
 float camp_light_reach(bool burns) {
     return burns ? fire_light_pixels : camp_light_pixels + light_margin;
 }

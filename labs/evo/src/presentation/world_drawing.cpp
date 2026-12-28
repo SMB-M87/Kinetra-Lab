@@ -376,6 +376,7 @@ class WorldDrawing {
           layers_(shown_layers(application)),
           shares_(world_.open_terrain() ? zoom_shares(eye.camera().pixels_per_unit)
                                         : ZoomShares{.rays = zoom_shares(eye.camera().pixels_per_unit).rays}),
+          creatures_(creature_shares(world_, eye.camera().pixels_per_unit)),
           rays_(creature_rays(application, eye)), ground_(ground_cells(application, eye)),
           inspected_(application.inspected()),
           solids_(flat_ ? solids_from_above(world_, look, floor_, pixels(soft_edge))
@@ -394,6 +395,8 @@ class WorldDrawing {
                     draw_rays();
                 for (const auto &creature : world_.creatures())
                     draw_creature(run, creature);
+                if (run.over)
+                    draw_dots();
                 draw_debug_layers(run);
                 if (run.floor)
                     draw_walks_and_family();
@@ -1103,9 +1106,24 @@ class WorldDrawing {
     }
 
     Color faded(Color color) const { return see_through(color, color.a * shares_.creatures); }
+    Color of_body(Color color) const { return see_through(color, color.a * creatures_.body); }
+
+    void draw_dots() const {
+        if (creatures_.dot <= 0)
+            return;
+        const auto &theme = kinetra::ui::overlay_theme(runtime_);
+        for (const auto &creature : world_.creatures()) {
+            const auto place = dot_place(application_, creature);
+            const auto on_top = runtime_.raised(place.z);
+            disc({place.x, place.y}, pixels(dot_pixels),
+                 see_through(creature.role == Role::hunter ? theme.colors.danger
+                                                           : census_color(theme, creature.tribe),
+                             creatures_.dot));
+        }
+    }
 
     void draw_trails() const {
-        if (shares_.creatures <= 0)
+        if (creatures_.body <= 0)
             return;
         const float radius = settings_.creature_radius;
         for (const auto &creature : world_.creatures()) {
@@ -1114,13 +1132,13 @@ class WorldDrawing {
             if (!start || kinetra::distance(*start, end) <= 2 * radius)
                 continue;
             renderer_.line(*start, end, trail_width * radius,
-                           faded(scaled(rim_color(runtime_.theme(), creature), trail_brightness)));
+                           of_body(scaled(rim_color(runtime_.theme(), creature), trail_brightness)));
         }
     }
 
     void draw_creature(Run run, const Creature &creature) const {
         const bool calls = creature.action.call > 0;
-        if (shares_.creatures <= 0)
+        if (creatures_.body <= 0)
             return;
         if (!run.solids && !(run.over && calls))
             return;
@@ -1134,7 +1152,7 @@ class WorldDrawing {
             const auto on_top = runtime_.raised(shape.rise.top());
             circle_line(shape.pose.position,
                         (shape.radius + shape.core) * (call_circle + call_spread * creature.action.call),
-                        faded(scaled(call_color, 0.5f + 0.5f * creature.action.call)));
+                        of_body(scaled(call_color, 0.5f + 0.5f * creature.action.call)));
         }
         if (run.solids)
             draw_belongings(creature, shape);
@@ -1142,7 +1160,7 @@ class WorldDrawing {
 
     void draw_layer(const CreatureShape &shape, float half, kinetra::SolidHeight rise, Color shade) const {
         const auto &spine = shape.spine;
-        const auto color = faded(shade);
+        const auto color = of_body(shade);
         if (shape.core <= 0) {
             solid_disc(spine.front(), half, rise, color);
             return;
@@ -1176,21 +1194,21 @@ class WorldDrawing {
         }
         const float radius = shape.radius;
         for (const auto &limb : shape.limbs)
-            solid_detail(limb, radius * parts::limb, shape.rise.limb, faded(scaled(rim, limb_shade)));
+            solid_detail(limb, radius * parts::limb, shape.rise.limb, of_body(scaled(rim, limb_shade)));
         draw_layer(shape, shape.outer(), shape.rise.rim, rim);
         draw_layer(shape, shape.outer() * parts::body_fill, shape.rise.body, body);
         if (shape.hunter)
             draw_layer(shape, radius * parts::hunter_hollow, shape.rise.hollow, hunter_core);
         if (creature.body.pattern > 0)
             solid_detail(shape.spine[shape.spine.size() / 2], radius * parts::mark * creature.body.pattern,
-                         shape.rise.mark, faded(scaled(body, mark_brightness)));
-        solid_detail(shape.eye(), radius * parts::eye, shape.rise.eye, faded(eye_color));
+                         shape.rise.mark, of_body(scaled(body, mark_brightness)));
+        solid_detail(shape.eye(), radius * parts::eye, shape.rise.eye, of_body(eye_color));
     }
 
     void draw_belongings(const Creature &creature, const CreatureShape &shape) const {
         for (const auto &part :
              belongings(creature, shape, flat_ ? CampLook::from_above : CampLook::standing))
-            draw_part(part, shares_.creatures);
+            draw_part(part, creatures_.body);
     }
 
     void draw_debug_layers(Run run) const {
@@ -1458,6 +1476,7 @@ class WorldDrawing {
     const OverlayView *overlays_;
     DebugLayers layers_;
     ZoomShares shares_;
+    CreatureShares creatures_;
     std::optional<CreatureRays> rays_;
     std::optional<Grid> ground_;
     const Creature *inspected_;

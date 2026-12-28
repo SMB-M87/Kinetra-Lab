@@ -31,6 +31,10 @@ ZoomShares zoom_shares(float pixels_per_unit);
 
 inline constexpr float dot_pixels = 3.5f, bodies_gone_pixels = 3, bodies_whole_pixels = 4.5f;
 float body_share(const WorldSettings &settings, float pixels_per_unit);
+struct CreatureShares {
+    float dot{}, body{1};
+};
+CreatureShares creature_shares(const World &world, float pixels_per_unit);
 
 inline constexpr float camp_light_pixels = 2.5f, fire_light_pixels = 14;
 float camp_light_reach(bool burns);
