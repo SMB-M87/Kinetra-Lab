@@ -35,7 +35,9 @@ Each rider picks a [line](Skatepark-riders-planning#finding-lines-in-any-park), 
 
 Trying plans is nearly all of the work; carrying one out costs next to nothing. All riders together therefore get a fixed amount of thinking in each step of the ride. It is counted in rehearsed steps with a price, and never by the clock. That is why the same park, number of riders and seed give the same ride on every machine.
 
-The aim is 1 ms per frame on average, and at most 5 ms in one step. In the standard park, with the web build in Node on a shared machine of 2.1 GHz, four riders were measured just under that average and eight just over it. Both had single steps that take too long.
+The aim is 1 ms per frame on average, and at most 5 ms in one step. In the standard park, with the web build in Node on a shared machine of 2.1 GHz, four riders were measured just under that average and eight just over it.
+
+A single step can take much longer than the average, mostly when a rider searches a route in it. In rides of two minutes over eight seeds, with four and with eight riders, no step took more than 5 ms in each of three runs. The slowest came to 4.9 ms, so there is little room left, and a single run can still show a step above the limit. Before you call a step slow, time the same ride three times, with nothing else running, and take its lowest time.
 
 So WATCH opens with four. Nobody has measured a phone.
 
