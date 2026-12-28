@@ -129,6 +129,7 @@ class RiderFigure {
     static Aim lying(const kinetra::SolidScene &scene, kinetra::Vec3 from, float heading);
     static kinetra::Pose hips_of(const Aim &aim);
     static kinetra::Pose chest_of(const Aim &aim);
+    static kinetra::Vec3 head_from_hips(const Aim &aim);
     static Aim shifted(Aim aim, kinetra::Vec3 by);
     static Aim mixed(const Aim &a, const Aim &b, float share);
     bool strokes(std::size_t foot) const;
@@ -136,7 +137,8 @@ class RiderFigure {
     static float room(const kinetra::SolidScene &scene, const Aim &aim);
     static Aim on_its_feet(const kinetra::SolidScene &scene, std::optional<kinetra::Vec3> weight, Aim aim,
                            float most);
-    static Aim kept_out(const kinetra::SolidScene &scene, kinetra::Vec3 weight, Aim aim);
+    static Aim kept_out(const kinetra::SolidScene &scene, kinetra::Vec3 weight, Aim aim, const Aim &before,
+                        const Aim &goal);
     static Bed lie_down(const kinetra::SolidScene &scene, kinetra::Vec3 from, float first,
                         const kinetra::Pose *level = nullptr);
     Aim beside(const kinetra::SolidScene &scene, const kinetra::Pose &frame);
