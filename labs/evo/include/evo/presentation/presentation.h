@@ -183,6 +183,12 @@ std::string feed_time(float seconds);
 std::string night_clock_text(const World::NightClock &clock);
 kinetra::Aabb night_clock_rect(const Application &application, kinetra::Vec2 viewport, std::string_view text);
 float clock_bottom(const Application &application, kinetra::Vec2 viewport);
+struct Countdown {
+    std::string text;
+    kinetra::Color color;
+    std::string_view card;
+};
+std::vector<Countdown> countdowns(const Application &application);
 float top_right_bottom(const Application &application, kinetra::Vec2 viewport);
 
 inline constexpr float feed_width = 260;

@@ -809,17 +809,14 @@ float top_right_line(const Application &application, Vec2 viewport, int line) {
     return first + 12.f * static_cast<float>(line);
 }
 
-float drought_countdown_top(const Application &application, Vec2 viewport) {
-    return top_right_line(application, viewport, 0);
-}
-
-void draw_drought_countdown(Runtime &runtime, const Application &application) {
-    const auto text = application.drought_countdown();
-    if (text.empty())
-        return;
-    const float left = runtime.camera.viewport.x - kinetra::drawn_text_width(runtime, text) - 12;
-    const float top = drought_countdown_top(application, runtime.camera.viewport);
-    kinetra::draw_text(runtime, text, {left, top}, 1, drought_color);
+void draw_countdowns(Runtime &runtime, const Application &application) {
+    const auto viewport = runtime.camera.viewport;
+    int line = 0;
+    for (const auto &countdown : countdowns(application)) {
+        const float left = viewport.x - kinetra::drawn_text_width(runtime, countdown.text) - 12;
+        kinetra::draw_text(runtime, countdown.text, {left, top_right_line(application, viewport, line++)}, 1,
+                           countdown.color);
+    }
 }
 
 void draw_habitat_title(Runtime &runtime, const Application &application) {
@@ -1190,7 +1187,7 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
         draw_see_row(runtime, application, controls);
         draw_zoom_bar(runtime, application, eye, controls, hand);
     }
-    draw_drought_countdown(runtime, application);
+    draw_countdowns(runtime, application);
     if (application.frame_times)
         kinetra::draw_frame_times(runtime, runtime.pacer().frame_times(),
                                   frame_times_origin(application, runtime.camera.viewport));
@@ -2044,8 +2041,17 @@ float clock_bottom(const Application &application, Vec2 viewport) {
                : chrome_bottom(application, viewport);
 }
 
+std::vector<Countdown> countdowns(const Application &application) {
+    std::vector<Countdown> running;
+    if (auto drought = application.drought_countdown(); !drought.empty())
+        running.push_back({std::move(drought), drought_color, "evo.hand.drought_countdown"});
+    if (auto flood = application.flood_countdown(); !flood.empty())
+        running.push_back({std::move(flood), flood_color, "evo.hand.flood_countdown"});
+    return running;
+}
+
 float top_right_bottom(const Application &application, Vec2 viewport) {
-    const int lines = application.drought_countdown().empty() ? 0 : 1;
+    const int lines = static_cast<int>(countdowns(application).size());
     if (lines == 0 && !application.frame_times)
         return 0;
     return top_right_line(application, viewport, lines);
@@ -2219,6 +2225,8 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     explain_camp_lights(frame, application, eye);
     explain_rays(frame, application, eye);
     explain_camp_grounds(frame, application, floor, live);
+    if (const auto &flood = world.flood())
+        circle(flood->center, flood->radius, "evo.object.flood");
     if (flat) {
         for (const auto &rock : world.rocks())
             circle(rock.position, rock.radius, "evo.object.rock");
@@ -2390,10 +2398,11 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     } else {
         frame.explain(rect_of(top_bar(application, viewport).title), world_card(rules));
     }
-    if (const auto text = application.drought_countdown(); !text.empty()) {
-        const float width = kinetra::text_width(text);
-        const float top = drought_countdown_top(application, viewport);
-        frame.explain({{viewport.x - width - 12, top}, {width, 8}}, "evo.hand.drought_countdown");
+    int line = 0;
+    for (const auto &countdown : countdowns(application)) {
+        const float width = kinetra::text_width(countdown.text);
+        const float top = top_right_line(application, viewport, line++);
+        frame.explain({{viewport.x - width - 12, top}, {width, 8}}, countdown.card);
     }
     if (touch_shown(controls))
         for (const auto &button : controls->states()) {

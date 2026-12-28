@@ -15,7 +15,7 @@
 
 namespace evo {
 
-inline constexpr kinetra::Color drought_color{0.86f, 0.74f, 0.42f};
+inline constexpr kinetra::Color drought_color{0.86f, 0.74f, 0.42f}, flood_color{0.45f, 0.72f, 0.90f};
 kinetra::Color hand_tool_color(const kinetra::ui::Theme &theme, HandTool tool);
 std::string_view hand_tool_card(HandTool tool, bool offered);
 
