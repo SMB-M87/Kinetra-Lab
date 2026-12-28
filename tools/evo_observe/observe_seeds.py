@@ -5,7 +5,9 @@ Each seed runs `kinetra_evo --seed N --seconds S --report S --observe OUTPUT/see
 given world options, on its own thread, within a time limit. The runner writes
 `OUTPUT/runs.jsonl`, a line per seed with its status and wall time, `OUTPUT/summary.jsonl`, a
 line per seed and tribe from the seed's `tribes.jsonl`, and `OUTPUT/summary.md`, the same as a
-table. Exit codes: 0 every run done, 1 a run failed or ran out of time, 2 invalid input.
+table. Where creatures share food (`--acts share`), `OUTPUT/gifts.jsonl` holds a line per seed with
+the gifts to kin and to friends, and the summary a second table.
+Exit codes: 0 every run done, 1 a run failed or ran out of time, 2 invalid input.
 
 Example (issue 634):
     tools/evo_observe/observe_seeds.py --seeds 1-8 --seconds 7200 --output /tmp/observed
