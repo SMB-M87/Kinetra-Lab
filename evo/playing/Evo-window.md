@@ -1,8 +1,8 @@
 # Reading what you see in Evo's world
 
-The window shows Evo's world from above, or [at an angle](#at-an-angle) if you like. Everything in it means something: a rim says which tribe a creature belongs to, a spark on its back that it knows how to make fire. This page tells you how to read what you see. If you forget, the button with the question mark explains anything you point at.
+The window shows Evo's world from above, or [at an angle](#at-an-angle) if you like. Everything in it means something: a rim says which tribe a creature belongs to, a spark on its back that it knows how to make fire. This page tells you how to read what you see. It describes the world at the distance of a camp; [farther out and closer by](Evo-window-zoom) you see other things. If you forget, the button with the question mark explains anything you point at.
 
-Subpage: [Births, deaths and worn soil](Evo-window-traces)
+Subpages: [Births, deaths and worn soil](Evo-window-traces) · [From the whole world to one creature](Evo-window-zoom)
 
 ## Table of contents
 

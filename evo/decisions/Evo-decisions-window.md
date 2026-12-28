@@ -73,6 +73,8 @@ The world of the release and the launcher's cards need no school, so their hunte
 
 ## Pointer and finger
 
+**Zooming changes what is drawn, not only its size.** Why each distance has its own picture, and why looking from afar explores nothing, is with [the levels of the zoom](Evo-window-zoom).
+
 **The camera moves by the pointer only.** You steer nobody in Evo, so the arrow keys, WASD and a gamepad do nothing in the world; they belong to the labs with a player. A press becomes a drag at the same small distance for mouse and finger, so a drag never selects by accident.
 
 **One finger does three things.** A short tap selects, a drag pans, and holding still for 0.4 seconds uses the tool, as a right click does. A ring closes around the finger to say that the hold counts, and appears only where it will. A finger that has just placed something is ignored until it lifts, so that one gesture never does two things. A drag that starts on the map, the top bar or a panel is theirs and does not pan.

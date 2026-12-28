@@ -59,6 +59,7 @@ Whichever you use, make sure the test can fail. The crowd test for example runs 
 | Options of the program | `CMakeLists.txt`, `*.cmake` | [Files and the program](Evo-tests-storage) |
 | Session, hand, groups, overlays | `application_tests`, `clusters_tests`, `overlays_tests` | [The window](Evo-tests-window) |
 | The three views, and pointing in them | `picking_tests`, `pointing_tests`, `scene_view_tests`, `open_terrain_tests` | [The window](Evo-tests-window#the-three-views) |
+| The [levels of the zoom](Evo-window-zoom), the tribes' land and the bar | `zoom_levels_tests`, `zoom_bar_tests` | [The window](Evo-tests-window#the-levels-of-the-zoom) |
 | The [moments worth showing](Evo-structure-stories) | `stories_tests` | [How they are found](Evo-structure-stories) |
 | [CINEMA](Evo-playing-cinema): the choice of scenes, the captions, the list and the film of one | `director_tests`, `documentary_view_tests`, `scene_run_tests`, `film_file_tests` | [How it films](Evo-playing-cinema#in-the-code) |
 | Drawing, films, explain cards, the map's places, the card at the end | `presentation_tests`, `explain_tests`, `places_tests`, `end_screen_tests` | [The window](Evo-tests-window) |
