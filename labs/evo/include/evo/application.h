@@ -188,6 +188,7 @@ class Application {
 
     void advance(double elapsed, const Commands &commands, kinetra::Camera2D &camera);
     std::uint64_t ticks_run() const { return run_.ticks(); }
+    std::uint32_t worlds_begun() const { return worlds_begun_; }
     std::optional<kinetra::Vec2> trail_start(std::uint32_t id) const;
     Pose drawn(const Creature &creature) const;
     float interpolation() const { return static_cast<float>(run_.interpolation()); }
@@ -290,6 +291,7 @@ class Application {
     NewcomerWatch newcomers_;
     std::optional<RunEnd> run_end_;
     std::uint64_t line_began_{};
+    std::uint32_t worlds_begun_{};
     void begin_again(World begun, std::uint32_t seed);
     void begin(World begun, std::uint32_t seed);
     bool line_taken_{}, following_line_{};

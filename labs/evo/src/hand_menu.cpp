@@ -27,19 +27,22 @@ HandThing thing_at(const Application &application, TerrainLook &look, const kine
                    Vec2 pixel, std::optional<std::uint32_t> named) {
     const auto floor = eye.ground(pixel);
     const auto creature = creature_at(application, look, eye, pixel);
-    const auto of_creature = [&](std::uint32_t id) { return HandThing{HandTarget::creature, {}, id}; };
+    const auto world = application.worlds_begun();
+    const auto of_creature = [&](std::uint32_t id) { return HandThing{HandTarget::creature, {}, id, world}; };
     if (creature && on_body(application, eye, pixel))
         return of_creature(*creature);
     if (named)
         return of_creature(*named);
     if (const auto *camp = application.world().camp_for_hand(floor))
-        return {HandTarget::camp, camp->center};
+        return {HandTarget::camp, camp->center, {}, world};
     if (creature)
         return of_creature(*creature);
-    return {HandTarget::ground, floor};
+    return {HandTarget::ground, floor, {}, world};
 }
 
 std::optional<Vec2> place_of(const Application &application, const HandThing &thing) {
+    if (thing.world != application.worlds_begun())
+        return std::nullopt;
     const auto &world = application.world();
     if (thing.target == HandTarget::creature) {
         const auto found = std::ranges::find(world.creatures(), thing.creature, &Creature::id);

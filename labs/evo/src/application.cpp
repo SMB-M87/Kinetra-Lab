@@ -358,6 +358,7 @@ void Application::begin(World begun, std::uint32_t seed) {
         watcher_->restart(world_, begun);
     seed_ = seed;
     world_ = std::move(begun);
+    ++worlds_begun_;
     clear_selection();
     territory_.clear();
     walks_.clear();

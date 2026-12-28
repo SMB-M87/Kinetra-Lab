@@ -5369,9 +5369,7 @@ TEST_CASE(
     }
 }
 
-TEST_CASE(
-    "with one charge left the menu closes after the use, and the menu of a creature closes when it is gone "
-    "(#694)") {
+TEST_CASE("with one charge left the menu closes after the use (#694)") {
     Window seen(evo::Configuration::meadow, screens[0]);
     auto &application = seen.application();
     seen.press_creature();

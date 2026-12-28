@@ -20,7 +20,7 @@ namespace evo {
 struct HandThing {
     HandTarget target{HandTarget::ground};
     kinetra::Vec2 place;
-    std::uint32_t creature{};
+    std::uint32_t creature{}, world{};
     bool operator==(const HandThing &) const = default;
 };
 
