@@ -1225,7 +1225,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.lab.partner",
             "PARTNER",
-            "The creature it has its strongest bond with, and that one's tribe. Tap the name to go there.",
+            "The one it has its strongest bond with, and its tribe if it fits. Tap the name to go there.",
             "A bond counts both ways, and never between parent, child, brother or sister.",
             "Go to the partner and see whether this creature is its partner too.",
             "labs/evo/docs/cards.md#the-lab-view",

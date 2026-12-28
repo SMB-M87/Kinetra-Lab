@@ -4683,6 +4683,65 @@ TEST_CASE(
     }
 }
 
+TEST_CASE(
+    "the longest names a player can give, and a parent that is gone, stay inside their row in low windows "
+    "of every width (#638)") {
+    const auto family = evo::testing::family_and_friends();
+    REQUIRE(family.creatures().size() == 4);
+    const auto child = family.creatures()[3].id;
+    auto orphaned = evo::testing::with_last_days(family, {{0, evo::Cause::aged}});
+    evo::testing::run(orphaned, 1);
+    REQUIRE(orphaned.creatures().size() == 3);
+    int two_columns = 0;
+    for (const float width : {320.f, 360.f, 568.f, 667.f, 740.f, 844.f, 1280.f})
+        for (const float height : {320.f, 360.f, 375.f, 430.f})
+            for (const bool touch : {false, true}) {
+                CAPTURE(width);
+                CAPTURE(height);
+                CAPTURE(touch);
+                const auto rows_of = [&](const evo::World &world, std::string_view named) {
+                    Window seen(evo::create_session(world, std::make_shared<kinetra_lab::GuideMemory>()),
+                                {{width, height}, touch});
+                    auto &application = seen.application();
+                    application.set_view(evo::View::lab);
+                    application.lab_tab = evo::LabTab::goal;
+                    for (const auto &creature : world.creatures()) {
+                        application.follow(creature.id);
+                        application.rename_selected(named);
+                    }
+                    application.follow(child);
+                    seen.frames();
+                    auto rows = relations_shown(seen);
+                    for (const auto &row : rows)
+                        for (const auto &name : row.names) {
+                            CAPTURE(name.words);
+                            CHECK(inside(name.bounds, row.bounds));
+                            CHECK(name.scale >= 1);
+                        }
+                    return rows;
+                };
+                const auto named = rows_of(family, std::string(24, 'W'));
+                if (named.empty())
+                    continue;
+                REQUIRE(named.size() == 4);
+                two_columns += named[0].bounds.left() < named[3].bounds.left();
+                for (const std::size_t row : {0u, 1u}) {
+                    CHECK(named[row].names.front().words.starts_with("WWWW"));
+                    CHECK(named[row].names.front().id.has_value());
+                }
+                const auto alone = rows_of(orphaned, "");
+                REQUIRE(alone.size() == 4);
+                const auto &parent = alone[1].names.front();
+                CHECK(parent.words.ends_with("1, GONE"));
+                CHECK_FALSE(parent.id.has_value());
+                const auto &partner = alone[0].names.front();
+                REQUIRE(partner.id.has_value());
+                CHECK((partner.words == "GRAZER " + std::to_string(*partner.id) ||
+                       partner.words.ends_with(std::to_string(*partner.id) + " OF DOTIO")));
+            }
+    CHECK(two_columns > 0);
+}
+
 TEST_CASE("BONDS stands after DENSITY in a world with bonds, is off at first and draws everybody's, while "
           "the followed creature's own lines need no button (#638)") {
     for (const auto &screen : screens) {

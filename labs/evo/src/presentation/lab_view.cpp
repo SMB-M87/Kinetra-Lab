@@ -56,7 +56,8 @@ constexpr float button_width = 84, button_height = 24, tab_height = 28, tabs_top
 constexpr float bar_step = 23, bar_height = 16, bar_label_share = 0.45f;
 constexpr std::array<std::string_view, lab_tab_count> tab_labels{"SENSES", "GOAL", "BRAIN"},
     tab_cards{"evo.lab.tab_senses", "evo.lab.tab_goal", "evo.lab.tab_brain"};
-constexpr float relation_step = 18, least_relation_step = 14, relation_label = 58, name_gap = 10;
+constexpr float relation_step = 18, least_relation_step = 14, least_relation_width = 130, relation_label = 58,
+                name_gap = 10;
 constexpr std::array<std::string_view, 4> bar_cards{"evo.lab.food", "evo.lab.rocks", "evo.lab.hunters",
                                                     "evo.lab.heard"};
 constexpr std::string_view naming_keys = "ENTER SAVE   ESC CANCEL";
@@ -129,10 +130,10 @@ void lay_relations(LabPanel &panel, Rect room, std::size_t rows) {
         columns = 2;
     const std::size_t lines = rows / columns;
     const float step = std::min(relation_step, room.size.y / static_cast<float>(lines));
-    if (step < least_relation_step)
-        return;
     const auto across = static_cast<float>(columns);
     const float width = (room.size.x - (across - 1) * name_gap) / across;
+    if (step < least_relation_step || width < least_relation_width)
+        return;
     for (std::size_t row = 0; row < rows; ++row) {
         const std::size_t column = row / lines, line = row % lines;
         panel.relations.push_back({room.corner + Vec2{static_cast<float>(column) * (width + name_gap),
@@ -601,10 +602,25 @@ std::string lab_panel_title(const Application &application, const Creature &crea
 }
 
 namespace {
-std::string relation_name(const Application &application, std::uint32_t id, Role role) {
-    const auto name = application.name_of(id);
-    return name.empty() ? (role == Role::hunter ? "HUNTER " : "GRAZER ") + std::to_string(id)
-                        : std::string(name);
+struct RelationWords {
+    std::vector<std::string> forms;
+    std::string ending{};
+    std::optional<std::uint32_t> id{};
+    bool lit{};
+};
+
+RelationWords dim_words(std::string words) {
+    return {.forms = {std::move(words)}};
+}
+
+RelationWords related(const Application &application, std::uint32_t id, Role role) {
+    RelationWords words{.forms = {}, .id = id, .lit = true};
+    if (const auto name = application.name_of(id); !name.empty())
+        words.forms = {std::string(name)};
+    else
+        words.forms = {(role == Role::hunter ? "HUNTER " : "GRAZER ") + std::to_string(id),
+                       std::to_string(id)};
+    return words;
 }
 
 std::string tribe_words(const Application &application, std::uint8_t tribe) {
@@ -612,25 +628,64 @@ std::string tribe_words(const Application &application, std::uint8_t tribe) {
     return capitals(line.empty() ? feed_origin(application, tribe) : std::string(line) + "'S LINE");
 }
 
-void lay_names(RelationRow &row, std::vector<RelationName> names) {
+RelationWords partner_words(const Application &application, std::uint32_t id) {
+    auto words = related(application, id, Role::grazer);
+    const auto *partner = creature_with(application.world().creatures(), id);
+    const auto of_tribe = " OF " + tribe_words(application, partner->tribe);
+    const auto names = words.forms;
+    for (std::size_t form = 0; form < names.size(); ++form)
+        words.forms.insert(words.forms.begin() + static_cast<std::ptrdiff_t>(form), names[form] + of_tribe);
+    return words;
+}
+
+RelationWords gone_words(const Application &application, std::uint32_t id, Role role) {
+    auto words = related(application, id, role);
+    words.ending = ", GONE";
+    words.id.reset();
+    words.lit = false;
+    return words;
+}
+
+std::string words_within(const RelationWords &name, float room) {
+    const auto fits = [room](const std::string &words, float scale) {
+        return kinetra::text_width(words) * scale <= room;
+    };
+    for (const float scale : {text, 1.f})
+        for (const auto &form : name.forms)
+            if (fits(form + name.ending, scale))
+                return form + name.ending;
+    auto start = name.forms.back();
+    auto words = start + name.ending;
+    while (!fits(words, 1) && start.size() > 1) {
+        do
+            start.pop_back();
+        while (start.ends_with(' ') && start.size() > 1);
+        words = start + "." + name.ending;
+    }
+    return words;
+}
+
+void lay_names(RelationRow &row, const std::vector<RelationWords> &names) {
     const float right = row.bounds.right();
     float left = row.bounds.left() + relation_label;
     const auto lay = [&](RelationName name) {
-        name.scale = fitting(name.words, right - left);
         name.bounds = {{left, row.bounds.top()},
                        {kinetra::text_width(name.words) * name.scale, row.bounds.size.y}};
         left = name.bounds.right() + name_gap;
         row.names.push_back(std::move(name));
     };
     for (std::size_t name = 0; name < names.size(); ++name) {
+        const auto &[forms, ending, id, lit] = names[name];
         const auto others = "+" + std::to_string(names.size() - name);
-        const bool last = name + 1 == names.size();
-        const float after = last ? 0 : name_gap + kinetra::text_width(others) * text;
-        if (name > 0 && left + kinetra::text_width(names[name].words) * text + after > right) {
-            lay({.words = others, .lit = true});
+        const float after = name + 1 == names.size() ? 0 : name_gap + kinetra::text_width(others) * text;
+        const float room = right - left - after;
+        const auto words = name == 0 ? words_within(names[name], room) : forms.front() + ending;
+        const bool whole = kinetra::text_width(words) * text <= room;
+        if (name > 0 && !whole) {
+            lay({.words = others, .lit = true, .scale = text});
             return;
         }
-        lay(std::move(names[name]));
+        lay({.words = words, .id = id, .lit = lit, .scale = whole ? text : 1});
     }
 }
 }
@@ -642,41 +697,33 @@ std::vector<RelationRow> relation_rows(const Application &application, const Lab
         return rows;
     const auto relations = relations_of(application.world(), *creature);
     const auto add = [&](std::string_view label, std::string_view card, Color color,
-                         std::vector<RelationName> names) {
+                         const std::vector<RelationWords> &names) {
         RelationRow row{label, card, color, panel.relations[rows.size()], {}};
-        lay_names(row, std::move(names));
+        lay_names(row, names);
         rows.push_back(std::move(row));
     };
-    const auto name = [&](std::uint32_t id) { return relation_name(application, id, creature->role); };
-    const auto dim = [](std::string words) { return RelationName{.words = std::move(words)}; };
-    const auto lit = [](std::string words, std::optional<std::uint32_t> id) {
-        return RelationName{.words = std::move(words), .id = id, .lit = true};
-    };
-    if (relations.acquainted) {
-        auto partner = dim("NONE YET");
-        if (relations.partner) {
-            const auto id = relations.partner->id;
-            const auto *other = creature_with(application.world().creatures(), id);
-            partner = lit(name(id) + " OF " + tribe_words(application, other->tribe), id);
-        }
-        add("PARTNER", "evo.lab.partner", bond_color, {std::move(partner)});
-    }
-    std::vector<RelationName> parents, children;
+    if (relations.acquainted)
+        add("PARTNER", "evo.lab.partner", bond_color,
+            {relations.partner ? partner_words(application, relations.partner->id) : dim_words("NONE YET")});
+    std::vector<RelationWords> parents, children;
     for (const auto &[id, lives] : relations.parents)
-        parents.push_back(lives ? lit(name(id), id) : dim(name(id) + ", GONE"));
+        parents.push_back(lives ? related(application, id, creature->role)
+                                : gone_words(application, id, creature->role));
     if (parents.empty())
-        parents.push_back(dim("NONE"));
+        parents.push_back(dim_words("NONE"));
     for (const auto id : relations.children)
-        children.push_back(lit(name(id), id));
+        children.push_back(related(application, id, creature->role));
     if (children.empty())
-        children.push_back(dim(creature->children > 0 ? "NONE ALIVE" : "NONE YET"));
-    add("PARENTS", "evo.lab.parents", kin_color, std::move(parents));
-    add("CHILDREN", "evo.lab.children", kin_color, std::move(children));
+        children.push_back(dim_words(creature->children > 0 ? "NONE ALIVE" : "NONE YET"));
+    add("PARENTS", "evo.lab.parents", kin_color, parents);
+    add("CHILDREN", "evo.lab.children", kin_color, children);
     if (relations.acquainted) {
         const auto many = relations.known.size();
         add("KNOWS", "evo.lab.knows", bond_color,
-            {many == 0 ? dim("NOBODY YET")
-                       : lit(std::to_string(many) + (many == 1 ? " CREATURE" : " CREATURES"), std::nullopt)});
+            {many == 0
+                 ? dim_words("NOBODY YET")
+                 : RelationWords{.forms = {std::to_string(many) + (many == 1 ? " CREATURE" : " CREATURES")},
+                                 .lit = true}});
     }
     return rows;
 }

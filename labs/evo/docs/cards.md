@@ -1622,7 +1622,7 @@ try: Drop food beside a wanderer and watch the words change.
 
 ```card id=evo.lab.partner
 title: PARTNER
-what: The creature it has its strongest bond with, and that one's tribe. Tap the name to go there.
+what: The one it has its strongest bond with, and its tribe if it fits. Tap the name to go there.
 why: A bond counts both ways, and never between parent, child, brother or sister.
 try: Go to the partner and see whether this creature is its partner too.
 ```
