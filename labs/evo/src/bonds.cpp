@@ -183,21 +183,22 @@ float attraction(const Creature &by, const Creature &other) {
                       -1.f, 1.f);
 }
 
-Creature *World::mate_of(const Creature &carrier) {
+Creature *World::mate_of(const Creature &creature) {
     const auto &bonds = settings_.bonds;
-    if (!bonds.two_parents || carrier.role != Role::grazer)
+    if (!bonds.two_parents || creature.role != Role::grazer)
         return nullptr;
     std::optional<std::size_t> best;
     std::tuple<float, float, std::uint32_t> foremost;
-    for (const auto &entry : carrier.known) {
+    for (const auto &entry : creature.known) {
         const auto *other = creature_with(creatures_, entry.id);
-        if (!other || other->role != Role::grazer || !fed(*other) || !bonded(carrier, *other, bonds) ||
-            kin(carrier, *other) || kinetra::distance(carrier.position, other->position) > bonds.reach)
+        if (!other || other->role != Role::grazer || !fed(*other) || !bonded(creature, *other, bonds) ||
+            kin(creature, *other) || kinetra::distance(creature.position, other->position) > bonds.reach)
             continue;
         const auto place = static_cast<std::size_t>(other - creatures_.data());
         if (place >= caught_.size() || caught_[place])
             continue;
-        const std::tuple order{-attraction(carrier, *other), -mutual_familiarity(carrier, *other), other->id};
+        const float both = attraction(creature, *other) + attraction(*other, creature);
+        const std::tuple order{-both, -mutual_familiarity(creature, *other), other->id};
         if (best && !(order < foremost))
             continue;
         best = place;

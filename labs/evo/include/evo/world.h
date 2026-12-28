@@ -667,7 +667,7 @@ class World {
     void take_share(Creature &hunter, Creature &prey);
     bool fed(const Creature &creature) const;
     bool breeds_alone(const Creature &creature) const;
-    Creature *mate_of(const Creature &carrier);
+    Creature *mate_of(const Creature &creature);
     Preferences preferences_held(const Founder &founder) const;
     void breed_and_die();
     void meet();

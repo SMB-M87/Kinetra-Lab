@@ -1612,10 +1612,13 @@ void World::breed_and_die() {
         if (caught_[index] || night_hunter(creatures_[index]) || !fed(creatures_[index]) ||
             creatures_.size() >= static_cast<std::size_t>(settings_.population_limit))
             continue;
-        auto &parent = creatures_[index];
-        auto *mate = mate_of(parent);
-        if (!mate && !breeds_alone(parent))
+        auto &ready = creatures_[index];
+        auto *chosen = mate_of(ready);
+        if (!chosen && !breeds_alone(ready))
             continue;
+        const bool chosen_carries = chosen && kinetra::uniform_unit(mating_) < 0.5f;
+        auto &parent = chosen_carries ? *chosen : ready;
+        auto *mate = chosen_carries ? &ready : chosen;
         Creature child;
         const auto pay = [&](Creature &payer, bool carries) {
             const float mass = scale_of(payer.body).mass;

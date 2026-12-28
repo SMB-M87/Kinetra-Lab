@@ -256,14 +256,27 @@ TEST_CASE("of several mates the most attractive is chosen, then the most familia
         world = befriended(world, {{1, 2, second_known}, {1, 3, third_known}});
         world.tick();
         REQUIRE(world.creatures().size() == 4);
-        REQUIRE(world.creatures()[3].parent == 1);
-        return *world.creatures()[3].second_parent;
+        const auto &child = world.creatures()[3];
+        REQUIRE(evo::is_parent_of(1, child));
+        REQUIRE(child.second_parent.has_value());
+        return child.parent == 1 ? *child.second_parent : child.parent;
     };
     CHECK(mate({picky, idle(), large}, 0.9f, 0.6f) == 3);
     CHECK(mate({picky, large, idle()}, 0.6f, 0.9f) == 2);
     CHECK(mate({idle(), idle(), large}, 0.9f, 0.6f) == 2);
     CHECK(mate({idle(), idle(), large}, 0.6f, 0.9f) == 3);
     CHECK(mate({idle(), idle(), large}, 0.6f, 0.6f) == 2);
+
+    auto fond = idle(), averse = idle(), half = idle();
+    fond.preferences.color = 1;
+    averse.preferences.color = -1;
+    half.preferences.size = -0.5f;
+    CHECK(mate({idle(), idle(), fond}, 0.9f, 0.6f) == 3);
+    CHECK(mate({idle(), averse, idle()}, 0.9f, 0.6f) == 3);
+    CHECK(mate({picky, large, fond}, 0.9f, 0.6f) == 3);
+    CHECK(mate({half, idle(), large}, 0.6f, 0.9f) == 2);
+    fond.body.size = 1.2f;
+    CHECK(mate({half, idle(), fond}, 0.9f, 0.6f) == 3);
 }
 
 TEST_CASE("a child has each weight of its brain from one of its parents, about as many from each, and every "
@@ -671,26 +684,33 @@ namespace {
 struct Couples {
     evo::World world;
     std::size_t many{};
-    const evo::Creature &carrier(std::size_t couple) const { return world.creatures()[2 * couple]; }
-    const evo::Creature &mate(std::size_t couple) const { return world.creatures()[2 * couple + 1]; }
+    const evo::Creature &older(std::size_t couple) const { return world.creatures()[2 * couple]; }
+    const evo::Creature &younger(std::size_t couple) const { return world.creatures()[2 * couple + 1]; }
     const evo::Creature &child(std::size_t couple) const { return world.creatures()[2 * many + couple]; }
+    bool younger_carried(std::size_t couple) const { return child(couple).parent == younger(couple).id; }
+    const evo::Creature &carrier(std::size_t couple) const {
+        return younger_carried(couple) ? younger(couple) : older(couple);
+    }
+    const evo::Creature &mate(std::size_t couple) const {
+        return younger_carried(couple) ? older(couple) : younger(couple);
+    }
 };
 
-Couples couples_with_children(const evo::Founder &carrier, const evo::Founder &mate, std::size_t many,
-                              evo::WorldSettings settings = choosing(0), float mate_diligence = 0.675f) {
+Couples couples_with_children(const evo::Founder &older, const evo::Founder &younger, std::size_t many,
+                              evo::WorldSettings settings = choosing(0), float younger_diligence = 0.675f) {
     settings.founders = static_cast<int>(2 * many);
     settings.population_limit = static_cast<int>(3 * many);
     settings.half_extents = {static_cast<float>(12 + 4 * many), 10};
-    evo::World world(settings, 1, std::vector{carrier, mate});
+    evo::World world(settings, 1, std::vector{older, younger});
     world =
         evo::testing::with_creature_words(world, [&](std::size_t creature, std::vector<std::string> &words) {
-            const float size = (creature % 2 == 0 ? carrier : mate).body.size;
+            const float size = (creature % 2 == 0 ? older : younger).body.size;
             const auto place = static_cast<float>(creature) - static_cast<float>(many);
             words[15] = hex(place);
             words[16] = hex(0);
             words[21] = hex(4.1f * size * size);
             if (creature % 2 == 1)
-                words[23] = hex(mate_diligence);
+                words[23] = hex(younger_diligence);
         });
     std::vector<evo::testing::Friends> pairs;
     for (std::uint32_t couple = 0; couple < many; ++couple)
@@ -737,19 +757,19 @@ TEST_CASE("a child born in a world takes every gene, diligence too, from either 
                            likes.know_how,
                            likes.calling};
     };
-    const auto one = genes(couples.carrier(0)), other = genes(couples.mate(0));
+    const auto one = genes(couples.older(0)), other = genes(couples.younger(0));
     for (std::size_t gene = 0; gene < one.size(); ++gene) {
         CAPTURE(gene);
         REQUIRE(one[gene] != other[gene]);
-        std::size_t from_one = 0, from_other = 0;
+        std::size_t from_carrier = 0, from_mate = 0;
         for (std::size_t couple = 0; couple < many; ++couple) {
             const float value = genes(couples.child(couple))[gene];
-            from_one += value == one[gene];
-            from_other += value == other[gene];
+            from_carrier += value == genes(couples.carrier(couple))[gene];
+            from_mate += value == genes(couples.mate(couple))[gene];
         }
-        CHECK(from_one + from_other == many);
-        CHECK(from_one > 0);
-        CHECK(from_other > 0);
+        CHECK(from_carrier + from_mate == many);
+        CHECK(from_carrier > 0);
+        CHECK(from_mate > 0);
     }
 }
 
@@ -759,13 +779,34 @@ TEST_CASE("a child has the tribe, handicap and know-how of the parent that carri
     learned.know_how = 5;
     deaf.know_how = 2;
     deaf.handicap = evo::Handicap::deaf;
-    for (const auto &[carrier, mate] : {std::pair{learned, deaf}, {deaf, learned}}) {
-        const auto couples = couples_with_children(carrier, mate, 1);
-        CHECK(couples.child(0).tribe == carrier.tribe);
-        CHECK(couples.child(0).handicap == carrier.handicap);
-        CHECK(couples.child(0).know_how == carrier.know_how);
-        CHECK(couples.child(0).role == evo::Role::grazer);
+    for (const auto &[older, younger] : {std::pair{learned, deaf}, {deaf, learned}}) {
+        const auto couples = couples_with_children(older, younger, 8);
+        std::size_t carried_by_younger = 0;
+        for (std::size_t couple = 0; couple < couples.many; ++couple) {
+            const auto &child = couples.child(couple);
+            const auto &carrier = couples.younger_carried(couple) ? younger : older;
+            carried_by_younger += couples.younger_carried(couple);
+            CHECK(child.tribe == carrier.tribe);
+            CHECK(child.handicap == carrier.handicap);
+            CHECK(child.know_how == carrier.know_how);
+            CHECK(child.role == evo::Role::grazer);
+            CHECK(child.position == couples.carrier(couple).position);
+        }
+        CHECK(carried_by_younger > 0);
+        CHECK(carried_by_younger < couples.many);
     }
+}
+
+TEST_CASE("of two parents either carries about half of the time, the one that came later too (#638)") {
+    constexpr std::size_t many = 100;
+    const auto couples = couples_with_children(idle(0), idle(1), many);
+    std::size_t by_younger = 0;
+    for (std::size_t couple = 0; couple < many; ++couple) {
+        REQUIRE(couples.older(couple).id < couples.younger(couple).id);
+        by_younger += couples.younger_carried(couple);
+    }
+    CHECK(by_younger > 35);
+    CHECK(by_younger < 65);
 }
 
 TEST_CASE(
@@ -773,8 +814,8 @@ TEST_CASE(
     auto small = idle(), large = idle();
     small.body.size = evo::size_range[0];
     large.body.size = evo::size_range[1];
-    for (const auto &[carrier, mate] : {std::pair{small, large}, {large, small}}) {
-        const auto couples = couples_with_children(carrier, mate, 8);
+    for (const auto &[older, younger] : {std::pair{small, large}, {large, small}}) {
+        const auto couples = couples_with_children(older, younger, 8);
         for (std::size_t couple = 0; couple < couples.many; ++couple) {
             const auto &child = couples.child(couple);
             CHECK(child.energy == doctest::Approx(4.25f));
