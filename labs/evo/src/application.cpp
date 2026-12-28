@@ -966,6 +966,7 @@ std::string Application::status() const {
                                            : "") +
            (world_.tally().hand_wood > 0 ? " wood by hand " + std::to_string(world_.tally().hand_wood) : "") +
            (world_.tally().droughts > 0 ? " droughts " + std::to_string(world_.tally().droughts) : "") +
+           (world_.tally().floods > 0 ? " floods " + std::to_string(world_.tally().floods) : "") +
            (world_.tally().hand_hunters > 0
                 ? " hunters by hand " + std::to_string(world_.tally().hand_hunters)
                 : "") +
@@ -994,6 +995,8 @@ bool Application::use_hand(HandTool tool, kinetra::Vec2 point) {
         return world_.give_stone(point);
     case HandTool::fire:
         return world_.light_camp_fire(point);
+    case HandTool::flood:
+        return world_.start_flood(point);
     case HandTool::drought:
         return world_.start_drought();
     case HandTool::hunters:
@@ -1131,6 +1134,7 @@ bool Application::tool_available(HandTool tool) const {
         return false;
     switch (tool) {
     case HandTool::food:
+    case HandTool::flood:
     case HandTool::drought:
         return true;
     case HandTool::wood:
@@ -1156,6 +1160,8 @@ HandPreview Application::hand_preview(HandTool tool, kinetra::Vec2 point) const 
     if (charges_.left(tool) == 0)
         return refused("No charge left: the next comes in " +
                        seconds(static_cast<double>(charges_.seconds_to_next(tool))) + ".");
+    if (world_.flooded(point) && tool != HandTool::drought && tool != HandTool::flood)
+        return refused("This lies under water.");
     switch (tool) {
     case HandTool::food:
         if (!world_.hand_reaches(point))
@@ -1177,6 +1183,13 @@ HandPreview Application::hand_preview(HandTool tool, kinetra::Vec2 point) const 
         if (const auto *camp = world_.camp_for_hand(point))
             return refused(camp->fire ? "The fire burns already." : "This camp has no hearth yet.");
         return refused("No camp stands here.");
+    case HandTool::flood:
+        if (world_.flood())
+            return refused("A flood runs: " + std::to_string(flood_seconds()) + " s to go.");
+        if (!world_.flood_reaches(point))
+            return refused("This lies outside the world.");
+        return {point, settings.flood_radius, true,
+                "Water closes the ring for " + seconds(static_cast<double>(settings.flood_seconds)) + "."};
     case HandTool::drought:
         if (world_.drought_ticks() > 0)
             return {point, 0, false, "A drought runs: " + std::to_string(drought_seconds()) + " s to go."};
@@ -1200,6 +1213,7 @@ std::vector<std::pair<HandTool, std::uint64_t>> Application::touched() const {
         const auto used = tool == HandTool::fire      ? tally.hand_fires
                           : tool == HandTool::wood    ? tally.hand_wood
                           : tool == HandTool::stone   ? tally.hand_stones
+                          : tool == HandTool::flood   ? tally.floods
                           : tool == HandTool::drought ? tally.droughts
                           : tool == HandTool::hunters ? tally.hand_hunters
                                                       : tally.scattered;
@@ -1209,11 +1223,24 @@ std::vector<std::pair<HandTool, std::uint64_t>> Application::touched() const {
     return uses;
 }
 
+namespace {
+std::uint64_t seconds_of(const World &world, std::uint64_t ticks, double left) {
+    const auto per_second = static_cast<std::uint64_t>(ticks_per_second(world.settings()));
+    return per_second > 0 ? ticks / per_second + (ticks % per_second != 0 ? 1U : 0U) : whole_seconds(left);
+}
+}
+
 std::uint64_t Application::drought_seconds() const {
-    const auto ticks = world_.drought_ticks();
-    const auto per_second = static_cast<std::uint64_t>(ticks_per_second(world_.settings()));
-    return per_second > 0 ? ticks / per_second + (ticks % per_second != 0 ? 1U : 0U)
-                          : whole_seconds(world_.drought_left());
+    return seconds_of(world_, world_.drought_ticks(), world_.drought_left());
+}
+
+std::uint64_t Application::flood_seconds() const {
+    const auto &flood = world_.flood();
+    return flood ? seconds_of(world_, flood->ticks_left, world_.flood_left()) : 0;
+}
+
+std::string Application::flood_countdown() const {
+    return world_.flood() ? "FLOOD " + std::to_string(flood_seconds()) + " S" : std::string{};
 }
 
 std::string Application::drought_countdown() const {

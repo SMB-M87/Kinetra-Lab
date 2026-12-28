@@ -12,6 +12,8 @@ std::string_view hand_tool_label(HandTool tool) {
         return "FIRE";
     case HandTool::stone:
         return "STONE";
+    case HandTool::flood:
+        return "FLOOD";
     case HandTool::drought:
         return "DROUGHT";
     case HandTool::hunters:
