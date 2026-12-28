@@ -69,7 +69,8 @@ Evo is played with the pointer. The arrow keys, WASD and a gamepad do nothing in
 | Do this | To |
 | --- | --- |
 | Drag with the left button | Move the camera |
-| Wheel, or pinch | Zoom |
+| Wheel, or pinch | Zoom, from [the whole world to one creature](Evo-window-zoom) |
+| WORLD, CAMP, CREATURE | On land without an edge: [glide to that distance](Evo-window-zoom#the-bar) |
 | Click a creature | Follow it; in LAB also open its panel |
 | Click empty ground | Let go of it |
 | Right-click | Use the tool in [your hand](Evo-hand) |

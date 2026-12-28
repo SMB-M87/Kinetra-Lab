@@ -68,7 +68,7 @@ The window usually draws more often than the world moves, or less. So it does no
 
 The [three views](Shared-views) work the same way. The world stays flat; only drawing and pointing know a height. All heights and sizes stand once, in [picking.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/picking.h). It needs no window and makes the lists of shapes that drawing, clicking and explain cards share.
 
-A tilted view shows more endless land than 2D. The world must not lay out that extra land, or the run would depend on the view. It lays out what the 2D window would show, and `TerrainLook` ([open_terrain.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/open_terrain.h)) works out the squares beyond it in a store of its own. So does [a film of one event](Evo-playing-cinema#a-film-that-starts-before-the-event), in 2D too.
+A tilted view shows more endless land than 2D. The world must not lay out that extra land, or the run would depend on the view. It lays out at most what the 2D window would show, and [nothing when you look from afar](Evo-window-zoom#looking-from-afar-explores-nothing); `TerrainLook` ([open_terrain.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/open_terrain.h)) works out the squares beyond it in a store of its own. So does [a film of one event](Evo-playing-cinema#a-film-that-starts-before-the-event), in 2D too.
 
 ## Where each rule lives
 
@@ -91,6 +91,7 @@ Names without a class are members of `World`. The files are in [src/](https://gi
 | The [ground that wears, and the seasons](Evo-ground) | `Ground`, `Climate`; `wear_ground()`, `food_season()` | `ground.cpp`, `climate.cpp`; `settling.cpp`, `world.cpp` |
 | [Carcasses, and children that grow](Evo-carcasses-and-growth) | `Carcasses`; `lay_carcass()`, `feed_on_carcasses()`, `decay_carcasses()`; `young()`, `grow_out_of_walls()` | `carcass.cpp`, `genes.cpp`, `world.cpp` |
 | [Births, deaths and soil in the window](Evo-window-traces#in-the-code) | `BirthsDeaths`; `fallen_bodies()`, `young_children()`, `grass_blades()`; `richness_grid()` | `births_deaths.cpp`, `presentation/births_deaths.cpp`, `overlays.cpp` |
+| [The levels of the zoom, and the tribes' land](Evo-window-zoom#in-the-code) in the window | `zoom_shares()`, `sense_rays()`; `territories()`; `Application::glide_to()` | `zoom_levels.cpp`; `territories.cpp`; `application.cpp` |
 | Camp work, and where to walk for it | `settle()`, `settle_target()` | `settling.cpp` |
 | Fire, light and shelter | `tend_fire()`, `lit()`, `sheltered()` | `settling.cpp` |
 | What a camp wants, costs and builds | `wants()`, `cost_of()`, `raise()` | `settling.cpp` |

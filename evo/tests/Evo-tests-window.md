@@ -9,6 +9,7 @@ What a player sees and touches is the hardest part to test, and the part where m
 - [Smooth drawing](#smooth-drawing)
 - [Reading pixels back](#reading-pixels-back)
 - [The three views](#the-three-views)
+- [The levels of the zoom](#the-levels-of-the-zoom)
 - [Everything has a card](#everything-has-a-card)
 - [The map and the card at the end](#the-map-and-the-card-at-the-end)
 - [Fingers](#fingers)
@@ -51,6 +52,12 @@ A film must be, byte for byte, the GIF of what the window showed. It has one pic
 ## The three views
 
 [What a click means](Shared-views#what-a-click-means) at an angle is tried without a window, in [pointing_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/pointing_tests.cpp): a click on a creature's top and one beside it, a wall in front, the hand, a drag. TAB is pressed at awkward moments, such as during a drag or while you type a name. [picking_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/picking_tests.cpp) guards the heights, and [scene_view_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/scene_view_tests.cpp) draws: every kind of thing shows its own color where a click finds it, and one seed gives one run in every view.
+
+## The levels of the zoom
+
+One tap must show [the whole explored land](Evo-window-zoom), in a small window and a large one, and a creature up close must fill more than half of the view. [zoom_levels_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/zoom_levels_tests.cpp) checks this without a window. It also holds that no spot belongs to two tribes, that a line ends where the sense feels something, and that a tap on WORLD leaves a paused world as it was.
+
+[zoom_bar_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/zoom_bar_tests.cpp) plays the bar by mouse and by finger. It must lie free of every panel, no press may fall through it, and from afar no click may pick a creature that is not drawn.
 
 ## Everything has a card
 
