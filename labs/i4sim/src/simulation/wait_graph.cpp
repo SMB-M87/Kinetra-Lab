@@ -59,15 +59,19 @@ std::optional<std::size_t> nearest_on_route(const Fleet &fleet, const PerTickSet
 }
 
 WaitForGraph wait_graph(const Fleet &fleet, const Traffic &traffic, const PredictivePassing &passing,
-                        const MotionStep &motion_step, const PerTickSettings &motion) {
+                        const MotionStep &motion_step, const PerTickSettings &motion,
+                        const Planning *planning) {
     WaitForGraph graph(fleet.movers.size());
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
-        if (!stands_on_its_way(fleet.movers[i], motion))
+        if (!stands_on_its_way(fleet.movers[i], motion) || (planning && planning->waits_until_departure(i)))
             continue;
         const auto wait_for = [&](std::optional<std::size_t> holder) {
             if (holder && *holder != i)
                 graph.add_wait(i, *holder);
         };
+        if (planning)
+            for (const std::size_t owner : planning->waits_for(fleet, i))
+                wait_for(owner);
         wait_for(nearest_on_route(fleet, motion, i));
         wait_for(traffic.recovery_partner(i));
         if (const auto plan = passing.details(i); plan && plan->waiting)

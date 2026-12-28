@@ -24,10 +24,16 @@ std::uint64_t steps_in(double seconds, const MotionSettings &settings) {
 }
 
 namespace i4sim::detail {
+MotionSettings policies_in_force(MotionSettings settings) {
+    if (plans_drive(settings))
+        settings.route_recovery = settings.junction_traffic = settings.corridor_traffic =
+            settings.predictive_passing = settings.right_of_way = false;
+    return settings;
+}
 PerTickSettings per_tick_settings(const MotionSettings &settings, float length_scale) {
     const auto steps = [&](double seconds) { return steps_in(seconds, settings); };
     const double rate = settings.steps_per_second;
-    return {.settings = settings,
+    return {.settings = policies_in_force(settings),
             .speed = speed_per_step(settings),
             .acceleration_limit = acceleration_limit_per_step(settings),
             .horizon = horizon_steps(settings),

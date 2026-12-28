@@ -4,8 +4,10 @@
 #include "evo/inspection.h"
 #include "evo/presentation/births_deaths.h"
 #include "evo/presentation/creature_files.h"
+#include "evo/presentation/documentary_view.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/newcomer_view.h"
+#include "evo/presentation/road_look.h"
 #include "evo/presentation/rule_panel.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/input.h"
@@ -24,6 +26,7 @@
 #include <kinetra/runtime/ui/grip.h>
 #include <kinetra/runtime/ui/status_strip.h>
 #include <kinetra/runtime/ui/widgets.h>
+#include <kinetra/simulation/collision_grid.h>
 
 #include <algorithm>
 #include <array>
@@ -1415,8 +1418,9 @@ settings_panel_rows(Application &application, kinetra::Accessibility &accessibil
         my_data.push_back({.label = std::string(let_one_in_label),
                            .on_press = let_one_in ? std::move(let_one_in) : [] {},
                            .info = "FROM A FILE"});
-    std::vector<std::string> sim_controls{"CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL",
-                                          "RIGHT CLICK  USE HAND TOOL", "DRAG  FREE CAMERA", "G  NEXT GROUP"};
+    std::vector<std::string> sim_controls{
+        "CLICK  FOLLOW A CREATURE", "1 / 2  PICK HAND TOOL", "RIGHT CLICK  USE HAND TOOL",
+        "DRAG  FREE CAMERA",        "G  NEXT GROUP",         "C  CINEMA"};
     return kinetra_lab::with_cards(kinetra_lab::settings_rows(application.statistics, application.debug,
                                                               application.frame_times, accessibility, sound,
                                                               sim_controls, {}, std::move(my_data),
@@ -1439,16 +1443,19 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
             kinetra::ui::FrameState &census, const kinetra::Input &input,
             std::optional<std::string_view> name_draft, bool explaining,
             const std::function<void(const kinetra::Camera2D &)> &on_top, const HandControls *controls,
-            std::optional<LiveRule> chosen_rule) {
+            std::optional<LiveRule> chosen_rule, const Caption *caption) {
     runtime.begin(background);
     const kinetra::SceneCamera eye{runtime.camera, view};
     std::optional<OverlayView> shown;
     if (overlays_shown(application))
         shown = overlay_view(application, visible_floor(eye));
     draw_world(runtime, application, eye, look, shown ? &*shown : nullptr);
+    if (caption)
+        draw_caption(runtime, *caption);
     const auto *whole = application.whole_brain();
     const bool of_line = application.one_line();
-    const bool hand_shown = !settings.visible() && !name_draft && !explaining;
+    const bool hand_shown =
+        !settings.visible() && !name_draft && !explaining && !(caption && caption->box.contains(input.mouse));
     draw_drought_mark(runtime, application,
                       hand_shown && application.hand_tool == HandTool::drought &&
                           application.world().drought_ticks() == 0 &&
@@ -1464,6 +1471,7 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
         draw_hand_preview(runtime, application, eye, input, controls, whole != nullptr);
     if (!settings.visible()) {
         draw_stats_button(runtime, application);
+        draw_cinema_button(runtime, application);
         draw_rules_button(runtime, application, controls);
         draw_view_switch(runtime, application);
     }
@@ -1548,7 +1556,7 @@ template <class Visit>
 void each_shown_tile(const OpenTerrain &terrain, TerrainLook &look, const kinetra::SceneCamera &eye,
                      kinetra::Aabb floor, Visit visit) {
     if (is_flat(eye))
-        terrain.each(floor, visit);
+        look.each_from_above(terrain, floor, visit);
     else
         look.each(terrain, floor, visit);
 }
@@ -1650,7 +1658,7 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
     }
     for (const auto *creature : overlays.drawn) {
         if (layers.goals)
-            if (const auto goal = world.attractor_of(*creature))
+            if (const auto goal = world.goal_of(*creature))
                 segment(creature->position, *goal, "evo.layer.goals");
         if (layers.velocity) {
             const float own = overlays.reach * creature->body.size * scale_of(*creature, settings).grown;
@@ -1676,8 +1684,8 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
         each_family(application,
                     [&](Vec2 parent, Vec2 child, bool) { segment(parent, child, "evo.object.family"); });
     if (chosen && overlays.inspected)
-        if (const auto attractor = world.attractor_of(*chosen))
-            segment(*overlays.at, *attractor, "evo.object.goal");
+        if (const auto goal = world.goal_of(*chosen))
+            segment(*overlays.at, *goal, "evo.object.goal");
     if (application.whole_brain()) {
         const auto state = brain_state(application.world(), *chosen);
         if (state.mind)
@@ -1731,7 +1739,71 @@ void note_camp(const kinetra::ui::Frame &frame, std::vector<LiveObject> *live, s
             live->push_back({entry, true, static_cast<std::uint32_t>(camp)});
 }
 
-void explain_camp_grounds(kinetra::ui::Frame &frame, const World &world, std::vector<LiveObject> *live) {
+struct RoadUnder {
+    bool everywhere{true}, somewhere{};
+};
+
+RoadUnder road_under(const Roads &roads, std::span<const Vec2> patch) {
+    const float square = roads.settings().square;
+    auto low = kinetra::grid_cell(patch.front(), square), high = low;
+    for (const auto corner : patch.subspan(1)) {
+        const auto [row, column] = kinetra::grid_cell(corner, square);
+        low = {.row = std::min(low.row, row), .column = std::min(low.column, column)};
+        high = {.row = std::max(high.row, row), .column = std::max(high.column, column)};
+    }
+    RoadUnder under;
+    for (int row = low.row; row <= high.row; ++row)
+        for (int column = low.column; column <= high.column; ++column) {
+            const bool carries =
+                roads.carries(kinetra::grid_cell_center({.row = row, .column = column}, square));
+            under.everywhere = under.everywhere && carries;
+            under.somewhere = under.somewhere || carries;
+        }
+    return under;
+}
+
+void explain_roads(kinetra::ui::Frame &frame, const Application &application, kinetra::Aabb floor) {
+    constexpr int along = 4, across = 3;
+    const auto *roads = application.world().roads();
+    const auto &settings = application.world().settings().roads;
+    const auto share = [](int at, int count) { return static_cast<float>(at) / static_cast<float>(count); };
+    for (const auto &line : shown_roads(application, floor))
+        for (const auto &part : line.parts) {
+            const float wear = (part.from.wear + part.to.wear) / 2;
+            const float half =
+                (wear >= settings.road_from ? road_look::width(wear, settings) : road_look::trace_width) / 2;
+            const float beyond = half / kinetra::distance(part.from.at, part.to.at);
+            const float first = part.starts ? -beyond : 0, last = part.ends ? 1 + beyond : 1;
+            const auto corner = [&](int step, int lane) {
+                const float ahead = kinetra::lerp(first, last, share(step, along)),
+                            aside = kinetra::lerp(-half, half, share(lane, across));
+                return kinetra::lerp(part.from.at + part.from_side * aside, part.to.at + part.to_side * aside,
+                                     ahead);
+            };
+            const auto patch = [&](int step, int lane, int steps, int lanes) {
+                return std::array{corner(step, lane), corner(step + steps, lane),
+                                  corner(step + steps, lane + lanes), corner(step, lane + lanes)};
+            };
+            const auto whole = patch(0, 0, along, across);
+            const auto under = road_under(*roads, whole);
+            frame.explain_world(whole, 0, under.everywhere ? "evo.object.road" : "evo.object.trace");
+            if (under.everywhere || !under.somewhere)
+                continue;
+            for (int lane = 0; lane < across; ++lane)
+                for (int step = 0; step < along;) {
+                    int end = step;
+                    while (end < along && road_under(*roads, patch(end, lane, 1, 1)).everywhere)
+                        ++end;
+                    if (end > step)
+                        frame.explain_world(patch(step, lane, end - step, 1), 0, "evo.object.road");
+                    step = end + 1;
+                }
+        }
+}
+
+void explain_camp_grounds(kinetra::ui::Frame &frame, const Application &application, kinetra::Aabb floor,
+                          std::vector<LiveObject> *live) {
+    const auto &world = application.world();
     const auto &settings = world.settings();
     for (std::size_t index = 0; index < world.camps().size(); ++index)
         if (const auto &camp = world.camps()[index]; camp.kiln && camp.kiln->working) {
@@ -1745,6 +1817,7 @@ void explain_camp_grounds(kinetra::ui::Frame &frame, const World &world, std::ve
             explain_disc(frame, camp.center, settings.fire_glow, "evo.camp.glow");
             note_camp(frame, live, first, index);
         }
+    explain_roads(frame, application, floor);
     for (std::size_t index = 0; index < world.camps().size(); ++index) {
         const auto &camp = world.camps()[index];
         const auto first = frame.explained().entries().size();
@@ -1783,6 +1856,8 @@ void explain_camps(kinetra::ui::Frame &frame, const World &world, std::vector<Li
             explain_box(frame, centered(camp.kiln->center, parts::kiln * unit), "evo.camp.kiln");
         if (camp.mine)
             explain_box(frame, centered(camp.mine->center, parts::mine * unit), "evo.camp.mine");
+        if (camp.store)
+            explain_box(frame, store_box(*camp.store, settings), "evo.camp.store");
         if (const auto engine = engine_center(camp, settings))
             explain_box(frame, centered(*engine, parts::engine * unit), "evo.camp.engine");
         for (int cart = 0; cart < camp.carts; ++cart)
@@ -1900,6 +1975,7 @@ const kinetra::Bindings<PlayAction> &bindings() {
         for (std::size_t index = 0; index < hand_tools.size(); ++index)
             result[tool_action(hand_tools[index])] = {{{tool_keys[index]}}, {}};
         result[PlayAction::next_cluster] = {{{Key::g}}, {}};
+        result[PlayAction::cinema] = {{{Key::c}}, {}};
         return result;
     }();
     return evo;
@@ -2106,8 +2182,8 @@ StatisticsPress press_statistics(const Application &application, const kinetra::
     const auto at = actions.point.position;
     const float minimum = kinetra::ui::touch_minimum(actions.device, input.density);
     const auto sheet = statistics_sheet(application, viewport, controls, theme);
-    const std::array button{stats_button(application)};
-    press.toggle = kinetra::ui::touch_hit(button, at, minimum).has_value();
+    press.toggle =
+        bar_button_at(application, at, minimum, viewport, controls, theme) == BarButton::statistics;
     if (sheet && !press.toggle)
         press.toggle = kinetra::ui::touch_hit(std::array{sheet->close}, at, minimum).has_value();
     press.taken = press.toggle || (sheet && sheet->bounds.contains(at));
@@ -2146,40 +2222,35 @@ std::string_view event_card(EventKind kind) {
         return "evo.chronicle.crossed";
     case EventKind::reached:
         return "evo.chronicle.reached";
+    case EventKind::store_built:
+        return "evo.chronicle.store_built";
     }
     return "evo.hud.chronicle";
 }
 
 namespace {
-constexpr std::array<std::string_view, craft_count> craft_words{
-    "fire", "building", "farming", "the wheel", "smelting", "the engine", "mining"};
-
 std::string crafts_in_words(std::uint8_t known, std::string_view none) {
     std::string words;
     for (std::size_t rung = 0; rung < craft_count; ++rung)
         if ((known & static_cast<std::uint8_t>(ladder[rung])) != 0)
-            words += (words.empty() ? "" : ", ") + std::string(craft_words[rung]);
+            words += (words.empty() ? "" : ", ") + std::string(craft_words(ladder[rung]));
     return words.empty() ? std::string(none) : words;
 }
 }
 
 std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float now, float tick_seconds,
                                       const kinetra::ui::Motion &motion) {
-    const auto &crafts = craft_words;
     std::vector<FeedEntry> feed;
     const std::size_t shown = std::min(feed_length, chronicle.size());
     for (std::size_t index = chronicle.size(); index-- > chronicle.size() - shown;) {
         const auto &event = chronicle[index];
-        std::size_t rung = 0;
-        while (rung + 1 < craft_count && ladder[rung] != event.craft)
-            ++rung;
         std::string words;
         switch (event.kind) {
         case EventKind::camp_founded:
             words = "founded a camp";
             break;
         case EventKind::craft_found:
-            words = "found " + std::string(crafts[rung]);
+            words = "found " + std::string(craft_words(event.craft));
             break;
         case EventKind::fire_lit:
             words = "lit a fire";
@@ -2207,6 +2278,9 @@ std::vector<FeedEntry> chronicle_feed(std::span<const Event> chronicle, float no
             break;
         case EventKind::reached:
             words = "reached the " + std::string(region_name(event.region));
+            break;
+        case EventKind::store_built:
+            words = "raised a store";
             break;
         case EventKind::died_in_night:
             words = "died out in the night: no fire kept the hunters off";
@@ -2383,7 +2457,7 @@ void explain_details(kinetra::ui::Frame &frame, const Application &application,
 void explain_screen(kinetra::ui::Frame &frame, Application &application,
                     const kinetra::SettingsOverlay &settings, const kinetra::DebugMenu &menu,
                     const kinetra::SceneCamera &eye, TerrainLook &look, bool naming,
-                    std::vector<LiveObject> *live, const HandControls *controls) {
+                    std::vector<LiveObject> *live, const HandControls *controls, const Caption *caption) {
     const auto &world = application.world();
     const auto &rules = world.settings();
     const auto &camera = eye.camera();
@@ -2448,12 +2522,12 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     explain_discs(frame, application, eye, overlays, chosen);
     if (const auto gate = world.rift_gate(); gate && flat)
         box(*gate, "evo.object.rift_gate");
-    explain_camp_grounds(frame, world, live);
+    explain_camp_grounds(frame, application, floor, live);
     if (flat) {
         for (const auto &rock : world.rocks())
             circle(rock.position, rock.radius, "evo.object.rock");
         if (const auto *terrain = world.open_terrain())
-            terrain->each(floor, [&](const OpenTile &tile) {
+            look.each_from_above(*terrain, floor, [&](const OpenTile &tile) {
                 if (tile.rock.radius > 0)
                     circle(tile.rock.position, tile.rock.radius, "evo.object.rock");
             });
@@ -2557,6 +2631,8 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             if (const auto text = first_child_text(eye, application, *age))
                 frame.explain(rect_of(*text), "evo.line.first_child");
     }
+    if (caption)
+        explain_caption(frame, *caption);
     const auto sheet = statistics_sheet(application, viewport, controls, frame.theme());
     if (sheet) {
         frame.explain(sheet->bounds, statistics_card);
@@ -2602,6 +2678,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     }
     if (!settings.visible()) {
         frame.explain(stats_button(application), stats_card);
+        explain_cinema_button(frame, application, viewport);
         explain_rules_button(frame, application, viewport);
         explain_view_switch(frame, application, viewport);
         explain_see_row(frame, application, viewport, controls);

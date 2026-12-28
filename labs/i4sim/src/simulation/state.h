@@ -9,6 +9,6 @@
 namespace i4sim::detail {
 
 void store_fleet(kinetra::StateWriter &out, const Fleet &fleet);
-void restore_fleet(kinetra::StateReader &in, Fleet &fleet, std::size_t zones);
+void restore_fleet(kinetra::StateReader &in, Fleet &fleet, std::size_t zones, bool planned);
 
 }

@@ -11,9 +11,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -55,7 +57,7 @@ class FloorDraft {
 
     explicit FloorDraft(Blueprint floor);
 
-    const Blueprint &recorded() const { return history_.current(); }
+    const Blueprint &recorded() const { return history_.current().floor; }
     const Blueprint &shown() const { return preview_ ? preview_->floor : recorded(); }
     const std::vector<FloorProblem> &problems() const { return problems_; }
     std::uint64_t problem_checks() const { return problem_checks_; }
@@ -66,6 +68,7 @@ class FloorDraft {
     const Simulation *run() const { return run_.get(); }
     Blueprint standing() const { return standing(shown()); }
     std::optional<std::vector<OrderForecast>> forecast() const;
+    bool took_name_in_run(Piece piece) const;
 
     std::optional<FloorTool> tool() const { return tool_; }
     void choose(std::optional<FloorTool> tool);
@@ -97,6 +100,12 @@ class FloorDraft {
     using Attempt = std::variant<Edit, Refusal>;
     using Change = std::function<EditResult(const Blueprint &)>;
 
+    using Placings = std::map<std::pair<PieceKind, std::string>, std::uint64_t>;
+    struct Step {
+        Blueprint floor;
+        Placings placings;
+    };
+
     struct Grip {
         enum class Action { none, move, wall };
 
@@ -122,12 +131,13 @@ class FloorDraft {
     static std::string line(const Refusal &refusal);
     bool take(Attempt attempt);
     void record(Edit edit);
-    void step(bool (kinetra::UndoHistory<Blueprint>::*there)(),
-              bool (kinetra::UndoHistory<Blueprint>::*back)());
+    void step(bool (kinetra::UndoHistory<Step>::*there)(), bool (kinetra::UndoHistory<Step>::*back)());
     void judge();
 
-    kinetra::UndoHistory<Blueprint> history_;
+    kinetra::UndoHistory<Step> history_;
     std::shared_ptr<const Simulation> run_;
+    Placings run_placings_;
+    std::uint64_t placed_{};
     std::vector<FloorProblem> problems_;
     std::uint64_t problem_checks_{}, changes_{};
     std::optional<FloorTool> tool_;

@@ -1,5 +1,7 @@
 #include "evo/observatory.h"
 
+#include "evo/stories.h"
+
 #include <kinetra/simulation/collision_grid.h>
 
 #include <algorithm>
@@ -11,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <vector>
 
 namespace evo {
 
@@ -52,31 +55,7 @@ std::string_view cause_name(Cause cause) {
 }
 
 std::string_view event_name(EventKind kind) {
-    switch (kind) {
-    case EventKind::camp_founded:
-        return "camp_founded";
-    case EventKind::craft_found:
-        return "craft_found";
-    case EventKind::fire_lit:
-        return "fire_lit";
-    case EventKind::fire_out:
-        return "fire_out";
-    case EventKind::built:
-        return "built";
-    case EventKind::camp_left:
-        return "camp_left";
-    case EventKind::night_lit:
-        return "night_lit";
-    case EventKind::night_dark:
-        return "night_dark";
-    case EventKind::crossed:
-        return "crossed";
-    case EventKind::reached:
-        return "reached";
-    case EventKind::died_in_night:
-        break;
-    }
-    return "died_in_night";
+    return story_name(story_of(kind));
 }
 
 class Line {
@@ -205,7 +184,8 @@ class Line {
 constexpr std::string_view run_file = "run.json", tribes_file = "tribes.jsonl", camps_file = "camps.jsonl",
                            events_file = "events.jsonl", lineage_file = "lineage.jsonl",
                            ledger_file = "ledger.jsonl", trips_file = "trips.jsonl",
-                           ground_file = "ground.jsonl", carcasses_file = "carcasses.jsonl";
+                           ground_file = "ground.jsonl", carcasses_file = "carcasses.jsonl",
+                           roads_file = "roads.jsonl", stores_file = "stores.jsonl";
 
 void write(ObservationSink &sink, std::string_view file, const Line &line) {
     sink.line(file, line.done());
@@ -359,6 +339,31 @@ Observatory::Observatory(ObservationSink &sink, const World &world, std::span<co
                                  .number("youth", settings.growth.youth)
                                  .number("smallest", settings.growth.smallest)
                                  .number("slowest", settings.growth.slowest));
+    if (const auto *roads = world.roads()) {
+        run.object("roads", Line()
+                                .text("mode", road_mode_name(settings.roads.mode))
+                                .number("square", settings.roads.square)
+                                .number("half_life_seconds", settings.roads.half_life_seconds)
+                                .number("road_from", settings.roads.road_from)
+                                .number("most_counted", settings.roads.most_counted)
+                                .number("faster", settings.roads.faster)
+                                .number("cart_weight", settings.roads.cart_weight)
+                                .number("camp_edge", settings.roads.camp_edge));
+        sink.open(roads_file);
+        walked_at_ = roads->state().walked;
+        walked_on_road_at_ = roads->state().walked_on_road;
+    }
+    if (const auto &stores = settings.stores; stores.on) {
+        run.object("stores", Line()
+                                 .whole("wood", static_cast<std::uint64_t>(stores.wood))
+                                 .whole("stone", static_cast<std::uint64_t>(stores.stone))
+                                 .whole("cost_wood", static_cast<std::uint64_t>(stores.cost_wood))
+                                 .whole("huts", static_cast<std::uint64_t>(stores.huts))
+                                 .number("haul_reach", stores.haul_reach));
+        sink.open(stores_file);
+        hauls_at_ = world.tally().hauls;
+        hauled_at_ = world.tally().hauled;
+    }
     if (const auto own = own_rules(settings); rules_at_ != own) {
         Line changed;
         for (const auto rule : live_rules)
@@ -617,25 +622,27 @@ void Observatory::observation(const World &world) {
     }
     for (std::size_t index = 0; index < world.camps().size(); ++index) {
         const auto &camp = world.camps()[index];
-        write(*sink_, camps_file,
-              Line()
-                  .whole("tick", world.ticks())
-                  .number("seconds", world.seconds())
-                  .whole("camp", index)
-                  .whole("tribe", camp.tribe)
-                  .text("school", tribe_name(camp.tribe))
-                  .number("x", camp.center.x)
-                  .number("y", camp.center.y)
-                  .flag("hearth", camp.hearth)
-                  .flag("fire", camp.fire)
-                  .whole("huts", camp.hut_count)
-                  .flag("field", camp.field.has_value())
-                  .whole("carts", static_cast<std::uint64_t>(camp.carts))
-                  .flag("kiln", camp.kiln.has_value())
-                  .flag("engine", camp.engine)
-                  .flag("mine", camp.mine.has_value())
-                  .whole("metal", static_cast<std::uint64_t>(camp.metal))
-                  .table("stock", material_names, camp.stock));
+        auto line = Line()
+                        .whole("tick", world.ticks())
+                        .number("seconds", world.seconds())
+                        .whole("camp", index)
+                        .whole("tribe", camp.tribe)
+                        .text("school", tribe_name(camp.tribe))
+                        .number("x", camp.center.x)
+                        .number("y", camp.center.y)
+                        .flag("hearth", camp.hearth)
+                        .flag("fire", camp.fire)
+                        .whole("huts", camp.hut_count)
+                        .flag("field", camp.field.has_value())
+                        .whole("carts", static_cast<std::uint64_t>(camp.carts))
+                        .flag("kiln", camp.kiln.has_value())
+                        .flag("engine", camp.engine)
+                        .flag("mine", camp.mine.has_value())
+                        .whole("metal", static_cast<std::uint64_t>(camp.metal))
+                        .table("stock", material_names, camp.stock);
+        if (world.settings().stores.on)
+            line.flag("store", camp.store.has_value());
+        write(*sink_, camps_file, line);
     }
     if (ledger_at_) {
         write(*sink_, ledger_file, ledger_line(world, *ledger_at_));
@@ -645,7 +652,64 @@ void Observatory::observation(const World &world) {
         ground(world);
     if (world.carcasses())
         carcasses(world);
+    if (world.roads())
+        roads(world);
+    if (world.settings().stores.on)
+        stores(world);
     sink_->flush();
+}
+
+void Observatory::roads(const World &world) {
+    const auto &state = world.roads()->state();
+    std::vector<kinetra::Vec2> camps;
+    for (const auto &camp : world.camps())
+        camps.push_back(camp.center);
+    const auto survey = world.roads()->survey(camps);
+    const auto share = [](double part, double whole) {
+        return whole > 0 ? part / whole : std::numeric_limits<double>::quiet_NaN();
+    };
+    const double walked = state.walked - walked_at_, on_road = state.walked_on_road - walked_on_road_at_;
+    write(*sink_, roads_file,
+          Line()
+              .whole("tick", world.ticks())
+              .number("seconds", world.seconds())
+              .whole("worn", survey.worn)
+              .whole("road", survey.road)
+              .whole("largest", survey.largest)
+              .whole("camps", camps.size())
+              .whole("linked", survey.linked)
+              .number("linked_share",
+                      share(static_cast<double>(survey.linked), static_cast<double>(camps.size())))
+              .number("loaded_distance", walked)
+              .number("on_road_share", share(on_road, walked)));
+    walked_at_ = state.walked;
+    walked_on_road_at_ = state.walked_on_road;
+}
+
+void Observatory::stores(const World &world) {
+    std::uint64_t standing = 0, hauling = 0;
+    std::array<int, material_kinds> stock{};
+    for (const auto &camp : world.camps())
+        if (camp.store) {
+            ++standing;
+            for (std::size_t kind = 0; kind < material_kinds; ++kind)
+                stock.at(kind) += camp.stock.at(kind);
+        }
+    for (const auto &creature : world.creatures())
+        hauling += creature.haul ? 1u : 0u;
+    const auto &tally = world.tally();
+    write(*sink_, stores_file,
+          Line()
+              .whole("tick", world.ticks())
+              .number("seconds", world.seconds())
+              .whole("camps", world.camps().size())
+              .whole("stores", standing)
+              .table("stock", material_names, stock)
+              .whole("hauling", hauling)
+              .whole("hauls", tally.hauls - hauls_at_)
+              .whole("hauled", tally.hauled - hauled_at_));
+    hauls_at_ = tally.hauls;
+    hauled_at_ = tally.hauled;
 }
 
 void Observatory::carcasses(const World &world) {

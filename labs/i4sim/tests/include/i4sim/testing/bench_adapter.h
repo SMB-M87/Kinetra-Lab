@@ -64,7 +64,7 @@ class BenchAdapter {
         "stranded_timers,passing_timers,departure_timers,measured_products,empty_travel_m,"
         "plan_goals,plan_goals_without,plans,plans_start_taken,"
         "plans_goal_taken,plans_no_route,planned_conflicts,plan_arrivals,plan_promised_s,plan_driven_s,"
-        "plan_error_s,plans_new_goal,plans_left,plans_retried,plans_extended,plans_displaced,"
+        "plan_error_s,plans_new_goal,plans_left,plans_retried,plans_extended,plans_displaced,plans_rerouted,"
         "plans_extend_failed,plans_start_tight,plans_goal_tight,plan_ends_taken";
 
     BenchAdapter(const kinetra::Experiment &experiment, std::span<const std::string> variant_settings,

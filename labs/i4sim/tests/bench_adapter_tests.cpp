@@ -217,6 +217,12 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "variants.a.transform: relabel must be");
     expect(fault({"test-environment"}, {{"a", R"({"transform": {"translate": {"x": 100, "y": 0}}})"}}),
            "variants.a.transform on test-environment: An offset must be a whole number of cells");
+    for (const char *shift : {R"("much")", "-0.02", "true", "1e60"})
+        expect(fault({"test-environment"},
+                     {{"a", R"({"transform": {"shiftStarts": )" + std::string(shift) + "}}"}}),
+               "variants.a.transform: shiftStarts must be a finite number of mm, at least zero");
+    expect(fault({"test-environment"}, {{"a", R"({"transform": {"shiftStarts": 2}})"}}),
+           "variants.a.transform on test-environment: A shifted start could come too close");
     expect(fault({"3840x2400"}, {{"a", R"({"transform": {"rotate": 90}})"}}),
            "variants.a.transform on 3840x2400: A quarter turn needs square movers");
     expect(fault({"test-environment"}, {{"a", R"({"numerics": []})"}}),
@@ -243,8 +249,25 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
            "variants.a.geometry.exactPredicates must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"planning": "all"})"}}),
            "variants.a.planning must be a JSON object");
-    expect(fault({"test-environment"}, {{"a", R"({"planning": {"reservations": true}})"}}),
-           "Unknown property in variants.a.planning: reservations");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"reservations": "on"}})"}}),
+           "variants.a.planning.reservations must be true or false");
+    for (
+        const auto *settings :
+        {R"({"planning": {"reservations": true, "waitForGraph": true}})",
+         R"({"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "planning": {"reservations": true}})"})
+        expect(fault({"test-environment"}, {{"a", settings}}),
+               "variants.a.planning.reservations needs path planning, waitForGraph and "
+               "geometry.guaranteedAvoidance");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"reservations": true, "planOnly": true}})"}}),
+           "variants.a.planning.planOnly and reservations exclude each other");
+    for (const auto *mutation : {R"("none")", "true"})
+        expect(fault({"test-environment"},
+                     {{"a", std::string(R"({"planning": {"reservationMutation": )") + mutation + "}}"}}),
+               "variants.a.planning.reservationMutation must be \"ignore_others\"");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"reservationMutation": "ignore_others"}})"}}),
+           "variants.a.planning.reservationMutation needs reservations");
+    expect(fault({"test-environment"}, {{"a", R"({"planning": {"demandParking": "on"}})"}}),
+           "variants.a.planning.demandParking must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"planning": {"waitForGraph": 1}})"}}),
            "variants.a.planning.waitForGraph must be true or false");
     expect(fault({"test-environment"}, {{"a", R"({"planning": {"detourClearance": null}})"}}),
@@ -370,6 +393,31 @@ TEST_CASE("a variant's transform turns, moves or relabels the floor of each of i
     check_same(shuffled, results[7]);
 }
 
+TEST_CASE("shifted starts are the same for every variant of a seed, turned or relabeled with the floor") {
+    const auto bench =
+        adapter({"test-environment"},
+                {{"improved", R"({"transform": {"shiftStarts": 0.02}})"},
+                 {"zero", R"({"transform": {"shiftStarts": 0}})"},
+                 {"turned", R"({"transform": {"shiftStarts": 0.02, "rotate": 180}})"},
+                 {"reversed", R"({"transform": {"shiftStarts": 0.02, "relabel": "reverse"}})"},
+                 {"reciprocal", R"({"transform": {"shiftStarts": 0.02}, "profile": "reciprocal"})"}},
+                15);
+    const auto &floor = bench.floors()[0].blueprint;
+    const auto &variants = bench.variants();
+    CHECK(variants[1].transform.identity());
+    const auto shifted = with_shifted_starts(floor, 0.02f, 3);
+    CHECK(variants[0].transform.of(floor, 3) == shifted);
+    CHECK(variants[4].transform.of(floor, 3) == shifted);
+    CHECK(variants[2].transform.of(floor, 3) == transformed(shifted, {2, {}, {}}));
+    CHECK(variants[3].transform.of(floor, 3) ==
+          transformed(shifted, {0, {}, reversed_order(floor.movers.size())}));
+    const auto run = bench.run({.variant = 0, .scenario = 0, .seed = 3}, std::nullopt);
+    check_same(run, run_motion(shifted, 3, variants[0].settings,
+                               {.ticks = bench.ticks(variants[0]), .check_invariants = true}));
+    CHECK(run.acceleration_change !=
+          bench.run({.variant = 1, .scenario = 0, .seed = 3}, std::nullopt).acceleration_change);
+}
+
 TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal run_motion()'s") {
     const auto bench = adapter({"test-environment"},
                                {{"improved", "{}"}, {"reciprocal", R"({"profile": "reciprocal"})"}}, 15);
@@ -456,7 +504,7 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     bench.write_values(out, result);
     CHECK(out.str() ==
           "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,0,0,0,0,0,0,0,0,,0,0,0,0,0,0,0,0,0,0"
-          ",0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0");
+          ",0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0");
     CHECK_FALSE(bench.violation(result));
     result.safety_cuts = 9;
     result.negligible_cuts = 4;
@@ -496,7 +544,7 @@ TEST_CASE("the result columns follow the compared header and write the movement 
                                .start_taken = 24,
                                .goal_taken = 25,
                                .no_route = 26,
-                               .by_cause = {0, 31, 32, 33, 34, 35},
+                               .by_cause = {0, 31, 32, 33, 34, 35, 40},
                                .extend_failed = 36,
                                .start_tight = 37,
                                .goal_tight = 38,
@@ -511,7 +559,7 @@ TEST_CASE("the result columns follow the compared header and write the movement 
     CHECK(out.str() == "3,0,0,1.0000000001,0,0,0,0,0,0,0,0,300,9,4,230.4,0.3,333.375,2,0,1,812,3,2,1,11,5,"
                        "0.10000000000000001,2.5,1.125,16,7,12.5,7,2,3.25,4,1,1.5,0.1,0.2,0.25,0.3,0.4,0.5,"
                        "21,22,23,24,25,26,27,28,4,24.5"
-                       ",21,22,23,24,25,26,28,27,1.5,2.5,0.5,31,32,33,34,35,36,37,38,39");
+                       ",21,22,23,24,25,26,28,27,1.5,2.5,0.5,31,32,33,34,35,40,36,37,38,39");
     CHECK(bench.violation(result) ==
           "overlap 2, conservation 1, first overlap at tick 812: 1 pair touching with SAFETY STOP on");
     std::size_t columns = 1, values = 1;
@@ -673,87 +721,47 @@ TEST_CASE("the comparison's metrics are read from a line of runs.csv at each var
     const std::vector<std::string> variants{"default", "fine"};
     const BenchMetrics metrics(variants, std::vector<std::string>{"{}", R"({"stepsPerSecond": 800})"});
     const auto line = [](const std::string &variant) {
-        return std::vector<std::string>{variant,
-                                        "test-environment",
-                                        "1",
-                                        "18",
-                                        "3",
-                                        "100",
-                                        "2.5",
-                                        "1",
-                                        "4",
-                                        "0",
-                                        "0",
-                                        "0",
-                                        "6",
-                                        "2",
-                                        "50",
-                                        "72000",
-                                        "57",
-                                        "7",
-                                        "150",
-                                        "36",
-                                        "720",
-                                        "0",
-                                        "0",
-                                        "1",
-                                        "9000",
-                                        "10",
-                                        "20",
-                                        "40",
-                                        "400",
-                                        "60",
-                                        "1.5",
-                                        "4.25",
-                                        "1.125",
-                                        "16",
-                                        "7",
-                                        "12.5",
-                                        "7",
-                                        "2",
-                                        "3.25",
-                                        "4",
-                                        "1",
-                                        "1.5",
-                                        "0.1",
-                                        "0.2",
-                                        "0.25",
-                                        "0.3",
-                                        "0.4",
-                                        "0.5",
-                                        "1",
-                                        "2",
-                                        "3",
-                                        "4",
-                                        "5",
-                                        "6",
-                                        "7",
-                                        "8",
-                                        "4",
-                                        "24.5",
-                                        "21",
-                                        "22",
-                                        "23",
-                                        "24",
-                                        "25",
-                                        "26",
-                                        "28",
-                                        "27",
-                                        "1.5",
-                                        "2.5",
-                                        "0.5",
-                                        "31",
-                                        "32",
-                                        "33",
-                                        "34",
-                                        "35",
-                                        "36",
-                                        "37",
-                                        "38",
-                                        "39",
-                                        "250",
-                                        "288000",
-                                        "kinetra_bench run x.json"};
+        return std::vector<std::string>{variant,  "test-environment",
+                                        "1",      "18",
+                                        "3",      "100",
+                                        "2.5",    "1",
+                                        "4",      "0",
+                                        "0",      "0",
+                                        "6",      "2",
+                                        "50",     "72000",
+                                        "57",     "7",
+                                        "150",    "36",
+                                        "720",    "0",
+                                        "0",      "1",
+                                        "9000",   "10",
+                                        "20",     "40",
+                                        "400",    "60",
+                                        "1.5",    "4.25",
+                                        "1.125",  "16",
+                                        "7",      "12.5",
+                                        "7",      "2",
+                                        "3.25",   "4",
+                                        "1",      "1.5",
+                                        "0.1",    "0.2",
+                                        "0.25",   "0.3",
+                                        "0.4",    "0.5",
+                                        "1",      "2",
+                                        "3",      "4",
+                                        "5",      "6",
+                                        "7",      "8",
+                                        "4",      "24.5",
+                                        "21",     "22",
+                                        "23",     "24",
+                                        "25",     "26",
+                                        "28",     "27",
+                                        "1.5",    "2.5",
+                                        "0.5",    "31",
+                                        "32",     "33",
+                                        "34",     "35",
+                                        "40",     "36",
+                                        "37",     "38",
+                                        "39",     "250",
+                                        "288000", "kinetra_bench run x.json"};
     };
     const auto at_default = metrics.values(line("default"));
     REQUIRE(at_default.size() == BenchMetrics::metrics.size());
