@@ -940,6 +940,41 @@ TEST_CASE("A rider who slid against a wall or a low step is not wrung at the wai
     check_slide(0.4f, {0.5f, 0.5f, 0}, {{-3.368f, 0.42f}, {-3.396f, 0.49f}});
 }
 
+TEST_CASE("A head that is clear of the walls stays clear while the rider slides into a corner") {
+    auto other = block(2);
+    other.place = {-4, 4};
+    const auto place = park_scene({ground(), block(2), other});
+    constexpr float stopped_by_the_wall = -2.2f;
+    const auto check_slide = [&](float x, float lean, Vec3 velocity) {
+        for (const auto footing : footings)
+            for (int turn = 0; turn < turns; ++turn) {
+                CAPTURE(x);
+                CAPTURE(turn);
+                CAPTURE(static_cast<int>(footing));
+                auto state = lean > 0 ? leaning_on(place.scene, {x, 0}, lean, turn)
+                                      : standing_on(place.scene, {x, 0}, turn);
+                Figure figure(place.scene, state, footing);
+                state.stance = Stance::fallen;
+                state.board.velocity = velocity;
+                figure.hold(state, 1);
+                REQUIRE(distance_to(place.scene, figure.pose().at(Joint::head)) > body::head_radius);
+                float nearest = 1000;
+                for (int i = 0; i < feel::ticks_per_second; ++i) {
+                    const Vec3 moved = velocity * feel::tick_seconds;
+                    auto &board = state.board.position;
+                    if (board.x + moved.x <= stopped_by_the_wall)
+                        board.x += moved.x;
+                    board.y += moved.y;
+                    figure.hold(state, 1);
+                    nearest = std::min(nearest, distance_to(place.scene, figure.pose().at(Joint::head)));
+                }
+                CHECK(nearest > 0);
+            }
+    };
+    check_slide(-3, 0.5f, {3, 2, 0});
+    check_slide(-3.2f, 0, {2, 0.5f, 0});
+}
+
 TEST_CASE("Both feet stay planted in every way to ride and with every grab, however the board is turned") {
     const auto place = park_scene({ground()});
     const std::array board_turns{kinetra::Quaternion{}, kinetra::rotation_about({0, 1, 0}, 1.4f),
