@@ -272,13 +272,17 @@ bool Riders::looks_free(const Planned &rider, Vec2 from, Vec2 to, float speed, s
 std::optional<Plan> Riders::plan_escape(const Planned &rider, Vec2 place, std::uint64_t leaves) {
     Plan plan{.speed = kinetra::uniform_between(random_, 1, 4)};
     plan.seconds = kinetra::uniform_between(random_, 1.5f, 3);
-    auto goal = lines_.resting_place(place, escape_reach, random_);
-    for (int look = 1; goal && look < most_looks && !looks_free(rider, place, *goal, plan.speed, leaves);
-         ++look)
-        goal = lines_.resting_place(place, escape_reach, random_);
-    if (!goal)
+    const auto places = lines_.resting_places(place, escape_reach);
+    if (places.empty())
         return std::nullopt;
-    plan.route = lines_.route(place, *goal);
+    const auto draw = [this, &places] {
+        const int drawn = kinetra::uniform_index(random_, static_cast<int>(places.size()));
+        return places[static_cast<std::size_t>(drawn)];
+    };
+    Vec2 goal = draw();
+    for (int look = 1; look < most_looks && !looks_free(rider, place, goal, plan.speed, leaves); ++look)
+        goal = draw();
+    plan.route = lines_.route(place, goal);
     if (plan.route.empty())
         return std::nullopt;
     return plan;

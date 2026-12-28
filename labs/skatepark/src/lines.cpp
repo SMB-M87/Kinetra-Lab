@@ -102,8 +102,10 @@ void Lines::find_level_ground(const ParkScene &whole) {
     grid_.weights(weights);
     std::vector<Vec2> places;
     std::vector<float> ups;
+    level_at_.assign(static_cast<std::size_t>(count), -1);
     for (const int cell : open)
         if (const Vec2 place = origin_ + grid_.center(cell); level(place)) {
+            level_at_[static_cast<std::size_t>(cell)] = static_cast<int>(places.size());
             places.push_back(place);
             ups.push_back(at(cell).up);
         }
@@ -166,6 +168,9 @@ bool Lines::level(Vec2 place) const {
 }
 
 std::optional<std::uint32_t> Lines::region(Vec2 place) const {
+    if (const int cell = grid_.cell(on_grid(place)); cell >= 0)
+        if (const int at = level_at_[static_cast<std::size_t>(cell)]; at >= 0)
+            return level_[static_cast<std::size_t>(at)].region;
     const auto *near = nearest_level(place);
     return near ? std::optional(near->region) : std::nullopt;
 }
@@ -201,15 +206,13 @@ Vec2 Lines::ahead(Vec2 place, std::vector<Vec2> &route, float sight) const {
     return origin_ + target;
 }
 
-std::optional<Vec2> Lines::resting_place(Vec2 near, float reach, std::mt19937 &random) const {
+std::vector<Vec2> Lines::resting_places(Vec2 near, float reach) const {
     const auto here = region(near);
     std::vector<Vec2> places;
     for (const auto &level : level_)
         if (level.region == here && level.up >= flat_enough && kinetra::distance(level.place, near) <= reach)
             places.push_back(level.place);
-    if (places.empty())
-        return std::nullopt;
-    return places[static_cast<std::size_t>(kinetra::uniform_index(random, static_cast<int>(places.size())))];
+    return places;
 }
 
 std::vector<Vec2> Lines::straight_on(Vec2 from, Vec2 way) const {

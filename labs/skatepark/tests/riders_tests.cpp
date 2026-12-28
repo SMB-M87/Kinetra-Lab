@@ -4,10 +4,16 @@
 #include "skatepark/offers.h"
 
 #include <kinetra/simulation/math.h>
+#include <kinetra/simulation/random.h>
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
+#include <optional>
+#include <random>
 #include <ranges>
 #include <set>
+#include <vector>
 
 using namespace skatepark;
 using namespace skatepark::testing;
@@ -1126,6 +1132,78 @@ TEST_CASE("Whether any line starts from a floor is told floor by floor, for the 
     }
     const Park nothing{};
     CHECK_FALSE(Lines(nothing, park_scene(nothing)).any_from({0, 0}));
+}
+
+TEST_CASE("A place belongs to the floor of the level place nearest to it, on a floor and beside it") {
+    auto left = ground(8, 6), right = ground(7, 9);
+    left.place = {-4.6f, 0.3f};
+    right.place = {4.1f, -0.5f};
+    const Park park{left, right, offered(PartKind::pad, left.place)};
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    struct Floor {
+        std::optional<std::uint32_t> region;
+        std::vector<kinetra::Vec2> places;
+    };
+    std::vector<Floor> floors;
+    for (const kinetra::Vec2 on_it : {kinetra::Vec2{-7.5f, 0.3f}, right.place, left.place}) {
+        floors.push_back({lines.region(on_it), lines.resting_places(on_it, 40)});
+        REQUIRE_FALSE(floors.back().places.empty());
+        REQUIRE(std::ranges::count(floors, floors.back().region, &Floor::region) == 1);
+    }
+    std::mt19937 random(1619);
+    int beside = 0;
+    for (int i = 0; i < 1000; ++i) {
+        const float x = kinetra::uniform_between(random, -12, 12);
+        const kinetra::Vec2 place{x, kinetra::uniform_between(random, -8, 8)};
+        CAPTURE(place.x);
+        CAPTURE(place.y);
+        float least = std::numeric_limits<float>::max(), second = least;
+        std::optional<std::uint32_t> nearest;
+        for (const auto &floor : floors) {
+            float away = std::numeric_limits<float>::max();
+            for (const auto &there : floor.places)
+                away = std::min(away, kinetra::distance(there, place));
+            if (away < least)
+                nearest = floor.region;
+            second = std::min(second, std::max(away, least));
+            least = std::min(least, away);
+        }
+        beside += !lines.level(place);
+        if (second - least > 0.001f)
+            CHECK(lines.region(place) == nearest);
+    }
+    CHECK(beside > 100);
+}
+
+TEST_CASE(
+    "The places to rest are level, on the same floor and within reach, the ways straight on among them") {
+    auto next = ground(8, 8);
+    next.place = {9, 0};
+    const Park park{ground(8, 8), next, offered(PartKind::pad, {-1, 0})};
+    REQUIRE(park_problems(park).empty());
+    const Lines lines(park, park_scene(park));
+    const kinetra::Vec2 from{2.5f, 1.5f};
+    REQUIRE(lines.level(from));
+    const auto places = lines.resting_places(from, 5);
+    REQUIRE_FALSE(places.empty());
+    for (const auto &place : places) {
+        CAPTURE(place.x);
+        CAPTURE(place.y);
+        CHECK(kinetra::distance(place, from) <= 5);
+        CHECK(lines.level(place));
+        CHECK(lines.region(place) == lines.region(from));
+    }
+    int ways = 0;
+    for (const kinetra::Vec2 way : {kinetra::Vec2{1, 0}, {0, 1}})
+        for (const auto &goal : lines.straight_on(from, way)) {
+            CHECK(std::ranges::find(places, goal) != places.end());
+            ++ways;
+        }
+    CHECK(ways > 0);
+    CHECK(lines.resting_places({200, 0}, 5).empty());
+    const Park nothing{};
+    CHECK(Lines(nothing, park_scene(nothing)).resting_places({0, 0}, 5).empty());
 }
 
 TEST_CASE("Riders who start on a bare floor stay on it, also when the floor next to it has a part to ride") {
