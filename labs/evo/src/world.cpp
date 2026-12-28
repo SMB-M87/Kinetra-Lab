@@ -343,6 +343,8 @@ void validate(const WorldSettings &s) {
     }
     if (s.bonds.two_parents && !s.bonds.on)
         throw std::invalid_argument("Two parents choose each other by their bonds: bonds must be on");
+    if (s.bonds.acts.any() && !s.bonds.on)
+        throw std::invalid_argument("What creatures do for each other needs their bonds: bonds must be on");
     if (s.bonds.on) {
         validate(s.bonds);
         if (ticks_per_second(s) == 0)
@@ -419,6 +421,10 @@ float split_energy(const Creature &creature, const WorldSettings &settings) {
     return settings.bonds.two_parents && creature.role == Role::grazer
                ? std::max(enough, full_share * most_energy(creature, settings))
                : enough;
+}
+
+float newborn_energy(const Creature &creature, const WorldSettings &settings) {
+    return settings.birth_energy * scale_of(creature.body).mass;
 }
 
 float flesh_of(const Creature &creature, const WorldSettings &settings) {
@@ -908,6 +914,8 @@ std::optional<World::Errand> World::errand_near(const Creature &creature, Places
     if (const auto errand = settle_target(creature, settings_.sense.radii * settings_.creature_radius);
         errand && !walled_off(creature.position, errand->at))
         return errand;
+    if (const auto partner = way_to_partner(creature))
+        return Errand{*partner};
     const bool hunter = creature.role == Role::hunter;
     std::optional<Errand> attractor;
     float nearest = smell;
@@ -950,11 +958,13 @@ Senses World::senses_near(const Creature &creature, std::optional<std::uint32_t>
     std::vector<Neighbor> own_near;
     auto &near = places ? places->near : own_near;
     near.clear();
+    const auto &acts = settings_.bonds.acts;
     const auto consider = [&](std::size_t index) {
         const auto &other = creatures_[index];
         if (&other != &creature && kinetra::distance(other.position, creature.position) < within)
             near.push_back({other.position, radius_of(other), other.role == Role::hunter, other.action.call,
-                            other.id, other.velocity, other.tribe == creature.tribe});
+                            other.id, other.velocity, other.tribe == creature.tribe,
+                            acts.calls && other.action.call > 0 && close_to(creature, other)});
     };
     if (places) {
         const auto self = static_cast<std::size_t>(&creature - creatures_.data());
@@ -1078,8 +1088,7 @@ void World::decide() {
         creature.wears_road = roads_ && places_.heads_home && !in_camp(creature.position);
         creature.action = creature.learned.decide(
             creature.felt, creature.mind, mood_of(creature.temperament, settings_.diligence), creature.seen);
-        if (creature.handicap == Handicap::mute)
-            creature.action.call = 0;
+        creature.action.call = call_of(creature, creature.action.call);
     }
     carried_counted_ = false;
     if (settings_.imitation_rate > 0)
@@ -2022,8 +2031,11 @@ void World::BreedAndDie::run(World &world) const {
 
 void World::GetToKnow::run(World &world) const {
     if (world.settings_.bonds.on &&
-        (world.ticks_ + 1) % static_cast<std::uint64_t>(ticks_per_second(world.settings_)) == 0)
+        (world.ticks_ + 1) % static_cast<std::uint64_t>(ticks_per_second(world.settings_)) == 0) {
         world.meet();
+        if (world.settings_.bonds.acts.shares)
+            world.share();
+    }
 }
 
 void World::GrowFood::run(World &world) const {

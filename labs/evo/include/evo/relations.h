@@ -39,6 +39,7 @@ struct Relations {
     std::vector<std::uint32_t> children;
     std::vector<Acquaintance> known;
 };
+const Creature *partner_of(const World &world, const Creature &creature);
 Relations relations_of(const World &world, const Creature &creature);
 
 enum class LinkKind : std::uint8_t { family, known, bond };

@@ -19,6 +19,7 @@ struct Neighbor {
     std::optional<std::uint32_t> id{};
     kinetra::Vec2 velocity{};
     bool kin{};
+    bool close{};
 };
 
 struct Sensor {

@@ -41,6 +41,12 @@ inline Brain steady(float forward, float left) {
     return Brain(genome);
 }
 
+inline Founder calling(float bias) {
+    Genome genome{};
+    genome[(senses::count + 1) * hidden_count + 2 * (hidden_count + 1) + hidden_count] = bias;
+    return {Brain(genome), 0};
+}
+
 inline WorldSettings bare(int grazers, int hunters) {
     WorldSettings settings;
     settings.half_extents = {12, 10};

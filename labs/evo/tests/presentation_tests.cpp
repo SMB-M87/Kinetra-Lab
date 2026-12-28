@@ -353,6 +353,54 @@ TEST_CASE("the brain panel draws a line to the object a mind attends to most, an
     CHECK(count_in({box.min.x + 190, box.min.y + 27 + 13}, 4) == 0);
 }
 
+TEST_CASE(
+    "the CALL square of the whole brain and of LAB shows the call the creature makes: full to a friend, "
+    "none by a mute one, and of every other the brain's own (#638)") {
+    kinetra::Runtime runtime("Evo call squares", 900, 600);
+    runtime.reader().read_back(true);
+    const auto draws = [&](bool calls_friends, evo::Handicap handicap, float bias, float value) {
+        CAPTURE(calls_friends);
+        CAPTURE(bias);
+        CAPTURE(value);
+        auto founder = evo::testing::calling(bias);
+        founder.handicap = handicap;
+        auto settings = evo::testing::choosing(2, 2);
+        settings.bonds.acts.calls = calls_friends;
+        evo::World world(settings, 1, std::vector{founder});
+        world = evo::testing::with_creature_at(world, 0, {-4, 0});
+        world = evo::testing::with_creature_at(world, 1, {4, 0});
+        world = evo::testing::befriended(world, {{1, 2}});
+        world.tick();
+        auto session = evo::create_session(world);
+        auto &application = session->application();
+        application.statistics = false;
+        application.time().set_paused(true);
+        application.follow(1);
+        kinetra::SyntheticInput input;
+        for (const bool lab : {false, true}) {
+            CAPTURE(lab);
+            application.set_view(lab ? evo::View::lab : evo::View::play);
+            application.debug = !lab;
+            for (int frame = 0; frame < 2; ++frame) {
+                REQUIRE(runtime.poll(false));
+                session->advance(0, input.next_frame(), runtime.camera);
+                session->render(runtime);
+            }
+            const auto card = kinetra_lab::testing::rect_of(*session, "evo.brain.call");
+            REQUIRE(card);
+            const Vec2 square{lab ? card->left() + 4 : card->center().x, card->top() + 4};
+            CHECK(is_color(pixel_at(runtime, runtime.camera.screen_to_world(square)),
+                           evo::signed_color(value)));
+        }
+    };
+    constexpr float loud = 1e9f;
+    draws(true, evo::Handicap::none, -loud, 1);
+    draws(true, evo::Handicap::mute, loud, 0);
+    draws(false, evo::Handicap::mute, -loud, 0);
+    draws(false, evo::Handicap::none, -loud, -1);
+    draws(false, evo::Handicap::none, loud, 1);
+}
+
 TEST_CASE("the brain panel flashes a mind's surprise with reward on: green when better than expected") {
     kinetra::Runtime runtime("Evo reward", 1280, 800);
     runtime.reader().read_back(true);

@@ -11,6 +11,7 @@
 #include <bit>
 #include <charconv>
 #include <cmath>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -146,11 +147,13 @@ template <class Counts, class Visit> void each_count(Counts &tally, bool with_ha
            useful_wedges, gathered, delivered, tries, found, fires_lit, huts, fields, carts, sown, ripened,
            kilns, smelted, engines, engine_sown, smothered, mines, mined, scattered, hand_fires, hand_stones,
            hand_wood, droughts, floods, hand_hunters, nights, night_hunters, crossings, newcomers, stores,
-           hauls, hauled] = tally;
+           hauls, hauled, to_kin, to_friends] = tally;
     static_cast<void>(newcomers);
     static_cast<void>(stores);
     static_cast<void>(hauls);
     static_cast<void>(hauled);
+    static_cast<void>(to_kin);
+    static_cast<void>(to_friends);
     static_cast<void>(crossings);
     static_cast<void>(nights);
     static_cast<void>(night_hunters);
@@ -1075,7 +1078,7 @@ template <class Settings, class Visit> void each_bond_number(Settings &bonds, Vi
     visit("bond", bonds.bond);
 }
 
-constexpr std::string_view two_parents_key = "two_parents";
+constexpr std::string_view two_parents_key = "two_parents", acts_key = "acts";
 
 void put_bonds(std::ostream &out, const BondSettings &bonds, bool with_layers) {
     Row row(out, "bonds");
@@ -1083,6 +1086,8 @@ void put_bonds(std::ostream &out, const BondSettings &bonds, bool with_layers) {
     each_bond_number(bonds, [&](std::string_view key, float value) { row.word(key).real(value); });
     if (bonds.two_parents)
         row.word(two_parents_key).real(bonds.preference_drift);
+    if (bonds.acts.any())
+        row.word(acts_key).word(acts_name(bonds.acts));
 }
 
 BondSettings bonds_of(std::istream &in, bool &with_layers) {
@@ -1095,18 +1100,45 @@ BondSettings bonds_of(std::istream &in, bool &with_layers) {
             line.refuse("is not the bonds' '" + std::string(key) + "'");
         value = line.real();
     });
-    if (line.more()) {
-        if (line.word() != two_parents_key)
-            line.refuse("is not '" + std::string(two_parents_key) + "'");
+    auto key = line.more() ? line.word() : std::string();
+    if (key == two_parents_key) {
         bonds.two_parents = true;
         bonds.preference_drift = line.real();
+        key = line.more() ? line.word() : std::string();
     }
+    if (key == acts_key) {
+        const auto names = line.word();
+        const auto acts = acts_named(names);
+        if (!acts || acts_name(*acts) != names)
+            line.refuse("names no acts: '" + names + "'");
+        bonds.acts = *acts;
+    } else if (!key.empty()) {
+        line.refuse("is not '" + std::string(bonds.two_parents ? acts_key : two_parents_key) + "'");
+    }
+    if (line.more())
+        line.refuse("follows the last of the bonds: '" + line.word() + "'");
     try {
         validate(bonds);
     } catch (const std::invalid_argument &error) {
         record::refuse(kind, error.what());
     }
     return bonds;
+}
+
+void put_gifts(std::ostream &out, const Tally &tally) {
+    Row row(out, "gifts");
+    for (const auto &gifts : {tally.to_kin, tally.to_friends})
+        row.whole(gifts.count).time(gifts.energy);
+}
+
+void gifts_of(std::istream &in, Tally &tally) {
+    Line line(in, "gifts");
+    for (auto *gifts : {&tally.to_kin, &tally.to_friends}) {
+        gifts->count = line.whole();
+        gifts->energy = line.time();
+        if (!std::isfinite(gifts->energy) || gifts->energy < 0 || (gifts->count > 0) != (gifts->energy > 0))
+            line.refuse("is no count of gifts and their energy");
+    }
 }
 
 bool acquainted(const Creature &creature) {
@@ -1210,7 +1242,6 @@ void put_carried_generations(std::ostream &out, std::span<const Creature> creatu
 void carried_generations_of(std::istream &in, std::span<Creature> creatures) {
     const auto many = count_of(in, "carried_generations");
     const auto living = [&](std::uint32_t id) { return std::ranges::find(creatures, id, &Creature::id); };
-    std::vector<std::span<Creature>::iterator> children;
     for (std::size_t at = 0; at < many; ++at) {
         Line line(in, "carried");
         const auto child = living(line.as<std::uint32_t>(most32));
@@ -1221,13 +1252,18 @@ void carried_generations_of(std::istream &in, std::span<Creature> creatures) {
         if (carried == 0 || carried >= child->generation)
             line.refuse("is no generation below that of the creature");
         child->carried_generation = carried;
-        children.push_back(child);
     }
-    for (const auto child : children)
-        if (const auto carrier = living(child->parent);
-            carrier != creatures.end() && child->carried_generation != carrier->carried_generation + 1)
-            record::refuse(kind, "creature " + std::to_string(child->id) +
+    std::map<std::uint32_t, std::uint32_t> carried_by;
+    for (const auto &child : creatures) {
+        if (child.role != Role::grazer || child.parent == child.id)
+            continue;
+        const auto carrier = living(child.parent);
+        const auto sibling = carried_by.try_emplace(child.parent, child.carried_generation).first;
+        if (child.carried_generation != sibling->second ||
+            (carrier != creatures.end() && child.carried_generation != carrier->carried_generation + 1))
+            record::refuse(kind, "creature " + std::to_string(child.id) +
                                      " is not one generation below the parent that carried it");
+    }
 }
 
 PlantsState plants_of(std::istream &in, float square_size, float cell_size) {
@@ -1469,6 +1505,8 @@ void World::write(std::ostream &out, bool as_shown) const {
         put_second_parents(out, creatures_);
         put_carried_generations(out, creatures_);
     }
+    if (settings_.bonds.acts.shares)
+        put_gifts(out, tally_);
     if (with_bonds)
         put_acquaintances(out, creatures_);
     for (const auto *stream : {&placement_, &mutation_, &exploration_, &tool_choice_, &discovery_, &trait_})
@@ -1693,6 +1731,9 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         settings.bonds.two_parents = true;
         settings.bonds.preference_drift = rules.bonds.preference_drift;
     }
+    const auto held_acts = version >= bonds_version ? settings.bonds.acts : BondActs{};
+    if (!held_acts.any())
+        settings.bonds.acts = rules.bonds.acts;
     if (with_layers) {
         layers = layers_of(in);
         if (settings.ecology == Ecology::flow)
@@ -1797,6 +1838,8 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         second_parents_of(in, creatures);
         carried_generations_of(in, creatures);
     }
+    if (held_acts.shares)
+        gifts_of(in, tally);
     if (version >= bonds_version)
         acquaintances_of(in, next_id, creatures);
     if (next_patch >= std::max<std::size_t>(patches.size(), 1))

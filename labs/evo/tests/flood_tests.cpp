@@ -717,3 +717,36 @@ TEST_CASE("the hand's FLOOD shows its reach and its time, refuses with its reaso
     application.touch(evo::HandTool::flood, {-20, 0});
     CHECK(application.world().tally().floods == 1);
 }
+
+TEST_CASE("nobody walks to a partner across the water or in it, and a world with a flood and every act is "
+          "stored with both (#638, #694)") {
+    auto settings = evo::testing::choosing(2, 2);
+    settings.rest_cost = 0;
+    settings.bonds.acts = {true, true, true};
+    settings.flood_radius = 1;
+    settings.flood_seconds = 2;
+    const Vec2 partner{5, 0};
+    auto world = standing(settings, {{0, 0}, partner});
+    world = evo::testing::befriended(evo::testing::with_energy(world, 0, 4.1f), {{1, 2}});
+    const auto goal = [](const evo::World &seen) { return seen.goal_of(seen.creatures()[0]); };
+    REQUIRE(goal(world) == partner);
+    for (const Vec2 center : {Vec2{2.5f, 0}, partner}) {
+        CAPTURE(center.x);
+        auto flooded = world;
+        REQUIRE(flooded.start_flood(center));
+        CHECK_FALSE(goal(flooded).has_value());
+    }
+    auto beside = world;
+    REQUIRE(beside.start_flood({2.5f, 1.6f}));
+    CHECK(goal(beside) == partner);
+
+    const auto dry = stored(world);
+    CHECK(dry.find("flood") == std::string::npos);
+    REQUIRE(world.start_flood({2.5f, 0}));
+    run(world, 50);
+    const auto text = stored(world);
+    CHECK(text.find("flood_ticks 70 ") != std::string::npos);
+    CHECK(text.find("near,share,call") != std::string::npos);
+    CHECK(text.find("\ngifts ") != std::string::npos);
+    evo::testing::restore_and_compare(world, settings, 2, [](bool same) { REQUIRE(same); });
+}

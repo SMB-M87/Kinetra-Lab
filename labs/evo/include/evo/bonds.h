@@ -2,10 +2,22 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace evo {
+
+struct BondActs {
+    bool stays_near{}, shares{}, calls{};
+    bool any() const { return stays_near || shares || calls; }
+    bool operator==(const BondActs &) const = default;
+};
+
+std::string acts_name(const BondActs &acts);
+std::optional<BondActs> acts_named(std::string_view names);
 
 struct BondSettings {
     bool on{false};
@@ -15,6 +27,7 @@ struct BondSettings {
     float bond{0.5f};
     bool two_parents{false};
     float preference_drift{0.1f};
+    BondActs acts{};
 };
 
 void validate(const BondSettings &settings);
