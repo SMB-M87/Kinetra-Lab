@@ -181,7 +181,7 @@ std::optional<kinetra::Vec2> World::way_to_partner(const Creature &creature) con
     const float radii =
         creature.handicap == Handicap::deaf ? settings_.sense.radii : settings_.sense.hearing_radii;
     if (!partner || kinetra::distance(creature.position, partner->position) <= bonds.reach ||
-        !in_range(creature, *partner, radii) || walled_off(creature.position, partner->position))
+        !in_range(creature, *partner, radii) || blocked(creature.position, partner->position))
         return std::nullopt;
     return partner->position;
 }
