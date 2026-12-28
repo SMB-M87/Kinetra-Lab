@@ -1937,32 +1937,69 @@ TEST_CASE("the name of a line stays whole over a body that lies behind it, in 3D
     a_lines_name_lies_over_a_body(scene_views[2].view);
 }
 
-TEST_CASE(
-    "BONDS draws its lines in every view, a bond wider than an acquaintance, and none in a world without "
-    "bonds (#638)") {
+namespace {
+struct Lines {
+    Picture without, with;
+    int pixels() const { return changed_in_the_world(with, without); }
+};
+
+Lines lines_of_bonds(Window &window, const evo::World &world, SceneView view) {
+    Played played(world, view);
+    played.pause();
+    auto &application = played.application();
+    application.set_view(evo::View::lab);
+    for (const auto layer : evo::see_layers)
+        if (application.sees(layer))
+            application.toggle(layer);
+    played.look_at({1, 1}, 60);
+    Lines lines{.without = played.picture(window.runtime), .with = {}};
+    application.toggle(evo::SeeLayer::bonds);
+    lines.with = played.picture(window.runtime);
+    application.toggle(evo::SeeLayer::bonds);
+    CHECK(played.picture(window.runtime) == lines.without);
+    return lines;
+}
+}
+
+TEST_CASE("BONDS draws its lines in every view, a bond wider than any acquaintance (#638)") {
     Window window;
     const auto strangers = evo::testing::family_and_friends(true, 2),
-               friends = evo::testing::family_and_friends(true, 12),
-               without = evo::testing::family_and_friends(false, 2);
+               friends = evo::testing::family_and_friends(true, 12);
     for (const auto &[view_name, view] : scene_views) {
         CAPTURE(view_name);
-        const auto drawn = [&](const evo::World &world) {
-            Played played(world, view);
-            played.pause();
-            auto &application = played.application();
-            application.set_view(evo::View::lab);
-            for (const auto layer : evo::see_layers)
-                if (application.sees(layer))
-                    application.toggle(layer);
-            played.look_at({1, 1}, 60);
-            const auto bare = played.picture(window.runtime);
-            CHECK(played.picture(window.runtime) == bare);
-            application.toggle(evo::SeeLayer::bonds);
-            return changed_in_the_world(played.picture(window.runtime), bare);
-        };
-        const int thin = drawn(strangers), thick = drawn(friends);
+        const int thin = lines_of_bonds(window, strangers, view).pixels(),
+                  thick = lines_of_bonds(window, friends, view).pixels();
         CHECK(thin > 100);
-        CHECK(thick > 1.5 * thin);
-        CHECK(drawn(without) == 0);
+        CHECK(thick > 2.5 * thin);
+    }
+}
+
+TEST_CASE("in every view BONDS joins a parent and its child in gold, and draws nothing in a world without "
+          "bonds (#638)") {
+    Window window;
+    auto settings = evo::testing::calm(1, 2);
+    settings.bodies = false;
+    settings.mutation_chance = 0;
+    settings.bonds.on = true;
+    auto family = evo::testing::with_a_birth(settings);
+    evo::testing::run(family, 1);
+    REQUIRE(family.creatures().size() == 2);
+    family = evo::testing::with_creature_at(family, 0, {0, 0});
+    family = evo::testing::with_creature_at(family, 1, {2, 2});
+    family = evo::testing::with_age(family, 1, 60);
+    const auto without = evo::testing::family_and_friends(false, 2);
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        const auto lines = lines_of_bonds(window, family, view);
+        int gold = 0;
+        for (std::size_t at = 0; at < lines.with.size(); at += 4) {
+            const auto more = [&](std::size_t part) {
+                return int(lines.with[at + part]) - int(lines.without[at + part]);
+            };
+            gold += more(0) > more(1) && more(1) > 2 * more(2) && more(1) > 40;
+        }
+        CHECK(gold > 80);
+        CHECK(2 * gold > lines.pixels());
+        CHECK(lines_of_bonds(window, without, view).pixels() == 0);
     }
 }
