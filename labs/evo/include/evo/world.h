@@ -1,5 +1,6 @@
 #pragma once
 
+#include "evo/bonds.h"
 #include "evo/brain.h"
 #include "evo/carcass.h"
 #include "evo/climate.h"
@@ -135,6 +136,7 @@ struct WorldSettings {
     GrowthSettings growth{};
     RoadSettings roads{};
     StoreSettings stores{};
+    BondSettings bonds{};
     float imitation_rate{0};
     float experience_rate{0};
     float reward_rate{0};
@@ -223,6 +225,8 @@ struct Creature {
     std::int32_t grains{};
     std::optional<std::uint32_t> heard_from{};
     std::optional<Haul> haul{};
+    std::vector<Acquaintance> known{};
+    std::uint32_t eaten_at_round{};
 };
 
 float youth_of(const Creature &creature, const WorldSettings &settings);
@@ -304,6 +308,9 @@ class World {
     struct BreedAndDie {
         void run(World &world) const;
     };
+    struct GetToKnow {
+        void run(World &world) const;
+    };
     struct GrowFood {
         void run(World &world) const;
     };
@@ -333,9 +340,10 @@ class World {
     };
 
   public:
-    using TickPipeline = kinetra::Pipeline<World, Decide, PrepareTick, MoveAndEat, PartBodies, OpenRift,
-                                           BreedAndDie, GrowFood, WorkCamps, DecayCarcasses, WearGround,
-                                           GrowMaterials, Rescue, CountDrought, AdvanceClock, TurnNight>;
+    using TickPipeline =
+        kinetra::Pipeline<World, Decide, PrepareTick, MoveAndEat, PartBodies, OpenRift, BreedAndDie,
+                          GetToKnow, GrowFood, WorkCamps, DecayCarcasses, WearGround, GrowMaterials, Rescue,
+                          CountDrought, AdvanceClock, TurnNight>;
 
     World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders);
 
@@ -653,6 +661,7 @@ class World {
     void hunt(Creature &hunter);
     void take_share(Creature &hunter, Creature &prey);
     void breed_and_die();
+    void meet();
     void write(std::ostream &out, bool as_shown) const;
     void record_death(const Creature &creature, Cause cause);
     void lay_carcass(const Creature &creature, Cause cause, float swallowed = 0);
