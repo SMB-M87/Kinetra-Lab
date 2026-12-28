@@ -35,6 +35,8 @@ Pushing alone reaches about 5 m/s, 18 km/h, so it stays below that limit. The bo
 
 An edge of up to 0.15 m, such as the rim of a low pad, is one to roll onto, whether you push or coast. A rider who holds POP rolls back from it, because bent legs have no room left to take the bump. Let go in time, and the rider pops onto it.
 
+A rider who comes down just in front of an edge is turned back too, before the wheels are on the ground. One who is still rising is not, because that rider may yet get on top.
+
 When only one axle hits, the nose is thrown down. The rider then quickly pulls in the legs, so that the body does not go over the board. This also saves a landing with the rear wheels on the back edge of a deck, and most slow rolls off a deck.
 
 ## Landing crosswise
@@ -65,14 +67,18 @@ A fallen rider lies for 1.2 seconds and then gets up by itself at a safe place p
 A wheel reports one contact. A wheel on the floor that also touches a wall reports the floor, so the wheels cannot tell that there is an edge. `Rider::roll_back_from_an_edge` in [rider.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/src/rider.cpp) therefore looks just ahead of the two leading wheels, and once more 0.15 m higher. Only a face that is there both times turns the rider back. For a rider who crouches the first look is enough.
 
 - **A steep face** is one of more than 60°, both to the world and to the board. So a bank is ridden up, and rolling off a lip with the nose down does not count.
-- **It works for a rider on four wheels,** forwards and backwards, for one whose front wheels have just come from a bank onto level ground, and for one who crouches, also in the first 0.15 seconds in which the wheels lift.
-- **It leaves the rest alone:** in the air, in a grind, while popping, and while rolling back with down held.
+- **It works for a rider on four wheels,** forwards and backwards, for one whose front wheels have just come from a bank onto level ground, for one who crouches, also in the first 0.15 seconds in which the wheels lift, and for one who comes down through the air.
+- **It leaves the rest alone:** rising in the air, in a grind, while popping, and while rolling back with down held.
 
-The values begin with `edge_`, and those of a slide with `slip_`, in [feel.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/include/skatepark/feel.h).
+In the air no wheels keep the board in line, so only the speed into the edge turns around and the speed along it stays. The fall goes on beside a face that stands 0.6 m or more above the wheels, and for a rider who falls faster than 3.4 m/s. At a lower edge it stops for an instant.
+
+A rider in the air quickly pulls in the legs. At the foot of a bank the wheels also carry nothing for an instant, and pulling in the legs there would make the rider hop into a ledge behind it. So on level ground the legs wait 0.03 seconds, unless the rider is really jumping (`only_lightly_off_the_ground`).
+
+The values of the edge rule begin with `edge_`, and those of a slide with `slip_`, in [feel.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/skatepark/include/skatepark/feel.h).
 
 ## Known limits
 
-- **An edge right after a bank.** A rider who coasts off a gentle bank rolls back from a ledge behind it. Off a bank of 27° or more, or with up held, some still fall.
+- **An edge right after a bank.** Off a gentle bank a rider stays on at a ledge behind it, and with up held often hops onto it; of 560 such starts with up held, 4 ended in a fall. Off a bank of 27° or more some still fall.
 - **Rolling back off a deck.** With down held the rider often falls off the edge of a deck, even a low one. Rolling slowly forwards off a deck of about 0.35 m can go wrong too. Pop off it.
 - **Braking after a crooked landing.** At about 5 m/s, braking after a slightly turned landing can throw the rider, and so, rarely, can braking just after a slide. A crosswise landing at 6 m/s does not always hold either.
 - **Two low steps close together** can still throw a rider.
@@ -81,7 +87,7 @@ The values begin with `edge_`, and those of a slide with `slip_`, in [feel.h](ht
 
 ## Tests
 
-`first_minute_tests.cpp` rides into edges of many heights, speeds and slants, also crouching and off a bank. It also lets a beginner with random keys ride eight first minutes for each of four habits, and sets a limit to the falls. `rider_tests.cpp` holds the falls, the getting up, the starts on slopes, the crosswise landings, the landings on a deck's back edge, and riders who hold up on the edge of a block. It rides onto three lips, forwards and backwards: on a quarter's the board has to touch and nobody may hang, on a steep bank's riders hang, fall after a second and get up. A suite of its own holds the rider who rests on the board: not in the air, no trick, the same ride after storing, and both feet on the board.
+`first_minute_tests.cpp` rides into edges of many heights, speeds and slants, also crouching, off a bank and coming down through the air. It also lets a beginner with random keys ride eight first minutes for each of four habits, and sets a limit to the falls. `rider_tests.cpp` holds the falls, the getting up, the starts on slopes, the crosswise landings, the landings on a deck's back edge, and riders who hold up on the edge of a block. It rides onto three lips, forwards and backwards: on a quarter's the board has to touch and nobody may hang, on a steep bank's riders hang, fall after a second and get up. A suite of its own holds the rider who rests on the board: not in the air, no trick, the same ride after storing, and both feet on the board.
 
 ```sh
 ctest --preset dev -R '^kinetra_skatepark:'
