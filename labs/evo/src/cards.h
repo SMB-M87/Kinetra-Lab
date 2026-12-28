@@ -2297,8 +2297,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.zoom.region",
             "REGION",
-            "A tap glides to the camps around the nearest one, with each creature a dot in its tribe's "
-            "color.",
+            "A tap glides to the camps around the nearest one, each creature a dot in its tribe's color.",
             "From here you see who lives where, what they built and where they walk.",
             "Tap it after WORLD and count how many tribes share this ground.",
             "labs/evo/docs/cards.md#the-levels-of-the-zoom",

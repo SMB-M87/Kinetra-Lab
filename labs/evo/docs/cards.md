@@ -1343,7 +1343,7 @@ try: Tap it and look which tribe holds the most land.
 
 ```card id=evo.zoom.region
 title: REGION
-what: A tap glides to the camps around the nearest one, with each creature a dot in its tribe's color.
+what: A tap glides to the camps around the nearest one, each creature a dot in its tribe's color.
 why: From here you see who lives where, what they built and where they walk.
 try: Tap it after WORLD and count how many tribes share this ground.
 ```
