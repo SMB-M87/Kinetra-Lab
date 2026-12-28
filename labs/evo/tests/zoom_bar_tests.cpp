@@ -606,7 +606,7 @@ TEST_CASE(
     Play play(evo::stored_open_world(), {844, 390});
     play.application().set_view(evo::View::lab);
     play.application().rules_open = play.application().map_folded = false;
-    const Vec2 place{700, 100};
+    const Vec2 place{700, 80};
     const auto stands = play.application().world().camps().front().center;
     set_hands(play, true, stands);
     play.application().follow(play.application().world().creatures()[0].id);

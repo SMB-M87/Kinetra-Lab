@@ -5440,7 +5440,7 @@ TEST_CASE("the ground's look: soil pales from ordinary to worn out, and a number
 }
 
 TEST_CASE(
-    "the hand holds three tools in PLAY and six in LAB, in debug mode too: each line of the menu does its "
+    "the hand holds three tools in PLAY and seven in LAB, in debug mode too: each line of the menu does its "
     "work by mouse and by finger (#694, #1202)") {
     for (const auto &screen : screens)
         for (const bool debug : {false, true}) {
@@ -5492,6 +5492,8 @@ TEST_CASE(
             use("evo.hand.drought", evo::HandTool::drought);
             open_at(ground);
             use("evo.hand.hunters", evo::HandTool::hunters);
+            open_at(ground);
+            use("evo.hand.flood", evo::HandTool::flood);
             CHECK(application.chosen() == nullptr);
             CHECK(application.touched().size() == evo::hand_tools.size());
         }
@@ -5566,13 +5568,13 @@ TEST_CASE(
         open_hand(*seen.session, seen.input, seen.camera, spot);
         const auto menu = rect_of(*seen.session, "evo.hand.menu"),
                    food = rect_of(*seen.session, "evo.hand.food"),
-                   drought = rect_of(*seen.session, "evo.hand.drought");
+                   flood = rect_of(*seen.session, "evo.hand.flood");
         REQUIRE(menu.has_value());
         REQUIRE(food.has_value());
-        REQUIRE(drought.has_value());
-        const Vec2 between{menu->center().x, (food->bottom() + drought->top()) / 2};
+        REQUIRE(flood.has_value());
+        const Vec2 between{menu->center().x, (food->bottom() + flood->top()) / 2};
         REQUIRE_FALSE(food->contains(between));
-        REQUIRE_FALSE(drought->contains(between));
+        REQUIRE_FALSE(flood->contains(between));
         for (const Vec2 at : {menu->corner + Vec2{4, 4}, between, Vec2{menu->center().x, menu->bottom() - 4},
                               Vec2{menu->right() - 2, food->top()}}) {
             CAPTURE(at.y);
