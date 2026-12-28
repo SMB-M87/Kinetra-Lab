@@ -13,7 +13,7 @@
 namespace evo {
 namespace {
 constexpr std::string_view magic = "evo-snapshot", layout = "senses";
-constexpr int plain_version = 3, genes_version = 4, version = 5;
+constexpr int plain_version = 3, genes_version = 4, minds_version = 5, version = 6;
 constexpr std::uint64_t most_creatures = 1'000'000;
 
 bool held_by(BrainKind kind, std::uint64_t slots, std::size_t &genes) {
@@ -55,14 +55,23 @@ void write(std::ostream &out, const Snapshot &snapshot) {
             return creature.brain.kind() == BrainKind::mind;
         }))
         throw std::invalid_argument("The brains of a generation are of one kind");
+    const bool pairs = std::ranges::any_of(snapshot.creatures, [](const Creature &creature) {
+        return creature.second_parent || !neutral(creature.preferences);
+    });
     const bool with_genes =
-        minds || std::ranges::any_of(snapshot.creatures, [](const Creature &creature) {
+        minds || pairs || std::ranges::any_of(snapshot.creatures, [](const Creature &creature) {
             return creature.body != Body{} || !usual(creature.temperament) || !usual(creature.mutation);
         });
-    out << magic << ' ' << (minds ? version : with_genes ? genes_version : plain_version) << '\n';
-    if (minds)
-        out << "brain " << brain_kind_name(BrainKind::mind) << ' ' << senses::count << ' ' << hidden_count
-            << ' ' << output_count << ' ' << mind::attention_slots << '\n';
+    out << magic << ' '
+        << (pairs        ? version
+            : minds      ? minds_version
+            : with_genes ? genes_version
+                         : plain_version)
+        << '\n';
+    if (minds || pairs)
+        out << "brain " << brain_kind_name(minds ? BrainKind::mind : BrainKind::reflex) << ' '
+            << senses::count << ' ' << hidden_count << ' ' << output_count << ' ' << mind::attention_slots
+            << '\n';
     else
         out << layout << ' ' << senses::count << ' ' << hidden_count << ' ' << output_count << '\n';
     out << "seed " << snapshot.seed << '\n'
@@ -80,9 +89,12 @@ void write(std::ostream &out, const Snapshot &snapshot) {
             put_float(out, gene);
         if (with_genes) {
             out.put(' ');
-            for (const float gene : genes_of(creature.body, creature.temperament, creature.mutation))
+            for (const float gene :
+                 genes_of(creature.body, creature.temperament, creature.mutation, creature.preferences))
                 put_float(out, gene);
         }
+        if (pairs)
+            out << ' ' << creature.second_parent.value_or(0);
         out.put('\n');
     }
 }
@@ -96,8 +108,8 @@ Snapshot read(std::istream &in) {
                std::to_string(version));
     auto brain_kind = BrainKind::reflex;
     std::size_t genes_held = gene_count;
-    auto brain = keyed_line(in, read_version >= version ? "brain" : layout);
-    if (read_version >= version) {
+    auto brain = keyed_line(in, read_version >= minds_version ? "brain" : layout);
+    if (read_version >= minds_version) {
         std::string name;
         brain >> name;
         const auto named = brain_kind_named(name);
@@ -108,7 +120,7 @@ Snapshot read(std::istream &in) {
     if (number(brain, "the number of senses", most32) != senses::count ||
         number(brain, "the number of hidden units", most32) != hidden_count ||
         number(brain, "the number of outputs", most32) != output_count ||
-        (read_version >= version &&
+        (read_version >= minds_version &&
          !held_by(brain_kind, number(brain, "the number of attention slots", most32), genes_held)))
         refuse("its brains have another layout than this program's " + std::to_string(senses::count) +
                " senses, " + std::to_string(hidden_count) + " hidden units and " +
@@ -150,12 +162,22 @@ Snapshot read(std::istream &in) {
                 values[gene] =
                     float_of(std::string_view(body).substr(gene * 8, 8), where + "'s gene of a body");
             const auto read = genes_from(values);
-            if (body.empty() || body.size() % 8 != 0 || !read)
+            if (body.empty() || body.size() % 8 != 0 || !read ||
+                (values.size() > line_gene_count && read_version < version))
                 refuse(where + "'s genes beside its brain are not those of a body and a temperament");
             creature.body = read->body;
             creature.temperament = read->temperament;
             creature.mutation = read->mutation;
+            creature.preferences = read->preferences;
         }
+        if (read_version >= version)
+            if (const auto second =
+                    static_cast<std::uint32_t>(number(line, where + "'s second parent", most32));
+                second != 0) {
+                if (creature.parent == creature.id || second == creature.parent || second >= creature.id)
+                    refuse(where + "'s second parent is no other creature older than it");
+                creature.second_parent = second;
+            }
         snapshot.creatures.push_back(creature);
     }
     return snapshot;
@@ -169,7 +191,8 @@ std::vector<Founder> founders(const Snapshot &snapshot) {
                        .role = creature.role,
                        .body = creature.body,
                        .temperament = creature.temperament,
-                       .mutation = creature.mutation});
+                       .mutation = creature.mutation,
+                       .preferences = creature.preferences});
     return out;
 }
 

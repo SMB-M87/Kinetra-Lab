@@ -187,6 +187,7 @@ struct Founder {
     Body body{};
     Temperament temperament{};
     Mutation mutation{};
+    Preferences preferences{};
 };
 
 struct Patch {
@@ -227,6 +228,8 @@ struct Creature {
     std::optional<Haul> haul{};
     std::vector<Acquaintance> known{};
     bool ate{};
+    std::optional<std::uint32_t> second_parent{};
+    Preferences preferences{};
 };
 
 float youth_of(const Creature &creature, const WorldSettings &settings);
@@ -252,6 +255,7 @@ struct Death {
     float age{};
     std::uint32_t eaten{}, children{};
     std::uint8_t know_how{};
+    std::optional<std::uint32_t> second_parent{};
 };
 
 struct Tally {
@@ -478,8 +482,9 @@ class World {
     float food_due_{};
     std::uint64_t drought_ticks_{};
     std::array<float, 2> rescue_due_{};
-    std::mt19937 placement_, mutation_, exploration_, tool_choice_, discovery_, trait_, genome_;
+    std::mt19937 placement_, mutation_, exploration_, tool_choice_, discovery_, trait_, genome_, mating_;
     static constexpr std::uint32_t genome_stream = 0x47454e45u;
+    static constexpr std::uint32_t mating_stream = 0x4d415445u;
     static constexpr std::uint32_t plants_stream = 0x504c4e54u;
 
     kinetra::Vec2 free_point(float margin);
@@ -660,6 +665,10 @@ class World {
     void eat(Creature &creature);
     void hunt(Creature &hunter);
     void take_share(Creature &hunter, Creature &prey);
+    bool fed(const Creature &creature) const;
+    bool breeds_alone(const Creature &creature) const;
+    Creature *mate_of(const Creature &carrier);
+    Preferences preferences_held(const Founder &founder) const;
     void breed_and_die();
     void meet();
     void write(std::ostream &out, bool as_shown) const;

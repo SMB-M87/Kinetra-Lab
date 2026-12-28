@@ -340,6 +340,8 @@ void validate(const WorldSettings &s) {
         if (s.ecology == Ecology::flow)
             throw std::invalid_argument("--ecology flow knows no youth: leave --growth out");
     }
+    if (s.bonds.two_parents && !s.bonds.on)
+        throw std::invalid_argument("Two parents choose each other by their bonds: bonds must be on");
     if (s.bonds.on) {
         validate(s.bonds);
         if (ticks_per_second(s) == 0)
@@ -421,10 +423,12 @@ World::World(const WorldSettings &settings, std::uint32_t seed, std::span<const 
       founders_(founders.begin(), founders.end()), bounds_(start_box(settings)), placement_(seed),
       mutation_(seed + mutation_stream), exploration_(seed + exploration_stream),
       tool_choice_(seed + tool_stream), discovery_(seed + discovery_stream), trait_(seed + trait_stream),
-      genome_(seed + genome_stream) {
+      genome_(seed + genome_stream), mating_(seed + mating_stream) {
     validate(settings_);
-    for (auto &founder : founders_)
+    for (auto &founder : founders_) {
         founder.brain = kind_of_world(founder.brain);
+        founder.preferences = preferences_held(founder);
+    }
     if (settings_.night.on) {
         night_hunter_ = stored_open_world_hunter();
         night_hunter_->brain = kind_of_world(night_hunter_->brain);
@@ -841,6 +845,7 @@ Creature World::make_founder_creature(const Founder &founder, bool mutate, std::
     creature.temperament = founder.temperament;
     creature.temperament.diligence = settings_.diligence;
     creature.mutation = founder.mutation;
+    creature.preferences = preferences_held(founder);
     return creature;
 }
 
@@ -1528,7 +1533,8 @@ void World::record_death(const Creature &creature, Cause cause) {
                        .age = creature.age,
                        .eaten = creature.eaten,
                        .children = creature.children,
-                       .know_how = creature.know_how});
+                       .know_how = creature.know_how,
+                       .second_parent = creature.second_parent});
 }
 
 void World::lay_carcass(const Creature &creature, Cause cause, float swallowed) {
@@ -1585,56 +1591,90 @@ void World::decay_carcasses() {
                                           energy / settings_.food_energy);
 }
 
+bool World::fed(const Creature &creature) const {
+    const float mass = scale_of(creature.body).mass;
+    return creature.energy >= settings_.breed_energy * mass &&
+           creature.grains >= (plants_ ? grains_of(settings_.flow.birth_grains, mass) : 0);
+}
+
+bool World::breeds_alone(const Creature &creature) const {
+    return !settings_.bonds.two_parents || creature.role != Role::grazer ||
+           creature.energy >= full_share * most_energy(creature, settings_);
+}
+
+Preferences World::preferences_held(const Founder &founder) const {
+    return settings_.bonds.two_parents && founder.role == Role::grazer ? founder.preferences : Preferences{};
+}
+
 void World::breed_and_die() {
     const std::size_t parents = creatures_.size();
     for (std::size_t index = 0; index < parents; ++index) {
-        const float mass = scale_of(creatures_[index].body).mass;
-        if (caught_[index] || night_hunter(creatures_[index]) ||
-            creatures_[index].energy < settings_.breed_energy * mass ||
+        if (caught_[index] || night_hunter(creatures_[index]) || !fed(creatures_[index]) ||
             creatures_.size() >= static_cast<std::size_t>(settings_.population_limit))
             continue;
-        const auto grains = plants_ ? grains_of(settings_.flow.birth_grains, mass) : 0;
-        if (creatures_[index].grains < grains)
-            continue;
         auto &parent = creatures_[index];
-        const float before = parent.energy;
-        parent.energy -= settings_.birth_energy * mass;
-        if (plants_)
-            plants_->book_body(before, parent.energy, 0, false, level_of(parent.role));
-        ++parent.children;
-        if (settings_.reward_rate > 0)
-            parent.mind.reward += rewards::child;
+        auto *mate = mate_of(parent);
+        if (!mate && !breeds_alone(parent))
+            continue;
         Creature child;
+        const auto pay = [&](Creature &payer, bool carries) {
+            const float mass = scale_of(payer.body).mass;
+            const auto whole = plants_ ? grains_of(settings_.flow.birth_grains, mass) : 0;
+            const float energy = settings_.birth_energy * mass / (mate ? 2.f : 1.f);
+            const auto grains = !mate ? whole : carries ? whole - whole / 2 : whole / 2;
+            const float before = payer.energy;
+            payer.energy -= energy;
+            if (plants_)
+                plants_->book_body(before, payer.energy, 0, false, level_of(payer.role));
+            ++payer.children;
+            if (settings_.reward_rate > 0)
+                payer.mind.reward += rewards::child;
+            payer.grains -= grains;
+            child.energy += energy;
+            child.grains += grains;
+        };
+        pay(parent, true);
+        if (mate)
+            pay(*mate, false);
         child.position = parent.position;
         child.velocity = -parent.velocity;
         child.facing = -parent.facing;
-        child.energy = settings_.birth_energy * mass;
         if (plants_)
             plants_->book_body(0, child.energy, 0, false, level_of(parent.role));
-        parent.grains -= grains;
-        child.grains = grains;
-        child.mutation = adapted(parent.mutation, genome_, settings_.mutation_adaptation);
-        child.brain = parent.brain.mutated(mutation_, rules_.mutation_chance * child.mutation.chance,
-                                           settings_.mutation_strength * child.mutation.strength);
+        LineGenes genes{parent.body, parent.temperament, parent.mutation, parent.preferences};
+        auto brain = parent.brain;
+        if (mate) {
+            brain = parent.brain.crossed(mate->brain, mating_);
+            genes =
+                crossed(genes, {mate->body, mate->temperament, mate->mutation, mate->preferences}, mating_);
+            child.second_parent = mate->id;
+        }
+        child.mutation = adapted(genes.mutation, genome_, settings_.mutation_adaptation);
+        child.brain = brain.mutated(mutation_, rules_.mutation_chance * child.mutation.chance,
+                                    settings_.mutation_strength * child.mutation.strength);
         child.learned = child.brain;
         child.id = next_id_++;
         child.parent = parent.id;
-        child.generation = parent.generation + 1;
+        child.generation = std::max(parent.generation, mate ? mate->generation : 0) + 1;
         child.tribe = parent.tribe;
         child.role = parent.role;
         child.handicap = parent.handicap;
         child.know_how = parent.know_how;
-        child.temperament.diligence = parent.temperament.diligence;
+        child.temperament.diligence = genes.temperament.diligence;
         if (settings_.settling && settings_.diligence_drift > 0 && child.role == Role::grazer)
             child.temperament.diligence = std::clamp(
-                parent.temperament.diligence +
+                genes.temperament.diligence +
                     static_cast<float>(kinetra::standard_normal(trait_)) * settings_.diligence_drift,
                 0.f, 1.f);
-        child.body = drifted(parent.body, genome_, settings_.body_drift * child.mutation.strength);
+        child.body = drifted(genes.body, genome_, settings_.body_drift * child.mutation.strength);
         const float diligence = child.temperament.diligence;
         child.temperament =
-            drifted(parent.temperament, genome_, settings_.temperament_drift * child.mutation.strength);
+            drifted(genes.temperament, genome_, settings_.temperament_drift * child.mutation.strength);
         child.temperament.diligence = diligence;
+        child.preferences = genes.preferences;
+        if (settings_.bonds.two_parents && child.role == Role::grazer)
+            child.preferences = drifted(genes.preferences, mating_,
+                                        settings_.bonds.preference_drift * child.mutation.strength);
         ++tally_.births;
         creatures_.push_back(child);
     }

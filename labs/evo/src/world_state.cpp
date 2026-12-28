@@ -202,6 +202,7 @@ struct Held {
     std::size_t genes{gene_count};
     bool bodies{};
     bool grains{};
+    bool two_parents{};
 };
 
 Brain brain_from(const Held &held, std::vector<float> genes) {
@@ -260,13 +261,14 @@ void mind_of(Line &line, MindState &mind, Objects &seen) {
     }
 }
 
-void put_genes(Row &row, const Body &body, const Temperament &temperament, const Mutation &mutation) {
-    row.reals(genes_of(body, temperament, mutation));
+void put_genes(Row &row, const Body &body, const Temperament &temperament, const Mutation &mutation,
+               const Preferences &preferences) {
+    row.reals(genes_of(body, temperament, mutation, preferences));
 }
 
-LineGenes genes_of(Line &line) {
+LineGenes genes_of(Line &line, bool chooses) {
     const auto text = line.word();
-    if (text.size() % 8 != 0 || text.size() > line_gene_count * 8)
+    if (text.size() % 8 != 0 || text.size() > (chooses ? choosing_gene_count : line_gene_count) * 8)
         line.refuse("is not the genes of a line");
     std::vector<float> genes(text.size() / 8);
     for (std::size_t gene = 0; gene < genes.size(); ++gene)
@@ -274,19 +276,21 @@ LineGenes genes_of(Line &line) {
             record::float_of(std::string_view(text).substr(gene * 8, 8), kind, "a gene beside a brain");
     const auto read = genes_from(genes);
     if (!read)
-        line.refuse("holds a gene of a body, a temperament or a mutation out of its range");
+        line.refuse(genes.size() > line_gene_count
+                        ? "holds a gene of a body, a temperament, a mutation or a preference out of its range"
+                        : "holds a gene of a body, a temperament or a mutation out of its range");
     return *read;
 }
 
 void put(std::ostream &out, const Founder &founder, bool with_genes) {
-    const auto &[brain, tribe, role, handicap, know_how, body, temperament, mutation] = founder;
+    const auto &[brain, tribe, role, handicap, know_how, body, temperament, mutation, preferences] = founder;
     Row row(out, "f");
     row.whole(tribe)
         .whole(static_cast<unsigned>(role))
         .whole(static_cast<unsigned>(handicap))
         .whole(know_how);
     if (with_genes)
-        put_genes(row, body, temperament, mutation);
+        put_genes(row, body, temperament, mutation, preferences);
     put_brain(row, brain);
 }
 
@@ -298,10 +302,11 @@ Founder founder_of(std::istream &in, bool with_genes, const Held &held) {
     founder.handicap = line.as<Handicap>(2);
     founder.know_how = line.as<std::uint8_t>(255);
     if (with_genes) {
-        const auto genes = genes_of(line);
+        const auto genes = genes_of(line, held.two_parents && founder.role == Role::grazer);
         founder.body = genes.body;
         founder.temperament = genes.temperament;
         founder.mutation = genes.mutation;
+        founder.preferences = genes.preferences;
     }
     founder.brain = brain_of(line, held);
     return founder;
@@ -312,12 +317,13 @@ void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodi
     const auto &[position, velocity, facing, angular_velocity, felt, action, energy, age, brain, learned,
                  mind, seen, exploring, at_rift_gate, crafting, carried, wears_road, on_road, wayfare, cart,
                  body, temperament, mutation, know_how, id, parent, generation, tribe, role, handicap, eaten,
-                 children, grains, heard_from, haul, known, ate] = creature;
+                 children, grains, heard_from, haul, known, ate, second_parent, preferences] = creature;
     static_cast<void>(wears_road);
     static_cast<void>(on_road);
     static_cast<void>(haul);
     static_cast<void>(known);
     static_cast<void>(ate);
+    static_cast<void>(second_parent);
     const auto &[materials, destination, memory, ready_at] = crafting;
     Row row(out, "c");
     row.whole(id).whole(parent).whole(generation).whole(tribe).whole(static_cast<unsigned>(role));
@@ -331,7 +337,7 @@ void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodi
     row.real(energy).real(age);
     row.real(temperament.diligence);
     if (with_genes)
-        put_genes(row, body, temperament, mutation);
+        put_genes(row, body, temperament, mutation, preferences);
     row.real(action.forward).real(action.left).real(action.call);
     row.whole(static_cast<unsigned>(materials)).whole(static_cast<unsigned>(destination));
     row.real(memory.values()[0]).real(memory.values()[1]).time(ready_at);
@@ -385,12 +391,13 @@ Creature creature_of(std::istream &in, bool with_genes, const Held &held, bool r
     creature.age = line.real();
     creature.temperament.diligence = line.real();
     if (with_genes) {
-        const auto genes = genes_of(line);
+        const auto genes = genes_of(line, held.two_parents && creature.role == Role::grazer);
         creature.body = genes.body;
         const float diligence = creature.temperament.diligence;
         creature.temperament = genes.temperament;
         creature.temperament.diligence = diligence;
         creature.mutation = genes.mutation;
+        creature.preferences = genes.preferences;
     }
     creature.action.forward = line.real();
     creature.action.left = line.real();
@@ -919,7 +926,7 @@ void put_carcasses(std::ostream &out, std::span<const Carcass> lying, bool as_sh
         Row row(out, "d");
         row.whole(id).whole(tribe).whole(static_cast<unsigned>(role)).whole(static_cast<unsigned>(cause));
         row.point(position).point(facing);
-        put_genes(row, body, {}, {});
+        put_genes(row, body, {}, {}, {});
         row.real(grown).whole(tick).real(laid).real(left);
         if (as_shown && shown != grown)
             row.real(shown);
@@ -939,7 +946,7 @@ CarcassState carcasses_of(std::istream &in, const CarcassAccount &account) {
         carcass.facing = line.point();
         if (carcass.facing == kinetra::Vec2{})
             line.refuse("is a facing of zero");
-        carcass.body = genes_of(line).body;
+        carcass.body = genes_of(line, false).body;
         carcass.grown = line.real();
         if (!(carcass.grown > 0 && carcass.grown <= 1))
             line.refuse("is no share of a full size");
@@ -1063,10 +1070,14 @@ template <class Settings, class Visit> void each_bond_number(Settings &bonds, Vi
     visit("bond", bonds.bond);
 }
 
+constexpr std::string_view two_parents_key = "two_parents";
+
 void put_bonds(std::ostream &out, const BondSettings &bonds, bool with_layers) {
     Row row(out, "bonds");
     row.whole(with_layers);
     each_bond_number(bonds, [&](std::string_view key, float value) { row.word(key).real(value); });
+    if (bonds.two_parents)
+        row.word(two_parents_key).real(bonds.preference_drift);
 }
 
 BondSettings bonds_of(std::istream &in, bool &with_layers) {
@@ -1079,6 +1090,12 @@ BondSettings bonds_of(std::istream &in, bool &with_layers) {
             line.refuse("is not the bonds' '" + std::string(key) + "'");
         value = line.real();
     });
+    if (line.more()) {
+        if (line.word() != two_parents_key)
+            line.refuse("is not '" + std::string(two_parents_key) + "'");
+        bonds.two_parents = true;
+        bonds.preference_drift = line.real();
+    }
     try {
         validate(bonds);
     } catch (const std::invalid_argument &error) {
@@ -1122,7 +1139,7 @@ void acquaintances_of(std::istream &in, std::uint32_t next_id, std::span<Creatur
                     return one.id == other.id && one.role != Role::grazer;
                 }))
                 line.refuse("is a hunter, whom nobody gets to know");
-            if (other.id == creature->parent || std::ranges::any_of(creatures, [&](const Creature &one) {
+            if (is_parent_of(other.id, *creature) || std::ranges::any_of(creatures, [&](const Creature &one) {
                     return one.id == other.id && kin(*creature, one);
                 }))
                 line.refuse("is family, which is no acquaintance");
@@ -1131,6 +1148,46 @@ void acquaintances_of(std::istream &in, std::uint32_t next_id, std::span<Creatur
                 line.refuse("is no familiarity");
             creature->known.push_back(other);
         }
+    }
+}
+
+void put_second_parents(std::ostream &out, std::span<const Creature> creatures) {
+    const auto has_two = [](const Creature &creature) { return creature.second_parent.has_value(); };
+    Row(out, "second_parents").whole(static_cast<std::uint64_t>(std::ranges::count_if(creatures, has_two)));
+    for (const auto &creature : creatures)
+        if (creature.second_parent)
+            Row(out, "second").whole(creature.id).whole(*creature.second_parent);
+}
+
+void second_parents_of(std::istream &in, std::span<Creature> creatures) {
+    const auto many = count_of(in, "second_parents");
+    const auto living = [&](std::uint32_t id) { return std::ranges::find(creatures, id, &Creature::id); };
+    std::vector<std::span<Creature>::iterator> children;
+    for (std::size_t at = 0; at < many; ++at) {
+        Line line(in, "second");
+        const auto child = living(line.as<std::uint32_t>(most32));
+        if (child == creatures.end() || child->role != Role::grazer || child->parent == child->id ||
+            child->second_parent)
+            line.refuse("is no grazer born here, or one named before");
+        const auto parent = line.as<std::uint32_t>(most32);
+        if (parent == 0 || parent >= child->id || parent == child->parent)
+            line.refuse("is no other creature older than its child");
+        if (const auto here = living(parent);
+            here != creatures.end() &&
+            (here->role != Role::grazer || here->generation >= child->generation || here->children == 0))
+            line.refuse("is no parent of a creature of this generation");
+        child->second_parent = parent;
+        children.push_back(child);
+    }
+    for (const auto child : children) {
+        const auto one = living(child->parent), other = living(*child->second_parent);
+        const bool family = one != creatures.end() && other != creatures.end()
+                                ? kin(*one, *other)
+                                : (one != creatures.end() && is_parent_of(*child->second_parent, *one)) ||
+                                      (other != creatures.end() && is_parent_of(child->parent, *other));
+        if (family)
+            record::refuse(kind, "the parents of creature " + std::to_string(child->id) +
+                                     " are family, who have no child together");
     }
 }
 
@@ -1367,6 +1424,8 @@ void World::write(std::ostream &out, bool as_shown) const {
         put_roads(out, roads_->state(), creatures_);
     if (settings_.stores.on)
         put_stores(out, camps_, creatures_);
+    if (settings_.bonds.two_parents)
+        put_second_parents(out, creatures_);
     if (with_bonds)
         put_acquaintances(out, creatures_);
     for (const auto *stream : {&placement_, &mutation_, &exploration_, &tool_choice_, &discovery_, &trait_})
@@ -1377,6 +1436,8 @@ void World::write(std::ostream &out, bool as_shown) const {
         out << "stream " << random_state::text_of(plants_->state().random) << '\n';
     if (ground_)
         out << "stream " << random_state::text_of(ground_->state().random) << '\n';
+    if (settings_.bonds.two_parents)
+        out << "stream " << random_state::text_of(mating_) << '\n';
     out << "end\n";
 }
 
@@ -1573,6 +1634,11 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     bool with_layers = version == layers_version;
     if (version >= bonds_version)
         settings.bonds = bonds_of(in, with_layers);
+    held.two_parents = version >= bonds_version && settings.bonds.two_parents;
+    if (!held.two_parents && rules.bonds.two_parents) {
+        settings.bonds.two_parents = true;
+        settings.bonds.preference_drift = rules.bonds.preference_drift;
+    }
     if (with_layers) {
         layers = layers_of(in);
         if (settings.ecology == Ecology::flow)
@@ -1673,6 +1739,8 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         roads = roads_of(in, *layers, creatures);
     if (layers && layers->stores.on)
         stores_of(in, settings.site_distance, camps, creatures);
+    if (held.two_parents)
+        second_parents_of(in, creatures);
     if (version >= bonds_version)
         acquaintances_of(in, next_id, creatures);
     if (next_patch >= std::max<std::size_t>(patches.size(), 1))
@@ -1706,6 +1774,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     for (const auto &name : systems_off)
         kinetra::switch_system(world.tick_, tick_systems, name, false);
     world.genome_.seed(seed + genome_stream);
+    world.mating_.seed(seed + mating_stream);
     std::vector<std::mt19937 *> streams{&world.placement_,   &world.mutation_,  &world.exploration_,
                                         &world.tool_choice_, &world.discovery_, &world.trait_};
     if (with_genes)
@@ -1714,6 +1783,8 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         streams.push_back(&plants->random);
     if (ground)
         streams.push_back(&ground->random);
+    if (held.two_parents)
+        streams.push_back(&world.mating_);
     for (auto *stream : streams) {
         std::string line;
         std::getline(in, line);

@@ -13,11 +13,15 @@ struct BondSettings {
     float closeness{0.05f}, fire{0.05f}, meal{0.1f};
     float fading{0.01f};
     float bond{0.5f};
+    bool two_parents{false};
+    float preference_drift{0.1f};
 };
 
 void validate(const BondSettings &settings);
 
 inline constexpr std::size_t most_known = 6;
+
+inline constexpr float full_share = 0.98f;
 
 struct Acquaintance {
     std::uint32_t id{};

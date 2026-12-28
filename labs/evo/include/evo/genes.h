@@ -73,18 +73,30 @@ inline constexpr float evolved_mutation_adaptation = 0.2f;
 
 bool usual(const Mutation &mutation);
 
-inline constexpr std::size_t body_gene_count = 4, line_gene_count = body_gene_count + 3 + 2;
+struct Preferences {
+    float size{}, color{}, diligence{}, know_how{}, calling{};
+
+    bool operator==(const Preferences &) const = default;
+};
+
+inline constexpr float preference_range[2]{-1, 1};
+
+bool neutral(const Preferences &preferences);
+
+inline constexpr std::size_t body_gene_count = 4, line_gene_count = body_gene_count + 3 + 2,
+                             preference_count = 5, choosing_gene_count = line_gene_count + preference_count;
 
 struct LineGenes {
     Body body{};
     Temperament temperament{};
     Mutation mutation{};
+    Preferences preferences{};
 
     bool operator==(const LineGenes &) const = default;
 };
 
 std::vector<float> genes_of(const Body &body, const Temperament &temperament = {},
-                            const Mutation &mutation = {});
+                            const Mutation &mutation = {}, const Preferences &preferences = {});
 std::optional<LineGenes> genes_from(std::span<const float> genes);
 
 Body drifted(const Body &body, std::mt19937 &random, float drift);
@@ -92,5 +104,9 @@ Body drifted(const Body &body, std::mt19937 &random, float drift);
 Temperament drifted(const Temperament &temperament, std::mt19937 &random, float drift);
 
 Mutation adapted(const Mutation &mutation, std::mt19937 &random, float adaptation);
+
+Preferences drifted(const Preferences &preferences, std::mt19937 &random, float drift);
+
+LineGenes crossed(const LineGenes &one, const LineGenes &other, std::mt19937 &random);
 
 }

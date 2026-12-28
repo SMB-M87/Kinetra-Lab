@@ -31,7 +31,8 @@ void Lineage::take_in(const World &world) {
         if (creature.role != Role::grazer)
             continue;
         const auto parent = creature.parent == creature.id ? std::nullopt : place_of(creature.parent);
-        kin_.push_back({creature.id, creature.generation, parent, {}});
+        const auto second = creature.second_parent ? place_of(*creature.second_parent) : std::nullopt;
+        kin_.push_back({creature.id, creature.generation, parent, {}, second});
         generation_ = std::max(generation_, creature.generation);
         ++living_;
     }
