@@ -1789,6 +1789,40 @@ TEST_CASE("A ride stored on an edge while up is held goes on exactly as the one 
     }
 }
 
+TEST_CASE("Holding up changes nothing in the tick of a crosswise landing with one axle past an edge") {
+    constexpr float deck = 0.3f, wall = 0.5f, wall_width = 3;
+    Park park = block(deck);
+    park.push_back({.kind = PartKind::platform,
+                    .place = {block_edge, wall + wall_width / 2},
+                    .sizes = {{Size::length, 3}, {Size::width, wall_width}, {Size::height, deck + 1}}});
+    Ride ride(park);
+    int stopped_by_the_wall = 0;
+    for (const float across : {2.1f, 2.2f})
+        for (int step = 0; step < 30; ++step) {
+            const float gap = 0.2f + 0.005f * static_cast<float>(step);
+            CAPTURE(across);
+            CAPTURE(gap);
+            fly_at(ride, {block_edge, wall - gap, deck + kinetra::RollingSettings{}.wheel_radius + 0.04f},
+                   {1, 0}, 0);
+            auto state = ride.rider.state();
+            state.board.velocity = {0, across, -0.5f};
+            ride.rider.state(state);
+            Rider without = ride.rider;
+            for (int tick = 0; tick < 30 && ride.rider.airborne(); ++tick) {
+                ride.go(feel::tick_seconds, up);
+                without.step(ride.place.scene, {});
+                CHECK(ride.rider.state() == without.state());
+            }
+            const auto &landed = ride.rider.state();
+            CHECK_FALSE(ride.rider.airborne());
+            CHECK(landed.board.wheels_touching() < kinetra::RollingState::wheel_count);
+            stopped_by_the_wall += landed.slips && landed.stance == Stance::riding &&
+                                   landed.board.wheels_touching() == 2 &&
+                                   ride.rider.speed() < feel::hung_up_speed;
+        }
+    CHECK(stopped_by_the_wall > 0);
+}
+
 TEST_CASE("A rider who was just placed, at the start or after a fall, is not in the air") {
     Ride ride({ground(), wall()});
     CHECK_FALSE(ride.rider.airborne());
