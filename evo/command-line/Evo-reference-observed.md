@@ -53,11 +53,11 @@ A `.jsonl` file holds one JSON object per line. `tick` counts from the beginning
 
 ## One line per creature
 
-`lineage.jsonl` has a line with `event` `present`, `born`, `founded` or `died`, each with the creature's `id`. The first three carry its `parent` (a founder is its own), `tribe`, `role`, `generation` and `know_how`. A death carries its `cause`, `age`, what it had `eaten`, its number of `children` and its `know_how`.
+`lineage.jsonl` has a line with `event` `present`, `born`, `founded` or `died`, each with the creature's `id`. The first three carry its `parent` (a founder is its own), `tribe`, `role`, `generation` and `know_how`; a child of [two parents](Evo-family-and-bonds-parents) also has a `second_parent`. A death carries its `cause`, `age`, what it had `eaten`, its number of `children` and its `know_how`.
 
 The cause is `starved`, `aged` or `caught`, or `left` for a hunter of the night at dawn.
 
-Because every line names its parent, you can walk from any creature back to one that lived at the start. Know-how is a list of crafts in the order of the ladder: `fire`, `building`, `farming`, `wheel`, `smelting`, `engine`, `mining`, and last `across` for one that knows the ford.
+Because each of those lines names the parent, you can walk from any creature back to one that lived at the start. Know-how is a list of crafts in the order of the ladder: `fire`, `building`, `farming`, `wheel`, `smelting`, `engine`, `mining`, and last `across` for one that knows the ford.
 
 ## One line per tribe
 
@@ -66,7 +66,7 @@ Because every line names its parent, you can walk from any creature back to one 
 - **How many:** `living`, and since the line before `births`, `founded`, `starved`, `aged` and `caught`.
 - **How they are:** mean `energy`, mean `generation` and `max_generation`, and `eaten`, the food (for hunters the grazers) taken by the living and by all who died while the run was observed.
 - **What they are made of:** the mean of each gene beside the brain (`size` with its `size_spread`, `elongation`, `boldness`, `curiosity`, `sociability`), the mean factors `mutation_chance` and `mutation_strength`, and `time_constant`, how long their hidden units remember. With nobody living these are the ordinary values.
-- **For grazers, what they have:** `knowing` (how many know each craft), mean `diligence`, `camps`, `fires`, and `territory`, the area of the 8 by 8 unit cells in which a grazer of the tribe stands.
+- **For grazers, what they have:** `knowing` (how many know each craft), mean `diligence`, `camps`, `fires`, and `territory`, the area of the 8 by 8 unit cells in which a grazer of the tribe stands. Where children can have two parents also `preferences`, the mean of each of their five [preferences](Evo-family-and-bonds-parents#a-taste-for-others).
 
 A tribe that has died out keeps its line, with nobody living. So every tribe that ever lived has a line at every moment, which makes comparing easy.
 

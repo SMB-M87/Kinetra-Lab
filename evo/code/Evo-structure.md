@@ -91,6 +91,7 @@ Names without a class are members of `World`. The files are in [src/](https://gi
 | The [ground that wears, and the seasons](Evo-ground) | `Ground`, `Climate`; `wear_ground()`, `food_season()` | `ground.cpp`, `climate.cpp`; `settling.cpp`, `world.cpp` |
 | [Carcasses, and children that grow](Evo-carcasses-and-growth) | `Carcasses`; `lay_carcass()`, `feed_on_carcasses()`, `decay_carcasses()`; `young()`, `grow_out_of_walls()` | `carcass.cpp`, `genes.cpp`, `world.cpp` |
 | [Family and bonds](Evo-family-and-bonds#in-the-code) | `meet()`, `remember()`; `relations_of()`, `links_shown()`; `relation_rows()` | `bonds.cpp`; `presentation/lab_view.cpp` |
+| [Two parents](Evo-family-and-bonds-parents#in-the-code) | `mate_of()`, `attraction()`; `split_energy()`; `crossed()` | `bonds.cpp`; `world.cpp`; `genes.cpp`, `brain.cpp` |
 | [Births, deaths and soil in the window](Evo-window-traces#in-the-code) | `BirthsDeaths`; `fallen_bodies()`, `young_children()`, `grass_blades()`; `richness_grid()` | `births_deaths.cpp`, `presentation/births_deaths.cpp`, `overlays.cpp` |
 | [The levels of the zoom, and the tribes' land](Evo-window-zoom#in-the-code) in the window | `zoom_shares()`, `sense_rays()`; `territories()`; `Application::glide_to()` | `zoom_levels.cpp`; `territories.cpp`; `application.cpp` |
 | Camp work, and where to walk for it | `settle()`, `settle_target()` | `settling.cpp` |

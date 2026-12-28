@@ -70,9 +70,11 @@ A creature with 4 units of energy has a child at once. It gives 2 to the child. 
 
 A child can do from birth what a grown creature can, unless you ask for [growth](Evo-carcasses-and-growth#a-child-that-grows). The window [draws it small](Evo-window-traces#the-newborn) at first either way.
 
+In a world with [bonds](Evo-family-and-bonds) two grazers can have a child together. Each pays half, and one without a partner [breeds later](Evo-family-and-bonds-parents).
+
 A child inherits the brain its parent was *born* with, not what the parent learned since. What it does get from its parent's experience is the [know-how](Evo-settling#how-know-how-travels) of crafts.
 
-The number of births between a founder and a creature is its *generation*. An ordinary world holds at most 320 creatures; above that nobody has children until there is room.
+The number of births between a founder and a creature is its *generation*, counted the longest way if it has two parents. An ordinary world holds at most 320 creatures; above that nobody has children until there is room.
 
 ## Dying, and walking in
 

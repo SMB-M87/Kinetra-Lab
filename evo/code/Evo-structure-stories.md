@@ -17,7 +17,7 @@ A run of Evo has thousands of small moments, and few are worth a look. Whoever w
 
 After every tick, the watcher compares the world with what it remembers of one tick earlier. Everything that happened becomes a *story*: each new line of the [chronicle](Evo-settling), each birth, each death by hunger, age or a hunter, and each [line that was sent in](Evo-schools-and-duels-world#send-a-creature-of-your-own). A hunter that leaves at dawn is no story.
 
-A story has a place, a kind and a score. Where the world allows it, it also has a *subject*, the creature it is about, and an *other*: the prey of a catch, or the parent of a newborn.
+A story has a place, a kind and a score. Where the world allows it, it also has a *subject*, the creature it is about, and an *other*: the prey of a catch, or the parent of a newborn. A child of [two parents](Evo-family-and-bonds-parents) also has a *second*, its other parent.
 
 The code is `Stories` in [stories.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/stories.h). It needs no window. [CINEMA](Evo-playing-cinema) uses it to choose what the camera films.
 

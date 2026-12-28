@@ -19,7 +19,7 @@ The longer reasons are in the [decision log](History-evo-decision-log). The form
 
 A code keeps one byte per gene, in letters that are safe in a web address. That makes it about 600 characters where exact numbers would take 2,300, and the creature still decides nearly as before. A checksum at the end turns a typo into a refusal, where otherwise you would get a different creature.
 
-A code carries what belongs to a line: the brain, the role, the body, the temperament and the mutation factors. It carries no diligence and nothing learned in a life. A mind's code (`EVO3-`) gives its attention a scale of its own, so that it stays as precise as the other weights.
+A code carries what belongs to a line: the brain, the role, the body, the temperament, the mutation factors and the [preferences](Evo-family-and-bonds-parents#a-taste-for-others). It carries no diligence and nothing learned in a life. A mind's code (`EVO3-`) gives its attention a scale of its own, so that it stays as precise as the other weights.
 
 ## A world that goes on
 
@@ -35,13 +35,14 @@ A code carries what belongs to a line: the brain, the role, the body, the temper
 
 The rule is: *write the lowest version that can hold this world, and read every version before it.* A world that uses no new feature is therefore written byte for byte as it always was. The stored files of a release test this on every build.
 
-To need few versions, new things are appended to lists. The genes beside the brain form one list in a fixed order: the body's four, temperament's, then mutation's. A writer leaves out genes at the end that have their default value, and a reader fills in what is missing. A list that is too long, or a gene outside its range, is refused. The state of a mind works the same way: what a file lacks is read as a mind at rest. What the hand did stands on one line of names and numbers, so a new tool adds a name and no version.
+To need few versions, new things are appended to lists. The genes beside the brain form one list in a fixed order: the body's four, temperament's, mutation's, then the five preferences, which are there all or not at all. A writer leaves out genes at the end that have their default value, and a reader fills in what is missing. A list that is too long, or a gene outside its range, is refused. The state of a mind works the same way: what a file lacks is read as a mind at rest. What the hand did stands on one line of names and numbers, so a new tool adds a name and no version.
 
 Some changes go one way only:
 
 - A world of moving bodies cannot be read as `glide`; that would drop every turn it was making. A world of gliders can go on as bodies and starts without rotation.
 - A world keeps its ecology. Changing it would invent or drop a whole layer of plants and soil.
 - A world can gain a [ground or seasons](Evo-decisions-world-ground), [carcasses or growth](Evo-carcasses-and-growth), and [roads or stores](Evo-roads-and-stores), but keeps those it has.
+- A world can gain [bonds](Evo-family-and-bonds) and [two parents](Evo-family-and-bonds-parents), but keeps them: a world of one parent has no place for a second.
 - A reflex world can go on as a world of minds, not the other way round.
 
 If you add something to a stored world, append it, give it a default that means "as before", and raise the version only when a file really uses it.

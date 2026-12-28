@@ -32,11 +32,12 @@ The file has a line per creature: its number, parent, generation, tribe, role, w
 
 Know-how is not kept. A generation that had fire and huts has to discover them again, as founders do. A handicap is not kept either, so pass `--handicap` again.
 
-There are three versions, and all are read:
+There are four versions, and all are read:
 
 - **3** holds ordinary bodies and temperaments.
 - **4** adds the genes of bodies and temperaments that are not ordinary.
 - **5** holds [minds](Evo-minds).
+- **6** adds second parents and [preferences](Evo-family-and-bonds-parents#a-taste-for-others), for either kind of brain.
 
 A file whose brains have another layout, that is, other senses or another number of units, is refused with the reason. That is deliberate: genes without the brain they belong to mean nothing.
 
@@ -88,6 +89,8 @@ With a ground the file also holds each changed cell, the ground's random stream,
 With roads it holds each worn square, who is wearing the ground and whom a road carries at that moment, and the distance walked with loads. With stores it holds where each one stands and each haul under way, with the camp it left and the camp it goes to.
 
 Version 13 adds the line `bonds`: first whether a line `layers` follows (1 or 0), then the six numbers of the rule by name. Like those of the layers they come from the file. The block `acquaintances` has a line `knows` for each grazer that knows somebody or has just eaten: its number, whether it ate since the last round, how many it knows, and for each of those the number and the familiarity. A hunter or a relative among them is refused.
+
+If children can have [two parents](Evo-family-and-bonds-parents), four things are added, still in version 13. The line `bonds` ends in `two_parents` and the size of the step in a preference. The block `second_parents` names the second parent of each creature that has one. The block `carried_generations` holds the generation along those who carried, where it differs from the creature's own. And the last `stream` is the one that births draw from. The genes of a creature with a taste are five longer.
 
 An older world read with `--movement body` or `--brain-kind mind` is turned into one of those, starting at rest.
 

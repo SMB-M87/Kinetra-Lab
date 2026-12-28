@@ -34,9 +34,9 @@ A step may say EARLIER, or miss its generation. That happens when the run began 
 
 ## The family tree
 
-The founder stands at the top and each row is a generation. A gold line leads to everyone who is still alive, so you see at a glance which of the founder's children have a family today. Most branches end in gray. After a loss a red cross marks the last of the creatures in the picture to die.
+The founder stands at the top, and each child one row below its parent. A child of [two parents](Evo-family-and-bonds-parents) stands below the one that carried it, with a second line from the other. A gold line leads to everyone who is still alive, so you see at a glance which of the founder's children have a family today. Most branches end in gray. After a loss a red cross marks the last of the creatures in the picture to die.
 
-The picture has room for 12 generations of 9 creatures. In a larger family the living branches go first, then the ones with the most descendants, and generations between the first and the latest are left out.
+The picture has room for 12 rows of 9 creatures. In a larger family the living branches go first, then the ones with the most descendants, and rows between the first and the latest are left out.
 
 ## What next?
 
