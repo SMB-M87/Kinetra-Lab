@@ -15,6 +15,7 @@ using kinetra::Vec2;
 constexpr float least_closest_zoom = 120;
 constexpr float closest_share = 0.6f, creature_share = 0.35f;
 constexpr float camp_share = 0.9f;
+constexpr float light_margin = 3;
 
 float passed(float zoom, float from, float to) {
     return kinetra::smoothstep((zoom - from) / (to - from));
@@ -41,6 +42,10 @@ ZoomShares zoom_shares(float pixels_per_unit) {
     return {.territory = 1 - passed(pixels_per_unit, territory_whole_zoom, territory_gone_zoom),
             .creatures = passed(pixels_per_unit, creatures_gone_zoom, creatures_whole_zoom),
             .rays = passed(pixels_per_unit, rays_gone_zoom, rays_whole_zoom)};
+}
+
+float camp_light_reach(bool burns) {
+    return burns ? fire_light_pixels : camp_light_pixels + light_margin;
 }
 
 ZoomLevel zoom_level_at(float pixels_per_unit) {

@@ -170,10 +170,6 @@ OverlayView overlay_view(const Application &application, kinetra::Aabb view) {
     return shown;
 }
 
-bool creatures_shown(const Application &application, const kinetra::SceneCamera &eye) {
-    return !application.world().open_terrain() || zoom_shares(eye.camera().pixels_per_unit).creatures > 0;
-}
-
 std::vector<CampLight> camp_lights(const World &world) {
     std::vector<CampLight> lights;
     for (const bool burns : {false, true})

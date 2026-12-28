@@ -8,6 +8,7 @@
 #include "evo/presentation/creature_files.h"
 #include "evo/presentation/documentary_view.h"
 #include "evo/presentation/end_screen.h"
+#include "evo/presentation/hand_menu_view.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/presentation.h"
@@ -19,7 +20,6 @@
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
 #include "kinetra_lab/sound.h"
-#include "world_drawing.h"
 
 #include <kinetra/simulation/clock.h>
 #include <kinetra/view/long_press.h>
@@ -59,6 +59,8 @@ class EvoSession final : public Session {
     std::vector<LiveObject> live_;
     ui::Theme theme_{evo::theme()};
     HandControls controls_{touch_controls()};
+    std::optional<HandMenu> hand_;
+    bool hand_used_{};
     MapState map_state_;
     kinetra::ui::FrameState census_state_;
     PlayActions actions_{};
@@ -100,13 +102,12 @@ class EvoSession final : public Session {
     }
 
     bool on_zoom_bar(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
-        const auto bar = zoom_bar(application_, eye_of(camera), &controls_, theme_);
+        const auto bar =
+            zoom_bar(application_, eye_of(camera), &controls_, theme_, hand_ ? &*hand_ : nullptr);
         return bar && bar->bounds.contains(at);
     }
 
-    bool on_hand(kinetra::Vec2 at, const kinetra::Camera2D &camera) const {
-        return !controls_.shown() && placed_hand(application_, camera.viewport, &controls_, theme_).over(at);
-    }
+    bool on_hand(kinetra::Vec2 at) const { return hand_ && on_hand_menu(*hand_, at); }
 
     bool on_caption(kinetra::Vec2 at) const {
         const auto *caption = documentary_.caption();
@@ -138,21 +139,25 @@ class EvoSession final : public Session {
 
     bool on_meadow(kinetra::Vec2 at, const kinetra::Camera2D &camera) {
         const kinetra::Aabb point{at, at};
-        return !on_lab_chrome(application_, at, camera.viewport, &controls_, theme_) &&
-               !on_hand(at, camera) && !on_chrome(at, camera) &&
-               !on_tool_name(controls_, theme_, camera.viewport, at) &&
+        return !on_lab_chrome(application_, at, camera.viewport, &controls_, theme_) && !on_hand(at) &&
+               !on_chrome(at, camera) &&
                !(application_.whole_brain() &&
                  brain_panel(camera.viewport, brain_lowered(application_, camera.viewport))
                      .bounds.overlaps(point));
     }
 
-    kinetra::Input beside_sheet(kinetra::Input input, const kinetra::Camera2D &camera) {
+    kinetra::Input free_of_panels(kinetra::Input input, const kinetra::Camera2D &camera) {
         if (!controls_.shown())
             return input;
         if (const auto sheet = statistics_sheet(application_, camera.viewport, &controls_, theme_))
             std::erase_if(input.fingers, [&](const kinetra::Finger &finger) {
-                return sheet->bounds.contains(finger.start);
+                return sheet->bounds.contains(finger.start) && !on_hand(finger.start);
             });
+        for (auto &finger : input.fingers)
+            if (finger.started && on_hand(finger.start)) {
+                finger.started = false;
+                finger.company = 0;
+            }
         return input;
     }
 
@@ -213,7 +218,7 @@ class EvoSession final : public Session {
             return;
         }
         rule_grips_.take(input, application_, *panel, !guide_.explaining(),
-                         [&](kinetra::Vec2 at) { return on_debug_menu(at, viewport); });
+                         [&](kinetra::Vec2 at) { return on_hand(at) || on_debug_menu(at, viewport); });
         rule_grips_.press_keys(menu_.keys_captured() ? kinetra::without_keys(input) : input, application_);
     }
 
@@ -257,7 +262,8 @@ class EvoSession final : public Session {
                     return;
                 }
                 explain_screen(frame, application_, settings_, menu_, eye_of(camera), look_,
-                               name_draft_.has_value(), &live_, &controls_, documentary_.caption());
+                               name_draft_.has_value(), &live_, &controls_, documentary_.caption(),
+                               hand_ ? &*hand_ : nullptr);
                 show_file_note(frame, camera.viewport);
             },
             [this](std::size_t index, const ui::ExplainEntry &entry) -> std::optional<ui::ExplainCard> {
@@ -380,9 +386,51 @@ class EvoSession final : public Session {
                overlay_legend_rect(application_, theme_, camera.viewport, rows, &controls_).contains(at);
     }
 
+    void open_hand(const HandThing &thing, kinetra::Vec2 clicked) {
+        application_.give_camera_back();
+        hand_.emplace(application_, thing, clicked);
+    }
+
+    void press_hand(kinetra::Vec2 at, bool pressed, bool by_touch, bool explaining, Commands &commands) {
+        const auto line = hand_menu_line(*hand_, at);
+        if (!line)
+            return;
+        const bool shown = hand_->lit() == *line;
+        if (pressed || !by_touch)
+            hand_->light(*line);
+        const auto place = place_of(application_, hand_->thing());
+        if (!pressed || !place || (by_touch && (!shown || explaining)) ||
+            !application_.touch_refusal(*line, *place).empty())
+            return;
+        commands.hand = HandUse{*line, *place};
+        hand_used_ = true;
+    }
+
+    void click_world(const HandThing &thing, kinetra::Vec2 clicked, bool on_world, Commands &commands) {
+        const auto open = hand_ ? std::optional{hand_->thing()} : std::nullopt;
+        const bool of_creature = thing.target == HandTarget::creature;
+        if (open && (thing.target == HandTarget::ground || thing == *open)) {
+            hand_.reset();
+            if (!of_creature)
+                return;
+        } else if (on_world) {
+            open_hand(thing, clicked);
+        }
+        commands.choose = Choice{of_creature ? std::optional{thing.creature} : std::nullopt};
+    }
+
+    void follow_hand(const kinetra::Camera2D &camera, float density, bool hidden) {
+        const bool done = std::exchange(hand_used_, false) && hand_ &&
+                          (!play_tool(hand_->lit()) || application_.charges().left(hand_->lit()) == 0);
+        if (hand_ && (hidden || done || application_.documentary() || application_.ended() ||
+                      !place_hand_menu(application_, eye_of(camera), controls_, theme_, density,
+                                       debug_menu(camera.viewport), *hand_)))
+            hand_.reset();
+    }
+
     Commands play_input(const PlayActions &actions, const kinetra::Input &input,
                         const kinetra::Camera2D &camera, bool captured,
-                        const std::optional<kinetra::LongPressed> &long_pressed) {
+                        const std::optional<kinetra::LongPressed> &long_pressed, bool explaining) {
         Commands commands;
         const auto eye = eye_of(camera);
         commands.next_cluster = actions[PlayAction::next_cluster].started;
@@ -404,23 +452,23 @@ class EvoSession final : public Session {
         const auto at = actions.point.position;
         const auto panel = brain_panel(camera.viewport, brain_lowered(application_, camera.viewport));
         const kinetra::Aabb pointer{at, at};
-        const bool on_toolbar = on_hand(at, camera);
-        const bool over_brain = application_.whole_brain() && !on_toolbar && panel.bounds.overlaps(pointer);
+        const bool on_menu = on_hand(at);
+        const bool over_brain = application_.whole_brain() && !on_menu && panel.bounds.overlaps(pointer);
         const auto map_place = map_layout(application_, theme_, camera.viewport);
         const bool map_above = !controls_.shown() && map_place && map_place->bounds.contains(at);
-        if (!on_toolbar && !over_brain && !map_above &&
+        if (!on_menu && !over_brain && !map_above &&
             press_cinema(application_, input, camera.viewport, &controls_, theme_)) {
             application_.set_documentary(!application_.documentary());
             return commands;
         }
         if (const auto sheet = press_statistics(application_, input, camera.viewport, &controls_, theme_);
-            sheet.taken && !on_toolbar && !over_brain && !map_above) {
+            sheet.taken && !on_menu && !over_brain && !map_above) {
             application_.give_camera_back();
             if (sheet.toggle)
                 application_.statistics = !application_.statistics;
             return commands;
         }
-        if (actions.point.started && !on_toolbar && !over_brain && !map_above)
+        if (actions.point.started && !on_menu && !over_brain && !map_above)
             if (const auto press =
                     press_lab(application_, at, ui::touch_minimum(actions.device, input.density),
                               camera.viewport, &controls_, theme_);
@@ -429,11 +477,13 @@ class EvoSession final : public Session {
                 press_lab_view(press, camera.viewport, commands);
                 return commands;
             }
-        if (!on_toolbar && press_overlay_legend(application_, input, eye, theme_, &controls_)) {
+        if (!on_menu && press_overlay_legend(application_, input, eye, theme_, &controls_)) {
             application_.give_camera_back();
             return commands;
         }
-        if (const auto map = press_map(application_, input, camera, theme_, map_state_); map.taken) {
+        if (const auto map =
+                on_menu ? MapPress{} : press_map(application_, input, camera, theme_, map_state_);
+            map.taken) {
             application_.give_camera_back();
             if (map.fold)
                 application_.map_folded = !application_.map_folded;
@@ -441,24 +491,26 @@ class EvoSession final : public Session {
             commands.next_cluster = commands.next_cluster || map.next_cluster;
             return commands;
         }
-        if (const auto line = press_newcomers(application_, input, eye, &controls_, theme_); line.taken) {
+        if (const auto line =
+                on_menu ? NewcomerPress{} : press_newcomers(application_, input, eye, &controls_, theme_);
+            line.taken) {
             application_.give_camera_back();
             if (line.follow)
                 commands.choose = Choice{line.follow};
             return commands;
         }
-        if (actions.point.started && !on_toolbar && !over_brain)
+        if (actions.point.started && !over_brain)
             if (const auto press =
                     press_zoom_bar(application_, at, ui::touch_minimum(actions.device, input.density), eye,
-                                   &controls_, theme_);
+                                   &controls_, theme_, hand_ ? &*hand_ : nullptr);
                 press.taken) {
                 application_.give_camera_back();
                 commands.level = press.level;
                 return commands;
             }
-        const bool pressed = actions.point.started && (on_toolbar || !on_legend(at, camera));
-        const bool told = pressed_caption(at, input) && !on_toolbar && !over_brain;
-        if (pressed && (on_toolbar || over_brain || told))
+        const bool pressed = actions.point.started && (on_menu || !on_legend(at, camera));
+        const bool told = pressed_caption(at, input) && !on_menu && !over_brain;
+        if (pressed && (on_menu || over_brain || told))
             application_.give_camera_back();
         if (pressed && told)
             return commands;
@@ -467,66 +519,36 @@ class EvoSession final : public Session {
             return {};
         }
         commands.zoom_steps = actions.zoom;
-        const auto use_hand = [&](kinetra::Vec2 place, bool on_words) {
+        const bool by_touch = actions.device == kinetra::Device::touch;
+        const auto thing = [&](kinetra::Vec2 place) {
+            const auto named =
+                on_meadow(place, camera)
+                    ? pressed_name(application_, eye, place, ui::touch_minimum(actions.device, input.density))
+                    : std::nullopt;
+            return thing_at(application_, look_, eye, place, named);
+        };
+        const auto open_beside = [&](kinetra::Vec2 place, bool on_words) {
             if (on_words)
                 application_.give_camera_back();
             else
-                commands.hand = eye.ground(place);
+                open_hand(thing(place), eye.ground(place));
         };
         if (long_pressed && on_meadow(long_pressed->at, camera)) {
             spent_touches_.push_back(long_pressed->touch);
-            use_hand(long_pressed->at, from_caption(long_pressed->touch));
+            if (!explaining)
+                open_beside(long_pressed->at, from_caption(long_pressed->touch));
             return commands;
         }
-        const auto available = application_.available_tools();
-        HandToolFlags started{}, holding{};
-        for (std::size_t index = 0; index < hand_tools.size(); ++index) {
-            const auto action = tool_action(hand_tools[index]);
-            started[index] = actions[action].started;
-            holding[index] = actions[action].held && available[index];
-            if (started[index] && index < shown_tool_count(application_.lab()))
-                application_.give_camera_back();
-        }
-        commands.pick =
-            picked_tool(started, pressed && on_toolbar ? std::optional{at} : std::nullopt, available,
-                        placed_hand(application_, camera.viewport, &controls_, theme_));
-        std::optional<HandTool> held;
-        std::optional<kinetra::Vec2> landing;
-        std::uint64_t landing_touch{};
-        for (const auto &finger : input.fingers)
-            if (finger.started && !controls_.holds(finger.id) && !on_legend(finger.position, camera)) {
-                landing = finger.position;
-                landing_touch = finger.went_down;
-            }
-        if (landing && on_meadow(*landing, camera)) {
-            for (std::size_t index = 0; index < hand_tools.size(); ++index)
-                if (holding[index])
-                    held = hand_tools[index];
-        }
-        if (held) {
-            spent_touches_.push_back(landing_touch);
-            commands.pick = held;
-            use_hand(*landing, on_caption(*landing));
-            return commands;
-        }
-        if (pressed && !on_toolbar) {
-            if (over_brain)
-                commands.toggle_camera_lock = panel.camera_button.overlaps(pointer);
-            else {
-                const auto creature = creatures_shown(application_, eye)
-                                          ? creature_at(application_, look_, eye, at)
-                                          : std::nullopt;
-                const bool on_creature = creature && on_body(application_, eye, at);
-                const auto bearer = on_creature || !on_meadow(at, camera)
-                                        ? std::nullopt
-                                        : pressed_name(application_, eye, at,
-                                                       ui::touch_minimum(actions.device, input.density));
-                commands.choose = Choice{bearer ? bearer : creature};
-            }
-        }
-        if (input.right_clicked && !over_brain && !on_toolbar && !on_chrome(input.mouse, camera) &&
+        if (on_menu) {
+            if (pressed || actions.device == kinetra::Device::mouse)
+                press_hand(at, pressed, by_touch, explaining, commands);
+        } else if (pressed && over_brain)
+            commands.toggle_camera_lock = panel.camera_button.overlaps(pointer);
+        else if (pressed)
+            click_world(thing(at), eye.ground(at), on_meadow(at, camera), commands);
+        if (input.right_clicked && !over_brain && !on_menu && !on_chrome(input.mouse, camera) &&
             !on_lab_chrome(application_, input.mouse, camera.viewport, &controls_, theme_))
-            use_hand(input.mouse, on_caption(input.mouse));
+            open_beside(input.mouse, on_caption(input.mouse));
         return commands;
     }
 
@@ -633,16 +655,14 @@ class EvoSession final : public Session {
                                       : menu_.keys_captured() ? kinetra::without_keys(input)
                                                               : input;
         const bool grabbing = actions_.drag_from.has_value();
-        controls_.set_lab(application_.lab());
         const kinetra::Vec2 ground{camera.viewport.x,
                                    thumb_floor(application_, camera.viewport, &controls_, theme_)};
-        actions_ = controls_.read(beside_sheet(played, camera), bindings(), actions_, ground, input);
+        actions_ = controls_.read(free_of_panels(played, camera), bindings(), actions_, ground, input);
         if (actions_.drag_from && !grabbing && (captured || on_chrome(*actions_.drag_from, camera)))
             actions_.drag_from.reset();
         const auto long_pressed = long_press_.update(actions_.press, elapsed);
         if (!naming && !modal)
-            commands = play_input(actions_, input, camera, captured,
-                                  guide_.explaining() ? std::nullopt : long_pressed);
+            commands = play_input(actions_, input, camera, captured, long_pressed, guide_.explaining());
         auto &time = application_.time();
         kinetra_lab::read_time_keys(played, time, application_.debug);
         if (const bool paused = pause_.update(settings_.visible() || name_draft_.has_value(), time.paused());
@@ -656,6 +676,7 @@ class EvoSession final : public Session {
         make_room_for_panel(commands, camera.viewport);
         log_rift();
         const bool covered = settings_open || modal || settings_.visible();
+        follow_hand(camera, raw.density, covered || name_draft_.has_value());
         end_card_.follow(application_, elapsed, covered);
         follow_story(camera, covered || end_card_.screen() != nullptr);
         const auto choice = ui_frame(!end_card_.screen() ? pointer
@@ -679,8 +700,7 @@ class EvoSession final : public Session {
         theme_ = runtime.theme();
         const auto name_draft = name_draft_ ? std::optional<std::string_view>{*name_draft_} : std::nullopt;
         evo::render(
-            runtime, application_, guide_.view(), look_, settings_, menu_, census_state_,
-            guide_.shown_input(), name_draft, guide_.explaining(),
+            runtime, application_, guide_.view(), look_, settings_, menu_, census_state_, name_draft,
             [this, &runtime](const kinetra::Camera2D &camera) {
                 if (!end_card_.screen())
                     settings_.draw(runtime);
@@ -690,7 +710,7 @@ class EvoSession final : public Session {
                     draw_hold_ring(runtime, pressing->at, pressing->share);
                 ui_frame(guide_.shown_input(), camera, 0, &runtime);
             },
-            &controls_, rule_grips_.chosen(), documentary_.caption());
+            &controls_, rule_grips_.chosen(), documentary_.caption(), hand_ ? &*hand_ : nullptr);
     }
     bool close_on_escape() const override { return !name_draft_; }
     kinetra::SessionRequest request() const override {

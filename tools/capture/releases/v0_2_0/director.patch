@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..dfc5c0b
 --- /dev/null
 +++ b/labs/evo/include/evo/film/director.inc
-@@ -0,0 +1,396 @@
+@@ -0,0 +1,394 @@
 +// Film director for the release video (tools/capture/releases/v0_2_0): applied as a patch for
 +// the render only. Reads EVO_FILM ("key=value key=value ..."), moves the camera after each
 +// advance so that it follows a subject smoothly, eases the zoom and the speed between keys,
@@ -283,12 +283,10 @@ index 0000000..dfc5c0b
 +            input.move_to((panel.camera_button.min + panel.camera_button.max) * 0.5f).click();
 +        if (at("feed", frame)) {
 +            const auto p = c ? c->position + kinetra::Vec2{1.5f, 1.0f} : camera.position;
-+            input.move_to(camera.world_to_screen(p)).click(kinetra::MouseButton::right);
++            app_.touch(HandTool::food, p);
 +        }
-+        if (at("light", frame) && camp_) {
-+            app_.hand_tool = HandTool::fire;
-+            input.move_to(camera.world_to_screen(app_.world().camps()[*camp_].center)).click(kinetra::MouseButton::right);
-+        }
++        if (at("light", frame) && camp_)
++            app_.touch(HandTool::fire, app_.world().camps()[*camp_].center);
 +    }
 +
 +    void after(std::size_t frame, kinetra::Camera2D &camera) {

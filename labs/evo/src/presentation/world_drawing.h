@@ -46,14 +46,11 @@ inline kinetra::Color census_color(const kinetra::ui::Theme &theme, std::uint8_t
 
 DebugLayers shown_layers(const Application &application);
 
-bool creatures_shown(const Application &application, const kinetra::SceneCamera &eye);
-
 struct CampLight {
     kinetra::Vec2 at;
     bool burns{};
 };
 std::vector<CampLight> camp_lights(const World &world);
-inline constexpr float camp_light_pixels = 2.5f, fire_light_pixels = 14;
 
 struct TribeName {
     std::string words;

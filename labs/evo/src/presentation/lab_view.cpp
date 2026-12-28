@@ -8,6 +8,7 @@
 #include "evo/newcomer.h"
 #include "evo/presentation/documentary_view.h"
 #include "evo/presentation/ground_look.h"
+#include "evo/presentation/hand_menu_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/rule_panel.h"
 #include "evo/relations.h"
@@ -44,7 +45,7 @@ constexpr std::array<std::string_view, 2> view_labels{"PLAY", "LAB"},
 
 constexpr float text = 1.4f, text_height = 7 * text;
 constexpr float strip_least_top = 36, strip_height = 30, see_gap = 6, see_pad = 8, see_label_width = 32;
-constexpr float see_inset = 8, see_button_height = 28, strip_button_height = 24;
+constexpr float see_margin = 4, see_inset = 8, see_button_height = 28, strip_button_height = 24;
 constexpr std::string_view see_hint = "Tap a creature: senses, goal, family, brain";
 constexpr std::array<std::string_view, static_cast<std::size_t>(SeeLayer::ground) + 1> see_cards{
     "evo.lab.see_senses",  "evo.lab.see_goals", "evo.lab.see_trails", "evo.lab.see_family",
@@ -93,11 +94,9 @@ Thumbs thumbs(Vec2 viewport) {
     const float scale = ui::touch_scale(viewport);
     const float diameter = 2 * style.button_radius;
     Thumbs room;
-    room.height =
-        (style.margin + static_cast<float>(play_tool_count) * (diameter + style.gap) - style.gap) * scale;
+    room.height = (style.margin + diameter) * scale;
     room.left = (style.margin + diameter) * scale + panel_gap;
-    room.right =
-        viewport.x - (style.margin + diameter) * scale - HandControls::column_step(viewport) - panel_gap;
+    room.right = viewport.x - panel_gap;
     return room;
 }
 
@@ -194,12 +193,10 @@ std::optional<Rect> side_room(const Application &application, Vec2 viewport, con
     top = std::max(top, top_right_bottom(application, viewport) + panel_gap);
     if (const auto map = map_layout(application, theme, viewport); map && map->bounds.right() > left)
         top = std::max(top, map->bounds.bottom() + panel_gap);
-    float floor = 0;
+    float floor = sheet ? sheet->bounds.top() : viewport.y;
     if (touched(controls)) {
         const float ground = thumb_floor(application, viewport, controls, theme);
         floor = ground - thumbs({viewport.x, ground}).height;
-    } else {
-        floor = placed_hand(application, viewport, controls, theme, sheet).bounds().min.y;
     }
     const float room = floor - panel_gap - top;
     if (room < tabbed_least)
@@ -335,7 +332,7 @@ std::optional<Rect> see_hint_rect(const Application &application, Vec2 viewport,
         return std::nullopt;
     const Vec2 size{kinetra::text_width(see_hint), 8};
     const Vec2 corner{row->bounds.right() + edge, row->buttons.front().center().y - size.y / 2};
-    if (corner.x + size.x + edge > placed_hand(application, viewport, controls, theme, sheet).bounds().min.x)
+    if (corner.x + size.x + edge > viewport.x)
         return std::nullopt;
     return Rect{corner, size};
 }
@@ -360,12 +357,15 @@ void draw_sheet_grip(Runtime &runtime, Rect bounds) {
 std::optional<Rect> lab_sheet_room(const Application &application, Vec2 viewport) {
     const auto thumb = thumbs(viewport);
     const float above = clock_bottom(application, viewport) + panel_gap;
-    if (viewport.y - lab_sheet_height - thumb.height >= above)
-        return Rect{{0, viewport.y - lab_sheet_height}, {viewport.x, lab_sheet_height}};
+    const auto map = map_layout(application, ui::default_theme(), viewport);
+    const float top = viewport.y - lab_sheet_height;
+    if (top - thumb.height >= above && (!map || map->bounds.bottom() <= top))
+        return Rect{{0, top}, {viewport.x, lab_sheet_height}};
     const float height = std::min(lab_sheet_height, viewport.y - above);
-    Rect room{{thumb.left, viewport.y - height}, {thumb.right - thumb.left, height}};
-    if (const auto map = map_layout(application, ui::default_theme(), viewport);
-        map && map->bounds.bottom() > room.top() && map->bounds.right() > room.left()) {
+    const float beside = viewport.x - hand_menu_room(viewport);
+    const float right = beside - thumb.left >= lab_panel_width ? beside : thumb.right;
+    Rect room{{thumb.left, viewport.y - height}, {right - thumb.left, height}};
+    if (map && map->bounds.bottom() > room.top() && map->bounds.right() > room.left()) {
         const float left = map->bounds.right() + panel_gap;
         room = {{left, room.top()}, {room.right() - left, height}};
     }
@@ -511,10 +511,10 @@ std::optional<SeeRow> see_row(const Application &application, Vec2 viewport, con
         const float above = row.ground ? row.ground->bounds.size.y + see_gap : 0;
         const Vec2 size{width + 2 * see_inset, above + button + 2 * see_inset};
         const float floor = sheet ? sheet->bounds.top() : viewport.y;
-        const float left = touched(controls) ? thumbs(viewport).left : HandToolbar::margin;
-        row.bounds = {{left, std::max(chrome_bottom(application, viewport) + HandToolbar::margin,
-                                      floor - HandToolbar::margin - size.y)},
-                      size};
+        const float left = touched(controls) ? thumbs(viewport).left : see_margin;
+        row.bounds = {
+            {left, std::max(chrome_bottom(application, viewport) + see_margin, floor - see_margin - size.y)},
+            size};
         if (row.ground)
             row.ground->bounds.corner = row.bounds.corner + Vec2{see_inset, see_inset};
         at = row.bounds.corner + Vec2{see_inset, see_inset + above};
@@ -581,13 +581,16 @@ std::optional<LabPanel> lab_panel(const Application &application, Vec2 viewport,
     return panel;
 }
 
+std::string creature_title(const Application &application, const Creature &creature) {
+    if (const auto name = application.name_of(creature.id); !name.empty())
+        return std::string(name);
+    if (const auto line = newcomer_line_name(application.world(), creature.tribe); !line.empty())
+        return std::string(line) + "'S LINE";
+    return (creature.role == Role::hunter ? "HUNTER " : "GRAZER ") + std::to_string(creature.id);
+}
+
 std::string lab_panel_title(const Application &application, const Creature &creature, float width) {
-    auto name = std::string(application.name_of(creature.id));
-    if (const auto line = newcomer_line_name(application.world(), creature.tribe);
-        name.empty() && !line.empty())
-        name = std::string(line) + "'S LINE";
-    if (name.empty())
-        name = (creature.role == Role::hunter ? "HUNTER " : "GRAZER ") + std::to_string(creature.id);
+    auto name = creature_title(application, creature);
     const auto &settings = application.world().settings();
     const auto generation = "  GEN " + std::to_string(creature.generation) + "  ";
     auto title = name + generation + energy_words(settings, creature, true);

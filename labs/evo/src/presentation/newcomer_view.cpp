@@ -107,8 +107,7 @@ std::vector<Rect> panel_places(const Application &application, const kinetra::Sc
     if (controls && controls->shown()) {
         const auto areas = controls->areas(theme);
         taken.insert(taken.end(), areas.begin(), areas.end());
-    } else
-        taken.push_back(rect_of(placed_hand(application, viewport, controls, theme, sheet).bounds()));
+    }
     if (const auto see = see_row(application, viewport, controls, sheet))
         taken.push_back(see->bounds);
     if (const auto panel = lab_panel(application, viewport, controls, theme, sheet))
@@ -125,8 +124,7 @@ std::vector<Rect> panel_places(const Application &application, const kinetra::Sc
         taken.push_back(overlay_legend_rect(application, theme, viewport, rows, controls));
     if (const float below = top_right_bottom(application, viewport); below > 0) {
         const float graph = application.frame_times ? kinetra::FrameTimeGraph::width + 4 : 0.f;
-        const float width = 12 + std::max({graph, kinetra::text_width(application.fire_feedback()),
-                                           kinetra::text_width(application.drought_countdown())});
+        const float width = 12 + std::max(graph, kinetra::text_width(application.drought_countdown()));
         taken.push_back({{viewport.x - width, 0}, {width, below}});
     }
     return taken;

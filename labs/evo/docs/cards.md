@@ -100,7 +100,7 @@ try: Open STATS and watch the number under the wedge climb.
 title: Meadow with camps
 what: A meadow with hunters, where grazers gather wood and stone into camps and find fire.
 why: A tribe climbs a ladder of crafts, from fire to huts, fields, carts, kilns and mines.
-try: Pick WOOD with 2 and right-click a camp to give it wood for its fire.
+try: Click a camp and choose WOOD to give it wood for its fire.
 ```
 
 ```card id=evo.habitat.settlers
@@ -153,7 +153,7 @@ try: Watch where the family gathers loose wood; the camp is founded where it pil
 title: FIRE
 what: The third step: the line's first fire, lit at a camp's hearth once a grazer found fire.
 why: The redesign asks for it before the first night, at minute four.
-try: Pick WOOD or STONE on the toolbar to help a camp toward its hearth and fire.
+try: Click a camp and choose WOOD or STONE to help it toward its hearth and fire.
 ```
 
 ```card id=evo.line.hut
@@ -457,7 +457,7 @@ try: Raise UPS in the debug menu and watch the trails grow.
 title: Food
 what: A piece of food: a grazer that touches it eats it and gains energy.
 why: Energy pays for living, moving and calling, and enough of it breeds a child.
-try: Right-click the ground to drop twelve pieces with the hand.
+try: Click the ground and choose FOOD to drop twelve pieces with the hand.
 ```
 
 ```card id=evo.object.rock
@@ -594,7 +594,7 @@ try: Watch the pile shrink as a fire burns without carriers.
 title: Hearth
 what: A ring of stones for a fire; cold while no fire burns in it.
 why: A camp without fire cannot climb the ladder of crafts.
-try: In LAB, pick FIRE (4) and right-click a cold hearth to light it.
+try: In LAB, click a camp with a cold hearth and choose FIRE to light it.
 ```
 
 ```card id=evo.camp.fire
@@ -1079,111 +1079,62 @@ try: Rest the pointer on a creature, a part of the statistics or a button.
 
 ## The hand
 
-The hand's toolbar is at the bottom right and rides on the statistics sheet while that is open. In PLAY it holds FOOD, WOOD and STONE, each with three charges that refill; in LAB FIRE, DROUGHT and HUNTERS follow them, on a phone in a second thumb column.
+The hand works from a menu beside what was clicked: the ground, a camp or a creature. It lists the tools that work there: in PLAY FOOD anywhere, and WOOD and STONE at a camp; in LAB also DROUGHT and HUNTERS on the ground and FIRE at a camp. FOOD, WOOD and STONE hold three charges each, which refill.
 
-```card id=evo.hand.toolbar
-title: Hand
-what: Pick a tool with its digit key or a click; a right click uses it and spends a charge.
+```card id=evo.hand.menu
+title: The hand
+what: What your hand can do at the place, camp or creature you clicked. Its last line says how.
 why: The hand acts at any time, also paused; a charge refills in ten seconds of the world's time.
-try: Pick FOOD and right-click the ground three times, then watch its dots refill.
+try: Point at a line and see its reach in the world. A click uses it; by touch, a second tap does.
 ```
 
 ```card id=evo.hand.food
-title: Food tool
-what: A right click spends a charge to scatter twelve pieces of food within 2.5 units of it.
+title: Food
+what: Spends a charge to scatter twelve pieces of food within 2.5 units of the place or creature.
 why: Food where the creatures are not shows who finds it, and how fast.
 try: Drop food far from everyone and watch who comes.
 ```
 
 ```card id=evo.hand.wood
-title: Wood tool
-what: A right click spends a charge to give the camp under it five pieces of wood.
+title: Wood
+what: Spends a charge to give this camp five pieces of wood.
 why: A fire burns a piece of the camp's wood every twelve seconds: five last the whole night.
-try: At night, pick 2 and right-click the camp whose fire burns low.
+try: At night, click the camp whose fire burns low and choose WOOD.
 ```
 
 ```card id=evo.hand.stone
-title: Stone tool
-what: A right click spends a charge to give the camp under it four stones.
+title: Stone
+what: Spends a charge to give this camp four stones.
 why: A hearth, a hut and a kiln wait for stone; the hand shows what a camp does with it.
-try: Pick 3 and right-click a camp's ring.
-```
-
-```card id=evo.hand.after_camp
-title: After a camp
-what: Dimmed until the world has a camp: WOOD and STONE go to the camp under the pointer.
-why: A camp's pile feeds its fire and its buildings; before the first camp there is nowhere to give.
-try: In ONE LINE, watch the ladder: once CAMP is reached, 2 and 3 light up.
+try: Give a young camp stone and watch for its hearth.
 ```
 
 ```card id=evo.hand.fire
-title: Fire tool
-what: In LAB, a right click lights a cold hearth; dimmed in a world without camps.
+title: Fire
+what: Lights the camp's cold hearth; dim while the fire burns or no hearth stands. LAB alone has it.
 why: The hand gives the first fuel; after that the camp burns its own wood.
-try: In ONE LINE's LAB, pick 4 and right-click a camp's cold hearth.
+try: In ONE LINE's LAB, click a camp with a cold hearth and choose FIRE.
 ```
 
 ```card id=evo.hand.drought
-title: Drought tool
-what: In LAB, a right click anywhere halves the wild growth for a minute, everywhere.
-why: Sown fields ripen as before: a drought shows what a camp's fields are worth.
-try: In LAB, pick 5, right-click, and watch the food thin out while the countdown runs.
-```
-
-```card id=evo.hand.hunters
-title: Hunters tool
-what: In LAB, a right click releases a pack of three hunters within 2.5 units of the pointer.
-why: No hunters walk in to refill this pack: it lives while it catches, then dies out.
-try: In ONE LINE's LAB, pick 6, release a pack, and watch the grazers flee or fall.
-```
-
-```card id=evo.hand.hunters_absent
-title: Hunters tool, dimmed
-what: Dimmed here: this world has no hunter to release. It was stored without a hunter founder.
-why: The hand releases copies of the world's hunter founder, or of one the program schooled.
-try: Start ONE LINE from the launcher: there, in LAB, 6 releases a pack of three hunters.
-```
-
-```card id=evo.hand.food_button
-title: Food button
-what: Picks FOOD, as 1 does; then hold a finger still on the ground to scatter food there.
-why: The dots under its name are its charges; a finger held still is the hand's, a tap selects.
-try: Hold a finger far from everyone until its ring closes, then watch who finds the food.
-```
-
-```card id=evo.hand.wood_button
-title: Wood button
-what: Picks WOOD, as 2 does; then hold a finger still on a camp to give it wood.
-why: Wood keeps a camp's fire lit through the night, when only its light keeps the hunters off.
-try: At night, hold a finger on a camp until its ring closes.
-```
-
-```card id=evo.hand.stone_button
-title: Stone button
-what: Picks STONE, as 3 does; then hold a finger still on a camp to give it stone.
-why: A hearth, a hut and a kiln wait for stone.
-try: Hold a finger on a camp until its ring closes.
-```
-
-```card id=evo.hand.fire_button
-title: Fire button
-what: Picks FIRE; then hold a finger still on a cold hearth to light it. LAB alone offers it.
-why: The hand gives the first fuel; after that the camp burns its own wood.
-try: In ONE LINE's LAB, hold a finger on a camp's cold hearth until its ring closes.
-```
-
-```card id=evo.hand.drought_button
-title: Drought button
-what: Picks DROUGHT; then hold a finger still anywhere to halve the wild growth for a minute.
+title: Drought
+what: Halves the wild growth for a minute, everywhere. LAB alone has it.
 why: Sown fields ripen as before: a drought shows what a camp's fields are worth.
 try: Start one and watch the food thin out while the countdown runs.
 ```
 
-```card id=evo.hand.hunters_button
-title: Hunters button
-what: Picks HUNTERS; then hold a finger still on the ground to release a pack of three there.
+```card id=evo.hand.hunters
+title: Hunters
+what: Releases a pack of three hunters within 2.5 units of the place. LAB alone has it.
 why: No hunters walk in to refill this pack: it lives while it catches, then dies out.
-try: Release a pack far from everyone and watch who smells it first.
+try: In ONE LINE's LAB, release a pack and watch the grazers flee or fall.
+```
+
+```card id=evo.hand.hunters_absent
+title: Hunters, dimmed
+what: Dimmed here: this world has no hunter to release. It was stored without a hunter founder.
+why: The hand releases copies of the world's hunter founder, or of one the program schooled.
+try: Start ONE LINE from the launcher: there, in LAB, HUNTERS releases a pack of three.
 ```
 
 ```card id=evo.hand.drought_countdown
@@ -1191,13 +1142,6 @@ title: Drought
 what: The seconds left of the drought the hand started.
 why: Until it ends the wild food grows at half its rate; fields grow as before.
 try: In debug mode, watch the census's food count while it runs.
-```
-
-```card id=evo.hand.feedback
-title: Fire by hand
-what: Whether the last FIRE click lit a hearth, or found none under the pointer.
-why: Only a cold hearth of a camp can be lit.
-try: Point at a camp's ring before you right-click.
 ```
 
 ## A creature up close
@@ -1883,7 +1827,7 @@ try: Drop food with the hand and watch the square light up, then empty.
 title: Fire light
 what: The ground a burning fire lights.
 why: In the light no hunter smells or catches a grazer.
-try: In LAB, light a cold hearth with FIRE (4) and see the light appear.
+try: In LAB, click a camp with a cold hearth, choose FIRE and see the light appear.
 ```
 
 ```card id=evo.overlay.smoke
@@ -2107,7 +2051,7 @@ try: Choose a file here, or drop it on the window.
 
 ```card id=evo.settings.sim_controls
 title: Controls
-what: The keys and clicks of Evo: follow, pick and use the hand, pan, and the time keys of every lab.
+what: The keys and clicks of Evo: follow, use the hand, pan, and the time keys of every lab.
 why: The hand and the camera are all a watcher needs.
 try: Click a creature, then drag the land to pan away.
 ```
