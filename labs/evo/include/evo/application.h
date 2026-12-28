@@ -227,7 +227,9 @@ class Application {
         following_line_ = false;
     }
     void follow(std::uint32_t id);
-    std::optional<std::uint32_t> creature_near(kinetra::Vec2 point) const;
+    std::optional<std::uint32_t> creature_near(
+        kinetra::Vec2 point,
+        const std::function<bool(const Creature &)> &counts = [](const Creature &) { return true; }) const;
 
     bool one_line() const;
     bool following_line() const { return following_line_; }

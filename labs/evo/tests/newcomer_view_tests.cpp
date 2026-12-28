@@ -576,7 +576,10 @@ TEST_CASE("a press on a line's name follows the one that carries it, at every zo
                 for (const auto at : presses) {
                     CAPTURE(at.x);
                     CAPTURE(at.y);
-                    REQUIRE_FALSE(evo::on_body(application, kinetra::SceneCamera{play.camera, {}}, at));
+                    REQUIRE(
+                        std::ranges::none_of(application.world().creatures(), [&](const evo::Creature &each) {
+                            return evo::on_body(application, kinetra::SceneCamera{play.camera, {}}, at, each);
+                        }));
                     const auto camera = play.camera;
                     if (touch)
                         play.input.touch_tap(1, at);

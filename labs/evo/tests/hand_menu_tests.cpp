@@ -303,6 +303,27 @@ TEST_CASE(
     CHECK(at(camp.center + Vec2{0, 1.5f}) == at(camp.center + Vec2{1.5f, 0}));
 }
 
+TEST_CASE(
+    "a click on the tail of the longest body hits it, though its center is farther away than a creature "
+    "counts as near (#694)") {
+    const evo::Founder longest{.brain = evo::testing::steady(0, 0),
+                               .body = {evo::size_range[1], evo::elongation_range[1]}};
+    const evo::Application application(3, {longest}, evo::testing::bare(1, 0));
+    const auto &creature = application.world().creatures().front();
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.position = creature.position;
+    camera.pixels_per_unit = 100;
+    const auto shape = evo::creature_shape(application, creature);
+    const Vec2 tail = shape.spine.back() - shape.pose.facing * (0.9f * shape.radius);
+    REQUIRE_FALSE(application.creature_near(tail));
+    evo::TerrainLook look;
+    const auto thing =
+        evo::thing_at(application, look, kinetra::SceneCamera{camera, {}}, camera.world_to_screen(tail));
+    CHECK(thing.target == HandTarget::creature);
+    CHECK(thing.creature == creature.id);
+}
+
 TEST_CASE("from afar a click hits the light of a camp as wide as it is drawn, and no creature that is not "
           "drawn (#694, #630)") {
     evo::Application application(evo::stored_open_world());

@@ -1,5 +1,6 @@
 #include "evo/picking.h"
 #include "evo/application.h"
+#include "evo/births_deaths.h"
 #include "evo/regions.h"
 #include "evo/zoom_levels.h"
 
@@ -588,12 +589,50 @@ const Camp *camp_at(const Application &application, const kinetra::SceneCamera &
     return nearest;
 }
 
+namespace {
+std::optional<Vec2> center_in_window(const Application &application, const kinetra::SceneCamera &eye,
+                                     const Creature &creature) {
+    const auto center = eye.screen(kinetra::at_height(application.drawn(creature).position, 0));
+    return center && kinetra::ui::Rect{{}, eye.camera().viewport}.contains(*center) ? center : std::nullopt;
+}
+
+struct InWindow {
+    const kinetra::SceneCamera &eye;
+    bool seen{};
+    void look(Aabb floor, SolidHeight rise) {
+        const auto drawn = kinetra::screen_bounds(eye, floor, rise.base, rise.height);
+        const auto window = eye.camera().viewport;
+        seen = seen || (drawn && drawn->right() >= 0 && drawn->bottom() >= 0 && drawn->left() <= window.x &&
+                        drawn->top() <= window.y);
+    }
+    void disc(Vec2 center, float radius, SolidHeight rise) {
+        look(Aabb{center, center}.expanded({radius, radius}), rise);
+    }
+    void bar(Vec2 from, Vec2 to, float half, SolidHeight rise) {
+        look(Aabb{from, from}.merged({to, to}).expanded({half, half}), rise);
+    }
+};
+}
+
 std::optional<std::uint32_t> creature_at(const Application &application, TerrainLook &look,
                                          const kinetra::SceneCamera &eye, Vec2 pixel) {
     const Vec2 floor = eye.ground(pixel);
-    if (eye.view().mode == kinetra::ViewMode::flat ||
-        !kinetra::ui::Rect{{}, eye.camera().viewport}.contains(pixel))
+    if (!kinetra::ui::Rect{{}, eye.camera().viewport}.contains(pixel))
         return application.creature_near(floor);
+    const auto near = [&] {
+        return application.creature_near(floor, [&](const Creature &creature) {
+            return center_in_window(application, eye, creature).has_value();
+        });
+    };
+    if (eye.view().mode == kinetra::ViewMode::flat) {
+        const Creature *clicked = nullptr;
+        for (const auto &creature : application.world().creatures())
+            if (on_body(application, eye, pixel, creature) &&
+                (!clicked ||
+                 kinetra::distance(creature.position, floor) < kinetra::distance(clicked->position, floor)))
+                clicked = &creature;
+        return clicked ? std::optional{clicked->id} : near();
+    }
     const auto &world = application.world();
     const Vec2 above = eye.ground(pixel, tallest_solid(world.settings()));
     kinetra::SolidPicker picker;
@@ -615,14 +654,31 @@ std::optional<std::uint32_t> creature_at(const Application &application, Terrain
     const auto nearest = picker.nearest(eye, pixel);
     if (nearest && (seen[*nearest].creature || seen[*nearest].hides))
         return seen[*nearest].creature;
-    return application.creature_near(floor);
+    return near();
 }
 
-bool on_body(const Application &application, const kinetra::SceneCamera &eye, Vec2 pixel) {
+bool on_body(const Application &application, const kinetra::SceneCamera &eye, Vec2 pixel,
+             const Creature &creature) {
     kinetra::SolidPicker picker;
-    for (const auto &creature : application.world().creatures())
-        stand(picker, creature_shape(application, creature));
+    stand(picker, creature_shape(application, creature));
     return picker.nearest(eye, pixel).has_value();
+}
+
+std::optional<Vec2> spot_in_window(const Application &application, const kinetra::SceneCamera &eye,
+                                   std::uint32_t id) {
+    const auto *creature = creature_with(application.world().creatures(), id);
+    if (!creature)
+        return std::nullopt;
+    if (const auto inside = center_in_window(application, eye, *creature))
+        return inside;
+    const auto shape = creature_shape(application, *creature);
+    const auto center = eye.screen(kinetra::at_height(shape.pose.position, 0));
+    InWindow body{eye};
+    each_solid(body, shape);
+    if (!center || !body.seen)
+        return std::nullopt;
+    const auto window = eye.camera().viewport;
+    return Vec2{std::clamp(center->x, 0.f, window.x), std::clamp(center->y, 0.f, window.y)};
 }
 
 }

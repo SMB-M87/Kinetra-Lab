@@ -1,4 +1,5 @@
 #include "evo/hand_menu.h"
+#include "evo/births_deaths.h"
 
 #include <kinetra/view/ui/placement.h>
 #include <kinetra/view/ui/touch_target.h>
@@ -26,20 +27,23 @@ float overlap(const Rect &one, const Rect &other) {
 
 HandThing thing_at(const Application &application, TerrainLook &look, const kinetra::SceneCamera &eye,
                    Vec2 pixel, std::optional<std::uint32_t> named) {
-    const auto floor = eye.ground(pixel);
-    const auto creature =
-        creatures_shown(application, eye) ? creature_at(application, look, eye, pixel) : std::nullopt;
     const auto world = application.worlds_begun();
+    const auto in_window = [&](std::optional<std::uint32_t> id) {
+        return id && spot_in_window(application, eye, *id) ? id : std::nullopt;
+    };
     const auto of_creature = [&](std::uint32_t id) { return HandThing{HandTarget::creature, {}, id, world}; };
-    if (creature && on_body(application, eye, pixel))
+    const auto creature = in_window(
+        creatures_shown(application, eye) ? creature_at(application, look, eye, pixel) : std::nullopt);
+    if (creature &&
+        on_body(application, eye, pixel, *creature_with(application.world().creatures(), *creature)))
         return of_creature(*creature);
-    if (named)
-        return of_creature(*named);
+    if (const auto bearer = in_window(named))
+        return of_creature(*bearer);
     if (const auto *camp = camp_at(application, eye, pixel))
         return {HandTarget::camp, camp->center, {}, world};
     if (creature)
         return of_creature(*creature);
-    return {HandTarget::ground, floor, {}, world};
+    return {HandTarget::ground, eye.ground(pixel), {}, world};
 }
 
 std::optional<Vec2> place_of(const Application &application, const HandThing &thing) {

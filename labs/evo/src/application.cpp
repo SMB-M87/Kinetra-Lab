@@ -419,12 +419,13 @@ void Application::follow_line() {
     }
 }
 
-std::optional<std::uint32_t> Application::creature_near(kinetra::Vec2 point) const {
+std::optional<std::uint32_t>
+Application::creature_near(kinetra::Vec2 point, const std::function<bool(const Creature &)> &counts) const {
     std::optional<std::uint32_t> found;
     float nearest = settings_.creature_radius * select_radii;
     for (const auto &creature : world_.creatures()) {
         const float away = kinetra::distance(creature.position, point);
-        if (away < nearest) {
+        if (away < nearest && counts(creature)) {
             nearest = away;
             found = creature.id;
         }

@@ -196,6 +196,9 @@ bool lands_shown(const Application &application, const kinetra::SceneCamera &eye
 const Camp *camp_at(const Application &application, const kinetra::SceneCamera &eye, kinetra::Vec2 pixel);
 std::optional<std::uint32_t> creature_at(const Application &application, TerrainLook &look,
                                          const kinetra::SceneCamera &eye, kinetra::Vec2 pixel);
-bool on_body(const Application &application, const kinetra::SceneCamera &eye, kinetra::Vec2 pixel);
+bool on_body(const Application &application, const kinetra::SceneCamera &eye, kinetra::Vec2 pixel,
+             const Creature &creature);
+std::optional<kinetra::Vec2> spot_in_window(const Application &application, const kinetra::SceneCamera &eye,
+                                            std::uint32_t creature);
 
 }

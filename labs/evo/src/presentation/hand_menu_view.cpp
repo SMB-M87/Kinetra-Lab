@@ -170,6 +170,8 @@ std::optional<Vec2> hand_menu_anchor(const Application &application, const kinet
     const auto place = place_of(application, menu.thing());
     if (!place)
         return std::nullopt;
+    if (menu.thing().target == HandTarget::creature)
+        return spot_in_window(application, eye, menu.thing().creature);
     const bool of_camp = menu.thing().target == HandTarget::camp;
     return eye.screen(kinetra::at_height(of_camp ? menu.clicked() : *place, 0));
 }

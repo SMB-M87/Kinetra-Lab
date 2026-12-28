@@ -5941,6 +5941,241 @@ TEST_CASE("close by, a click, a right click, a tap and a hold on the edge of a c
     }
 }
 
+namespace {
+struct Standing {
+    Vec2 place, facing;
+};
+
+evo::World with_carts(const std::vector<Standing> &all) {
+    const evo::World world{evo::testing::bare(static_cast<int>(all.size()), 0), 3,
+                           std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}}};
+    return evo::testing::with_creature_words(
+        world, [&](std::size_t creature, std::vector<std::string> &words) {
+            const auto &[place, facing] = all[creature];
+            words[12] = "1";
+            for (std::size_t word = 0; const float value : {place.x, place.y, 0.f, 0.f, facing.x, facing.y})
+                words[15 + word++] = evo::testing::stores::hex(value);
+        });
+}
+
+struct BesideTheWindow {
+    Window seen;
+    std::string used{};
+
+    explicit BesideTheWindow(const Screen &screen)
+        : seen(evo::create_session(with_carts({{{0, 0}, {0, 1}}}),
+                                   std::make_shared<kinetra_lab::GuideMemory>()),
+               screen) {
+        seen.application().map_folded = true;
+        seen.application().executed = [this](std::string_view command) { used = command; };
+        look_close(seen, creature());
+        seen.application().clear_selection();
+    }
+    BesideTheWindow(const BesideTheWindow &) = delete;
+    BesideTheWindow &operator=(const BesideTheWindow &) = delete;
+
+    const evo::Creature &creature() { return seen.application().world().creatures().front(); }
+    float radius() {
+        return evo::body_radius(creature(), seen.application().world().settings()) *
+               seen.camera.pixels_per_unit;
+    }
+    float middle() const { return seen.camera.viewport.y / 2; }
+    void put_it_at(float x) {
+        seen.camera.position += creature().position - seen.camera.screen_to_world({x, middle()});
+        seen.frames(1);
+    }
+    void click(Vec2 at, bool selects) {
+        REQUIRE_FALSE(on_screen_ui(seen, at));
+        if (selects)
+            seen.press(at);
+        else
+            open_hand(*seen.session, seen.input, seen.camera, at);
+    }
+    std::string food_from_the_menu() {
+        press_line(*seen.session, seen.input, seen.camera, "evo.hand.food");
+        return std::exchange(used, {});
+    }
+};
+}
+
+TEST_CASE("close by, a click, a right click, a tap and a hold near a creature that stands outside the window "
+          "open the menu of the ground there, and follow nobody (#694)") {
+    for (const auto &screen : {screens[0], screens[2]})
+        for (const bool selects : {false, true}) {
+            CAPTURE(screen.viewport.x);
+            CAPTURE(selects);
+            BesideTheWindow play(screen);
+            auto &seen = play.seen;
+            play.put_it_at(-play.radius() - 20);
+            const Vec2 pixel{20, play.middle()};
+            const Vec2 clicked = seen.camera.screen_to_world(pixel);
+            REQUIRE(seen.application().creature_near(clicked) == play.creature().id);
+            const auto stands = seen.camera.position;
+            play.click(pixel, selects);
+            REQUIRE(hand_open(*seen.session));
+            CHECK(seen.application().chosen() == nullptr);
+            CHECK(seen.camera.position == stands);
+            CHECK(play.food_from_the_menu() == evo::hand_command(evo::HandTool::food, clicked));
+        }
+}
+
+TEST_CASE("close by, a click, a right click, a tap and a hold on a body whose center lies outside the window "
+          "open that creature's menu, which stays while any of the body shows (#694)") {
+    for (const auto &screen : {screens[0], screens[2]})
+        for (const bool selects : {false, true}) {
+            CAPTURE(screen.viewport.x);
+            CAPTURE(selects);
+            BesideTheWindow play(screen);
+            auto &seen = play.seen;
+            play.put_it_at(-0.6f * play.radius());
+            const auto stands = seen.camera.position;
+            play.click({4, play.middle()}, selects);
+            REQUIRE(hand_open(*seen.session));
+            CHECK((seen.application().chosen() == &play.creature()) == selects);
+            CHECK((seen.camera.position == stands) != selects);
+            seen.frames(20);
+            REQUIRE(hand_open(*seen.session));
+            CHECK(play.food_from_the_menu() ==
+                  evo::hand_command(evo::HandTool::food, play.creature().position));
+            let_camera_go(seen);
+            for (const float side : {0.f, seen.camera.viewport.x}) {
+                const float outward = side == 0 ? -1.f : 1.f;
+                play.put_it_at(side + 0.9f * outward * play.radius());
+                REQUIRE(hand_open(*seen.session));
+            }
+            play.put_it_at(-1.5f * play.radius());
+            CHECK_FALSE_MESSAGE(hand_open(*seen.session), "nothing of the body is left in the window");
+        }
+}
+
+namespace {
+std::vector<Standing> crowd_at_the_edge(const kinetra::SceneCamera &eye) {
+    const Vec2 window = eye.camera().viewport, middle = window / 2;
+    std::vector<Standing> crowd;
+    for (const Vec2 way : {Vec2{-1, 0}, Vec2{1, 0}, Vec2{0, -1}, Vec2{0, 1}, Vec2{-1, -1}, Vec2{1, 1}})
+        for (const float beyond : {-40.f, 60.f, 150.f}) {
+            const Vec2 aside = Vec2{way.y, -way.x} * (beyond * 1.6f);
+            const Vec2 place =
+                eye.ground(middle + Vec2{way.x * middle.x, way.y * middle.y} + way * beyond + aside);
+            crowd.push_back({place, kinetra::normalized(place - eye.camera().position)});
+        }
+    return crowd;
+}
+
+kinetra::Camera2D close_to(Vec2 viewport) {
+    auto camera = window(viewport);
+    camera.position = {0, 0};
+    camera.pixels_per_unit = 200;
+    return camera;
+}
+}
+
+TEST_CASE("a creature that is only near the click counts when its center is in the window: one farther away "
+          "goes before a nearer one outside, and without it the click means the ground (#694)") {
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(view_name);
+        auto camera = close_to({1280, 800});
+        camera.pixels_per_unit = 100;
+        const kinetra::SceneCamera eye{camera, view};
+        const Standing outside{eye.ground({-30, 400}), {0, 1}}, inside{eye.ground({170, 400}), {0, 1}};
+        const Vec2 pixel{50, 400};
+        evo::TerrainLook look;
+        const evo::Application alone(with_carts({outside})), both(with_carts({outside, inside}));
+        const auto id = both.world().creatures().front().id;
+        for (const auto *application : {&alone, &both}) {
+            REQUIRE(application->creature_near(eye.ground(pixel)) == id);
+            REQUIRE_MESSAGE(evo::spot_in_window(*application, eye, id), "a part of its body shows");
+        }
+        CHECK(evo::thing_at(alone, look, eye, pixel).target == evo::HandTarget::ground);
+        CHECK(evo::thing_at(both, look, eye, pixel).creature == both.world().creatures().back().id);
+    }
+}
+
+TEST_CASE(
+    "a click on the cart behind a creature means the ground while nothing of its body shows in the window "
+    "(#694)") {
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(view_name);
+        const kinetra::SceneCamera eye{close_to({1280, 800}), view};
+        const evo::Application application(with_carts({{eye.ground({-170, 400}), {-1, 0}}}));
+        const auto &creature = application.world().creatures().front();
+        const auto parts =
+            evo::belongings(creature, evo::creature_shape(application, creature), evo::CampLook::standing);
+        const auto cart = std::ranges::find(parts, evo::PartKind::cart_bed, &evo::CampPart::kind);
+        REQUIRE(cart != parts.end());
+        const auto pixel = eye.screen(
+            kinetra::at_height(cart->center + Vec2{0.8f * cart->half_extents.x, 0}, cart->rise.top()));
+        REQUIRE(pixel.has_value());
+        REQUIRE(kinetra::ui::Rect{{}, {1280, 800}}.contains(*pixel));
+        REQUIRE_FALSE(evo::spot_in_window(application, eye, creature.id));
+        evo::TerrainLook look;
+        if (view.mode != kinetra::ViewMode::flat)
+            REQUIRE(evo::creature_at(application, look, eye, *pixel) == creature.id);
+        CHECK(evo::thing_at(application, look, eye, *pixel).target == evo::HandTarget::ground);
+    }
+}
+
+TEST_CASE(
+    "over a crowd at the window's edge every pixel names a thing whose menu has a place, in every view, "
+    "with a name on it or not (#694)") {
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(view_name);
+        const kinetra::SceneCamera eye{close_to({1280, 800}), view};
+        const evo::Application application(with_carts(crowd_at_the_edge(eye)));
+        const auto controls = evo::touch_controls();
+        evo::TerrainLook look;
+        std::array<int, 3> things{};
+        const auto &creatures = application.world().creatures();
+        std::size_t pixels = 0;
+        for (float y = 1; y < 800; y += 41)
+            for (float x = 1; x < 1280; x += 43) {
+                CAPTURE(x);
+                CAPTURE(y);
+                const auto name = ++pixels % 2 == 0
+                                      ? std::optional{creatures[pixels / 2 % creatures.size()].id}
+                                      : std::nullopt;
+                const auto thing = evo::thing_at(application, look, eye, {x, y}, name);
+                evo::HandMenu menu(application, thing, eye.ground({x, y}));
+                REQUIRE(
+                    evo::place_hand_menu(application, eye, controls, evo::theme(), 1, std::nullopt, menu));
+                ++things[static_cast<std::size_t>(thing.target)];
+            }
+        CHECK(things[static_cast<std::size_t>(evo::HandTarget::ground)] > 0);
+        CHECK(things[static_cast<std::size_t>(evo::HandTarget::creature)] > 0);
+    }
+}
+
+TEST_CASE("over a crowd at the window's edge a click and a right click open a menu wherever they fall, and a "
+          "click follows nobody without one (#694)") {
+    const auto camera = close_to({1280, 800});
+    Window seen(evo::create_session(with_carts(crowd_at_the_edge(kinetra::SceneCamera{camera})),
+                                    std::make_shared<kinetra_lab::GuideMemory>()),
+                screens[0]);
+    auto &application = seen.application();
+    application.map_folded = true;
+    int followed = 0;
+    for (float y = 3; y < 800; y += 113)
+        for (float x = 3; x < 1280; x += 127)
+            for (const bool selects : {false, true}) {
+                CAPTURE(x);
+                CAPTURE(y);
+                CAPTURE(selects);
+                application.clear_selection();
+                close_hand(*seen.session, seen.input, seen.camera);
+                seen.camera = camera;
+                seen.frames(1);
+                if (on_screen_ui(seen, {x, y}))
+                    continue;
+                if (selects)
+                    seen.press({x, y});
+                else
+                    open_hand(*seen.session, seen.input, seen.camera, {x, y});
+                REQUIRE(hand_open(*seen.session));
+                followed += application.chosen() != nullptr;
+            }
+    CHECK(followed > 0);
+}
+
 TEST_CASE("the menu of a camp works at the camp's own center wherever its ring was clicked, a second click "
           "elsewhere in the ring closes it, and so does the view when the clicked place leaves it (#694)") {
     for (const auto &screen : {screens[0], screens[2]}) {
