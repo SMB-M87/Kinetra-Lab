@@ -104,6 +104,28 @@ struct Run {
     bool floor, solids, over;
 };
 
+constexpr float tribe_name_scale = 2, ray_word_share = 0.3f, ray_word_scale = 1.4f;
+constexpr Vec2 ray_word_padding{6, 4};
+constexpr float land_strength = 0.4f, border_strength = 0.9f, border_pixels = 1.5f;
+constexpr Color neighbor_ray{0.24f, 0.82f, 0.60f}, still_ray{0.45f, 0.47f, 0.52f};
+constexpr Color camp_light{0.96f, 0.93f, 0.80f};
+
+std::string_view ray_word(SenseRayKind kind) {
+    switch (kind) {
+    case SenseRayKind::nothing:
+        break;
+    case SenseRayKind::neighbor:
+        return "NEIGHBOR";
+    case SenseRayKind::rock:
+        return "ROCK";
+    case SenseRayKind::hunter:
+        return "HUNTER";
+    case SenseRayKind::goal:
+        return "GOAL";
+    }
+    return "";
+}
+
 std::span<const Run> drawing_runs(kinetra::SceneView view) {
     static constexpr std::array in_order{Run{true, true, true}};
     static constexpr std::array by_height{Run{true, false, false}, Run{false, true, false},
@@ -137,6 +159,66 @@ OverlayView overlay_view(const Application &application, kinetra::Aabb view) {
         shown.calls = heard_calls(world);
     if (application.sees(SeeLayer::density))
         shown.density = density_grid(world, view, shown.cell);
+    return shown;
+}
+
+bool creatures_shown(const Application &application, const kinetra::SceneCamera &eye) {
+    return !application.world().open_terrain() || zoom_shares(eye.camera().pixels_per_unit).creatures > 0;
+}
+
+std::vector<CampLight> camp_lights(const World &world) {
+    std::vector<CampLight> lights;
+    for (const bool burns : {false, true})
+        for (const auto &camp : world.camps())
+            if (camp.fire == burns)
+                lights.push_back({camp.center, burns});
+    return lights;
+}
+
+std::vector<TribeName> tribe_names(const Application &application, const kinetra::SceneCamera &eye) {
+    std::vector<TribeName> names;
+    if (!application.world().open_terrain() || zoom_shares(eye.camera().pixels_per_unit).territory <= 0)
+        return names;
+    for (const auto &land : application.tribe_lands().tribes) {
+        const auto pixel = eye.screen(kinetra::at_height(land.heart, 0));
+        if (!pixel)
+            continue;
+        auto words = tribe_origin(application.world(), land.tribe);
+        const Vec2 size = Vec2{kinetra::text_width(words), 7} * tribe_name_scale;
+        const auto corner =
+            kinetra::overlay::snapped(*pixel - Vec2{size.x / 2, size.y + 2 * fire_light_pixels});
+        const kinetra::Aabb box{corner, corner + size};
+        if (std::ranges::none_of(names, [&](const TribeName &other) { return other.box.overlaps(box); }))
+            names.push_back({std::move(words), box});
+    }
+    return names;
+}
+
+std::optional<CreatureRays> creature_rays(const Application &application, const kinetra::SceneCamera &eye) {
+    const auto *creature = application.creature_up_close(eye.camera());
+    if (!creature)
+        return std::nullopt;
+    const auto pose = application.drawn(*creature);
+    const auto viewport = eye.camera().viewport;
+    const float away = eye.camera().world_length(ray_word_share * std::min(viewport.x, viewport.y));
+    CreatureRays shown{.rays = sense_rays(application.world(), *creature, pose.position, pose.facing),
+                       .words = {}};
+    for (const auto &ray : shown.rays) {
+        if (ray.kind == SenseRayKind::nothing)
+            continue;
+        const auto along = ray.to - pose.position;
+        const float length = kinetra::length(along);
+        const auto pixel =
+            eye.screen(kinetra::at_height(pose.position + along * (length > away ? away / length : 1.f), 0));
+        if (!pixel)
+            continue;
+        const auto word = ray_word(ray.kind);
+        const Vec2 size = Vec2{kinetra::text_width(word), 7} * ray_word_scale + ray_word_padding * 2;
+        const auto corner = kinetra::overlay::snapped(*pixel - size / 2);
+        const kinetra::Aabb box{corner, corner + size};
+        if (std::ranges::none_of(shown.words, [&](const RayWord &other) { return other.box.overlaps(box); }))
+            shown.words.push_back({word, ray.kind, box});
+    }
     return shown;
 }
 
@@ -281,7 +363,10 @@ class WorldDrawing {
           world_(application.world()), settings_(world_.settings()), eye_(eye),
           flat_(eye.view().mode == kinetra::ViewMode::flat),
           floor_(visible_floor(eye, flat_ ? 0 : tallest_solid(settings_))), look_(look), overlays_(overlays),
-          layers_(shown_layers(application)), ground_(ground_cells(application, eye)),
+          layers_(shown_layers(application)),
+          shares_(world_.open_terrain() ? zoom_shares(eye.camera().pixels_per_unit)
+                                        : ZoomShares{.rays = zoom_shares(eye.camera().pixels_per_unit).rays}),
+          rays_(creature_rays(application, eye)), ground_(ground_cells(application, eye)),
           inspected_(application.inspected()),
           solids_(flat_ ? solids_from_above(world_, look, floor_, pixels(soft_edge))
                         : ground_solids(world_, look, floor_)),
@@ -295,6 +380,8 @@ class WorldDrawing {
                 draw_ground(run);
                 if (run.floor && ground_)
                     draw_ground_lines();
+                if (run.floor)
+                    draw_rays();
                 for (const auto &creature : world_.creatures())
                     draw_creature(run, creature);
                 draw_debug_layers(run);
@@ -302,6 +389,8 @@ class WorldDrawing {
                     draw_walks_and_family();
                 if (overlays_)
                     draw_overlays(run);
+                if (run.floor)
+                    draw_tribe_lands();
                 if (inspected_)
                     draw_inspected(run);
                 if (run.over && application_.one_line())
@@ -317,6 +406,8 @@ class WorldDrawing {
         draw_newcomer_names();
         if (application_.one_line())
             draw_first_child();
+        draw_tribe_names();
+        draw_ray_words();
     }
 
   private:
@@ -616,15 +707,18 @@ class WorldDrawing {
 
     void draw_births() const {
         namespace look = births_deaths_look;
+        if (shares_.creatures <= 0)
+            return;
         const bool lines = !application_.sees(SeeLayer::family);
         for (const auto &child : young_children(application_, floor_)) {
             if (lines && child.parent)
-                renderer_.line(*child.parent, child.at, pixels(look::parent_line_pixels),
-                               see_through(tribe_color(child.tribe), look::parent_line_opacity));
+                renderer_.line(
+                    *child.parent, child.at, pixels(look::parent_line_pixels),
+                    see_through(tribe_color(child.tribe), look::parent_line_opacity * shares_.creatures));
             if (child.ring)
                 renderer_.ellipse_outline(child.at, {look::ring_radius, look::ring_radius}, 0,
                                           pixels(look::ring_pixels),
-                                          see_through(look::ring_color, *child.ring));
+                                          see_through(look::ring_color, *child.ring * shares_.creatures));
         }
     }
 
@@ -908,7 +1002,98 @@ class WorldDrawing {
             runtime_.solids().box(part.center, part.half_extents, 0, part.rise, color_of(part));
     }
 
+    void draw_tribe_lands() const {
+        if (shares_.territory <= 0)
+            return;
+        const auto &theme = kinetra::ui::overlay_theme(runtime_);
+        const auto &lands = application_.tribe_lands().tribes;
+        const float cell =
+            lands.empty() ? 0 : application_.tribe_lands().influence.front().strength.cell_size();
+        for (const auto &land : lands) {
+            const auto color =
+                see_through(census_color(theme, land.tribe), land_strength * shares_.territory);
+            for (const auto &area : land.whole)
+                if (area.overlaps(floor_))
+                    box(area, color);
+            for (const auto &piece : land.pieces)
+                if (in_view(piece.corners.front(), 2 * cell))
+                    renderer_.polygon(piece.outline(), color);
+        }
+        for (const auto &land : lands) {
+            const auto color =
+                see_through(census_color(theme, land.tribe), border_strength * shares_.territory);
+            for (const auto &[from, to] : land.border)
+                if (in_view(from, cell))
+                    renderer_.line(from, to, pixels(border_pixels), color);
+        }
+        for (const auto &light : camp_lights(world_)) {
+            const auto glow = [&](float radius, Color color, float strength) {
+                disc(light.at, pixels(radius), see_through(color, strength * shares_.territory));
+            };
+            if (light.burns) {
+                glow(fire_light_pixels, flame_color, 0.3f);
+                glow(fire_light_pixels * 0.6f, flame_color, 0.6f);
+            }
+            glow(light.burns ? fire_light_pixels * 0.35f : camp_light_pixels,
+                 light.burns ? flame_core : camp_light, 1);
+        }
+    }
+
+    void draw_tribe_names() const {
+        const auto &colors = runtime_.theme().colors;
+        for (const auto &name : tribe_names(application_, eye_)) {
+            kinetra::draw_text(runtime_, name.words, name.box.min + Vec2{1, 1} * tribe_name_scale,
+                               tribe_name_scale, see_through(background, shares_.territory));
+            kinetra::draw_text(runtime_, name.words, name.box.min, tribe_name_scale,
+                               see_through(colors.bright, shares_.territory));
+        }
+    }
+
+    Color ray_color(SenseRayKind kind) const {
+        switch (kind) {
+        case SenseRayKind::nothing:
+            break;
+        case SenseRayKind::neighbor:
+            return neighbor_ray;
+        case SenseRayKind::rock:
+            return cobble_color;
+        case SenseRayKind::hunter:
+            return runtime_.theme().colors.danger;
+        case SenseRayKind::goal:
+            return attractor_color;
+        }
+        return still_ray;
+    }
+
+    void draw_rays() const {
+        if (!rays_)
+            return;
+        for (const bool sensed : {false, true})
+            for (const auto &ray : rays_->rays)
+                if (sensed == (ray.kind != SenseRayKind::nothing))
+                    renderer_.line(ray.from, ray.to, pixels(sensed ? ray_pixels : still_ray_pixels),
+                                   see_through(ray_color(ray.kind), shares_.rays));
+    }
+
+    void draw_ray_words() const {
+        if (!rays_)
+            return;
+        for (const auto &word : rays_->words) {
+            const auto size = word.box.max - word.box.min;
+            kinetra::overlay::draw_rectangle(runtime_, word.box.min, size,
+                                             see_through(background, 0.9f * shares_.rays));
+            kinetra::overlay::draw_outline(runtime_, word.box.min, size, 1,
+                                           see_through(ray_color(word.kind), shares_.rays));
+            kinetra::draw_text(runtime_, word.word, word.box.min + ray_word_padding, ray_word_scale,
+                               see_through(runtime_.theme().colors.bright, shares_.rays));
+        }
+    }
+
+    Color faded(Color color) const { return see_through(color, color.a * shares_.creatures); }
+
     void draw_trails() const {
+        if (shares_.creatures <= 0)
+            return;
         const float radius = settings_.creature_radius;
         for (const auto &creature : world_.creatures()) {
             const auto start = application_.trail_start(creature.id);
@@ -916,12 +1101,14 @@ class WorldDrawing {
             if (!start || kinetra::distance(*start, end) <= 2 * radius)
                 continue;
             renderer_.line(*start, end, trail_width * radius,
-                           scaled(rim_color(runtime_.theme(), creature), trail_brightness));
+                           faded(scaled(rim_color(runtime_.theme(), creature), trail_brightness)));
         }
     }
 
     void draw_creature(Run run, const Creature &creature) const {
         const bool calls = creature.action.call > 0;
+        if (shares_.creatures <= 0)
+            return;
         if (!run.solids && !(run.over && calls))
             return;
         const auto shape = creature_shape(application_, creature);
@@ -934,14 +1121,15 @@ class WorldDrawing {
             const auto on_top = runtime_.raised(shape.rise.top());
             circle_line(shape.pose.position,
                         (shape.radius + shape.core) * (call_circle + call_spread * creature.action.call),
-                        scaled(call_color, 0.5f + 0.5f * creature.action.call));
+                        faded(scaled(call_color, 0.5f + 0.5f * creature.action.call)));
         }
-        if (run.solids)
+        if (run.solids && shares_.creatures >= 1)
             draw_belongings(creature, shape);
     }
 
-    void draw_layer(const CreatureShape &shape, float half, kinetra::SolidHeight rise, Color color) const {
+    void draw_layer(const CreatureShape &shape, float half, kinetra::SolidHeight rise, Color shade) const {
         const auto &spine = shape.spine;
+        const auto color = faded(shade);
         if (shape.core <= 0) {
             solid_disc(spine.front(), half, rise, color);
             return;
@@ -975,15 +1163,15 @@ class WorldDrawing {
         }
         const float radius = shape.radius;
         for (const auto &limb : shape.limbs)
-            solid_detail(limb, radius * parts::limb, shape.rise.limb, scaled(rim, limb_shade));
+            solid_detail(limb, radius * parts::limb, shape.rise.limb, faded(scaled(rim, limb_shade)));
         draw_layer(shape, shape.outer(), shape.rise.rim, rim);
         draw_layer(shape, shape.outer() * parts::body_fill, shape.rise.body, body);
         if (shape.hunter)
             draw_layer(shape, radius * parts::hunter_hollow, shape.rise.hollow, hunter_core);
         if (creature.body.pattern > 0)
             solid_detail(shape.spine[shape.spine.size() / 2], radius * parts::mark * creature.body.pattern,
-                         shape.rise.mark, scaled(body, mark_brightness));
-        solid_detail(shape.eye(), radius * parts::eye, shape.rise.eye, eye_color);
+                         shape.rise.mark, faded(scaled(body, mark_brightness)));
+        solid_detail(shape.eye(), radius * parts::eye, shape.rise.eye, faded(eye_color));
     }
 
     void draw_belongings(const Creature &creature, const CreatureShape &shape) const {
@@ -996,7 +1184,7 @@ class WorldDrawing {
         const float reach = (1 + settings_.sense.radii) * settings_.creature_radius;
         if (run.floor && layers_.terrain)
             draw_terrain_outlines();
-        if (!layers_.velocity && !layers_.senses && !layers_.goals)
+        if (shares_.creatures <= 0 || (!layers_.velocity && !layers_.senses && !layers_.goals))
             return;
         const auto *chosen = application_.lab() ? inspected_ : nullptr;
         const auto visible = floor_.expanded({reach * size_range[1], reach * size_range[1]});
@@ -1014,7 +1202,7 @@ class WorldDrawing {
             }
             if (!run.floor)
                 continue;
-            const float strength = chosen && chosen != &creature ? beside_inspected : 1;
+            const float strength = (chosen && chosen != &creature ? beside_inspected : 1) * shares_.creatures;
             if (layers_.senses)
                 circle_line(creature.position, own, see_through(range_color, strength));
             if (layers_.goals)
@@ -1243,6 +1431,8 @@ class WorldDrawing {
     TerrainLook &look_;
     const OverlayView *overlays_;
     DebugLayers layers_;
+    ZoomShares shares_;
+    std::optional<CreatureRays> rays_;
     std::optional<Grid> ground_;
     const Creature *inspected_;
     std::vector<GroundSolid> solids_;

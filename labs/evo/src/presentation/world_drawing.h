@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -43,6 +44,33 @@ inline kinetra::Color census_color(const kinetra::ui::Theme &theme, std::uint8_t
 }
 
 DebugLayers shown_layers(const Application &application);
+
+bool creatures_shown(const Application &application, const kinetra::SceneCamera &eye);
+
+struct CampLight {
+    kinetra::Vec2 at;
+    bool burns{};
+};
+std::vector<CampLight> camp_lights(const World &world);
+inline constexpr float camp_light_pixels = 2.5f, fire_light_pixels = 14;
+
+struct TribeName {
+    std::string words;
+    kinetra::Aabb box;
+};
+std::vector<TribeName> tribe_names(const Application &application, const kinetra::SceneCamera &eye);
+
+struct RayWord {
+    std::string_view word;
+    SenseRayKind kind{};
+    kinetra::Aabb box;
+};
+struct CreatureRays {
+    std::vector<SenseRay> rays;
+    std::vector<RayWord> words;
+};
+std::optional<CreatureRays> creature_rays(const Application &application, const kinetra::SceneCamera &eye);
+inline constexpr float ray_pixels = 4, still_ray_pixels = 1.5f;
 
 template <class Each> void each_walk(const Application &application, kinetra::Aabb view, Each each) {
     const float body = 2 * application.world().settings().creature_radius * size_range[1];
