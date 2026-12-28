@@ -15,10 +15,16 @@ if(BUILD_TESTING)
             tests/rider_pose_tests.cpp tests/rider_tests.cpp tests/riders_tests.cpp tests/trick_tests.cpp
         LIBRARIES kinetra_skatepark_logic Kinetra::Control)
     kinetra_lab_label_long(kinetra_skatepark_tests kinetra_skatepark --test-suite=long)
+    kinetra_lab_start_first(
+        "kinetra_skatepark:A rider comes to rest where a way leads on: on level ground, or facing a line")
     kinetra_add_doctest(kinetra_skatepark_hole_tests PREFIX kinetra_skatepark_holes
         SOURCES tests/hole_tests.cpp LIBRARIES kinetra_skatepark_logic LABELS slow TIMEOUT 600)
     kinetra_add_doctest(kinetra_skatepark_riders_tests PREFIX kinetra_skatepark_riders
-        SOURCES tests/riders_soak_tests.cpp LIBRARIES kinetra_skatepark_logic LABELS soak TIMEOUT 2400)
+        SOURCES tests/riders_soak_tests.cpp LIBRARIES kinetra_skatepark_logic Kinetra::Experiment
+        LABELS soak TIMEOUT 2400)
+    kinetra_add_doctest(kinetra_skatepark_stays_tests PREFIX kinetra_skatepark_stays
+        SOURCES tests/stays_soak_tests.cpp LIBRARIES kinetra_skatepark_saves Kinetra::Experiment
+        LABELS soak TIMEOUT 2400 ALONE SKIP "counted in a release build on Linux only")
     kinetra_add_doctest(kinetra_skatepark_park_file_tests PREFIX kinetra_skatepark_park_file
         SOURCES tests/park_file_tests.cpp tests/park_shelf_tests.cpp tests/unsaved_park_tests.cpp
         LIBRARIES kinetra_skatepark_saves Kinetra::Control)

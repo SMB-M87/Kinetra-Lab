@@ -84,9 +84,13 @@ struct Watch {
     }
 
     void check_ride() const {
+        check_ride_whatever_the_stays();
+        CHECK(longest <= longest_stay);
+    }
+
+    void check_ride_whatever_the_stays() const {
         CHECK(falls() == 0);
         CHECK(nearest >= 2 * Riders::room);
-        CHECK(longest <= longest_stay);
         CHECK(on_the_grass == 0);
     }
 
@@ -104,6 +108,22 @@ struct Watch {
     int on_the_grass{};
 };
 
+inline std::uint32_t parts_ridden(const Watch &watch, std::size_t rider) {
+    std::uint32_t over_parts = 0;
+    for (std::size_t part = 0; part < watch.park.size(); ++part)
+        if (watch.park[part].kind != PartKind::ground)
+            over_parts += watch.riders.rides(rider)[part];
+    return over_parts;
+}
+
+inline std::size_t riders_without_a_part(const Watch &watch) {
+    std::size_t without = 0;
+    for (std::size_t rider = 0; rider < watch.riders.count(); ++rider)
+        if (parts_ridden(watch, rider) == 0)
+            ++without;
+    return without;
+}
+
 inline Park small_park() {
     return {ground(26, 20),
             {.kind = PartKind::kicker,
@@ -114,6 +134,23 @@ inline Park small_park() {
              .place = {5, -3},
              .turn = 1,
              .sizes = {{Size::length, 2}, {Size::width, 2}, {Size::height, 0.2f}}}};
+}
+
+inline Park bump_aslant(float side) {
+    return {ground(side, side),
+            {.kind = PartKind::speed_bump,
+             .turn = 1,
+             .sizes = {{Size::length, 1},
+                       {Size::width, 6},
+                       {Size::height, 0.1f},
+                       {Size::radius, 1},
+                       {Size::crest_radius, 0.1f}}}};
+}
+
+inline Park one_pad() {
+    return {
+        ground(16, 16),
+        {.kind = PartKind::pad, .sizes = {{Size::length, 2.5f}, {Size::width, 2.5f}, {Size::height, 0.2f}}}};
 }
 
 inline Park random_park(std::uint32_t seed, int parts, float side = 34) {
