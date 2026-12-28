@@ -58,10 +58,22 @@ This head start lasts 5 seconds for each rider, so 40 seconds with eight, or unt
 
 ## When a rider is stuck
 
-A rider can end up in a corner, or between others who all want to pass. When it has not come a metre further for a second, it thinks afresh from where it stands and tries simpler things:
+A rider can be held up in two ways: it hardly moves any more, or it rolls about on a floor where there is nothing to ride.
+
+**It hardly moves.** It is in a corner, or between others who all want to pass. When it has not come a metre further for a second, it thinks afresh from where it stands and tries simpler things:
 
 - **Roll straight on,** 2 to 5 m forwards or backwards, if that way is free.
 - **Make a short turning move.** If that ran off the floor, the next ones go the other way.
 - **Ride a line** it happens to be lined up for, or roll to a free place nearby.
 
 After about two seconds it may also go back to its own start, as you do with R.
+
+**Its floor leads nowhere.** Take a bank that can be ridden one way only. A rider who goes over it may land on a floor where no line begins. It can still roll back and forth there, so it never stands still for long, and waiting would not show that it is lost. Such a rider goes back to its start as soon as it plans what comes next and finds no line to ride from where it is. No time is involved, because the reason is the floor and not the wait.
+
+Three things keep this from catching a rider who gets on without help:
+
+- **A booked ride is never cut short.** A rider who only crosses such a floor rides on.
+- **Both places must lead nowhere:** the one where the new plan would begin, and the one where the booked ride stops. A place leads somewhere when a line begins on its floor, or when the rider could roll at a line from there.
+- **The start must be better.** If no line begins on the floor of the rider's own start either, going back would not help, and it stays.
+
+Going back is a plan like any other, so it has to wait while somebody else has booked the start. The rider keeps asking until the start is free, which takes some of the [shared thinking](#who-thinks-first).
