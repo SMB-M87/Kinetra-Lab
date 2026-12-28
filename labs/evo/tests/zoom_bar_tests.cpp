@@ -1,5 +1,7 @@
 #include "evo/application.h"
 #include "evo/configuration.h"
+#include "evo/destination.h"
+#include "evo/newcomer.h"
 #include "evo/open_world.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
@@ -7,6 +9,9 @@
 #include "evo/presentation/theme.h"
 #include "evo/presentation/zoom_bar.h"
 #include "evo/zoom_levels.h"
+#include "kinetra_lab/guide.h"
+#include "kinetra_lab/storage.h"
+#include "kinetra_lab/testing/scene_views.h"
 #include "test_worlds.h"
 
 #include <kinetra/view/synthetic_input.h>
@@ -20,6 +25,8 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -27,12 +34,16 @@ namespace {
 namespace ui = kinetra::ui;
 using kinetra::Vec2;
 
+constexpr std::array narrow_windows{Vec2{360, 800}, Vec2{390, 844}};
+constexpr std::array wide_windows{Vec2{844, 390}, Vec2{1280, 720}, Vec2{1280, 800}};
 constexpr std::array<std::string_view, evo::zoom_levels.size()> level_cards{"evo.zoom.world", "evo.zoom.camp",
                                                                             "evo.zoom.creature"};
 
 struct Play {
-    explicit Play(evo::World world, Vec2 viewport = {1280, 800})
-        : session(evo::create_session(std::move(world), nullptr, evo::stored_open_world_hunter())) {
+    explicit Play(evo::World world, Vec2 viewport = {1280, 800}, kinetra::SceneView view = {})
+        : memory(kinetra_lab::guide_memory(std::make_shared<kinetra_lab::MemoryStore>(), "evo")) {
+        memory->view = view;
+        session = evo::create_session(std::move(world), memory, evo::stored_open_world_hunter());
         camera.viewport = viewport;
         application().time().set_paused(true);
         frames(1);
@@ -71,6 +82,7 @@ struct Play {
     bool explained() const { return ui::unexplained(session->explained(), session->cards()).empty(); }
     evo::ZoomLevel level() const { return evo::zoom_level_at(camera.pixels_per_unit); }
 
+    std::shared_ptr<kinetra_lab::GuideMemory> memory;
     std::unique_ptr<evo::Session> session;
     kinetra::Camera2D camera;
     kinetra::SyntheticInput input;
@@ -81,13 +93,13 @@ bool overlap(const ui::Rect &one, const ui::Rect &other) {
            other.top() < one.bottom();
 }
 
-void expect_free_bar(bool touch) {
+void expect_free_bar(bool touch, bool one_line, std::span<const Vec2> windows) {
     const auto chrome = [](std::string_view card) {
         return card.starts_with("evo.hud.") || card.starts_with("evo.hand.") ||
                card.starts_with("evo.lab.") || card.starts_with("evo.rule") || card == "evo.overlay.legend";
     };
-    for (const auto viewport : {Vec2{360, 800}, Vec2{844, 390}, Vec2{1280, 800}}) {
-        Play play(evo::stored_open_world(), viewport);
+    for (const auto viewport : windows) {
+        Play play(one_line ? evo::testing::one_line() : evo::stored_open_world(), viewport);
         auto &application = play.application();
         if (touch)
             play.input.touch_tap(1, viewport / 2 + Vec2{0, 40});
@@ -110,7 +122,7 @@ void expect_free_bar(bool touch) {
                             application.follow(application.world().creatures()[0].id);
                         play.frames(2);
                         const auto bar = play.rect("evo.zoom.bar");
-                        if (!lab && !statistics)
+                        if ((!lab && !statistics) || (viewport == Vec2{1280, 800} && !statistics))
                             REQUIRE_MESSAGE(bar, "the bar shows in play");
                         if (!bar)
                             continue;
@@ -130,14 +142,25 @@ void expect_free_bar(bool touch) {
 }
 }
 
-TEST_CASE("by mouse the bar of levels lies in the window, free of the map, the hand, the panels and the "
-          "buttons (#630)") {
-    expect_free_bar(false);
+TEST_CASE("by mouse in a narrow window the bar of levels lies free of every panel and button (#630)") {
+    expect_free_bar(false, false, narrow_windows);
 }
 
-TEST_CASE("by finger the bar of levels lies in the window, free of the map, the hand, the panels and the "
-          "buttons (#630)") {
-    expect_free_bar(true);
+TEST_CASE("by mouse in a wide window the bar of levels lies free of every panel and button (#630)") {
+    expect_free_bar(false, false, wide_windows);
+}
+
+TEST_CASE("by finger in a narrow window the bar of levels lies free of every panel and button (#630)") {
+    expect_free_bar(true, false, narrow_windows);
+}
+
+TEST_CASE("by finger in a wide window the bar of levels lies free of every panel and button (#630)") {
+    expect_free_bar(true, false, wide_windows);
+}
+
+TEST_CASE("in the world of one line the bar of levels lies as free, by mouse and by finger (#630)") {
+    for (const bool touch : {false, true})
+        expect_free_bar(touch, true, std::array{Vec2{390, 844}, Vec2{1280, 800}});
 }
 
 TEST_CASE("a click or a tap on a level glides there, and nothing falls through the bar (#630)") {
@@ -180,33 +203,118 @@ TEST_CASE("a click or a tap on a level glides there, and nothing falls through t
 }
 
 TEST_CASE("from afar a click picks no creature that is not drawn, and the land and the camps have cards "
-          "(#630)") {
+          "in every view (#630)") {
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(view_name);
+        Play play(evo::stored_open_world(), {1280, 800}, view);
+        play.press(play.rect("evo.zoom.world").value().center(), false);
+        play.glide();
+        REQUIRE(play.level() == evo::ZoomLevel::world);
+        for (const auto card : {"evo.zoom.territory", "evo.zoom.camp_light", "evo.zoom.bar"}) {
+            CAPTURE(card);
+            CHECK(play.shows(card));
+        }
+        for (const auto card :
+             {"evo.object.grazer", "evo.object.hunter", "evo.object.trail", "evo.object.parent_line",
+              "evo.object.spark", "evo.object.load", "evo.object.carried", "evo.zoom.rays"}) {
+            CAPTURE(card);
+            CHECK_FALSE(play.shows(card));
+        }
+        CHECK(play.explained());
+        const auto &world = play.application().world();
+        const auto bar = play.rect("evo.zoom.bar").value(), map = play.rect("evo.hud.map").value();
+        int pressed = 0;
+        for (const auto &creature : world.creatures()) {
+            const auto seen =
+                kinetra::SceneCamera{play.camera, view}.screen(kinetra::at_height(creature.position, 0));
+            if (!seen)
+                continue;
+            const auto at = *seen;
+            if (bar.contains(at) || map.contains(at) || at.y < 60 || at.y > 700 || pressed == 5)
+                continue;
+            ++pressed;
+            play.press(at, false);
+            CHECK_FALSE(play.application().selected());
+        }
+        CHECK(pressed == 5);
+    }
+}
+
+TEST_CASE("from afar LAB draws no walks, listeners or goal of creatures that are not drawn (#630)") {
     Play play(evo::stored_open_world());
-    play.press(play.rect("evo.zoom.world").value().center(), false);
+    auto &application = play.application();
+    const auto &world = application.world();
+    const auto caller = [&]() -> const evo::Creature * {
+        for (const auto &listener : world.creatures())
+            for (const auto &creature : world.creatures())
+                if (listener.heard_from == creature.id && world.goal_of(creature))
+                    return &creature;
+        return nullptr;
+    };
+    application.time().set_paused(false);
+    for (int frame = 0; frame < 300 && (frame < 40 || !caller()); ++frame)
+        play.frames(1);
+    application.time().set_paused(true);
+    REQUIRE(caller());
+    application.set_view(evo::View::lab);
+    for (const auto layer : {evo::SeeLayer::trails, evo::SeeLayer::family})
+        if (!application.sees(layer))
+            application.toggle(layer);
+    application.follow(caller()->id);
+    constexpr std::array cards{"evo.object.walk", "evo.object.listener", "evo.object.goal",
+                               "evo.object.reach"};
+    for (const float zoom : {20.f, evo::creatures_gone_zoom}) {
+        CAPTURE(zoom);
+        play.camera.pixels_per_unit = zoom;
+        play.frames(2);
+        for (const auto card : cards) {
+            CAPTURE(card);
+            CHECK(play.shows(card) == (zoom > evo::creatures_gone_zoom));
+        }
+        CHECK(play.shows("evo.object.selection"));
+    }
+    CHECK_FALSE(play.shows("evo.object.family"));
+}
+
+TEST_CASE("what fades has a card from a quarter of its strength on, and none while it is fainter (#630)") {
+    Play play(evo::stored_open_world());
+    const auto look = [&](float zoom) {
+        play.camera.position = play.application().world().camps()[0].center;
+        play.camera.pixels_per_unit = zoom;
+        play.frames(1);
+    };
+    const auto lands = [&] { return play.shows("evo.zoom.territory") || play.shows("evo.zoom.camp_light"); };
+    for (float zoom = 3; zoom < 160; zoom *= 1.1f) {
+        CAPTURE(zoom);
+        look(zoom);
+        const auto shares = evo::zoom_shares(zoom);
+        CHECK(lands() == (shares.territory >= evo::explained_share));
+        if (shares.rays < evo::explained_share)
+            CHECK_FALSE(play.shows("evo.zoom.rays"));
+    }
+    look(evo::rays_whole_zoom);
+    play.press(play.rect("evo.zoom.creature").value().center(), false);
     play.glide();
-    REQUIRE(play.level() == evo::ZoomLevel::world);
-    for (const auto card : {"evo.zoom.territory", "evo.zoom.camp_light", "evo.zoom.bar"}) {
-        CAPTURE(card);
-        CHECK(play.shows(card));
-    }
-    for (const auto card : {"evo.object.grazer", "evo.object.hunter", "evo.object.trail",
-                            "evo.object.parent_line", "evo.zoom.rays"}) {
-        CAPTURE(card);
-        CHECK_FALSE(play.shows(card));
-    }
-    CHECK(play.explained());
-    const auto &world = play.application().world();
-    const auto bar = play.rect("evo.zoom.bar").value(), map = play.rect("evo.hud.map").value();
-    int pressed = 0;
-    for (const auto &creature : world.creatures()) {
-        const auto at = play.camera.world_to_screen(creature.position);
-        if (bar.contains(at) || map.contains(at) || at.y < 60 || at.y > 700 || pressed == 5)
-            continue;
-        ++pressed;
-        play.press(at, false);
-        CHECK_FALSE(play.application().selected());
-    }
-    CHECK(pressed == 5);
+    CHECK(play.shows("evo.zoom.rays"));
+}
+
+TEST_CASE("a tribe's land carries the name its line has everywhere else (#630)") {
+    Play line(evo::testing::one_line());
+    const auto &told = line.application();
+    REQUIRE_FALSE(told.line_name().empty());
+    const auto tribe = told.world().creatures().front().tribe;
+    CHECK(evo::land_name(told, tribe) == evo::feed_origin(told, tribe));
+    CHECK(evo::land_name(told, tribe).ends_with("'s line"));
+
+    Play open(evo::stored_open_world());
+    auto &application = open.application();
+    CHECK(evo::land_name(application, 0) == evo::tribe_origin(application.world(), 0));
+    const auto &creatures = application.world().creatures();
+    const auto grazer = std::ranges::find(creatures, evo::Role::grazer, &evo::Creature::role);
+    REQUIRE(grazer != creatures.end());
+    REQUIRE(evo::let_in(application, evo::newcomer_text("Yara", *grazer)).empty());
+    REQUIRE(application.selected());
+    CHECK(evo::land_name(application, application.selected()->tribe) == "Yara's line");
 }
 
 TEST_CASE("up close the lines to what one creature senses have a card, and only that one draws them "
@@ -229,11 +337,12 @@ TEST_CASE("up close the lines to what one creature senses have a card, and only 
 }
 
 TEST_CASE("a bounded habitat has no bar, and its creatures stay in view at every zoom (#630)") {
-    Play play(evo::testing::industry());
+    Play play(evo::testing::industry(), {180, 180});
     REQUIRE_FALSE(play.application().world().open_terrain());
     CHECK_FALSE(play.shows("evo.zoom.bar"));
     play.input.scroll(-200);
     play.frames(2);
+    REQUIRE(play.camera.pixels_per_unit < evo::creatures_gone_zoom);
     CHECK(play.shows("evo.object.grazer"));
     CHECK_FALSE(play.shows("evo.zoom.territory"));
 }

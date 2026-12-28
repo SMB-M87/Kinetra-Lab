@@ -1954,7 +1954,7 @@ TEST_CASE(
         const auto far = played.picture(window.runtime);
         const auto lands = played.application().tribe_lands();
         const SceneCamera eye{played.camera, view};
-        std::set<std::uint8_t> seen;
+        std::map<std::uint8_t, std::array<double, 4>> seen;
         int looked = 0, tinted = 0;
         for (const auto &land : lands.tribes)
             for (const auto &area : land.whole) {
@@ -1967,12 +1967,37 @@ TEST_CASE(
                           least = std::min({far[at], far[at + 1], far[at + 2]});
                 if (most - least > 25) {
                     ++tinted;
-                    seen.insert(land.tribe);
+                    auto &sum = seen[land.tribe];
+                    for (std::size_t part = 0; part < 3; ++part)
+                        sum[part] += far[at + part];
+                    ++sum[3];
                 }
             }
         CHECK(looked > 100);
         CHECK(tinted > looked * 9 / 10);
         CHECK(seen.size() >= 3);
+        const auto hue = [](std::array<double, 3> color) {
+            const double mean = (color[0] + color[1] + color[2]) / 3;
+            for (auto &part : color)
+                part -= mean;
+            const double length = std::hypot(color[0], color[1], color[2]);
+            for (auto &part : color)
+                part /= length;
+            return color;
+        };
+        for (const auto &[tribe, sum] : seen) {
+            CAPTURE(int{tribe});
+            const auto shown = hue({sum[0] / sum[3], sum[1] / sum[3], sum[2] / sum[3]});
+            const auto alike = [&](std::uint8_t other) {
+                const auto &categories = evo::theme().colors.categories;
+                const auto color = categories[other % categories.size()];
+                const auto own = hue({color.r, color.g, color.b});
+                return own[0] * shown[0] + own[1] * shown[1] + own[2] * shown[2];
+            };
+            for (const auto &[other, ignored] : seen)
+                if (other != tribe)
+                    CHECK(alike(tribe) > alike(other));
+        }
 
         const auto carded = [&] {
             return std::ranges::any_of(played.session->explained().entries(), [](const auto &entry) {
@@ -1982,6 +2007,37 @@ TEST_CASE(
         CHECK(carded());
         played.look_at(played.world().camps()[0].center, evo::territory_gone_zoom);
         CHECK_FALSE(carded());
+    }
+}
+
+TEST_CASE("what a creature carries fades with it and does not switch off, in every view (#630)") {
+    Window window;
+    auto settings = evo::testing::bare(1, 0);
+    settings.habitat = evo::Habitat::open;
+    settings.half_extents = {32, 32};
+    settings.creature_radius = 2;
+    const auto world = [&](std::uint8_t know_how) {
+        evo::Founder founder{evo::testing::steady(0, 0), 0};
+        founder.know_how = know_how;
+        const std::vector<evo::Founder> founders{founder};
+        return evo::testing::with_creature_at(evo::World{settings, 3, founders}, 0, {0, 0});
+    };
+    const auto fire = static_cast<std::uint8_t>(evo::Craft::fire);
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        const auto changed = [&](float zoom) {
+            std::array<Picture, 2> pictures;
+            for (const bool knows : {false, true}) {
+                Played played(world(knows ? fire : std::uint8_t{0}), view);
+                played.pause();
+                played.look_at({0, 0}, zoom);
+                pictures[knows ? 1 : 0] = played.picture(window.runtime);
+            }
+            return changed_in_the_world(pictures[0], pictures[1]);
+        };
+        CHECK(changed(evo::creatures_whole_zoom) > 0);
+        CHECK(changed(0.8f * evo::creatures_whole_zoom) > 0);
+        CHECK(changed(evo::creatures_gone_zoom) == 0);
     }
 }
 

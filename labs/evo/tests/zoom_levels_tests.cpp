@@ -1,4 +1,6 @@
 #include "evo/application.h"
+#include "evo/destination.h"
+#include "evo/newcomer.h"
 #include "evo/open_world.h"
 #include "evo/territories.h"
 #include "evo/zoom_levels.h"
@@ -300,11 +302,13 @@ TEST_CASE("CREATURE keeps up with one that walks while the view glides (#630)") 
 
 TEST_CASE("the player's own zoom, pan or choice ends a glide where it is (#630)") {
     Watched watched(evo::stored_open_world());
-    std::vector<evo::Commands> own(4);
+    std::vector<evo::Commands> own(6);
     own[0].zoom_steps = 1;
     own[1].pan = {1, 0};
     own[2].drag = {5, 0};
     own[3].look_at = Vec2{3, 3};
+    own[4].choose.emplace(watched.application.world().creatures().front().id);
+    own[5].select = watched.application.world().creatures().back().position;
     for (std::size_t which = 0; which < own.size(); ++which) {
         CAPTURE(which);
         watched.ask(evo::ZoomLevel::camp);
@@ -320,6 +324,25 @@ TEST_CASE("the player's own zoom, pan or choice ends a glide where it is (#630)"
         watched.pass(0.5);
         CHECK(watched.camera.pixels_per_unit == left);
     }
+}
+
+TEST_CASE("following a creature ends a glide to WORLD, so a newcomer stays in view (#630)") {
+    Watched watched(evo::stored_open_world());
+    auto &application = watched.application;
+    watched.ask(evo::ZoomLevel::world);
+    watched.pass(0.2);
+    REQUIRE(application.gliding());
+    const auto &creatures = application.world().creatures();
+    const auto grazer = std::ranges::find(creatures, evo::Role::grazer, &evo::Creature::role);
+    REQUIRE(grazer != creatures.end());
+    REQUIRE(evo::let_in(application, evo::newcomer_text("Yara", *grazer)).empty());
+    CHECK_FALSE(application.gliding());
+    watched.camera.pixels_per_unit = evo::Application::line_zoom;
+    application.zoom.observe(watched.camera);
+    watched.pass(2);
+    CHECK(watched.camera.pixels_per_unit == evo::Application::line_zoom);
+    CHECK(application.camera_locked());
+    CHECK(application.selected_name() == "Yara");
 }
 
 TEST_CASE("with calm motion a level is there at once (#630)") {

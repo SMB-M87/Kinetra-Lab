@@ -846,7 +846,7 @@ TEST_CASE("bare floor and what lies flat on it have the same card in 2.5D and 3D
                     const Vec2 middle = !world.camps().empty() ? world.camps()[0].center
                                         : place == river_aside ? Vec2{evo::region_river().near_x - 36, 0}
                                                                : world.creatures().front().position;
-                    desk->look_at(middle, desk == &flat ? 7.f : 20.f);
+                    desk->look_at(middle, desk == &flat ? 9.f : 20.f);
                 }
                 REQUIRE(flat.camera.position == tilted.camera.position);
                 const auto solids = drawn_in(tilted);
