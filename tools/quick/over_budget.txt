@@ -262,6 +262,7 @@ kinetra_skatepark:Riders do not come to rest at the edge of a floor, where no wa
 kinetra_skatepark:Riders ride a small park without a fall, a collision or a long wait, with the controls of a rider
 kinetra_skatepark:Riders start on level ground, apart, each with room to roll
 kinetra_skatepark:Riders start where they can stand still, also between parts nobody drew
+kinetra_skatepark:Riders who start on a bare floor stay on it, also when the floor next to it has a part to ride
 kinetra_skatepark:The others' controls give a player the same ride in the whole park, trees and houses included
 kinetra_skatepark:Two separate floors both get riders, and a scrap of floor beside them gets none
 kinetra_skatepark:Who rolls crouched off a low deck and lands crosswise slides, also while the legs stretch
