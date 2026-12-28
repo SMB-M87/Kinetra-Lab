@@ -15,7 +15,7 @@ You ride a skateboard through the park with one direction and two buttons: push,
 
 [Skatepark](Skatepark) · [Tricks and grinding](Skatepark-tricks) · [Documentation index](Home)
 
-Subpage: [Staying on, falling and getting up](Skatepark-riding-falling)
+Subpages: [Staying on, falling and getting up](Skatepark-riding-falling) · [Starting on a slope](Skatepark-riding-starts)
 
 ## Start and controls
 
@@ -41,7 +41,7 @@ The strip on the screen shows your speed, whether time runs, what the rider is d
 
 **Up pushes.** One push from standstill gives about 15 km/h. Hold up and the rider keeps pushing, up to about 18 km/h. More speed comes from rolling down a slope.
 
-**Left and right lean**, and a leaning board turns. The faster you ride, the less the rider leans. They are the rider's own left and right, also when rolling backwards; up then pushes on in the way you are going. In the air they turn the board.
+**Left and right lean**, and a leaning board turns. The faster you ride, the less the rider leans. They are the rider's own left and right, also when rolling backwards; up then pushes on in the way you are going. In the air they turn the board; land with it across the way you fly, and it [slides a little](Skatepark-riding-falling#landing-crosswise).
 
 **Down brakes.** Keep holding it at a standstill and after half a second the rider rolls slowly back. That is how you get away from a wall.
 
@@ -124,7 +124,7 @@ What a [run record](Shared-diagnostics-records) holds and how a replay ends is t
 
 **Change a key.** Change `bindings()` in `controls.h`, and the table on this page.
 
-**Add something the rider does.** Put the decision in `rider.cpp` and its values in `feel.h`. Something new that has to last from one step to the next goes into `RiderState`, and then also into its `store`, `restored` and `fingerprint`. A trick that lifts an axle on purpose has to switch off `settle_help` while it lasts, or the engine pushes the axle down again.
+**Add something the rider does.** Put the decision in `rider.cpp` and its values in `feel.h`. Something new that has to last from one step to the next goes into `RiderState`, and then also into its `store`, `restored` and `fingerprint`. A trick that lifts an axle on purpose has to switch off `settle_help` while it lasts, or the engine pushes the axle down again. A rule that changes a setting of the board belongs in `Rider::board_under`. Do not count anything in `Rider::roll`: a crosswise landing rolls the same step twice.
 
 ## Known limits
 

@@ -56,7 +56,7 @@ None of them goes through concrete, and all of them keep moving during a pause.
 
 ## Choosing a rider
 
-Each rider wears a shirt of their own color. The chosen one has a number above the head, and the strip at the bottom tells about them: speed, height, what they are doing, and how often they jumped and fell. Click a rider to choose them, also with the free camera. A rider behind concrete can only be chosen by the part that still shows.
+Each rider wears a shirt of their own color. The chosen one has a number above the head, and the strip at the bottom tells about them: speed, height, what they are doing, and how often they jumped and fell. Click a rider to choose them, also with the free camera. The click chooses whoever is drawn at that pixel, so a rider behind concrete can only be chosen by the part that still shows. A click just beside a rider still counts. Close to the edge of a wall that can pick one who is hidden behind it.
 
 The strip also names the camera, and tells its controls until you have used them.
 
@@ -104,7 +104,7 @@ Two things bring you back to your ride by themselves:
 
 ## Known limits
 
-- **Opening takes a moment,** because the riders first [look for their lines](Skatepark-riders#finding-lines-in-any-park).
+- **Opening takes a moment,** because the riders first [look for their lines](Skatepark-riders-planning#finding-lines-in-any-park).
 - **The number of riders does not follow the speed of your device.** Choose fewer when the picture is slow.
 - **The riders make no sound.**
 - **The [launcher](Launcher) has no card for it.** Open WATCH from the ride.
