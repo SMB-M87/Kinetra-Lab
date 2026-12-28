@@ -413,6 +413,13 @@ float most_energy(const Creature &creature, const WorldSettings &settings) {
     return settings.energy_limit * scale.mass * scale.grown;
 }
 
+float split_energy(const Creature &creature, const WorldSettings &settings) {
+    const float enough = settings.breed_energy * scale_of(creature.body).mass;
+    return settings.bonds.two_parents && creature.role == Role::grazer
+               ? std::max(enough, full_share * most_energy(creature, settings))
+               : enough;
+}
+
 float flesh_of(const Creature &creature, const WorldSettings &settings) {
     const auto scale = scale_of(creature, settings);
     return settings.prey_energy * scale.mass * scale.grown * scale.grown;
@@ -1597,11 +1604,6 @@ bool World::fed(const Creature &creature) const {
            creature.grains >= (plants_ ? grains_of(settings_.flow.birth_grains, mass) : 0);
 }
 
-bool World::breeds_alone(const Creature &creature) const {
-    return !settings_.bonds.two_parents || creature.role != Role::grazer ||
-           creature.energy >= full_share * most_energy(creature, settings_);
-}
-
 Preferences World::preferences_held(const Founder &founder) const {
     return settings_.bonds.two_parents && founder.role == Role::grazer ? founder.preferences : Preferences{};
 }
@@ -1614,7 +1616,7 @@ void World::breed_and_die() {
             continue;
         auto &ready = creatures_[index];
         auto *chosen = mate_of(ready);
-        if (!chosen && !breeds_alone(ready))
+        if (!chosen && ready.energy < split_energy(ready, settings_))
             continue;
         const bool chosen_carries = chosen && kinetra::uniform_unit(mating_) < 0.5f;
         auto &parent = chosen_carries ? *chosen : ready;

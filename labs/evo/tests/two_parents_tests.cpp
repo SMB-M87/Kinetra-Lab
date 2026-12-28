@@ -810,6 +810,38 @@ TEST_CASE("of two parents either carries about half of the time, the one that ca
 }
 
 TEST_CASE(
+    "the energy at which one splits alone is nearly the most it can hold for a grazer who could choose, "
+    "and what a child asks for everybody else (#638)") {
+    auto settings = choosing(1, 2);
+    settings.rest_cost = 0;
+    auto alone = seen(1), hunter = seen(1);
+    hunter.role = evo::Role::hunter;
+    CHECK(evo::split_energy(alone, settings) == doctest::Approx(4.9f));
+    CHECK(evo::split_energy(seen(1.5f), settings) == doctest::Approx(4.9f * 2.25f));
+    CHECK(evo::split_energy(hunter, settings) == 4);
+    auto growing = settings;
+    growing.growth.on = true;
+    alone.id = 2;
+    alone.parent = 1;
+    CHECK(evo::split_energy(alone, growing) == 4);
+    alone.age = growing.lifespan;
+    CHECK(evo::split_energy(alone, growing) == doctest::Approx(4.9f));
+    for (const bool two : {true, false}) {
+        CAPTURE(two);
+        settings.bonds.two_parents = two;
+        CHECK(evo::split_energy(alone, settings) == doctest::Approx(two ? 4.9f : 4.f));
+        const evo::World world(settings, 1, std::vector{idle()});
+        const float enough = evo::split_energy(alone, settings);
+        for (const bool full : {true, false}) {
+            CAPTURE(full);
+            auto grazing = with_energy(world, 0, full ? enough : std::nextafter(enough, 0.f));
+            grazing.tick();
+            CHECK(grazing.tally().births == (full ? 1 : 0));
+        }
+    }
+}
+
+TEST_CASE(
     "the child of the smallest and the largest is not born ready to breed, whichever carries it (#638)") {
     auto small = idle(), large = idle();
     small.body.size = evo::size_range[0];

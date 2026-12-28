@@ -1530,7 +1530,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.line.ring",
             "Energy ring",
             "The ring around the creature the camera follows fills with its energy, clockwise from the top.",
-            "At full it splits: a child is born beside it and the ring starts again at half.",
+            "At full it splits: a child beside it, the ring back to about half. Two parents need less each.",
             "Drop FOOD in its way and watch the ring grow as it eats.",
             "labs/evo/docs/cards.md#one-line",
         },
@@ -1643,7 +1643,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Birth",
             "A newborn child: the ring goes with it for three seconds. It is drawn small until it is grown.",
             "It got energy and a changed copy of a brain; two parents each give half of both.",
-            "Watch a well-fed grazer: it splits as soon as it holds enough energy.",
+            "Watch a well-fed grazer: it splits once it holds enough energy; two parents need less each.",
             "labs/evo/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{

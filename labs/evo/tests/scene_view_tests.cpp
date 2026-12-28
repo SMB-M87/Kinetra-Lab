@@ -1,3 +1,4 @@
+#include "../src/presentation/world_drawing.h"
 #include "deaths_told.h"
 #include "evo/application.h"
 #include "evo/configuration.h"
@@ -39,6 +40,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <random>
 #include <set>
@@ -2063,6 +2065,43 @@ TEST_CASE("in every view a followed creature has a gold line to each parent, and
             }
         }
     }
+}
+
+TEST_CASE("the energy ring is full where the creature splits: of one that could choose a mate and is alone, "
+          "later than of one that needs none (#638)") {
+    Window window;
+    for (const bool two : {true, false})
+        for (const float energy : {4.1f, 4.85f}) {
+            CAPTURE(two);
+            CAPTURE(energy);
+            auto settings = evo::testing::choosing(1, 2);
+            settings.settling = true;
+            settings.rescue_below = 0;
+            settings.bonds.two_parents = two;
+            evo::World world(settings, 1, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+            world = evo::testing::with_energy(world, 0, energy);
+            Played played(world);
+            played.pause();
+            REQUIRE(played.application().one_line());
+            const auto &founder = played.world().creatures()[0];
+            REQUIRE(founder.energy == doctest::Approx(energy));
+            played.look_at(founder.position, 60);
+            played.application().follow(founder.id);
+            played.run(1, 0);
+            played.picture(window.runtime);
+            const auto center = played.application().drawn(founder).position;
+            const float radius = settings.creature_radius * evo::line_ring_radii;
+            const auto filled = [&](float share) {
+                const float turned = 2 * std::numbers::pi_v<float> * share;
+                const auto pixel =
+                    played.camera.world_to_screen(center + kinetra::rotated(Vec2{0, -radius}, turned));
+                return window.shows_near(pixel, window.runtime.theme().colors.accent);
+            };
+            CHECK(filled(0.5f));
+            CHECK(filled(0.8f));
+            CHECK(filled(0.9f) == (!two || energy > 4.8f));
+            CHECK(filled(0.95f) == (!two || energy > 4.8f));
+        }
 }
 
 TEST_CASE("the lines of BONDS fade with the creatures and are gone at WORLD, in every view (#638)") {

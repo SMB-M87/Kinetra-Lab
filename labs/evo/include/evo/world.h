@@ -240,6 +240,7 @@ inline float body_radius(const Creature &creature, const WorldSettings &settings
     return settings.growth.on ? radius * grown_size(settings.growth, grown_up(creature, settings)) : radius;
 }
 float most_energy(const Creature &creature, const WorldSettings &settings);
+float split_energy(const Creature &creature, const WorldSettings &settings);
 float flesh_of(const Creature &creature, const WorldSettings &settings);
 
 enum class Cause : std::uint8_t { starved, aged, caught, left };
@@ -666,7 +667,6 @@ class World {
     void hunt(Creature &hunter);
     void take_share(Creature &hunter, Creature &prey);
     bool fed(const Creature &creature) const;
-    bool breeds_alone(const Creature &creature) const;
     Creature *mate_of(const Creature &creature);
     Preferences preferences_held(const Founder &founder) const;
     void breed_and_die();

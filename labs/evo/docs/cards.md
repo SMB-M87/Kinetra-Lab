@@ -194,7 +194,7 @@ try: Press LOOK IN LAB and help the camp with WOOD and STONE toward a kiln.
 ```card id=evo.line.ring
 title: Energy ring
 what: The ring around the creature the camera follows fills with its energy, clockwise from the top.
-why: At full it splits: a child is born beside it and the ring starts again at half.
+why: At full it splits: a child beside it, the ring back to about half. Two parents need less each.
 try: Drop FOOD in its way and watch the ring grow as it eats.
 ```
 
@@ -415,7 +415,7 @@ try: Follow a hunter: where it is not hungry, it leaves more on the body.
 title: Birth
 what: A newborn child: the ring goes with it for three seconds. It is drawn small until it is grown.
 why: It got energy and a changed copy of a brain; two parents each give half of both.
-try: Watch a well-fed grazer: it splits as soon as it holds enough energy.
+try: Watch a well-fed grazer: it splits once it holds enough energy; two parents need less each.
 ```
 
 ```card id=evo.object.parent_line

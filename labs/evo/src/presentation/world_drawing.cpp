@@ -105,7 +105,7 @@ constexpr Color density_color{0.62f, 0.45f, 0.95f};
 constexpr double first_child_seconds = 2.5;
 
 float split_share(const WorldSettings &settings, const Creature &creature) {
-    return std::clamp(creature.energy / (settings.breed_energy * scale_of(creature.body).mass), 0.f, 1.f);
+    return std::clamp(creature.energy / split_energy(creature, settings), 0.f, 1.f);
 }
 
 struct Run {
