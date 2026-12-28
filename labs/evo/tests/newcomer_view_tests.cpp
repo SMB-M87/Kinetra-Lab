@@ -250,18 +250,19 @@ TEST_CASE("a world without newcomers shows no panel, no name and no card (#615)"
     CHECK_FALSE(play.session->end_screen());
 }
 
-TEST_CASE("the panel lies free of the map, the hand, the toolbar, the sheets and the followed creature, "
+TEST_CASE("the panel lies free of the map, the hand's menu, the sheets and the followed creature, "
           "narrow and wide, by mouse and finger (#615)") {
     const auto chrome = [](std::string_view card) {
         return card.starts_with("evo.hud.") || card.starts_with("evo.hand.") ||
                card.starts_with("evo.lab.") || card == "evo.overlay.legend";
     };
-    for (const auto viewport : windows)
-        for (const std::size_t lines : {1u, 2u, 4u})
+    for (const std::size_t lines : {1u, 2u, 4u}) {
+        std::vector<std::string> names{"YARA", std::string(24, 'W'), "Zed", "SAMI"};
+        names.resize(lines);
+        const auto world = with_lines(names, graduate());
+        for (const auto viewport : windows)
             for (const bool touch : {false, true}) {
-                std::vector<std::string> names{"YARA", std::string(24, 'W'), "Zed", "SAMI"};
-                names.resize(lines);
-                Play play(with_lines(names, graduate()), viewport);
+                Play play(world, viewport);
                 auto &application = play.application();
                 application.time().set_paused(true);
                 application.follow(application.world().arrivals()[0]->first);
@@ -282,7 +283,7 @@ TEST_CASE("the panel lies free of the map, the hand, the toolbar, the sheets and
                             application.map_folded = folded;
                             application.statistics = statistics;
                             application.overlays.territory = lab;
-                            play.frames(2);
+                            play.frames(1);
                             const auto panel = play.rect(panel_card);
                             if (!lab && !statistics) {
                                 REQUIRE_MESSAGE(panel, "the panel shows in play");
@@ -305,6 +306,7 @@ TEST_CASE("the panel lies free of the map, the hand, the toolbar, the sheets and
                             CHECK(play.explained());
                         }
             }
+    }
 }
 
 TEST_CASE("a click or a tap on a line in the panel goes to the one that carries its name, and nothing falls "
