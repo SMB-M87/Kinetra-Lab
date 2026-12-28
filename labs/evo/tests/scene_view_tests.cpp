@@ -2273,3 +2273,46 @@ TEST_CASE(
         CHECK_FALSE(shown(evo::rays_gone_zoom));
     }
 }
+
+TEST_CASE(
+    "at REGION each creature is a dot in the color of its tribe's land, and a hunter a red one, in every "
+    "view (#630)") {
+    Window window;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        Played played(evo::stored_open_world(), view);
+        played.pause();
+        auto &application = played.application();
+        evo::Commands commands;
+        commands.level = evo::ZoomLevel::region;
+        application.calm = true;
+        application.advance(0, commands, played.camera);
+        played.run(2, 0);
+        REQUIRE(evo::zoom_level_at(played.camera.pixels_per_unit) == evo::ZoomLevel::region);
+        static_cast<void>(played.picture(window.runtime));
+        const SceneCamera eye{played.camera, view};
+        const auto &colors = evo::theme().colors;
+        std::map<std::uint8_t, int> tribes;
+        int looked = 0, right = 0;
+        const auto &creatures = played.world().creatures();
+        for (const auto &creature : creatures) {
+            const auto pixel = eye.screen(evo::dot_place(application, creature));
+            const bool covered = std::ranges::any_of(creatures, [&](const evo::Creature &other) {
+                const auto beside = eye.screen(evo::dot_place(application, other));
+                return other.id != creature.id && beside && pixel &&
+                       kinetra::distance(*beside, *pixel) < 2 * evo::dot_pixels;
+            });
+            if (!pixel || covered || !clear_of_panels(*pixel))
+                continue;
+            ++looked;
+            ++tribes[creature.tribe];
+            right +=
+                window.shows_near(*pixel, creature.role == evo::Role::hunter
+                                              ? colors.danger
+                                              : colors.categories[creature.tribe % colors.categories.size()]);
+        }
+        CHECK(looked >= 10);
+        CHECK(right == looked);
+        CHECK(tribes.size() >= 2);
+    }
+}

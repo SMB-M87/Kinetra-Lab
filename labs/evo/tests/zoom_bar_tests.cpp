@@ -681,3 +681,53 @@ TEST_CASE(
         CHECK(charges(application) == static_cast<int>(evo::hand_tools.size()) * evo::HandCharges::full);
     }
 }
+
+TEST_CASE(
+    "at REGION a click on a dot picks its creature and the dot has its card, in every view, on a desktop "
+    "and on a phone (#630)") {
+    for (const auto viewport : {Vec2{390, 844}, Vec2{1280, 800}})
+        for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+            CAPTURE(viewport.x);
+            CAPTURE(view_name);
+            Play play(evo::stored_open_world(), viewport, view);
+            play.press(play.rect("evo.zoom.region").value().center(), false);
+            play.glide();
+            REQUIRE(play.level() == evo::ZoomLevel::region);
+            CHECK(play.explained());
+            for (const auto card : {"evo.object.trail", "evo.object.call", "evo.object.spark",
+                                    "evo.object.load", "evo.object.carried", "evo.zoom.territory"}) {
+                CAPTURE(card);
+                CHECK_FALSE(play.shows(card));
+            }
+            auto &application = play.application();
+            const kinetra::SceneCamera eye{play.camera, view};
+            const auto &creatures = application.world().creatures();
+            const auto dot = [&](const evo::Creature &creature) {
+                return eye.screen(evo::dot_place(application, creature));
+            };
+            int picked = 0;
+            for (const auto &creature : creatures) {
+                const auto at = dot(creature);
+                if (!at || !ui::Rect{viewport * 0.2f, viewport * 0.5f}.contains(*at) || picked == 4)
+                    continue;
+                const bool alone = std::ranges::none_of(creatures, [&](const evo::Creature &other) {
+                    const auto beside = dot(other);
+                    return other.id != creature.id && beside &&
+                           kinetra::distance(*beside, *at) < 4 * evo::dot_pixels;
+                });
+                if (!alone)
+                    continue;
+                ++picked;
+                const Vec2 edge{0.7f * evo::dot_pixels, 0};
+                CHECK(evo::dot_at(application, eye, *at + edge) == creature.id);
+                CHECK_FALSE(evo::dot_at(application, eye, *at + 3 * edge));
+                evo::TerrainLook look;
+                CHECK(evo::creature_at(application, look, eye, *at) == creature.id);
+                const auto *top = ui::explained_at(play.session->explained(), *at, eye);
+                REQUIRE(top);
+                CHECK(top->card ==
+                      (creature.role == evo::Role::hunter ? "evo.object.hunter" : "evo.object.grazer"));
+            }
+            CHECK(picked >= 2);
+        }
+}

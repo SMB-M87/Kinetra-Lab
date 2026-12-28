@@ -1511,6 +1511,27 @@ void note_camp(const kinetra::ui::Frame &frame, std::vector<LiveObject> *live, s
             live->push_back({entry, true, static_cast<std::uint32_t>(camp)});
 }
 
+std::string_view card_of(CampSignKind kind) {
+    switch (kind) {
+    case CampSignKind::fire:
+        return "evo.camp.fire";
+    case CampSignKind::field:
+        return "evo.camp.field";
+    case CampSignKind::mine:
+        break;
+    }
+    return "evo.camp.mine";
+}
+
+void explain_camp_signs(kinetra::ui::Frame &frame, const Application &application,
+                        const kinetra::SceneCamera &eye, std::vector<LiveObject> *live) {
+    for (const auto &sign : camp_signs(application.world())) {
+        const auto first = frame.explained().entries().size();
+        explain_disc(frame, sign.at, eye.camera().world_length(camp_sign_pixels), card_of(sign.kind));
+        note_camp(frame, live, first, sign.camp);
+    }
+}
+
 struct RoadUnder {
     bool everywhere{true}, somewhere{};
 };
@@ -2315,8 +2336,10 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                             creature.role == Role::hunter ? "evo.object.hunter" : "evo.object.grazer");
         explain_carried(frame, application, creature, radius, core);
     }
-    if (with_dots)
+    if (with_dots) {
+        explain_camp_signs(frame, application, eye, live);
         explain_dots(frame, application, eye, live);
+    }
     explain_zoom_words(frame, application, eye);
     each_newcomer_name(application, eye,
                        [&](std::string_view, const kinetra::Aabb &name_box, bool, std::uint32_t) {

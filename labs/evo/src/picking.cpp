@@ -609,6 +609,24 @@ std::optional<Vec2> center_in_window(const Application &application, const kinet
     return center && kinetra::ui::Rect{{}, eye.camera().viewport}.contains(*center) ? center : std::nullopt;
 }
 
+struct InWindow {
+    const kinetra::SceneCamera &eye;
+    bool seen{};
+    void look(Aabb floor, SolidHeight rise) {
+        const auto drawn = kinetra::screen_bounds(eye, floor, rise.base, rise.height);
+        const auto window = eye.camera().viewport;
+        seen = seen || (drawn && drawn->right() >= 0 && drawn->bottom() >= 0 && drawn->left() <= window.x &&
+                        drawn->top() <= window.y);
+    }
+    void disc(Vec2 center, float radius, SolidHeight rise) {
+        look(Aabb{center, center}.expanded({radius, radius}), rise);
+    }
+    void bar(Vec2 from, Vec2 to, float half, SolidHeight rise) {
+        look(Aabb{from, from}.merged({to, to}).expanded({half, half}), rise);
+    }
+};
+}
+
 std::optional<std::uint32_t> dot_at(const Application &application, const kinetra::SceneCamera &eye,
                                     Vec2 pixel) {
     if (!dots_shown(application, eye))
@@ -628,24 +646,6 @@ std::optional<std::uint32_t> dot_at(const Application &application, const kinetr
         }
     }
     return found;
-}
-
-struct InWindow {
-    const kinetra::SceneCamera &eye;
-    bool seen{};
-    void look(Aabb floor, SolidHeight rise) {
-        const auto drawn = kinetra::screen_bounds(eye, floor, rise.base, rise.height);
-        const auto window = eye.camera().viewport;
-        seen = seen || (drawn && drawn->right() >= 0 && drawn->bottom() >= 0 && drawn->left() <= window.x &&
-                        drawn->top() <= window.y);
-    }
-    void disc(Vec2 center, float radius, SolidHeight rise) {
-        look(Aabb{center, center}.expanded({radius, radius}), rise);
-    }
-    void bar(Vec2 from, Vec2 to, float half, SolidHeight rise) {
-        look(Aabb{from, from}.merged({to, to}).expanded({half, half}), rise);
-    }
-};
 }
 
 std::optional<std::uint32_t> creature_at(const Application &application, TerrainLook &look,

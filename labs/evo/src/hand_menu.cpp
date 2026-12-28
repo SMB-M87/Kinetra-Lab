@@ -35,7 +35,8 @@ HandThing thing_at(const Application &application, TerrainLook &look, const kine
     const auto creature = in_window(
         creatures_shown(application, eye) ? creature_at(application, look, eye, pixel) : std::nullopt);
     if (creature &&
-        on_body(application, eye, pixel, *creature_with(application.world().creatures(), *creature)))
+        (dot_at(application, eye, pixel) == creature ||
+         on_body(application, eye, pixel, *creature_with(application.world().creatures(), *creature))))
         return of_creature(*creature);
     if (const auto bearer = in_window(named))
         return of_creature(*bearer);

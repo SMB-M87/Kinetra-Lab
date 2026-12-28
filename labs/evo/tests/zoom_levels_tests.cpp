@@ -623,3 +623,73 @@ TEST_CASE("zooming out by hand explores no further than a view of twice the star
     REQUIRE(farthest.level() == evo::ZoomLevel::world);
     CHECK(outside_of(farthest.application.world()).revealed.size() <= known + 8);
 }
+
+TEST_CASE("between the land and the bodies lies a region of dots, and the two give way smoothly (#630)") {
+    const auto world = evo::stored_open_world();
+    REQUIRE(evo::zoom_levels.size() == 4);
+    CHECK(evo::zoom_level_label(evo::ZoomLevel::region) == "REGION");
+    CHECK(evo::zoom_level_at(evo::region_zoom) == evo::ZoomLevel::region);
+    CHECK(evo::zoom_shares(evo::region_zoom).territory == 0);
+    const auto there = evo::creature_shares(world, evo::region_zoom);
+    CHECK(there.dot == 1);
+    CHECK(there.body == 0);
+    auto before = evo::creature_shares(world, 1);
+    CHECK(before.dot == 0);
+    CHECK(before.body == 0);
+    for (float zoom = 1; zoom < 60; zoom *= 1.05f) {
+        CAPTURE(zoom);
+        const auto shares = evo::creature_shares(world, zoom);
+        CHECK(shares.body >= before.body);
+        CHECK(std::abs(shares.dot - before.dot) < 0.2f);
+        CHECK(shares.body - before.body < 0.2f);
+        CHECK(shares.dot + shares.body == doctest::Approx(evo::zoom_shares(zoom).creatures));
+        before = shares;
+    }
+    CHECK(before.dot == 0);
+    CHECK(before.body == 1);
+}
+
+TEST_CASE("a larger creature keeps its body from further away, and one in a bounded habitat always (#630)") {
+    auto settings = bare(1, 0);
+    const std::vector<evo::Founder> founders{{steady(0, 0), 0}};
+    for (const float zoom : {0.5f, 2.f, evo::region_zoom, 30.f}) {
+        CAPTURE(zoom);
+        const auto shares = evo::creature_shares(evo::World{settings, 3, founders}, zoom);
+        CHECK(shares.dot == 0);
+        CHECK(shares.body == 1);
+    }
+    settings.habitat = evo::Habitat::open;
+    settings.creature_radius = 1;
+    const auto large = evo::creature_shares(evo::World{settings, 3, founders}, evo::region_zoom);
+    CHECK(large.dot == 0);
+    CHECK(large.body == 1);
+}
+
+TEST_CASE("REGION glides to the camp nearest to the view, from further out and from closer in, and keeps who "
+          "is chosen (#630)") {
+    for (const auto viewport : {Vec2{390, 844}, Vec2{1280, 800}})
+        for (const auto from : {evo::ZoomLevel::world, evo::ZoomLevel::camp, evo::ZoomLevel::creature}) {
+            CAPTURE(viewport.x);
+            CAPTURE(evo::zoom_level_label(from));
+            Watched watched(evo::stored_open_world(), viewport);
+            watched.application.calm = true;
+            auto &application = watched.application;
+            const auto chosen = application.world().creatures().front().id;
+            application.follow(chosen);
+            watched.ask(from);
+            watched.pass(0.05);
+            const auto middle = watched.camera.position;
+            const auto &camps = application.world().camps();
+            const auto nearest = std::ranges::min_element(
+                camps, {}, [&](const evo::Camp &camp) { return kinetra::distance(camp.center, middle); });
+            REQUIRE(nearest != camps.end());
+            watched.ask(evo::ZoomLevel::region);
+            watched.pass(0.05);
+            CHECK(watched.level() == evo::ZoomLevel::region);
+            CHECK(watched.camera.pixels_per_unit == evo::region_zoom);
+            CHECK(kinetra::distance(watched.camera.position, nearest->center) < 0.01f);
+            CHECK_FALSE(application.camera_locked());
+            REQUIRE(application.selected());
+            CHECK(application.selected()->id == chosen);
+        }
+}

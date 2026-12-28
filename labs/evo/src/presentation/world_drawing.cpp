@@ -117,6 +117,9 @@ constexpr Vec2 ray_word_padding{6, 4};
 constexpr float land_strength = 0.4f, border_strength = 0.9f, border_pixels = 1.5f;
 constexpr Color neighbor_ray{0.24f, 0.82f, 0.60f}, still_ray{0.45f, 0.47f, 0.52f};
 constexpr Color camp_light{0.96f, 0.93f, 0.80f};
+constexpr Color field_sign{0.36f, 0.25f, 0.12f};
+constexpr std::array field_rows{-0.45f, 0.f, 0.45f};
+constexpr float field_row_half = 0.6f, field_row_pixels = 1.5f, mine_foot = 0.8f, mine_mouth = 0.45f;
 
 std::string_view ray_word(SenseRayKind kind) {
     switch (kind) {
@@ -177,6 +180,20 @@ std::vector<CampLight> camp_lights(const World &world) {
             if (camp.fire == burns)
                 lights.push_back({camp.center, burns});
     return lights;
+}
+
+std::vector<CampSign> camp_signs(const World &world) {
+    std::vector<CampSign> signs;
+    for (std::size_t index = 0; index < world.camps().size(); ++index) {
+        const auto &camp = world.camps()[index];
+        if (camp.fire)
+            signs.push_back({CampSignKind::fire, camp.center, index});
+        if (camp.field)
+            signs.push_back({CampSignKind::field, camp.field->center, index});
+        if (camp.mine)
+            signs.push_back({CampSignKind::mine, camp.mine->center, index});
+    }
+    return signs;
 }
 
 std::string land_name(const Application &application, std::uint8_t tribe) {
@@ -395,15 +412,19 @@ class WorldDrawing {
                     draw_rays();
                 for (const auto &creature : world_.creatures())
                     draw_creature(run, creature);
-                if (run.over)
-                    draw_dots();
                 draw_debug_layers(run);
                 if (run.floor)
                     draw_walks_and_family();
                 if (overlays_)
                     draw_overlays(run);
-                if (run.floor)
+                if (run.floor) {
                     draw_tribe_lands();
+                    draw_camp_lights();
+                }
+                if (run.over) {
+                    draw_camp_signs();
+                    draw_dots();
+                }
                 if (inspected_)
                     draw_inspected(run);
                 if (run.over && application_.one_line())
@@ -1042,9 +1063,15 @@ class WorldDrawing {
                 if (in_view(from, cell))
                     renderer_.line(from, to, pixels(border_pixels), color);
         }
+    }
+
+    void draw_camp_lights() const {
+        const float shown = std::max(shares_.territory, creatures_.dot);
+        if (shown <= 0)
+            return;
         for (const auto &light : camp_lights(world_)) {
             const auto glow = [&](float radius, Color color, float strength) {
-                disc(light.at, pixels(radius), see_through(color, strength * shares_.territory));
+                disc(light.at, pixels(radius), see_through(color, strength * shown));
             };
             if (light.burns) {
                 glow(fire_light_pixels, flame_color, 0.3f);
@@ -1052,6 +1079,36 @@ class WorldDrawing {
             }
             glow(light.burns ? fire_light_pixels * 0.35f : camp_light_pixels,
                  light.burns ? flame_core : camp_light, 1);
+        }
+    }
+
+    void draw_camp_signs() const {
+        if (creatures_.dot <= 0)
+            return;
+        const auto over_solids = runtime_.raised(0);
+        const auto shown = [&](Color color) { return see_through(color, creatures_.dot); };
+        const float unit = pixels(camp_sign_pixels);
+        for (const auto &sign : camp_signs(world_)) {
+            if (!in_view(sign.at, unit))
+                continue;
+            if (sign.kind == CampSignKind::field) {
+                disc(sign.at, unit, shown(field_sign));
+                for (const float row : field_rows) {
+                    const Vec2 middle = sign.at + Vec2{0, row * unit}, half{field_row_half * unit, 0};
+                    renderer_.line(middle - half, middle + half, pixels(field_row_pixels),
+                                   shown(sprout_color));
+                }
+            }
+            if (sign.kind == CampSignKind::mine) {
+                const auto hill = [&](float size, Color color) {
+                    const std::array corners{sign.at + Vec2{-size, -mine_foot * unit},
+                                             sign.at + Vec2{size, -mine_foot * unit},
+                                             sign.at + Vec2{0, 2 * size - mine_foot * unit}};
+                    renderer_.polygon(corners, shown(color));
+                };
+                hill(unit, cobble_color);
+                hill(mine_mouth * unit, background);
+            }
         }
     }
 
