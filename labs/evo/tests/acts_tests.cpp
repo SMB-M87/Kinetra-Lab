@@ -259,7 +259,7 @@ TEST_CASE(
 }
 
 TEST_CASE("what a grazer keeps and when it is hungry go by its own body (#638)") {
-    const auto after = [](Place giver, Place hungry) {
+    const auto after = [](const Place &giver, const Place &hungry) {
         return energies_after_a_second(placed(doing(share_only, 2), {giver, hungry}, {{1, 2}}));
     };
     CHECK(same(after({{0, 0}, 5, of_size(1.5f)}, {{2, 0}, 0.9f}), {4.5f, 1.4f}));
