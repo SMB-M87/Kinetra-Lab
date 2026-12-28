@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -52,6 +53,11 @@ class BlueprintSession {
     void suspend(bool open);
     void toggle_pause();
     void restart();
+    bool can_go_on() const;
+    std::shared_ptr<const Simulation> set_aside();
+    std::shared_ptr<const Simulation> aside() const { return aside_; }
+    void drop_aside() { aside_.reset(); }
+    bool continue_with(Blueprint floor);
     bool change_floor(Blueprint floor);
     bool advance(double elapsed);
     void limit_ticks(std::uint64_t ticks) { tick_limit_ = ticks; }
@@ -67,6 +73,7 @@ class BlueprintSession {
     friend struct test::SessionAccess;
 
     void start(Simulation next, std::optional<Scenario> scenario, bool waits);
+    bool take_changed(const Simulation &run, Blueprint floor);
     void close();
     void rebuild(bool running);
     void hold(bool paused);
@@ -79,6 +86,7 @@ class BlueprintSession {
     unsigned updates_per_second_;
     std::uint64_t tick_limit_{default_tick_limit};
     std::optional<Simulation> simulation_;
+    std::shared_ptr<const Simulation> aside_;
     std::uint64_t generation_{};
     std::uint64_t motion_revision_{};
     std::optional<Scenario> scenario_;

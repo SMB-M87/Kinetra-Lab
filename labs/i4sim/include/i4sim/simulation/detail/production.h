@@ -48,6 +48,8 @@ class Production {
     void look_at_reach_again() { reach_changed_ = true; }
     std::size_t stations_looked_at() const { return stations_looked_at_; }
 
+    std::vector<Vec2> first_stops(const FloorPlan &floor) const;
+
     void forget_matching() { matching_ = {}; }
 
     void store_state(kinetra::StateWriter &out) const;

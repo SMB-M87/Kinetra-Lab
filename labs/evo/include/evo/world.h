@@ -10,9 +10,11 @@
 #include "evo/open_terrain.h"
 #include "evo/regions.h"
 #include "evo/river.h"
+#include "evo/roads.h"
 #include "evo/rules.h"
 #include "evo/senses.h"
 #include "evo/settling.h"
+#include "evo/stores.h"
 
 #include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/math.h>
@@ -131,6 +133,8 @@ struct WorldSettings {
     ClimateSettings climate{};
     CarcassSettings carcasses{};
     GrowthSettings growth{};
+    RoadSettings roads{};
+    StoreSettings stores{};
     float imitation_rate{0};
     float experience_rate{0};
     float reward_rate{0};
@@ -203,6 +207,7 @@ struct Creature {
     bool at_rift_gate{};
     Crafting crafting;
     std::array<std::uint8_t, material_kinds> carried{};
+    bool wears_road{}, on_road{};
     Wayfare wayfare{};
     bool cart{};
     Body body;
@@ -217,6 +222,7 @@ struct Creature {
     std::uint32_t eaten{}, children{};
     std::int32_t grains{};
     std::optional<std::uint32_t> heard_from{};
+    std::optional<Haul> haul{};
 };
 
 float youth_of(const Creature &creature, const WorldSettings &settings);
@@ -260,6 +266,7 @@ struct Tally {
     std::uint64_t nights{}, night_hunters{};
     std::uint64_t crossings{};
     std::uint64_t newcomers{};
+    std::uint64_t stores{}, hauls{}, hauled{};
 
     bool touched() const {
         return scattered > 0 || hand_fires > 0 || hand_stones > 0 || hand_wood > 0 || droughts > 0 ||
@@ -374,6 +381,7 @@ class World {
     kinetra::Aabb bounds() const { return bounds_; }
     const Plants *plants() const { return plants_ ? &*plants_ : nullptr; }
     const Ground *ground() const { return ground_ ? &*ground_ : nullptr; }
+    const Roads *roads() const { return roads_ ? &*roads_ : nullptr; }
     const Carcasses *carcasses() const { return carcasses_ ? &*carcasses_ : nullptr; }
     std::optional<float> season(kinetra::Vec2 point) const;
     const OpenTerrain *open_terrain() const { return open_ ? &*open_ : nullptr; }
@@ -390,6 +398,7 @@ class World {
     std::optional<std::array<kinetra::Vec2, 2>> work_sites() const { return work_sites_; }
     std::span<const Loose> materials() const { return materials_; }
     std::span<const Camp> camps() const { return camps_; }
+    std::span<const Camp> camps_left() const { return camps_left_; }
     std::span<const Event> chronicle() const { return chronicle_; }
     std::span<const Death> deaths() const { return deaths_; }
     bool lit(kinetra::Vec2 point) const;
@@ -407,6 +416,7 @@ class World {
     const Tally &tally() const { return tally_; }
     Senses senses_of(const Creature &creature, std::optional<std::uint32_t> *heard_from = nullptr,
                      Objects *objects = nullptr) const;
+    std::optional<kinetra::Vec2> goal_of(const Creature &creature) const;
     std::optional<kinetra::Vec2> attractor_of(const Creature &creature) const;
     std::uint64_t ticks() const { return ticks_; }
     double seconds() const { return static_cast<double>(ticks_) * settings_.tick_seconds; }
@@ -440,6 +450,7 @@ class World {
     std::optional<OpenTerrain> open_;
     std::optional<Plants> plants_;
     std::optional<Ground> ground_;
+    std::optional<Roads> roads_;
     std::optional<Climate> climate_;
     std::optional<Carcasses> carcasses_;
     std::optional<kinetra::Aabb> rift_gate_, beyond_rift_;
@@ -538,10 +549,25 @@ class World {
     void leave_camps();
     void drop_carried(const Creature &creature);
     bool can_settle(const Creature &creature) const;
-    std::optional<kinetra::Vec2> settle_target(const Creature &creature, float reach) const;
+    struct Errand {
+        kinetra::Vec2 at;
+        bool heads_home{}, to_camp{};
+    };
+    std::optional<Errand> settle_target(const Creature &creature, float reach) const;
     std::optional<std::size_t> home_of(const Creature &creature) const;
     kinetra::Vec2 disc_point(kinetra::Vec2 center, float radius, std::mt19937 &random);
+    int pile_wanted(const Camp &camp, std::size_t kind) const;
+    int pile_limit_of(const Camp &camp, std::size_t kind) const;
     bool takes(const Camp &camp, std::size_t kind) const;
+    bool raise_store(Camp &camp, const Creature &creature);
+    struct Load {
+        std::size_t to{}, kind{};
+        int pieces{};
+    };
+    int under_way_to(const Camp &camp, std::size_t kind) const;
+    std::optional<Load> load_to_haul(const Camp &giver) const;
+    bool set_out_with_load(Creature &creature, Camp &giver);
+    std::optional<std::size_t> haul_end(const Creature &creature) const;
     std::array<int, material_kinds> demand_of(std::uint8_t tribe) const;
     void count_carried();
     void count_carried(const Creature &creature, int sign);
@@ -589,6 +615,7 @@ class World {
         std::vector<Neighbor> near;
         std::vector<kinetra::ConvexShape> obstacles_near;
         std::vector<kinetra::Vec2> fires;
+        bool heads_home{};
     };
     static constexpr float places_cell = 6;
     static constexpr float creatures_cell = 4, touch_cell = 2;
@@ -597,6 +624,7 @@ class World {
     std::vector<kinetra::Vec2> fires() const;
     Senses senses_near(const Creature &creature, std::optional<std::uint32_t> *heard_from, Places *places,
                        Objects *objects = nullptr) const;
+    std::optional<Errand> errand_near(const Creature &creature, Places *places) const;
     std::optional<kinetra::Vec2> attractor_near(const Creature &creature, Places *places) const;
     void decide();
     void imitate();
@@ -615,8 +643,11 @@ class World {
     bool part_lists_hold(const Parting &parting) const;
     void part_pass(Parting &parting);
     void live(Creature &creature);
-    void move(Creature &creature);
-    void move_body(Creature &creature, const BodyScale &scale);
+    void move(Creature &creature, float pace);
+    void move_body(Creature &creature, const BodyScale &scale, float pace);
+    float pace_of(const Creature &creature) const { return creature.on_road ? settings_.roads.faster : 1.f; }
+    bool in_camp(kinetra::Vec2 point) const;
+    bool blocked(kinetra::Vec2 from, kinetra::Vec2 to) const;
     void travel(Creature &creature, kinetra::Vec2 step);
     void eat(Creature &creature);
     void hunt(Creature &hunter);
@@ -640,6 +671,7 @@ class World {
     std::vector<float> swallowed_;
     std::vector<MindState> earlier_minds_;
     std::vector<Death> deaths_;
+    std::vector<Camp> camps_left_;
     std::array<std::array<int, material_kinds>, 256> carried_by_tribe_{};
     bool carried_counted_{};
     const Creature *settling_{};
@@ -667,7 +699,7 @@ struct Census {
     std::size_t calling{};
     std::array<std::size_t, craft_count> knowing{};
     std::size_t camps{}, fires{}, huts{}, fields{}, carts{};
-    std::size_t kilns{}, smoking{}, engines{}, metal{}, mines{};
+    std::size_t kilns{}, smoking{}, engines{}, metal{}, mines{}, stores{};
     float diligence{}, least_diligence{}, most_diligence{};
     float mutation_chance{1}, mutation_strength{1};
 };

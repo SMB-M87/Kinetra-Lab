@@ -75,11 +75,36 @@ std::vector<NewcomerRow> words_of(const std::vector<NewcomerTell> &tells) {
     return rows;
 }
 
-std::vector<Rect> taken_places(const Application &application, const kinetra::SceneCamera &eye,
+std::optional<Vec2> free_corner(const Application &application, Vec2 viewport, Vec2 size,
+                                std::span<const Rect> taken, const std::optional<MapLayout> &map) {
+    const float top = chrome_bottom(application, viewport) + 2 * clearance;
+    const float middle = (viewport.x - size.x) / 2;
+    std::vector<Vec2> corners{{middle, top}};
+    if (map) {
+        const float under = map->bounds.bottom() + 2 * clearance;
+        corners.push_back({map->bounds.right() + clearance, top});
+        corners.push_back({middle, under});
+        corners.push_back({map->bounds.left(), under});
+    }
+    for (const auto corner : corners) {
+        const kinetra::Aabb box{corner, corner + size};
+        const bool inside = box.min.x >= clearance && box.max.x <= viewport.x - clearance &&
+                            box.max.y <= viewport.y - clearance;
+        if (inside && std::ranges::none_of(taken, [&](const Rect &other) {
+                return kinetra::Aabb{other.corner, other.corner + other.size}
+                    .expanded({clearance / 2, clearance / 2})
+                    .overlaps(box);
+            }))
+            return corner;
+    }
+    return std::nullopt;
+}
+}
+
+std::vector<Rect> panel_places(const Application &application, const kinetra::SceneCamera &eye,
                                const HandControls *controls, const ui::Theme &theme) {
     const auto viewport = eye.camera().viewport;
-    const Vec2 reach{middle_reach, middle_reach};
-    std::vector<Rect> taken{{viewport / 2 - reach, reach * 2}};
+    std::vector<Rect> taken;
     const auto sheet = statistics_sheet(application, viewport, controls, theme);
     if (sheet)
         taken.push_back(sheet->bounds);
@@ -111,32 +136,6 @@ std::vector<Rect> taken_places(const Application &application, const kinetra::Sc
         taken.push_back({{viewport.x - width, 0}, {width, below}});
     }
     return taken;
-}
-
-std::optional<Vec2> free_corner(const Application &application, Vec2 viewport, Vec2 size,
-                                std::span<const Rect> taken, const std::optional<MapLayout> &map) {
-    const float top = chrome_bottom(application, viewport) + 2 * clearance;
-    const float middle = (viewport.x - size.x) / 2;
-    std::vector<Vec2> corners{{middle, top}};
-    if (map) {
-        const float under = map->bounds.bottom() + 2 * clearance;
-        corners.push_back({map->bounds.right() + clearance, top});
-        corners.push_back({middle, under});
-        corners.push_back({map->bounds.left(), under});
-    }
-    for (const auto corner : corners) {
-        const kinetra::Aabb box{corner, corner + size};
-        const bool inside = box.min.x >= clearance && box.max.x <= viewport.x - clearance &&
-                            box.max.y <= viewport.y - clearance;
-        if (inside && std::ranges::none_of(taken, [&](const Rect &other) {
-                return kinetra::Aabb{other.corner, other.corner + other.size}
-                    .expanded({clearance / 2, clearance / 2})
-                    .overlaps(box);
-            }))
-            return corner;
-    }
-    return std::nullopt;
-}
 }
 
 std::vector<NewcomerTell> newcomer_tells(std::span<const NewcomerLine> lines, const World &world) {
@@ -183,9 +182,11 @@ std::optional<NewcomerPanel> newcomer_panel(const Application &application, cons
     const Vec2 size =
         Vec2{words + indent + 2 * metrics.padding, (1 + count) * metrics.row_height + 2 * metrics.padding} *
         panel.scale;
+    auto taken = panel_places(application, eye, controls, theme);
+    const Vec2 reach{middle_reach, middle_reach};
+    taken.push_back({viewport / 2 - reach, reach * 2});
     const auto corner =
-        free_corner(application, viewport, size, taken_places(application, eye, controls, theme),
-                    map_layout(application, theme, viewport));
+        free_corner(application, viewport, size, taken, map_layout(application, theme, viewport));
     if (!corner)
         return std::nullopt;
     panel.bounds = {*corner, size};

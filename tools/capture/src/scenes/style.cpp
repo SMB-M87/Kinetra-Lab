@@ -3,6 +3,9 @@
 #include "demo/application.h"
 #include "demo/scenario.h"
 #include "evo/application.h"
+#include "evo/configuration.h"
+#include "evo/graduates.h"
+#include "evo/scene_run.h"
 #include "launcher/applications.h"
 
 #include <kinetra/runtime/engine.h>
@@ -192,11 +195,25 @@ void evo_explain_camp(Stage &stage) {
     stage.shot();
 }
 
+evo::World catch_world() {
+    return {evo::regions_settings(evo::Region::meadow), 3, evo::graduate_founders(evo::stored_schools())};
+}
+
+bool is_catch(const evo::ListedScene &listed) {
+    return listed.scene.story.kind == evo::StoryKind::caught;
+}
+
+void evo_catch(Stage &stage) {
+    stage.film();
+    stage.record_scene(catch_world(), catch_seconds, is_catch);
+}
+
 std::vector<Scene> style_scenes() {
     return {{"demo-explain-clip", SceneKind::clip, 960, 540, demo_explain, Gallery::style},
             {"i4sim-explain-clip", SceneKind::clip, 960, 540, i4sim_explain, Gallery::style},
             {"dotio-explain-clip", SceneKind::clip, 960, 540, dotio_explain, Gallery::style},
             {"evo-explain-brain", SceneKind::screenshot, 1280, 800, evo_explain_brain, Gallery::style},
-            {"evo-explain-camp", SceneKind::screenshot, 1280, 800, evo_explain_camp, Gallery::style}};
+            {"evo-explain-camp", SceneKind::screenshot, 1280, 800, evo_explain_camp, Gallery::style},
+            {"evo-catch-clip", SceneKind::clip, 1920, 1080, evo_catch, Gallery::style}};
 }
 }

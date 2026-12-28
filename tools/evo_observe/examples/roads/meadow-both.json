@@ -1,0 +1,10 @@
+{
+  "name": "meadow-both",
+  "world": ["--settle", "--roads", "on", "--stores", "on"],
+  "seeds": "1-60",
+  "seconds": 1800,
+  "control": {
+    "name": "meadow",
+    "world": ["--settle", "--roads", "watch"]
+  }
+}

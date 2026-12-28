@@ -1,0 +1,20 @@
+{
+  "lab": "i4sim",
+  "description": "default.json's `new-default` at 400, 800 and 1600 steps per second against itself at 200, five floors, 30 seeds of 600 s measured after 60 s of warm-up; it passes when no run has a contact and no two plans meet. The other figures are reported.",
+  "seconds": 660,
+  "warmupSeconds": 60,
+  "budgetSeconds": 36000,
+  "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
+  "seeds": {"from": 1, "count": 30},
+  "baseline": "steps-200",
+  "gates": [
+    {"metric": "contacts", "rule": "at_most", "limit": 0},
+    {"metric": "planned_conflicts", "rule": "at_most", "limit": 0}
+  ],
+  "variants": {
+    "steps-200": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "numerics": {"routeTiesByTravel": true}, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true, "demandParking": true}},
+    "steps-400": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "numerics": {"routeTiesByTravel": true}, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true, "demandParking": true}, "stepsPerSecond": 400},
+    "steps-800": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "numerics": {"routeTiesByTravel": true}, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true, "demandParking": true}, "stepsPerSecond": 800},
+    "steps-1600": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "numerics": {"routeTiesByTravel": true}, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true, "demandParking": true}, "stepsPerSecond": 1600}
+  }
+}
