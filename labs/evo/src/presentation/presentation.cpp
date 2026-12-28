@@ -1380,6 +1380,13 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
     if (creatures_shown(application, eye) && application.sees(SeeLayer::family))
         each_family(application,
                     [&](Vec2 parent, Vec2 child, bool) { segment(parent, child, "evo.object.family"); });
+    if (creatures_shown(application, eye))
+        each_link(application, [&](Vec2 from, Vec2 to, const Link &link) {
+            segment(from, to,
+                    link.kind == LinkKind::family ? "evo.object.family"
+                    : link.kind == LinkKind::bond ? "evo.object.bond"
+                                                  : "evo.object.acquaintance");
+        });
     if (chosen && overlays.inspected)
         if (const auto goal = world.goal_of(*chosen))
             segment(*overlays.at, *goal, "evo.object.goal");
@@ -1469,7 +1476,7 @@ void explain_births_deaths(kinetra::ui::Frame &frame, const Application &applica
     if (!creatures_shown(application, eye))
         return;
     for (const auto &child : young_children(application, floor)) {
-        if (child.parent && !application.sees(SeeLayer::family))
+        if (child.parent && !child.linked && !application.sees(SeeLayer::family))
             segment(*child.parent, child.at, births_deaths_look::line_card, "evo.object.parent_line");
         if (!child.ring)
             continue;

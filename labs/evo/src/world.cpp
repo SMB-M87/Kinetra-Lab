@@ -340,6 +340,11 @@ void validate(const WorldSettings &s) {
         if (s.ecology == Ecology::flow)
             throw std::invalid_argument("--ecology flow knows no youth: leave --growth out");
     }
+    if (s.bonds.on) {
+        validate(s.bonds);
+        if (ticks_per_second(s) == 0)
+            throw std::invalid_argument("The bonds need a whole number of ticks in a second");
+    }
     if (s.roads.mode != RoadMode::off) {
         validate(s.roads);
         if (s.ecology == Ecology::flow)
@@ -1448,6 +1453,7 @@ void World::eat(Creature &creature) {
         if (ground_ && food_sources_[piece] != FoodSource::hand)
             ground_->graze(food_[piece], food_sources_[piece] == FoodSource::grown ? rules_.food_share : 1.f);
         ++creature.eaten;
+        creature.ate = settings_.bonds.on;
         ++tally_.eaten;
         const auto last = food_.size() - 1;
         food_now_[food_first_[piece]] = gone;
@@ -1566,6 +1572,7 @@ void World::feed_on_carcasses() {
             const float eaten =
                 carcasses_->eat(body, std::min(settings_.food_energy, limit - eater.energy), eater.role);
             eater.energy = std::min(limit, eater.energy + eaten);
+            eater.ate = settings_.bonds.on && eater.role == Role::grazer;
             fed[index] = true;
         }
     }
@@ -1947,6 +1954,12 @@ void World::OpenRift::run(World &world) const {
 void World::BreedAndDie::run(World &world) const {
     world.breed_and_die();
     world.tell_night_deaths();
+}
+
+void World::GetToKnow::run(World &world) const {
+    if (world.settings_.bonds.on &&
+        (world.ticks_ + 1) % static_cast<std::uint64_t>(ticks_per_second(world.settings_)) == 0)
+        world.meet();
 }
 
 void World::GrowFood::run(World &world) const {

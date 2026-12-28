@@ -92,6 +92,12 @@ Color ground_by_night(const World &world, Color color) {
 
 constexpr float walk_width = 2, family_width = 1.5f, own_family_width = 3;
 constexpr Color family_color{0.55f, 0.60f, 0.70f};
+constexpr float faintest_link = 1, familiar_link = 2.5f, bond_link = 5;
+
+float link_width(const Link &link) {
+    return link.kind == LinkKind::bond ? bond_link
+                                       : kinetra::lerp(faintest_link, familiar_link, link.familiarity);
+}
 constexpr float beside_inspected = 0.4f;
 
 constexpr Color density_color{0.62f, 0.45f, 0.95f};
@@ -715,7 +721,7 @@ class WorldDrawing {
             return;
         const bool lines = !application_.sees(SeeLayer::family);
         for (const auto &child : young_children(application_, floor_)) {
-            if (lines && child.parent)
+            if (lines && child.parent && !child.linked)
                 renderer_.line(
                     *child.parent, child.at, pixels(look::parent_line_pixels),
                     see_through(tribe_color(child.tribe), look::parent_line_opacity * shares_.creatures));
@@ -1250,8 +1256,16 @@ class WorldDrawing {
         if (application_.sees(SeeLayer::family))
             each_family(application_, [&](Vec2 parent, Vec2 child, bool own) {
                 renderer_.line(parent, child, (own ? own_family_width : family_width) * pixels(1),
-                               faded(own ? attractor_color : family_color));
+                               faded(own ? kin_color : family_color));
             });
+        each_link(application_, [&](Vec2 from, Vec2 to, const Link &link) {
+            const float shown = (link.own ? 0.9f : 0.5f) * shares_.creatures;
+            if (link.kind == LinkKind::family)
+                renderer_.line(from, to, pixels(link.own ? own_family_width : family_width),
+                               see_through(kin_color, shown));
+            else
+                renderer_.line(from, to, pixels(link_width(link)), see_through(bond_color, shown));
+        });
     }
 
     template <class ColorOf> void fill_cells(const Grid &grid, ColorOf color_of) const {

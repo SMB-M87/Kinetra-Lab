@@ -36,7 +36,7 @@ std::optional<BarButton> bar_button_at(const Application &application, kinetra::
                                        kinetra::Vec2 viewport, const HandControls *controls,
                                        const kinetra::ui::Theme &theme);
 
-std::span<const SeeLayer> see_row_layers(const Application &application);
+std::vector<SeeLayer> see_row_layers(const Application &application);
 
 struct GroundLegend {
     kinetra::ui::Rect bounds;
@@ -65,6 +65,7 @@ struct LabPanel {
     std::array<kinetra::ui::Rect, lab_tab_count> tabs{};
     std::optional<kinetra::ui::Rect> follow, rename, keep, name_field, goal;
     std::optional<std::array<kinetra::ui::Rect, 4>> bars;
+    std::vector<kinetra::ui::Rect> relations;
     std::optional<kinetra::ui::Rect> brain;
 };
 inline constexpr float lab_panel_width = 340, lab_panel_height = 640, lab_sheet_height = 244;
@@ -76,6 +77,20 @@ std::optional<LabPanel> lab_panel(const Application &application, kinetra::Vec2 
                                   const std::optional<StatisticsSheet> &sheet);
 std::string creature_title(const Application &application, const Creature &creature);
 std::string lab_panel_title(const Application &application, const Creature &creature, float width);
+struct RelationName {
+    std::string words;
+    std::optional<std::uint32_t> id{};
+    bool lit{};
+    float scale{1};
+    kinetra::ui::Rect bounds{};
+};
+struct RelationRow {
+    std::string_view label, card;
+    kinetra::Color color;
+    kinetra::ui::Rect bounds;
+    std::vector<RelationName> names;
+};
+std::vector<RelationRow> relation_rows(const Application &application, const LabPanel &panel);
 float thumb_floor(const Application &application, kinetra::Vec2 viewport, const HandControls *controls,
                   const kinetra::ui::Theme &theme);
 
@@ -84,6 +99,7 @@ struct LabPress {
     std::optional<View> view{};
     std::optional<SeeLayer> see{};
     std::optional<LabTab> tab{};
+    std::optional<std::uint32_t> visit{};
     bool close{}, follow{}, rename{}, keep{}, rules{}, reset_rules{};
 };
 LabPress press_lab(const Application &application, kinetra::Vec2 at, float minimum, kinetra::Vec2 viewport,

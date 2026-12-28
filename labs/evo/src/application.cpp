@@ -53,6 +53,8 @@ std::string_view see_label(SeeLayer layer) {
         return "FAMILY";
     case SeeLayer::density:
         return "DENSITY";
+    case SeeLayer::bonds:
+        return "BONDS";
     case SeeLayer::ground:
         return "GROUND";
     }
@@ -150,6 +152,8 @@ bool Application::sees(SeeLayer layer) const {
         return lab() && family_;
     case SeeLayer::density:
         return lab() && density_;
+    case SeeLayer::bonds:
+        return lab() && bonds_ && world_.settings().bonds.on;
     case SeeLayer::ground:
         return lab() && ground_ && world_.settings().ground.mode == GroundMode::on;
     }
@@ -172,6 +176,9 @@ void Application::toggle(SeeLayer layer) {
         break;
     case SeeLayer::density:
         density_ = !density_;
+        break;
+    case SeeLayer::bonds:
+        bonds_ = !bonds_;
         break;
     case SeeLayer::ground:
         ground_ = !ground_;

@@ -85,7 +85,7 @@ enum class View : std::uint8_t { play, lab };
 enum class LabTab : std::uint8_t { senses, goal, brain };
 inline constexpr std::size_t lab_tab_count = 3;
 
-enum class SeeLayer : std::uint8_t { senses, goals, trails, family, density, ground };
+enum class SeeLayer : std::uint8_t { senses, goals, trails, family, density, bonds, ground };
 inline constexpr std::array<SeeLayer, 5> see_layers{SeeLayer::senses, SeeLayer::goals, SeeLayer::trails,
                                                     SeeLayer::family, SeeLayer::density};
 std::string_view see_label(SeeLayer layer);
@@ -279,7 +279,7 @@ class Application {
     RoadLines road_lines_;
     View view_{View::play};
     bool panel_open_{true};
-    bool trails_{}, family_{}, density_{}, ground_{};
+    bool trails_{}, family_{}, density_{}, bonds_{}, ground_{};
     kinetra::RunClock run_{static_cast<double>(real_time_ups)};
     kinetra::TimeControl time_;
     kinetra::RateCounter update_rate_{1};

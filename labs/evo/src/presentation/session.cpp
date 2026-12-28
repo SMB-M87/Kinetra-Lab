@@ -189,6 +189,8 @@ class EvoSession final : public Session {
         commands.toggle_camera_lock = press.follow;
         if (press.rename)
             name_draft_ = std::string(application_.selected_name());
+        if (press.visit)
+            commands.choose = Choice{press.visit};
         if (press.keep)
             files_.keep(application_);
     }

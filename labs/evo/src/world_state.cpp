@@ -1,4 +1,5 @@
 #include "evo/newcomer.h"
+#include "evo/relations.h"
 #include "evo/tick_systems.h"
 #include "evo/world.h"
 #include "random_state.h"
@@ -22,7 +23,7 @@ namespace {
 constexpr std::string_view magic = "evo-world", kind = "world";
 constexpr int original_version = 2, hand_fire_version = 3, hand_food_version = 4, genes_version = 5,
               mind_version = 6, body_version = 7, flow_version = 8, hand_version = 9, rules_version = 10,
-              regions_version = 11, layers_version = 12;
+              regions_version = 11, layers_version = 12, bonds_version = 13;
 constexpr std::uint64_t most_items = 1'000'000;
 constexpr std::uint64_t most32 = 0xffffffffu, most64 = ~std::uint64_t{0};
 constexpr std::int64_t most_cell = 1'000'000;
@@ -311,10 +312,12 @@ void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodi
     const auto &[position, velocity, facing, angular_velocity, felt, action, energy, age, brain, learned,
                  mind, seen, exploring, at_rift_gate, crafting, carried, wears_road, on_road, wayfare, cart,
                  body, temperament, mutation, know_how, id, parent, generation, tribe, role, handicap, eaten,
-                 children, grains, heard_from, haul] = creature;
+                 children, grains, heard_from, haul, known, ate] = creature;
     static_cast<void>(wears_road);
     static_cast<void>(on_road);
     static_cast<void>(haul);
+    static_cast<void>(known);
+    static_cast<void>(ate);
     const auto &[materials, destination, memory, ready_at] = crafting;
     Row row(out, "c");
     row.whole(id).whole(parent).whole(generation).whole(tribe).whole(static_cast<unsigned>(role));
@@ -1051,6 +1054,86 @@ void stores_of(std::istream &in, float site_distance, std::span<Camp> camps, std
     }
 }
 
+template <class Settings, class Visit> void each_bond_number(Settings &bonds, Visit visit) {
+    visit("reach", bonds.reach);
+    visit("closeness", bonds.closeness);
+    visit("fire", bonds.fire);
+    visit("meal", bonds.meal);
+    visit("fading", bonds.fading);
+    visit("bond", bonds.bond);
+}
+
+void put_bonds(std::ostream &out, const BondSettings &bonds, bool with_layers) {
+    Row row(out, "bonds");
+    row.whole(with_layers);
+    each_bond_number(bonds, [&](std::string_view key, float value) { row.word(key).real(value); });
+}
+
+BondSettings bonds_of(std::istream &in, bool &with_layers) {
+    Line line(in, "bonds");
+    BondSettings bonds;
+    bonds.on = true;
+    with_layers = line.flag();
+    each_bond_number(bonds, [&](std::string_view key, float &value) {
+        if (line.word() != key)
+            line.refuse("is not the bonds' '" + std::string(key) + "'");
+        value = line.real();
+    });
+    try {
+        validate(bonds);
+    } catch (const std::invalid_argument &error) {
+        record::refuse(kind, error.what());
+    }
+    return bonds;
+}
+
+bool acquainted(const Creature &creature) {
+    return !creature.known.empty() || creature.ate;
+}
+
+void put_acquaintances(std::ostream &out, std::span<const Creature> creatures) {
+    Row(out, "acquaintances").whole(static_cast<std::uint64_t>(std::ranges::count_if(creatures, acquainted)));
+    for (const auto &creature : creatures) {
+        if (!acquainted(creature))
+            continue;
+        Row row(out, "knows");
+        row.whole(creature.id).whole(creature.ate).whole(creature.known.size());
+        for (const auto &[id, familiarity] : creature.known)
+            row.whole(id).real(familiarity);
+    }
+}
+
+void acquaintances_of(std::istream &in, std::uint32_t next_id, std::span<Creature> creatures) {
+    const auto many = count_of(in, "acquaintances");
+    for (std::size_t at = 0; at < many; ++at) {
+        Line line(in, "knows");
+        const auto creature = std::ranges::find(creatures, line.as<std::uint32_t>(most32), &Creature::id);
+        if (creature == creatures.end() || creature->role != Role::grazer || acquainted(*creature))
+            line.refuse("is no grazer, or one named before");
+        creature->ate = line.flag();
+        const auto known = line.as<std::size_t>(most_known);
+        for (std::size_t entry = 0; entry < known; ++entry) {
+            Acquaintance other;
+            other.id = line.as<std::uint32_t>(most32);
+            if (other.id == creature->id || other.id >= next_id ||
+                familiarity_with(creature->known, other.id) > 0)
+                line.refuse("is no other creature, or one it named before");
+            if (std::ranges::any_of(creatures, [&](const Creature &one) {
+                    return one.id == other.id && one.role != Role::grazer;
+                }))
+                line.refuse("is a hunter, whom nobody gets to know");
+            if (other.id == creature->parent || std::ranges::any_of(creatures, [&](const Creature &one) {
+                    return one.id == other.id && kin(*creature, one);
+                }))
+                line.refuse("is family, which is no acquaintance");
+            other.familiarity = line.real();
+            if (!(other.familiarity > 0 && other.familiarity <= 1))
+                line.refuse("is no familiarity");
+            creature->known.push_back(other);
+        }
+    }
+}
+
 PlantsState plants_of(std::istream &in, float square_size, float cell_size) {
     PlantsState state;
     const auto blocks = count_of(in, "plants");
@@ -1125,15 +1208,17 @@ void World::write(std::ostream &out, bool as_shown) const {
     const bool pack_by_day = night_pack_ > 0 && !night();
     const bool with_layers =
         ground_ || climate_ || carcasses_ || settings_.growth.on || roads_ || settings_.stores.on;
+    const bool with_bonds = settings_.bonds.on;
     const bool with_rules =
-        with_layers || has_regions() || rules_ != own || !tick_.all_enabled() || pack_by_day;
+        with_bonds || with_layers || has_regions() || rules_ != own || !tick_.all_enabled() || pack_by_day;
     const bool with_hand = with_rules || with_hand_counts(tally_) || drought_ticks_ > 0;
     const bool with_pack = with_hand && (night() || pack_by_day);
     const bool with_genes = with_hand || flow || minds || bodies || !std::ranges::all_of(founders_, plain) ||
                             !std::ranges::all_of(creatures_, plain) ||
                             genome_ != std::mt19937(seed_ + genome_stream);
     Row(out, magic)
-        .whole(with_layers       ? layers_version
+        .whole(with_bonds        ? bonds_version
+               : with_layers     ? layers_version
                : has_regions()   ? regions_version
                : with_rules      ? rules_version
                : with_hand       ? hand_version
@@ -1218,6 +1303,8 @@ void World::write(std::ostream &out, bool as_shown) const {
             if (!tick_.enabled(system.index))
                 row.word(off_key).word(kinetra::system_name(system));
     }
+    if (with_bonds)
+        put_bonds(out, settings_.bonds, with_layers);
     if (with_layers)
         put_layers(out, settings_, ground_ ? &ground_->state() : nullptr, carcasses_ ? &*carcasses_ : nullptr,
                    roads_ ? &roads_->state() : nullptr, tally_);
@@ -1280,6 +1367,8 @@ void World::write(std::ostream &out, bool as_shown) const {
         put_roads(out, roads_->state(), creatures_);
     if (settings_.stores.on)
         put_stores(out, camps_, creatures_);
+    if (with_bonds)
+        put_acquaintances(out, creatures_);
     for (const auto *stream : {&placement_, &mutation_, &exploration_, &tool_choice_, &discovery_, &trait_})
         out << "stream " << random_state::text_of(*stream) << '\n';
     if (with_genes)
@@ -1301,9 +1390,9 @@ std::uint64_t World::fingerprint() const {
 
 World World::restored(std::istream &in, const WorldSettings &rules) {
     const auto version = Line(in, magic).whole();
-    if (version < original_version || version > layers_version)
+    if (version < original_version || version > bonds_version)
         record::refuse(kind, "this program reads versions " + std::to_string(original_version) + " to " +
-                                 std::to_string(layers_version));
+                                 std::to_string(bonds_version));
     const bool with_genes = version >= genes_version;
     Held held;
     held.bodies = version == body_version;
@@ -1481,7 +1570,10 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         }
     }
     std::optional<Layers> layers;
-    if (version >= layers_version) {
+    bool with_layers = version == layers_version;
+    if (version >= bonds_version)
+        settings.bonds = bonds_of(in, with_layers);
+    if (with_layers) {
         layers = layers_of(in);
         if (settings.ecology == Ecology::flow)
             record::refuse(kind, "a world of the ecology flow has no such layers to store");
@@ -1581,6 +1673,8 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         roads = roads_of(in, *layers, creatures);
     if (layers && layers->stores.on)
         stores_of(in, settings.site_distance, camps, creatures);
+    if (version >= bonds_version)
+        acquaintances_of(in, next_id, creatures);
     if (next_patch >= std::max<std::size_t>(patches.size(), 1))
         record::refuse(kind, "the patch that grows next is not one of its patches");
     settings.food_patches = static_cast<int>(patches.size());

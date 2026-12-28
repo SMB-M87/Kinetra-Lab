@@ -589,7 +589,7 @@ TEST_CASE("a stored ground that names something unknown or out of range is refus
                   "names twice");
     check_refused(changed(text, "\nground 0", "\nground 1"), "expected 'g'");
     check_refused(changed(text, " glide pieces", " glide flow"), "ecology flow");
-    check_refused(changed(text, "evo-world 12", "evo-world 13"), "versions 2 to 12");
+    check_refused(changed(text, "evo-world 12", "evo-world 14"), "versions 2 to 13");
 }
 
 TEST_CASE("a world refuses a ground it cannot have (#632)") {

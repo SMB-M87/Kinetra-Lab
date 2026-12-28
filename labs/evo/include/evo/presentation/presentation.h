@@ -57,6 +57,7 @@ inline constexpr kinetra::Color slow_unit_color{0.35f, 0.95f, 0.75f};
 kinetra::Aabb attention_panel(kinetra::Vec2 viewport, float lowered = 0);
 inline constexpr kinetra::Color attention_color{1, 1, 1};
 inline constexpr kinetra::Color attractor_color{0.95f, 0.85f, 0.35f};
+inline constexpr kinetra::Color bond_color{1.00f, 0.62f, 0.77f}, kin_color{1.00f, 0.83f, 0.30f};
 
 namespace brain_color {
 inline constexpr kinetra::Color positive{1.00f, 0.60f, 0.15f}, negative{0.25f, 0.55f, 1.00f};

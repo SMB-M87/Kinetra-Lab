@@ -15,7 +15,6 @@
 #include <kinetra/view/ui/touch_target.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cstddef>
 #include <utility>
 
@@ -30,12 +29,6 @@ using ui::TextRole;
 
 constexpr float edge = 6, line_height = 24, least_width = 184, mark = 7, inset = 7, charge_gap = 3;
 constexpr float dot = 2, dot_step = 7, least_clear = 28, clear_share = 0.2f, sentence_step = 13;
-
-std::string capital(std::string words) {
-    for (char &letter : words)
-        letter = static_cast<char>(std::toupper(static_cast<unsigned char>(letter)));
-    return words;
-}
 
 HandMenuRoom room_of(const Application &application, const kinetra::SceneCamera &eye,
                      const HandControls &controls, const ui::Theme &theme) {
@@ -161,7 +154,7 @@ std::string hand_menu_title(const Application &application, const HandThing &thi
     if (thing.target == HandTarget::camp) {
         const auto camp = std::ranges::find(world.camps(), thing.place, &Camp::center);
         return camp == world.camps().end() ? "CAMP"
-                                           : "CAMP OF " + capital(feed_origin(application, camp->tribe));
+                                           : "CAMP OF " + capitals(feed_origin(application, camp->tribe));
     }
     if (thing.target == HandTarget::creature) {
         const auto creature = std::ranges::find(world.creatures(), thing.creature, &Creature::id);
