@@ -362,3 +362,76 @@ TEST_CASE("a tap on a level ends CINEMA and glides there (#630)") {
     play.glide();
     CHECK(play.level() == evo::ZoomLevel::world);
 }
+
+TEST_CASE("the lines of bonds and family have a card as long as creatures are drawn, and at WORLD none, own "
+          "or everybody's, in every view (#638)") {
+    const auto friends = evo::testing::family_and_friends(true, 12, true),
+               strangers = evo::testing::family_and_friends(true, 2, true);
+    REQUIRE(friends.open_terrain());
+    REQUIRE(friends.creatures().size() == 4);
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views)
+        for (const bool everybody : {false, true}) {
+            CAPTURE(view_name);
+            CAPTURE(everybody);
+            const auto shown = [&](const evo::World &world, std::string_view card) {
+                CAPTURE(card);
+                Play play(world, {1280, 800}, view);
+                auto &application = play.application();
+                application.set_view(evo::View::lab);
+                if (everybody)
+                    application.toggle(evo::SeeLayer::bonds);
+                else
+                    application.follow(world.creatures()[3].id);
+                for (const float zoom : {20.f, 1.05f * evo::creatures_gone_zoom, evo::creatures_gone_zoom}) {
+                    CAPTURE(zoom);
+                    play.camera.position = world.creatures()[0].position;
+                    play.camera.pixels_per_unit = zoom;
+                    play.frames(2);
+                    REQUIRE(play.camera.pixels_per_unit == zoom);
+                    CHECK(play.shows(card) == (zoom > evo::creatures_gone_zoom));
+                    if (!everybody)
+                        CHECK(play.shows("evo.lab.partner"));
+                }
+            };
+            shown(friends, "evo.object.bond");
+            shown(friends, "evo.object.family");
+            shown(strangers, "evo.object.acquaintance");
+        }
+}
+
+TEST_CASE("the bar of levels and the panel's rows of who is who leave each other free, on phones and in low "
+          "windows (#638)") {
+    const auto friends = evo::testing::family_and_friends(true, 12, true);
+    constexpr std::array rows{"evo.lab.partner", "evo.lab.parents", "evo.lab.children", "evo.lab.knows"};
+    int with_rows = 0, together = 0;
+    for (const auto viewport :
+         {Vec2{360, 640}, Vec2{390, 844}, Vec2{568, 320}, Vec2{667, 375}, Vec2{740, 360}, Vec2{844, 390},
+          Vec2{640, 480}, Vec2{1280, 720}, Vec2{1280, 800}})
+        for (const bool touch : {false, true}) {
+            CAPTURE(viewport.x);
+            CAPTURE(touch);
+            Play play(friends, viewport);
+            if (touch)
+                play.input.touch_tap(1, viewport / 2 + Vec2{0, 40});
+            play.frames(2);
+            auto &application = play.application();
+            application.set_view(evo::View::lab);
+            application.lab_tab = evo::LabTab::goal;
+            application.follow(friends.creatures()[0].id);
+            play.frames(2);
+            const auto bar = play.rect("evo.zoom.bar");
+            int seen = 0;
+            for (const auto card : rows) {
+                CAPTURE(card);
+                const auto row = play.rect(card);
+                seen += row.has_value();
+                CHECK_FALSE((bar && row && overlap(*bar, *row)));
+            }
+            CHECK((seen == 0 || seen == 4));
+            with_rows += seen > 0;
+            together += bar && seen > 0;
+            CHECK(play.explained());
+        }
+    CHECK(with_rows > 12);
+    CHECK(together > 6);
+}

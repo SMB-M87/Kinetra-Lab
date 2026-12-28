@@ -4,6 +4,9 @@
 #include <kinetra/simulation/math.h>
 #include <kinetra/view/ui/layout.h>
 
+#include <algorithm>
+#include <cctype>
+#include <string>
 #include <string_view>
 
 namespace evo {
@@ -17,6 +20,14 @@ inline void screen_line(kinetra::Runtime &runtime, kinetra::Vec2 from, kinetra::
     const auto &camera = runtime.camera;
     runtime.renderer().line(camera.screen_to_world(from), camera.screen_to_world(to),
                             width / camera.pixels_per_unit, color);
+}
+
+inline std::string capitals(std::string_view name) {
+    std::string shown(name);
+    std::ranges::transform(shown, shown.begin(), [](char letter) {
+        return static_cast<char>(std::toupper(static_cast<unsigned char>(letter)));
+    });
+    return shown;
 }
 
 void draw_ring(kinetra::Runtime &runtime, kinetra::Vec2 at, float radius, float share, float width,

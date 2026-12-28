@@ -50,6 +50,7 @@ struct YoungChild {
     std::optional<kinetra::Vec2> parent;
     std::uint8_t tribe{};
     std::optional<float> ring;
+    bool linked{};
 };
 std::vector<YoungChild> young_children(const Application &application, kinetra::Aabb floor);
 

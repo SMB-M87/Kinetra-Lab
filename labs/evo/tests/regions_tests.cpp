@@ -780,7 +780,7 @@ TEST_CASE("a stored large world of another layout, version or habitat is refused
           std::string::npos);
     CHECK(refusal(swapped("habitat regions", "habitat open")).find("must be the large world") !=
           std::string::npos);
-    CHECK(refusal(swapped("evo-world 11", "evo-world 13")).find("versions 2 to 12") != std::string::npos);
+    CHECK(refusal(swapped("evo-world 11", "evo-world 14")).find("versions 2 to 13") != std::string::npos);
     text = stored(line_from(Region::maze, 1, true));
     CHECK(refusal(text).empty());
     CHECK(refusal(swapped("regions 4 maze", "regions 3 maze")).find("layout 3") != std::string::npos);
@@ -792,7 +792,7 @@ TEST_CASE("a stored large world of another layout, version or habitat is refused
     CHECK(
         refusal(swapped("habitat regions", "habitat open")).find("expected 'extents' and found 'regions'") !=
         std::string::npos);
-    CHECK(refusal(swapped("evo-world 12", "evo-world 13")).find("versions 2 to 12") != std::string::npos);
+    CHECK(refusal(swapped("evo-world 12", "evo-world 14")).find("versions 2 to 13") != std::string::npos);
 }
 
 TEST_CASE("the chronicle tells once when a grazer comes in sight of a place, and never of its start") {

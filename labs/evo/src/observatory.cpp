@@ -339,6 +339,14 @@ Observatory::Observatory(ObservationSink &sink, const World &world, std::span<co
                                  .number("youth", settings.growth.youth)
                                  .number("smallest", settings.growth.smallest)
                                  .number("slowest", settings.growth.slowest));
+    if (settings.bonds.on)
+        run.object("bonds", Line()
+                                .number("reach", settings.bonds.reach)
+                                .number("closeness", settings.bonds.closeness)
+                                .number("fire", settings.bonds.fire)
+                                .number("meal", settings.bonds.meal)
+                                .number("fading", settings.bonds.fading)
+                                .number("bond", settings.bonds.bond));
     if (const auto *roads = world.roads()) {
         run.object("roads", Line()
                                 .text("mode", road_mode_name(settings.roads.mode))
