@@ -1540,8 +1540,7 @@ void World::record_death(const Creature &creature, Cause cause) {
                        .age = creature.age,
                        .eaten = creature.eaten,
                        .children = creature.children,
-                       .know_how = creature.know_how,
-                       .second_parent = creature.second_parent});
+                       .know_how = creature.know_how});
 }
 
 void World::lay_carcass(const Creature &creature, Cause cause, float swallowed) {

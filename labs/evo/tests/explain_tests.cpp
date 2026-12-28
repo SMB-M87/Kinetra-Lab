@@ -4710,6 +4710,19 @@ TEST_CASE("PARENTS names two parents side by side in every window, a press on ei
         }
 }
 
+TEST_CASE("the card of a bond names the seconds side by side that the rule asks of the fondest and of the "
+          "least fond (#638)") {
+    const evo::BondSettings rule;
+    const auto seconds = [&](float times) {
+        return std::to_string(static_cast<int>(std::lround(rule.bond / (rule.closeness * times))));
+    };
+    const auto cards = evo::evo_cards();
+    const auto *card = cards.find("evo.object.bond");
+    REQUIRE(card);
+    CHECK(card->why.find("takes " + seconds(2) + " to " + seconds(0.5f) + " seconds") !=
+          std::string_view::npos);
+}
+
 TEST_CASE("a line of a young child that is gold has one card, and the line to the other parent keeps its "
           "own (#638)") {
     for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {

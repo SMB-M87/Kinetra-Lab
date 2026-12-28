@@ -841,8 +841,8 @@ try: Compare Wedges placed with Wedges helped in a world with tools.
 
 ```card id=evo.hud.generation
 title: Generation
-what: The highest generation alive: how many births lie between it and its founder.
-why: A child gets its parent's brain with small changes, so skill builds up over generations.
+what: The highest generation alive: how many births lie between it and a founder, the longest way.
+why: A child gets the brain of one parent or a mix of two, slightly changed, so skill builds up.
 try: Raise SPEED in LAB's RULES and watch it climb.
 ```
 
@@ -1249,7 +1249,7 @@ try: Pause and press SINGLE TICK to watch one decision at a time.
 ```card id=evo.brain.title
 title: Brain title
 what: BRAIN or HUNTER, the creature's id, its generation (GEN) and its energy (E).
-why: Its generation counts the births back to its founder; energy is what it lives on.
+why: Its generation counts the births back to a founder, the longest way; energy keeps it alive.
 try: Follow a creature for a while and watch E rise as it eats.
 ```
 
@@ -1529,7 +1529,7 @@ try: Halve it, wait a minute and compare the bar under STATS.
 
 ```card id=evo.lab.rule_mutation
 title: MUTATION
-what: The chance that a child changes one weight of the brain it gets from its parent.
+what: The chance that a child changes one weight of the brain it is born with.
 why: Without change nothing new is born; with too much, children forget what parents knew.
 try: Set it to 0% for some generations, then to 25%, and see which line does better.
 ```
@@ -1599,8 +1599,8 @@ try: Follow one of them and watch the line swell while they stay together.
 
 ```card id=evo.object.bond
 title: Bond
-what: These two know each other well, and both ways: a bond. Such a pair can have a child.
-why: It takes about ten seconds side by side, or less at one fire, and apart it fades slowly.
+what: These two know each other well, and both ways: a bond. A child of two parents comes of one.
+why: Side by side it takes 5 to 20 seconds, by how they like each other; less at one fire.
 try: Follow one of them and see how long the bond outlasts a walk apart.
 ```
 
@@ -1628,7 +1628,7 @@ try: Pause, then read them from the top down: what it senses, wants and does.
 ```card id=evo.lab.title
 title: Creature
 what: Its name or its number, its generation (GEN) and its energy (E) of the most it can store.
-why: Its generation counts the births back to its founder; energy is what it lives on.
+why: Its generation counts the births back to a founder, the longest way; energy keeps it alive.
 try: Follow it for a while and watch its energy rise as it eats.
 ```
 

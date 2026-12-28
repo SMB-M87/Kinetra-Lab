@@ -257,7 +257,6 @@ struct Death {
     float age{};
     std::uint32_t eaten{}, children{};
     std::uint8_t know_how{};
-    std::optional<std::uint32_t> second_parent{};
 };
 
 struct Tally {
