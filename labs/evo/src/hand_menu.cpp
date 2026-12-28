@@ -15,7 +15,7 @@ namespace ui = kinetra::ui;
 using kinetra::Vec2;
 using ui::Rect;
 
-constexpr float pad = 7, title_height = 16, line_gap = 3, sentence_height = 28, room_gap = 6;
+constexpr float pad = 7, title_height = 16, line_gap = 3, sentence_height = 28, room_gap = 6, off_place = 1;
 
 float overlap(const Rect &one, const Rect &other) {
     const float wide = std::min(one.right(), other.right()) - std::max(one.left(), other.left());
@@ -88,7 +88,10 @@ Vec2 hand_menu_corner(Vec2 size, Vec2 anchor, float clear, const HandMenuRoom &r
                             Vec2{anchor.x - clear - size.x, anchor.y - size.y / 2},
                             Vec2{anchor.x - size.x / 2, anchor.y + clear},
                             Vec2{anchor.x - size.x / 2, anchor.y - clear - size.y}};
-    std::vector<float> across, down;
+    std::vector<float> across{room.area.left(), room.area.right() - size.x, anchor.x + off_place,
+                              anchor.x - off_place - size.x};
+    std::vector<float> down{room.area.top(), room.area.bottom() - size.y, anchor.y + off_place,
+                            anchor.y - off_place - size.y};
     for (const auto corner : beside) {
         across.push_back(corner.x);
         down.push_back(corner.y);

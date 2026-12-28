@@ -165,6 +165,16 @@ TEST_CASE(
     CHECK(crowded > 50);
 }
 
+TEST_CASE(
+    "without a free place the menu stands right beside its place where that covers least of a panel (#694)") {
+    const Vec2 whole{200, 140};
+    const evo::HandMenuRoom room{{{6, 30}, {628, 140}}, {{{6, 30}, {494, 140}}}};
+    const Vec2 anchor{600, 100};
+    const Rect box{evo::hand_menu_corner(whole, anchor, 40, room), whole};
+    CHECK_FALSE(box.contains(anchor));
+    CHECK(box.corner == Vec2{399, 30});
+}
+
 TEST_CASE("the menu opens to the right of its place, and to the left where the window ends (#694)") {
     const evo::HandMenuSize size{1.5f, 36, 276, 3};
     const Vec2 whole{size.width, size.height()};
