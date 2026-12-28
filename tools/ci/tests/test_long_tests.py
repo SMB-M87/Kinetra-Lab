@@ -22,6 +22,8 @@ kinetra_add_doctest(by_case PREFIX by_case SOURCES cases.cpp LIBRARIES kinetra_d
 kinetra_lab_label_long(by_case by_case --test-suite=long)
 kinetra_add_doctest(by_file PREFIX by_file SOURCES first.cpp second.cpp third.cpp LIBRARIES kinetra_doctest_main)
 kinetra_lab_label_long(by_file by_file --source-file=*/first.cpp,*/third.cpp)
+kinetra_lab_start_first("by_file:of the third file")
+kinetra_lab_start_first("by_case:one, two: and [0, 1]")
 """
 
 MAIN = "#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN\n#include <doctest/doctest.h>\n"
@@ -33,12 +35,16 @@ def case(name: str, decorator: str = "") -> str:
     return f'TEST_CASE("{name}"{decorator}) {{}}\n'
 
 
-def labels_of(build: Path) -> dict[str, set[str]]:
+def listed(build: Path) -> list[dict]:
     listing = subprocess.run(
         ["ctest", "--show-only=json-v1"], cwd=build, capture_output=True, text=True, check=True
     )
+    return json.loads(listing.stdout)["tests"]
+
+
+def labels_of(build: Path) -> dict[str, set[str]]:
     labels = {}
-    for test in json.loads(listing.stdout)["tests"]:
+    for test in listed(build):
         values = [p["value"] for p in test.get("properties", []) if p["name"] == "LABELS"]
         labels[test["name"]] = {label for value in values for label in value}
     return labels
@@ -104,6 +110,32 @@ class LabelLongTests(unittest.TestCase):
             },
         )
 
+    def test_only_the_cases_named_to_start_first_have_a_cost_and_they_do_start_first(self):
+        self.write_cases(case("one") + case("long", LONG) + case("one, two: and [0, 1]", LONG) + case("two"))
+        labels = self.built_labels()
+        self.assertEqual(labels["by_case:one, two: and [0, 1]"], {"unit", "slow", "long"})
+        first = {"by_case:one, two: and [0, 1]", "by_file:of the third file"}
+        costly = {test["name"] for test in listed(self.build)
+                  if any(p["name"] == "COST" for p in test.get("properties", []))}
+        self.assertEqual(costly, first)
+        run = subprocess.run(["ctest", "-j", "2"], cwd=self.build, capture_output=True, text=True, check=True)
+        started = re.findall(r"^ +Start +\d+: (.+)$", run.stdout, re.M)
+        self.assertEqual(len(started), len(labels))
+        self.assertEqual(set(started[:2]), first)
+
+    def test_they_start_before_a_case_that_an_earlier_run_saw_take_as_long_as_any_limit_allows(self):
+        self.write_cases(case("one") + case("slowest", LONG) + case("one, two: and [0, 1]", LONG))
+        self.built_labels()
+        limits = [int(limit) for area in AREAS for file in (ROOT / area).rglob("CMakeLists.txt")
+                  for limit in re.findall(r"\bTIMEOUT\s+(\d+)", file.read_text(encoding="utf-8"))]
+        history = self.build / "Testing" / "Temporary" / "CTestCostData.txt"
+        history.parent.mkdir(parents=True, exist_ok=True)
+        history.write_text(f"by_case:slowest 1 {max(limits)}\n---\n", encoding="utf-8")
+        run = subprocess.run(["ctest", "-j", "2"], cwd=self.build, capture_output=True, text=True, check=True)
+        started = re.findall(r"^ +Start +\d+: (.+)$", run.stdout, re.M)
+        self.assertEqual(set(started[:2]), {"by_case:one, two: and [0, 1]", "by_file:of the third file"})
+        self.assertEqual(started[2], "by_case:slowest")
+
     def test_the_labels_follow_a_case_that_changes(self):
         self.write_cases(case("first", LONG) + case("second"))
         self.assertIn("long", self.built_labels()["by_case:first"])
@@ -118,6 +150,28 @@ class LabelLongTests(unittest.TestCase):
         self.assertNotEqual(self.run_build().returncode, 0)
         self.write_cases(case("short") + case("long", LONG))
         self.assertIn("long", self.built_labels()["by_case:long"])
+
+
+class CallsThatStartATestFirstTests(unittest.TestCase):
+    def test_each_call_names_a_case_that_a_suite_above_it_registers(self):
+        checked = 0
+        for area in AREAS:
+            for file in sorted((ROOT / area).rglob("CMakeLists.txt")):
+                text = file.read_text(encoding="utf-8")
+                for call in re.finditer(r"\bkinetra_lab_start_first\(\s*(\S[^\n]*)", text):
+                    with self.subTest(file=str(file.relative_to(ROOT)), call=call[1]):
+                        named = re.match(r'"([^":]+):([^"]+)"\s*\)', call[1])
+                        self.assertIsNotNone(named, "not a literal <prefix>:<case>")
+                        suites = re.findall(r"\bkinetra_add_doctest\(([^)]*)\)", text[:call.start()])
+                        sources = [file.parent / word for suite in suites
+                                   if re.search(rf"\bPREFIX\s+{re.escape(named[1])}\s", suite)
+                                   for word in suite.split() if word.endswith(".cpp")]
+                        self.assertTrue(sources, f"no suite above the call has the prefix {named[1]}")
+                        cases = sum(source.read_text(encoding="utf-8").count(f'TEST_CASE("{named[2]}"')
+                                    for source in sources)
+                        self.assertEqual(cases, 1)
+                        checked += 1
+        self.assertGreater(checked, 0)
 
 
 def label_filters(name: str) -> dict[str, str]:
