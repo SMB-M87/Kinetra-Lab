@@ -134,7 +134,7 @@ float flat_on_the_ground(float phase) {
 
 bool pushes(const RiderState &ride) {
     const auto &board = ride.board;
-    return ride.stance == Stance::riding && ride.push_left > 0 && ride.air_seconds == 0 &&
+    return ride.stance == Stance::riding && !ride.slips && ride.push_left > 0 && ride.air_seconds == 0 &&
            board.wheels_touching() > 0 && std::abs(board.forward_speed()) < feel::push_top_speed &&
            std::ranges::all_of(
                board.wheels,
@@ -173,8 +173,9 @@ Vec3 turned_clear(const kinetra::SolidScene &scene, Vec3 pivot, Vec3 end, float 
         if (!wall)
             break;
         const Vec3 normal = wall->surface.normal;
-        const Vec3 mirrored = pivot + normal * (2 * (dot(wall->center - pivot, normal) + wall_gap));
-        end = kinetra::two_joint_reach(pivot, mirrored, reach, reach, end - pivot + up * (reach / 2)).joint;
+        const Vec3 offset = normal * (2 * (dot(wall->center - pivot, normal) + wall_gap));
+        end =
+            pivot + kinetra::two_joint_reach({}, offset, reach, reach, end - pivot + up * (reach / 2)).joint;
     }
     return end;
 }

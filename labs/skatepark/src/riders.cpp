@@ -124,10 +124,7 @@ Riders::Riders(const Park &park, std::size_t count, std::uint32_t seed)
         rider.chosen.resize(park.size());
         const Vec2 place = place_of(rider.rider);
         rider.start = rider.stay.place = place;
-        rider.yet_to_ride =
-            std::ranges::any_of(lines_.lines(), [region = lines_.region(place)](const Line &line) {
-                return line.region == region;
-            });
+        rider.yet_to_ride = lines_.any_from(place);
         rider.path = {{place, place, 0, for_ever}};
         const auto first = std::min(first_ticks + riders_.size() * next_ticks, last_ticks);
         stand_on(rider, first, static_cast<int>(first));
@@ -367,6 +364,15 @@ bool Riders::near_a_climb(const Planned &rider, Vec2 place) const {
     return rider.wish && rider.wish->line.uphill && kinetra::distance(place, rider.wish->start()) < one_go;
 }
 
+bool Riders::leads_nowhere(Vec2 place) const {
+    return !lines_.any_from(place) &&
+           std::ranges::none_of(lines_.lines(), [place](const Line &line) { return lines_up(line, place); });
+}
+
+bool Riders::stranded(const Planned &rider, Vec2 place) const {
+    return leads_nowhere(place) && leads_nowhere(rider.path.back().to) && lines_.any_from(rider.start);
+}
+
 std::optional<Plan> Riders::idea(Planned &rider, const Rider &from) {
     const Vec2 place = place_of(from);
     const bool late = rider.handover < tick_ + hurry;
@@ -386,6 +392,8 @@ std::optional<Plan> Riders::idea(Planned &rider, const Rider &from) {
             return plan;
     if (straight_on)
         return straight_on;
+    if (stranded(rider, place))
+        return Plan{.restart = true};
     const bool escape = stuck || (late && kinetra::uniform_index(random_, 2) == 0);
     auto plan = escape ? plan_escape(rider, place, rider.handover) : plan_line(rider, place);
     if (plan)

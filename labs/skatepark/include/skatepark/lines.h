@@ -48,6 +48,7 @@ class Lines {
     bool open(kinetra::Vec2 place) const { return !grid_.blocked(grid_.cell(on_grid(place))); }
     bool level(kinetra::Vec2 place) const;
     std::optional<std::uint32_t> region(kinetra::Vec2 place) const;
+    bool any_from(kinetra::Vec2 place) const;
     std::vector<kinetra::Vec2> route(kinetra::Vec2 from, kinetra::Vec2 to) const;
     kinetra::Vec2 ahead(kinetra::Vec2 place, std::vector<kinetra::Vec2> &route, float sight) const;
     std::optional<kinetra::Vec2> resting_place(kinetra::Vec2 near, float reach, std::mt19937 &random) const;

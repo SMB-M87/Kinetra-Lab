@@ -124,6 +124,8 @@ class Riders {
     std::optional<Plan> plan_escape(const Planned &rider, kinetra::Vec2 place, std::uint64_t leaves);
     std::optional<Plan> plan_straight_on(const Planned &rider, const Rider &from);
     Plan plan_wriggle(const Planned &rider, std::uint64_t turn);
+    bool leads_nowhere(kinetra::Vec2 place) const;
+    bool stranded(const Planned &rider, kinetra::Vec2 place) const;
     bool near_a_climb(const Planned &rider, kinetra::Vec2 place) const;
     std::optional<Plan> idea(Planned &rider, const Rider &from);
     std::uint64_t held_up(const Planned &rider) const;

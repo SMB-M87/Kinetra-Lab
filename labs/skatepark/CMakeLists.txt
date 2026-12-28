@@ -15,6 +15,8 @@ if(BUILD_TESTING)
             tests/rider_pose_tests.cpp tests/rider_tests.cpp tests/riders_tests.cpp tests/trick_tests.cpp
         LIBRARIES kinetra_skatepark_logic Kinetra::Control)
     kinetra_lab_label_long(kinetra_skatepark_tests kinetra_skatepark --test-suite=long)
+    kinetra_lab_start_first(
+        "kinetra_skatepark:A rider comes to rest where a way leads on: on level ground, or facing a line")
     kinetra_add_doctest(kinetra_skatepark_hole_tests PREFIX kinetra_skatepark_holes
         SOURCES tests/hole_tests.cpp LIBRARIES kinetra_skatepark_logic LABELS slow TIMEOUT 600)
     kinetra_add_doctest(kinetra_skatepark_riders_tests PREFIX kinetra_skatepark_riders
