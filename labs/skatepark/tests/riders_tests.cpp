@@ -1,3 +1,4 @@
+#include "built_parks.h"
 #include "riders_helpers.h"
 
 #include "skatepark/offers.h"
@@ -46,6 +47,16 @@ Park slope_behind_a_platform() {
     const auto profile = heights;
     heights.insert(heights.end(), profile.begin(), profile.end());
     return park;
+}
+
+void rides_a_minute_without_a_restart(const Park &park, std::uint32_t seed) {
+    REQUIRE(park_problems(park).empty());
+    Riders riders(park, 1, seed);
+    REQUIRE(riders.count() == 1);
+    for (int tick = 0; tick < 60 * feel::ticks_per_second; ++tick) {
+        riders.step();
+        REQUIRE_FALSE(riders.controls(0).restart);
+    }
 }
 
 Park one_way_over_a_bank() {
@@ -1056,15 +1067,44 @@ TEST_CASE("A rider who stops in a gap without a line, before a pad to ride, does
         {.kind = PartKind::pad,
          .place = {narrow / 2 + gap + length / 2, 0},
          .sizes = {{Size::length, length}, {Size::width, wide}, {Size::height, high}}}};
-    REQUIRE(park_problems(park).empty());
     const Lines lines(park, park_scene(park));
     const kinetra::Vec2 in_the_gap{(narrow + gap) / 2, 0};
     REQUIRE(lines.level(in_the_gap));
     REQUIRE_FALSE(lines.any_from(in_the_gap));
-    Riders riders(park, 1, 4);
-    REQUIRE(riders.count() == 1);
-    for (int tick = 0; tick < 60 * feel::ticks_per_second; ++tick) {
-        riders.step();
-        REQUIRE_FALSE(riders.controls(0).restart);
-    }
+    rides_a_minute_without_a_restart(park, 4);
+}
+
+TEST_CASE("A rider whose ride still ends on a floor with a line does not restart on the way there" *
+          doctest::test_suite("long")) {
+    using enum PartKind;
+    rides_a_minute_without_a_restart(
+        Site().floor(1, 1).put(quarter, 0, 3.5f, 5).put(pad, 3.5f, 0, 3).named("Close together", {0, 0}).park,
+        3);
+}
+
+TEST_CASE("A rider for whom a line lines up does not restart for where the ride ends" *
+          doctest::test_suite("long")) {
+    using enum PartKind;
+    rides_a_minute_without_a_restart(Site()
+                                         .floor(1, 1)
+                                         .put(quarter, -3.5f, 3.5f, 1)
+                                         .put(kicker, 0, 0, 3)
+                                         .put(bank, 3.5f, 3.5f)
+                                         .named("Close together", {0, 0})
+                                         .park,
+                                     7);
+}
+
+TEST_CASE("A rider whose ride ends where a line lines up does not restart on the way there" *
+          doctest::test_suite("long")) {
+    using enum PartKind;
+    rides_a_minute_without_a_restart(Site()
+                                         .floor(1, 1)
+                                         .put(square_rail, -3.5f, 3.5f, 6)
+                                         .put(kicker, -3.5f, -3.5f, 3)
+                                         .put(kicker, -3.5f, 0, 2)
+                                         .put(quarter, 0, 3.5f, 4)
+                                         .named("Close together", {0, 0})
+                                         .park,
+                                     4);
 }

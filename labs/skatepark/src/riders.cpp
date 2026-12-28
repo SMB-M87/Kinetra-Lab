@@ -370,8 +370,7 @@ bool Riders::leads_nowhere(Vec2 place) const {
 }
 
 bool Riders::stranded(const Planned &rider, Vec2 place) const {
-    const Vec2 rest = rider.path.back().to;
-    return lines_.level(rest) && leads_nowhere(place) && leads_nowhere(rest) && lines_.any_from(rider.start);
+    return leads_nowhere(place) && leads_nowhere(rider.path.back().to) && lines_.any_from(rider.start);
 }
 
 std::optional<Plan> Riders::idea(Planned &rider, const Rider &from) {
