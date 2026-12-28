@@ -93,6 +93,8 @@ kinetra_evo --seed 1 --seconds 900 --hunters demo --settle --drift 0 --crafts 4 
 
 **And the whole meadow pays for that.** Lines that started at 0.675 and grew lazier numbered 84, against 101 for the same lines held at that value. At the end 35 of their 48 camps had a burning fire, against 53 of 53.
 
+**Two parents do not change it.** In a later measurement of two hours, grazers could choose a mate and look after each other, and diligence still fell in every run. [Does choosing a mate make them work?](Evo-findings-bonds)
+
 Nothing in the rules says any of this. It is what economists call the free-rider problem, and here it appeared by itself.
 
 ```sh

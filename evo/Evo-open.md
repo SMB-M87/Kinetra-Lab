@@ -18,7 +18,7 @@ Evo answers some questions and raises more. This page collects those that nobody
 
 ## Do camps and crafts pay?
 
-**Work pays the tribe, not the worker.** So lines slowly grow lazier. What would make work pay the one who does it? A share of what it brings, a hut of its own, or a field that feeds the sower's family first are ideas nobody has tried.
+**Work pays the tribe, not the worker.** So lines slowly grow lazier. What would make work pay the one who does it? A share of what it brings, a hut of its own, or a field that feeds the sower's family first are ideas nobody has tried. Letting creatures choose a mate [was not enough](Evo-findings-bonds).
 
 **From the maze and the rift nothing is built after the first fire** unless you help, because stone lies only [across the river](Evo-findings-line#one-line-in-the-large-world). How much a player's hand changes that has not been measured.
 
