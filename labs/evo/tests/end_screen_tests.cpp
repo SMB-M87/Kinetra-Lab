@@ -520,6 +520,23 @@ TEST_CASE("the tree marks the living, and the cross stands at the last of the sh
     CHECK(shown.size() <= 12u * 9u);
 }
 
+TEST_CASE("the family tree draws a line from the second parent too, and gold leads to the living through "
+          "either (#638)") {
+    const std::vector<evo::Kin> family{{1, 0, {}, 50}, {2, 1, 0, 90}, {3, 1, 0, 90}, {4, 2, 1, {}, 2}};
+    const auto nodes = evo::family_nodes(family);
+    CHECK_FALSE(nodes[0].marked);
+    CHECK_FALSE(nodes[1].marked);
+    CHECK(nodes[2].marked);
+    const auto places = ui::tree_rows({{0, 0}, {100, 100}}, nodes);
+    REQUIRE(places.size() == 4);
+    CHECK(std::ranges::all_of(places, &ui::TreePlace::marked));
+    const auto lines = evo::second_lines(family, places);
+    REQUIRE(lines.size() == 1);
+    CHECK(places[lines[0].first].node == 2);
+    CHECK(places[lines[0].second].node == 3);
+    CHECK(evo::second_lines(family, std::span(places).last(1)).empty());
+}
+
 TEST_CASE("the last picture stands a second, and the card takes no press for half a second more (#1206)") {
     Play play;
     play.run_out();

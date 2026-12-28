@@ -1789,8 +1789,9 @@ void explain_births_deaths(kinetra::ui::Frame &frame, const Application &applica
     if (!creatures_shown(application, eye))
         return;
     for (const auto &child : young_children(application, floor)) {
-        if (child.parent && !child.linked && !application.sees(SeeLayer::family))
-            segment(*child.parent, child.at, births_deaths_look::line_card, "evo.object.parent_line");
+        for (const auto &[from, linked] : child.parents)
+            if (!linked && !application.sees(SeeLayer::family))
+                segment(from, child.at, births_deaths_look::line_card, "evo.object.parent_line");
         if (!child.ring)
             continue;
         constexpr int ring_parts = 24;

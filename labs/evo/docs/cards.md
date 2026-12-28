@@ -264,7 +264,7 @@ try: Point at a step to read what it asks.
 
 ```card id=evo.end.tree
 title: Family tree
-what: Founder on top, each row a generation, a line from parent to child; gold leads to the living.
+what: Founder on top, each row a generation, a line from each parent; gold leads to the living.
 why: Most branches end. At most 12 generations of 9 are drawn, the living and the largest first.
 try: Follow the gold down: how many of the founder's children still have a family?
 ```
@@ -414,14 +414,14 @@ try: Follow a hunter: where it is not hungry, it leaves more on the body.
 ```card id=evo.object.birth_ring
 title: Birth
 what: A newborn child: the ring goes with it for three seconds. It is drawn small until it is grown.
-why: Its parent gave it part of its energy and a changed copy of its brain.
+why: It got energy and a changed copy of a brain; two parents each give half of both.
 try: Watch a well-fed grazer: it splits as soon as it holds enough energy.
 ```
 
 ```card id=evo.object.parent_line
 title: Child to parent
-what: Joins a child to its living parent until the child is grown, a fifth of its life.
-why: A child starts beside its parent, but its own brain leads it away.
+what: Joins a child to each living parent until the child is grown, a fifth of its life.
+why: A child starts beside the parent that carried it, but its own brain leads it away.
 try: See which families stay together and which scatter.
 ```
 
@@ -1586,7 +1586,7 @@ try: Watch the trail bend when food drops nearby.
 ```card id=evo.object.family
 title: Family line
 what: Joins a living parent and child: gold if you follow one, or with BONDS on and FAMILY off.
-why: Children start beside their parent and carry a changed copy of its brain.
+why: A child has a changed copy of its parent's brain, or of a mix of the brains of two.
 try: Follow a creature and count its gold lines.
 ```
 
@@ -1599,7 +1599,7 @@ try: Follow one of them and watch the line swell while they stay together.
 
 ```card id=evo.object.bond
 title: Bond
-what: These two know each other well, and both ways: a bond.
+what: These two know each other well, and both ways: a bond. Such a pair can have a child.
 why: It takes about ten seconds side by side, or less at one fire, and apart it fades slowly.
 try: Follow one of them and see how long the bond outlasts a walk apart.
 ```
@@ -1684,7 +1684,7 @@ try: Go to the partner and see whether this creature is its partner too.
 ```card id=evo.lab.parents
 title: PARENTS
 what: Who it was born from. Tap the name to go there; GONE means that one died.
-why: A child begins with a changed copy of its parent's brain. A founder has no parents here.
+why: Of two parents, each gave about half of the brain. A founder has no parents here.
 try: Go from parent to parent, back to the oldest still alive.
 ```
 

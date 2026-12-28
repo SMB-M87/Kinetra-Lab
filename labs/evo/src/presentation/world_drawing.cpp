@@ -725,10 +725,11 @@ class WorldDrawing {
             return;
         const bool lines = !application_.sees(SeeLayer::family);
         for (const auto &child : young_children(application_, floor_)) {
-            if (lines && child.parent && !child.linked)
-                renderer_.line(
-                    *child.parent, child.at, pixels(look::parent_line_pixels),
-                    see_through(tribe_color(child.tribe), look::parent_line_opacity * shares_.creatures));
+            for (const auto &[from, linked] : child.parents)
+                if (lines && !linked)
+                    renderer_.line(
+                        from, child.at, pixels(look::parent_line_pixels),
+                        see_through(tribe_color(child.tribe), look::parent_line_opacity * shares_.creatures));
             if (child.ring)
                 renderer_.ellipse_outline(child.at, {look::ring_radius, look::ring_radius}, 0,
                                           pixels(look::ring_pixels),

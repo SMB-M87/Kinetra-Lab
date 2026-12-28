@@ -44,6 +44,8 @@ void fit_end_screen(kinetra::ui::EndScreen &screen, const kinetra::ui::Frame &fr
 void fit_end_screen(kinetra::ui::EndScreen &screen, const kinetra::ui::Frame &frame, kinetra::ui::Rect area);
 
 std::vector<kinetra::ui::TreeNode> family_nodes(const std::vector<Kin> &family);
+std::vector<std::pair<std::size_t, std::size_t>> second_lines(const std::vector<Kin> &family,
+                                                              std::span<const kinetra::ui::TreePlace> places);
 std::optional<std::size_t> last_to_die(const std::vector<Kin> &family,
                                        const std::vector<kinetra::ui::TreePlace> &places);
 

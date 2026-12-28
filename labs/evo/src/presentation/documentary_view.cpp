@@ -54,8 +54,9 @@ struct Reader {
     Lines fitted(Scene scene, float room) const {
         auto lines = caption_lines(scene);
         const auto longest = [&]() -> std::string & {
-            return scene.subject_name.size() >= scene.other_name.size() ? scene.subject_name
-                                                                        : scene.other_name;
+            auto &parent =
+                scene.other_name.size() >= scene.second_name.size() ? scene.other_name : scene.second_name;
+            return scene.subject_name.size() >= parent.size() ? scene.subject_name : parent;
         };
         while (widest(lines) > room && longest().size() >= 3) {
             auto &name = longest();
@@ -143,16 +144,18 @@ void add_births_and_deaths(CaptionRoom &room, const Application &application, co
         auto &places = own && child.at == *own ? room.taken : room.better_seen;
         if (child.ring)
             places.push_back(around(*at, pixels.of(child.at, births_deaths_look::ring_radius)));
-        const auto parent = child.parent ? pixels.at(*child.parent) : std::nullopt;
-        if (!parent)
-            continue;
-        places.push_back(
-            around(*parent, pixels.of(*child.parent, application.world().settings().creature_radius)));
-        const auto steps = 1 + static_cast<int>(kinetra::distance(*at, *parent) / parent_step);
-        for (int step = 0; step <= steps; ++step)
+        for (const auto &line : child.parents) {
+            const auto parent = pixels.at(line.from);
+            if (!parent)
+                continue;
             places.push_back(
-                around(kinetra::lerp(*at, *parent, static_cast<float>(step) / static_cast<float>(steps)),
-                       parent_margin));
+                around(*parent, pixels.of(line.from, application.world().settings().creature_radius)));
+            const auto steps = 1 + static_cast<int>(kinetra::distance(*at, *parent) / parent_step);
+            for (int step = 0; step <= steps; ++step)
+                places.push_back(
+                    around(kinetra::lerp(*at, *parent, static_cast<float>(step) / static_cast<float>(steps)),
+                           parent_margin));
+        }
     }
 }
 

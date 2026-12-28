@@ -2005,6 +2005,65 @@ TEST_CASE("in every view BONDS joins a parent and its child in gold, and draws n
     }
 }
 
+TEST_CASE("in every view a followed creature has a gold line to each parent, and a young child's own line "
+          "lies only where there is no gold one (#638)") {
+    Window window;
+    auto family = evo::testing::couple_with_a_child();
+    REQUIRE(family.creatures().size() == 3);
+    for (const auto &[creature, place] : {std::pair{0u, Vec2{-3, 0}}, {1u, {3, 0}}, {2u, {0, 2.5f}}})
+        family = evo::testing::with_creature_at(family, creature, place);
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        for (const std::uint32_t followed : {0u, 1u, 2u, 3u}) {
+            CAPTURE(followed);
+            Played young(evo::testing::with_age(family, 2, ringless), view),
+                old(evo::testing::with_age(family, 2, grown), view);
+            std::array<Picture, 2> pictures;
+            for (std::size_t one = 0; auto *played : {&young, &old}) {
+                played->pause();
+                played->application().set_view(evo::View::lab);
+                played->look_at({}, 60);
+                if (followed > 0)
+                    played->application().follow(followed);
+                played->run(1, 0);
+                pictures.at(one++) = played->picture(window.runtime);
+            }
+            REQUIRE(young.camera.position == old.camera.position);
+            for (const std::uint32_t parent : {1u, 2u}) {
+                CAPTURE(parent);
+                const auto place = [&](std::uint32_t id) {
+                    return young.application().drawn(young.world().creatures()[id - 1]).position;
+                };
+                const bool own = followed == 3 || followed == parent;
+                int gold = 0, changed = 0;
+                constexpr int points = 20;
+                for (int point = 0; point < points; ++point) {
+                    const Vec2 at = kinetra::lerp(place(parent), place(3),
+                                                  0.3f + 0.4f * float(point) / float(points - 1));
+                    const auto pixel = kinetra_lab::testing::pixel_at(young.camera, view, at);
+                    bool seen_gold = false, differs = false;
+                    for (int y = -1; y <= 1; ++y)
+                        for (int x = -1; x <= 1; ++x) {
+                            const auto spot = 4 * (std::size_t(pixel.y + float(y)) * std::size_t(desktop.x) +
+                                                   std::size_t(pixel.x + float(x)));
+                            const auto part = [&](std::size_t color) {
+                                return int(pictures[1][spot + color]);
+                            };
+                            seen_gold =
+                                seen_gold || (part(0) > 150 && part(1) > 110 && 2 * part(2) < part(0));
+                            for (std::size_t color = 0; color < 3; ++color)
+                                differs = differs || pictures[0][spot + color] != pictures[1][spot + color];
+                        }
+                    gold += seen_gold;
+                    changed += differs;
+                }
+                CHECK(gold == (own ? points : 0));
+                CHECK(changed == (own ? 0 : points));
+            }
+        }
+    }
+}
+
 TEST_CASE("the lines of BONDS fade with the creatures and are gone at WORLD, in every view (#638)") {
     Window window;
     const auto friends = evo::testing::family_and_friends(true, 12, true);
