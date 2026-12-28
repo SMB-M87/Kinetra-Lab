@@ -891,8 +891,11 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         camera.position.x = std::clamp(camera.position.x, -limit, limit);
         camera.position.y = std::clamp(camera.position.y, -limit, limit);
         const auto shares = zoom_shares(camera.pixels_per_unit);
-        if (shares.creatures > 0 && !gliding() && camera.pixels_per_unit >= fit / 2)
-            world_.explore(camera_view(camera));
+        if (shares.creatures > 0 && !gliding()) {
+            auto looking = camera;
+            looking.pixels_per_unit = std::max(camera.pixels_per_unit, fit / 2);
+            world_.explore(camera_view(looking));
+        }
         tribe_lands_age_ += elapsed;
         if (shares.territory > 0 && tribe_lands_tick_ != world_.ticks() &&
             (!tribe_lands_tick_ || tribe_lands_age_ >= tribe_lands_seconds)) {
