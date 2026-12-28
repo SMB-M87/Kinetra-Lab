@@ -72,10 +72,7 @@ evo::World placed(const evo::WorldSettings &settings, const std::vector<Place> &
 }
 
 evo::Founder shouting() {
-    evo::Genome genome{};
-    genome[(evo::senses::count + 1) * evo::hidden_count + 2 * (evo::hidden_count + 1) + evo::hidden_count] =
-        1e9f;
-    return {evo::Brain(genome), 0};
+    return evo::testing::calling(1e9f);
 }
 
 evo::Founder that_is(evo::Handicap handicap) {
@@ -842,6 +839,38 @@ TEST_CASE("a call to a friend is what others see it do, and a mute one is seen s
     CHECK(calling(call_only, evo::Handicap::none) == 1);
     CHECK(calling(call_only, evo::Handicap::mute) == -1);
     CHECK(calling({}, evo::Handicap::none) == -1);
+}
+
+TEST_CASE(
+    "what is shown of a brain is the call the creature makes: full to a friend, none by a mute one, and "
+    "of every other the brain's own (#638)") {
+    const auto shown = [](const evo::BondActs &acts, float bias, evo::Handicap handicap) {
+        auto founder = evo::testing::calling(bias);
+        founder.handicap = handicap;
+        auto world = placed(doing(acts, 2), {{{0, 0}, 3, founder}, {{7, 0}, 3}}, {{1, 2}});
+        world.tick();
+        const auto &creature = world.creatures()[0];
+        const auto state = evo::brain_state(world, creature);
+        const auto own = creature.learned.think(state.felt).action;
+        CHECK(state.thought.action.forward == own.forward);
+        CHECK(state.thought.action.left == own.left);
+        const auto work = evo::brain_at_work(creature.learned.genome(), state.felt, state.thought.hidden,
+                                             state.thought.action);
+        CHECK(work.outputs[2] == creature.action.call);
+        return std::pair{work.outputs[2], own.call};
+    };
+    for (const float bias : {-1e9f, -0.5f, 0.f, 0.5f, 1e9f}) {
+        CAPTURE(bias);
+        const auto [friendly, wanted] = shown(call_only, bias, evo::Handicap::none);
+        CHECK(friendly == 1);
+        CHECK((wanted < 1 || bias == 1e9f));
+        CHECK(shown(call_only, bias, evo::Handicap::mute).first == 0);
+        CHECK(shown({}, bias, evo::Handicap::mute).first == 0);
+        const auto [plain, own] = shown({true, true, false}, bias, evo::Handicap::none);
+        CHECK(plain == own);
+        CHECK((plain > 0) == (bias > 0));
+        CHECK((plain < 0) == (bias < 0));
+    }
 }
 
 TEST_CASE("one whose friend died calls, walks and gives to nobody any more (#638)") {
