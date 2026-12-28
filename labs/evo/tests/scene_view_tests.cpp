@@ -133,7 +133,8 @@ struct Window {
 };
 
 bool clear_of_panels(Vec2 pixel, Vec2 window = desktop) {
-    return pixel.x > 350 && pixel.y > 60 && pixel.x < window.x - 10 && pixel.y < window.y - 100;
+    const bool on_levels = pixel.x > window.x - 115 && std::abs(pixel.y - window.y / 2) < 65;
+    return !on_levels && pixel.x > 350 && pixel.y > 60 && pixel.x < window.x - 10 && pixel.y < window.y - 100;
 }
 
 int changed_in_the_world(const Picture &one, const Picture &other) {
@@ -1797,7 +1798,7 @@ TEST_CASE("a young child covers as few pixels as its size says, beside the same 
             Played gone(evo::testing::with_creature_at(with_a_child_aside(age), 1, {-9, 7}), seen);
             for (auto *one : {&played, &gone}) {
                 one->pause();
-                one->look_at({6, 1.5f}, 90);
+                one->look_at({6, 1.5f}, evo::rays_gone_zoom);
             }
             const auto child = played.application().drawn(played.world().creatures()[1]).position,
                        parent = played.application().drawn(played.world().creatures()[0]).position;
@@ -1935,4 +1936,85 @@ TEST_CASE("the name of a line stays whole over a body that lies behind it, in 2.
 
 TEST_CASE("the name of a line stays whole over a body that lies behind it, in 3D (#615, #637)") {
     a_lines_name_lies_over_a_body(scene_views[2].view);
+}
+
+TEST_CASE(
+    "from afar the tribes' land lies in their colors over the open world, and is gone at a camp, in every "
+    "view (#630)") {
+    Window window;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        Played played(evo::stored_open_world(), view);
+        played.pause();
+        evo::Commands commands;
+        commands.level = evo::ZoomLevel::world;
+        played.application().calm = true;
+        played.application().advance(0, commands, played.camera);
+        played.run(2, 0);
+        const auto far = played.picture(window.runtime);
+        const auto lands = played.application().tribe_lands();
+        const SceneCamera eye{played.camera, view};
+        std::set<std::uint8_t> seen;
+        int looked = 0, tinted = 0;
+        for (const auto &land : lands.tribes)
+            for (const auto &area : land.whole) {
+                const auto pixel = eye.screen(kinetra::at_height(area.center(), 0));
+                if (!pixel || !clear_of_panels(*pixel))
+                    continue;
+                ++looked;
+                const auto at = 4 * (std::size_t(pixel->y) * std::size_t(desktop.x) + std::size_t(pixel->x));
+                const int most = std::max({far[at], far[at + 1], far[at + 2]}),
+                          least = std::min({far[at], far[at + 1], far[at + 2]});
+                if (most - least > 25) {
+                    ++tinted;
+                    seen.insert(land.tribe);
+                }
+            }
+        CHECK(looked > 100);
+        CHECK(tinted > looked * 9 / 10);
+        CHECK(seen.size() >= 3);
+
+        const auto carded = [&] {
+            return std::ranges::any_of(played.session->explained().entries(), [](const auto &entry) {
+                return entry.card == "evo.zoom.territory" || entry.card == "evo.zoom.camp_light";
+            });
+        };
+        CHECK(carded());
+        played.look_at(played.world().camps()[0].center, evo::territory_gone_zoom);
+        CHECK_FALSE(carded());
+    }
+}
+
+TEST_CASE(
+    "up close a line in the goal's color leaves the followed creature, and none shows before it is close "
+    "(#630)") {
+    Window window;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        Played played(evo::stored_open_world(), view);
+        played.pause();
+        const auto &world = played.world();
+        const auto &creatures = world.creatures();
+        const auto found = std::ranges::find_if(creatures, [&](const evo::Creature &creature) {
+            const auto goal = world.goal_of(creature);
+            return goal && kinetra::distance(*goal, creature.position) > 6;
+        });
+        REQUIRE(found != creatures.end());
+        const auto &creature = *found;
+        const auto place = played.application().drawn(creature).position;
+        const auto toward = kinetra::normalized(*world.goal_of(creature) - place);
+        const auto on_line = place + toward * (4 * world.settings().creature_radius);
+        const auto shown = [&](float zoom) {
+            played.camera.position = place;
+            played.camera.pixels_per_unit = zoom;
+            played.run(1, 0);
+            static_cast<void>(played.picture(window.runtime));
+            const auto pixel = SceneCamera{played.camera, view}.screen(kinetra::at_height(on_line, 0));
+            REQUIRE(pixel);
+            return window.shows_near(*pixel, evo::attractor_color, 2);
+        };
+        played.application().follow(creature.id);
+        CHECK(shown(evo::rays_whole_zoom));
+        CHECK_FALSE(shown(evo::rays_gone_zoom));
+    }
 }
