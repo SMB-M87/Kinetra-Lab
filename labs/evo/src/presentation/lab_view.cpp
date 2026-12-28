@@ -778,13 +778,12 @@ LabPress press_lab(const Application &application, Vec2 at, float minimum, Vec2 
         std::vector<Rect> targets{panel->close, panel->follow.value_or(Rect{}),
                                   panel->rename.value_or(Rect{}), panel->keep.value_or(Rect{})};
         targets.insert(targets.end(), panel->tabs.begin(), panel->tabs.end());
-        std::vector<std::uint32_t> related;
+        std::vector<std::optional<std::uint32_t>> related;
         for (const auto &row : relation_rows(application, *panel))
-            for (const auto &name : row.names)
-                if (name.id) {
-                    targets.push_back(name.bounds);
-                    related.push_back(*name.id);
-                }
+            for (const auto &name : row.names) {
+                targets.push_back(name.bounds);
+                related.push_back(name.id);
+            }
         if (const auto hit = ui::touch_hit(targets, at, minimum)) {
             press.close = *hit == 0;
             press.follow = *hit == 1;

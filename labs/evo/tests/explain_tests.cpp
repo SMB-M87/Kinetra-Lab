@@ -4542,6 +4542,16 @@ std::vector<evo::RelationRow> relations_shown(Window &seen) {
     const auto panel = evo::lab_panel(seen.application(), seen.camera.viewport, nullptr, evo::theme());
     return panel ? evo::relation_rows(seen.application(), *panel) : std::vector<evo::RelationRow>{};
 }
+
+void press_name(Window &seen, std::string_view card, std::size_t name) {
+    const auto rows = relations_shown(seen);
+    const auto row = std::ranges::find(rows, card, &evo::RelationRow::card);
+    REQUIRE(row != rows.end());
+    REQUIRE(name < row->names.size());
+    const auto shown = rect_of(*seen.session, card);
+    REQUIRE(shown.has_value());
+    seen.press(shown->corner - row->bounds.corner + row->names[name].bounds.center());
+}
 }
 
 TEST_CASE("the panel names the followed creature's partner, parents and children and counts whom it knows, "
@@ -4551,15 +4561,6 @@ TEST_CASE("the panel names the followed creature's partner, parents and children
         auto seen = friends_window(screen);
         auto &application = seen.application();
         const auto id = [&](std::size_t creature) { return application.world().creatures()[creature].id; };
-        const auto visit = [&](std::string_view card, std::size_t name) {
-            const auto rows = relations_shown(seen);
-            const auto row = std::ranges::find(rows, card, &evo::RelationRow::card);
-            REQUIRE(row != rows.end());
-            REQUIRE(name < row->names.size());
-            const auto shown = rect_of(*seen.session, card);
-            REQUIRE(shown.has_value());
-            seen.press(shown->corner - row->bounds.corner + row->names[name].bounds.center());
-        };
         application.follow(id(0));
         seen.frames();
         const auto rows = relations_shown(seen);
@@ -4583,19 +4584,61 @@ TEST_CASE("the panel names the followed creature's partner, parents and children
         CHECK(unexplained(*seen.session) == 0);
 
         const auto ticks = application.world().ticks();
-        visit("evo.lab.children", 0);
+        press_name(seen, "evo.lab.children", 0);
         REQUIRE(application.inspected());
         CHECK(application.inspected()->id == id(3));
         CHECK(application.camera_locked());
-        visit("evo.lab.parents", 0);
+        press_name(seen, "evo.lab.parents", 0);
         REQUIRE(application.inspected());
         CHECK(application.inspected()->id == id(0));
-        visit("evo.lab.partner", 0);
+        press_name(seen, "evo.lab.partner", 0);
         REQUIRE(application.inspected());
         CHECK(application.inspected()->id == id(1));
-        visit("evo.lab.knows", 0);
+        press_name(seen, "evo.lab.knows", 0);
         CHECK(application.inspected()->id == id(1));
         CHECK(application.world().ticks() == ticks);
+    }
+}
+
+TEST_CASE("a press on words of the panel's rows that name nobody alive goes nowhere, however close the names "
+          "above and below them (#638)") {
+    const auto family = evo::testing::family_and_friends();
+    REQUIRE(family.creatures().size() == 4);
+    const auto parent = family.creatures()[0].id, child = family.creatures()[3].id;
+    auto orphaned = evo::testing::with_last_days(family, {{0, evo::Cause::aged}});
+    evo::testing::run(orphaned, 1);
+    REQUIRE(orphaned.creatures().size() == 3);
+    std::vector<Screen> sizes(std::begin(screens), std::end(screens));
+    sizes.push_back({{667, 375}, true});
+    for (const auto &screen : sizes) {
+        CAPTURE(screen.viewport.x);
+        CAPTURE(screen.touch);
+        const auto stays = [&](const evo::World &world, std::uint32_t followed, std::string_view card,
+                               std::string_view words) {
+            CAPTURE(words);
+            Window seen(evo::create_session(world, std::make_shared<kinetra_lab::GuideMemory>()), screen);
+            auto &application = seen.application();
+            application.set_view(evo::View::lab);
+            application.lab_tab = evo::LabTab::goal;
+            application.follow(followed);
+            seen.frames();
+            const auto rows = relations_shown(seen);
+            const auto row = std::ranges::find(rows, card, &evo::RelationRow::card);
+            REQUIRE(row != rows.end());
+            REQUIRE(row->names.front().words.ends_with(words));
+            const auto place = seen.camera.position;
+            press_name(seen, card, 0);
+            REQUIRE(application.inspected());
+            CHECK(application.inspected()->id == followed);
+            CHECK(application.camera_locked());
+            CHECK(application.lab_tab == evo::LabTab::goal);
+            CHECK(seen.camera.position == place);
+            CHECK_FALSE(seen.sees("evo.brain.naming"));
+        };
+        stays(family, parent, "evo.lab.parents", "NONE");
+        stays(family, parent, "evo.lab.knows", "2 CREATURES");
+        stays(family, child, "evo.lab.children", "NONE YET");
+        stays(orphaned, child, "evo.lab.parents", "GONE");
     }
 }
 
