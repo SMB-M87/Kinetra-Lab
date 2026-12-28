@@ -38,7 +38,12 @@ float familiarity_with(std::span<const Acquaintance> known, std::uint32_t id) {
     return entry ? entry->familiarity : 0;
 }
 
-void remember(std::vector<Acquaintance> &known, std::vector<Meeting> met, const BondSettings &settings) {
+void remember(std::vector<Acquaintance> &known, std::vector<Meeting> met, const BondSettings &settings,
+              std::span<const std::uint32_t> one_sided) {
+    const auto is_bond = [&](const Acquaintance &entry) {
+        return entry.familiarity >= settings.bond &&
+               std::ranges::find(one_sided, entry.id) == one_sided.end();
+    };
     for (auto &entry : known) {
         const auto meeting = std::ranges::find(met, entry.id, &Meeting::id);
         entry.familiarity = meeting == met.end() ? entry.familiarity - settings.fading
@@ -57,7 +62,7 @@ void remember(std::vector<Acquaintance> &known, std::vector<Meeting> met, const 
         }
         auto faintest = known.end();
         for (auto entry = known.begin(); entry != known.end(); ++entry)
-            if (entry->familiarity < settings.bond && !met_now(met, entry->id) &&
+            if (!is_bond(*entry) && !met_now(met, entry->id) &&
                 (faintest == known.end() || entry->familiarity < faintest->familiarity))
                 faintest = entry;
         if (faintest == known.end())
@@ -84,6 +89,16 @@ void World::meet() {
     const kinetra::Vec2 around{wide, wide};
     kinetra::PointIndex places{wide};
     places.rebuild(points);
+    for (auto &creature : creatures_)
+        std::erase_if(creature.known,
+                      [this](const Acquaintance &entry) { return !creature_with(creatures_, entry.id); });
+    std::vector<std::vector<std::uint32_t>> one_sided(creatures_.size());
+    for (std::size_t index = 0; index < creatures_.size(); ++index)
+        for (const auto &entry : creatures_[index].known) {
+            const auto &back = creature_with(creatures_, entry.id)->known;
+            if (familiarity_with(back, creatures_[index].id) - bonds.fading < bonds.bond)
+                one_sided[index].push_back(entry.id);
+        }
     std::vector<std::size_t> found;
     std::vector<Meeting> met;
     for (std::size_t index = 0; index < creatures_.size(); ++index) {
@@ -105,9 +120,7 @@ void World::meet() {
                 gain += bonds.meal;
             met.push_back({other.id, distance, gain});
         }
-        std::erase_if(creature.known,
-                      [this](const Acquaintance &entry) { return !creature_with(creatures_, entry.id); });
-        remember(creature.known, met, bonds);
+        remember(creature.known, met, bonds, one_sided[index]);
     }
     for (auto &creature : creatures_)
         creature.eaten_at_round = creature.role == Role::grazer ? creature.eaten : 0;

@@ -31,6 +31,7 @@ struct Meeting {
 };
 
 float familiarity_with(std::span<const Acquaintance> known, std::uint32_t id);
-void remember(std::vector<Acquaintance> &known, std::vector<Meeting> met, const BondSettings &settings);
+void remember(std::vector<Acquaintance> &known, std::vector<Meeting> met, const BondSettings &settings,
+              std::span<const std::uint32_t> one_sided = {});
 
 }

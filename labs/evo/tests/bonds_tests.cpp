@@ -563,3 +563,17 @@ TEST_CASE("parent and child are never each other's partner, even if a stored wor
     };
     CHECK_FALSE(partnered_with_kin());
 }
+
+TEST_CASE("one whose six are all bonds both ways keeps them when it walks away to a stranger (#638)") {
+    auto world = full_crowd();
+    const auto known = world.creatures()[0].known;
+    REQUIRE(known.size() == 6);
+    for (std::size_t other = 1; other < 7; ++other)
+        REQUIRE(evo::bonded(world.creatures()[0], world.creatures()[other], world.settings().bonds));
+    world = with_creature_at(world, 0, {-12, 1});
+    run(world, second);
+    CHECK(knows(world, 0, 8) == 0);
+    REQUIRE(world.creatures()[0].known.size() == 6);
+    for (const auto &entry : known)
+        CHECK(evo::familiarity_with(world.creatures()[0].known, entry.id) > 0);
+}
