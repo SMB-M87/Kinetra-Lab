@@ -1661,6 +1661,7 @@ void World::breed_and_die() {
         child.id = next_id_++;
         child.parent = parent.id;
         child.generation = std::max(parent.generation, mate ? mate->generation : 0) + 1;
+        child.carried_generation = parent.carried_generation + 1;
         child.tribe = parent.tribe;
         child.role = parent.role;
         child.handicap = parent.handicap;

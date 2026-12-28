@@ -428,6 +428,7 @@ TEST_CASE("with one parent a world with bonds lives and is stored as before, and
     const auto text = stored(asexual);
     CHECK(text.find("two_parents") == std::string::npos);
     CHECK(text.find("second_parents") == std::string::npos);
+    CHECK(text.find("carried_generations") == std::string::npos);
     CHECK(stored(restored(text, {})) == text);
 
     settings.bonds.two_parents = true;
@@ -930,6 +931,89 @@ TEST_CASE("a creature sent to another world brings its likes to all eight of its
     }
 }
 
+namespace {
+struct Arrived {
+    evo::World world;
+    std::uint8_t tribe{};
+    const evo::Creature &child() const { return world.creatures().back(); }
+};
+
+Arrived newcomer_and_resident(std::uint32_t seed) {
+    evo::World world(choosing(2, 12), seed, std::vector{idle()});
+    const auto tribe = world.admit_line(idle(), "Ada");
+    REQUIRE(world.creatures().size() == 10);
+    world =
+        evo::testing::with_creature_words(world, [](std::size_t creature, std::vector<std::string> &words) {
+            words[3] = creature == 0 ? "40" : words[3];
+        });
+    for (const auto &[creature, place] : {std::pair{0u, 0.f}, {2u, 1.f}})
+        world = with_energy(with_creature_at(world, creature, {place, 0}), creature, 4.1f);
+    world = befriended(world, {{1, 3}});
+    world.tick();
+    REQUIRE(world.creatures().size() == 11);
+    REQUIRE(world.creatures().back().generation == 41);
+    return {world, tribe};
+}
+}
+
+TEST_CASE("a line from elsewhere counts its own generations, not those of a resident it has a child with, "
+          "and a child is of the line of the one that carries it (#638)") {
+    int carried_by_newcomer = 0, carried_by_resident = 0;
+    for (std::uint32_t seed = 1; seed <= 20 && (carried_by_newcomer == 0 || carried_by_resident == 0);
+         ++seed) {
+        CAPTURE(seed);
+        const auto arrived = newcomer_and_resident(seed);
+        const bool newcomer = arrived.child().parent == 3;
+        ++(newcomer ? carried_by_newcomer : carried_by_resident);
+        CHECK(arrived.child().tribe == (newcomer ? arrived.tribe : 0));
+        for (const auto &world : {arrived.world, restored(stored(arrived.world), {})}) {
+            CHECK(world.creatures().back().carried_generation == (newcomer ? 1 : 41));
+            evo::NewcomerWatch watch;
+            watch.observe(world);
+            REQUIRE(watch.lines().size() == 1);
+            CHECK(watch.lines()[0].living == (newcomer ? 9 : 8));
+            CHECK(evo::line_report(watch.lines()[0], world)
+                      .find(newcomer ? "generation 1)" : "generation 0)") != std::string::npos);
+        }
+        if (!newcomer)
+            continue;
+        auto next = with_energy(arrived.world, 10, 4.99f);
+        next.tick();
+        REQUIRE(next.creatures().size() == 12);
+        CHECK(next.creatures()[11].parent == 11);
+        CHECK(next.creatures()[11].generation == 42);
+        CHECK(next.creatures()[11].carried_generation == 2);
+    }
+    CHECK(carried_by_newcomer > 0);
+    CHECK(carried_by_resident > 0);
+}
+
+TEST_CASE("a stored generation along the carriers that cannot be is refused (#638)") {
+    std::uint32_t seed = 1;
+    while (seed < 20 && newcomer_and_resident(seed).child().parent != 3)
+        ++seed;
+    const auto text = stored(newcomer_and_resident(seed).world);
+    REQUIRE(stored(restored(text, {})) == text);
+    const std::string line = "\ncarried_generations 1\ncarried 11 1\n";
+    for (const auto *rows : {"1\ncarried 11 0", "1\ncarried 11 2", "1\ncarried 11 41", "1\ncarried 3 1",
+                             "1\ncarried 12 1", "2\ncarried 11 1\ncarried 11 1"}) {
+        CAPTURE(rows);
+        CHECK_THROWS_AS(
+            restored(changed(text, line, std::string("\ncarried_generations ") + rows + "\n"), {}),
+            std::runtime_error);
+    }
+
+    auto orphaned = evo::testing::with_last_days(restored(text, {}), {{2, evo::Cause::aged}});
+    orphaned.tick();
+    const auto left = stored(orphaned);
+    const auto after = [&](const std::string &generation) {
+        return restored(changed(left, line, "\ncarried_generations 1\ncarried 11 " + generation + "\n"), {});
+    };
+    CHECK_NOTHROW(after("40"));
+    CHECK_THROWS_AS(after("41"), std::runtime_error);
+    CHECK_THROWS_AS(after("0"), std::runtime_error);
+}
+
 TEST_CASE("a world stored without any bonds takes two parents when asked, and its grazers then have a child "
           "together (#638)") {
     auto settings = choosing(2, 3);
@@ -993,6 +1077,7 @@ std::size_t born_of_two_in_a_life(evo::WorldSettings settings, std::uint32_t see
                 family.merge(own_family(other));
                 CHECK(family.size() == own_family(one).size() + own_family(other).size());
                 CHECK(creature.generation == std::max(one.generation, other.generation) + 1);
+                CHECK(creature.carried_generation == one.carried_generation + 1);
             }
         }
         if (world.plants())

@@ -473,7 +473,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.end.line_figures",
             "The line in numbers",
-            "Its time in this world, its newest generation, and the most of it alive at once.",
+            "Its time in this world, how many generations it has had here, and the most of it alive at once.",
             "A line has lasted after thirty minutes: by then most lines from elsewhere are gone.",
             "Send another line, and compare its time and its most alive with these.",
             "labs/evo/docs/cards.md#the-end-of-a-run",

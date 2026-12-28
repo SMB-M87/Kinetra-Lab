@@ -231,7 +231,7 @@ void NewcomerWatch::observe(const World &world) {
         for (const auto &creature : world.creatures())
             if (creature.tribe == tribe) {
                 ++line->living;
-                line->generation = std::max(line->generation, creature.generation);
+                line->generation = std::max(line->generation, creature.carried_generation);
             }
         line->most = std::max(line->most, line->living);
         if (line->living == 0) {

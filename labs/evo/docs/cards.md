@@ -327,7 +327,7 @@ try: Send one after a longer run: a family that had more children often lives lo
 
 ```card id=evo.end.line_figures
 title: The line in numbers
-what: Its time in this world, its newest generation, and the most of it alive at once.
+what: Its time in this world, how many generations it has had here, and the most of it alive at once.
 why: A line has lasted after thirty minutes: by then most lines from elsewhere are gone.
 try: Send another line, and compare its time and its most alive with these.
 ```

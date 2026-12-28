@@ -229,6 +229,7 @@ struct Creature {
     std::vector<Acquaintance> known{};
     bool ate{};
     std::optional<std::uint32_t> second_parent{};
+    std::uint32_t carried_generation{};
     Preferences preferences{};
 };
 

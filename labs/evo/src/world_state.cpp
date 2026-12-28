@@ -317,13 +317,15 @@ void put(std::ostream &out, const Creature &creature, bool with_genes, bool bodi
     const auto &[position, velocity, facing, angular_velocity, felt, action, energy, age, brain, learned,
                  mind, seen, exploring, at_rift_gate, crafting, carried, wears_road, on_road, wayfare, cart,
                  body, temperament, mutation, know_how, id, parent, generation, tribe, role, handicap, eaten,
-                 children, grains, heard_from, haul, known, ate, second_parent, preferences] = creature;
+                 children, grains, heard_from, haul, known, ate, second_parent, carried_generation,
+                 preferences] = creature;
     static_cast<void>(wears_road);
     static_cast<void>(on_road);
     static_cast<void>(haul);
     static_cast<void>(known);
     static_cast<void>(ate);
     static_cast<void>(second_parent);
+    static_cast<void>(carried_generation);
     const auto &[materials, destination, memory, ready_at] = crafting;
     Row row(out, "c");
     row.whole(id).whole(parent).whole(generation).whole(tribe).whole(static_cast<unsigned>(role));
@@ -368,7 +370,7 @@ Creature creature_of(std::istream &in, bool with_genes, const Held &held, bool r
     Creature creature;
     creature.id = line.as<std::uint32_t>(most32);
     creature.parent = line.as<std::uint32_t>(most32);
-    creature.generation = line.as<std::uint32_t>(most32);
+    creature.generation = creature.carried_generation = line.as<std::uint32_t>(most32);
     creature.tribe = line.as<std::uint8_t>(255);
     creature.role = line.as<Role>(1);
     creature.handicap = line.as<Handicap>(2);
@@ -1191,6 +1193,40 @@ void second_parents_of(std::istream &in, std::span<Creature> creatures) {
     }
 }
 
+void put_carried_generations(std::ostream &out, std::span<const Creature> creatures) {
+    const auto differs = [](const Creature &creature) {
+        return creature.carried_generation != creature.generation;
+    };
+    Row(out, "carried_generations")
+        .whole(static_cast<std::uint64_t>(std::ranges::count_if(creatures, differs)));
+    for (const auto &creature : creatures)
+        if (differs(creature))
+            Row(out, "carried").whole(creature.id).whole(creature.carried_generation);
+}
+
+void carried_generations_of(std::istream &in, std::span<Creature> creatures) {
+    const auto many = count_of(in, "carried_generations");
+    const auto living = [&](std::uint32_t id) { return std::ranges::find(creatures, id, &Creature::id); };
+    std::vector<std::span<Creature>::iterator> children;
+    for (std::size_t at = 0; at < many; ++at) {
+        Line line(in, "carried");
+        const auto child = living(line.as<std::uint32_t>(most32));
+        if (child == creatures.end() || child->role != Role::grazer || child->parent == child->id ||
+            child->carried_generation != child->generation)
+            line.refuse("is no grazer born here, or one named before");
+        const auto carried = line.as<std::uint32_t>(most32);
+        if (carried == 0 || carried >= child->generation)
+            line.refuse("is no generation below that of the creature");
+        child->carried_generation = carried;
+        children.push_back(child);
+    }
+    for (const auto child : children)
+        if (const auto carrier = living(child->parent);
+            carrier != creatures.end() && child->carried_generation != carrier->carried_generation + 1)
+            record::refuse(kind, "creature " + std::to_string(child->id) +
+                                     " is not one generation below the parent that carried it");
+}
+
 PlantsState plants_of(std::istream &in, float square_size, float cell_size) {
     PlantsState state;
     const auto blocks = count_of(in, "plants");
@@ -1424,8 +1460,10 @@ void World::write(std::ostream &out, bool as_shown) const {
         put_roads(out, roads_->state(), creatures_);
     if (settings_.stores.on)
         put_stores(out, camps_, creatures_);
-    if (settings_.bonds.two_parents)
+    if (settings_.bonds.two_parents) {
         put_second_parents(out, creatures_);
+        put_carried_generations(out, creatures_);
+    }
     if (with_bonds)
         put_acquaintances(out, creatures_);
     for (const auto *stream : {&placement_, &mutation_, &exploration_, &tool_choice_, &discovery_, &trait_})
@@ -1739,8 +1777,10 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         roads = roads_of(in, *layers, creatures);
     if (layers && layers->stores.on)
         stores_of(in, settings.site_distance, camps, creatures);
-    if (held.two_parents)
+    if (held.two_parents) {
         second_parents_of(in, creatures);
+        carried_generations_of(in, creatures);
+    }
     if (version >= bonds_version)
         acquaintances_of(in, next_id, creatures);
     if (next_patch >= std::max<std::size_t>(patches.size(), 1))
