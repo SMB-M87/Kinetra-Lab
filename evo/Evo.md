@@ -48,7 +48,7 @@ It first sends its founders to school and tells how that went. The five minutes 
 
 ## Controls
 
-Drag to move the camera, use the wheel to zoom, and click a creature to follow it. A right click uses the tool in your hand: 1 is food, 2 wood, 3 stone. On a phone you tap, drag, and hold one finger still. `?` explains whatever you point at.
+Drag to move the camera, use the wheel to zoom, and click a creature to follow it. Each click, on a creature, a camp or the ground, also opens a small menu with what your hand can do there, such as giving food; a right click opens only the menu. On a phone you tap, drag, and hold one finger still. `?` explains whatever you point at.
 
 [Playing Evo](Evo-playing) has all controls, the goals of a family and the two views, PLAY and LAB. [How a run ends](Evo-playing-end) explains the card at the end. [The hand](Evo-hand) tells what your help can do and why it runs out.
 

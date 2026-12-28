@@ -36,7 +36,7 @@ If that world cannot take the line, for example because four have come before, t
 
 The camera follows the first of the eight, and the line has a color of its own. **The name** stands over one creature: the one of the line that has been there longest. A creature lives for minutes and a line for perhaps half an hour, so when the bearer dies, the name passes to the next. Press the name to follow its bearer, also when you are zoomed out so far that the creature itself is a few dots.
 
-**The panel** YARA'S LINE counts how many are alive and for how long the line has been here. With more than one line it is called LINES FROM ELSEWHERE and has a row for each. Press a row to go to that line's bearer from anywhere. The panel takes the first free spot around the map and the hand. On a phone it stays away while a sheet or LAB's panel needs the room.
+**The panel** YARA'S LINE counts how many are alive and for how long the line has been here. With more than one line it is called LINES FROM ELSEWHERE and has a row for each. Press a row to go to that line's bearer from anywhere. The panel takes the first free spot around the map and the other panels. On a phone it stays away while a sheet or LAB's panel needs the room.
 
 ## Lasted or died out
 

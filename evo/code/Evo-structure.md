@@ -56,7 +56,7 @@ flowchart TD
 
 The `World` ([world.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/world.h)) is made from three things: its settings, a seed and a list of founders. Every number of the rules is a field of `WorldSettings`. Terrain is laid out once at the start, except on endless land, where it appears as someone comes near.
 
-The `Application` ([application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/application.h)) is a world in use: how fast it runs, where the camera is, who is selected, what your hand holds, whether you look at PLAY or LAB. It too has no window, so tests can click and drag without one, and [a program can steer it](Evo-reference-control). It also tells a `WorldWatcher` when a world begins, ticks, restarts and ends, which is how a run is [observed](Evo-reference-observed).
+The `Application` ([application.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/application.h)) is a world in use: how fast it runs, where the camera is, who is selected, how many charges your hand has left, whether you look at PLAY or LAB. It too has no window, so tests can click and drag without one, and [a program can steer it](Evo-reference-control). It also tells a `WorldWatcher` when a world begins, ticks, restarts and ends, which is how a run is [observed](Evo-reference-observed).
 
 For a world of one line the `Application` keeps three records beside the world, all read from it after each tick: the `Ladder` with the steps reached, the `Lineage` with every member of the family, and the `RunEnd` once the run is won or lost. The world knows none of them, so they change no fingerprint.
 

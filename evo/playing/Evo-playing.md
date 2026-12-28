@@ -46,7 +46,7 @@ You cannot light it for them. You can drop food so that there are more hands, an
 
 You see BO turn sharply, away from the food. Why? Press **LAB** in the top row. It is the same world at the same moment, but now you see how far each creature senses, what it is heading for, and what goes on in its brain.
 
-- **PLAY** is for following the story: the world, the ladder and a hand with three tools. The game starts here.
+- **PLAY** is for following the story: the world, the ladder and [a hand](Evo-hand) with three tools. The game starts here.
 - **LAB** is for finding out why. It adds the panel of the creature you follow, a row of buttons called SEE, [the world's rules as sliders](Evo-rules), and [three stronger tools](Evo-hand#three-more-in-lab).
 
 Switching changes only what you see. The time, the camera, the creature you follow and the charges of your hand stay as they were.
@@ -72,11 +72,10 @@ Evo is played with the pointer. The arrow keys, WASD and a gamepad do nothing in
 | Drag with the left button | Move the camera |
 | Wheel, or pinch | Zoom, from [the whole world to one creature](Evo-window-zoom) |
 | WORLD, CAMP, CREATURE | On land without an edge: [glide to that distance](Evo-window-zoom#the-bar) |
-| Click a creature | Follow it; in LAB also open its panel |
-| Click empty ground | Let go of it |
-| Right-click | Use the tool in [your hand](Evo-hand) |
-| 1, 2, 3 | Pick FOOD, WOOD or STONE |
-| 4, 5, 6 | In LAB: pick FIRE, DROUGHT or HUNTERS |
+| Click a creature | Follow it, and open [the menu of your hand](Evo-hand) beside it; in LAB also open its panel |
+| Click a camp or the ground | Let go of the creature, and open the menu there |
+| Click the ground while a menu is open | Only close the menu |
+| Right-click | Open the menu and keep following whom you followed |
 | TAB | See the world in the [next view](Shared-views): 2D, 2.5D or 3D |
 | PLAY, LAB | Switch between the two; there is no key for it |
 | G | On land without an edge: go to the next group of creatures |
@@ -97,9 +96,9 @@ When you let go of a creature in a walled world, the camera returns to the overv
 
 ## On a phone
 
-Tap instead of click, drag with one finger to move, pinch to zoom, and [hold one finger still](Evo-hand#by-touch) to use the tool you picked. The buttons 1, 2 and 3 are your hand. The G button jumps to the next group, and the map folds to one line with its `-`.
+Tap instead of click, drag with one finger to move, pinch to zoom, and [hold one finger still](Evo-hand#by-touch) for a right click. The G button jumps to the next group, and the map folds to one line with its `-`.
 
-The top row is too short for everything, so the ladder moves to a second row. In LAB the SEE buttons form a strip below it, which you drag sideways. A creature's panel comes up as a sheet from the bottom, one part at a time behind the tabs SENSES, GOAL and BRAIN; FOLLOW, RENAME and its family are behind GOAL. In landscape it stands between the thumb buttons. STATS and RULES need the same room, so each takes the place of the other two; tap a creature and its panel comes back.
+The top row is too short for everything, so the ladder moves to a second row. In LAB the SEE buttons form a strip below it, which you drag sideways. A creature's panel comes up as a sheet from the bottom, one part at a time behind the tabs SENSES, GOAL and BRAIN; FOLLOW, RENAME and its family are behind GOAL. In landscape it stands beside the G button, and where the window is wide enough it leaves a strip free for the menu of your hand. STATS and RULES need the same room, so each takes the place of the other two; tap a creature and its panel comes back.
 
 Typing a name needs a keyboard. If you pressed RENAME without one, a tap beside the field cancels it.
 

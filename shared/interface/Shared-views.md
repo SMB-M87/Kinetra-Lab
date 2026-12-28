@@ -34,14 +34,17 @@ In 2D a click means the spot of floor under the pointer. At an angle, something 
 
 Two things follow from it. A click on a wall means that wall, not the floor hidden behind it. And in Dotio, aiming at the visible top of an enemy sends the shot through that enemy.
 
-Evo's creatures are small, so a click there may miss a little:
+Evo's creatures are small, so a click there may miss a little. And a click there always means something, because [the menu of your hand](Evo-hand) opens beside it. It takes the first of these that fits:
 
 ```mermaid
 flowchart TD
-    P["Click in 2.5D or 3D"] --> S{"What is drawn<br/>under the pointer?"}
-    S -->|"a creature, or what it<br/>carries or pulls"| C["That creature"]
-    S -->|"a rock, wall, gate<br/>or building"| N["Nobody"]
-    S -->|"bare floor, food,<br/>a pile or a hearth"| F["The nearest creature<br/>close to that spot,<br/>as in 2D"]
+    P["Click in Evo"] --> S{"A creature's body<br/>under the pointer,<br/>or its name?"}
+    S -->|yes| C["That creature"]
+    S -->|no| K{"In the ring of a camp?"}
+    K -->|yes| M["That camp"]
+    K -->|no| N{"A creature close by, or its load<br/>or cart, with no rock, wall,<br/>gate or building in front?"}
+    N -->|yes| B["That creature"]
+    N -->|no| G["The ground"]
 ```
 
 *Takeaway:* you choose the creature you see, and one behind a hut cannot be chosen through the hut.

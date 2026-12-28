@@ -176,6 +176,7 @@
 - [Why Evo's files and codes look as they do](Evo-decisions-formats)
 - [Why Evo has one large world, and an end to a run](Evo-decisions-line)
 - [Why Evo's screen and hand work this way](Evo-decisions-window)
+- [Why Evo's hand opens a menu where you click](Evo-decisions-window-hand)
 - [Why Evo's statistics are one bar](Evo-decisions-window-statistics)
 
 </details>
@@ -205,6 +206,7 @@
 - [Testing Evo's camps, one family, night and river](Evo-tests-settling)
 - [Testing Evo's files, replays and program](Evo-tests-storage)
 - [Testing Evo's window and the hand](Evo-tests-window)
+- [Testing Evo's hand and what a finger does](Evo-tests-window-hand)
 - [Evo's experiments](Evo-tests-experiments)
 
 </details>
