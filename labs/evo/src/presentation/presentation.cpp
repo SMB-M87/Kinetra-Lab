@@ -1542,7 +1542,7 @@ Overlays overlays_of(const Application &application, const kinetra::SceneCamera 
     }
     if (chosen) {
         overlays.at = application.drawn(*chosen).position;
-        overlays.inspected = application.lab() || application.debug;
+        overlays.inspected = creatures_shown(application, eye) && (application.lab() || application.debug);
     }
     if (overlays.inspected) {
         for (const auto &creature : world.creatures())
@@ -1679,12 +1679,12 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
         segment_on(*listener, listener->position + direction * ring,
                    listener->position + direction * (ring + arrow_length), "evo.object.listener");
     }
-    if (application.sees(SeeLayer::trails))
+    if (creatures_shown(application, eye) && application.sees(SeeLayer::trails))
         each_walk(application, floor, [&](const Creature &, const std::vector<Vec2> &path) {
             for (std::size_t step = 1; step < path.size(); ++step)
                 segment(path[step - 1], path[step], "evo.object.walk");
         });
-    if (application.sees(SeeLayer::family))
+    if (creatures_shown(application, eye) && application.sees(SeeLayer::family))
         each_family(application,
                     [&](Vec2 parent, Vec2 child, bool) { segment(parent, child, "evo.object.family"); });
     if (chosen && overlays.inspected)
@@ -1698,10 +1698,18 @@ void explain_lines(kinetra::ui::Frame &frame, const Application &application, co
     }
 }
 
+bool explains_lands(const Application &application, const kinetra::SceneCamera &eye) {
+    return application.world().open_terrain() &&
+           zoom_shares(eye.camera().pixels_per_unit).territory >= explained_share;
+}
+
+bool explains_rays(const kinetra::SceneCamera &eye) {
+    return zoom_shares(eye.camera().pixels_per_unit).rays >= explained_share;
+}
+
 void explain_tribe_lands(kinetra::ui::Frame &frame, const Application &application,
                          const kinetra::SceneCamera &eye) {
-    const auto &camera = eye.camera();
-    if (!application.world().open_terrain() || zoom_level_at(camera.pixels_per_unit) != ZoomLevel::world)
+    if (!explains_lands(application, eye))
         return;
     const auto view = visible_floor(eye);
     for (const auto &land : application.tribe_lands().tribes) {
@@ -1718,7 +1726,7 @@ void explain_tribe_lands(kinetra::ui::Frame &frame, const Application &applicati
 void explain_camp_lights(kinetra::ui::Frame &frame, const Application &application,
                          const kinetra::SceneCamera &eye) {
     const auto &camera = eye.camera();
-    if (!application.world().open_terrain() || zoom_level_at(camera.pixels_per_unit) != ZoomLevel::world)
+    if (!explains_lands(application, eye))
         return;
     for (const auto &light : camp_lights(application.world()))
         explain_disc(frame, light.at,
@@ -1728,6 +1736,8 @@ void explain_camp_lights(kinetra::ui::Frame &frame, const Application &applicati
 
 void explain_rays(kinetra::ui::Frame &frame, const Application &application,
                   const kinetra::SceneCamera &eye) {
+    if (!explains_rays(eye))
+        return;
     if (const auto shown = creature_rays(application, eye))
         for (const auto &ray : shown->rays) {
             const std::array core{ray.from, ray.to};
@@ -1737,8 +1747,11 @@ void explain_rays(kinetra::ui::Frame &frame, const Application &application,
 
 void explain_zoom_words(kinetra::ui::Frame &frame, const Application &application,
                         const kinetra::SceneCamera &eye) {
-    for (const auto &name : tribe_names(application, eye))
-        frame.explain(rect_of(name.box), "evo.zoom.territory");
+    if (explains_lands(application, eye))
+        for (const auto &name : tribe_names(application, eye))
+            frame.explain(rect_of(name.box), "evo.zoom.territory");
+    if (!explains_rays(eye))
+        return;
     if (const auto shown = creature_rays(application, eye))
         for (const auto &word : shown->words)
             frame.explain(rect_of(word.box), "evo.zoom.rays");
@@ -2558,7 +2571,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             cells(*shown.light, "evo.overlay.light");
         if (shown.smoke)
             cells(*shown.smoke, "evo.overlay.smoke");
-        if (!shown.calls.empty()) {
+        if (creatures_shown(application, eye) && !shown.calls.empty()) {
             std::unordered_map<std::uint32_t, Vec2> drawn;
             for (const auto &creature : world.creatures())
                 drawn.emplace(creature.id, application.drawn(creature).position);
@@ -2639,7 +2652,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     }
     explain_lines(frame, application, eye, look, floor, overlays, chosen);
     if (!flat)
-        explain_solids(frame, application, look, floor, live);
+        explain_solids(frame, application, look, floor, with_creatures, live);
     for (const auto &creature : world.creatures()) {
         if (!with_creatures)
             break;

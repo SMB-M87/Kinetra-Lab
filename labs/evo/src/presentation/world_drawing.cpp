@@ -1,10 +1,12 @@
 #include "world_drawing.h"
 
 #include "evo/inspection.h"
+#include "evo/newcomer.h"
 #include "evo/overlays.h"
 #include "evo/presentation/births_deaths.h"
 #include "evo/presentation/ground_look.h"
 #include "evo/presentation/lab_view.h"
+#include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/road_look.h"
 
 #include <kinetra/runtime/bitmap_text.h>
@@ -175,6 +177,12 @@ std::vector<CampLight> camp_lights(const World &world) {
     return lights;
 }
 
+std::string land_name(const Application &application, std::uint8_t tribe) {
+    if (const auto line = newcomer_line_name(application.world(), tribe); !line.empty())
+        return family_of(line);
+    return feed_origin(application, tribe);
+}
+
 std::vector<TribeName> tribe_names(const Application &application, const kinetra::SceneCamera &eye) {
     std::vector<TribeName> names;
     if (!application.world().open_terrain() || zoom_shares(eye.camera().pixels_per_unit).territory <= 0)
@@ -183,7 +191,7 @@ std::vector<TribeName> tribe_names(const Application &application, const kinetra
         const auto pixel = eye.screen(kinetra::at_height(land.heart, 0));
         if (!pixel)
             continue;
-        auto words = tribe_origin(application.world(), land.tribe);
+        auto words = land_name(application, land.tribe);
         const Vec2 size = Vec2{kinetra::text_width(words), 7} * tribe_name_scale;
         const auto corner =
             kinetra::overlay::snapped(*pixel - Vec2{size.x / 2, size.y + 2 * fire_light_pixels});
@@ -989,17 +997,19 @@ class WorldDrawing {
         return wheel_color;
     }
 
-    void draw_part(const CampPart &part) const {
+    void draw_part(const CampPart &part, float share = 1) const {
         if (part.detail_radius > 0 && !shows_detail(part.detail_radius))
             return;
         if (!in_view(part.center, std::max(part.half_extents.x, part.half_extents.y)))
             return;
+        const auto whole = color_of(part);
+        const auto color = see_through(whole, whole.a * share);
         if (part.is_round)
-            runtime_.solids().circle(part.center, part.half_extents.x, part.rise, color_of(part));
+            runtime_.solids().circle(part.center, part.half_extents.x, part.rise, color);
         else if (part.is_gable)
-            runtime_.solids().polygon(part.gable(), part.rise, color_of(part));
+            runtime_.solids().polygon(part.gable(), part.rise, color);
         else
-            runtime_.solids().box(part.center, part.half_extents, 0, part.rise, color_of(part));
+            runtime_.solids().box(part.center, part.half_extents, 0, part.rise, color);
     }
 
     void draw_tribe_lands() const {
@@ -1123,7 +1133,7 @@ class WorldDrawing {
                         (shape.radius + shape.core) * (call_circle + call_spread * creature.action.call),
                         faded(scaled(call_color, 0.5f + 0.5f * creature.action.call)));
         }
-        if (run.solids && shares_.creatures >= 1)
+        if (run.solids)
             draw_belongings(creature, shape);
     }
 
@@ -1177,7 +1187,7 @@ class WorldDrawing {
     void draw_belongings(const Creature &creature, const CreatureShape &shape) const {
         for (const auto &part :
              belongings(creature, shape, flat_ ? CampLook::from_above : CampLook::standing))
-            draw_part(part);
+            draw_part(part, shares_.creatures);
     }
 
     void draw_debug_layers(Run run) const {
@@ -1198,7 +1208,7 @@ class WorldDrawing {
                     runtime_, creature.position,
                     kinetra::arrow_vector(creature.velocity,
                                           settings_.max_speed * scale_of(creature.body).speed, own),
-                    own, graph_color, kinetra::velocity_arrow);
+                    own, faded(graph_color), kinetra::velocity_arrow);
             }
             if (!run.floor)
                 continue;
@@ -1230,19 +1240,21 @@ class WorldDrawing {
     }
 
     void draw_walks_and_family() const {
+        if (shares_.creatures <= 0)
+            return;
         if (application_.sees(SeeLayer::trails))
             each_walk(application_, floor_, [&](const Creature &creature, const std::vector<Vec2> &path) {
                 const auto color = mixed(tribe_color(creature.tribe), selection_color, 0.25f);
                 for (std::size_t step = 1; step < path.size(); ++step) {
                     const float fresh = static_cast<float>(step) / static_cast<float>(path.size());
                     renderer_.line(path[step - 1], path[step], pixels(walk_width),
-                                   {color.r, color.g, color.b, 0.15f + 0.75f * fresh});
+                                   see_through(color, (0.15f + 0.75f * fresh) * shares_.creatures));
                 }
             });
         if (application_.sees(SeeLayer::family))
             each_family(application_, [&](Vec2 parent, Vec2 child, bool own) {
                 renderer_.line(parent, child, (own ? own_family_width : family_width) * pixels(1),
-                               own ? attractor_color : family_color);
+                               faded(own ? attractor_color : family_color));
             });
     }
 
@@ -1295,17 +1307,19 @@ class WorldDrawing {
             fill_cells(*shown.light, [&](std::size_t, float) { return see_through(colors.light, 0.3f); });
         if (shown.smoke && !hidden(application_, smoke_row))
             fill_cells(*shown.smoke, [&](std::size_t, float) { return see_through(colors.smoke, 0.3f); });
-        if (shown.calls.empty() || hidden(application_, hearing_row))
+        if (shares_.creatures <= 0 || shown.calls.empty() || hidden(application_, hearing_row))
             return;
         std::unordered_map<std::uint32_t, Vec2> drawn;
         for (const auto &creature : world_.creatures())
             drawn.emplace(creature.id, application_.drawn(creature).position);
         for (const auto &call : shown.calls)
             renderer_.line(drawn.at(call.listener_id), drawn.at(call.caller_id), pixels(1.5f),
-                           see_through(colors.hearing, 0.8f));
+                           see_through(colors.hearing, 0.8f * shares_.creatures));
     }
 
     void draw_energy() const {
+        if (shares_.creatures <= 0)
+            return;
         const auto colors = overlay_colors(kinetra::ui::overlay_theme(runtime_));
         const bool low_off = hidden(application_, low_row), full_off = hidden(application_, full_row);
         const float radius = settings_.creature_radius;
@@ -1318,7 +1332,7 @@ class WorldDrawing {
                 continue;
             const auto on_top = runtime_.raised(creature_rise(creature, settings_).top());
             disc(application_.drawn(creature).position, 0.4f * radius * shown_size(creature, settings_),
-                 mixed(colors.low, colors.full, share));
+                 faded(mixed(colors.low, colors.full, share)));
         }
     }
 
@@ -1326,13 +1340,13 @@ class WorldDrawing {
         const auto at = application_.drawn(*inspected_).position;
         const float radius = settings_.creature_radius * inspected_->body.size;
         const float shown = settings_.creature_radius * shown_size(*inspected_, settings_);
-        if (application_.lab() || application_.debug) {
+        if (shares_.creatures > 0 && (application_.lab() || application_.debug)) {
             draw_listeners(run);
             if (run.floor) {
                 if (const auto goal = world_.goal_of(*inspected_))
-                    renderer_.line(at, *goal, pixels(1.5f), attractor_color);
+                    renderer_.line(at, *goal, pixels(1.5f), faded(attractor_color));
                 circle_line(at, radius * scale_of(*inspected_, settings_).grown * (1 + settings_.sense.radii),
-                            range_color);
+                            faded(range_color));
             }
         }
         if (run.over) {
@@ -1350,14 +1364,15 @@ class WorldDrawing {
             if (creature.heard_from != inspected_->id)
                 continue;
             if (run.floor)
-                renderer_.line(inspected_->position, creature.position, width, scaled(call_color, 0.6f));
+                renderer_.line(inspected_->position, creature.position, width,
+                               faded(scaled(call_color, 0.6f)));
             if (!run.over)
                 continue;
             const auto on_top = runtime_.raised(creature_rise(creature, settings_).top());
-            circle_line(creature.position, ring, call_color);
+            circle_line(creature.position, ring, faded(call_color));
             const auto direction = kinetra::normalized(creature.velocity);
             kinetra::draw_debug_arrow(runtime_, creature.position + direction * ring,
-                                      direction * arrow_length, arrow_length, call_color, arrow_style);
+                                      direction * arrow_length, arrow_length, faded(call_color), arrow_style);
         }
     }
 

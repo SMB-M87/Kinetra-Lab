@@ -24,6 +24,7 @@ inline constexpr float rays_gone_zoom = 70, rays_whole_zoom = 140;
 struct ZoomShares {
     float territory{}, creatures{1}, rays{};
 };
+inline constexpr float explained_share = 0.25f;
 ZoomShares zoom_shares(float pixels_per_unit);
 ZoomLevel zoom_level_at(float pixels_per_unit);
 

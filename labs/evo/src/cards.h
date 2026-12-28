@@ -2298,7 +2298,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.zoom.rays",
             "What it senses",
             "A line to the nearest thing in each of eight directions, red for a hunter, and one to its goal.",
-            "These few lines are all that its brain knows of the world around it.",
+            "Its brain gets no picture of the world: only short senses like these, and calls it hears.",
             "Follow it past a rock and watch the line grow short.",
             "labs/evo/docs/cards.md#the-levels-of-the-zoom",
         },

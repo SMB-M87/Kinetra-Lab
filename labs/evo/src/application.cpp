@@ -331,6 +331,7 @@ void Application::rename_selected(std::string_view text) {
 
 void Application::follow(std::uint32_t id) {
     give_camera_back();
+    level_glide_.reset();
     following_line_ = false;
     panel_open_ = true;
     selected_.reset();

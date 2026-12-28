@@ -1428,7 +1428,7 @@ try: Glide to it with CAMP.
 ```card id=evo.zoom.rays
 title: What it senses
 what: A line to the nearest thing in each of eight directions, red for a hunter, and one to its goal.
-why: These few lines are all that its brain knows of the world around it.
+why: Its brain gets no picture of the world: only short senses like these, and calls it hears.
 try: Follow it past a rock and watch the line grow short.
 ```
 

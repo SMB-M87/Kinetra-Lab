@@ -11,6 +11,6 @@
 namespace evo {
 
 void explain_solids(kinetra::ui::Frame &frame, const Application &application, TerrainLook &look,
-                    kinetra::Aabb floor, std::vector<LiveObject> *live);
+                    kinetra::Aabb floor, bool with_creatures, std::vector<LiveObject> *live);
 
 }
