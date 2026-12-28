@@ -37,8 +37,8 @@ using kinetra::Vec2;
 
 constexpr std::array narrow_windows{Vec2{360, 800}, Vec2{390, 844}};
 constexpr std::array wide_windows{Vec2{844, 390}, Vec2{1280, 720}, Vec2{1280, 800}};
-constexpr std::array<std::string_view, evo::zoom_levels.size()> level_cards{"evo.zoom.world", "evo.zoom.camp",
-                                                                            "evo.zoom.creature"};
+constexpr std::array<std::string_view, evo::zoom_levels.size()> level_cards{
+    "evo.zoom.world", "evo.zoom.region", "evo.zoom.camp", "evo.zoom.creature"};
 
 struct Play {
     explicit Play(evo::World world, Vec2 viewport = {1280, 800}, kinetra::SceneView view = {})
@@ -734,4 +734,24 @@ TEST_CASE(
             }
             CHECK(picked == 4);
         }
+}
+
+TEST_CASE("a click or a tap on each level lights that level on the bar, CREATURE and REGION among them, and "
+          "CREATURE follows one (#630)") {
+    for (const auto &[viewport, touch] : hand_screens) {
+        CAPTURE(touch);
+        Play play(evo::stored_open_world(), viewport);
+        play.application().calm = true;
+        set_hands(play, touch, play.application().world().camps().front().center);
+        for (std::size_t level = evo::zoom_levels.size(); level-- > 0;) {
+            CAPTURE(level_cards[level]);
+            const auto cell = play.rect(level_cards[level]);
+            REQUIRE(cell);
+            play.press(cell->center(), touch);
+            play.glide();
+            CHECK(play.level() == evo::zoom_levels[level]);
+            CHECK(play.application().camera_locked() ==
+                  (evo::zoom_levels[level] == evo::ZoomLevel::creature));
+        }
+    }
 }
