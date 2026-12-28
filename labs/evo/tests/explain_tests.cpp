@@ -16,11 +16,13 @@
 #include "evo/presentation/ground_look.h"
 #include "evo/presentation/hand_menu_view.h"
 #include "evo/presentation/lab_view.h"
+#include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/rule_panel.h"
 #include "evo/presentation/session.h"
 #include "evo/presentation/theme.h"
 #include "evo/regions.h"
+#include "evo/zoom_levels.h"
 #include "hand_session.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/settings.h"
@@ -971,6 +973,8 @@ TEST_CASE("a followed creature, its brain and each layer on it show nothing with
         application.rename_selected("ADA");
         run(*session, input, camera, 1);
         CHECK(shows(*session, "evo.object.name"));
+        open_hand(*session, input, camera, {400, 300});
+        REQUIRE(hand_open(*session));
         click_card(*session, input, camera, "evo.brain.name", rest);
         CHECK(shows(*session, "evo.brain.naming"));
         CHECK_FALSE(hand_open(*session));
@@ -5466,74 +5470,175 @@ TEST_CASE(
     }
 }
 
-TEST_CASE("the hand's menu opens over no panel and inside the window, on every screen, in PLAY and LAB, with "
-          "STATS, the map, a creature's panel and a whole brain open, except where STATS fills a low "
-          "window (#694, #1229)") {
-    constexpr Screen others[]{{{640, 480}, false},   {{800, 600}, false}, {{1280, 800}, false},
-                              {{1920, 1080}, false}, {{390, 844}, true},  {{844, 390}, true}};
-    constexpr std::string_view panels[]{"evo.hud.statistics", "evo.hud.map",        "evo.lab.panel",
-                                        "evo.lab.rule_panel", "evo.brain.panel",    "evo.lab.see",
-                                        "evo.hud.stats",      "evo.hud.night_clock"};
-    for (const auto &screen : others) {
-        CAPTURE(screen.viewport.x);
-        Window seen(evo::Configuration::open_world, screen);
-        auto &application = seen.application();
-        for (const bool lab : {false, true})
-            for (const bool statistics : {false, true})
-                for (const bool chosen : {false, true}) {
-                    CAPTURE(lab);
+namespace {
+bool on_screen_ui(const Window &seen, Vec2 at) {
+    return at.y <= evo::chrome_bottom(seen.session->application(), seen.camera.viewport) ||
+           std::ranges::any_of(seen.session->explained().entries(),
+                               [&](const auto &entry) { return !entry.world && entry.rect.contains(at); });
+}
+
+std::vector<Vec2> free_places(const Window &seen) {
+    std::vector<Vec2> places;
+    for (float row = 0; row < 7; ++row)
+        for (float column = 0; column < 7; ++column) {
+            const Vec2 at{seen.camera.viewport.x * (0.05f + 0.15f * column),
+                          seen.camera.viewport.y * (0.05f + 0.15f * row)};
+            if (!on_screen_ui(seen, at))
+                places.push_back(at);
+        }
+    return places;
+}
+
+std::vector<kinetra::ui::Rect> open_panels(const Window &seen) {
+    constexpr std::array<std::string_view, 11> cards{
+        "evo.hud.statistics", "evo.hud.map",        "evo.lab.panel", "evo.lab.rule_panel",
+        "evo.brain.panel",    "evo.lab.see",        "evo.hud.stats", "evo.hud.night_clock",
+        "evo.overlay.legend", "evo.hud.next_group", "evo.menu.panel"};
+    std::vector<kinetra::ui::Rect> panels;
+    for (const auto &entry : seen.session->explained().entries())
+        if (!entry.world && std::ranges::find(cards, entry.card) != cards.end())
+            panels.push_back(entry.rect);
+    return panels;
+}
+
+bool room_left(const Window &seen, Vec2 size, const std::vector<kinetra::ui::Rect> &panels) {
+    constexpr float margin = 6, step = 8;
+    const auto viewport = seen.camera.viewport;
+    const Vec2 whole = size + Vec2{margin, margin} * 2;
+    for (float y = evo::clock_bottom(seen.session->application(), viewport); y + whole.y <= viewport.y;
+         y += step)
+        for (float x = 0; x + whole.x <= viewport.x; x += step)
+            if (std::ranges::none_of(panels,
+                                     [&](const auto &panel) { return overlap({{x, y}, whole}, panel); }))
+                return true;
+    return false;
+}
+
+void let_camera_go(Window &seen) {
+    if (!seen.application().camera_locked())
+        return;
+    evo::Commands unlock;
+    unlock.toggle_camera_lock = true;
+    seen.application().advance(0, unlock, seen.camera);
+}
+
+void check_menu_beside_panels(const Screen &screen, bool lab) {
+    CAPTURE(screen.viewport.x);
+    CAPTURE(screen.viewport.y);
+    CAPTURE(lab);
+    const bool low = screen.viewport.y <= 600;
+    Window seen(evo::Configuration::open_world, screen);
+    auto &application = seen.application();
+    application.set_view(lab ? evo::View::lab : evo::View::play);
+    for (const bool statistics : {false, true})
+        for (const bool chosen : {false, true})
+            for (const bool brain : {false, true})
+                for (const bool folded : {false, true}) {
+                    if (brain && !chosen)
+                        continue;
                     CAPTURE(statistics);
                     CAPTURE(chosen);
-                    application.set_view(lab ? evo::View::lab : evo::View::play);
+                    CAPTURE(brain);
+                    CAPTURE(folded);
                     application.clear_selection();
                     close_hand(*seen.session, seen.input, seen.camera);
                     if (chosen)
                         application.follow(application.world().creatures().front().id);
-                    application.debug = chosen && !screen.touch && screen.viewport.x > 1000;
+                    let_camera_go(seen);
+                    application.debug = brain;
                     application.statistics = statistics;
-                    application.map_folded = screen.viewport.y < 700;
-                    seen.frames();
-                    const bool crowded = lab && statistics && screen.viewport.y <= (chosen ? 600 : 400);
-                    std::vector<kinetra::ui::Rect> taken;
-                    for (const auto panel : panels)
-                        if (const auto rect = rect_of(*seen.session, panel))
-                            taken.push_back(*rect);
-                    const bool levels = seen.sees("evo.zoom.bar");
-                    int opened = 0;
-                    for (const Vec2 share : {Vec2{0.3f, 0.3f}, Vec2{0.5f, 0.45f}, Vec2{0.85f, 0.8f}}) {
-                        const Vec2 at{screen.viewport.x * share.x, screen.viewport.y * share.y};
+                    application.map_folded = folded;
+                    seen.frames(2);
+                    const bool crowded =
+                        brain ? lab || statistics : lab && low && (statistics || (chosen && !folded));
+                    auto places = free_places(seen);
+                    REQUIRE_FALSE(places.empty());
+                    if (places.size() > 3)
+                        places = {places.front(), places[places.size() / 2], places.back()};
+                    for (const Vec2 at : places) {
                         CAPTURE(at.x);
                         CAPTURE(at.y);
-                        if (std::ranges::any_of(taken, [&](const auto &rect) { return rect.contains(at); }))
-                            continue;
                         if (const auto old = rect_of(*seen.session, "evo.hand.menu");
                             old && old->contains(at))
-                            continue;
+                            close_hand(*seen.session, seen.input, seen.camera);
+                        const auto levels = rect_of(*seen.session, "evo.zoom.bar");
                         open_hand(*seen.session, seen.input, seen.camera, at);
                         const auto menu = rect_of(*seen.session, "evo.hand.menu");
-                        if (!menu)
-                            continue;
-                        ++opened;
+                        REQUIRE(menu.has_value());
                         CHECK(inside(*menu, {{}, screen.viewport}));
+                        auto panels = open_panels(seen);
+                        if (std::ranges::any_of(panels,
+                                                [&](const auto &panel) { return overlap(*menu, panel); })) {
+                            CHECK(crowded);
+                            CHECK_FALSE_MESSAGE(room_left(seen, menu->size, panels),
+                                                "it lies over a panel only where no place is left");
+                        }
                         if (const auto bar = rect_of(*seen.session, "evo.zoom.bar"))
                             CHECK_FALSE(overlap(*menu, *bar));
-                        else
-                            CHECK((!levels || screen.viewport.y <= 400));
-                        if (!crowded)
-                            for (const auto &panel : taken)
-                                CHECK_FALSE(overlap(*menu, panel));
+                        else if (levels) {
+                            panels.push_back(*levels);
+                            CHECK_FALSE_MESSAGE(room_left(seen, menu->size, panels),
+                                                "the levels give way only where no place is left");
+                        }
                     }
-                    CHECK((opened > 0 || crowded));
                 }
-    }
+}
+
+constexpr std::array low_windows{Screen{{640, 480}, false}, Screen{{800, 600}, false}};
+constexpr std::array high_windows{Screen{{1280, 800}, false}, Screen{{1920, 1080}, false}};
+}
+
+TEST_CASE("the hand's menu opens at every free place, over no panel where one leaves it room, in PLAY in a "
+          "low window (#694, #1229)") {
+    for (const auto &screen : low_windows)
+        check_menu_beside_panels(screen, false);
+}
+
+TEST_CASE("the hand's menu opens at every free place, over no panel where one leaves it room, in PLAY on a "
+          "desktop (#694, #1229)") {
+    for (const auto &screen : high_windows)
+        check_menu_beside_panels(screen, false);
+}
+
+TEST_CASE("the hand's menu opens at every free place, over no panel where one leaves it room, in PLAY on a "
+          "phone (#694, #1229)") {
+    check_menu_beside_panels({{390, 844}, true}, false);
+}
+
+TEST_CASE("the hand's menu opens at every free place, over no panel where one leaves it room, in PLAY on a "
+          "phone on its side (#694, #1229)") {
+    check_menu_beside_panels({{844, 390}, true}, false);
+}
+
+TEST_CASE("the hand's menu opens at every free place, over no panel where one leaves it room, in LAB in a "
+          "low window (#694, #1229)") {
+    for (const auto &screen : low_windows)
+        check_menu_beside_panels(screen, true);
+}
+
+TEST_CASE("the hand's menu opens at every free place, over no panel where one leaves it room, in LAB on a "
+          "desktop (#694, #1229)") {
+    for (const auto &screen : high_windows)
+        check_menu_beside_panels(screen, true);
+}
+
+TEST_CASE("the hand's menu opens at every free place, over no panel where one leaves it room, in LAB on a "
+          "phone (#694, #1229)") {
+    check_menu_beside_panels({{390, 844}, true}, true);
+}
+
+TEST_CASE("the hand's menu opens at every free place, over no panel where one leaves it room, in LAB on a "
+          "phone on its side (#694, #1229)") {
+    check_menu_beside_panels({{844, 390}, true}, true);
 }
 
 TEST_CASE("the hand's menu keeps clear of a chosen mind's attention panel, which lies under its brain panel "
           "(#694, #1229)") {
     auto settings = settings_of(evo::Configuration::meadow);
     settings.brain_kind = evo::BrainKind::mind;
-    for (const Vec2 viewport : {Vec2{1280, 720}, Vec2{1920, 1080}}) {
+    for (const Vec2 viewport : {Vec2{1280, 720}, Vec2{1280, 800}, Vec2{1366, 768}, Vec2{1920, 1080}}) {
         CAPTURE(viewport.x);
+        CAPTURE(viewport.y);
         std::mt19937 random(7);
         std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f, evo::BrainKind::mind), 0}};
         auto session = evo::create_session(7, std::move(founders), settings,
@@ -5544,24 +5649,29 @@ TEST_CASE("the hand's menu keeps clear of a chosen mind's attention panel, which
         show_paused(*session, input, camera);
         application.debug = true;
         application.follow(application.world().creatures().front().id);
-        run(*session, input, camera, 1);
-        const auto attention = rect_of(*session, "evo.brain.attention");
-        REQUIRE(attention.has_value());
-        open_hand(*session, input, camera, {attention->left() - 20, attention->center().y});
-        const auto menu = rect_of(*session, "evo.hand.menu");
-        REQUIRE(menu.has_value());
-        CHECK_FALSE(overlap(*menu, *attention));
+        for (const bool lab : {false, true}) {
+            CAPTURE(lab);
+            application.set_view(lab ? evo::View::lab : evo::View::play);
+            run(*session, input, camera, 1);
+            const auto attention = rect_of(*session, "evo.brain.attention");
+            REQUIRE(attention.has_value());
+            open_hand(*session, input, camera, {attention->left() - 20, attention->center().y});
+            const auto menu = rect_of(*session, "evo.hand.menu");
+            REQUIRE(menu.has_value());
+            CHECK_FALSE(overlap(*menu, *attention));
+        }
     }
 }
 
-TEST_CASE("every line of the menu works while the overlays' legend shows, with the statistics open and a "
-          "creature chosen, also in a world with energy flows (#694, #1229)") {
+namespace {
+void check_lines_beside_legend(bool flows) {
     auto flowing = settings_of(evo::Configuration::meadow);
     flowing.ecology = evo::Ecology::flow;
-    for (const Vec2 viewport : {Vec2{640, 480}, Vec2{1280, 800}})
-        for (const bool flows : {false, true}) {
+    for (const Vec2 viewport : {Vec2{640, 480}, Vec2{800, 600}, Vec2{1024, 768}, Vec2{1280, 800}})
+        for (const bool chosen : {false, true}) {
             CAPTURE(viewport.x);
             CAPTURE(flows);
+            CAPTURE(chosen);
             std::mt19937 random(7);
             std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0},
                                                {evo::Brain::random(random, 0.6f), 1}};
@@ -5578,7 +5688,8 @@ TEST_CASE("every line of the menu works while the overlays' legend shows, with t
             application.overlays = {true, true, true, true, true, true};
             const auto id = application.world().creatures().front().id;
             application.rules_open = false;
-            application.follow(id);
+            if (chosen)
+                application.follow(id);
             run(*session, input, camera, 1);
             REQUIRE(shows(*session, "evo.overlay.legend"));
             const auto ground = [&] {
@@ -5598,9 +5709,21 @@ TEST_CASE("every line of the menu works while the overlays' legend shows, with t
             CHECK(application.world().tally().scattered > 0);
             CHECK(application.world().tally().droughts == 1);
             CHECK(application.statistics);
-            REQUIRE(application.chosen());
-            CHECK(application.chosen()->id == id);
+            REQUIRE((application.chosen() != nullptr) == chosen);
+            if (chosen)
+                CHECK(application.chosen()->id == id);
         }
+}
+}
+
+TEST_CASE("every line of the menu works while the overlays' legend shows, with the statistics open and a "
+          "creature chosen or not (#694, #1229)") {
+    check_lines_beside_legend(false);
+}
+
+TEST_CASE("every line of the menu works while the overlays' legend shows in a world with energy flows (#694, "
+          "#1229)") {
+    check_lines_beside_legend(true);
 }
 
 TEST_CASE(
@@ -5647,11 +5770,19 @@ TEST_CASE(
         REQUIRE(application.chosen());
         REQUIRE_FALSE(application.camera_locked());
         seen.camera.position = start;
-        seen.press(spot);
-        CHECK_FALSE_MESSAGE(hand_open(*seen.session), "a second click on the ground closes it");
+        const Vec2 beside = spot - Vec2{20, 60};
+        REQUIRE_FALSE(on_screen_ui(seen, beside));
+        seen.press(beside);
+        CHECK_FALSE_MESSAGE(hand_open(*seen.session), "a click on the ground beside it closes it");
         REQUIRE_MESSAGE(application.chosen(), "and lets go of nobody");
         CHECK(application.world().tally().scattered == 0);
         CHECK(seen.camera.position == start);
+
+        open_hand(*seen.session, seen.input, seen.camera, spot);
+        REQUIRE(hand_open(*seen.session));
+        seen.press(spot);
+        CHECK_FALSE_MESSAGE(hand_open(*seen.session), "a second click on its own place closes it");
+        CHECK(application.chosen());
 
         seen.press(spot);
         REQUIRE(hand_open(*seen.session));
@@ -5675,6 +5806,535 @@ TEST_CASE(
         REQUIRE(hand_open(*seen.session));
         CHECK_FALSE(seen.sees("evo.hand.wood"));
         CHECK(of_camp);
+    }
+}
+
+namespace {
+bool hits_camp(const Window &seen, Vec2 at) {
+    const auto &application = seen.session->application();
+    const kinetra::SceneCamera eye{seen.camera, {}};
+    evo::TerrainLook look;
+    const auto named = evo::pressed_name(application, eye, at, seen.touch ? kinetra::min_touch_target : 0.f);
+    return !on_screen_ui(seen, at) &&
+           evo::thing_at(application, look, eye, at, named).target == evo::HandTarget::camp;
+}
+
+struct EdgeOfCamp {
+    Vec2 center, clicked;
+};
+
+std::optional<EdgeOfCamp> bring_edge_of_camp(Window &seen, Vec2 pixel) {
+    const auto &world = seen.application().world();
+    const float reach = 0.95f * world.settings().camp_radius;
+    for (const auto &camp : world.camps())
+        for (const Vec2 way : {Vec2{0, 1}, Vec2{0, -1}, Vec2{1, 0}, Vec2{-1, 0}}) {
+            const Vec2 clicked = camp.center + way * reach;
+            seen.camera.position += clicked - seen.camera.screen_to_world(pixel);
+            seen.frames(1);
+            if (hits_camp(seen, pixel) && !kinetra::ui::Rect{{}, seen.camera.viewport}.contains(
+                                              seen.camera.world_to_screen(camp.center)))
+                return EdgeOfCamp{camp.center, clicked};
+        }
+    return std::nullopt;
+}
+
+void look_close(Window &seen, const evo::Creature &creature) {
+    auto &application = seen.application();
+    application.follow(creature.id);
+    let_camera_go(seen);
+    seen.camera.pixels_per_unit =
+        evo::creature_zoom(application.world().settings(), creature, seen.camera.viewport);
+    seen.frames(1);
+}
+}
+
+TEST_CASE("close by, a click, a right click, a tap and a hold on the edge of a camp open its menu though its "
+          "center lies outside the window, also at the window's own edge (#694)") {
+    for (const auto &screen : {screens[0], screens[2]}) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::open_world, screen);
+        auto &application = seen.application();
+        application.map_folded = true;
+        const auto &world = application.world();
+        look_close(seen, world.creatures().front());
+        const auto chosen = world.creatures().front().id;
+        for (const float across : {0.5f, 0.f})
+            for (const bool selects : {false, true}) {
+                CAPTURE(across);
+                CAPTURE(selects);
+                const Vec2 pixel{screen.viewport.x * across, screen.viewport.y * 0.5f};
+                const auto edge = bring_edge_of_camp(seen, pixel);
+                REQUIRE(edge.has_value());
+                application.follow(chosen);
+                let_camera_go(seen);
+                const auto stands = seen.camera.position;
+                if (selects)
+                    seen.press(pixel);
+                else
+                    open_hand(*seen.session, seen.input, seen.camera, pixel);
+                REQUIRE(hand_open(*seen.session));
+                CHECK(seen.sees("evo.hand.wood"));
+                CHECK((application.chosen() == nullptr) == selects);
+                CHECK(seen.camera.position == stands);
+                close_hand(*seen.session, seen.input, seen.camera);
+            }
+    }
+}
+
+TEST_CASE("the menu of a camp works at the camp's own center wherever its ring was clicked, a second click "
+          "elsewhere in the ring closes it, and so does the view when the clicked place leaves it (#694)") {
+    for (const auto &screen : {screens[0], screens[2]}) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::open_world, screen);
+        auto &application = seen.application();
+        application.map_folded = true;
+        const auto &world = application.world();
+        look_close(seen, world.creatures().front());
+        const Vec2 pixel = screen.viewport * 0.5f;
+        const auto edge = bring_edge_of_camp(seen, pixel);
+        REQUIRE(edge.has_value());
+        const auto wood = [&] {
+            return std::ranges::find(world.camps(), edge->center, &evo::Camp::center)->stock;
+        };
+        const auto before = wood();
+        open_hand(*seen.session, seen.input, seen.camera, pixel);
+        REQUIRE(hand_open(*seen.session));
+        press_line(*seen.session, seen.input, seen.camera, "evo.hand.wood");
+        if (screen.touch)
+            press_line(*seen.session, seen.input, seen.camera, "evo.hand.wood");
+        CHECK_FALSE(wood() == before);
+
+        const auto menu = rect_of(*seen.session, "evo.hand.menu");
+        REQUIRE(menu.has_value());
+        std::optional<Vec2> elsewhere;
+        for (float turn = 0; turn < 24 && !elsewhere; ++turn) {
+            const Vec2 at = pixel + kinetra::rotated(Vec2{90, 0}, turn / 4);
+            if (hits_camp(seen, at))
+                elsewhere = at;
+        }
+        REQUIRE(elsewhere.has_value());
+        seen.press(*elsewhere);
+        CHECK_FALSE(hand_open(*seen.session));
+
+        open_hand(*seen.session, seen.input, seen.camera, pixel);
+        REQUIRE(hand_open(*seen.session));
+        seen.camera.position = edge->center;
+        seen.frames(1);
+        REQUIRE_FALSE(
+            kinetra::ui::Rect{{}, screen.viewport}.contains(seen.camera.world_to_screen(edge->clicked)));
+        CHECK_MESSAGE(!hand_open(*seen.session), "the camp's center in view does not keep it open");
+    }
+}
+
+TEST_CASE("a click on another camp while one's menu is open opens that one's, and its lines work there "
+          "(#694)") {
+    for (const auto &screen : {screens[0], screens[2]}) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::open_world, screen);
+        auto &application = seen.application();
+        application.map_folded = true;
+        const auto &camps = application.world().camps();
+        const evo::Camp *one = nullptr, *other = nullptr;
+        for (const auto &first : camps)
+            for (const auto &second : camps)
+                if (&first != &second && (!one || kinetra::distance(first.center, second.center) <
+                                                      kinetra::distance(one->center, other->center))) {
+                    one = &first;
+                    other = &second;
+                }
+        REQUIRE(one != nullptr);
+        const float apart = kinetra::distance(one->center, other->center);
+        seen.camera.pixels_per_unit = 0.7f * std::min(screen.viewport.x, screen.viewport.y) / apart;
+        seen.camera.position = (one->center + other->center) / 2;
+        seen.frames(1);
+        const Vec2 there = seen.camera.world_to_screen(one->center),
+                   here = seen.camera.world_to_screen(other->center);
+        REQUIRE(hits_camp(seen, there));
+        REQUIRE(hits_camp(seen, here));
+        const auto wood_of_one = one->stock, wood_of_other = other->stock;
+        seen.press(there);
+        const auto first = rect_of(*seen.session, "evo.hand.menu");
+        REQUIRE(first.has_value());
+        REQUIRE_FALSE(first->contains(here));
+        seen.press(here);
+        const auto second = rect_of(*seen.session, "evo.hand.menu");
+        REQUIRE(second.has_value());
+        CHECK_FALSE(*second == *first);
+        press_line(*seen.session, seen.input, seen.camera, "evo.hand.wood");
+        if (screen.touch)
+            press_line(*seen.session, seen.input, seen.camera, "evo.hand.wood");
+        CHECK(one->stock == wood_of_one);
+        CHECK_FALSE(other->stock == wood_of_other);
+    }
+}
+
+TEST_CASE("the menu of a camp stays while the camp stands and closes when its last inhabitant is gone "
+          "(#694)") {
+    auto settings = evo::testing::bare(2, 0);
+    settings.settling = true;
+    settings.material_per_second = 4;
+    settings.sense.radii = 64;
+    settings.rest_cost = settings.speed_cost = 0;
+    settings.lifespan = 60;
+    evo::World world(settings, 2, std::vector<evo::Founder>{{evo::testing::chaser(), 2}});
+    while (world.camps().empty() && world.seconds() < 50)
+        world.tick();
+    REQUIRE_FALSE(world.camps().empty());
+    while (world.seconds() < 55)
+        world.tick();
+    Window seen(evo::create_session(std::move(world), std::make_shared<kinetra_lab::GuideMemory>()),
+                screens[0]);
+    auto &application = seen.application();
+    REQUIRE_FALSE(application.world().camps().empty());
+    const Vec2 center = application.world().camps().front().center;
+    seen.camera.position = center;
+    seen.frames(1);
+    open_hand(*seen.session, seen.input, seen.camera, screens[0].viewport * 0.5f);
+    REQUIRE(seen.sees("evo.hand.wood"));
+    const auto stands = [&] {
+        return std::ranges::count(application.world().camps(), center, &evo::Camp::center) == 1;
+    };
+    application.time().set_paused(false);
+    for (int frame = 0; frame < 60 * 20 && stands(); ++frame) {
+        CAPTURE(frame);
+        REQUIRE(hand_open(*seen.session));
+        seen.frames(1);
+    }
+    REQUIRE_FALSE(stands());
+    REQUIRE_FALSE(application.ended());
+    CHECK_FALSE(hand_open(*seen.session));
+}
+
+TEST_CASE("the menu closes when a creature's name is typed, and stays closed after it (#694)") {
+    Window seen(evo::Configuration::meadow, screens[0]);
+    seen.application().set_view(evo::View::lab);
+    seen.application().rules_open = false;
+    seen.press_creature();
+    REQUIRE(hand_open(*seen.session));
+    seen.press("evo.lab.rename");
+    REQUIRE(seen.sees("evo.brain.naming"));
+    CHECK_FALSE(hand_open(*seen.session));
+    seen.input.press(kinetra::Key::escape);
+    seen.frames();
+    REQUIRE_FALSE(seen.sees("evo.brain.naming"));
+    CHECK_FALSE(hand_open(*seen.session));
+}
+
+TEST_CASE("on a phone every line of the menu is as high as a finger needs, at any density of the screen "
+          "(#694)") {
+    for (const float density : {1.f, 2.f, 3.f})
+        for (const Vec2 points : {Vec2{390, 844}, Vec2{844, 390}}) {
+            CAPTURE(density);
+            CAPTURE(points.x);
+            auto session =
+                session_of(evo::Configuration::open_world, std::make_shared<kinetra_lab::GuideMemory>());
+            auto &application = session->application();
+            application.time().set_paused(true);
+            application.set_view(evo::View::lab);
+            application.rules_open = false;
+            application.map_folded = true;
+            auto camera = window(points * density);
+            SyntheticInput input;
+            const auto frames = [&](int count, double seconds) {
+                for (int frame = 0; frame < count; ++frame) {
+                    auto shown = input.next_frame();
+                    shown.density = density;
+                    session->advance(seconds, shown, camera);
+                }
+            };
+            frames(1, 0.1);
+            const Vec2 at = camera.viewport * 0.5f;
+            camera.position += application.world().camps().front().center - camera.screen_to_world(at);
+            input.touch_down(1, at);
+            frames(6, 0.1);
+            input.touch_up(1);
+            frames(1, 0.1);
+            const auto menu = rect_of(*session, "evo.hand.menu");
+            REQUIRE(menu.has_value());
+            CHECK(inside(*menu, {{}, camera.viewport}));
+            for (const auto card : {"evo.hand.food", "evo.hand.wood", "evo.hand.stone", "evo.hand.fire"}) {
+                CAPTURE(card);
+                const auto line = rect_of(*session, card);
+                REQUIRE(line.has_value());
+                CHECK(line->size.y >= kinetra::min_touch_target * density);
+                CHECK(inside(*line, *menu));
+            }
+        }
+}
+
+TEST_CASE("in explain mode a finger on a line of the menu lights it and uses nothing, and a click still uses "
+          "it (#694, #1203)") {
+    for (const auto &screen : {screens[0], screens[2]}) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::open_world, screen);
+        auto &application = seen.application();
+        application.map_folded = true;
+        const Vec2 spot = screen.viewport * 0.4f;
+        seen.camera.position +=
+            application.world().camps().front().center - seen.camera.screen_to_world(spot);
+        open_hand(*seen.session, seen.input, seen.camera, spot);
+        REQUIRE(seen.sees("evo.hand.wood"));
+        seen.press(help_button);
+        REQUIRE(seen.session->explaining());
+        REQUIRE(hand_open(*seen.session));
+        if (!screen.touch) {
+            press_line(*seen.session, seen.input, seen.camera, "evo.hand.food");
+            CHECK(application.touched().size() == 1);
+            continue;
+        }
+        for (int tap = 0; tap < 2; ++tap)
+            for (const auto card : {"evo.hand.food", "evo.hand.wood"})
+                for (int again = 0; again < 2; ++again) {
+                    CAPTURE(card);
+                    press_line(*seen.session, seen.input, seen.camera, card);
+                    CHECK(application.touched().empty());
+                    REQUIRE(hand_open(*seen.session));
+                }
+        seen.press(help_button);
+        REQUIRE_FALSE(seen.session->explaining());
+        press_line(*seen.session, seen.input, seen.camera, "evo.hand.wood");
+        REQUIRE_MESSAGE(application.touched().size() == 1, "the finger had lit the line");
+        CHECK(application.touched().begin()->first == evo::HandTool::wood);
+    }
+}
+
+namespace {
+struct OverPanel {
+    Vec2 at;
+    evo::HandTool tool{};
+};
+
+using Rects = std::vector<kinetra::ui::Rect>;
+
+std::vector<OverPanel> lines_over(const Window &seen, const Rects &targets) {
+    std::vector<OverPanel> found;
+    for (const auto tool : evo::hand_tools)
+        for (const auto &target : targets) {
+            const auto line = rect_of(*seen.session, evo::hand_tool_card(tool, true));
+            if (!line)
+                continue;
+            const Vec2 low{std::max(line->left(), target.left()), std::max(line->top(), target.top())};
+            const Vec2 high{std::min(line->right(), target.right()),
+                            std::min(line->bottom(), target.bottom())};
+            if (high.x - low.x > 2 && high.y - low.y > 2)
+                found.push_back({(low + high) / 2, tool});
+        }
+    return found;
+}
+
+struct Panels {
+    std::vector<float> rules;
+    bool statistics{}, folded{}, locked{};
+    std::optional<bool> open;
+    std::optional<std::uint32_t> chosen;
+    evo::LabTab tab{};
+    Vec2 camera;
+    bool operator==(const Panels &) const = default;
+};
+
+Panels panels_of(const Window &seen) {
+    const auto &application = seen.session->application();
+    Panels panels{{},
+                  application.statistics,
+                  application.map_folded,
+                  application.camera_locked(),
+                  application.rules_open,
+                  std::nullopt,
+                  application.lab_tab,
+                  seen.camera.position};
+    if (application.chosen())
+        panels.chosen = application.chosen()->id;
+    for (const auto rule : evo::live_rules)
+        panels.rules.push_back(application.rule(rule));
+    return panels;
+}
+
+std::size_t press_lines_over(Window &seen, const std::vector<Vec2> &things, bool chosen,
+                             const std::function<Rects()> &targets) {
+    auto &application = seen.application();
+    const auto &world = application.world();
+    const auto uses = [&](evo::HandTool tool) {
+        std::uint64_t used = 0;
+        for (const auto &[each, count] : application.touched())
+            used += each == tool ? count : 0;
+        return used;
+    };
+    std::set<evo::HandTool> pressed;
+    const auto places = free_places(seen);
+    for (const Vec2 thing : things)
+        for (const Vec2 at : places) {
+            application.clear_selection();
+            if (chosen)
+                application.follow(world.creatures().front().id);
+            let_camera_go(seen);
+            close_hand(*seen.session, seen.input, seen.camera);
+            seen.camera.position += thing - seen.camera.screen_to_world(at);
+            seen.frames(1);
+            open_hand(*seen.session, seen.input, seen.camera, at);
+            const auto lines = lines_over(seen, targets());
+            for (const auto &[line, tool] : lines) {
+                if (pressed.contains(tool) || !hand_open(*seen.session))
+                    continue;
+                CAPTURE(evo::hand_tool_label(tool));
+                CAPTURE(line.x);
+                CAPTURE(line.y);
+                const auto before = panels_of(seen);
+                CHECK(uses(tool) == 0);
+                seen.press(line);
+                if (seen.touch && uses(tool) == 0)
+                    seen.press(line);
+                CHECK(uses(tool) > 0);
+                CHECK(panels_of(seen) == before);
+                pressed.insert(tool);
+            }
+            if (!lines.empty())
+                break;
+        }
+    return pressed.size();
+}
+
+struct Beneath {
+    std::string_view card;
+    Screen screen;
+    bool lab{}, statistics{}, chosen{}, brain{}, folded{}, camp_only{};
+};
+
+void check_lines_over(const Beneath &beneath) {
+    CAPTURE(beneath.card);
+    CAPTURE(beneath.screen.viewport.x);
+    CAPTURE(beneath.screen.touch);
+    Window seen(evo::Configuration::open_world, beneath.screen);
+    auto &application = seen.application();
+    application.set_view(beneath.lab ? evo::View::lab : evo::View::play);
+    application.statistics = beneath.statistics;
+    application.debug = beneath.brain;
+    application.map_folded = beneath.folded;
+    application.rules_open = true;
+    if (beneath.chosen)
+        application.follow(application.world().creatures().front().id);
+    seen.camera.pixels_per_unit = 60;
+    seen.frames();
+    const auto &world = application.world();
+    const auto cold =
+        std::ranges::find_if(world.camps(), [](const evo::Camp &camp) { return camp.hearth && !camp.fire; });
+    REQUIRE(cold != world.camps().end());
+    std::vector<Vec2> things{cold->center};
+    if (!beneath.camp_only)
+        things.push_back(world.bounds().max - Vec2{6, 6});
+    const auto pressed = press_lines_over(seen, things, beneath.chosen, [&] {
+        Rects targets;
+        for (const auto &entry : seen.session->explained().entries())
+            if (!entry.world && entry.card == beneath.card)
+                targets.push_back(entry.rect);
+        return targets;
+    });
+    CHECK(pressed > 0);
+}
+}
+
+TEST_CASE(
+    "a line of the menu that lies over the statistics sheet works by mouse and by finger, and the sheet "
+    "gets nothing (#694)") {
+    check_lines_over({"evo.hud.statistics", {{844, 390}, true}, true, true, false, false, true});
+    check_lines_over({"evo.hud.statistics", {{844, 390}, false}, true, true, true, true, true});
+}
+
+TEST_CASE(
+    "a line of the menu that lies over a slider of the rules works by mouse and by finger, and moves no "
+    "slider (#694)") {
+    check_lines_over({"evo.lab.rule_food", {{800, 600}, false}, true, false, true, false, false});
+    check_lines_over({"evo.lab.rule_food", {{640, 480}, true}, true, false, false, false, true});
+}
+
+TEST_CASE("a line of the menu that lies over the map or a creature's panel works, and the panel gets nothing "
+          "(#694)") {
+    check_lines_over({"evo.hud.map", {{844, 390}, true}, true, false, true, true, false});
+    check_lines_over({"evo.lab.panel", {{800, 600}, false}, true, true, true, false, true});
+}
+
+TEST_CASE("a line of the menu that lies over a creature's whole brain works, and the brain gets nothing "
+          "(#694)") {
+    check_lines_over({"evo.brain.panel", {{800, 600}, false}, true, false, true, true, false});
+    check_lines_over({"evo.brain.panel", {{390, 844}, true}, false, false, true, true, true});
+}
+
+TEST_CASE("a line of the menu works by finger while a thumb rests on the phone's round button (#694)") {
+    Window seen(evo::Configuration::open_world, {{390, 844}, true});
+    seen.frames();
+    const auto map = rect_of(*seen.session, "evo.hud.map");
+    REQUIRE(map);
+    std::optional<kinetra::ui::Rect> button;
+    for (const auto &entry : seen.session->explained().entries())
+        if (!entry.world && entry.card == "evo.hud.next_group" && !overlap(entry.rect, *map))
+            button = entry.rect;
+    REQUIRE(button);
+    seen.input.touch_down(5, button->center());
+    seen.frames(2);
+    seen.application().clear_selection();
+    let_camera_go(seen);
+    open_hand(*seen.session, seen.input, seen.camera, {260, 420});
+    REQUIRE(hand_open(*seen.session));
+    const auto line = rect_of(*seen.session, "evo.hand.food");
+    REQUIRE(line);
+    seen.press(line->center());
+    CHECK(seen.application().touched().size() == 1);
+    seen.input.touch_up(5);
+    seen.frames(1);
+}
+
+TEST_CASE("a line of the menu that lies over a phone's round button works, and the button gets nothing "
+          "(#694)") {
+    check_lines_over({"evo.hud.next_group", {{640, 480}, true}, true, true, true, true, true, true});
+}
+
+TEST_CASE(
+    "the menu keeps clear of the open debug menu, steps aside when that opens over it, and lies over it "
+    "only where no place is left (#694)") {
+    for (const Screen screen : {Screen{{1280, 800}, false}, Screen{{800, 600}, false},
+                                Screen{{640, 480}, false}, Screen{{390, 844}, true}}) {
+        CAPTURE(screen.viewport.x);
+        Window seen(evo::Configuration::open_world, screen);
+        auto &application = seen.application();
+        application.debug = true;
+        application.map_folded = true;
+        seen.frames();
+        const auto check = [&] {
+            const auto menu = rect_of(*seen.session, "evo.hand.menu"),
+                       debug = rect_of(*seen.session, "evo.menu.panel");
+            REQUIRE(menu.has_value());
+            REQUIRE(debug.has_value());
+            if (overlap(*menu, *debug))
+                CHECK_FALSE(room_left(seen, menu->size, open_panels(seen)));
+            else
+                CHECK(inside(*menu, {{}, screen.viewport}));
+            return !overlap(*menu, *debug);
+        };
+        seen.press("evo.settings.debug_button");
+        REQUIRE(seen.sees("evo.menu.panel"));
+        const auto places = free_places(seen);
+        REQUIRE_FALSE(places.empty());
+        const auto debug = rect_of(*seen.session, "evo.menu.panel");
+        int clear = 0;
+        for (const Vec2 at : {places.front(), places[places.size() / 2], places.back()}) {
+            CAPTURE(at.x);
+            CAPTURE(at.y);
+            close_hand(*seen.session, seen.input, seen.camera);
+            open_hand(*seen.session, seen.input, seen.camera, at);
+            clear += check();
+        }
+        if (screen.viewport.x > 1000)
+            CHECK(clear == 3);
+        seen.press("evo.settings.debug_button");
+        REQUIRE_FALSE(seen.sees("evo.menu.panel"));
+        close_hand(*seen.session, seen.input, seen.camera);
+        const Vec2 beside{debug->right() + 20, debug->center().y};
+        if (on_screen_ui(seen, beside) || beside.x > screen.viewport.x)
+            continue;
+        open_hand(*seen.session, seen.input, seen.camera, beside);
+        REQUIRE(hand_open(*seen.session));
+        seen.press("evo.settings.debug_button");
+        REQUIRE(seen.sees("evo.menu.panel"));
+        check();
     }
 }
 

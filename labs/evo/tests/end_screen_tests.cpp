@@ -678,6 +678,35 @@ TEST_CASE("no input reaches the world or the hand behind the card (#1206)") {
     CHECK(play.camera.position == position);
 }
 
+TEST_CASE("the hand's menu closes when the run ends, and stays closed behind the card and after it (#694)") {
+    Play play;
+    play.frames(1);
+    auto &application = play.session->application();
+    application.ups = 600;
+    bool open = false;
+    for (int frame = 0; frame < 3000 && !application.run_end(); ++frame) {
+        if (!evo::testing::hand_open(*play.session)) {
+            play.input.move_to({900, 150}).click(MouseButton::right);
+            play.frames(1);
+        }
+        open = evo::testing::hand_open(*play.session);
+        play.frames(1);
+    }
+    REQUIRE(application.run_end());
+    REQUIRE(open);
+    REQUIRE_FALSE(play.session->end_screen());
+    CHECK_FALSE(evo::testing::hand_open(*play.session));
+    application.ups = evo::Application::real_time_ups;
+    for (int frame = 0; frame < 120 && !play.session->end_screen(); ++frame)
+        play.frames(1);
+    REQUIRE(play.session->end_screen());
+    play.frames(40);
+    play.input.move_to(play.button("evo.end.lab").center()).click();
+    play.frames(2);
+    REQUIRE_FALSE(play.session->end_screen());
+    CHECK_FALSE(evo::testing::hand_open(*play.session));
+}
+
 TEST_CASE("the settings open over the card, and neither they nor the guide start a new run (#1206)") {
     Play play;
     play.to_open_card();

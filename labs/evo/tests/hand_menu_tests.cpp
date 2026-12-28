@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <optional>
 #include <random>
+#include <utility>
 #include <vector>
 
 using evo::HandTarget;
@@ -114,6 +115,54 @@ TEST_CASE("whatever panels are open, the menu covers none of them while any plac
     }
     CHECK(crowded > 0);
     CHECK(crowded < 300);
+}
+
+TEST_CASE(
+    "where no free place is left the menu covers as few panels, and as little of them, as it can without "
+    "lying over its own place (#694)") {
+    constexpr float step = 8, gap = 6;
+    std::mt19937 random(1840);
+    const auto between = [&](float low, float high) {
+        return std::uniform_real_distribution<float>(low, high)(random);
+    };
+    const auto covered = [](const Rect &box, const evo::HandMenuRoom &room, float around) {
+        std::pair<int, float> covers;
+        for (const auto &taken : room.taken) {
+            const auto panel = kinetra::ui::inset(taken, -around);
+            const float wide = std::min(box.right(), panel.right()) - std::max(box.left(), panel.left());
+            const float high = std::min(box.bottom(), panel.bottom()) - std::max(box.top(), panel.top());
+            if (wide > 0 && high > 0) {
+                ++covers.first;
+                covers.second += wide * high;
+            }
+        }
+        return covers;
+    };
+    const Vec2 whole{200, 140};
+    const Rect area{{6, 30}, {628, 444}};
+    int crowded = 0;
+    for (int round = 0; round < 300; ++round) {
+        CAPTURE(round);
+        evo::HandMenuRoom room{area, {}};
+        const int panels = std::uniform_int_distribution(3, 8)(random);
+        for (int panel = 0; panel < panels; ++panel)
+            room.taken.push_back({{between(0, 540), between(0, 380)}, {between(60, 400), between(60, 300)}});
+        const Vec2 anchor{between(6, 634), between(30, 474)};
+        const Rect box{evo::hand_menu_corner(whole, anchor, 40, room), whole};
+        const auto covers = covered(box, room, 0);
+        if (covers.first == 0)
+            continue;
+        ++crowded;
+        auto least = covers;
+        for (float x = area.left(); x + whole.x <= area.right(); x += step)
+            for (float y = area.top(); y + whole.y <= area.bottom(); y += step)
+                if (const Rect other{{x, y}, whole}; !other.contains(anchor))
+                    least = std::min(least, covered(other, room, gap));
+        CHECK_FALSE(box.contains(anchor));
+        CHECK(covers.first == least.first);
+        CHECK(covers.second <= least.second + 1);
+    }
+    CHECK(crowded > 50);
 }
 
 TEST_CASE("the menu opens to the right of its place, and to the left where the window ends (#694)") {
@@ -243,6 +292,7 @@ TEST_CASE(
     CHECK(evo::place_of(application, its_camp) == camp.center);
     CHECK_FALSE(evo::place_of(application, {HandTarget::creature, {}, 100'000}));
     CHECK_FALSE(evo::place_of(application, {HandTarget::camp, far}));
+    CHECK(at(camp.center + Vec2{0, 1.5f}) == at(camp.center + Vec2{1.5f, 0}));
 }
 
 TEST_CASE("from afar a click hits the light of a camp as wide as it is drawn, and no creature that is not "
@@ -279,6 +329,53 @@ TEST_CASE("from afar a click hits the light of a camp as wide as it is drawn, an
     }
     camera.position = body;
     CHECK(at(camera.viewport / 2 + Vec2{evo::fire_light_pixels, 0}).target == HandTarget::ground);
+}
+
+TEST_CASE("from afar a click between the lights of two camps hits the nearest one (#694, #630)") {
+    evo::Application application(evo::stored_open_world());
+    const auto camps = application.world().camps();
+    REQUIRE(camps.size() > 1);
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = 0.2f;
+    evo::TerrainLook look;
+    const float beside = application.world().settings().camp_radius + 0.5f;
+    int shared = 0;
+    for (const auto &camp : camps) {
+        const Vec2 floor = camp.center + Vec2{beside, 0};
+        camera.position = floor;
+        const auto thing =
+            evo::thing_at(application, look, kinetra::SceneCamera{camera, {}}, camera.viewport / 2);
+        REQUIRE(thing.target == HandTarget::camp);
+        CHECK(thing.place == camp.center);
+        shared += static_cast<int>(std::ranges::count_if(camps, [&](const evo::Camp &other) {
+            return kinetra::distance(other.center, floor) <=
+                   camera.world_length(evo::camp_light_reach(other.fire));
+        }));
+    }
+    CHECK(shared > static_cast<int>(camps.size()));
+}
+
+TEST_CASE(
+    "a closed world draws no lights, so a click beside a camp hits the ground from any distance (#694)") {
+    auto world = evo::testing::craftsmen();
+    for (int tick = 0; tick < 60 * 600 && world.camps().empty(); ++tick)
+        world.tick();
+    const evo::Application application(std::move(world));
+    REQUIRE_FALSE(application.world().open_terrain());
+    REQUIRE_FALSE(application.world().camps().empty());
+    const Vec2 center = application.world().camps().front().center;
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    camera.pixels_per_unit = 0.2f;
+    camera.position = center + Vec2{2 * application.world().settings().camp_radius, 0};
+    evo::TerrainLook look;
+    const auto at = [&](Vec2 pixel) {
+        return evo::thing_at(application, look, kinetra::SceneCamera{camera, {}}, pixel).target;
+    };
+    CHECK(at(camera.world_to_screen(center)) != HandTarget::ground);
+    CHECK(at(camera.world_to_screen(center + Vec2{0, 3 * application.world().settings().camp_radius})) ==
+          HandTarget::ground);
 }
 
 TEST_CASE("the menu of what was clicked lights a tool it has, also after a switch from LAB to PLAY (#694)") {

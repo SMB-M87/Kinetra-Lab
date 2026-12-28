@@ -110,7 +110,6 @@ kinetra_evo_explain:switching with TAB leaves Evo's run as it was, tick for tick
 kinetra_evo_explain:the card of a camp's thing and of a creature tells its own live values in every view
 kinetra_evo_explain:the chronicle's feed sorts named births and deaths between the world's own events, newest first, and keeps the last five (#637)
 kinetra_evo_explain:the curve ends at who lives now, reaches its top at the peak, and a loaded world says how far back it knows (#1071)
-kinetra_evo_explain:the hand's menu opens over no panel and inside the window, on every screen, in PLAY and LAB, with STATS, the map, a creature's panel and a whole brain open, except where STATS fills a low window (#694, #1229)
 kinetra_evo_explain:the ladder's words fit their columns, EARLIER beside a generation too (#1206)
 kinetra_evo_explain:the overlays' legend keeps the height of its title and a row where LAB's SEE row reaches into its column, with every overlay on and the statistics open, and the SEE row above it still takes a press on each of its buttons (#1229, #1202)
 kinetra_evo_explain:the statistics keep every part readable, inside the sheet and clear of each other for any count, in PLAY and LAB, from a small phone to a large window (#1237, #1071)

@@ -1407,6 +1407,7 @@ TEST_CASE(
     "the menu of a camp lights its hearth in the window, dims FIRE while the fire burns, and gives it food "
     "(#628, #694)") {
     kinetra::Runtime runtime("Evo hand", 1280, 800);
+    runtime.reader().read_back(true);
     auto session = evo::create_session(evo::stored_open_world());
     auto &application = session->application();
     application.set_view(evo::View::lab);
@@ -1427,6 +1428,19 @@ TEST_CASE(
                                card);
         session->render(runtime);
     };
+    const auto fire_filled = [&](kinetra::Color color) {
+        const auto line = kinetra_lab::testing::rect_of(*session, "evo.hand.fire");
+        REQUIRE(line.has_value());
+        return has_color(runtime, line->corner + Vec2{5, 5}, line->corner + Vec2{7, 7}, color);
+    };
+    const auto &theme = kinetra::ui::overlay_theme(runtime);
+    const auto flame = evo::hand_tool_color(theme, evo::HandTool::fire), dim = theme.colors.border;
+    evo::testing::open_hand(*session, input, runtime.camera, runtime.camera.world_to_screen(cold->center));
+    input.move_to(kinetra_lab::testing::rect_of(*session, "evo.hand.fire").value().center());
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    CHECK(fire_filled(flame));
+    CHECK_FALSE(fire_filled(dim));
     use_hand("evo.hand.fire");
     CHECK(cold->fire);
     CHECK(world.tally().hand_fires == 1);
@@ -1436,6 +1450,8 @@ TEST_CASE(
     use_hand("evo.hand.fire");
     CHECK(world.tally().hand_fires == 1);
     CHECK(evo::testing::hand_open(*session));
+    CHECK_FALSE(fire_filled(flame));
+    CHECK(fire_filled(dim));
     evo::testing::press_line(*session, input, runtime.camera, "evo.hand.food");
     CHECK_FALSE(application.selected());
     CHECK(world.tally().hand_fires == 1);
@@ -2440,9 +2456,31 @@ TEST_CASE(
     session->render(runtime);
     CHECK_FALSE(drawn_in(300, 0, 4));
     CHECK_FALSE(drawn_in(15, right - 100, right));
+    const auto edge = [&] {
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        std::vector<std::array<std::uint8_t, 4>> pixels;
+        for (float x = 0; x < 4; ++x)
+            pixels.push_back(
+                frame.pixel(static_cast<int>((x + 0.5f) * scale), static_cast<int>(300 * scale)));
+        return pixels;
+    };
+    const auto bare = edge();
 
     evo::testing::open_hand(*session, input, runtime.camera, {640, 500});
     REQUIRE(evo::testing::hand_open(*session));
+    session->render(runtime);
+    CHECK_MESSAGE(edge() == bare, "no band while another line is lit");
+    input.move_to(kinetra_lab::testing::rect_of(*session, "evo.hand.drought").value().center());
+    session->advance(0, input.next_frame(), runtime.camera);
+    session->render(runtime);
+    if (evo::drought_look == evo::DroughtLook::frame) {
+        const auto lit = edge();
+        CHECK(lit[0] != bare[0]);
+        CHECK(lit[1] != bare[1]);
+        CHECK(lit[2] == bare[2]);
+        CHECK(lit[3] == bare[3]);
+    }
     evo::testing::press_line(*session, input, runtime.camera, "evo.hand.drought");
     REQUIRE(application.world().drought_ticks() > 0);
     CHECK_FALSE(evo::testing::hand_open(*session));
@@ -2452,6 +2490,35 @@ TEST_CASE(
         CHECK(drawn_in(300, 0, 4));
         CHECK(drawn_in(300, right - 4, right));
     }
+}
+
+TEST_CASE("the bar of levels that gives way to the hand's menu is not drawn beside it (#694, #630)") {
+    kinetra::Runtime runtime("Evo bar", 844, 390);
+    runtime.reader().read_back(true);
+    auto session = evo::create_session(evo::stored_open_world());
+    auto &application = session->application();
+    application.set_view(evo::View::lab);
+    application.time().set_paused(true);
+    application.rules_open = application.map_folded = false;
+    kinetra::SyntheticInput input;
+    REQUIRE(runtime.poll(false));
+    evo::testing::wake_touch(*session, input, runtime.camera, runtime.camera.viewport / 2);
+    application.follow(application.world().creatures().front().id);
+    kinetra_lab::testing::run(*session, input, runtime.camera, 2);
+    const auto bar = kinetra_lab::testing::rect_of(*session, "evo.zoom.bar");
+    REQUIRE(bar);
+    const auto shown = [&] {
+        session->render(runtime);
+        return has_color(runtime, {bar->left(), bar->bottom() - 8}, {bar->left() + 1, bar->bottom() - 4},
+                         runtime.theme().colors.border);
+    };
+    CHECK(shown());
+    evo::testing::open_hand(*session, input, runtime.camera, {700, 100});
+    const auto menu = kinetra_lab::testing::rect_of(*session, "evo.hand.menu");
+    REQUIRE(menu);
+    REQUIRE_FALSE(kinetra_lab::testing::rect_of(*session, "evo.zoom.bar"));
+    REQUIRE(menu->bottom() < bar->bottom() - 8);
+    CHECK_FALSE(shown());
 }
 
 TEST_CASE(
