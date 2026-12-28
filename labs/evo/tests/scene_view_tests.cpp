@@ -2005,6 +2005,39 @@ TEST_CASE("in every view BONDS joins a parent and its child in gold, and draws n
     }
 }
 
+TEST_CASE("the lines of BONDS fade with the creatures and are gone at WORLD, in every view (#638)") {
+    Window window;
+    const auto friends = evo::testing::family_and_friends(true, 12, true);
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        Played played(friends, view);
+        played.pause();
+        auto &application = played.application();
+        application.set_view(evo::View::lab);
+        const auto strongest = [&](float zoom) {
+            played.look_at({1, 1}, zoom);
+            const auto without = played.picture(window.runtime);
+            application.toggle(evo::SeeLayer::bonds);
+            const auto with = played.picture(window.runtime);
+            application.toggle(evo::SeeLayer::bonds);
+            int most = 0;
+            for (std::size_t y = 100; y < 600; ++y)
+                for (std::size_t x = 420; x < 860; ++x)
+                    for (std::size_t part = 0; part < 3; ++part) {
+                        const auto at = 4 * (y * std::size_t(desktop.x) + x) + part;
+                        most = std::max(most, std::abs(int(with[at]) - int(without[at])));
+                    }
+            return most;
+        };
+        const int whole = strongest(evo::creatures_whole_zoom),
+                  faint = strongest(evo::creatures_gone_zoom * 1.2f);
+        CHECK(whole > 60);
+        CHECK(faint > 0);
+        CHECK(2 * faint < whole);
+        CHECK(strongest(evo::creatures_gone_zoom) == 0);
+    }
+}
+
 TEST_CASE(
     "from afar the tribes' land lies in their colors over the open world, and is gone at a camp, in every "
     "view (#630)") {

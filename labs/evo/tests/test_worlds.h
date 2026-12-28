@@ -231,8 +231,12 @@ inline World with_a_birth(WorldSettings settings = calm(1, 2)) {
     return with_energy(world, 0, settings.breed_energy * 1.1f);
 }
 
-inline World family_and_friends(bool bonds = true, int seconds = 12) {
+inline World family_and_friends(bool bonds = true, int seconds = 12, bool open = false) {
     auto settings = calm(3, 4);
+    if (open) {
+        settings.habitat = Habitat::open;
+        settings.half_extents = {32, 32};
+    }
     settings.bodies = false;
     settings.mutation_chance = 0;
     settings.bonds.on = bonds;
