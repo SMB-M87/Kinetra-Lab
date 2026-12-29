@@ -598,7 +598,7 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
         self.assertGreaterEqual(len(sanitizer_entries()), 2)
 
     def test_a_full_build_fits_its_cache_and_the_small_ones_keep_the_small_one(self) -> None:
-        full_build_in_mb = {**dict.fromkeys(sanitizer_entries(), 290), "coverage": 282,
+        full_build_in_mb = {**dict.fromkeys(sanitizer_entries(), 290), "coverage": 331,
                             **dict.fromkeys(build_entries(), 100)}
         self.assertLessEqual(set(full_build_in_mb), set(main_linux_entries()))
         size = workflow()["jobs"]["linux"]["env"]["CCACHE_MAXSIZE"]
