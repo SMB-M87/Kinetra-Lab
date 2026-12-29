@@ -13,10 +13,10 @@ take() {
     shift 2
     asked "$name" || return 0
     local fifo="$dir/$name.fifo"
-    rm -f "$fifo"
+    rm -f "$fifo" "$dir/$name.mp4"
     mkfifo "$fifo"
     ffmpeg -y -hide_banner -loglevel error -f image2pipe -framerate 30 -vcodec pam -i "$fifo" \
-        -c:v libx264 -preset veryfast -crf 14 -pix_fmt yuv420p "$dir/$name.mp4" &
+        -c:v libx264 -preset veryfast -crf 14 -pix_fmt yuv420p -f mp4 "$dir/$name.mp4.part" &
     local encoder=$!
     if ! EVO_FILM="fps=30 $spec track=$dir/$name.jsonl" EVO_CAMERA="${cameras[$name]:-}" \
         "$bin" "$@" --record "$fifo" > "$dir/$name.log" 2>&1; then
@@ -25,6 +25,7 @@ take() {
         exit 1
     fi
     wait "$encoder"
+    mv "$dir/$name.mp4.part" "$dir/$name.mp4"
     rm "$fifo"
     echo "shot $name" >&2
 }
@@ -63,7 +64,7 @@ camera sixth "free=1 take=11:942"
 take sixth "follow=point at=0,0 zoom=0:200,60:200,300:13,700:10 speed=0:5195,10:5195,11:1,560:1,570:3,1015:3,1030:1,1077:1,1090:0.5 frames=1255" $line $real
 
 camera after "free=1 take=11:942"
-take after "follow=point at=-10,-5 zoom=0:44,970:44,1100:10,1420:10,2300:14 speed=0:5370,10:5370,11:1,975:1,1000:36,1416:36,1450:0.05,1500:0.05,1510:0.0167,1740:0.0167,1760:0.6 frames=2300" $line $real
+take after "follow=point at=-10,-5 zoom=0:44,1050:44,1184:10,1420:10,2300:14 speed=0:5370,10:5370,11:1,1054:1,1086:44.5,1416:44.5,1450:0.05,1500:0.05,1510:0.0167,1740:0.0167,1760:0.6 frames=2300" $line $real
 
 camera hand "lab=1 free=1 rules=1 click=12:87:1053,16:171:1053,33:1620:123 take=30:187 close=36 move=120:187:12:-1 go=240:19.8:7.8 flood=330:19.8:7.8"
 take hand "follow=point at=7,-2 zoom=0:48 speed=0:1455,10:1455,11:1 frames=600" $line $real
