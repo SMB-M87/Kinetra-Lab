@@ -84,7 +84,7 @@ Compiling everything takes long, so a program called ccache keeps what was compi
 
 Jobs that build the same thing share one cache, and only the first of them stores it: the parts of the [Linux build and of the sanitizers](Work-ci-jobs#linux), and those of each [Windows compiler](Work-ci-jobs#windows).
 
-`CCACHE_MAXSIZE` limits each cache. One that is smaller than the build throws files away before the next run can use them, and much of the project is then compiled again every time. A run also stores its new files beside the old ones, so the limit needs room above one full build. The sanitizers and coverage need 280 to 290 MB for a full build and may hold 400 MB. The full builds on Linux and Windows may hold 250 MB, the others 100 MB.
+`CCACHE_MAXSIZE` limits each cache. One that is smaller than the build throws files away before the next run can use them, and much of the project is then compiled again every time. A run also stores its new files beside the old ones, so the limit needs room above one full build. A full build of the sanitizers is about 290 MB and may hold 400 MB; one of coverage is about 330 MB and may hold 600 MB, room for the new files of several merges. The full builds on Linux and Windows may hold 250 MB, the others 100 MB.
 
 Tools that judge the code have a fixed version, so that a run today and one tomorrow say the same:
 

@@ -33,7 +33,7 @@ python3 tools/coverage/coverage_report.py --gcovr .venv-gcovr/bin/gcovr
 
 The first command builds the labs with counters in them and runs the tests, in `build-coverage/`. [gcovr](https://gcovr.com) then turns the counters into a report. Open `coverage-report/index.html`.
 
-The counters keep adding up. For a second report, build again or delete the `.gcda` files first; otherwise the old run is still counted.
+The counters keep adding up. For a second report, build again or delete the `.gcda` files first; otherwise the old run is still counted. When a test has left the coverage build, delete `build-coverage/` as a whole: building again does not remove that test's old counters.
 
 | Option | Effect | Default |
 | --- | --- | --- |
@@ -49,6 +49,8 @@ The counters keep adding up. For a second report, build again or delete the `.gc
 **Not the engine**: Kinetra counts its own code. Here it gets no counters and is optimized (`-O2`), because the tests spend most of their time in it. The labs' own code stays unoptimized, so that each line is counted as it is written. The preset asks for this with the CMake option `KINETRA_LAB_COVERAGE`. Compiler flags set for the whole build would reach the engine too.
 
 **The tests**: all that need no window, except three groups. The soak tests run long but reach no other code than shorter ones. The *gates*, tests that replay whole experiments, add almost nothing and take long. Evo's tests are of no use here while Evo is not counted. Together the last two took nearly half of the time for less than one percent of the lines. All of them still run elsewhere in CI.
+
+**What is built**: every program that one of these tests runs, but not Evo's own tests, since building them would only cost time. One of them is the exception: `control_tests.cpp` never runs here, yet it is the only file that compiles some of the shared code's counted lines. Without it those lines would drop out of the report.
 
 Branches that only exist for an exception, or that the compiler made up, are not counted.
 
@@ -68,8 +70,9 @@ python3 tools/coverage/step_budget.py --elapsed 1500 --limit-minutes 30 --ctest-
 
 | To | Change |
 | --- | --- |
-| Count another module | `MODULES` in `coverage_report.py`. For Evo, its tests must come back into the preset, and the step then needs more time |
+| Count another module | `MODULES` in `coverage_report.py`. For Evo, its tests must come back into the preset and into the build (`EXCLUDE_FROM_ALL` in `labs/evo/CMakeLists.txt`), and the step then needs more time |
 | Leave a test out | Give it the label `gate` beside `unit`, and compare the report before and after |
+| Leave a test program out of the build | `EXCLUDE_FROM_ALL` under `KINETRA_LAB_COVERAGE`, and compare the report's totals before and after: a test that never runs can still supply counted lines |
 | Change the time limit | `timeout-minutes` and `--limit-minutes` in `ci.yml`, together |
 | Change when it warns | `BUDGET_SHARE` in `step_budget.py` |
 | Take another gcovr | `GCOVR_VERSION` in `ci.yml` |
