@@ -1,6 +1,7 @@
 #include "evo/application.h"
 #include "evo/configuration.h"
 #include "evo/destination.h"
+#include "evo/hand_menu.h"
 #include "evo/newcomer.h"
 #include "evo/open_world.h"
 #include "evo/presentation/lab_view.h"
@@ -754,4 +755,122 @@ TEST_CASE("a click or a tap on each level lights that level on the bar, CREATURE
                   (evo::zoom_levels[level] == evo::ZoomLevel::creature));
         }
     }
+}
+
+TEST_CASE("over a camp a dot is the hand's target as far as it is drawn, beside it the camp is, and of two "
+          "dots the nearer one (#630)") {
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(view_name);
+        const auto stored = evo::stored_open_world();
+        const auto camp = stored.camps().front().center;
+        const auto &all = stored.creatures();
+        const auto grazer = static_cast<std::size_t>(
+            std::ranges::find(all, evo::Role::grazer, &evo::Creature::role) - all.begin());
+        const std::size_t other = grazer + 1;
+        auto moved = evo::testing::with_creature_at(stored, grazer, camp);
+        for (std::size_t index = 0; index < all.size(); ++index)
+            if (index != grazer)
+                moved = evo::testing::with_creature_at(
+                    moved, index,
+                    camp + (index == other ? Vec2{0.8f, 0} : Vec2{60, static_cast<float>(index)}));
+        Play play(std::move(moved), {1280, 800}, view);
+        auto &application = play.application();
+        play.camera.position = camp;
+        play.camera.pixels_per_unit = evo::region_zoom;
+        play.frames(1);
+        const kinetra::SceneCamera eye{play.camera, view};
+        const auto &creatures = application.world().creatures();
+        const auto dot = eye.screen(evo::dot_place(application, creatures[grazer]));
+        const auto beside = eye.screen(evo::dot_place(application, creatures[other]));
+        REQUIRE(dot);
+        REQUIRE(beside);
+        evo::TerrainLook look;
+        const auto target = [&](Vec2 pixel) {
+            return evo::thing_at(application, look, eye, pixel, std::nullopt);
+        };
+        const Vec2 along = kinetra::normalized(*beside - *dot);
+        const auto edge = target(*dot - along * 3.3f);
+        CHECK(edge.target == evo::HandTarget::creature);
+        CHECK(edge.creature == creatures[grazer].id);
+        CHECK(target(*dot - along * 5.5f).target == evo::HandTarget::camp);
+        const float apart = kinetra::distance(*beside, *dot);
+        REQUIRE(apart > 3);
+        REQUIRE(apart < 2 * evo::dot_pixels);
+        CHECK(target(*dot + along * (0.4f * apart)).creature == creatures[grazer].id);
+        CHECK(target(*dot + along * (0.6f * apart)).creature == creatures[other].id);
+    }
+}
+
+TEST_CASE(
+    "what fades with the body has a card from a quarter of the body's strength on, and none while it is "
+    "fainter (#630)") {
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(view_name);
+        Play play(evo::stored_open_world(), {1280, 800}, view);
+        auto &application = play.application();
+        play.camera.position = application.world().camps().front().center;
+        int faint = 0, clear = 0;
+        for (float zoom = 6.05f; zoom < 12; zoom *= 1.04f) {
+            CAPTURE(zoom);
+            play.camera.pixels_per_unit = zoom;
+            play.frames(1);
+            const float body = evo::creature_shares(application.world(), zoom).body;
+            CAPTURE(body);
+            const bool carded = body >= evo::explained_share;
+            ++(carded ? clear : faint);
+            CHECK(play.shows("evo.object.spark") == carded);
+        }
+        CHECK(faint > 0);
+        CHECK(clear > 0);
+    }
+}
+
+TEST_CASE("from WORLD to REGION a click on a fire's light finds its camp, as wide as the light is drawn "
+          "(#630)") {
+    Play play(evo::stored_open_world());
+    const auto &camps = play.application().world().camps();
+    const auto camp = std::ranges::find_if(camps, [](const evo::Camp &one) { return one.fire; });
+    REQUIRE(camp != camps.end());
+    play.camera.position = camp->center;
+    for (const float zoom : {2.5f, 3.5f, 4.5f, 5.5f, evo::region_zoom, 7.f}) {
+        CAPTURE(zoom);
+        play.camera.pixels_per_unit = zoom;
+        play.frames(1);
+        const auto found = [&](float pixels) {
+            const auto middle = play.camera.world_to_screen(camp->center);
+            return evo::camp_at(play.application(), kinetra::SceneCamera{play.camera, {}},
+                                middle + Vec2{0, pixels});
+        };
+        CHECK(found(0) == &*camp);
+        CHECK(found(0.95f * evo::fire_light_pixels) == &*camp);
+        CHECK(found(1.1f * std::max(evo::fire_light_pixels,
+                                    zoom * play.application().world().settings().camp_radius)) != &*camp);
+    }
+}
+
+TEST_CASE(
+    "a click or a tap on the edge of a dot chooses its creature and leaves the zoom at REGION, in every "
+    "view (#630)") {
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views)
+        for (const auto &[viewport, touch] : hand_screens) {
+            CAPTURE(view_name);
+            CAPTURE(touch);
+            const auto stored = evo::stored_open_world();
+            const auto camp = stored.camps().front().center;
+            Play play(evo::testing::with_creature_at(stored, 0, camp + Vec2{0, 1}), viewport, view);
+            auto &application = play.application();
+            set_hands(play, touch, camp);
+            play.camera.pixels_per_unit = evo::region_zoom;
+            play.frames(1);
+            const auto &creature = application.world().creatures().front();
+            const auto dot =
+                kinetra::SceneCamera{play.camera, view}.screen(evo::dot_place(application, creature));
+            REQUIRE(dot);
+            REQUIRE_FALSE(application.selected());
+            play.press(*dot + Vec2{0, -3.3f}, touch);
+            REQUIRE(application.selected());
+            CHECK(application.selected()->id == creature.id);
+            CHECK(play.camera.pixels_per_unit == evo::region_zoom);
+            CHECK(play.level() == evo::ZoomLevel::region);
+        }
 }

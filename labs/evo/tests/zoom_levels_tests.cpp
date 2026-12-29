@@ -694,3 +694,52 @@ TEST_CASE("REGION glides to the camp nearest to the view, from further out and f
             CHECK(application.selected()->id == chosen);
         }
 }
+
+TEST_CASE("the bar names the four levels in one order as the view comes closer, WORLD until the land is at "
+          "half and REGION until 7.5 pixels a unit (#630)") {
+    CHECK(evo::zoom_level_at(4.2f) == evo::ZoomLevel::world);
+    CHECK(evo::zoom_level_at(4.3f) == evo::ZoomLevel::region);
+    CHECK(evo::zoom_level_at(7.4f) == evo::ZoomLevel::region);
+    CHECK(evo::zoom_level_at(7.5f) == evo::ZoomLevel::camp);
+    std::vector<evo::ZoomLevel> passed;
+    for (float zoom = 0.2f; zoom < 400; zoom *= 1.02f)
+        if (const auto level = evo::zoom_level_at(zoom); passed.empty() || passed.back() != level)
+            passed.push_back(level);
+    CHECK(std::ranges::equal(passed, evo::zoom_levels));
+}
+
+TEST_CASE("the stored world opens on REGION in an upright phone and on CAMP with whole bodies on a desktop "
+          "(#630)") {
+    const Watched phone(evo::stored_open_world(), {390, 844}), desktop(evo::stored_open_world());
+    CHECK(phone.level() == evo::ZoomLevel::region);
+    CHECK(desktop.level() == evo::ZoomLevel::camp);
+    const auto shares = evo::creature_shares(desktop.application.world(), desktop.camera.pixels_per_unit);
+    CHECK(shares.dot == 0);
+    CHECK(shares.body == 1);
+}
+
+TEST_CASE("without a camp REGION glides to the creature nearest to the view, and lets go of the followed one "
+          "(#630)") {
+    auto settings = bare(2, 0);
+    settings.habitat = evo::Habitat::open;
+    settings.half_extents = {32, 32};
+    const std::vector<evo::Founder> founders{{steady(0, 0), 0}, {steady(0, 0), 1}};
+    const Vec2 near{12, 4}, far{-20, -10};
+    Watched watched(with_creature_at(with_creature_at(evo::World{settings, 3, founders}, 0, far), 1, near));
+    REQUIRE(watched.application.world().camps().empty());
+    const auto followed = watched.application.world().creatures()[0].id;
+    watched.application.follow(followed);
+    watched.application.calm = true;
+    watched.pass(0.05);
+    REQUIRE(kinetra::distance(watched.camera.position, far) < 0.01f);
+    watched.ask(evo::ZoomLevel::world);
+    watched.pass(0.05);
+    watched.camera.position = {9, 3};
+    watched.ask(evo::ZoomLevel::region);
+    watched.pass(0.05);
+    CHECK(watched.camera.pixels_per_unit == evo::region_zoom);
+    CHECK(kinetra::distance(watched.camera.position, near) < 0.01f);
+    CHECK_FALSE(watched.application.camera_locked());
+    REQUIRE(watched.application.selected());
+    CHECK(watched.application.selected()->id == followed);
+}
