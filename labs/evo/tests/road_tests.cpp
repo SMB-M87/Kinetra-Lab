@@ -806,6 +806,94 @@ TEST_CASE("a load wears nothing inside another tribe's camp it passes, and wears
     }
 }
 
+TEST_CASE("a road under water leads round it, and lies where it lay when the water has fallen (#694)") {
+    const auto dry = of({.walkers = {{{-20, 1}}}, .squares = squares(-24, 14, {0}, 6), .tireless = true},
+                        evo::RoadMode::on);
+    auto settings = dry.settings();
+    settings.flood_seconds = 20;
+    auto world = restored(stored(dry), settings);
+    REQUIRE(world.roads()->is_road({4, 1}));
+    REQUIRE(world.start_flood({4, 1.2f}));
+    const auto water = *world.flood();
+    const auto over_water = [&](kinetra::Vec2 from, kinetra::Vec2 to) {
+        return kinetra::distance_to_segment(water.center, from, to) < water.radius;
+    };
+    int led_round = 0;
+    for (float x = -46; x < 30; x += 1)
+        for (float y = -11; y < 13; y += 2) {
+            const kinetra::Vec2 at{x, y};
+            if (world.flooded(at, 0.5f))
+                continue;
+            CAPTURE(x);
+            CAPTURE(y);
+            const auto aim = world.attractor_of(loaded_at(world, at)),
+                       before = dry.attractor_of(loaded_at(dry, at));
+            REQUIRE(aim);
+            REQUIRE(before);
+            REQUIRE_FALSE(over_water(at, *aim));
+            if (over_water(at, *before))
+                ++led_round;
+            else if (!over_water(at, east))
+                REQUIRE(*aim == *before);
+        }
+    CHECK(led_round > 100);
+    run(world, 60 * 20 - 1);
+    REQUIRE(world.flood());
+    CHECK_MESSAGE(world.creatures()[0].carried[0] == 0, "the load is home while the water stands");
+    run(world, 1);
+    REQUIRE_FALSE(world.flood());
+    auto loaded = loaded_at(world, {});
+    loaded.carried[0] = 2;
+    for (float x = -20; x < 26; x += 2) {
+        CAPTURE(x);
+        loaded.position = {x, 1};
+        CHECK(world.attractor_of(loaded) == east);
+    }
+}
+
+TEST_CASE("wherever water stands between a load and its camp, the aim passes it, and elsewhere it stays "
+          "what it was (#694)") {
+    std::mt19937 random(694);
+    const auto place = [&](float reach) {
+        return kinetra::Vec2{kinetra::uniform_between(random, -reach, reach),
+                             kinetra::uniform_between(random, -reach, reach)};
+    };
+    int round = 0, kept = 0;
+    for (int world = 0; world < 1500; ++world) {
+        const auto roads = strip(-12, 12, kinetra::uniform_index(random, 9) - 4, 6);
+        const auto from = place(24), camp = place(24), center = place(16);
+        const float radius = kinetra::uniform_between(random, 1, 8);
+        if (kinetra::distance(from, center) < radius + 0.5f || kinetra::distance(camp, center) < radius)
+            continue;
+        const auto over_water = [&](kinetra::Vec2 start, kinetra::Vec2 end) {
+            return kinetra::distance_to_segment(center, start, end) < radius;
+        };
+        CAPTURE(world);
+        const auto before = roads.aim(from, camp, open_ground),
+                   aim = roads.aim(from, camp, over_water, over_water);
+        REQUIRE_FALSE(over_water(from, aim));
+        REQUIRE(kinetra::distance(from, aim) == doctest::Approx(kinetra::distance(from, camp)).epsilon(1e-3));
+        if (over_water(from, camp))
+            ++round;
+        else if (!over_water(from, before)) {
+            REQUIRE(aim == before);
+            ++kept;
+        }
+    }
+    CHECK(round > 100);
+    CHECK(kept > 100);
+}
+
+TEST_CASE("a load already hauled to a camp under water keeps its straight way there (#694)") {
+    auto world = of({.walkers = {{{-20, 1}}}, .squares = squares(-24, 14, {0}, 6)}, evo::RoadMode::on);
+    auto hauling = world.creatures()[0];
+    hauling.haul = evo::Haul{.from = {-40, 1}, .to = east};
+    REQUIRE(world.start_flood(east));
+    CHECK(world.attractor_of(hauling) == east);
+    hauling.haul.reset();
+    CHECK_FALSE(world.attractor_of(hauling));
+}
+
 TEST_CASE("an empty cart on its way home wears nothing and bends to no road (#580)") {
     auto world =
         of({.walkers = {{{-9, 1}, 0, true}}, .squares = squares(-20, 14, {1}, 6)}, evo::RoadMode::on);

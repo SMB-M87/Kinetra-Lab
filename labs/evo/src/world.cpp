@@ -901,9 +901,14 @@ std::optional<kinetra::Vec2> World::attractor_near(const Creature &creature, Pla
         places->heads_home = errand && errand->heads_home;
     if (!errand)
         return std::nullopt;
-    if (roads_ && errand->to_camp && settings_.roads.mode == RoadMode::on)
-        return roads_->aim(creature.position, errand->at,
-                           [this](kinetra::Vec2 from, kinetra::Vec2 to) { return blocked(from, to); });
+    if (roads_ && errand->to_camp && settings_.roads.mode == RoadMode::on) {
+        Roads::Blocked under_water;
+        if (flood_ && !flooded(errand->at))
+            under_water = [this](kinetra::Vec2 from, kinetra::Vec2 to) { return water_between(from, to); };
+        return roads_->aim(
+            creature.position, errand->at,
+            [this](kinetra::Vec2 from, kinetra::Vec2 to) { return blocked(from, to); }, under_water);
+    }
     return errand->at;
 }
 

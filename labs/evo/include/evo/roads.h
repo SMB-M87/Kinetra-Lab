@@ -56,7 +56,8 @@ class Roads {
     float worn(kinetra::Vec2 point) const;
     bool is_road(kinetra::Vec2 point) const { return worn(point) >= settings_.road_from; }
     bool carries(kinetra::Vec2 point) const { return settings_.mode == RoadMode::on && is_road(point); }
-    kinetra::Vec2 aim(kinetra::Vec2 from, kinetra::Vec2 camp, const Blocked &blocked) const;
+    kinetra::Vec2 aim(kinetra::Vec2 from, kinetra::Vec2 camp, const Blocked &blocked,
+                      const Blocked &under_water = {}) const;
 
     void wear(kinetra::Vec2 from, kinetra::Vec2 to, float weight);
     void fade();
