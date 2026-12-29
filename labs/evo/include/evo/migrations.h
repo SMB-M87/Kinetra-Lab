@@ -30,6 +30,7 @@ class Migrations {
     static constexpr double fade_seconds = 2;
 
     void observe(const World &world);
+    void carried(const Creature &creature);
     void clear();
     std::span<const Migration> shown() const { return shown_; }
     static float strength(const Migration &migration, double seconds);

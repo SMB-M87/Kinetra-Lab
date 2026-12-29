@@ -48,6 +48,18 @@ void Migrations::remember(const World &world) {
     steps_.push_back(std::move(step));
 }
 
+void Migrations::carried(const Creature &creature) {
+    if (steps_.empty() || creature.role != Role::grazer)
+        return;
+    auto &last = steps_.back();
+    const Stood arrived{creature.id, creature.tribe, creature.position, {}};
+    const auto found = std::ranges::lower_bound(last, creature.id, {}, &Stood::id);
+    if (found != last.end() && found->id == creature.id)
+        *found = arrived;
+    else
+        last.insert(found, arrived);
+}
+
 Migrations::Root Migrations::root_of(std::uint32_t index) const {
     Root root{steps_.size() - 1, index};
     while (root.step > 0) {
