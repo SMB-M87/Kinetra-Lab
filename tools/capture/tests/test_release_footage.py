@@ -176,16 +176,57 @@ class Footage(unittest.TestCase):
         self.assertIn("wlak", done.stderr)
         self.assertEqual(self.sources(), self.before)
 
-    def test_the_film_brings_all_footage_and_reversis_shots_to_the_output(self):
-        voice = self.home / "voice" / "venv" / "bin"
-        voice.mkdir(parents=True)
-        shutil.copy(self.home / "drawer", voice / "python")
-        done = self.footage("voice", script="film.sh")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.told()[0], "pip", "the drawing's Pillow goes where the voice lives")
+    def test_footage_and_reversi_bring_all_loose_shots_to_the_output(self):
+        for script in ("footage.sh", "reversi.sh"):
+            done = self.footage(script=script)
+            self.assertEqual(done.returncode, 0, done.stderr)
         reversi = {f"reversi-{name}" for name in ("turn", "take-back", "inside", "ladder", "look-back")}
         self.assertEqual(self.films(), {*release_story.script()["take"], "fifty", "catch", *reversi})
         self.assertEqual(self.sources(), self.before)
+
+    def voice(self) -> Path:
+        python = self.home / "voice" / "venv" / "bin" / "python"
+        python.parent.mkdir(parents=True)
+        python.write_text(f"""#!/usr/bin/env bash
+set -eu
+case "$*" in
+    *script.py) exec "{sys.executable}" "$@" ;;
+    *cut.py)
+        echo "cut $(cd "$KINETRA_FILM_WORK" && echo *.mp4)" >> "$LOG"
+        echo film > "$KINETRA_FILM_OUTPUT/kinetra-lab-video.mp4" ;;
+    *) exec "{self.home / 'drawer'}" "$@" ;;
+esac
+""", encoding="utf-8")
+        python.chmod(0o755)
+        for name in ("kokoro-v1.0.onnx", "voices-v1.0.bin"):
+            (self.home / "voice" / name).touch()
+        return self.home / "voice"
+
+    def test_the_film_films_the_takes_it_misses_and_cuts_the_video_from_all_of_them(self):
+        named = subprocess.run([sys.executable, "-B", str(VERSION / "script.py")], check=True, capture_output=True,
+                               text=True).stdout.split()
+        self.voice()
+        kept = self.home / "kept"
+        kept.mkdir()
+        for name in set(named) - {"walk", "fifty"}:
+            (kept / f"{name}.mp4").touch()
+        done = self.footage("voice", script="film.sh", KINETRA_FILM_WORK=str(kept))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        told = self.told()
+        self.assertEqual(told[0], "pip", "the drawing's Pillow goes where the voice lives")
+        self.assertEqual(self.takes(), ["walk"])
+        self.assertIn("draw fifty", told)
+        self.assertEqual(told[-1].split(), ["cut", *sorted(f"{name}.mp4" for name in named)])
+        self.assertEqual(self.films(), {"kinetra-lab-video"})
+        self.assertEqual(self.sources(), self.before)
+
+    def test_a_film_without_the_voices_model_stops_before_anything_is_filmed(self):
+        (self.voice() / "kokoro-v1.0.onnx").unlink()
+        done = self.footage("voice", script="film.sh")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("kokoro-v1.0.onnx", done.stderr)
+        self.assertIn("setup_voice.sh", done.stderr)
+        self.assertEqual(self.told(), [])
 
 
 @unittest.skipUnless(shutil.which("git") and release_shots.COMPILER, "git applies the patches, a compiler reads them")
