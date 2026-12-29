@@ -83,12 +83,12 @@ class CoveragePreset(unittest.TestCase):
         self.expect(self.engine_off, False, "-O0")
         self.expect(self.lab_off, False, "-O0")
 
-    def test_only_evos_own_tests_are_left_out_of_the_build(self) -> None:
+    def test_the_build_leaves_out_evos_tests_but_the_one_that_compiles_counted_lines(self) -> None:
         left_out = self.built_off - self.built
         self.assertIn("labs/evo/tests/world_tests.cpp", left_out)
         self.assertEqual({file for file in left_out if not file.startswith("labs/evo/tests/")}, set())
         self.assertEqual({file for file in self.built if file.startswith("labs/evo/tests/")},
-                         {"labs/evo/tests/bench_adapter.cpp"})
+                         {"labs/evo/tests/bench_adapter.cpp", "labs/evo/tests/control_tests.cpp"})
         self.assertEqual(self.built - self.built_off, set())
 
 
