@@ -3,14 +3,27 @@ set -euo pipefail
 script=$(cd "$(dirname "$0")" && pwd)
 build=$(realpath "$1")
 output=$(realpath -m "$2")
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-mkdir -p "$output"
-if [[ -n ${3:-} && -x $3/venv/bin/python ]]; then
-    export KINETRA_FILM_PYTHON="$(realpath "$3")/venv/bin/python"
-    "$KINETRA_FILM_PYTHON" -m pip install --quiet Pillow==11.3.0
+export KINETRA_FILM_VOICE=$(realpath -m "${3:?film: name the folder that tools/capture/setup_voice.sh filled}")
+export KINETRA_FILM_PYTHON="$KINETRA_FILM_VOICE/venv/bin/python"
+for file in "$KINETRA_FILM_PYTHON" "$KINETRA_FILM_VOICE/kokoro-v1.0.onnx" "$KINETRA_FILM_VOICE/voices-v1.0.bin"; do
+    if [[ ! -e $file ]]; then
+        echo "film: $file not found; set the voice up with tools/capture/setup_voice.sh" >&2
+        exit 1
+    fi
+done
+keep=${KINETRA_FILM_WORK:-}
+export KINETRA_FILM_WORK=${keep:-$(mktemp -d)}
+[[ -n $keep ]] || trap 'rm -rf "$KINETRA_FILM_WORK"' EXIT
+export KINETRA_FILM_OUTPUT=$output
+mkdir -p "$KINETRA_FILM_WORK" "$output"
+
+read -ra wanted < <("$KINETRA_FILM_PYTHON" -B "$script/script.py")
+missing=()
+for take in "${wanted[@]}"; do
+    [[ -f $KINETRA_FILM_WORK/$take.mp4 ]] || missing+=("$take")
+done
+"$KINETRA_FILM_PYTHON" -m pip install --quiet --disable-pip-version-check Pillow==11.3.0
+if ((${#missing[@]})); then
+    bash "$script/footage.sh" "$build" "$KINETRA_FILM_WORK" "${missing[@]}"
 fi
-cmake --build "$build" --target kinetra_capture --parallel 3
-bash "$script/footage.sh" "$build" "$work"
-cp "$work"/*.mp4 "$output"
-bash "$script/reversi.sh" "$build" "$output"
+"$KINETRA_FILM_PYTHON" -B "$script/cut.py"
