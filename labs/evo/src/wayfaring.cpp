@@ -120,8 +120,19 @@ void World::bring_across(Creature &creature, Camp &camp) {
     }
 }
 
+std::optional<Ford> World::dry_ford(Ford known) const {
+    const auto dry = [&](Ford ford) {
+        return !water_between(river_->ford_beyond(ford, false), river_->ford_beyond(ford, true));
+    };
+    if (dry(known))
+        return known;
+    const auto other = std::ranges::find_if(fords, dry);
+    return other != fords.end() ? std::optional(*other) : std::nullopt;
+}
+
 float World::off_the_way(kinetra::Vec2 position, const Camp &camp) const {
-    const auto entry = river_->ford_beyond(*camp.ford, false), exit = river_->ford_beyond(*camp.ford, true);
+    const auto ford = dry_ford(*camp.ford).value_or(*camp.ford);
+    const auto entry = river_->ford_beyond(ford, false), exit = river_->ford_beyond(ford, true);
     return std::min(kinetra::distance_to_segment(position, camp.center, entry),
                     kinetra::distance_to_segment(position, entry, exit));
 }
@@ -154,7 +165,7 @@ std::optional<Ford> World::sets_out(const Creature &creature, int stone_wanted) 
     const float share = at_camp ? leaves_camp_at : on_the_way_at;
     if (!on_the_way || creature.energy < settings_.breed_energy * scale_of(creature.body).mass * share)
         return std::nullopt;
-    return in_ford ? in_ford : camp->ford;
+    return dry_ford(in_ford ? *in_ford : *camp->ford);
 }
 
 std::optional<kinetra::Vec2> World::way_across(const Creature &creature, int carrying,
@@ -166,9 +177,12 @@ std::optional<kinetra::Vec2> World::way_across(const Creature &creature, int car
     bool to_far = false;
     if (carrying > 0 && far) {
         ford = way.ford ? way.ford : camp ? camp->ford : std::nullopt;
+        if (ford)
+            ford = dry_ford(*ford);
     } else if (carrying == 0 && far && camp && stone_wanted > 0 &&
                creature.energy >= settings_.breed_energy * scale_of(creature.body).mass * on_the_way_at) {
-        return river_->stone_ground.center();
+        const auto stones = river_->stone_ground.center();
+        return flooded(stones) ? std::nullopt : std::optional(stones);
     } else if (carrying == 0 && !far) {
         ford = sets_out(creature, stone_wanted);
         to_far = true;
@@ -179,7 +193,7 @@ std::optional<kinetra::Vec2> World::way_across(const Creature &creature, int car
     const auto exit = river_->ford_beyond(*ford, to_far);
     const float step = river_->far_x - river_->near_x;
     const bool entered =
-        river_->ford_at(creature.position).has_value() || kinetra::distance(creature.position, entry) < step;
+        river_->ford_at(creature.position) == ford || kinetra::distance(creature.position, entry) < step;
     return entered ? exit : entry;
 }
 

@@ -660,6 +660,71 @@ TEST_CASE("in the rift nobody goes for a stone under water or picks it up (#694)
     CHECK(dry.tally().stones_collected == 1);
 }
 
+TEST_CASE("in the rift nobody carries a wedge to a work site under water or uses it there (#694)") {
+    auto settings = tireless(1);
+    settings.habitat = evo::Habitat::rift;
+    settings.tools = true;
+    const evo::World shop(settings, 3, std::vector<evo::Founder>{{steady(0, 0), 0}});
+    const auto site = (*shop.work_sites())[0];
+    auto world = evo::testing::with_creature_at(
+        evo::testing::with_creature_words(
+            shop, [](std::size_t, std::vector<std::string> &words) { words[27] = "3", words[28] = "0"; }),
+        0, site - Vec2{0, 0.65f});
+    REQUIRE(world.creatures()[0].crafting.materials == evo::Materials::wedge);
+    REQUIRE(world.goal_of(world.creatures()[0]) == site);
+    auto dry = world;
+    REQUIRE(world.start_flood(site + Vec2{0, 5.9f}));
+    REQUIRE_FALSE(in_water(world, world.creatures()[0]));
+    CHECK(world.goal_of(world.creatures()[0]) != site);
+    run(world, 12);
+    run(dry, 12);
+    CHECK(world.tally().wedges_used == 0);
+    CHECK(dry.tally().wedges_used == 1);
+}
+
+TEST_CASE("a rift that opens while water stands before it is a way out of that water (#694)") {
+    auto settings = tireless(2);
+    settings.habitat = evo::Habitat::rift;
+    const float wall = settings.half_extents.x - body;
+    const auto shut = standing(settings, {{9, 0}, {wall - 0.2f, 3.6f}}, steady(1, 0));
+    REQUIRE(shut.rift_gate());
+    auto world = restored(
+        changed(stored(shut), "\nrift 0 ", "\nrift " + std::to_string(evo::rift_hits_to_open - 1) + ' '),
+        settings);
+    REQUIRE(world.start_flood({5.6f, 0}));
+    REQUIRE_FALSE(world.can_stand({wall, 0}, body));
+    REQUIRE_FALSE(in_water(world, world.creatures()[1]));
+    run(world, 3);
+    REQUIRE(world.rift_gate());
+    int ticks = 0;
+    while (in_water(world, world.creatures()[0]) && ++ticks < 120)
+        world.tick();
+    REQUIRE_FALSE(world.rift_gate());
+    CHECK(world.creatures()[0].position.x > wall);
+    CHECK(std::abs(world.creatures()[0].position.y) < 1);
+}
+
+TEST_CASE("a hut under water shelters nobody, not on the dry ground beside it either (#694)") {
+    auto world = village({{0, 1}}, {.fire = false});
+    const auto beside = Village{}.hut + Vec2{1.2f, 0};
+    auto rules = world.settings();
+    rules.population_limit = 5;
+    world = restored(stored(evo::testing::with_creature_at(world, 0, beside)), rules);
+    REQUIRE(world.release_hunters({4, 1}, {steady(0, 0), 1, evo::Role::hunter}) > 0);
+    const auto hunted = [](const evo::World &seen) {
+        return seen.goal_of(seen.creatures().back()) == seen.creatures()[0].position;
+    };
+    REQUIRE(world.sheltered(beside));
+    REQUIRE_FALSE(hunted(world));
+    REQUIRE(world.start_flood(Village{}.hut - Vec2{5.5f, 0}));
+    REQUIRE_FALSE(in_water(world, world.creatures()[0]));
+    CHECK_FALSE(world.sheltered(beside));
+    CHECK(hunted(world));
+    auto other = village({{0, 1}}, {.fire = false});
+    REQUIRE(other.start_flood({20, 0}));
+    CHECK_MESSAGE(other.sheltered(beside), "a dry hut shelters while water stands elsewhere");
+}
+
 TEST_CASE("one question tells where a creature can stand: not in a rock, a wall, the water or outside the "
           "world (#694)") {
     auto settings = tireless(1);

@@ -65,8 +65,10 @@ std::optional<std::size_t> World::nearest_stone(kinetra::Vec2 position, float re
 std::optional<kinetra::Vec2> World::work_target(const Creature &creature, float reach) const {
     if (!can_work(creature))
         return std::nullopt;
-    if (creature.crafting.materials == Materials::wedge)
-        return (*work_sites_)[site_index(creature.crafting.destination)];
+    if (creature.crafting.materials == Materials::wedge) {
+        const auto site = (*work_sites_)[site_index(creature.crafting.destination)];
+        return flooded(site) ? std::nullopt : std::optional(site);
+    }
     if (const auto stone = nearest_stone(creature.position, reach))
         return stones_[*stone];
     return std::nullopt;
@@ -93,9 +95,9 @@ void World::work(Creature &creature) {
         ++tally_.wedges_crafted;
         break;
     case Materials::wedge:
-        if (seconds() >= craft.ready_at &&
-            kinetra::distance(creature.position, (*work_sites_)[site_index(craft.destination)]) <
-                work_reach * settings_.creature_radius) {
+        if (const auto site = (*work_sites_)[site_index(craft.destination)];
+            seconds() >= craft.ready_at && !flooded(site) &&
+            kinetra::distance(creature.position, site) < work_reach * settings_.creature_radius) {
             const bool advanced = craft.destination == WedgeSite::gate;
             ++tally_.wedges_used;
             craft.memory.observe(craft.destination, advanced, settings_.experience_rate);

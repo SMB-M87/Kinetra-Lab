@@ -91,7 +91,7 @@ bool World::sheltered(kinetra::Vec2 point) const {
             return true;
         const auto huts = huts_of(camp);
         return std::any_of(huts.begin(), huts.end(), [&](kinetra::Vec2 hut) {
-            return kinetra::distance(hut, point) <= settings_.hut_shelter;
+            return kinetra::distance(hut, point) <= settings_.hut_shelter && !flooded(hut);
         });
     });
 }
@@ -133,12 +133,13 @@ int World::load_limit(const Creature &creature) const {
     return creature.cart ? settings_.cart_load : carry_limit;
 }
 
-std::optional<std::size_t> World::home_of(const Creature &creature) const {
+std::optional<std::size_t> World::home_of(const Creature &creature, bool dry) const {
     std::optional<std::size_t> home;
     float nearest = 0;
     for (std::size_t index = 0; index < camps_.size(); ++index) {
         const float away = kinetra::distance(camps_[index].center, creature.position);
-        if (camps_[index].tribe == creature.tribe && (!home || away < nearest)) {
+        if (camps_[index].tribe == creature.tribe && (!home || away < nearest) &&
+            !(dry && flooded(camps_[index].center))) {
             nearest = away;
             home = index;
         }
@@ -226,7 +227,7 @@ std::optional<std::size_t> World::camp_for(const Creature &creature) const {
     bool taking_wants = false;
     for (std::size_t index = 0; index < camps_.size(); ++index) {
         const auto &camp = camps_[index];
-        if (camp.tribe != creature.tribe)
+        if (camp.tribe != creature.tribe || flooded(camp.center))
             continue;
         const float away = kinetra::distance(camp.center, creature.position);
         if (!nearest || away < nearest_away) {
@@ -281,9 +282,13 @@ bool World::blocked(kinetra::Vec2 from, kinetra::Vec2 to) const {
     if (has_regions() &&
         std::ranges::any_of(region_walls(kinetra::Aabb{from, from}.merged({to, to})), crossed))
         return true;
-    if (flood_ && kinetra::distance_to_segment(flood_->center, from, to) < flood_->radius)
+    if (water_between(from, to))
         return true;
     return std::ranges::any_of(walls_, crossed) || (rift_gate_ && crossed(*rift_gate_));
+}
+
+bool World::water_between(kinetra::Vec2 from, kinetra::Vec2 to) const {
+    return flood_ && kinetra::distance_to_segment(flood_->center, from, to) < flood_->radius;
 }
 
 bool World::clear(kinetra::Vec2 center, float radius) const {
@@ -490,19 +495,27 @@ std::optional<World::Errand> World::settle_target(const Creature &creature, floa
         if (const auto piece = wanted_piece(creature.position, work_reach, demand))
             return Errand{materials_[*piece].position};
     }
-    if (river_)
+    if (river_) {
         if (const auto way = way_across(creature, carrying, demand[stone]))
             return Errand{*way, carrying > 0};
-    if (carrying > 0)
+        if (carrying > 0 && river_->across(creature.position) && !dry_ford(Ford::narrow))
+            return std::nullopt;
+    }
+    if (carrying > 0) {
         if (const auto camp = camp_for(creature))
             return Errand{camps_[*camp].center, true, true};
-    if (carrying >= carry_limit && !has_regions())
+        if (home || carrying < carry_limit || has_regions() || flooded(bounds_.center()))
+            return std::nullopt;
         return Errand{bounds_.center()};
+    }
+    const auto dry_index = home_of(creature, true);
+    const Camp *depot = dry_index ? &camps_[*dry_index] : nullptr;
     if (creature.cart)
-        return home ? std::optional(Errand{home->center}) : std::nullopt;
-    if (near && home->carts > 0 && knows(creature, Craft::wheel) &&
-        (wanted_piece(creature.position, haul_reach(), demand) || load_to_haul(*home)))
-        return Errand{home->center};
+        return depot ? std::optional(Errand{depot->center}) : std::nullopt;
+    if (depot && depot->carts > 0 && knows(creature, Craft::wheel) &&
+        kinetra::distance(depot->center, creature.position) < home_range(creature) &&
+        (wanted_piece(creature.position, haul_reach(), demand) || load_to_haul(*depot)))
+        return Errand{depot->center};
     if (near && home->field && !flooded(home->field->center) && knows(creature, Craft::farming) &&
         home->field->seeds + settings_.sow_seeds <= settings_.field_seeds)
         return Errand{home->field->center};
@@ -593,7 +606,10 @@ void World::settle(Creature &creature) {
         }
         return;
     }
-    auto &store = camps_[*camp_for(creature)];
+    const auto end = camp_for(creature);
+    if (!end)
+        return;
+    auto &store = camps_[*end];
     if (kinetra::distance(creature.position, store.center) >= settings_.camp_radius || flooded(store.center))
         return;
     int laid = 0;
