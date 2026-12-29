@@ -51,6 +51,15 @@ class OpenTerrain {
         }
     }
 
+    template <class Visit> void each_also_unseen(kinetra::Aabb area, Visit visit) const {
+        const auto first = cell(area.min), last = cell(area.max);
+        for (int x = first.column; x <= last.column; ++x)
+            for (int y = first.row; y <= last.row; ++y) {
+                const auto seen = tiles_.find({x, y});
+                visit(seen != tiles_.end() ? seen->second : generate({.row = y, .column = x}));
+            }
+    }
+
   private:
     friend class TerrainLook;
     struct Layout {

@@ -50,6 +50,7 @@ class Walks {
 
     void observe(const World &world);
     void clear() { steps_.clear(); }
+    void forget(std::uint32_t id);
     std::vector<kinetra::Vec2> of(std::uint32_t id) const;
 
   private:

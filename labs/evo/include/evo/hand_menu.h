@@ -26,6 +26,8 @@ struct HandThing {
 
 HandThing thing_at(const Application &application, TerrainLook &look, const kinetra::SceneCamera &eye,
                    kinetra::Vec2 pixel, std::optional<std::uint32_t> named = std::nullopt);
+bool on_creature(const Application &application, TerrainLook &look, const kinetra::SceneCamera &eye,
+                 kinetra::Vec2 pixel, std::uint32_t id, float reach = 0);
 std::optional<kinetra::Vec2> place_of(const Application &application, const HandThing &thing);
 
 struct HandMenuSize {
@@ -61,6 +63,11 @@ class HandMenu {
     kinetra::Vec2 clicked() const { return clicked_; }
     HandTool lit() const { return lit_; }
     void light(HandTool tool) { lit_ = tool; }
+    bool lifted() const { return lifted_; }
+    void lift(bool up);
+    const std::optional<kinetra::Vec2> &aim() const { return aim_; }
+    void aim(std::optional<kinetra::Vec2> place);
+    kinetra::Vec2 anchor() const { return anchor_; }
     std::span<const HandTool> tools() const { return tools_; }
     void offer(bool lab);
 
@@ -73,6 +80,9 @@ class HandMenu {
     kinetra::Vec2 clicked_;
     std::vector<HandTool> tools_;
     HandTool lit_{HandTool::food};
+    bool lifted_{};
+    std::optional<kinetra::Vec2> aim_;
+    kinetra::Vec2 anchor_{};
     HandMenuSize size_;
     HandMenuRoom room_;
     std::optional<kinetra::Vec2> corner_;
@@ -82,6 +92,8 @@ struct HandSentence {
     bool ready{};
     std::string text;
 };
-HandSentence hand_sentence(const Application &application, HandTool tool, kinetra::Vec2 place);
+HandSentence hand_sentence(const Application &application, HandTool tool, kinetra::Vec2 place,
+                           std::optional<std::uint32_t> creature = std::nullopt);
+HandSentence hand_sentence(const Application &application, const HandMenu &menu, HandTool tool);
 
 }

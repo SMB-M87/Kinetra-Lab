@@ -50,6 +50,7 @@ struct Choice {
 struct HandUse {
     HandTool tool{};
     kinetra::Vec2 point;
+    std::optional<std::uint32_t> creature{};
 };
 
 struct Commands {
@@ -67,7 +68,8 @@ struct Commands {
     std::optional<ZoomLevel> level{};
 };
 
-std::string hand_command(HandTool tool, kinetra::Vec2 point);
+std::string hand_command(HandTool tool, kinetra::Vec2 point,
+                         std::optional<std::uint32_t> creature = std::nullopt);
 std::string rule_command(LiveRule rule, float value);
 inline constexpr std::string_view reset_rules_command = "rule reset";
 std::string documentary_command(bool on);
@@ -142,9 +144,11 @@ class Application {
     void give_hunter_founder(Founder founder);
     const std::optional<Founder> &hunter_founder() const { return hunter_founder_; }
     bool tool_available(HandTool tool) const;
-    HandPreview hand_preview(HandTool tool, kinetra::Vec2 point) const;
-    std::string touch_refusal(HandTool tool, kinetra::Vec2 point) const;
-    void touch(HandTool tool, kinetra::Vec2 point);
+    HandPreview hand_preview(HandTool tool, kinetra::Vec2 point,
+                             std::optional<std::uint32_t> creature = std::nullopt) const;
+    std::string touch_refusal(HandTool tool, kinetra::Vec2 point,
+                              std::optional<std::uint32_t> creature = std::nullopt) const;
+    void touch(HandTool tool, kinetra::Vec2 point, std::optional<std::uint32_t> creature = std::nullopt);
     const HandCharges &charges() const { return charges_; }
     std::string drought_countdown() const;
     std::uint64_t drought_seconds() const;
@@ -295,7 +299,9 @@ class Application {
     bool fitted_{}, camera_locked_{};
     bool return_to_overview_{};
     HandCharges charges_;
-    bool use_hand(HandTool tool, kinetra::Vec2 point);
+    bool use_hand(HandTool tool, kinetra::Vec2 point, std::optional<std::uint32_t> creature);
+    HandPreview move_preview(kinetra::Vec2 point, std::optional<std::uint32_t> creature) const;
+    void forget_way_here(std::uint32_t id);
     kinetra::DebugFolds folds_;
     std::optional<std::uint32_t> selected_;
     Names names_;

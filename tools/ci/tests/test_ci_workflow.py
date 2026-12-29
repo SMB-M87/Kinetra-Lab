@@ -598,7 +598,7 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
         self.assertGreaterEqual(len(sanitizer_entries()), 2)
 
     def test_a_full_build_fits_its_cache_and_the_small_ones_keep_the_small_one(self) -> None:
-        full_build_in_mb = {**dict.fromkeys(sanitizer_entries(), 290), "coverage": 282,
+        full_build_in_mb = {**dict.fromkeys(sanitizer_entries(), 290), "coverage": 331,
                             **dict.fromkeys(build_entries(), 100)}
         self.assertLessEqual(set(full_build_in_mb), set(main_linux_entries()))
         size = workflow()["jobs"]["linux"]["env"]["CCACHE_MAXSIZE"]
@@ -610,6 +610,11 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
                     self.assertGreater(int(limit[:-1]), full_build_in_mb[entry])
                 else:
                     self.assertEqual(limit, "100M")
+
+    def test_the_cache_of_coverage_has_room_for_the_changes_of_several_merges_beside_a_full_build(self) -> None:
+        full_build_in_mb = 331
+        limit = str(for_entry(workflow()["jobs"]["linux"]["env"]["CCACHE_MAXSIZE"], "coverage"))
+        self.assertGreaterEqual(int(limit.removesuffix("M")), 1.75 * full_build_in_mb)
 
     def test_an_entry_restores_its_own_cache_and_the_parts_of_one_build_share_one(self) -> None:
         steps = {s["name"]: s["with"] for s in workflow()["jobs"]["linux"]["steps"]
@@ -623,6 +628,12 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
                 prefix = cache_key(entry, restore["restore-keys"])
                 family = next((parts for parts in (sanitizer_entries(), build_entries()) if entry in parts), [entry])
                 self.assertEqual([other for other, key in saved.items() if key.startswith(prefix)], family)
+
+    def test_the_parts_that_share_one_cache_have_one_limit(self) -> None:
+        env = workflow()["jobs"]["linux"]["env"]
+        for parts in (sanitizer_entries(), build_entries()):
+            with self.subTest(parts=parts):
+                self.assertEqual(len({for_entry(env["CCACHE_MAXSIZE"], entry) for entry in parts}), 1)
 
     def test_no_step_replaces_the_cache_limit_of_its_entry(self) -> None:
         for step in workflow()["jobs"]["linux"]["steps"]:

@@ -805,7 +805,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     if (commands.level)
         glide_to(*commands.level, camera);
     if (commands.hand)
-        touch(commands.hand->tool, commands.hand->point);
+        touch(commands.hand->tool, commands.hand->point, commands.hand->creature);
     if (commands.toggle_camera_lock && selected_) {
         camera_locked_ = !camera_locked_;
         following_line_ = false;
@@ -976,6 +976,7 @@ std::string Application::status() const {
            (world_.tally().hand_hunters > 0
                 ? " hunters by hand " + std::to_string(world_.tally().hand_hunters)
                 : "") +
+           (world_.tally().moved > 0 ? " moved by hand " + std::to_string(world_.tally().moved) : "") +
            (time_.paused() ? " paused" : "") +
            (world_.tick_pipeline().all_enabled()
                 ? ""
@@ -991,7 +992,7 @@ void Application::give_hunter_founder(Founder founder) {
     hunter_founder_ = std::move(founder);
 }
 
-bool Application::use_hand(HandTool tool, kinetra::Vec2 point) {
+bool Application::use_hand(HandTool tool, kinetra::Vec2 point, std::optional<std::uint32_t> creature) {
     switch (tool) {
     case HandTool::food:
         return world_.scatter_food(point) > 0;
@@ -1007,28 +1008,43 @@ bool Application::use_hand(HandTool tool, kinetra::Vec2 point) {
         return world_.start_drought();
     case HandTool::hunters:
         return hunter_founder_ && world_.release_hunters(point, *hunter_founder_) > 0;
+    case HandTool::move:
+        if (!creature || !world_.move_creature(*creature, point))
+            return false;
+        forget_way_here(*creature);
+        return true;
     }
     return false;
 }
 
-void Application::touch(HandTool tool, kinetra::Vec2 point) {
-    give_camera_back();
-    if (!touch_refusal(tool, point).empty())
-        return;
-    if (use_hand(tool, point))
-        charges_.spend(tool);
-    if (executed)
-        executed(hand_command(tool, point));
+void Application::forget_way_here(std::uint32_t id) {
+    const auto of_mover = [id](const auto &entry) { return entry.id == id; };
+    std::erase_if(previous_, of_mover);
+    std::erase_if(older_, of_mover);
+    std::erase_if(gait_, of_mover);
+    std::erase_if(trail_starts_, [id](const auto &start) { return start.first == id; });
+    walks_.forget(id);
 }
 
-std::string Application::touch_refusal(HandTool tool, kinetra::Vec2 point) const {
+void Application::touch(HandTool tool, kinetra::Vec2 point, std::optional<std::uint32_t> creature) {
+    give_camera_back();
+    if (!touch_refusal(tool, point, creature).empty())
+        return;
+    if (use_hand(tool, point, creature))
+        charges_.spend(tool);
+    if (executed)
+        executed(hand_command(tool, point, creature));
+}
+
+std::string Application::touch_refusal(HandTool tool, kinetra::Vec2 point,
+                                       std::optional<std::uint32_t> creature) const {
     const auto name = std::string(hand_tool_label(tool));
     if (!tool_available(tool))
         return !lab() && !play_tool(tool)  ? name + " is a tool of LAB"
                : tool == HandTool::hunters ? "This world has no hunter to release."
                : tool == HandTool::fire    ? "FIRE needs a world that settles"
                                            : name + " needs a camp";
-    const auto preview = hand_preview(tool, point);
+    const auto preview = hand_preview(tool, point, creature);
     return preview.ready ? std::string() : preview.hint;
 }
 
@@ -1055,8 +1071,9 @@ void Application::send_to(World world, std::optional<Founder> hunter, const Newc
         follow(arrival->first);
 }
 
-std::string hand_command(HandTool tool, kinetra::Vec2 point) {
-    return "hand " + kinetra::debug_id_part(hand_tool_label(tool)) + ' ' + number_word(point.x) + ' ' +
+std::string hand_command(HandTool tool, kinetra::Vec2 point, std::optional<std::uint32_t> creature) {
+    return "hand " + kinetra::debug_id_part(hand_tool_label(tool)) + ' ' +
+           (creature ? std::to_string(*creature) + ' ' : std::string()) + number_word(point.x) + ' ' +
            number_word(point.y);
 }
 
@@ -1142,6 +1159,7 @@ bool Application::tool_available(HandTool tool) const {
     case HandTool::food:
     case HandTool::flood:
     case HandTool::drought:
+    case HandTool::move:
         return true;
     case HandTool::wood:
     case HandTool::stone:
@@ -1154,7 +1172,36 @@ bool Application::tool_available(HandTool tool) const {
     return false;
 }
 
-HandPreview Application::hand_preview(HandTool tool, kinetra::Vec2 point) const {
+HandPreview Application::move_preview(kinetra::Vec2 point, std::optional<std::uint32_t> creature) const {
+    const auto &settings = world_.settings();
+    const auto mover =
+        creature ? std::ranges::find(world_.creatures(), *creature, &Creature::id) : world_.creatures().end();
+    if (mover == world_.creatures().end())
+        return {point, settings.creature_radius, false,
+                creature ? "This creature is gone." : "MOVE needs a creature."};
+    const auto answer = [&](bool ready, std::string hint) {
+        return HandPreview{point, body_radius(*mover, settings), ready, std::move(hint)};
+    };
+    switch (world_.standing_for(*mover, point)) {
+    case World::Standing::free:
+        break;
+    case World::Standing::outside:
+        return answer(false, "This lies outside the world.");
+    case World::Standing::flooded:
+        return answer(false, "This lies under water.");
+    case World::Standing::blocked:
+        return answer(false, world_.river() ? "A rock, a wall or the river is in the way."
+                                            : "A rock or a wall is in the way.");
+    case World::Standing::taken:
+        return answer(false, "Another creature stands here.");
+    }
+    return answer(true, "Puts it down here. It chooses anew where to go.");
+}
+
+HandPreview Application::hand_preview(HandTool tool, kinetra::Vec2 point,
+                                      std::optional<std::uint32_t> creature) const {
+    if (tool == HandTool::move)
+        return move_preview(point, creature);
     const auto &settings = world_.settings();
     const auto refused = [&](std::string why) {
         return HandPreview{point, settings.hand_radius / 2, false, std::move(why)};
@@ -1210,6 +1257,8 @@ HandPreview Application::hand_preview(HandTool tool, kinetra::Vec2 point) const 
             return {point, settings.hand_radius, true,
                     "Releases " + pieces(pack, "hunter", "hunters") + " in the ring.", pack};
         return refused("There is no room for a pack here.");
+    case HandTool::move:
+        break;
     }
     return {point, settings.hand_radius, true,
             "Scatters " + pieces(settings.hand_pieces, "piece", "pieces") + " of food in the ring."};
@@ -1225,6 +1274,7 @@ std::vector<std::pair<HandTool, std::uint64_t>> Application::touched() const {
                           : tool == HandTool::flood   ? tally.floods
                           : tool == HandTool::drought ? tally.droughts
                           : tool == HandTool::hunters ? tally.hand_hunters
+                          : tool == HandTool::move    ? tally.moved
                                                       : tally.scattered;
         if (used > 0)
             uses.emplace_back(tool, used);
