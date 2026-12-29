@@ -784,6 +784,38 @@ TEST_CASE("a running drought's countdown has its card at the top right, under th
     }
 }
 
+TEST_CASE("a running flood has its card on the water and its countdown beside a drought's, each with its own "
+          "place (#694)") {
+    for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}}) {
+        INFO(viewport.x);
+        auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
+        auto &application = session->application();
+        auto camera = window(viewport);
+        SyntheticInput input;
+        run(*session, input, camera);
+        CHECK_FALSE(shows(*session, "evo.hand.flood_countdown"));
+        CHECK_FALSE(shows(*session, "evo.object.flood", true));
+        application.set_view(evo::View::lab);
+        application.touch(evo::HandTool::flood, {0, 0});
+        application.set_view(evo::View::play);
+        run(*session, input, camera);
+        CHECK(shows(*session, "evo.object.flood", true));
+        const auto alone = rect_of(*session, "evo.hand.flood_countdown");
+        REQUIRE(alone.has_value());
+        CHECK(alone->right() <= viewport.x);
+        application.set_view(evo::View::lab);
+        application.touch(evo::HandTool::drought, {0, 0});
+        application.set_view(evo::View::play);
+        run(*session, input, camera);
+        const auto flood = rect_of(*session, "evo.hand.flood_countdown");
+        const auto drought = rect_of(*session, "evo.hand.drought_countdown");
+        REQUIRE(flood.has_value());
+        REQUIRE(drought.has_value());
+        CHECK_FALSE(overlap(*flood, *drought));
+        CHECK(unexplained(*session) == 0);
+    }
+}
+
 TEST_CASE(
     "a first start shows neither a tour nor a hint strip, with the launcher's memory or without (#938)") {
     for (const bool launched : {true, false}) {
@@ -5477,7 +5509,7 @@ TEST_CASE("the ground's look: soil pales from ordinary to worn out, and a number
 }
 
 TEST_CASE(
-    "the hand holds three tools in PLAY and six in LAB, in debug mode too: each line of the menu does its "
+    "the hand holds three tools in PLAY and seven in LAB, in debug mode too: each line of the menu does its "
     "work by mouse and by finger (#694, #1202)") {
     for (const auto &screen : screens)
         for (const bool debug : {false, true}) {
@@ -5529,6 +5561,8 @@ TEST_CASE(
             use("evo.hand.drought", evo::HandTool::drought);
             open_at(ground);
             use("evo.hand.hunters", evo::HandTool::hunters);
+            open_at(ground - Vec2{0, 12});
+            use("evo.hand.flood", evo::HandTool::flood);
             CHECK(application.chosen() == nullptr);
             CHECK(application.touched().size() == evo::hand_tools.size());
         }
@@ -5603,13 +5637,13 @@ TEST_CASE(
         open_hand(*seen.session, seen.input, seen.camera, spot);
         const auto menu = rect_of(*seen.session, "evo.hand.menu"),
                    food = rect_of(*seen.session, "evo.hand.food"),
-                   drought = rect_of(*seen.session, "evo.hand.drought");
+                   flood = rect_of(*seen.session, "evo.hand.flood");
         REQUIRE(menu.has_value());
         REQUIRE(food.has_value());
-        REQUIRE(drought.has_value());
-        const Vec2 between{menu->center().x, (food->bottom() + drought->top()) / 2};
+        REQUIRE(flood.has_value());
+        const Vec2 between{menu->center().x, (food->bottom() + flood->top()) / 2};
         REQUIRE_FALSE(food->contains(between));
-        REQUIRE_FALSE(drought->contains(between));
+        REQUIRE_FALSE(flood->contains(between));
         for (const Vec2 at : {menu->corner + Vec2{4, 4}, between, Vec2{menu->center().x, menu->bottom() - 4},
                               Vec2{menu->right() - 2, food->top()}}) {
             CAPTURE(at.y);

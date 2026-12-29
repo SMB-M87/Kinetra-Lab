@@ -487,6 +487,6 @@ TEST_CASE(
                         check_promise(*application, tool, place);
         }
     }
-    CHECK(walled.touched().size() == 3);
+    CHECK(walled.touched().size() == 4);
     CHECK(open.touched().size() == evo::hand_tools.size());
 }

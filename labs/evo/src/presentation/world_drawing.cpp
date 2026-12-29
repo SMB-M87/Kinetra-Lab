@@ -47,6 +47,9 @@ constexpr Color border{0.25f, 0.30f, 0.22f}, rock_color{0.30f, 0.31f, 0.34f},
     metal_color{0.66f, 0.72f, 0.80f}, water_color{0.11f, 0.27f, 0.42f}, shallow_color{0.25f, 0.47f, 0.60f},
     far_floor{0.08f, 0.15f, 0.10f};
 constexpr float ford_stone = 0.28f;
+constexpr float flood_rises = 1.5f, flood_falls = 5, flood_shore = 0.93f, flood_least = 0.3f;
+constexpr float flood_covers = 0.92f, wave_covers = 0.55f, wave_width = 0.12f, sunk_shows = 0.35f;
+constexpr int flood_waves = 3, wave_ticks = 360;
 constexpr float mark_brightness = 0.35f;
 constexpr float limb_shade = 0.55f;
 constexpr float trail_brightness = 0.45f;
@@ -395,6 +398,21 @@ std::optional<kinetra::Aabb> first_child_text(const kinetra::SceneCamera &eye, c
     return kinetra::Aabb{corner, corner + size};
 }
 
+WaterCorners water_corners(const World &world, Vec2 center, float radius) {
+    WaterCorners corners;
+    const kinetra::Rotation step{kinetra::radians(360.f / static_cast<float>(corners.size()))};
+    const auto land = world.bounds();
+    Vec2 arm{radius, 0};
+    for (auto &corner : corners) {
+        corner = center + arm;
+        if (!world.open_terrain())
+            corner = {std::clamp(corner.x, land.min.x, land.max.x),
+                      std::clamp(corner.y, land.min.y, land.max.y)};
+        arm = kinetra::rotated(arm, step);
+    }
+    return corners;
+}
+
 float first_child_height(const Application &application) {
     const auto &world = application.world();
     const auto *child = creature_with(world.creatures(), application.first_child()->id);
@@ -539,18 +557,12 @@ class WorldDrawing {
             if (!with_soil)
                 draw_patches();
             draw_camp_grounds();
+            draw_river();
+            draw_flood();
         }
         draw_solids(run, {GroundKind::rock});
-        if (run.floor && world_.river())
-            for (const auto &water : world_.walls())
-                box(water, water_color);
         draw_solids(run, {GroundKind::wall});
         if (run.floor) {
-            if (world_.has_regions())
-                for (const auto &water : region_water(floor_))
-                    box(water, water_color);
-            if (world_.river())
-                draw_fords();
             draw_bodies();
             draw_births();
         }
@@ -946,6 +958,43 @@ class WorldDrawing {
         });
     }
 
+    void water_disc(Vec2 center, float radius, Color color) const {
+        renderer_.polygon(water_corners(world_, center, radius), color);
+    }
+
+    void draw_flood() const {
+        const auto &flood = world_.flood();
+        if (!flood || !in_view(flood->center, flood->radius))
+            return;
+        const auto left = static_cast<float>(world_.flood_left());
+        const float stood = settings_.flood_seconds - left;
+        const float depth = std::clamp(std::min(stood / flood_rises, left / flood_falls), 0.f, 1.f);
+        const float deep = flood->radius * kinetra::lerp(flood_least, flood_shore, depth);
+        water_disc(flood->center, flood->radius,
+                   see_through(shallow_color, kinetra::lerp(wave_covers, flood_covers, depth)));
+        water_disc(flood->center, deep, see_through(water_color, flood_covers));
+        for (int wave = 0; wave < flood_waves; ++wave) {
+            const auto shift = static_cast<std::uint64_t>((2 * wave + 1) * wave_ticks / (2 * flood_waves));
+            const auto phase = ((application_.calm ? 0 : world_.ticks()) + shift) % wave_ticks;
+            const float share = static_cast<float>(phase) / wave_ticks, radius = deep * share;
+            if (radius <= wave_width)
+                continue;
+            water_disc(flood->center, radius, see_through(shallow_color, wave_covers * (1 - share)));
+            water_disc(flood->center, radius - wave_width, see_through(water_color, flood_covers));
+        }
+    }
+
+    void draw_river() const {
+        if (!world_.river())
+            return;
+        for (const auto &water : world_.walls())
+            box(water, water_color);
+        if (world_.has_regions())
+            for (const auto &water : region_water(floor_))
+                box(water, water_color);
+        draw_fords();
+    }
+
     void draw_fords() const {
         const auto &river = *world_.river();
         for (const auto ford : fords) {
@@ -967,6 +1016,13 @@ class WorldDrawing {
     }
 
     Color color_of(const GroundSolid &solid) const {
+        const auto color = dry_color_of(solid);
+        const bool lies = solid.kind != GroundKind::gate && solid.kind != GroundKind::rock &&
+                          solid.kind != GroundKind::wall;
+        return lies && world_.flooded(solid.center) ? mixed(water_color, color, sunk_shows) : color;
+    }
+
+    Color dry_color_of(const GroundSolid &solid) const {
         switch (solid.kind) {
         case GroundKind::gate:
             return scaled(rift_color,

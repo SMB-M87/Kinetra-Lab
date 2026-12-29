@@ -579,7 +579,8 @@ struct SeenSolids {
         for (const auto &solid : ground_solids(world, look, floor))
             add(solid, {std::nullopt, hides(solid.kind)});
         for (const auto &part : camp_parts(world, CampLook::standing))
-            add(part, {std::nullopt, hides(part.kind)});
+            if (floor.overlaps({part.center - part.half_extents, part.center + part.half_extents}))
+                add(part, {std::nullopt, hides(part.kind)});
     }
     const Seen *nearest(const kinetra::SceneCamera &eye, Vec2 pixel) const {
         const auto index = picker.nearest(eye, pixel);
@@ -739,8 +740,12 @@ bool hidden_from(const Application &application, const kinetra::SceneCamera &eye
     solids.add_places(world, look, floor);
     solids.add(shape, {creature.id});
     for (const auto &other : world.creatures())
-        if (&other != &creature)
-            solids.add(creature_shape(application, other), {other.id});
+        if (&other != &creature) {
+            const auto body = creature_shape(application, other);
+            const Aabb around = Aabb{body.pose.position, body.pose.position};
+            if (floor.overlaps(around.expanded(Vec2{1, 1} * (body.core + 2 * body.outer()))))
+                solids.add(body, {other.id});
+        }
     return std::ranges::any_of(pixels, [&](Vec2 pixel) {
         const auto *nearest = solids.nearest(eye, pixel);
         return nearest && (nearest->hides || (nearest->creature && *nearest->creature != creature.id));

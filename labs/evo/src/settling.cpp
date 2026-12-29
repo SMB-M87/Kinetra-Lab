@@ -91,7 +91,7 @@ bool World::sheltered(kinetra::Vec2 point) const {
             return true;
         const auto huts = huts_of(camp);
         return std::any_of(huts.begin(), huts.end(), [&](kinetra::Vec2 hut) {
-            return kinetra::distance(hut, point) <= settings_.hut_shelter;
+            return kinetra::distance(hut, point) <= settings_.hut_shelter && !flooded(hut);
         });
     });
 }
@@ -118,6 +118,8 @@ std::vector<PlantMark> World::plant_marks() const {
         if (camp.kiln && camp.kiln->working)
             marks.push_back({camp.kiln->center, settings_.smoke_reach, PlantMark::smoke});
     }
+    if (flood_)
+        marks.push_back({flood_->center, flood_->radius, PlantMark::water});
     return marks;
 }
 
@@ -131,12 +133,13 @@ int World::load_limit(const Creature &creature) const {
     return creature.cart ? settings_.cart_load : carry_limit;
 }
 
-std::optional<std::size_t> World::home_of(const Creature &creature) const {
+std::optional<std::size_t> World::home_of(const Creature &creature, bool dry) const {
     std::optional<std::size_t> home;
     float nearest = 0;
     for (std::size_t index = 0; index < camps_.size(); ++index) {
         const float away = kinetra::distance(camps_[index].center, creature.position);
-        if (camps_[index].tribe == creature.tribe && (!home || away < nearest)) {
+        if (camps_[index].tribe == creature.tribe && (!home || away < nearest) &&
+            !(dry && flooded(camps_[index].center))) {
             nearest = away;
             home = index;
         }
@@ -224,7 +227,7 @@ std::optional<std::size_t> World::camp_for(const Creature &creature) const {
     bool taking_wants = false;
     for (std::size_t index = 0; index < camps_.size(); ++index) {
         const auto &camp = camps_[index];
-        if (camp.tribe != creature.tribe)
+        if (camp.tribe != creature.tribe || flooded(camp.center))
             continue;
         const float away = kinetra::distance(camp.center, creature.position);
         if (!nearest || away < nearest_away) {
@@ -254,7 +257,7 @@ std::optional<std::size_t> World::wanted_piece(kinetra::Vec2 position, float rea
         const auto &piece = materials_[index];
         const float away = kinetra::distance(piece.position, position);
         if (demand[static_cast<std::size_t>(piece.kind)] > 0 && away < reach &&
-            !walled_off(position, piece.position)) {
+            !walled_off(position, piece.position) && !flooded(piece.position)) {
             nearest = index;
             reach = away;
         }
@@ -279,10 +282,20 @@ bool World::blocked(kinetra::Vec2 from, kinetra::Vec2 to) const {
     if (has_regions() &&
         std::ranges::any_of(region_walls(kinetra::Aabb{from, from}.merged({to, to})), crossed))
         return true;
+    if (water_between(from, to))
+        return true;
     return std::ranges::any_of(walls_, crossed) || (rift_gate_ && crossed(*rift_gate_));
 }
 
+bool World::water_between(kinetra::Vec2 from, kinetra::Vec2 to) const {
+    return flood_ && kinetra::distance_to_segment(flood_->center, from, to) < flood_->radius;
+}
+
 bool World::clear(kinetra::Vec2 center, float radius) const {
+    return off_rocks(center, radius) && !flooded(center, radius);
+}
+
+bool World::off_rocks(kinetra::Vec2 center, float radius) const {
     const kinetra::Vec2 reach{radius, radius};
     if (open_) {
         bool on_rock = false;
@@ -425,7 +438,8 @@ std::optional<std::size_t> World::mine_for(const Creature &creature, float reach
     std::optional<std::size_t> nearest;
     for (std::size_t index = 0; index < camps_.size(); ++index) {
         const auto &camp = camps_[index];
-        if (camp.tribe != creature.tribe || !camp.mine || camp.mine->remaining == 0)
+        if (camp.tribe != creature.tribe || !camp.mine || camp.mine->remaining == 0 ||
+            flooded(camp.mine->center))
             continue;
         const float away = kinetra::distance(camp.mine->center, creature.position);
         if (away < reach) {
@@ -463,13 +477,14 @@ std::optional<World::Errand> World::settle_target(const Creature &creature, floa
     if (near && hunter_in_sight(creature)) {
         if (home->fire && knows(creature, Craft::fire))
             return Errand{home->center};
-        const auto huts = huts_of(*home);
-        if (!huts.empty() && knows(creature, Craft::building))
-            return Errand{
-                *std::min_element(huts.begin(), huts.end(), [&](kinetra::Vec2 left, kinetra::Vec2 right) {
-                    return kinetra::distance(left, creature.position) <
-                           kinetra::distance(right, creature.position);
-                })};
+        std::optional<kinetra::Vec2> refuge;
+        if (knows(creature, Craft::building))
+            for (const auto hut : huts_of(*home))
+                if (!flooded(hut) && (!refuge || kinetra::distance(hut, creature.position) <
+                                                     kinetra::distance(*refuge, creature.position)))
+                    refuge = hut;
+        if (refuge)
+            return Errand{*refuge};
     }
     const auto demand = demand_of(creature.tribe);
     const int carrying = held(creature);
@@ -480,20 +495,28 @@ std::optional<World::Errand> World::settle_target(const Creature &creature, floa
         if (const auto piece = wanted_piece(creature.position, work_reach, demand))
             return Errand{materials_[*piece].position};
     }
-    if (river_)
+    if (river_) {
         if (const auto way = way_across(creature, carrying, demand[stone]))
             return Errand{*way, carrying > 0};
-    if (carrying > 0)
+        if (carrying > 0 && river_->across(creature.position) && !dry_ford(Ford::narrow))
+            return std::nullopt;
+    }
+    if (carrying > 0) {
         if (const auto camp = camp_for(creature))
             return Errand{camps_[*camp].center, true, true};
-    if (carrying >= carry_limit && !has_regions())
+        if (home || carrying < carry_limit || has_regions() || flooded(bounds_.center()))
+            return std::nullopt;
         return Errand{bounds_.center()};
+    }
+    const auto dry_index = home_of(creature, true);
+    const Camp *depot = dry_index ? &camps_[*dry_index] : nullptr;
     if (creature.cart)
-        return home ? std::optional(Errand{home->center}) : std::nullopt;
-    if (near && home->carts > 0 && knows(creature, Craft::wheel) &&
-        (wanted_piece(creature.position, haul_reach(), demand) || load_to_haul(*home)))
-        return Errand{home->center};
-    if (near && home->field && knows(creature, Craft::farming) &&
+        return depot ? std::optional(Errand{depot->center}) : std::nullopt;
+    if (depot && depot->carts > 0 && knows(creature, Craft::wheel) &&
+        kinetra::distance(depot->center, creature.position) < home_range(creature) &&
+        (wanted_piece(creature.position, haul_reach(), demand) || load_to_haul(*depot)))
+        return Errand{depot->center};
+    if (near && home->field && !flooded(home->field->center) && knows(creature, Craft::farming) &&
         home->field->seeds + settings_.sow_seeds <= settings_.field_seeds)
         return Errand{home->field->center};
     return std::nullopt;
@@ -546,7 +569,7 @@ void World::settle(Creature &creature) {
     if (!home)
         return;
     auto &camp = camps_[*home];
-    if (camp.field && knows(creature, Craft::farming) &&
+    if (camp.field && !flooded(camp.field->center) && knows(creature, Craft::farming) &&
         kinetra::distance(creature.position, camp.field->center) < settings_.field_radius &&
         camp.field->seeds + settings_.sow_seeds <= settings_.field_seeds) {
         if (camp.field->seeds == 0)
@@ -565,7 +588,8 @@ void World::settle(Creature &creature) {
         ++tally_.sown;
     }
     if (held(creature) == 0) {
-        if (kinetra::distance(creature.position, camp.center) >= settings_.camp_radius)
+        if (kinetra::distance(creature.position, camp.center) >= settings_.camp_radius ||
+            flooded(camp.center))
             return;
         if (river_)
             begin_trip(creature);
@@ -582,8 +606,11 @@ void World::settle(Creature &creature) {
         }
         return;
     }
-    auto &store = camps_[*camp_for(creature)];
-    if (kinetra::distance(creature.position, store.center) >= settings_.camp_radius)
+    const auto end = camp_for(creature);
+    if (!end)
+        return;
+    auto &store = camps_[*end];
+    if (kinetra::distance(creature.position, store.center) >= settings_.camp_radius || flooded(store.center))
         return;
     int laid = 0;
     int stone_laid = 0;
@@ -613,7 +640,7 @@ void World::settle(Creature &creature) {
         use_camp(store, creature);
 }
 
-const Camp *World::camp_for_hand(kinetra::Vec2 point) const {
+const Camp *World::camp_at(kinetra::Vec2 point) const {
     if (!settings_.settling || !kinetra::finite(point))
         return nullptr;
     const auto distance = [&](const Camp &camp) { return kinetra::distance(camp.center, point); };
@@ -621,6 +648,11 @@ const Camp *World::camp_for_hand(kinetra::Vec2 point) const {
     if (nearest == camps_.end() || distance(*nearest) > settings_.camp_radius)
         return nullptr;
     return &*nearest;
+}
+
+const Camp *World::camp_for_hand(kinetra::Vec2 point) const {
+    const auto *camp = camp_at(point);
+    return camp && !flooded(camp->center) ? camp : nullptr;
 }
 
 const Camp *World::hearth_to_light(kinetra::Vec2 point) const {
@@ -778,11 +810,16 @@ void World::grow_wood_near_bank() {
         return;
     const auto point = free_point(margin, box);
     if (clear(point, margin))
-        materials_.push_back({point, Material::wood});
+        lay_material(point, Material::wood);
 }
 
 void World::grow_stone_across() {
-    materials_.push_back({free_point(settings_.creature_radius, river_->stone_ground), Material::stone});
+    lay_material(free_point(settings_.creature_radius, river_->stone_ground), Material::stone);
+}
+
+void World::lay_material(kinetra::Vec2 point, Material kind) {
+    if (!flooded(point))
+        materials_.push_back({point, kind});
 }
 
 bool World::on_stone_ground(const Loose &piece) const {
@@ -810,12 +847,11 @@ void World::grow_materials() {
         if (loose < settings_.material_limit && has_regions())
             kind == Material::stone ? grow_stone_across() : grow_wood_near_bank();
         else if (loose < settings_.material_limit && river_)
-            materials_.push_back(
-                {free_point(settings_.creature_radius,
-                            kind == Material::stone ? river_->stone_ground : river_->near_bank()),
-                 kind});
+            lay_material(free_point(settings_.creature_radius,
+                                    kind == Material::stone ? river_->stone_ground : river_->near_bank()),
+                         kind);
         else if (loose < settings_.material_limit)
-            materials_.push_back({resource_point(settings_.creature_radius, placement_).at, kind});
+            lay_material(resource_point(settings_.creature_radius, placement_).at, kind);
     }
 }
 
@@ -842,8 +878,8 @@ void World::smelt() {
         if (!camp.kiln)
             continue;
         auto &kiln = *camp.kiln;
-        kiln.working = camp.fire && camp.metal < settings_.metal_limit && camp.stock[stone] > 0 &&
-                       camp.stock[wood] > reserve;
+        kiln.working = camp.fire && !flooded(kiln.center) && camp.metal < settings_.metal_limit &&
+                       camp.stock[stone] > 0 && camp.stock[wood] > reserve;
         if (!kiln.working)
             continue;
         kiln.smelt_due -= settings_.tick_seconds;
@@ -859,7 +895,7 @@ void World::smelt() {
 
 void World::run_engines() {
     for (auto &camp : camps_) {
-        if (!camp.engine || !camp.field || !camp.fire || camp.metal == 0)
+        if (!camp.engine || !camp.field || !camp.fire || camp.metal == 0 || flooded(camp.field->center))
             continue;
         camp.engine_due -= settings_.tick_seconds;
         if (camp.engine_due > 0)
@@ -899,7 +935,7 @@ void World::wear_ground() {
 
 void World::ripen_fields() {
     for (auto &camp : camps_) {
-        if (!camp.field || camp.field->seeds == 0)
+        if (!camp.field || camp.field->seeds == 0 || flooded(camp.field->center))
             continue;
         auto &field = *camp.field;
         field.ripe_due -= settings_.tick_seconds * field_pace(field.center);

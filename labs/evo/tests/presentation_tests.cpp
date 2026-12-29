@@ -13,6 +13,7 @@
 #include "evo/presentation/theme.h"
 #include "evo/regions.h"
 #include "evo/scene_run.h"
+#include "evo/zoom_levels.h"
 #include "hand_session.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/testing/scene_views.h"
@@ -25,6 +26,7 @@
 #include <kinetra/runtime/settings_view.h>
 #include <kinetra/runtime/sound.h>
 #include <kinetra/runtime/ui/draw.h>
+#include <kinetra/runtime/ui/explain_mode.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/math3.h>
 #include <kinetra/view/scene_camera.h>
@@ -2538,6 +2540,168 @@ TEST_CASE(
         CHECK(drawn_in(300, 0, 4));
         CHECK(drawn_in(300, right - 4, right));
     }
+}
+
+TEST_CASE("a flood is drawn as blue water that rises, stands and falls, with waves that lie still in a calm "
+          "picture (#694)") {
+    kinetra::Runtime runtime("Evo flood", 640, 480);
+    runtime.reader().read_back(true);
+    auto settings = evo::testing::bare(1, 0);
+    settings.half_extents = {30, 30};
+    settings.flood_seconds = 20;
+    const auto dry = evo::testing::with_creature_at(
+        evo::World(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}}), 0, {-20, -20});
+    auto flooded = dry;
+    REQUIRE(flooded.start_flood({0, 0}));
+    using Pixels = std::vector<std::array<std::uint8_t, 4>>;
+    const auto line = [&](const evo::World &start, int ticks, bool calm = false) {
+        auto world = start;
+        evo::testing::run(world, ticks);
+        auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+        memory->accessibility->calm = calm;
+        auto session = evo::create_session(std::move(world), memory);
+        session->application().time().set_paused(true);
+        kinetra::SyntheticInput input;
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        runtime.camera.position = {0, 0};
+        runtime.camera.pixels_per_unit = 16;
+        session->render(runtime);
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        Pixels pixels;
+        for (int step = 0; step < 60; ++step) {
+            const auto at = runtime.camera.world_to_screen({static_cast<float>(step) / 8, 0}) * scale;
+            pixels.push_back(frame.pixel(static_cast<int>(at.x), static_cast<int>(at.y)));
+        }
+        return pixels;
+    };
+    const auto blue = [](const Pixels &pixels) {
+        return std::ranges::count_if(
+            pixels, [](const auto &pixel) { return pixel[2] > pixel[0] + 40 && pixel[2] > pixel[1] + 20; });
+    };
+    constexpr std::size_t near_the_edge = 40;
+    const auto ground = line(dry, 0), standing = line(flooded, 300);
+    CHECK(blue(ground) == 0);
+    CHECK(blue(standing) >= 47);
+    CHECK(blue(standing) <= 49);
+    CHECK(standing.back() == ground.back());
+    CHECK(line(flooded, 0)[near_the_edge] != standing[near_the_edge]);
+    CHECK(line(flooded, 1195)[near_the_edge] != standing[near_the_edge]);
+    CHECK(line(flooded, 330) != standing);
+    CHECK(line(flooded, 330, true) == line(flooded, 300, true));
+    CHECK(line(flooded, 1200) == ground);
+}
+
+TEST_CASE("a flood on a ford is drawn over the ford and the river and has its card there, in every view, and "
+          "walls and rocks stand out of it (#694)") {
+    kinetra::Runtime runtime("Evo flooded ford", 640, 480);
+    runtime.reader().read_back(true);
+    const kinetra::Color blue{0.11f, 0.27f, 0.42f}, rock{0.30f, 0.31f, 0.34f};
+    struct Seen {
+        int blue{}, flood{}, ford{};
+        bool stone{};
+    };
+    const auto seen = [&](const evo::World &world, Vec2 middle, Vec2 spread, kinetra::SceneView view,
+                          float zoom = 24) {
+        auto memory = std::make_shared<kinetra_lab::GuideMemory>();
+        memory->accessibility->calm = true;
+        memory->view = view;
+        auto session = evo::create_session(world, memory);
+        session->application().time().set_paused(true);
+        session->application().statistics = false;
+        kinetra::SyntheticInput input;
+        REQUIRE(runtime.poll(false));
+        session->advance(0, input.next_frame(), runtime.camera);
+        runtime.camera.position = middle;
+        runtime.camera.pixels_per_unit = zoom;
+        session->advance(0, input.next_frame(), runtime.camera);
+        session->render(runtime);
+        const kinetra::SceneCamera eye{runtime.camera, view};
+        const auto &frame = runtime.reader().frame();
+        const float scale = static_cast<float>(frame.width) / runtime.camera.viewport.x;
+        Seen found;
+        for (int across = 0; across < 10; ++across)
+            for (int up = 0; up < 10; ++up) {
+                const Vec2 share{(static_cast<float>(across) - 4.5f) / 5,
+                                 (static_cast<float>(up) - 4.5f) / 5};
+                const Vec2 at = middle + Vec2{spread.x * share.x, spread.y * share.y};
+                const auto pixel = eye.screen(kinetra::at_height(at, 0));
+                REQUIRE(pixel);
+                const auto color =
+                    frame.pixel(static_cast<int>(pixel->x * scale), static_cast<int>(pixel->y * scale));
+                found.blue += is_color(color, blue) ? 1 : 0;
+                found.stone = found.stone || is_color(color, rock);
+                const auto *top = kinetra::ui::explained_at(session->explained(), *pixel, eye);
+                REQUIRE(top);
+                found.flood += top->card == "evo.object.flood" ? 1 : 0;
+                found.ford += top->card.ends_with("_ford") ? 1 : 0;
+            }
+        return found;
+    };
+    const auto flooded = [](evo::World world, Vec2 at) {
+        REQUIRE(world.start_flood(at));
+        evo::testing::run(world, 300);
+        return world;
+    };
+    auto settings = evo::regions_settings();
+    settings.founders = settings.food_at_start = 0;
+    settings.food_per_second = settings.material_per_second = 0;
+    auto small = evo::river_settings();
+    small.founders = small.food_at_start = 0;
+    small.food_per_second = small.material_per_second = 0;
+    using enum evo::Ford;
+    for (const auto &[rules, ford] : {std::pair{settings, wide}, {small, narrow}}) {
+        const evo::World dry(rules, 3, {});
+        const auto &river = *dry.river();
+        const Vec2 middle = river.ford_center(ford);
+        const Vec2 half{(river.far_x - river.near_x) / 2,
+                        river.ford_high[static_cast<std::size_t>(ford)] - middle.y};
+        const auto open = seen(dry, middle, half, {});
+        CHECK(open.ford == 100);
+        CHECK(open.blue == 0);
+        const auto wet = flooded(dry, middle);
+        for (const auto view : {kinetra::SceneView{}, kinetra::angled_view, kinetra::perspective_view}) {
+            if (ford == narrow && view != kinetra::SceneView{})
+                continue;
+            const auto shut = seen(wet, middle, half, view);
+            CHECK(shut.flood == 100);
+            CHECK(shut.blue > 60);
+        }
+        if (ford == wide) {
+            const auto region = seen(wet, middle, half, {}, evo::region_zoom);
+            CHECK(region.flood == 100);
+            CHECK(region.blue > 60);
+        }
+    }
+    const auto maze = evo::region_place(evo::Region::maze).area;
+    const evo::World land(settings, 3, {});
+    const auto at_the_wall = maze.min + Vec2{8, 10};
+    CHECK(seen(flooded(land, at_the_wall), at_the_wall, {3, 3}, {}).stone);
+}
+
+TEST_CASE("the card of a flood ends with its water at the edge of a walled world (#694)") {
+    auto settings = evo::testing::bare(1, 0);
+    evo::World world(settings, 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    REQUIRE(world.start_flood({10, 0}));
+    auto session = evo::create_session(std::move(world), std::make_shared<kinetra_lab::GuideMemory>());
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 800};
+    kinetra::SyntheticInput input;
+    session->advance(0, input.next_frame(), camera);
+    camera.position = {12, 0};
+    camera.pixels_per_unit = 30;
+    session->advance(0, input.next_frame(), camera);
+    const auto card = [&](Vec2 at) {
+        const auto *top = kinetra::ui::explained_at(session->explained(), camera.world_to_screen(at), camera);
+        return top ? top->card : std::string();
+    };
+    for (const float up : {-3.f, 0.f, 3.f}) {
+        CHECK(card({11.9f, up}) == "evo.object.flood");
+        CHECK(card({12.4f, up}) != "evo.object.flood");
+    }
+    CHECK(card({4.1f, 0}) == "evo.object.flood");
+    CHECK(card({3.9f, 0}) != "evo.object.flood");
 }
 
 TEST_CASE("the bar of levels that gives way to the hand's menu is not drawn beside it (#694, #630)") {

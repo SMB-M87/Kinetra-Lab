@@ -6,6 +6,7 @@
 #include "evo/climate.h"
 #include "evo/crafting.h"
 #include "evo/ecology.h"
+#include "evo/flood.h"
 #include "evo/genes.h"
 #include "evo/ground.h"
 #include "evo/open_terrain.h"
@@ -111,6 +112,7 @@ struct WorldSettings {
     int hand_stones{4}, hand_wood{5};
     float drought_seconds{60};
     float drought_factor{0.5f};
+    float flood_radius{6}, flood_seconds{60}, flood_wash{3};
     int hand_hunters{3};
 
     int founders{48}, hunters{0};
@@ -280,6 +282,7 @@ struct Tally {
     std::uint64_t hand_stones{};
     std::uint64_t hand_wood{};
     std::uint64_t droughts{};
+    std::uint64_t floods{};
     std::uint64_t hand_hunters{};
     std::uint64_t nights{}, night_hunters{};
     std::uint64_t crossings{};
@@ -289,7 +292,7 @@ struct Tally {
 
     bool touched() const {
         return scattered > 0 || hand_fires > 0 || hand_stones > 0 || hand_wood > 0 || droughts > 0 ||
-               hand_hunters > 0 || newcomers > 0;
+               floods > 0 || hand_hunters > 0 || newcomers > 0;
     }
 };
 
@@ -347,6 +350,9 @@ class World {
     struct CountDrought {
         void run(World &world) const;
     };
+    struct CountFlood {
+        void run(World &world) const;
+    };
     struct AdvanceClock {
         void run(World &world) const;
     };
@@ -358,7 +364,7 @@ class World {
     using TickPipeline =
         kinetra::Pipeline<World, Decide, PrepareTick, MoveAndEat, PartBodies, OpenRift, BreedAndDie,
                           GetToKnow, GrowFood, WorkCamps, DecayCarcasses, WearGround, GrowMaterials, Rescue,
-                          CountDrought, AdvanceClock, TurnNight>;
+                          CountDrought, CountFlood, AdvanceClock, TurnNight>;
 
     World(const WorldSettings &settings, std::uint32_t seed, std::span<const Founder> founders);
 
@@ -376,10 +382,21 @@ class World {
     const Camp *hearth_to_light(kinetra::Vec2 point) const;
     bool give_stone(kinetra::Vec2 point);
     bool give_wood(kinetra::Vec2 point);
+    const Camp *camp_at(kinetra::Vec2 point) const;
     const Camp *camp_for_hand(kinetra::Vec2 point) const;
     bool start_drought();
     std::uint64_t drought_ticks() const { return drought_ticks_; }
     double drought_left() const { return static_cast<double>(drought_ticks_) * settings_.tick_seconds; }
+    bool start_flood(kinetra::Vec2 point);
+    bool flood_reaches(kinetra::Vec2 point) const;
+    const std::optional<Flood> &flood() const { return flood_; }
+    double flood_left() const {
+        return flood_ ? static_cast<double>(flood_->ticks_left) * settings_.tick_seconds : 0;
+    }
+    bool flooded(kinetra::Vec2 point, float margin = 0) const {
+        return flood_ && flood_->covers(point, margin);
+    }
+    bool can_stand(kinetra::Vec2 point, float radius) const;
     int release_hunters(kinetra::Vec2 center, const Founder &founder);
     int pack_size(kinetra::Vec2 center, const Founder &founder) const;
 
@@ -493,6 +510,8 @@ class World {
     std::array<std::size_t, 2> next_founder_{};
     float food_due_{};
     std::uint64_t drought_ticks_{};
+    std::optional<Flood> flood_;
+    std::vector<WayOut> ways_out_;
     std::array<float, 2> rescue_due_{};
     std::mt19937 placement_, mutation_, exploration_, tool_choice_, discovery_, trait_, genome_, mating_;
     static constexpr std::uint32_t genome_stream = 0x47454e45u;
@@ -544,6 +563,7 @@ class World {
     void begin_trip(Creature &creature) const;
     void end_trip(Creature &creature, kinetra::Vec2 stone);
     void bring_across(Creature &creature, Camp &camp);
+    std::optional<Ford> dry_ford(Ford known) const;
     float off_the_way(kinetra::Vec2 position, const Camp &camp) const;
     const Camp *camp_whose_way(const Creature &creature) const;
     std::optional<Ford> sets_out(const Creature &creature, int stone_wanted) const;
@@ -556,6 +576,9 @@ class World {
     void raise(Camp &camp, Craft craft);
     std::optional<kinetra::Vec2> free_site(const Camp &camp, float radius) const;
     bool clear(kinetra::Vec2 center, float radius) const;
+    bool off_rocks(kinetra::Vec2 center, float radius) const;
+    bool on_land(kinetra::Vec2 point, float radius) const;
+    const WayOut &way_out(float radius);
     int stones_wanted(const Camp &camp) const;
     std::optional<std::size_t> mine_for(const Creature &creature, float reach, int stone_needed) const;
     bool mine_stone(Creature &creature, int stone_needed);
@@ -563,6 +586,7 @@ class World {
     float haul_reach() const;
     float home_range(const Creature &creature) const;
     void grow_materials();
+    void lay_material(kinetra::Vec2 point, Material kind);
     void burn_fires();
     void ripen_fields();
     void smelt();
@@ -579,7 +603,7 @@ class World {
         bool heads_home{}, to_camp{};
     };
     std::optional<Errand> settle_target(const Creature &creature, float reach) const;
-    std::optional<std::size_t> home_of(const Creature &creature) const;
+    std::optional<std::size_t> home_of(const Creature &creature, bool dry = false) const;
     kinetra::Vec2 disc_point(kinetra::Vec2 center, float radius, std::mt19937 &random);
     int pile_wanted(const Camp &camp, std::size_t kind) const;
     int pile_limit_of(const Camp &camp, std::size_t kind) const;
@@ -673,7 +697,11 @@ class World {
     float pace_of(const Creature &creature) const { return creature.on_road ? settings_.roads.faster : 1.f; }
     bool in_camp(kinetra::Vec2 point) const;
     bool blocked(kinetra::Vec2 from, kinetra::Vec2 to) const;
-    void travel(Creature &creature, kinetra::Vec2 step);
+    bool water_between(kinetra::Vec2 from, kinetra::Vec2 to) const;
+    void travel(Creature &creature, kinetra::Vec2 step, float wash = 0);
+    void travel_by_water(Creature &creature, kinetra::Vec2 step, float wash);
+    void walk(Creature &creature, kinetra::Vec2 step);
+    float wash_step() const { return settings_.flood_wash * settings_.tick_seconds; }
     void eat(Creature &creature);
     void hunt(Creature &hunter);
     void take_share(Creature &hunter, Creature &prey);

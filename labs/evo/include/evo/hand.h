@@ -16,12 +16,14 @@ enum class HandTool : std::uint8_t {
     wood,
     stone,
     fire,
+    flood,
     drought,
     hunters,
 };
 
-inline constexpr std::array<HandTool, 6> hand_tools{HandTool::food, HandTool::wood,    HandTool::stone,
-                                                    HandTool::fire, HandTool::drought, HandTool::hunters};
+inline constexpr std::array<HandTool, 7> hand_tools{HandTool::food,   HandTool::wood,  HandTool::stone,
+                                                    HandTool::fire,   HandTool::flood, HandTool::drought,
+                                                    HandTool::hunters};
 inline constexpr std::size_t play_tool_count = 3;
 
 constexpr bool play_tool(HandTool tool) {
@@ -40,6 +42,7 @@ inline constexpr std::array<HandToolUse, hand_tools.size()> hand_tool_uses{
      {.tool = HandTool::wood, .camp = true},
      {.tool = HandTool::stone, .camp = true},
      {.tool = HandTool::fire, .camp = true},
+     {.tool = HandTool::flood, .ground = true},
      {.tool = HandTool::drought, .ground = true},
      {.tool = HandTool::hunters, .ground = true}}};
 

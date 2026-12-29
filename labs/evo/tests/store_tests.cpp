@@ -384,6 +384,28 @@ TEST_CASE("a cart takes six pieces from a full store to a camp with little (#580
 }
 
 TEST_CASE(
+    "a cart brings nothing to a camp under water: its load waits, and arrives when the water falls (#694)") {
+    auto world = of(haul_from(40, {.at = east, .wood = 1}));
+    run(world, 6);
+    REQUIRE(world.creatures()[0].haul);
+    REQUIRE(world.start_flood(east + kinetra::Vec2{5.5f, 0}));
+    REQUIRE(world.flooded(east));
+    run(world, 60 * 20);
+    REQUIRE(world.flood());
+    CHECK(world.camps()[1].stock[wood] == 1);
+    CHECK(world.creatures()[0].carried[wood] == 6);
+    CHECK(world.creatures()[0].haul == evo::Haul{west, east});
+    CHECK(kinetra::distance(world.creatures()[0].position, east) < world.settings().camp_radius);
+    run(world, 60 * 44);
+    REQUIRE_FALSE(world.flood());
+    CHECK(world.camps()[0].stock[wood] == 34);
+    CHECK(world.tally().hauled == 6);
+    CHECK(world.creatures()[0].carried[wood] == 0);
+    CHECK_FALSE(world.creatures()[0].haul);
+    CHECK_MESSAGE(world.camps()[1].fire, "the load lights the fire that the water put out");
+}
+
+TEST_CASE(
     "a cart sets out for half a load or more, to a camp with room and little, near and of its tribe (#580)") {
     CHECK(first_load(haul_from(12, {.at = east})) == 6);
     CHECK(first_load(haul_from(9, {.at = east})) == 3);
@@ -629,6 +651,191 @@ TEST_CASE("a hauler on the far bank goes home over the ford (#580)") {
     const auto goal = world.attractor_of(world.creatures()[0]);
     REQUIRE(goal);
     CHECK(*goal == river.ford_beyond(evo::Ford::narrow, true));
+}
+
+TEST_CASE("a grazer fetches no cart at a camp under water and brings none back there: it goes to a dry camp "
+          "or looks for food (#694)") {
+    const kinetra::Vec2 at{-12, 0}, second{0, 16};
+    const auto goal = [](const evo::World &world) { return world.goal_of(world.creatures()[0]); };
+    const auto with_food = [](evo::World world) {
+        REQUIRE(world.scatter_food({-10, -9}) > 0);
+        return world;
+    };
+    for (const bool cart : {false, true}) {
+        CAPTURE(cart);
+        Scene scene{.walkers = {{.at = at, .cart = cart}}, .camps = {{.at = west, .carts = 1}}};
+        if (!cart)
+            scene.pieces = heap({5, 0}, 3, evo::Material::wood);
+        auto world = with_food(of(scene));
+        REQUIRE(goal(world) == west);
+        REQUIRE(world.start_flood(west));
+        const auto food = goal(world);
+        REQUIRE(food);
+        CHECK(std::ranges::find(world.food(), *food) != world.food().end());
+        auto fed = world;
+        run(fed, 60 * 20);
+        REQUIRE(fed.flood());
+        CHECK(fed.tally().eaten > 0);
+
+        scene.camps.push_back({.at = second, .carts = 1});
+        auto two = with_food(of(scene));
+        REQUIRE(goal(two) == west);
+        REQUIRE(two.start_flood(west));
+        CHECK(goal(two) == second);
+        run(two, 60 * 10);
+        CHECK_MESSAGE(two.camps()[1].carts == (cart ? 2 : 0), "the dry camp gives and takes the cart");
+        CHECK(two.camps()[0].carts == 1);
+    }
+}
+
+TEST_CASE("a new load leaves for a dry camp, and for none when the others are under water (#694)") {
+    constexpr kinetra::Vec2 third{0, 16};
+    const auto set_out = [&](std::vector<Place> others) {
+        auto scene = haul_from(40, others[0]);
+        for (std::size_t other = 1; other < others.size(); ++other)
+            scene.camps.push_back(others[other]);
+        auto world = of(scene);
+        REQUIRE(world.start_flood(east));
+        run(world, 6);
+        const auto &haul = world.creatures()[0].haul;
+        return haul ? std::optional(haul->to) : std::nullopt;
+    };
+    CHECK_FALSE(set_out({{.at = east}}));
+    CHECK(set_out({{.at = east}, {.at = third, .wood = 3}}) == third);
+}
+
+TEST_CASE("wood in hand goes to a dry camp, and stays in hand when every camp is under water (#694)") {
+    constexpr kinetra::Vec2 near{8, 0};
+    Scene scene{.walkers = {{.at = near, .wood = 2}}, .camps = {{.at = east}, {.at = west}}};
+    const auto goal = [](const evo::World &world) { return world.goal_of(world.creatures()[0]); };
+    auto world = of(scene);
+    REQUIRE(goal(world) == east);
+    REQUIRE(world.start_flood(east));
+    CHECK(goal(world) == west);
+    run(world, 60 * 30);
+    REQUIRE(world.flood());
+    CHECK(world.tally().delivered == 2);
+    scene.camps.pop_back();
+    auto alone = of(scene);
+    REQUIRE(alone.start_flood(east));
+    CHECK_FALSE(goal(alone));
+    run(alone, 60);
+    CHECK(alone.creatures()[0].carried[wood] == 2);
+    CHECK(alone.camps().size() == 1);
+    scene.camps.clear();
+    auto homeless = of(scene);
+    REQUIRE(goal(homeless) == kinetra::Vec2{});
+    REQUIRE(homeless.start_flood({0, 0}));
+    CHECK_FALSE(goal(homeless));
+}
+
+TEST_CASE("a haul whose camp has no room left takes no camp under water in its place, and does not turn back "
+          "into the water (#694)") {
+    constexpr kinetra::Vec2 at{4, 0}, nearer{8, 18}, farther{-10, 18};
+    const Scene scene{
+        .walkers = {{.at = at, .wood = 6, .cart = true, .haul = evo::Haul{.from = west, .to = east}}},
+        .camps = {{.at = west, .wood = 20, .store = true},
+                  {.at = east, .wood = 12},
+                  {.at = nearer},
+                  {.at = farther}}};
+    const auto goal = [](const evo::World &world) { return world.goal_of(world.creatures()[0]); };
+    auto world = of(scene);
+    REQUIRE(goal(world) == nearer);
+    REQUIRE(world.start_flood(nearer));
+    CHECK(goal(world) == farther);
+    auto back = scene;
+    back.camps.resize(2);
+    auto giver = of(back);
+    REQUIRE(goal(giver) == west);
+    auto returning = giver;
+    REQUIRE(giver.start_flood(west));
+    CHECK(goal(giver) != west);
+    run(returning, 1);
+    REQUIRE(returning.creatures()[0].haul == evo::Haul{west, west});
+    REQUIRE(returning.start_flood(west));
+    CHECK_MESSAGE(goal(returning) == west, "a way back that is under way goes on");
+}
+
+namespace {
+struct Banks {
+    evo::World world;
+    evo::River river;
+    evo::Creature near, far, bearer;
+};
+
+Banks two_banks() {
+    auto settings = evo::river_settings();
+    const auto river = evo::river_of(settings);
+    const auto home = river.near_bank().center();
+    const auto know_how = static_cast<std::uint8_t>(every_craft | evo::across_know_how);
+    const Scene scene{
+        .walkers = {{.at = home, .know_how = know_how}},
+        .camps = {{.at = home, .huts = 0, .hearth = false, .fire = false, .ford = evo::Ford::narrow}}};
+    settings = settings_of(scene);
+    settings.habitat = evo::Habitat::river;
+    settings.half_extents = evo::river_settings().half_extents;
+    settings.across = true;
+    auto world = of(scene, settings);
+    std::string lying = "\nmaterials " + std::to_string(world.materials().size());
+    for (const auto &piece : world.materials())
+        lying += "\nm " + words(piece.position) + ' ' + std::to_string(static_cast<int>(piece.kind));
+    world = restored(changed(stored(world), lying + '\n', "\nmaterials 0\n"), settings);
+    auto near = world.creatures()[0], far = near;
+    far.position = {river.far_x + 6, 0};
+    auto bearer = far;
+    bearer.carried[stone] = 2;
+    return {world, river, near, far, bearer};
+}
+}
+
+TEST_CASE("with one ford under water a grazer takes the other, both ways, and with both it takes neither "
+          "(#694)") {
+    const auto [dry, river, near, far, bearer] = two_banks();
+    const auto entry = [&](evo::Ford ford) { return river.ford_beyond(ford, false); };
+    const auto exit = [&](evo::Ford ford) { return river.ford_beyond(ford, true); };
+    using enum evo::Ford;
+    const auto on_the_way = [&](evo::Ford ford) {
+        auto creature = near;
+        creature.position = kinetra::lerp(near.position, entry(ford), 0.5f);
+        return creature;
+    };
+    REQUIRE(dry.goal_of(near) == entry(narrow));
+    REQUIRE(dry.goal_of(on_the_way(narrow)) == entry(narrow));
+    REQUIRE(dry.goal_of(on_the_way(wide)) == std::nullopt);
+    REQUIRE(dry.goal_of(bearer) == exit(narrow));
+
+    auto closed = dry;
+    REQUIRE(closed.start_flood(river.ford_center(narrow)));
+    CHECK(closed.goal_of(near) == entry(wide));
+    CHECK(closed.goal_of(on_the_way(wide)) == entry(wide));
+    CHECK(closed.goal_of(bearer) == exit(wide));
+    auto between = near;
+    between.position = river.ford_center(narrow);
+    REQUIRE(dry.goal_of(between) == exit(narrow));
+    CHECK_MESSAGE(closed.goal_of(between) == entry(wide), "out of the water first, then to the other ford");
+
+    auto other = dry;
+    REQUIRE(other.start_flood(river.ford_center(wide)));
+    CHECK(other.goal_of(near) == entry(narrow));
+    CHECK(other.goal_of(bearer) == exit(narrow));
+
+    auto settings = dry.settings();
+    settings.flood_radius = 15;
+    auto both = restored(stored(dry), settings);
+    const auto middle = kinetra::lerp(river.ford_center(narrow), river.ford_center(wide), 0.5f);
+    REQUIRE(both.start_flood(middle));
+    CHECK_FALSE(both.goal_of(near));
+    CHECK_FALSE(both.goal_of(bearer));
+}
+
+TEST_CASE("nobody sets out over the river for stone ground under water (#694)") {
+    const auto [dry, river, near, far, bearer] = two_banks();
+    REQUIRE(dry.goal_of(far) == river.stone_ground.center());
+    REQUIRE(dry.goal_of(near) == river.ford_beyond(evo::Ford::narrow, false));
+    auto world = dry;
+    REQUIRE(world.start_flood(river.stone_ground.center()));
+    CHECK_FALSE(world.goal_of(far));
+    CHECK_FALSE(world.goal_of(near));
 }
 
 TEST_CASE("a village stored halfway through a haul goes on as the one that ran on (#580)") {

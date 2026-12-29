@@ -120,6 +120,8 @@ Color hand_tool_color(const ui::Theme &theme, HandTool tool) {
         return flame_color;
     case HandTool::stone:
         return cobble_color;
+    case HandTool::flood:
+        return flood_color;
     case HandTool::drought:
         return drought_color;
     case HandTool::hunters:
@@ -138,6 +140,8 @@ std::string_view hand_tool_card(HandTool tool, bool offered) {
         return "evo.hand.fire";
     case HandTool::stone:
         return "evo.hand.stone";
+    case HandTool::flood:
+        return "evo.hand.flood";
     case HandTool::drought:
         return "evo.hand.drought";
     case HandTool::hunters:
