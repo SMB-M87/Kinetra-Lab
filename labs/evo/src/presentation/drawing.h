@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -45,5 +47,8 @@ inline constexpr kinetra::Color energy_color{0.41f, 0.87f, 0.72f};
 inline kinetra::ui::Rect rect_of(kinetra::Aabb box) {
     return {box.min, box.max - box.min};
 }
+
+std::optional<kinetra::Aabb> nearest_free(kinetra::Vec2 wanted, kinetra::Vec2 size, const kinetra::Aabb &room,
+                                          std::span<const kinetra::Aabb> taken);
 
 }

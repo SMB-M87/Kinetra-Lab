@@ -40,8 +40,16 @@ const PlateLook &look_of(const CreaturePlate &plate) {
     return plate.small ? small_look : wide_look;
 }
 
-Aabb nearest_free(Vec2 wanted, Vec2 size, const Aabb &room, std::span<const Aabb> taken) {
+Aabb name_row(const CreaturePlate &plate) {
+    const auto &look = look_of(plate);
+    return {plate.box.min, {plate.box.max.x, plate.box.min.y + look.first_row - look.pad / 2}};
+}
+}
+
+std::optional<Aabb> nearest_free(Vec2 wanted, Vec2 size, const Aabb &room, std::span<const Aabb> taken) {
     const Vec2 last = room.max - size;
+    if (last.x < room.min.x || last.y < room.min.y)
+        return std::nullopt;
     const auto inside = [&](Vec2 at) {
         const auto corner = kinetra::overlay::snapped(
             {std::max(room.min.x, std::min(at.x, last.x)), std::max(room.min.y, std::min(at.y, last.y))});
@@ -53,7 +61,7 @@ Aabb nearest_free(Vec2 wanted, Vec2 size, const Aabb &room, std::span<const Aabb
         rows.insert(rows.end(), {box.min.y - size.y, box.max.y});
     }
     const auto first = inside(wanted);
-    auto found = first;
+    std::optional<Aabb> found;
     float nearest = std::numeric_limits<float>::infinity();
     for (const float x : columns)
         for (const float y : rows) {
@@ -66,12 +74,6 @@ Aabb nearest_free(Vec2 wanted, Vec2 size, const Aabb &room, std::span<const Aabb
             }
         }
     return found;
-}
-
-Aabb name_row(const CreaturePlate &plate) {
-    const auto &look = look_of(plate);
-    return {plate.box.min, {plate.box.max.x, plate.box.min.y + look.first_row - look.pad / 2}};
-}
 }
 
 std::optional<CreaturePlate> creature_plate(const Application &application, const kinetra::SceneCamera &eye,
@@ -111,9 +113,17 @@ std::optional<CreaturePlate> creature_plate(const Application &application, cons
         take_panel(map->bounds);
     if (const auto rules = rule_panel(application, viewport, nullptr, theme()))
         take_panel(rules->bounds);
-    const Aabb room{{plate_gap, clock_bottom(application, viewport) + plate_gap},
-                    {viewport.x - plate_gap, center->y - radius}};
-    plate.box = nearest_free({center->x - size.x / 2, center->y - reach - size.y}, size, room, taken);
+    const Vec2 wanted{center->x - size.x / 2, center->y - reach - size.y};
+    const Aabb window{{plate_gap, clock_bottom(application, viewport) + plate_gap},
+                      viewport - Vec2{plate_gap, plate_gap}};
+    auto free = nearest_free(wanted, size, {window.min, {window.max.x, center->y - radius}}, taken);
+    if (!free) {
+        taken.push_back(brain && brain->creature == creature
+                            ? brain->box()
+                            : Aabb{*center - Vec2{radius, radius}, *center + Vec2{radius, radius}});
+        free = nearest_free(wanted, size, window, taken);
+    }
+    plate.box = free.value_or(Aabb{window.min, window.min + size});
     return plate;
 }
 

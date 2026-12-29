@@ -296,15 +296,23 @@ std::optional<CreatureRays> creature_rays(const Application &application, const 
             for (const auto &other : shown.words)
                 taken.push_back(other.box);
         }
-        const auto placed = [&](std::string_view words) {
-            const Vec2 size = Vec2{kinetra::text_width(words), 7} * ray_word_scale + ray_word_padding * 2;
-            return word_box(*pixel, size, *from, taken);
+        const auto size_of = [](std::string_view words) {
+            return Vec2{kinetra::text_width(words), 7} * ray_word_scale + ray_word_padding * 2;
         };
-        auto box = placed(word);
-        if (ray.kind == SenseRayKind::call &&
-            (box.min.x < 0 || box.min.y < 0 || box.max.x > viewport.x || box.max.y > viewport.y)) {
+        const auto in_window = [&](const kinetra::Aabb &box) {
+            return box.min.x >= 0 && box.min.y >= 0 && box.max.x <= viewport.x && box.max.y <= viewport.y;
+        };
+        auto box = word_box(*pixel, size_of(word), *from, taken);
+        if (ray.kind == SenseRayKind::call && !in_window(box)) {
             word = ray_word(ray.kind);
-            box = placed(word);
+            const auto size = size_of(word);
+            box = word_box(*pixel, size, *from, taken);
+            if (!in_window(box)) {
+                auto clear = taken;
+                for (auto &other : clear)
+                    other = other.expanded({ray_word_gap, ray_word_gap});
+                box = nearest_free(*pixel - size / 2, size, {{}, viewport}, clear).value_or(box);
+            }
         }
         if (std::ranges::none_of(shown.words, [&](const RayWord &other) { return other.box.overlaps(box); }))
             shown.words.push_back({std::move(word), ray.kind, box});
