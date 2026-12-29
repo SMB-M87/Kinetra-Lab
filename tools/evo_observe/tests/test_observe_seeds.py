@@ -6,10 +6,18 @@ import json
 import os
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+try:
+    import yaml
+
+    HAVE_YAML = True
+except ImportError:
+    HAVE_YAML = False
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.dont_write_bytecode = True
@@ -79,6 +87,36 @@ class ActsWorkflowTests(unittest.TestCase):
         self.assertEqual(re.findall(r"(?m)^  ([a-z]+):\n    (?:if|needs): (.*)$", text),
                          [("measure", "inputs.experiments == ''"), ("build", "inputs.experiments != ''"),
                           ("play", "build"), ("findings", "play")])
+
+    @unittest.skipUnless(HAVE_YAML, "needs PyYAML")
+    def test_the_findings_job_shows_what_it_has_and_fails_when_a_tool_does(self):
+        workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "evo-acts.yml").read_text(encoding="utf-8"))
+        job = workflow["jobs"]["findings"]
+        step = next(step for step in job["steps"] if "--gather" in step.get("run", ""))
+        shell = step.get("shell") or next((of["defaults"]["run"]["shell"] for of in (job, workflow)
+                                           if "shell" in of.get("defaults", {}).get("run", {})), None)
+        command = {None: ["bash", "-e"], "bash": ["bash", "--noprofile", "--norc", "-eo", "pipefail"]}[shell]
+        for gathered, told, passes in ((0, 0, True), (1, 0, False), (0, 1, False)):
+            with self.subTest(gathered=gathered, told=told), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                (root / "bin").mkdir()
+                (root / "bin" / "python3").write_text(
+                    "#!/bin/sh\n"
+                    'case "$*" in\n'
+                    "*experiments.py*) mkdir -p dist/all/runs/open; echo table > dist/all/findings.md\n"
+                    f"  echo exact-findings > dist/all/findings.jsonl; exit {gathered};;\n"
+                    f"*fates.py*) echo fates-of-the-worlds; exit {told};;\n"
+                    "*) exit 9;;\nesac\n")
+                (root / "bin" / "python3").chmod(0o755)
+                (root / "step.sh").write_text(step["run"])
+                done = subprocess.run([*command, "step.sh"], cwd=root, capture_output=True, text=True, check=False,
+                                      env={**os.environ, "PATH": f"{root / 'bin'}:{os.environ['PATH']}",
+                                           "EXPERIMENTS": "one.json two", "SECONDS_EACH": "",
+                                           "GITHUB_STEP_SUMMARY": str(root / "summary.md")})
+                self.assertEqual(done.returncode == 0, passes, done.stdout + done.stderr)
+                if told == 0:
+                    self.assertIn("exact-findings", done.stdout)
+                    self.assertEqual((root / "summary.md").read_text(), "table\nfates-of-the-worlds\n")
 
 
 class RunnerTests(unittest.TestCase):

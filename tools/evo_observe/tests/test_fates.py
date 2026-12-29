@@ -89,6 +89,55 @@ class FateTests(unittest.TestCase):
                     "| 5 | 1.5 | 2.0 | 4.0 | 5.0 |  | 7.0 | 15.0 |  |  | 7 at 10 | 0 | 20 |"):
             self.assertIn(row, text)
 
+    def test_the_first_ten_minutes_count_every_minute_and_none_after(self):
+        def minute(tribe: int, number: int, living: int, births: int, eaten: int) -> dict:
+            return {**tribe_rows(tribe, [living])[0], "tick": 600 * number, "seconds": 60.0 * number + 1e-5,
+                    "births": births, "eaten": eaten}
+
+        output = write_world(self.root / "open", {1: [[20], [10]]})
+        rows = []
+        for number in range(1, 21):
+            first = number <= 10
+            rows += [minute(0, number, 20, 1 if first else 9, 10 * number if first else 900),
+                     minute(1, number, 10 if number < 15 else 0, 2 if first else 0, 3 * number if first else 30)]
+        (output / "seed-1" / "tribes.jsonl").write_text(lines(rows))
+        text = fates.report([output])
+        self.assertIn("| 1 | meadow |  | 20 20 | 0 0 | 100 |", text)
+        self.assertIn("| 1 | maze | 15 | 10 0 | 0 0 | 20 |", text)
+        self.assertIn("since minute 15 (median; 15 to 15): meadow 1.", text)
+        self.assertIn("| births | 5.00 | 20.00 | 0 | 1 | 1 |", text)
+        self.assertIn("| eaten | 50.00 | 30.00 | 1 | 0 | 1 |", text)
+
+    def test_hunters_are_counted_apart_and_make_no_tribe_and_no_founder(self):
+        output = write_world(self.root / "line", {1: [[5, 12]]})
+        hunters = [{key: value for key, value in row.items() if key not in ("knowing", "diligence", "territory")}
+                   | {"role": "hunter"} for row in tribe_rows(0, [9, 4])]
+        with (output / "seed-1" / "tribes.jsonl").open("a") as rows:
+            rows.write(lines(hunters))
+        with (output / "seed-1" / "lineage.jsonl").open("a") as lineage:
+            lineage.write(lines([{"event": "present", "role": "hunter", "id": number} for number in range(1, 9)]))
+        text = fates.report([output])
+        self.assertIn("| line | 1 | 1.00 | 12.0 | 200 | 20 | 2 | 4 | 6 | 4.0 | 0.0 | 2.0 |", text)
+        self.assertIn("| Died out | 0 |  |", text)
+
+    def test_a_line_that_starts_at_the_river_has_it_in_sight_from_the_start(self):
+        events = [{"tick": 0, "kind": "reached", "place": "meadow"}, {"tick": 2400, "kind": "crossed"}]
+        output = write_world(self.root / "line-river", {4: [[5, 12]]}, events)
+        world = ["--graduates", "--settle", "--one-founder", "--habitat", "regions", "--start", "river"]
+        (output / "setup.json").write_text(json.dumps({"world": world, "seeds": [4], "seconds": 1200}) + "\n")
+        text = fates.report([output])
+        self.assertIn("| ACROSS | 1 | 4.0 |", text)
+        self.assertIn("| RIVER | 1 | 0.0 |", text)
+
+    def test_worlds_of_two_batches_with_the_same_name_are_both_reported(self):
+        for batch in ("before", "after"):
+            (self.root / batch).mkdir()
+        before = write_world(self.root / "before" / "open", {1: [[30], [20]]})
+        after = write_world(self.root / "after" / "open", {1: [[31], [22]]})
+        text = fates.report([before, after])
+        self.assertIn(" | 2.00 | 50.0 |", text)
+        self.assertIn(" | 2.00 | 53.0 |", text)
+
     def test_a_failed_seed_is_left_out_and_a_folder_without_runs_refused(self):
         output = write_world(self.root / "open", {1: [[30], [20]]})
         with (output / "runs.jsonl").open("a") as runs:

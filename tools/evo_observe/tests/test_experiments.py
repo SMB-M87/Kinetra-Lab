@@ -362,6 +362,70 @@ class PartTests(unittest.TestCase):
                 self.assertEqual(self.play("out", *options)[0], 2)
         self.assertFalse((self.root / "calls.txt").exists())
 
+    def test_more_parts_than_seeds_still_play_every_seed_once(self):
+        batch = self.batch()
+        self.assertEqual(self.play("whole", batch)[0], 0)
+        (self.root / "calls.txt").unlink()
+        for part in range(1, 6):
+            status, text = self.play(f"parts/{part}", "--part", f"{part}/5", batch)
+            self.assertEqual(status, 0, text)
+        self.assertEqual(len((self.root / "calls.txt").read_text().splitlines()), 3 + 2 + 2)
+        status, text = self.play("together", "--gather", str(self.root / "parts"), batch)
+        self.assertEqual(status, 0, text)
+        self.assertEqual((self.root / "together" / "findings.jsonl").read_text(),
+                         (self.root / "whole" / "findings.jsonl").read_text())
+
+    def test_a_seed_that_failed_in_its_part_is_reported_failed_and_the_rest_distilled(self):
+        self.program.write_text(self.program.read_text() + """
+if seed == 2:
+    print("the ground gave way")
+    sys.exit(3)
+""")
+        lone = str(self.write("lone.json", {"name": "lone", "seeds": "1-3", "seconds": 60}))
+        self.assertEqual(self.play("parts/1", "--part", "1/2", lone)[0], 0)
+        self.assertEqual(self.play("parts/2", "--part", "2/2", lone)[0], 1)
+        status, text = self.play("together", "--gather", str(self.root / "parts"), lone)
+        self.assertEqual(status, 1, text)
+        self.assertIn("lone seed 2 failed", text)
+        self.assertNotIn("missing", text)
+        directory = self.root / "together" / "runs" / "lone"
+        runs = [json.loads(line) for line in (directory / "runs.jsonl").read_text().splitlines()]
+        self.assertEqual([(run["seed"], run["status"], run["returncode"]) for run in runs],
+                         [(1, "done", 0), (2, "failed", 3), (3, "done", 0)])
+        self.assertEqual((directory / "seed-2" / "census.txt").read_text(), "the ground gave way\n")
+        rows = [json.loads(line) for line in (self.root / "together" / "findings.jsonl").read_text().splitlines()]
+        self.assertEqual([(row["n"], row["mean"]) for row in rows if row["quantity"] == "grazers"], [(2, 12.0)])
+
+    def test_parts_of_another_world_are_refused(self):
+        played = str(self.write("lone.json", {"name": "lone", "world": ["--extra", "5"], "seeds": "1", "seconds": 60}))
+        self.assertEqual(self.play("parts/1", played)[0], 0)
+        asked = str(self.write("lone.json", {"name": "lone", "world": ["--extra", "6"], "seeds": "1", "seconds": 60}))
+        status, text = self.play("together", "--gather", str(self.root / "parts"), asked)
+        self.assertEqual(status, 2, text)
+        self.assertIn("another world or length", text)
+
+    def test_gathering_again_into_the_same_folder_keeps_nothing_of_the_first_time(self):
+        batch = self.batch()
+        for part in ("1", "2"):
+            self.assertEqual(self.play(f"parts/{part}", "--part", f"{part}/2", batch)[0], 0)
+        self.assertEqual(self.play("together", "--gather", str(self.root / "parts"), batch)[0], 0)
+        (self.root / "parts" / "1").rename(self.root / "part-1")
+        status, text = self.play("together", "--gather", str(self.root / "parts"), batch)
+        self.assertEqual(status, 1, text)
+        self.assertIn("plain seed 1 missing", text)
+        summary = (self.root / "together" / "runs" / "plain" / "summary.jsonl").read_text().splitlines()
+        self.assertEqual([json.loads(line)["seed"] for line in summary], [2])
+
+    def test_one_length_reaches_a_sweep_and_makes_equal_worlds_run_once(self):
+        short = str(self.write("short.json", {"name": "short", "world": ["--extra", "1"], "seeds": "1-2", "seconds": 60,
+                                              "sweep": {"settings": {"--extra": ["2", "3"]}}}))
+        long = str(self.write("long.json", {"name": "long", "world": ["--extra", "3"], "seeds": "1-2", "seconds": 90}))
+        status, text = self.play("out", "--seconds", "7", short, long)
+        self.assertEqual(status, 0, text)
+        calls = (self.root / "calls.txt").read_text().splitlines()
+        self.assertEqual(len(calls), 3 * 2)
+        self.assertTrue(all("--seconds 7 " in call for call in calls), calls)
+
 
 class BatchFileTests(unittest.TestCase):
     def setUp(self):
