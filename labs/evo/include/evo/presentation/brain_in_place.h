@@ -15,8 +15,12 @@ namespace evo {
 
 struct BrainPlace {
     const Creature *creature{};
-    float share{}, radius{};
+    float share{}, radius{}, height{};
     kinetra::Vec2 center, body, front;
+
+    kinetra::Aabb box() const {
+        return {body - kinetra::Vec2{radius, height}, body + kinetra::Vec2{radius, height}};
+    }
 };
 std::optional<BrainPlace> brain_place(const Application &application, const kinetra::SceneCamera &eye);
 

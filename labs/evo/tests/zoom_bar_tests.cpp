@@ -1166,6 +1166,30 @@ TEST_CASE("every neuron of the brain lies on the body itself, and none on the ey
     }
 }
 
+TEST_CASE("the words of the senses never overlap each other, at any size and in every view, and all of them "
+          "are there up close (#630)") {
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(view_name);
+        Play play(evo::stored_open_world(), {844, 390}, view);
+        const auto &creature = play.application().world().creatures().front();
+        play.application().follow(creature.id);
+        std::ptrdiff_t words = 0;
+        for (float zoom = evo::rays_gone_zoom; zoom <= 2 * evo::rays_whole_zoom; zoom *= 1.1f) {
+            CAPTURE(zoom);
+            stand_at(play, creature, zoom);
+            std::vector<ui::Rect> senses;
+            for (const auto &entry : play.session->explained().entries())
+                if (!entry.world && std::ranges::count(evo::sense_cards, entry.card) > 0)
+                    senses.push_back(entry.rect);
+            for (std::size_t next = 1; next < senses.size(); ++next)
+                CHECK_FALSE(overlap(senses[next - 1], senses[next]));
+            words = std::ranges::count_if(
+                senses, [](const ui::Rect &sense) { return sense.size.x > 2 * sense.size.y; });
+        }
+        CHECK(words == std::ssize(evo::sense_cards));
+    }
+}
+
 TEST_CASE("in 2.5D and 3D each neuron has its card too, and the middle of the brain keeps the creature's own "
           "(#630)") {
     for (const auto &[view_name, view] : kinetra_lab::testing::tilted_views) {

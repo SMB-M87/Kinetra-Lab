@@ -113,8 +113,8 @@ struct Run {
     bool floor, solids, over;
 };
 
-constexpr float tribe_name_scale = 2, ray_word_share = 0.3f, ray_word_scale = 1.4f, ray_word_clear = 50,
-                ray_word_edge = 45;
+constexpr float tribe_name_scale = 2, ray_word_share = 0.3f, ray_word_scale = 1.4f, ray_word_step = 8,
+                ray_word_gap = 4;
 constexpr Vec2 ray_word_padding{6, 4};
 constexpr float land_strength = 0.4f, border_strength = 0.9f, border_pixels = 1.5f;
 constexpr Color neighbor_ray{0.24f, 0.82f, 0.60f}, still_ray{0.45f, 0.47f, 0.52f};
@@ -137,6 +137,20 @@ std::string_view ray_word(SenseRayKind kind) {
         return "GOAL";
     }
     return "";
+}
+
+kinetra::Aabb word_box(Vec2 at, Vec2 size, Vec2 from, const std::optional<kinetra::Aabb> &brain) {
+    const auto place = [&] {
+        const auto corner = kinetra::overlay::snapped(at - size / 2);
+        return kinetra::Aabb{corner, corner + size};
+    };
+    const auto step = kinetra::normalized(at - from) * ray_word_step;
+    auto box = place();
+    while (brain && step != Vec2{} && box.overlaps(brain->expanded({ray_word_gap, ray_word_gap}))) {
+        at += step;
+        box = place();
+    }
+    return box;
 }
 
 std::span<const Run> drawing_runs(kinetra::SceneView view) {
@@ -230,12 +244,12 @@ std::optional<CreatureRays> creature_rays(const Application &application, const 
     const auto pose = application.drawn(*creature);
     const auto viewport = eye.camera().viewport;
     const auto brain = brain_place(application, eye);
-    const float shorter = std::min(viewport.x, viewport.y);
-    const float beside_brain =
-        brain ? std::min(brain->share * (brain->radius + ray_word_clear), shorter / 2 - ray_word_edge) : 0;
-    const float away = eye.camera().world_length(std::max(ray_word_share * shorter, beside_brain));
+    const float away = eye.camera().world_length(ray_word_share * std::min(viewport.x, viewport.y));
     CreatureRays shown{.rays = sense_rays(application.world(), *creature, pose.position, pose.facing),
                        .words = {}};
+    const auto from = eye.screen(kinetra::at_height(pose.position, 0));
+    if (!from)
+        return shown;
     for (const auto &ray : shown.rays) {
         if (ray.kind == SenseRayKind::nothing)
             continue;
@@ -247,8 +261,9 @@ std::optional<CreatureRays> creature_rays(const Application &application, const 
             continue;
         const auto word = ray_word(ray.kind);
         const Vec2 size = Vec2{kinetra::text_width(word), 7} * ray_word_scale + ray_word_padding * 2;
-        const auto corner = kinetra::overlay::snapped(*pixel - size / 2);
-        const kinetra::Aabb box{corner, corner + size};
+        const auto box = word_box(*pixel, size, *from, brain ? std::optional{brain->box()} : std::nullopt);
+        if (!box.overlaps({{0, 0}, viewport}))
+            continue;
         if (std::ranges::none_of(shown.words, [&](const RayWord &other) { return other.box.overlaps(box); }))
             shown.words.push_back({word, ray.kind, box});
     }
@@ -363,7 +378,7 @@ Vec2 selected_name_offset(std::string_view name, const std::optional<BrainPlace>
     if (!brain)
         return name_offset;
     const Vec2 above{-kinetra::text_width(name) / 2, -brain->radius - name_above_brain};
-    return kinetra::lerp(name_offset, above, brain->share);
+    return kinetra::lerp(name_offset, above, std::min(1.f, brain->share / explained_share));
 }
 
 std::optional<kinetra::Aabb> first_child_text(const kinetra::SceneCamera &eye, const Application &application,
@@ -1267,6 +1282,10 @@ class WorldDrawing {
             body = by_night(world_, creature.position, body);
         }
         const float radius = shape.radius;
+        const float bare = brain_ && brain_->place.creature == &creature ? 1 - brain_->place.share : 1;
+        const auto below_brain = [&](Color color) {
+            return see_through(of_body(color), of_body(color).a * bare);
+        };
         for (const auto &limb : shape.limbs)
             solid_detail(limb, radius * parts::limb, shape.rise.limb, of_body(scaled(rim, limb_shade)));
         draw_layer(shape, shape.outer(), shape.rise.rim, rim);
@@ -1275,8 +1294,8 @@ class WorldDrawing {
             draw_layer(shape, radius * parts::hunter_hollow, shape.rise.hollow, hunter_core);
         if (creature.body.pattern > 0)
             solid_detail(shape.spine[shape.spine.size() / 2], radius * parts::mark * creature.body.pattern,
-                         shape.rise.mark, of_body(scaled(body, mark_brightness)));
-        solid_detail(shape.eye(), radius * parts::eye, shape.rise.eye, of_body(eye_color));
+                         shape.rise.mark, below_brain(scaled(body, mark_brightness)));
+        solid_detail(shape.eye(), radius * parts::eye, shape.rise.eye, below_brain(eye_color));
     }
 
     void draw_belongings(const Creature &creature, const CreatureShape &shape) const {
