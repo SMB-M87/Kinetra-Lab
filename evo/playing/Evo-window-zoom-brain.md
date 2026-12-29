@@ -36,8 +36,8 @@ In debug mode it stays away while ENERGY or the velocity is drawn. Those marks l
 
 A body is a busy place, and no neuron may be covered:
 
-- **The name** of a creature you chose stands above the body, and above its load.
-- **The word of a line**, such as NEIGHBOR, slides outward along its line until it is clear.
+- **[The plate](Evo-window-zoom#who-it-is)** with the name stands above the body, beside its load, its spark or a panel that is in the way. Without room above, as on a phone on its side, it takes the nearest place in the window that is clear of the brain too. Only when there is none does it cover the body, because under a panel you could not read it at all.
+- **The word of a line**, such as NEIGHBOR, slides outward along its line until it is clear of all this, the plate included. One that would leave the window goes to the nearest free place below the top row, and `CALL OF` with a long name becomes `CALL`.
 - **The spark** of a creature that knows fire floats beside the body.
 - **Its load** lies beyond the network at an angle. From above it already does.
 
@@ -56,4 +56,4 @@ What stands in front hides it. As a building, a rock or another creature covers 
 - **The values** are those of `brain_now()` in [inspection.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/inspection.h). It reads the stored decision and needs no window.
 - **The picture and its cards** are in [brain_in_place.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/presentation/brain_in_place.cpp). The lines, the words of the actions and the cards of the neurons are shared with the panels through [brain_graph.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/brain_graph.h).
 
-Whatever you add beside a creature up close shares the room with the words of the lines. Keep it clear of `BrainPlace::box()`, the part of the screen the brain takes. Leave the middle of the body free as well: that is where the pointer finds the creature's own card.
+Whatever you add beside a creature up close shares the room with the plate and the words of the lines. Keep it clear of `BrainPlace::box()`, the part of the screen the brain takes, and of the box of `creature_plate()`. Give that function the hand controls, or it avoids the panels of a desktop on a phone. Leave the middle of the body free as well: that is where the pointer finds the creature's own card.
