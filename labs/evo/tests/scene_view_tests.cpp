@@ -5,6 +5,7 @@
 #include "evo/genes.h"
 #include "evo/graduates.h"
 #include "evo/ground.h"
+#include "evo/migrations.h"
 #include "evo/open_world.h"
 #include "evo/picking.h"
 #include "evo/presentation/births_deaths.h"
@@ -2208,6 +2209,68 @@ TEST_CASE(
         CHECK(carded());
         played.look_at(played.world().camps()[0].center, evo::territory_gone_zoom);
         CHECK_FALSE(carded());
+    }
+}
+
+TEST_CASE(
+    "a migration lies over the land as an arrow in its tribe's color, wider at its head, and is gone at "
+    "REGION, in every view (#630)") {
+    Window window;
+    Played played(evo::stored_open_world());
+    auto &application = played.application();
+    application.time().set_paused(false);
+    const auto whole = [&] {
+        std::vector<evo::Migration> migrations;
+        for (const auto &migration : application.migrations().shown())
+            if (evo::Migrations::strength(migration, played.world().seconds()) == 1)
+                migrations.push_back(migration);
+        return migrations;
+    };
+    for (int step = 0; step < 300 && whole().empty(); ++step)
+        application.advance(0.25, {}, played.camera);
+    played.pause();
+    application.calm = true;
+    const auto migrations = whole();
+    REQUIRE_FALSE(migrations.empty());
+    const auto &migration = migrations.front();
+    const auto &categories = evo::theme().colors.categories;
+    const auto tribe = categories[migration.tribe % categories.size()];
+    const Color pale{kinetra::lerp(tribe.r, 1.f, 0.45f), kinetra::lerp(tribe.g, 1.f, 0.45f),
+                     kinetra::lerp(tribe.b, 1.f, 0.45f)};
+    const auto aside = kinetra::perpendicular(kinetra::normalized(migration.to - migration.from));
+    const float length = kinetra::distance(migration.from, migration.to);
+    evo::Commands commands;
+    commands.level = evo::ZoomLevel::world;
+    application.advance(0, commands, played.camera);
+    played.run(2, 0);
+    const auto from_afar = played.camera;
+    REQUIRE(evo::zoom_level_at(from_afar.pixels_per_unit) == evo::ZoomLevel::world);
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        played.memory->view = view;
+        played.look_at(from_afar.position, from_afar.pixels_per_unit);
+        const auto pale_across = [&](float before_tip) {
+            const SceneCamera eye{played.camera, view};
+            const float unit = 1 / played.camera.pixels_per_unit;
+            const auto on = kinetra::lerp(migration.to, migration.from, before_tip * unit / length);
+            int shown = 0;
+            for (int step = -80; step <= 80; ++step) {
+                const auto place = on + aside * (static_cast<float>(step) * 0.25f * unit);
+                const auto pixel = eye.screen(kinetra::at_height(place, 0));
+                REQUIRE(pixel);
+                shown += window.shows(*pixel, pale, 6);
+            }
+            return shown;
+        };
+        const float pixels = length * played.camera.pixels_per_unit;
+        played.picture(window.runtime);
+        const int line = pale_across(0.6f * pixels), head = pale_across(std::min(0.1f * pixels, 9.f));
+        CAPTURE(pixels);
+        CHECK(line > 0);
+        CHECK(head > line);
+        played.look_at((migration.from + migration.to) / 2, evo::territory_gone_zoom);
+        played.picture(window.runtime);
+        CHECK(pale_across(0.5f * length * played.camera.pixels_per_unit) == 0);
     }
 }
 

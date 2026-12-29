@@ -6,6 +6,7 @@
 #include "evo/hand.h"
 #include "evo/ladder.h"
 #include "evo/lineage.h"
+#include "evo/migrations.h"
 #include "evo/newcomer.h"
 #include "evo/observatory.h"
 #include "evo/overlays.h"
@@ -178,6 +179,7 @@ class Application {
     const Territory &territory() const { return territory_; }
     const Walks &walks() const { return walks_; }
     const RoadLines &road_lines() const { return road_lines_; }
+    const Migrations &migrations() const { return migrations_; }
 
     View view() const { return view_; }
     bool lab() const { return view_ == View::lab; }
@@ -285,6 +287,7 @@ class Application {
     Territory territory_;
     Walks walks_;
     RoadLines road_lines_;
+    Migrations migrations_;
     View view_{View::play};
     bool panel_open_{true};
     bool trails_{}, family_{}, density_{}, bonds_{}, ground_{};

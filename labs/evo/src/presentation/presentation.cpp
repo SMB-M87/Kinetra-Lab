@@ -1206,7 +1206,7 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
 }
 
 namespace {
-constexpr float line_reach = 3;
+constexpr float line_reach = 3, arrow_reach = 6;
 
 struct Overlays {
     std::vector<const Creature *> drawn;
@@ -1414,6 +1414,17 @@ void explain_tribe_lands(kinetra::ui::Frame &frame, const Application &applicati
                                     [&](Vec2 corner) { return view.overlaps({corner, corner}); }))
                 frame.explain_world(piece.outline(), 0, "evo.zoom.territory");
     }
+}
+
+void explain_migrations(kinetra::ui::Frame &frame, const Application &application,
+                        const kinetra::SceneCamera &eye) {
+    if (!lands_shown(application, eye))
+        return;
+    for (const auto &arrow : migration_arrows(application, eye))
+        if (arrow.strength >= explained_share) {
+            const std::array core{arrow.from, arrow.to};
+            frame.explain_world(core, eye.camera().world_length(arrow_reach), "evo.zoom.migration");
+        }
 }
 
 void explain_camp_lights(kinetra::ui::Frame &frame, const Application &application,
@@ -2252,6 +2263,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     if (const auto gate = world.rift_gate(); gate && flat)
         box(*gate, "evo.object.rift_gate");
     explain_tribe_lands(frame, application, eye);
+    explain_migrations(frame, application, eye);
     explain_camp_lights(frame, application, eye);
     explain_rays(frame, application, eye, controls);
     explain_camp_grounds(frame, application, floor, live);

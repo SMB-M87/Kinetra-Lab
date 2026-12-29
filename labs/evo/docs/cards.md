@@ -1397,6 +1397,13 @@ why: Where two tribes meet, the border lies where both count as much.
 try: Zoom in slowly and watch the land turn into its creatures.
 ```
 
+```card id=evo.zoom.migration
+title: Migration
+what: A family that moved within two minutes, from where its ancestor stood to where it is now.
+why: Hardly any grazer lives that long: parents set out, and their children arrive.
+try: Keep WORLD open for two minutes and see which tribe spreads, and where to.
+```
+
 ```card id=evo.zoom.camp_light
 title: Camp from afar
 what: One camp: a warm glow while its fire burns, a small dot while it does not.

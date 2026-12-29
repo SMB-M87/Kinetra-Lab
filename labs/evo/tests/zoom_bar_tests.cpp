@@ -247,6 +247,40 @@ TEST_CASE("from afar a click picks no creature that is not drawn, and the land a
     }
 }
 
+TEST_CASE("at WORLD a migration has its card, a click on it picks nothing, and at REGION it is gone (#630)") {
+    Play play(evo::stored_open_world());
+    auto &application = play.application();
+    application.time().set_paused(false);
+    const auto whole = [&]() -> const evo::Migration * {
+        for (const auto &migration : application.migrations().shown())
+            if (evo::Migrations::strength(migration, application.world().seconds()) == 1)
+                return &migration;
+        return nullptr;
+    };
+    for (int step = 0; step < 300 && !whole(); ++step)
+        application.advance(0.25, {}, play.camera);
+    application.time().set_paused(true);
+    REQUIRE(whole());
+    const auto middle = (whole()->from + whole()->to) / 2;
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(view_name);
+        play.memory->view = view;
+        play.press(play.rect("evo.zoom.world").value().center(), false);
+        play.glide();
+        REQUIRE(play.level() == evo::ZoomLevel::world);
+        CHECK(play.shows("evo.zoom.migration"));
+        CHECK(play.explained());
+        const auto at = kinetra::SceneCamera{play.camera, view}.screen(kinetra::at_height(middle, 0));
+        REQUIRE(at);
+        play.press(*at, false);
+        CHECK_FALSE(application.selected());
+        play.press(play.rect("evo.zoom.region").value().center(), false);
+        play.glide();
+        REQUIRE(play.level() == evo::ZoomLevel::region);
+        CHECK_FALSE(play.shows("evo.zoom.migration"));
+    }
+}
+
 TEST_CASE("from afar LAB draws no walks, listeners or goal of creatures that are not drawn (#630)") {
     Play play(evo::stored_open_world());
     auto &application = play.application();

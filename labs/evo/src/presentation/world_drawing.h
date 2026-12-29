@@ -66,6 +66,14 @@ struct TribeName {
 };
 std::vector<TribeName> tribe_names(const Application &application, const kinetra::SceneCamera &eye);
 
+struct MigrationArrow {
+    kinetra::Vec2 from, to;
+    std::uint8_t tribe{};
+    std::size_t grazers{};
+    float strength{};
+};
+std::vector<MigrationArrow> migration_arrows(const Application &application, const kinetra::SceneCamera &eye);
+
 struct RayWord {
     std::string word;
     SenseRayKind kind{};
