@@ -272,7 +272,7 @@ The camera is the one of [the v0.2.0 video](Tools-capture-releases-v0_2_0#how-it
 
 The worlds of the film grow from creatures that were taught in Evo's schools, under the rules of the day. If anyone changes a lesson or a rule, another family comes out, and perhaps nobody digs a mine.
 
-So before filming, `footage.sh` runs nine checks that live the worlds without a window. Seven follow the film's story: Ina's four children, the first night, the stone over the ford, the village, the sixth night, the fifty-seven, and the line that dies out. They read the takes from `shoot.sh` and see whether each event falls in the pictures that show it. The other two do the same for `stream` and `energy`. If one fails, nothing is filmed, and you are told to pick the scene again.
+So before filming, `footage.sh` runs checks that live the worlds without a window. Most follow the film's story: Ina's four children, the first night, the stone over the ford, the village, the sixth night, the fifty-seven, and the line that dies out. They read the takes from `shoot.sh` and see whether each event falls in the pictures that show it. Two more do the same for `stream` and `energy`. If one fails, nothing is filmed, and you are told to pick the scene again.
 
 These checks run nowhere else, not even on `main`. They judge a choice of scene and not the code. A red `main` because of a scene that nobody is filming yet would only be noise. To run them by hand, in a `graphics` build, where they take about 35 seconds (in a `dev` build several minutes):
 
