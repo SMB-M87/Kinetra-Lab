@@ -100,8 +100,8 @@ tools/evo_observe/experiments.py --output /tmp/fates tools/evo_observe/examples/
 tools/evo_observe/fates.py /tmp/fates/runs/*
 ```
 
-Give `fates.py` the folder of each world, from either of the scripts that play. It begins with one line per world: the means of its seeds. What follows depends on how the world began.
+Give `fates.py` the folder of each world, from either of the scripts that play. It begins with one line per world: the means of its seeds. Two folders of the same name, such as one world before and after a change, are named with the folder above them. What follows depends on how the world began.
 
 **Several tribes.** For each seed and tribe you see the living every ten minutes, how many of them knew fire, and when the tribe was gone. A tribe *lasted* when it is the only one alive at the end. The script counts how often each did so, and compares it with the others in the first ten minutes. If it was the highest of all in some measure on nearly every seed, that measure may tell early who will last. It does not prove why.
 
-**One founder.** A table counts how many families reach each step, with the median minute, and one line per seed shows its whole climb. RIVER is the river in sight and ACROSS the first stone from its far bank. CART comes from the printed report of a run, because the recordings hold no event for it.
+**One founder.** A table counts how many families reach each step, with the median minute, and one line per seed shows its whole climb. RIVER is the river in sight and ACROSS the first stone from its far bank. A family that starts at the river sees it from minute 0. No recording says so, and the script reads the start from `setup.json`; a folder without that file, from before 2026-12-29, counts no RIVER for such a start. CART comes from the printed report of a run, because the recordings hold no event for it.

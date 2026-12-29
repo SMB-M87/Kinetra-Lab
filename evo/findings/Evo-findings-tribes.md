@@ -43,7 +43,7 @@ The world of the release begins with four tribes, one from each habitat's school
 | Living after 2 minutes | 45 | 29 | 26 | 22 |
 | Living after 5 minutes | 79 | 28 | 20 | 16 |
 | Living after 10 minutes | 94 | 20 | 7 | 7 |
-| Children per 100 pieces eaten, first 2 minutes | 16.4 | 14.9 | 15.1 | 14.5 |
+| Children per 100 pieces eaten, first 2 minutes, all seeds together | 16.3 | 14.9 | 15.1 | 14.5 |
 
 **It makes more children from the same food.** Per creature the rift's tribe eats no more than the others, even a little less. But it turns a piece of food into about a tenth more children: more than any other tribe on 5 of the 8 seeds, where chance would give two. In a world where food is the limit, a small lead like that grows with every generation, and by minute ten a creature has some fifteen generations behind it.
 

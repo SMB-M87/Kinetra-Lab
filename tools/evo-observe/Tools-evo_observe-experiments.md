@@ -101,7 +101,7 @@ The formulas are in [distill.py](https://github.com/SMB-M87/Kinetra-Lab/blob/mai
 
 - **`findings.md`** is the table to read, and is printed too; for a sweep it ends with the ranking.
 - **`findings.jsonl`** has the same for a program, one line per experiment and measure.
-- **`runs/<name>/`** holds each world's runs, as [the observing script](Tools-evo_observe#what-it-writes) leaves them, with a `setup.json` that says how they were made.
+- **`runs/<name>/`** holds each world's runs, as [the observing script](Tools-evo_observe#what-it-writes) leaves them, also with the `setup.json` that says how they were made.
 
 A large world whose file does not mention `--carcasses` is played without them, although the program itself switches them on for one founder. A control thus stays the control it was, and `setup.json` names the choice.
 
@@ -116,7 +116,7 @@ tools/evo_observe/experiments.py --part 2/8 --output /tmp/parts/2 tools/evo_obse
 tools/evo_observe/experiments.py --gather /tmp/parts --output /tmp/batch tools/evo_observe/examples/v0_3_0
 ```
 
-`--gather` plays nothing and writes what one machine would have written. A seed that no part has is reported as missing. The workflow [*Evo acts*](Work-ci-housekeeping#measuring-evos-acts) does all this for you.
+`--gather` plays nothing and writes what one machine would have written. A seed that no part has is reported as missing. You may use the same `--output` again: what it holds of these worlds is replaced. It cannot be one of the parts. The workflow [*Evo acts*](Work-ci-housekeeping#measuring-evos-acts) does all this for you.
 
 ## The ground and the seasons
 
