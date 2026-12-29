@@ -332,6 +332,22 @@ TEST_CASE("a sleeping block keeps its state and wakes to grow on from it") {
     CHECK(plants.blocks()[1].plants.values()[0] != asleep);
 }
 
+TEST_CASE("a block added under a mark carries it, and loses it with the mark (#694)") {
+    evo::Plants plants(evo::FlowSettings{}, 32, ticks_per_second, 1, 0.25f, 9);
+    const auto wet = [&] {
+        std::ptrdiff_t cells = 0;
+        for (const auto &block : plants.blocks())
+            cells += std::ranges::count(block.marks.values(), evo::PlantMark::water);
+        return cells;
+    };
+    plants.set_marks({{{0, 0}, 6, evo::PlantMark::water}});
+    CHECK(wet() == 0);
+    plants.add_square({0, 0}, [](kinetra::Vec2) { return true; }, false);
+    CHECK(wet() > 0);
+    plants.set_marks({});
+    CHECK(wet() == 0);
+}
+
 TEST_CASE("returned fruit goes into its cell's plants up to their capacity, the rest into the litter") {
     evo::FlowSettings flow;
     flow.plants_at_start = flow.plant_capacity;

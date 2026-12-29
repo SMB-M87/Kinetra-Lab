@@ -218,6 +218,7 @@ void Plants::add_square(kinetra::GridCell square, const std::function<bool(kinet
     const auto [plants, grains] = seed_block(block, ground);
     (at_start ? ledger_.at_start : ledger_.explored) += plants;
     (at_start ? ledger_.grains_at_start : ledger_.grains_explored) += grains;
+    mark_block(blocks_.size() - 1);
 }
 
 const PlantBlock *Plants::square(kinetra::GridCell square) const {
@@ -225,22 +226,32 @@ const PlantBlock *Plants::square(kinetra::GridCell square) const {
     return found == squares_.end() ? nullptr : &blocks_[found->second];
 }
 
-template <class Visit> void Plants::each_in(kinetra::Vec2 center, float radius, Visit visit) {
+template <class Visit>
+void Plants::each_in_block(std::size_t number, kinetra::Vec2 center, float radius, Visit visit) {
     const kinetra::Aabb reach{center - kinetra::Vec2{radius, radius}, center + kinetra::Vec2{radius, radius}};
-    for (std::size_t number = 0; number < blocks_.size(); ++number) {
-        const auto &cells = blocks_[number].plants;
-        const auto box = cells.bounds();
-        if (!box.overlaps(reach))
-            continue;
-        const auto first =
-            *cells.cell_of({std::max(reach.min.x, box.min.x), std::max(reach.min.y, box.min.y)});
-        const auto last =
-            *cells.cell_of({std::min(reach.max.x, box.max.x), std::min(reach.max.y, box.max.y)});
-        for (int row = first.row; row <= last.row; ++row)
-            for (int column = first.column; column <= last.column; ++column)
-                if (kinetra::distance(cells.center({row, column}), center) <= radius)
-                    visit(number, cells.index({row, column}));
-    }
+    const auto &cells = blocks_[number].plants;
+    const auto box = cells.bounds();
+    if (!box.overlaps(reach))
+        return;
+    const auto first = *cells.cell_of({std::max(reach.min.x, box.min.x), std::max(reach.min.y, box.min.y)});
+    const auto last = *cells.cell_of({std::min(reach.max.x, box.max.x), std::min(reach.max.y, box.max.y)});
+    for (int row = first.row; row <= last.row; ++row)
+        for (int column = first.column; column <= last.column; ++column)
+            if (kinetra::distance(cells.center({row, column}), center) <= radius)
+                visit(number, cells.index({row, column}));
+}
+
+template <class Visit> void Plants::each_in(kinetra::Vec2 center, float radius, Visit visit) {
+    for (std::size_t number = 0; number < blocks_.size(); ++number)
+        each_in_block(number, center, radius, visit);
+}
+
+void Plants::mark_block(std::size_t number) {
+    for (const auto &mark : marks_)
+        each_in_block(number, mark.center, mark.radius, [&](std::size_t block, std::size_t index) {
+            blocks_[block].marks.values()[index] |= mark.bits;
+            marked_.push_back({block, index});
+        });
 }
 
 std::vector<kinetra::GridCell> Plants::rest(const std::vector<std::pair<int, int>> &near) {
@@ -290,11 +301,8 @@ void Plants::set_marks(const std::vector<PlantMark> &marks) {
         blocks_[place.block].marks.values()[place.index] = 0;
     marked_.clear();
     marks_ = marks;
-    for (const auto &mark : marks_)
-        each_in(mark.center, mark.radius, [&](std::size_t block, std::size_t index) {
-            blocks_[block].marks.values()[index] |= mark.bits;
-            marked_.push_back({block, index});
-        });
+    for (std::size_t number = 0; number < blocks_.size(); ++number)
+        mark_block(number);
 }
 
 std::int64_t Plants::sow_field(kinetra::Vec2 center, float radius, std::int64_t quanta) {
