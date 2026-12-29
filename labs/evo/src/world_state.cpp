@@ -1905,8 +1905,6 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     world.food_due_ = food_due;
     world.drought_ticks_ = drought_ticks;
     world.flood_ = flood;
-    if (flood && !world.flood_reaches(flood->center))
-        record::refuse(kind, "its flood lies outside the world");
     world.material_due_ = material_due;
     world.material_turns_ = material_turns;
     world.rescue_due_ = rescue_due;
@@ -1923,6 +1921,8 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         for (const auto &cell : cells)
             world.open_->explore(cell);
     }
+    if (flood && !world.flood_reaches(flood->center))
+        record::refuse(kind, "its flood lies outside the world");
     world.rocks_ = std::move(rocks);
     world.walls_ = std::move(walls);
     if (settings.habitat == Habitat::river)
