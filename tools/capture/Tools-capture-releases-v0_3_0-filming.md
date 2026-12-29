@@ -18,7 +18,7 @@ Every shot of [the v0.3.0 video](Tools-capture-releases-v0_3_0) comes out of the
 
 ## The world of the film
 
-Almost the whole film is one hour in one world. It is what ONE LINE in the launcher starts, with one seed chosen:
+Almost the whole film is one hour in one world. It is the world that ONE LINE in the launcher starts, with one seed chosen. A run you play [stops at the first field](Evo-playing-end#which-worlds-end), at 9:17 in this world; a film goes on past it.
 
 ```sh
 line="--graduates --settle --one-founder --habitat regions --seed 50"
@@ -31,11 +31,11 @@ The founder is Ina. These are the moments the film needs, in minutes and seconds
 | 0:09.4 | Her first child |
 | 1:30.0 | She dies |
 | 4:00 and 4:06.3 | Nightfall, and the first fire |
-| 5:13.1 and 5:24.5 | Grazer 124 picks up stone, and brings it home |
+| 5:13.1 and 5:24.5 | Grazer 124 picks up stone, and starts a camp with it at (19.8, 7.8), by the ford |
 | 7:26.6, 9:17.0, 11:27.6 | The first hut, field and cart |
 | 17:02.1, 17:46.1, 18:54.0 | Kiln, engine and mine, all in the camp at (1.1, −4.8) |
 | 28:51.5 | Grazer 942 is born |
-| 29:00 to 30:00 | The sixth night. The last fire goes out at 29:57.4 |
+| 29:00 to 30:00 | The sixth night, with eight hunters. The last fire goes out at 29:57.4 |
 | 30:21.5 | 942 dies |
 | 39:00 | Fifty-seven alive, all from 942 |
 
@@ -90,7 +90,7 @@ take night "follow=point at=-12.1,-14.0 free=1 zoom=0:30 speed=0:660,10:660,11:1
 take walk "follow=none zoom=0:34 speed=0:850,10:850,11:1 take=25:124 frames=1300" $line
 ```
 
-- **Seen:** grazer 124, just born, walks to the river and slides south along the bank. It is still dark until picture 510. It has stone at 903 and lays it down at 1245.
+- **Seen:** grazer 124, just born, walks to the river and slides south along the bank. It is still dark until picture 510. It has stone at 903 and lays it down at 1245, on the near side by the ford, where a new camp starts.
 - **Carries:** "This one is ten seconds old" from picture 300 on, and "home knows the way" after 1245. Between them the shot can run at double speed.
 
 ### `village`: fifteen minutes in sixteen seconds
@@ -118,7 +118,7 @@ take backout "follow=point at=1.1,-4.8 free=1 smooth=3 zoom=0:28,70:28,250:2.4,4
 take sixth "follow=point at=0,0 free=1 zoom=0:200,60:200,280:28,560:28,800:9 speed=0:5195,10:5195,11:1,560:1,570:3,1015:3,1030:1 take=11:942 frames=1200" $line
 ```
 
-- **Seen:** from 942 the camera rises until all camps are in view, and the fires go out one by one. From 570 to 1015 the clock runs three times as fast. A fire is out at 468, one is lit again at 630, and then they go for good: three left at 740, two at 861, one at 990, none at 1077. Day breaks at 1154.
+- **Seen:** from 942 the camera rises until all camps are in view, and the fires go out one by one. The eight hunters walk in at picture 260. From 570 to 1015 the clock runs three times as fast. A fire is out at 468, one is lit again at 630, and then they go for good: three left at 740, two at 861, one at 990, none at 1077. Day breaks at 1154.
 - **Carries:** *The sixth night*. The word "Eight" falls between 1077 and 1170: by then only eight are alive, and at 1178 the next child is born.
 
 ### `after`: 942 and the ones that come from it

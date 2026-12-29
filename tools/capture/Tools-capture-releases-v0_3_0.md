@@ -23,7 +23,7 @@ Can one creature become a people? The film of version 0.3.0 asks that question a
 
 The turn was picked from measurements, not the other way around. Fifty families were each followed for an hour, and this is the only one that ever dug a mine. It is therefore not a typical family, and the script says so.
 
-The film shows what the program does when you start ONE LINE in the launcher. The one option in it, children of two parents, is called an option. The voice is Kokoro, the free one that [every video here](Tools-capture-video) speaks with. The tone is that of [Kinetra](Tools-capture-script-narrator), and the measure is [the benchmark script](Tools-capture-script-benchmark). That one was taken over as the measure without the user having read it, so a change there can change this script too.
+The film shows the world that ONE LINE in the launcher starts, with the seed chosen. In one thing it differs from a run you play: yours stops at the first field, here after nine minutes, with [a card that says you have won](Evo-playing-end). LOOK IN LAB on that card lets the family go on, and the film goes on by itself. The one option in it, children of two parents, is called an option. The voice is Kokoro, the free one that [every video here](Tools-capture-video) speaks with. The tone is that of [Kinetra](Tools-capture-script-narrator), and the measure is [the benchmark script](Tools-capture-script-benchmark). That one was taken over as the measure without the user having read it, so a change there can change this script too.
 
 ## The script
 
@@ -119,7 +119,7 @@ A line in bold says what is on the screen. The name in brackets is the [shot](To
 
 > Two stones. That's all it can carry.
 
-**It puts them down in the camp.**
+**It puts them down on the near side, right by the ford. A new camp starts there.**
 
 > And now home knows the way.
 
@@ -175,7 +175,7 @@ A line in bold says what is on the screen. The name in brackets is the [shot](To
 
 ### The sixth night
 
-**The same grazer, small, between the camps. Four fires are burning, and four hunters are already there. The camera slowly backs away.** (`sixth`)
+**The same grazer, small, between the camps. Four fires are burning. The camera slowly backs away. The light goes, and eight hunters walk in.** (`sixth`)
 
 > A fire burns wood. When nobody brings any, it goes out.
 >
@@ -278,12 +278,12 @@ Change anything, [in the text itself](https://github.com/SMB-M87/Kinetra-Lab/edi
 - **The false ending.** The film pretends to be over in the middle. That makes the sixth night hit harder, but a viewer may leave there.
 - **"Eight."** The hardest moment of the film has one word. The night before it has almost none.
 - **"I'm not a monster."** It is the lightest joke in the film, and it comes a minute after the saddest scene. Too soon?
-- **The last chapter.** It shows four things in a row, and that is close to a list. If it drags, take out the option of two parents first.
+- **The last chapter.** It shows four things in a row, and that is close to a list. If it drags, take out the option of two parents first. The voice says that you can ask for it, but the version you download has no switch for it: only `kinetra_evo` has, a program you build yourself. If the scene stays, the voice or the caption has to say that.
 - **"Maybe yours does."** One line from this very family did last, sent at minute 40. Seven others from it did not. The script keeps quiet about that, because it was found by trying until one held.
 
 ## Where the facts come from
 
-"Counted again" means that the author of this script ran the same hour again on the program of commit `4cd39152` and counted from its records. How to do that is on [the filming page](Tools-capture-releases-v0_3_0-filming#count-it-yourself). Nobody else has counted these figures yet, unless the table says so.
+"Counted again" means that the author of this script ran the same hour again on the program of commit `4cd39152` and counted from its records. How to do that is on [the filming page](Tools-capture-releases-v0_3_0-filming#count-it-yourself). On the same day a second agent, which had not written the script, ran that hour and the fifty families from both starts again on the same program. It counted with a program of its own, and got the same result for every row that says "counted".
 
 | The voice says | Source | Whose, and checked |
 | --- | --- | --- |
@@ -293,24 +293,24 @@ Change anything, [in the text itself](https://github.com/SMB-M87/Kinetra-Lab/edi
 | Most families have a fire before the first night | 40 of 50 | Counted by the author |
 | One try in twenty works | [Fire, in settling](Evo-settling#the-first-fire) | A rule |
 | Six caught in the first night | 4:07 to 4:16 in the hour of seed 50 | Counted by the author |
-| Fifty of fifty fires at both starts; forty-seven huts against three | [What one line reaches](Evo-findings-line), from [this run](https://github.com/SMB-M87/Kinetra-Lab/actions/runs/52554751524) | Measured for the version's text; counted again, same result |
+| Fifty of fifty fires at both starts; forty-seven huts against three | [What one line reaches](Evo-findings-line), from [this run](https://github.com/SMB-M87/Kinetra-Lab/actions/runs/52544716963) | Measured for the version's text; counted again, same result |
 | Three stones beside the founder, all others across the river; the start in the west lies farther from it | [The river](Evo-habitats-river), [the large world](Evo-habitats-regions) | A rule |
-| Ten seconds old at the river; two stones; home then knows the way | Grazer 124: born 4:43.7, stone 5:13.1, home 5:24.5; [the river](Evo-habitats-river) | Counted by the author, and a rule |
+| Ten seconds old at the river; two stones; home then knows the way | Grazer 124: born 4:43.7, stone 5:13.1, at the new camp by the ford 5:24.5; [the river](Evo-habitats-river) | Counted by the author, and a rule |
 | A craft spreads by watching | [Settling](Evo-settling) | A rule |
 | A mine after nineteen minutes, the only one of fifty families | 18:54, seed 50 | Measured for the version's text; counted again, same result |
-| Twenty-three camps | Minute 28 | Counted by the author |
+| Twenty-three camps | Minute 28; a fire burns in twelve of them, and 41 grazers are alive | Counted by the author |
 | 942 knows mining from its parent; eight seconds old at nightfall | Born 28:51.5; its record lists what it knows at birth | Counted by the author |
 | A fire burns wood | One piece every twelve seconds, [settling](Evo-settling) | A rule |
-| Forty-four, then eight | Minutes 29 and 30 | Measured for the version's text; counted again, same result |
+| Forty-four, then eight | Minutes 29 and 30. Twenty-two are caught, fifteen die of age, nine starve and ten are born | Measured for the version's text; counted again, same result |
 | Four fires; the last one out three seconds before dawn | 29:57.4 | Counted by the author |
 | More than nine hundred have lived | 926 until minute 30, Ina included | Counted by the author |
-| 942 has children after that night and dies at ninety seconds | Children at 30:00.8, 30:01.0, 30:06.6 and 30:19.1; death at 30:21.5 | Counted by the author |
+| 942 has children after that night and dies at ninety seconds | Children at 30:00.8, 30:01.0, 30:06.6 and 30:19.1; death at 30:21.5. An earlier child, born at 29:02.5, is one of the eight as well, but nobody at minute 39 comes from it | Counted by the author |
 | Fifty-seven at minute 39, all from 942, all know mining | Parents followed back one by one | Counted by the author, twice, with two programs |
 | One shared ancestor at the end, born six minutes before | Grazer 1813, born 53:34, for the 38 alive at 60:00 | Counted by the author, twice, with two programs |
 | Ten of fifty families gone within the hour | [What one line reaches](Evo-findings-line) | Measured for the version's text; counted again, same result |
 | Nobody drowns; the fire goes out | [A flood](Evo-hand-flood) | A rule |
 | C finds the story | [CINEMA](Evo-playing-cinema) | A rule |
-| Two parents is an option, off by default | [Family and bonds](Evo-family-and-bonds) | A rule |
+| Two parents is an option, off by default | [Family and bonds](Evo-family-and-bonds); it is `--bonds` of `kinetra_evo`, which is [not in the download](https://github.com/SMB-M87/Kinetra-Lab/blob/main/docs/releases/v0.3.0.md) | A rule |
 | Eight copies, four peoples; of twenty lines none lasted half an hour | [Sending a creature](Evo-playing-newcomer) | Measured for that page; not counted again |
 
 ## What it leaves out
