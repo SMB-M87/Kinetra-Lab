@@ -19,10 +19,10 @@ using kinetra::Vec2;
 using ui::Rect;
 
 constexpr float margin = 10, inset = 5, gap = 4, step = 8;
-constexpr Vec2 cell{84, 28}, touch_cell{84, 38};
+constexpr Vec2 cell{84, 20}, touch_cell{84, 38};
 constexpr float text = 1.4f;
-constexpr std::array<std::string_view, zoom_levels.size()> cards{"evo.zoom.world", "evo.zoom.camp",
-                                                                 "evo.zoom.creature"};
+constexpr std::array<std::string_view, zoom_levels.size()> cards{"evo.zoom.world", "evo.zoom.region",
+                                                                 "evo.zoom.camp", "evo.zoom.creature"};
 
 bool overlap(const Rect &one, const Rect &other) {
     return kinetra::Aabb{one.corner, one.corner + one.size}.overlaps(

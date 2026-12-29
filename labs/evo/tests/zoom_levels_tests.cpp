@@ -623,3 +623,146 @@ TEST_CASE("zooming out by hand explores no further than a view of twice the star
     REQUIRE(farthest.level() == evo::ZoomLevel::world);
     CHECK(outside_of(farthest.application.world()).revealed.size() <= known + 8);
 }
+
+TEST_CASE("between the land and the bodies lies a region of dots, and the two give way smoothly (#630)") {
+    const auto world = evo::stored_open_world();
+    REQUIRE(evo::zoom_levels.size() == 4);
+    CHECK(evo::zoom_level_label(evo::ZoomLevel::region) == "REGION");
+    CHECK(evo::zoom_level_at(evo::region_zoom) == evo::ZoomLevel::region);
+    CHECK(evo::zoom_shares(evo::region_zoom).territory == 0);
+    const auto there = evo::creature_shares(world, evo::region_zoom);
+    CHECK(there.dot == 1);
+    CHECK(there.body == 0);
+    auto before = evo::creature_shares(world, 1);
+    CHECK(before.dot == 0);
+    CHECK(before.body == 0);
+    for (float zoom = 1; zoom < 60; zoom *= 1.05f) {
+        CAPTURE(zoom);
+        const auto shares = evo::creature_shares(world, zoom);
+        CHECK(shares.body >= before.body);
+        CHECK(std::abs(shares.dot - before.dot) < 0.2f);
+        CHECK(shares.body - before.body < 0.2f);
+        CHECK(shares.dot + shares.body == doctest::Approx(evo::zoom_shares(zoom).creatures));
+        before = shares;
+    }
+    CHECK(before.dot == 0);
+    CHECK(before.body == 1);
+}
+
+TEST_CASE(
+    "a camp's light keeps its strength from WORLD to REGION, fades with the dots, and a bounded habitat "
+    "has none (#630)") {
+    const auto world = evo::stored_open_world();
+    for (float zoom = 1; zoom <= evo::region_zoom; zoom += 0.25f) {
+        CAPTURE(zoom);
+        CHECK(evo::camp_light_share(world, zoom) == 1);
+    }
+    float before = 1;
+    for (float zoom = evo::region_zoom; zoom < 12; zoom += 0.25f) {
+        CAPTURE(zoom);
+        const float share = evo::camp_light_share(world, zoom);
+        CHECK(share <= before);
+        CHECK(share == doctest::Approx(evo::creature_shares(world, zoom).dot));
+        before = share;
+    }
+    CHECK(before == 0);
+    auto settings = bare(1, 0);
+    settings.half_extents = {32, 32};
+    const std::vector<evo::Founder> founders{{steady(0, 0), 0}};
+    CHECK(evo::camp_light_share(evo::World{settings, 3, founders}, evo::region_zoom) == 0);
+}
+
+TEST_CASE("a larger creature keeps its body from further away, and one in a bounded habitat always (#630)") {
+    auto settings = bare(1, 0);
+    const std::vector<evo::Founder> founders{{steady(0, 0), 0}};
+    for (const float zoom : {0.5f, 2.f, evo::region_zoom, 30.f}) {
+        CAPTURE(zoom);
+        const auto shares = evo::creature_shares(evo::World{settings, 3, founders}, zoom);
+        CHECK(shares.dot == 0);
+        CHECK(shares.body == 1);
+    }
+    settings.habitat = evo::Habitat::open;
+    settings.half_extents = {32, 32};
+    settings.creature_radius = 2;
+    const auto large = evo::creature_shares(evo::World{settings, 3, founders}, evo::region_zoom);
+    CHECK(large.dot == 0);
+    CHECK(large.body == 1);
+}
+
+TEST_CASE("REGION glides to the camp nearest to the view, from further out and from closer in, and keeps who "
+          "is chosen (#630)") {
+    for (const auto viewport : {Vec2{390, 844}, Vec2{1280, 800}})
+        for (const auto from : {evo::ZoomLevel::world, evo::ZoomLevel::camp, evo::ZoomLevel::creature}) {
+            CAPTURE(viewport.x);
+            CAPTURE(evo::zoom_level_label(from));
+            Watched watched(evo::stored_open_world(), viewport);
+            watched.application.calm = true;
+            auto &application = watched.application;
+            const auto chosen = application.world().creatures().front().id;
+            application.follow(chosen);
+            watched.ask(from);
+            watched.pass(0.05);
+            const auto middle = watched.camera.position;
+            const auto &camps = application.world().camps();
+            const auto nearest = std::ranges::min_element(
+                camps, {}, [&](const evo::Camp &camp) { return kinetra::distance(camp.center, middle); });
+            REQUIRE(nearest != camps.end());
+            watched.ask(evo::ZoomLevel::region);
+            watched.pass(0.05);
+            CHECK(watched.level() == evo::ZoomLevel::region);
+            CHECK(watched.camera.pixels_per_unit == evo::region_zoom);
+            CHECK(kinetra::distance(watched.camera.position, nearest->center) < 0.01f);
+            CHECK_FALSE(application.camera_locked());
+            REQUIRE(application.selected());
+            CHECK(application.selected()->id == chosen);
+        }
+}
+
+TEST_CASE("the bar names the four levels in one order as the view comes closer, WORLD until the land is at "
+          "half and REGION until 7.5 pixels a unit (#630)") {
+    CHECK(evo::zoom_level_at(4.2f) == evo::ZoomLevel::world);
+    CHECK(evo::zoom_level_at(4.3f) == evo::ZoomLevel::region);
+    CHECK(evo::zoom_level_at(7.4f) == evo::ZoomLevel::region);
+    CHECK(evo::zoom_level_at(7.5f) == evo::ZoomLevel::camp);
+    std::vector<evo::ZoomLevel> passed;
+    for (float zoom = 0.2f; zoom < 400; zoom *= 1.02f)
+        if (const auto level = evo::zoom_level_at(zoom); passed.empty() || passed.back() != level)
+            passed.push_back(level);
+    CHECK(std::ranges::equal(passed, evo::zoom_levels));
+}
+
+TEST_CASE("the stored world opens on REGION in an upright phone and on CAMP with whole bodies on a desktop "
+          "(#630)") {
+    const Watched phone(evo::stored_open_world(), {390, 844}), desktop(evo::stored_open_world());
+    CHECK(phone.level() == evo::ZoomLevel::region);
+    CHECK(desktop.level() == evo::ZoomLevel::camp);
+    const auto shares = evo::creature_shares(desktop.application.world(), desktop.camera.pixels_per_unit);
+    CHECK(shares.dot == 0);
+    CHECK(shares.body == 1);
+}
+
+TEST_CASE("without a camp REGION glides to the creature nearest to the view, and lets go of the followed one "
+          "(#630)") {
+    auto settings = bare(2, 0);
+    settings.habitat = evo::Habitat::open;
+    settings.half_extents = {32, 32};
+    const std::vector<evo::Founder> founders{{steady(0, 0), 0}, {steady(0, 0), 1}};
+    const Vec2 near{12, 4}, far{-20, -10};
+    Watched watched(with_creature_at(with_creature_at(evo::World{settings, 3, founders}, 0, far), 1, near));
+    REQUIRE(watched.application.world().camps().empty());
+    const auto followed = watched.application.world().creatures()[0].id;
+    watched.application.follow(followed);
+    watched.application.calm = true;
+    watched.pass(0.05);
+    REQUIRE(kinetra::distance(watched.camera.position, far) < 0.01f);
+    watched.ask(evo::ZoomLevel::world);
+    watched.pass(0.05);
+    watched.camera.position = {9, 3};
+    watched.ask(evo::ZoomLevel::region);
+    watched.pass(0.05);
+    CHECK(watched.camera.pixels_per_unit == evo::region_zoom);
+    CHECK(kinetra::distance(watched.camera.position, near) < 0.01f);
+    CHECK_FALSE(watched.application.camera_locked());
+    REQUIRE(watched.application.selected());
+    CHECK(watched.application.selected()->id == followed);
+}

@@ -241,12 +241,13 @@ void Application::glide_to(ZoomLevel level, const kinetra::Camera2D &camera) {
         next.to = creature_zoom(settings, *creature, camera.viewport);
     } else {
         camera_locked_ = following_line_ = false;
-        next.to =
-            level == ZoomLevel::world ? world_zoom(camera.viewport) : camp_zoom(settings, camera.viewport);
+        next.to = level == ZoomLevel::world    ? world_zoom(camera.viewport)
+                  : level == ZoomLevel::region ? region_zoom
+                                               : camp_zoom(settings, camera.viewport);
     }
     if (level == ZoomLevel::world)
         next.place = middle_of(land(), next.to);
-    if (level == ZoomLevel::camp) {
+    if (level == ZoomLevel::region || level == ZoomLevel::camp) {
         const Camp *nearest = nullptr;
         for (const auto &camp : world_.camps())
             if (!nearest || kinetra::distance(camp.center, camera.position) <

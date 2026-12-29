@@ -1346,13 +1346,13 @@ try: Watch the panel flash when the creature eats.
 
 ## The levels of the zoom
 
-One world, three distances: the whole open world with its tribes' land, a camp, and one creature with what it senses. The bar at the right names them.
+One world, four distances: the whole open world with its tribes' land, a region with its camps and a dot for each creature, a camp, and one creature with what it senses. The bar at the right names them.
 
 ```card id=evo.zoom.bar
 title: Zoom levels
-what: Three distances to one world; the lit one is where you are now.
+what: Four distances to one world; the lit one is where you are now.
 why: A tribe, a camp and a creature each show at their own distance, never all in one look.
-try: Tap WORLD, then CREATURE, and watch one turn into the other.
+try: Tap WORLD, then each one below it, and watch one turn into the next.
 ```
 
 ```card id=evo.zoom.world
@@ -1360,6 +1360,13 @@ title: WORLD
 what: A tap glides out until the whole explored land fits: each tribe's ground and the camp fires.
 why: One creature is too small to see from here, but its tribe is not.
 try: Tap it and look which tribe holds the most land.
+```
+
+```card id=evo.zoom.region
+title: REGION
+what: A tap glides to the camps around the nearest one, each creature a dot in its tribe's color.
+why: From here you see who lives where, what they built and where they walk.
+try: Tap it after WORLD and count how many tribes share this ground.
 ```
 
 ```card id=evo.zoom.camp

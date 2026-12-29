@@ -52,6 +52,15 @@ struct CampLight {
 };
 std::vector<CampLight> camp_lights(const World &world);
 
+enum class CampSignKind : std::uint8_t { fire, field, mine };
+struct CampSign {
+    CampSignKind kind{};
+    kinetra::Vec2 at;
+    std::size_t camp{};
+};
+std::vector<CampSign> camp_signs(const World &world);
+inline constexpr float camp_sign_pixels = 8;
+
 struct TribeName {
     std::string words;
     kinetra::Aabb box;
