@@ -33,10 +33,10 @@ The project's README shows real application captures. `kinetra_capture` renders 
 | [i4sim-aids.png](i4sim-aids.png) | The same floor three seconds after the debug screenshot, with AIDS and ALL BODIES on and every other layer and SENSING off: each mover's trail and wanted velocity, and both movers of each encounter where they are predicted to touch, with the seconds until then |
 | [i4sim-clip.gif](i4sim-clip.gif), [i4sim-debug-clip.gif](i4sim-debug-clip.gif) | The same floor and settings for twelve seconds at the session's 200 ticks per second, in both views; the debug clip has the menu closed |
 | [i4sim-showcase-junction-crossing-clip.gif](i4sim-showcase-junction-crossing-clip.gif), [i4sim-showcase-corridor-passing-clip.gif](i4sim-showcase-corridor-passing-clip.gif), [i4sim-showcase-corridor-recovery-clip.gif](i4sim-showcase-corridor-recovery-clip.gif), [i4sim-showcase-predictive-passing-clip.gif](i4sim-showcase-predictive-passing-clip.gif), [i4sim-showcase-h-crossing-clip.gif](i4sim-showcase-h-crossing-clip.gif), [i4sim-showcase-make-way-clip.gif](i4sim-showcase-make-way-clip.gif) | The six i4sim [showcase scenes](../../labs/i4sim/blueprints/README.md#showcase-scenes), each one full cycle in Debug Mode at 200 ticks per second, so each lasts as long as its scene's cycle |
-| [evo-meadow-clip.gif](evo-meadow-clip.gif), [evo-maze-clip.gif](evo-maze-clip.gif) | Orange Demo, sky-blue Dotio and green i4sim descendants forage and reproduce in two habitats, counted in the census panel; a pale circle marks a creature that calls. Seed 1, 96 simulated seconds in about 12 seconds |
-| [evo-hunters-clip.gif](evo-hunters-clip.gif) | A meadow run with seed 1, all three schools and eight hunters schooled at Demo: hunters are red rings around a dark core, the red of their row in the census, and a pale circle marks a creature that calls. 120 simulated seconds in about 12 seconds |
-| [evo-camps-clip.gif](evo-camps-clip.gif) | The meadow with camps, a launcher card before #1199: seed 42, all three schools, eight hunters schooled at Demo and `--settle`. Camps appear and fires are lit; huts, a field and the wheel follow, each in the chronicle panel. 480 simulated seconds in about 12 seconds |
-| [evo-brain-clip.gif](evo-brain-clip.gif) | A maze run with seed 1 and the i4sim school, with the senses and neural activations of the selected creature visible. 40 simulated seconds in about 10 seconds |
+| [evo-meadow-clip.gif](evo-meadow-clip.gif), [evo-maze-clip.gif](evo-maze-clip.gif) | Orange Demo, sky-blue Dotio and green i4sim descendants forage and reproduce in two habitats, in PLAY; thin lines join a growing child to its parent, a pale blue circle marks a creature that calls, and [the dead](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo-window-traces) stay for a minute with a mark for the cause. The meadow has seed 3, where all three tribes live until the end; the maze has seed 30, where an orange family goes around the last wall from second 7 and eats that corridor bare. 96 simulated seconds in about 12 seconds |
+| [evo-hunters-clip.gif](evo-hunters-clip.gif) | A meadow run with seed 21, all three schools and eight hunters schooled at Demo: hunters are red rings around a dark core, what they caught lies with a red rim and three scratches, and a pale blue circle marks a creature that calls. 120 simulated seconds in about 12 seconds |
+| [evo-camps-clip.gif](evo-camps-clip.gif) | A meadow with seed 12, all three schools, eight hunters schooled at Demo and `--settle`. The orange tribe's first fire burns after 49 simulated seconds, the first hut stands after 200, the first field lies there after 264 and the first kiln after 442. 480 simulated seconds in about 12 seconds |
+| [evo-brain-clip.gif](evo-brain-clip.gif) | A maze run with seed 34 and the i4sim school, in LAB: the sensing range of every creature, the panel of the selected one with its senses and its brain at work, and the world's rules. The creature lives until the end. 40 simulated seconds in about 10 seconds |
 | [reversi.png](reversi.png), [reversi-phone.png](reversi-phone.png) | Reversi against STRATEGIST after sixteen moves, in a desktop's window and a phone's, with a ladder that holds six earlier games ([Reversi](https://github.com/SMB-M87/Kinetra-Lab/wiki/Reversi)) |
 | [reversi-look-inside.png](reversi-look-inside.png) | The same position with YOUR MOVES and a hint of SOLVER: a value on each allowed square, the expected moves as numbered discs, and what the value is made of ([looking inside](https://github.com/SMB-M87/Kinetra-Lab/wiki/Reversi-look-inside)) |
 | [reversi-games.png](reversi-games.png) | YOUR GAMES at the costliest move of a game lost 30 to 34: at move 50, a7 was better by 26 discs ([looking back](https://github.com/SMB-M87/Kinetra-Lab/wiki/Reversi-look-back)) |
@@ -53,7 +53,7 @@ The project's README shows real application captures. `kinetra_capture` renders 
 - **i4sim's settings.** The scripts choose PROFILE RECIPROCAL and PLANNER A* in the debug menu's MOTION section before Space; the traffic policies stay off. The clips show the twelve seconds of the floor's first 150 s in which most movers drive, which the tool finds in a headless run before it records; the screenshots are taken halfway through them. Why this floor and these settings is in the [design document](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-19-credible-media-clips#decisions).
 - **Reversi's player.** Your side is played by the lab's own ALPHA-BETA 4, which clicks its moves on the board and waits for each turn. The ladder and YOUR GAMES hold six games played to the end just before, five by the same player and one by MINIMAX 2, with fixed dates, so a refresh shows the same list. The pictures are 1280 × 800 and, for the phone, 390 × 844; the clips for the release video are 1920 × 1080 at 30 frames per second.
 - **GIFs.** One palette per clip without dithering, and only the changed rectangle per frame; about 5.1 MB for the six clips of the normal and debug views, 6.6 MB for the ten Demo scenario clips (Chaos alone 1.7 MB), and 2.8 MB for the six showcase clips.
-- **Evo's GIFs.** The recorder supplies the 640 × 400 frames. The gallery encodes them at 10 fps with a 64-color palette and no dithering. The five clips are about 5.4 MB together, 3.1 MB of it the camps clip: a pale circle around every creature that calls, and a busy village, change much of each frame.
+- **Evo's GIFs.** The recorder supplies the 640 × 400 frames. The gallery encodes them at 10 fps with a 64-color palette and no dithering. The five clips are about 8.2 MB together, 3.5 MB of it the camps clip, where a busy village changes much of each frame, and 2.4 MB the brain clip, where LAB draws a circle around every creature and the camera follows one of them.
 - **Reproducibility.** A refresh gives the same files, Dotio's included: its randomness comes from the seed since roadmap phase 6 ([Dotio restructuring](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-21-dotio-restructuring)) and it pushes an enemy out of its neighbors in pool order ([Dotio captures](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-reproducible-dotio-captures)), and every captured session runs each tick that falls due instead of what its wall-clock tick budget allows, so a busy machine changes nothing ([reproducible captures](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-reproducible-captures)).
 - **What each script does** is in the [capture tool](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-capture#how-it-works).
 
@@ -69,7 +69,7 @@ Captures are refreshed only when the user asks ([Lab's rule](https://github.com/
 | Dotio (`labs/dotio/`) | `dotio`, its card stills (`capture_stills.sh`) with `launcher`, `dotio-debug`, `dotio-settings`, `dotio-aids`, `dotio-clip`, `dotio-debug-clip`, and by name for the release video `dotio-hud-grips-clip` (the grips and buttons of the HUD in play, #943, not in a README); its difficulties also `launcher-difficulty` |
 | i4sim (`labs/i4sim/`, its blueprints) | `i4sim`, `i4sim-debug`, `i4sim-aids`, its card stills (`capture_stills.sh`) with `launcher`, `i4sim-clip`, `i4sim-debug-clip`; a showcase blueprint its `i4sim-showcase-*-clip`; a change to how every mover moves, such as steering or the motion step, all six showcase clips |
 | Evo's maze | `evo-maze-clip`, `evo-brain-clip` |
-| Evo's brain inspector | `evo-brain-clip` |
+| Evo's brain inspector or LAB | `evo-brain-clip` |
 | Evo's schools, world or drawing | `evo-meadow-clip`, `evo-maze-clip`, `evo-brain-clip`, `evo-hunters-clip`, `evo-camps-clip` when they show the change; its card stills (`capture_stills.sh`) with `launcher` |
 | Evo's hunters or calls | `evo-hunters-clip`, `evo-camps-clip` |
 | Evo's settling: material, camps, crafts, diligence | `evo-camps-clip` |
@@ -89,7 +89,7 @@ tools/capture/capture_media.sh
 
 The script needs ffmpeg for the GIFs. It writes its Lab captures into this directory and the shared UI GIFs into `external/Kinetra/docs/media`. To refresh specific scenes, run `tools/capture/capture_media.sh build-graphics <scene>...` with their names from the table. Look at every refreshed file before committing it: a script that clicks a menu row by number shows the wrong row when the menu changes. Keep the filenames synchronized with this guide and the [README's sections per lab](../../README.md#the-labs). `kinetra_capture_tests` checks the capture tool's scenes in both galleries.
 
-Refresh Evo's clips alongside the other README clips when requested. Its recorder writes intermediate GIFs to a temporary directory, and ffmpeg encodes the gallery copies. Run only the `record_evo` lines for the clips being refreshed and compare their output sizes and frames before committing. The camps clip names seed 42 after the function's seed 1, and the later one counts: it is the launcher's meadow with camps, which climbs the whole ladder of crafts within eight minutes, where seed 1 stays at fire.
+Refresh Evo's clips alongside the other README clips when requested. Its recorder writes intermediate GIFs to a temporary directory, and ffmpeg encodes the gallery copies. Run only the `record_evo` lines for the clips being refreshed and compare their output sizes and frames before committing. Each clip has its own seed, chosen from many for a clear picture, so none of them shows how a run usually goes: in most, the orange tribe outgrows the others within a minute, and of twenty seeds with hunters and camps, six never lit a fire within the eight minutes. A change to Evo's rules makes another run of the same seed, so look for a new seed when a clip no longer shows its caption. In some runs the recorder gives the floor a slightly other color in single frames, which flickers in the GIF; the seeds below have none of it.
 
 ```sh
 cmake --preset release
@@ -102,17 +102,17 @@ cmake --build --preset release --target kinetra_evo
     name=$1
     shift
     SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 ./build-release/kinetra_evo \
-      --seed 1 --record "$work/$name.gif" "$@"
+      --record "$work/$name.gif" "$@"
     ffmpeg -hide_banner -loglevel error -nostdin -y -i "$work/$name.gif" \
       -filter_complex_threads 1 \
       -filter_complex 'fps=10,split[frames][colors];[colors]palettegen=max_colors=64[palette];[frames][palette]paletteuse=dither=none:diff_mode=rectangle' \
       -loop 0 "docs/media/$name.gif"
   }
-  record_evo evo-meadow-clip --school all --habitat meadow --seconds 96 --speed 8
-  record_evo evo-maze-clip --school all --habitat maze --seconds 96 --speed 8
-  record_evo evo-brain-clip --school i4sim --habitat maze --seconds 40 --speed 4 --brain
-  record_evo evo-hunters-clip --school all --hunters demo --habitat meadow --seconds 120 --speed 10
-  record_evo evo-camps-clip --school all --hunters demo --habitat meadow --settle --seed 42 --seconds 480 --speed 40
+  record_evo evo-meadow-clip --seed 3 --school all --habitat meadow --seconds 96 --speed 8
+  record_evo evo-maze-clip --seed 30 --school all --habitat maze --seconds 96 --speed 8
+  record_evo evo-brain-clip --seed 34 --school i4sim --habitat maze --seconds 40 --speed 4 --brain
+  record_evo evo-hunters-clip --seed 21 --school all --hunters demo --habitat meadow --seconds 120 --speed 10
+  record_evo evo-camps-clip --seed 12 --school all --hunters demo --habitat meadow --settle --seconds 480 --speed 40
 )
 ```
 
