@@ -112,13 +112,14 @@ DESCRIPTION_NOTES = (
 
 DISCUSSION = "[LINK TO THE DISCUSSION OF v0.3.0: fill in after the tag]"
 
-DESCRIPTION_LINKS = (
-    "Try it: download the release, open the launcher, choose EVO, then ONE LINE.\n"
-    f"Tell me how long your family lasted: {DISCUSSION}\n"
-    "Kinetra-Lab: https://github.com/SMB-M87/Kinetra-Lab\n"
-    "Kinetra engine: https://github.com/SMB-M87/Kinetra\n"
-    "What I measured in Evo: https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo-findings\n"
-)
+DESCRIPTION_LINKS = "\n".join([
+    "Try it: download the release, open the launcher, choose EVO, then ONE LINE.",
+    f"Tell me how long your family lasted: {DISCUSSION}",
+    "Kinetra-Lab: https://github.com/SMB-M87/Kinetra-Lab",
+    "Kinetra engine: https://github.com/SMB-M87/Kinetra",
+    "What I measured in Evo: https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo-findings",
+    "",
+])
 
 
 def description(chapters: list[str]) -> str:
