@@ -1,8 +1,11 @@
 import json
+import os
 import pathlib
 import re
+import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
@@ -166,6 +169,62 @@ class CiStep(unittest.TestCase):
         self.assertIn('set(CMAKE_CXX_FLAGS_DEBUG "${lab_debug_flags}")', after)
         self.assertIn("add_compile_options(--coverage)", after)
         self.assertLess(after.index("add_compile_options(--coverage)"), after.index("add_subdirectory("))
+
+
+SLOW_RUNNER_CUT_OFF_SECONDS = 31 * 60 + 30
+SLOW_RUNNER_SECONDS = 25 * 60 + 58
+OTHER_STEPS_MINUTES = 2
+
+
+class CoverageStepOnASlowRunner(unittest.TestCase):
+    def setUp(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        job = re.search(r"^  linux:\n(.*?)(?=^  \S)", workflow, re.S | re.M).group(1)
+        step = re.search(r"^      - name: Logic suites with coverage counters.*?(?=^      - )", job, re.S | re.M).group(0)
+        self.job_limit = int(re.search(r"^    timeout-minutes: (\d+)$", job, re.M).group(1))
+        self.limit = int(re.search(r"^        timeout-minutes: (\d+)$", step, re.M).group(1))
+        self.script = textwrap.dedent(step.split("        run: |\n", 1)[1])
+
+    def run_step(self, elapsed, ctest_exit=0):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = pathlib.Path(tmp)
+            for name, body in (("cmake", "exit 0"), ("ctest", f"echo '{CTEST}'; exit {ctest_exit}")):
+                (folder / name).write_text(f"#!/bin/sh\n{body}\n")
+                (folder / name).chmod(0o755)
+            summary = folder / "summary.md"
+            environment = os.environ | {
+                "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}",
+                "RUNNER_TEMP": tmp,
+                "GITHUB_STEP_SUMMARY": str(summary),
+            }
+            done = subprocess.run(
+                ["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", f"SECONDS={elapsed}\n{self.script}"],
+                cwd=ROOT, env=environment, capture_output=True, text=True,
+            )
+            return done, summary.read_text() if summary.exists() else ""
+
+    def test_the_run_that_was_cut_off_fits_in_the_step(self):
+        self.assertGreater(self.limit * 60, SLOW_RUNNER_CUT_OFF_SECONDS)
+
+    def test_the_step_ends_before_the_job_is_cut_off(self):
+        self.assertGreaterEqual(self.job_limit - self.limit, OTHER_STEPS_MINUTES)
+
+    def test_a_slow_runner_gets_no_warning(self):
+        done, summary = self.run_step(SLOW_RUNNER_SECONDS)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn("::warning", done.stdout)
+        self.assertIn(f"of {self.limit}m 00s", summary)
+        self.assertIn("`kinetra_i4sim:the 8640x4800 factory` 259 s", summary)
+
+    def test_a_step_near_its_limit_warns_and_passes(self):
+        done, summary = self.run_step(self.limit * 60 - 60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("::warning title=Coverage step near its limit::", done.stdout)
+        self.assertIn("exceeded", summary)
+
+    def test_a_failing_suite_fails_the_step(self):
+        done, _ = self.run_step(60, ctest_exit=8)
+        self.assertEqual(done.returncode, 8)
 
 
 if __name__ == "__main__":

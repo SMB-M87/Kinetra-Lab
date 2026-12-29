@@ -373,13 +373,13 @@ jobs:
 
       - name: Logic suites with coverage counters (coverage preset, without soak runs and gates)
         if: matrix.check == 'coverage'
-        timeout-minutes: 30
+        timeout-minutes: 40
         run: |
           set -o pipefail
           cmake --preset coverage
           cmake --build --preset coverage
           ctest --preset coverage -j 4 | tee "$RUNNER_TEMP/coverage-ctest.log"
-          python3 tools/coverage/step_budget.py --elapsed "$SECONDS" --limit-minutes 30 \
+          python3 tools/coverage/step_budget.py --elapsed "$SECONDS" --limit-minutes 40 \
             --ctest-log "$RUNNER_TEMP/coverage-ctest.log" --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Coverage report (gcovr)
