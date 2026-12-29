@@ -5,6 +5,8 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 
@@ -53,5 +55,15 @@ struct BrainAtWork {
 BrainAtWork brain_at_work(std::span<const float> genome, const Senses &felt,
                           const std::array<float, hidden_count> &hidden, const Action &action);
 BrainAtWork brain_now(const Creature &creature);
+
+struct NearCall {
+    std::uint32_t caller{};
+    float loud{};
+};
+struct CreatureDetails {
+    float energy{}, lived{}, seconds{};
+    std::optional<NearCall> heard{};
+};
+CreatureDetails creature_details(const World &world, const Creature &creature);
 
 }
