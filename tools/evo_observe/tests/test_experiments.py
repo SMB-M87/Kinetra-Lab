@@ -290,5 +290,102 @@ class CarcassFileTests(unittest.TestCase):
                 self.assertEqual((setup.seeds, setup.seconds), (tuple(range(1, 9)), 2400))
 
 
+class PartTests(unittest.TestCase):
+    setUp, tearDown, write = ExperimentTests.setUp, ExperimentTests.tearDown, ExperimentTests.write
+
+    def play(self, output: str, *options: str) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            status = experiments.main(["--program", str(self.program), "--output", str(self.root / output), *options])
+        return status, out.getvalue()
+
+    def batch(self) -> str:
+        (self.root / "batch").mkdir()
+        self.write("batch/plain.json", {"seeds": "1-3", "seconds": 60})
+        self.write("batch/warm.json", {"world": ["--extra", "5"], "seeds": "1-2", "seconds": 60,
+                                       "control": "plain.json"})
+        return str(self.root / "batch")
+
+    def test_parts_brought_together_find_what_one_machine_finds(self):
+        batch = self.batch()
+        self.assertEqual(self.play("whole", batch)[0], 0)
+        for part in ("1", "2"):
+            status, text = self.play(f"parts/{part}", "--part", f"{part}/2", batch)
+            self.assertEqual(status, 0, text)
+        calls = (self.root / "calls.txt").read_text().splitlines()
+        status, text = self.play("together", "--gather", str(self.root / "parts"), batch)
+        self.assertEqual(status, 0, text)
+        self.assertEqual((self.root / "calls.txt").read_text().splitlines(), calls)
+        whole, together = self.root / "whole", self.root / "together"
+        self.assertEqual((together / "findings.md").read_text(), (whole / "findings.md").read_text())
+        for path in whole.glob("runs/*/s*"):
+            other = together / path.relative_to(whole)
+            self.assertTrue(other.exists(), other)
+            if path.suffix in (".json", ".jsonl"):
+                self.assertEqual(other.read_text(), path.read_text())
+
+    def test_a_seed_that_no_part_has_is_reported_missing(self):
+        batch = self.batch()
+        self.assertEqual(self.play("parts/2", "--part", "2/2", batch)[0], 0)
+        status, text = self.play("together", "--gather", str(self.root / "parts"), batch)
+        self.assertEqual(status, 1, text)
+        self.assertIn("plain seed 1 missing", text)
+        self.assertIn("plain seed 3 missing", text)
+        self.assertNotIn("seed 2 missing", text)
+
+    def test_parts_of_another_length_or_with_a_seed_twice_are_refused(self):
+        batch = self.batch()
+        self.assertEqual(self.play("parts/1", "--part", "2/2", batch)[0], 0)
+        status, text = self.play("other", "--gather", str(self.root / "parts"), "--seconds", "30", batch)
+        self.assertEqual(status, 2, text)
+        self.assertIn("another world or length", text)
+        self.assertEqual(self.play("parts/2", "--part", "2/3", batch)[0], 0)
+        status, text = self.play("twice", "--gather", str(self.root / "parts"), batch)
+        self.assertEqual(status, 2, text)
+        self.assertIn("seed 2 is in another part too", text)
+
+    def test_one_length_replaces_that_of_every_file(self):
+        batch = self.batch()
+        self.assertEqual(self.play("short", "--seconds", "7", batch)[0], 0)
+        calls = (self.root / "calls.txt").read_text().splitlines()
+        self.assertEqual(len(calls), 3 + 2 + 2)
+        self.assertTrue(all("--seconds 7 --report 7 " in call for call in calls), calls)
+
+    def test_a_part_or_a_folder_that_cannot_be_is_refused(self):
+        batch = self.batch()
+        (self.root / "empty").mkdir()
+        cases = [["--part", "0/2", batch], ["--part", "3/2", batch], ["--part", "1", batch], ["--seconds", "0", batch],
+                 [str(self.root / "empty")], ["--gather", str(self.root / "empty"), batch],
+                 ["--gather", str(self.root / "nowhere"), batch]]
+        for options in cases:
+            with self.subTest(options=options):
+                self.assertEqual(self.play("out", *options)[0], 2)
+        self.assertFalse((self.root / "calls.txt").exists())
+
+
+class BatchFileTests(unittest.TestCase):
+    def setUp(self):
+        folder = ROOT / "tools" / "evo_observe" / "examples" / "v0_3_0"
+        self.experiments = {path.stem: experiments.load(path) for path in folder.glob("*.json")}
+
+    def test_no_world_is_compared_with_itself(self):
+        def played(setup: experiments.Setup) -> list[str]:
+            world = list(setup.world)
+            return sorted(world if "--movement" in world else [*world, "--movement", "body"])
+
+        for name, experiment in self.experiments.items():
+            if experiment.control:
+                with self.subTest(name=name):
+                    self.assertNotEqual(played(experiment.setup), played(experiment.control[1]))
+
+    def test_one_line_starts_at_four_places_with_carcasses_and_without(self):
+        for start in ("meadow", "maze", "rift", "river"):
+            with self.subTest(start=start):
+                line = self.experiments[f"line-{start}"]
+                world = ["--graduates", "--settle", "--one-founder", "--habitat", "regions", "--start", start]
+                self.assertEqual(line.setup, experiments.Setup((*world, "--carcasses", "on"), tuple(range(1, 51)), 3600))
+                self.assertEqual(line.control[1].world, (*world, "--carcasses", "off"))
+
+
 if __name__ == "__main__":
     unittest.main()

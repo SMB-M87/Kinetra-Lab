@@ -7,8 +7,13 @@ all files share one pool of `--jobs`, and a run that two files describe alike ru
 findings go to `OUTPUT/findings.md` and `OUTPUT/findings.jsonl` (distill.py); each run's own files
 to `OUTPUT/runs/<name>/`, with the settings it really had in `setup.json`. A new large world
 (`--habitat regions`) whose options leave `--carcasses` out runs without them, whatever the
-launcher's worlds have; it is the same run as one that says `--carcasses off`. Exit codes: 0 every
-run done, 1 a run failed or ran out of time (the rest are distilled), 2 invalid input.
+launcher's worlds have; it is the same run as one that says `--carcasses off`. A folder stands for the
+experiment files in it. Exit codes: 0 every run done, 1 a run failed, ran out of time or is missing
+from the parts (the rest are distilled), 2 invalid input.
+
+Several machines can share a batch: `--part I/N` runs every N-th seed of each world, from the I-th on,
+and `--gather FOLDER` runs nothing, but reads the outputs of those parts, one in each folder of FOLDER,
+and distills them as if one machine had run them all.
 
 Example (issue 649):
     tools/evo_observe/experiments.py --output /tmp/findings tools/evo_observe/examples/sweep.json
@@ -20,6 +25,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
@@ -207,40 +213,106 @@ def findings_of(experiments: list[Experiment], measured: dict[Setup, dict[str, l
     return findings
 
 
+def files_of(paths: list[Path]) -> list[Path]:
+    files: list[Path] = []
+    for path in paths:
+        found = sorted(path.glob("*.json")) if path.is_dir() else [path]
+        if not found:
+            raise ValueError(f"{path}: no experiment files in this folder")
+        files += found
+    return files
+
+
+def with_seconds(experiment: Experiment, seconds: int) -> Experiment:
+    control = experiment.control and (experiment.control[0], replace(experiment.control[1], seconds=seconds))
+    return replace(experiment, setup=replace(experiment.setup, seconds=seconds), control=control,
+                   variants=[(variant, replace(setup, seconds=seconds)) for variant, setup in experiment.variants])
+
+
+def parse_part(text: str) -> tuple[int, int]:
+    match = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", text)
+    if not match or int(match[1]) > int(match[2]):
+        raise ValueError(f"--part is I/N with I from 1 to N, not {text!r}")
+    return int(match[1]), int(match[2])
+
+
+def seeds_of(setup: Setup, part: tuple[int, int]) -> tuple[int, ...]:
+    return setup.seeds[part[0] - 1::part[1]]
+
+
+def gather(names: dict[Setup, str], parts: Path, runs_root: Path) -> dict[Setup, list[observe_seeds.Run]]:
+    roots = sorted(path / "runs" for path in parts.iterdir() if (path / "runs").is_dir())
+    if not roots:
+        raise ValueError(f"{parts}: no folder in it holds the runs of a part")
+    gathered: dict[Setup, list[observe_seeds.Run]] = {}
+    for setup, name in names.items():
+        found: dict[int, observe_seeds.Run] = {}
+        for directory in (root / name for root in roots if (root / name).is_dir()):
+            ran = json.loads((directory / "setup.json").read_text(encoding="utf-8"))
+            if (ran["world"], ran["seconds"]) != (list(setup.world), setup.seconds):
+                raise ValueError(f"{directory}: another world or length than the experiment files say")
+            for row in distill.read_jsonl(directory / "runs.jsonl"):
+                if row["seed"] in found:
+                    raise ValueError(f"{directory}: seed {row['seed']} is in another part too")
+                found[row["seed"]] = observe_seeds.Run(row["seed"], row["status"], row["wall_seconds"],
+                                                       row["returncode"])
+                shutil.copytree(directory / f"seed-{row['seed']}", runs_root / name / f"seed-{row['seed']}",
+                                dirs_exist_ok=True)
+        (runs_root / name).mkdir(parents=True, exist_ok=True)
+        gathered[setup] = [found.get(seed) or observe_seeds.Run(seed, "missing", 0.0, None) for seed in setup.seeds]
+    return gathered
+
+
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--program", type=Path, default=observe_seeds.DEFAULT_PROGRAM, help="kinetra_evo to run")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="runs at once (default: every core)")
     parser.add_argument("--limit", type=float, default=3600, help="wall seconds a run may take (default 3600)")
     parser.add_argument("--output", type=Path, required=True, help="directory for the runs and the findings")
-    parser.add_argument("experiments", nargs="+", type=Path, help="experiment files (JSON)")
+    parser.add_argument("--seconds", type=int, help="simulated seconds of every run, instead of the files' own")
+    parser.add_argument("--part", default="1/1", metavar="I/N", help="run only the I-th of N parts of the seeds")
+    parser.add_argument("--gather", type=Path, metavar="FOLDER", help="run nothing; read the parts in this folder")
+    parser.add_argument("experiments", nargs="+", type=Path, help="experiment files (JSON), or folders of them")
     options = parser.parse_args(arguments)
     try:
-        experiments = [as_run(load(path)) for path in options.experiments]
+        part = parse_part(options.part)
+        experiments = [as_run(load(path)) for path in files_of(options.experiments)]
     except (ValueError, OSError, json.JSONDecodeError) as error:
         print(f"experiments: {error}", file=sys.stderr)
         return 2
-    if options.jobs < 1 or options.limit <= 0:
-        print("experiments: --jobs and --limit must be positive", file=sys.stderr)
+    if options.jobs < 1 or options.limit <= 0 or (options.seconds is not None and options.seconds < 1):
+        print("experiments: --jobs, --limit and --seconds must be positive", file=sys.stderr)
         return 2
-    if not options.program.is_file():
+    if options.seconds is not None:
+        experiments = [with_seconds(experiment, options.seconds) for experiment in experiments]
+    if options.gather is None and not options.program.is_file():
         print(f"experiments: no program at {options.program}; build kinetra_evo with the release preset",
               file=sys.stderr)
         return 2
     names = directories(experiments)
     runs_root = options.output / "runs"
-    work = [(setup, seed) for setup in names for seed in setup.seeds]
-    with ThreadPoolExecutor(max_workers=options.jobs) as pool:
-        done = list(pool.map(lambda item: observe_seeds.run_seed(
-            options.program, item[1], item[0].seconds, list(item[0].world), runs_root / names[item[0]],
-            options.limit), work))
+    if options.gather is not None:
+        try:
+            ran = gather(names, options.gather, runs_root)
+        except (ValueError, OSError, KeyError) as error:
+            print(f"experiments: {error}", file=sys.stderr)
+            return 2
+    else:
+        work = [(setup, seed) for setup in names for seed in seeds_of(setup, part)]
+        with ThreadPoolExecutor(max_workers=options.jobs) as pool:
+            done = list(pool.map(lambda item: observe_seeds.run_seed(
+                options.program, item[1], item[0].seconds, list(item[0].world), runs_root / names[item[0]],
+                options.limit), work))
+        ran = {setup: [run for (of, _), run in zip(work, done) if of == setup] for setup in names}
     failed = []
     measured: dict[Setup, dict[str, list[float]]] = {}
     for setup, name in names.items():
-        runs = [run for (of, _), run in zip(work, done) if of == setup]
+        runs = ran[setup]
         directory = runs_root / name
+        directory.mkdir(parents=True, exist_ok=True)
         observe_seeds.write_summary(directory, runs)
-        (directory / "setup.json").write_text(json.dumps({"world": list(setup.world), "seeds": list(setup.seeds),
+        (directory / "setup.json").write_text(json.dumps({"world": list(setup.world),
+                                                          "seeds": [run.seed for run in runs],
                                                           "seconds": setup.seconds}) + "\n", encoding="utf-8")
         measured[setup] = distill.read_observation(directory)
         failed += [(name, run) for run in runs if run.status != "done"]
