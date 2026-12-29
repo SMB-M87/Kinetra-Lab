@@ -44,11 +44,11 @@ In words: let food grow two and a half times as fast. Compute the first minute. 
 | `rule hunters N` | The pack of the coming nights, 0 to 8, or `auto` |
 | `rule speed X` | 0.125, 0.25, 0.5, 1, 2, 4 or 8 times the usual speed |
 | `rule reset` | All four back to what the world began with |
-| `hand T X Y` | Use a tool at a point of the world: `food`, `wood`, `stone`, `fire`, `drought` or `hunters` |
+| `hand T X Y` | Use a tool at a point of the world: `food`, `wood`, `stone`, `fire`, `flood`, `drought` or `hunters` |
 | `send NAME CODE` | Let a [creature of your own](Evo-schools-and-duels-world#send-a-creature-of-your-own) walk in as a new line; write a space in the name as `_` |
 | `documentary on` or `off` | Let the camera [find the story by itself](Evo-playing-cinema), or stop that |
 
-[Changing the rules](Evo-rules) tells what each rule means, and [the hand](Evo-hand) what each tool does. A program has all six tools, with the same charges as you have. It may give a rule any value within its range, also between two steps of the slider.
+[Changing the rules](Evo-rules) tells what each rule means, and [the hand](Evo-hand) what each tool does. A program has all seven tools, with the same charges as you have. It may give a rule any value within its range, also between two steps of the slider.
 
 `outcome` answers with the number of creatures, hunters, pieces of food and births, and the mean generation. The run counts as ended when no creature lives.
 
@@ -89,7 +89,7 @@ A controlled run and a replay take the options that found a world, and further o
 
 ## Switching a system off
 
-A tick of Evo is a row of sixteen [systems](Evo-creature#in-what-order). Eleven of them have a row under SYSTEMS in the debug menu, and a program can press it. The rows of a section exist only while it is open, so open it first:
+A tick of Evo is a row of seventeen [systems](Evo-creature#in-what-order). Twelve of them have a row under SYSTEMS in the debug menu, and a program can press it. The rows of a section exist only while it is open, so open it first:
 
 ```text
 do evo.sections.systems

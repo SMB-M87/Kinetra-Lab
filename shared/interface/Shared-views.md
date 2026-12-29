@@ -47,7 +47,7 @@ flowchart TD
     N -->|no| G["The ground"]
 ```
 
-*Takeaway:* you choose the creature you see, and one behind a hut cannot be chosen through the hut.
+*Takeaway:* you choose the creature you see, and one behind a hut cannot be chosen through the hut. A camp under [a flood](Evo-hand-flood) has no ring, so near by you click the ground there; from afar its light still counts.
 
 Dragging keeps the spot of floor under the pointer in every view. Past the edge of the window only the floor counts, so if you aim there in Dotio, you aim at a spot of floor.
 

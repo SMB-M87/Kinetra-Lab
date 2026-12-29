@@ -25,7 +25,7 @@ A world is written in [the lowest version](Evo-reference-files#versions) that ca
 | 6 | Minds, with the state of each |
 | 7 | Bodies with momentum, with how fast each is turning |
 | 8 | Plants under a star |
-| 9 | Another use of the hand: wood, stone, a drought or hunters; or a [line that was sent in](Evo-schools-and-duels-world#send-a-creature-of-your-own) |
+| 9 | Another use of the hand: wood, stone, a flood, a drought or hunters; or a [line that was sent in](Evo-schools-and-duels-world#send-a-creature-of-your-own) |
 | 10 | A [rule](Evo-rules) that differs from the world's own, or a system of the tick that is switched off |
 | 11 | The [large world](Evo-habitats-regions), and no other |
 | 12 | A [ground that wears, or seasons](Evo-ground), [carcasses or growth](Evo-carcasses-and-growth), or [roads or stores](Evo-roads-and-stores), in any habitat |
@@ -35,7 +35,7 @@ All twelve are read. An older world read with `--movement body` or `--brain-kind
 
 ## The hand, rules and minds
 
-Version 9 keeps the counts of the hand on a line with names, so a later tool adds a name and not a version; a name it does not know is refused. A line that was sent in stands there too, as `newcomer_4` for tribe 4, with the tick it came, the number of its first creature and its name.
+Version 9 keeps the counts of the hand on a line with names, so a later tool adds a name and not a version; a name it does not know is refused. A running drought stands there as `drought_ticks` with the ticks it has left, and a running [flood](Evo-hand-flood) as `flood_ticks` with its ticks and its place. A line that was sent in stands there too, as `newcomer_4` for tribe 4, with the tick it came, the number of its first creature and its name.
 
 Version 10 adds one line, `rules`, with only what differs: `food`, `mutation` and `hunters` with their values, and `off` with the name of each switched-off system. An unknown name, a value outside its range, or a system the world cannot run without is refused.
 

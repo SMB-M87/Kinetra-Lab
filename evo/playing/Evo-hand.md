@@ -7,11 +7,13 @@ You are not only a spectator in Evo. Click a hungry family's camp, and a small m
 - [Click a thing, choose a line](#click-a-thing-choose-a-line)
 - [What works where](#what-works-where)
 - [Charges](#charges)
-- [Three more in LAB](#three-more-in-lab)
+- [Four more in LAB](#four-more-in-lab)
 - [When the menu closes](#when-the-menu-closes)
 - [By touch](#by-touch)
 - [A touched run](#a-touched-run)
 - [In the code](#in-the-code)
+
+Subpage: [What a flood does](Evo-hand-flood)
 
 [Playing Evo](Evo-playing) · [Evo](Evo) · [Documentation index](Home)
 
@@ -43,15 +45,16 @@ Each of these three tools holds three charges, shown as three squares on its lin
 
 A restart gives you a full hand. Charges belong to your session, not to the world: a stored world does not remember them.
 
-## Three more in LAB
+## Four more in LAB
 
 The [LAB view](Evo-playing#two-views-play-and-lab) adds tools for experiments to the same menus. They have no charges. PLAY never has them, also not in debug mode.
 
 - **FIRE**, at a camp, lights its cold hearth. The first fuel is a gift; after that the camp burns its own wood.
+- **FLOOD**, on the ground, lets water rise within 6 units of the place for a minute. Nobody can enter, whoever stands there is washed out unharmed, and a camp in it loses its fire but not its stock. [What a flood does](Evo-hand-flood) tells the rest.
 - **DROUGHT**, on the ground, halves the growth of all wild food for a minute, wherever you click. Fields ripen as before. With [plants under a star](Evo-bodies-and-ecology-plants) the loss is smaller than half, because thinned plants are less crowded and grow back faster.
 - **HUNTERS**, on the ground, releases a pack of three hunters around the place, or fewer if the world is nearly full. The ring shows how many.
 
-DROUGHT works everywhere, so it has no ring: while its line is lit, a thin frame lies along the edges of the window. While a drought runs the frame is thicker, and a countdown stands at the top right.
+DROUGHT works everywhere, so it has no ring: while its line is lit, a thin frame lies along the edges of the window. While a drought runs the frame is thicker. A drought and a flood can run side by side, each with its countdown at the top right, but there is never a second of the same kind.
 
 HUNTERS needs an example to copy. In the lab's own program that is the world's own hunter founder or a pupil that goes to school for it before the window opens. The launcher's cards use [one that is stored](Evo-schools-and-duels-world#the-hunter-beside-the-world). A world you load with `--load-world` that has no hunters has none, so there the line stays dimmed.
 
@@ -79,13 +82,13 @@ A hold does nothing on top of a panel, the map or a button.
 
 Helping a tribe spoils a measurement. As soon as you use any tool the world is marked as *touched*, and the statistics of [debug mode](Evo-panels#what-debug-mode-adds) count each tool you used: `Food by hand 12`, `Wood by hand 5`. A stored world keeps those counts, so a run you helped is never mistaken for one that made it alone.
 
-Each touch that counted is written to the [run log](Shared-diagnostics-log) as a command, such as `hand wood 3 -4`. [A program](Evo-reference-control) can use the same six tools with these words.
+Each touch that counted is written to the [run log](Shared-diagnostics-log) as a command, such as `hand wood 3 -4`. [A program](Evo-reference-control) can use the same seven tools with these words.
 
 ## In the code
 
 Nearly everything about the menu works without a window, so tests can check it there.
 
-- **A tool is one row of a table.** `hand_tool_uses` in [hand.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/hand.h) says on what it works, and `play_tool_count` separates PLAY's tools from LAB's. Its sentence and its reach come from `Application::hand_preview()`, its color and [card](Evo-docs-cards#the-hand) from [hand_menu_view.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/hand_menu_view.h), where `draw_hand_reach()` draws the ring. The amounts are settings of the world, such as `hand_wood`.
+- **A tool is one row of a table.** `hand_tool_uses` in [hand.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/hand.h) says on what it works, and `play_tool_count` separates PLAY's tools from LAB's. Its sentence and its reach come from `Application::hand_preview()`, its color and [card](Evo-docs-cards#the-hand) from [hand_menu_view.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/hand_menu_view.h), where `draw_hand_reach()` draws the ring. The amounts are settings of the world, such as `hand_wood`, and its count is a field of `Tally`. Each tool makes the menu one line higher, so look at it in a low window too, such as 844x390.
 - **What was clicked has one answer.** `thing_at()` in [hand_menu.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/hand_menu.h) gives it for every way to open the menu. It names a creature only when `spot_in_window()` finds a place for it in the window, and the menu's anchor asks that same function. A new way to pick something must do so too, or a menu closes as soon as it opens.
 - **Where the box stands is one function,** `hand_menu_corner()`. It gets the size, the place and the room, and takes the free spot nearest the place, first at its right. In a small window full of panels no spot is free; then it covers as few of them as it can.
 - **A new panel belongs in `panel_places()`** ([newcomer_view.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/presentation/newcomer_view.h)), or the menu opens over it. The [zoom bar](Evo-window-zoom#the-bar) cannot be in it, because it finds its own place through that list; `place_hand_menu()` adds it.

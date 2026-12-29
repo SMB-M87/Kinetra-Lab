@@ -48,7 +48,15 @@ The menu exists only in the window. A run you touched says so in the statistics 
 
 ## The strong tools of LAB
 
-FIRE, DROUGHT and HUNTERS are for experiments and have no charges. DROUGHT shows a reserve against a lean minute, HUNTERS shelter against a threat.
+FIRE, FLOOD, DROUGHT and HUNTERS are for experiments and have no charges. FLOOD shows what a closed way does to roads and camps, DROUGHT a reserve against a lean minute, HUNTERS shelter against a threat.
+
+**[FLOOD](Evo-hand-flood) is a rock that comes and goes.** Creatures already know how to live with rocks, so the water needs no new behavior: they sense it, slide along it, and look for no partner or road through it. It covers a circle of 6 units for a minute, one at a time.
+
+- **The rule holds for the whole circle at once**, and only the drawing rises and falls. That is one rule to store and test instead of a circle that grows.
+- **Nobody drowns.** The current carries everyone out along the shortest free way, whatever they want. A crowd between water and rock can leave no dry place, so whoever has no room may stand at the edge with a quarter of its body in the water.
+- **What lies under water is no goal.** Otherwise a creature would wait hungry at the edge for a minute. What lies *behind* it stays a goal, as behind a rock.
+- **A road is left by the smallest dry turn**, however worn the other ways are. When wear counted too, a load swung between the water's edge and the worn road and never came home.
+- **Two waits are accepted**, at a narrow gap and at a ford that is only just dry ([when creatures wait](Evo-hand-flood#when-creatures-wait)). They end with the water.
 
 **DROUGHT halves wild growth for one minute, everywhere.** Fields ripen as before, because they are the reserve whose worth a drought should show. The world keeps the *ticks* that are left, so a stored drought goes on exactly. A colored band along the edges says "everywhere" without dulling the plants you want to watch, and the countdown stays visible when the menu is gone. With the plant ecology the meadow still grows about four fifths, since thinner plants crowd each other less.
 
@@ -61,4 +69,5 @@ The world of the release and the launcher's cards need no school, so their hunte
 - Is something missed now that no row of tools is always in view, such as seeing your charges at all times?
 - Should Escape close the menu first? It does what it does everywhere, also with a menu open.
 - Is a full hand after a restart too generous?
-- Two tools wait. MOVE, to pick up a creature, needs a second click for the place; FLOOD needs water in collision, senses, food and camps.
+- Should a flood stay harmless, or drown whoever is caught in it?
+- One tool waits. MOVE, to pick up a creature, needs a second click for the place.

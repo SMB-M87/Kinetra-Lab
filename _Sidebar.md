@@ -102,6 +102,7 @@
 - [How a run of Evo ends](Evo-playing-end)
 - [Sending a creature into Evo's open world](Evo-playing-newcomer)
 - [Helping Evo's creatures with the hand](Evo-hand)
+- [What a flood does in Evo](Evo-hand-flood)
 - [Reading what you see in Evo's world](Evo-window)
 - [How Evo shows births, deaths and worn soil](Evo-window-traces)
 - [How Evo's zoom goes from the whole world to one creature](Evo-window-zoom)
