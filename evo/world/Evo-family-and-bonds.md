@@ -84,7 +84,7 @@ The panel puts names to the lines. A press on a name goes to that creature.
 
 Where a name does not fit, the row shows a number, or cuts the name with a dot. In a window that is both low and very narrow the rows are left out.
 
-**`BONDS`** in the SEE row, only in a world with `--bonds`, draws these lines for everybody at once; those of the creature you follow stay brighter. When FAMILY is lit as well, that layer draws the family lines. All of them [fade with the creatures](Evo-window-zoom#three-distances) when you zoom out.
+**`BONDS`** in the SEE row, only in a world with `--bonds`, draws these lines for everybody at once; those of the creature you follow stay brighter. When FAMILY is lit as well, that layer draws the family lines. All of them [fade with the creatures](Evo-window-zoom#four-distances) when you zoom out.
 
 A run without a window counts the bonds at the end. After a minute the world above, on seed 7, says `Bonds: 130 between the living`.
 
