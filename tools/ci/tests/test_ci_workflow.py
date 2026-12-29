@@ -629,6 +629,12 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
                 family = next((parts for parts in (sanitizer_entries(), build_entries()) if entry in parts), [entry])
                 self.assertEqual([other for other, key in saved.items() if key.startswith(prefix)], family)
 
+    def test_the_parts_that_share_one_cache_have_one_limit(self) -> None:
+        env = workflow()["jobs"]["linux"]["env"]
+        for parts in (sanitizer_entries(), build_entries()):
+            with self.subTest(parts=parts):
+                self.assertEqual(len({for_entry(env["CCACHE_MAXSIZE"], entry) for entry in parts}), 1)
+
     def test_no_step_replaces_the_cache_limit_of_its_entry(self) -> None:
         for step in workflow()["jobs"]["linux"]["steps"]:
             with self.subTest(step=step.get("name", step.get("uses"))):
