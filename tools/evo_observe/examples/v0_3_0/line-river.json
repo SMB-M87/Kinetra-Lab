@@ -1,0 +1,1 @@
+{"name": "line-river", "world": ["--graduates", "--settle", "--one-founder", "--habitat", "regions", "--start", "river", "--carcasses", "on"], "seeds": "1-50", "seconds": 3600, "control": {"name": "line-river-bare", "world": ["--graduates", "--settle", "--one-founder", "--habitat", "regions", "--start", "river", "--carcasses", "off"]}}
