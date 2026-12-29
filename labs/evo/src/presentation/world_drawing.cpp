@@ -262,8 +262,6 @@ std::optional<CreatureRays> creature_rays(const Application &application, const 
         const auto word = ray_word(ray.kind);
         const Vec2 size = Vec2{kinetra::text_width(word), 7} * ray_word_scale + ray_word_padding * 2;
         const auto box = word_box(*pixel, size, *from, brain ? std::optional{brain->box()} : std::nullopt);
-        if (!box.overlaps({{0, 0}, viewport}))
-            continue;
         if (std::ranges::none_of(shown.words, [&](const RayWord &other) { return other.box.overlaps(box); }))
             shown.words.push_back({word, ray.kind, box});
     }
@@ -374,11 +372,16 @@ std::optional<kinetra::Aabb> line_name_box(const kinetra::SceneCamera &eye, cons
     return kinetra::Aabb{corner, corner + size};
 }
 
-Vec2 selected_name_offset(std::string_view name, const std::optional<BrainPlace> &brain) {
-    if (!brain)
+Vec2 selected_name_offset(std::string_view name, const Creature &chosen, Vec2 beside,
+                          const std::optional<BrainPlace> &brain) {
+    if (!brain || brain->creature != &chosen)
         return name_offset;
-    const Vec2 above{-kinetra::text_width(name) / 2, -brain->radius - name_above_brain};
-    return kinetra::lerp(name_offset, above, std::min(1.f, brain->share / explained_share));
+    const float width = kinetra::text_width(name);
+    Vec2 above{brain->center.x - width / 2, brain->body.y - eye_reach * brain->height - name_above_brain};
+    if (const auto &load = brain->carried;
+        load && load->overlaps(kinetra::Aabb{above, above + Vec2{width, name_above_brain}}))
+        above.y = load->min.y - name_above_brain;
+    return kinetra::lerp(name_offset, above - beside, std::min(1.f, brain->share / explained_share));
 }
 
 std::optional<kinetra::Aabb> first_child_text(const kinetra::SceneCamera &eye, const Application &application,
@@ -1299,8 +1302,8 @@ class WorldDrawing {
     }
 
     void draw_belongings(const Creature &creature, const CreatureShape &shape) const {
-        for (const auto &part :
-             belongings(creature, shape, flat_ ? CampLook::from_above : CampLook::standing))
+        for (const auto &part : belongings(creature, shape, flat_ ? CampLook::from_above : CampLook::standing,
+                                           brain_ ? moved_aside(brain_->place, creature) : MovedAside{}))
             draw_part(part, creatures_.body);
     }
 
@@ -1507,11 +1510,15 @@ class WorldDrawing {
 
     void draw_selected_name() const {
         const auto name = application_.selected_name();
-        if (inspected_ && !name.empty() && carried_name(world_, inspected_->id).empty())
-            kinetra::draw_debug_label(
-                runtime_, eye_,
-                kinetra::at_height(inspected_->position, creature_rise(*inspected_, settings_).top()), name,
-                selection_color, selected_name_offset(name, brain_place(application_, eye_)));
+        if (!inspected_ || name.empty() || !carried_name(world_, inspected_->id).empty())
+            return;
+        const auto top =
+            kinetra::at_height(inspected_->position, creature_rise(*inspected_, settings_).top());
+        const auto beside = eye_.screen(top);
+        const auto place = brain_ ? std::optional{brain_->place} : std::nullopt;
+        if (beside)
+            kinetra::draw_debug_label(runtime_, eye_, top, name, selection_color,
+                                      selected_name_offset(name, *inspected_, *beside, place));
     }
 
     void draw_newcomer_names() const {

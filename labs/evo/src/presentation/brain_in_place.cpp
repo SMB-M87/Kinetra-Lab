@@ -61,34 +61,13 @@ kinetra::Aabb label_box(const BrainPlace &place, Vec2 node, std::string_view lab
 }
 }
 
-std::optional<BrainPlace> brain_place(const Application &application, const kinetra::SceneCamera &eye) {
-    const auto *creature = application.creature_up_close(eye.camera());
-    if (!creature || (application.debug && (application.overlays.energy || application.layers.velocity)))
-        return std::nullopt;
-    const auto shape = creature_shape(application, *creature);
-    const float rise = shape.hunter ? shape.rise.hollow.top() : shape.rise.body.top();
-    const auto middle = shape.spine[shape.spine.size() / 2];
-    const auto away = kinetra::rotated(Vec2{0, shape.outer()}, eye.view().turn);
-    const auto on_top = [&](Vec2 at) { return eye.screen(kinetra::at_height(at, rise)); };
-    const auto center = on_top(shape.pose.position), body = on_top(middle), far = on_top(middle + away),
-               near = on_top(middle - away),
-               front = on_top(shape.spine.front() + shape.pose.facing * shape.outer());
-    if (!center || !body || !far || !near || !front)
-        return std::nullopt;
-    const float radius = shape.outer() * eye.pixels_per_unit(kinetra::at_height(middle, rise));
-    const float share = brain_share(eye.camera().pixels_per_unit, radius);
-    if (share <= 0)
-        return std::nullopt;
-    const float height = std::min(kinetra::distance(*far, *body), kinetra::distance(*near, *body));
-    return BrainPlace{creature, share, radius, height, *center, *body, *front};
-}
-
 std::optional<BrainInPlace> brain_in_place(const Application &application, const kinetra::SceneCamera &eye) {
     const auto place = brain_place(application, eye);
     if (!place)
         return std::nullopt;
-    BrainInPlace shown{*place, {}, brain_now(application.world(), *place->creature)};
-    const auto &[creature, share, radius, height, center, body, front] = *place;
+    BrainInPlace shown{*place, {}, brain_now(*place->creature)};
+    const float radius = place->radius, height = place->height;
+    const Vec2 center = place->center;
     column(shown.graph.inputs, center + Vec2{senses_at * radius, 0}, senses_reach * height);
     column(shown.graph.hidden, center, units_reach * height);
     column(shown.graph.outputs, center + Vec2{actions_at * radius, 0}, actions_reach * height);

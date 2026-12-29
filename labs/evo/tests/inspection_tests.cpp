@@ -236,8 +236,8 @@ TEST_CASE("a brain with one weight from one sense to one action works along that
     }
 }
 
-TEST_CASE("the brain now shows what a creature feels, holds and does at this moment, for a reflex brain and "
-          "for a mind that remembers (#630)") {
+TEST_CASE("the brain now shows the decision a creature acts on, from one decision to the next, for a reflex "
+          "brain and for a mind that remembers (#630)") {
     for (const auto kind : {evo::BrainKind::reflex, evo::BrainKind::mind}) {
         CAPTURE(evo::brain_kind_name(kind));
         auto settings = bare(6, 0);
@@ -245,21 +245,22 @@ TEST_CASE("the brain now shows what a creature feels, holds and does at this mom
         settings.food_at_start = 60;
         std::mt19937 random(7);
         evo::World world(settings, 3, std::vector<evo::Founder>{{evo::Brain::random(random, 0.8f, kind), 0}});
-        for (int tick = 0; tick < 60; ++tick)
+        int between_decisions = 0;
+        for (int tick = 0; tick < 60; ++tick) {
             world.tick();
-        bool remembers = false;
-        for (const auto &creature : world.creatures()) {
-            CAPTURE(creature.id);
-            const auto state = evo::brain_state(world, creature);
-            const auto now = evo::brain_now(world, creature);
-            CHECK(now.hidden ==
-                  (kind == evo::BrainKind::mind ? evo::hidden_values(creature.mind) : state.thought.hidden));
-            CHECK(now.inputs[1] == state.felt[evo::senses::speed]);
-            CHECK(now.inputs[2] == state.felt[evo::senses::hunger]);
-            CHECK(now.outputs == std::array{state.thought.action.forward, state.thought.action.left,
-                                            state.thought.action.call});
-            remembers = remembers || now.hidden != state.thought.hidden;
+            for (const auto &creature : world.creatures()) {
+                CAPTURE(creature.id);
+                const auto now = evo::brain_now(creature);
+                CHECK(now.outputs ==
+                      std::array{creature.action.forward, creature.action.left, creature.action.call});
+                CHECK(now.inputs[1] == creature.felt[evo::senses::speed]);
+                CHECK(now.inputs[2] == creature.felt[evo::senses::hunger]);
+                CHECK(now.hidden == (kind == evo::BrainKind::mind
+                                         ? evo::hidden_values(creature.mind)
+                                         : creature.learned.think(creature.felt).hidden));
+                between_decisions += evo::brain_state(world, creature).felt != creature.felt;
+            }
         }
-        CHECK(remembers == (kind == evo::BrainKind::mind));
+        CHECK(between_decisions > 0);
     }
 }

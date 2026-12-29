@@ -241,8 +241,8 @@ PanelGraph panel_graph(Rect area) {
     return graph;
 }
 
-void draw_graph(Runtime &runtime, const Application &application, const Creature &creature, Rect area) {
-    const auto brain = brain_now(application.world(), creature);
+void draw_graph(Runtime &runtime, const Creature &creature, Rect area) {
+    const auto brain = brain_now(creature);
     const auto [graph, input_left] = panel_graph(area);
     const auto &colors = runtime.theme().colors;
     draw_brain_lines(runtime, graph, brain);
@@ -923,7 +923,7 @@ void draw_lab_panel(Runtime &runtime, const Application &application, const Hand
         if (!panel->tabbed)
             kinetra::draw_text(runtime, "BRAIN AT WORK", kinetra::overlay::snapped(above(*panel->brain)), 1,
                                colors.dim);
-        draw_graph(runtime, application, creature, *panel->brain);
+        draw_graph(runtime, creature, *panel->brain);
     }
 }
 
