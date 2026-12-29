@@ -59,7 +59,7 @@ In every key, F is the number of the picture at which it happens. Give several w
 | `move=F:ID:X:Y` | The hand puts creature ID down at a place |
 | `flood=F:X:Y` | The hand floods that place |
 
-The hand's menu and its ring do not show this way, only what the hand does.
+The hand's menu and its ring do not show this way, only what the hand does. The hand keeps the game's own rules: if the game refuses a `move` or a `flood`, for example because the creature is no longer alive, filming stops and shows the reason.
 
 ## The shots of the film
 
@@ -204,7 +204,9 @@ flowchart LR
 - **`cuts`** lists the pictures of a scene: first, last and, if it is not one by one, the step. A step of 2 plays twice as fast, 0.5 shows each picture twice.
 - **`pause`** is the silence before a line, in seconds. **`at`** makes a line wait for a picture instead.
 - **`seen`** gives the pictures in which you can see what the line says. If a longer line runs out of them, `cut.py` says so and renders nothing.
-- **`holds`** is what the take's data must say while the line is spoken, such as 57 alive.
+- **`holds`** is what the take's data must say in every picture while the line is spoken, such as 57 alive.
+
+A take must hold every picture of its cut. If it is shorter, the cut stops and names the take, so a scene never freezes on its last picture.
 
 The voice, the reading of the takes and the subtitles are those of [v0.2.0's video](Tools-capture-releases-v0_2_0#how-it-works), imported from its folder. Music, title cards and a thumbnail are not made yet; they come after the user has seen the draft. The description has one marked place, for the link to the version's discussion, which exists only after the tag.
 
@@ -244,7 +246,7 @@ tools/capture/capture_video.sh v0.3.0
 
 You need ffmpeg and the font Inter (`fonts-inter`). The [*Video* workflow](Tools-capture-video#in-the-workflow) runs the same script. On three cores it takes about fourteen minutes, and most of that is filming.
 
-**While you edit the text,** keep the takes and the voice in a folder of your own. A take that is already there is not filmed again, and only changed lines are spoken again:
+**While you edit the text,** keep the takes and the voice in a folder of your own. A take that is already there is not filmed again, and only changed lines are spoken again. Filming that breaks off leaves no take behind, only a `.part` file that the next run overwrites, so that shot is filmed again:
 
 ```sh
 KINETRA_FILM_WORK=~/film tools/capture/capture_video.sh v0.3.0
@@ -264,7 +266,7 @@ tools/capture/releases/v0_3_0/footage.sh build-graphics .docs/v0.3.0 stream     
 tools/capture/releases/v0_3_0/reversi.sh build-graphics .docs/v0.3.0 take-back   # a shot of Reversi
 ```
 
-Without a name, each films all of its shots. Every shot becomes a video of 1920 by 1080 at 30 pictures per second. One of Evo also gets a file with data for every picture, such as `stream.jsonl`. `fifty` needs Pillow, a Python package; name a Python that has it in `KINETRA_FILM_PYTHON`. The film stays out of Git.
+Without a name, each films all of its shots. `footage.sh` refuses a name it does not know before it films anything, and lists the shots there are. Every shot becomes a video of 1920 by 1080 at 30 pictures per second. One of Evo also gets a file with data for every picture, such as `stream.jsonl`. `fifty` needs the font Inter and Pillow, a Python package; name a Python that has it in `KINETRA_FILM_PYTHON`. If either is missing, `footage.sh` says so before it films. The film stays out of Git.
 
 The camera is the one of [the v0.2.0 video](Tools-capture-releases-v0_2_0#how-it-works) with [its own keys](#the-cameras-own-keys) on top. The script adds both patches to Evo, films, and takes them out again.
 
@@ -272,9 +274,9 @@ The camera is the one of [the v0.2.0 video](Tools-capture-releases-v0_2_0#how-it
 
 The worlds of the film grow from creatures that were taught in Evo's schools, under the rules of the day. If anyone changes a lesson or a rule, another family comes out, and perhaps nobody digs a mine.
 
-So before filming, `footage.sh` runs checks that live the worlds without a window. Most follow the film's story: Ina's four children, the first night, the stone over the ford, the village, the sixth night, the fifty-seven, and the line that dies out. They read the takes from `shoot.sh` and see whether each event falls in the pictures that show it. Two more do the same for `stream` and `energy`. If one fails, nothing is filmed, and you are told to pick the scene again.
+So before filming, `footage.sh` runs checks that live the worlds without a window. Most follow the film's story: Ina's four children, the first night, the stone over the ford, the village, the sixth night, the grazer that the hand moves and the fire that its flood puts out, the fifty-seven, and the line that dies out. They read the takes from `shoot.sh` and see whether each event falls in the pictures that show it. Two more do the same for `stream` and `energy`. If one fails, nothing is filmed, and you are told to pick the scene again.
 
-These checks run nowhere else, not even on `main`. They judge a choice of scene and not the code. A red `main` because of a scene that nobody is filming yet would only be noise. To run them by hand, in a `graphics` build, where they take about 35 seconds (in a `dev` build several minutes):
+CI never runs these checks, not even on `main`. They judge a choice of scene and not the code. A red `main` because of a scene that nobody is filming yet would only be noise. The [impact table](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/verify/impact.md) names them only for a change to a version's folder or to the checks themselves. To run them by hand, in a `graphics` build, where they take less than a minute (in a `dev` build several minutes):
 
 ```sh
 cmake --build --preset graphics --target kinetra_evo
@@ -298,6 +300,6 @@ They prove what happens and when, not where it is on the screen. Only looking do
 
 ## Invariants
 
-- **The film is what the lab draws.** In Evo the camera only moves and sets the speed.
+- **The film is what the lab draws.** In Evo the script only moves the camera and sets the speed. The one exception is `hand`, which shows what a player can do: there it also moves a grazer and floods a camp.
 - **Two runs give the same film** on the same machine.
 - **No recording is kept in the repository.**
