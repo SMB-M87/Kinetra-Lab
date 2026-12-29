@@ -611,6 +611,11 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
                 else:
                     self.assertEqual(limit, "100M")
 
+    def test_the_cache_of_coverage_has_room_for_the_changes_of_several_merges_beside_a_full_build(self) -> None:
+        full_build_in_mb = 331
+        limit = str(for_entry(workflow()["jobs"]["linux"]["env"]["CCACHE_MAXSIZE"], "coverage"))
+        self.assertGreaterEqual(int(limit.removesuffix("M")), 1.75 * full_build_in_mb)
+
     def test_an_entry_restores_its_own_cache_and_the_parts_of_one_build_share_one(self) -> None:
         steps = {s["name"]: s["with"] for s in workflow()["jobs"]["linux"]["steps"]
                  if str(s.get("uses", "")).startswith("actions/cache/")}
