@@ -40,6 +40,8 @@ void draw_cell(kinetra::Runtime &runtime, kinetra::ui::Rect rect, std::string_vi
                bool lit, bool available = true);
 void draw_sheet_grip(kinetra::Runtime &runtime, kinetra::ui::Rect bounds);
 
+inline constexpr kinetra::Color energy_color{0.41f, 0.87f, 0.72f};
+
 inline kinetra::ui::Rect rect_of(kinetra::Aabb box) {
     return {box.min, box.max - box.min};
 }

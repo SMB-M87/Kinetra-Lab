@@ -1433,7 +1433,8 @@ void explain_rays(kinetra::ui::Frame &frame, const Application &application,
     if (const auto shown = creature_rays(application, eye))
         for (const auto &ray : shown->rays) {
             const std::array core{ray.from, ray.to};
-            frame.explain_world(core, eye.camera().world_length(line_reach), "evo.zoom.rays");
+            frame.explain_world(core, eye.camera().world_length(line_reach),
+                                ray.kind == SenseRayKind::call ? "evo.zoom.hearing" : "evo.zoom.rays");
         }
 }
 
@@ -1446,7 +1447,8 @@ void explain_zoom_words(kinetra::ui::Frame &frame, const Application &applicatio
         return;
     if (const auto shown = creature_rays(application, eye))
         for (const auto &word : shown->words)
-            frame.explain(rect_of(word.box), "evo.zoom.rays");
+            frame.explain(rect_of(word.box),
+                          word.kind == SenseRayKind::call ? "evo.zoom.hearing" : "evo.zoom.rays");
 }
 
 void explain_dots(kinetra::ui::Frame &frame, const Application &application, const kinetra::SceneCamera &eye,
@@ -2350,18 +2352,19 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     if (brain)
         explain_brain_in_place(frame, *brain);
     explain_zoom_words(frame, application, eye);
+    if (const auto plate = creature_plate(application, eye, place))
+        explain_creature_plate(frame, application, *plate);
+    const auto names = loose_names(application, eye);
     each_newcomer_name(application, eye,
                        [&](std::string_view, const kinetra::Aabb &name_box, bool, std::uint32_t) {
                            frame.explain(rect_of(name_box), "evo.newcomer.name");
                        });
-    if (chosen && !of_line && carried_name(world, chosen->id).empty())
+    if (chosen && !of_line && names.share(chosen->id) > 0 && carried_name(world, chosen->id).empty())
         if (const auto name = application.selected_name(); !name.empty())
             if (const auto top =
                     eye.screen(kinetra::at_height(chosen->position, creature_rise(*chosen, rules).top())))
-                frame.explain(
-                    {kinetra::overlay::snapped(*top + selected_name_offset(name, *chosen, *top, place)),
-                     {kinetra::text_width(name), 8}},
-                    "evo.object.name");
+                frame.explain({kinetra::overlay::snapped(*top + name_offset), {kinetra::text_width(name), 8}},
+                              "evo.object.name");
     if (of_line) {
         if (const auto *followed = application.selected()) {
             const float radius = rules.creature_radius * shown_size(*followed, rules) * line_ring_radii;
@@ -2370,7 +2373,8 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                          creature_rise(*followed, rules).top(), "evo.line.ring");
         }
         for (const auto &creature : world.creatures())
-            if (const auto name = application.name_of(creature.id); !name.empty()) {
+            if (const auto name = application.name_of(creature.id);
+                !name.empty() && names.share(creature.id) > 0) {
                 const auto *followed = application.selected();
                 if (const auto name_box =
                         line_name_box(eye, rules, application.drawn(creature).position, creature, name,

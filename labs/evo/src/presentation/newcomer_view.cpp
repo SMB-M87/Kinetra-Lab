@@ -230,6 +230,11 @@ std::optional<std::uint32_t> pressed_name(const Application &application, const 
                            names.push_back(rect_of(box));
                            bearers.push_back(bearer);
                        });
+    if (const auto plate = creature_plate(application, eye, brain_place(application, eye));
+        plate && plate->share >= explained_share) {
+        names.push_back(rect_of(plate->box));
+        bearers.push_back(plate->creature->id);
+    }
     const auto hit = ui::touch_hit(names, at, touch_minimum);
     return hit ? std::optional{bearers[*hit]} : std::nullopt;
 }

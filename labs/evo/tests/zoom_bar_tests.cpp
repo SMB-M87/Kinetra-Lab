@@ -6,6 +6,7 @@
 #include "evo/open_world.h"
 #include "evo/picking.h"
 #include "evo/presentation/brain_in_place.h"
+#include "evo/presentation/creature_plate.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
@@ -1555,5 +1556,166 @@ TEST_CASE(
         play.frames(1);
         CHECK(play.level() == evo::ZoomLevel::region);
         CHECK(card() == "evo.object.flood");
+    }
+}
+
+namespace {
+constexpr std::string_view plate_card = "evo.zoom.plate", hearing_card = "evo.zoom.hearing";
+
+std::vector<ui::Rect> rects(const Play &play, std::string_view card) {
+    std::vector<ui::Rect> found;
+    for (const auto &entry : play.session->explained().entries())
+        if (!entry.world && entry.card == card)
+            found.push_back(entry.rect);
+    return found;
+}
+
+void expect_plates_in_the_free(kinetra::SceneView view, bool lab) {
+    for (const auto viewport : {Vec2{1280, 800}, Vec2{390, 844}, Vec2{844, 390}})
+        for (const bool stones : {false, true}) {
+            CAPTURE(viewport.x);
+            CAPTURE(stones);
+            Play play(stones ? laden(true) : evo::stored_open_world(), viewport, view);
+            auto &application = play.application();
+            application.set_view(lab ? evo::View::lab : evo::View::play);
+            for (const auto &creature : application.world().creatures()) {
+                CAPTURE(creature.id);
+                application.follow(creature.id);
+                stand_at(play, creature,
+                         evo::creature_zoom(application.world().settings(), creature, viewport));
+                const auto plates = rects(play, plate_card);
+                REQUIRE(plates.size() == 1);
+                const auto &plate = plates.front();
+                CHECK(plate.left() >= 0);
+                CHECK(plate.top() >= 0);
+                CHECK(plate.right() <= viewport.x);
+                for (const std::string_view panel : {"evo.hud.map", "evo.lab.rule_panel"})
+                    for (const auto &other : rects(play, panel))
+                        CHECK_FALSE(overlap(plate, other));
+                for (const std::string_view words : {std::string_view("evo.zoom.rays"), hearing_card})
+                    for (const auto &word : rects(play, words))
+                        CHECK_FALSE(overlap(plate, word));
+                const auto shown = shown_brain(play);
+                if (!shown)
+                    continue;
+                CHECK(plate.bottom() < shown->place.body.y - shown->place.height + 1);
+                for (const auto &thing : {shown->place.carried, shown->place.spark})
+                    if (thing)
+                        CHECK_FALSE(overlap(plate, ui::Rect{thing->min, thing->max - thing->min}));
+            }
+        }
+}
+}
+
+TEST_CASE("up close the plate of a creature lies above it, clear of its load, the map and every word, from "
+          "above (#630)") {
+    expect_plates_in_the_free({}, false);
+}
+
+TEST_CASE(
+    "up close the plate of a creature lies above it, clear of its load, the map and every word, in 2.5D "
+    "(#630)") {
+    expect_plates_in_the_free(kinetra::angled_view, false);
+}
+
+TEST_CASE("up close the plate of a creature lies above it, clear of its load, the map and every word, in 3D "
+          "(#630)") {
+    expect_plates_in_the_free(kinetra::perspective_view, false);
+}
+
+TEST_CASE("in LAB the plate of a creature lies clear of the panel of the RULES as well (#630)") {
+    expect_plates_in_the_free({}, true);
+}
+
+TEST_CASE("the plate comes with the lines of the senses, and carries the name instead of the label beside "
+          "the body (#630)") {
+    Play play(evo::stored_open_world());
+    auto &application = play.application();
+    const auto &chosen = application.world().creatures()[3];
+    application.follow(chosen.id);
+    go_to(play, evo::ZoomLevel::camp);
+    CHECK(rects(play, plate_card).empty());
+    go_to(play, evo::ZoomLevel::creature);
+    CHECK(rects(play, plate_card).size() == 1);
+    CHECK(rects(play, "evo.object.name").empty());
+    const kinetra::SceneCamera eye{play.camera, play.memory->view};
+    const auto plate = evo::creature_plate(application, eye, std::nullopt);
+    REQUIRE(plate);
+    CHECK(plate->title == "GRAZER " + std::to_string(chosen.id));
+    CHECK(plate->share == 1);
+
+    application.rename_selected("Otto");
+    play.frames(1);
+    CHECK(evo::creature_plate(application, eye, std::nullopt)->title == "Otto");
+    for (float zoom = evo::rays_gone_zoom - 10; zoom <= evo::rays_whole_zoom; zoom += 5) {
+        CAPTURE(zoom);
+        stand_at(play, chosen, zoom);
+        CHECK(rects(play, "evo.object.name").size() == 1);
+    }
+    CHECK(play.explained());
+}
+
+TEST_CASE("a click or a tap on a plate takes the creature it is about (#630)") {
+    for (const auto &[viewport, touch] : hand_screens) {
+        CAPTURE(touch);
+        Play play(evo::stored_open_world(), viewport);
+        auto &application = play.application();
+        const auto camp = application.world().camps().front().center;
+        set_hands(play, touch, camp);
+        const auto &creature = application.world().creatures()[3];
+        stand_at(play, creature, evo::rays_whole_zoom);
+        REQUIRE_FALSE(application.selected());
+        const auto plates = rects(play, plate_card);
+        REQUIRE(plates.size() == 1);
+        play.press(plates.front().center(), touch);
+        REQUIRE(application.selected());
+        CHECK(application.selected()->id == creature.id);
+    }
+}
+
+TEST_CASE("up close a dashed line goes to the one whose call a creature hears, in every view, and no line "
+          "while it hears nobody (#630)") {
+    auto calling = evo::stored_open_world();
+    for (int tick = 0; tick < 30; ++tick)
+        calling.tick();
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(view_name);
+        Play play(calling, {1280, 800}, view);
+        auto &application = play.application();
+        const auto &world = application.world();
+        int hearing = 0, deaf = 0;
+        for (const auto &creature : world.creatures()) {
+            CAPTURE(creature.id);
+            application.follow(creature.id);
+            stand_at(play, creature, evo::rays_whole_zoom);
+            const auto heard = evo::creature_details(world, creature).heard;
+            std::vector<std::array<Vec2, 2>> lines;
+            for (const auto &entry : play.session->explained().entries())
+                if (entry.world && entry.card == hearing_card) {
+                    const auto core = play.session->explained().core(entry);
+                    lines.push_back({core.front(), core.back()});
+                }
+            if (!heard) {
+                ++deaf;
+                CHECK(lines.empty());
+                CHECK(rects(play, hearing_card).empty());
+                continue;
+            }
+            const auto &caller = *evo::creature_with(world.creatures(), heard->caller);
+            const auto from = application.drawn(creature).position, to = application.drawn(caller).position;
+            const float gap =
+                evo::body_radius(creature, world.settings()) + evo::body_radius(caller, world.settings());
+            if (kinetra::distance(from, to) <= gap)
+                continue;
+            ++hearing;
+            REQUIRE(lines.size() == 1);
+            CHECK(kinetra::distance(lines[0][0], from) ==
+                  doctest::Approx(evo::body_radius(creature, world.settings())).epsilon(0.01));
+            CHECK(kinetra::distance(lines[0][1], to) ==
+                  doctest::Approx(evo::body_radius(caller, world.settings())).epsilon(0.01));
+        }
+        CHECK(hearing > 0);
+        CHECK(deaf > 0);
+        CHECK(play.explained());
     }
 }

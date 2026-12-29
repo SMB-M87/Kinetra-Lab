@@ -165,11 +165,15 @@ void add_names(CaptionRoom &room, const Application &application, const kinetra:
     };
     each_newcomer_name(application, eye,
                        [&](std::string_view, const Aabb &box, bool, std::uint32_t) { add(box); });
+    if (const auto plate = creature_plate(application, eye, brain_place(application, eye)))
+        add(plate->box);
+    const auto loose = loose_names(application, eye);
     const auto &world = application.world();
     const auto *selected = application.selected();
     if (application.one_line()) {
         for (const auto &creature : world.creatures())
-            if (const auto name = application.name_of(creature.id); !name.empty())
+            if (const auto name = application.name_of(creature.id);
+                !name.empty() && loose.share(creature.id) > 0)
                 if (const auto box =
                         line_name_box(eye, world.settings(), application.drawn(creature).position, creature,
                                       name, selected && selected->id == creature.id))
