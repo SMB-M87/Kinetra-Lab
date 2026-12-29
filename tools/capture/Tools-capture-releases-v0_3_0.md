@@ -130,7 +130,7 @@ The film reads its lines from `script.py` in [the film's folder](https://github.
 
 **The same ground, with the clock running fast. Huts, fields, a cart. The nights flicker past.** (`village`)
 
-> One tries something. The others stand around the fire and watch. That's how a craft gets around.
+> They walk in and out of the firelight. Whoever stands in it learns what that camp can do.
 >
 > *(1 s)*
 >
@@ -174,7 +174,7 @@ The film reads its lines from `script.py` in [the film's folder](https://github.
 >
 > *(1 s)*
 >
-> It's eight seconds old when the light goes.
+> The light is about to go. And this one is eight seconds old.
 
 ### The sixth night
 
@@ -264,7 +264,7 @@ The film reads its lines from `script.py` in [the film's folder](https://github.
 
 **She walks on for almost three seconds. Black.**
 
-The draft speaks 548 words in 2 minutes and 43 seconds. That is quicker than the two and a half words per second of the script guide. The rest of its 5:50 is silence and picture.
+The draft speaks 554 words in 2 minutes and 44 seconds. That is quicker than the two and a half words per second of the script guide. The rest of its 5:50 is silence and picture.
 
 ## What to judge
 
@@ -279,7 +279,6 @@ Change anything, [in the text itself](https://github.com/SMB-M87/Kinetra-Lab/edi
 
 In a few places the picture is weaker than the words:
 
-- **"The others stand around the fire and watch."** The village runs 48 times as fast there. You see a crowd around a fire, but nobody who stands and watches.
 - **"A cart."** There is one, for a second, small and at the right edge.
 - **The counts: four children, forty-four, eight, fifty-seven.** They are all in the picture, but nobody can count them that fast. A small number on the screen would help, and none is drawn.
 - **"Six of them didn't make it."** Five of the six are caught in view of the camera.
