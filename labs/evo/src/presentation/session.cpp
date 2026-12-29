@@ -547,7 +547,7 @@ class EvoSession final : public Session {
                 commands.choose = Choice{line.follow};
             return commands;
         }
-        if (actions.point.started && !over_brain)
+        if ((input.clicked || actions.point.started) && !over_brain)
             if (const auto press =
                     press_zoom_bar(application_, at, ui::touch_minimum(actions.device, input.density), eye,
                                    &controls_, theme_, hand_ ? &*hand_ : nullptr);

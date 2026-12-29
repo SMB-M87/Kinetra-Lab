@@ -71,6 +71,26 @@ struct Play {
             input.move_to(at).click();
         frames(1);
     }
+    void hold(Vec2 at, bool touch) {
+        if (touch)
+            input.touch_down(1, at);
+        else
+            input.move_to(at).press_button(kinetra::MouseButton::left);
+        frames(1);
+    }
+    void move(Vec2 at, bool touch) {
+        if (touch)
+            input.touch_move(1, at);
+        else
+            input.move_to(at);
+    }
+    void let_go(bool touch) {
+        if (touch)
+            input.touch_up(1);
+        else
+            input.release_button(kinetra::MouseButton::left);
+        frames(1);
+    }
     evo::Application &application() { return session->application(); }
     std::optional<ui::Rect> rect(std::string_view card) const {
         for (const auto &entry : session->explained().entries())
@@ -207,6 +227,59 @@ TEST_CASE("a click or a tap on a level glides there, and nothing falls through t
             CHECK(play.application().world().tally().scattered == scattered);
             CHECK(play.camera.position == place);
         }
+}
+
+TEST_CASE("a press on a level that lasts several frames glides there, by mouse and by finger (#1881)") {
+    for (const bool touch : {false, true}) {
+        CAPTURE(touch);
+        Play play(evo::testing::one_line());
+        if (touch) {
+            play.press(play.camera.viewport / 2 + Vec2{0, 40}, true);
+            play.frames(1);
+            play.application().clear_selection();
+        }
+        for (const std::size_t level : {0u, 1u, 2u, 3u}) {
+            CAPTURE(level);
+            play.camera.pixels_per_unit = level == 0 ? 20.f : evo::creatures_gone_zoom - 1;
+            play.frames(1);
+            REQUIRE(play.level() != evo::zoom_levels[level]);
+            const auto cell = play.rect(level_cards[level]);
+            REQUIRE(cell);
+            const auto scattered = play.application().world().tally().scattered;
+            play.hold(cell->center(), touch);
+            play.frames(4);
+            play.let_go(touch);
+            play.glide();
+            CHECK(play.level() == evo::zoom_levels[level]);
+            CHECK(play.application().world().tally().scattered == scattered);
+        }
+    }
+}
+
+TEST_CASE("a press on the bar that is dragged off it does not drag the ground (#1881)") {
+    for (const bool touch : {false, true}) {
+        CAPTURE(touch);
+        Play play(evo::testing::one_line());
+        if (touch) {
+            play.press(play.camera.viewport / 2 + Vec2{0, 40}, true);
+            play.frames(1);
+            play.application().clear_selection();
+        }
+        const auto bar = play.rect("evo.zoom.bar");
+        REQUIRE(bar);
+        const auto place = play.camera.position;
+        const auto scattered = play.application().world().tally().scattered;
+        const Vec2 edge = bar->corner + Vec2{2, 2};
+        play.hold(edge, touch);
+        for (const float away : {40.f, 120.f, 200.f}) {
+            play.move(edge - Vec2{away, 0}, touch);
+            play.frames(1);
+        }
+        play.let_go(touch);
+        play.frames(2);
+        CHECK(play.camera.position == place);
+        CHECK(play.application().world().tally().scattered == scattered);
+    }
 }
 
 TEST_CASE("from afar a click picks no creature that is not drawn, and the land and the camps have cards "
