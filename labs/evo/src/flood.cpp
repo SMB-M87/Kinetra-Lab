@@ -3,7 +3,6 @@
 #include "evo/world.h"
 
 #include <kinetra/simulation/clock.h>
-#include <kinetra/simulation/collision_grid.h>
 
 #include <algorithm>
 #include <optional>
@@ -64,38 +63,22 @@ kinetra::Vec2 WayOut::direction(kinetra::Vec2 position) const {
     const kinetra::Vec2 beside_line{cell_ / 4, cell_ / 4};
     if (grid_.clear(at, edge, beside_line))
         return straight;
-    const auto own = kinetra::grid_cell(at, cell_);
-    const auto cell = [&](int column, int row) -> std::optional<int> {
-        if (column < 0 || row < 0 || column >= grid_.width() || row >= grid_.height())
-            return std::nullopt;
-        const int id = row * grid_.width() + column;
-        return field_.reachable(id) ? std::optional{id} : std::nullopt;
-    };
+    if (const auto way = field_.direction(at); way != kinetra::Vec2{})
+        return way;
     std::optional<int> next;
-    if (const auto here = cell(own.column, own.row)) {
-        double soonest = field_.time(*here);
-        for (int aside = -1; aside <= 1; ++aside)
-            for (int above = -1; above <= 1; ++above) {
-                const auto beside = cell(own.column + aside, own.row + above);
-                if (beside && field_.time(*beside) < soonest) {
-                    soonest = field_.time(*beside);
-                    next = beside;
-                }
+    float nearest = 0;
+    for (int aside = -cells_looked_round; aside <= cells_looked_round; ++aside)
+        for (int above = -cells_looked_round; above <= cells_looked_round; ++above) {
+            const int beside =
+                grid_.cell(at + kinetra::Vec2{static_cast<float>(aside), static_cast<float>(above)} * cell_);
+            if (!field_.reachable(beside))
+                continue;
+            const float away = kinetra::distance(at, grid_.center(beside));
+            if (!next || away < nearest) {
+                nearest = away;
+                next = beside;
             }
-        if (!next)
-            next = here;
-    } else {
-        float nearest = 0;
-        for (int aside = -cells_looked_round; aside <= cells_looked_round; ++aside)
-            for (int above = -cells_looked_round; above <= cells_looked_round; ++above)
-                if (const auto beside = cell(own.column + aside, own.row + above)) {
-                    const float away = kinetra::distance(at, grid_.center(*beside));
-                    if (!next || away < nearest) {
-                        nearest = away;
-                        next = beside;
-                    }
-                }
-    }
+        }
     return next ? kinetra::normalized(grid_.center(*next) - at) : straight;
 }
 
