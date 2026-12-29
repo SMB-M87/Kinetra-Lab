@@ -97,7 +97,7 @@ Select a creature that is calling and lines run to everyone who heard it, each w
 
 Seven rows are enough to follow a decision. Whoever works on brains wants all 32 inputs, and gets them in [debug mode](Evo-playing#settings-and-debug-mode): click a creature and the whole brain opens at the right.
 
-![A selected green creature with its sensing range on the left, its brain panel on the right with squares changing as it steers](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/evo-brain-clip.gif)
+![A maze in LAB: every creature with its sensing range around it, and on the right the panel of the selected one, with its senses and its brain at work](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/evo-brain-clip.gif)
 
 Each square is one number at this moment, and the lines are the heaviest connections. When a wall comes near you can see in which direction it is felt, and follow it through to the steering.
 
