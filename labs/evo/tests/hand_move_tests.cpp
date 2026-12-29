@@ -1,6 +1,8 @@
 #include "evo/application.h"
 #include "evo/hand_menu.h"
 #include "evo/open_world.h"
+#include "evo/overlays.h"
+#include "evo/territories.h"
 #include "evo/world.h"
 
 #include "test_worlds.h"
@@ -12,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -276,6 +279,40 @@ TEST_CASE("a trip to the far bank ends when the hand takes its walker: stone mov
     CHECK(world.tally().crossings == crossings);
 }
 
+TEST_CASE("a grazer with stone that is moved along the far bank still knows its ford, and carries the stone "
+          "home over it, stored on the way too (#694)") {
+    const auto stone = static_cast<std::size_t>(evo::Material::stone);
+    evo::World world(evo::river_settings(), 1, evo::graduate_founders(evo::stored_schools()));
+    const auto bears = [&](const evo::Creature &creature) {
+        return creature.wayfare.stone_across && creature.carried[stone] > 0 &&
+               world.river()->across(creature.position);
+    };
+    while (world.seconds() < 600 && std::ranges::none_of(world.creatures(), bears))
+        world.tick();
+    const auto bearer = std::ranges::find_if(world.creatures(), bears);
+    REQUIRE(bearer != world.creatures().end());
+    const auto id = bearer->id;
+    const auto ford = bearer->wayfare.ford;
+    REQUIRE(ford);
+    const auto place = free_place(world, *bearer, bearer->position + Vec2{4, 0}, 3);
+    REQUIRE(place);
+    REQUIRE(world.river()->across(*place));
+    REQUIRE(world.move_creature(id, *place));
+    CHECK(with_id(world, id).wayfare.ford == ford);
+    world.tick();
+    CHECK(with_id(world, id).wayfare.ford == ford);
+    CHECK_FALSE(with_id(world, id).wayfare.started);
+    world = again(world);
+    CHECK(with_id(world, id).wayfare.ford == ford);
+    const auto goal = world.goal_of(with_id(world, id));
+    REQUIRE(goal);
+    const auto to_ford = world.river()->ford_center(*ford);
+    CHECK(std::abs(goal->y - to_ford.y) < 3);
+    for (int tick = 0; tick < 60 * 120 && world.river()->across(with_id(world, id).position); ++tick)
+        world.tick();
+    CHECK_FALSE(world.river()->across(with_id(world, id).position));
+}
+
 namespace {
 struct Meadow {
     evo::Application application{1, {{steady(1, 0), 0}}, tireless(2)};
@@ -483,6 +520,29 @@ TEST_CASE("a region that a grazer is put in counts as reached, once, and one tha
         evo::testing::run(world, 5);
         CHECK(world.reached(evo::Region::maze) == (role == evo::Role::grazer));
         CHECK(told(world) == (role == evo::Role::grazer ? 1 : 0));
+    }
+}
+
+TEST_CASE("the lands of the tribes are drawn over the whole open world, also with grazers put at its far "
+          "corners (#694)") {
+    auto world = evo::stored_open_world();
+    const float edge = evo::OpenTerrain::coordinate_limit - 2 * evo::OpenTerrain::tile_size;
+    const auto &creatures = world.creatures();
+    std::vector<std::uint32_t> grazers;
+    for (const auto &creature : creatures)
+        if (creature.role == evo::Role::grazer)
+            grazers.push_back(creature.id);
+    REQUIRE(grazers.size() > 2);
+    for (const float side : {1.f, -1.f}) {
+        const auto id = grazers[side > 0 ? 0 : 1];
+        const auto place = free_place(world, with_id(world, id), {side * edge, side * edge}, 8);
+        REQUIRE(place);
+        REQUIRE(world.move_creature(id, *place));
+        const auto lands = evo::territories(world);
+        REQUIRE_FALSE(lands.influence.empty());
+        const auto &grid = lands.influence.front().strength;
+        CHECK(grid.cell_of(*place).has_value());
+        CHECK(grid.size() <= 2 * evo::overlay_cell_limit);
     }
 }
 

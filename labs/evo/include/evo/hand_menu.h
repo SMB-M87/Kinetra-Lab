@@ -27,7 +27,7 @@ struct HandThing {
 HandThing thing_at(const Application &application, TerrainLook &look, const kinetra::SceneCamera &eye,
                    kinetra::Vec2 pixel, std::optional<std::uint32_t> named = std::nullopt);
 bool on_creature(const Application &application, TerrainLook &look, const kinetra::SceneCamera &eye,
-                 kinetra::Vec2 pixel, std::uint32_t id);
+                 kinetra::Vec2 pixel, std::uint32_t id, float reach = 0);
 std::optional<kinetra::Vec2> place_of(const Application &application, const HandThing &thing);
 
 struct HandMenuSize {

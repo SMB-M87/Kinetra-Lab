@@ -568,6 +568,7 @@ class World {
     void settle(Creature &creature);
     void wayfare(Creature &creature);
     void begin_trip(Creature &creature) const;
+    void begin_trip_knowing_ford(Creature &creature) const;
     void end_trip(Creature &creature, kinetra::Vec2 stone);
     void bring_across(Creature &creature, Camp &camp);
     std::optional<Ford> dry_ford(Ford known) const;

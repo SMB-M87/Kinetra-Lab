@@ -1,5 +1,7 @@
 #include "evo/hand_menu.h"
+#include "evo/open_terrain.h"
 #include "evo/open_world.h"
+#include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/session.h"
 #include "evo/zoom_levels.h"
 
@@ -328,4 +330,103 @@ TEST_CASE("a drag while a creature is taken up moves the view and not the creatu
         CHECK(play.moved());
         CHECK(kinetra::distance(play.creature().position, place) < 0.01f);
     }
+}
+
+TEST_CASE(
+    "with the cards of ? open a finger's tap on the ground reads and moves nobody, and with them closed it "
+    "puts the creature down (#694)") {
+    Mover play(two_in_a_meadow(), hands[1]);
+    play.look({0, 0}, 18);
+    play.take_up();
+    const auto spot = play.free_spot(share_of(hands[1].viewport, {0.3f, 0.3f}));
+    const auto help = rect_of(*play.session, "evo.hud.help");
+    REQUIRE(help);
+    play.press(help->center());
+    REQUIRE(play.session->explaining());
+    play.press(spot);
+    CHECK_FALSE(play.moved());
+    CHECK(play.told.empty());
+    REQUIRE(hand_open(*play.session));
+    play.press(help->center());
+    REQUIRE_FALSE(play.session->explaining());
+    play.press(spot);
+    CHECK(play.moved());
+}
+
+TEST_CASE("a near miss on the creature taken up lets it go, within a finger's width by touch and a ring's by "
+          "mouse, and a click farther off puts it down (#694)") {
+    for (const auto hand : hands)
+        for (const Vec2 side : {Vec2{1, 0}, Vec2{-1, 0}, Vec2{0, -1}}) {
+            CAPTURE(hand.viewport.x);
+            CAPTURE(side.x);
+            CAPTURE(side.y);
+            Mover play(two_in_a_meadow(), hand);
+            play.look({0, 0}, evo::region_zoom);
+            const auto miss = [&](float pixels) {
+                play.take_up();
+                play.press(play.on_screen(play.creature().position) + side * pixels);
+            };
+            miss(hand.touch ? 20 : 6);
+            CHECK_FALSE(play.moved());
+            CHECK_FALSE(hand_open(*play.session));
+            CHECK(play.told.empty());
+            miss(hand.touch ? 26 : 10);
+            CHECK(play.moved());
+        }
+}
+
+TEST_CASE("a click on the name of the creature taken up lets it go too (#694, #615)") {
+    for (const auto hand : hands) {
+        CAPTURE(hand.viewport.x);
+        auto world = evo::stored_open_world();
+        world.admit_line({evo::testing::steady(0, 0), 0, evo::Role::grazer}, "YARA");
+        Mover play(std::move(world), hand);
+        const auto &creatures = play.application().world().creatures();
+        const auto named = std::ranges::find_if(creatures, [](const evo::Creature &creature) {
+            return creature.tribe >= evo::first_newcomer_tribe;
+        });
+        REQUIRE(named != creatures.end());
+        const auto id = named->id;
+        play.look(named->position, 12);
+        const auto at = play.on_screen(named->position);
+        evo::testing::open_hand(*play.session, play.input, play.camera, at);
+        for (int press = 0; press < (hand.touch ? 2 : 1); ++press)
+            press_line(*play.session, play.input, play.camera, "evo.hand.move");
+        const auto name = rect_of(*play.session, "evo.newcomer.name");
+        REQUIRE(name);
+        const Vec2 end{name->right() - 1, name->center().y};
+        REQUIRE(kinetra::distance(end, at) > 24);
+        REQUIRE(evo::pressed_name(play.application(), kinetra::SceneCamera{play.camera, {}}, end, 0) == id);
+        play.press(end);
+        CHECK_FALSE(play.moved());
+        CHECK_FALSE(hand_open(*play.session));
+    }
+}
+
+TEST_CASE("with a grazer put at the far edge of the open world every zoom level, the map and the next group "
+          "are still shown (#694)") {
+    Mover play(evo::stored_open_world(), hands[0]);
+    auto &application = play.application();
+    const auto id = play.creature().id;
+    const float edge = evo::OpenTerrain::coordinate_limit - 2 * evo::OpenTerrain::tile_size;
+    Vec2 place{edge, -edge};
+    while (!application.touch_refusal(HandTool::move, place, id).empty())
+        place.x -= 1;
+    REQUIRE(place.x > edge - 20);
+    application.touch(HandTool::move, place, id);
+    REQUIRE(play.moved());
+    application.map_folded = false;
+    application.time().set_paused(false);
+    for (const auto level : evo::zoom_levels) {
+        CAPTURE(evo::zoom_level_label(level));
+        evo::Commands commands;
+        commands.level = level;
+        application.advance(0, commands, play.camera);
+        CHECK_NOTHROW(play.frames(90));
+        CHECK(kinetra::finite(play.camera.position));
+    }
+    evo::Commands next;
+    next.next_cluster = true;
+    application.advance(0, next, play.camera);
+    CHECK_NOTHROW(play.frames(30));
 }

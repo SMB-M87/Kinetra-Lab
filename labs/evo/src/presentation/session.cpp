@@ -40,6 +40,8 @@
 namespace evo {
 namespace ui = kinetra::ui;
 namespace {
+constexpr float leave_reach = 7;
+
 class EvoSession final : public Session {
     evo::Application application_;
     std::optional<bool> rift_open_;
@@ -419,10 +421,17 @@ class EvoSession final : public Session {
         use_hand(commands, *line, *place);
     }
 
-    void put_down(kinetra::Vec2 at, const kinetra::Camera2D &camera, Commands &commands) {
+    bool on_lifted(kinetra::Vec2 at, const kinetra::Camera2D &camera, float touch_target) {
         const auto eye = eye_of(camera);
         const auto id = hand_->thing().creature;
-        if (on_creature(application_, look_, eye, at, id)) {
+        return on_creature(application_, look_, eye, at, id, std::max(leave_reach, touch_target / 2)) ||
+               pressed_name(application_, eye, at, touch_target) == id;
+    }
+
+    void put_down(kinetra::Vec2 at, const kinetra::Camera2D &camera, float touch_target, Commands &commands) {
+        const auto eye = eye_of(camera);
+        const auto id = hand_->thing().creature;
+        if (on_lifted(at, camera, touch_target)) {
             hand_.reset();
             return;
         }
@@ -438,7 +447,7 @@ class EvoSession final : public Session {
         if (!hand_ || !hand_->lifted() || actions_.device != kinetra::Device::mouse)
             return;
         const auto at = actions_.point.position;
-        const bool on_world = on_meadow(at, camera);
+        const bool on_world = on_meadow(at, camera) && !on_lifted(at, camera, 0);
         hand_->aim(on_world ? std::optional{eye_of(camera).ground(at)} : std::nullopt);
         if (!on_hand(at))
             hand_->light(HandTool::move);
@@ -586,8 +595,8 @@ class EvoSession final : public Session {
         } else if (pressed && over_brain)
             commands.toggle_camera_lock = panel.camera_button.overlaps(pointer);
         else if (pressed && hand_ && hand_->lifted()) {
-            if (on_meadow(at, camera))
-                put_down(at, camera, commands);
+            if (on_meadow(at, camera) && !(by_touch && explaining))
+                put_down(at, camera, ui::touch_minimum(actions.device, input.density), commands);
         } else if (pressed)
             click_world(thing(at), eye.ground(at), on_meadow(at, camera), commands);
         if (input.right_clicked && !over_brain && !on_menu && !on_chrome(input.mouse, camera) &&

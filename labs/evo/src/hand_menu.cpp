@@ -54,9 +54,13 @@ HandThing thing_at(const Application &application, TerrainLook &look, const kine
 }
 
 bool on_creature(const Application &application, TerrainLook &look, const kinetra::SceneCamera &eye,
-                 Vec2 pixel, std::uint32_t id) {
-    return creatures_shown(application, eye) && creature_at(application, look, eye, pixel) == id &&
-           drawn_at(application, eye, pixel, id);
+                 Vec2 pixel, std::uint32_t id, float reach) {
+    const auto *creature = creature_with(application.world().creatures(), id);
+    if (!creature || !creatures_shown(application, eye))
+        return false;
+    const auto center = eye.screen(dot_place(application, *creature));
+    return (center && kinetra::distance(*center, pixel) <= reach) ||
+           (creature_at(application, look, eye, pixel) == id && drawn_at(application, eye, pixel, id));
 }
 
 std::optional<Vec2> place_of(const Application &application, const HandThing &thing) {

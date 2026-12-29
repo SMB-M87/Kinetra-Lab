@@ -48,7 +48,7 @@ bool World::move_creature(std::uint32_t id, kinetra::Vec2 point) {
     creature.wears_road = false;
     creature.on_road = roads_ && roads_->carries(point);
     if (river_ && settings_.settling && creature.role == Role::grazer)
-        begin_trip(creature);
+        begin_trip_knowing_ford(creature);
     ++tally_.moved;
     return true;
 }
