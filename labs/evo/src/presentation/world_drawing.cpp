@@ -415,8 +415,8 @@ class WorldDrawing {
                 draw_debug_layers(run);
                 if (run.floor)
                     draw_walks_and_family();
-                if (overlays_)
-                    draw_overlays(run);
+                if (run.floor && overlays_)
+                    draw_overlay_cells();
                 if (run.floor) {
                     draw_tribe_lands();
                     draw_camp_lights();
@@ -424,6 +424,8 @@ class WorldDrawing {
                 if (run.over) {
                     draw_camp_signs();
                     draw_dots();
+                    if (overlays_ && application_.debug && application_.overlays.energy)
+                        draw_energy();
                 }
                 if (inspected_)
                     draw_inspected(run);
@@ -1356,13 +1358,6 @@ class WorldDrawing {
         }
     }
 
-    void draw_overlays(Run run) const {
-        if (run.floor)
-            draw_overlay_cells();
-        if (run.over && application_.debug && application_.overlays.energy)
-            draw_energy();
-    }
-
     void draw_overlay_cells() const {
         const auto &theme = kinetra::ui::overlay_theme(runtime_);
         const auto colors = overlay_colors(theme);
@@ -1417,7 +1412,9 @@ class WorldDrawing {
             if (share < 0.5f ? low_off : full_off)
                 continue;
             const auto on_top = runtime_.raised(creature_rise(creature, settings_).top());
-            disc(application_.drawn(creature).position, 0.4f * radius * shown_size(creature, settings_),
+            disc(application_.drawn(creature).position,
+                 std::max(0.4f * radius * shown_size(creature, settings_),
+                          pixels(energy_dot_pixels) * creatures_.dot),
                  faded(mixed(colors.low, colors.full, share)));
         }
     }

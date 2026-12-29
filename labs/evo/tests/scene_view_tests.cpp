@@ -2317,6 +2317,48 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("at REGION the debug overlay ENERGY marks each creature on its dot, in every view (#630)") {
+    Window window;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        Played played(evo::stored_open_world(), view);
+        played.pause();
+        auto &application = played.application();
+        evo::Commands commands;
+        commands.level = evo::ZoomLevel::region;
+        application.calm = true;
+        application.debug = true;
+        application.overlays.energy = true;
+        application.advance(0, commands, played.camera);
+        played.run(2, 0);
+        REQUIRE(evo::zoom_level_at(played.camera.pixels_per_unit) == evo::ZoomLevel::region);
+        static_cast<void>(played.picture(window.runtime));
+        const SceneCamera eye{played.camera, view};
+        const auto marks = evo::overlay_colors(evo::theme());
+        const auto &creatures = played.world().creatures();
+        int looked = 0, right = 0;
+        for (const auto &creature : creatures) {
+            const auto place = evo::dot_place(application, creature);
+            const auto pixel = eye.screen(place);
+            const bool far = eye.pixels_per_unit(place) < 0.7f * evo::region_zoom;
+            const bool covered = std::ranges::any_of(creatures, [&](const evo::Creature &other) {
+                const auto beside = eye.screen(evo::dot_place(application, other));
+                return other.id != creature.id && beside && pixel &&
+                       kinetra::distance(*beside, *pixel) < 2 * evo::dot_pixels;
+            });
+            if (!pixel || far || covered || !clear_of_panels(*pixel))
+                continue;
+            const float share = evo::energy_share(creature, played.world().settings());
+            ++looked;
+            right += window.shows_near(*pixel, {std::lerp(marks.low.r, marks.full.r, share),
+                                                std::lerp(marks.low.g, marks.full.g, share),
+                                                std::lerp(marks.low.b, marks.full.b, share)});
+        }
+        CHECK(looked >= 10);
+        CHECK(right == looked);
+    }
+}
+
 namespace {
 evo::World open_industry() {
     auto settings = evo::testing::bare(3, 0);
