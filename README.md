@@ -46,7 +46,7 @@ The reference for Kinetra's mechanisms: physics and contacts, A* navigation, ste
 | --- | --- |
 | ![Demo: the player walks among physics agents](docs/media/demo-clip.gif) | ![Demo with velocity arrows and paths: agents wander by steering around their homes](docs/media/demo-debug-clip.gif) |
 
-The other scenarios each show one mechanism, from its start, in Debug Mode. From Maze on they are showcases: their agents repeat their motion on their own, as i4sim's showcase scenes do, and a click still commands a selected agent.
+The other scenarios each show one mechanism, from its start, in Debug Mode. From Maze to Rally they are showcases: their agents repeat their motion on their own, as i4sim's showcase scenes do, and a click still commands a selected agent. In Rush Hour new agents keep coming in.
 
 | Scenario | Clip |
 | --- | --- |
@@ -60,6 +60,8 @@ The other scenarios each show one mechanism, from its start, in Debug Mode. From
 | **Chaos**: forty agents travel to random points between five pillars | ![Demo Chaos: forty agents cross the field in every direction](docs/media/demo-chaos-clip.gif) |
 | **Fleet**: two arrow formations travel one oval in opposite directions, meet head-on and pass the pillars on their way | ![Demo Fleet: two formations meet head-on](docs/media/demo-fleet-clip.gif) |
 | **Swarm**: thirty agents follow one lure along a figure eight and flow around the pillar where it crosses | ![Demo Swarm: a swarm flows around a pillar](docs/media/demo-swarm-clip.gif) |
+| **Rally**: forty agents cross between six pillars to a block of slots and come back | No clip yet |
+| **Rush Hour**: two groups keep coming in on a timetable and share one gap, until a second door opens for a while | No clip yet |
 
 ### Dotio
 
