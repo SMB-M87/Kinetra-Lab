@@ -766,3 +766,22 @@ TEST_CASE("without a camp REGION glides to the creature nearest to the view, and
     REQUIRE(watched.application.selected());
     CHECK(watched.application.selected()->id == followed);
 }
+
+TEST_CASE("a brain shows with the lines of the senses, and only on a body large enough to read it (#630)") {
+    CHECK(evo::brain_share(evo::rays_gone_zoom, 500) == 0);
+    CHECK(evo::brain_share(evo::rays_whole_zoom, evo::brain_gone_pixels) == 0);
+    CHECK(evo::brain_share(evo::rays_whole_zoom, evo::brain_whole_pixels) == 1);
+    for (const float size : {0.25f, 0.5f, 1.f}) {
+        CAPTURE(size);
+        float before = 0;
+        for (float zoom = evo::rays_gone_zoom; zoom < 500; zoom *= 1.02f) {
+            CAPTURE(zoom);
+            const float share = evo::brain_share(zoom, size * zoom);
+            CHECK(share >= before);
+            CHECK(share - before < 0.15f);
+            CHECK(share <= evo::zoom_shares(zoom).rays);
+            before = share;
+        }
+        CHECK(before == 1);
+    }
+}

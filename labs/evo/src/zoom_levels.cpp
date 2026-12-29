@@ -46,6 +46,10 @@ ZoomShares zoom_shares(float pixels_per_unit) {
             .rays = passed(pixels_per_unit, rays_gone_zoom, rays_whole_zoom)};
 }
 
+float brain_share(float pixels_per_unit, float body_pixels) {
+    return zoom_shares(pixels_per_unit).rays * passed(body_pixels, brain_gone_pixels, brain_whole_pixels);
+}
+
 float body_share(const WorldSettings &settings, float pixels_per_unit) {
     return passed(settings.creature_radius * pixels_per_unit, bodies_gone_pixels, bodies_whole_pixels);
 }

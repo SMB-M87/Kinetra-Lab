@@ -4,6 +4,8 @@
 #include "evo/hand_menu.h"
 #include "evo/newcomer.h"
 #include "evo/open_world.h"
+#include "evo/picking.h"
+#include "evo/presentation/brain_in_place.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
 #include "evo/presentation/session.h"
@@ -31,6 +33,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace {
 namespace ui = kinetra::ui;
@@ -915,4 +918,138 @@ TEST_CASE(
             CHECK(play.camera.pixels_per_unit == evo::region_zoom);
             CHECK(play.level() == evo::ZoomLevel::region);
         }
+}
+
+namespace {
+constexpr std::string_view brain_card = "evo.zoom.brain";
+
+std::optional<evo::BrainInPlace> shown_brain(Play &play) {
+    return evo::brain_in_place(play.application(), kinetra::SceneCamera{play.camera, play.memory->view});
+}
+
+std::string_view card_on_screen(const Play &play, Vec2 pixel) {
+    const auto *top = ui::explained_at(play.session->explained(), pixel, play.camera);
+    return top ? std::string_view{top->card} : std::string_view{};
+}
+
+void go_to(Play &play, evo::ZoomLevel level) {
+    evo::Commands commands;
+    commands.level = level;
+    play.application().calm = true;
+    play.application().advance(0, commands, play.camera);
+    play.frames(2);
+    REQUIRE(play.level() == level);
+}
+}
+
+TEST_CASE("at CREATURE the followed creature's brain lies on its own body, each neuron with its card, on a "
+          "desktop and on a phone (#630)") {
+    constexpr std::array<std::string_view, evo::sense_groups.size()> senses{
+        "evo.brain.goal",  "evo.brain.speed",   "evo.brain.hunger", "evo.brain.neighbors",
+        "evo.brain.rocks", "evo.brain.hunters", "evo.brain.hear"};
+    constexpr std::array<std::string_view, evo::output_count> actions{"evo.brain.forward", "evo.brain.left",
+                                                                      "evo.brain.call"};
+    for (const auto &[viewport, touch] : hand_screens)
+        for (const auto view : {evo::View::play, evo::View::lab}) {
+            CAPTURE(touch);
+            CAPTURE(int(view));
+            Play play(evo::stored_open_world(), viewport);
+            auto &application = play.application();
+            application.set_view(view);
+            application.rules_open = false;
+            set_hands(play, touch, application.world().camps().front().center);
+            const auto &chosen = application.world().creatures()[3];
+            application.follow(chosen.id);
+            go_to(play, evo::ZoomLevel::camp);
+            CHECK_FALSE(shown_brain(play));
+            CHECK_FALSE(play.shows(brain_card));
+            go_to(play, evo::ZoomLevel::creature);
+            const auto shown = shown_brain(play);
+            REQUIRE(shown);
+            CHECK(shown->place.creature->id == chosen.id);
+            CHECK(shown->place.share == 1);
+            const auto shape = evo::creature_shape(application, chosen);
+            CHECK(kinetra::distance(shown->place.body,
+                                    play.camera.world_to_screen(shape.spine[shape.spine.size() / 2])) < 1);
+            const auto on_body = [&](Vec2 pixel, std::string_view card) {
+                CAPTURE(card);
+                CHECK(kinetra::distance(pixel, shown->place.center) < 0.9f * shown->place.radius);
+                CHECK(card_on_screen(play, pixel) == card);
+            };
+            for (std::size_t group = 0; group < senses.size(); ++group)
+                on_body(shown->graph.inputs[group], senses[group]);
+            for (const auto unit : shown->graph.hidden)
+                on_body(unit, "evo.brain.hidden");
+            for (std::size_t action = 0; action < actions.size(); ++action)
+                on_body(shown->graph.outputs[action], actions[action]);
+            on_body((shown->graph.inputs[3] + shown->graph.hidden[5]) / 2, brain_card);
+            CHECK(kinetra::distance(shown->place.center,
+                                    play.camera.world_to_screen(application.drawn(chosen).position)) < 1);
+            CHECK(play.card_at(application.drawn(chosen).position) == "evo.object.grazer");
+            CHECK(play.explained());
+        }
+}
+
+TEST_CASE("with nobody chosen the nearest creature shows its brain, a hunter too, in a bounded habitat as "
+          "well (#630)") {
+    const std::vector<evo::Founder> founders{{evo::testing::steady(0, 0), 0},
+                                             {evo::testing::chaser(), 0, evo::Role::hunter}};
+    Play play(evo::World{evo::testing::bare(1, 1), 3, founders});
+    REQUIRE_FALSE(play.application().world().open_terrain());
+    for (const auto &creature : play.application().world().creatures()) {
+        CAPTURE(int(creature.role));
+        play.application().clear_selection();
+        play.camera.position = creature.position;
+        play.camera.pixels_per_unit = evo::rays_whole_zoom;
+        play.frames(1);
+        const auto shown = shown_brain(play);
+        REQUIRE(shown);
+        CHECK(shown->place.creature->id == creature.id);
+        CHECK(play.shows(brain_card));
+    }
+}
+
+TEST_CASE("in debug mode the brain on the body gives way to the marks of ENERGY and of velocity (#630)") {
+    Play play(evo::stored_open_world());
+    auto &application = play.application();
+    application.follow(application.world().creatures().front().id);
+    go_to(play, evo::ZoomLevel::creature);
+    application.overlays.energy = application.layers.velocity = true;
+    play.frames(1);
+    CHECK_MESSAGE(play.shows(brain_card), "outside debug mode no mark lies on the body");
+    application.debug = true;
+    for (const auto &[energy, velocity] :
+         {std::pair{true, false}, std::pair{false, true}, std::pair{false, false}}) {
+        CAPTURE(energy);
+        CAPTURE(velocity);
+        application.overlays.energy = energy;
+        application.layers.velocity = velocity;
+        play.frames(1);
+        CHECK(play.shows(brain_card) == (!energy && !velocity));
+    }
+}
+
+TEST_CASE("the name of a chosen creature stands above its brain, and where it stood while there is none "
+          "(#630)") {
+    for (const auto &[viewport, touch] : hand_screens) {
+        CAPTURE(touch);
+        Play play(evo::stored_open_world(), viewport);
+        auto &application = play.application();
+        const auto &chosen = application.world().creatures().front();
+        application.follow(chosen.id);
+        application.rename_selected("Otto");
+        go_to(play, evo::ZoomLevel::creature);
+        const auto shown = shown_brain(play);
+        const auto above = play.rect("evo.object.name");
+        REQUIRE(shown);
+        REQUIRE(above);
+        CHECK(above->bottom() <= shown->place.center.y - shown->place.radius);
+        CHECK(above->center().x == doctest::Approx(shown->place.center.x).epsilon(0.01));
+        play.camera.pixels_per_unit = evo::rays_gone_zoom;
+        play.frames(1);
+        const auto before = play.rect("evo.object.name");
+        REQUIRE(before);
+        const auto body = play.camera.world_to_screen(chosen.position);
+        CHECK(kinetra::distance(before->corner, body + Vec2{8, -20}) < 1);
+    }
 }

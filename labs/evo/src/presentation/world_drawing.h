@@ -4,6 +4,7 @@
 #include "evo/application.h"
 #include "evo/overlays.h"
 #include "evo/picking.h"
+#include "evo/presentation/brain_in_place.h"
 #include "evo/presentation/presentation.h"
 #include "evo/relations.h"
 
@@ -31,6 +32,8 @@ inline constexpr float listener_ring = 1.65f, listener_arrow = 2.5f;
 inline constexpr float call_circle = 1.6f, call_spread = 1.6f;
 inline constexpr float trail_width = 0.5f;
 inline constexpr kinetra::Vec2 name_offset{8, -20};
+inline constexpr float name_above_brain = 20;
+inline constexpr kinetra::Color eye_color{0.96f, 0.97f, 0.92f};
 inline constexpr std::string_view first_child_words = "FIRST CHILD";
 inline constexpr float line_ring_radii = 1.9f, line_ring_pixels = 3;
 
@@ -169,6 +172,7 @@ void each_newcomer_name(const Application &application, const kinetra::SceneCame
             each(name, *box, followed, bearer->id);
     }
 }
+kinetra::Vec2 selected_name_offset(std::string_view name, const std::optional<BrainPlace> &brain);
 std::optional<float> first_child_age(const Application &application);
 float first_child_height(const Application &application);
 std::optional<kinetra::Aabb> first_child_text(const kinetra::SceneCamera &eye, const Application &application,

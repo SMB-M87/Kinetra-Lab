@@ -4,6 +4,7 @@
 #include "evo/inspection.h"
 #include "evo/presentation/births_deaths.h"
 #include "evo/presentation/brain_graph.h"
+#include "evo/presentation/brain_in_place.h"
 #include "evo/presentation/creature_files.h"
 #include "evo/presentation/documentary_view.h"
 #include "evo/presentation/hand_menu_view.h"
@@ -2334,6 +2335,8 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         explain_camp_signs(frame, application, eye, live);
         explain_dots(frame, application, eye, live);
     }
+    if (const auto brain = brain_in_place(application, eye))
+        explain_brain_in_place(frame, *brain);
     explain_zoom_words(frame, application, eye);
     each_newcomer_name(application, eye,
                        [&](std::string_view, const kinetra::Aabb &name_box, bool, std::uint32_t) {
@@ -2343,7 +2346,9 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         if (const auto name = application.selected_name(); !name.empty())
             if (const auto top =
                     eye.screen(kinetra::at_height(chosen->position, creature_rise(*chosen, rules).top())))
-                frame.explain({kinetra::overlay::snapped(*top + name_offset), {kinetra::text_width(name), 8}},
+                frame.explain({kinetra::overlay::snapped(
+                                   *top + selected_name_offset(name, brain_place(application, eye))),
+                               {kinetra::text_width(name), 8}},
                               "evo.object.name");
     if (of_line) {
         if (const auto *followed = application.selected()) {
