@@ -54,7 +54,7 @@ flowchart TD
 
 *Takeaway:* use attracts use. A way that was taken twice draws the third load, and fading removes the ways that nobody takes.
 
-A direction is worth its wear, counted up to four crossings, minus what the turn costs. Straight on wins a tie. Its goal stays the camp; only the point it steers at moves, and its brain does the walking as always. A load that comes [over the ford](Evo-habitats-river) keeps the way it knows: it wears the ground but bends to no road.
+A direction is worth its wear, counted up to four crossings, minus what the turn costs. Straight on wins a tie. Its goal stays the camp; only the point it steers at moves, and its brain does the walking as always. A load that comes [over the ford](Evo-habitats-river) keeps the way it knows: it wears the ground but bends to no road. When [a flood](Evo-hand-flood) lies in the way, wear does not count and the load takes the smallest dry turn, up to 100° aside.
 
 **A road is faster for everyone**: another tribe, a hunter, a grazer without a load. Top speed and push are one and a half times the usual, for no more energy per unit walked.
 

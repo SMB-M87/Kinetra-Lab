@@ -5,6 +5,7 @@ The hand's menu can open anywhere: at the edge of the window, over a crowd, besi
 ## Table of contents
 
 - [The tools](#the-tools)
+- [The flood](#the-flood)
 - [What a click hits](#what-a-click-hits)
 - [Where the menu stands](#where-the-menu-stands)
 - [Through the window](#through-the-window)
@@ -21,11 +22,25 @@ These tests call the `Application` and need no window ([application_tests.cpp](h
 
 **Charges.** A use spends one of three; an empty tool does nothing and says so. One comes back per ten seconds of the *world's* time, each tool apart, whatever the speed. Time does not count while a tool is full. A restart gives a full hand.
 
-**Who may use what.** One table says which tools work on the ground, a camp and a creature. FIRE, DROUGHT and HUNTERS appear only in LAB, with debug mode on or off.
+**Who may use what.** One table says which tools work on the ground, a camp and a creature. FIRE, FLOOD, DROUGHT and HUNTERS appear only in LAB, with debug mode on or off.
 
 **The sentence keeps its word.** The last line of the menu promises something or refuses it. For every tool, on the ground, at every camp and outside the world, a promise must come true and a refusal must change nothing ([hand_menu_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/hand_menu_tests.cpp)).
 
 **The effect.** Wood gives a camp five pieces and stone four. A drought runs once at a time, with a countdown, and ends. Without a stored hunter, HUNTERS is dimmed and its card says why. A run that was touched says so, and the same touches at the same moments give the same world.
+
+## The flood
+
+[A flood](Evo-hand-flood) changes where everyone can go, so most of its tests are about the world and not about the menu ([flood_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/flood_tests.cpp)):
+
+- **nobody enters and everyone gets out**, large and small, gliding and turning, beside a wall, round a rock and in the maze;
+- **nobody without room is pushed deeper**, also when the water covers the whole world;
+- **nothing under water can be used**: food, flesh, a camp, a cart, a field, a hut, a stone of the rift; and nothing grows there, also on ground first seen while the water stands;
+- **it leaves no trace**: when the water falls, the ground is as free as before;
+- **it is stored halfway** and goes on tick for tick, in every kind of world and wherever it can be set.
+
+That a load leaves a worn road for the water and takes it again afterwards is in [road_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/road_tests.cpp), and that the water is drawn, also over a ford and from afar, in [presentation_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/presentation_tests.cpp).
+
+To test a later moment of a flood, tick a copy of the world and start the application from that copy: `Application::world()` cannot be changed.
 
 ## What a click hits
 

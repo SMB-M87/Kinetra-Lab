@@ -59,7 +59,7 @@ Whichever you use, make sure the test can fail. The crowd test for example runs 
 | The release's world, a creature sent in, replays, observing | `open_world_tests`, `newcomer_tests`, `record_tests`, `observatory_tests` | [Files and the program](Evo-tests-storage) |
 | Options of the program | `CMakeLists.txt`, `*.cmake` | [Files and the program](Evo-tests-storage) |
 | Session, groups, overlays | `application_tests`, `clusters_tests`, `overlays_tests` | [The window](Evo-tests-window) |
-| The hand, its menu, and fingers | `application_tests`, `hand_menu_tests`, `explain_tests` | [The hand](Evo-tests-window-hand) |
+| The hand, its menu, and fingers | `application_tests`, `hand_menu_tests`, `explain_tests`, `flood_tests` | [The hand](Evo-tests-window-hand) |
 | The three views, and pointing in them | `picking_tests`, `pointing_tests`, `scene_view_tests`, `open_terrain_tests` | [The window](Evo-tests-window#the-three-views) |
 | The [levels of the zoom](Evo-window-zoom), the tribes' land and the bar | `zoom_levels_tests`, `zoom_bar_tests` | [The window](Evo-tests-window#the-levels-of-the-zoom) |
 | The [moments worth showing](Evo-structure-stories) | `stories_tests` | [How they are found](Evo-structure-stories) |

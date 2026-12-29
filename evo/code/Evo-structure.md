@@ -102,6 +102,7 @@ Names without a class are members of `World`. The files are in [src/](https://gi
 | [Roads, and who follows them](Evo-roads-and-stores) | `Roads`; `goal_of()`, `attractor_of()` | `roads.cpp`; `world.cpp` |
 | [Stores, and carts that haul](Evo-roads-and-stores#a-store) | `raise_store()`, `load_to_haul()`, `haul_end()`; `camp_for()` | `stores.cpp`; `settling.cpp` |
 | [The lines of the roads](Evo-roads-and-stores#from-wear-to-a-picture) in the window | `RoadLines`; `draw_roads()` | `overlays.cpp`; `presentation/world_drawing.cpp` |
+| [A flood](Evo-hand-flood#in-the-code) | `start_flood()`, `can_stand()`; `WayOut` | `flood.cpp` |
 | Gate and stone tools | `open_rift()`, `work()` | `world.cpp`, `crafting.cpp` |
 | Trips and fords | `River`, `Wayfare` | `river.cpp`, `wayfaring.cpp` |
 | The [large world's](Evo-habitats-regions) places, walls and water | `region_places()`, `region_walls()` | `regions.cpp` |
