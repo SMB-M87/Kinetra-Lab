@@ -39,8 +39,8 @@ SCENES = [
         dict(text="And now home knows the way.", at=1246, seen=(1245, 1299))]),
 
     dict(id="village", take="village", chapter="A village", cuts=[(12, 188), (189, 262, 0.5), (263, 440, 2), (441, 799)], tail=0.3, lines=[
-        dict(text="One tries something. The others stand around the fire and watch. That's how a craft gets around.",
-             pause=0.4, seen=(12, 210)),
+        dict(text="They walk in and out of the firelight. Whoever stands in it learns what that camp can do.",
+             pause=1, seen=(12, 210)),
         dict(text="A house. A field. A cart. Nobody has a plan.", at=207, seen=(190, 400)),
         dict(text="And after nineteen minutes: a mine.", at=470, seen=(465, 600)),
         dict(text="Of those fifty families, only one ever dug a mine. This one. That's why I'm showing it to you.",
@@ -50,13 +50,13 @@ SCENES = [
         dict(text="So. One creature became a whole people.", pause=1, seen=(250, 505)),
         dict(text="That would have been a nice place to stop.", pause=2, seen=(480, 715))]),
 
-    dict(id="newborn", take="backout", chapter="One of them", cuts=[(716, 1335), (1336, 1550, 2), (1551, 1650)], tail=0.3, lines=[
+    dict(id="newborn", take="backout", chapter="One of them", cuts=[(716, 1335), (1336, 1530, 2), (1531, 1655)], tail=0.3, lines=[
         dict(text="This is number nine hundred and forty-two. It was just born.", at=728, seen=(718, 900)),
         dict(text="The lines are what it senses. The little net on its body is its brain, at work. "
                   "Senses go in on the left. On the right comes out what it does. Walk. Turn. Call.", pause=1,
              seen=(840, 1300)),
         dict(text="It already knows how to dig a mine. It got that from its parent.", pause=2, seen=(900, 1500)),
-        dict(text="It's eight seconds old when the light goes.", at=1560, seen=(1540, 1656))]),
+        dict(text="The light is about to go. And this one is eight seconds old.", at=1542, seen=(1540, 1656))]),
 
     dict(id="sixth", take="sixth", chapter="The sixth night", cuts=[(205, 1225)], tail=2.2, lines=[
         dict(text="A fire burns wood. When nobody brings any, it goes out.", pause=0.2, seen=(200, 468),
