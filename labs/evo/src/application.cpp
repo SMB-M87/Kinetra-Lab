@@ -107,6 +107,7 @@ Application::Application(std::uint32_t seed, std::vector<Founder> founders, cons
     : seed_(seed), founders_(std::move(founders)), settings_(settings), world_(settings_, seed_, founders_),
       births_deaths_(world_) {
     walks_.observe(world_);
+    migrations_.observe(world_);
     road_lines_.observe(world_);
     sample();
     turn_minute();
@@ -116,6 +117,7 @@ Application::Application(World world)
     : seed_(world.seed()), founders_(world.founders().begin(), world.founders().end()),
       settings_(world.settings()), began_(world), world_(std::move(world)), births_deaths_(world_) {
     walks_.observe(world_);
+    migrations_.observe(world_);
     road_lines_.observe(world_);
     newcomers_.observe(world_);
     sample();
@@ -491,8 +493,10 @@ void Application::begin(World begun, std::uint32_t seed) {
     land_.reset();
     tribe_lands_tick_.reset();
     walks_.clear();
+    migrations_.clear();
     road_lines_.clear();
     walks_.observe(world_);
+    migrations_.observe(world_);
     road_lines_.observe(world_);
     return_to_overview_ = false;
     names_.clear();
@@ -848,6 +852,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         births_deaths_.observe(world_, names_);
         territory_.observe(world_);
         walks_.observe(world_);
+        migrations_.observe(world_);
         newcomers_.observe(world_);
         if (documentary_) {
             std::ranges::move(named_creatures(), std::back_inserter(named));

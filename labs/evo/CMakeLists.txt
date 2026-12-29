@@ -23,7 +23,7 @@ add_library(kinetra_evo_logic src/application.cpp src/archive.cpp src/births_dea
 target_sources(kinetra_evo_logic PRIVATE src/picking.cpp)
 target_sources(kinetra_evo_logic PRIVATE src/bonds.cpp src/roads.cpp src/stores.cpp)
 target_sources(kinetra_evo_logic PRIVATE src/stories.cpp)
-target_sources(kinetra_evo_logic PRIVATE src/territories.cpp src/zoom_levels.cpp)
+target_sources(kinetra_evo_logic PRIVATE src/migrations.cpp src/territories.cpp src/zoom_levels.cpp)
 target_sources(kinetra_evo_logic PRIVATE src/director.cpp)
 target_sources(kinetra_evo_logic PRIVATE src/captions.cpp)
 target_sources(kinetra_evo_logic PRIVATE src/scene_run.cpp)
