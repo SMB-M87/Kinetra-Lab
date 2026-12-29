@@ -47,6 +47,10 @@ if asked catch; then
     rm -r "$pictures"
     echo "shot catch" >&2
 fi
+for shot in "$@"; do
+    [[ $shot == fifty || $shot == catch ]] || takes=yes
+done
+(($#)) && [[ -z ${takes:-} ]] && exit 0
 undo() {
     git -C "$repo" apply -R "${patches[1]}"
     git -C "$repo" apply -R "${patches[0]}"

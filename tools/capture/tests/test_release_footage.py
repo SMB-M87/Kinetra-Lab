@@ -125,6 +125,13 @@ class Footage(unittest.TestCase):
         self.assertEqual(self.told(), ["checks", "draw fifty", "scene evo-catch-clip"])
         self.assertEqual(self.films(), {"fifty", "catch"})
 
+    def test_shots_without_a_take_leave_the_game_alone(self):
+        (self.folder / "camera.patch").write_text("no patch", encoding="utf-8")
+        done = self.footage("catch", "fifty")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.films(), {"fifty", "catch"})
+        self.assertNotEqual(self.footage("fifty", "walk").returncode, 0)
+
     def test_a_failed_check_of_the_story_stops_before_anything_is_filmed(self):
         self.assertNotEqual(self.footage(CHECKS="1").returncode, 0)
         self.assertEqual(self.told(), ["checks"])
