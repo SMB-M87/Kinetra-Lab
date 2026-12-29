@@ -202,6 +202,9 @@ jobs:
     env:
       EXPERIMENTS: ${{ inputs.experiments }}
       SECONDS_EACH: ${{ inputs.experiment_seconds }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
         with:
@@ -219,8 +222,9 @@ jobs:
           python3 -B tools/evo_observe/experiments.py --gather parts ${SECONDS_EACH:+--seconds "$SECONDS_EACH"} \
             --output dist/all -- "${files[@]}" || status=$?
           if [ -f dist/all/findings.md ]; then
-            python3 -B tools/evo_observe/fates.py dist/all/runs/* | tee dist/all/fates.md
-            cat dist/all/findings.md dist/all/fates.md | head -c 1000000 >> "$GITHUB_STEP_SUMMARY"
+            python3 -B tools/evo_observe/fates.py dist/all/runs/* > dist/all/fates.md || status=$?
+            cat dist/all/fates.md
+            head -c 1000000 <(cat dist/all/findings.md dist/all/fates.md) >> "$GITHUB_STEP_SUMMARY"
             cat dist/all/findings.jsonl
           fi
           exit "$status"
