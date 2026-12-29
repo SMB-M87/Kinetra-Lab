@@ -2,16 +2,15 @@
 """The fates of observed worlds: which tribes last, or how far one family comes (issues 634 and 644).
 
 Reads folders that `observe_seeds.py` or `experiments.py` wrote, one for each world, and prints
-Markdown. First a line per world, the mean over its seeds. Then, for a world of several tribes, a line
-per seed and tribe with its living every ten minutes, on how many seeds each tribe lasted, and what set
-the tribe that lasted apart in the first ten minutes. For a world of one founder, how many seeds reached
-each step, with the median minute, and a line per seed. A tribe lasted when it is the only one alive at
-the end; RIVER is the river in sight, ACROSS the first stone brought from its far bank. A family that
-starts at the river has it in sight from minute 0: the world records no event for that, so the start is
-read from the `setup.json` that both scripts write beside the seeds. Only the large world
-(`--habitat regions`) tells when the river comes in sight, so RIVER is left out for another map. Seeds
-that did not finish are named and count in no figure. Folders of the same name are told apart by the
-folders above them.
+Markdown. First a line per world, the mean over its seeds. Then, for a world of several tribes, a line per
+seed and tribe with its living every ten minutes, on how many seeds each tribe lasted, what set the tribe
+that lasted apart in the first ten minutes, and how each tribe began. For a world of one founder, how many
+seeds reached each step, with the median minute, and a line per seed. A tribe lasted when it is the only one
+alive at the end; RIVER is the river in sight, ACROSS the first stone brought from its far bank. A family
+that starts at the river has it in sight from minute 0: the world records no event for that, so the start is
+read from the `setup.json` that both scripts write beside the seeds. Only the large world (`--habitat
+regions`) tells when the river comes in sight, so RIVER is left out for another map. Seeds that did not
+finish are named and count in no figure. Folders of the same name are told apart by the folders above them.
 Standard library only; it reads, it runs nothing.
 
     tools/evo_observe/experiments.py --output OUT tools/evo_observe/examples/v0_3_0/control.json
@@ -26,6 +25,7 @@ import os
 import re
 import statistics
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,6 +38,8 @@ STEPS = ("RIVER", "FIRE", "ACROSS", "HUT", "FIELD", "CART", "KILN", "ENGINE", "M
 BUILT = {"building": "HUT", "farming": "FIELD", "smelting": "KILN", "engine": "ENGINE", "mining": "MINE"}
 CART = re.compile(r"^First cart made at ([\d.]+) s$", re.MULTILINE)
 EARLY_SECONDS = 600.0
+START_MINUTES = (1, 2, 5, 10)
+FED_MINUTES = (2, 10)
 MEASURES = ("living", "eaten", "births", "starved", "aged", "caught", "energy", "fire", "diligence", "territory")
 
 
@@ -177,6 +179,52 @@ def overview(name: str, worlds: list[World]) -> list[object]:
             average([world.hunters for world in worlds]), average(fire), average([world.wall for world in worlds])]
 
 
+def by_minute(tribe: Tribe, minute: int) -> list[dict]:
+    rows = [row for row in tribe.rows if row["seconds"] <= 60 * minute + 1]
+    return rows if rows and rows[-1]["seconds"] >= 60 * minute - 1 else []
+
+
+def children_per_hundred(rows: list[list[dict]]) -> float:
+    return 100 * sum(row["births"] for of in rows for row in of) / (sum(of[-1]["eaten"] for of in rows) or 1)
+
+
+def changes_of_lead(world: World) -> int:
+    leaders: list[int] = []
+    for rows in zip(*(tribe.rows for tribe in world.tribes)):
+        living = [row["living"] for row in rows]
+        if living.count(max(living)) == 1 and leaders[-1:] != [living.index(max(living))]:
+            leaders.append(living.index(max(living)))
+    return max(len(leaders) - 1, 0)
+
+
+def start_report(worlds: list[World]) -> list[str]:
+    schools = [tribe.school for tribe in worlds[0].tribes]
+    if len(schools) < 2 or any([tribe.school for tribe in world.tribes] != schools for world in worlds):
+        return []
+
+    def told(name: str, minute: int, value: Callable[[list[list[dict]]], float]) -> list[list[object]]:
+        rows = [[by_minute(tribe, minute) for tribe in world.tribes] for world in worlds]
+        if not all(of for seed in rows for of in seed):
+            return []
+        each = [[value([of]) for of in seed] for seed in rows]
+        highest = [sum(seed[at] == max(seed) and seed.count(max(seed)) == 1 for seed in each)
+                   for at in range(len(schools))]
+        return [[name.format(minute), *(f"{value([seed[at] for seed in rows]):.1f} ({highest[at]})"
+                                        for at in range(len(schools)))]]
+
+    lines = [row for minute in START_MINUTES for row in told(
+        "Living at minute {}", minute, lambda rows: statistics.fmean(of[-1]["living"] for of in rows))]
+    lines += [row for minute in FED_MINUTES for row in told(
+        "Children per 100 eaten, to minute {}", minute, children_per_hundred)]
+    if not lines:
+        return []
+    changes = ", ".join(f"{changes_of_lead(world)} on seed {world.seed}" for world in worlds)
+    return ["", "How the tribes began: the mean living, and the children of all seeds together on 100 pieces eaten. "
+            f"In brackets on how many of the {len(worlds)} seeds it was the highest of all.", "",
+            *table(["The start", *schools], lines), "",
+            f"How often another tribe became the largest, minute by minute: {changes}."]
+
+
 def tribes_report(worlds: list[World]) -> list[str]:
     rows = []
     for world in worlds:
@@ -210,7 +258,7 @@ def tribes_report(worlds: list[World]) -> list[str]:
                   "creature-minutes; the others are as they stood at minute ten, `fire` in percent of the tribe.", "",
                   *table(["Measure", "The tribe that lasted", "The others", "Highest of all on", "Lowest of all on",
                           "Of seeds"], apart)]
-    return lines
+    return lines + start_report(worlds)
 
 
 def steps_report(worlds: list[World], regions: bool) -> list[str]:

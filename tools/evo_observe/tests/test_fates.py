@@ -108,6 +108,29 @@ class FateTests(unittest.TestCase):
         self.assertIn("| births | 5.00 | 20.00 | 0 | 1 | 1 |", text)
         self.assertIn("| eaten | 50.00 | 30.00 | 1 | 0 | 1 |", text)
 
+    def test_the_start_tells_who_was_ahead_and_who_made_more_of_its_food(self):
+        def world(seed: int, tribes: list[list[tuple[int, int, int]]]) -> list[dict]:
+            return [{**tribe_rows(tribe, [living])[0], "tick": 600 * number, "seconds": 60.0 * number + 1e-5,
+                     "births": births, "eaten": eaten}
+                    for tribe, minutes in enumerate(tribes)
+                    for number, (living, births, eaten) in enumerate(minutes, start=1)]
+
+        output = write_world(self.root / "open", {1: [[1], [1]], 2: [[1], [1]]})
+        for seed, tribes in ((1, [[(20, 4, 10), (30, 2, 40)], [(10, 1, 10), (10, 1, 20)]]),
+                             (2, [[(10, 2, 10), (20, 4, 60)], [(14, 5, 10), (8, 5, 20)]])):
+            (output / f"seed-{seed}" / "tribes.jsonl").write_text(lines(world(seed, tribes)))
+        text = fates.report([output])
+        self.assertIn("| The start | meadow | maze |", text)
+        self.assertIn("| Living at minute 1 | 15.0 (1) | 12.0 (1) |", text)
+        self.assertIn("| Living at minute 2 | 25.0 (2) | 9.0 (0) |", text)
+        self.assertIn("| Children per 100 eaten, to minute 2 | 12.0 (1) | 30.0 (1) |", text)
+        self.assertNotIn("minute 5", text)
+        self.assertIn("How often another tribe became the largest, minute by minute: 0 on seed 1, 1 on seed 2.", text)
+
+    def test_a_tie_does_not_change_who_is_the_largest(self):
+        world = fates.worlds_of(write_world(self.root / "open", {1: [[8, 9, 5, 9], [9, 9, 9, 5]]}))[0]
+        self.assertEqual(fates.changes_of_lead(world), 1)
+
     def test_hunters_are_counted_apart_and_make_no_tribe_and_no_founder(self):
         output = write_world(self.root / "line", {1: [[5, 12]]})
         hunters = [{key: value for key, value in row.items() if key not in ("knowing", "diligence", "territory")}
