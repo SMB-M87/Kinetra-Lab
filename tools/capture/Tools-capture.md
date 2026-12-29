@@ -68,7 +68,7 @@ Scenes belong to a gallery, which says where their files go:
 | Kinetra | `external/Kinetra/docs/media` | `capture_media.sh` |
 | Study | `labs/evo/docs/ui-study/`, beside Evo's study of its panels | Name only |
 | Shorts | None; parts of the [shorts](Tools-capture-shorts) | Name only |
-| Style | None; pictures of one feature each: the explain layer, Dotio's end screen and movable HUD parts, the first catch in a world of Evo, and Reversi's shots for [the v0.3.0 video](Tools-capture-releases-v0_3_0) | Name only |
+| Style | None; pictures of one feature each: the explain layer, Dotio's end screen and movable HUD parts, the first catch in a world of Evo, and Reversi's shots for [the shorts of v0.3.0](Tools-capture-shorts-v0_3_0) | Name only |
 
 "Name only" means that `capture_media.sh` skips them, and you ask the tool for them by name.
 

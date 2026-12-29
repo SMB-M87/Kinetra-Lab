@@ -84,7 +84,7 @@ In the source, `scenes/` holds the scripts and the two measurements of i4sim. `w
 | `kinetra_capture_flash` | In calm mode no lab flashes more often than allowed, in its first three seconds | Graphics |
 | `kinetra_capture_motion` | Launcher clips fade at each switch and show the card's overlay grow, calm mode has no fade, and the menu stills show the overlay at full strength | Graphics |
 | `kinetra_capture_reversi` | Reversi's scenes stop where they should: the number of moves on the board, the ladder and the list they start with, the costliest move that the media guide names, and the end of each shot for the video | Graphics |
-| `kinetra_capture_release_stream`, `kinetra_capture_release_energy` | Two scenes of [the v0.3.0 video](Tools-capture-releases-v0_3_0) still show what they should; not in CI | Evo |
+| `kinetra_capture_release_stream`, `kinetra_capture_release_energy` | Two [loose shots of v0.3.0](Tools-capture-releases-v0_3_0-filming#the-loose-shots) still show what they should; not in CI | Evo |
 
 ```sh
 cmake --build --preset dev --target kinetra_capture_tests && ctest --preset dev-fast -R '^kinetra_capture'

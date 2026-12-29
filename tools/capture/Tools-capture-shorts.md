@@ -12,7 +12,7 @@ A short is an upright video of 20 to 60 seconds with one idea, made for a phone.
 
 [Media capture](Tools-capture) · [Evo's findings](Evo-findings) · [Documentation index](Home)
 
-Subpages: [Writing a short](Tools-capture-shorts-script) · [The shorts of v0.2.0](Tools-capture-shorts-v0_2_0)
+Subpages: [Writing a short](Tools-capture-shorts-script) · [The shorts of v0.2.0](Tools-capture-shorts-v0_2_0) · [The shorts of v0.3.0](Tools-capture-shorts-v0_3_0)
 
 ## What a short is
 

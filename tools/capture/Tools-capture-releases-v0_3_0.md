@@ -1,116 +1,321 @@
 # The v0.3.0 video
 
-This video is still being made. While version 0.3.0 grows, each new thing that is worth showing gets a shot, so that the film is ready when the version is. The story, the voice and the music come at the end. This page tells what the film is meant to be, lists the shots so far and how to film them, and says what to do when a shot no longer shows what it should.
+Can one creature become a people? The film of version 0.3.0 asks that question and follows one family in Evo until it has an answer. This page holds its script, says where every claim in it comes from, and names what is still open. How to film it is on [filming the v0.3.0 video](Tools-capture-releases-v0_3_0-filming).
+
+**The script is a draft that waits on the user's edit.** Nothing has been spoken or cut from it.
 
 ## Table of contents
 
-- [The proposal](#the-proposal)
-- [The shots](#the-shots)
-- [Make it](#make-it)
-- [Why a shot can go stale](#why-a-shot-can-go-stale)
-- [Change it](#change-it)
-- [Invariants](#invariants)
+- [The idea](#the-idea)
+- [The script](#the-script)
+- [What to judge](#what-to-judge)
+- [Where the facts come from](#where-the-facts-come-from)
+- [What it leaves out](#what-it-leaves-out)
 
-[A version's video](Tools-capture-video) · [Versions and their videos](Releases) · [Evo](Evo) · [Documentation index](Home)
+[A version's video](Tools-capture-video) · [Filming it](Tools-capture-releases-v0_3_0-filming) · [Its shorts](Tools-capture-shorts-v0_3_0) · [Versions and their videos](Releases) · [Documentation index](Home)
 
-## The proposal
+## The idea
 
-Two things were decided on 29 December, with the user's leave: the question that the film asks, and its voice. That voice is Kokoro, the free one that [every video here](Tools-capture-video) speaks with. The scenes, the script and the turn of the story are still a proposal, until the user has reviewed the version. Until then only the text of the script and loose shots are made.
+- **Question:** can one creature become a people?
+- **Tension:** each of them lives for ninety seconds, and every fifth minute is night.
+- **Turn:** after half an hour the village is down to eight. Nine minutes later there are fifty-seven, and all of them descend from one of those eight.
+- **Meaning:** a people doesn't start once. It has to keep starting.
 
-The question is: **can one creature become a people?** The film would follow one line in [the large world](Evo-habitats-regions), from its founder to a camp, and then show the brain that did it. These are the scenes, in order. None of them has a shot yet, except the last but one, which the capture tool can already make:
+The turn was picked from measurements, not the other way around. Fifty families were each followed for an hour, and this is the only one that ever dug a mine. It is therefore not a typical family, and the script says so.
 
-1. One founder in the large world, and her first child.
-2. The first fire.
-3. The first night, with the hunters at the edge of the light.
-4. The way through the river.
-5. The camp grows.
-6. The camera backs out, from the camp to the whole world, with the land in the colors of its tribes and arrows where groups move.
-7. The camera comes back down to one creature: its senses, its name plate, and [the brain at work on its body](Evo-window-zoom-brain).
-8. The hand moves a creature and floods the ground.
-9. Two parents and their bonds. This is an option that is [off by default](Evo-family-and-bonds), and the film says so.
-10. A moment that Evo finds by itself: `evo-catch-clip` of [the capture tool](Tools-capture-scenes#a-moment-in-evo).
-11. A creature of your own, sent into the open world.
+The film shows what the program does when you start ONE LINE in the launcher. The one option in it, children of two parents, is called an option. The voice is Kokoro, the free one that [every video here](Tools-capture-video) speaks with. The tone is that of [Kinetra](Tools-capture-script-narrator), and the measure is [the benchmark script](Tools-capture-script-benchmark). That one was taken over as the measure without the user having read it, so a change there can change this script too.
 
-The film shows what the program does when you start it, and names an option as an option. What moved to v0.4.0 is not in it; [the text of the version](Releases-v0.3.0) lists that.
+## The script
 
-## The shots
+A line in bold says what is on the screen. The name in brackets is the [shot](Tools-capture-releases-v0_3_0-filming#the-shots-of-the-film). The words stand after it, and the silences between them.
 
-These are the shots that a script can film today. In the proposal above `stream` and the five of Reversi would go to [shorts](Tools-capture-shorts) and not into the film; `energy` has no place yet.
+### Ninety seconds
 
-**`stream`: a group flows around a rock.** Creatures have bodies now, by default: they walk or row, lean into a turn and swing their tails. The shot shows that at a quarter of the normal speed. A group of 14 parts around a rock, passes on both sides and gathers again below it, while the camera hangs over the rock and slowly moves away. Sixteen seconds of film are four seconds in the world. The world is seed 29, stored after 91 seconds.
+**A meadow, and one creature in it, with the name INA. It is already walking.** (`founder`)
 
-**`energy`: where the energy goes.** In a world with `--ecology flow`, energy moves from light to plants, from plants to grazers and from grazers to hunters. A panel sums that up once a minute. The shot follows a hunter while such a minute ends and the panel turns over. It runs at four times the normal speed and slows down toward that moment. Twenty seconds of film are about 63 seconds in the world. The world is founded as the released one is, on seed 1 with hunters, and stored after 480 seconds. That way of counting energy is an option, off by default.
+> Can one creature become a people?
+>
+> *(1 s)*
+>
+> This is Ina. She's alone. And she has ninety seconds.
 
-**The `energy` shot has to be repaired first.** The statistics now open as a sheet over the lower part of the window and hide the hunter, and the panel fills only from frame 511 of 601.
+**Silence, until the child stands beside her, nine seconds in. Two seconds more.**
 
-Both are described in [shoot.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/shoot.sh).
+> There. A child.
+>
+> *(1 s)*
+>
+> It gets a copy of her brain. With small mistakes. The mistakes are the whole idea.
 
-**Five shots of [Reversi](Reversi)**, the board game that is new in this version. They have a script of their own, [reversi.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/reversi.sh), because [the capture tool](Tools-capture-scenes#a-player-for-reversi) films them and Evo's camera is not needed:
+**She walks and eats. The clock starts to run faster. More children, and children of children. Then the name INA is gone.**
 
-| Shot | Shows | About |
-| --- | --- | ---: |
-| `turn` | Three turns: the enclosed discs turn over one after another, and the opponent thinks | 7 s |
-| `take-back` | A disc beside a corner loses the corner; TAKE BACK, and another move | 11 s |
-| `inside` | LOOK INSIDE, then your own moves judged, then a hint | 15 s |
-| `ladder` | The last moves of a won game, the end screen, and the count on the ladder one higher | 12 s |
-| `look-back` | SOLVER goes through a lost game and points at the move that cost most | 16 s |
+> She has four children. And then her ninety seconds are up.
+>
+> *(2 s)*
+>
+> She never saw a fire. Remember that.
 
-## Make it
+### The first night
 
-All shots at once, into `.docs/video/v0.3.0`:
+**A camp with a pile of wood, and grazers around it. The light is about to go.** (`night`)
 
-```sh
-cmake --preset graphics
-tools/capture/capture_video.sh v0.3.0
-```
+> It's light here for four minutes. Then it's dark for one.
+>
+> *(1 s)*
+>
+> And in the dark, hunters come.
+>
+> *(0.5 s)*
+>
+> They stay out of firelight. So you want a fire before the first night. Most of my families manage that.
+>
+> *(1 s)*
+>
+> This one hasn't.
 
-The [*Video* workflow](Tools-capture-video#in-the-workflow) runs the same script. Until the video has its story, voice and edit, the draft calls the result footage. While you work on one shot, call the scripts below it yourself. Evo's shots:
+**Darkness. Six seconds without a word. Then a fire catches. Two seconds more.**
 
-```sh
-cmake --build --preset graphics --target kinetra_evo
-tools/capture/releases/v0_3_0/footage.sh build-graphics .docs/v0.3.0          # all shots
-tools/capture/releases/v0_3_0/footage.sh build-graphics .docs/v0.3.0 stream   # one
-```
+> Nobody showed it how. It just tried. One try in twenty works.
+>
+> *(1 s)*
+>
+> But its light only reaches so far.
 
-Reversi's shots need only the capture tool:
+**Silence. Out in the dark, hunters reach the ones who are too far away.**
 
-```sh
-cmake --build --preset graphics --target kinetra_capture
-tools/capture/releases/v0_3_0/reversi.sh build-graphics .docs/v0.3.0             # all five
-tools/capture/releases/v0_3_0/reversi.sh build-graphics .docs/v0.3.0 take-back   # one
-```
+> Six of them didn't make it.
+>
+> *(2 s)*
 
-You need ffmpeg. Each shot of Reversi becomes a video, such as `reversi-turn.mp4`, 1920 by 1080 at 30 pictures per second. Each shot of Evo becomes a video, `stream.mp4`, and a file with data for every picture, `stream.jsonl`. The film stays out of Git.
+### The river
 
-The camera is the one of [the v0.2.0 video](Tools-capture-releases-v0_2_0#how-it-works). The script adds it to Evo, films, and takes it out again.
+**The fire, and the ones that are left around it.** (`night`, its end)
 
-## Why a shot can go stale
+> So that's it. Fire. One creature, a people.
+>
+> *(1 s)*
+>
+> No.
 
-The two worlds of Evo grow from creatures that were taught in Evo's schools. If anyone changes what those schools teach, other creatures come out, and perhaps nobody passes the rock at second 91.
+**Fifty small lights, drawn. All of them come on. To the left of them fifty more, and those come on too. The river is not in the picture yet.** (`fifty`, drawn)
 
-So before filming, `footage.sh` grows both worlds without a window and looks. Do at least five creatures pass the rock at every second of the shot, and on both sides? Does the minute in the energy shot contain light, meals and a catch? If not, it stops and tells you to pick the scene again.
+> I started fifty families in this meadow. All fifty found fire. I started fifty more, farther west. They found fire too.
+>
+> *(0.5 s)*
+>
+> Then I counted the houses.
 
-These two checks run nowhere else, not even on `main`. They judge a choice of scene and not the code. A red `main` because of a scene that nobody is filming yet would only be noise. To run them by hand:
+**Little huts appear over the lights: forty-seven in the meadow, three in the west.**
 
-```sh
-cmake --build --preset dev --target kinetra_evo
-ctest --preset dev -L release-shot
-```
+> *(2 s)*
+>
+> A fire takes three stones, and I put those beside the founder. A house takes more. And all the other stone is across the river.
 
-## Change it
+**One grazer at the edge of the water. It slides along the bank.** (`walk`)
 
-| To | Change |
-| --- | --- |
-| Add a shot | A `take` line in `shoot.sh`, with a `world` line if it starts from a stored world, and a paragraph above |
-| Film the stream elsewhere | Its `world` line and the place, `at`, in its `take`; then run `kinetra_capture_release_stream`. Choose a moment that also holds a few seconds earlier and later, at a rock far from the walls, or the picture shows a black strip outside the world |
-| Pick the energy scene again | Its `world` line; then run `kinetra_capture_release_energy` |
-| Change a shot of Reversi | Its list of beats in [reversi.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/src/scenes/reversi.cpp) |
-| Change the camera | `director.patch` of v0.2.0, as [its page](Tools-capture-releases-v0_2_0#change-it) says. Both videos use it |
+> This one is ten seconds old. There's stone on the other side. It doesn't know there's a way.
 
-A [test](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/tests/test_release_shots.py) in the ordinary set reads `shoot.sh` and fails when a shot uses an option that Evo or the camera does not know.
+**Silence. It follows the water down, finds the ford and crosses. It picks up two stones and turns around.**
 
-## Invariants
+> Two stones. That's all it can carry.
 
-- **The film is what the lab draws.** In Evo the camera only moves and sets the speed.
-- **Two runs give the same film** on the same machine.
-- **No recording is kept in the repository.**
+**It puts them down in the camp.**
+
+> And now home knows the way.
+
+### A village
+
+**The same ground, with the clock running fast. Huts, fields, a cart. The nights flicker past.** (`village`)
+
+> One tries something. The others stand around the fire and watch. That's how a craft gets around.
+>
+> *(1 s)*
+>
+> A house. A field. A cart. Nobody has a plan.
+>
+> *(3 s)*
+>
+> And after nineteen minutes: a mine.
+>
+> *(1 s)*
+>
+> Of those fifty families, only one ever dug a mine. This one. That's why I'm showing it to you.
+
+**The camera backs out, from the village to the whole land. One color, with the fires as points of light.** (`backout`)
+
+> *(3 s)*
+>
+> Twenty-three camps. And it started with Ina.
+>
+> *(1 s)*
+>
+> So. One creature became a people.
+>
+> *(2 s)*
+>
+> That would have been a nice place to stop.
+
+### One of them
+
+**The camera comes back down, all the way, to one newborn. Its plate says GRAZER 942. Time runs at a third of its speed.** (`backout`, its end)
+
+> This is number nine hundred and forty-two. It was just born.
+>
+> *(1 s)*
+>
+> The lines are what it senses. The little net on its body is its brain, at work. Senses go in on the left. On the right comes out what it does. Walk. Turn. Call.
+>
+> *(2 s)*
+>
+> It already knows how to dig a mine. It got that from its parent.
+>
+> *(1 s)*
+>
+> It's eight seconds old when the light goes.
+
+### The sixth night
+
+**The same grazer, small, between the camps. Four fires are burning, and four hunters are already there. The camera slowly backs away.** (`sixth`)
+
+> A fire burns wood. When nobody brings any, it goes out.
+>
+> *(1 s)*
+>
+> There are forty-four of them. And four fires.
+
+**No more words. One fire goes out, then the next. The music stops with the last one, three seconds before dawn.**
+
+> *(2 s)*
+>
+> Eight.
+>
+> *(3 s)*
+
+### Again
+
+**The end of that night, close to 942. It is still there, and it gets light.** (`after`)
+
+> More than nine hundred have lived here. Half an hour of work. Eight left.
+
+**A child, and at once another. Six seconds later a third.**
+
+> *(3 s)*
+>
+> Number nine hundred and forty-two spent most of its life in that night.
+
+**It has one more child. Two seconds later it is gone. The camera stays where it was. Three seconds.**
+
+> Ninety seconds. Same as Ina.
+
+**The clock runs. The camera backs out. Dots spread, and fires come on.**
+
+> *(3 s)*
+>
+> Nine minutes later there are fifty-seven. So I looked up their parents. And the parents of their parents.
+>
+> *(1 s)*
+>
+> All fifty-seven come from that one.
+>
+> *(2 s)*
+>
+> And every one of them knows how to dig a mine.
+>
+> *(1 s)*
+>
+> At the end of the hour I looked again. Everyone alive came from one creature, born six minutes before.
+>
+> *(1 s)*
+>
+> I thought a people starts once. It has to keep starting.
+>
+> *(2 s)*
+>
+> It doesn't always work. Ten of my fifty families were gone within the hour.
+
+### Your turn
+
+**A hand's ring picks up a grazer and puts it down elsewhere. Then water rises over a camp, and its fire is out.** (`hand`)
+
+> You can interfere. Pick one up, put it down somewhere else. Or drown their fire. Nobody gets hurt. I'm not a monster.
+
+**The camera finds a hunter and its catch by itself.** (`catch`)
+
+> *(1 s)*
+>
+> If you don't know where to look, press C. It finds the story for you.
+
+**Two grown creatures, and a newborn between them. On the screen: OPTION, OFF BY DEFAULT.** (`two`)
+
+> Everyone you've seen had one parent. There's an option for two. It's off, so you have to ask for it.
+
+**A land with four colors, and eight blue dots that walk in.** (`send`)
+
+> And you can send one of yours into a world where four other peoples already live. Eight copies of it. I tried that with twenty families. None of them lasted half an hour.
+>
+> *(1 s)*
+>
+> Maybe yours does.
+
+**An empty meadow. One creature, already walking.** (`last`)
+
+> *(2 s)*
+>
+> There. That's yours. She's alone.
+>
+> *(1 s)*
+>
+> And she has ninety seconds.
+
+**She walks on for three seconds. Black.**
+
+At two and a half words per second, its 584 words fill about 3.9 minutes. With the silences the film runs for about six minutes.
+
+## What to judge
+
+Change anything, [in the text itself](https://github.com/SMB-M87/Kinetra-Lab/edit/wiki/tools/capture/Tools-capture-releases-v0_3_0.md). These choices matter most:
+
+- **The false ending.** The film pretends to be over in the middle. That makes the sixth night hit harder, but a viewer may leave there.
+- **"Eight."** The hardest moment of the film has one word. The night before it has almost none.
+- **"I'm not a monster."** It is the lightest joke in the film, and it comes a minute after the saddest scene. Too soon?
+- **The last chapter.** It shows four things in a row, and that is close to a list. If it drags, take out the option of two parents first.
+- **"Maybe yours does."** One line from this very family did last, sent at minute 40. Seven others from it did not. The script keeps quiet about that, because it was found by trying until one held.
+
+## Where the facts come from
+
+"Counted again" means that the author of this script ran the same hour again on the program of commit `4cd39152` and counted from its records. How to do that is on [the filming page](Tools-capture-releases-v0_3_0-filming#count-it-yourself). Nobody else has counted these figures yet, unless the table says so.
+
+| The voice says | Source | Whose, and checked |
+| --- | --- | --- |
+| Ninety seconds; a copy with small mistakes | [A creature in Evo](Evo-creature) | A rule |
+| Ina, a child after nine seconds, four children, no fire in her life | The hour of seed 50: she dies at 1:30.0, the first fire is lit at 4:06.3 | Counted by the author |
+| Four minutes light, one dark; hunters come at night and stay out of firelight | [Night in Evo](Evo-habitats-night) | A rule |
+| Most families have a fire before the first night | 40 of 50 | Counted by the author |
+| One try in twenty works | [Fire, in settling](Evo-settling#the-first-fire) | A rule |
+| Six caught in the first night | 4:07 to 4:16 in the hour of seed 50 | Counted by the author |
+| Fifty of fifty fires at both starts; forty-seven huts against three | [What one line reaches](Evo-findings-line), from [this run](https://github.com/SMB-M87/Kinetra-Lab/actions/runs/52554751524) | Measured for the version's text; counted again, same result |
+| Three stones beside the founder, all others across the river; the start in the west lies farther from it | [The river](Evo-habitats-river), [the large world](Evo-habitats-regions) | A rule |
+| Ten seconds old at the river; two stones; home then knows the way | Grazer 124: born 4:43.7, stone 5:13.1, home 5:24.5; [the river](Evo-habitats-river) | Counted by the author, and a rule |
+| A craft spreads by watching | [Settling](Evo-settling) | A rule |
+| A mine after nineteen minutes, the only one of fifty families | 18:54, seed 50 | Measured for the version's text; counted again, same result |
+| Twenty-three camps | Minute 28 | Counted by the author |
+| 942 knows mining from its parent; eight seconds old at nightfall | Born 28:51.5; its record lists what it knows at birth | Counted by the author |
+| A fire burns wood | One piece every twelve seconds, [settling](Evo-settling) | A rule |
+| Forty-four, then eight | Minutes 29 and 30 | Measured for the version's text; counted again, same result |
+| Four fires; the last one out three seconds before dawn | 29:57.4 | Counted by the author |
+| More than nine hundred have lived | 926 until minute 30, Ina included | Counted by the author |
+| 942 has children after that night and dies at ninety seconds | Children at 30:00.8, 30:01.0, 30:06.6 and 30:19.1; death at 30:21.5 | Counted by the author |
+| Fifty-seven at minute 39, all from 942, all know mining | Parents followed back one by one | Counted by the author, twice, with two programs |
+| One shared ancestor at the end, born six minutes before | Grazer 1813, born 53:34, for the 38 alive at 60:00 | Counted by the author, twice, with two programs |
+| Ten of fifty families gone within the hour | [What one line reaches](Evo-findings-line) | Measured for the version's text; counted again, same result |
+| Nobody drowns; the fire goes out | [A flood](Evo-hand-flood) | A rule |
+| C finds the story | [CINEMA](Evo-playing-cinema) | A rule |
+| Two parents is an option, off by default | [Family and bonds](Evo-family-and-bonds) | A rule |
+| Eight copies, four peoples; of twenty lines none lasted half an hour | [Sending a creature](Evo-playing-newcomer) | Measured for that page; not counted again |
+
+## What it leaves out
+
+- **Arrows of families that move.** The view of the whole land can show them, but none was in the picture when this shot was tried. The voice does not mention them.
+- **Where energy goes**, once a shot for this film: it belongs to an option and has no place in this story.
+- **Every other lab.** Reversi, Dotio and the rest go into [the shorts](Tools-capture-shorts-v0_3_0).
+- **What moved to v0.4.0**, as [the text of the version](Releases-v0.3.0) lists it.
