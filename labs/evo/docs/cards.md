@@ -1434,7 +1434,7 @@ try: Watch HEAR light up in its brain when the line appears.
 
 ## The LAB view
 
-PLAY and LAB are two views of one world, switched in the top row: the switch moves neither the time, the world, the camera, the followed creature nor the hand's charges. LAB adds the SEE row, the panel of the followed creature, the world's four rules behind RULES and the tools FIRE, FLOOD, DROUGHT and HUNTERS. On a phone the rules, the statistics and the creature's panel share one sheet at the bottom: opening one takes the place of another. On a desktop the rules stand at the top left from the start and step aside only where the window has no room for both. In a window too narrow for a readable ladder beside the switch, the ladder takes a second row, and SEE becomes a strip under it that scrolls sideways.
+PLAY and LAB are two views of one world, switched in the top row: the switch moves neither the time, the world, the camera, the followed creature nor the hand's charges. LAB adds the SEE row, the panel of the followed creature, the world's four rules behind RULES and the tools FIRE, FLOOD, DROUGHT, HUNTERS and MOVE. On a phone the rules, the statistics and the creature's panel share one sheet at the bottom: opening one takes the place of another. On a desktop the rules stand at the top left from the start and step aside only where the window has no room for both. In a window too narrow for a readable ladder beside the switch, the ladder takes a second row, and SEE becomes a strip under it that scrolls sideways.
 
 ```card id=evo.lab.play
 title: PLAY
