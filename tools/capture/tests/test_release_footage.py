@@ -240,6 +240,33 @@ esac
         self.assertEqual(self.films(), {"kinetra-lab-video"})
         self.assertEqual(self.sources(), self.before)
 
+    def test_a_film_whose_takes_are_all_kept_films_nothing_and_cuts(self):
+        self.voice()
+        kept = self.home / "kept"
+        kept.mkdir()
+        for name in {*release_story.script()["take"], "fifty", "catch"}:
+            (kept / f"{name}.mp4").touch()
+        done = self.footage("voice", script="film.sh", KINETRA_FILM_WORK=str(kept))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([line.split()[0] for line in self.told()], ["pip", "cut"])
+
+    def test_a_take_that_broke_off_is_filmed_again_by_the_next_film(self):
+        self.voice()
+        (self.home / "ffmpeg").write_text("""#!/usr/bin/env bash
+trap 'exit 255' TERM
+echo film > "${@: -1}"
+while (($# > 1)); do
+    if [[ $1 == -i && -p $2 ]]; then cat "$2" > /dev/null; fi
+    shift
+done
+""", encoding="utf-8")
+        kept = {"KINETRA_FILM_WORK": str(self.home / "kept")}
+        self.assertNotEqual(self.footage("voice", script="film.sh", BREAK="night", **kept).returncode, 0)
+        self.assertEqual(self.takes(), ["founder", "night"])
+        done = self.footage("voice", script="film.sh", **kept)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.takes()[2:4], ["night", "walk"])
+
     def test_a_film_without_the_voices_model_stops_before_anything_is_filmed(self):
         (self.voice() / "kokoro-v1.0.onnx").unlink()
         done = self.footage("voice", script="film.sh")
