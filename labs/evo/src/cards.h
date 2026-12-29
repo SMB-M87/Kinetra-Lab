@@ -695,6 +695,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
+            "evo.hand.move",
+            "Move",
+            "Puts this creature elsewhere: choose MOVE, then click where it goes. LAB alone has it.",
+            "It keeps its brain and its load; what it does in a new place shows what it learned.",
+            "Take a loaded grazer far from its camp and watch whether it finds its way back.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
             "evo.hand.stone",
             "Stone",
             "Spends a charge to give this camp four stones.",
@@ -1153,7 +1161,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.lab.lab",
             "LAB",
-            "The view to look closer: what creatures sense and think, seven tools and the RULES.",
+            "The view to look closer: what creatures sense and think, eight tools and the RULES.",
             "The world is the same one, at the same moment; only what you see of it changes.",
             "Switch to LAB and tap a creature.",
             "labs/evo/docs/cards.md#the-lab-view",

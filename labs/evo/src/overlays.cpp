@@ -58,7 +58,12 @@ float largest(const Grid &grid) {
 
 float overlay_cell_for(kinetra::Aabb area) {
     float cell = overlay_cell;
-    while (Grid(whole_cells(area.min, area.max, cell), cell).size() > overlay_cell_limit)
+    const auto cells = [&] {
+        const auto low = kinetra::grid_cell(area.min, cell), high = kinetra::grid_cell(area.max, cell);
+        return static_cast<std::size_t>(high.row - low.row + 1) *
+               static_cast<std::size_t>(high.column - low.column + 1);
+    };
+    while (cells() > overlay_cell_limit)
         cell *= 2;
     return cell;
 }
@@ -137,6 +142,11 @@ void Walks::observe(const World &world) {
     step.reserve(world.creatures().size());
     for (const auto &creature : world.creatures())
         step.emplace_back(creature.id, creature.position);
+}
+
+void Walks::forget(std::uint32_t id) {
+    for (auto &step : steps_)
+        std::erase_if(step, [&](const auto &entry) { return entry.first == id; });
 }
 
 std::vector<kinetra::Vec2> Walks::of(std::uint32_t id) const {

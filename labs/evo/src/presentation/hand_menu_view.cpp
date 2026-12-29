@@ -29,7 +29,7 @@ using ui::TextRole;
 
 constexpr float edge = 6, line_height = 24, least_width = 184, mark = 7, inset = 7, charge_gap = 3;
 constexpr float dot = 2, dot_step = 7, least_clear = 28, window_slack = 1, clear_share = 0.2f,
-                sentence_step = 13;
+                sentence_step = 13, least_ring = 7;
 
 HandMenuRoom room_of(const Application &application, const kinetra::SceneCamera &eye,
                      const HandControls &controls, const ui::Theme &theme) {
@@ -39,6 +39,11 @@ HandMenuRoom room_of(const Application &application, const kinetra::SceneCamera 
                       panel_places(application, eye, &controls, theme)};
     if (const auto lines = newcomer_panel(application, eye, &controls, theme))
         room.taken.push_back(lines->bounds);
+    if (application.whole_brain()) {
+        const auto brain = brain_panel(viewport, brain_lowered(application, viewport));
+        for (const auto &button : {brain.name_button, brain.camera_button})
+            room.taken.push_back({button.min, button.max - button.min});
+    }
     return room;
 }
 
@@ -126,6 +131,8 @@ Color hand_tool_color(const ui::Theme &theme, HandTool tool) {
         return drought_color;
     case HandTool::hunters:
         return theme.colors.danger;
+    case HandTool::move:
+        return theme.colors.accent;
     }
     return food_color;
 }
@@ -146,6 +153,8 @@ std::string_view hand_tool_card(HandTool tool, bool offered) {
         return "evo.hand.drought";
     case HandTool::hunters:
         return offered ? "evo.hand.hunters" : "evo.hand.hunters_absent";
+    case HandTool::move:
+        return "evo.hand.move";
     }
     return "evo.hand.food";
 }
@@ -184,10 +193,14 @@ bool place_hand_menu(const Application &application, const kinetra::SceneCamera 
                      const HandControls &controls, const ui::Theme &theme, float density,
                      const std::optional<Rect> &above, HandMenu &menu) {
     const auto viewport = eye.camera().viewport;
-    const auto anchor = hand_menu_anchor(application, eye, menu);
-    if (!anchor || !ui::inset(Rect{{}, viewport}, -window_slack).contains(*anchor))
-        return false;
     menu.offer(application.lab());
+    auto anchor = hand_menu_anchor(application, eye, menu);
+    if (anchor && !ui::inset(Rect{{}, viewport}, -window_slack).contains(*anchor))
+        anchor.reset();
+    if (!anchor && menu.lifted() && place_of(application, menu.thing()))
+        anchor = menu.anchor();
+    if (!anchor)
+        return false;
     HandMenuSize size;
     size.scale = kinetra::DebugMenu::scale(viewport);
     size.lines = menu.tools().size();
@@ -235,8 +248,12 @@ void draw_hand_reach(Runtime &runtime, const Application &application, const kin
     const auto place = place_of(application, menu.thing());
     if (!place)
         return;
-    const bool ready = hand_sentence(application, menu.lit(), *place).ready;
-    const auto preview = application.hand_preview(menu.lit(), *place);
+    const bool ready = hand_sentence(application, menu, menu.lit()).ready;
+    const bool moves = menu.lit() == HandTool::move;
+    const auto of_mover = moves ? std::optional{menu.thing().creature} : std::nullopt;
+    auto preview = application.hand_preview(menu.lit(), menu.aim().value_or(*place), of_mover);
+    if (moves)
+        preview.radius = std::max(preview.radius, eye.camera().world_length(least_ring));
     const auto color =
         ready ? hand_tool_color(runtime.theme(), menu.lit()) : ui::overlay_theme(runtime).colors.dim;
     {
@@ -268,9 +285,9 @@ void draw_hand_menu(Runtime &runtime, const Application &application, const Hand
     for (std::size_t index = 0; index < layout->lines.size(); ++index) {
         const auto tool = menu.tools()[index];
         draw_line(runtime, application, tool, layout->lines[index], scale, tool == menu.lit(),
-                  hand_sentence(application, tool, *place).ready);
+                  hand_sentence(application, menu, tool).ready);
     }
-    const auto sentence = hand_sentence(application, menu.lit(), *place);
+    const auto sentence = hand_sentence(application, menu, menu.lit());
     Vec2 at = layout->sentence.corner + Vec2{0, 5 * scale};
     for (const auto &row :
          ui::wrap_text(theme, TextRole::body, sentence.text, layout->sentence.size.x / scale)) {

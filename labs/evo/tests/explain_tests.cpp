@@ -5509,7 +5509,7 @@ TEST_CASE("the ground's look: soil pales from ordinary to worn out, and a number
 }
 
 TEST_CASE(
-    "the hand holds three tools in PLAY and seven in LAB, in debug mode too: each line of the menu does its "
+    "the hand holds three tools in PLAY and eight in LAB, in debug mode too: each line of the menu does its "
     "work by mouse and by finger (#694, #1202)") {
     for (const auto &screen : screens)
         for (const bool debug : {false, true}) {
@@ -5563,6 +5563,16 @@ TEST_CASE(
             use("evo.hand.hunters", evo::HandTool::hunters);
             open_at(ground - Vec2{0, 12});
             use("evo.hand.flood", evo::HandTool::flood);
+            const Vec2 stands = world.creatures().front().position;
+            open_at(stands);
+            press_line(*seen.session, seen.input, seen.camera, "evo.hand.move");
+            if (screen.touch)
+                press_line(*seen.session, seen.input, seen.camera, "evo.hand.move");
+            CHECK_FALSE(used(evo::HandTool::move));
+            const Vec2 beside = spot + Vec2{0, screen.viewport.y * 0.25f};
+            seen.input.move_to(beside).click();
+            seen.frames();
+            CHECK(used(evo::HandTool::move));
             CHECK(application.chosen() == nullptr);
             CHECK(application.touched().size() == evo::hand_tools.size());
         }

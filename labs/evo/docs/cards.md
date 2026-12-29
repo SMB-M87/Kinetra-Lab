@@ -1086,7 +1086,7 @@ try: Rest the pointer on a creature, a part of the statistics or a button.
 
 ## The hand
 
-The hand works from a menu beside what was clicked: the ground, a camp or a creature. It lists the tools that work there: in PLAY FOOD anywhere, and WOOD and STONE at a camp; in LAB also FLOOD, DROUGHT and HUNTERS on the ground and FIRE at a camp. FOOD, WOOD and STONE hold three charges each, which refill.
+The hand works from a menu beside what was clicked: the ground, a camp or a creature. It lists the tools that work there: in PLAY FOOD anywhere, and WOOD and STONE at a camp; in LAB also FLOOD, DROUGHT and HUNTERS on the ground, FIRE at a camp and MOVE on a creature. FOOD, WOOD and STONE hold three charges each, which refill.
 
 ```card id=evo.hand.menu
 title: The hand
@@ -1149,6 +1149,13 @@ title: Hunters, dimmed
 what: Dimmed here: this world has no hunter to release. It was stored without a hunter founder.
 why: The hand releases copies of the world's hunter founder, or of one the program schooled.
 try: Start ONE LINE from the launcher: there, in LAB, HUNTERS releases a pack of three.
+```
+
+```card id=evo.hand.move
+title: Move
+what: Puts this creature elsewhere: choose MOVE, then click where it goes. LAB alone has it.
+why: It keeps its brain and its load; what it does in a new place shows what it learned.
+try: Take a loaded grazer far from its camp and watch whether it finds its way back.
 ```
 
 ```card id=evo.hand.flood_countdown
@@ -1424,7 +1431,7 @@ try: Switch to LAB and back while the world runs: nobody notices.
 
 ```card id=evo.lab.lab
 title: LAB
-what: The view to look closer: what creatures sense and think, seven tools and the RULES.
+what: The view to look closer: what creatures sense and think, eight tools and the RULES.
 why: The world is the same one, at the same moment; only what you see of it changes.
 try: Switch to LAB and tap a creature.
 ```

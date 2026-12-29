@@ -295,17 +295,22 @@ bool World::clear(kinetra::Vec2 center, float radius) const {
     return off_rocks(center, radius) && !flooded(center, radius);
 }
 
-bool World::off_rocks(kinetra::Vec2 center, float radius) const {
+bool World::off_rocks(kinetra::Vec2 center, float radius, bool also_unseen) const {
     const kinetra::Vec2 reach{radius, radius};
     if (open_) {
         bool on_rock = false;
         bool on_wall = has_regions() && shut_in(center, radius);
-        open_->each({center - reach, center + reach}, [&](const OpenTile &tile) {
+        const auto look = [&](const OpenTile &tile) {
             on_rock |= tile.rock.radius > 0 &&
                        kinetra::distance(center, tile.rock.position) < tile.rock.radius + radius;
             for (const auto &box : tile.walls())
                 on_wall |= box.expanded(reach).overlaps({center, center});
-        });
+        };
+        const kinetra::Aabb around{center - reach, center + reach};
+        if (also_unseen)
+            open_->each_also_unseen(around, look);
+        else
+            open_->each(around, look);
         return !on_rock && !on_wall;
     }
     const bool on_rock = std::any_of(rocks_.begin(), rocks_.end(), [&](const Neighbor &rock) {
