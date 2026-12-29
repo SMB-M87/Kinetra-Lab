@@ -35,15 +35,19 @@ if ! ctest --test-dir "$build" -L release-shot --no-tests=error --output-on-fail
     exit 1
 fi
 if asked fifty; then
-    "$python" -B "$script/fifty.py" "$KINETRA_FILM_WORK/fifty.mp4"
+    rm -f "$KINETRA_FILM_WORK/fifty.mp4"
+    "$python" -B "$script/fifty.py" "$KINETRA_FILM_WORK/fifty.mp4.part"
+    mv "$KINETRA_FILM_WORK/fifty.mp4.part" "$KINETRA_FILM_WORK/fifty.mp4"
     echo "shot fifty" >&2
 fi
 if asked catch; then
+    rm -f "$KINETRA_FILM_WORK/catch.mp4"
     pictures=$(mktemp -d)
     "$build/kinetra_capture" "$pictures" evo-catch-clip 2> >(grep -v '^MESA' >&2)
     ffmpeg -y -hide_banner -loglevel error -framerate "$(< "$pictures/evo-catch-clip/framerate")" \
         -i "$pictures/evo-catch-clip/frame-%04d.png" -c:v libx264 -preset veryfast -crf 14 -pix_fmt yuv420p \
-        "$KINETRA_FILM_WORK/catch.mp4"
+        -f mp4 "$KINETRA_FILM_WORK/catch.mp4.part"
+    mv "$KINETRA_FILM_WORK/catch.mp4.part" "$KINETRA_FILM_WORK/catch.mp4"
     rm -r "$pictures"
     echo "shot catch" >&2
 fi

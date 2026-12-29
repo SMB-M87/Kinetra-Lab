@@ -116,7 +116,7 @@ def main() -> None:
     drawing = Drawing(json.loads(Path(__file__).with_name("fifty.json").read_text(encoding="utf-8")))
     encoder = subprocess.Popen(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt",
                                 "rgb24", "-s", f"{WIDTH}x{HEIGHT}", "-r", str(RATE), "-i", "-", "-c:v", "libx264",
-                                "-preset", "veryfast", "-crf", "14", "-pix_fmt", "yuv420p", str(output)],
+                                "-preset", "veryfast", "-crf", "14", "-pix_fmt", "yuv420p", "-f", "mp4", str(output)],
                                stdin=subprocess.PIPE)
     for index in range(SECONDS * RATE):
         encoder.stdin.write(drawing.frame(index / RATE).tobytes())

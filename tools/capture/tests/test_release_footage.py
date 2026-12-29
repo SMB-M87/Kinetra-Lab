@@ -274,6 +274,17 @@ done
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.takes()[2:4], ["night", "walk"])
 
+    def test_a_shot_that_breaks_off_leaves_no_film_not_even_the_one_from_before(self):
+        for shot, program in (("walk", "ffmpeg"), ("catch", "ffmpeg"), ("fifty", "drawer")):
+            with self.subTest(shot=shot):
+                whole = (self.home / program).read_text(encoding="utf-8")
+                self.assertEqual(self.footage(shot).returncode, 0)
+                self.assertEqual(self.films(), {shot})
+                (self.home / program).write_text(whole + "[[ ${@: -1} != *.mp4* ]]\n", encoding="utf-8")
+                self.assertNotEqual(self.footage(shot).returncode, 0)
+                self.assertEqual(self.films(), set())
+                (self.home / program).write_text(whole, encoding="utf-8")
+
     def test_a_film_without_the_voices_model_stops_before_anything_is_filmed(self):
         (self.voice() / "kokoro-v1.0.onnx").unlink()
         done = self.footage("voice", script="film.sh")

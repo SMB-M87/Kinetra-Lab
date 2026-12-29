@@ -13,10 +13,10 @@ take() {
     shift 2
     asked "$name" || return 0
     local fifo="$dir/$name.fifo"
-    rm -f "$fifo"
+    rm -f "$fifo" "$dir/$name.mp4"
     mkfifo "$fifo"
     ffmpeg -y -hide_banner -loglevel error -f image2pipe -framerate 30 -vcodec pam -i "$fifo" \
-        -c:v libx264 -preset veryfast -crf 14 -pix_fmt yuv420p "$dir/$name.mp4" &
+        -c:v libx264 -preset veryfast -crf 14 -pix_fmt yuv420p -f mp4 "$dir/$name.mp4.part" &
     local encoder=$!
     if ! EVO_FILM="fps=30 $spec track=$dir/$name.jsonl" EVO_CAMERA="${cameras[$name]:-}" \
         "$bin" "$@" --record "$fifo" > "$dir/$name.log" 2>&1; then
@@ -25,6 +25,7 @@ take() {
         exit 1
     fi
     wait "$encoder"
+    mv "$dir/$name.mp4.part" "$dir/$name.mp4"
     rm "$fifo"
     echo "shot $name" >&2
 }
