@@ -10,7 +10,7 @@ index a71cb8a..7b8eecb 100644
      bool active_{};
      int fps_{30};
      std::vector<Key> zoom_, speed_;
-@@ -58,6 +59,56 @@ class Director {
+@@ -58,6 +59,61 @@ class Director {
          }
          return out;
      }
@@ -40,6 +40,11 @@ index a71cb8a..7b8eecb 100644
 +    static kinetra::Vec2 place(const std::vector<double> &step, std::size_t first) {
 +        return {static_cast<float>(step.at(first)), static_cast<float>(step.at(first + 1))};
 +    }
++    void touch(HandTool tool, kinetra::Vec2 point, std::optional<std::uint32_t> creature = std::nullopt) {
++        if (const auto refusal = app_.touch_refusal(tool, point, creature); !refusal.empty())
++            throw std::runtime_error("EVO_CAMERA: the game refuses the hand: " + refusal);
++        app_.touch(tool, point, creature);
++    }
 +    void move(std::size_t frame, kinetra::SyntheticInput &input) {
 +        if (move_at("free", frame)) {
 +            app_.clear_selection();
@@ -60,14 +65,14 @@ index a71cb8a..7b8eecb 100644
 +        if (const auto *step = move_at("go", frame))
 +            point_ = place(*step, 1);
 +        if (const auto *step = move_at("move", frame))
-+            app_.touch(HandTool::move, place(*step, 2), static_cast<std::uint32_t>(step->at(1)));
++            touch(HandTool::move, place(*step, 2), static_cast<std::uint32_t>(step->at(1)));
 +        if (const auto *step = move_at("flood", frame))
-+            app_.touch(HandTool::flood, place(*step, 1));
++            touch(HandTool::flood, place(*step, 1));
 +    }
      static double eased(const std::vector<Key> &k, double frame, double fallback) {
          if (k.empty())
              return fallback;
-@@ -220,6 +271,7 @@ class Director {
+@@ -220,6 +276,7 @@ class Director {
          if (!text)
              return;
          active_ = true;
@@ -75,7 +80,7 @@ index a71cb8a..7b8eecb 100644
          std::stringstream in(text);
          std::string item;
          while (in >> item) {
-@@ -261,6 +313,7 @@ class Director {
+@@ -261,6 +318,7 @@ class Director {
      void before(std::size_t frame, const kinetra::Camera2D &camera, kinetra::SyntheticInput &input) {
          if (!active_)
              return;

@@ -22,6 +22,7 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32)
                 "ford:test_the_first_stone_comes_over_the_ford_and_starts_a_camp"
                 "village:test_the_village_gets_its_house_field_cart_and_mine_in_one_take"
                 "sixth:test_the_sixth_night_leaves_eight_of_forty_four_with_grazer_942_among_them"
+                "hand:test_the_hand_moves_a_grazer_and_its_flood_puts_out_a_fire"
                 "after:test_everybody_nine_minutes_later_comes_from_grazer_942"
                 "fifty:test_the_drawing_of_fifty_families_has_the_ticks_the_game_gives"
                 "send:test_the_line_that_is_sent_dies_out_in_the_picture")

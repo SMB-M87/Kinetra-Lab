@@ -6,6 +6,7 @@ import os
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -82,12 +83,32 @@ class Take:
         return self.options[:cut]
 
 
+def commanded(options: list[str], commands: list[str]) -> list[dict]:
+    with subprocess.Popen([EVO, *options, "--control-port", "0"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.PIPE, text=True) as game:
+        try:
+            port = next(int(line.split(": ")[1]) for line in game.stderr if line.startswith("Control port: "))
+            with socket.create_connection(("127.0.0.1", port), timeout=1200) as line, line.makefile("rw") as talk:
+                answers = []
+                for command in [*commands, "quit"]:
+                    talk.write(command + "\n")
+                    talk.flush()
+                    answers.append(json.loads(talk.readline()))
+            game.wait(timeout=60)
+        finally:
+            game.kill()
+    return answers[:-1]
+
+
 class Story:
-    def __init__(self, world: list[str], seconds: int):
+    def __init__(self, world: list[str], seconds: int, commands: list[str] | None = None):
         with tempfile.TemporaryDirectory() as directory:
             told = Path(directory) / "told"
-            subprocess.run([EVO, *world, "--seconds", str(seconds), "--observe", str(told)], check=True,
-                           capture_output=True, timeout=1200)
+            if commands is None:
+                subprocess.run([EVO, *world, "--seconds", str(seconds), "--observe", str(told)], check=True,
+                               capture_output=True, timeout=1200)
+            else:
+                self.answers = commanded([*world, "--observe", str(told)], commands)
             for name in ("events", "lineage", "tribes", "camps", "trips"):
                 lines = (told / f"{name}.jsonl").read_text(encoding="utf-8").splitlines()
                 setattr(self, name, [json.loads(line) for line in lines])
@@ -220,6 +241,24 @@ class FilmStory(unittest.TestCase):
         _, *ford = Take("hand").camera["go"][0]
         camps = [(row["x"], row["y"]) for row in story.minute("camps", 21600)]
         self.assertLess(min(math.dist(camp, ford) for camp in camps), 1, "the new camp by the ford")
+
+    def test_the_hand_moves_a_grazer_and_its_flood_puts_out_a_fire(self):
+        take = Take("hand")
+        ((lifted, mover, *there),), ((drowned, *water),) = take.camera["move"], take.camera["flood"]
+        self.assertEqual(take.camera["take"], [[30, mover]], "the camera shows the grazer that is moved")
+        self.assertEqual(take.camera["go"][0][1:], water, "the camera goes where the water comes")
+        zoom = float(take.spec["zoom"].split(":")[1])
+        aside, up = (abs(put - seen) * zoom for put, seen in zip(there, take.at()))
+        self.assertTrue(aside < 900 and up < 500, "it is put down inside the picture of 1920 by 1080")
+        lift, flood = take.ticks[int(lifted) - 1], take.ticks[int(drowned) - 1]
+        story = Story(take.world(), 0, [f"run-to {lift}", f"hand move {mover:g} {there[0]:g} {there[1]:g}",
+                                        f"run-to {flood}", f"hand flood {water[0]:g} {water[1]:g}",
+                                        f"run-to {take.ticks[-1]}"])
+        self.assertEqual([answer for answer in story.answers if not answer["ok"]], [], "the game refuses the hand")
+        self.assertIn(mover, story.living(take.ticks[30]))
+        self.assertIn(mover, story.living(take.ticks[-1]), "it lives on where it was put")
+        out = [tick for tick in story.told("fire_out") if tick > lift]
+        self.assertTrue(out and flood <= out[0] <= flood + 2, "the water puts out a fire at once")
 
     def test_the_village_gets_its_house_field_cart_and_mine_in_one_take(self):
         take = Take("village")
