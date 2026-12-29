@@ -14,7 +14,7 @@ using kinetra::Vec2;
 
 constexpr float least_closest_zoom = 120;
 constexpr float closest_share = 0.6f, creature_share = 0.35f;
-constexpr float camp_share = 0.9f;
+constexpr float camp_share = 0.9f, least_camp_zoom = 10;
 constexpr float light_margin = 3;
 
 float passed(float zoom, float from, float to) {
@@ -30,6 +30,8 @@ std::string_view zoom_level_label(ZoomLevel level) {
     switch (level) {
     case ZoomLevel::world:
         return "WORLD";
+    case ZoomLevel::region:
+        return "REGION";
     case ZoomLevel::camp:
         return "CAMP";
     case ZoomLevel::creature:
@@ -44,14 +46,35 @@ ZoomShares zoom_shares(float pixels_per_unit) {
             .rays = passed(pixels_per_unit, rays_gone_zoom, rays_whole_zoom)};
 }
 
+float body_share(const WorldSettings &settings, float pixels_per_unit) {
+    return passed(settings.creature_radius * pixels_per_unit, bodies_gone_pixels, bodies_whole_pixels);
+}
+
+CreatureShares creature_shares(const World &world, float pixels_per_unit) {
+    if (!world.open_terrain())
+        return {};
+    const float shown = zoom_shares(pixels_per_unit).creatures,
+                body = body_share(world.settings(), pixels_per_unit);
+    return {.dot = shown * (1 - body), .body = shown * body};
+}
+
 float camp_light_reach(bool burns) {
     return burns ? fire_light_pixels : camp_light_pixels + light_margin;
+}
+
+float camp_light_share(const World &world, float pixels_per_unit) {
+    if (!world.open_terrain())
+        return 0;
+    return std::max(zoom_shares(pixels_per_unit).territory,
+                    1 - body_share(world.settings(), pixels_per_unit));
 }
 
 ZoomLevel zoom_level_at(float pixels_per_unit) {
     const auto shares = zoom_shares(pixels_per_unit);
     if (shares.territory >= 0.5f)
         return ZoomLevel::world;
+    if (pixels_per_unit < region_ends_zoom)
+        return ZoomLevel::region;
     return shares.rays >= 0.5f ? ZoomLevel::creature : ZoomLevel::camp;
 }
 
@@ -60,7 +83,7 @@ float closest_zoom(const WorldSettings &settings, Vec2 viewport) {
 }
 
 float camp_zoom(const WorldSettings &settings, Vec2 viewport) {
-    return std::clamp(camp_share * shorter(viewport) / (2 * settings.fire_glow), territory_gone_zoom,
+    return std::clamp(camp_share * shorter(viewport) / (2 * settings.fire_glow), least_camp_zoom,
                       rays_gone_zoom);
 }
 

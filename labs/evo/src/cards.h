@@ -2257,9 +2257,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.zoom.bar",
             "Zoom levels",
-            "Three distances to one world; the lit one is where you are now.",
+            "Four distances to one world; the lit one is where you are now.",
             "A tribe, a camp and a creature each show at their own distance, never all in one look.",
-            "Tap WORLD, then CREATURE, and watch one turn into the other.",
+            "Tap WORLD, then each one below it, and watch one turn into the next.",
             "labs/evo/docs/cards.md#the-levels-of-the-zoom",
         },
         kinetra::ui::ExplainCard{
@@ -2292,6 +2292,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "A line to the nearest thing in each of eight directions, red for a hunter, and one to its goal.",
             "Its brain gets no picture of the world: only short senses like these, and calls it hears.",
             "Follow it past a rock and watch the line grow short.",
+            "labs/evo/docs/cards.md#the-levels-of-the-zoom",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.zoom.region",
+            "REGION",
+            "A tap glides to the camps around the nearest one, each creature a dot in its tribe's color.",
+            "From here you see who lives where, what they built and where they walk.",
+            "Tap it after WORLD and count how many tribes share this ground.",
             "labs/evo/docs/cards.md#the-levels-of-the-zoom",
         },
         kinetra::ui::ExplainCard{

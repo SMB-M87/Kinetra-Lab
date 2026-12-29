@@ -569,6 +569,19 @@ bool creatures_shown(const Application &application, const kinetra::SceneCamera 
     return !application.world().open_terrain() || zoom_shares(eye.camera().pixels_per_unit).creatures > 0;
 }
 
+bool dots_shown(const Application &application, const kinetra::SceneCamera &eye) {
+    return creature_shares(application.world(), eye.camera().pixels_per_unit).dot >= explained_share;
+}
+
+bool bodies_shown(const Application &application, const kinetra::SceneCamera &eye) {
+    return creature_shares(application.world(), eye.camera().pixels_per_unit).body >= explained_share;
+}
+
+kinetra::Vec3 dot_place(const Application &application, const Creature &creature) {
+    return kinetra::at_height(application.drawn(creature).position,
+                              creature_rise(creature, application.world().settings()).top());
+}
+
 bool lands_shown(const Application &application, const kinetra::SceneCamera &eye) {
     return application.world().open_terrain() &&
            zoom_shares(eye.camera().pixels_per_unit).territory >= explained_share;
@@ -578,7 +591,7 @@ const Camp *camp_at(const Application &application, const kinetra::SceneCamera &
     const auto &world = application.world();
     const Vec2 floor = eye.ground(pixel);
     const Camp *nearest = world.camp_for_hand(floor);
-    if (nearest || !lands_shown(application, eye))
+    if (nearest || camp_light_share(world, eye.camera().pixels_per_unit) < explained_share)
         return nearest;
     for (const auto &camp : world.camps()) {
         const float away = kinetra::distance(camp.center, floor);
@@ -614,11 +627,35 @@ struct InWindow {
 };
 }
 
+std::optional<std::uint32_t> dot_at(const Application &application, const kinetra::SceneCamera &eye,
+                                    Vec2 pixel) {
+    if (!dots_shown(application, eye))
+        return std::nullopt;
+    const float radius = eye.camera().world_length(dot_pixels);
+    std::optional<std::uint32_t> found;
+    float nearest = 1;
+    for (const auto &creature : application.world().creatures()) {
+        const auto top = dot_place(application, creature);
+        const auto center = eye.screen(top);
+        if (!center)
+            continue;
+        const float away = kinetra::distance(*center, pixel) / (radius * eye.pixels_per_unit(top));
+        if (away <= nearest) {
+            nearest = away;
+            found = creature.id;
+        }
+    }
+    return found;
+}
+
 std::optional<std::uint32_t> creature_at(const Application &application, TerrainLook &look,
                                          const kinetra::SceneCamera &eye, Vec2 pixel) {
     const Vec2 floor = eye.ground(pixel);
     if (!kinetra::ui::Rect{{}, eye.camera().viewport}.contains(pixel))
         return application.creature_near(floor);
+    if (const auto dot = dot_at(application, eye, pixel))
+        return dot;
+    const bool with_bodies = bodies_shown(application, eye);
     const auto near = [&] {
         return application.creature_near(floor, [&](const Creature &creature) {
             return center_in_window(application, eye, creature).has_value();
@@ -627,7 +664,7 @@ std::optional<std::uint32_t> creature_at(const Application &application, Terrain
     if (eye.view().mode == kinetra::ViewMode::flat) {
         const Creature *clicked = nullptr;
         for (const auto &creature : application.world().creatures())
-            if (on_body(application, eye, pixel, creature) &&
+            if (with_bodies && on_body(application, eye, pixel, creature) &&
                 (!clicked ||
                  kinetra::distance(creature.position, floor) < kinetra::distance(clicked->position, floor)))
                 clicked = &creature;
@@ -646,6 +683,8 @@ std::optional<std::uint32_t> creature_at(const Application &application, Terrain
     for (const auto &part : camp_parts(world, CampLook::standing))
         add(part, {std::nullopt, hides(part.kind)});
     for (const auto &creature : world.creatures()) {
+        if (!with_bodies)
+            break;
         const auto shape = creature_shape(application, creature);
         add(shape, {creature.id});
         for (const auto &part : belongings(creature, shape, CampLook::standing))
