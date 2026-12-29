@@ -50,7 +50,7 @@ A film must be, byte for byte, the GIF of what the window showed. It has one pic
 
 One tap must show [the whole explored land](Evo-window-zoom), in a small window and a large one, and a creature up close must fill more than half of the view. [zoom_levels_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/zoom_levels_tests.cpp) checks this without a window. It also holds that no spot belongs to two tribes, that a line ends where the sense feels something, and that a tap on WORLD leaves a paused world as it was.
 
-[zoom_bar_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/zoom_bar_tests.cpp) plays the bar by mouse and by finger. It must lie free of every panel, no press may fall through it, and from afar no click may pick a creature that is not drawn. Up close it holds that [the brain on a creature's body](Evo-window-zoom-brain) lies whole inside that body, with a card for each neuron, and that no name, word, load or spark covers it.
+[zoom_bar_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/zoom_bar_tests.cpp) plays the bar by mouse and by finger. It must lie free of every panel, no press may fall through it, and from afar no click may pick a creature that is not drawn. Up close it holds that [the brain on a creature's body](Evo-window-zoom-brain) lies whole inside that body, with a card for each neuron, and that no name, word, load or spark covers it. [The plate](Evo-window-zoom#who-it-is) must lie in the window and under no panel, and at every zoom a named creature has its name exactly once.
 
 ## Everything has a card
 
