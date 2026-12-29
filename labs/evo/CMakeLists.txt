@@ -84,6 +84,10 @@ endif()
 if(BUILD_TESTING)
     add_test(NAME kinetra_evo_world_check COMMAND kinetra_evo_world_check)
     set_tests_properties(kinetra_evo_world_check PROPERTIES LABELS unit TIMEOUT 300)
+    if(KINETRA_LAB_COVERAGE)
+        set_target_properties(kinetra_evo_tests kinetra_evo_record_tests kinetra_evo_bench_adapter_tests
+            kinetra_evo_world_check PROPERTIES EXCLUDE_FROM_ALL ON)
+    endif()
 endif()
 add_executable(kinetra_evo src/main.cpp)
 target_link_libraries(kinetra_evo PRIVATE kinetra_evo_school kinetra_evo_saves kinetra_lab kinetra_lab_storage
