@@ -423,13 +423,13 @@ TEST_CASE("the hand scatters food where it is asked, also while paused, and the 
 }
 
 TEST_CASE("one table says which tools work on what was clicked: FOOD anywhere, WOOD and STONE at a camp, and "
-          "in LAB DROUGHT and HUNTERS on the ground and FIRE at a camp (#628, #694, #1201, #1202)") {
+          "in LAB FLOOD, DROUGHT and HUNTERS on the ground and FIRE at a camp (#628, #694, #1201, #1202)") {
     using evo::HandTarget;
     using evo::HandTool;
     using Tools = std::vector<HandTool>;
     CHECK(evo::tools_for(HandTarget::ground, false) == Tools{HandTool::food});
     CHECK(evo::tools_for(HandTarget::ground, true) ==
-          Tools{HandTool::food, HandTool::drought, HandTool::hunters});
+          Tools{HandTool::food, HandTool::flood, HandTool::drought, HandTool::hunters});
     CHECK(evo::tools_for(HandTarget::camp, false) == Tools{HandTool::food, HandTool::wood, HandTool::stone});
     CHECK(evo::tools_for(HandTarget::camp, true) ==
           Tools{HandTool::food, HandTool::wood, HandTool::stone, HandTool::fire});
@@ -446,6 +446,7 @@ TEST_CASE("one table says which tools work on what was clicked: FOOD anywhere, W
     CHECK(evo::hand_tool_label(HandTool::wood) == "WOOD");
     CHECK(evo::hand_tool_label(HandTool::fire) == "FIRE");
     CHECK(evo::hand_tool_label(HandTool::stone) == "STONE");
+    CHECK(evo::hand_tool_label(HandTool::flood) == "FLOOD");
     CHECK(evo::hand_tool_label(HandTool::drought) == "DROUGHT");
     CHECK(evo::hand_tool_label(HandTool::hunters) == "HUNTERS");
 }
@@ -459,8 +460,8 @@ std::vector<evo::HandTool> available(const evo::Application &application) {
 }
 
 const std::vector<evo::HandTool> play{evo::HandTool::food, evo::HandTool::wood, evo::HandTool::stone},
-    no_camps{evo::HandTool::food, evo::HandTool::drought},
-    with_hunters{evo::HandTool::food, evo::HandTool::drought, evo::HandTool::hunters},
+    no_camps{evo::HandTool::food, evo::HandTool::flood, evo::HandTool::drought},
+    with_hunters{evo::HandTool::food, evo::HandTool::flood, evo::HandTool::drought, evo::HandTool::hunters},
     all{evo::hand_tools.begin(), evo::hand_tools.end()};
 }
 
@@ -494,7 +495,8 @@ TEST_CASE("the hand drops FOOD everywhere, and lights a FIRE in LAB only in a se
     settling.advance(0, {}, camera);
     settling.time().set_paused(true);
     REQUIRE(available(settling) == std::vector{evo::HandTool::food, evo::HandTool::wood, evo::HandTool::stone,
-                                               evo::HandTool::fire, evo::HandTool::drought});
+                                               evo::HandTool::fire, evo::HandTool::flood,
+                                               evo::HandTool::drought});
     const auto &world = settling.world();
     const auto cold =
         std::ranges::find_if(world.camps(), [](const evo::Camp &camp) { return camp.hearth && !camp.fire; });

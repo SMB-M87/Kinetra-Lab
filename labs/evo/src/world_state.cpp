@@ -146,8 +146,8 @@ template <class Counts, class Visit> void each_count(Counts &tally, bool with_ha
     auto &[births, starved, aged, eaten, caught, rescued, stones_collected, wedges_crafted, wedges_used,
            useful_wedges, gathered, delivered, tries, found, fires_lit, huts, fields, carts, sown, ripened,
            kilns, smelted, engines, engine_sown, smothered, mines, mined, scattered, hand_fires, hand_stones,
-           hand_wood, droughts, hand_hunters, nights, night_hunters, crossings, newcomers, stores, hauls,
-           hauled, to_kin, to_friends] = tally;
+           hand_wood, droughts, floods, hand_hunters, nights, night_hunters, crossings, newcomers, stores,
+           hauls, hauled, to_kin, to_friends] = tally;
     static_cast<void>(newcomers);
     static_cast<void>(stores);
     static_cast<void>(hauls);
@@ -160,6 +160,7 @@ template <class Counts, class Visit> void each_count(Counts &tally, bool with_ha
     static_cast<void>(hand_stones);
     static_cast<void>(hand_wood);
     static_cast<void>(droughts);
+    static_cast<void>(floods);
     static_cast<void>(hand_hunters);
     for (auto *count :
          {&births,         &starved,     &aged,          &eaten,     &caught,    &rescued, &stones_collected,
@@ -175,11 +176,13 @@ template <class Counts, class Visit> void each_hand_count(Counts &tally, Visit v
     visit(std::string_view("stones"), tally.hand_stones);
     visit(std::string_view("wood"), tally.hand_wood);
     visit(std::string_view("droughts"), tally.droughts);
+    visit(std::string_view("floods"), tally.floods);
     visit(std::string_view("hunters"), tally.hand_hunters);
     visit(std::string_view("newcomers"), tally.newcomers);
 }
 
-constexpr std::string_view drought_key = "drought_ticks", arrival_key = "newcomer_";
+constexpr std::string_view drought_key = "drought_ticks", flood_key = "flood_ticks",
+                           arrival_key = "newcomer_";
 
 constexpr std::string_view night_first_key = "night_first", night_pack_key = "night_pack";
 
@@ -1340,7 +1343,7 @@ void World::write(std::ostream &out, bool as_shown) const {
     const bool with_bonds = settings_.bonds.on;
     const bool with_rules =
         with_bonds || with_layers || has_regions() || rules_ != own || !tick_.all_enabled() || pack_by_day;
-    const bool with_hand = with_rules || with_hand_counts(tally_) || drought_ticks_ > 0;
+    const bool with_hand = with_rules || with_hand_counts(tally_) || drought_ticks_ > 0 || flood_;
     const bool with_pack = with_hand && (night() || pack_by_day);
     const bool with_genes = with_hand || flow || minds || bodies || !std::ranges::all_of(founders_, plain) ||
                             !std::ranges::all_of(creatures_, plain) ||
@@ -1406,6 +1409,8 @@ void World::write(std::ostream &out, bool as_shown) const {
         });
         if (drought_ticks_ > 0)
             hand.word(drought_key).whole(drought_ticks_);
+        if (flood_)
+            hand.word(flood_key).whole(flood_->ticks_left).point(flood_->center);
         if (with_pack)
             hand.word(night_first_key).whole(night_first_).word(night_pack_key).whole(night_pack_);
         for (std::size_t slot = 0; slot < arrivals_.size(); ++slot)
@@ -1629,6 +1634,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
             counts.refuse("exceeds all fires lit");
     }
     std::uint64_t drought_ticks = 0;
+    std::optional<Flood> flood;
     std::optional<std::uint32_t> night_first, night_pack;
     Arrivals arrivals;
     if (version >= hand_version) {
@@ -1640,6 +1646,14 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
             bool known = key == drought_key;
             if (known)
                 drought_ticks = hand.whole(most64);
+            if (key == flood_key) {
+                known = true;
+                const auto ticks_left = hand.whole(most64);
+                flood =
+                    Flood{.center = hand.point(), .radius = settings.flood_radius, .ticks_left = ticks_left};
+                if (ticks_left == 0)
+                    hand.refuse("holds a flood that is over");
+            }
             if (key == night_first_key || key == night_pack_key) {
                 known = true;
                 (key == night_first_key ? night_first : night_pack) =
@@ -1668,6 +1682,8 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         }
         if (drought_ticks > 0 && tally.droughts == 0)
             hand.refuse("holds a drought that no hand started");
+        if (flood && tally.floods == 0)
+            hand.refuse("holds a flood that no hand started");
         if (night_first.has_value() != night_pack.has_value())
             hand.refuse("names a pack of the night without its first hunter or its size");
         if ((tally.newcomers > 0) !=
@@ -1888,6 +1904,7 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
     world.next_patch_ = next_patch;
     world.food_due_ = food_due;
     world.drought_ticks_ = drought_ticks;
+    world.flood_ = flood;
     world.material_due_ = material_due;
     world.material_turns_ = material_turns;
     world.rescue_due_ = rescue_due;
@@ -1904,6 +1921,8 @@ World World::restored(std::istream &in, const WorldSettings &rules) {
         for (const auto &cell : cells)
             world.open_->explore(cell);
     }
+    if (flood && !world.flood_reaches(flood->center))
+        record::refuse(kind, "its flood lies outside the world");
     world.rocks_ = std::move(rocks);
     world.walls_ = std::move(walls);
     if (settings.habitat == Habitat::river)

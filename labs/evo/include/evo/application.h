@@ -147,6 +147,8 @@ class Application {
     const HandCharges &charges() const { return charges_; }
     std::string drought_countdown() const;
     std::uint64_t drought_seconds() const;
+    std::string flood_countdown() const;
+    std::uint64_t flood_seconds() const;
     std::vector<std::pair<HandTool, std::uint64_t>> touched() const;
     double update_rate() const { return update_rate_.rate(); }
     double set_rate() const { return static_cast<double>(ups) * speed(); }

@@ -474,6 +474,13 @@ why: A wall hides food from sight and splits the world into corridors.
 try: Turn on TERRAIN in LAYERS to see every wall's outline.
 ```
 
+```card id=evo.object.flood
+title: Flood
+what: Water the hand let in: creatures stay out and food under it is out of reach.
+why: Whoever stood here was washed to the edge. A camp in it loses its fire but not its stock.
+try: Follow a creature that wants to cross and see it go round.
+```
+
 ```card id=evo.object.river
 title: River
 what: Water three bodies wide: no creature can cross it but at a ford.
@@ -932,9 +939,9 @@ try: Find the camp's flame on the meadow.
 
 ```card id=evo.chronicle.fire_out
 title: Fire lost
-what: A camp's fire burned its last wood and went out.
+what: A camp's fire went out: it burned its last wood, or a flood came over it.
 why: Fires need feeding; a lost fire stalls the camp until it burns again.
-try: Watch the camp's wood pile before its fire goes out.
+try: Watch the camp's wood pile before its fire goes out, or flood a camp that burns.
 ```
 
 ```card id=evo.chronicle.built
@@ -1079,7 +1086,7 @@ try: Rest the pointer on a creature, a part of the statistics or a button.
 
 ## The hand
 
-The hand works from a menu beside what was clicked: the ground, a camp or a creature. It lists the tools that work there: in PLAY FOOD anywhere, and WOOD and STONE at a camp; in LAB also DROUGHT and HUNTERS on the ground and FIRE at a camp. FOOD, WOOD and STONE hold three charges each, which refill.
+The hand works from a menu beside what was clicked: the ground, a camp or a creature. It lists the tools that work there: in PLAY FOOD anywhere, and WOOD and STONE at a camp; in LAB also FLOOD, DROUGHT and HUNTERS on the ground and FIRE at a camp. FOOD, WOOD and STONE hold three charges each, which refill.
 
 ```card id=evo.hand.menu
 title: The hand
@@ -1116,6 +1123,13 @@ why: The hand gives the first fuel; after that the camp burns its own wood.
 try: In ONE LINE's LAB, click a camp with a cold hearth and choose FIRE.
 ```
 
+```card id=evo.hand.flood
+title: Flood
+what: Water closes a round of 6 units for a minute: nobody enters, nothing grows. LAB alone has it.
+why: It acts like a rock that comes and goes, so you can cut a way off. Nobody drowns.
+try: Flood the ground between two camps and watch the creatures go round.
+```
+
 ```card id=evo.hand.drought
 title: Drought
 what: Halves the wild growth for a minute, everywhere. LAB alone has it.
@@ -1135,6 +1149,13 @@ title: Hunters, dimmed
 what: Dimmed here: this world has no hunter to release. It was stored without a hunter founder.
 why: The hand releases copies of the world's hunter founder, or of one the program schooled.
 try: Start ONE LINE from the launcher: there, in LAB, HUNTERS releases a pack of three.
+```
+
+```card id=evo.hand.flood_countdown
+title: Flood
+what: The seconds left of the flood the hand started.
+why: When it falls, the food under it lies there again and a camp in it can light its fire.
+try: Watch who comes back first when it reaches zero.
 ```
 
 ```card id=evo.hand.drought_countdown
@@ -1385,7 +1406,7 @@ try: Follow it past a rock and watch the line grow short.
 
 ## The LAB view
 
-PLAY and LAB are two views of one world, switched in the top row: the switch moves neither the time, the world, the camera, the followed creature nor the hand's charges. LAB adds the SEE row, the panel of the followed creature, the world's four rules behind RULES and the tools FIRE, DROUGHT and HUNTERS. On a phone the rules, the statistics and the creature's panel share one sheet at the bottom: opening one takes the place of another. On a desktop the rules stand at the top left from the start and step aside only where the window has no room for both. In a window too narrow for a readable ladder beside the switch, the ladder takes a second row, and SEE becomes a strip under it that scrolls sideways.
+PLAY and LAB are two views of one world, switched in the top row: the switch moves neither the time, the world, the camera, the followed creature nor the hand's charges. LAB adds the SEE row, the panel of the followed creature, the world's four rules behind RULES and the tools FIRE, FLOOD, DROUGHT and HUNTERS. On a phone the rules, the statistics and the creature's panel share one sheet at the bottom: opening one takes the place of another. On a desktop the rules stand at the top left from the start and step aside only where the window has no room for both. In a window too narrow for a readable ladder beside the switch, the ladder takes a second row, and SEE becomes a strip under it that scrolls sideways.
 
 ```card id=evo.lab.play
 title: PLAY
@@ -1396,7 +1417,7 @@ try: Switch to LAB and back while the world runs: nobody notices.
 
 ```card id=evo.lab.lab
 title: LAB
-what: The view to look closer: what creatures sense and think, six tools and the RULES.
+what: The view to look closer: what creatures sense and think, seven tools and the RULES.
 why: The world is the same one, at the same moment; only what you see of it changes.
 try: Switch to LAB and tap a creature.
 ```
@@ -1926,6 +1947,13 @@ title: Rescue
 what: Lets founders return when a kind has almost died out.
 why: It keeps a young world going until its children feed themselves.
 try: Switch it off to see whether a tribe survives on its own.
+```
+
+```card id=evo.system.count_flood
+title: Count flood
+what: Counts down the seconds of a flood.
+why: A flood falls when its time is up; without this step it stays.
+try: Start a FLOOD in LAB, then switch this off.
 ```
 
 ```card id=evo.system.count_drought

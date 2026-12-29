@@ -604,10 +604,10 @@ TEST_CASE(
 TEST_CASE(
     "on a low phone in LAB, where a creature's panel leaves no room for both, the bar of levels gives way "
     "to the hand's menu and comes back when it closes (#694, #630)") {
-    Play play(evo::stored_open_world(), {844, 390});
+    Play play(evo::stored_open_world(), {932, 430});
     play.application().set_view(evo::View::lab);
     play.application().rules_open = play.application().map_folded = false;
-    const Vec2 place{700, 100};
+    const Vec2 place{700, 80};
     const auto stands = play.application().world().camps().front().center;
     set_hands(play, true, stands);
     play.application().follow(play.application().world().creatures()[0].id);
@@ -915,4 +915,42 @@ TEST_CASE(
             CHECK(play.camera.pixels_per_unit == evo::region_zoom);
             CHECK(play.level() == evo::ZoomLevel::region);
         }
+}
+
+TEST_CASE(
+    "at REGION in LAB the menu of the ground holds FLOOD, whole in the window, and the water has its card "
+    "there (#694, #630)") {
+    for (const auto &[viewport, touch] : hand_screens) {
+        CAPTURE(viewport.x);
+        Play play(evo::stored_open_world(), viewport);
+        auto &application = play.application();
+        application.set_view(evo::View::lab);
+        application.rules_open = false;
+        const auto camp = application.world().camps().front().center;
+        const Vec2 ground = camp + Vec2{0, application.world().settings().camp_radius + 2};
+        set_hands(play, touch, camp);
+        play.camera.pixels_per_unit = evo::region_zoom;
+        play.frames(1);
+        const auto card = [&] {
+            const auto *top = kinetra::ui::explained_at(play.session->explained(),
+                                                        play.camera.world_to_screen(ground), play.camera);
+            return top ? top->card : std::string();
+        };
+        CHECK(card() != "evo.object.flood");
+        evo::testing::open_hand(*play.session, play.input, play.camera, play.camera.world_to_screen(ground));
+        const auto menu = play.rect("evo.hand.menu"), line = play.rect("evo.hand.flood");
+        REQUIRE(menu);
+        REQUIRE(line);
+        CHECK(menu->left() >= 0);
+        CHECK(menu->top() >= 0);
+        CHECK(menu->right() <= viewport.x);
+        CHECK(menu->bottom() <= viewport.y);
+        for (int press = 0; press < (touch ? 2 : 1); ++press)
+            evo::testing::press_line(*play.session, play.input, play.camera, "evo.hand.flood");
+        REQUIRE(application.world().flood());
+        CHECK(kinetra::distance(application.world().flood()->center, ground) < 0.5f);
+        play.frames(1);
+        CHECK(play.level() == evo::ZoomLevel::region);
+        CHECK(card() == "evo.object.flood");
+    }
 }

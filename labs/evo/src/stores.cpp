@@ -60,7 +60,7 @@ std::optional<World::Load> World::load_to_haul(const Camp &giver) const {
         int least = 0;
         for (std::size_t index = 0; index < camps_.size(); ++index) {
             const auto &camp = camps_[index];
-            if (&camp == &giver || camp.tribe != giver.tribe || !takes(camp, kind) ||
+            if (&camp == &giver || camp.tribe != giver.tribe || !takes(camp, kind) || flooded(camp.center) ||
                 2 * camp.stock[kind] >= held ||
                 kinetra::distance(camp.center, giver.center) > settings_.stores.haul_reach ||
                 walled_off(giver.center, camp.center))
@@ -106,13 +106,16 @@ std::optional<std::size_t> World::haul_end(const Creature &creature) const {
         if (camp.tribe != creature.tribe || !has_room)
             continue;
         if (camp.center == creature.haul->from) {
-            giver = index;
+            if (!flooded(camp.center) || creature.haul->to == camp.center)
+                giver = index;
             continue;
         }
         if (walled_off(creature.position, camp.center))
             continue;
         if (camp.center == creature.haul->to)
             return index;
+        if (flooded(camp.center))
+            continue;
         if (!nearest || kinetra::distance(camp.center, creature.position) <
                             kinetra::distance(camps_[*nearest].center, creature.position))
             nearest = index;

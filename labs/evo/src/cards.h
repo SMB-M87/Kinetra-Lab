@@ -337,9 +337,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.chronicle.fire_out",
             "Fire lost",
-            "A camp's fire burned its last wood and went out.",
+            "A camp's fire went out: it burned its last wood, or a flood came over it.",
             "Fires need feeding; a lost fire stalls the camp until it burns again.",
-            "Watch the camp's wood pile before its fire goes out.",
+            "Watch the camp's wood pile before its fire goes out, or flood a camp that burns.",
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
@@ -644,6 +644,22 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Lights the camp's cold hearth; dim while the fire burns or no hearth stands. LAB alone has it.",
             "The hand gives the first fuel; after that the camp burns its own wood.",
             "In ONE LINE's LAB, click a camp with a cold hearth and choose FIRE.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hand.flood",
+            "Flood",
+            "Water closes a round of 6 units for a minute: nobody enters, nothing grows. LAB alone has it.",
+            "It acts like a rock that comes and goes, so you can cut a way off. Nobody drowns.",
+            "Flood the ground between two camps and watch the creatures go round.",
+            "labs/evo/docs/cards.md#the-hand",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.hand.flood_countdown",
+            "Flood",
+            "The seconds left of the flood the hand started.",
+            "When it falls, the food under it lies there again and a camp in it can light its fire.",
+            "Watch who comes back first when it reaches zero.",
             "labs/evo/docs/cards.md#the-hand",
         },
         kinetra::ui::ExplainCard{
@@ -1137,7 +1153,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.lab.lab",
             "LAB",
-            "The view to look closer: what creatures sense and think, six tools and the RULES.",
+            "The view to look closer: what creatures sense and think, seven tools and the RULES.",
             "The world is the same one, at the same moment; only what you see of it changes.",
             "Switch to LAB and tap a creature.",
             "labs/evo/docs/cards.md#the-lab-view",
@@ -1671,6 +1687,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-lab-view",
         },
         kinetra::ui::ExplainCard{
+            "evo.object.flood",
+            "Flood",
+            "Water the hand let in: creatures stay out and food under it is out of reach.",
+            "Whoever stood here was washed to the edge. A camp in it loses its fire but not its stock.",
+            "Follow a creature that wants to cross and see it go round.",
+            "labs/evo/docs/cards.md#the-objects",
+        },
+        kinetra::ui::ExplainCard{
             "evo.object.food",
             "Food",
             "A piece of food: a grazer that touches it eats it and gains energy.",
@@ -2180,6 +2204,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "Counts down the seconds of a drought.",
             "A drought ends when its time is up; without this step it stays.",
             "Start a DROUGHT in LAB, then switch this off.",
+            "labs/evo/docs/cards.md#the-debug-menu",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.system.count_flood",
+            "Count flood",
+            "Counts down the seconds of a flood.",
+            "A flood falls when its time is up; without this step it stays.",
+            "Start a FLOOD in LAB, then switch this off.",
             "labs/evo/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{

@@ -115,6 +115,7 @@ struct PlantMark {
     static constexpr std::uint8_t sown = 2;
     static constexpr std::uint8_t engine = 4;
     static constexpr std::uint8_t smoke = 8;
+    static constexpr std::uint8_t water = 16;
 
     kinetra::Vec2 center;
     float radius{};
@@ -182,6 +183,9 @@ class Plants {
     bool can_bear(const PlantBlock &block, std::size_t index) const;
     Place place_of(kinetra::Vec2 point) const;
     template <class Visit> void each_in(kinetra::Vec2 center, float radius, Visit visit);
+    template <class Visit>
+    void each_in_block(std::size_t number, kinetra::Vec2 center, float radius, Visit visit);
+    void mark_block(std::size_t number);
 
     FlowSettings flow_;
     int ticks_per_second_{};

@@ -124,7 +124,10 @@ std::vector<Rect> panel_places(const Application &application, const kinetra::Sc
         taken.push_back(overlay_legend_rect(application, theme, viewport, rows, controls));
     if (const float below = top_right_bottom(application, viewport); below > 0) {
         const float graph = application.frame_times ? kinetra::FrameTimeGraph::width + 4 : 0.f;
-        const float width = 12 + std::max(graph, kinetra::text_width(application.drought_countdown()));
+        float text = 0;
+        for (const auto &countdown : countdowns(application))
+            text = std::max(text, kinetra::text_width(countdown.text));
+        const float width = 12 + std::max(graph, text);
         taken.push_back({{viewport.x - width, 0}, {width, below}});
     }
     return taken;

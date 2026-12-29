@@ -23,8 +23,9 @@ inline constexpr std::array<kinetra::SystemSwitch, World::TickPipeline::size> ti
     {"GROW MATERIALS", 11},
     {"RESCUE", 12},
     {"COUNT DROUGHT", 13},
-    {"ADVANCE CLOCK", 14, false},
-    {"TURN NIGHT", 15},
+    {"COUNT FLOOD", 14},
+    {"ADVANCE CLOCK", 15, false},
+    {"TURN NIGHT", 16},
 }};
 
 }

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <set>
 #include <stdexcept>
@@ -16,16 +17,16 @@ namespace evo {
 namespace {
 constexpr float forgotten = 0.01f;
 constexpr float squares_ahead = 2;
-constexpr std::size_t turns_a_side = 4;
+constexpr std::size_t turns_a_side = 4, turns_round_water = 8;
 constexpr float widest_turn = kinetra::half_turn * 50 / 180;
 constexpr auto place_of = [](const RoadSquare &square) { return square.place(); };
 constexpr float neighboring = 1.5f, pieces_a_square = 8;
 
-using Turns = std::array<kinetra::Vec2, 2 * turns_a_side>;
+using Turns = std::array<kinetra::Vec2, 2 * turns_round_water>;
 
 Turns turns_from_the_straight_line() {
     Turns turns;
-    for (std::size_t at = 0; at < turns_a_side; ++at) {
+    for (std::size_t at = 0; at < turns_round_water; ++at) {
         const auto turn =
             kinetra::unit_vector(widest_turn * static_cast<float>(at + 1) / static_cast<float>(turns_a_side));
         turns[2 * at] = turn;
@@ -84,11 +85,13 @@ float Roads::worn(kinetra::Vec2 point) const {
     return found != state_.squares.end() && found->place() == place ? found->wear : 0.f;
 }
 
-kinetra::Vec2 Roads::aim(kinetra::Vec2 from, kinetra::Vec2 camp, const Blocked &blocked) const {
+kinetra::Vec2 Roads::aim(kinetra::Vec2 from, kinetra::Vec2 camp, const Blocked &blocked,
+                         const Blocked &under_water) const {
     static const Turns turns = turns_from_the_straight_line();
     const auto way = camp - from;
     const float away = kinetra::length(way);
-    if (state_.squares.empty() || !(away > settings_.camp_edge))
+    const bool cut_off = under_water && away > 0 && under_water(from, camp);
+    if (!cut_off && (state_.squares.empty() || !(away > settings_.camp_edge)))
         return camp;
     const auto ahead = way / away;
     const auto looked_at = [&](kinetra::Vec2 turn) {
@@ -96,15 +99,18 @@ kinetra::Vec2 Roads::aim(kinetra::Vec2 from, kinetra::Vec2 camp, const Blocked &
     };
     const auto worth = [&](kinetra::Vec2 turn) {
         const float detour = 1 - turn.x;
-        return std::min(worn(looked_at(turn)) / settings_.most_counted, 1.f) - detour;
+        return cut_off ? -detour : std::min(worn(looked_at(turn)) / settings_.most_counted, 1.f) - detour;
+    };
+    const auto dry = [&](kinetra::Vec2 turn) {
+        return !under_water || !under_water(from, from + to_world(turn, ahead) * away);
     };
     std::optional<kinetra::Vec2> chosen;
-    float most = worth({1, 0});
-    for (const auto turn : turns) {
+    float most = cut_off ? -std::numeric_limits<float>::infinity() : worth({1, 0});
+    for (const auto turn : std::span(turns).first(2 * (cut_off ? turns_round_water : turns_a_side))) {
         if (most >= turn.x)
             break;
         const float value = worth(turn);
-        if (value > most && !blocked(from, looked_at(turn))) {
+        if (value > most && !blocked(from, looked_at(turn)) && dry(turn)) {
             chosen = turn;
             most = value;
         }
