@@ -20,7 +20,7 @@ Evo answers some questions and raises more. This page collects those that nobody
 
 **Work pays the tribe, not the worker.** So lines slowly grow lazier. What would make work pay the one who does it? A share of what it brings, a hut of its own, or a field that feeds the sower's family first are ideas nobody has tried. Letting creatures choose a mate [was not enough](Evo-findings-bonds).
 
-**From the maze and the rift nothing is built after the first fire** unless you help, because stone lies only [across the river](Evo-findings-line#one-line-in-the-large-world). How much a player's hand changes that has not been measured.
+**From the maze and the rift almost nothing is built after the first fire** unless you help, because stone lies only [across the river](Evo-findings-line#one-line-in-the-large-world). How much a player's hand changes that has not been measured.
 
 **Huts and carts hardly show in the numbers.** A hut shelters only 1.5 units around it, while a fire shelters the whole camp, so a hut matters only when the fire is out. A cart fetches from farther away, but wood and stone are not scarce nearby. Both may come into their own where walks are long.
 
@@ -36,7 +36,7 @@ Two situations can hold a camp back. Among rocks there may be no free place left
 
 The exam of the schools does not show what one habitat teaches that another does not: graduates of the maze and of the meadow do about equally well in both. Nor does it show who can found a family: some graduates win every duel and yet [starve when they start alone](Evo-findings-schools#a-founder-from-the-places-own-school). Why is not known.
 
-The world of the release does not keep its four tribes in balance. On most seeds one school's line owns it within half an hour. Food that only some can reach, or regions far apart, might let several lines live side by side.
+The world of the release does not keep its four tribes in balance. On most seeds [the rift's line owns it](Evo-findings-tribes) within half an hour. Under a [closed ecology](Evo-findings-options#flow) several lines still lived side by side after two hours on three seeds of eight. Food that only some can reach, or regions far apart, might let several lines live side by side.
 
 ## Hunters and calls
 

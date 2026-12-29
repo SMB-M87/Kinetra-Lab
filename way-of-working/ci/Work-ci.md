@@ -59,7 +59,7 @@ They are in [.github/workflows](https://github.com/SMB-M87/Kinetra-Lab/tree/main
 | `alert-mirror.yml` | Daily, and after an analysis | [Makes issues of security warnings](Work-ci-housekeeping#security-warnings-as-issues) |
 | `prune-branches.yml` | Weekly | [Removes unused branches](Work-ci-housekeeping#empty-branches) |
 | `discussion.yml` | By hand | [Posts for an agent](Work-ci-housekeeping#posting-in-discussions) |
-| `evo-acts.yml` | By hand | [Measures what Evo's creatures do for each other](Work-ci-housekeeping#measuring-evos-acts) |
+| `evo-acts.yml` | By hand | [Measures what Evo's creatures do for each other, or any experiment files](Work-ci-housekeeping#measuring-evos-acts) |
 | `dotio-agent.yml` | By hand | [Trains the agent that plays Dotio](Work-ci-housekeeping#training-dotios-agent) |
 
 ## Rules for every workflow

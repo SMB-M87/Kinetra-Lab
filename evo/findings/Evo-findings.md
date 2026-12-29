@@ -47,11 +47,13 @@ A few words return on every page:
 - A **control** is the same world with one thing left out.
 - ***g*** is the size of an effect compared with how much the seeds differ. Around 0 is nothing; beyond 0.5 either way is worth a look.
 
-**Mind the date.** On 2026-12-09 creatures got bodies with momentum. Before that they glided. The measurements of schools, hunters, calls, crafts and diligence from the days before still show the right relations, but today's numbers differ: hunters catch a third less, and the first engine comes some four minutes later. The options, the mines, one line, the night, the river, two parents and the speed table were measured with bodies or compare both.
+**Mind the date.** On 2026-12-09 creatures got bodies with momentum. Before that they glided. The measurements of schools, hunters, calls, crafts and diligence from the days before still show the right relations, but today's numbers differ: hunters catch almost half less, and the first engine comes some four minutes later. The options, the mines, one line, the night, the river, two parents and the speed table were measured with bodies or compare both.
 
 ## Schools and evolution
 
 Creatures learn by imitating agents of the other labs, and after that by evolving in a habitat. Both work. Graduates of a habitat win nearly all duels against the pupils they began as, except in the open world, where they win 38 of 48. Whether a graduate can found a family alone is another matter, and its exam does not show it. Copying a neighbor helps only beginners. [Is school worth it?](Evo-findings-schools)
+
+In the world of the release four schools' tribes start together, and after two hours one is left. On six or seven of eight seeds it is the rift's. In peace it is ahead after two minutes. [Which tribe lasts](Evo-findings-tribes)
 
 ## Hunters and calls
 
@@ -63,7 +65,7 @@ Fire protects, fields feed a tenth more, huts and carts hardly show, and engines
 
 ## One line, its nights and the river
 
-Evo opens on one founder. With ordinary food its family had some 170 members by minute four; the sparse meadow brings that to about ten, with a fire before the first night. In the large world most families reach a field from the meadow and the river, and none from the maze and the rift. [How fast one line grows](Evo-findings-line)
+Evo opens on one founder. With ordinary food its family had some 170 members by minute four; the sparse meadow brings that to about ten, with a fire before the first night. In the large world three in four families reach a field from the meadow and the river, and hardly any from the maze and the rift. [How fast one line grows](Evo-findings-line)
 
 The first night takes few, the second is the test, and without the shelter of a fire three lines in ten die in it. [What the night does to one line](Evo-findings-night)
 

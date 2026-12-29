@@ -10,6 +10,7 @@ In Evo a child is about as hard-working as its parent, give or take a small rand
 - [What is measured](#what-is-measured)
 - [How to read a finding](#how-to-read-a-finding)
 - [What it writes](#what-it-writes)
+- [Sharing a batch between machines](#sharing-a-batch-between-machines)
 - [The ground and the seasons](#the-ground-and-the-seasons)
 - [Carcasses and growth](#carcasses-and-growth)
 - [Roads and stores](#roads-and-stores)
@@ -31,7 +32,7 @@ tools/evo_observe/experiments.py --output /tmp/findings tools/evo_observe/exampl
 
 The option `--drift 0` takes the random step away. Evo runs this world on eight seeds, two simulated hours each. Then it does the same for the *control*, the world to compare with, here the released one. The script writes for every measure the average of both, how sure that average is, and how large the difference is.
 
-You may give several files at once. If two of them need the same runs, those are played only once.
+You may give several files at once, or a folder of them. If two files need the same runs, those are played only once. Two experiments of the same name are refused, because the findings tell them apart by name.
 
 ## The experiment file
 
@@ -100,11 +101,22 @@ The formulas are in [distill.py](https://github.com/SMB-M87/Kinetra-Lab/blob/mai
 
 - **`findings.md`** is the table to read, and is printed too; for a sweep it ends with the ranking.
 - **`findings.jsonl`** has the same for a program, one line per experiment and measure.
-- **`runs/<name>/`** holds each world's runs, as [the observing script](Tools-evo_observe#what-it-writes) leaves them, with a `setup.json` that says how they were made.
+- **`runs/<name>/`** holds each world's runs, as [the observing script](Tools-evo_observe#what-it-writes) leaves them, also with the `setup.json` that says how they were made.
 
 A large world whose file does not mention `--carcasses` is played without them, although the program itself switches them on for one founder. A control thus stays the control it was, and `setup.json` names the choice.
 
-The options `--program`, `--jobs` and `--limit`, and the exit codes, are the same as those of the observing script.
+The options `--program`, `--jobs` and `--limit`, and the exit codes, are the same as those of the observing script. `--seconds` replaces the length of every file, for a quick try.
+
+## Sharing a batch between machines
+
+A large batch takes an hour on one computer. `--part 2/8` plays only the second of eight parts: of each world every eighth seed, from the second on. When all parts are done, put their outputs side by side in one folder and bring them together with the same files:
+
+```sh
+tools/evo_observe/experiments.py --part 2/8 --output /tmp/parts/2 tools/evo_observe/examples/v0_3_0
+tools/evo_observe/experiments.py --gather /tmp/parts --output /tmp/batch tools/evo_observe/examples/v0_3_0
+```
+
+`--gather` plays nothing and writes what one machine would have written. A seed that no part has is reported as missing, and so are the seeds of a world that a part did not finish because it was interrupted. A single part may also be the folder itself. You may use the same `--output` again: what it holds of these worlds is replaced. It cannot be one of the parts. The workflow [*Evo acts*](Work-ci-housekeeping#measuring-evos-acts) does all this for you.
 
 ## The ground and the seasons
 
@@ -138,7 +150,7 @@ A run of the meadow takes about ten times as long as one of the large world. The
 
 ## The v0.3.0 batch
 
-The folder [examples/v0_3_0](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/evo_observe/examples/v0_3_0) holds the experiments behind the choices of version 0.3.0. They are a good model for a larger study: one file per question, all sharing two controls, the released world without and with hunters.
+The folder [examples/v0_3_0](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/evo_observe/examples/v0_3_0) holds the experiments behind the choices of version 0.3.0. They are a good model for a larger study: one file per question, most of them sharing two controls, the released world without and with hunters. The two about bodies need controls that glide, because the released world has bodies itself.
 
 | Files | Question |
 | --- | --- |
@@ -148,10 +160,11 @@ The folder [examples/v0_3_0](https://github.com/SMB-M87/Kinetra-Lab/tree/main/to
 | `b4-flow*` | What changes when energy flows through plants, grazers and hunters? |
 | `b5-drift*` | What happens when bodies and temperaments drift? |
 | `w6-*` | Do bodies, hunters and energy flow work together? |
+| `line-*` | How far does one family come from each start of the large world, with carcasses and without? |
 
 ```sh
 tools/evo_observe/experiments.py --program "$PWD/build-release/kinetra_evo" --jobs 4 --output /tmp/batch \
-    tools/evo_observe/examples/v0_3_0/*.json
+    tools/evo_observe/examples/v0_3_0
 ```
 
-The batch ran at commit `c0c4e76`. Later versions changed two defaults, how creatures move and what the schools teach, so only a build of that commit gives the same numbers. What came out is in [Evo's decisions](Evo-decisions).
+The figures in [Evo's findings](Evo-findings-options) come from commit `caf593828`; a later version that changes a rule gives others. `w6-body-flow` and `w6-body-flow-h` play the same worlds as `b4-flow` and `b4-flow-h`, because bodies are the default.

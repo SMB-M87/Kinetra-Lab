@@ -83,24 +83,41 @@ Starting with 80 pieces looks as good here, but on seeds 11 to 30 it lost two li
 
 ## One line in the large world
 
-*How far does a family come by itself in the [large world](Evo-habitats-regions)?* Fifty seeds from each start, sixty simulated minutes, with nights and without a player's hand, measured on 2026-12-22 in worlds without [carcasses](Evo-carcasses-and-growth), which the launcher's four starts have. The table counts the lines that reach a step, with the median time in minutes:
+*How far does a family come by itself in the [large world](Evo-habitats-regions)?* Fifty seeds from each of the launcher's four starts, sixty simulated minutes, with nights and [carcasses](Evo-carcasses-and-growth) and without a player's hand. The table counts the lines that reach a step, with the median time in minutes:
 
 | Step | ONE LINE | RIVER | RIFT | MAZE |
 | --- | ---: | ---: | ---: | ---: |
-| Fire | 49 (2.5) | 46 (1.9) | 50 (2.6) | 50 (4.4) |
-| Across the river | 48 (5.1) | 47 (3.3) | 2 (48.4) | 0 |
-| Hut | 44 (7.9) | 41 (6.3) | 0 | 0 |
-| Field | 39 (10.1) | 35 (8.4) | 0 | 0 |
-| Cart | 20 (18.0) | 20 (16.5) | 0 | 0 |
-| Engine | 7 (22.7) | 8 (14.9) | 0 | 0 |
-| Mine | 0 | 0 | 0 | 0 |
-| Died out | 5 | 9 | 1 | 0 |
+| Fire | 50 (2.4) | 46 (1.9) | 50 (2.4) | 49 (3.9) |
+| Across the river | 50 (5.3) | 46 (3.3) | 3 (41.2) | 0 |
+| Hut | 47 (7.6) | 42 (6.0) | 3 (56.6) | 0 |
+| Field | 38 (8.6) | 37 (7.2) | 2 (45.5) | 0 |
+| Cart | 30 (11.4) | 27 (8.9) | 1 (31.5) | 0 |
+| Kiln | 17 (15.5) | 19 (12.7) | 0 | 0 |
+| Engine | 5 (17.8) | 7 (15.7) | 0 | 0 |
+| Mine | 1 (18.9) | 0 | 0 | 0 |
+| Died out | 10 | 10 | 0 | 0 |
 
-**Stone decides.** From the rift and the maze families live on, but hardly ever cross the river, so nothing is built after the fire. Nearly all progress falls in the first half hour.
+**Stone decides.** From the rift and the maze families live on, but hardly ever cross the river, so almost nothing is built after the fire. Nearly all progress falls in the first half hour, and so do most of the deaths.
 
-**It is slower than the small meadow.** Within ten minutes 61% of the lines from the meadow have a hut (seeds 1 to 150), against 9 of 10 in the sparse meadow above, where stone lies all around.
+**One family in five dies out** from the meadow and from the river. Of the twenty that did, six had already laid out a field: a field does not make a family safe.
 
-*How often does a run [end](Evo-playing-end) by itself within the hour?* On seeds 1 to 20: from ONE LINE 17 won and 2 died out, from RIVER 15 and 2, and from MAZE and RIFT all 20 reached the river and won.
+**A hut comes about as soon as in the small meadow.** Within ten minutes 43 of the 50 lines from the meadow have one, against 9 of 10 in the sparse meadow above, where stone lies all around.
+
+*What do the carcasses do?* The same seeds without them:
+
+| | ONE LINE | RIVER | RIFT | MAZE |
+| --- | ---: | ---: | ---: | ---: |
+| Died out, with carcasses and without | 10, 17 | 10, 12 | 0, 1 | 0, 0 |
+| Kiln, with and without | 17, 6 | 19, 13 | 0, 0 | 0, 0 |
+| Living after an hour, mean | 18.2, 13.7 | 18.1, 15.2 | 17.4, 16.7 | 18.6, 17.6 |
+
+They help most from the meadow, where nearly three times as many lines reach a kiln. For the deaths alone, fifty seeds are too few to be sure.
+
+**From the meadow a line without carcasses has a harder time than when this was first measured.** On 2026-12-22 the same count had 5 lines die out and 7 reach an engine; now it has 17 and 1. From the river the change is smaller: 9 died out then and 12 now. Until the first crossing both counts give the same numbers. Which of the rules that changed in between did this has not been traced.
+
+*How often does a run [end](Evo-playing-end) by itself within the hour?* From ONE LINE 38 of 50 won and 7 died out first; from RIVER it was 37 and 7. From MAZE and RIFT 49 of 50 each reached the river and won.
+
+**Where these figures come from.** The workflow [*Evo acts*](Work-ci-housekeeping#measuring-evos-acts) played and counted the 400 runs on 2026-12-29: [run 52544716963](https://github.com/SMB-M87/Kinetra-Lab/actions/runs/52544716963), commit `caf593828`, seeds 1 to 50. An earlier run on `4d63ad3ec` gave the same tables. An agent that reviewed this recounted the table, the deaths, the huts and the wins from the log.
 
 ## Measure it again
 
@@ -110,4 +127,11 @@ tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output /tmp/pace
 tools/evo_observe/pace.py /tmp/pace
 ```
 
-For the large world, replace `--night off` with `--habitat regions --start river --carcasses off`, or another start. The lines above measure the sparse meadow; the ordinary food is no longer an option for one founder. [pace.py](Tools-evo_observe#the-pace-of-one-line) reads the steps from the recorded events. A slow test (`kinetra_evo_arguments:one-founder-pace`) guards the result on seeds 1 to 10.
+For the large world there are files, one for each start, that also play it without carcasses:
+
+```sh
+tools/evo_observe/experiments.py --output /tmp/lines tools/evo_observe/examples/v0_3_0/line-*.json
+tools/evo_observe/fates.py /tmp/lines/runs/*
+```
+
+The first lines above measure the sparse meadow; the ordinary food is no longer an option for one founder. [pace.py](Tools-evo_observe#the-pace-of-one-line) reads the steps from the recorded events. A slow test (`kinetra_evo_arguments:one-founder-pace`) guards the result on seeds 1 to 10.

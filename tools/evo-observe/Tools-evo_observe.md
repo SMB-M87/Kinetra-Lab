@@ -26,6 +26,7 @@ Subpages: [Evo experiments as files](Tools-evo_observe-experiments) · [Three st
 | What do worn ground and seasons do? | `experiments.py`, with [the files for both](Tools-evo_observe-experiments#the-ground-and-the-seasons) |
 | How fast does one family get on? | [`pace.py`](Tools-evo_observe-studies#how-fast-does-the-family-get-on) |
 | Does it survive the night? | [`night.py`](Tools-evo_observe-studies#does-it-survive-the-night) |
+| Which tribe lasts, or how far does a family come? | [`fates.py`](Tools-evo_observe-studies#which-tribe-lasts-and-how-far-does-a-family-come) |
 | Do later generations know the way? | [`ford.py`](Tools-evo_observe-studies#do-later-generations-know-the-way) |
 
 The first is the base of all others: they start it, or read what it wrote.
@@ -65,6 +66,7 @@ Start with `summary.md`, which is printed as well. It has a table per seed, and 
 
 - **`summary.jsonl`** has a line per seed and tribe: how many live at the end, the highest number there ever was, when the tribe died out if it did, the latest generation, its crafts, its births, and its deaths by hunger, age and hunters. It also holds the food eaten, the fires and the average genes, where the run recorded them.
 - **`runs.jsonl`** has a line per seed: `done`, `failed` or `timeout`, and how long it took.
+- **`setup.json`** has the options of the world, the seeds and the seconds, so you can still see later what was played.
 - **`seed-N/`** holds everything Evo [recorded](Evo-reference-observed) about that seed, with its printed report in `census.txt`.
 - **`flows.jsonl`** appears only for worlds with `--ecology flow`. It says how much light the plants took, how much of that the grazers ate, and how much of that the hunters caught.
 - **`gifts.jsonl`** appears only for worlds where creatures [share food](Evo-family-and-bonds-acts#sharing-food). It has a line per seed with the gifts to family and to friends, and `summary.md` shows them in a second table. It does not say how many of each stood near, so more gifts to friends need not mean that friends are preferred.

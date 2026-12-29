@@ -112,16 +112,7 @@ It helped on every seed, and most at a rate of 0.03, which is the rate `--imitat
 
 ## The world of the release
 
-*Can the four tribes live together?* Not for long. On 2026-12-06, the world of the release ran for half an hour on seeds 1 to 12, with one tribe from each habitat's school:
-
-- after ten minutes, eleven of the twelve seeds had two or three tribes left;
-- after thirty, one tribe had the world on eight seeds, and two shared it on four.
-
-Which tribe was largest differed: the meadow's on six seeds, the maze's on four, the open world's on two. The graduates are equally good, so the seed decides. On seed 4 all four tribes were alive at ten minutes and three at fifteen, longer than on any other seed. That is why the released world uses it.
-
-```sh
-kinetra_evo --graduates --habitat open --settle --seconds 1800 --seed 4
-```
+*Which of the four schools has the best graduates?* In the world of the release they start together, twelve creatures from each habitat's school. After two hours one tribe has the world, and on six or seven of eight seeds it is the rift's. That does not make the rift the best school: with gliding creatures, or with minds, the meadow's lasted at least as often. [Which tribe lasts](Evo-findings-tribes) has the figures and what sets the rift's tribe apart.
 
 ## Stone tools
 
