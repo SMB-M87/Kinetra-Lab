@@ -43,7 +43,7 @@ Six parts, on Ubuntu 24.04 with the compiler that comes with it. Each has its ow
 
 The build, the sanitizers and [Windows](#windows) divide their tests over several machines: [how CI divides them](Work-ci-jobs-parts).
 
-The *soak* tests play very long. They are left out under the sanitizers, where they would take most of an hour and reach no code that shorter tests miss. The soak and slow tests have test presets of their own, `ci-slow` here and `windows-native-slow` on Windows. These print everything a test writes, also when it passes, because some of these tests measure something, and a figure from a good run is what you compare a bad one with. The other presets show only the output of a test that fails. Tests with the label `release-shot` never run in CI at all: they check the [choice of a film scene](Tools-capture-releases-v0_3_0#why-a-shot-can-go-stale) and not the code.
+The *soak* tests play very long. They are left out under the sanitizers, where they would take most of an hour and reach no code that shorter tests miss. The soak and slow tests have test presets of their own, `ci-slow` here and `windows-native-slow` on Windows. These print everything a test writes, also when it passes, because some of these tests measure something, and a figure from a good run is what you compare a bad one with. The other presets show only the output of a test that fails. Tests with the label `release-shot` never run in CI at all: they check the [choice of a film scene](Tools-capture-releases-v0_3_0-filming#why-a-shot-can-go-stale) and not the code.
 
 ## Installing Ubuntu's packages
 
