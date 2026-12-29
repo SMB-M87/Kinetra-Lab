@@ -34,10 +34,17 @@ void World::begin_trip(Creature &creature) const {
         way.path.push_back(creature.position);
 }
 
+void World::begin_trip_knowing_ford(Creature &creature) const {
+    const auto ford = creature.wayfare.ford;
+    begin_trip(creature);
+    if (!creature.wayfare.started)
+        creature.wayfare.ford = ford;
+}
+
 void World::wayfare(Creature &creature) {
     auto &way = creature.wayfare;
     if (!way.started) {
-        begin_trip(creature);
+        begin_trip_knowing_ford(creature);
         return;
     }
     if (!way.stone_across) {

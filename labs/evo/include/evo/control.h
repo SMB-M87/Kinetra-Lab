@@ -12,12 +12,14 @@
 #include <kinetra/view/debug_menu.h>
 #include <kinetra/view/debug_steer.h>
 
+#include <charconv>
 #include <cstdint>
 #include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -34,15 +36,28 @@ inline HandTool tool_of_word(std::string_view word) {
     throw std::invalid_argument("no tool " + std::string(word));
 }
 
+inline std::uint32_t creature_of_word(std::string_view word) {
+    std::uint32_t id{};
+    const auto [end, error] = std::from_chars(word.data(), word.data() + word.size(), id);
+    if (error != std::errc{} || end != word.data() + word.size())
+        throw std::invalid_argument("not a creature's number: " + std::string(word));
+    return id;
+}
+
 inline void run_hand_command(Application &application, std::span<const std::string_view> words) {
-    if (words.size() != 3)
+    const bool moves = !words.empty() && words[0] == kinetra::debug_id_part(hand_tool_label(HandTool::move));
+    if (moves && words.size() != 4)
+        throw std::invalid_argument("usage: hand move <creature> <x> <y>");
+    if (!moves && words.size() != 3)
         throw std::invalid_argument("usage: hand <tool> <x> <y>");
     const auto tool = tool_of_word(words[0]);
-    const float x = number_of_word(words[1]);
-    const kinetra::Vec2 point{x, number_of_word(words[2])};
-    if (const auto refusal = application.touch_refusal(tool, point); !refusal.empty())
+    const auto creature = moves ? std::optional{creature_of_word(words[1])} : std::nullopt;
+    const auto place = words.last(2);
+    const float x = number_of_word(place[0]);
+    const kinetra::Vec2 point{x, number_of_word(place[1])};
+    if (const auto refusal = application.touch_refusal(tool, point, creature); !refusal.empty())
         throw std::invalid_argument(refusal);
-    application.touch(tool, point);
+    application.touch(tool, point, creature);
 }
 
 inline void run_rule_command(Application &application, std::span<const std::string_view> words) {

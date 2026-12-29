@@ -434,7 +434,7 @@ TEST_CASE("one table says which tools work on what was clicked: FOOD anywhere, W
     CHECK(evo::tools_for(HandTarget::camp, true) ==
           Tools{HandTool::food, HandTool::wood, HandTool::stone, HandTool::fire});
     CHECK(evo::tools_for(HandTarget::creature, false) == Tools{HandTool::food});
-    CHECK(evo::tools_for(HandTarget::creature, true) == Tools{HandTool::food});
+    CHECK(evo::tools_for(HandTarget::creature, true) == Tools{HandTool::food, HandTool::move});
     for (const auto tool : evo::hand_tools) {
         CAPTURE(evo::hand_tool_label(tool));
         const auto uses = std::ranges::count(evo::hand_tool_uses, tool, &evo::HandToolUse::tool);
@@ -449,6 +449,7 @@ TEST_CASE("one table says which tools work on what was clicked: FOOD anywhere, W
     CHECK(evo::hand_tool_label(HandTool::flood) == "FLOOD");
     CHECK(evo::hand_tool_label(HandTool::drought) == "DROUGHT");
     CHECK(evo::hand_tool_label(HandTool::hunters) == "HUNTERS");
+    CHECK(evo::hand_tool_label(HandTool::move) == "MOVE");
 }
 
 namespace {
@@ -460,8 +461,9 @@ std::vector<evo::HandTool> available(const evo::Application &application) {
 }
 
 const std::vector<evo::HandTool> play{evo::HandTool::food, evo::HandTool::wood, evo::HandTool::stone},
-    no_camps{evo::HandTool::food, evo::HandTool::flood, evo::HandTool::drought},
-    with_hunters{evo::HandTool::food, evo::HandTool::flood, evo::HandTool::drought, evo::HandTool::hunters},
+    no_camps{evo::HandTool::food, evo::HandTool::flood, evo::HandTool::drought, evo::HandTool::move},
+    with_hunters{evo::HandTool::food, evo::HandTool::flood, evo::HandTool::drought, evo::HandTool::hunters,
+                 evo::HandTool::move},
     all{evo::hand_tools.begin(), evo::hand_tools.end()};
 }
 
@@ -496,7 +498,7 @@ TEST_CASE("the hand drops FOOD everywhere, and lights a FIRE in LAB only in a se
     settling.time().set_paused(true);
     REQUIRE(available(settling) == std::vector{evo::HandTool::food, evo::HandTool::wood, evo::HandTool::stone,
                                                evo::HandTool::fire, evo::HandTool::flood,
-                                               evo::HandTool::drought});
+                                               evo::HandTool::drought, evo::HandTool::move});
     const auto &world = settling.world();
     const auto cold =
         std::ranges::find_if(world.camps(), [](const evo::Camp &camp) { return camp.hearth && !camp.fire; });

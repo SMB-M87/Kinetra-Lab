@@ -40,6 +40,8 @@
 namespace evo {
 namespace ui = kinetra::ui;
 namespace {
+constexpr float leave_reach = 7;
+
 class EvoSession final : public Session {
     evo::Application application_;
     std::optional<bool> rift_open_;
@@ -391,6 +393,13 @@ class EvoSession final : public Session {
         hand_.emplace(application_, thing, clicked);
     }
 
+    void use_hand(Commands &commands, HandTool tool, kinetra::Vec2 place) {
+        auto &use = commands.hand.emplace();
+        use.tool = tool;
+        use.point = place;
+        hand_used_ = true;
+    }
+
     void press_hand(kinetra::Vec2 at, bool pressed, bool by_touch, bool explaining, Commands &commands) {
         const auto line = hand_menu_line(*hand_, at);
         if (!line)
@@ -399,11 +408,49 @@ class EvoSession final : public Session {
         if (pressed || !by_touch)
             hand_->light(*line);
         const auto place = place_of(application_, hand_->thing());
-        if (!pressed || !place || (by_touch && (!shown || explaining)) ||
-            !application_.touch_refusal(*line, *place).empty())
+        if (pressed && *line != HandTool::move)
+            hand_->lift(false);
+        if (!pressed || !place || (by_touch && (!shown || explaining)))
             return;
-        commands.hand = HandUse{*line, *place};
-        hand_used_ = true;
+        if (*line == HandTool::move) {
+            hand_->lift(!hand_->lifted());
+            return;
+        }
+        if (!application_.touch_refusal(*line, *place).empty())
+            return;
+        use_hand(commands, *line, *place);
+    }
+
+    bool on_lifted(kinetra::Vec2 at, const kinetra::Camera2D &camera, float touch_target) {
+        const auto eye = eye_of(camera);
+        const auto id = hand_->thing().creature;
+        return on_creature(application_, look_, eye, at, id, std::max(leave_reach, touch_target / 2)) ||
+               pressed_name(application_, eye, at, touch_target) == id;
+    }
+
+    void put_down(kinetra::Vec2 at, const kinetra::Camera2D &camera, float touch_target, Commands &commands) {
+        const auto eye = eye_of(camera);
+        const auto id = hand_->thing().creature;
+        if (on_lifted(at, camera, touch_target)) {
+            hand_.reset();
+            return;
+        }
+        hand_->light(HandTool::move);
+        hand_->aim(eye.ground(at));
+        if (!hand_->aim() || !application_.touch_refusal(HandTool::move, *hand_->aim(), id).empty())
+            return;
+        use_hand(commands, HandTool::move, *hand_->aim());
+        commands.hand->creature = id;
+    }
+
+    void aim_hand(const kinetra::Camera2D &camera) {
+        if (!hand_ || !hand_->lifted() || actions_.device != kinetra::Device::mouse)
+            return;
+        const auto at = actions_.point.position;
+        const bool on_world = on_meadow(at, camera) && !on_lifted(at, camera, 0);
+        hand_->aim(on_world ? std::optional{eye_of(camera).ground(at)} : std::nullopt);
+        if (!on_hand(at))
+            hand_->light(HandTool::move);
     }
 
     void click_world(const HandThing &thing, kinetra::Vec2 clicked, bool on_world, Commands &commands) {
@@ -426,6 +473,7 @@ class EvoSession final : public Session {
                       !place_hand_menu(application_, eye_of(camera), controls_, theme_, density,
                                        debug_menu(camera.viewport), *hand_)))
             hand_.reset();
+        aim_hand(camera);
     }
 
     Commands play_input(const PlayActions &actions, const kinetra::Input &input,
@@ -530,6 +578,8 @@ class EvoSession final : public Session {
         const auto open_beside = [&](kinetra::Vec2 place, bool on_words) {
             if (on_words)
                 application_.give_camera_back();
+            else if (hand_ && hand_->lifted())
+                hand_.reset();
             else
                 open_hand(thing(place), eye.ground(place));
         };
@@ -544,7 +594,10 @@ class EvoSession final : public Session {
                 press_hand(at, pressed, by_touch, explaining, commands);
         } else if (pressed && over_brain)
             commands.toggle_camera_lock = panel.camera_button.overlaps(pointer);
-        else if (pressed)
+        else if (pressed && hand_ && hand_->lifted()) {
+            if (on_meadow(at, camera) && !(by_touch && explaining))
+                put_down(at, camera, ui::touch_minimum(actions.device, input.density), commands);
+        } else if (pressed)
             click_world(thing(at), eye.ground(at), on_meadow(at, camera), commands);
         if (input.right_clicked && !over_brain && !on_menu && !on_chrome(input.mouse, camera) &&
             !on_lab_chrome(application_, input.mouse, camera.viewport, &controls_, theme_))
