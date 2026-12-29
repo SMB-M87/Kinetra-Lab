@@ -649,6 +649,29 @@ TEST_CASE("between the land and the bodies lies a region of dots, and the two gi
     CHECK(before.body == 1);
 }
 
+TEST_CASE(
+    "a camp's light keeps its strength from WORLD to REGION, fades with the dots, and a bounded habitat "
+    "has none (#630)") {
+    const auto world = evo::stored_open_world();
+    for (float zoom = 1; zoom <= evo::region_zoom; zoom += 0.25f) {
+        CAPTURE(zoom);
+        CHECK(evo::camp_light_share(world, zoom) == 1);
+    }
+    float before = 1;
+    for (float zoom = evo::region_zoom; zoom < 12; zoom += 0.25f) {
+        CAPTURE(zoom);
+        const float share = evo::camp_light_share(world, zoom);
+        CHECK(share <= before);
+        CHECK(share == doctest::Approx(evo::creature_shares(world, zoom).dot));
+        before = share;
+    }
+    CHECK(before == 0);
+    auto settings = bare(1, 0);
+    settings.half_extents = {32, 32};
+    const std::vector<evo::Founder> founders{{steady(0, 0), 0}};
+    CHECK(evo::camp_light_share(evo::World{settings, 3, founders}, evo::region_zoom) == 0);
+}
+
 TEST_CASE("a larger creature keeps its body from further away, and one in a bounded habitat always (#630)") {
     auto settings = bare(1, 0);
     const std::vector<evo::Founder> founders{{steady(0, 0), 0}};

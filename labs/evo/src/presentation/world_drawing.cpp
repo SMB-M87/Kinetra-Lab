@@ -1066,7 +1066,7 @@ class WorldDrawing {
     }
 
     void draw_camp_lights() const {
-        const float shown = std::max(shares_.territory, creatures_.dot);
+        const float shown = camp_light_share(world_, eye_.camera().pixels_per_unit);
         if (shown <= 0)
             return;
         for (const auto &light : camp_lights(world_)) {

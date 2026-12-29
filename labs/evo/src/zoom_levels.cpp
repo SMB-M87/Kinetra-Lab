@@ -62,6 +62,13 @@ float camp_light_reach(bool burns) {
     return burns ? fire_light_pixels : camp_light_pixels + light_margin;
 }
 
+float camp_light_share(const World &world, float pixels_per_unit) {
+    if (!world.open_terrain())
+        return 0;
+    return std::max(zoom_shares(pixels_per_unit).territory,
+                    1 - body_share(world.settings(), pixels_per_unit));
+}
+
 ZoomLevel zoom_level_at(float pixels_per_unit) {
     const auto shares = zoom_shares(pixels_per_unit);
     if (shares.territory >= 0.5f)

@@ -574,7 +574,7 @@ bool dots_shown(const Application &application, const kinetra::SceneCamera &eye)
 }
 
 bool bodies_shown(const Application &application, const kinetra::SceneCamera &eye) {
-    return creature_shares(application.world(), eye.camera().pixels_per_unit).body > 0;
+    return creature_shares(application.world(), eye.camera().pixels_per_unit).body >= explained_share;
 }
 
 kinetra::Vec3 dot_place(const Application &application, const Creature &creature) {
@@ -591,7 +591,7 @@ const Camp *camp_at(const Application &application, const kinetra::SceneCamera &
     const auto &world = application.world();
     const Vec2 floor = eye.ground(pixel);
     const Camp *nearest = world.camp_for_hand(floor);
-    if (nearest || !lands_shown(application, eye))
+    if (nearest || camp_light_share(world, eye.camera().pixels_per_unit) < explained_share)
         return nearest;
     for (const auto &camp : world.camps()) {
         const float away = kinetra::distance(camp.center, floor);
