@@ -25,6 +25,14 @@ float overlap(const Rect &one, const Rect &other) {
 }
 }
 
+namespace {
+bool drawn_at(const Application &application, const kinetra::SceneCamera &eye, Vec2 pixel, std::uint32_t id) {
+    return dot_at(application, eye, pixel) == id ||
+           (bodies_shown(application, eye) &&
+            on_body(application, eye, pixel, *creature_with(application.world().creatures(), id)));
+}
+}
+
 HandThing thing_at(const Application &application, TerrainLook &look, const kinetra::SceneCamera &eye,
                    Vec2 pixel, std::optional<std::uint32_t> named) {
     const auto world = application.worlds_begun();
@@ -34,10 +42,7 @@ HandThing thing_at(const Application &application, TerrainLook &look, const kine
     const auto of_creature = [&](std::uint32_t id) { return HandThing{HandTarget::creature, {}, id, world}; };
     const auto creature = in_window(
         creatures_shown(application, eye) ? creature_at(application, look, eye, pixel) : std::nullopt);
-    if (creature &&
-        (dot_at(application, eye, pixel) == creature ||
-         (bodies_shown(application, eye) &&
-          on_body(application, eye, pixel, *creature_with(application.world().creatures(), *creature)))))
+    if (creature && drawn_at(application, eye, pixel, *creature))
         return of_creature(*creature);
     if (const auto bearer = in_window(named))
         return of_creature(*bearer);
@@ -46,6 +51,12 @@ HandThing thing_at(const Application &application, TerrainLook &look, const kine
     if (creature)
         return of_creature(*creature);
     return {HandTarget::ground, eye.ground(pixel), {}, world};
+}
+
+bool on_creature(const Application &application, TerrainLook &look, const kinetra::SceneCamera &eye,
+                 Vec2 pixel, std::uint32_t id) {
+    return creatures_shown(application, eye) && creature_at(application, look, eye, pixel) == id &&
+           drawn_at(application, eye, pixel, id);
 }
 
 std::optional<Vec2> place_of(const Application &application, const HandThing &thing) {
@@ -143,6 +154,17 @@ void HandMenu::offer(bool lab) {
     tools_ = tools_for(thing_.target, lab);
     if (std::ranges::find(tools_, lit_) == tools_.end())
         lit_ = tools_.front();
+    if (std::ranges::find(tools_, HandTool::move) == tools_.end())
+        lift(false);
+}
+
+void HandMenu::lift(bool up) {
+    lifted_ = up;
+    aim_.reset();
+}
+
+void HandMenu::aim(std::optional<Vec2> place) {
+    aim_ = place && kinetra::finite(*place) ? place : std::nullopt;
 }
 
 void HandMenu::place(const HandMenuSize &size, Vec2 anchor, float clear, HandMenuRoom room) {
@@ -150,6 +172,7 @@ void HandMenu::place(const HandMenuSize &size, Vec2 anchor, float clear, HandMen
     const bool stands = corner_ && wanted == Vec2{size_.width, size_.height()} &&
                         (room == room_ || room.free({*corner_, wanted}));
     size_ = size;
+    anchor_ = anchor;
     room_ = std::move(room);
     if (!stands)
         corner_ = hand_menu_corner(wanted, anchor, clear, room_);
@@ -164,6 +187,20 @@ HandSentence hand_sentence(const Application &application, HandTool tool, Vec2 p
     if (!why.empty())
         return {false, std::move(why)};
     return {true, application.hand_preview(tool, place).hint};
+}
+
+HandSentence hand_sentence(const Application &application, const HandMenu &menu, HandTool tool) {
+    const auto place = place_of(application, menu.thing());
+    if (!place)
+        return {};
+    if (tool != HandTool::move)
+        return hand_sentence(application, tool, *place);
+    if (!menu.lifted())
+        return {true, "Takes it up: then click where it goes."};
+    if (!menu.aim())
+        return {true, "Click where it goes, or itself to leave it."};
+    const auto preview = application.hand_preview(tool, *menu.aim(), menu.thing().creature);
+    return {preview.ready, preview.hint};
 }
 
 }

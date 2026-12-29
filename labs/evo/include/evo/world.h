@@ -284,6 +284,7 @@ struct Tally {
     std::uint64_t droughts{};
     std::uint64_t floods{};
     std::uint64_t hand_hunters{};
+    std::uint64_t moved{};
     std::uint64_t nights{}, night_hunters{};
     std::uint64_t crossings{};
     std::uint64_t newcomers{};
@@ -292,7 +293,7 @@ struct Tally {
 
     bool touched() const {
         return scattered > 0 || hand_fires > 0 || hand_stones > 0 || hand_wood > 0 || droughts > 0 ||
-               floods > 0 || hand_hunters > 0 || newcomers > 0;
+               floods > 0 || hand_hunters > 0 || moved > 0 || newcomers > 0;
     }
 };
 
@@ -396,7 +397,13 @@ class World {
     bool flooded(kinetra::Vec2 point, float margin = 0) const {
         return flood_ && flood_->covers(point, margin);
     }
-    bool can_stand(kinetra::Vec2 point, float radius) const;
+    enum class Standing : std::uint8_t { free, outside, flooded, blocked, taken };
+    Standing standing(kinetra::Vec2 point, float radius) const;
+    bool can_stand(kinetra::Vec2 point, float radius) const {
+        return standing(point, radius) == Standing::free;
+    }
+    Standing standing_for(const Creature &creature, kinetra::Vec2 point) const;
+    bool move_creature(std::uint32_t id, kinetra::Vec2 point);
     int release_hunters(kinetra::Vec2 center, const Founder &founder);
     int pack_size(kinetra::Vec2 center, const Founder &founder) const;
 
@@ -576,7 +583,8 @@ class World {
     void raise(Camp &camp, Craft craft);
     std::optional<kinetra::Vec2> free_site(const Camp &camp, float radius) const;
     bool clear(kinetra::Vec2 center, float radius) const;
-    bool off_rocks(kinetra::Vec2 center, float radius) const;
+    bool off_rocks(kinetra::Vec2 center, float radius, bool also_unseen = false) const;
+    bool within_world(kinetra::Vec2 point, float radius) const;
     bool on_land(kinetra::Vec2 point, float radius) const;
     const WayOut &way_out(float radius);
     int stones_wanted(const Camp &camp) const;

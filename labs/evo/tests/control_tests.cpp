@@ -247,6 +247,43 @@ TEST_CASE("a flood is a command: a recorded run replays it, and a second one is 
     CHECK(again->fingerprint() == recorded.run->fingerprint());
 }
 
+TEST_CASE("a move is a command: a recorded run replays it, and one that names no creature or no place is "
+          "refused (#694)") {
+    Session session(settlers);
+    session.done("step 5");
+    const auto id = session.world().creatures().front().id;
+    const auto word = "hand move " + std::to_string(id);
+    const auto half = session.world().settings().half_extents;
+    std::optional<kinetra::Vec2> place;
+    for (float x = 0; x < half.x && !place; x += 1)
+        if (const kinetra::Vec2 there{x, half.y / 2};
+            session.application().touch_refusal(evo::HandTool::move, there, id).empty())
+            place = there;
+    REQUIRE(place);
+    session.done(word + at(*place));
+    CHECK(session.world().creatures().front().position == *place);
+    session.done("step 15");
+    const auto recorded = session.end();
+    CHECK(std::ranges::count(recorded.record.commands, word + at(*place), &kinetra::RunCommand::line) == 1);
+    const auto again = settlers();
+    CHECK(kinetra_lab::replay_run(*again, recorded.record, std::nullopt, nullptr).passed());
+    CHECK(again->application().world().tally().moved == 1);
+    CHECK(again->fingerprint() == recorded.run->fingerprint());
+
+    const auto run = settlers();
+    for (const auto &[line, reason] : std::vector<std::pair<std::string, std::string>>{
+             {"hand move", "usage: hand move <creature> <x> <y>"},
+             {"hand move 1 2", "usage: hand move <creature> <x> <y>"},
+             {"hand move ada 1 2", "not a creature's number: ada"},
+             {"hand move -1 1 2", "not a creature's number: -1"},
+             {"hand move 1.5 1 2", "not a creature's number: 1.5"},
+             {"hand move 99999999999 1 2", "not a creature's number: 99999999999"},
+             {"hand move 4000000000 1 2", "This creature is gone."},
+             {word + " 0 here", "not a number: here"},
+             {word + " 900 0", "This lies outside the world."}})
+        refused(*run, line, reason);
+}
+
 TEST_CASE("a newcomer sent by a command walks in, and the run replays with it (#615)") {
     const auto made = open_world();
     const auto code = evo::newcomer_text("", made->application().world().creatures().front());

@@ -139,6 +139,11 @@ void Walks::observe(const World &world) {
         step.emplace_back(creature.id, creature.position);
 }
 
+void Walks::forget(std::uint32_t id) {
+    for (auto &step : steps_)
+        std::erase_if(step, [&](const auto &entry) { return entry.first == id; });
+}
+
 std::vector<kinetra::Vec2> Walks::of(std::uint32_t id) const {
     std::vector<kinetra::Vec2> path;
     for (const auto &step : steps_) {

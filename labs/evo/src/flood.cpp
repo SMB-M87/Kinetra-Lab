@@ -158,13 +158,7 @@ void World::travel_by_water(Creature &creature, kinetra::Vec2 step, float wash) 
 }
 
 bool World::on_land(kinetra::Vec2 point, float radius) const {
-    return kinetra::finite(point) &&
-           (open_ || bounds_.expanded({-radius, -radius}).overlaps({point, point})) &&
-           off_rocks(point, radius);
-}
-
-bool World::can_stand(kinetra::Vec2 point, float radius) const {
-    return on_land(point, radius) && !flooded(point, radius);
+    return within_world(point, radius) && off_rocks(point, radius);
 }
 
 }
