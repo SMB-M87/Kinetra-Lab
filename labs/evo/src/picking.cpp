@@ -575,11 +575,12 @@ struct SeenSolids {
         stand(picker, solid);
         seen.resize(picker.size(), as);
     }
-    void add_places(const World &world, TerrainLook &look, Aabb floor) {
+    void add_places(const World &world, TerrainLook &look, Aabb floor, bool with_smoke = true) {
         for (const auto &solid : ground_solids(world, look, floor))
             add(solid, {std::nullopt, hides(solid.kind)});
         for (const auto &part : camp_parts(world, CampLook::standing))
-            if (floor.overlaps({part.center - part.half_extents, part.center + part.half_extents}))
+            if ((with_smoke || part.kind != PartKind::smoke) &&
+                floor.overlaps({part.center - part.half_extents, part.center + part.half_extents}))
                 add(part, {std::nullopt, hides(part.kind)});
     }
     const Seen *nearest(const kinetra::SceneCamera &eye, Vec2 pixel) const {
@@ -718,56 +719,57 @@ std::optional<std::uint32_t> creature_at(const Application &application, Terrain
 }
 
 namespace {
-constexpr float looked_at_from_middle = 0.7f;
+constexpr float looked_at_from_middle = 0.7f, covered_and_gone = 1.f / 3;
+constexpr float farthest_belongings = 3;
 
-bool hidden_from(const Application &application, const kinetra::SceneCamera &eye, const Creature &creature,
-                 const CreatureShape &shape, const BrainPlace &place) {
+float share_in_sight(const Application &application, const kinetra::SceneCamera &eye,
+                     const Creature &creature, const CreatureShape &shape, Vec2 middle, Vec2 radii) {
     if (eye.view().mode == kinetra::ViewMode::flat)
-        return false;
+        return 1;
     const auto &world = application.world();
-    const Vec2 reach = Vec2{place.radius, place.height} * looked_at_from_middle;
+    const Vec2 reach = radii * looked_at_from_middle;
     std::array<Vec2, 9> pixels;
-    auto floor = floor_below(world, eye, place.body);
+    auto floor = floor_below(world, eye, middle);
     for (std::size_t spot = 0; spot < pixels.size(); ++spot) {
         const std::size_t line = spot / 3, place_in_line = spot % 3;
         const float column = static_cast<float>(place_in_line) - 1, row = static_cast<float>(line) - 1;
-        pixels[spot] = place.body + Vec2{column * reach.x, row * reach.y} *
-                                        (column != 0 && row != 0 ? looked_at_from_middle : 1.f);
+        pixels[spot] = middle + Vec2{column * reach.x, row * reach.y} *
+                                    (column != 0 && row != 0 ? looked_at_from_middle : 1.f);
         floor = floor.merged(floor_below(world, eye, pixels[spot]));
     }
     TerrainLook look;
     SeenSolids solids;
-    solids.add_places(world, look, floor);
+    solids.add_places(world, look, floor, false);
     solids.add(shape, {creature.id});
     for (const auto &other : world.creatures())
         if (&other != &creature) {
             const auto body = creature_shape(application, other);
             const Aabb around = Aabb{body.pose.position, body.pose.position};
-            if (floor.overlaps(around.expanded(Vec2{1, 1} * (body.core + 2 * body.outer()))))
+            if (floor.overlaps(
+                    around.expanded(Vec2{1, 1} * (body.core + farthest_belongings * body.outer())))) {
                 solids.add(body, {other.id});
+                for (const auto &part : belongings(other, body, CampLook::standing))
+                    solids.add(part, {other.id});
+            }
         }
-    return std::ranges::any_of(pixels, [&](Vec2 pixel) {
+    const auto covered = std::ranges::count_if(pixels, [&](Vec2 pixel) {
         const auto *nearest = solids.nearest(eye, pixel);
         return nearest && (nearest->hides || (nearest->creature && *nearest->creature != creature.id));
     });
+    const float part = static_cast<float>(covered) / static_cast<float>(pixels.size());
+    return std::max(0.f, 1 - part / covered_and_gone);
 }
 
-std::optional<Aabb> carried_box(const kinetra::SceneCamera &eye, const Creature &creature,
-                                const CreatureShape &shape, const MovedAside &aside) {
-    const bool flat = eye.view().mode == kinetra::ViewMode::flat;
-    std::optional<Aabb> box;
-    for (const auto &part :
-         belongings(creature, shape, flat ? CampLook::from_above : CampLook::standing, aside)) {
-        if (part.kind == PartKind::spark || part.kind == PartKind::cart_bed ||
-            part.kind == PartKind::cart_wheel)
-            continue;
-        const Aabb floor{part.center - part.half_extents, part.center + part.half_extents};
-        if (const auto drawn = kinetra::screen_bounds(eye, floor, part.rise.base, part.rise.height)) {
-            const Aabb seen{drawn->corner, drawn->corner + drawn->size};
-            box = box ? box->merged(seen) : seen;
-        }
+void add_to(std::optional<Aabb> &box, const kinetra::SceneCamera &eye, const CampPart &part) {
+    const Aabb floor{part.center - part.half_extents, part.center + part.half_extents};
+    if (const auto drawn = kinetra::screen_bounds(eye, floor, part.rise.base, part.rise.height)) {
+        const Aabb seen{drawn->corner, drawn->corner + drawn->size};
+        box = box ? box->merged(seen) : seen;
     }
-    return box;
+}
+
+CampLook held_look(const kinetra::SceneCamera &eye) {
+    return eye.view().mode == kinetra::ViewMode::flat ? CampLook::from_above : CampLook::standing;
 }
 }
 
@@ -787,10 +789,12 @@ std::optional<BrainPlace> brain_place(const Application &application, const kine
     if (!center || !body || !far || !near || !front || !lifted)
         return std::nullopt;
     const float radius = shape.outer() * eye.pixels_per_unit(kinetra::at_height(middle, rise));
-    const float share = brain_share(eye.camera().pixels_per_unit, radius);
+    const float height = std::min(kinetra::distance(*far, *body), kinetra::distance(*near, *body));
+    float share = brain_share(eye.camera().pixels_per_unit, radius);
+    if (share > 0)
+        share *= share_in_sight(application, eye, *creature, shape, *body, {radius, height});
     if (share <= 0)
         return std::nullopt;
-    const float height = std::min(kinetra::distance(*far, *body), kinetra::distance(*near, *body));
     const float moved = std::min(1.f, share / explained_share);
     const float beyond = std::max(0.f, footprint::carried_above * shape.radius -
                                            shape.outer() * kinetra::distance(*lifted, *body) / height);
@@ -805,10 +809,13 @@ std::optional<BrainPlace> brain_place(const Application &application, const kine
                                .spark = moved * (footprint::spark_beside_brain * shape.outer() -
                                                  footprint::spark_behind * shape.radius),
                                .spark_base = moved * footprint::spark_base_beside_brain * shape.radius},
-                     .carried = {}};
-    if (hidden_from(application, eye, *creature, shape, place))
-        return std::nullopt;
-    place.carried = carried_box(eye, *creature, shape, place.aside);
+                     .carried = {},
+                     .spark = {}};
+    for (const auto &part : belongings(*creature, shape, held_look(eye), place.aside))
+        if (part.kind == PartKind::spark)
+            add_to(place.spark, eye, part);
+        else if (part.kind != PartKind::cart_bed && part.kind != PartKind::cart_wheel)
+            add_to(place.carried, eye, part);
     return place;
 }
 
@@ -820,6 +827,15 @@ bool on_body(const Application &application, const kinetra::SceneCamera &eye, Ve
              const Creature &creature) {
     kinetra::SolidPicker picker;
     stand(picker, creature_shape(application, creature));
+    return picker.nearest(eye, pixel).has_value();
+}
+
+bool on_belongings(const Application &application, const kinetra::SceneCamera &eye, Vec2 pixel,
+                   const Creature &creature) {
+    kinetra::SolidPicker picker;
+    for (const auto &part : belongings(creature, creature_shape(application, creature), held_look(eye),
+                                       moved_aside(brain_place(application, eye), creature)))
+        stand(picker, part);
     return picker.nearest(eye, pixel).has_value();
 }
 

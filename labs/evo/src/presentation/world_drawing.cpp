@@ -142,14 +142,18 @@ std::string_view ray_word(SenseRayKind kind) {
     return "";
 }
 
-kinetra::Aabb word_box(Vec2 at, Vec2 size, Vec2 from, const std::optional<kinetra::Aabb> &brain) {
+kinetra::Aabb word_box(Vec2 at, Vec2 size, Vec2 from, const std::optional<BrainPlace> &brain) {
     const auto place = [&] {
         const auto corner = kinetra::overlay::snapped(at - size / 2);
         return kinetra::Aabb{corner, corner + size};
     };
     const auto step = kinetra::normalized(at - from) * ray_word_step;
     auto box = place();
-    while (brain && step != Vec2{} && box.overlaps(brain->expanded({ray_word_gap, ray_word_gap}))) {
+    const auto covers = [&](const std::optional<kinetra::Aabb> &other) {
+        return other && box.overlaps(other->expanded({ray_word_gap, ray_word_gap}));
+    };
+    while (brain && step != Vec2{} &&
+           (covers(brain->box()) || covers(brain->carried) || covers(brain->spark))) {
         at += step;
         box = place();
     }
@@ -264,7 +268,7 @@ std::optional<CreatureRays> creature_rays(const Application &application, const 
             continue;
         const auto word = ray_word(ray.kind);
         const Vec2 size = Vec2{kinetra::text_width(word), 7} * ray_word_scale + ray_word_padding * 2;
-        const auto box = word_box(*pixel, size, *from, brain ? std::optional{brain->box()} : std::nullopt);
+        const auto box = word_box(*pixel, size, *from, brain);
         if (std::ranges::none_of(shown.words, [&](const RayWord &other) { return other.box.overlaps(box); }))
             shown.words.push_back({word, ray.kind, box});
     }
@@ -381,9 +385,9 @@ Vec2 selected_name_offset(std::string_view name, const Creature &chosen, Vec2 be
         return name_offset;
     const float width = kinetra::text_width(name);
     Vec2 above{brain->center.x - width / 2, brain->body.y - eye_reach * brain->height - name_above_brain};
-    if (const auto &load = brain->carried;
-        load && load->overlaps(kinetra::Aabb{above, above + Vec2{width, name_above_brain}}))
-        above.y = load->min.y - name_above_brain;
+    for (const auto &thing : {brain->spark, brain->carried, brain->spark})
+        if (thing && thing->overlaps(kinetra::Aabb{above, above + Vec2{width, name_above_brain}}))
+            above.y = thing->min.y - name_above_brain;
     return kinetra::lerp(name_offset, above - beside, std::min(1.f, brain->share / explained_share));
 }
 

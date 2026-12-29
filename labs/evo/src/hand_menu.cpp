@@ -34,10 +34,12 @@ HandThing thing_at(const Application &application, TerrainLook &look, const kine
     const auto of_creature = [&](std::uint32_t id) { return HandThing{HandTarget::creature, {}, id, world}; };
     const auto creature = in_window(
         creatures_shown(application, eye) ? creature_at(application, look, eye, pixel) : std::nullopt);
+    const auto on_drawn_body = [&] {
+        const auto &found = *creature_with(application.world().creatures(), *creature);
+        return on_body(application, eye, pixel, found) || on_belongings(application, eye, pixel, found);
+    };
     if (creature &&
-        (dot_at(application, eye, pixel) == creature ||
-         (bodies_shown(application, eye) &&
-          on_body(application, eye, pixel, *creature_with(application.world().creatures(), *creature)))))
+        (dot_at(application, eye, pixel) == creature || (bodies_shown(application, eye) && on_drawn_body())))
         return of_creature(*creature);
     if (const auto bearer = in_window(named))
         return of_creature(*bearer);

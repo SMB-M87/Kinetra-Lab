@@ -215,12 +215,14 @@ struct BrainPlace {
     float share{}, radius{}, height{};
     kinetra::Vec2 center, body, front;
     MovedAside aside;
-    std::optional<kinetra::Aabb> carried;
+    std::optional<kinetra::Aabb> carried, spark;
 
     kinetra::Aabb box() const {
         return {body - kinetra::Vec2{radius, height}, body + kinetra::Vec2{radius, height}};
     }
 };
+bool on_belongings(const Application &application, const kinetra::SceneCamera &eye, kinetra::Vec2 pixel,
+                   const Creature &creature);
 std::optional<BrainPlace> brain_place(const Application &application, const kinetra::SceneCamera &eye);
 MovedAside moved_aside(const std::optional<BrainPlace> &brain, const Creature &creature);
 

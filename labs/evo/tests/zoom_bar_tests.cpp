@@ -1245,6 +1245,108 @@ TEST_CASE("the spark of a creature that knows fire lies beside its brain, clear 
     }
 }
 
+TEST_CASE("the name of a creature and the words of its lines keep clear of its spark and its load, whichever "
+          "way it faces, in every view (#630)") {
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views)
+        for (const bool stones : {false, true}) {
+            CAPTURE(view_name);
+            CAPTURE(stones);
+            const Vec2 phone{390, 844};
+            Play play(stones ? laden(true) : evo::stored_open_world(), phone, view);
+            auto &application = play.application();
+            int downwards = 0;
+            for (const auto &creature : application.world().creatures()) {
+                if ((creature.know_how & static_cast<std::uint8_t>(evo::Craft::fire)) == 0)
+                    continue;
+                CAPTURE(creature.id);
+                application.follow(creature.id);
+                application.rename_selected("Otto");
+                stand_at(play, creature, evo::creature_zoom(application.world().settings(), creature, phone));
+                const auto shown = shown_brain(play);
+                if (!shown)
+                    continue;
+                REQUIRE(shown->place.spark);
+                REQUIRE((shown->place.carried || !stones));
+                downwards += application.drawn(creature).facing.y < -0.9f;
+                for (const auto &box : {shown->place.spark, shown->place.carried})
+                    for (const auto &entry : play.session->explained().entries())
+                        if (box && !entry.world &&
+                            (entry.card == "evo.object.name" || entry.card == "evo.zoom.rays"))
+                            CHECK_FALSE(overlap(entry.rect, ui::Rect{box->min, box->max - box->min}));
+            }
+            CHECK(downwards > 0);
+        }
+}
+
+TEST_CASE(
+    "in its camp a press on the spark or the load of a creature takes the creature, where they are drawn, "
+    "in every view (#630)") {
+    const auto world = laden(true);
+    const auto &creatures = world.creatures();
+    const auto knows = std::ranges::find_if(creatures, [](const evo::Creature &one) {
+        return (one.know_how & static_cast<std::uint8_t>(evo::Craft::fire)) != 0;
+    });
+    REQUIRE(knows != creatures.end());
+    const auto place = world.camps().front().center + Vec2{0, -0.5f * world.settings().camp_radius};
+    const auto index = static_cast<std::size_t>(knows - creatures.begin());
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(view_name);
+        Play play(evo::testing::with_creature_at(world, index, place), {1280, 800}, view);
+        auto &application = play.application();
+        const auto &creature = application.world().creatures()[index];
+        application.follow(creature.id);
+        stand_at(play, creature, evo::rays_whole_zoom);
+        const auto shown = shown_brain(play);
+        REQUIRE(shown);
+        REQUIRE(shown->place.spark);
+        REQUIRE(shown->place.carried);
+        const auto &load = *shown->place.carried;
+        const kinetra::SceneCamera eye{play.camera, view};
+        for (const auto pixel : {shown->place.spark->center(),
+                                 Vec2{load.min.x + 0.25f * (load.max.x - load.min.x), load.center().y}}) {
+            CAPTURE(pixel.y);
+            evo::TerrainLook look;
+            REQUIRE(evo::camp_at(application, eye, pixel));
+            CHECK_FALSE(evo::on_body(application, eye, pixel, creature));
+            const auto thing = evo::thing_at(application, look, eye, pixel);
+            CHECK(thing.target == evo::HandTarget::creature);
+            CHECK(thing.creature == creature.id);
+        }
+    }
+}
+
+TEST_CASE("the smoke of a kiln drifts before a brain and leaves it whole, in 2.5D and 3D (#630)") {
+    auto world = evo::testing::industry();
+    int before = 0;
+    for (int phase = 0; phase < 6; ++phase) {
+        CAPTURE(phase);
+        evo::testing::run(world, 7);
+        const auto parts = evo::camp_parts(world, evo::CampLook::standing);
+        const evo::CampPart *highest = nullptr;
+        for (const auto &part : parts)
+            if (part.kind == evo::PartKind::smoke && !part.of_engine &&
+                (!highest || part.rise.top() > highest->rise.top()))
+                highest = &part;
+        if (!highest)
+            continue;
+        for (const auto &[view_name, view] : kinetra_lab::testing::tilted_views) {
+            CAPTURE(view_name);
+            Play play(evo::testing::with_creature_at(world, 0, highest->center + Vec2{0, highest->rise.base}),
+                      {1280, 800}, view);
+            const auto &creature = play.application().world().creatures().front();
+            play.application().follow(creature.id);
+            stand_at(play, creature, evo::rays_whole_zoom);
+            const auto shown = shown_brain(play);
+            REQUIRE(shown);
+            CHECK(shown->place.share == 1);
+            const auto puff = kinetra::SceneCamera{play.camera, view}.screen(
+                kinetra::at_height(highest->center, highest->rise.top()));
+            before += puff && shown->place.box().overlaps({*puff, *puff});
+        }
+    }
+    CHECK(before > 0);
+}
+
 TEST_CASE(
     "a creature behind a hut keeps its brain hidden with it in 2.5D and 3D, and one before the hut shows "
     "it (#630)") {
