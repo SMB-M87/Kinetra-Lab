@@ -350,6 +350,21 @@ std::optional<kinetra::Aabb> first_child_text(const kinetra::SceneCamera &eye, c
     return kinetra::Aabb{corner, corner + size};
 }
 
+WaterCorners water_corners(const World &world, Vec2 center, float radius) {
+    WaterCorners corners;
+    const kinetra::Rotation step{kinetra::radians(360.f / static_cast<float>(corners.size()))};
+    const auto land = world.bounds();
+    Vec2 arm{radius, 0};
+    for (auto &corner : corners) {
+        corner = center + arm;
+        if (!world.open_terrain())
+            corner = {std::clamp(corner.x, land.min.x, land.max.x),
+                      std::clamp(corner.y, land.min.y, land.max.y)};
+        arm = kinetra::rotated(arm, step);
+    }
+    return corners;
+}
+
 float first_child_height(const Application &application) {
     const auto &world = application.world();
     const auto *child = creature_with(world.creatures(), application.first_child()->id);
@@ -483,19 +498,12 @@ class WorldDrawing {
             if (!with_soil)
                 draw_patches();
             draw_camp_grounds();
+            draw_river();
             draw_flood();
         }
         draw_solids(run, {GroundKind::rock});
-        if (run.floor && world_.river())
-            for (const auto &water : world_.walls())
-                box(water, water_color);
         draw_solids(run, {GroundKind::wall});
         if (run.floor) {
-            if (world_.has_regions())
-                for (const auto &water : region_water(floor_))
-                    box(water, water_color);
-            if (world_.river())
-                draw_fords();
             draw_bodies();
             draw_births();
         }
@@ -892,19 +900,7 @@ class WorldDrawing {
     }
 
     void water_disc(Vec2 center, float radius, Color color) const {
-        constexpr std::size_t corners_round = 72;
-        const kinetra::Rotation step{kinetra::radians(360.f / static_cast<float>(corners_round))};
-        const auto land = world_.bounds();
-        std::array<Vec2, corners_round> corners;
-        Vec2 arm{radius, 0};
-        for (auto &corner : corners) {
-            corner = center + arm;
-            if (!world_.open_terrain())
-                corner = {std::clamp(corner.x, land.min.x, land.max.x),
-                          std::clamp(corner.y, land.min.y, land.max.y)};
-            arm = kinetra::rotated(arm, step);
-        }
-        renderer_.polygon(corners, color);
+        renderer_.polygon(water_corners(world_, center, radius), color);
     }
 
     void draw_flood() const {
@@ -927,6 +923,17 @@ class WorldDrawing {
             water_disc(flood->center, radius, see_through(shallow_color, wave_covers * (1 - share)));
             water_disc(flood->center, radius - wave_width, see_through(water_color, flood_covers));
         }
+    }
+
+    void draw_river() const {
+        if (!world_.river())
+            return;
+        for (const auto &water : world_.walls())
+            box(water, water_color);
+        if (world_.has_regions())
+            for (const auto &water : region_water(floor_))
+                box(water, water_color);
+        draw_fords();
     }
 
     void draw_fords() const {

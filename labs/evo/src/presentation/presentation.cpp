@@ -2225,8 +2225,20 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     explain_camp_lights(frame, application, eye);
     explain_rays(frame, application, eye);
     explain_camp_grounds(frame, application, floor, live);
+    if (const auto *river = world.river()) {
+        for (const auto &water : world.walls())
+            box(water, "evo.object.river");
+        if (world.has_regions())
+            for (const auto &water : region_water(floor))
+                box(water, "evo.object.river");
+        for (const auto ford : fords) {
+            const auto slot = static_cast<std::size_t>(ford);
+            box({{river->near_x, river->ford_low[slot]}, {river->far_x, river->ford_high[slot]}},
+                ford == Ford::narrow ? "evo.object.narrow_ford" : "evo.object.wide_ford");
+        }
+    }
     if (const auto &flood = world.flood())
-        circle(flood->center, flood->radius, "evo.object.flood");
+        frame.explain_world(water_corners(world, flood->center, flood->radius), 0, "evo.object.flood");
     if (flat) {
         for (const auto &rock : world.rocks())
             circle(rock.position, rock.radius, "evo.object.rock");
@@ -2235,23 +2247,13 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
                 if (tile.rock.radius > 0)
                     circle(tile.rock.position, tile.rock.radius, "evo.object.rock");
             });
-    }
-    if (flat || world.river())
-        for (const auto &wall : world.walls())
-            box(wall, world.river() ? "evo.object.river" : "evo.object.wall");
-    if (world.has_regions()) {
-        if (flat)
+        if (!world.river())
+            for (const auto &wall : world.walls())
+                box(wall, "evo.object.wall");
+        if (world.has_regions())
             for (const auto &wall : region_stone_walls(floor))
                 box(wall, "evo.object.wall");
-        for (const auto &water : region_water(floor))
-            box(water, "evo.object.river");
     }
-    if (const auto *river = world.river())
-        for (const auto ford : fords) {
-            const auto slot = static_cast<std::size_t>(ford);
-            box({{river->near_x, river->ford_low[slot]}, {river->far_x, river->ford_high[slot]}},
-                ford == Ford::narrow ? "evo.object.narrow_ford" : "evo.object.wide_ford");
-        }
     explain_births_deaths(frame, application, eye, floor);
     if (flat) {
         for (const auto piece : world.food())

@@ -169,6 +169,9 @@ float first_child_height(const Application &application);
 std::optional<kinetra::Aabb> first_child_text(const kinetra::SceneCamera &eye, const Application &application,
                                               float age);
 
+using WaterCorners = std::array<kinetra::Vec2, 72>;
+WaterCorners water_corners(const World &world, kinetra::Vec2 center, float radius);
+
 void draw_world(kinetra::Runtime &runtime, const Application &application, const kinetra::SceneCamera &eye,
                 TerrainLook &look, const OverlayView *overlays);
 
