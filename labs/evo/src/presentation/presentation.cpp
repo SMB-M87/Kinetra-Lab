@@ -3,6 +3,7 @@
 #include "evo/configuration.h"
 #include "evo/inspection.h"
 #include "evo/presentation/births_deaths.h"
+#include "evo/presentation/brain_graph.h"
 #include "evo/presentation/creature_files.h"
 #include "evo/presentation/documentary_view.h"
 #include "evo/presentation/hand_menu_view.h"
@@ -53,7 +54,6 @@ using kinetra::Vec2;
 namespace {
 constexpr float brain_width = 250, brain_row = 13, brain_top = 150, brain_pad = 12, brain_header = 76,
                 brain_buttons = 21, brain_node = 9;
-constexpr std::array<std::string_view, output_count> action_names{"FWD", "LEFT", "CALL"};
 constexpr std::string_view naming_keys = "ENTER SAVE   ESC CANCEL";
 
 constexpr auto tribe_colors = kinetra::ui::default_theme().colors.categories;
@@ -260,8 +260,8 @@ void draw_brain(Runtime &runtime, const Application &application, const kinetra:
     square(action_at[1], thought.action.left);
     square(action_at[2], thought.action.call);
     for (std::size_t o = 0; o < output_count; ++o)
-        kinetra::draw_text(runtime, action_names[o],
-                           action_at[o] + Vec2{-kinetra::drawn_text_width(runtime, action_names[o]) / 2, 9},
+        kinetra::draw_text(runtime, action_labels[o],
+                           action_at[o] + Vec2{-kinetra::drawn_text_width(runtime, action_labels[o]) / 2, 9},
                            1, runtime.theme().colors.dim);
     if (mind)
         draw_attention(runtime, eye, application.world(), creature, objects, thought.attention, lowered);
@@ -1686,10 +1686,6 @@ void explain_carried(kinetra::ui::Frame &frame, const Application &application, 
     }
 }
 
-constexpr std::array<std::string_view, sense_groups.size()> sense_group_cards{
-    "evo.brain.goal",  "evo.brain.speed",   "evo.brain.hunger", "evo.brain.neighbors",
-    "evo.brain.rocks", "evo.brain.hunters", "evo.brain.hear"};
-
 void explain_brain(kinetra::ui::Frame &frame, const Application &application, const Creature &creature,
                    Vec2 viewport, bool naming) {
     const auto &world = application.world();
@@ -1719,16 +1715,14 @@ void explain_brain(kinetra::ui::Frame &frame, const Application &application, co
         frame.explain({{corner.x + brain_pad - 2, rows.sense_at(sense_groups[group].first).y - half_row},
                        {rows.sense_x + half_node + 2 - corner.x - brain_pad,
                         brain_row * static_cast<float>(sense_groups[group].count)}},
-                      sense_group_cards[group]);
+                      sense_cards[group]);
     const auto top = brain_unit(viewport, 0, lowered),
                bottom = brain_unit(viewport, hidden_count - 1, lowered);
     frame.explain(
         {{top.x - 32, top.y - half_node - 2}, {32 + brain_node + 4, bottom.y - top.y + brain_node + 4}},
         "evo.brain.hidden");
-    constexpr std::array<std::string_view, output_count> action_cards{"evo.brain.forward", "evo.brain.left",
-                                                                      "evo.brain.call"};
     for (std::size_t o = 0; o < output_count; ++o) {
-        const float width = std::max(brain_node, kinetra::text_width(action_names[o]));
+        const float width = std::max(brain_node, kinetra::text_width(action_labels[o]));
         const auto at = rows.actions[o];
         frame.explain({{at.x - width / 2, at.y - half_node}, {width, half_node + 17}}, action_cards[o]);
     }

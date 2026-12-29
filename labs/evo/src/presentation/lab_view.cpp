@@ -6,6 +6,7 @@
 #include "evo/inspection.h"
 #include "evo/ladder.h"
 #include "evo/newcomer.h"
+#include "evo/presentation/brain_graph.h"
 #include "evo/presentation/documentary_view.h"
 #include "evo/presentation/ground_look.h"
 #include "evo/presentation/hand_menu_view.h"
@@ -65,9 +66,7 @@ constexpr std::string_view naming_keys = "ENTER SAVE   ESC CANCEL";
 
 constexpr std::array<std::string_view, sense_groups.size()> group_labels{
     "GOAL", "SPEED", "HUNGER", "NEAR x8", "ROCK x8", "HUNT x8", "HEAR x3"};
-constexpr std::array<std::string_view, output_count> output_labels{"FWD", "LEFT", "CALL"},
-    output_cards{"evo.brain.forward", "evo.brain.left", "evo.brain.call"};
-constexpr float node = 9, heavy = 0.35f, working = 0.12f, thickest = 4;
+constexpr float node = 9;
 
 std::string_view see_card(SeeLayer layer) {
     return see_cards[static_cast<std::size_t>(layer)];
@@ -219,69 +218,45 @@ std::string energy_words(const WorldSettings &settings, const Creature &creature
     return "ENERGY " + one_decimal(creature.energy) + " OF " + most;
 }
 
-struct BrainGraph {
-    std::array<Vec2, sense_groups.size()> inputs{};
-    std::array<Vec2, hidden_count> hidden{};
-    std::array<Vec2, output_count> outputs{};
-    float input_left{}, row{};
+struct PanelGraph {
+    BrainGraph nodes;
+    float input_left{};
 };
 
-BrainGraph brain_graph(Rect area) {
-    BrainGraph graph;
+PanelGraph panel_graph(Rect area) {
+    PanelGraph graph;
     graph.input_left = area.left();
-    graph.row = area.size.y / static_cast<float>(sense_groups.size());
+    const float row = area.size.y / static_cast<float>(sense_groups.size());
     const float input_x = area.left() + kinetra::text_width("HUNGER ") * text + 14;
     const float output_x = area.right() - kinetra::text_width("LEFT") * text - 14;
-    for (std::size_t group = 0; group < graph.inputs.size(); ++group)
-        graph.inputs[group] = {input_x, area.top() + graph.row * (static_cast<float>(group) + 0.5f)};
+    for (std::size_t group = 0; group < graph.nodes.inputs.size(); ++group)
+        graph.nodes.inputs[group] = {input_x, area.top() + row * (static_cast<float>(group) + 0.5f)};
     const float unit = area.size.y / static_cast<float>(hidden_count);
     for (std::size_t index = 0; index < hidden_count; ++index)
-        graph.hidden[index] = {(input_x + output_x) / 2,
-                               area.top() + unit * (static_cast<float>(index) + 0.5f)};
+        graph.nodes.hidden[index] = {(input_x + output_x) / 2,
+                                     area.top() + unit * (static_cast<float>(index) + 0.5f)};
     const float output = area.size.y / static_cast<float>(output_count);
     for (std::size_t index = 0; index < output_count; ++index)
-        graph.outputs[index] = {output_x, area.top() + output * (static_cast<float>(index) + 0.5f)};
+        graph.nodes.outputs[index] = {output_x, area.top() + output * (static_cast<float>(index) + 0.5f)};
     return graph;
 }
 
 void draw_graph(Runtime &runtime, const Application &application, const Creature &creature, Rect area) {
-    const auto state = brain_state(application.world(), creature);
-    const auto held = state.mind ? hidden_values(creature.mind) : state.thought.hidden;
-    const auto brain = brain_at_work(creature.learned.genome(), state.felt, held, state.thought.action);
-    const auto graph = brain_graph(area);
+    const auto brain = brain_now(application.world(), creature);
+    const auto [graph, input_left] = panel_graph(area);
     const auto &colors = runtime.theme().colors;
-    const auto lines = [&](bool at_work) {
-        const auto line = [&](Vec2 from, Vec2 to, float weight, float work) {
-            const float strength = work < 0 ? -work : work;
-            if (at_work && strength >= working)
-                screen_line(runtime, from, to, std::min(thickest, 1.5f + 2 * strength), signed_color(work));
-            else if (!at_work && (weight > heavy || weight < -heavy))
-                screen_line(runtime, from, to, 1, scaled(colors.border, 0.9f));
-        };
-        for (std::size_t unit = 0; unit < hidden_count; ++unit) {
-            for (std::size_t group = 0; group < graph.inputs.size(); ++group)
-                line(graph.inputs[group], graph.hidden[unit], brain.weights_in[group][unit],
-                     brain.work_in[group][unit]);
-            for (std::size_t output = 0; output < output_count; ++output)
-                line(graph.hidden[unit], graph.outputs[output], brain.weights_out[unit][output],
-                     brain.work_out[unit][output]);
-        }
-    };
-    lines(false);
-    lines(true);
+    draw_brain_lines(runtime, graph, brain);
     const auto square = [&](Vec2 at, float value) {
         kinetra::overlay::draw_rectangle(runtime, at - Vec2{node, node} / 2, {node, node},
                                          signed_color(value));
         kinetra::overlay::draw_outline(runtime, at - Vec2{node, node} / 2, {node, node}, 1, colors.border);
     };
-    const auto active = [&](float value) {
-        return value >= working || value <= -working ? colors.text : colors.dim;
-    };
+    const auto active = [&](float value) { return at_work(value) ? colors.text : colors.dim; };
     for (std::size_t group = 0; group < graph.inputs.size(); ++group) {
         square(graph.inputs[group], brain.inputs[group]);
         kinetra::draw_text(
             runtime, group_labels[group],
-            kinetra::overlay::snapped({graph.input_left, graph.inputs[group].y - drawn_height(1) / 2}), 1,
+            kinetra::overlay::snapped({input_left, graph.inputs[group].y - drawn_height(1) / 2}), 1,
             active(brain.inputs[group]));
     }
     for (std::size_t unit = 0; unit < hidden_count; ++unit)
@@ -289,7 +264,7 @@ void draw_graph(Runtime &runtime, const Application &application, const Creature
     for (std::size_t output = 0; output < output_count; ++output) {
         square(graph.outputs[output], brain.outputs[output]);
         kinetra::draw_text(
-            runtime, output_labels[output],
+            runtime, action_labels[output],
             kinetra::overlay::snapped(graph.outputs[output] + Vec2{node, -drawn_height(1) / 2}), 1,
             active(brain.outputs[output]));
     }
@@ -1014,16 +989,16 @@ void explain_lab_panel(ui::Frame &frame, const Application &application, Vec2 vi
     if (!panel->brain)
         return;
     frame.explain(*panel->brain, "evo.lab.brain");
-    const auto graph = brain_graph(*panel->brain);
-    const float inputs = graph.inputs.front().x + node - graph.input_left;
+    const auto [graph, input_left] = panel_graph(*panel->brain);
+    const float inputs = graph.inputs.front().x + node - input_left;
     frame.explain({panel->brain->corner, {inputs, panel->brain->size.y}}, "evo.lab.inputs");
     const auto top = graph.hidden.front(), bottom = graph.hidden.back();
     frame.explain({{top.x - node, top.y - node / 2}, {2 * node, bottom.y - top.y + node}},
                   "evo.brain.hidden");
     for (std::size_t output = 0; output < output_count; ++output)
         frame.explain({graph.outputs[output] - Vec2{node / 2, node / 2},
-                       {node * 1.5f + kinetra::text_width(output_labels[output]), node}},
-                      output_cards[output]);
+                       {node * 1.5f + kinetra::text_width(action_labels[output]), node}},
+                      action_cards[output]);
 }
 
 }

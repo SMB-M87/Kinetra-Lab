@@ -36,10 +36,6 @@ inline constexpr float line_ring_radii = 1.9f, line_ring_pixels = 3;
 
 namespace parts = footprint_in_radii;
 
-inline kinetra::Color see_through(kinetra::Color color, float alpha) {
-    return {color.r, color.g, color.b, alpha};
-}
-
 inline kinetra::Color census_color(const kinetra::ui::Theme &theme, std::uint8_t tribe) {
     return theme.colors.categories[tribe % theme.colors.categories.size()];
 }

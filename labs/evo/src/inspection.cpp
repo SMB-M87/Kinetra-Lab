@@ -193,4 +193,10 @@ BrainAtWork brain_at_work(std::span<const float> genome, const Senses &felt,
     return brain;
 }
 
+BrainAtWork brain_now(const World &world, const Creature &creature) {
+    const auto state = brain_state(world, creature);
+    const auto hidden = state.mind ? hidden_values(creature.mind) : state.thought.hidden;
+    return brain_at_work(creature.learned.genome(), state.felt, hidden, state.thought.action);
+}
+
 }
