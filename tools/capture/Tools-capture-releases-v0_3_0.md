@@ -1,9 +1,10 @@
 # The v0.3.0 video
 
-This video is still being made. While version 0.3.0 grows, each new thing that is worth showing gets a shot, so that the film is ready when the version is. The story, the voice and the music come at the end. This page lists the shots so far, how to film them, and what to do when a shot no longer shows what it should.
+This video is still being made. While version 0.3.0 grows, each new thing that is worth showing gets a shot, so that the film is ready when the version is. The story, the voice and the music come at the end. This page tells what the film is meant to be, lists the shots so far and how to film them, and says what to do when a shot no longer shows what it should.
 
 ## Table of contents
 
+- [The proposal](#the-proposal)
 - [The shots](#the-shots)
 - [Make it](#make-it)
 - [Why a shot can go stale](#why-a-shot-can-go-stale)
@@ -12,11 +13,35 @@ This video is still being made. While version 0.3.0 grows, each new thing that i
 
 [A version's video](Tools-capture-video) · [Versions and their videos](Releases) · [Evo](Evo) · [Documentation index](Home)
 
+## The proposal
+
+Two things were decided on 29 December, with the user's leave: the question that the film asks, and its voice. That voice is Kokoro, the free one that [every video here](Tools-capture-video) speaks with. The scenes, the script and the turn of the story are still a proposal, until the user has reviewed the version. Until then only the text of the script and loose shots are made.
+
+The question is: **can one creature become a people?** The film would follow one line in [the large world](Evo-habitats-regions), from its founder to a camp, and then show the brain that did it. These are the scenes, in order. None of them has a shot yet, except the last but one, which the capture tool can already make:
+
+1. One founder in the large world, and her first child.
+2. The first fire.
+3. The first night, with the hunters at the edge of the light.
+4. The way through the river.
+5. The camp grows.
+6. The camera backs out, from the camp to the whole world, with the land in the colors of its tribes and arrows where groups move.
+7. The camera comes back down to one creature: its senses, its name plate, and [the brain at work on its body](Evo-window-zoom-brain).
+8. The hand moves a creature and floods the ground.
+9. Two parents and their bonds. This is an option that is [off by default](Evo-family-and-bonds), and the film says so.
+10. A moment that Evo finds by itself: `evo-catch-clip` of [the capture tool](Tools-capture-scenes#a-moment-in-evo).
+11. A creature of your own, sent into the open world.
+
+The film shows what the program does when you start it, and names an option as an option. What moved to v0.4.0 is not in it; [the text of the version](Releases-v0.3.0) lists that.
+
 ## The shots
 
-**`stream`: a group flows around a rock.** Creatures have bodies now: they walk or row, lean into a turn and swing their tails. The shot shows that at a quarter of the normal speed. A group of 14 parts around a rock, passes on both sides and gathers again below it, while the camera hangs over the rock and slowly moves away. Sixteen seconds of film are four seconds in the world. The world is seed 29 with `--movement body`, stored after 91 seconds.
+These are the shots that a script can film today. In the proposal above `stream` and the five of Reversi would go to [shorts](Tools-capture-shorts) and not into the film; `energy` has no place yet.
 
-**`energy`: where the energy goes.** In a world with `--ecology flow`, energy moves from light to plants, from plants to grazers and from grazers to hunters. A panel sums that up once a minute. The shot follows a hunter while such a minute ends and the panel turns over. It runs at four times the normal speed and slows down toward that moment. Twenty seconds of film are about 63 seconds in the world. The world is the released one, seed 1, stored after 480 seconds.
+**`stream`: a group flows around a rock.** Creatures have bodies now, by default: they walk or row, lean into a turn and swing their tails. The shot shows that at a quarter of the normal speed. A group of 14 parts around a rock, passes on both sides and gathers again below it, while the camera hangs over the rock and slowly moves away. Sixteen seconds of film are four seconds in the world. The world is seed 29, stored after 91 seconds.
+
+**`energy`: where the energy goes.** In a world with `--ecology flow`, energy moves from light to plants, from plants to grazers and from grazers to hunters. A panel sums that up once a minute. The shot follows a hunter while such a minute ends and the panel turns over. It runs at four times the normal speed and slows down toward that moment. Twenty seconds of film are about 63 seconds in the world. The world is founded as the released one is, on seed 1 with hunters, and stored after 480 seconds. That way of counting energy is an option, off by default.
+
+**The `energy` shot has to be repaired first.** The statistics now open as a sheet over the lower part of the window and hide the hunter, and the panel fills only from frame 511 of 601.
 
 Both are described in [shoot.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/shoot.sh).
 
