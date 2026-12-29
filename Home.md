@@ -1,8 +1,8 @@
 # Kinetra-Lab documentation
 
-Kinetra-Lab is a collection of small worlds you can play with and look inside: a crowd that finds its way, a survival game in an endless maze, a factory floor full of moving machines, and creatures that evolve. They are called labs. All four run on the same engine, [Kinetra](https://github.com/SMB-M87/Kinetra), and one launcher starts them.
+Kinetra-Lab is a collection of small worlds you can play with and look inside: a crowd that finds its way, a survival game in an endless maze, a factory floor full of moving machines, creatures that evolve, a board game, and a park to skate in. They are called labs. All six run on the same engine, [Kinetra](https://github.com/SMB-M87/Kinetra), and one launcher starts them.
 
-![The launcher with its first four labs](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher.png)
+![The first page of the launcher, with four of the six labs](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher.png)
 
 You need no knowledge of the engine to start here. To play, take the [quick start](Project-overview#quick-start) or the ready-made build for Windows from the [releases page](https://github.com/SMB-M87/Kinetra-Lab/releases). To get an impression first, watch one of the [videos](Releases#videos).
 

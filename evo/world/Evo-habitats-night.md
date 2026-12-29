@@ -23,7 +23,7 @@ You add hunters with `--hunters NAME`, where the name says which lab's pupil the
 
 ## Night and day
 
-The launcher's ONE LINE and RIVER have nights. Four minutes of day are followed by one minute of night, over and over. At nightfall a pack of hunters walks in from the edge of the world, and at dawn whoever is left of the pack leaves.
+The launcher's [four starts](Evo-habitats-regions#four-starts) in the large world, ONE LINE, MAZE, RIFT and RIVER, all have nights. OPEN WORLD has none. Four minutes of day are followed by one minute of night, over and over. At nightfall a pack of hunters walks in from the edge of the world, and at dawn whoever is left of the pack leaves.
 
 The pack grows with the family it comes for. Each living grazer adds a hunter with a chance of one in six, with at least one and at most eight in all. A family of twelve can expect two. `--night-pack N` fixes the number instead, and in LAB a [slider](Evo-rules) does so while the world runs.
 
