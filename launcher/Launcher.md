@@ -2,7 +2,7 @@
 
 Start one program, see a picture of each lab, pick one and play. That is the launcher: the front door of Kinetra-Lab, on the desktop and in the browser. When you are done with a lab it brings you back, and you pick the next without starting anything anew.
 
-![The launcher: the first four labs as picture cards](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher.png)
+![The first page of the launcher: four of the six labs as picture cards](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/launcher.png)
 
 ## Table of contents
 
@@ -44,7 +44,7 @@ At the start the launcher draws a random *seed*, the number that all chance in a
 
 ## What is on each page
 
-- **Demo** has eleven small scenes, each built around one mechanism, such as a doorway that everybody wants through. Terrain, the open world, comes last.
+- **Demo** has twelve small scenes, each built around one mechanism, such as a doorway that everybody wants through. Terrain, the open world, comes last.
 - **Dotio** has its four difficulties, EASY to LEGENDARY, each with one line about what it means. A pick starts a round. Without one, it is the difficulty you played last.
 - **i4sim** begins with NEW FLOOR, where you [draw a factory](I4sim-editor), OPEN A FILE for [a floor somebody sent you](I4sim-floors#giving-a-floor-to-somebody-else), and [the floors you made](I4sim-floors). Then come its showcases, short scenes that each show one behavior, and its factory floors.
 - **Evo** has four places to start in one large world: ONE LINE, MAZE, RIFT and RIVER. They start at once, because the creature that founds each family has been to school before the program was built. Behind `>` is OPEN WORLD, a [world of four tribes](Evo-schools-and-duels-world) that already has a past.

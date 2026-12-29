@@ -1,6 +1,6 @@
 # Finding out what went wrong in a lab
 
-A mover on the factory floor stopped after eleven minutes, and nobody was watching. How do you find out why? Every lab can write down what it does, freeze and hand over its whole state, be driven step by step by a program, and be played again to the moment where it went wrong. This page helps you choose among those.
+A mover on the factory floor stopped after eleven minutes, and nobody was watching. How do you find out why? Every lab can write down what it does. Most can also be driven step by step by a program, and be played again to the moment where it went wrong; four can hand over their whole state. This page helps you choose among those.
 
 ## Table of contents
 
@@ -21,8 +21,8 @@ Subpages: [Run log](Shared-diagnostics-log) · [Driving a run](Shared-diagnostic
 | --- | --- | --- |
 | What happened, and in which order? | The run log | Every lab and the launcher |
 | Why does this one body do that? | The inspector trace | Demo, Dotio, i4sim |
-| What happens if I pause here and change that? | The agent channel | Demo, Dotio, i4sim |
-| It went wrong once: how do I see it again? | A run record | Demo, Dotio, i4sim |
+| What happens if I pause here and change that? | The agent channel | Demo, Dotio, i4sim, Evo, Skatepark |
+| It went wrong once: how do I see it again? | A run record | Demo, Dotio, i4sim, Evo, Skatepark |
 
 In a window you can answer the middle two by hand, with the [debug menu](Launcher-overlays-debug) and the inspector. The tools here do the same without a window, so that a script, a test or an AI agent can use them.
 
@@ -37,7 +37,7 @@ flowchart LR
 
 *Takeaway:* the log and the trace tell about a run, the channel steers it, and a record brings it back.
 
-All four rest on the same promise: [a lab with the same seed and the same commands does exactly the same](Labs#determinism). For Evo the channel and the record are still to come.
+All four rest on the same promise: [a lab with the same seed and the same commands does exactly the same](Labs#determinism). How the channel and the record work in Evo is in [steering Evo](Evo-reference-control), and in Skatepark in [riding from a program](Skatepark-riding#riding-from-a-program).
 
 The step-by-step way to track down a fault is in Kinetra's [troubleshooting as an agent](https://github.com/SMB-M87/Kinetra/wiki/Work-workbench).
 

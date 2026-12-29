@@ -34,7 +34,9 @@ You can skip the menu: `kinetra --variant evo` starts ONE LINE, and `kinetra --h
 
 ![ONE LINE as the launcher's still shows it: the founder in the middle of the meadow, its ring half full](https://github.com/SMB-M87/Kinetra-Lab/raw/main/launcher/previews/evo-one-line.png)
 
-The game gives the founder a name that depends on the seed; on seed 1 it is YARA. The camera follows her. The ring around her fills as she eats, and when it is full she has her first child, BO. From then on it is a family. When the creature you follow dies, the camera passes to the oldest one alive.
+The game gives the founder a name that depends on the seed; on seed 1 it is YARA. The camera follows her. The ring around her fills as she eats, and when it is full she has her first child, BO. From then on it is a family. When she dies, the camera passes to the oldest one alive, and so on down the family.
+
+That goes on until you take the camera yourself. After a click on a creature, also on the one you already follow, the camera stays where that creature dies. A click on a camp or the ground, a drag, or FOLLOW in the panel ends it too. To give food without that, right-click: it opens the same menu and the camera goes on following the family.
 
 Nobody else walks into this world. If the family dies out, you have lost. From ONE LINE and RIVER you win with the first field, from MAZE and RIFT by reaching the river. [A card](Evo-playing-end) then tells how the run went.
 
