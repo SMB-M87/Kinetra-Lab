@@ -870,3 +870,250 @@ TEST_CASE("nobody walks to a partner across the water or in it, and a world with
     CHECK(text.find("\ngifts ") != std::string::npos);
     evo::testing::restore_and_compare(world, settings, 2, [](bool same) { REQUIRE(same); });
 }
+
+namespace {
+std::vector<std::uint32_t> ids_of(const evo::World &world) {
+    std::vector<std::uint32_t> ids;
+    for (const auto &creature : world.creatures())
+        ids.push_back(creature.id);
+    return ids;
+}
+
+void check_arrivals_are_dry(evo::World &world, int ticks, std::ptrdiff_t least) {
+    std::ptrdiff_t arrived = 0;
+    for (int tick = 0; tick < ticks; ++tick) {
+        const auto known = ids_of(world);
+        world.tick();
+        REQUIRE(world.flood());
+        for (const auto &creature : world.creatures())
+            if (std::ranges::find(known, creature.id) == known.end()) {
+                ++arrived;
+                REQUIRE_FALSE(in_water(world, creature));
+            }
+    }
+    CHECK(arrived >= least);
+}
+}
+
+TEST_CASE("nothing grows under water on ground that is first seen while the water stands (#694)") {
+    auto settings = tireless(1);
+    settings.habitat = evo::Habitat::open;
+    settings.ecology = evo::Ecology::flow;
+    const auto start = evo::testing::with_creature_words(
+        standing(settings, {{-2, 0}}, steady(1, 0)),
+        [](std::size_t, std::vector<std::string> &words) { words[19] = hex(1), words[20] = hex(0); });
+    const Vec2 center{42, 0};
+    const auto wet_plants = [&](const evo::World &seen) {
+        std::int64_t sum = 0;
+        for (const auto &block : seen.plants()->blocks())
+            for (std::size_t cell = 0; cell < block.plants.values().size(); ++cell)
+                if (kinetra::distance(block.plants.center(block.plants.cell(cell)), center) < 5)
+                    sum += block.plants.values()[cell];
+        return sum;
+    };
+    const auto grown = [&](bool flooded, bool seen_first) {
+        auto world = start;
+        const auto look = [&] { world.explore(kinetra::Aabb{center, center}.expanded({8, 8})); };
+        if (seen_first)
+            look();
+        if (flooded)
+            REQUIRE(world.start_flood(center));
+        run(world, 2);
+        REQUIRE((wet_plants(world) > 0) == seen_first);
+        look();
+        run(world, 600);
+        REQUIRE(world.creatures()[0].position.x > 5);
+        return wet_plants(world);
+    };
+    const auto under_water = grown(true, true);
+    CHECK(grown(false, true) > under_water);
+    CHECK_MESSAGE(grown(true, false) <= under_water, "ground seen later is under water as well");
+}
+
+TEST_CASE("a flood that covers the whole world drowns nobody and pushes nobody out of it, and falls (#694)") {
+    for (const auto movement : {evo::Movement::glide, evo::Movement::body}) {
+        CAPTURE(evo::movement_name(movement));
+        auto settings = tireless(8);
+        settings.movement = movement;
+        settings.rocks = 2;
+        settings.flood_radius = 40;
+        settings.flood_seconds = 2;
+        evo::World world(settings, 5, std::vector<evo::Founder>{{steady(1, 0.2f), 0}});
+        REQUIRE(world.start_flood({3, 2}));
+        CHECK_FALSE(world.can_stand({-11, -9}, body));
+        run(world, 60);
+        evo::testing::restore_and_compare(world, settings, 1, [](bool same) { REQUIRE(same); });
+        CHECK_FALSE(world.flood());
+        REQUIRE(world.creatures().size() == 8);
+        for (const auto &creature : world.creatures()) {
+            CHECK(std::abs(creature.position.x) <= settings.half_extents.x);
+            CHECK(std::abs(creature.position.y) <= settings.half_extents.y);
+        }
+        CHECK(std::ranges::all_of(world.creatures(), [&](const evo::Creature &creature) {
+            return world.can_stand(creature.position, evo::body_radius(creature, settings) - slack);
+        }));
+    }
+}
+
+TEST_CASE("a flood out of everyone's reach changes nothing for those who live, however far it is (#694)") {
+    for (const auto habitat : {evo::Habitat::meadow, evo::Habitat::open}) {
+        CAPTURE(evo::habitat_name(habitat));
+        auto settings = tireless(3);
+        settings.half_extents = {60, 60};
+        settings.rocks = 3;
+        settings.habitat = habitat;
+        const auto dry = standing(settings, {{-8, 0}, {-9, 5}, {0, -8}}, steady(1, 0.3f));
+        const auto places = habitat == evo::Habitat::open ? std::vector<Vec2>{{400, 0}, {0, 1e9f}, {1e30f, 0}}
+                                                          : std::vector<Vec2>{{60, 60}, {55, 0}};
+        for (const Vec2 center : places) {
+            CAPTURE(center.x);
+            auto world = dry, still = dry;
+            REQUIRE(world.start_flood(center));
+            for (int tick = 0; tick < 90; ++tick) {
+                world.tick();
+                still.tick();
+                REQUIRE(evo::testing::pulse(world) == evo::testing::pulse(still));
+                REQUIRE(std::ranges::equal(world.creatures(), still.creatures(), {}, &evo::Creature::felt,
+                                           &evo::Creature::felt));
+            }
+        }
+    }
+}
+
+TEST_CASE("a flood anywhere it can be set is stored and restored: far out in the endless worlds, and beyond "
+          "the opened rift (#694)") {
+    const auto check_kept = [](evo::World &world, Vec2 center) {
+        CAPTURE(center.x);
+        REQUIRE(world.start_flood(center));
+        run(world, 2);
+        const auto text = stored(world);
+        std::optional<evo::World> again;
+        CHECK_NOTHROW(again = restored(text, world.settings()));
+        if (again)
+            CHECK(stored(*again) == text);
+    };
+    SUBCASE("open") {
+        auto settings = tireless(1);
+        settings.habitat = evo::Habitat::open;
+        const auto dry = standing(settings, {{0, 0}});
+        for (const Vec2 center : {Vec2{11, 0}, {13, 0}, {0, -40}, {400, 300}}) {
+            auto world = dry;
+            check_kept(world, center);
+        }
+    }
+    SUBCASE("regions") {
+        auto settings = tireless(1);
+        settings.habitat = evo::Habitat::regions;
+        settings.bonds = {};
+        auto world = standing(settings, {{0, 0}});
+        check_kept(world, evo::region_place(evo::Region::maze).area.center());
+    }
+    SUBCASE("beyond the rift") {
+        auto settings = tireless(1);
+        settings.half_extents = evo::WorldSettings{}.half_extents;
+        settings.habitat = evo::Habitat::rift;
+        settings.tools = true;
+        const evo::World shut(settings, 3, std::vector<evo::Founder>{{steady(0, 0), 0}});
+        const Vec2 beyond{settings.half_extents.x * 1.5f, 0};
+        REQUIRE_FALSE(shut.flood_reaches(beyond));
+        auto world = restored(
+            changed(stored(shut), "\nrift 0 ", "\nrift " + std::to_string(evo::rift_hits_to_open) + ' '),
+            settings);
+        run(world, 1);
+        REQUIRE_FALSE(world.rift_gate());
+        check_kept(world, beyond);
+    }
+}
+
+TEST_CASE("a drought and a flood run side by side, each for its own time (#694)") {
+    auto settings = tireless(1);
+    settings.drought_seconds = 1;
+    settings.flood_seconds = 2;
+    auto world = standing(settings, {{9, 0}});
+    REQUIRE(world.start_flood({0, 0}));
+    run(world, 30);
+    REQUIRE(world.start_drought());
+    world = restored(stored(world), settings);
+    run(world, 59);
+    CHECK(world.drought_ticks() == 1);
+    REQUIRE(world.flood());
+    CHECK(world.flood()->ticks_left == 31);
+    run(world, 1);
+    CHECK(world.drought_ticks() == 0);
+    run(world, 29);
+    CHECK(world.flood());
+    run(world, 1);
+    CHECK_FALSE(world.flood());
+    CHECK(world.tally().floods == 1);
+    CHECK(world.tally().droughts == 1);
+}
+
+TEST_CASE("a flood shorter than a tick lasts one tick (#694)") {
+    auto settings = tireless(1);
+    settings.flood_seconds = 1e-4f;
+    auto world = standing(settings, {{9, 0}});
+    REQUIRE(world.start_flood({0, 0}));
+    CHECK(world.flood()->ticks_left == 1);
+    run(world, 1);
+    CHECK_FALSE(world.flood());
+}
+
+TEST_CASE("whoever arrives during a flood arrives on dry ground: rescued grazers and a pack of the night "
+          "(#694)") {
+    SUBCASE("rescued") {
+        auto settings = bare(1, 0);
+        settings.rescue_below = 40;
+        settings.rescue_seconds = 0.05f;
+        settings.population_limit = 60;
+        evo::World world(settings, 7, std::vector<evo::Founder>{{steady(0, 0), 0}});
+        REQUIRE(world.start_flood({1, 1}));
+        check_arrivals_are_dry(world, 120, 30);
+    }
+    SUBCASE("hunters of the night") {
+        auto settings = tireless(2);
+        settings.population_limit = 60;
+        settings.night.on = true;
+        settings.night.day_seconds = 0.2f;
+        settings.night.night_seconds = 0.2f;
+        settings.night.pack = 6;
+        settings.night.edge = 4;
+        const std::vector<evo::Founder> founders{{steady(0, 0), 0}, {chaser(), 1, evo::Role::hunter}};
+        evo::World world(settings, 7, founders);
+        REQUIRE(world.start_flood({-12, 0}));
+        check_arrivals_are_dry(world, 120, 12);
+    }
+}
+
+TEST_CASE("a hunter senses the prey that stands in the water, and does not go in after it (#694)") {
+    auto settings = tireless(1);
+    settings.population_limit = 10;
+    settings.hand_hunters = 1;
+    settings.flood_wash = 0.01f;
+    auto world = standing(settings, {{-2, 0}});
+    REQUIRE(world.release_hunters({9, 0}, {chaser(), 1, evo::Role::hunter}) == 1);
+    world = evo::testing::with_creature_at(world, 1, {7, 0});
+    REQUIRE(world.start_flood({0, 0}));
+    CHECK(world.attractor_of(world.creatures()[1]) == Vec2{-2, 0});
+    for (int tick = 0; tick < 120; ++tick) {
+        world.tick();
+        REQUIRE(world.creatures().size() == 2);
+        REQUIRE_FALSE(in_water(world, world.creatures()[1]));
+    }
+    CHECK(world.tally().caught == 0);
+}
+
+TEST_CASE("the hand floods in LAB alone, and costs no charge of PLAY (#694)") {
+    evo::Application application(1, {{steady(0, 0), 0}}, bare(1, 0));
+    application.set_view(evo::View::play);
+    CHECK(application.touch_refusal(evo::HandTool::flood, {0, 0}) == "FLOOD is a tool of LAB");
+    application.touch(evo::HandTool::flood, {0, 0});
+    CHECK_FALSE(application.world().flood());
+    CHECK_FALSE(application.world().tally().touched());
+    const auto food = application.charges().left(evo::HandTool::food);
+    application.set_view(evo::View::lab);
+    application.touch(evo::HandTool::flood, {0, 0});
+    CHECK(application.world().flood());
+    CHECK(application.touched() ==
+          std::vector<std::pair<evo::HandTool, std::uint64_t>>{{evo::HandTool::flood, 1}});
+    CHECK(application.charges().left(evo::HandTool::food) == food);
+}

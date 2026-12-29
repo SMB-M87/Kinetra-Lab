@@ -384,6 +384,28 @@ TEST_CASE("a cart takes six pieces from a full store to a camp with little (#580
 }
 
 TEST_CASE(
+    "a cart brings nothing to a camp under water: its load waits, and arrives when the water falls (#694)") {
+    auto world = of(haul_from(40, {.at = east, .wood = 1}));
+    run(world, 6);
+    REQUIRE(world.creatures()[0].haul);
+    REQUIRE(world.start_flood(east + kinetra::Vec2{5.5f, 0}));
+    REQUIRE(world.flooded(east));
+    run(world, 60 * 20);
+    REQUIRE(world.flood());
+    CHECK(world.camps()[1].stock[wood] == 1);
+    CHECK(world.creatures()[0].carried[wood] == 6);
+    CHECK(world.creatures()[0].haul == evo::Haul{west, east});
+    CHECK(kinetra::distance(world.creatures()[0].position, east) < world.settings().camp_radius);
+    run(world, 60 * 44);
+    REQUIRE_FALSE(world.flood());
+    CHECK(world.camps()[0].stock[wood] == 34);
+    CHECK(world.tally().hauled == 6);
+    CHECK(world.creatures()[0].carried[wood] == 0);
+    CHECK_FALSE(world.creatures()[0].haul);
+    CHECK_MESSAGE(world.camps()[1].fire, "the load lights the fire that the water put out");
+}
+
+TEST_CASE(
     "a cart sets out for half a load or more, to a camp with room and little, near and of its tribe (#580)") {
     CHECK(first_load(haul_from(12, {.at = east})) == 6);
     CHECK(first_load(haul_from(9, {.at = east})) == 3);
