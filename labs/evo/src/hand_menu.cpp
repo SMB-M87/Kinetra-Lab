@@ -182,11 +182,12 @@ std::optional<HandMenuLayout> HandMenu::layout() const {
     return corner_ ? std::optional{hand_menu_layout(*corner_, size_)} : std::nullopt;
 }
 
-HandSentence hand_sentence(const Application &application, HandTool tool, Vec2 place) {
-    auto why = application.touch_refusal(tool, place);
+HandSentence hand_sentence(const Application &application, HandTool tool, Vec2 place,
+                           std::optional<std::uint32_t> creature) {
+    auto why = application.touch_refusal(tool, place, creature);
     if (!why.empty())
         return {false, std::move(why)};
-    return {true, application.hand_preview(tool, place).hint};
+    return {true, application.hand_preview(tool, place, creature).hint};
 }
 
 HandSentence hand_sentence(const Application &application, const HandMenu &menu, HandTool tool) {
@@ -199,8 +200,7 @@ HandSentence hand_sentence(const Application &application, const HandMenu &menu,
         return {true, "Takes it up: then click where it goes."};
     if (!menu.aim())
         return {true, "Click where it goes, or itself to leave it."};
-    const auto preview = application.hand_preview(tool, *menu.aim(), menu.thing().creature);
-    return {preview.ready, preview.hint};
+    return hand_sentence(application, tool, *menu.aim(), menu.thing().creature);
 }
 
 }

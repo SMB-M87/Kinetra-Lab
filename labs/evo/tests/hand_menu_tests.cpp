@@ -452,12 +452,13 @@ void check_promise(evo::Application &application, HandTool tool, Vec2 place) {
     CAPTURE(place.x);
     CAPTURE(place.y);
     const auto &world = application.world();
-    const auto sentence = evo::hand_sentence(application, tool, place);
+    const auto creature = tool == HandTool::move ? std::optional(world.creatures().front().id) : std::nullopt;
+    const auto sentence = evo::hand_sentence(application, tool, place, creature);
     CHECK_FALSE(sentence.text.empty());
     const auto touched = application.touched();
     const auto food = world.food().size(), creatures = world.creatures().size();
     const int charges = application.charges().left(tool);
-    application.touch(tool, place);
+    application.touch(tool, place, creature);
     CHECK((application.touched() != touched) == sentence.ready);
     CHECK((world.food().size() > food) == (sentence.ready && tool == HandTool::food));
     CHECK((world.creatures().size() > creatures) == (sentence.ready && tool == HandTool::hunters));

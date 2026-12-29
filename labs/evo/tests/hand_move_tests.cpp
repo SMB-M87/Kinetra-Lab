@@ -296,8 +296,9 @@ struct Meadow {
 };
 }
 
-TEST_CASE("MOVE says before the click whether the creature can stand there, and why not; it is a tool of LAB "
-          "(#694)") {
+TEST_CASE(
+    "MOVE says before the click whether the creature can stand there, and why not, and it is a tool of LAB "
+    "(#694)") {
     Meadow meadow;
     auto &application = meadow.application;
     const auto id = meadow.mover();

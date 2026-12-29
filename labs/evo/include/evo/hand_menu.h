@@ -92,7 +92,8 @@ struct HandSentence {
     bool ready{};
     std::string text;
 };
-HandSentence hand_sentence(const Application &application, HandTool tool, kinetra::Vec2 place);
+HandSentence hand_sentence(const Application &application, HandTool tool, kinetra::Vec2 place,
+                           std::optional<std::uint32_t> creature = std::nullopt);
 HandSentence hand_sentence(const Application &application, const HandMenu &menu, HandTool tool);
 
 }

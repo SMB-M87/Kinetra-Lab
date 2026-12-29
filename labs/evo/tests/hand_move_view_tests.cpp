@@ -123,8 +123,9 @@ struct Mover {
 };
 }
 
-TEST_CASE("MOVE is two clicks, by mouse and by finger: the line in the creature's menu, then the place; the "
-          "world changes in one act and the menu closes (#694)") {
+TEST_CASE(
+    "MOVE is two clicks, by mouse and by finger: the line in the creature's menu, then the place, and the "
+    "world changes in one act and the menu closes (#694)") {
     for (const auto hand : hands) {
         CAPTURE(hand.viewport.x);
         Mover play(two_in_a_meadow(), hand);
@@ -146,8 +147,9 @@ TEST_CASE("MOVE is two clicks, by mouse and by finger: the line in the creature'
     }
 }
 
-TEST_CASE("a click where the creature cannot stand moves nobody and keeps it taken up; the next good place "
-          "takes it (#694)") {
+TEST_CASE(
+    "a click where the creature cannot stand moves nobody and keeps it taken up, and the next good place "
+    "takes it (#694)") {
     for (const auto hand : hands) {
         CAPTURE(hand.viewport.x);
         Mover play(two_in_a_meadow(), hand);
