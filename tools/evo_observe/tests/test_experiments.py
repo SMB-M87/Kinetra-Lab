@@ -416,6 +416,17 @@ if seed == 2:
         summary = (self.root / "together" / "runs" / "plain" / "summary.jsonl").read_text().splitlines()
         self.assertEqual([json.loads(line)["seed"] for line in summary], [2])
 
+    def test_an_output_that_is_one_of_the_parts_is_refused_and_left_whole(self):
+        batch = self.batch()
+        for part in ("1", "2"):
+            self.assertEqual(self.play(f"parts/{part}", "--part", f"{part}/2", batch)[0], 0)
+        before = {path: path.read_bytes() for path in (self.root / "parts").rglob("*") if path.is_file()}
+        status, text = self.play("parts/1", "--gather", str(self.root / "parts"), batch)
+        self.assertEqual(status, 2, text)
+        self.assertIn("cannot be one of the parts", text)
+        self.assertEqual({path: path.read_bytes() for path in (self.root / "parts").rglob("*") if path.is_file()},
+                         before)
+
     def test_one_length_reaches_a_sweep_and_makes_equal_worlds_run_once(self):
         short = str(self.write("short.json", {"name": "short", "world": ["--extra", "1"], "seeds": "1-2", "seconds": 60,
                                               "sweep": {"settings": {"--extra": ["2", "3"]}}}))

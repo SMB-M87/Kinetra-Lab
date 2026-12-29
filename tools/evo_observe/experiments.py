@@ -13,7 +13,8 @@ from the parts (the rest are distilled), 2 invalid input.
 
 Several machines can share a batch: `--part I/N` runs every N-th seed of each world, from the I-th on,
 and `--gather FOLDER` runs nothing, but reads the outputs of those parts, one in each folder of FOLDER,
-and distills them as if one machine had run them all.
+and distills them as if one machine had run them all. It replaces what OUTPUT holds of these worlds, so
+OUTPUT cannot be one of the parts.
 
 Example (issue 649):
     tools/evo_observe/experiments.py --output /tmp/findings tools/evo_observe/examples/sweep.json
@@ -244,7 +245,10 @@ def gather(names: dict[Setup, str], parts: Path, runs_root: Path) -> dict[Setup,
     roots = sorted(path / "runs" for path in parts.iterdir() if (path / "runs").is_dir())
     if not roots:
         raise ValueError(f"{parts}: no folder in it holds the runs of a part")
+    if runs_root.resolve() in (root.resolve() for root in roots):
+        raise ValueError(f"{runs_root}: the output cannot be one of the parts")
     gathered: dict[Setup, list[observe_seeds.Run]] = {}
+    played: dict[Path, Path] = {}
     for setup, name in names.items():
         found: dict[int, observe_seeds.Run] = {}
         for directory in (root / name for root in roots if (root / name).is_dir()):
@@ -256,10 +260,14 @@ def gather(names: dict[Setup, str], parts: Path, runs_root: Path) -> dict[Setup,
                     raise ValueError(f"{directory}: seed {row['seed']} is in another part too")
                 found[row["seed"]] = observe_seeds.Run(row["seed"], row["status"], row["wall_seconds"],
                                                        row["returncode"])
-                shutil.copytree(directory / f"seed-{row['seed']}", runs_root / name / f"seed-{row['seed']}",
-                                dirs_exist_ok=True)
-        (runs_root / name).mkdir(parents=True, exist_ok=True)
+                played[runs_root / name / f"seed-{row['seed']}"] = directory / f"seed-{row['seed']}"
         gathered[setup] = [found.get(seed) or observe_seeds.Run(seed, "missing", 0.0, None) for seed in setup.seeds]
+    for name in names.values():
+        if (runs_root / name).exists():
+            shutil.rmtree(runs_root / name)
+        (runs_root / name).mkdir(parents=True)
+    for target, source in played.items():
+        shutil.copytree(source, target)
     return gathered
 
 
