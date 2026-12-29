@@ -71,6 +71,26 @@ struct Play {
             input.move_to(at).click();
         frames(1);
     }
+    void hold(Vec2 at, bool touch) {
+        if (touch)
+            input.touch_down(1, at);
+        else
+            input.move_to(at).press_button(kinetra::MouseButton::left);
+        frames(1);
+    }
+    void move(Vec2 at, bool touch) {
+        if (touch)
+            input.touch_move(1, at);
+        else
+            input.move_to(at);
+    }
+    void let_go(bool touch) {
+        if (touch)
+            input.touch_up(1);
+        else
+            input.release_button(kinetra::MouseButton::left);
+        frames(1);
+    }
     evo::Application &application() { return session->application(); }
     std::optional<ui::Rect> rect(std::string_view card) const {
         for (const auto &entry : session->explained().entries())
@@ -207,6 +227,59 @@ TEST_CASE("a click or a tap on a level glides there, and nothing falls through t
             CHECK(play.application().world().tally().scattered == scattered);
             CHECK(play.camera.position == place);
         }
+}
+
+TEST_CASE("a press on a level that lasts several frames glides there, by mouse and by finger (#1881)") {
+    for (const bool touch : {false, true}) {
+        CAPTURE(touch);
+        Play play(evo::testing::one_line());
+        if (touch) {
+            play.press(play.camera.viewport / 2 + Vec2{0, 40}, true);
+            play.frames(1);
+            play.application().clear_selection();
+        }
+        for (const std::size_t level : {0u, 1u, 2u, 3u}) {
+            CAPTURE(level);
+            play.camera.pixels_per_unit = level == 0 ? 20.f : evo::creatures_gone_zoom - 1;
+            play.frames(1);
+            REQUIRE(play.level() != evo::zoom_levels[level]);
+            const auto cell = play.rect(level_cards[level]);
+            REQUIRE(cell);
+            const auto scattered = play.application().world().tally().scattered;
+            play.hold(cell->center(), touch);
+            play.frames(4);
+            play.let_go(touch);
+            play.glide();
+            CHECK(play.level() == evo::zoom_levels[level]);
+            CHECK(play.application().world().tally().scattered == scattered);
+        }
+    }
+}
+
+TEST_CASE("a press on the bar that is dragged off it does not drag the ground (#1881)") {
+    for (const bool touch : {false, true}) {
+        CAPTURE(touch);
+        Play play(evo::testing::one_line());
+        if (touch) {
+            play.press(play.camera.viewport / 2 + Vec2{0, 40}, true);
+            play.frames(1);
+            play.application().clear_selection();
+        }
+        const auto bar = play.rect("evo.zoom.bar");
+        REQUIRE(bar);
+        const auto place = play.camera.position;
+        const auto scattered = play.application().world().tally().scattered;
+        const Vec2 edge = bar->corner + Vec2{2, 2};
+        play.hold(edge, touch);
+        for (const float away : {40.f, 120.f, 200.f}) {
+            play.move(edge - Vec2{away, 0}, touch);
+            play.frames(1);
+        }
+        play.let_go(touch);
+        play.frames(2);
+        CHECK(play.camera.position == place);
+        CHECK(play.application().world().tally().scattered == scattered);
+    }
 }
 
 TEST_CASE("from afar a click picks no creature that is not drawn, and the land and the camps have cards "
@@ -552,6 +625,106 @@ TEST_CASE(
             evo::testing::close_hand(*play.session, play.input, play.camera);
         }
     }
+}
+
+TEST_CASE("a held press on the bar counts once, so letting go calls the view back to no level (#1881)") {
+    for (const auto viewport : {narrow_windows.front(), wide_windows.back()}) {
+        CAPTURE(viewport.x);
+        Play play(evo::testing::one_line(), viewport);
+        for (const auto card : level_cards) {
+            CAPTURE(card);
+            const auto cell = play.rect(card);
+            REQUIRE(cell);
+            play.hold(cell->center(), false);
+            play.glide();
+            REQUIRE_FALSE(play.application().gliding());
+            play.camera.pixels_per_unit = card == level_cards.front() ? 20.f : evo::creatures_gone_zoom - 1;
+            play.frames(3);
+            const float elsewhere = play.camera.pixels_per_unit;
+            const auto left = play.level();
+            REQUIRE(card != level_cards[static_cast<std::size_t>(left)]);
+            play.let_go(false);
+            play.frames(2);
+            CHECK_FALSE(play.application().gliding());
+            CHECK(play.camera.pixels_per_unit == elsewhere);
+        }
+    }
+}
+
+TEST_CASE("a press that begins on one level and is let go on another glides to the first (#1881)") {
+    Play play(evo::testing::one_line());
+    const auto world = play.rect("evo.zoom.world"), creature = play.rect("evo.zoom.creature");
+    REQUIRE(world);
+    REQUIRE(creature);
+    play.hold(world->center(), false);
+    play.move(creature->center(), false);
+    play.frames(2);
+    play.let_go(false);
+    play.glide();
+    CHECK(play.level() == evo::ZoomLevel::world);
+}
+
+TEST_CASE("the ground dragged until the pointer lies on the bar changes no level, by mouse and by finger "
+          "(#1881)") {
+    for (const bool touch : {false, true}) {
+        CAPTURE(touch);
+        Play play(evo::testing::one_line());
+        if (touch) {
+            play.press(play.camera.viewport / 2 + Vec2{0, 40}, true);
+            play.frames(1);
+            play.application().clear_selection();
+        }
+        const auto cell = play.rect("evo.zoom.world");
+        REQUIRE(cell);
+        const float zoom = play.camera.pixels_per_unit;
+        const auto place = play.camera.position;
+        play.hold(cell->center() - Vec2{200, 0}, touch);
+        for (const float away : {120.f, 40.f, 0.f}) {
+            play.move(cell->center() - Vec2{away, 0}, touch);
+            play.frames(1);
+            CHECK_FALSE(play.application().gliding());
+        }
+        CHECK(play.camera.position != place);
+        play.let_go(touch);
+        play.frames(2);
+        CHECK_FALSE(play.application().gliding());
+        CHECK(play.camera.pixels_per_unit == zoom);
+    }
+}
+
+TEST_CASE("a held press on a level ends CINEMA and glides there (#1881)") {
+    Play play(evo::stored_open_world());
+    auto &application = play.application();
+    application.time().set_paused(false);
+    application.set_documentary(true);
+    play.frames(5);
+    REQUIRE(application.documentary());
+    const auto cell = play.rect("evo.zoom.world");
+    REQUIRE(cell);
+    play.hold(cell->center(), false);
+    play.frames(4);
+    play.let_go(false);
+    CHECK_FALSE(application.documentary());
+    application.time().set_paused(true);
+    play.glide();
+    CHECK(play.level() == evo::ZoomLevel::world);
+}
+
+TEST_CASE(
+    "with the hand's menu open a held press on the bar glides, closes no menu and uses no tool (#1881)") {
+    Play play(evo::stored_open_world());
+    set_hands(play, false, play.application().world().camps().front().center);
+    evo::testing::open_hand(*play.session, play.input, play.camera, play.camera.viewport * 0.4f);
+    const auto menu = play.rect("evo.hand.menu"), cell = play.rect("evo.zoom.world");
+    REQUIRE(menu);
+    REQUIRE(cell);
+    play.hold(cell->center(), false);
+    play.frames(4);
+    play.let_go(false);
+    CHECK(play.application().gliding());
+    CHECK(evo::testing::hand_open(*play.session));
+    CHECK(play.application().touched().empty());
+    CHECK(charges(play.application()) == static_cast<int>(evo::hand_tools.size()) * evo::HandCharges::full);
 }
 
 TEST_CASE("the hand's menu opened beside the bar of levels does not cover it, in PLAY and LAB, on a desktop "
