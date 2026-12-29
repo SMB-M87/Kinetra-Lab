@@ -164,14 +164,16 @@ class Shot:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         size = W * H * 3
         last = None
-        for _ in range(count):
-            data = proc.stdout.read(size) if proc.poll() is None or last is None else b""
-            if len(data) == size:
-                last = Image.frombuffer("RGB", (W, H), data, "raw", "RGB", 0, 1).copy()
-            yield last
-        proc.stdout.close()
-        proc.kill()
-        proc.wait()
+        try:
+            for _ in range(count):
+                data = proc.stdout.read(size) if proc.poll() is None or last is None else b""
+                if len(data) == size:
+                    last = Image.frombuffer("RGB", (W, H), data, "raw", "RGB", 0, 1).copy()
+                yield last
+        finally:
+            proc.stdout.close()
+            proc.kill()
+            proc.wait()
 
     def still(self, frame: int) -> Image.Image:
         return next(self.frames(frame, 1))
