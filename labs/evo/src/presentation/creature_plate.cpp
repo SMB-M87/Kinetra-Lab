@@ -14,7 +14,7 @@
 #include <kinetra/simulation/math3.h>
 
 #include <algorithm>
-#include <cmath>
+#include <cstdio>
 #include <limits>
 #include <span>
 #include <string_view>
@@ -138,7 +138,9 @@ void draw_creature_plate(kinetra::Runtime &runtime, const CreaturePlate &plate) 
                            shown(colors.text));
     };
     const auto &details = plate.details;
-    row(look.first_row, "ENERGY", details.energy, std::to_string(std::lround(100 * details.energy)) + "%",
+    char percent[8];
+    std::snprintf(percent, sizeof percent, "%.0f%%", static_cast<double>(100 * details.energy));
+    row(look.first_row, "ENERGY", details.energy, percent,
         details.energy < low_energy ? colors.danger : energy_color);
     row(look.second_row, "AGE", details.lived, std::to_string(static_cast<int>(details.seconds)) + " S",
         age_color);
