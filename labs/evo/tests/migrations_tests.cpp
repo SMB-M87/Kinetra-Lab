@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <vector>
 
@@ -193,4 +194,162 @@ TEST_CASE("an application watches the migrations and forgets them when its world
     REQUIRE_FALSE(application.migrations().shown().empty());
     application.restart();
     CHECK(application.migrations().shown().empty());
+}
+
+TEST_CASE("a family's migration begins past 40 units, and goes on past 28 but not under it (#630)") {
+    Family family(4);
+    family.gather({39, 0});
+    family.pass(1);
+    CHECK(family.shown().empty());
+    family.gather({41, 0});
+    family.pass(1);
+    REQUIRE(family.shown().size() == 1);
+    CHECK_FALSE(family.shown()[0].ended);
+    family.gather({29, 0});
+    family.pass(1);
+    REQUIRE(family.shown().size() == 1);
+    CHECK_FALSE(family.shown()[0].ended);
+    family.gather({27, 0});
+    family.pass(1);
+    REQUIRE(family.shown().size() == 1);
+    CHECK(family.shown()[0].ended);
+}
+
+TEST_CASE("children arrive from where their ancestor stood, also when it died on the way (#630)") {
+    Family family(5);
+    const auto ancestor = family.world.creatures()[0].id;
+    family.world = with_last_days(family.world, {{0, evo::Cause::aged}});
+    family.pass(1);
+    REQUIRE(std::ranges::none_of(family.world.creatures(),
+                                 [&](const auto &creature) { return creature.id == ancestor; }));
+    family.gather({45, 0});
+    family.pass(1);
+    REQUIRE(family.shown().size() == 1);
+    CHECK(kinetra::length(family.shown()[0].from) < 1);
+    CHECK(family.shown()[0].grazers == family.world.creatures().size());
+}
+
+TEST_CASE("an arrow goes on for the last two of a family and ends with one (#630)") {
+    Family family(4);
+    for (std::size_t member = 0; member < 4; ++member)
+        family.world = with_energy(family.world, member, family.world.settings().breed_energy / 2);
+    family.gather({45, 0});
+    family.pass(1);
+    REQUIRE(family.shown().size() == 1);
+    family.world = with_last_days(family.world, {{0, evo::Cause::aged}, {1, evo::Cause::aged}});
+    family.pass(1);
+    REQUIRE(family.world.creatures().size() == 2);
+    REQUIRE(family.shown().size() == 1);
+    CHECK_FALSE(family.shown()[0].ended);
+    CHECK(family.shown()[0].grazers == 2);
+    family.world = with_last_days(family.world, {{0, evo::Cause::aged}});
+    family.pass(1);
+    REQUIRE(family.world.creatures().size() == 1);
+    REQUIRE(family.shown().size() == 1);
+    CHECK(family.shown()[0].ended);
+}
+
+namespace {
+evo::WorldSettings open_and_calm(int grazers, int most) {
+    auto settings = calm(grazers, most);
+    settings.habitat = evo::Habitat::open;
+    settings.lifespan = 100000;
+    return settings;
+}
+}
+
+TEST_CASE("two families that end at one place have an arrow each, from their own home and tribe (#630)") {
+    const auto settings = open_and_calm(2, 10);
+    evo::World world{settings, 3, std::vector<evo::Founder>{{steady(0, 0), 1}, {steady(0, 0), 2}}};
+    const std::vector<Vec2> homes{{-50, 0}, {50, 0}};
+    std::vector<std::uint8_t> tribes;
+    for (std::size_t family = 0; family < homes.size(); ++family) {
+        world = with_creature_at(world, family, homes[family]);
+        world = with_energy(world, family, settings.breed_energy * 40);
+        tribes.push_back(world.creatures()[family].tribe);
+    }
+    REQUIRE(tribes[0] != tribes[1]);
+    Migrations migrations;
+    migrations.observe(world);
+    for (int second = 0; second < 4; ++second) {
+        run(world, evo::ticks_per_second(settings));
+        migrations.observe(world);
+    }
+    CHECK(migrations.shown().empty());
+    for (std::size_t member = 0; member < world.creatures().size(); ++member)
+        world = with_creature_at(world, member, {0, 2 * float(member)});
+    run(world, evo::ticks_per_second(settings));
+    migrations.observe(world);
+    REQUIRE(migrations.shown().size() == 2);
+    for (std::size_t family = 0; family < homes.size(); ++family) {
+        CAPTURE(family);
+        const auto arrow = std::ranges::find(migrations.shown(), tribes[family], &Migration::tribe);
+        REQUIRE(arrow != migrations.shown().end());
+        CHECK(kinetra::distance(arrow->from, homes[family]) < 1);
+        CHECK(arrow->grazers ==
+              std::size_t(std::ranges::count(world.creatures(), tribes[family], &evo::Creature::tribe)));
+    }
+}
+
+TEST_CASE("hunters that moved together are no migration (#630)") {
+    auto settings = open_and_calm(0, 5);
+    settings.hunters = 1;
+    Family family(5);
+    family.world = evo::World{
+        settings, 3, std::vector<evo::Founder>{{steady(0, 0), 1}, {steady(0, 0), 2, evo::Role::hunter}}};
+    REQUIRE(family.world.creatures().size() == 1);
+    family.move(0, {0, 0});
+    family.migrations.clear();
+    family.migrations.observe(family.world);
+    family.world = with_energy(family.world, 0, settings.breed_energy * 40);
+    family.pass(4);
+    REQUIRE(family.world.creatures().size() >= 4);
+    REQUIRE(std::ranges::all_of(family.world.creatures(),
+                                [](const auto &creature) { return creature.role == evo::Role::hunter; }));
+    family.gather({45, 0});
+    family.pass(1);
+    CHECK(family.shown().empty());
+}
+
+TEST_CASE("a family the hand carried away did not migrate, nor did the children of one it carried (#630, "
+          "#694)") {
+    const auto settings = open_and_calm(1, 4);
+    const auto begun = with_energy(
+        with_creature_at(evo::World{settings, 3, std::vector<evo::Founder>{{steady(0, 0), 1}}}, 0, {0, 0}), 0,
+        settings.breed_energy * 40);
+    for (const bool born : {false, true}) {
+        CAPTURE(born);
+        evo::Application application(begun);
+        application.set_view(evo::View::lab);
+        application.time().set_paused(false);
+        kinetra::Camera2D camera;
+        camera.viewport = {1280, 800};
+        const auto pass = [&](int seconds) {
+            for (int step = 0; step < 4 * seconds; ++step)
+                application.advance(0.25, {}, camera);
+        };
+        const auto carry = [&](std::uint32_t id) {
+            for (int step = 0; step < 40; ++step) {
+                const Vec2 place{50, 3 * float(step)};
+                if (!application.touch_refusal(evo::HandTool::move, place, id).empty())
+                    continue;
+                application.touch(evo::HandTool::move, place, id);
+                return true;
+            }
+            return false;
+        };
+        if (born)
+            pass(4);
+        std::vector<std::uint32_t> carried;
+        for (const auto &creature : application.world().creatures())
+            carried.push_back(creature.id);
+        REQUIRE(carried.size() == (born ? 4 : 1));
+        for (const auto id : carried)
+            REQUIRE(carry(id));
+        pass(4);
+        REQUIRE(application.world().creatures().size() == 4);
+        REQUIRE(std::ranges::all_of(application.world().creatures(),
+                                    [](const auto &creature) { return creature.position.x > 45; }));
+        CHECK(application.migrations().shown().empty());
+    }
 }
