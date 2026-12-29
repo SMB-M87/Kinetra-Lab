@@ -1719,3 +1719,33 @@ TEST_CASE("up close a dashed line goes to the one whose call a creature hears, i
         CHECK(play.explained());
     }
 }
+
+TEST_CASE(
+    "in the world of one line the plate carries the line's name above the body, once, in every view, on a "
+    "desktop and on a phone (#630)") {
+    for (const auto viewport : {Vec2{1280, 800}, Vec2{390, 844}})
+        for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+            CAPTURE(viewport.x);
+            CAPTURE(view_name);
+            Play play(evo::testing::one_line(), viewport, view);
+            auto &application = play.application();
+            REQUIRE(application.selected());
+            const auto &creature = *application.selected();
+            const auto given = std::string(application.name_of(creature.id));
+            REQUIRE_FALSE(given.empty());
+            stand_at(play, creature, 100);
+            const auto names = rects(play, "evo.object.name"), plates = rects(play, plate_card);
+            REQUIRE(names.size() == 1);
+            REQUIRE(plates.size() == 1);
+            CHECK(plates.front().contains(names.front().center()));
+            const kinetra::SceneCamera eye{play.camera, view};
+            const auto plate = evo::creature_plate(application, eye, evo::brain_place(application, eye));
+            REQUIRE(plate);
+            CHECK(plate->title == given);
+            const auto top = eye.screen(
+                kinetra::at_height(application.drawn(creature).position,
+                                   evo::creature_rise(creature, application.world().settings()).top()));
+            REQUIRE(top);
+            CHECK(names.front().bottom() < top->y);
+        }
+}

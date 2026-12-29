@@ -1108,7 +1108,7 @@ TEST_CASE("a creature's name stands above its drawn top in every view") {
             auto &application = played.application();
             REQUIRE(application.selected());
             const auto &creature = *application.selected();
-            played.camera.pixels_per_unit = 100;
+            played.camera.pixels_per_unit = evo::rays_gone_zoom;
             played.run(1, 0);
             const auto name = std::string(application.name_of(creature.id));
             REQUIRE_FALSE(name.empty());
