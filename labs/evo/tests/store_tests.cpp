@@ -831,9 +831,11 @@ TEST_CASE("with one ford under water a grazer takes the other, both ways, and wi
 TEST_CASE("nobody sets out over the river for stone ground under water (#694)") {
     const auto [dry, river, near, far, bearer] = two_banks();
     REQUIRE(dry.goal_of(far) == river.stone_ground.center());
+    REQUIRE(dry.goal_of(near) == river.ford_beyond(evo::Ford::narrow, false));
     auto world = dry;
     REQUIRE(world.start_flood(river.stone_ground.center()));
     CHECK_FALSE(world.goal_of(far));
+    CHECK_FALSE(world.goal_of(near));
 }
 
 TEST_CASE("a village stored halfway through a haul goes on as the one that ran on (#580)") {

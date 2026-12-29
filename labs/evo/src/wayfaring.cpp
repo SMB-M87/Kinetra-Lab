@@ -153,7 +153,8 @@ const Camp *World::camp_whose_way(const Creature &creature) const {
 }
 
 std::optional<Ford> World::sets_out(const Creature &creature, int stone_wanted) const {
-    if (!settings_.across || !knows_across(creature) || stone_wanted <= 0)
+    if (!settings_.across || !knows_across(creature) || stone_wanted <= 0 ||
+        flooded(river_->stone_ground.center()))
         return std::nullopt;
     const auto *camp = camp_whose_way(creature);
     if (!camp)
