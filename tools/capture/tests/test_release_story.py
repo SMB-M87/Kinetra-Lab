@@ -264,6 +264,18 @@ class FilmStory(unittest.TestCase):
         self.assertTrue(all("mining" in story.born[name]["know_how"] for name in living))
         self.assertTrue(count - DRIFT < take.ticks[1500] <= count + DRIFT, "the clock stops at that minute")
 
+    def test_the_drawing_of_fifty_families_has_the_ticks_the_game_gives(self):
+        families = json.loads((VERSION / "fifty.json").read_text(encoding="utf-8"))
+        world = Take("night").world()
+        self.assertEqual(world[-2:], ["--seed", "50"])
+        for start, seed, seconds in (("meadow", 50, 460), ("rift", 2, 140)):
+            with self.subTest(start=start, seed=seed):
+                story = Story([*world[:-1], str(seed), "--start", start], seconds)
+                row = families[start][seed - 1]
+                self.assertEqual(row["fire"], story.told("fire_lit")[0])
+                if row["hut"] <= seconds * TICKS:
+                    self.assertEqual(row["hut"], story.told("built", "building")[0])
+
     def test_the_line_that_is_sent_dies_out_in_the_picture(self):
         take = Take("send")
         seconds, name, *world = script()["code"]["send"]
