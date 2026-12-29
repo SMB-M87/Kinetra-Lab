@@ -32,7 +32,7 @@ tools/evo_observe/experiments.py --output /tmp/findings tools/evo_observe/exampl
 
 The option `--drift 0` takes the random step away. Evo runs this world on eight seeds, two simulated hours each. Then it does the same for the *control*, the world to compare with, here the released one. The script writes for every measure the average of both, how sure that average is, and how large the difference is.
 
-You may give several files at once, or a folder of them. If two files need the same runs, those are played only once.
+You may give several files at once, or a folder of them. If two files need the same runs, those are played only once. Two experiments of the same name are refused, because the findings tell them apart by name.
 
 ## The experiment file
 
@@ -116,7 +116,7 @@ tools/evo_observe/experiments.py --part 2/8 --output /tmp/parts/2 tools/evo_obse
 tools/evo_observe/experiments.py --gather /tmp/parts --output /tmp/batch tools/evo_observe/examples/v0_3_0
 ```
 
-`--gather` plays nothing and writes what one machine would have written. A seed that no part has is reported as missing. You may use the same `--output` again: what it holds of these worlds is replaced. It cannot be one of the parts. The workflow [*Evo acts*](Work-ci-housekeeping#measuring-evos-acts) does all this for you.
+`--gather` plays nothing and writes what one machine would have written. A seed that no part has is reported as missing, and so are the seeds of a world that a part did not finish because it was interrupted. A single part may also be the folder itself. You may use the same `--output` again: what it holds of these worlds is replaced. It cannot be one of the parts. The workflow [*Evo acts*](Work-ci-housekeeping#measuring-evos-acts) does all this for you.
 
 ## The ground and the seasons
 

@@ -113,11 +113,11 @@ Starting with 80 pieces looks as good here, but on seeds 11 to 30 it lost two li
 
 They help most from the meadow, where nearly three times as many lines reach a kiln. For the deaths alone, fifty seeds are too few to be sure.
 
-**The world has become harder since this was first measured.** On 2026-12-22 the same count, without carcasses, had 5 lines die out from the meadow and 26 reach a kiln; now it has 17 and 6. Until the first crossing both give the same numbers. Which of the rules that changed in between did this has not been traced.
+**From the meadow a line without carcasses has a harder time than when this was first measured.** On 2026-12-22 the same count had 5 lines die out and 7 reach an engine; now it has 17 and 1. From the river the change is smaller: 9 died out then and 12 now. Until the first crossing both counts give the same numbers. Which of the rules that changed in between did this has not been traced.
 
 *How often does a run [end](Evo-playing-end) by itself within the hour?* From ONE LINE 38 of 50 won and 7 died out first; from RIVER it was 37 and 7. From MAZE and RIFT 49 of 50 each reached the river and won.
 
-**Where these figures come from.** The workflow [*Evo acts*](Work-ci-housekeeping#measuring-evos-acts) played and counted the 400 runs on 2026-12-29: [run 52544716963](https://github.com/SMB-M87/Kinetra-Lab/actions/runs/52544716963), commit `caf593828`, seeds 1 to 50. An earlier run on `4d63ad3ec` gave the same tables. Nobody else has recounted them.
+**Where these figures come from.** The workflow [*Evo acts*](Work-ci-housekeeping#measuring-evos-acts) played and counted the 400 runs on 2026-12-29: [run 52544716963](https://github.com/SMB-M87/Kinetra-Lab/actions/runs/52544716963), commit `caf593828`, seeds 1 to 50. An earlier run on `4d63ad3ec` gave the same tables. An agent that reviewed this recounted the table, the deaths, the huts and the wins from the log.
 
 ## Measure it again
 

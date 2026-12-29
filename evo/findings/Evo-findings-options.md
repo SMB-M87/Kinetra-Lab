@@ -35,11 +35,11 @@ flowchart LR
 
 Each run is a file in [examples/v0_3_0](Tools-evo_observe-experiments#the-v030-batch), started with `experiments.py` against `control.json`, or `control-h.json` with hunters.
 
-**Where these figures come from.** The workflow [*Evo acts*](Work-ci-housekeeping#measuring-evos-acts) played them on seeds 1 to 8: [run 52544716963](https://github.com/SMB-M87/Kinetra-Lab/actions/runs/52544716963), commit `caf593828`. An earlier run on `4d63ad3ec` gave the same tables. One session made and read both; nobody else has recounted them.
+**Where these figures come from.** The workflow [*Evo acts*](Work-ci-housekeeping#measuring-evos-acts) played them on seeds 1 to 8: [run 52544716963](https://github.com/SMB-M87/Kinetra-Lab/actions/runs/52544716963), commit `caf593828`. An earlier run on `4d63ad3ec` gave the same tables. An agent that reviewed this recounted the grazers, the meals per seed and the catches from the log.
 
 ## Minds
 
-*Does memory and attention beat a plain brain?* Not in two hours. A *mind* can remember and pay attention; a *reflex* brain answers only what it senses now. Evolution has more to find in a mind, but searching costs more than it brings.
+*Does memory and attention beat a plain brain?* Not in two hours. A *mind* can remember and pay attention; a *reflex* brain answers only what it senses now. Perhaps evolution needs more time to find something good in a mind; that was not measured.
 
 - The stored graduates, converted to minds, held 102 grazers against 114 (g −0.80), and with hunters 106 against 112. With hunters they also ate less, on 7 of 8 seeds.
 - Pupils taught as minds from the start, with hunters, held 105 against 96. But they ate less on 6 of 8 seeds, and the bar asked for as much on five.
@@ -72,11 +72,11 @@ Files: `b3-body.json` against `control-glide.json`, and `w6-body-h.json` against
 
 *What if no energy appears from nothing?* With `--ecology flow` food is the fruit of plants that grow in the light, and every unit is counted.
 
-**It passes on numbers.** There are 107 grazers against 114, and they eat 2% less than with the ordinary food; with hunters 105 against 112, and 10% less.
+**It costs some grazers.** There are 107 against 114 (g −0.51), which just crosses the line of a clear loss. With hunters there are 105 against 112 (g −0.44), which does not. They eat 2% less than with the ordinary food, and with hunters 10% less.
 
 **It loses the fire.** After two hours 12% of the living know fire, against 83%. With hunters nearly nobody does, and the catches fall by 68%, from 528 to 168. That is another story than the one a release tells. So `pieces` stays the default until flow is tuned so that fire, hunters and settling hold.
 
-**It keeps several tribes alive for longer.** On three of eight seeds two or three tribes still shared the world after two hours, which never happened with the ordinary food. With hunters a tribe is alone after 84 minutes on the middle seed, against 34.
+**It keeps several tribes alive for longer.** On three of eight seeds two or three tribes still shared the world after two hours, which never happened in the released world with the ordinary food. With hunters a tribe is alone after 84 minutes on the middle seed, against 34.
 
 **Almost everything is lost between the levels.** Grazers take in 0.40% of the light, and hunters 0.10% of what the grazers took in. In real ecosystems it is about 10% per level. No rule aims for that number, so this is a finding, and it explains why only the rescue keeps the hunters alive.
 

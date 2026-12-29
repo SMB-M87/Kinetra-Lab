@@ -53,7 +53,7 @@ A few words return on every page:
 
 Creatures learn by imitating agents of the other labs, and after that by evolving in a habitat. Both work. Graduates of a habitat win nearly all duels against the pupils they began as, except in the open world, where they win 38 of 48. Whether a graduate can found a family alone is another matter, and its exam does not show it. Copying a neighbor helps only beginners. [Is school worth it?](Evo-findings-schools)
 
-In the world of the release four schools' tribes start together, and after two hours one is left. On six or seven of eight seeds it is the rift's, which is ahead after two minutes. [Which tribe lasts](Evo-findings-tribes)
+In the world of the release four schools' tribes start together, and after two hours one is left. On six or seven of eight seeds it is the rift's. In peace it is ahead after two minutes. [Which tribe lasts](Evo-findings-tribes)
 
 ## Hunters and calls
 

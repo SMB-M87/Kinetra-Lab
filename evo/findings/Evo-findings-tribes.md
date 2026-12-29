@@ -1,6 +1,6 @@
 # Which tribe lasts in Evo's world of the release
 
-The world of the release begins with four tribes, one from each habitat's school. Leave it alone for two hours, and what becomes of them? One tribe takes the whole world, nearly always within the first hour, and it is seldom a matter of luck which one. This page tells who lasts, what sets that tribe apart early on, and what the recordings cannot say.
+The world of the release begins with four tribes, one from each habitat's school. Leave it alone for two hours, and what becomes of them? One tribe takes the whole world, nearly always within the first hour, and it is usually the same one. This page tells who lasts, what sets that tribe apart early on, and what the recordings cannot say.
 
 ## Table of contents
 
@@ -30,13 +30,13 @@ The world of the release begins with four tribes, one from each habitat's school
 
 **The tribe of the rift lasts on 7 of 8 seeds in peace, and on 6 of 8 with hunters.** If all four were equally good, each would last on two. That any one of them reaches seven or more would then happen about once in 650 tries.
 
-**Hunters keep the contest open for longer.** The middle seed is decided after 21 minutes in peace and after 34 with hunters. On seed 7 the tribe of the meadow and that of the open world took the lead from each other nine times, and the last of the meadow died only after 111 minutes.
+**With hunters the contest usually stays open for longer.** The middle seed is decided after 21 minutes in peace and after 34 with hunters, and on 7 of 8 seeds it took longer with them. On seed 7 another tribe became the largest eleven times, and the last of the meadow died only after 111 minutes.
 
-**The advantage belongs to this world and is not a law.** With creatures that glide instead of pushing a body, the rift and the meadow last on four seeds each. With [minds](Evo-findings-options#minds) it is the meadow on four, the rift on three and the open world on one.
+**In two other worlds the rift's lead was not seen.** With creatures that glide instead of pushing a body, the rift and the meadow last on four seeds each. With [minds](Evo-findings-options#minds) it is the meadow on four, the rift on three and the open world on one. Eight seeds cannot tell whether the lead is really gone there: chance alone gives a difference like 7 against 4 about once in four tries.
 
 ## What sets the lasting tribe apart
 
-*Why the rift?* It is ahead before anything else happens. All four tribes begin with twelve creatures and a meadow full of food. They multiply to some two hundred and eat the land empty. In the second minute hunger and age take almost twice as many as are born. After that crash the rift's tribe is the largest on 7 of the 8 seeds:
+*Why the rift?* In peace it is ahead from the second minute on. All four tribes begin with twelve creatures. After one minute some two hundred live, and after two minutes 122: more die than are born. From then on the rift's tribe is the largest on 7 of the 8 seeds, after two minutes, after five and after ten:
 
 | Mean of eight seeds, in peace | Rift | Meadow | Maze | Open world |
 | --- | ---: | ---: | ---: | ---: |
@@ -44,18 +44,28 @@ The world of the release begins with four tribes, one from each habitat's school
 | Living after 5 minutes | 79 | 28 | 20 | 16 |
 | Living after 10 minutes | 94 | 20 | 7 | 7 |
 | Children per 100 pieces eaten, first 2 minutes, all seeds together | 16.3 | 14.9 | 15.1 | 14.5 |
+| Children per 100 pieces eaten, first 10 minutes, all seeds together | 14.8 | 14.3 | 14.0 | 13.4 |
 
-**It makes more children from the same food.** Per creature the rift's tribe eats no more than the others, even a little less. But it turns a piece of food into about a tenth more children: more than any other tribe on 5 of the 8 seeds, where chance would give two. In a world where food is the limit, a small lead like that grows with every generation, and by minute ten a creature has some fifteen generations behind it.
+**In peace it has more children from the same food.** In the first two minutes it had the most children per piece on 5 of the 8 seeds, and over ten minutes on 7, where chance would give two. The difference is small. It may have grown into the lead, because each child can have children of its own. That is a likely explanation and not a measured one.
 
-**From then on size decides.** After ten minutes the tribe that would last was the largest on all eight seeds and stood on the most land. With hunters it was the largest on five. There it also lost far fewer to them: 13 catches per hundred creature-minutes, where the others lost 42.
+**With hunters there is no such start.** After two minutes the meadow's tribe has 48 creatures on average and the rift's 41; after ten it is 44 against 50. The rift's tribe then has 15.2 children per 100 pieces, and the others 14.5 to 15.3. Why it still lasts on six of eight seeds, these figures do not tell.
+
+**The largest tribe after ten minutes usually lasts.** In peace that was so on all eight seeds, and with hunters on five.
 
 ## Is it the fire?
 
-*Does a tribe win because it knows fire?* These runs do not say so. In peace, the tribe that lasted was the one with the most fire-keepers on only 3 of 8 seeds after ten minutes.
+*Does a tribe win because it knows fire?* These runs cannot tell. This is on how many seeds the tribe that lasted was ahead in fire after ten minutes. Chance would give two:
 
-**A tribe can live without fire.** On seed 3 the rift's tribe hardly ever knew fire. Counted every ten minutes, it had 113 creatures in the second hour, and the lasting tribes of the other seeds had 98 to 124. With hunters, nobody in the tribe of the open world on seed 7 knew fire after minute 19. It held 85, the fewest of the eight, and yet it lasted.
+| Of 8 seeds | In peace | With hunters |
+| --- | ---: | ---: |
+| It had the most fire-keepers | 5 | 5 |
+| It had the largest share of fire-keepers | 3 | 5 |
 
-So a chart in which a tribe shrinks each time its last fire-keeper dies would not be true of this world. In a [meadow with hunters](Evo-findings-crafts) fire does pay.
+A large tribe easily has the most of everything, fire-keepers too. So the first row says little about fire itself.
+
+**A tribe can last without fire.** On seed 3, in peace, the rift's tribe hardly ever knew fire. Counted every ten minutes, it had 113 creatures in the second hour, and the lasting tribes of the other seeds had 98 to 124. With hunters, nobody in the tribe of the open world on seed 7 knew fire from minute 20 on, by the same count. It held 85, the fewest of the eight, and yet it lasted.
+
+So a chart in which a tribe shrinks each time its last fire-keeper dies would not fit these two. In a [meadow with hunters](Evo-findings-crafts) fire does pay.
 
 ## What the recordings do not show
 
@@ -66,7 +76,7 @@ So a chart in which a tribe shrinks each time its last fire-keeper dies would no
 
 ## Where the figures come from
 
-The workflow [*Evo acts*](Work-ci-housekeeping#measuring-evos-acts) played both worlds on 2026-12-29, on seeds 1 to 8 for 7200 seconds, and counted who lasted: [run 52544716963](https://github.com/SMB-M87/Kinetra-Lab/actions/runs/52544716963) on commit `caf593828`. An earlier run on commit `4d63ad3ec` gave the same tables, line for line. The table of the first minutes comes from the same eight seeds, played again for ten minutes from commit `6a5c6ca4f`, which has the same creatures and rules. One session made and counted all of it; nobody else has recounted it.
+The workflow [*Evo acts*](Work-ci-housekeeping#measuring-evos-acts) played both worlds on 2026-12-29, on seeds 1 to 8 for 7200 seconds, and counted who lasted: [run 52544716963](https://github.com/SMB-M87/Kinetra-Lab/actions/runs/52544716963) on commit `caf593828`. An earlier run on commit `4d63ad3ec` gave the same tables, line for line. The figures of the first minutes, the children per 100 pieces and the changes of the largest tribe were not printed then. They come from the same two worlds played again: [run 52554751524](https://github.com/SMB-M87/Kinetra-Lab/actions/runs/52554751524) on commit `70eb5b8dc`, whose other figures equal those of the first. An agent that reviewed this recounted from the log who lasted, from which minute, and the living after ten minutes.
 
 ## Measure it again
 

@@ -112,7 +112,7 @@ It helped on every seed, and most at a rate of 0.03, which is the rate `--imitat
 
 ## The world of the release
 
-*Which of the four schools has the best graduates?* In the world of the release they start together, twelve creatures from each habitat's school. After two hours one tribe has the world, and on six or seven of eight seeds it is the rift's. That does not make the rift the best school: with gliding creatures, or with minds, the meadow does as well. [Which tribe lasts](Evo-findings-tribes) has the figures and what sets the rift's tribe apart.
+*Which of the four schools has the best graduates?* In the world of the release they start together, twelve creatures from each habitat's school. After two hours one tribe has the world, and on six or seven of eight seeds it is the rift's. That does not make the rift the best school: with gliding creatures, or with minds, the meadow's lasted at least as often. [Which tribe lasts](Evo-findings-tribes) has the figures and what sets the rift's tribe apart.
 
 ## Stone tools
 
