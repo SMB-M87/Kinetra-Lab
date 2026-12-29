@@ -3,9 +3,10 @@
 
 Reads folders that `observe_seeds.py` or `experiments.py` wrote, one for each world, and prints
 Markdown. First a line per world, the mean over its seeds. Then, for a world of several tribes, a line
-per seed and tribe with its living every ten minutes, and what set the tribe that lasted apart in the
-first ten minutes, before it was alone. For a world of one founder, how many seeds reached each step,
-with the median minute, and a line per seed. A tribe lasted when it is the only one alive at the end.
+per seed and tribe with its living every ten minutes, on how many seeds each tribe lasted, and what set
+the tribe that lasted apart in the first ten minutes. For a world of one founder, how many seeds reached
+each step, with the median minute, and a line per seed. A tribe lasted when it is the only one alive at
+the end; RIVER is the river in sight, ACROSS the first stone brought from its far bank.
 Standard library only; it reads, it runs nothing.
 
     tools/evo_observe/experiments.py --output OUT tools/evo_observe/examples/v0_3_0/control.json
@@ -27,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from pace import read_jsonl  # noqa: E402
 
-STEPS = ("FIRE", "ACROSS", "HUT", "FIELD", "CART", "KILN", "ENGINE", "MINE")
+STEPS = ("RIVER", "FIRE", "ACROSS", "HUT", "FIELD", "CART", "KILN", "ENGINE", "MINE")
 BUILT = {"building": "HUT", "farming": "FIELD", "smelting": "KILN", "engine": "ENGINE", "mining": "MINE"}
 CART = re.compile(r"^First cart made at ([\d.]+) s$", re.MULTILINE)
 EARLY_SECONDS = 600.0
@@ -82,6 +83,8 @@ def steps_of(directory: Path, tick_seconds: float) -> dict[str, float]:
         step = {"fire_lit": "FIRE", "crossed": "ACROSS"}.get(event["kind"])
         if event["kind"] == "built":
             step = BUILT.get(event["craft"])
+        elif event["kind"] == "reached" and event["place"] == "river":
+            step = "RIVER"
         if step:
             steps.setdefault(step, event["tick"] * tick_seconds)
     census = directory / "census.txt"
@@ -152,12 +155,20 @@ def tribes_report(worlds: list[World]) -> list[str]:
             rows.append([world.seed, tribe.school, "" if gone is None else f"{gone / 60:.0f}",
                          " ".join(str(row["living"]) for row in tens),
                          " ".join(str(row["knowing"]["fire"]) for row in tens),
-                         *(tribe.total(key) for key in ("births", "starved", "aged", "caught"))])
+                         *(tribe.total(key) for key in ("births", "starved", "aged", "caught")),
+                         tribe.rows[-1]["eaten"]])
     lines = table(["Seed", "Tribe", "Gone at min", "Living every 10 min", "Of them know fire", "Births", "Starved",
-                   "Aged", "Caught"], rows)
+                   "Aged", "Caught", "Eaten"], rows)
+    alone = [world for world in worlds if world.lasting is not None and len(world.tribes) > 1]
+    if alone:
+        lasted = [world.lasting.school for world in alone]
+        since = [max(tribe.gone_at or 0 for tribe in world.tribes) / 60 for world in alone]
+        lines += ["", f"Alone at the end on {len(alone)} of {len(worlds)} seeds, since minute "
+                  f"{statistics.median(since):.0f} (median; {min(since):.0f} to {max(since):.0f}): "
+                  + ", ".join(f"{school} {lasted.count(school)}" for school in sorted(set(lasted))) + "."]
     apart = []
     decided = [(early(world.lasting), [early(tribe) for tribe in world.tribes if tribe is not world.lasting])
-               for world in worlds if world.lasting is not None and len(world.tribes) > 1]
+               for world in alone]
     for key in MEASURES if decided else ():
         apart.append([key, average([one[key] for one, _ in decided], 2),
                       average([other[key] for _, others in decided for other in others], 2),

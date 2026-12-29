@@ -70,21 +70,23 @@ class FateTests(unittest.TestCase):
         text = fates.report([write_world(self.root / "open", {1: [[30, 40], [20, 0]], 2: [[25, 0], [10, 60]],
                                                               3: [[25, 9], [10, 60]]}, fire=10)])
         self.assertIn("| open | 3 | 1.33 | 56.3 |", text)
-        self.assertIn("| 1 | maze | 20 | 20 0 | 10 0 | 40 | 2 | 4 | 6 |", text)
+        self.assertIn("| 1 | maze | 20 | 20 0 | 10 0 | 40 | 2 | 4 | 6 | 200 |", text)
+        self.assertIn("Alone at the end on 2 of 3 seeds, since minute 20 (median; 20 to 20): maze 1, meadow 1.", text)
         self.assertIn("| living | 20.00 | 22.50 | 1 | 1 | 2 |", text)
         self.assertIn("| births | 116.67 | 70.00 | 1 | 1 | 2 |", text)
 
     def test_one_family_reaches_its_steps_at_their_first_time(self):
-        events = [{"tick": 1200, "kind": "fire_lit"}, {"tick": 1800, "kind": "fire_lit"},
+        events = [{"tick": 600, "kind": "reached", "place": "maze"}, {"tick": 900, "kind": "reached", "place": "river"},
+                  {"tick": 1200, "kind": "fire_lit"}, {"tick": 1800, "kind": "fire_lit"},
                   {"tick": 2400, "kind": "crossed"}, {"tick": 3000, "kind": "built", "craft": "building"},
                   {"tick": 3600, "kind": "craft_found", "craft": "wheel"},
                   {"tick": 9000, "kind": "built", "craft": "smelting"}]
         text = fates.report([write_world(self.root / "line", {4: [[5, 12]], 5: [[7, 0]]}, events,
                                          "Mining: 0\nFirst cart made at 420.00 s\n")])
-        for row in ("| FIRE | 2 | 2.0 |", "| ACROSS | 2 | 4.0 |", "| HUT | 2 | 5.0 |", "| FIELD | 0 |  |",
+        for row in ("| RIVER | 2 | 1.5 |", "| FIRE | 2 | 2.0 |", "| ACROSS | 2 | 4.0 |", "| HUT | 2 | 5.0 |", "| FIELD | 0 |  |",
                     "| CART | 2 | 7.0 |", "| KILN | 2 | 15.0 |", "| Died out | 1 |  |",
-                    "| 4 | 2.0 | 4.0 | 5.0 |  | 7.0 | 15.0 |  |  | 12 at 20 | 12 |  |",
-                    "| 5 | 2.0 | 4.0 | 5.0 |  | 7.0 | 15.0 |  |  | 7 at 10 | 0 | 20 |"):
+                    "| 4 | 1.5 | 2.0 | 4.0 | 5.0 |  | 7.0 | 15.0 |  |  | 12 at 20 | 12 |  |",
+                    "| 5 | 1.5 | 2.0 | 4.0 | 5.0 |  | 7.0 | 15.0 |  |  | 7 at 10 | 0 | 20 |"):
             self.assertIn(row, text)
 
     def test_a_failed_seed_is_left_out_and_a_folder_without_runs_refused(self):

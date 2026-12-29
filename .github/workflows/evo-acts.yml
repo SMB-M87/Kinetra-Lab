@@ -221,6 +221,7 @@ jobs:
           if [ -f dist/all/findings.md ]; then
             python3 -B tools/evo_observe/fates.py dist/all/runs/* | tee dist/all/fates.md
             cat dist/all/findings.md dist/all/fates.md | head -c 1000000 >> "$GITHUB_STEP_SUMMARY"
+            cat dist/all/findings.jsonl
           fi
           exit "$status"
 
