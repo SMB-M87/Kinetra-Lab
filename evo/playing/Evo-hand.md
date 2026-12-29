@@ -7,13 +7,13 @@ You are not only a spectator in Evo. Click a hungry family's camp, and a small m
 - [Click a thing, choose a line](#click-a-thing-choose-a-line)
 - [What works where](#what-works-where)
 - [Charges](#charges)
-- [Four more in LAB](#four-more-in-lab)
+- [Five more in LAB](#five-more-in-lab)
 - [When the menu closes](#when-the-menu-closes)
 - [By touch](#by-touch)
 - [A touched run](#a-touched-run)
 - [In the code](#in-the-code)
 
-Subpage: [What a flood does](Evo-hand-flood)
+Subpages: [What a flood does](Evo-hand-flood) · [Moving a creature](Evo-hand-move)
 
 [Playing Evo](Evo-playing) · [Evo](Evo) · [Documentation index](Home)
 
@@ -45,7 +45,7 @@ Each of these three tools holds three charges, shown as three squares on its lin
 
 A restart gives you a full hand. Charges belong to your session, not to the world: a stored world does not remember them.
 
-## Four more in LAB
+## Five more in LAB
 
 The [LAB view](Evo-playing#two-views-play-and-lab) adds tools for experiments to the same menus. They have no charges. PLAY never has them, also not in debug mode.
 
@@ -53,6 +53,7 @@ The [LAB view](Evo-playing#two-views-play-and-lab) adds tools for experiments to
 - **FLOOD**, on the ground, lets water rise within 6 units of the place for a minute. Nobody can enter, whoever stands there is washed out unharmed, and a camp in it loses its fire but not its stock. [What a flood does](Evo-hand-flood) tells the rest.
 - **DROUGHT**, on the ground, halves the growth of all wild food for a minute, wherever you click. Fields ripen as before. With [plants under a star](Evo-bodies-and-ecology-plants) the loss is smaller than half, because thinned plants are less crowded and grow back faster.
 - **HUNTERS**, on the ground, releases a pack of three hunters around the place, or fewer if the world is nearly full. The ring shows how many.
+- **MOVE**, on a creature, takes it up, and your next click [puts it down there](Evo-hand-move).
 
 DROUGHT works everywhere, so it has no ring: while its line is lit, a thin frame lies along the edges of the window. While a drought runs the frame is thicker. A drought and a flood can run side by side, each with its countdown at the top right, but there is never a second of the same kind.
 
@@ -82,7 +83,7 @@ A hold does nothing on top of a panel, the map or a button.
 
 Helping a tribe spoils a measurement. As soon as you use any tool the world is marked as *touched*, and the statistics of [debug mode](Evo-panels#what-debug-mode-adds) count each tool you used: `Food by hand 12`, `Wood by hand 5`. A stored world keeps those counts, so a run you helped is never mistaken for one that made it alone.
 
-Each touch that counted is written to the [run log](Shared-diagnostics-log) as a command, such as `hand wood 3 -4`. [A program](Evo-reference-control) can use the same seven tools with these words.
+Each touch that counted is written to the [run log](Shared-diagnostics-log) as a command, such as `hand wood 3 -4`. [A program](Evo-reference-control) can use the same tools with these words.
 
 ## In the code
 

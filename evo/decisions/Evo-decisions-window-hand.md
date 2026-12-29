@@ -48,7 +48,7 @@ The menu exists only in the window. A run you touched says so in the statistics 
 
 ## The strong tools of LAB
 
-FIRE, FLOOD, DROUGHT and HUNTERS are for experiments and have no charges. FLOOD shows what a closed way does to roads and camps, DROUGHT a reserve against a lean minute, HUNTERS shelter against a threat.
+FIRE, FLOOD, DROUGHT, HUNTERS and MOVE are for experiments and have no charges. FLOOD shows what a closed way does to roads and camps, DROUGHT a reserve against a lean minute, HUNTERS shelter against a threat, and MOVE what a creature learned that works in another place.
 
 **[FLOOD](Evo-hand-flood) is a rock that comes and goes.** Creatures already know how to live with rocks, so the water needs no new behavior: they sense it, slide along it, and look for no partner or road through it. It covers a circle of 6 units for a minute, one at a time.
 
@@ -64,10 +64,17 @@ FIRE, FLOOD, DROUGHT and HUNTERS are for experiments and have no charges. FLOOD 
 
 The world of the release and the launcher's cards need no school, so their hunter is stored in [open.hunter](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/worlds/open.hunter). In a world without one, HUNTERS is dimmed and its card says why.
 
+**[MOVE](Evo-hand-move) takes two clicks,** because it needs a creature and a place. Dragging the creature would fight with dragging the view. The world changes only at the second click, so letting go leaves no trace and a recorded run holds one command.
+
+- **It refuses where a creature could not stand by itself.** On unseen ground too, or the creature would sit in a rock as soon as that ground is seen.
+- **A trip starts again, but the ford stays known.** The statistics should tell what creatures did, and the hand should take away nothing they learned.
+- **It may win a run whose goal is a place.** LAB is for trying things, the hand's food helps a run along as well, and the count tells it.
+
 ## Still open
 
 - Is something missed now that no row of tools is always in view, such as seeing your charges at all times?
 - Should Escape close the menu first? It does what it does everywhere, also with a menu open.
 - Is a full hand after a restart too generous?
 - Should a flood stay harmless, or drown whoever is caught in it?
-- One tool waits. MOVE, to pick up a creature, needs a second click for the place.
+- Should a move by hand be able to win a run?
+- Should Escape let go of a creature that is taken up?

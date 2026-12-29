@@ -77,7 +77,7 @@ Evo has two audiences. A player wants a family and a goal. Someone curious wants
 So there is one running world with [two views](Evo-playing#two-views-play-and-lab), and a switch between them that is built. The time, the camera and the creature you follow stay the same.
 
 - **PLAY** is what this page has shown so far: the ladder, the family, a hand with three tools, and statistics only when you ask. The family strip and THEN AND NOW are still missing there.
-- **LAB** makes looking inside part of the game. Tap a creature to see its senses, its goal and its brain. A row of buttons shows layers over the ground. FIRE, FLOOD, DROUGHT and HUNTERS join the hand.
+- **LAB** makes looking inside part of the game. Tap a creature to see its senses, its goal and its brain. A row of buttons shows layers over the ground. FIRE, FLOOD, DROUGHT, HUNTERS and MOVE join the hand.
 
 The rules of the world are sliders there too. You [move them while it runs](Evo-rules), and a recorded run can be repeated with them.
 

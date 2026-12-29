@@ -103,6 +103,7 @@
 - [Sending a creature into Evo's open world](Evo-playing-newcomer)
 - [Helping Evo's creatures with the hand](Evo-hand)
 - [What a flood does in Evo](Evo-hand-flood)
+- [Moving one of Evo's creatures by hand](Evo-hand-move)
 - [Reading what you see in Evo's world](Evo-window)
 - [How Evo shows births, deaths and worn soil](Evo-window-traces)
 - [How Evo's zoom goes from the whole world to one creature](Evo-window-zoom)
