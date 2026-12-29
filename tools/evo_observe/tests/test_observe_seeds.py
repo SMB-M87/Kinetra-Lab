@@ -163,6 +163,13 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse((out / "flows.jsonl").exists())
         self.assertNotIn("Light taken", summary)
 
+    def test_the_world_it_played_stands_beside_the_seeds(self):
+        world = ["--graduates", "--settle", "--one-founder", "--habitat", "regions", "--start", "river"]
+        status, text = self.run_runner("--seeds", "1-2", "--seconds", "120", "--", *world)
+        self.assertEqual(status, 0, text)
+        self.assertEqual(json.loads((self.root / "out" / "setup.json").read_text()),
+                         {"world": world, "seeds": [1, 2], "seconds": 120})
+
     def test_runs_of_flow_sum_their_ledgers_into_flows(self):
         status, text = self.run_runner("--seeds", "1-2", "--seconds", "120", "--", "--ecology", "flow")
         self.assertEqual(status, 0, text)

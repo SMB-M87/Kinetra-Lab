@@ -319,9 +319,7 @@ def main(arguments: list[str] | None = None) -> int:
         directory = runs_root / name
         directory.mkdir(parents=True, exist_ok=True)
         observe_seeds.write_summary(directory, runs)
-        (directory / "setup.json").write_text(json.dumps({"world": list(setup.world),
-                                                          "seeds": [run.seed for run in runs],
-                                                          "seconds": setup.seconds}) + "\n", encoding="utf-8")
+        observe_seeds.write_setup(directory, list(setup.world), [run.seed for run in runs], setup.seconds)
         measured[setup] = distill.read_observation(directory)
         failed += [(name, run) for run in runs if run.status != "done"]
     sweeps = {experiment.name: experiment.measure for experiment in experiments if experiment.measure}

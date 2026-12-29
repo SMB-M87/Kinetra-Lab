@@ -138,6 +138,11 @@ class FateTests(unittest.TestCase):
         self.assertIn(" | 2.00 | 50.0 |", text)
         self.assertIn(" | 2.00 | 53.0 |", text)
 
+    def test_only_folders_of_the_same_name_are_told_apart_and_one_given_twice_is_one_world(self):
+        paths = [self.root / "before" / "open", self.root / "after" / "open", self.root / "after" / "line"]
+        names = fates.names_of([*paths, self.root / "before" / ".." / "before" / "open"])
+        self.assertEqual(names, dict(zip(paths, ("before/open", "after/open", "line"))))
+
     def test_a_failed_seed_is_left_out_and_a_folder_without_runs_refused(self):
         output = write_world(self.root / "open", {1: [[30], [20]]})
         with (output / "runs.jsonl").open("a") as runs:

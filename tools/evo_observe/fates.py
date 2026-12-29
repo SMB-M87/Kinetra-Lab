@@ -6,7 +6,10 @@ Markdown. First a line per world, the mean over its seeds. Then, for a world of 
 per seed and tribe with its living every ten minutes, on how many seeds each tribe lasted, and what set
 the tribe that lasted apart in the first ten minutes. For a world of one founder, how many seeds reached
 each step, with the median minute, and a line per seed. A tribe lasted when it is the only one alive at
-the end; RIVER is the river in sight, ACROSS the first stone brought from its far bank.
+the end; RIVER is the river in sight, ACROSS the first stone brought from its far bank. A family that
+starts at the river has it in sight from minute 0: the world records no event for that, so the start is
+read from the `setup.json` that both scripts write beside the seeds. Folders of the same name are told
+apart by the folders above them.
 Standard library only; it reads, it runs nothing.
 
     tools/evo_observe/experiments.py --output OUT tools/evo_observe/examples/v0_3_0/control.json
@@ -17,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import statistics
 import sys
@@ -77,8 +81,15 @@ class World:
         return sum(tribe.rows[-1]["knowing"]["fire"] for tribe in self.tribes) / self.living if self.living else None
 
 
-def steps_of(directory: Path, tick_seconds: float) -> dict[str, float]:
-    steps: dict[str, float] = {}
+def start_of(output: Path) -> str | None:
+    setup = output / "setup.json"
+    world = json.loads(setup.read_text(encoding="utf-8"))["world"] if setup.exists() else []
+    given = [value for option, value in zip(world, world[1:]) if option == "--start"]
+    return given[-1] if given else None
+
+
+def steps_of(directory: Path, tick_seconds: float, start: str | None) -> dict[str, float]:
+    steps = {"RIVER": 0.0} if start == "river" else {}
     for event in read_jsonl(directory / "events.jsonl"):
         step = {"fire_lit": "FIRE", "crossed": "ACROSS"}.get(event["kind"])
         if event["kind"] == "built":
@@ -94,7 +105,7 @@ def steps_of(directory: Path, tick_seconds: float) -> dict[str, float]:
     return steps
 
 
-def world_of(directory: Path, wall: float) -> World:
+def world_of(directory: Path, wall: float, start: str | None) -> World:
     run = json.loads((directory / "run.json").read_text(encoding="utf-8"))
     rows = read_jsonl(directory / "tribes.jsonl")
     tribes: dict[int, Tribe] = {}
@@ -107,12 +118,13 @@ def world_of(directory: Path, wall: float) -> World:
     founders = [line for line in read_jsonl(directory / "lineage.jsonl")
                 if line["event"] == "present" and line["role"] != "hunter"]
     return World(run["seed"], len(founders) == 1, [tribes[key] for key in sorted(tribes)], hunters,
-                 steps_of(directory, run["tick_seconds"]), wall)
+                 steps_of(directory, run["tick_seconds"], start), wall)
 
 
 def worlds_of(output: Path) -> list[World]:
     done = [run for run in read_jsonl(output / "runs.jsonl") if run["status"] == "done"]
-    return [world_of(output / f"seed-{run['seed']}", run["wall_seconds"]) for run in done]
+    start = start_of(output)
+    return [world_of(output / f"seed-{run['seed']}", run["wall_seconds"], start) for run in done]
 
 
 def early(tribe: Tribe) -> dict[str, float]:
@@ -199,8 +211,19 @@ def steps_report(worlds: list[World]) -> list[str]:
             *table(["Seed", *STEPS, "Most at min", "Living", "Gone at min"], seeds)]
 
 
+def names_of(outputs: list[Path]) -> dict[Path, str]:
+    paths = list(dict.fromkeys(Path(os.path.abspath(output)) for output in outputs))
+    names: dict[Path, str] = {}
+    for path in paths:
+        depth = 1
+        while any(other.parts[-depth:] == path.parts[-depth:] for other in paths if other != path):
+            depth += 1
+        names[path] = "/".join(path.parts[-depth:])
+    return names
+
+
 def report(outputs: list[Path]) -> str:
-    found = {output.name: worlds_of(output) for output in outputs}
+    found = {name: worlds_of(output) for output, name in names_of(outputs).items()}
     lines = ["# The fates of the worlds", "",
              *table(["World", "Seeds", "Tribes", "Grazers", "Eaten", "Births", "Starved", "Aged", "Caught", "Hunters",
                      "Know fire %", "Wall s"], [overview(name, worlds) for name, worlds in found.items() if worlds])]

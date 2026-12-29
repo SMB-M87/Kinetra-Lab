@@ -6,7 +6,8 @@ given world options, on its own thread, within a time limit. The runner writes
 `OUTPUT/runs.jsonl`, a line per seed with its status and wall time, `OUTPUT/summary.jsonl`, a
 line per seed and tribe from the seed's `tribes.jsonl`, and `OUTPUT/summary.md`, the same as a
 table. Where creatures share food (`--acts share`), `OUTPUT/gifts.jsonl` holds a line per seed with
-the gifts to kin and to friends, and the summary a second table.
+the gifts to kin and to friends, and the summary a second table. `OUTPUT/setup.json` holds the world's
+options, the seeds and the seconds, as experiments.py writes them.
 Exit codes: 0 every run done, 1 a run failed or ran out of time, 2 invalid input.
 
 Example (issue 634):
@@ -202,6 +203,11 @@ def write_summary(output: Path, runs: list[Run]) -> None:
     (output / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def write_setup(output: Path, world: list[str], seeds: list[int], seconds: int) -> None:
+    (output / "setup.json").write_text(json.dumps({"world": world, "seeds": seeds, "seconds": seconds}) + "\n",
+                                      encoding="utf-8")
+
+
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--program", type=Path, default=DEFAULT_PROGRAM, help="kinetra_evo to run")
@@ -231,6 +237,7 @@ def main(arguments: list[str] | None = None) -> int:
         runs = list(pool.map(lambda seed: run_seed(options.program, seed, options.seconds, world, options.output,
                                                    options.limit), seeds))
     write_summary(options.output, runs)
+    write_setup(options.output, world, seeds, options.seconds)
     print((options.output / "summary.md").read_text(encoding="utf-8"), end="")
     failed = [run for run in runs if run.status != "done"]
     for run in failed:
