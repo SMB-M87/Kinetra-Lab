@@ -30,7 +30,7 @@ The film shows the world that ONE LINE in the launcher starts, with the seed cho
 
 A line in bold says what is on the screen. The name in brackets is the [shot](Tools-capture-releases-v0_3_0-filming#the-shots-of-the-film). The words stand after it, and the silences between them.
 
-The film reads its lines from [`script.py`](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/script.py). Edit the text here; whoever makes the next cut carries the change over.
+The film reads its lines from `script.py` in [the film's folder](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/capture/releases/v0_3_0). Edit the text here; whoever makes the next cut carries the change over.
 
 ### Ninety seconds
 

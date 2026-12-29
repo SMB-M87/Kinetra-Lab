@@ -44,7 +44,7 @@ The founder is Ina. These are the moments the film needs, in minutes and seconds
 
 ## The camera's own keys
 
-In a world of one line the game itself selects the oldest of the family and holds the camera on it. The director of [the v0.2.0 video](Tools-capture-releases-v0_2_0#how-it-works) then only zooms: its `follow` does nothing. A second patch, [`camera.patch`](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/camera.patch), goes over that director and adds the keys below. A shot gives them on a line of its own, `camera NAME "…"`, beside its `take` line. The script passes them to Evo in `EVO_CAMERA`.
+In a world of one line the game itself selects the oldest of the family and holds the camera on it. The director of [the v0.2.0 video](Tools-capture-releases-v0_2_0#how-it-works) then only zooms: its `follow` does nothing. A second patch, `camera.patch` in [the film's folder](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/capture/releases/v0_3_0), goes over that director and adds the keys below. A shot gives them on a line of its own, `camera NAME "…"`, beside its `take` line. The script passes them to Evo in `EVO_CAMERA`.
 
 In every key, F is the number of the picture at which it happens. Give several with commas between them.
 
@@ -188,7 +188,7 @@ kinetra_evo $line --seconds 3600 --observe seed-50
 
 ## The cut
 
-[`script.py`](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/script.py) holds the film: for each scene its take, the pictures it uses, and its lines. The film's length follows from it.
+`script.py` in [the film's folder](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/capture/releases/v0_3_0) holds the film: for each scene its take, the pictures it uses, and its lines. The film's length follows from it.
 
 ```mermaid
 flowchart LR
@@ -294,7 +294,7 @@ They prove what happens and when, not where it is on the screen. Only looking do
 | Change a shot of Reversi | Its list of beats in [reversi.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/src/scenes/reversi.cpp) |
 | Change the camera | `camera.patch` for this film only; `director.patch` of v0.2.0, as [its page](Tools-capture-releases-v0_2_0#change-it) says, for both videos |
 
-Tests in the ordinary set read [the shots](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/tests/test_release_shots.py), [the camera's keys](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/tests/test_release_story.py) and [the cut](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/tests/test_release_cut.py). They fail when a shot uses an option that Evo or the camera does not know, when a patch no longer applies, or when a line cannot fit its pictures.
+[Tests in the ordinary set](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/capture/tests) read the shots (`test_release_shots.py`), the camera's keys (`test_release_story.py`) and the cut (`test_release_cut.py`). They fail when a shot uses an option that Evo or the camera does not know, when a patch no longer applies, or when a line cannot fit its pictures.
 
 ## Invariants
 
