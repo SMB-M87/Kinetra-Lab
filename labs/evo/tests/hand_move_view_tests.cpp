@@ -286,3 +286,46 @@ TEST_CASE("at REGION a dot is taken up and put across the land, by mouse and by 
             CHECK(play.camera.pixels_per_unit == evo::region_zoom);
         }
 }
+
+TEST_CASE("a drag while a creature is taken up moves the view and not the creature, and the next click still "
+          "puts it down (#694)") {
+    for (const auto hand : hands) {
+        CAPTURE(hand.viewport.x);
+        Mover play(two_in_a_meadow(), hand);
+        play.look({0, 0}, 18);
+        play.take_up();
+        const auto from = play.free_spot(share_of(hand.viewport, {0.3f, 0.3f}));
+        const auto seen = play.camera.position;
+        const auto start = play.creature().position;
+        const auto finger = play.finger++;
+        if (hand.touch)
+            play.input.touch_down(finger, from);
+        else
+            play.input.move_to(from).press_button(kinetra::MouseButton::left);
+        play.frames(1);
+        for (int step = 1; step <= 6; ++step) {
+            const auto at = from + Vec2{10.f * static_cast<float>(step), 0};
+            if (hand.touch)
+                play.input.touch_move(finger, at);
+            else
+                play.input.move_to(at);
+            play.frames(1);
+        }
+        if (hand.touch)
+            play.input.touch_up(finger);
+        else
+            play.input.release_button(kinetra::MouseButton::left);
+        play.frames();
+        CHECK(kinetra::distance(play.camera.position, seen) > 1);
+        CHECK_FALSE(play.moved());
+        CHECK(play.creature().position == start);
+        CHECK(play.told.empty());
+        REQUIRE(hand_open(*play.session));
+        const auto spot = play.free_spot(share_of(hand.viewport, {0.3f, 0.3f}));
+        const auto place = play.camera.screen_to_world(spot);
+        REQUIRE(play.application().touch_refusal(HandTool::move, place, play.creature().id).empty());
+        play.press(spot);
+        CHECK(play.moved());
+        CHECK(kinetra::distance(play.creature().position, place) < 0.01f);
+    }
+}

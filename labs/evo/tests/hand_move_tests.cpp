@@ -11,6 +11,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -390,4 +391,116 @@ TEST_CASE("the menu of a creature takes it up and lets it go, and its sentence f
     menu.offer(false);
     CHECK_MESSAGE(!menu.lifted(), "PLAY has no MOVE");
     CHECK_FALSE(menu.aim());
+}
+
+TEST_CASE("a creature needs the room of its own body where it is put, so a big one is refused where a small "
+          "one stands (#694)") {
+    auto settings = tireless(3);
+    evo::Body big;
+    big.size = 1.5f;
+    evo::World world(
+        settings, 3,
+        std::vector<evo::Founder>{{.brain = steady(0, 0)}, {.brain = steady(0, 0), .tribe = 1, .body = big}});
+    const std::array<Vec2, 3> places{Vec2{0, 0}, Vec2{10, 0}, Vec2{20, 0}};
+    for (std::size_t creature = 0; creature < places.size(); ++creature)
+        world = evo::testing::with_creature_at(world, creature, places[creature]);
+    const auto small = world.creatures()[0], large = world.creatures()[1], other = world.creatures()[2];
+    const float little = 0.5f, much = 0.75f;
+    REQUIRE(evo::body_radius(small, settings) == doctest::Approx(little));
+    REQUIRE(evo::body_radius(large, settings) == doctest::Approx(much));
+    REQUIRE(evo::body_radius(other, settings) == doctest::Approx(little));
+    const Vec2 by_edge{40 - little - slack, 10};
+    CHECK(world.standing_for(small, by_edge) == Standing::free);
+    check_stays(world, large.id, by_edge, Standing::outside);
+    const Vec2 by_other = other.position + Vec2{2 * little + slack, 0};
+    CHECK(world.standing_for(small, by_other) == Standing::free);
+    check_stays(world, large.id, by_other, Standing::taken);
+    CHECK(world.move_creature(large.id, other.position + Vec2{little + much + slack, 0}));
+    CHECK(world.move_creature(small.id, by_edge));
+}
+
+TEST_CASE("each move counts, the place a creature leaves is free for the next, and nobody else changes "
+          "(#694)") {
+    auto world = standing(tireless(3), {{0, 0}, {10, 0}, {20, 0}}, steady(1, 0));
+    evo::testing::run(world, 30);
+    const auto one = world.creatures()[0], next = world.creatures()[1], bystander = world.creatures()[2];
+    check_stays(world, next.id, one.position, Standing::taken);
+    REQUIRE(world.move_creature(one.id, {-20, 20}));
+    CHECK(with_id(world, next.id).position == next.position);
+    CHECK(with_id(world, next.id).velocity == next.velocity);
+    REQUIRE(world.move_creature(next.id, one.position));
+    CHECK(world.tally().moved == 2);
+    REQUIRE(world.move_creature(next.id, next.position));
+    CHECK(world.tally().moved == 3);
+    CHECK(with_id(world, bystander.id).position == bystander.position);
+    CHECK(with_id(world, bystander.id).velocity == bystander.velocity);
+    CHECK(with_id(world, bystander.id).energy == bystander.energy);
+    CHECK(world.creatures().size() == 3);
+}
+
+TEST_CASE("the hand moves a hunter too, and it catches the grazer it is put beside, which it could not "
+          "reach before (#694)") {
+    auto settings = bare(1, 1);
+    settings.half_extents = {40, 40};
+    settings.rest_cost = settings.speed_cost = settings.call_cost = 0;
+    settings.lifespan = 1e5f;
+    evo::World world(settings, 3,
+                     std::vector<evo::Founder>{{steady(0, 0), 0}, {steady(1, 0), 1, evo::Role::hunter}});
+    const auto hunter = std::ranges::find(world.creatures(), evo::Role::hunter, &evo::Creature::role)->id;
+    const auto grazer = std::ranges::find(world.creatures(), evo::Role::grazer, &evo::Creature::role)->id;
+    REQUIRE(world.move_creature(grazer, {30, 30}));
+    REQUIRE(world.move_creature(hunter, {-30, -30}));
+    evo::testing::run(world, 10);
+    REQUIRE(world.tally().caught == 0);
+    const auto from = with_id(world, hunter);
+    REQUIRE(world.move_creature(hunter, with_id(world, grazer).position - from.facing * (2 * body + slack)));
+    CHECK(with_id(world, hunter).role == evo::Role::hunter);
+    evo::testing::run(world, 60);
+    CHECK(world.tally().caught == 1);
+}
+
+TEST_CASE("a region that a grazer is put in counts as reached, once, and one that a hunter is put in does "
+          "not (#694)") {
+    auto settings = evo::regions_settings(evo::Region::meadow);
+    settings.founders = settings.hunters = 1;
+    settings.night.on = false;
+    const evo::World start(
+        settings, 3, std::vector<evo::Founder>{{steady(0, 0), 0}, {steady(0, 0), 1, evo::Role::hunter}});
+    REQUIRE_FALSE(start.reached(evo::Region::maze));
+    const auto told = [](const evo::World &world) {
+        return std::ranges::count_if(world.chronicle(), [](const evo::Event &event) {
+            return event.kind == evo::EventKind::reached && event.region == evo::Region::maze;
+        });
+    };
+    for (const auto role : {evo::Role::hunter, evo::Role::grazer}) {
+        CAPTURE(static_cast<int>(role));
+        auto world = start;
+        const auto mover = std::ranges::find(world.creatures(), role, &evo::Creature::role);
+        REQUIRE(mover != world.creatures().end());
+        const auto place = free_place(world, *mover, evo::region_place(evo::Region::maze).area.center(), 8);
+        REQUIRE(place);
+        REQUIRE(world.move_creature(mover->id, *place));
+        evo::testing::run(world, 5);
+        CHECK(world.reached(evo::Region::maze) == (role == evo::Role::grazer));
+        CHECK(told(world) == (role == evo::Role::grazer ? 1 : 0));
+    }
+}
+
+TEST_CASE("a creature put at the far edge of the open world is stored, read back and goes on the same "
+          "(#694)") {
+    auto settings = tireless(1);
+    settings.habitat = evo::Habitat::open;
+    settings.rocks = 3;
+    auto world = standing(settings, {{0, 0}}, steady(1, 0));
+    const auto id = world.creatures()[0].id;
+    const float edge = evo::OpenTerrain::coordinate_limit - evo::OpenTerrain::tile_size;
+    check_stays(world, id, {edge, 0}, Standing::outside);
+    const auto place = free_place(world, world.creatures()[0], {edge - 10, 10 - edge}, 8);
+    REQUIRE(place);
+    REQUIRE(world.move_creature(id, *place));
+    auto twin = again(world);
+    CHECK(twin.creatures()[0].position == *place);
+    evo::testing::run(world, 30);
+    evo::testing::run(twin, 30);
+    CHECK(twin.fingerprint() == world.fingerprint());
 }
