@@ -15,9 +15,9 @@ This video is still being made. While version 0.3.0 grows, each new thing that i
 
 ## The proposal
 
-Nothing here is decided: it is a proposal, and the user has the last word. Until then only the text of the script and loose shots are made.
+Two things were decided on 29 December, with the user's leave: the question that the film asks, and its voice. That voice is Kokoro, the free one that [every video here](Tools-capture-video) speaks with. The scenes, the script and the turn of the story are still a proposal, until the user has reviewed the version. Until then only the text of the script and loose shots are made.
 
-The film would ask one question: **can one creature become a people?** It follows one line in [the large world](Evo-habitats-regions), from its founder to a camp, and then shows the brain that did it. These are the scenes, in order. None of them has a shot yet, except the last but one, which the capture tool can already make:
+The question is: **can one creature become a people?** The film would follow one line in [the large world](Evo-habitats-regions), from its founder to a camp, and then show the brain that did it. These are the scenes, in order. None of them has a shot yet, except the last but one, which the capture tool can already make:
 
 1. One founder in the large world, and her first child.
 2. The first fire.
