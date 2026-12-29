@@ -1,0 +1,263 @@
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.dont_write_bytecode = True
+
+import test_release_shots as release_shots  # noqa: E402
+import test_release_story as release_story  # noqa: E402
+
+VERSION = release_story.VERSION
+DIRECTOR_PART = "labs/evo/include/evo/film/director.inc"
+PROGRAMS = {
+    "cmake": "exit 0",
+    "ctest": 'echo checks >> "$LOG"; exit "${CHECKS:-0}"',
+    "ffmpeg": """
+        while (($# > 1)); do
+            if [[ $1 == -i && -p $2 ]]; then cat "$2" > /dev/null; fi
+            shift
+        done
+        echo film > "$1" """,
+    "drawer": """
+        case " $* " in
+            *" -c "*) exit "${NO_PILLOW:-0}" ;;
+            *" pip "*) echo pip >> "$LOG" ;;
+            *) echo "draw fifty" >> "$LOG"; echo film > "${@: -1}" ;;
+        esac""",
+    "build/kinetra_capture": """
+        mkdir -p "$1/$2"
+        echo "scene $2" >> "$LOG"
+        echo 30 > "$1/$2/framerate" """,
+    "build/kinetra_evo": """
+        patched=bare
+        if grep -qs EVO_CAMERA labs/evo/include/evo/film/director.inc; then patched=patched; fi
+        previous=
+        for word in "$@"; do
+            case $previous in
+                --save-world) echo world > "$word" ;;
+                --record)
+                    name=$(basename "$word" .fifo)
+                    echo "take $name $patched camera=${EVO_CAMERA:-}" >> "$LOG"
+                    echo picture > "$word"
+                    if [[ $name == "${HANG:-}" ]]; then sleep 30; fi
+                    if [[ $name == "${BREAK:-}" ]]; then exit 1; fi ;;
+            esac
+            previous=$word
+        done
+        echo EVO1-code""",
+}
+
+
+@unittest.skipUnless(sys.platform == "linux" and shutil.which("git"), "the footage is filmed on Linux, git patches it")
+class Footage(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.home = Path(directory.name).resolve()
+        self.repo, self.log = self.home / "repo", self.home / "log"
+        self.folder = self.repo / VERSION.relative_to(release_shots.ROOT)
+        shutil.copytree(VERSION, self.folder, ignore=shutil.ignore_patterns("__pycache__"))
+        director = self.repo / release_shots.DIRECTOR.relative_to(release_shots.ROOT)
+        director.parent.mkdir(parents=True)
+        shutil.copy(release_shots.DIRECTOR, director)
+        for name in re.findall(r"^--- a/(\S+)", director.read_text(encoding="utf-8"), re.M):
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(release_shots.ROOT / name, self.repo / name)
+        subprocess.run(["git", "init", "--quiet", str(self.repo)], check=True, capture_output=True)
+        (self.home / "build").mkdir()
+        for name, text in PROGRAMS.items():
+            program = self.home / name
+            program.write_text(f"#!/usr/bin/env bash\nset -eu\n{text}\n", encoding="utf-8")
+            program.chmod(0o755)
+        self.before = self.sources()
+
+    def sources(self) -> dict[str, bytes]:
+        return {str(path.relative_to(self.repo)): path.read_bytes()
+                for path in (self.repo / "labs").rglob("*") if path.is_file()}
+
+    def command(self, script: str, *arguments: str, **changed: str) -> dict:
+        environment = dict(os.environ, PATH=f"{self.home}{os.pathsep}{os.environ['PATH']}", LOG=str(self.log),
+                           KINETRA_FILM_PYTHON=str(self.home / "drawer"), **changed)
+        return {"args": ["bash", str(self.folder / script), "build", "out", *arguments], "cwd": self.home,
+                "env": environment, "text": True}
+
+    def footage(self, *names: str, script: str = "footage.sh", **changed: str) -> subprocess.CompletedProcess:
+        return subprocess.run(**self.command(script, *names, **changed), capture_output=True, timeout=60)
+
+    def told(self) -> list[str]:
+        return self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
+
+    def takes(self) -> list[str]:
+        return [line.split()[1] for line in self.told() if line.startswith("take ")]
+
+    def films(self) -> set[str]:
+        return {path.stem for path in (self.home / "out").glob("*.mp4")}
+
+    def test_named_shots_are_the_only_ones_filmed_each_with_its_own_camera(self):
+        done = self.footage("walk", "last")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        walk = release_story.script()["camera"]["walk"][0]
+        self.assertEqual(self.told(), ["checks", f"take walk patched camera={walk}", "take last patched camera="])
+        self.assertEqual(self.films(), {"walk", "last"})
+        self.assertEqual(self.sources(), self.before)
+
+    def test_without_names_every_shot_of_the_list_is_filmed(self):
+        done = self.footage()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.films(), {*release_story.script()["take"], "fifty", "catch"})
+        self.assertEqual(self.sources(), self.before)
+
+    def test_a_shot_that_is_drawn_or_captured_needs_no_take_of_the_game(self):
+        done = self.footage("fifty", "catch")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.told(), ["checks", "draw fifty", "scene evo-catch-clip"])
+        self.assertEqual(self.films(), {"fifty", "catch"})
+
+    def test_a_failed_check_of_the_story_stops_before_anything_is_filmed(self):
+        self.assertNotEqual(self.footage(CHECKS="1").returncode, 0)
+        self.assertEqual(self.told(), ["checks"])
+        self.assertEqual(self.films(), set())
+        self.assertEqual(self.sources(), self.before)
+
+    def test_without_pillow_the_drawing_is_refused_and_the_takes_still_film(self):
+        done = self.footage("walk", "fifty", NO_PILLOW="1")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("Pillow", done.stderr)
+        self.assertEqual(self.told(), [])
+        self.assertEqual(self.footage("walk", NO_PILLOW="1").returncode, 0)
+        self.assertEqual(self.films(), {"walk"})
+
+    def test_a_take_that_breaks_ends_the_filming_and_leaves_the_game_as_it_was(self):
+        self.assertNotEqual(self.footage("founder", "night", "walk", BREAK="night").returncode, 0)
+        self.assertEqual(self.takes(), ["founder", "night"])
+        self.assertEqual(self.sources(), self.before)
+
+    def test_a_camera_patch_that_no_longer_fits_leaves_the_game_as_it_was(self):
+        camera = self.folder / "camera.patch"
+        text = camera.read_text(encoding="utf-8")
+        self.assertIn("\n     Application &app_;\n", text)
+        camera.write_text(text.replace("\n     Application &app_;\n", "\n     Application &gone_;\n"), encoding="utf-8")
+        self.assertNotEqual(self.footage("walk").returncode, 0)
+        self.assertEqual(self.takes(), [])
+        self.assertEqual(self.sources(), self.before)
+
+    def test_filming_that_is_interrupted_leaves_the_game_as_it_was(self):
+        running = subprocess.Popen(**self.command("footage.sh", "walk", HANG="walk"), stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, start_new_session=True)
+        try:
+            end = time.monotonic() + 30
+            while not self.takes() and time.monotonic() < end:
+                time.sleep(0.02)
+            self.assertEqual(self.takes(), ["walk"])
+            self.assertNotEqual(self.sources(), self.before)
+            os.killpg(running.pid, signal.SIGINT)
+            self.assertNotEqual(running.wait(timeout=20), 0)
+        finally:
+            if running.poll() is None:
+                os.killpg(running.pid, signal.SIGKILL)
+                running.wait()
+        self.assertEqual(self.sources(), self.before)
+
+    def test_a_name_that_is_no_shot_is_an_error_that_names_it(self):
+        done = self.footage("walk", "wlak")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("wlak", done.stderr)
+        self.assertEqual(self.sources(), self.before)
+
+    def test_the_film_brings_all_footage_and_reversis_shots_to_the_output(self):
+        voice = self.home / "voice" / "venv" / "bin"
+        voice.mkdir(parents=True)
+        shutil.copy(self.home / "drawer", voice / "python")
+        done = self.footage("voice", script="film.sh")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.told()[0], "pip", "the drawing's Pillow goes where the voice lives")
+        reversi = {f"reversi-{name}" for name in ("turn", "take-back", "inside", "ladder", "look-back")}
+        self.assertEqual(self.films(), {*release_story.script()["take"], "fifty", "catch", *reversi})
+        self.assertEqual(self.sources(), self.before)
+
+
+@unittest.skipUnless(shutil.which("git") and release_shots.COMPILER, "git applies the patches, a compiler reads them")
+class CameraCompiles(unittest.TestCase):
+    def test_evo_compiles_with_the_director_and_this_versions_camera(self):
+        root = release_shots.ROOT
+        includes = ["external/Kinetra/include", "launcher/include"]
+        includes += [f"labs/{lab}/include" for lab in ("shared", "demo", "dotio", "i4sim", "reversi")]
+        with tempfile.TemporaryDirectory() as directory:
+            evo = Path(directory) / "labs" / "evo"
+            for part in ("include", "src"):
+                shutil.copytree(root / "labs" / "evo" / part, evo / part)
+            for patch in (release_shots.DIRECTOR, release_story.CAMERA):
+                subprocess.run(["git", "apply", str(patch)], cwd=directory, check=True, capture_output=True,
+                               env=dict(os.environ, GIT_CEILING_DIRECTORIES=str(Path(directory).parent)))
+            done = subprocess.run([release_shots.COMPILER, "-std=gnu++20", "-fsyntax-only", "-DEVO_RUNTIME",
+                                   f"-I{evo / 'include'}", *(f"-I{root / path}" for path in includes),
+                                   str(evo / "src/presentation/recording.cpp")], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr[:3000])
+
+
+class FiftyFamilies(unittest.TestCase):
+    def setUp(self):
+        pillow = mock.MagicMock()
+        names = {"PIL": pillow, "PIL.Image": pillow.Image, "PIL.ImageDraw": pillow.ImageDraw,
+                 "PIL.ImageFont": pillow.ImageFont}
+        spec = importlib.util.spec_from_file_location("fifty", VERSION / "fifty.py")
+        self.fifty = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(sys.modules, names):
+            spec.loader.exec_module(self.fifty)
+        self.pen = pillow.ImageDraw.Draw.return_value
+        self.rows = json.loads((VERSION / "fifty.json").read_text(encoding="utf-8"))
+
+    def drawn(self, now: float, rows: dict | None = None) -> tuple[int, list[str], bool]:
+        self.pen.reset_mock()
+        self.fifty.Drawing(rows or self.rows).frame(now)
+        shapes = [call.args[0] for call in self.pen.ellipse.call_args_list + self.pen.rectangle.call_args_list]
+        river = any(shape[0] >= self.fifty.RIVER_X * self.fifty.SMOOTH for shape in shapes)
+        return self.pen.polygon.call_count, [call.args[1] for call in self.pen.text.call_args_list], river
+
+    def test_families_light_up_in_the_order_of_their_measured_ticks(self):
+        self.assertEqual(self.fifty.moments([30, None, 10, 20], (1.0, 3.0)), [3.0, None, 1.0, 2.0])
+        self.assertEqual(self.fifty.moments([None, 500], (1.0, 3.0)), [None, 1.0])
+        self.assertEqual(self.fifty.moments([None, None], (1.0, 3.0)), [None, None])
+
+    def test_every_family_starts_then_finds_fire_then_builds(self):
+        for start, families in self.fifty.Drawing(self.rows).families.items():
+            self.assertEqual(len({place for place, *_ in families}), 50)
+            left, top, right, bottom = self.fifty.FIELDS[start]
+            for index, ((x, y), founded, lit, housed) in enumerate(families):
+                with self.subTest(start=start, seed=index + 1):
+                    self.assertTrue(left < x < right and top < y < bottom)
+                    self.assertLess(founded, lit)
+                    if housed is not None:
+                        self.assertLess(lit, housed)
+
+    def test_the_drawing_ends_with_forty_seven_and_three_houses_and_a_river(self):
+        self.assertEqual(self.drawn(8.5), (0, [], False))
+        self.assertEqual(self.drawn(19.0), (50, ["47", "3"], False))
+        self.assertEqual(self.drawn(self.fifty.SECONDS - 1 / self.fifty.RATE), (50, ["47", "3"], True))
+
+    def test_the_count_over_a_field_is_the_houses_in_it(self):
+        for now in (10.7, 11.3, 12.0, 12.35):
+            houses, counts, _ = self.drawn(now)
+            with self.subTest(now=now):
+                self.assertGreater(houses, 0)
+                self.assertEqual(sum(int(count) for count in counts), houses)
+
+    def test_a_start_without_a_house_shows_no_number(self):
+        rows = dict(self.rows, rift=[dict(row, hut=None) for row in self.rows["rift"]])
+        self.assertEqual(self.drawn(19.0, rows)[:2], (47, ["47"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

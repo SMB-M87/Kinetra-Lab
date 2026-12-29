@@ -23,6 +23,7 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32)
                 "village:test_the_village_gets_its_house_field_cart_and_mine_in_one_take"
                 "sixth:test_the_sixth_night_leaves_eight_of_forty_four_with_grazer_942_among_them"
                 "after:test_everybody_nine_minutes_later_comes_from_grazer_942"
+                "fifty:test_the_drawing_of_fifty_families_has_the_ticks_the_game_gives"
                 "send:test_the_line_that_is_sent_dies_out_in_the_picture")
             string(REPLACE ":" ";" scene ${scene})
             list(GET scene 0 name)
