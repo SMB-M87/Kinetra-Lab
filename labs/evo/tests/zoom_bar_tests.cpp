@@ -759,21 +759,22 @@ TEST_CASE("a click or a tap on each level lights that level on the bar, CREATURE
 
 TEST_CASE("over a camp a dot is the hand's target as far as it is drawn, beside it the camp is, and of two "
           "dots the nearer one (#630)") {
+    const auto stored = evo::stored_open_world();
+    const auto camp = stored.camps().front().center;
+    const auto &all = stored.creatures();
+    const auto grazer = static_cast<std::size_t>(
+        std::ranges::find(all, evo::Role::grazer, &evo::Creature::role) - all.begin());
+    const std::size_t other = grazer + 1;
+    const auto moved =
+        evo::testing::with_creature_words(stored, [&](std::size_t index, std::vector<std::string> &words) {
+            const Vec2 beside = index == other ? Vec2{0.8f, 0} : Vec2{60, static_cast<float>(index)};
+            const Vec2 place = index == grazer ? camp : camp + beside;
+            words[15] = evo::testing::stores::hex(place.x);
+            words[16] = evo::testing::stores::hex(place.y);
+        });
     for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
         CAPTURE(view_name);
-        const auto stored = evo::stored_open_world();
-        const auto camp = stored.camps().front().center;
-        const auto &all = stored.creatures();
-        const auto grazer = static_cast<std::size_t>(
-            std::ranges::find(all, evo::Role::grazer, &evo::Creature::role) - all.begin());
-        const std::size_t other = grazer + 1;
-        auto moved = evo::testing::with_creature_at(stored, grazer, camp);
-        for (std::size_t index = 0; index < all.size(); ++index)
-            if (index != grazer)
-                moved = evo::testing::with_creature_at(
-                    moved, index,
-                    camp + (index == other ? Vec2{0.8f, 0} : Vec2{60, static_cast<float>(index)}));
-        Play play(std::move(moved), {1280, 800}, view);
+        Play play(evo::World{moved}, {1280, 800}, view);
         auto &application = play.application();
         play.camera.position = camp;
         play.camera.pixels_per_unit = evo::region_zoom;
