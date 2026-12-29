@@ -425,7 +425,7 @@ class EvoSession final : public Session {
         const auto eye = eye_of(camera);
         const auto id = hand_->thing().creature;
         return on_creature(application_, look_, eye, at, id, std::max(leave_reach, touch_target / 2)) ||
-               pressed_name(application_, eye, at, touch_target) == id;
+               pressed_name(application_, eye, at, touch_target, &controls_) == id;
     }
 
     void put_down(kinetra::Vec2 at, const kinetra::Camera2D &camera, float touch_target, Commands &commands) {
@@ -571,7 +571,8 @@ class EvoSession final : public Session {
         const auto thing = [&](kinetra::Vec2 place) {
             const auto named =
                 on_meadow(place, camera)
-                    ? pressed_name(application_, eye, place, ui::touch_minimum(actions.device, input.density))
+                    ? pressed_name(application_, eye, place, ui::touch_minimum(actions.device, input.density),
+                                   &controls_)
                     : std::nullopt;
             return thing_at(application_, look_, eye, place, named);
         };

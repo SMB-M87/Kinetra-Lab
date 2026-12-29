@@ -159,17 +159,22 @@ void add_births_and_deaths(CaptionRoom &room, const Application &application, co
     }
 }
 
-void add_names(CaptionRoom &room, const Application &application, const kinetra::SceneCamera &eye) {
+void add_names(CaptionRoom &room, const Application &application, const kinetra::SceneCamera &eye,
+               const HandControls *controls) {
     const auto add = [&](const Aabb &box) {
         room.taken.push_back(rect_of(box.expanded({name_clearance, name_clearance})));
     };
     each_newcomer_name(application, eye,
                        [&](std::string_view, const Aabb &box, bool, std::uint32_t) { add(box); });
+    if (const auto plate = creature_plate(application, eye, brain_place(application, eye), controls))
+        add(plate->box);
+    const auto loose = loose_names(application, eye);
     const auto &world = application.world();
     const auto *selected = application.selected();
     if (application.one_line()) {
         for (const auto &creature : world.creatures())
-            if (const auto name = application.name_of(creature.id); !name.empty())
+            if (const auto name = application.name_of(creature.id);
+                !name.empty() && loose.share(creature.id) > 0)
                 if (const auto box =
                         line_name_box(eye, world.settings(), application.drawn(creature).position, creature,
                                       name, selected && selected->id == creature.id))
@@ -205,7 +210,7 @@ CaptionRoom room_for(const Application &application, const ShownScene &shown, co
         room.taken.push_back(lines->bounds);
     if (const auto levels = zoom_bar(application, eye, controls, theme))
         room.taken.push_back(levels->bounds);
-    add_names(room, application, eye);
+    add_names(room, application, eye, controls);
     add_births_and_deaths(room, application, eye, shown);
     for (const auto &creature : application.world().creatures()) {
         const auto place = application.drawn(creature).position;

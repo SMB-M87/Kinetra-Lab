@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -40,8 +42,13 @@ void draw_cell(kinetra::Runtime &runtime, kinetra::ui::Rect rect, std::string_vi
                bool lit, bool available = true);
 void draw_sheet_grip(kinetra::Runtime &runtime, kinetra::ui::Rect bounds);
 
+inline constexpr kinetra::Color energy_color{0.41f, 0.87f, 0.72f};
+
 inline kinetra::ui::Rect rect_of(kinetra::Aabb box) {
     return {box.min, box.max - box.min};
 }
+
+std::optional<kinetra::Aabb> nearest_free(kinetra::Vec2 wanted, kinetra::Vec2 size, const kinetra::Aabb &room,
+                                          std::span<const kinetra::Aabb> taken);
 
 }

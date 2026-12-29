@@ -38,8 +38,7 @@ constexpr std::size_t fewest_cells = 6;
 
 constexpr Color unlit{0.23f, 0.28f, 0.38f};
 constexpr Color ink_light{1, 1, 1}, ink_dark{0.07f, 0.08f, 0.12f};
-constexpr Color energy_color{0.41f, 0.87f, 0.72f}, living_color{0.95f, 0.67f, 0.12f},
-    curve_color{0.40f, 0.75f, 0.95f};
+constexpr Color living_color{0.95f, 0.67f, 0.12f}, curve_color{0.40f, 0.75f, 0.95f};
 
 struct EndLook {
     std::string_view inside, outside, card;

@@ -2335,6 +2335,22 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-levels-of-the-zoom",
         },
         kinetra::ui::ExplainCard{
+            "evo.zoom.hearing",
+            "What it hears",
+            "A dashed line to the one whose call it hears, brighter as the call comes in louder.",
+            "A call reaches farther than its other senses: it can answer one that you do not see yet.",
+            "Watch HEAR light up in its brain when the line appears.",
+            "labs/evo/docs/cards.md#the-levels-of-the-zoom",
+        },
+        kinetra::ui::ExplainCard{
+            "evo.zoom.plate",
+            "Who it is",
+            "Its name or number, its energy as a share of what its body holds, and its age in seconds.",
+            "Energy is food in store: at zero it starves. A full AGE bar is the end of its life.",
+            "Follow one while it eats and watch ENERGY fill; name it in LAB.",
+            "labs/evo/docs/cards.md#the-levels-of-the-zoom",
+        },
+        kinetra::ui::ExplainCard{
             "evo.zoom.rays",
             "What it senses",
             "A line to the nearest thing in each of eight directions, red for a hunter, and one to its goal.",
