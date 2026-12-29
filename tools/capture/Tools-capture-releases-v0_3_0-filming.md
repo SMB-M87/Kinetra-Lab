@@ -109,7 +109,7 @@ take backout "follow=point at=1.1,-4.8 free=1 smooth=3 zoom=0:28,70:28,250:2.4,4
 ```
 
 - **Seen:** the camera backs out until the land is one colored area, holds, and drops onto grazer 939. At picture 718 its child 942 is born and the camera takes that one. From 730 on, time runs at a third. The lines, the plate and the brain on the body are all there. Night falls near 1470.
-- **Uses no click:** a click on the bar with WORLD, REGION, CAMP and CREATURE does nothing today, so the zoom is the camera's.
+- **Uses no click:** the zoom is the camera's, not a press on the bar with WORLD, REGION, CAMP and CREATURE. A press there glides by itself in a second and a half, which is too fast for this.
 - **Carries:** "Twenty-three camps" up to "a nice place to stop", and then *One of them*.
 
 ### `sixth`: the night
