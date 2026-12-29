@@ -1,0 +1,1 @@
+{"name": "line-meadow", "world": ["--graduates", "--settle", "--one-founder", "--habitat", "regions", "--start", "meadow", "--carcasses", "on"], "seeds": "1-50", "seconds": 3600, "control": {"name": "line-meadow-bare", "world": ["--graduates", "--settle", "--one-founder", "--habitat", "regions", "--start", "meadow", "--carcasses", "off"]}}

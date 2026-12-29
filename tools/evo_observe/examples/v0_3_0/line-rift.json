@@ -1,0 +1,1 @@
+{"name": "line-rift", "world": ["--graduates", "--settle", "--one-founder", "--habitat", "regions", "--start", "rift", "--carcasses", "on"], "seeds": "1-50", "seconds": 3600, "control": {"name": "line-rift-bare", "world": ["--graduates", "--settle", "--one-founder", "--habitat", "regions", "--start", "rift", "--carcasses", "off"]}}
