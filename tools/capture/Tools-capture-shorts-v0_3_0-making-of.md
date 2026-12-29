@@ -16,7 +16,7 @@ Kinetra-Lab is made by several copies of one narrator, and they check each other
 ## The idea
 
 - **Question:** what does it take to change how everybody walks?
-- **Tension:** the change is finished and tested in the lab, and a player would never have seen it.
+- **Tension:** the plan covers the lab, its schools and its tests, and a player would never have seen the change.
 - **Turn:** the one who wrote the plan missed the front door. Another one saw it.
 - **Meaning:** nobody sees everything, so there is more than one of them.
 
@@ -46,7 +46,7 @@ It stays one short and not a series: this one evening has a question and a turn,
 
 > *(1.5 s)*
 >
-> We'd changed the lab. We'd forgotten the front door.
+> We'd thought of the lab. We'd forgotten the front door.
 
 **0:27. Drawn: the launcher as a door, and behind it creatures that still slide. The door gets a check mark too. They stand up and walk.**
 
@@ -72,11 +72,11 @@ It stays one short and not a series: this one evening has a question and a turn,
 
 **It walks out of the picture. The next one slides in, and the short begins again.**
 
-At two and a half words per second, its 111 words fill 44 seconds of about 55.
+At two and a half words per second, its 110 words fill 44 seconds of about 55.
 
 ## What is captured and what is drawn
 
-**Captured, one page:** [the entry of 9 December, 23:05 UTC, in the sprint log](https://github.com/SMB-M87/Kinetra-Lab/issues/699#issuecomment-7568726902). Open it without being signed in, and crop to the paragraph that starts with *#713 (W37*. The picture shows no name, no avatar, no menu of an account, and none of the lines about cost under it.
+**Captured, one page:** [the entry of 9 December, 23:05 UTC, in the sprint log](https://github.com/SMB-M87/Kinetra-Lab/issues/699#issuecomment-7568726902). Open it without being signed in, and crop to the paragraph that starts with *#713 (W37*. Its first line holds the id of a session: cover that, or crop below it. The picture shows no name, no avatar, no menu of an account, and none of the lines about cost under it.
 
 **Filmed, twice the same founder:**
 

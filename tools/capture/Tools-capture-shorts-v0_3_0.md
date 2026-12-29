@@ -40,7 +40,7 @@ All five have a script, `reversi.sh`, and [a description](Tools-capture-releases
 
 - **11, *The map in your head*.** Question: what do you still know about a place you have left? Shot: press M in a round; [the map](Dotio-map) holds only what you have seen, and dying wipes it.
 - **12, *The gold ring*.** Question: why does that one not fall over? Shot: [an elite](Dotio-hunter) with its gold ring and a dot for each hit left, beside an ordinary enemy, until the dots are gone.
-- **13, *Racing yourself*.** Question: can you beat who you were yesterday? Shot: [the ghost](Dotio-ghost) of an earlier round runs beside the player.
+- **13, *Racing yourself*.** Question: can you beat who you were yesterday? Shot: [the ghost](Dotio-ghost) of your best round runs beside the player.
 
 ## How it was made
 
