@@ -13,6 +13,7 @@
 #include "evo/presentation/theme.h"
 #include "evo/regions.h"
 #include "evo/scene_run.h"
+#include "evo/zoom_levels.h"
 #include "hand_session.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/testing/scene_views.h"
@@ -2601,7 +2602,8 @@ TEST_CASE("a flood on a ford is drawn over the ford and the river and has its ca
         int blue{}, flood{}, ford{};
         bool stone{};
     };
-    const auto seen = [&](const evo::World &world, Vec2 middle, Vec2 spread, kinetra::SceneView view) {
+    const auto seen = [&](const evo::World &world, Vec2 middle, Vec2 spread, kinetra::SceneView view,
+                          float zoom = 24) {
         auto memory = std::make_shared<kinetra_lab::GuideMemory>();
         memory->accessibility->calm = true;
         memory->view = view;
@@ -2612,7 +2614,7 @@ TEST_CASE("a flood on a ford is drawn over the ford and the river and has its ca
         REQUIRE(runtime.poll(false));
         session->advance(0, input.next_frame(), runtime.camera);
         runtime.camera.position = middle;
-        runtime.camera.pixels_per_unit = 24;
+        runtime.camera.pixels_per_unit = zoom;
         session->advance(0, input.next_frame(), runtime.camera);
         session->render(runtime);
         const kinetra::SceneCamera eye{runtime.camera, view};
@@ -2665,6 +2667,11 @@ TEST_CASE("a flood on a ford is drawn over the ford and the river and has its ca
             const auto shut = seen(wet, middle, half, view);
             CHECK(shut.flood == 100);
             CHECK(shut.blue > 60);
+        }
+        if (ford == wide) {
+            const auto region = seen(wet, middle, half, {}, evo::region_zoom);
+            CHECK(region.flood == 100);
+            CHECK(region.blue > 60);
         }
     }
     const auto maze = evo::region_place(evo::Region::maze).area;
