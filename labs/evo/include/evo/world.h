@@ -382,6 +382,7 @@ class World {
     const Camp *hearth_to_light(kinetra::Vec2 point) const;
     bool give_stone(kinetra::Vec2 point);
     bool give_wood(kinetra::Vec2 point);
+    const Camp *camp_at(kinetra::Vec2 point) const;
     const Camp *camp_for_hand(kinetra::Vec2 point) const;
     bool start_drought();
     std::uint64_t drought_ticks() const { return drought_ticks_; }
@@ -562,8 +563,8 @@ class World {
     void begin_trip(Creature &creature) const;
     void end_trip(Creature &creature, kinetra::Vec2 stone);
     void bring_across(Creature &creature, Camp &camp);
-    float off_the_way(kinetra::Vec2 position, const Camp &camp) const;
     std::optional<Ford> dry_ford(Ford known) const;
+    float off_the_way(kinetra::Vec2 position, const Camp &camp) const;
     const Camp *camp_whose_way(const Creature &creature) const;
     std::optional<Ford> sets_out(const Creature &creature, int stone_wanted) const;
     std::optional<kinetra::Vec2> way_across(const Creature &creature, int carrying, int stone_wanted) const;
@@ -696,8 +697,8 @@ class World {
     float pace_of(const Creature &creature) const { return creature.on_road ? settings_.roads.faster : 1.f; }
     bool in_camp(kinetra::Vec2 point) const;
     bool blocked(kinetra::Vec2 from, kinetra::Vec2 to) const;
-    void travel(Creature &creature, kinetra::Vec2 step, float wash = 0);
     bool water_between(kinetra::Vec2 from, kinetra::Vec2 to) const;
+    void travel(Creature &creature, kinetra::Vec2 step, float wash = 0);
     void travel_by_water(Creature &creature, kinetra::Vec2 step, float wash);
     void walk(Creature &creature, kinetra::Vec2 step);
     float wash_step() const { return settings_.flood_wash * settings_.tick_seconds; }

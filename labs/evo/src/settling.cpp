@@ -640,14 +640,19 @@ void World::settle(Creature &creature) {
         use_camp(store, creature);
 }
 
-const Camp *World::camp_for_hand(kinetra::Vec2 point) const {
+const Camp *World::camp_at(kinetra::Vec2 point) const {
     if (!settings_.settling || !kinetra::finite(point))
         return nullptr;
     const auto distance = [&](const Camp &camp) { return kinetra::distance(camp.center, point); };
     const auto nearest = std::ranges::min_element(camps_, {}, distance);
-    if (nearest == camps_.end() || distance(*nearest) > settings_.camp_radius || flooded(nearest->center))
+    if (nearest == camps_.end() || distance(*nearest) > settings_.camp_radius)
         return nullptr;
     return &*nearest;
+}
+
+const Camp *World::camp_for_hand(kinetra::Vec2 point) const {
+    const auto *camp = camp_at(point);
+    return camp && !flooded(camp->center) ? camp : nullptr;
 }
 
 const Camp *World::hearth_to_light(kinetra::Vec2 point) const {

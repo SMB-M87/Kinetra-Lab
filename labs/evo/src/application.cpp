@@ -1162,6 +1162,9 @@ HandPreview Application::hand_preview(HandTool tool, kinetra::Vec2 point) const 
                        seconds(static_cast<double>(charges_.seconds_to_next(tool))) + ".");
     if (world_.flooded(point) && tool != HandTool::drought && tool != HandTool::flood)
         return refused("This lies under water.");
+    const auto no_camp = [&] {
+        return refused(world_.camp_at(point) ? "This camp lies under water." : "No camp stands here.");
+    };
     switch (tool) {
     case HandTool::food:
         if (!world_.hand_reaches(point))
@@ -1171,18 +1174,18 @@ HandPreview Application::hand_preview(HandTool tool, kinetra::Vec2 point) const 
         if (const auto *camp = world_.camp_for_hand(point))
             return {camp->center, settings.camp_radius, true,
                     "Gives this camp " + pieces(settings.hand_wood, "piece", "pieces") + " of wood."};
-        return refused("No camp stands here.");
+        return no_camp();
     case HandTool::stone:
         if (const auto *camp = world_.camp_for_hand(point))
             return {camp->center, settings.camp_radius, true,
                     "Gives this camp " + pieces(settings.hand_stones, "stone", "stones") + "."};
-        return refused("No camp stands here.");
+        return no_camp();
     case HandTool::fire:
         if (const auto *camp = world_.hearth_to_light(point))
             return {camp->center, settings.camp_radius, true, "Lights this camp's cold hearth."};
         if (const auto *camp = world_.camp_for_hand(point))
             return refused(camp->fire ? "The fire burns already." : "This camp has no hearth yet.");
-        return refused("No camp stands here.");
+        return no_camp();
     case HandTool::flood:
         if (world_.flood())
             return refused("A flood runs: " + std::to_string(flood_seconds()) + " s to go.");

@@ -765,6 +765,19 @@ TEST_CASE("one question tells where a creature can stand: not in a rock, a wall,
     CHECK_FALSE(large.can_stand(evo::region_place(evo::Region::rift).area.center(), body));
 }
 
+TEST_CASE("the hand's WOOD, STONE and FIRE beside a camp under water say why they do nothing there (#694)") {
+    evo::Application application(village({{20, 20}}));
+    application.set_view(evo::View::lab);
+    application.touch(evo::HandTool::flood, {-5.2f, 0});
+    const Vec2 edge{1.5f, 0};
+    REQUIRE_FALSE(application.world().flooded(edge));
+    for (const auto tool : {evo::HandTool::wood, evo::HandTool::stone, evo::HandTool::fire}) {
+        CHECK(application.touch_refusal(tool, edge) == "This camp lies under water.");
+        CHECK(application.touch_refusal(tool, {2.5f, 0}) == "No camp stands here.");
+        CHECK(application.touch_refusal(tool, {0, 0}) == "This lies under water.");
+    }
+}
+
 TEST_CASE("a second flood, or one outside the world, is refused and changes nothing (#694)") {
     evo::World world(bare(4, 0), 3, std::vector<evo::Founder>{{steady(1, 0), 0}});
     const auto before = stored(world);
