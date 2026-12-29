@@ -353,3 +353,36 @@ TEST_CASE("a family the hand carried away did not migrate, nor did the children 
         CHECK(application.migrations().shown().empty());
     }
 }
+
+TEST_CASE("a parent carried away between a birth and the next second leaves its child where it was born "
+          "(#630, #694)") {
+    Family family(5, {0, 0}, evo::Habitat::open, false);
+    const auto rich = family.world.settings().breed_energy * 40;
+    const auto second = std::uint64_t(evo::ticks_per_second(family.world.settings()));
+    family.world = with_energy(family.world, 0, rich);
+    for (std::uint64_t tick = 0; tick < 10 * second && family.world.creatures().size() == 1; ++tick) {
+        run(family.world, 1);
+        family.migrations.observe(family.world);
+    }
+    REQUIRE(family.world.creatures().size() == 2);
+    REQUIRE(family.world.ticks() % second != 0);
+    const auto parent = family.world.creatures()[0].id;
+    REQUIRE(family.world.creatures()[1].parent == parent);
+    REQUIRE(family.world.move_creature(parent, {60, 0}));
+    family.migrations.carried(family.world, parent);
+    family.world = with_energy(family.world, 0, family.world.settings().breed_energy / 2);
+    family.world = with_energy(family.world, 1, family.world.settings().breed_energy / 2);
+    run(family.world, int(second - family.world.ticks() % second));
+    family.migrations.observe(family.world);
+    REQUIRE(family.world.creatures().size() == 2);
+    family.world = with_energy(family.world, 1, rich);
+    for (std::uint64_t tick = 0; tick < 5 * second; ++tick) {
+        run(family.world, 1);
+        family.migrations.observe(family.world);
+        CHECK(family.shown().empty());
+    }
+    REQUIRE(family.world.creatures().size() == 5);
+    REQUIRE(std::ranges::count_if(family.world.creatures(), [](const auto &creature) {
+                return kinetra::length(creature.position) < 10;
+            }) == 4);
+}

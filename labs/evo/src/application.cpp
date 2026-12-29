@@ -1024,8 +1024,7 @@ void Application::forget_way_here(std::uint32_t id) {
     std::erase_if(gait_, of_mover);
     std::erase_if(trail_starts_, [id](const auto &start) { return start.first == id; });
     walks_.forget(id);
-    if (const auto *creature = creature_with(world_.creatures(), id))
-        migrations_.carried(*creature);
+    migrations_.carried(world_, id);
 }
 
 void Application::touch(HandTool tool, kinetra::Vec2 point, std::optional<std::uint32_t> creature) {
