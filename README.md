@@ -46,7 +46,7 @@ The reference for Kinetra's mechanisms: physics and contacts, A* navigation, ste
 | --- | --- |
 | ![Demo: the player walks among physics agents](docs/media/demo-clip.gif) | ![Demo with velocity arrows and paths: agents wander by steering around their homes](docs/media/demo-debug-clip.gif) |
 
-The other scenarios each show one mechanism, from its start, in Debug Mode. From Maze on they are showcases: their agents repeat their motion on their own, as i4sim's showcase scenes do, and a click still commands a selected agent.
+The other scenarios each show one mechanism, from its start, in Debug Mode. From Maze to Rally they are showcases: their agents repeat their motion on their own, as i4sim's showcase scenes do, and a click still commands a selected agent. In Rush Hour new agents keep coming in.
 
 | Scenario | Clip |
 | --- | --- |
@@ -60,6 +60,8 @@ The other scenarios each show one mechanism, from its start, in Debug Mode. From
 | **Chaos**: forty agents travel to random points between five pillars | ![Demo Chaos: forty agents cross the field in every direction](docs/media/demo-chaos-clip.gif) |
 | **Fleet**: two arrow formations travel one oval in opposite directions, meet head-on and pass the pillars on their way | ![Demo Fleet: two formations meet head-on](docs/media/demo-fleet-clip.gif) |
 | **Swarm**: thirty agents follow one lure along a figure eight and flow around the pillar where it crosses | ![Demo Swarm: a swarm flows around a pillar](docs/media/demo-swarm-clip.gif) |
+| **Rally**: forty agents cross between six pillars to a block of slots and come back | No clip yet |
+| **Rush Hour**: two groups keep coming in on a timetable and share one gap, until a second door opens for a while | No clip yet |
 
 ### Dotio
 
@@ -94,15 +96,15 @@ The [showcase scenes](labs/i4sim/blueprints/README.md#showcase-scenes), each one
 
 Creatures imitate Demo's agents, Dotio's enemies or i4sim's movers before competing for food and passing on their brains with mutations. Each tribe wears its school's color: orange for Demo, sky blue for Dotio and green for i4sim. EVO in the launcher opens five cards: ONE LINE, MAZE, RIFT and RIVER, each a place where one large world starts, and OPEN WORLD, the release's own world, which goes on and takes in creatures from elsewhere ([how to run it](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo#run-it)). [Evo guide](https://github.com/SMB-M87/Kinetra-Lab/wiki/Evo)
 
-The meadow and maze clips use the same seed and follow the three tribes for 96 simulated seconds; the census panel at the left, which debug mode adds under **STATS**, counts each tribe.
+The meadow and maze clips follow the three tribes for 96 simulated seconds each. A clip's seed is chosen afterwards for a clear picture; other seeds go otherwise.
 
 | Scene | Clip |
 | --- | --- |
-| **Meadow**. The three tribes fan out around the rocks; by the end, Dotio's sky-blue tribe has died out. | ![Evo meadow with orange, sky-blue and green creatures foraging between rocks](docs/media/evo-meadow-clip.gif) |
-| **Maze**. The same three tribes find food along the walls and through gaps at alternating ends. | ![Evo maze with all three tribes moving through gaps between the corridors](docs/media/evo-maze-clip.gif) |
-| **Hunters and calls**. Red rings are hunters, chasing the grazers they smell, in the same red as their row in the census, which debug mode adds under **STATS**. Pale circles mark creatures that call: a signal whose meaning is left to evolution. | ![Evo meadow with red-ringed hunters chasing grazers and pale circles around calling creatures](docs/media/evo-hunters-clip.gif) |
-| **Camps, fire and a village**. Grazers carry wood and stone to camps of their tribe and find fire, shown as the lit ground where no hunter catches them. By the fire come huts, a field and the wheel, each step written in the chronicle at the right, which debug mode adds under **STATS** too: eight simulated minutes in twelve seconds. | ![Evo meadow in which camps with fires and huts appear among orange grazers and red-ringed hunters](docs/media/evo-camps-clip.gif) |
-| **Brain inspector**. A circle marks a green creature's sensing range. The amber and blue squares in the panel show how its neural activations change as it steers. | ![Evo brain inspector with a selected green creature on the left and its neural network on the right](docs/media/evo-brain-clip.gif) |
+| **Meadow**. The three tribes fan out around the rocks. Orange families grow, sky blue holds on, and hardly any green ones are left at the end. A thin line joins a growing child to its parent, and the dead stay for a minute while they fade. | ![Evo meadow with orange, sky-blue and green creatures foraging between rocks, and lines from parents to their children](docs/media/evo-meadow-clip.gif) |
+| **Maze**. The same three tribes look for food between walls with gaps at alternating ends. In the second half an orange family goes around the last wall and eats that corridor bare. | ![Evo maze with three tribes between the walls, and an orange family that moves up the last corridor](docs/media/evo-maze-clip.gif) |
+| **Hunters and calls**. Red rings are hunters, chasing the grazers they smell. What they catch stays behind with a red rim and three scratches. Pale blue circles mark creatures that call: a signal whose meaning is left to evolution. | ![Evo meadow with red-ringed hunters chasing grazers, the bodies of those they caught, and pale blue circles around calling creatures](docs/media/evo-hunters-clip.gif) |
+| **Camps, fire and a village**. Grazers carry wood and stone to camps of their tribe and find fire, shown as the lit ground where no hunter catches them. By the fire come huts, and a field as a second ring beside it: eight simulated minutes in twelve seconds. | ![Evo meadow in which camps with fires, huts and fields appear among orange grazers and a few red-ringed hunters](docs/media/evo-camps-clip.gif) |
+| **Brain inspector**. In **LAB** a circle around each creature shows how far it sees the others, and the camera follows one of them. The panel at the right shows its senses and its brain at work: the orange and blue lines change as it looks for food. | ![Evo in LAB with a selected green creature in a maze and, at the right, the panel with its senses and its neural network](docs/media/evo-brain-clip.gif) |
 
 The capture tool renders the Demo, Dotio, i4sim and Reversi captures and the shared UI GIFs, and films the versions' videos. Evo records its own clips. [Media guide](docs/media/README.md)
 
