@@ -655,6 +655,7 @@ std::optional<std::uint32_t> creature_at(const Application &application, Terrain
         return application.creature_near(floor);
     if (const auto dot = dot_at(application, eye, pixel))
         return dot;
+    const bool with_bodies = bodies_shown(application, eye);
     const auto near = [&] {
         return application.creature_near(floor, [&](const Creature &creature) {
             return center_in_window(application, eye, creature).has_value();
@@ -663,7 +664,7 @@ std::optional<std::uint32_t> creature_at(const Application &application, Terrain
     if (eye.view().mode == kinetra::ViewMode::flat) {
         const Creature *clicked = nullptr;
         for (const auto &creature : application.world().creatures())
-            if (on_body(application, eye, pixel, creature) &&
+            if (with_bodies && on_body(application, eye, pixel, creature) &&
                 (!clicked ||
                  kinetra::distance(creature.position, floor) < kinetra::distance(clicked->position, floor)))
                 clicked = &creature;
@@ -682,6 +683,8 @@ std::optional<std::uint32_t> creature_at(const Application &application, Terrain
     for (const auto &part : camp_parts(world, CampLook::standing))
         add(part, {std::nullopt, hides(part.kind)});
     for (const auto &creature : world.creatures()) {
+        if (!with_bodies)
+            break;
         const auto shape = creature_shape(application, creature);
         add(shape, {creature.id});
         for (const auto &part : belongings(creature, shape, CampLook::standing))

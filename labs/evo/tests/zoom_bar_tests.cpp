@@ -802,6 +802,47 @@ TEST_CASE("over a camp a dot is the hand's target as far as it is drawn, beside 
     }
 }
 
+TEST_CASE("at REGION a creature larger than its dot is hit by the dot alone, so beside it the hand finds the "
+          "camp, and up close by its body (#630)") {
+    const auto stored = evo::stored_open_world();
+    const auto camp = stored.camps().front().center;
+    const auto &all = stored.creatures();
+    const auto large = static_cast<std::size_t>(
+        std::ranges::find(all, evo::Role::grazer, &evo::Creature::role) - all.begin());
+    const auto moved =
+        evo::testing::with_creature_words(stored, [&](std::size_t index, std::vector<std::string> &words) {
+            const Vec2 place = index == large ? camp : camp + Vec2{60, static_cast<float>(index)};
+            words[15] = evo::testing::stores::hex(place.x);
+            words[16] = evo::testing::stores::hex(place.y);
+            if (index == large)
+                words[25].replace(0, 8, evo::testing::stores::hex(2));
+        });
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views) {
+        CAPTURE(view_name);
+        Play play(evo::World{moved}, {1280, 800}, view);
+        auto &application = play.application();
+        const auto &creature = application.world().creatures()[large];
+        REQUIRE(creature.body.size == 2);
+        play.camera.position = camp;
+        const auto beside = [&](float zoom, float pixels) {
+            play.camera.pixels_per_unit = zoom;
+            play.frames(1);
+            const kinetra::SceneCamera eye{play.camera, view};
+            const auto middle = eye.screen(evo::dot_place(application, creature));
+            REQUIRE(middle);
+            const Vec2 pixel = *middle + Vec2{pixels, 0};
+            REQUIRE(evo::on_body(application, eye, pixel, creature));
+            evo::TerrainLook look;
+            return evo::thing_at(application, look, eye, pixel, std::nullopt);
+        };
+        CHECK(beside(evo::region_zoom, 3.3f).creature == creature.id);
+        CHECK(beside(evo::region_zoom, 5).target == evo::HandTarget::camp);
+        const auto close = beside(20, 14);
+        CHECK(close.target == evo::HandTarget::creature);
+        CHECK(close.creature == creature.id);
+    }
+}
+
 TEST_CASE(
     "what fades with the body has a card from a quarter of the body's strength on, and none while it is "
     "fainter (#630)") {
