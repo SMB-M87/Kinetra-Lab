@@ -9,10 +9,24 @@ patches=("$script/../v0_2_0/director.patch" "$script/camera.patch")
 python=${KINETRA_FILM_PYTHON:-python3}
 wanted=" $* "
 asked() { [[ $wanted == "  " || $wanted == *" $1 "* ]]; }
+shots=" fifty catch $(sed -n 's/^take \([^ ]*\) .*/\1/p' "$script/shoot.sh" | tr '\n' ' ')"
+for shot in "$@"; do
+    if [[ $shots != *" $shot "* ]]; then
+        echo "footage: no shot is called $shot; the shots are:$shots" >&2
+        exit 1
+    fi
+done
 mkdir -p "$KINETRA_FILM_WORK"
-if asked fifty && ! "$python" -c "import PIL" 2> /dev/null; then
-    echo "footage: $python has no Pillow, which draws the shot fifty; install it, or name one that has it in KINETRA_FILM_PYTHON" >&2
-    exit 1
+if asked fifty; then
+    if ! "$python" -c "import PIL" 2> /dev/null; then
+        echo "footage: $python has no Pillow, which draws the shot fifty; install it, or name one that has it in KINETRA_FILM_PYTHON" >&2
+        exit 1
+    fi
+    if ! "$python" -B -c "import sys; sys.path.insert(0, sys.argv[1]); import fifty; fifty.ImageFont.truetype(fifty.FONT)" \
+        "$script" 2> /dev/null; then
+        echo "footage: the Inter font, which writes the numbers in the shot fifty, does not load; install fonts-inter (its path is FONT in $script/fifty.py)" >&2
+        exit 1
+    fi
 fi
 cmake --build "$build" --target kinetra_evo kinetra_capture --parallel 3
 if ! ctest --test-dir "$build" -L release-shot --no-tests=error --output-on-failure; then
@@ -44,9 +58,3 @@ trap undo EXIT
 cmake --build "$build" --target kinetra_evo --parallel 3
 cd "$repo"
 bash "$script/shoot.sh" "$build/kinetra_evo" "$@"
-for shot in "$@"; do
-    if [[ ! -f $KINETRA_FILM_WORK/$shot.mp4 ]]; then
-        echo "footage: no shot is called $shot" >&2
-        exit 1
-    fi
-done

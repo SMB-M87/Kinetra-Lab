@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.dont_write_bytecode = True
 
@@ -20,7 +21,7 @@ VERSION = release_shots.RELEASES / "v0_3_0"
 SHOOT = VERSION / "shoot.sh"
 CAMERA = VERSION / "camera.patch"
 EVO = os.environ.get("KINETRA_EVO")
-TICKS, PICTURES, DRIFT = 60, 30, 30
+TICKS, PICTURES = 60, 30
 CAMERA_VALUES = {"free": 1, "lab": 1, "play": 1, "close": 1, "rules": 1, "take": 2, "go": 3, "flood": 3, "click": 3,
                  "move": 4}
 
@@ -55,10 +56,13 @@ class Take:
         self.camera = steps(script()["camera"].get(name, [""])[0])
         self.frames = int(self.spec["frames"])
         keys = [tuple(float(value) for value in key.split(":")) for key in self.spec["speed"].split(",")]
-        self.ticks, clock = [0.0], 0.0
+        self.ticks, rate, owed = [0], 0, 0.0
         for frame in range(1, self.frames + 1):
-            clock += max(1, round(TICKS * self.speed(keys, frame))) / PICTURES
-            self.ticks.append(clock)
+            asked = max(1, math.floor(TICKS * self.speed(keys, frame) + 0.5))
+            owed = (owed if asked == rate else 0.0) + asked / PICTURES
+            rate, whole = asked, math.floor(owed + 1e-9)
+            owed = max(0.0, owed - whole)
+            self.ticks.append(self.ticks[-1] + whole)
 
     @staticmethod
     def speed(keys: list[tuple[float, float]], frame: int) -> float:
@@ -159,6 +163,15 @@ class CameraKeys(unittest.TestCase):
             self.assertTrue(all(row["fire"] for row in rows), "all fifty found fire")
             self.assertEqual(sum(row["hut"] is not None for row in rows), huts)
 
+    def test_a_new_speed_starts_the_clock_without_the_part_of_a_tick_it_still_owed(self):
+        def ticks(speed: str) -> list[int]:
+            with mock.patch(f"{__name__}.script", return_value={"take": {"a": [f"speed={speed} frames=4"]}, "camera": {}}):
+                return Take("a").ticks
+
+        self.assertEqual(ticks("0:0.75"), [0, 1, 3, 4, 6])
+        self.assertEqual(ticks("0:0.75,1:0.75,2:1.25,4:1.25"), [0, 1, 3, 6, 8])
+        self.assertEqual(ticks("0:0.75,1:0.75,2:1.75,3:1.25,4:1.25"), [0, 1, 4, 6, 9])
+
 
 @unittest.skipUnless(EVO, "KINETRA_EVO names no program to live the film's hour with")
 class FilmStory(unittest.TestCase):
@@ -232,7 +245,7 @@ class FilmStory(unittest.TestCase):
         born = story.born[child]["tick"]
         self.assertTrue(born - 1 <= down.ticks[int(down.camera["take"][1][0])] <= born + 30, "just born")
         self.assertIn("mining", story.born[child]["know_how"])
-        self.assertIn(parent, story.living(int(down.ticks[int(down.camera["take"][0][0])])))
+        self.assertIn(parent, story.living(down.ticks[int(down.camera["take"][0][0])]))
         self.assertEqual(story.minute("tribes", 28 * 3600)[0]["camps"], 23)
         dusk, dawn = 29 * 3600, 30 * 3600
         self.assertLess(down.ticks[-150], dusk, "the light goes at the end of the shot before")
@@ -247,7 +260,7 @@ class FilmStory(unittest.TestCase):
         for tick in (out + 10, dawn):
             self.assertEqual(len(story.living(tick)), 8)
         self.assertIn(child, story.living(dawn))
-        self.assertEqual(len(story.living(int(night.ticks[-1]))), 8, "nobody is born under the last word")
+        self.assertEqual(len(story.living(night.ticks[-1])), 8, "nobody is born under the last word")
 
     def test_everybody_nine_minutes_later_comes_from_grazer_942(self):
         take = Take("after")
@@ -262,7 +275,8 @@ class FilmStory(unittest.TestCase):
         self.assertEqual(len(living), 57)
         self.assertEqual({name for name in living if not story.comes_from(name, founder)}, set())
         self.assertTrue(all("mining" in story.born[name]["know_how"] for name in living))
-        self.assertTrue(count - DRIFT < take.ticks[1500] <= count + DRIFT, "the clock stops at that minute")
+        for tick in range(take.ticks[1500], take.ticks[1740] + 1):
+            self.assertEqual(story.living(tick), living, "the 57 of that minute, in every picture of the held clock")
 
     def test_the_drawing_of_fifty_families_has_the_ticks_the_game_gives(self):
         families = json.loads((VERSION / "fifty.json").read_text(encoding="utf-8"))

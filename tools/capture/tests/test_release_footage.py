@@ -176,6 +176,26 @@ class Footage(unittest.TestCase):
         self.assertIn("wlak", done.stderr)
         self.assertEqual(self.sources(), self.before)
 
+    def test_a_name_that_is_no_shot_is_told_before_anything_runs_also_beside_an_old_film_of_that_name(self):
+        (self.home / "out").mkdir()
+        (self.home / "out" / "wlak.mp4").write_text("old", encoding="utf-8")
+        for names in (("walk", "wlak"), ("fifty", "wlak"), ("walk last",)):
+            with self.subTest(names=names):
+                done = self.footage(*names)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn(names[-1], done.stderr)
+                self.assertEqual(self.told(), [])
+        self.assertEqual(self.films(), {"wlak"})
+
+    def test_without_the_font_the_drawing_is_refused_before_anything_runs_and_the_takes_still_film(self):
+        (self.home / "drawer").write_text('#!/usr/bin/env bash\n[[ $* != *truetype* ]]\n', encoding="utf-8")
+        done = self.footage("walk", "fifty")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("fonts-inter", done.stderr)
+        self.assertEqual(self.told(), [])
+        self.assertEqual(self.footage("walk").returncode, 0)
+        self.assertEqual(self.films(), {"walk"})
+
     def test_footage_and_reversi_bring_all_loose_shots_to_the_output(self):
         for script in ("footage.sh", "reversi.sh"):
             done = self.footage(script=script)
