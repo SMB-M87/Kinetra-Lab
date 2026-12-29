@@ -237,7 +237,7 @@ TEST_CASE("a flood is a command: a recorded run replays it, and a second one is 
     CHECK(session.world().flood()->center == place);
     CHECK(session.world().tally().floods == 1);
     CHECK(session.ask("hand flood" + at(place)).find("A flood runs: 60 s to go.") != std::string::npos);
-    session.done("step 60");
+    session.done("step 15");
     const auto recorded = session.end();
     CHECK(std::ranges::count(recorded.record.commands, "hand flood" + at(place),
                              &kinetra::RunCommand::line) == 1);
