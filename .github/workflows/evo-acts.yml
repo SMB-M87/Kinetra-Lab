@@ -180,6 +180,7 @@ jobs:
           path: program
 
       - name: Play this part of the seeds
+        timeout-minutes: 330
         run: |
           chmod +x program/kinetra_evo
           read -r -a files <<< "$EXPERIMENTS"

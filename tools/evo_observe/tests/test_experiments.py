@@ -427,6 +427,41 @@ if seed == 2:
         self.assertEqual({path: path.read_bytes() for path in (self.root / "parts").rglob("*") if path.is_file()},
                          before)
 
+    def test_a_lone_part_without_a_folder_of_its_own_is_gathered(self):
+        batch = self.batch()
+        self.assertEqual(self.play("parts", batch)[0], 0)
+        status, text = self.play("together", "--gather", str(self.root / "parts"), batch)
+        self.assertEqual(status, 0, text)
+        self.assertEqual((self.root / "together" / "findings.jsonl").read_text(),
+                         (self.root / "parts" / "findings.jsonl").read_text())
+
+    def test_the_seeds_of_an_interrupted_part_are_missing_and_the_rest_distilled(self):
+        batch = self.batch()
+        for lost in ("setup.json", "runs.jsonl"):
+            with self.subTest(lost=lost):
+                for part in ("1", "2"):
+                    self.assertEqual(self.play(f"{lost}/{part}", "--part", f"{part}/2", batch)[0], 0)
+                (self.root / lost / "1" / "runs" / "plain" / lost).unlink()
+                status, text = self.play(f"together-{lost}", "--gather", str(self.root / lost), batch)
+                self.assertEqual(status, 1, text)
+                self.assertIn("plain seed 1 missing", text)
+                self.assertIn("plain seed 3 missing", text)
+                self.assertNotIn("warm seed", text)
+                rows = [json.loads(line) for line in
+                        (self.root / f"together-{lost}" / "findings.jsonl").read_text().splitlines()]
+                self.assertEqual([(row["experiment"], row["n"]) for row in rows if row["quantity"] == "grazers"],
+                                 [("plain", 1), ("warm", 2)])
+
+    def test_two_experiments_of_one_name_are_refused(self):
+        for folder in ("carcasses", "layers"):
+            (self.root / folder).mkdir()
+            self.write(f"{folder}/maze.json", {"world": ["--extra", str(len(folder))], "seeds": "1", "seconds": 60})
+        status, text = self.play("out", str(self.root / "carcasses"), str(self.root / "layers"))
+        self.assertEqual(status, 2, text)
+        self.assertIn(str(self.root / "carcasses" / "maze.json"), text)
+        self.assertIn(str(self.root / "layers" / "maze.json"), text)
+        self.assertFalse((self.root / "calls.txt").exists())
+
     def test_one_length_reaches_a_sweep_and_makes_equal_worlds_run_once(self):
         short = str(self.write("short.json", {"name": "short", "world": ["--extra", "1"], "seeds": "1-2", "seconds": 60,
                                               "sweep": {"settings": {"--extra": ["2", "3"]}}}))

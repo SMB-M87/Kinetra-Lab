@@ -8,13 +8,15 @@ findings go to `OUTPUT/findings.md` and `OUTPUT/findings.jsonl` (distill.py); ea
 to `OUTPUT/runs/<name>/`, with the settings it really had in `setup.json`. A new large world
 (`--habitat regions`) whose options leave `--carcasses` out runs without them, whatever the
 launcher's worlds have; it is the same run as one that says `--carcasses off`. A folder stands for the
-experiment files in it. Exit codes: 0 every run done, 1 a run failed, ran out of time or is missing
-from the parts (the rest are distilled), 2 invalid input.
+experiment files in it. No two experiments of a batch may have the same name. Exit codes: 0 every run
+done, 1 a run failed, ran out of time or is missing from the parts (the rest are distilled), 2 invalid
+input.
 
 Several machines can share a batch: `--part I/N` runs every N-th seed of each world, from the I-th on,
-and `--gather FOLDER` runs nothing, but reads the outputs of those parts, one in each folder of FOLDER,
-and distills them as if one machine had run them all. It replaces what OUTPUT holds of these worlds, so
-OUTPUT cannot be one of the parts.
+and `--gather FOLDER` runs nothing, but reads the outputs of those parts, one in each folder of FOLDER
+(or a single one in FOLDER itself), and distills them as if one machine had run them all. The seeds of
+a world that a part did not finish, because it was interrupted, are missing. It replaces what OUTPUT
+holds of these worlds, so OUTPUT cannot be one of the parts.
 
 Example (issue 649):
     tools/evo_observe/experiments.py --output /tmp/findings tools/evo_observe/examples/sweep.json
@@ -224,6 +226,15 @@ def files_of(paths: list[Path]) -> list[Path]:
     return files
 
 
+def refuse_repeated_names(files: list[Path], experiments: list[Experiment]) -> None:
+    named: dict[str, Path] = {}
+    for file, experiment in zip(files, experiments):
+        if experiment.name in named:
+            raise ValueError(f"{named[experiment.name]} and {file} are both named {experiment.name!r}, and the "
+                             "findings tell experiments apart by name; run them in two batches")
+        named[experiment.name] = file
+
+
 def with_seconds(experiment: Experiment, seconds: int) -> Experiment:
     control = experiment.control and (experiment.control[0], replace(experiment.control[1], seconds=seconds))
     return replace(experiment, setup=replace(experiment.setup, seconds=seconds), control=control,
@@ -242,7 +253,9 @@ def seeds_of(setup: Setup, part: tuple[int, int]) -> tuple[int, ...]:
 
 
 def gather(names: dict[Setup, str], parts: Path, runs_root: Path) -> dict[Setup, list[observe_seeds.Run]]:
-    roots = sorted(path / "runs" for path in parts.iterdir() if (path / "runs").is_dir())
+    roots = sorted(path / "runs" for path in parts.iterdir() if path.name != "runs" and (path / "runs").is_dir())
+    if not roots and (parts / "runs").is_dir():
+        roots = [parts / "runs"]
     if not roots:
         raise ValueError(f"{parts}: no folder in it holds the runs of a part")
     if runs_root.resolve() in (root.resolve() for root in roots):
@@ -251,7 +264,9 @@ def gather(names: dict[Setup, str], parts: Path, runs_root: Path) -> dict[Setup,
     played: dict[Path, Path] = {}
     for setup, name in names.items():
         found: dict[int, observe_seeds.Run] = {}
-        for directory in (root / name for root in roots if (root / name).is_dir()):
+        for directory in (root / name for root in roots):
+            if not (directory / "setup.json").exists() or not (directory / "runs.jsonl").exists():
+                continue
             ran = json.loads((directory / "setup.json").read_text(encoding="utf-8"))
             if (ran["world"], ran["seconds"]) != (list(setup.world), setup.seconds):
                 raise ValueError(f"{directory}: another world or length than the experiment files say")
@@ -284,7 +299,9 @@ def main(arguments: list[str] | None = None) -> int:
     options = parser.parse_args(arguments)
     try:
         part = parse_part(options.part)
-        experiments = [as_run(load(path)) for path in files_of(options.experiments)]
+        files = files_of(options.experiments)
+        experiments = [as_run(load(path)) for path in files]
+        refuse_repeated_names(files, experiments)
     except (ValueError, OSError, json.JSONDecodeError) as error:
         print(f"experiments: {error}", file=sys.stderr)
         return 2
