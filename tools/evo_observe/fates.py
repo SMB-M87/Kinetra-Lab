@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""The fates of observed worlds: which tribes last, or how far one family comes (issues 634 and 644).
+
+Reads folders that `observe_seeds.py` or `experiments.py` wrote, one for each world, and prints
+Markdown. First a line per world, the mean over its seeds. Then, for a world of several tribes, a line
+per seed and tribe with its living every ten minutes, and what set the tribe that lasted apart in the
+first ten minutes, before it was alone. For a world of one founder, how many seeds reached each step,
+with the median minute, and a line per seed. A tribe lasted when it is the only one alive at the end.
+Standard library only; it reads, it runs nothing.
+
+    tools/evo_observe/experiments.py --output OUT tools/evo_observe/examples/v0_3_0/control.json
+    tools/evo_observe/fates.py OUT/runs/*
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import statistics
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from pace import read_jsonl  # noqa: E402
+
+STEPS = ("FIRE", "ACROSS", "HUT", "FIELD", "CART", "KILN", "ENGINE", "MINE")
+BUILT = {"building": "HUT", "farming": "FIELD", "smelting": "KILN", "engine": "ENGINE", "mining": "MINE"}
+CART = re.compile(r"^First cart made at ([\d.]+) s$", re.MULTILINE)
+EARLY_SECONDS = 600.0
+MEASURES = ("living", "eaten", "births", "starved", "aged", "caught", "energy", "fire", "diligence", "territory")
+
+
+@dataclass
+class Tribe:
+    school: str
+    rows: list[dict]
+
+    @property
+    def living(self) -> int:
+        return self.rows[-1]["living"]
+
+    @property
+    def gone_at(self) -> float | None:
+        alive = [index for index, row in enumerate(self.rows) if row["living"] > 0]
+        last = alive[-1] + 1 if alive else 0
+        return self.rows[last]["seconds"] if last < len(self.rows) else None
+
+    def total(self, key: str) -> int:
+        return sum(row[key] for row in self.rows)
+
+
+@dataclass
+class World:
+    seed: int
+    one_founder: bool
+    tribes: list[Tribe]
+    hunters: int
+    steps: dict[str, float]
+    wall: float
+
+    @property
+    def living(self) -> int:
+        return sum(tribe.living for tribe in self.tribes)
+
+    @property
+    def lasting(self) -> Tribe | None:
+        alive = [tribe for tribe in self.tribes if tribe.living > 0]
+        return alive[0] if len(alive) == 1 else None
+
+    @property
+    def knowing_fire(self) -> float | None:
+        return sum(tribe.rows[-1]["knowing"]["fire"] for tribe in self.tribes) / self.living if self.living else None
+
+
+def steps_of(directory: Path, tick_seconds: float) -> dict[str, float]:
+    steps: dict[str, float] = {}
+    for event in read_jsonl(directory / "events.jsonl"):
+        step = {"fire_lit": "FIRE", "crossed": "ACROSS"}.get(event["kind"])
+        if event["kind"] == "built":
+            step = BUILT.get(event["craft"])
+        if step:
+            steps.setdefault(step, event["tick"] * tick_seconds)
+    census = directory / "census.txt"
+    cart = CART.search(census.read_text(encoding="utf-8")) if census.exists() else None
+    if cart:
+        steps["CART"] = float(cart[1])
+    return steps
+
+
+def world_of(directory: Path, wall: float) -> World:
+    run = json.loads((directory / "run.json").read_text(encoding="utf-8"))
+    rows = read_jsonl(directory / "tribes.jsonl")
+    tribes: dict[int, Tribe] = {}
+    hunters = 0
+    for row in rows:
+        if row["role"] == "grazer":
+            tribes.setdefault(row["tribe"], Tribe(row["school"], [])).rows.append(row)
+        elif row["seconds"] == rows[-1]["seconds"]:
+            hunters += row["living"]
+    founders = [line for line in read_jsonl(directory / "lineage.jsonl")
+                if line["event"] == "present" and line["role"] != "hunter"]
+    return World(run["seed"], len(founders) == 1, [tribes[key] for key in sorted(tribes)], hunters,
+                 steps_of(directory, run["tick_seconds"]), wall)
+
+
+def worlds_of(output: Path) -> list[World]:
+    done = [run for run in read_jsonl(output / "runs.jsonl") if run["status"] == "done"]
+    return [world_of(output / f"seed-{run['seed']}", run["wall_seconds"]) for run in done]
+
+
+def early(tribe: Tribe) -> dict[str, float]:
+    rows = [row for row in tribe.rows if row["seconds"] <= EARLY_SECONDS + 1]
+    minutes = sum(row["living"] for row in rows) or 1
+    last = rows[-1]
+    values = {key: 100 * sum(row[key] for row in rows) / minutes for key in ("births", "starved", "aged", "caught")}
+    return {**values, "living": last["living"], "eaten": 100 * last["eaten"] / minutes, "energy": last["energy"],
+            "fire": 100 * last["knowing"]["fire"] / last["living"] if last["living"] else 0.0,
+            "diligence": last["diligence"], "territory": last["territory"]}
+
+
+def table(head: list[str], rows: list[list[object]]) -> list[str]:
+    return ["| " + " | ".join(head) + " |", "|" + " --- |" * len(head),
+            *("| " + " | ".join(str(cell) for cell in row) + " |" for row in rows)]
+
+
+def average(values: list[float], digits: int = 1) -> str:
+    return f"{statistics.fmean(values):.{digits}f}" if values else ""
+
+
+def overview(name: str, worlds: list[World]) -> list[object]:
+    def total(key: str) -> str:
+        return average([sum(tribe.total(key) for tribe in world.tribes) for world in worlds], 0)
+
+    fire = [100 * world.knowing_fire for world in worlds if world.knowing_fire is not None]
+    alive = [sum(tribe.living > 0 for tribe in world.tribes) for world in worlds]
+    eaten = [sum(tribe.rows[-1]["eaten"] for tribe in world.tribes) for world in worlds]
+    return [name, len(worlds), average(alive, 2), average([world.living for world in worlds]), average(eaten, 0),
+            total("births"), total("starved"), total("aged"), total("caught"),
+            average([world.hunters for world in worlds]), average(fire), average([world.wall for world in worlds])]
+
+
+def tribes_report(worlds: list[World]) -> list[str]:
+    rows = []
+    for world in worlds:
+        for tribe in world.tribes:
+            tens = [row for row in tribe.rows if round(row["seconds"]) % 600 == 0]
+            gone = tribe.gone_at
+            rows.append([world.seed, tribe.school, "" if gone is None else f"{gone / 60:.0f}",
+                         " ".join(str(row["living"]) for row in tens),
+                         " ".join(str(row["knowing"]["fire"]) for row in tens),
+                         *(tribe.total(key) for key in ("births", "starved", "aged", "caught"))])
+    lines = table(["Seed", "Tribe", "Gone at min", "Living every 10 min", "Of them know fire", "Births", "Starved",
+                   "Aged", "Caught"], rows)
+    apart = []
+    decided = [(early(world.lasting), [early(tribe) for tribe in world.tribes if tribe is not world.lasting])
+               for world in worlds if world.lasting is not None and len(world.tribes) > 1]
+    for key in MEASURES if decided else ():
+        apart.append([key, average([one[key] for one, _ in decided], 2),
+                      average([other[key] for _, others in decided for other in others], 2),
+                      sum(one[key] > max(other[key] for other in others) for one, others in decided),
+                      sum(one[key] < min(other[key] for other in others) for one, others in decided), len(decided)])
+    if apart:
+        lines += ["", "The first ten minutes. `eaten`, `births`, `starved`, `aged` and `caught` are per hundred "
+                  "creature-minutes; the others are as they stood at minute ten, `fire` in percent of the tribe.", "",
+                  *table(["Measure", "The tribe that lasted", "The others", "Highest of all on", "Lowest of all on",
+                          "Of seeds"], apart)]
+    return lines
+
+
+def steps_report(worlds: list[World]) -> list[str]:
+    rows: list[list[object]] = []
+    for step in STEPS:
+        reached = [world.steps[step] / 60 for world in worlds if step in world.steps]
+        rows.append([step, len(reached), f"{statistics.median(reached):.1f}" if reached else ""])
+    rows.append(["Died out", sum(world.living == 0 for world in worlds), ""])
+    seeds = []
+    for world in worlds:
+        gone = world.tribes[0].gone_at
+        peak = max(world.tribes[0].rows, key=lambda row: row["living"])
+        seeds.append([world.seed, *(f"{world.steps[step] / 60:.1f}" if step in world.steps else "" for step in STEPS),
+                      f"{peak['living']} at {peak['seconds'] / 60:.0f}", world.living,
+                      "" if gone is None else f"{gone / 60:.0f}"])
+    return [*table(["Step", f"Of {len(worlds)} seeds", "Median minute"], rows), "",
+            *table(["Seed", *STEPS, "Most at min", "Living", "Gone at min"], seeds)]
+
+
+def report(outputs: list[Path]) -> str:
+    found = {output.name: worlds_of(output) for output in outputs}
+    lines = ["# The fates of the worlds", "",
+             *table(["World", "Seeds", "Tribes", "Grazers", "Eaten", "Births", "Starved", "Aged", "Caught", "Hunters",
+                     "Know fire %", "Wall s"], [overview(name, worlds) for name, worlds in found.items() if worlds])]
+    for name, worlds in found.items():
+        if worlds:
+            one = all(world.one_founder for world in worlds)
+            lines += ["", f"## {name}", "", *(steps_report(worlds) if one else tribes_report(worlds))]
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("outputs", nargs="+", type=Path, help="folders with a runs.jsonl, one for each world")
+    options = parser.parse_args(argv)
+    missing = [str(output) for output in options.outputs if not (output / "runs.jsonl").exists()]
+    if missing:
+        print(f"fates: no observed seeds in {', '.join(missing)}", file=sys.stderr)
+        return 2
+    print(report(options.outputs), end="")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
