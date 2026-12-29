@@ -337,9 +337,9 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.chronicle.fire_out",
             "Fire lost",
-            "A camp's fire burned its last wood and went out.",
+            "A camp's fire went out: it burned its last wood, or a flood came over it.",
             "Fires need feeding; a lost fire stalls the camp until it burns again.",
-            "Watch the camp's wood pile before its fire goes out.",
+            "Watch the camp's wood pile before its fire goes out, or flood a camp that burns.",
             "labs/evo/docs/cards.md#the-statistics",
         },
         kinetra::ui::ExplainCard{
@@ -1153,7 +1153,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
         kinetra::ui::ExplainCard{
             "evo.lab.lab",
             "LAB",
-            "The view to look closer: what creatures sense and think, six tools and the RULES.",
+            "The view to look closer: what creatures sense and think, seven tools and the RULES.",
             "The world is the same one, at the same moment; only what you see of it changes.",
             "Switch to LAB and tap a creature.",
             "labs/evo/docs/cards.md#the-lab-view",
@@ -1690,7 +1690,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.object.flood",
             "Flood",
             "Water the hand let in: creatures stay out and food under it is out of reach.",
-            "Whoever stood here was washed to the edge. Its fire is out, its stock is not.",
+            "Whoever stood here was washed to the edge. A camp in it loses its fire but not its stock.",
             "Follow a creature that wants to cross and see it go round.",
             "labs/evo/docs/cards.md#the-objects",
         },

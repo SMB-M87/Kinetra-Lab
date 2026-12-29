@@ -477,7 +477,7 @@ try: Turn on TERRAIN in LAYERS to see every wall's outline.
 ```card id=evo.object.flood
 title: Flood
 what: Water the hand let in: creatures stay out and food under it is out of reach.
-why: Whoever stood here was washed to the edge. Its fire is out, its stock is not.
+why: Whoever stood here was washed to the edge. A camp in it loses its fire but not its stock.
 try: Follow a creature that wants to cross and see it go round.
 ```
 
@@ -939,9 +939,9 @@ try: Find the camp's flame on the meadow.
 
 ```card id=evo.chronicle.fire_out
 title: Fire lost
-what: A camp's fire burned its last wood and went out.
+what: A camp's fire went out: it burned its last wood, or a flood came over it.
 why: Fires need feeding; a lost fire stalls the camp until it burns again.
-try: Watch the camp's wood pile before its fire goes out.
+try: Watch the camp's wood pile before its fire goes out, or flood a camp that burns.
 ```
 
 ```card id=evo.chronicle.built
@@ -1410,7 +1410,7 @@ try: Switch to LAB and back while the world runs: nobody notices.
 
 ```card id=evo.lab.lab
 title: LAB
-what: The view to look closer: what creatures sense and think, six tools and the RULES.
+what: The view to look closer: what creatures sense and think, seven tools and the RULES.
 why: The world is the same one, at the same moment; only what you see of it changes.
 try: Switch to LAB and tap a creature.
 ```
