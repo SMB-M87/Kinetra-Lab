@@ -58,12 +58,12 @@ Now and then a counter goes wrong. Some tests use several threads, and two threa
 
 ## The step's margin
 
-In CI this step may take 30 minutes. As tests are added it creeps toward that limit, and a slow machine takes one and a half times as long as a fast one. It once was cut off with a single test to go.
+In CI this step may take 40 minutes. As tests are added it creeps toward that limit, and a slow machine takes one and a half times as long as a fast one. It once was cut off with a single test to go.
 
-So the step ends by reporting its own time: how much was left, and which five tests took longest. Above 75 % of the limit it warns. The remedy is then to give a slow test that adds no coverage the label `gate`, which takes it out of this step. Raising the limit comes second. The warning never fails a run, since a slow machine is nobody's fault.
+So the step ends by reporting its own time: how much was left, and which five tests took longest. Above 75 % of the limit, so after 30 minutes, it warns. The remedy is then to give a slow test that adds no coverage the label `gate`, which takes it out of this step. Raising the limit comes second. The warning never fails a run, since a slow machine is nobody's fault.
 
 ```sh
-python3 tools/coverage/step_budget.py --elapsed 1500 --limit-minutes 30 --ctest-log ctest.log
+python3 tools/coverage/step_budget.py --elapsed 1500 --limit-minutes 40 --ctest-log ctest.log
 ```
 
 ## Changing this tool
