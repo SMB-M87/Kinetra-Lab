@@ -14,13 +14,13 @@ Where do the four tribes live, and what does this one creature feel at this mome
 
 [Reading the world](Evo-window) · [Evo](Evo) · [Documentation index](Home)
 
-Subpage: [A creature's brain on its own body](Evo-window-zoom-brain)
+Subpages: [Whose land it is and where families move](Evo-window-zoom-land) · [A creature's brain on its own body](Evo-window-zoom-brain)
 
 ## Four distances
 
 | Level | What you see |
 | --- | --- |
-| WORLD | The land of each tribe in its color, with its name. A camp is a warm glow while its fire burns and a small dot while it does not |
+| WORLD | The land of each tribe in its color, with its name, and [an arrow](Evo-window-zoom-land#where-a-family-moved) for each family that moved. A camp is a warm glow while its fire burns and a small dot while it does not |
 | REGION | Several camps with everybody who lives there. Each creature is a dot in the color of its tribe's land, a hunter a red one. A camp has a ring in its tribe's color and the same light as from afar; a field is a brown disc with green rows, a mine a gray hill with a dark mouth |
 | CAMP | The creatures and everything around them, as [Reading the world](Evo-window) describes |
 | CREATURE | One creature that fills much of the window, with [a plate that says who it is](#who-it-is), lines to what it senses and [its brain at work](Evo-window-zoom-brain) on its body |
@@ -50,9 +50,7 @@ By touch the bar starts low, near your thumb, because in the middle it covered t
 
 ## Whose land it is
 
-Every camp and every grazer counts for its tribe on the ground around it, a camp more strongly and farther than a grazer. The tribe that counts most holds the spot, and where nobody counts enough the ground is nobody's. Between two equal tribes the border therefore lies halfway. A camp holds its land also while its tribe is away.
-
-This is the land of *this moment*. The overlay [TERRITORY](Evo-playing#settings-and-debug-mode) of debug mode answers another question: where grazers stood in the last minute. That memory is empty just after a start, and it has no outline.
+From afar the ground has the color of the tribe that counts most there, and an arrow shows where a family came from and where it lives now. [Whose land it is and where families move](Evo-window-zoom-land) tells how to read both.
 
 ## Who it is
 
@@ -78,7 +76,7 @@ So the camera lays out no land during a glide, nor at any zoom where the creatur
 
 - **The levels** are in [zoom_levels.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/zoom_levels.h): the list `zoom_levels`, the zooms at which things fade, and `zoom_shares()`, which says how strongly the land, the creatures and the lines are drawn. `creature_shares()` divides the creatures' share between dot and body. `sense_rays()` gives the lines of one creature, except that of a call.
 - **The plate** is [creature_plate.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/presentation/creature_plate.cpp). Its numbers and the call come from `creature_details()` in [inspection.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/inspection.h). Whatever draws a name in the world asks `loose_names()` how much of it is left, or the name stands there twice.
-- **The land** comes from `territories()` in [territories.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/include/evo/territories.h), which only reads the world. Its grid follows the tribes and not the camera, or the borders would shimmer while you move. The `Application` renews it at most ten times a second, and only while it is visible.
+- **The land and the arrows** have [their own page](Evo-window-zoom-land#in-the-code).
 - **The camera** glides in `Application::glide_to()` and `glide()`. `Application::zoom_limits()` holds how far and how close you can go.
 - **The bar** is [zoom_bar.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/src/presentation/zoom_bar.cpp). It takes its place from what `panel_places()` leaves free, so a new panel belongs in that list.
 

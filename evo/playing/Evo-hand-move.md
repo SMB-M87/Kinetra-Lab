@@ -61,7 +61,7 @@ The world hears only about the second click, as one act: `World::move_creature(i
 
 - **One question decides where a creature can stand.** `World::standing_for(creature, point)` answers `free` or the reason why not. The ring, the menu's sentence, the command and the act all ask it. `World::standing(point, radius)` is the same question without a creature, so it knows nothing of others who stand there.
 - **Who is taken up belongs to the menu, not to the world:** `HandMenu::lifted()`, with the place pointed at in `aim()`. A stored world knows nothing of it.
-- **Whatever the window remembers of a creature's way must be forgotten at a move,** or a line is drawn across land that nobody walked. `Application::forget_way_here()` does that for the trail, the gait and the last steps. A new memory of that kind belongs there too.
+- **Whatever the window remembers of a creature's way must be forgotten at a move,** or a line is drawn across land that nobody walked. `Application::forget_way_here()` does that for the trail, the gait, the last steps and [the arrows of families that moved](Evo-window-zoom-land#a-creature-moved-by-hand). A new memory of that kind belongs there too.
 - **The count is `moved`** on the line `hand` of [a stored world](Evo-reference-files-versions#the-hand-rules-and-minds), written only after a move.
 
 Why it takes two clicks is with the [decisions](Evo-decisions-window-hand#the-strong-tools-of-lab), and what the tests hold with [the tests of the hand](Evo-tests-window-hand#the-move).
