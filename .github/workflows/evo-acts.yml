@@ -150,7 +150,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: evo-program
-          path: build-headless/kinetra_evo
+          path: |
+            build-headless/kinetra_evo
+            build-headless/i4sim-blueprints
           if-no-files-found: error
           retention-days: 1
 
