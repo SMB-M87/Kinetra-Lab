@@ -107,6 +107,7 @@
 - [Reading what you see in Evo's world](Evo-window)
 - [How Evo shows births, deaths and worn soil](Evo-window-traces)
 - [How Evo's zoom goes from the whole world to one creature](Evo-window-zoom)
+- [How Evo shows whose land it is and where families move](Evo-window-zoom-land)
 - [How Evo shows a creature's brain on its own body](Evo-window-zoom-brain)
 - [Evo's statistics and map](Evo-panels)
 - [Changing Evo's rules while it runs](Evo-rules)
