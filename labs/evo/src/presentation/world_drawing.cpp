@@ -120,6 +120,8 @@ constexpr float tribe_name_scale = 2, ray_word_share = 0.3f, ray_word_scale = 1.
                 ray_word_gap = 4;
 constexpr Vec2 ray_word_padding{6, 4};
 constexpr float land_strength = 0.4f, border_strength = 0.9f, border_pixels = 1.5f;
+constexpr float whole_arrow_pixels = 100, smallest_arrow = 0.5f, thinnest_arrow = 2, thickest_arrow = 8,
+                arrow_per_grazer = 0.5f, arrow_paleness = 0.45f, arrow_rim = 1.5f, arrow_rim_strength = 0.75f;
 constexpr Color neighbor_ray{0.24f, 0.82f, 0.60f}, still_ray{0.45f, 0.47f, 0.52f};
 constexpr Color camp_light{0.96f, 0.93f, 0.80f};
 constexpr Color field_sign{0.36f, 0.25f, 0.12f};
@@ -485,6 +487,7 @@ class WorldDrawing {
                     draw_overlay_cells();
                 if (run.floor) {
                     draw_tribe_lands();
+                    draw_migrations();
                     draw_camp_lights();
                 }
                 if (run.over) {
@@ -1170,6 +1173,30 @@ class WorldDrawing {
             for (const auto &[from, to] : land.border)
                 if (in_view(from, cell))
                     renderer_.line(from, to, pixels(border_pixels), color);
+        }
+    }
+
+    void draw_migrations() const {
+        const auto &theme = kinetra::ui::overlay_theme(runtime_);
+        for (const auto &arrow : migration_arrows(application_, eye_)) {
+            const float length = kinetra::distance(arrow.from, arrow.to);
+            const auto along = kinetra::normalized(arrow.to - arrow.from);
+            const auto aside = kinetra::perpendicular(along);
+            const float size = std::clamp(length / pixels(whole_arrow_pixels), smallest_arrow, 1.f);
+            const float width =
+                size * std::min(thickest_arrow,
+                                thinnest_arrow + arrow_per_grazer * static_cast<float>(arrow.grazers));
+            const float head = size * 10 + 1.5f * width;
+            const auto draw_one = [&](float rim, Color color) {
+                const auto tip = arrow.to + along * pixels(2 * rim);
+                const auto neck = tip - along * pixels(head + 3 * rim);
+                const auto wing = aside * pixels(0.6f * head + 2 * rim);
+                renderer_.line(arrow.from - along * pixels(rim), neck, pixels(width + 2 * rim), color);
+                renderer_.polygon(std::array{tip, neck + wing, neck - wing}, color);
+            };
+            draw_one(arrow_rim, see_through(background, arrow_rim_strength * arrow.strength));
+            draw_one(0, see_through(mixed(census_color(theme, arrow.tribe), Color{1, 1, 1}, arrow_paleness),
+                                    arrow.strength));
         }
     }
 
