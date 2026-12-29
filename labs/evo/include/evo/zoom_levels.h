@@ -29,6 +29,9 @@ struct ZoomShares {
 inline constexpr float explained_share = 0.25f;
 ZoomShares zoom_shares(float pixels_per_unit);
 
+inline constexpr float brain_gone_pixels = 28, brain_whole_pixels = 44;
+float brain_share(float pixels_per_unit, float body_pixels);
+
 inline constexpr float dot_pixels = 3.5f, energy_dot_pixels = 2;
 inline constexpr float bodies_gone_pixels = 3, bodies_whole_pixels = 4.5f;
 float body_share(const WorldSettings &settings, float pixels_per_unit);

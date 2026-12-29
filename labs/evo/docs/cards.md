@@ -1379,7 +1379,7 @@ try: Tap it after WORLD to land at a tribe's fire.
 ```card id=evo.zoom.creature
 title: CREATURE
 what: A tap glides in to one creature and follows it: the one you chose, or the nearest.
-why: Up close you see what it senses and where it wants to go.
+why: Up close you see what it senses, where it wants to go and its brain as it decides.
 try: Tap a creature first, then tap CREATURE.
 ```
 
@@ -1402,6 +1402,13 @@ title: What it senses
 what: A line to the nearest thing in each of eight directions, red for a hunter, and one to its goal.
 why: Its brain gets no picture of the world: only short senses like these, and calls it hears.
 try: Follow it past a rock and watch the line grow short.
+```
+
+```card id=evo.zoom.brain
+title: Its brain
+what: The network that decides for it, on its own body: senses left, twelve units, actions right.
+why: What lights up is what it feels and does now: orange for more, blue for less.
+try: Follow it to food and watch GOAL light up and FWD answer.
 ```
 
 ## The LAB view

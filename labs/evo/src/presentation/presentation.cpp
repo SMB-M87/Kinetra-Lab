@@ -3,6 +3,8 @@
 #include "evo/configuration.h"
 #include "evo/inspection.h"
 #include "evo/presentation/births_deaths.h"
+#include "evo/presentation/brain_graph.h"
+#include "evo/presentation/brain_in_place.h"
 #include "evo/presentation/creature_files.h"
 #include "evo/presentation/documentary_view.h"
 #include "evo/presentation/hand_menu_view.h"
@@ -53,7 +55,6 @@ using kinetra::Vec2;
 namespace {
 constexpr float brain_width = 250, brain_row = 13, brain_top = 150, brain_pad = 12, brain_header = 76,
                 brain_buttons = 21, brain_node = 9;
-constexpr std::array<std::string_view, output_count> action_names{"FWD", "LEFT", "CALL"};
 constexpr std::string_view naming_keys = "ENTER SAVE   ESC CANCEL";
 
 constexpr auto tribe_colors = kinetra::ui::default_theme().colors.categories;
@@ -260,8 +261,8 @@ void draw_brain(Runtime &runtime, const Application &application, const kinetra:
     square(action_at[1], thought.action.left);
     square(action_at[2], thought.action.call);
     for (std::size_t o = 0; o < output_count; ++o)
-        kinetra::draw_text(runtime, action_names[o],
-                           action_at[o] + Vec2{-kinetra::drawn_text_width(runtime, action_names[o]) / 2, 9},
+        kinetra::draw_text(runtime, action_labels[o],
+                           action_at[o] + Vec2{-kinetra::drawn_text_width(runtime, action_labels[o]) / 2, 9},
                            1, runtime.theme().colors.dim);
     if (mind)
         draw_attention(runtime, eye, application.world(), creature, objects, thought.attention, lowered);
@@ -1658,14 +1659,14 @@ void explain_camps(kinetra::ui::Frame &frame, const World &world, std::vector<Li
 }
 
 void explain_carried(kinetra::ui::Frame &frame, const Application &application, const Creature &creature,
-                     float radius, float core) {
+                     float radius, float core, const MovedAside &aside) {
     const auto pose = application.drawn(creature);
     if ((creature.know_how & static_cast<std::uint8_t>(Craft::fire)) != 0 || creature.cart) {
         const auto spine = body_spine(pose, core, radius, application.gait_phase(creature.id).value_or(0));
         const auto [back, behind] = back_of(spine, core, pose.facing);
         if ((creature.know_how & static_cast<std::uint8_t>(Craft::fire)) != 0)
-            explain_disc(frame, back + behind * (radius * parts::spark_behind), radius * parts::spark,
-                         "evo.object.spark");
+            explain_disc(frame, back + behind * (radius * parts::spark_behind + aside.spark),
+                         radius * parts::spark, "evo.object.spark");
         if (creature.cart)
             explain_disc(frame, back + behind * (parts::cart_behind * radius),
                          (parts::wheels + parts::wheel) * radius, "evo.camp.cart");
@@ -1682,10 +1683,6 @@ void explain_carried(kinetra::ui::Frame &frame, const Application &application, 
         frame.explain_world(line, parts::load_reach * radius, "evo.object.load");
     }
 }
-
-constexpr std::array<std::string_view, sense_groups.size()> sense_group_cards{
-    "evo.brain.goal",  "evo.brain.speed",   "evo.brain.hunger", "evo.brain.neighbors",
-    "evo.brain.rocks", "evo.brain.hunters", "evo.brain.hear"};
 
 void explain_brain(kinetra::ui::Frame &frame, const Application &application, const Creature &creature,
                    Vec2 viewport, bool naming) {
@@ -1716,16 +1713,14 @@ void explain_brain(kinetra::ui::Frame &frame, const Application &application, co
         frame.explain({{corner.x + brain_pad - 2, rows.sense_at(sense_groups[group].first).y - half_row},
                        {rows.sense_x + half_node + 2 - corner.x - brain_pad,
                         brain_row * static_cast<float>(sense_groups[group].count)}},
-                      sense_group_cards[group]);
+                      sense_cards[group]);
     const auto top = brain_unit(viewport, 0, lowered),
                bottom = brain_unit(viewport, hidden_count - 1, lowered);
     frame.explain(
         {{top.x - 32, top.y - half_node - 2}, {32 + brain_node + 4, bottom.y - top.y + brain_node + 4}},
         "evo.brain.hidden");
-    constexpr std::array<std::string_view, output_count> action_cards{"evo.brain.forward", "evo.brain.left",
-                                                                      "evo.brain.call"};
     for (std::size_t o = 0; o < output_count; ++o) {
-        const float width = std::max(brain_node, kinetra::text_width(action_names[o]));
+        const float width = std::max(brain_node, kinetra::text_width(action_labels[o]));
         const auto at = rows.actions[o];
         frame.explain({{at.x - width / 2, at.y - half_node}, {width, half_node + 17}}, action_cards[o]);
     }
@@ -2322,8 +2317,10 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         }
     }
     explain_lines(frame, application, eye, look, floor, overlays, chosen);
+    const auto brain = brain_in_place(application, eye);
+    const auto place = brain ? std::optional{brain->place} : std::nullopt;
     if (!flat)
-        explain_solids(frame, application, look, floor, with_bodies, live);
+        explain_solids(frame, application, look, floor, with_bodies, live, place);
     for (const auto &creature : world.creatures()) {
         if (!with_bodies)
             break;
@@ -2344,12 +2341,14 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
             live->push_back({frame.explained().entries().size(), false, creature.id});
         frame.explain_world(spine, radius * outer,
                             creature.role == Role::hunter ? "evo.object.hunter" : "evo.object.grazer");
-        explain_carried(frame, application, creature, radius, core);
+        explain_carried(frame, application, creature, radius, core, moved_aside(place, creature));
     }
     if (with_dots) {
         explain_camp_signs(frame, application, eye, live);
         explain_dots(frame, application, eye, live);
     }
+    if (brain)
+        explain_brain_in_place(frame, *brain);
     explain_zoom_words(frame, application, eye);
     each_newcomer_name(application, eye,
                        [&](std::string_view, const kinetra::Aabb &name_box, bool, std::uint32_t) {
@@ -2359,8 +2358,10 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         if (const auto name = application.selected_name(); !name.empty())
             if (const auto top =
                     eye.screen(kinetra::at_height(chosen->position, creature_rise(*chosen, rules).top())))
-                frame.explain({kinetra::overlay::snapped(*top + name_offset), {kinetra::text_width(name), 8}},
-                              "evo.object.name");
+                frame.explain(
+                    {kinetra::overlay::snapped(*top + selected_name_offset(name, *chosen, *top, place)),
+                     {kinetra::text_width(name), 8}},
+                    "evo.object.name");
     if (of_line) {
         if (const auto *followed = application.selected()) {
             const float radius = rules.creature_radius * shown_size(*followed, rules) * line_ring_radii;

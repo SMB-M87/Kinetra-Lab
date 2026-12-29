@@ -53,6 +53,7 @@ inline constexpr float store_roof = 2.05f, store_gable = 1.05f, store_bar_below 
 inline constexpr float store_proud = .06f;
 inline constexpr float cart_bed = .40f, wheel = .20f, wheels = .42f;
 inline constexpr float spark_behind = .45f, spark = .22f, cart_behind = 1.7f, carried_above = 1.4f;
+inline constexpr float spark_beside_brain = 1.2f, spark_base_beside_brain = .8f;
 inline constexpr kinetra::Vec2 wedge{.65f, .22f}, carried{.65f, .24f};
 inline constexpr float stone = .24f, stone_side = .3f;
 inline constexpr float load_start = .3f, load_step = .6f, load_reach = .37f;
@@ -172,7 +173,12 @@ enum class CampLook : std::uint8_t { from_above, standing };
 std::vector<CampPart> camp_parts(const World &world, CampLook look, float flicker = 1);
 std::array<CampPart, 3> cart_parts(kinetra::Vec2 center, kinetra::Vec2 along, float unit);
 void stand(kinetra::SolidPicker &picker, const CampPart &part);
-std::vector<CampPart> belongings(const Creature &creature, const CreatureShape &shape, CampLook look);
+struct MovedAside {
+    kinetra::Vec2 carried;
+    float spark{}, spark_base{};
+};
+std::vector<CampPart> belongings(const Creature &creature, const CreatureShape &shape, CampLook look,
+                                 const MovedAside &aside = {});
 
 template <class Solids> void each_solid(Solids &&solids, const CreatureShape &shape) {
     const auto layer = [&](float half, kinetra::SolidHeight rise) {
@@ -203,6 +209,23 @@ std::optional<std::uint32_t> creature_at(const Application &application, Terrain
                                          const kinetra::SceneCamera &eye, kinetra::Vec2 pixel);
 bool on_body(const Application &application, const kinetra::SceneCamera &eye, kinetra::Vec2 pixel,
              const Creature &creature);
+
+struct BrainPlace {
+    const Creature *creature{};
+    float share{}, radius{}, height{};
+    kinetra::Vec2 center, body, front;
+    MovedAside aside;
+    std::optional<kinetra::Aabb> carried, spark;
+
+    kinetra::Aabb box() const {
+        return {body - kinetra::Vec2{radius, height}, body + kinetra::Vec2{radius, height}};
+    }
+};
+bool on_belongings(const Application &application, const kinetra::SceneCamera &eye, kinetra::Vec2 pixel,
+                   const Creature &creature);
+std::optional<BrainPlace> brain_place(const Application &application, const kinetra::SceneCamera &eye);
+MovedAside moved_aside(const std::optional<BrainPlace> &brain, const Creature &creature);
+
 std::optional<kinetra::Vec2> spot_in_window(const Application &application, const kinetra::SceneCamera &eye,
                                             std::uint32_t creature);
 
