@@ -1,0 +1,85 @@
+diff --git a/labs/evo/include/evo/film/director.inc b/labs/evo/include/evo/film/director.inc
+index a71cb8a..7b8eecb 100644
+--- a/labs/evo/include/evo/film/director.inc
++++ b/labs/evo/include/evo/film/director.inc
+@@ -32,6 +32,7 @@ class Director {
+     };
+     Application &app_;
+     std::map<std::string, std::string> spec_;
++    std::map<std::string, std::vector<std::vector<double>>> moves_;
+     bool active_{};
+     int fps_{30};
+     std::vector<Key> zoom_, speed_;
+@@ -58,6 +59,56 @@ class Director {
+         }
+         return out;
+     }
++    static std::map<std::string, std::vector<std::vector<double>>> moves(const char *text) {
++        std::map<std::string, std::vector<std::vector<double>>> out;
++        std::stringstream in(text ? text : "");
++        std::string item, step, value;
++        while (in >> item) {
++            const auto eq = item.find('=');
++            std::stringstream steps(item.substr(eq + 1));
++            while (std::getline(steps, step, ',')) {
++                auto &values = out[item.substr(0, eq)].emplace_back();
++                std::stringstream parts(step);
++                while (std::getline(parts, value, ':'))
++                    values.push_back(std::stod(value));
++            }
++        }
++        return out;
++    }
++    const std::vector<double> *move_at(const std::string &key, std::size_t frame) const {
++        if (const auto found = moves_.find(key); found != moves_.end())
++            for (const auto &step : found->second)
++                if (step.at(0) == static_cast<double>(frame))
++                    return &step;
++        return nullptr;
++    }
++    static kinetra::Vec2 place(const std::vector<double> &step, std::size_t first) {
++        return {static_cast<float>(step.at(first)), static_cast<float>(step.at(first + 1))};
++    }
++    void move(std::size_t frame, kinetra::SyntheticInput &input) {
++        if (move_at("free", frame)) {
++            app_.clear_selection();
++            subject_.reset();
++        }
++        if (move_at("lab", frame))
++            app_.set_view(View::lab);
++        if (move_at("play", frame))
++            app_.set_view(View::play);
++        if (move_at("close", frame))
++            app_.close_panel();
++        if (move_at("rules", frame))
++            app_.rules_open = false;
++        if (const auto *step = move_at("click", frame))
++            input.move_to(place(*step, 1)).click();
++        if (const auto *step = move_at("take", frame))
++            app_.follow(static_cast<std::uint32_t>(step->at(1)));
++        if (const auto *step = move_at("go", frame))
++            point_ = place(*step, 1);
++        if (const auto *step = move_at("move", frame))
++            app_.touch(HandTool::move, place(*step, 2), static_cast<std::uint32_t>(step->at(1)));
++        if (const auto *step = move_at("flood", frame))
++            app_.touch(HandTool::flood, place(*step, 1));
++    }
+     static double eased(const std::vector<Key> &k, double frame, double fallback) {
+         if (k.empty())
+             return fallback;
+@@ -220,6 +271,7 @@ class Director {
+         if (!text)
+             return;
+         active_ = true;
++        moves_ = moves(std::getenv("EVO_CAMERA"));
+         std::stringstream in(text);
+         std::string item;
+         while (in >> item) {
+@@ -261,6 +313,7 @@ class Director {
+     void before(std::size_t frame, const kinetra::Camera2D &camera, kinetra::SyntheticInput &input) {
+         if (!active_)
+             return;
++        move(frame, input);
+         if (!speed_.empty()) {
+             double s = eased(speed_, static_cast<double>(frame), 1);
+             app_.ups = std::max<std::uint64_t>(1, static_cast<std::uint64_t>(std::llround(Application::real_time_ups * s)));
