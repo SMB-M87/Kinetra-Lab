@@ -2515,3 +2515,59 @@ TEST_CASE("the bars of a creature's plate are as long as its shares of energy an
     CHECK(hungry.age == 0);
     CHECK(float(hungry.low) / float(whole.full) == doctest::Approx(0.2f).epsilon(0.1));
 }
+
+TEST_CASE("the call a creature hears is a dashed line toward its caller, brighter as the call is louder, and "
+          "none while nobody calls (#630)") {
+    auto settings = evo::testing::bare(2, 0);
+    settings.half_extents = {16, 10};
+    settings.sense.hearing_radii = 40;
+    Window window;
+    struct Line {
+        float brightest{};
+        int dashes{};
+        float loud{};
+    };
+    const auto along = [&](float away, bool calls) {
+        std::array<Picture, 2> pictures;
+        Line line;
+        for (const bool deaf : {true, false}) {
+            const evo::Founder listener{evo::testing::steady(0, 0), 0, evo::Role::grazer,
+                                        deaf ? evo::Handicap::deaf : evo::Handicap::none};
+            const evo::Founder caller = calls ? evo::testing::calling(4) : listener;
+            evo::World world(settings, 1, std::vector{listener, caller});
+            world = evo::testing::with_creature_at(world, 0, {0, 0});
+            world = evo::testing::with_creature_at(world, 1, {away, 0});
+            evo::testing::run(world, 20);
+            const auto heard = evo::creature_details(world, world.creatures().front()).heard;
+            REQUIRE(heard.has_value() == (calls && !deaf));
+            Played played(world);
+            played.pause();
+            played.look_at(played.application().drawn(played.world().creatures().front()).position,
+                           evo::rays_whole_zoom);
+            pictures[deaf] = played.picture(window.runtime);
+            if (heard)
+                line.loud = heard->loud;
+        }
+        bool lit = false;
+        const int width = int(desktop.x), row = int(desktop.y) / 2;
+        for (int x = width / 2 + 90; x < width / 2 + 170; ++x) {
+            float brighter = 0;
+            for (std::size_t part = 0; part < 3; ++part) {
+                const auto at = std::size_t(row * width + x) * 4 + part;
+                brighter += float(pictures[false][at]) - float(pictures[true][at]);
+            }
+            const bool now = brighter > 60;
+            line.dashes += now && !lit;
+            lit = now;
+            line.brightest = std::max(line.brightest, brighter);
+        }
+        return line;
+    };
+    const auto near = along(3, true), far = along(12, true), silent = along(3, false);
+    REQUIRE(near.loud > far.loud);
+    CHECK(near.dashes >= 4);
+    CHECK(far.dashes >= 4);
+    CHECK(near.brightest > far.brightest + 30);
+    CHECK(silent.dashes == 0);
+    CHECK(silent.brightest == 0);
+}

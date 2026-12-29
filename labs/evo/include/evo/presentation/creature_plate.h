@@ -3,6 +3,7 @@
 #include "evo/application.h"
 #include "evo/inspection.h"
 #include "evo/picking.h"
+#include "evo/presentation/hand_controls.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/ui/frame.h>
@@ -23,7 +24,8 @@ struct CreaturePlate {
     kinetra::Aabb box;
 };
 std::optional<CreaturePlate> creature_plate(const Application &application, const kinetra::SceneCamera &eye,
-                                            const std::optional<BrainPlace> &brain);
+                                            const std::optional<BrainPlace> &brain,
+                                            const HandControls *controls = nullptr);
 void draw_creature_plate(kinetra::Runtime &runtime, const CreaturePlate &plate);
 void explain_creature_plate(kinetra::ui::Frame &frame, const Application &application,
                             const CreaturePlate &plate);

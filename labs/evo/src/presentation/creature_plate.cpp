@@ -3,9 +3,10 @@
 #include "drawing.h"
 #include "evo/newcomer.h"
 #include "evo/presentation/lab_view.h"
+#include "evo/presentation/newcomer_view.h"
 #include "evo/presentation/presentation.h"
-#include "evo/presentation/rule_panel.h"
 #include "evo/presentation/theme.h"
+#include "evo/presentation/zoom_bar.h"
 #include "evo/zoom_levels.h"
 #include "world_drawing.h"
 
@@ -77,7 +78,8 @@ std::optional<Aabb> nearest_free(Vec2 wanted, Vec2 size, const Aabb &room, std::
 }
 
 std::optional<CreaturePlate> creature_plate(const Application &application, const kinetra::SceneCamera &eye,
-                                            const std::optional<BrainPlace> &brain) {
+                                            const std::optional<BrainPlace> &brain,
+                                            const HandControls *controls) {
     const auto *creature = application.creature_up_close(eye.camera());
     if (!creature)
         return std::nullopt;
@@ -100,19 +102,22 @@ std::optional<CreaturePlate> creature_plate(const Application &application, cons
     const float radius = std::max(shape.outer(), settings.creature_radius * shown_size(*creature, settings)) *
                          eye.pixels_per_unit(top_of_body);
     const float reach = (application.one_line() ? clear_of_line_ring : clear_of_ring) * radius;
-    std::vector<Aabb> taken;
-    const auto take = [&](const Aabb &box) { taken.push_back(box.expanded({plate_gap, plate_gap})); };
+    std::vector<Aabb> panels;
+    const auto clear_of = [](const Aabb &box) { return box.expanded({plate_gap, plate_gap}); };
+    const auto take_panel = [&](const kinetra::ui::Rect &panel) {
+        panels.push_back(clear_of({panel.corner, panel.corner + panel.size}));
+    };
+    for (const auto &panel : panel_places(application, eye, controls, theme()))
+        take_panel(panel);
+    if (const auto lines = newcomer_panel(application, eye, controls, theme()))
+        take_panel(lines->bounds);
+    if (const auto levels = zoom_bar(application, eye, controls, theme()))
+        take_panel(levels->bounds);
+    auto taken = panels;
     if (brain && brain->creature == creature)
         for (const auto &thing : {brain->carried, brain->spark})
             if (thing)
-                take(*thing);
-    const auto take_panel = [&](const kinetra::ui::Rect &panel) {
-        take({panel.corner, panel.corner + panel.size});
-    };
-    if (const auto map = map_layout(application, theme(), viewport))
-        take_panel(map->bounds);
-    if (const auto rules = rule_panel(application, viewport, nullptr, theme()))
-        take_panel(rules->bounds);
+                taken.push_back(clear_of(*thing));
     const Vec2 wanted{center->x - size.x / 2, center->y - reach - size.y};
     const Aabb window{{plate_gap, clock_bottom(application, viewport) + plate_gap},
                       viewport - Vec2{plate_gap, plate_gap}};
@@ -123,6 +128,10 @@ std::optional<CreaturePlate> creature_plate(const Application &application, cons
                             : Aabb{*center - Vec2{radius, radius}, *center + Vec2{radius, radius}});
         free = nearest_free(wanted, size, window, taken);
     }
+    if (!free)
+        free = nearest_free(wanted, size, window, panels);
+    if (!free)
+        free = nearest_free(wanted, size, window, {});
     plate.box = free.value_or(Aabb{window.min, window.min + size});
     return plate;
 }

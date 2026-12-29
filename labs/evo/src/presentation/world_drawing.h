@@ -77,7 +77,8 @@ struct CreatureRays {
     std::string caller{};
     float loud{};
 };
-std::optional<CreatureRays> creature_rays(const Application &application, const kinetra::SceneCamera &eye);
+std::optional<CreatureRays> creature_rays(const Application &application, const kinetra::SceneCamera &eye,
+                                          const HandControls *controls);
 inline constexpr float ray_pixels = 4, still_ray_pixels = 1.5f;
 
 template <class Each> void each_walk(const Application &application, kinetra::Aabb view, Each each) {
@@ -184,6 +185,6 @@ using WaterCorners = std::array<kinetra::Vec2, 72>;
 WaterCorners water_corners(const World &world, kinetra::Vec2 center, float radius);
 
 void draw_world(kinetra::Runtime &runtime, const Application &application, const kinetra::SceneCamera &eye,
-                TerrainLook &look, const OverlayView *overlays);
+                TerrainLook &look, const OverlayView *overlays, const HandControls *controls);
 
 }

@@ -1154,7 +1154,7 @@ void render(Runtime &runtime, Application &application, kinetra::SceneView view,
     std::optional<OverlayView> shown;
     if (overlays_shown(application))
         shown = overlay_view(application, visible_floor(eye));
-    draw_world(runtime, application, eye, look, shown ? &*shown : nullptr);
+    draw_world(runtime, application, eye, look, shown ? &*shown : nullptr, controls);
     if (hand)
         draw_hand_reach(runtime, application, eye, *hand);
     if (caption)
@@ -1426,11 +1426,11 @@ void explain_camp_lights(kinetra::ui::Frame &frame, const Application &applicati
                      "evo.zoom.camp_light");
 }
 
-void explain_rays(kinetra::ui::Frame &frame, const Application &application,
-                  const kinetra::SceneCamera &eye) {
+void explain_rays(kinetra::ui::Frame &frame, const Application &application, const kinetra::SceneCamera &eye,
+                  const HandControls *controls) {
     if (!explains_rays(eye))
         return;
-    if (const auto shown = creature_rays(application, eye))
+    if (const auto shown = creature_rays(application, eye, controls))
         for (const auto &ray : shown->rays) {
             const std::array core{ray.from, ray.to};
             frame.explain_world(core, eye.camera().world_length(line_reach),
@@ -1439,13 +1439,13 @@ void explain_rays(kinetra::ui::Frame &frame, const Application &application,
 }
 
 void explain_zoom_words(kinetra::ui::Frame &frame, const Application &application,
-                        const kinetra::SceneCamera &eye) {
+                        const kinetra::SceneCamera &eye, const HandControls *controls) {
     if (lands_shown(application, eye))
         for (const auto &name : tribe_names(application, eye))
             frame.explain(rect_of(name.box), "evo.zoom.territory");
     if (!explains_rays(eye))
         return;
-    if (const auto shown = creature_rays(application, eye))
+    if (const auto shown = creature_rays(application, eye, controls))
         for (const auto &word : shown->words)
             frame.explain(rect_of(word.box),
                           word.kind == SenseRayKind::call ? "evo.zoom.hearing" : "evo.zoom.rays");
@@ -2253,7 +2253,7 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
         box(*gate, "evo.object.rift_gate");
     explain_tribe_lands(frame, application, eye);
     explain_camp_lights(frame, application, eye);
-    explain_rays(frame, application, eye);
+    explain_rays(frame, application, eye, controls);
     explain_camp_grounds(frame, application, floor, live);
     if (const auto *river = world.river()) {
         for (const auto &water : world.walls())
@@ -2351,8 +2351,8 @@ void explain_screen(kinetra::ui::Frame &frame, Application &application,
     }
     if (brain)
         explain_brain_in_place(frame, *brain);
-    explain_zoom_words(frame, application, eye);
-    if (const auto plate = creature_plate(application, eye, place))
+    explain_zoom_words(frame, application, eye, controls);
+    if (const auto plate = creature_plate(application, eye, place, controls))
         explain_creature_plate(frame, application, *plate);
     const auto names = loose_names(application, eye);
     each_newcomer_name(application, eye,

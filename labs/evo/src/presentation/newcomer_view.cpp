@@ -222,7 +222,7 @@ NewcomerPress press_newcomers(const Application &application, const kinetra::Inp
 }
 
 std::optional<std::uint32_t> pressed_name(const Application &application, const kinetra::SceneCamera &eye,
-                                          Vec2 at, float touch_minimum) {
+                                          Vec2 at, float touch_minimum, const HandControls *controls) {
     std::vector<Rect> names;
     std::vector<std::uint32_t> bearers;
     each_newcomer_name(application, eye,
@@ -230,7 +230,7 @@ std::optional<std::uint32_t> pressed_name(const Application &application, const 
                            names.push_back(rect_of(box));
                            bearers.push_back(bearer);
                        });
-    if (const auto plate = creature_plate(application, eye, brain_place(application, eye));
+    if (const auto plate = creature_plate(application, eye, brain_place(application, eye), controls);
         plate && plate->share >= explained_share) {
         names.push_back(rect_of(plate->box));
         bearers.push_back(plate->creature->id);

@@ -1928,3 +1928,112 @@ TEST_CASE(
         CHECK(hearing > 0);
     }
 }
+
+namespace {
+constexpr std::array<std::string_view, 6> panel_cards{"evo.hud.map",        "evo.lab.rule_panel",
+                                                      "evo.lab.panel",      "evo.zoom.bar",
+                                                      "evo.hud.statistics", "evo.newcomer.panel"};
+
+void expect_clear_of_panels(const Play &play) {
+    const auto plates = rects(play, plate_card);
+    REQUIRE(plates.size() == 1);
+    for (const auto panel : panel_cards) {
+        CAPTURE(panel);
+        for (const auto &other : rects(play, panel))
+            CHECK_FALSE(overlap(plates.front(), other));
+    }
+}
+}
+
+TEST_CASE(
+    "in LAB with touch controls the plate keeps clear of the panels that are shown, and stays above the "
+    "body while the rules are closed (#630)") {
+    for (const bool rules : {false, true}) {
+        CAPTURE(rules);
+        Play play(evo::stored_open_world(), {390, 844});
+        auto &application = play.application();
+        application.set_view(evo::View::lab);
+        const auto &creature = application.world().creatures()[3];
+        set_hands(play, true, application.drawn(creature).position);
+        if (rules)
+            application.rules_open = true;
+        application.map_folded = true;
+        stand_at(play, creature, evo::rays_whole_zoom);
+        REQUIRE_FALSE(application.selected());
+        CHECK(rects(play, "evo.lab.rule_panel").empty() == !rules);
+        expect_clear_of_panels(play);
+        const auto shown = shown_brain(play);
+        REQUIRE(shown);
+        if (!rules)
+            CHECK(rects(play, plate_card).front().bottom() < shown->place.body.y - shown->place.height + 1);
+    }
+}
+
+TEST_CASE("the plate keeps clear of the panel of the followed creature and of the statistics in a narrow "
+          "desktop window (#630)") {
+    for (const bool statistics : {false, true}) {
+        CAPTURE(statistics);
+        Play play(evo::stored_open_world(), {800, 800});
+        auto &application = play.application();
+        application.set_view(evo::View::lab);
+        application.statistics = statistics;
+        const auto &creature = application.world().creatures()[3];
+        if (!statistics)
+            application.follow(creature.id);
+        stand_at(play, creature, evo::rays_whole_zoom);
+        CHECK_FALSE(rects(play, statistics ? "evo.hud.statistics" : "evo.lab.panel").empty());
+        expect_clear_of_panels(play);
+    }
+}
+
+TEST_CASE(
+    "zoomed in as far as it goes the plate of a large creature lies over its body and not under a panel "
+    "(#630)") {
+    for (const auto viewport : {Vec2{1024, 768}, Vec2{1280, 800}, Vec2{390, 844}, Vec2{844, 390}}) {
+        CAPTURE(viewport.x);
+        auto settings = evo::testing::bare(0, 1);
+        settings.habitat = evo::Habitat::open;
+        settings.half_extents = {32, 32};
+        evo::Founder large{evo::testing::steady(0, 0), 0, evo::Role::hunter};
+        large.body.size = 1.5f;
+        Play play(evo::World{settings, 3, std::vector{large}}, viewport);
+        auto &application = play.application();
+        const auto &world = application.world();
+        const auto &creature = world.creatures().front();
+        stand_at(play, creature, evo::closest_zoom(world.settings(), viewport));
+        REQUIRE_FALSE(rects(play, "evo.hud.map").empty());
+        expect_clear_of_panels(play);
+        const auto plate = rects(play, plate_card).front();
+        CHECK(plate.left() >= 0);
+        CHECK(plate.top() >= evo::clock_bottom(application, viewport));
+        CHECK(plate.right() <= viewport.x);
+        CHECK(plate.bottom() <= viewport.y);
+    }
+}
+
+TEST_CASE(
+    "every word beside a line of a creature in the middle lies in the window under the top row, also on "
+    "a phone on its side (#630)") {
+    for (const auto &[view_name, view] : kinetra_lab::testing::scene_views)
+        for (const auto viewport : {Vec2{390, 844}, Vec2{844, 390}}) {
+            CAPTURE(view_name);
+            CAPTURE(viewport.x);
+            Play play(stored_world_with_calls(), viewport, view);
+            auto &application = play.application();
+            const float top = evo::clock_bottom(application, viewport);
+            int words = 0;
+            for (const auto &creature : application.world().creatures()) {
+                CAPTURE(creature.id);
+                stand_at(play, creature, evo::rays_whole_zoom);
+                for (const auto card : {std::string_view("evo.zoom.rays"), hearing_card})
+                    for (const auto &word : rects(play, card)) {
+                        ++words;
+                        CHECK(word.left() >= 0);
+                        CHECK(word.top() >= top);
+                        CHECK(word.right() <= viewport.x);
+                        CHECK(word.bottom() <= viewport.y);
+                    }
+            }
+            CHECK(words > 50);
+        }
+}
