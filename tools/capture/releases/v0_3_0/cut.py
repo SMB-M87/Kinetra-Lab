@@ -4,6 +4,7 @@ import argparse
 import json
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -26,12 +27,13 @@ class Take(shared.Shot):
 
     def shown(self, pictures: list[int]):
         at, image = pictures[0] - 1, None
-        frames = self.frames(pictures[0], pictures[-1] - pictures[0] + 1)
-        for picture in pictures:
-            while at < picture:
-                image, at = next(frames), at + 1
-            yield image
-        frames.close()
+        with closing(self.frames(pictures[0], pictures[-1] - pictures[0] + 1)) as frames:
+            for picture in pictures:
+                while at < picture:
+                    before, image, at = image, next(frames), at + 1
+                    if image is before:
+                        raise TimingError(f"{self.name} is shorter than its cut: it has no picture {at}")
+                yield image
 
 
 def spoken() -> None:
@@ -44,7 +46,10 @@ def check(scenes: list[dict]) -> None:
         take = Take(scene["take"])
         for line in scene["lines"]:
             for key, value in line.get("holds", {}).items():
-                for picture in (line["first"], line["last"]):
+                for picture in range(line["first"], line["last"] + 1):
+                    if picture >= len(take):
+                        raise TimingError(f"{scene['id']}: {take.name}.jsonl does not tell {key} at picture {picture}; "
+                                          f"film {take.name} again with footage.sh")
                     found = take.telemetry(picture)[key]
                     if found != value:
                         raise TimingError(f"{scene['id']}: \"{line['text']}\" needs {key} {value}, "
@@ -53,21 +58,18 @@ def check(scenes: list[dict]) -> None:
 
 def render(scenes: list[dict], target: Path) -> None:
     size = f"{shared.W}x{shared.H}"
-    encoder = subprocess.Popen(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt",
-                                "rgb24", "-s", size, "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium",
-                                "-crf", "17", "-pix_fmt", "yuv420p", "-threads", "3", str(target)],
-                               stdin=subprocess.PIPE)
+    command = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", size,
+               "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p",
+               "-threads", "3", str(target)]
     black = bytes(shared.W * shared.H * 3)
-    for scene in scenes:
-        for image in Take(scene["take"]).shown(scene["pictures"]):
-            if image is None:
-                raise TimingError(f"{scene['id']}: {scene['take']} is shorter than its cut")
-            encoder.stdin.write(image.tobytes())
-        for _ in range(scene["frames"] - len(scene["pictures"])):
-            encoder.stdin.write(black)
-        print(f"cut: {scene['id']:8s} {scene['at'] / FPS:6.1f} s  {scene['frames'] / FPS:5.1f} s", flush=True)
-    encoder.stdin.close()
-    if encoder.wait():
+    with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
+        for scene in scenes:
+            for image in Take(scene["take"]).shown(scene["pictures"]):
+                encoder.stdin.write(image.tobytes())
+            for _ in range(scene["frames"] - len(scene["pictures"])):
+                encoder.stdin.write(black)
+            print(f"cut: {scene['id']:8s} {scene['at'] / FPS:6.1f} s  {scene['frames'] / FPS:5.1f} s", flush=True)
+    if encoder.returncode:
         raise SystemExit("cut: ffmpeg could not write the picture")
 
 

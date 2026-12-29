@@ -211,6 +211,21 @@ class Cut(unittest.TestCase):
             with self.subTest(at=at), self.assertRaisesRegex(timing.TimingError, "needs fires 4, .* of told has 3"):
                 held(at)
 
+    def test_a_line_is_refused_when_the_game_changed_while_it_was_spoken(self):
+        self.take("wavering", 100, fires=[4] * 48 + [3] + [4] * 51)
+        line = dict(text="Four fires.", at=47, seen=(0, 99), holds=dict(fires=4))
+        with self.assertRaisesRegex(timing.TimingError, "needs fires 4, and picture 48 of wavering has 3"):
+            self.cut.check(timing.film([scene(take="wavering", cuts=[(0, 99)], lines=[line])], lambda text: 0.1))
+
+    def test_a_take_whose_counts_are_missing_or_too_short_is_named(self):
+        line = dict(text="Four fires.", at=47, seen=(0, 99), holds=dict(fires=4))
+        parts = timing.film([scene(take="untold", cuts=[(0, 99)], lines=[line])], lambda text: 0.1)
+        with self.assertRaisesRegex(timing.TimingError, "untold.jsonl does not tell fires at picture 47"):
+            self.cut.check(parts)
+        self.take("untold", 48, fires=[4] * 48)
+        with self.assertRaisesRegex(timing.TimingError, "untold.jsonl does not tell fires at picture 48"):
+            self.cut.check(parts)
+
     def test_a_reader_that_is_dropped_before_its_last_picture_ends_its_ffmpeg(self):
         self.take("endless", 0)
         pictures = self.cut.Take("endless").frames(0, 1000)
