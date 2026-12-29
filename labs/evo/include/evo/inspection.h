@@ -52,5 +52,6 @@ struct BrainAtWork {
 };
 BrainAtWork brain_at_work(std::span<const float> genome, const Senses &felt,
                           const std::array<float, hidden_count> &hidden, const Action &action);
+BrainAtWork brain_now(const Creature &creature);
 
 }

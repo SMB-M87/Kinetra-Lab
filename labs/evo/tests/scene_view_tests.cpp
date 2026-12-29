@@ -7,6 +7,7 @@
 #include "evo/open_world.h"
 #include "evo/picking.h"
 #include "evo/presentation/births_deaths.h"
+#include "evo/presentation/brain_in_place.h"
 #include "evo/presentation/ground_look.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/presentation.h"
@@ -2427,5 +2428,44 @@ TEST_CASE(
         }
         played.look_at(camp->center, 30);
         CHECK_FALSE(shows("evo.camp.mine", camp->mine->center));
+    }
+}
+
+TEST_CASE("at CREATURE each neuron on the body has the color of its value, and the next decisions change it, "
+          "in every view (#630)") {
+    Window window;
+    for (const auto &[view_name, view] : scene_views) {
+        CAPTURE(view_name);
+        Played played(evo::stored_open_world(), view);
+        auto &application = played.application();
+        application.follow(played.world().creatures()[3].id);
+        evo::Commands commands;
+        commands.level = evo::ZoomLevel::creature;
+        application.calm = true;
+        application.advance(0, commands, played.camera);
+        std::vector<evo::BrainInPlace> moments;
+        for (int moment = 0; moment < 2; ++moment) {
+            CAPTURE(moment);
+            application.time().set_paused(false);
+            played.run(60);
+            played.pause();
+            const auto before = played.state();
+            static_cast<void>(played.picture(window.runtime));
+            CHECK(played.state() == before);
+            const auto shown = evo::brain_in_place(application, SceneCamera{played.camera, view});
+            REQUIRE(shown);
+            const auto lit = [&](const auto &places, const auto &values) {
+                for (std::size_t neuron = 0; neuron < places.size(); ++neuron) {
+                    CAPTURE(neuron);
+                    CHECK(window.shows_near(places[neuron], evo::signed_color(values[neuron])));
+                }
+            };
+            lit(shown->graph.inputs, shown->brain.inputs);
+            lit(shown->graph.hidden, shown->brain.hidden);
+            lit(shown->graph.outputs, shown->brain.outputs);
+            moments.push_back(*shown);
+        }
+        CHECK(moments[0].brain.hidden != moments[1].brain.hidden);
+        CHECK(kinetra::distance(moments[0].graph.hidden[0], moments[1].graph.hidden[0]) < 2);
     }
 }

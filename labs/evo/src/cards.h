@@ -2303,6 +2303,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-levels-of-the-zoom",
         },
         kinetra::ui::ExplainCard{
+            "evo.zoom.brain",
+            "Its brain",
+            "The network that decides for it, on its own body: senses left, twelve units, actions right.",
+            "What lights up is what it feels and does now: orange for more, blue for less.",
+            "Follow it to food and watch GOAL light up and FWD answer.",
+            "labs/evo/docs/cards.md#the-levels-of-the-zoom",
+        },
+        kinetra::ui::ExplainCard{
             "evo.zoom.camp",
             "CAMP",
             "A tap glides to the camp nearest to the middle, or without a camp to the nearest creature.",
@@ -2322,7 +2330,7 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "evo.zoom.creature",
             "CREATURE",
             "A tap glides in to one creature and follows it: the one you chose, or the nearest.",
-            "Up close you see what it senses and where it wants to go.",
+            "Up close you see what it senses, where it wants to go and its brain as it decides.",
             "Tap a creature first, then tap CREATURE.",
             "labs/evo/docs/cards.md#the-levels-of-the-zoom",
         },

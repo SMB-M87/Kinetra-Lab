@@ -15,6 +15,10 @@ inline kinetra::Color scaled(kinetra::Color color, float share) {
     return {color.r * share, color.g * share, color.b * share, color.a};
 }
 
+inline kinetra::Color see_through(kinetra::Color color, float alpha) {
+    return {color.r, color.g, color.b, alpha};
+}
+
 inline void screen_line(kinetra::Runtime &runtime, kinetra::Vec2 from, kinetra::Vec2 to, float width,
                         kinetra::Color color) {
     const auto &camera = runtime.camera;

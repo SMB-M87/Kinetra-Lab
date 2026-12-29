@@ -235,3 +235,32 @@ TEST_CASE("a brain with one weight from one sense to one action works along that
         CHECK(work.outputs == action);
     }
 }
+
+TEST_CASE("the brain now shows the decision a creature acts on, from one decision to the next, for a reflex "
+          "brain and for a mind that remembers (#630)") {
+    for (const auto kind : {evo::BrainKind::reflex, evo::BrainKind::mind}) {
+        CAPTURE(evo::brain_kind_name(kind));
+        auto settings = bare(6, 0);
+        settings.brain_kind = kind;
+        settings.food_at_start = 60;
+        std::mt19937 random(7);
+        evo::World world(settings, 3, std::vector<evo::Founder>{{evo::Brain::random(random, 0.8f, kind), 0}});
+        int between_decisions = 0;
+        for (int tick = 0; tick < 60; ++tick) {
+            world.tick();
+            for (const auto &creature : world.creatures()) {
+                CAPTURE(creature.id);
+                const auto now = evo::brain_now(creature);
+                CHECK(now.outputs ==
+                      std::array{creature.action.forward, creature.action.left, creature.action.call});
+                CHECK(now.inputs[1] == creature.felt[evo::senses::speed]);
+                CHECK(now.inputs[2] == creature.felt[evo::senses::hunger]);
+                CHECK(now.hidden == (kind == evo::BrainKind::mind
+                                         ? evo::hidden_values(creature.mind)
+                                         : creature.learned.think(creature.felt).hidden));
+                between_decisions += evo::brain_state(world, creature).felt != creature.felt;
+            }
+        }
+        CHECK(between_decisions > 0);
+    }
+}

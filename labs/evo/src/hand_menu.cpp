@@ -27,9 +27,11 @@ float overlap(const Rect &one, const Rect &other) {
 
 namespace {
 bool drawn_at(const Application &application, const kinetra::SceneCamera &eye, Vec2 pixel, std::uint32_t id) {
-    return dot_at(application, eye, pixel) == id ||
-           (bodies_shown(application, eye) &&
-            on_body(application, eye, pixel, *creature_with(application.world().creatures(), id)));
+    const auto on_drawn_body = [&] {
+        const auto &creature = *creature_with(application.world().creatures(), id);
+        return on_body(application, eye, pixel, creature) || on_belongings(application, eye, pixel, creature);
+    };
+    return dot_at(application, eye, pixel) == id || (bodies_shown(application, eye) && on_drawn_body());
 }
 }
 
