@@ -32,6 +32,14 @@ def optimization(words: list[str]) -> str:
     return next((word for word in reversed(words) if re.fullmatch(r"-O.*", word)), "-O0")
 
 
+def compiled_by_default(folder: Path) -> set[str]:
+    done = subprocess.run(["ninja", "-C", str(folder), "-t", "inputs", "all"], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise AssertionError(done.stdout + done.stderr)
+    return {Path(line).relative_to(ROOT).as_posix() for line in done.stdout.splitlines()
+            if line.endswith(".cpp") and Path(line).is_relative_to(ROOT)}
+
+
 def counts_lines(words: list[str]) -> bool:
     with tempfile.TemporaryDirectory() as folder:
         source = Path(folder) / "probe.cpp"
@@ -51,6 +59,7 @@ class CoveragePreset(unittest.TestCase):
         cls.addClassCleanup(temporary.cleanup)
         cls.engine, cls.lab = compile_commands(Path(temporary.name) / "on")
         cls.engine_off, cls.lab_off = compile_commands(Path(temporary.name) / "off", "-DKINETRA_LAB_COVERAGE=OFF")
+        cls.built, cls.built_off = (compiled_by_default(Path(temporary.name) / name) for name in ("on", "off"))
 
     def expect(self, commands: list[list[str]], counted: bool, level: str) -> None:
         self.assertTrue(commands)
@@ -73,6 +82,14 @@ class CoveragePreset(unittest.TestCase):
     def test_without_the_option_nothing_is_counted_or_optimized(self) -> None:
         self.expect(self.engine_off, False, "-O0")
         self.expect(self.lab_off, False, "-O0")
+
+    def test_only_evos_own_tests_are_left_out_of_the_build(self) -> None:
+        left_out = self.built_off - self.built
+        self.assertIn("labs/evo/tests/world_tests.cpp", left_out)
+        self.assertEqual({file for file in left_out if not file.startswith("labs/evo/tests/")}, set())
+        self.assertEqual({file for file in self.built if file.startswith("labs/evo/tests/")},
+                         {"labs/evo/tests/bench_adapter.cpp"})
+        self.assertEqual(self.built - self.built_off, set())
 
 
 if __name__ == "__main__":
