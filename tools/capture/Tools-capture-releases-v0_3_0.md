@@ -31,7 +31,7 @@ The film would ask one question: **can one creature become a people?** It follow
 10. A moment that Evo finds by itself: `evo-catch-clip` of [the capture tool](Tools-capture-scenes#a-moment-in-evo).
 11. A creature of your own, sent into the open world.
 
-The film shows what the program does when you start it, and names an option as an option. What [moved to v0.4.0](Releases-v0.3.0#moved-to-v040) is not in it.
+The film shows what the program does when you start it, and names an option as an option. What moved to v0.4.0 is not in it; [the text of the version](Releases-v0.3.0) lists that.
 
 ## The shots
 
