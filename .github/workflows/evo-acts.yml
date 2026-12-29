@@ -15,6 +15,18 @@ on:
         description: "The world every arm lives in"
         type: string
         default: "--graduates --hunters demo --settle --crafts 4"
+      experiments:
+        description: "Experiment files or folders of them, separated by spaces, to run instead of the arms; the three inputs above then count for nothing"
+        type: string
+        default: ""
+      experiment_seconds:
+        description: "Simulated seconds of an experiment's run, instead of its file's own"
+        type: string
+        default: ""
+      parts:
+        description: "Jobs that share the seeds of the experiments"
+        type: string
+        default: "4"
 
 permissions:
   contents: read
@@ -25,6 +37,7 @@ concurrency:
 
 jobs:
   measure:
+    if: inputs.experiments == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -90,5 +103,131 @@ jobs:
         with:
           name: evo-acts
           path: dist/acts
+          if-no-files-found: error
+          retention-days: 30
+
+  build:
+    if: inputs.experiments != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_COMPILERCHECK: content
+      PARTS: ${{ inputs.parts }}
+    outputs:
+      parts: ${{ steps.parts.outputs.parts }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Number the parts
+        id: parts
+        run: python3 -c 'import json, os; print("parts=" + json.dumps(list(range(1, int(os.environ["PARTS"]) + 1))))' >> "$GITHUB_OUTPUT"
+
+      - name: Install Ubuntu's packages
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ccache ninja-build nlohmann-json3-dev
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/ccache
+          key: ccache-linux-bench-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-linux-bench-
+
+      - name: Build kinetra_evo (headless preset, Release)
+        timeout-minutes: 30
+        run: |
+          export CCACHE_DIR="$GITHUB_WORKSPACE/.cache/ccache"
+          cmake --preset headless
+          cmake --build --preset headless --target kinetra_evo
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: evo-program
+          path: build-headless/kinetra_evo
+          if-no-files-found: error
+          retention-days: 1
+
+  play:
+    needs: build
+    name: play (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.build.outputs.parts) }}
+    env:
+      EXPERIMENTS: ${{ inputs.experiments }}
+      SECONDS_EACH: ${{ inputs.experiment_seconds }}
+      PART: ${{ matrix.part }}/${{ inputs.parts }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: evo-program
+          path: program
+
+      - name: Play this part of the seeds
+        run: |
+          chmod +x program/kinetra_evo
+          read -r -a files <<< "$EXPERIMENTS"
+          python3 -B tools/evo_observe/experiments.py --program "$PWD/program/kinetra_evo" --jobs "$(nproc)" \
+            ${SECONDS_EACH:+--seconds "$SECONDS_EACH"} --part "$PART" --output dist/part -- "${files[@]}"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: evo-part-${{ matrix.part }}
+          path: dist/part
+          if-no-files-found: error
+          retention-days: 30
+
+  findings:
+    needs: play
+    if: ${{ !cancelled() && needs.play.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EXPERIMENTS: ${{ inputs.experiments }}
+      SECONDS_EACH: ${{ inputs.experiment_seconds }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: evo-part-*
+          path: parts
+
+      - name: Bring the parts together
+        run: |
+          read -r -a files <<< "$EXPERIMENTS"
+          status=0
+          python3 -B tools/evo_observe/experiments.py --gather parts ${SECONDS_EACH:+--seconds "$SECONDS_EACH"} \
+            --output dist/all -- "${files[@]}" || status=$?
+          if [ -f dist/all/findings.md ]; then
+            python3 -B tools/evo_observe/fates.py dist/all/runs/* | tee dist/all/fates.md
+            cat dist/all/findings.md dist/all/fates.md | head -c 1000000 >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: evo-findings
+          path: |
+            dist/all/*.*
+            dist/all/runs/*/*.*
           if-no-files-found: error
           retention-days: 30

@@ -74,6 +74,13 @@ class ActsWorkflowTests(unittest.TestCase):
             self.assertNotIn("${{", block)
 
 
+    def test_experiment_files_take_the_place_of_the_arms(self):
+        text = (ROOT / ".github" / "workflows" / "evo-acts.yml").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"(?m)^  ([a-z]+):\n    (?:if|needs): (.*)$", text),
+                         [("measure", "inputs.experiments == ''"), ("build", "inputs.experiments != ''"),
+                          ("play", "build"), ("findings", "play")])
+
+
 class RunnerTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
