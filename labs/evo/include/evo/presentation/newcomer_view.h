@@ -57,7 +57,8 @@ NewcomerPress press_newcomers(const Application &application, const kinetra::Inp
                               const kinetra::SceneCamera &eye, const HandControls *controls,
                               const kinetra::ui::Theme &theme);
 std::optional<std::uint32_t> pressed_name(const Application &application, const kinetra::SceneCamera &eye,
-                                          kinetra::Vec2 at, float touch_minimum);
+                                          kinetra::Vec2 at, float touch_minimum,
+                                          const HandControls *controls = nullptr);
 void draw_newcomers(kinetra::Runtime &runtime, const Application &application,
                     const kinetra::SceneCamera &eye, const HandControls *controls);
 void explain_newcomers(kinetra::ui::Frame &frame, const Application &application,

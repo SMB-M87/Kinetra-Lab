@@ -1,5 +1,8 @@
 #include "evo/inspection.h"
 
+#include "evo/births_deaths.h"
+#include "evo/genes.h"
+#include "evo/overlays.h"
 #include "evo/relations.h"
 
 #include <algorithm>
@@ -198,6 +201,19 @@ BrainAtWork brain_now(const Creature &creature) {
     const auto hidden =
         brain.kind() == BrainKind::mind ? hidden_values(creature.mind) : brain.think(creature.felt).hidden;
     return brain_at_work(brain.genome(), creature.felt, hidden, creature.action);
+}
+
+CreatureDetails creature_details(const World &world, const Creature &creature) {
+    const auto &settings = world.settings();
+    CreatureDetails details{
+        .energy = energy_share(creature, settings),
+        .lived = std::clamp(creature.age / (settings.lifespan * lifetime_of(creature.body)), 0.f, 1.f),
+        .seconds = creature.age,
+        .heard = {}};
+    const float loud = creature.felt[senses::heard_loud];
+    if (creature.heard_from && loud > 0 && creature_with(world.creatures(), *creature.heard_from))
+        details.heard = NearCall{*creature.heard_from, loud};
+    return details;
 }
 
 }

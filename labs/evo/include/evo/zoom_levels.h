@@ -51,7 +51,7 @@ float creature_zoom(const WorldSettings &settings, const Creature &creature, kin
 
 kinetra::Aabb explored_land(const World &world);
 
-enum class SenseRayKind : std::uint8_t { nothing, neighbor, rock, hunter, goal };
+enum class SenseRayKind : std::uint8_t { nothing, neighbor, rock, hunter, goal, call };
 struct SenseRay {
     SenseRayKind kind{};
     kinetra::Vec2 from, to;

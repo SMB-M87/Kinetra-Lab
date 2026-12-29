@@ -1353,7 +1353,7 @@ try: Watch the panel flash when the creature eats.
 
 ## The levels of the zoom
 
-One world, four distances: the whole open world with its tribes' land, a region with its camps and a dot for each creature, a camp, and one creature with what it senses. The bar at the right names them.
+One world, four distances: the whole open world with its tribes' land, a region with its camps and a dot for each creature, a camp, and one creature with its name, its energy, its age, what it senses and what it hears. The bar at the right names them.
 
 ```card id=evo.zoom.bar
 title: Zoom levels
@@ -1425,9 +1425,23 @@ why: What lights up is what it feels and does now: orange for more, blue for les
 try: Follow it to food and watch GOAL light up and FWD answer.
 ```
 
+```card id=evo.zoom.plate
+title: Who it is
+what: Its name or number, its energy as a share of what its body holds, and its age in seconds.
+why: Energy is food in store: at zero it starves. A full AGE bar is the end of its life.
+try: Follow one while it eats and watch ENERGY fill; name it in LAB.
+```
+
+```card id=evo.zoom.hearing
+title: What it hears
+what: A dashed line to the one whose call it hears, brighter as the call comes in louder.
+why: A call reaches farther than its other senses: it can answer one that you do not see yet.
+try: Watch HEAR light up in its brain when the line appears.
+```
+
 ## The LAB view
 
-PLAY and LAB are two views of one world, switched in the top row: the switch moves neither the time, the world, the camera, the followed creature nor the hand's charges. LAB adds the SEE row, the panel of the followed creature, the world's four rules behind RULES and the tools FIRE, FLOOD, DROUGHT and HUNTERS. On a phone the rules, the statistics and the creature's panel share one sheet at the bottom: opening one takes the place of another. On a desktop the rules stand at the top left from the start and step aside only where the window has no room for both. In a window too narrow for a readable ladder beside the switch, the ladder takes a second row, and SEE becomes a strip under it that scrolls sideways.
+PLAY and LAB are two views of one world, switched in the top row: the switch moves neither the time, the world, the camera, the followed creature nor the hand's charges. LAB adds the SEE row, the panel of the followed creature, the world's four rules behind RULES and the tools FIRE, FLOOD, DROUGHT, HUNTERS and MOVE. On a phone the rules, the statistics and the creature's panel share one sheet at the bottom: opening one takes the place of another. On a desktop the rules stand at the top left from the start and step aside only where the window has no room for both. In a window too narrow for a readable ladder beside the switch, the ladder takes a second row, and SEE becomes a strip under it that scrolls sideways.
 
 ```card id=evo.lab.play
 title: PLAY

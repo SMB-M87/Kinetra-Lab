@@ -5,6 +5,7 @@
 #include "evo/overlays.h"
 #include "evo/presentation/births_deaths.h"
 #include "evo/presentation/brain_in_place.h"
+#include "evo/presentation/creature_plate.h"
 #include "evo/presentation/ground_look.h"
 #include "evo/presentation/lab_view.h"
 #include "evo/presentation/newcomer_view.h"
@@ -117,7 +118,7 @@ struct Run {
 };
 
 constexpr float tribe_name_scale = 2, ray_word_share = 0.3f, ray_word_scale = 1.4f, ray_word_step = 8,
-                ray_word_gap = 4;
+                ray_word_gap = 4, call_dash_pixels = 8, softest_call = 0.5f;
 constexpr Vec2 ray_word_padding{6, 4};
 constexpr float land_strength = 0.4f, border_strength = 0.9f, border_pixels = 1.5f;
 constexpr float whole_arrow_pixels = 100, smallest_arrow = 0.5f, thinnest_arrow = 2, thickest_arrow = 8,
@@ -140,22 +141,23 @@ std::string_view ray_word(SenseRayKind kind) {
         return "HUNTER";
     case SenseRayKind::goal:
         return "GOAL";
+    case SenseRayKind::call:
+        return "CALL";
     }
     return "";
 }
 
-kinetra::Aabb word_box(Vec2 at, Vec2 size, Vec2 from, const std::optional<BrainPlace> &brain) {
+kinetra::Aabb word_box(Vec2 at, Vec2 size, Vec2 from, std::span<const kinetra::Aabb> taken) {
     const auto place = [&] {
         const auto corner = kinetra::overlay::snapped(at - size / 2);
         return kinetra::Aabb{corner, corner + size};
     };
     const auto step = kinetra::normalized(at - from) * ray_word_step;
     auto box = place();
-    const auto covers = [&](const std::optional<kinetra::Aabb> &other) {
-        return other && box.overlaps(other->expanded({ray_word_gap, ray_word_gap}));
+    const auto covers = [&](const kinetra::Aabb &other) {
+        return box.overlaps(other.expanded({ray_word_gap, ray_word_gap}));
     };
-    while (brain && step != Vec2{} &&
-           (covers(brain->box()) || covers(brain->carried) || covers(brain->spark))) {
+    while (step != Vec2{} && std::ranges::any_of(taken, covers)) {
         at += step;
         box = place();
     }
@@ -259,7 +261,8 @@ std::vector<MigrationArrow> migration_arrows(const Application &application,
     return arrows;
 }
 
-std::optional<CreatureRays> creature_rays(const Application &application, const kinetra::SceneCamera &eye) {
+std::optional<CreatureRays> creature_rays(const Application &application, const kinetra::SceneCamera &eye,
+                                          const HandControls *controls) {
     const auto *creature = application.creature_up_close(eye.camera());
     if (!creature)
         return std::nullopt;
@@ -269,9 +272,32 @@ std::optional<CreatureRays> creature_rays(const Application &application, const 
     const float away = eye.camera().world_length(ray_word_share * std::min(viewport.x, viewport.y));
     CreatureRays shown{.rays = sense_rays(application.world(), *creature, pose.position, pose.facing),
                        .words = {}};
+    const auto &world = application.world();
+    if (const auto heard = creature_details(world, *creature).heard) {
+        const auto &caller = *creature_with(world.creatures(), heard->caller);
+        const auto there = application.drawn(caller).position;
+        const float own = body_radius(*creature, world.settings()),
+                    other = body_radius(caller, world.settings());
+        if (const float gap = kinetra::distance(pose.position, there); gap > own + other) {
+            const auto toward = (there - pose.position) / gap;
+            shown.rays.push_back({SenseRayKind::call, pose.position + toward * own, there - toward * other});
+            shown.caller = creature_title(application, caller);
+            shown.loud = heard->loud;
+        }
+    }
     const auto from = eye.screen(kinetra::at_height(pose.position, 0));
     if (!from)
         return shown;
+    const kinetra::Aabb room{{0, clock_bottom(application, viewport)}, viewport};
+    std::vector<kinetra::Aabb> taken;
+    if (const auto plate = creature_plate(application, eye, brain, controls))
+        taken.push_back(plate->box);
+    if (brain) {
+        taken.push_back(brain->box());
+        for (const auto &thing : {brain->carried, brain->spark})
+            if (thing)
+                taken.push_back(*thing);
+    }
     for (const auto &ray : shown.rays) {
         if (ray.kind == SenseRayKind::nothing)
             continue;
@@ -281,11 +307,35 @@ std::optional<CreatureRays> creature_rays(const Application &application, const 
             eye.screen(kinetra::at_height(pose.position + along * (length > away ? away / length : 1.f), 0));
         if (!pixel)
             continue;
-        const auto word = ray_word(ray.kind);
-        const Vec2 size = Vec2{kinetra::text_width(word), 7} * ray_word_scale + ray_word_padding * 2;
-        const auto box = word_box(*pixel, size, *from, brain);
+        auto word = std::string(ray_word(ray.kind));
+        if (ray.kind == SenseRayKind::call) {
+            word += " OF " + shown.caller;
+            for (const auto &other : shown.words)
+                taken.push_back(other.box);
+        }
+        const auto size_of = [](std::string_view words) {
+            return Vec2{kinetra::text_width(words), 7} * ray_word_scale + ray_word_padding * 2;
+        };
+        const auto in_room = [&](const kinetra::Aabb &box) {
+            return box.min.x >= room.min.x && box.min.y >= room.min.y && box.max.x <= room.max.x &&
+                   box.max.y <= room.max.y;
+        };
+        auto box = word_box(*pixel, size_of(word), *from, taken);
+        if (ray.kind == SenseRayKind::call && !in_room(box)) {
+            word = ray_word(ray.kind);
+            box = word_box(*pixel, size_of(word), *from, taken);
+        }
+        if (!in_room(box)) {
+            const auto size = size_of(word);
+            auto clear = taken;
+            for (const auto &other : shown.words)
+                clear.push_back(other.box);
+            for (auto &other : clear)
+                other = other.expanded({ray_word_gap, ray_word_gap});
+            box = nearest_free(*pixel - size / 2, size, room, clear).value_or(box);
+        }
         if (std::ranges::none_of(shown.words, [&](const RayWord &other) { return other.box.overlaps(box); }))
-            shown.words.push_back({word, ray.kind, box});
+            shown.words.push_back({std::move(word), ray.kind, box});
     }
     return shown;
 }
@@ -394,18 +444,6 @@ std::optional<kinetra::Aabb> line_name_box(const kinetra::SceneCamera &eye, cons
     return kinetra::Aabb{corner, corner + size};
 }
 
-Vec2 selected_name_offset(std::string_view name, const Creature &chosen, Vec2 beside,
-                          const std::optional<BrainPlace> &brain) {
-    if (!brain || brain->creature != &chosen)
-        return name_offset;
-    const float width = kinetra::text_width(name);
-    Vec2 above{brain->center.x - width / 2, brain->body.y - eye_reach * brain->height - name_above_brain};
-    for (const auto &thing : {brain->spark, brain->carried, brain->spark})
-        if (thing && thing->overlaps(kinetra::Aabb{above, above + Vec2{width, name_above_brain}}))
-            above.y = thing->min.y - name_above_brain;
-    return kinetra::lerp(name_offset, above - beside, std::min(1.f, brain->share / explained_share));
-}
-
 std::optional<kinetra::Aabb> first_child_text(const kinetra::SceneCamera &eye, const Application &application,
                                               float age) {
     const auto pixel =
@@ -453,7 +491,7 @@ namespace {
 class WorldDrawing {
   public:
     WorldDrawing(Runtime &runtime, const Application &application, const kinetra::SceneCamera &eye,
-                 TerrainLook &look, const OverlayView *overlays)
+                 TerrainLook &look, const OverlayView *overlays, const HandControls *controls)
         : runtime_(runtime), renderer_(runtime.renderer()), application_(application),
           world_(application.world()), settings_(world_.settings()), eye_(eye),
           flat_(eye.view().mode == kinetra::ViewMode::flat),
@@ -462,8 +500,11 @@ class WorldDrawing {
           shares_(world_.open_terrain() ? zoom_shares(eye.camera().pixels_per_unit)
                                         : ZoomShares{.rays = zoom_shares(eye.camera().pixels_per_unit).rays}),
           creatures_(creature_shares(world_, eye.camera().pixels_per_unit)),
-          rays_(creature_rays(application, eye)), brain_(brain_in_place(application, eye)),
-          ground_(ground_cells(application, eye)), inspected_(application.inspected()),
+          rays_(creature_rays(application, eye, controls)), brain_(brain_in_place(application, eye)),
+          plate_(creature_plate(application, eye, brain_ ? std::optional{brain_->place} : std::nullopt,
+                                controls)),
+          names_(loose_names(application, eye)), ground_(ground_cells(application, eye)),
+          inspected_(application.inspected()),
           solids_(flat_ ? solids_from_above(world_, look, floor_, pixels(soft_edge))
                         : ground_solids(world_, look, floor_)),
           camp_parts_(camp_parts(world_, flat_ ? CampLook::from_above : CampLook::standing,
@@ -515,6 +556,8 @@ class WorldDrawing {
             draw_first_child();
         draw_tribe_names();
         draw_ray_words();
+        if (plate_)
+            draw_creature_plate(runtime_, *plate_);
     }
 
   private:
@@ -1269,6 +1312,8 @@ class WorldDrawing {
             return runtime_.theme().colors.danger;
         case SenseRayKind::goal:
             return attractor_color;
+        case SenseRayKind::call:
+            return call_color;
         }
         return still_ray;
     }
@@ -1278,9 +1323,24 @@ class WorldDrawing {
             return;
         for (const bool sensed : {false, true})
             for (const auto &ray : rays_->rays)
-                if (sensed == (ray.kind != SenseRayKind::nothing))
+                if (ray.kind == SenseRayKind::call) {
+                    if (sensed)
+                        draw_heard(ray);
+                } else if (sensed == (ray.kind != SenseRayKind::nothing))
                     renderer_.line(ray.from, ray.to, pixels(sensed ? ray_pixels : still_ray_pixels),
                                    see_through(ray_color(ray.kind), shares_.rays));
+    }
+
+    void draw_heard(const SenseRay &ray) const {
+        const float length = kinetra::distance(ray.from, ray.to), dash = pixels(call_dash_pixels);
+        const auto toward = kinetra::normalized(ray.to - ray.from);
+        const auto color =
+            see_through(ray_color(ray.kind), shares_.rays * kinetra::lerp(softest_call, 1.f, rays_->loud));
+        for (float at = 0; at < length; at += 2 * dash) {
+            const auto from = ray.from + toward * at, to = ray.from + toward * std::min(at + dash, length);
+            if (in_view(from, dash))
+                renderer_.line(from, to, pixels(ray_pixels), color);
+        }
     }
 
     void draw_ray_words() const {
@@ -1614,19 +1674,17 @@ class WorldDrawing {
             return;
         const auto top =
             kinetra::at_height(inspected_->position, creature_rise(*inspected_, settings_).top());
-        const auto beside = eye_.screen(top);
-        const auto place = brain_ ? std::optional{brain_->place} : std::nullopt;
-        if (beside)
-            kinetra::draw_debug_label(runtime_, eye_, top, name, selection_color,
-                                      selected_name_offset(name, *inspected_, *beside, place));
+        if (const float share = names_.share(inspected_->id); share > 0)
+            kinetra::draw_debug_label(runtime_, eye_, top, name, see_through(selection_color, share),
+                                      name_offset);
     }
 
     void draw_newcomer_names() const {
         each_newcomer_name(
             application_, eye_,
-            [&](std::string_view name, const kinetra::Aabb &box, bool followed, std::uint32_t) {
+            [&](std::string_view name, const kinetra::Aabb &box, bool followed, std::uint32_t bearer) {
                 kinetra::draw_text(runtime_, name, box.min, followed ? 2.f : 1.f,
-                                   runtime_.theme().colors.bright);
+                                   see_through(runtime_.theme().colors.bright, names_.share(bearer)));
             });
     }
 
@@ -1634,13 +1692,14 @@ class WorldDrawing {
         const auto *ringed = application_.selected();
         for (const auto &creature : world_.creatures()) {
             const auto name = application_.name_of(creature.id);
-            if (name.empty())
+            const float share = names_.share(creature.id);
+            if (name.empty() || share <= 0)
                 continue;
             const bool followed = ringed && ringed->id == creature.id;
             if (const auto box = line_name_box(eye_, settings_, application_.drawn(creature).position,
                                                creature, name, followed))
                 kinetra::draw_text(runtime_, name, box->min, followed ? 2.f : 1.f,
-                                   runtime_.theme().colors.bright);
+                                   see_through(runtime_.theme().colors.bright, share));
         }
     }
 
@@ -1674,6 +1733,8 @@ class WorldDrawing {
     CreatureShares creatures_;
     std::optional<CreatureRays> rays_;
     std::optional<BrainInPlace> brain_;
+    std::optional<CreaturePlate> plate_;
+    LooseNames names_;
     std::optional<Grid> ground_;
     const Creature *inspected_;
     std::vector<GroundSolid> solids_;
@@ -1682,8 +1743,8 @@ class WorldDrawing {
 }
 
 void draw_world(Runtime &runtime, const Application &application, const kinetra::SceneCamera &eye,
-                TerrainLook &look, const OverlayView *overlays) {
-    WorldDrawing(runtime, application, eye, look, overlays).draw();
+                TerrainLook &look, const OverlayView *overlays, const HandControls *controls) {
+    WorldDrawing(runtime, application, eye, look, overlays, controls).draw();
 }
 
 }
