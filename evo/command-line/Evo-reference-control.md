@@ -45,10 +45,11 @@ In words: let food grow two and a half times as fast. Compute the first minute. 
 | `rule speed X` | 0.125, 0.25, 0.5, 1, 2, 4 or 8 times the usual speed |
 | `rule reset` | All four back to what the world began with |
 | `hand T X Y` | Use a tool at a point of the world: `food`, `wood`, `stone`, `fire`, `flood`, `drought` or `hunters` |
+| `hand move N X Y` | [Put the creature](Evo-hand-move) with number N down at a point of the world |
 | `send NAME CODE` | Let a [creature of your own](Evo-schools-and-duels-world#send-a-creature-of-your-own) walk in as a new line; write a space in the name as `_` |
 | `documentary on` or `off` | Let the camera [find the story by itself](Evo-playing-cinema), or stop that |
 
-[Changing the rules](Evo-rules) tells what each rule means, and [the hand](Evo-hand) what each tool does. A program has all seven tools, with the same charges as you have. It may give a rule any value within its range, also between two steps of the slider.
+[Changing the rules](Evo-rules) tells what each rule means, and [the hand](Evo-hand) what each tool does. A program has all eight tools, with the same charges as you have. It may give a rule any value within its range, also between two steps of the slider.
 
 `outcome` answers with the number of creatures, hunters, pieces of food and births, and the mean generation. The run counts as ended when no creature lives.
 
@@ -60,6 +61,7 @@ A command is checked before it changes anything. A refused one says why, leaves 
 - `rule hunters 3` in a world without nights;
 - `hand wood 0 0` where no camp stands;
 - a tool whose charges are used up;
+- `hand move` for a creature that is gone, or to a place where it cannot stand;
 - `send` in a world that tells the story of one line, as the one above does, or with a code that holds a typing error.
 
 A tool that was accepted is recorded even if it then found no place for its piece, because the search for one may already have used random numbers.

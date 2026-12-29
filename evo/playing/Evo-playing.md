@@ -47,7 +47,7 @@ You cannot light it for them. You can drop food so that there are more hands, an
 You see BO turn sharply, away from the food. Why? Press **LAB** in the top row. It is the same world at the same moment, but now you see how far each creature senses, what it is heading for, and what goes on in its brain.
 
 - **PLAY** is for following the story: the world, the ladder and [a hand](Evo-hand) with three tools. The game starts here.
-- **LAB** is for finding out why. It adds the panel of the creature you follow, a row of buttons called SEE, [the world's rules as sliders](Evo-rules), and [four stronger tools](Evo-hand#four-more-in-lab).
+- **LAB** is for finding out why. It adds the panel of the creature you follow, a row of buttons called SEE, [the world's rules as sliders](Evo-rules), and [five stronger tools](Evo-hand#five-more-in-lab).
 
 Switching changes only what you see. The time, the camera, the creature you follow and the charges of your hand stay as they were.
 

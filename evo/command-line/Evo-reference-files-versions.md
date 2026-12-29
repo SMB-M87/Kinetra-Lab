@@ -25,7 +25,7 @@ A world is written in [the lowest version](Evo-reference-files#versions) that ca
 | 6 | Minds, with the state of each |
 | 7 | Bodies with momentum, with how fast each is turning |
 | 8 | Plants under a star |
-| 9 | Another use of the hand: wood, stone, a flood, a drought or hunters; or a [line that was sent in](Evo-schools-and-duels-world#send-a-creature-of-your-own) |
+| 9 | Another use of the hand: wood, stone, a flood, a drought, hunters or a move; or a [line that was sent in](Evo-schools-and-duels-world#send-a-creature-of-your-own) |
 | 10 | A [rule](Evo-rules) that differs from the world's own, or a system of the tick that is switched off |
 | 11 | The [large world](Evo-habitats-regions), and no other |
 | 12 | A [ground that wears, or seasons](Evo-ground), [carcasses or growth](Evo-carcasses-and-growth), or [roads or stores](Evo-roads-and-stores), in any habitat |

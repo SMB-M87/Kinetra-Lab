@@ -6,6 +6,7 @@ The hand's menu can open anywhere: at the edge of the window, over a crowd, besi
 
 - [The tools](#the-tools)
 - [The flood](#the-flood)
+- [The move](#the-move)
 - [What a click hits](#what-a-click-hits)
 - [Where the menu stands](#where-the-menu-stands)
 - [Through the window](#through-the-window)
@@ -22,7 +23,7 @@ These tests call the `Application` and need no window ([application_tests.cpp](h
 
 **Charges.** A use spends one of three; an empty tool does nothing and says so. One comes back per ten seconds of the *world's* time, each tool apart, whatever the speed. Time does not count while a tool is full. A restart gives a full hand.
 
-**Who may use what.** One table says which tools work on the ground, a camp and a creature. FIRE, FLOOD, DROUGHT and HUNTERS appear only in LAB, with debug mode on or off.
+**Who may use what.** One table says which tools work on the ground, a camp and a creature. FIRE, FLOOD, DROUGHT, HUNTERS and MOVE appear only in LAB, with debug mode on or off.
 
 **The sentence keeps its word.** The last line of the menu promises something or refuses it. For every tool, on the ground, at every camp and outside the world, a promise must come true and a refusal must change nothing ([hand_menu_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/hand_menu_tests.cpp)).
 
@@ -41,6 +42,14 @@ These tests call the `Application` and need no window ([application_tests.cpp](h
 That a load leaves a worn road for the water and takes it again afterwards is in [road_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/road_tests.cpp), and that the water is drawn, also over a ford and from afar, in [presentation_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/presentation_tests.cpp).
 
 To test a later moment of a flood, tick a copy of the world and start the application from that copy: `Application::world()` cannot be changed.
+
+## The move
+
+[Moving a creature](Evo-hand-move) is one act of the world, behind two clicks in the window. Each half has its own file.
+
+The world's half ([hand_move_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/hand_move_tests.cpp)) holds that the creature stays itself and everybody else stays as they were. Every refusal changes nothing, and ground that nobody has seen stays unseen. A run with a move goes on tick for tick from a stored world, and stone moved by hand counts as no crossing.
+
+The window's half ([hand_move_view_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/hand_move_view_tests.cpp)) plays the two clicks by mouse and by finger, also from afar in the three views, and every way to let go. A creature put at the far edge of the open world is a hard case for everything that is drawn as large as the land: the zoom, the map and the tribes' lands must still show.
 
 ## What a click hits
 
