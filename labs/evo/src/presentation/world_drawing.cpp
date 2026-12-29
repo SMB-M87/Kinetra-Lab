@@ -244,6 +244,19 @@ std::vector<TribeName> tribe_names(const Application &application, const kinetra
     return names;
 }
 
+std::vector<MigrationArrow> migration_arrows(const Application &application,
+                                             const kinetra::SceneCamera &eye) {
+    std::vector<MigrationArrow> arrows;
+    const auto &world = application.world();
+    if (!world.open_terrain())
+        return arrows;
+    const float land = zoom_shares(eye.camera().pixels_per_unit).territory;
+    for (const auto &migration : application.migrations().shown())
+        if (const float strength = land * Migrations::strength(migration, world.seconds()); strength > 0)
+            arrows.push_back({migration.from, migration.to, migration.tribe, migration.grazers, strength});
+    return arrows;
+}
+
 std::optional<CreatureRays> creature_rays(const Application &application, const kinetra::SceneCamera &eye) {
     const auto *creature = application.creature_up_close(eye.camera());
     if (!creature)

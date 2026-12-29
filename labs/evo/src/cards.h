@@ -2327,6 +2327,14 @@ inline kinetra::ui::CardCatalog evo_cards() {
             "labs/evo/docs/cards.md#the-levels-of-the-zoom",
         },
         kinetra::ui::ExplainCard{
+            "evo.zoom.migration",
+            "Migration",
+            "A family that moved within two minutes, from where its ancestor stood to where it is now.",
+            "Hardly any grazer lives that long: parents set out, and their children arrive.",
+            "Keep WORLD open for two minutes and see which tribe spreads, and where to.",
+            "labs/evo/docs/cards.md#the-levels-of-the-zoom",
+        },
+        kinetra::ui::ExplainCard{
             "evo.zoom.rays",
             "What it senses",
             "A line to the nearest thing in each of eight directions, red for a hunter, and one to its goal.",
