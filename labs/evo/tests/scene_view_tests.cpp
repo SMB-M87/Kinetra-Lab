@@ -2,6 +2,7 @@
 #include "deaths_told.h"
 #include "evo/application.h"
 #include "evo/configuration.h"
+#include "evo/genes.h"
 #include "evo/graduates.h"
 #include "evo/ground.h"
 #include "evo/open_world.h"
@@ -2468,4 +2469,49 @@ TEST_CASE("at CREATURE each neuron on the body has the color of its value, and t
         CHECK(moments[0].brain.hidden != moments[1].brain.hidden);
         CHECK(kinetra::distance(moments[0].graph.hidden[0], moments[1].graph.hidden[0]) < 2);
     }
+}
+
+TEST_CASE("the bars of a creature's plate are as long as its shares of energy and life, and energy turns red "
+          "under a quarter (#630)") {
+    auto settings = evo::testing::bare(1, 0);
+    settings.lifespan = 100;
+    const evo::World fresh(settings, 1, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}});
+    const auto &founder = fresh.creatures().front();
+    const float most = evo::most_energy(founder, settings),
+                lifetime = settings.lifespan * evo::lifetime_of(founder.body);
+    const Color full{0.41f, 0.87f, 0.72f}, low{1, 0.38f, 0.33f}, age{0.93f, 0.80f, 0.45f};
+    Window window;
+    struct Bars {
+        int full{}, low{}, age{};
+    };
+    const auto bars = [&](float energy, float lived) {
+        Played played(
+            evo::testing::with_age(evo::testing::with_energy(fresh, 0, energy * most), 0, lived * lifetime));
+        played.pause();
+        const auto &creature = played.world().creatures().front();
+        played.look_at(played.application().drawn(creature).position, evo::rays_whole_zoom);
+        static_cast<void>(played.picture(window.runtime));
+        const SceneCamera eye{played.camera};
+        const auto plate =
+            evo::creature_plate(played.application(), eye, evo::brain_place(played.application(), eye));
+        REQUIRE(plate);
+        Bars seen;
+        for (float y = plate->box.min.y; y < plate->box.max.y; ++y)
+            for (float x = plate->box.min.x; x < plate->box.max.x; ++x) {
+                seen.full += window.shows({x, y}, full);
+                seen.low += window.shows({x, y}, low);
+                seen.age += window.shows({x, y}, age);
+            }
+        return seen;
+    };
+    const auto whole = bars(1, 0.99f), half = bars(0.5f, 0.5f), hungry = bars(0.2f, 0);
+    REQUIRE(whole.full > 100);
+    REQUIRE(whole.age > 100);
+    CHECK(whole.low == 0);
+    CHECK(half.low == 0);
+    CHECK(float(half.full) / float(whole.full) == doctest::Approx(0.5f).epsilon(0.05));
+    CHECK(float(half.age) / float(whole.age) == doctest::Approx(0.5f).epsilon(0.05));
+    CHECK(hungry.full == 0);
+    CHECK(hungry.age == 0);
+    CHECK(float(hungry.low) / float(whole.full) == doctest::Approx(0.2f).epsilon(0.1));
 }

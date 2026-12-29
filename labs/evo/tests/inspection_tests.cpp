@@ -1,3 +1,4 @@
+#include "evo/births_deaths.h"
 #include "evo/genes.h"
 #include "evo/inspection.h"
 #include "test_worlds.h"
@@ -307,4 +308,35 @@ TEST_CASE("up close a creature hears the caller it decided on, as loud as its br
     listener.felt[evo::senses::heard_loud] = 0.4f;
     listener.heard_from = 9999;
     CHECK_FALSE(evo::creature_details(world, listener).heard);
+}
+
+TEST_CASE("a creature that dies of age dies as its share of life lived reaches one, whatever its body, and "
+          "one that starves as its energy reaches zero (#630)") {
+    for (const float size : {0.6f, 1.f, 1.8f})
+        for (const bool starves : {false, true}) {
+            CAPTURE(size);
+            CAPTURE(starves);
+            auto settings = bare(1, 0);
+            settings.lifespan = starves ? 1000.f : 3.f;
+            settings.rest_cost = starves ? 1.f : 1e-4f;
+            settings.speed_cost = settings.call_cost = 0;
+            evo::Founder founder{evo::testing::steady(0, 0), 0};
+            founder.body.size = size;
+            evo::World world(settings, 1, std::vector{founder});
+            const auto id = world.creatures().front().id;
+            evo::CreatureDetails last;
+            int ticks = 0;
+            for (; ticks < 60 * 60; ++ticks) {
+                const auto *creature = evo::creature_with(world.creatures(), id);
+                if (!creature)
+                    break;
+                last = evo::creature_details(world, *creature);
+                CHECK(last.lived < 1);
+                CHECK(last.energy > 0);
+                world.tick();
+            }
+            REQUIRE(ticks < 60 * 60);
+            CHECK((last.lived > 0.98f) == !starves);
+            CHECK((last.energy < 0.05f) == starves);
+        }
 }
