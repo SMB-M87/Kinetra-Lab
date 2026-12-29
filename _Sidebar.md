@@ -192,6 +192,7 @@
 
 - [What Evo's experiments have shown](Evo-findings)
 - [Is school worth it for Evo's creatures?](Evo-findings-schools)
+- [Which tribe lasts in Evo's world of the release](Evo-findings-tribes)
 - [What Evo's creatures do with hunters and calls](Evo-findings-calls)
 - [What fire, fields and engines are worth in Evo](Evo-findings-crafts)
 - [How fast one family grows in Evo](Evo-findings-line)

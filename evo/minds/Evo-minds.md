@@ -66,7 +66,7 @@ Like all learning in a life, this is not inherited. A child starts with its pare
 
 A stored world of reflex brains can go on as a world of minds. The other way round is not possible: a mind can only live among minds, so a duel between a mind and a reflex brain becomes one of minds.
 
-On eight seeds of two simulated hours, minds did not beat reflex brains, whether converted or taught. That is why reflex brains are the default.
+On eight seeds of two simulated hours, minds [ate no more than reflex brains](Evo-findings-options#minds), whether converted or taught. That is why reflex brains are the default.
 
 ## Invariants
 

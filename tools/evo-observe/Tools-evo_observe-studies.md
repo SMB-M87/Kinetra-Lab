@@ -1,6 +1,6 @@
 # Three studies of one family in Evo
 
-Evo can start with a single creature. From then on everything depends on its descendants, so one lucky run proves little. Three scripts read a set of runs that you have already made and each answers one question: how fast does the family learn, does it survive the night, and do its grandchildren know the way better than it did?
+Evo can start with a single creature. From then on everything depends on its descendants, so one lucky run proves little. Three scripts read a set of runs that you have already made and each answers one question: how fast does the family learn, does it survive the night, and do its grandchildren know the way better than it did? A fourth compares whole worlds: which tribe lasts, and how far does a family come?
 
 ## Table of contents
 
@@ -8,6 +8,7 @@ Evo can start with a single creature. From then on everything depends on its des
 - [Does it survive the night?](#does-it-survive-the-night)
 - [Do later generations know the way?](#do-later-generations-know-the-way)
 - [May then and now be drawn?](#may-then-and-now-be-drawn)
+- [Which tribe lasts, and how far does a family come?](#which-tribe-lasts-and-how-far-does-a-family-come)
 
 [Observing Evo on many seeds](Tools-evo_observe) · [Documentation index](Home)
 
@@ -91,3 +92,16 @@ A picture of generation 1's trails beside the latest generation's would tell the
 | It is learned | *Now* beats the control by 0.10 in the middle, over at least 40 pairs of seeds, with less than 1% chance that it is luck |
 
 The runs leave out the [carcasses](Evo-carcasses-and-growth) that such a world has by default, because the thresholds were fixed without them. The thresholds stand in the script, so they cannot follow the result, and `--least` and `--factor` are refused here. All four rules must hold. The script does not notice a run that failed, so check first that both observing runs ended without an error. The [answer so far](Evo-findings-river#then-and-now-in-the-large-world) is no.
+
+## Which tribe lasts, and how far does a family come?
+
+```sh
+tools/evo_observe/experiments.py --output /tmp/fates tools/evo_observe/examples/v0_3_0/control.json
+tools/evo_observe/fates.py /tmp/fates/runs/*
+```
+
+Give `fates.py` the folder of each world, from either of the scripts that play. It begins with one line per world: the means of its seeds. What follows depends on how the world began.
+
+**Several tribes.** For each seed and tribe you see the living every ten minutes, how many of them knew fire, and when the tribe was gone. A tribe *lasted* when it is the only one alive at the end. The script counts how often each did so, and compares it with the others in the first ten minutes. If it was the highest of all in some measure on nearly every seed, that measure may tell early who will last. It does not prove why.
+
+**One founder.** A table counts how many families reach each step, with the median minute, and one line per seed shows its whole climb. RIVER is the river in sight and ACROSS the first stone from its far bank. CART comes from the printed report of a run, because the recordings hold no event for it.

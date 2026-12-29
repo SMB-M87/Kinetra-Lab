@@ -26,6 +26,7 @@ Subpages: [Evo experiments as files](Tools-evo_observe-experiments) · [Three st
 | What do worn ground and seasons do? | `experiments.py`, with [the files for both](Tools-evo_observe-experiments#the-ground-and-the-seasons) |
 | How fast does one family get on? | [`pace.py`](Tools-evo_observe-studies#how-fast-does-the-family-get-on) |
 | Does it survive the night? | [`night.py`](Tools-evo_observe-studies#does-it-survive-the-night) |
+| Which tribe lasts, or how far does a family come? | [`fates.py`](Tools-evo_observe-studies#which-tribe-lasts-and-how-far-does-a-family-come) |
 | Do later generations know the way? | [`ford.py`](Tools-evo_observe-studies#do-later-generations-know-the-way) |
 
 The first is the base of all others: they start it, or read what it wrote.

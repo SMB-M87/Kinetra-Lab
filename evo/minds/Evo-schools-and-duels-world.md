@@ -14,11 +14,11 @@ The launcher's card OPEN WORLD does not found a new world. It opens one that alr
 
 ## Four tribes, one world
 
-The founders are the graduates of the four [habitat schools](Evo-schools-and-duels#habitat-schools): eight each from the meadow, the maze, the rift and the open world. Each school is a tribe with a color: orange, sky blue, green and yellow. The world starts with 48 creatures, twelve of each. It is the open habitat with [settling](Evo-settling), on seed 4, a seed on which the four tribes live together for longest.
+The founders are the graduates of the four [habitat schools](Evo-schools-and-duels#habitat-schools): eight each from the meadow, the maze, the rift and the open world. Each school is a tribe with a color: orange, sky blue, green and yellow. The world starts with 48 creatures, twelve of each. It is the open habitat with [settling](Evo-settling), on seed 4. It was chosen because the four tribes lived together longest on it; with the schools of today that is no longer so.
 
 You can found the same world from its beginning with `--graduates --habitat open --settle --seed 4`.
 
-The tribes do not stay together. On most seeds one of them holds the whole world within half an hour, and which one depends on the seed, because their graduates are about equally good. What would let several kinds live side by side is an open question ([findings](Evo-findings)).
+The tribes do not stay together. On most seeds one of them holds the whole world within half an hour, and on six or seven of eight seeds that is the rift's ([which tribe lasts](Evo-findings-tribes)). What would let several kinds live side by side is an open question.
 
 ## Stored once, opened by everyone
 

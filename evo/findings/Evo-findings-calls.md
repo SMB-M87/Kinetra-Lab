@@ -11,7 +11,7 @@ Creatures in Evo can call, and nobody told them what a call means. Would they fi
 
 [Evo: findings](Evo-findings) · [Documentation index](Home)
 
-All of this was measured on 2026-12-05, before creatures had bodies. With bodies, hunters [catch a third less](Evo-findings-options#bodies).
+All of this was measured on 2026-12-05, before creatures had bodies. With bodies, hunters [catch almost half less](Evo-findings-options#bodies).
 
 ## Hunters
 
