@@ -8,8 +8,10 @@ the tribe that lasted apart in the first ten minutes. For a world of one founder
 each step, with the median minute, and a line per seed. A tribe lasted when it is the only one alive at
 the end; RIVER is the river in sight, ACROSS the first stone brought from its far bank. A family that
 starts at the river has it in sight from minute 0: the world records no event for that, so the start is
-read from the `setup.json` that both scripts write beside the seeds. Folders of the same name are told
-apart by the folders above them.
+read from the `setup.json` that both scripts write beside the seeds. Only the large world
+(`--habitat regions`) tells when the river comes in sight, so RIVER is left out for another map. Seeds
+that did not finish are named and count in no figure. Folders of the same name are told apart by the
+folders above them.
 Standard library only; it reads, it runs nothing.
 
     tools/evo_observe/experiments.py --output OUT tools/evo_observe/examples/v0_3_0/control.json
@@ -81,11 +83,19 @@ class World:
         return sum(tribe.rows[-1]["knowing"]["fire"] for tribe in self.tribes) / self.living if self.living else None
 
 
-def start_of(output: Path) -> str | None:
+@dataclass
+class Observed:
+    worlds: list[World]
+    unfinished: list[str]
+    regions: bool
+
+
+def options_of(output: Path) -> dict[str, str] | None:
     setup = output / "setup.json"
-    world = json.loads(setup.read_text(encoding="utf-8"))["world"] if setup.exists() else []
-    given = [value for option, value in zip(world, world[1:]) if option == "--start"]
-    return given[-1] if given else None
+    if not setup.exists():
+        return None
+    world = json.loads(setup.read_text(encoding="utf-8"))["world"]
+    return dict(zip(world, world[1:]))
 
 
 def steps_of(directory: Path, tick_seconds: float, start: str | None) -> dict[str, float]:
@@ -123,8 +133,17 @@ def world_of(directory: Path, wall: float, start: str | None) -> World:
 
 def worlds_of(output: Path) -> list[World]:
     done = [run for run in read_jsonl(output / "runs.jsonl") if run["status"] == "done"]
-    start = start_of(output)
+    start = (options_of(output) or {}).get("--start")
     return [world_of(output / f"seed-{run['seed']}", run["wall_seconds"], start) for run in done]
+
+
+def observed(output: Path) -> Observed:
+    options = options_of(output)
+    worlds = worlds_of(output)
+    return Observed(worlds, [f"seed {run['seed']} ({run['status']})" for run in read_jsonl(output / "runs.jsonl")
+                             if run["status"] != "done"],
+                    options is None or options.get("--habitat") == "regions"
+                    or any("RIVER" in world.steps for world in worlds))
 
 
 def early(tribe: Tribe) -> dict[str, float]:
@@ -194,9 +213,10 @@ def tribes_report(worlds: list[World]) -> list[str]:
     return lines
 
 
-def steps_report(worlds: list[World]) -> list[str]:
+def steps_report(worlds: list[World], regions: bool) -> list[str]:
+    steps = STEPS if regions else tuple(step for step in STEPS if step != "RIVER")
     rows: list[list[object]] = []
-    for step in STEPS:
+    for step in steps:
         reached = [world.steps[step] / 60 for world in worlds if step in world.steps]
         rows.append([step, len(reached), f"{statistics.median(reached):.1f}" if reached else ""])
     rows.append(["Died out", sum(world.living == 0 for world in worlds), ""])
@@ -204,11 +224,11 @@ def steps_report(worlds: list[World]) -> list[str]:
     for world in worlds:
         gone = world.tribes[0].gone_at
         peak = max(world.tribes[0].rows, key=lambda row: row["living"])
-        seeds.append([world.seed, *(f"{world.steps[step] / 60:.1f}" if step in world.steps else "" for step in STEPS),
+        seeds.append([world.seed, *(f"{world.steps[step] / 60:.1f}" if step in world.steps else "" for step in steps),
                       f"{peak['living']} at {peak['seconds'] / 60:.0f}", world.living,
                       "" if gone is None else f"{gone / 60:.0f}"])
     return [*table(["Step", f"Of {len(worlds)} seeds", "Median minute"], rows), "",
-            *table(["Seed", *STEPS, "Most at min", "Living", "Gone at min"], seeds)]
+            *table(["Seed", *steps, "Most at min", "Living", "Gone at min"], seeds)]
 
 
 def names_of(outputs: list[Path]) -> dict[Path, str]:
@@ -223,14 +243,17 @@ def names_of(outputs: list[Path]) -> dict[Path, str]:
 
 
 def report(outputs: list[Path]) -> str:
-    found = {name: worlds_of(output) for output, name in names_of(outputs).items()}
+    found = {name: observed(output) for output, name in names_of(outputs).items()}
     lines = ["# The fates of the worlds", "",
              *table(["World", "Seeds", "Tribes", "Grazers", "Eaten", "Births", "Starved", "Aged", "Caught", "Hunters",
-                     "Know fire %", "Wall s"], [overview(name, worlds) for name, worlds in found.items() if worlds])]
-    for name, worlds in found.items():
-        if worlds:
-            one = all(world.one_founder for world in worlds)
-            lines += ["", f"## {name}", "", *(steps_report(worlds) if one else tribes_report(worlds))]
+                     "Know fire %", "Wall s"], [overview(name, of.worlds) for name, of in found.items()])]
+    for name, of in found.items():
+        lines += ["", f"## {name}"]
+        if of.unfinished:
+            lines += ["", f"{'Not finished' if of.worlds else 'No seed finished'}: {', '.join(of.unfinished)}."]
+        if of.worlds:
+            one = all(world.one_founder for world in of.worlds)
+            lines += ["", *(steps_report(of.worlds, of.regions) if one else tribes_report(of.worlds))]
     return "\n".join(lines) + "\n"
 
 

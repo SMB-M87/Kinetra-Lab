@@ -129,6 +129,35 @@ class FateTests(unittest.TestCase):
         self.assertIn("| ACROSS | 1 | 4.0 |", text)
         self.assertIn("| RIVER | 1 | 0.0 |", text)
 
+    def test_a_map_without_regions_has_no_river_step(self):
+        events = [{"tick": 2400, "kind": "crossed"}]
+        output = write_world(self.root / "river-map", {4: [[5, 12]]}, events)
+        world = ["--graduates", "--settle", "--one-founder", "--habitat", "river"]
+        (output / "setup.json").write_text(json.dumps({"world": world, "seeds": [4], "seconds": 1200}) + "\n")
+        text = fates.report([output])
+        self.assertIn("| ACROSS | 1 | 4.0 |", text)
+        self.assertIn("| 4 |  | 4.0 |", text)
+        self.assertNotIn("RIVER", text)
+
+    def test_a_large_world_whose_river_nobody_saw_counts_none(self):
+        output = write_world(self.root / "line-maze", {4: [[5, 12]]})
+        world = ["--one-founder", "--habitat", "regions", "--start", "maze"]
+        (output / "setup.json").write_text(json.dumps({"world": world, "seeds": [4], "seconds": 1200}) + "\n")
+        self.assertIn("| RIVER | 0 |  |", fates.report([output]))
+
+    def test_seeds_that_did_not_finish_are_named_also_when_none_did(self):
+        some = write_world(self.root / "some", {1: [[30], [20]]})
+        none = write_world(self.root / "none", {})
+        for output, seeds in ((some, {2: "timeout"}), (none, {1: "failed", 3: "missing"})):
+            with (output / "runs.jsonl").open("a") as runs:
+                runs.write(lines([{"seed": seed, "status": status, "wall_seconds": 9.0, "returncode": None}
+                                  for seed, status in seeds.items()]))
+        text = fates.report([some, none])
+        self.assertIn("| some | 1 | 2.00 |", text)
+        self.assertIn("| none | 0 |  |", text)
+        self.assertIn("## some\n\nNot finished: seed 2 (timeout).\n", text)
+        self.assertIn("## none\n\nNo seed finished: seed 1 (failed), seed 3 (missing).\n", text)
+
     def test_worlds_of_two_batches_with_the_same_name_are_both_reported(self):
         for batch in ("before", "after"):
             (self.root / batch).mkdir()
