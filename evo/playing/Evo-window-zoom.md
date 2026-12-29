@@ -13,6 +13,8 @@ Where do the four tribes live, and what does this one creature feel at this mome
 
 [Reading the world](Evo-window) · [Evo](Evo) · [Documentation index](Home)
 
+Subpage: [A creature's brain on its own body](Evo-window-zoom-brain)
+
 ## Four distances
 
 | Level | What you see |
@@ -20,7 +22,7 @@ Where do the four tribes live, and what does this one creature feel at this mome
 | WORLD | The land of each tribe in its color, with its name. A camp is a warm glow while its fire burns and a small dot while it does not |
 | REGION | Several camps with everybody who lives there. Each creature is a dot in the color of its tribe's land, a hunter a red one. A camp has a ring in its tribe's color and the same light as from afar; a field is a brown disc with green rows, a mine a gray hill with a dark mouth |
 | CAMP | The creatures and everything around them, as [Reading the world](Evo-window) describes |
-| CREATURE | One creature that fills much of the window, with lines to what it senses |
+| CREATURE | One creature that fills much of the window, with lines to what it senses and [its brain at work](Evo-window-zoom-brain) on its body |
 
 There is no hard step between them. As you zoom in, the land of a tribe breaks up into the dots of its creatures, and each dot turns into a body. So something always shows where the tribe is. What a creature carries or leaves behind fades with its body: its load, its trail, the ring of its call. The circles and lines of LAB stay as long as the dots do. The ring around the creature you chose and the names stay at every distance, so that you can still find it.
 
@@ -30,7 +32,7 @@ The fades happen at fixed zooms, counted in pixels per unit of the world, and no
 
 A narrow window shows less of the world at the same zoom. That is why an upright phone opens the open world among the dots, while a desktop opens it among the bodies.
 
-All this needs land without an edge, which every card of the launcher has. In a walled habitat, such as the small meadow of `kinetra_evo`, the whole world is already in view. There you get only the lines up close, and no bar.
+All this needs land without an edge, which every card of the launcher has. In a walled habitat, such as the small meadow of `kinetra_evo`, the whole world is already in view. There you get only the lines and the brain up close, and no bar.
 
 ## The bar
 
@@ -55,7 +57,7 @@ This is the land of *this moment*. The overlay [TERRITORY](Evo-playing#settings-
 
 Up close, lines run from one creature: the one you follow if it is in view, else the one nearest to the middle. Each of its eight directions has a line to the nearest thing it feels there, with a word at it: green for a NEIGHBOR, gray for a ROCK, red for a HUNTER. A dim line without a word means that it feels nothing that way. One more line goes to its GOAL.
 
-The lines are read from the same inputs that its brain gets, so the picture never shows more than the creature knows. What it hears is not among them; the [brain panel](Evo-window#a-brain-at-work) shows that.
+The lines are read from the same inputs that its brain gets, so the picture never shows more than the creature knows. What it hears has no line; it lights up as `HEAR` in [the brain on its body](Evo-window-zoom-brain).
 
 ## Looking from afar explores nothing
 
