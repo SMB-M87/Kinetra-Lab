@@ -95,6 +95,7 @@ Names without a class are members of `World`. The files are in [src/](https://gi
 | [What creatures do for each other](Evo-family-and-bonds-acts#in-the-code) | `partner_of()`, `way_to_partner()`, `share()`, `call_of()`; `blocked()` | `bonds.cpp`; `settling.cpp` |
 | [Births, deaths and soil in the window](Evo-window-traces#in-the-code) | `BirthsDeaths`; `fallen_bodies()`, `young_children()`, `grass_blades()`; `richness_grid()` | `births_deaths.cpp`, `presentation/births_deaths.cpp`, `overlays.cpp` |
 | [The levels of the zoom, and the tribes' land](Evo-window-zoom#in-the-code) in the window | `zoom_shares()`, `sense_rays()`; `territories()`; `Application::glide_to()` | `zoom_levels.cpp`; `territories.cpp`; `application.cpp` |
+| [A creature's brain on its body](Evo-window-zoom-brain#in-the-code) in the window | `brain_place()`; `brain_now()`; `draw_brain_in_place()` | `picking.cpp`; `inspection.cpp`; `presentation/brain_in_place.cpp` |
 | Camp work, and where to walk for it | `settle()`, `settle_target()` | `settling.cpp` |
 | Fire, light and shelter | `tend_fire()`, `lit()`, `sheltered()` | `settling.cpp` |
 | What a camp wants, costs and builds | `wants()`, `cost_of()`, `raise()` | `settling.cpp` |
