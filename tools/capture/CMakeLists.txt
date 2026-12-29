@@ -16,6 +16,23 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32)
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests)
         set_tests_properties(kinetra_capture_release_energy PROPERTIES LABELS "unit;release-shot" TIMEOUT 600
             ENVIRONMENT "KINETRA_EVO=$<TARGET_FILE:kinetra_evo>")
+        foreach(scene
+                "founder:test_the_founder_has_four_children_and_dies_under_a_camera_that_stays"
+                "night:test_the_first_night_has_its_fire_and_its_six"
+                "ford:test_the_first_stone_comes_over_the_ford_and_starts_a_camp"
+                "village:test_the_village_gets_its_house_field_cart_and_mine_in_one_take"
+                "sixth:test_the_sixth_night_leaves_eight_of_forty_four_with_grazer_942_among_them"
+                "after:test_everybody_nine_minutes_later_comes_from_grazer_942"
+                "send:test_the_line_that_is_sent_dies_out_in_the_picture")
+            string(REPLACE ":" ";" scene ${scene})
+            list(GET scene 0 name)
+            list(GET scene 1 case)
+            add_test(NAME kinetra_capture_release_${name}
+                COMMAND ${Python3_EXECUTABLE} -B -m unittest test_release_story.FilmStory.${case}
+                WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+            set_tests_properties(kinetra_capture_release_${name} PROPERTIES LABELS "unit;release-shot" TIMEOUT 600
+                ENVIRONMENT "KINETRA_EVO=$<TARGET_FILE:kinetra_evo>")
+        endforeach()
     endif()
 endif()
 
