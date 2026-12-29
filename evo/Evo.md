@@ -58,7 +58,7 @@ Discs are *grazers*, which eat the green food. The color of a disc's rim is its 
 
 Press LAB, click a creature, and you can look into its head. Debug mode shows the whole brain, as in this clip:
 
-![A selected green creature with its sensing range on the left, its brain panel on the right with squares changing as it steers](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/evo-brain-clip.gif)
+![A maze in LAB: every creature with its sensing range around it, and on the right the panel of the selected one, with its senses and its brain at work](https://github.com/SMB-M87/Kinetra-Lab/raw/main/docs/media/evo-brain-clip.gif)
 
 Each square is a number in its brain at that moment, orange when positive and blue when negative. [Reading the world](Evo-window) explains every shape and sign, [Statistics and map](Evo-panels) the numbers behind STATS, and [Changing the rules](Evo-rules) the sliders behind RULES.
 

@@ -38,7 +38,7 @@ tools/capture/releases/v0_3_0/film.sh BUILD OUTPUT VOICE
 
 `BUILD` is the build folder, `OUTPUT` starts empty, and `VOICE` is where `setup_voice.sh` put the voice. The script builds what it needs, films, and leaves at least one `.mp4` in `OUTPUT`. If it fails, or writes no video, that is an error and nothing is delivered. A video left by an earlier run therefore never passes for a new one.
 
-Name a finished video `kinetra-lab-video.mp4`, with `kinetra-lab-video-title.txt` and `kinetra-lab-video-description.txt` beside it. The workflow puts those two texts in the draft, ready to paste. Without them the draft calls the files *footage, not a finished video*. That is what v0.3.0 gives today: its loose shots, without a story, a voice or an edit.
+Name a finished video `kinetra-lab-video.mp4`, with `kinetra-lab-video-title.txt` and `kinetra-lab-video-description.txt` beside it. The workflow puts those two texts in the draft, ready to paste. Without them the draft calls the files *footage, not a finished video*.
 
 ## In the workflow
 

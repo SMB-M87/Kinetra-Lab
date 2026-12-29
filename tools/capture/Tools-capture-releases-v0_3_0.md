@@ -2,13 +2,14 @@
 
 Can one creature become a people? The film of version 0.3.0 asks that question and follows one family in Evo until it has an answer. This page holds its script, says where every claim in it comes from, and names what is still open. How to film it is on [filming the v0.3.0 video](Tools-capture-releases-v0_3_0-filming).
 
-**The script is a draft that waits on the user's edit.** Nothing has been spoken or cut from it.
+**The script is a draft that waits on the user's edit.** One draft cut has been made from it, 5:50 long, with the voice and without music, title cards or a thumbnail. The text below is what that cut says. The takes and how to make the cut are on the filming page.
 
 ## Table of contents
 
 - [The idea](#the-idea)
 - [The script](#the-script)
 - [What to judge](#what-to-judge)
+- [What was decided for the draft](#what-was-decided-for-the-draft)
 - [Where the facts come from](#where-the-facts-come-from)
 - [What it leaves out](#what-it-leaves-out)
 
@@ -23,17 +24,19 @@ Can one creature become a people? The film of version 0.3.0 asks that question a
 
 The turn was picked from measurements, not the other way around. Fifty families were each followed for an hour, and this is the only one that ever dug a mine. It is therefore not a typical family, and the script says so.
 
-The film shows the world that ONE LINE in the launcher starts, with the seed chosen. In one thing it differs from a run you play: yours stops at the first field, here after nine minutes, with [a card that says you have won](Evo-playing-end). LOOK IN LAB on that card lets the family go on, and the film goes on by itself. The one option in it, children of two parents, is called an option. The voice is Kokoro, the free one that [every video here](Tools-capture-video) speaks with. The tone is that of [Kinetra](Tools-capture-script-narrator), and the measure is [the benchmark script](Tools-capture-script-benchmark). That one was taken over as the measure without the user having read it, so a change there can change this script too.
+The film shows the world that ONE LINE in the launcher starts, with the seed chosen. In one thing it differs from a run you play: yours stops at the first field, here after nine minutes, with [a card that says you have won](Evo-playing-end). LOOK IN LAB on that card lets the family go on, and the film goes on by itself. The voice is Kokoro, the free one that [every video here](Tools-capture-video) speaks with. The tone is that of [Kinetra](Tools-capture-script-narrator), and the measure is [the benchmark script](Tools-capture-script-benchmark). That one was taken over as the measure without the user having read it, so a change there can change this script too.
 
 ## The script
 
 A line in bold says what is on the screen. The name in brackets is the [shot](Tools-capture-releases-v0_3_0-filming#the-shots-of-the-film). The words stand after it, and the silences between them.
 
+The film reads its lines from `script.py` in [the film's folder](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/capture/releases/v0_3_0). Edit the text here; whoever makes the next cut carries the change over.
+
 ### Ninety seconds
 
 **A meadow, and one creature in it, with the name INA. It is already walking.** (`founder`)
 
-> Can one creature become a people?
+> Can one creature become a whole people?
 >
 > *(1 s)*
 >
@@ -91,7 +94,7 @@ A line in bold says what is on the screen. The name in brackets is the [shot](To
 
 **The fire, and the ones that are left around it.** (`night`, its end)
 
-> So that's it. Fire. One creature, a people.
+> So that's it. Fire. One creature, a whole people.
 >
 > *(1 s)*
 >
@@ -115,7 +118,7 @@ A line in bold says what is on the screen. The name in brackets is the [shot](To
 
 > This one is ten seconds old. There's stone on the other side. It doesn't know there's a way.
 
-**Silence. It follows the water down, finds the ford and crosses. It picks up two stones and turns around.**
+**Silence, at twice the speed. It follows the water down, finds the ford and crosses. It picks up two stones and turns around.**
 
 > Two stones. That's all it can carry.
 
@@ -127,7 +130,7 @@ A line in bold says what is on the screen. The name in brackets is the [shot](To
 
 **The same ground, with the clock running fast. Huts, fields, a cart. The nights flicker past.** (`village`)
 
-> One tries something. The others stand around the fire and watch. That's how a craft gets around.
+> They walk in and out of the firelight. Whoever stands in it learns what that camp can do.
 >
 > *(1 s)*
 >
@@ -149,7 +152,7 @@ A line in bold says what is on the screen. The name in brackets is the [shot](To
 >
 > *(1 s)*
 >
-> So. One creature became a people.
+> So. One creature became a whole people.
 >
 > *(2 s)*
 >
@@ -157,7 +160,7 @@ A line in bold says what is on the screen. The name in brackets is the [shot](To
 
 ### One of them
 
-**The camera comes back down, all the way, to one newborn. Its plate says GRAZER 942. Time runs at a third of its speed.** (`backout`, its end)
+**The camera comes back down, all the way, to one newborn. Its plate says GRAZER 942. Time runs at about a quarter of its speed.** (`backout`, its end)
 
 > This is number nine hundred and forty-two. It was just born.
 >
@@ -171,11 +174,11 @@ A line in bold says what is on the screen. The name in brackets is the [shot](To
 >
 > *(1 s)*
 >
-> It's eight seconds old when the light goes.
+> The light is about to go. And this one is eight seconds old.
 
 ### The sixth night
 
-**The same grazer, small, between the camps. Four fires are burning. The camera slowly backs away. The light goes, and eight hunters walk in.** (`sixth`)
+**The same grazer, small, between the camps. The camera backs away, and four fires are burning. After two seconds the light goes, and eight hunters walk in.** (`sixth`)
 
 > A fire burns wood. When nobody brings any, it goes out.
 >
@@ -183,7 +186,7 @@ A line in bold says what is on the screen. The name in brackets is the [shot](To
 >
 > There are forty-four of them. And four fires.
 
-**No more words. One fire goes out, then the next. The music stops with the last one, three seconds before dawn.**
+**No more words, for more than twenty seconds. One fire goes out, then the next. The last one goes three seconds before dawn. Once there is music, it stops there.**
 
 > *(2 s)*
 >
@@ -203,7 +206,7 @@ A line in bold says what is on the screen. The name in brackets is the [shot](To
 >
 > Number nine hundred and forty-two spent most of its life in that night.
 
-**It has one more child. Two seconds later it is gone. The camera stays where it was. Three seconds.**
+**It has one more child. Two seconds later it is gone. The camera stays where it was. Two seconds.**
 
 > Ninety seconds. Same as Ina.
 
@@ -223,10 +226,6 @@ A line in bold says what is on the screen. The name in brackets is the [shot](To
 >
 > *(1 s)*
 >
-> At the end of the hour I looked again. Everyone alive came from one creature, born six minutes before.
->
-> *(1 s)*
->
 > I thought a people starts once. It has to keep starting.
 >
 > *(2 s)*
@@ -235,7 +234,7 @@ A line in bold says what is on the screen. The name in brackets is the [shot](To
 
 ### Your turn
 
-**A hand's ring picks up a grazer and puts it down elsewhere. Then water rises over a camp, and its fire is out.** (`hand`)
+**A grazer is picked up and put down elsewhere. Then water rises over a camp, and its fire is out.** (`hand`)
 
 > You can interfere. Pick one up, put it down somewhere else. Or drown their fire. Nobody gets hurt. I'm not a monster.
 
@@ -245,13 +244,9 @@ A line in bold says what is on the screen. The name in brackets is the [shot](To
 >
 > If you don't know where to look, press C. It finds the story for you.
 
-**Two grown creatures, and a newborn between them. On the screen: OPTION, OFF BY DEFAULT.** (`two`)
+**A land with four colors, and eight blue dots that walk in. A panel counts them. They grow to seventeen, and then it says NONE LEFT.** (`send`)
 
-> Everyone you've seen had one parent. There's an option for two. It's off, so you have to ask for it.
-
-**A land with four colors, and eight blue dots that walk in.** (`send`)
-
-> And you can send one of yours into a world where four other peoples already live. Eight copies of it. I tried that with twenty families. None of them lasted half an hour.
+> And you can send one of yours into a world where four other peoples already live. Eight copies of it. I tried that with fifteen families. None of them lasted half an hour.
 >
 > *(1 s)*
 >
@@ -267,19 +262,35 @@ A line in bold says what is on the screen. The name in brackets is the [shot](To
 >
 > And she has ninety seconds.
 
-**She walks on for three seconds. Black.**
+**She walks on for almost three seconds. Black.**
 
-At two and a half words per second, its 584 words fill about 3.9 minutes. With the silences the film runs for about six minutes.
+The draft speaks 554 words in 2 minutes and 44 seconds. That is quicker than the two and a half words per second of the script guide. The rest of its 5:50 is silence and picture.
 
 ## What to judge
 
 Change anything, [in the text itself](https://github.com/SMB-M87/Kinetra-Lab/edit/wiki/tools/capture/Tools-capture-releases-v0_3_0.md). These choices matter most:
 
-- **The false ending.** The film pretends to be over in the middle. That makes the sixth night hit harder, but a viewer may leave there.
+- **The false ending.** The film pretends to be over in the middle, after 2:56. That makes the sixth night hit harder, but a viewer may leave there.
 - **"Eight."** The hardest moment of the film has one word. The night before it has almost none.
 - **"I'm not a monster."** It is the lightest joke in the film, and it comes a minute after the saddest scene. Too soon?
-- **The last chapter.** It shows four things in a row, and that is close to a list. If it drags, take out the option of two parents first. The voice says that you can ask for it, but the version you download has no switch for it: only `kinetra_evo` has, a program you build yourself. If the scene stays, the voice or the caption has to say that.
+- **The last chapter.** It shows three things in a row, and that is close to a list. If it drags, take out the picture of the catch first.
 - **"Maybe yours does."** One line from this very family did last, sent at minute 40. Seven others from it did not. The script keeps quiet about that, because it was found by trying until one held.
+- **"A whole people."** The page and the title ask whether one creature can become *a people*. The voice says *a whole people*, because the short "a" is hard to hear. Read it aloud and see whether you want it.
+
+In a few places the picture is weaker than the words:
+
+- **"A cart."** There is one, for a second, small and at the right edge.
+- **The counts: four children, forty-four, eight, fifty-seven.** They are all in the picture, but nobody can count them that fast. A small number on the screen would help, and none is drawn.
+- **"Six of them didn't make it."** Five of the six are caught in view of the camera.
+
+## What was decided for the draft
+
+Decided by manager 41-4 on 29 December 2026; the user can turn each of them back.
+
+1. **The option of two parents left the film.** The version you download has no switch for it: only `kinetra_evo` has, a program you build yourself. It is now the idea for [a short](Tools-capture-shorts-v0_3_0#from-evo), which has to say so.
+2. **"You can send one of yours" shows a line that died out,** because the voice says that none lasted. The one line that did last is not shown.
+3. **"At the end of the hour I looked again" was cut.** The film has one turn, and a second proof after it weakens the first.
+4. **"Become a people" was checked in the voice, and the spoken line changed.** In what Kokoro speaks, the "a" is one weak sound between two closed lips, and the line is only a tenth of a second longer than "become people". Nobody has judged it by ear yet: this was read from the sounds the voice is given and from their length. The question on the screen stays as it was.
 
 ## Where the facts come from
 
@@ -306,16 +317,16 @@ Change anything, [in the text itself](https://github.com/SMB-M87/Kinetra-Lab/edi
 | More than nine hundred have lived | 926 until minute 30, Ina included | Counted by the author |
 | 942 has children after that night and dies at ninety seconds | Children at 30:00.8, 30:01.0, 30:06.6 and 30:19.1; death at 30:21.5. An earlier child, born at 29:02.5, is one of the eight as well, but nobody at minute 39 comes from it | Counted by the author |
 | Fifty-seven at minute 39, all from 942, all know mining | Parents followed back one by one | Counted by the author, twice, with two programs |
-| One shared ancestor at the end, born six minutes before | Grazer 1813, born 53:34, for the 38 alive at 60:00 | Counted by the author, twice, with two programs |
 | Ten of fifty families gone within the hour | [What one line reaches](Evo-findings-line) | Measured for the version's text; counted again, same result |
 | Nobody drowns; the fire goes out | [A flood](Evo-hand-flood) | A rule |
 | C finds the story | [CINEMA](Evo-playing-cinema) | A rule |
-| Two parents is an option, off by default | [Family and bonds](Evo-family-and-bonds); it is `--bonds` of `kinetra_evo`, which is [not in the download](https://github.com/SMB-M87/Kinetra-Lab/blob/main/docs/releases/v0.3.0.md) | A rule |
-| Eight copies, four peoples; of twenty lines none lasted half an hour | [Sending a creature](Evo-playing-newcomer) | Measured for that page; not counted again |
+| Eight copies, four peoples | [Sending a creature](Evo-playing-newcomer) | A rule |
+| Fifteen families sent, none lasted half an hour | Twenty seeds on the program of commit `1ba8c56c`: fifteen reached a field and sent a line, and the longest of those lasted 22:07. Seeds 15, 16, 17, 20 and 42 reached no field, so they never sent one | Counted for the film. An earlier count, for [the page on sending](Evo-playing-newcomer), sent twenty on an older program, and none of those lasted either |
 
 ## What it leaves out
 
 - **Arrows of families that move.** The view of the whole land can show them, but none was in the picture when this shot was tried. The voice does not mention them.
 - **Where energy goes**, once a shot for this film: it belongs to an option and has no place in this story.
+- **Two parents.** The scene was in the script and [left it](#what-was-decided-for-the-draft).
 - **Every other lab.** Reversi, Dotio and the rest go into [the shorts](Tools-capture-shorts-v0_3_0).
 - **What moved to v0.4.0**, as [the text of the version](Releases-v0.3.0) lists it.
