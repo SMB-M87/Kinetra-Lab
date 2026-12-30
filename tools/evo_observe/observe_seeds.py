@@ -7,7 +7,8 @@ given world options, on its own thread, within a time limit. The runner writes
 line per seed and tribe from the seed's `tribes.jsonl`, and `OUTPUT/summary.md`, the same as a
 table. Where creatures share food (`--acts share`), `OUTPUT/gifts.jsonl` holds a line per seed with
 the gifts to kin and to friends, and the summary a second table. `OUTPUT/setup.json` holds the world's
-options, the seeds and the seconds, as experiments.py writes them.
+options, the seeds and the seconds, as experiments.py writes them. A seed stopped at `--limit` has the
+status `timeout`; a last line that it left half written does not count, its whole lines do.
 Exit codes: 0 every run done, 1 a run failed or ran out of time, 2 invalid input.
 
 Example (issue 634):
@@ -75,13 +76,21 @@ LAST = ("eaten", "fires", "size", "size_spread", "elongation", "boldness", "curi
         "time_constant", "mutation_chance", "mutation_strength")
 
 
+def read_recording(path: Path) -> list[dict]:
+    *whole, unended = path.read_bytes().split(b"\n")
+    rows = [json.loads(line) for line in whole]
+    try:
+        return [*rows, json.loads(unended)]
+    except ValueError:
+        return rows
+
+
 def summarize_seed(directory: Path) -> list[dict]:
     path = directory / "tribes.jsonl"
     if not path.exists():
         return []
     tribes: dict[int, dict] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        row = json.loads(line)
+    for row in read_recording(path):
         if row["role"] != "grazer":
             continue
         tribe = tribes.setdefault(row["tribe"], {
@@ -112,8 +121,7 @@ def summarize_flows(directory: Path) -> dict | None:
         return None
     light = eaten = caught = 0.0
     seconds = 0.0
-    for line in path.read_text(encoding="utf-8").splitlines():
-        row = json.loads(line)
+    for row in read_recording(path):
         light += row["flows"]["light"]
         eaten += row["flows"]["eaten"]
         caught += row["flows"]["caught"]
@@ -128,8 +136,7 @@ def summarize_gifts(directory: Path) -> dict | None:
     if not path.exists():
         return None
     total = {"to_kin": 0, "energy_to_kin": 0.0, "to_friends": 0, "energy_to_friends": 0.0}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        row = json.loads(line)
+    for row in read_recording(path):
         for key in total:
             total[key] += row[key]
     return total
