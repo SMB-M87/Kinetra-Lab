@@ -71,6 +71,8 @@ def delivery(lines: list[np.ndarray], texts: list[str], rate: int) -> dict[str, 
     falls = []
     for track in tracks:
         heard = track[track > 0]
+        if not len(heard):
+            continue
         falls.append(float(np.median(semitones(heard[-15:], float(np.median(heard))))))
     seconds = sum(len(line) for line in lines) / rate
     speaking = seconds - sum(silent_seconds(line, rate) for line in lines)

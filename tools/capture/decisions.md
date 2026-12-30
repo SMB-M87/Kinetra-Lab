@@ -19,7 +19,7 @@ Each row changes one thing about Kokoro as it speaks today; the last row is the 
 | Today | 20.7 | 3.83 | 1.7 s | 9.6 | 3.35 |
 | Speed 0.9 | 22.2 | 3.63 | 2.1 s | 9.7 | 3.68 |
 | Each sentence on its own, 0.5 s between them | 24.9 | 3.73 | 5.4 s | 9.7 | 3.58 |
-| Stress moved to the words that carry the line | 21.0 | 3.82 | 1.9 s | 9.9 | 3.81 |
+| Stress added to two words ("who", "you") and taken off three, the eight lines in the tuned phrasing | 21.0 | 3.82 | 1.9 s | 9.9 | 3.81 |
 | The style of a longer text (row 120 of the voice) | 24.3 | 3.44 | 3.1 s | 9.6 | 3.52 |
 | The voice's own melody made 1.3 times stronger | 20.7 | 3.92 | 2.0 s | 9.8 | 3.92 |
 | **All together, with a pause and a speed per sentence (row 30)** | **29.0** | **3.31** | **6.9 s** | **11.0** | **4.72** |

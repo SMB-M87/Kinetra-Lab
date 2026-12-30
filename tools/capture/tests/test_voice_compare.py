@@ -151,6 +151,12 @@ class DeliveryTests(unittest.TestCase):
         self.assertAlmostEqual(measured["pitch_range"], 10.8, delta=0.5)
         self.assertLess(measured["line_end"], -4)
 
+    def test_a_line_without_a_voiced_sound_leaves_the_line_end_of_the_others(self):
+        spoken, silent = self.tone(300, 150, 1), np.zeros(self.RATE, np.float32)
+        silent[::500] = 0.01
+        self.assertEqual(delivery([spoken, silent], ["one", "two"], self.RATE)["line_end"],
+                         delivery([spoken], ["one"], self.RATE)["line_end"])
+
     def test_a_silence_inside_a_line_is_not_speech(self):
         line = np.concatenate([self.tone(200, 200, 1), np.zeros(self.RATE, np.float32), self.tone(200, 200, 1)])
         measured = delivery([line], ["one two three four"], self.RATE)

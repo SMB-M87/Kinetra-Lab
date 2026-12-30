@@ -42,7 +42,7 @@ def assemble(spoken: list[np.ndarray], lines: list[Line], rate: int) -> tuple[np
 
 
 def equally_loud(name: str, track: np.ndarray, rate: int) -> np.ndarray:
-    gain, reached = 0.0, loudness(track, rate)
+    gain, result, reached = 0.0, track, loudness(track, rate)
     for _ in range(ROUNDS):
         if abs(reached - LOUDNESS) <= LOUDNESS_MARGIN:
             break
@@ -51,9 +51,9 @@ def equally_loud(name: str, track: np.ndarray, rate: int) -> np.ndarray:
                            "-f", "f32le", "-").stdout
         result = np.frombuffer(limited, "<f4")
         reached = loudness(result, rate)
-    else:
+    if abs(reached - LOUDNESS) > LOUDNESS_MARGIN:
         raise SystemExit(f"compare: {name} stays at {reached} LUFS instead of {LOUDNESS}")
-    return result if gain else track
+    return result
 
 
 def bars(track: np.ndarray) -> list[int]:

@@ -20,7 +20,7 @@ def sentences(text: str) -> list[str]:
 
 def styled(kokoro: Kokoro, settings: dict) -> np.ndarray:
     style = sum(share * kokoro.get_voice_style(name) for name, share in settings["voices"].items())
-    if settings.get("style_row"):
+    if settings.get("style_row") is not None:
         style = np.repeat(style[settings["style_row"]][None], len(style), axis=0)
     if settings.get("expression", 1.0) != 1.0:
         middle = np.mean([kokoro.get_voice_style(name) for name in kokoro.get_voices() if name[0] in "ab"], axis=0)
