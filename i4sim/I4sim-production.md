@@ -100,6 +100,8 @@ stateDiagram-v2
 
 *Takeaway:* a mover without a route is not idle; it has a goal that it cannot reach at the moment.
 
+An unreachable mover stands still and has no speed. When a way opens, or it gets a goal it can reach, it leaves from rest, within its normal acceleration. If it drove on at the speed it once had, it could not brake in time for a mover standing right beside it. A mover that loses its route and finds another before the next tick has not stood still, so it keeps its speed.
+
 Apart from that the simulation remembers *who* gave a mover its goal (`Mover::goal_source`), because that decides what may happen to it:
 
 - `automatic`: production or parking chose it. Production may give it another one.
