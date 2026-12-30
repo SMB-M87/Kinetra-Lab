@@ -2,6 +2,7 @@
 
 #include "capture/scenes/busy_stretch.h"
 #include "capture/scenes/film.h"
+#include "capture/scenes/film_takes.h"
 #include "capture/scenes/reversi.h"
 #include "capture/scenes/shorts.h"
 #include "capture/scenes/showcase.h"
@@ -744,6 +745,8 @@ const std::vector<Scene> &scenes() {
                             dotio_end_screen(stage, dotio_film_after_seconds);
                         },
                         Gallery::film});
+        const auto takes = film_takes();
+        list.insert(list.end(), takes.begin(), takes.end());
         return list;
     }();
     return all;

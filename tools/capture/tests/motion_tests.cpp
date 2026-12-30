@@ -516,7 +516,8 @@ TEST_CASE("the film's drawn takes run to their end, move, and are the same again
         int pictures;
     };
     const std::array lengths{Length{"film-wrong-guess-clip", 510}, Length{"film-chase-clip", 450},
-                             Length{"film-closed-machine-clip", 600}};
+                             Length{"film-closed-machine-clip", 600}, Length{"film-night-clip", 360},
+                             Length{"film-left-alone-clip", 480}};
     const auto scenes = capture::film_takes();
     REQUIRE(scenes.size() == lengths.size());
     for (std::size_t at = 0; at < scenes.size(); ++at) {

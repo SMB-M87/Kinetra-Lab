@@ -491,8 +491,10 @@ TEST_CASE("the film's own scenes are clips at film size, in no guide, and render
             CHECK(scene.width >= 1280);
             names.push_back(scene.name);
         }
-    CHECK(names ==
-          std::vector<std::string_view>{"film-riders-clip", "film-rush-hour-clip", "film-end-screen-clip"});
+    CHECK(names == std::vector<std::string_view>{"film-riders-clip", "film-rush-hour-clip",
+                                                 "film-end-screen-clip", "film-wrong-guess-clip",
+                                                 "film-chase-clip", "film-closed-machine-clip",
+                                                 "film-night-clip", "film-left-alone-clip"});
     CHECK_FALSE(capture::in_docs_media(capture::Gallery::film));
 }
 

@@ -50,7 +50,7 @@ if(NOT ZLIB_FOUND)
 endif()
 
 add_library(kinetra_capture_core STATIC src/png.cpp src/stage.cpp src/stills.cpp
-    src/scenes/busy_stretch.cpp src/scenes/film.cpp src/scenes/film_chase.cpp src/scenes/film_floor.cpp src/scenes/film_guess.cpp src/scenes/film_takes.cpp src/scenes/reversi.cpp src/scenes/scenes.cpp src/scenes/shorts.cpp src/scenes/showcase.cpp src/scenes/style.cpp src/scenes/ui_clips.cpp
+    src/scenes/busy_stretch.cpp src/scenes/film.cpp src/scenes/film_chase.cpp src/scenes/film_floor.cpp src/scenes/film_guess.cpp src/scenes/film_launcher.cpp src/scenes/film_night.cpp src/scenes/film_takes.cpp src/scenes/reversi.cpp src/scenes/scenes.cpp src/scenes/shorts.cpp src/scenes/showcase.cpp src/scenes/style.cpp src/scenes/ui_clips.cpp
     src/walkthrough/canvas.cpp src/walkthrough/clip_recorder.cpp src/walkthrough/pointer_path.cpp
     src/walkthrough/walkthrough.cpp)
 target_include_directories(kinetra_capture_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

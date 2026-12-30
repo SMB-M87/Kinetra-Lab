@@ -34,12 +34,15 @@ void wrong_guess(Stage &stage) {
 }
 
 void chase(Stage &stage) {
+    constexpr double slow = 0.25;
     stage.film();
     Chase chase;
     stage.record_drawn(film_frames(15), [&](int frame) {
         if (frame == film_frames(5))
-            chase.show_plan();
-        step_frame(chase);
+            chase.show_aim();
+        const bool slowed = frame >= film_frames(5) && frame < film_frames(13);
+        for (int step = 0; step < Stage::film_steps_per_frame; ++step)
+            chase.step(slowed ? slow : 1);
         chase.draw(stage.runtime(), Chase::from_above);
     });
 }
@@ -55,6 +58,28 @@ void closed_machine(Stage &stage) {
     });
 }
 
+void night(Stage &stage) {
+    stage.film();
+    Night night;
+    stage.record_drawn(film_frames(12), [&](int) {
+        step_frame(night);
+        night.draw(stage.runtime(), Night::round_the_fire);
+    });
+}
+
+void left_alone(Stage &stage) {
+    stage.film();
+    LeftAlone launcher;
+    stage.record_drawn(film_frames(16), [&](int frame) {
+        if (frame == film_frames(4))
+            launcher.wait_for(0);
+        if (frame == film_frames(10))
+            launcher.wait_for(1);
+        step_frame(launcher);
+        launcher.draw(stage.runtime());
+    });
+}
+
 Scene take(std::string_view name, void (*script)(Stage &)) {
     return {name, SceneKind::clip, 1920, 1080, script, Gallery::film};
 }
@@ -62,6 +87,7 @@ Scene take(std::string_view name, void (*script)(Stage &)) {
 
 std::vector<Scene> film_takes() {
     return {take("film-wrong-guess-clip", wrong_guess), take("film-chase-clip", chase),
-            take("film-closed-machine-clip", closed_machine)};
+            take("film-closed-machine-clip", closed_machine), take("film-night-clip", night),
+            take("film-left-alone-clip", left_alone)};
 }
 }

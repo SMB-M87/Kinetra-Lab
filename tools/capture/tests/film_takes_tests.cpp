@@ -1,18 +1,18 @@
 #include "capture/scenes/film_takes.h"
 #include "capture/stage.h"
 
-#include "dotio/ai/pursuit_search.h"
-#include "dotio/navigation/grid.h"
+#include "dotio/difficulty.h"
 #include "i4sim/blueprint/blueprint.h"
+#include "launcher/attract.h"
 #include "reversi/opponents.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>
-#include <map>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -62,7 +62,8 @@ TEST_CASE("the film's takes are wide clips of the film's own gallery (#644)") {
         names.push_back(scene.name);
     }
     CHECK(names == std::vector<std::string_view>{"film-wrong-guess-clip", "film-chase-clip",
-                                                 "film-closed-machine-clip"});
+                                                 "film-closed-machine-clip", "film-night-clip",
+                                                 "film-left-alone-clip"});
 }
 
 TEST_CASE("the film's Reversi player leaves the line its opponent expected, for a better move (#644)") {
@@ -93,68 +94,48 @@ TEST_CASE("the film's Reversi player leaves the line its opponent expected, for 
     CHECK(guess.table().match().moves().back() != expected[2]);
 }
 
-TEST_CASE("the film's pursuers plan together, mostly guess the player's next cell, and one cuts him off "
+TEST_CASE("the film's enemies shoot at where the player will be, in the game as it ships, and there he is "
           "(#644)") {
-    struct Goal {
-        std::size_t slot{};
-        dotio::math::GridEntry cell;
-        int set{};
-        bool far_off{};
-        std::optional<int> reached;
+    struct Shot {
+        capture::Chase::Aim aim;
+        Vec2 stood;
+        float nearest;
     };
     capture::Chase chase;
-    chase.show_plan();
-    auto &world = chase.application().simulation();
-    const auto player = [&] { return world.absolute_cell(world.get_player().body.position); };
-    std::optional<dotio::math::GridEntry> guess;
-    std::map<std::size_t, dotio::math::GridEntry> newest;
-    std::vector<Goal> goals;
-    auto here = player();
-    int together = 0, guessed = 0, right = 0, longest_wait = 0;
-    const int steps = steps_of(15);
-    for (int step = 0; step < steps; ++step) {
+    auto &application = chase.application();
+    auto &world = application.simulation();
+    CHECK(world.difficulty_settings() == dotio::settings_for(dotio::Difficulty::hard));
+    CHECK(world.enemy_tuning() == dotio::EnemyTuning{});
+    std::vector<Shot> shots;
+    double seen = double(application.ticks_total());
+    const int shown_from = steps_of(5), shown_until = steps_of(7);
+    for (int step = 0; step < steps_of(9); ++step) {
         chase.step();
-        const auto plan = world.expected_pursuit();
-        together += plan && plan->pursuers.size() >= 3;
-        for (std::size_t slot = 0; slot < world.get_enemies().get_size(); ++slot) {
-            const auto &enemy = world.get_enemies()[slot];
-            if (!enemy.is_active || enemy.hunter() || !enemy.pursuit_goal)
-                continue;
-            const auto cell = world.absolute_cell(*enemy.pursuit_goal);
-            if (const auto known = newest.find(slot); known != newest.end() && known->second == cell)
-                continue;
-            newest.insert_or_assign(slot, cell);
-            const float away = kinetra::distance(*enemy.pursuit_goal, world.get_player().body.position);
-            goals.push_back({slot, cell, step, away > 3 * dotio::Grid::cell_size, std::nullopt});
-        }
-        const auto now = player();
-        for (auto &goal : goals) {
-            const auto &enemy = world.get_enemies()[goal.slot];
-            if (!goal.reached && enemy.is_active && world.absolute_cell(enemy.body.position) == goal.cell)
-                goal.reached = step;
-            if (goal.far_off && goal.reached && goal.cell == now && step - goal.set <= steps_of(4))
-                longest_wait = std::max(longest_wait, step - *goal.reached);
-        }
-        if (now != here) {
-            guessed += guess.has_value();
-            right += guess == now;
-            here = now;
-            guess.reset();
-        }
-        if (!guess && plan && plan->player.size() > 1 && world.absolute_cell(plan->player.front().at) == here)
-            guess = world.absolute_cell(plan->player[1].at);
+        const Vec2 here = world.get_player().body.position + world.world_offset();
+        const double now = double(application.ticks_total());
+        for (const auto &aim : chase.aims())
+            if (aim.shot_at > seen && step >= shown_from && step < shown_until)
+                shots.push_back({aim, here, kinetra::distance(aim.at, here)});
+        seen = now;
+        for (auto &shot : shots)
+            if (now <= shot.aim.arrives + 1)
+                shot.nearest = std::min(shot.nearest, kinetra::distance(shot.aim.at, here));
     }
-    INFO("together ", together, " of ", steps, ", right ", right, " of ", guessed, ", goals ", goals.size(),
-         ", longest wait ", longest_wait);
+    const float radius = world.get_player().body.radius;
+    int ahead = 0, met = 0;
+    for (const auto &shot : shots) {
+        ahead += kinetra::distance(shot.aim.at, shot.stood) > radius;
+        met += shot.nearest <= radius;
+    }
+    INFO("shots ", shots.size(), ", ahead ", ahead, ", met ", met);
     CHECK(world.reset_count() == 0);
-    CHECK(3 * together > 2 * steps);
-    CHECK(guessed > 10);
-    CHECK(2 * right > guessed);
-    CHECK(longest_wait > steps_of(0.5));
+    CHECK(shots.size() > 20);
+    CHECK(10 * ahead > 9 * int(shots.size()));
+    CHECK(3 * met > 2 * int(shots.size()));
 }
 
 TEST_CASE("the film's floor has twenty-nine robots that never touch, and two of them turn away from the "
-          "closed machine at once (#644)") {
+          "closed machine at once, and none visits it (#644)") {
     capture::ClosedMachine floor;
     const auto &movers = floor.simulation().fleet().movers;
     float closest = std::numeric_limits<float>::infinity();
@@ -172,7 +153,14 @@ TEST_CASE("the film's floor has twenty-nine robots that never touch, and two of 
     CHECK(movers.size() == 29);
     run(6);
     const auto driving = floor.on_the_way();
-    CHECK(driving.size() == 2);
+    REQUIRE(driving.size() == 2);
+    const auto dock =
+        floor.simulation().floor_plan().processing_goal(floor.simulation()
+                                                            .production()
+                                                            .producers()[capture::ClosedMachine::machine]
+                                                            .definition.processing_position);
+    const auto away = [&](std::size_t mover) { return kinetra::distance(movers[mover].body.position, dock); };
+    const std::array before{away(driving[0]), away(driving[1])};
     floor.close();
     CHECK(floor.sent_away() == driving);
     run(0.1);
@@ -181,7 +169,16 @@ TEST_CASE("the film's floor has twenty-nine robots that never touch, and two of 
         REQUIRE(station);
         CHECK(*station != capture::ClosedMachine::machine);
     }
-    run(13.9);
+    run(2.4);
+    CHECK(away(driving[0]) > before[0] + 300);
+    CHECK(away(driving[1]) > before[1] + 300);
+    float nearest = std::numeric_limits<float>::infinity();
+    for (int part = 0; part < 115; ++part) {
+        run(0.1);
+        for (std::size_t mover = 0; mover < movers.size(); ++mover)
+            nearest = std::min(nearest, away(mover));
+    }
+    CHECK(nearest > 240);
     INFO("closest ", closest);
     CHECK_FALSE(touched);
     CHECK(closest > 0);
@@ -190,7 +187,7 @@ TEST_CASE("the film's floor has twenty-nine robots that never touch, and two of 
 
 TEST_CASE("the numbers on the film's robots change nothing in how the floor runs (#644)") {
     capture::ClosedMachine floor;
-    i4sim::FactoryController named(capture::capture_seed, true, capture::i4sim_updates_per_second);
+    i4sim::FactoryController named(capture::ClosedMachine::seed, true, capture::i4sim_updates_per_second);
     REQUIRE(named.run(
         i4sim::load_blueprint(i4sim::default_blueprint_directory() / capture::i4sim_capture_blueprint)));
     kinetra::Camera2D camera;
@@ -201,4 +198,38 @@ TEST_CASE("the numbers on the film's robots change nothing in how the floor runs
     REQUIRE(shown.size() == own.size());
     for (std::size_t at = 0; at < shown.size(); ++at)
         CHECK(shown[at].body.position == own[at].body.position);
+}
+
+TEST_CASE("the film's night has a fire with a crowd round it, in a world no hand has touched (#644)") {
+    capture::Night night;
+    const auto &world = night.world();
+    const auto round_a_fire = [&] {
+        std::ptrdiff_t most = 0;
+        for (const auto &camp : world.camps())
+            if (camp.fire && kinetra::distance(camp.center, capture::Night::round_the_fire.middle) <
+                                 world.settings().fire_glow)
+                most = std::max(most, std::ranges::count_if(world.creatures(), [&](const auto &creature) {
+                                    return kinetra::distance(creature.position, camp.center) < 8;
+                                }));
+        return most;
+    };
+    CHECK_FALSE(world.tally().touched());
+    for (int second = 0; second < 12; ++second) {
+        CAPTURE(second);
+        CHECK(world.night());
+        CHECK(round_a_fire() >= 12);
+        for (int step = 0; step < steps_of(1); ++step)
+            night.step();
+    }
+}
+
+TEST_CASE("the film's launcher rests for a minute, then plays Demo and after it Dotio (#644)") {
+    capture::LeftAlone launcher;
+    for (int step = 1; step < steps_of(59.5); ++step)
+        launcher.step();
+    CHECK_FALSE(launcher.attract().scene());
+    launcher.wait_for(0);
+    CHECK(dynamic_cast<launcher::PlayedDotio *>(launcher.attract().session()) == nullptr);
+    launcher.wait_for(1);
+    CHECK(dynamic_cast<launcher::PlayedDotio *>(launcher.attract().session()) != nullptr);
 }

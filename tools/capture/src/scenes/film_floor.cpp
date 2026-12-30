@@ -3,8 +3,8 @@
 
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/presentation/detail/world_view.h"
-#include "kinetra_lab/route.h"
 
+#include <kinetra/runtime/debug_shapes.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/scene.h>
 #include <kinetra/simulation/math.h>
@@ -16,6 +16,8 @@
 
 namespace capture {
 namespace {
+constexpr float route_pixels = 6;
+
 i4sim::Blueprint numbered_floor() {
     auto floor = i4sim::load_blueprint(i4sim::default_blueprint_directory() / i4sim_capture_blueprint);
     std::size_t robot = 0, machine = 0;
@@ -27,7 +29,7 @@ i4sim::Blueprint numbered_floor() {
 }
 }
 
-ClosedMachine::ClosedMachine() : controller_(capture_seed, true, i4sim_updates_per_second) {
+ClosedMachine::ClosedMachine() : controller_(seed, true, i4sim_updates_per_second) {
     if (!controller_.run(numbered_floor()))
         throw std::runtime_error(controller_.message());
     while (simulation().time() < lead_seconds)
@@ -66,9 +68,9 @@ void ClosedMachine::draw(kinetra::Runtime &runtime, const WorldStaging &staging)
         const auto scene = runtime.scene(staging.view);
         for (const auto index : sent_away_.empty() ? on_the_way() : sent_away_) {
             const auto &mover = simulation().fleet().movers[index];
-            kinetra_lab::draw_route(runtime, mover.body.position, mover.route.route(),
-                                    i4sim::mover_color::selection,
-                                    [](kinetra::Vec2 point) { return kinetra::flip_y(point); });
+            kinetra::draw_debug_route(runtime, mover.body.position, mover.route.route(), route_pixels,
+                                      i4sim::mover_color::selection,
+                                      [](kinetra::Vec2 point) { return kinetra::flip_y(point); });
         }
     }
     runtime.end();
