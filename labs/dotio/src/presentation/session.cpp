@@ -402,12 +402,7 @@ class DotioSession final : public Session {
         return shown;
     }
     bool end_card_has(const kinetra::Input &pointer) const {
-        if (!end_screen_)
-            return false;
-        const kinetra::Vec2 at = kinetra::ui_actions(pointer).point.position;
-        return end_card_.contains(at) &&
-               !kinetra::SettingsOverlay::toolbar_at(at, ui::pointing_device(pointer), pointer.density,
-                                                     settings_.gif_button(), settings_.debug_button());
+        return end_screen_ && end_card_.contains(kinetra::ui_actions(pointer).point.position);
     }
     kinetra::Input end_screen_input(const kinetra::Input &pointer, bool modal, bool captured) const {
         if (modal)
