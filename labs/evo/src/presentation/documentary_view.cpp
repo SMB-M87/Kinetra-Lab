@@ -38,7 +38,7 @@ constexpr TextRole caption_role = TextRole::heading;
 constexpr float edge = 6, line_step = 1.55f, name_clearance = 3, least_reach = 22;
 constexpr float swap_gain = 0.5f, parent_step = 24, parent_margin = 4;
 constexpr std::array<float, 6> gaps{70, 45, 20, 8, 110, 160};
-constexpr float share_above = 0.6f, crossing = 4000;
+constexpr float share_above = 0.6f, crossing = 4000, rounding_clearance = 1.f / 256;
 
 using Lines = std::vector<std::string>;
 
@@ -224,8 +224,10 @@ CaptionRoom room_for(const Application &application, const ShownScene &shown, co
 std::vector<Vec2> corners_beside_panels(const CaptionRoom &room, Vec2 size) {
     std::vector<float> across{room.window.left()}, down{room.window.top()};
     for (const auto &panel : room.panels) {
-        across.insert(across.end(), {panel.right(), panel.left() - size.x});
-        down.insert(down.end(), {panel.bottom(), panel.top() - size.y});
+        across.insert(across.end(),
+                      {panel.right() + rounding_clearance, panel.left() - size.x - rounding_clearance});
+        down.insert(down.end(),
+                    {panel.bottom() + rounding_clearance, panel.top() - size.y - rounding_clearance});
     }
     std::vector<Vec2> corners;
     for (const float x : across)
