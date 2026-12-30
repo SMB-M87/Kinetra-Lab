@@ -269,6 +269,40 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual([(row["seed"], row["to_kin"]) for row in rows["gifts"]], [(3, 6), (4, 4)])
         self.assertIn("| 4 | timeout |", (out / "summary.md").read_text())
 
+    def test_a_crash_in_the_first_line_of_every_recording_leaves_the_other_seeds_whole(self):
+        self.program.write_text(self.program.read_text().replace("lines = []\n", """lines = []
+if seed == 3:
+    for name in ("tribes", "ledger", "gifts"):
+        (directory / f"{name}.jsonl").write_text('{"seconds": 60.0, "tri')
+    sys.exit(3)
+""", 1))
+        status, text = self.run_runner("--seeds", "2-4", "--seconds", "120", "--", "--ecology", "flow",
+                                       "--acts", "share")
+        self.assertEqual(status, 1, text)
+        self.assertIn("seed 3 failed", text)
+        out = self.root / "out"
+        rows = {name: [json.loads(line) for line in (out / f"{name}.jsonl").read_text().splitlines()]
+                for name in ("summary", "flows", "gifts")}
+        self.assertEqual([(row["seed"], row["school"], row["living"], row["births"]) for row in rows["summary"]],
+                         [(2, "meadow", 13, 4), (2, "maze", 13, 4), (4, "meadow", 15, 4), (4, "maze", 15, 4)])
+        self.assertEqual([(row["seed"], row["light"], row["eaten"]) for row in rows["flows"]],
+                         [(2, 1000.0, 12.0), (3, 0.0, 0.0), (4, 1000.0, 14.0)])
+        self.assertEqual([(row["seed"], row["to_kin"]) for row in rows["gifts"]], [(2, 4), (3, 0), (4, 8)])
+        self.assertRegex((out / "summary.md").read_text(), r"\| 3 \| failed \| [0-9.]+ \| \| \| \| \| \| \|")
+        self.assertEqual(json.loads((out / "setup.json").read_text())["seeds"], [2, 3, 4])
+
+    def test_a_tribe_whose_end_was_cut_off_is_not_called_gone(self):
+        self.assertEqual(self.run_runner("--seeds", "3", "--seconds", "120")[0], 0)
+        directory = self.root / "out" / "seed-3"
+        path = directory / "tribes.jsonl"
+        self.assertEqual([tribe["gone_at"] for tribe in runner.summarize_seed(directory)], [None, 120.0])
+        lines = path.read_bytes().splitlines(keepends=True)
+        self.assertEqual((json.loads(lines[4])["school"], json.loads(lines[4])["living"]), ("maze", 0))
+        path.write_bytes(b"".join(lines[:4]) + lines[4][:-2])
+        self.assertEqual([(tribe["school"], tribe["living"], tribe["seconds"], tribe["gone_at"], tribe["births"])
+                          for tribe in runner.summarize_seed(directory)],
+                         [("meadow", 14, 120.0, None, 4), ("maze", 13, 60.0, None, 2)])
+
     def test_world_options_replace_the_release_world(self):
         status, text = self.run_runner("--seeds", "4", "--seconds", "60", "--", "--habitat", "maze")
         self.assertEqual(status, 0, text)
