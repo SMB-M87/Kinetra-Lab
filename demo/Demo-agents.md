@@ -69,7 +69,7 @@ The ten scenes from Maze to Rally have a *script* that sends the agents on, so t
 
 - **Shuttle.** Each agent has a list of stops and goes along them, over and over. The group can wait for each other and leave together, or each can leave by itself. Doorway, Corridor and Circle work like this.
 - **Roam.** Each agent gets random points in an area, drawn from the seed. That is Chaos.
-- **Follow.** An invisible *lure* travels along a closed line, and each agent has a fixed place beside it, its *slot*. Every quarter of a second an agent is sent to where its slot will be half a second later. Fleet and Swarm do this. In Fleet the formation turns along with its lure.
+- **Follow.** An invisible *lure* travels along a closed line, with places beside it, the *slots*. The agents [divide the slots](Demo-tests-paths#formation-slots) so that together they have the least far to go, and each drives along with its own. Fleet and Swarm do this. In Fleet the formation turns along with its lure.
 
 In a shuttle the agent that walks in front has the stop furthest away. It arrives first and then stands out of the way of those behind it.
 

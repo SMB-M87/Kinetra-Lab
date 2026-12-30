@@ -1,6 +1,6 @@
 # Smoother paths and shared routes in Demo
 
-Agents in Demo walk from point to point along a net with a distance of one unit. You can see that: their path has corners. And if forty of them go to the same place, forty routes are planned that are almost the same. This page describes three improvements, how each was measured, and what came out. All three are built and off by default; only an experiment turns them on. Each brings something, and none has passed every limit set for a new default.
+Agents in Demo walk from point to point along a net with a distance of one unit. You can see that: their path has corners. And if forty of them go to the same place, forty routes are planned that are almost the same. This page describes three improvements, how each was measured, and what came out. Each brings something, but only the third, which keeps formations together, passed every limit set for a new default and is on. The other two are off, and only an experiment turns them on.
 
 ## Table of contents
 
@@ -42,7 +42,7 @@ Only agents on a route count. Someone who strolls turns for other reasons.
 
 The gain in trips is a bonus: smoother paths are also quicker ones. `paths-methods.json` compares all the methods.
 
-**Why it is off.** Before it could become the default, it was judged together with assigned [formation slots](#formation-slots) on seeds that nothing had been chosen on (2026-12-23, `verdict-motion.json`, `verdict-motion-paths.json` and `verdict-motion-rally.json`). Turning fell by 4.7 % [−5.3, −4.0] and the sharp turns by 10.4 % [−11.5, −9.4]. Neither certainly clears its limit of 5 and 10 %, so Demo keeps its old routes. The other limits held, but contacts in Rally, which had no limit, rose from 7.9 to 11.5 per run.
+**Why it is off.** Before it could become the default, it was judged together with [formation slots](#formation-slots) on seeds that nothing had been chosen on (2026-12-23, `verdict-motion.json`, `verdict-motion-paths.json` and `verdict-motion-rally.json`). Turning fell by 4.7 % [−5.3, −4.0] and the sharp turns by 10.4 % [−11.5, −9.4]. Neither certainly clears its limit of 5 and 10 %, so Demo keeps its old routes. The other limits held, but contacts in Rally, which had no limit, rose from 7.9 to 11.5 per run.
 
 ## Flow fields
 
@@ -67,22 +67,30 @@ Contacts almost disappear in both scenes. But in Rally a loss of more than 5 % i
 
 ## Formation slots
 
-**The idea.** In Fleet and Swarm every agent has a fixed place in the formation. If the formation starts on the other side, everybody walks across to their own place, past places that are nearer. Why not simply take the nearest free one?
+**The idea.** In Fleet and Swarm the agents move in formation, each in a place of its own: its *slot*. If those places were fixed and the formation started on the other side, everybody would walk across to their own place, past places that are nearer. So the agents divide the places among themselves.
 
-**How it works.** Three things change:
+**How it works.** Two things keep a formation together:
 
-- **Places are divided.** Each time, all places around a lure are divided among its agents so that together they have the least far to go. A new division counts only if it saves more than 10 %. Otherwise two agents would keep swapping over a trifle. An agent never goes to another lure, so the two arrows of Fleet stay two.
-- **Agents drive along instead of chasing.** Normally an agent gets a new goal every quarter of a second, a little ahead of its place. Now it takes over the *speed* of its place, plus a correction for how far it is off. It no longer has a route, so it watches the walls itself.
-- **With legacy avoidance** only the division changes, because that method cannot follow a speed.
+- **Places are divided.** Every quarter of a second, all places around a lure are divided among its agents so that together they have the least far to go. A new division counts only if it saves more than 10 %. Otherwise two agents would keep swapping over a trifle. An agent never goes to another lure, so the two arrows of Fleet stay two.
+- **Agents drive along instead of chasing.** Once an agent has reached its place, it takes over the *speed* of that place, plus a correction for how far it is off. It has no route then, so it watches the walls itself.
 
-If you send an agent away yourself, it leaves the formation until it has arrived, as before.
+With legacy avoidance only the division applies, because that method cannot follow a speed. An agent then gets a new goal every quarter of a second, a little ahead of its place.
 
-**How to turn it on.** `"slotAssignment": true`.
+If you send an agent away yourself, it leaves the formation until it has arrived.
 
-**What is measured.** `slot_error`, the distance between an agent and its place at this moment. There is also the older `formation_error`, but it measures the distance to a point half a second *ahead* of the place. An agent that stands exactly right is still 1.25 units away from that point in Fleet. So it cannot judge this improvement and is only reported.
+**How to turn it off.** `"slotAssignment": false`. Every agent then keeps the place it started with and chases it from goal to goal. An experiment about routes or flow fields needs this in Fleet and Swarm, because agents that drive along use neither. `paths.json`, `paths-methods.json` and `flow-fields-all.json` have it in every variant.
+
+**What is measured.** `slot_error`, the distance between an agent and its place at this moment. The older `formation_error` is only reported: it measures to a point half a second *ahead* of the place, and in Fleet an agent that stands exactly right is still 1.25 units away from that.
 
 **The requirements** in `formation-slots.json`: more than 10 % less error, nobody going through anybody, and no more contacts.
 
-**The result** (2026-12-05): the error is halved, −49.4 % [−52.0, −46.9], and there are 67.1 % fewer contacts. In the later verdict, together with [smoother paths](#smoother-paths), the error fell by 21.6 % in Fleet and 59.1 % in Swarm. The slots have not been judged by themselves, so they stay off.
+**The result** (2026-12-30, sixty new seeds of a minute): it passes all of them, so it is the default.
 
-Do not be alarmed by the number of trips per minute, which collapses. An agent that drives along makes no trips, so there is hardly anything left to count.
+| | Fleet | Swarm |
+| --- | --- | --- |
+| Distance to the place, in units | 0.38 → 0.30, −21.6 % | 1.03 → 0.45, −56.6 % [−59.9, −53.5] |
+| Contacts per run | None in either | 8.98 → 2.65, −70.5 % [−77.6, −63.6] |
+
+Nobody went through anybody. Fleet hardly varies with the seed, so its figure does not promise as much for other formations. With legacy avoidance the division has not been measured.
+
+Do not be alarmed by the number of trips per minute, which collapses, from thousands to 12 in Fleet and 30 in Swarm. An agent that drives along makes no trips, so judge these two scenes by `slot_error`.

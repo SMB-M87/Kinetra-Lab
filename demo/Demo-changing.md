@@ -38,7 +38,8 @@ Demo keeps a line of text for each scene: a few counts, and a number that sums u
 
 1. Run the two suites with `KINETRA_PRINT_GOLDEN=1` and put the new lines in `crowd_characterization_tests.cpp` and `scene_characterization_tests.cpp`.
 2. Run the [standard experiment](Demo-tests-experiments#the-recording) and put its new recording in the place of the old one.
-3. Explain in the pull request why they are different.
+3. Run Evo's tests too (`-R '^kinetra_evo'`). [Demo's school](Evo-schools-and-duels-teachers) in Evo learns by watching these scenes, so its lessons change along, and one test counts them.
+4. Explain in the pull request why they are different.
 
 If you were only restructuring, no line may change. Are the counts equal but the last number not? Then you calculate something in another order, or handle bodies in another order.
 

@@ -103,6 +103,8 @@ A few improvements exist in the code and are off, because their value is still b
 
 - **The guarantee** (`guaranteedAvoidance`) has agents choose only speeds with which they cannot touch. Each then counts as a circle, sleepers and you count as not cooperating, and walls are avoided on a route too. Swarm then begins with its agents further apart. It [meets its requirements](Demo-tests-checks#the-guarantee), at the price of fewer trips.
 - **Exact arithmetic** (`exactPredicates`, `rotationalSweep`) decides close calls in the geometry without rounding, and takes into account that a body turns while it moves.
-- **Smoother paths, shared routes and assigned slots** are described in [smoother paths and shared routes](Demo-tests-paths).
+- **Smoother paths and shared routes** are described in [smoother paths and shared routes](Demo-tests-paths).
 
 With all of them off, a run is exactly equal to one without them. They are in [tuning.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/demo/include/demo/world/tuning.h).
+
+One such improvement has proved its value and is on by default: agents [divide the places in a formation](Demo-tests-paths#formation-slots). An experiment can turn it off.
