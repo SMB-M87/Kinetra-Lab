@@ -102,6 +102,6 @@ An experiment runs scenes many times, with other seeds and other settings, and j
 | [Are there better values for the steering?](Demo-tests-checks#tuning) | Yes: 58.6 % fewer contacts; not the default yet |
 | [Do smoother paths help?](Demo-tests-paths#smoother-paths) | Yes, on every requirement; off by default |
 | [Do shared routes help?](Demo-tests-paths#flow-fields) | In Bottleneck; in Rally they cost trips |
-| [Do agents keep formation better with assigned slots?](Demo-tests-paths#formation-slots) | Yes, the error is halved; off by default |
+| [Do agents keep formation better with assigned slots?](Demo-tests-paths#formation-slots) | Yes: 21.6 % closer to their place in Fleet, 56.6 % in Swarm; on by default |
 
 The tables behind them are in the [measurement history](https://github.com/SMB-M87/Kinetra-Lab/wiki/History-demo-measurements).
