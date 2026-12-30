@@ -481,6 +481,44 @@ TEST_CASE("without a free place a caption takes the one that hides least, inside
     CHECK(evo::caption_place(room, size, 1.3f, box.corner - room.subject) == box);
 }
 
+TEST_CASE(
+    "where every place beside the subject covers a panel, the caption takes the free room elsewhere in the "
+    "window (#1854)") {
+    const Vec2 size{128, 28};
+    const ui::Rect map{{10, 82}, {185, 162}}, creature{{40, 250}, {340, 588}}, zoom{{286, 139}, {94, 102}},
+        top{{0, 0}, {390, 78}};
+    evo::CaptionRoom room;
+    room.window = {{6, 6}, {378, 832}};
+    room.reach = 30;
+    room.taken = room.panels = {map, creature, zoom, top};
+    const auto free_of_panels = [&](const ui::Rect &box) {
+        return std::ranges::none_of(room.panels, [&](const ui::Rect &panel) { return overlap(box, panel); });
+    };
+    for (const Vec2 subject : {Vec2{195, 260}, Vec2{195, 422}, Vec2{60, 700}, Vec2{380, 838}}) {
+        CAPTURE(subject.x);
+        CAPTURE(subject.y);
+        room.subject = subject;
+        const auto box = evo::caption_place(room, size, 1.3f);
+        CHECK(box.size == size);
+        CHECK(free_of_panels(box));
+        CHECK(box.left() >= room.window.left());
+        CHECK(box.right() <= room.window.right());
+        CHECK(evo::caption_place(room, size, 1.3f, box.corner - subject) == box);
+        const Vec2 over_the_map = map.corner - subject;
+        CHECK(free_of_panels(evo::caption_place(room, size, 1.3f, over_the_map)));
+    }
+    room.taken.push_back({{195, 78}, {195, 61}});
+    CHECK_MESSAGE(free_of_panels(evo::caption_place(room, size, 1.3f)),
+                  "a name gives way before a panel does");
+    room.panels.push_back(room.taken.back());
+    const auto box = evo::caption_place(room, size, 1.3f);
+    CHECK_FALSE(free_of_panels(box));
+    CHECK(box.left() >= room.window.left());
+    CHECK(box.right() <= room.window.right());
+    CHECK(box.top() >= room.window.top());
+    CHECK(box.bottom() <= room.window.bottom());
+}
+
 TEST_CASE("the caption's line runs from the edge of its subject to the nearest side of the box (#647)") {
     evo::CaptionRoom room;
     room.subject = {200, 200};
@@ -670,6 +708,7 @@ TEST_CASE("the caption lies free of a sheet, the debug menu and a chosen creatur
             CAPTURE(viewport.x);
             CAPTURE(open);
             Play play(open_world(), viewport);
+            play.session->run_every_due_tick();
             auto &application = play.application();
             if (open == "statistics")
                 application.statistics = true;
@@ -692,6 +731,37 @@ TEST_CASE("the caption lies free of a sheet, the debug menu and a chosen creatur
                 play.expect_free_caption();
             CHECK(play.explained());
         }
+}
+
+TEST_CASE(
+    "over a run in LAB on a phone the caption covers neither the map nor the panel of a creature or the "
+    "rules (#1854)") {
+    struct Run {
+        Vec2 viewport;
+        bool rules{};
+        int frames_before{};
+    };
+    for (const auto &run : {Run{phone, false, 10}, Run{{360, 640}, true, 1}}) {
+        CAPTURE(run.viewport.x);
+        CAPTURE(run.rules);
+        Play play(open_world(), run.viewport);
+        play.session->run_every_due_tick();
+        auto &application = play.application();
+        application.set_view(evo::View::lab);
+        if (!run.rules)
+            application.follow(application.world().creatures().front().id);
+        application.rules_open = run.rules;
+        play.frames(run.frames_before, 0.05);
+        REQUIRE(play.rect(run.rules ? "evo.lab.rule_panel" : "evo.lab.panel"));
+        application.set_documentary(true);
+        std::size_t shown = 0;
+        for (int frame = 0; frame < 200; ++frame) {
+            play.frames(1, 0.1);
+            shown += play.rect(caption_card) ? 1u : 0u;
+            play.expect_free_caption();
+        }
+        CHECK(shown > 100);
+    }
 }
 
 TEST_CASE("the settings panel hides the caption and keeps the mode, and STATISTICS in it gives the camera "
