@@ -83,23 +83,7 @@ take night "follow=point at=-12.1,-14.0 smooth=2 zoom=0:30,1050:30,1150:42,1380:
 ```
 
 - **Seen:** the camp in daylight. Night falls at picture 610, and the fire catches at 800. At 1050 the camera goes to the hunters in the dark, in slow motion. All six are caught within the take, five of them in view. From 1430 on it is back at the fire.
-- **Carries:** *The first night*, and "So that's it" from 1432 on.
-
-### `fifty`: a drawing
-
-- **Seen:** two groups of fifty dots, one in the meadow and one in the west at the rift. The first are all lit by picture 135, the others by 260. Then forty-seven and three get a hut, and a number above each group counts them. The river appears at about 620.
-- **From:** `fifty.py` draws it from `fifty.json`, the first fire and hut of seeds 1 to 50 from both starts. See [below](#count-it-yourself).
-- **Carries:** "I started fifty families" up to "across the river".
-
-### `walk`: the first stone
-
-```sh
-camera walk "take=25:124"
-take walk "follow=none zoom=0:34 speed=0:850,10:850,11:1 frames=1300" $line $real
-```
-
-- **Seen:** grazer 124, just born, walks to the river and slides south along the bank. It is still dark until picture 510. It crosses at 850, has stone at 903 and lays it down at 1245, on the near side by the ford, where a new camp starts.
-- **Carries:** "This one is ten seconds old" from picture 297 on, and "home knows the way" from 1246.
+- **Carries:** *The first night*.
 
 ### `village`: twelve minutes in sixteen seconds
 
@@ -151,22 +135,6 @@ take hand "follow=point at=7,-2 zoom=0:48 speed=0:1455,10:1455,11:1 frames=600" 
 - **Seen:** in LAB, grazer 187 stands somewhere else from picture 120 on. The camera goes to the camp beside the ford, and at 330 the water rises and the fire is out. The clicks before picture 60 clear the window, so the cut starts after them.
 - **Carries:** "You can interfere".
 
-### `catch`: what CINEMA finds
-
-- **Made by** the scene `evo-catch-clip` of [the capture tool](Tools-capture-scenes#a-moment-in-evo). `footage.sh` turns its pictures into a take.
-- **Seen:** a hunter catches a grazer beside the river, and the label that says so is there by picture 180.
-- **Carries:** "press C".
-
-### `send`: eight copies in the open world
-
-```sh
-code send 416 Yara $another
-take send "follow=camp tribe=4 zoom=0:24 speed=0:1,200:1,260:90 frames=600" --open-world --send "$dir/send.evo" $real
-```
-
-- **Seen:** blue is Yara's line, seed 1, sent at 6:56 into the open world, with the panel YARA'S LINE. From picture 260 on the clock runs ninety times as fast. The line dies out after 9:57, at picture 440. It is one of the fifteen that the voice speaks of.
-- **Carries:** "send one of yours".
-
 ### `last`: another founder
 
 ```sh
@@ -175,6 +143,17 @@ take last "follow=none zoom=0:44 speed=0:0.65 frames=315" $another $real
 
 - **Seen:** Yara again, alone in an empty meadow. The take runs at 0.65 of the speed and ends before her first child.
 - **Carries:** "There. That's yours."
+
+### The other labs
+
+Four shots are filmed by [the capture tool](Tools-capture-scenes), because Evo's camera is not needed. [labs.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/labs.sh) turns their scenes into takes of 1920 by 1080:
+
+| Shot | Scene | Seen |
+| --- | --- | --- |
+| `skate` | `film-riders-clip` | Skatepark in [WATCH](Skatepark-watch), from its first second, with the drone behind rider 1. That one jumps off a small ramp at picture 85 and later rides up the bank beside a rider in red |
+| `reversi-inside` | `reversi-inside-clip` | A game against STRATEGIST. LOOK INSIDE goes on at picture 30, your own moves are judged from 165, and SOLVER gives a hint from 300, which the film leaves out |
+| `rush` | `film-rush-hour-clip` | Demo's RUSH HOUR from its eleventh second. The door turns green at picture 30, and the crowds pass each other in the gap |
+| `end` | `film-end-screen-clip` | Dotio, a second and a half before the player dies. The card is there from about picture 100, and its killcam starts to play. It is filmed at 1280 by 720 and enlarged, or the card is too small to read |
 
 ## Count it yourself
 
@@ -212,7 +191,35 @@ The voice, the reading of the takes and the subtitles are those of [v0.2.0's vid
 
 ## The loose shots
 
-These shots have a script today and can be filmed at once. None is in the film. `stream`, `two` and the five of Reversi are [shorts](Tools-capture-shorts-v0_3_0); `energy` has no place in the film.
+These shots have a script today and can be filmed at once. None is in the film, except `inside` of Reversi. `stream`, `two` and the five of Reversi are [shorts](Tools-capture-shorts-v0_3_0); `energy` has no place in the film. `walk`, `fifty`, `catch` and `send` were in the first cut, and their descriptions stand here since.
+
+### `fifty`: a drawing
+
+- **Seen:** two groups of fifty dots, one in the meadow and one in the west at the rift. The first are all lit by picture 135, the others by 260. Then forty-seven and three get a hut, and a number above each group counts them. The river appears at about 620.
+- **From:** `fifty.py` draws it from `fifty.json`, the first fire and hut of seeds 1 to 50 from both starts. See [below](#count-it-yourself).
+
+### `walk`: the first stone
+
+```sh
+camera walk "take=25:124"
+take walk "follow=none zoom=0:34 speed=0:850,10:850,11:1 frames=1300" $line $real
+```
+
+- **Seen:** grazer 124, just born, walks to the river and slides south along the bank. It is still dark until picture 510. It crosses at 850, has stone at 903 and lays it down at 1245, on the near side by the ford, where a new camp starts.
+
+### `catch`: what CINEMA finds
+
+- **Made by** the scene `evo-catch-clip` of [the capture tool](Tools-capture-scenes#a-moment-in-evo). `footage.sh` turns its pictures into a take.
+- **Seen:** a hunter catches a grazer beside the river, and the label that says so is there by picture 180.
+
+### `send`: eight copies in the open world
+
+```sh
+code send 416 Yara $another
+take send "follow=camp tribe=4 zoom=0:24 speed=0:1,200:1,260:90 frames=600" --open-world --send "$dir/send.evo" $real
+```
+
+- **Seen:** blue is Yara's line, seed 1, sent at 6:56 into the open world, with the panel YARA'S LINE. From picture 260 on the clock runs ninety times as fast. The line dies out after 9:57, at picture 440. It is one of the fifteen that [the short on sending](Tools-capture-shorts-v0_3_0#from-evo) speaks of.
 
 **`two`: a child of two parents, an option.** Grazer 69 and grazer 80 stand near a fire, and grazer 94 is born from both. It needs `--bonds`, which only `kinetra_evo` has, not the version you download. Both parents look like everybody else: ring them, or nobody sees who they are.
 
@@ -274,7 +281,7 @@ The camera is the one of [the v0.2.0 video](Tools-capture-releases-v0_2_0#how-it
 
 The worlds of the film grow from creatures that were taught in Evo's schools, under the rules of the day. If anyone changes a lesson or a rule, another family comes out, and perhaps nobody digs a mine.
 
-So before filming, `footage.sh` runs checks that live the worlds without a window. Most follow the film's story: Ina's four children, the first night, the stone over the ford, the village, the sixth night, the grazer that the hand moves and the fire that its flood puts out, the fifty-seven, and the line that dies out. They read the takes from `shoot.sh` and see whether each event falls in the pictures that show it. Two more do the same for `stream` and `energy`. If one fails, nothing is filmed, and you are told to pick the scene again.
+So before filming, `footage.sh` runs checks that live the worlds without a window. Most follow the film's story: Ina's four children, the first night, the stone over the ford, the village, the sixth night, the grazer that the hand moves and the fire that its flood puts out, the fifty-seven, and the line that dies out. They read the takes from `shoot.sh` and see whether each event falls in the pictures that show it. Two more do the same for `stream` and `energy`. The shots of the other labs have no such check: `film-end-screen-clip` stops when the player does not die, and `film-riders-clip` when it loses its rider. If one fails, nothing is filmed, and you are told to pick the scene again.
 
 CI never runs these checks, not even on `main`. They judge a choice of scene and not the code. A red `main` because of a scene that nobody is filming yet would only be noise. The [impact table](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/verify/impact.md) names them only for a change to a version's folder or to the checks themselves. To run them by hand, in a `graphics` build, where they take less than a minute (in a `dev` build several minutes):
 
@@ -293,6 +300,7 @@ They prove what happens and when, not where it is on the screen. Only looking do
 | Add a shot | A `take` line in `shoot.sh`, with a `camera` line for the extra keys and a `world` line if it starts from a stored world, and a paragraph above |
 | Film the stream elsewhere | Its `world` line and the place, `at`, in its `take`; then run `kinetra_capture_release_stream`. Choose a moment that also holds a few seconds earlier and later, at a rock far from the walls, or the picture shows a black strip outside the world |
 | Pick the energy scene again | Its `world` line; then run `kinetra_capture_release_energy` |
+| Change a shot of another lab | Its scene in [film.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/src/scenes/film.cpp), or `dotio_end_screen` in [scenes.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/src/scenes/scenes.cpp) for Dotio |
 | Change a shot of Reversi | Its list of beats in [reversi.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/src/scenes/reversi.cpp) |
 | Change the camera | `camera.patch` for this film only; `director.patch` of v0.2.0, as [its page](Tools-capture-releases-v0_2_0#change-it) says, for both videos |
 

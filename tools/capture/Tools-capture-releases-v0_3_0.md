@@ -2,7 +2,7 @@
 
 Can one creature become a people? The film of version 0.3.0 asks that question and follows one family in Evo until it has an answer. After that it looks at what else is new. This page holds its script, says where every claim in it comes from, and names what is still open. How to film it is on [filming the v0.3.0 video](Tools-capture-releases-v0_3_0-filming).
 
-**This is the second script, and it has not been filmed yet.** The first cut was 5:50 long, showed Evo only, and was seen by the user on 30 December 2026: good enough, but too long-winded, and without the rest of the version. This one takes 3:32 with the voice, counted from its spoken lines. Four of its shots are new and still have to be made.
+**This is the second script, of the second draft cut.** The first cut was 5:50 long, showed Evo only, and was seen by the user on 30 December 2026: good enough, but too long-winded, and without the rest of the version. This one lasts 3:39 with the voice, and still has no music, title cards or thumbnail. The takes and how to make the cut are on the filming page.
 
 ## Table of contents
 
@@ -168,27 +168,37 @@ The film reads its lines from `script.py` in [the film's folder](https://github.
 
 ### The other labs
 
-**Skatepark, in WATCH: four riders between ramps and rails, one flying off a ramp.** (`skate`, new)
+**Skatepark, in WATCH: a rider in yellow rolls toward a small ramp, one in red farther on. The yellow one jumps.** (`skate`)
 
-> That's Evo. It isn't the only thing I made. This is new too: Skatepark.
+> That's Evo. It isn't the only thing I made.
 >
-> Nobody drew these riders a route. They rehearse every ride first. You only see the ones that went well.
-
-**A game of Reversi. LOOK INSIDE goes on, and every square the opponent could take gets a value. Then your own moves get theirs.** (`reversi-inside`)
-
-> And Reversi. Look inside your opponent, and see what it thought of its moves.
+> This one is new. Skatepark.
 >
 > *(1 s)*
 >
-> Then it does the same to your moves.
+> Nobody drew these riders a route. They rehearse every ride first. You only see the ones that went well.
 
-**Demo. Two crowds of two colors meet at one door, and a second door opens.** (`rush`, new)
+**A game of Reversi. LOOK INSIDE goes on: discs you can see through, with numbers, and a value on each square that was looked at.** (`reversi-inside`)
+
+> And this is Reversi. Look inside your opponent. The numbered discs are the moves it expects next.
+>
+> *(2 s)*
+
+**The view changes to your own moves.**
+
+> And this is what it would do in your place.
+
+**Demo. Two crowds of two colors squeeze past each other in one gap.** (`rush`)
 
 > The older labs have grown. Demo has a rush hour.
 
-**Dotio. The player dies, and the card that comes up plays the end again.** (`dotio-end`, new)
+**Dotio. The player dies, and the card that comes up plays the end again.** (`end`)
 
-> When you die in Dotio, you get your last five seconds again. In case you missed them.
+> When you die in Dotio, you get your last five seconds again.
+
+**On the card, the small player dies once more.**
+
+> In case you missed them.
 
 ### Your turn
 
@@ -202,7 +212,7 @@ The film reads its lines from `script.py` in [the film's folder](https://github.
 
 **She walks on for more than two seconds. Black.**
 
-The script speaks 420 words in 2 minutes and 4 seconds. The other minute and a half is silence and picture.
+The script speaks 425 words in 2 minutes and 6 seconds. The other minute and a half is silence and picture.
 
 ## What to judge
 
@@ -211,7 +221,7 @@ Change anything, [in the text itself](https://github.com/SMB-M87/Kinetra-Lab/edi
 - **The false ending.** The film pretends to be over after 1:23. That makes the sixth night hit harder, but a viewer may leave there.
 - **"Eight."** The hardest moment of the film has one word.
 - **"I'm not a monster."** It is the lightest joke of Evo's part, and it comes ten seconds after the film's last thought. Too soon?
-- **The other labs.** Four looks in 28 seconds is close to a list. If it drags, take out Demo first.
+- **The other labs.** Four looks in 35 seconds is close to a list. If it drags, take out Demo first.
 
 In a few places the picture is weaker than the words:
 
@@ -258,7 +268,7 @@ The user can turn each of these back.
 | Fifty-seven at minute 39, all from 942, all know mining | Parents followed back one by one | Counted by the author, twice, with two programs |
 | Nobody drowns; the fire goes out | [A flood](Evo-hand-flood) | A rule |
 | Nobody drew the riders a route; you only see rides that went well | [Riders](Skatepark-riders), [how they plan](Skatepark-riders-planning): a ride is tried out in thought first, and only one that went well is ridden | A rule |
-| What the opponent thought of its moves, and then of yours | [Look inside](Reversi-look-inside) | A rule |
+| The moves the opponent expects next, and what it would do in your place | [Look inside](Reversi-look-inside) | A rule |
 | Demo's rush hour | [Playing Demo](Demo-playing#rush-hour) | A rule |
 | Your last five seconds, after you die | [The killcam](Dotio-killcam) | A rule |
 
