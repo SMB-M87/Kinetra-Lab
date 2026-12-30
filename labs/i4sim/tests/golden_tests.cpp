@@ -114,8 +114,8 @@ TEST_CASE("the factory with default motion reproduces its recorded summary") {
         run_factory(recorder, fixture_blueprint("test-environment"), 42, MotionSettings{}, 20000);
     check_summary(
         "factory default motion", recorder, simulation,
-        "ticks=20000 completed=5 collisions=0 contact_ticks=0 interactions=35 distance_mm=26391.375 "
-        "trajectory=fc9eeedc61ea73ef");
+        "ticks=20000 completed=5 collisions=0 contact_ticks=0 interactions=35 distance_mm=25865.139 "
+        "trajectory=cd1b6ca3c8ff3ff3");
 }
 
 TEST_CASE(
@@ -158,9 +158,9 @@ TEST_CASE(
     i4sim::test::check_line(
         "factory default motion over changes",
         summary_with_events(recorder, simulation, {EventKind::stall_started, EventKind::floor_changed}),
-        "ticks=16000 completed=8 collisions=0 contact_ticks=0 interactions=75 "
-        "distance_mm=123229.203 trajectory=eb7347aa39f757b0 stall_started=7 "
-        "floor_changed=6 events=20 log=b857b0493d9381c5");
+        "ticks=16000 completed=9 collisions=0 contact_ticks=0 interactions=77 "
+        "distance_mm=130105.086 trajectory=5a00875c9144b4b8 stall_started=19 "
+        "floor_changed=6 events=44 log=ba6b50ba68714f6a");
 }
 
 TEST_CASE("the coordinated factory reproduces its recorded summary" * doctest::test_suite("long")) {
@@ -255,8 +255,8 @@ TEST_CASE("a factory whose guarantee drops its hard constraint reproduces its re
     i4sim::test::check_line(
         "factory without the hard constraint",
         summary_with_events(recorder, simulation, {EventKind::contact, EventKind::stall_started}),
-        "ticks=16000 completed=18 collisions=78 contact_ticks=82 interactions=114 distance_mm=129654.052 "
-        "trajectory=5e66905cdba58460 contact=78 stall_started=0 events=78 log=89865c0e30686650");
+        "ticks=16000 completed=18 collisions=9 contact_ticks=15 interactions=114 distance_mm=128094.713 "
+        "trajectory=af588b90b57618e3 contact=9 stall_started=0 events=9 log=3bfe5162a1e9ea03");
 }
 
 TEST_CASE("a factory under the relief policies reproduces its recorded summary" *

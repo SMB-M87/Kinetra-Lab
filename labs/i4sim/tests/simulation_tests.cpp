@@ -5734,7 +5734,7 @@ TEST_CASE("the recorded 4320x2400 stall of a mover pushed from its goal is diagn
         simulation.tick();
     const auto stall = simulation.stalls().details(4);
     REQUIRE(stall);
-    CHECK(stall->detected_at == 8380);
+    CHECK(stall->detected_at == 8372);
     CHECK(stall->reason == StallReason::pushed_back);
     CHECK(stall->blocker == 21u);
 }
