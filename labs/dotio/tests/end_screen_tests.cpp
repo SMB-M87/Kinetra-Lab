@@ -1106,3 +1106,118 @@ TEST_CASE(
             }
         }
 }
+
+namespace {
+
+struct CardParts {
+    std::vector<std::pair<kinetra::ui::Rect, std::string_view>> buttons, others;
+    kinetra::ui::Rect card, field, refusal;
+    float fresh_wanted{};
+};
+
+CardParts parts_of(kinetra::ui::EndScreen screen, kinetra::Vec2 size) {
+    namespace ui = kinetra::ui;
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = ui::default_theme();
+    ui::FrameState state;
+    const ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+    const ui::Rect area{{0, 0}, size};
+    dotio::show_killcam(screen, dotio::killcam_seconds);
+    dotio::fit_end_screen(screen, frame, area, true);
+    const auto layout = ui::end_screen_layout(frame, area, screen);
+    const auto launcher = dotio::launcher_layout(frame, area, screen);
+    const auto replays = dotio::replay_buttons_layout(frame, area, screen, launcher, true);
+    const auto seed = dotio::seed_entry_layout(frame, area, screen);
+    REQUIRE(seed);
+    CardParts parts;
+    parts.buttons = {{replays.list, dotio::replays_button_label},
+                     {replays.watch, dotio::watch_button_label},
+                     {launcher, dotio::launcher_label},
+                     {layout.action, "PLAY AGAIN"},
+                     {seed->fresh, dotio::new_button_label}};
+    parts.others = {{layout.title, "title"},
+                    {layout.badge, "badge"},
+                    {layout.subtitle, "subtitle"},
+                    {seed->control, dotio::seed_label},
+                    {seed->refusal, "refusal"}};
+    for (std::size_t index = 0; index < layout.sections.size(); ++index)
+        if (index != dotio::button_row_section(screen))
+            parts.others.emplace_back(layout.sections[index], "section");
+    parts.card = layout.card;
+    parts.field = seed->field;
+    parts.refusal = seed->refusal;
+    parts.fresh_wanted =
+        (ui::text_width(theme, ui::TextRole::body, dotio::new_button_label) + 4 * theme.metrics.padding) *
+        frame.scale();
+    return parts;
+}
+
+void check_apart_inside_card(const CardParts &parts) {
+    constexpr float slack = 0.01f;
+    auto all = parts.buttons;
+    all.insert(all.end(), parts.others.begin(), parts.others.end());
+    std::erase_if(all, [](const auto &part) { return part.first.size.x <= 0 || part.first.size.y <= 0; });
+    for (std::size_t index = 0; index < all.size(); ++index) {
+        const auto [rect, name] = all[index];
+        CAPTURE(name);
+        CHECK(rect.left() >= parts.card.left() - slack);
+        CHECK(rect.right() <= parts.card.right() + slack);
+        CHECK(rect.top() >= parts.card.top() - slack);
+        CHECK(rect.bottom() <= parts.card.bottom() + slack);
+        for (std::size_t other = index + 1; other < all.size(); ++other) {
+            const auto [next, next_name] = all[other];
+            CAPTURE(next_name);
+            CHECK_FALSE((rect.left() + slack < next.right() && next.left() + slack < rect.right() &&
+                         rect.top() + slack < next.bottom() && next.top() + slack < rect.bottom()));
+        }
+    }
+}
+
+}
+
+TEST_CASE(
+    "REPLAYS, WATCH, LAUNCHER, PLAY AGAIN and NEW all show on Dotio's card in an upright window that is "
+    "not tall, such as a phone's browser with its bars (#1918)") {
+    for (const kinetra::Vec2 size : {kinetra::Vec2{320, 480}, kinetra::Vec2{375, 553},
+                                     kinetra::Vec2{420, 600}, kinetra::Vec2{480, 640}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        const auto parts = parts_of(dotio::end_screen_of(counted_round(), {}, {}, 42u), size);
+        for (const auto &[rect, label] : parts.buttons) {
+            CAPTURE(label);
+            CHECK(rect.size.x > 0);
+            CHECK(rect.size.y > 0);
+        }
+        check_apart_inside_card(parts);
+    }
+}
+
+TEST_CASE("the seed's field, its refusal and NEW at its full width lie on nothing else of Dotio's card, with "
+          "and without the badge and the notes, on phones and desktops (#1918)") {
+    dotio::RoundEnd noted = counted_round();
+    noted.invulnerable_used = true;
+    for (const bool badge : {false, true})
+        for (const bool full : {false, true})
+            for (const bool refused : {false, true})
+                for (const kinetra::Vec2 size :
+                     {kinetra::Vec2{320, 568}, kinetra::Vec2{360, 640}, kinetra::Vec2{412, 915},
+                      kinetra::Vec2{568, 320}, kinetra::Vec2{800, 480}, kinetra::Vec2{1280, 800},
+                      kinetra::Vec2{1920, 1080}}) {
+                    CAPTURE(badge);
+                    CAPTURE(full);
+                    CAPTURE(refused);
+                    CAPTURE(size.x);
+                    dotio::RecordShown record;
+                    record.new_record = badge;
+                    record.save_failed = full;
+                    auto screen =
+                        dotio::end_screen_of(full ? noted : counted_round(), {}, record, 4294967295u);
+                    dotio::show_seed_refused(screen, refused);
+                    const auto parts = parts_of(screen, size);
+                    CHECK(parts.field.size.y > 0);
+                    CHECK((parts.refusal.size.y > 0) == refused);
+                    CHECK(parts.buttons.back().first.size.x == doctest::Approx(parts.fresh_wanted));
+                    check_apart_inside_card(parts);
+                }
+}

@@ -3352,6 +3352,93 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("by touch, in three window sizes, SEED starts nothing, its field takes a typed seed and NEW starts "
+          "a fresh maze on Dotio's end screen (#1918)") {
+    for (const kinetra::Vec2 viewport : {kinetra::Vec2{1280, 800}, {800, 480}, {320, 568}}) {
+        CAPTURE(viewport.x);
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        auto camera = end_camera();
+        camera.viewport = viewport;
+        SyntheticInput input;
+        const auto tap = [&](kinetra::Vec2 at) {
+            session->advance(end_frame, input.touch_tap(1, at).next_frame(), camera);
+            idle(*session, input, camera, 1);
+        };
+        to_open_card(*session, input, camera);
+        const auto entry = seed_entry(*session, camera);
+        tap({entry.control.left() + 2, entry.control.center().y});
+        REQUIRE_MESSAGE(session->end_screen(), "the label is no PLAY AGAIN");
+        CHECK(session->seed() == 42);
+        tap(entry.field.center());
+        REQUIRE_MESSAGE(session->end_screen(), "the field is no PLAY AGAIN");
+        session->advance(end_frame, input.type("7").next_frame(), camera);
+        const std::string typed(session->seed_text());
+        CHECK(typed.size() == 3);
+        tap(seed_entry(*session, camera).fresh.center());
+        REQUIRE_FALSE(session->end_screen());
+        CHECK(session->seed() != 42);
+        CHECK_MESSAGE(std::to_string(session->seed()) != typed, "NEW does not play the typed seed");
+        CHECK(session->request() == kinetra::SessionRequest::none);
+    }
+}
+
+TEST_CASE("NEW starts a fresh maze over a refused seed, and the next card of Dotio shows that maze's seed "
+          "without a refusal (#1918)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.type("12a").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE(seed_refused(*session));
+    session->advance(end_frame,
+                     input.move_to(seed_entry(*session, camera).fresh.center()).click().next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    const auto drawn = session->seed();
+    CHECK(drawn != 42);
+    to_open_card(*session, input, camera);
+    CHECK_FALSE(seed_refused(*session));
+    CHECK(session->seed_text() == std::to_string(drawn));
+}
+
+TEST_CASE(
+    "a press on NEW held from the lock of Dotio's end screen starts nothing, a new click does (#1918)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    idle(*session, input, camera, 5);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) <= 120);
+    input.move_to(seed_entry(*session, camera).fresh.center()).press_button(MouseButton::left);
+    idle(*session, input, camera, 60);
+    input.release_button(MouseButton::left);
+    idle(*session, input, camera, 2);
+    REQUIRE(session->end_screen());
+    CHECK(session->seed() == 42);
+    session->advance(end_frame, input.click().next_frame(), camera);
+    CHECK_FALSE(session->end_screen());
+    CHECK(session->seed() != 42);
+}
+
+TEST_CASE("turning the window while a seed is typed on Dotio's end screen keeps the entry and plays it "
+          "(#1918)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    camera.viewport = {568, 320};
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.type("12").next_frame(), camera);
+    camera.viewport = {320, 568};
+    session->advance(end_frame, input.next_frame(), camera);
+    session->advance(end_frame, input.type("34").next_frame(), camera);
+    CHECK(session->seed_text() == "1234");
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() == 1234);
+}
+
 TEST_CASE("no input reaches Dotio's world, camera or HUD behind the end screen (#1384)") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto &application = session->application();
