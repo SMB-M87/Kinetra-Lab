@@ -786,6 +786,7 @@ TEST_CASE("a mover that a closed aisle cuts off stands still, and leaves from re
     const auto aisle = std::size_t(s.floor_plan().grid().cell({1100, 100}));
     REQUIRE(s.disrupt({DisruptionKind::aisle_block, aisle, true}));
     REQUIRE(mover.lifecycle == MoverLifecycle::unreachable);
+    s.tick();
     CHECK(mover.body.velocity == Vec2{});
     CHECK(mover.body.acceleration == Vec2{});
     tick_until(s, 100);

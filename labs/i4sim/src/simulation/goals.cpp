@@ -29,8 +29,9 @@ void Goals::set(Mover &m, Vec2 target, std::vector<Vec2> route) {
     if (fleet.yields_to_cycle(fleet.index(m)))
         fleet.yields[fleet.index(m)].reset();
     m.destination = target;
-    start_route(m,
-                route.empty() ? plan_route(floor, fleet, motion, fleet.index(m), target) : std::move(route));
+    m.route.follow(route.empty() ? plan_route(floor, fleet, motion, fleet.index(m), target)
+                                 : std::move(route));
+    m.lifecycle = m.route.following() ? MoverLifecycle::moving : MoverLifecycle::unreachable;
     auto &tracking = fleet.progress[fleet.index(m)];
     tracking.replan = tracking.no_progress = 0;
     tracking.best_remaining = polyline_length(m.body.position, m.route.route());

@@ -73,7 +73,8 @@ PassingEnd factory_end(PassingOutcome outcome, PassingEnd cancelled, const Fleet
 void restore_route(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion, std::size_t id) {
     auto &m = fleet.movers[id];
     m.coordination.passing = false;
-    start_route(m, plan_route(floor, fleet, motion, id, m.destination));
+    m.route.follow(plan_route(floor, fleet, motion, id, m.destination));
+    m.lifecycle = m.route.following() ? MoverLifecycle::moving : MoverLifecycle::unreachable;
     auto &tracking = fleet.progress[id];
     tracking.no_progress = tracking.replan = 0;
     tracking.best_remaining = polyline_length(m.body.position, m.route.route());
