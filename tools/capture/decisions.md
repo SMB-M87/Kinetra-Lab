@@ -4,14 +4,15 @@ Choices about how the videos are made, with what they rest on. How the tools wor
 
 ## Kinetra's voice
 
-**Decided by the user on 2026-12-30: Kokoro, tuned** ([#721](https://github.com/SMB-M87/Kinetra-Lab/issues/721)). It is letter A of the comparison, the last row of the table below. The user decided in two steps, both in UTC:
+**The film of v0.3.0 speaks with letter B, Kokoro's `af_heart` untuned**, decided on 2026-12-30 ([#644](https://github.com/SMB-M87/Kinetra-Lab/issues/644)). Before that the user had chosen letter A, Kokoro tuned, the last row of the table below ([#721](https://github.com/SMB-M87/Kinetra-Lab/issues/721)). The steps, all in UTC:
 
 - **15:54, by ear and blind:** letter B, which is Kokoro's `af_heart` at speed 1 with no tuning.
 - **About 16:50, knowing which letter is which:** letter A instead. The user had then been told that B is the voice every video already had, also the rejected video of v0.3.0 whose voice was called monotone, and that A measured less flat.
+- **About 22:15, after the film's proof in both voices, side by side:** the user found it hard to choose, thought B the better one and left the choice open. The orchestrator decided on B, at B's pace, for the whole film; the user can turn it back. Whether later videos and shorts speak with A or B was not asked again.
 
-**The settings of the voice** stand under `kokoro-tuned` in `tools/capture/voices/candidates.json`: `af_heart` at speed 0.9, each sentence spoken on its own with 0.5 s between them, the style of row 30, and the voice's own melody made 1.3 times stronger. The lines of the comparison also have a pause, a speed and sometimes a stress of their own, set by hand. A new script gets the settings for free and that shaping only when somebody writes it.
+**The settings of the tuned voice** stand under `kokoro-tuned` in `tools/capture/voices/candidates.json`: `af_heart` at speed 0.9, each sentence spoken on its own with 0.5 s between them, the style of row 30, and the voice's own melody made 1.3 times stronger. The lines of the comparison also have a pause, a speed and sometimes a stress of their own, set by hand. A new script gets the settings for free and that shaping only when somebody writes it.
 
-**A film chooses this voice itself.** `speak.NARRATOR = kokoro_voice.kinetra()`, set where the film sets `speak.SCENES`, makes `tools/capture/releases/v0_2_0/speak.py` speak its lines with it; `kinetra(lines)` adds the film's own shaping. A film that sets nothing speaks as before, so the video and the shorts of v0.2.0 keep their voice and their kept recordings. On the comparison's lines the tuned voice takes about 30 % longer without shaping and 40 % with it, so a script is timed on the voice it is spoken with. Nobody has listened to it without the shaping yet; measured, its melody spreads almost as wide (4.51 against 4.72).
+**A film chooses the tuned voice itself.** `speak.NARRATOR = kokoro_voice.kinetra()`, set where the film sets `speak.SCENES`, makes `tools/capture/releases/v0_2_0/speak.py` speak its lines with it; `kinetra(lines)` adds the film's own shaping. A film that sets nothing speaks as before, so the video and the shorts of v0.2.0 keep their voice and their kept recordings. On the comparison's lines the tuned voice takes about 30 % longer without shaping and 40 % with it, so a script is timed on the voice it is spoken with. Nobody has listened to it without the shaping yet; measured, its melody spreads almost as wide (4.51 against 4.72).
 
 **No hosted voice.** On 2026-12-18 the direction was a voice designed with ElevenLabs or a service like it. The user turned that back on 2026-12-30: too much effort for too little, and no paid plan. No such voice was made or heard.
 
