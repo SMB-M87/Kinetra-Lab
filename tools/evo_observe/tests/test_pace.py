@@ -118,6 +118,30 @@ class PaceTests(unittest.TestCase):
                 pace.main([str(self.output)])
             path.write_bytes(cut)
 
+    def test_a_whole_last_line_counts_without_its_line_end(self):
+        write_seed(self.output, 1, [creature(0, "present", 1), creature(120, "died", 1)],
+                   [{"tick": 50, "kind": "camp_founded"}, {"tick": 100, "kind": "fire_lit"}],
+                   [{"seconds": 60.0, "role": "grazer", "living": 7}])
+        for path in (self.output / "seed-1").glob("*.jsonl"):
+            path.write_bytes(path.read_bytes().removesuffix(b"\n"))
+        printed = io.StringIO()
+        with redirect_stdout(printed):
+            self.assertEqual(pace.main([str(self.output)]), 0)
+        self.assertIn("| 1 | — | 5 s (gen 0) | 10 s (gen 0) | — | — | 7 | — | — | died out at 12 s |",
+                      printed.getvalue())
+
+    def test_a_seed_stopped_in_its_first_lines_is_a_row_without_steps(self):
+        write_seed(self.output, 1, [creature(0, "present", 1)], [{"tick": 50, "kind": "camp_founded"}], [])
+        write_seed(self.output, 2, [], [], [])
+        for name, start in (("lineage", b'{"tick":0,"ev'), ("events", b"{"), ("tribes", b"")):
+            (self.output / "seed-2" / f"{name}.jsonl").write_bytes(start)
+        printed = io.StringIO()
+        with redirect_stdout(printed):
+            self.assertEqual(pace.main([str(self.output)]), 0)
+        self.assertIn("| 1 | — | 5 s (gen 0) | — | — | — | — | — | — | 1 living, gen 0 |", printed.getvalue())
+        self.assertIn("| 2 | — | — | — | — | — | — | — | — | 0 living, gen 0 |", printed.getvalue())
+        self.assertIn("- CAMP: 1 of 2 seeds", printed.getvalue())
+
     def test_seeds_are_read_in_order_and_an_empty_output_fails(self):
         for seed in (10, 2):
             write_seed(self.output, seed, [creature(0, "present", 1)], [], [])

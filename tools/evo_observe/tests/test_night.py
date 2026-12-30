@@ -110,6 +110,19 @@ class NightTests(unittest.TestCase):
                 night.main([str(self.output)])
             path.write_bytes(cut)
 
+    def test_a_seed_stopped_in_its_first_lines_is_a_row_without_nights(self):
+        write_seed(self.output, 2, [creature(0, "present", 1), creature(250, "born", 2)], [])
+        write_seed(self.output, 5, [], [])
+        for name, start in (("lineage", b'{"tick":0,"ev'), ("events", b"{")):
+            (self.output / "seed-5" / f"{name}.jsonl").write_bytes(start)
+        printed = io.StringIO()
+        with redirect_stdout(printed):
+            self.assertEqual(night.main([str(self.output)]), 0)
+        self.assertIn("| 2 | — | — | no fire, 0 hunters: 1 at dusk, 0 caught, 2 at dawn | 2 living, gen 0 |",
+                      printed.getvalue())
+        self.assertIn("| 5 | — | — | — | 0 living, gen 0 |", printed.getvalue())
+        self.assertIn("- Died out: 0 of 2\n", printed.getvalue())
+
     def test_a_missing_directory_is_an_error(self):
         self.assertEqual(night.main([str(self.output / "absent")]), 2)
 
