@@ -326,8 +326,8 @@ TEST_CASE("an i4sim snapshot of an older version is refused by its version") {
 
     const auto state = pinned_state();
     const auto heading = state.substr(0, state.find('\n'));
-    for (const std::string older : {"i4sim-state 5", "i4sim-state 6", "i4sim-state 7", "i4sim-state 8",
-                                    "i4sim-state 9", "i4sim-state 10"}) {
+    for (const std::string older : {"i4sim-state 4", "i4sim-state 5", "i4sim-state 6", "i4sim-state 7",
+                                    "i4sim-state 8", "i4sim-state 9", "i4sim-state 10"}) {
         CAPTURE(older);
         auto changed = state;
         changed.replace(0, heading.size(), older);
