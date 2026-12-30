@@ -448,6 +448,38 @@ TEST_CASE("the seed field and NEW lie in the card's seed section, under its labe
     }
 }
 
+TEST_CASE("the seed field and NEW are as high as their text and its padding, clear of the lines above and "
+          "below (#1884)") {
+    using kinetra::ui::TextRole;
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    for (const kinetra::Vec2 size :
+         {kinetra::Vec2{1280, 800}, kinetra::Vec2{1280, 640}, kinetra::Vec2{1000, 800}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        auto screen = dotio::end_screen_of(counted_round(), {}, {}, 4u);
+        dotio::show_killcam(screen, dotio::killcam_seconds);
+        kinetra::ui::FrameState state;
+        const float scale = kinetra::DebugMenu::scale(size);
+        const kinetra::ui::Frame frame(none, theme, scale, state, nullptr);
+        const kinetra::ui::Rect area{{0, 0}, size};
+        dotio::fit_end_screen(screen, frame, area, true);
+        const auto layout = dotio::seed_entry_layout(frame, area, screen);
+        REQUIRE(layout);
+        const float padded =
+            (kinetra::ui::text_height(theme, TextRole::body) + theme.metrics.padding) * scale;
+        CHECK(layout->field.size.y >= padded);
+        CHECK(layout->fresh.size.y >= padded);
+        const auto section =
+            kinetra::ui::end_screen_layout(frame, area, screen).sections.at(*dotio::seed_section(screen));
+        const float line = kinetra::ui::text_height(theme, TextRole::small) * scale;
+        CHECK(layout->row.top() >= section.top() + line + scale);
+        CHECK(layout->tip.y >= layout->row.bottom() + scale);
+        CHECK(layout->tip.y + line <= section.bottom() + 0.01f);
+    }
+}
+
 TEST_CASE(
     "LAUNCHER stands left of PLAY AGAIN inside the card, with room for its label, on any window (#1056)") {
     kinetra::SyntheticInput synthetic;
