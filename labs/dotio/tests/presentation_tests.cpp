@@ -3068,6 +3068,30 @@ TEST_CASE("Enter, Space and Escape work on Dotio's end screen while the pointer 
 }
 
 TEST_CASE(
+    "NEW on Dotio's end screen takes a click where it lies over the hidden debug menu in a small window "
+    "(#1900)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    camera.viewport = {800, 480};
+    SyntheticInput input;
+    session->advance(end_frame, input.press(Key::shift).tap(Key::control).next_frame(), camera);
+    input.release(Key::shift);
+    to_open_card(*session, input, camera);
+    REQUIRE(session->application().debug);
+    kinetra::DebugMenu menu;
+    menu.screen_origin = kinetra::SettingsOverlay::debug_menu_origin;
+    const auto panel = menu.panel_rect(camera.viewport, session->debug_rows().size());
+    const auto fresh = seed_entry(*session, camera).fresh;
+    const kinetra::Vec2 both{fresh.left() + 4, (fresh.top() + panel.bottom()) / 2};
+    REQUIRE(fresh.contains(both));
+    REQUIRE(panel.contains(both));
+    session->advance(end_frame, input.move_to(both).click().next_frame(), camera);
+    CHECK_FALSE(session->end_screen());
+    CHECK_FALSE(session->application().simulation().round_over());
+    CHECK(session->seed() != 42);
+}
+
+TEST_CASE(
     "a number half typed in the debug menu when Dotio's round ends keeps Enter from the end screen until "
     "the pointer leaves its row (#1886)") {
     auto session = dotio::create_session(42, dotio::default_difficulty);

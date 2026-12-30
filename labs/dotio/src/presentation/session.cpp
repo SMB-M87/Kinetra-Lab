@@ -154,6 +154,7 @@ class DotioSession final : public Session {
     std::uint64_t round_resets_{};
     ui::TextFieldState seed_field_;
     bool seed_refused_{};
+    ui::Rect new_button_;
     dotio::Killcam killcam_;
     kinetra::Camera2D killcam_live_;
     dotio::ReplayRecorder replay_recorder_;
@@ -403,7 +404,8 @@ class DotioSession final : public Session {
     kinetra::Input end_screen_input(const kinetra::Input &pointer, bool modal, bool captured) const {
         if (modal)
             return idle_input(pointer);
-        const kinetra::Input taken = captured ? keys_only(pointer) : pointer;
+        const bool menu_has_pointer = captured && !new_button_.contains(pointer.mouse);
+        const kinetra::Input taken = menu_has_pointer ? keys_only(pointer) : pointer;
         return menu_.keys_captured() ? kinetra::without_keys(taken) : taken;
     }
     void take(EndChoice choice) {
@@ -430,6 +432,7 @@ class DotioSession final : public Session {
         application_.run_factor = 1;
         slowdown_ = end_slowdown(accessibility_->calm);
         end_screen_.reset();
+        new_button_ = {};
         killcam_.clear();
         feedback_.clear();
         drop_ghost();
@@ -469,6 +472,7 @@ class DotioSession final : public Session {
     EndChoice end_screen_frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
         dotio::fit_end_screen(*end_screen_, frame, area, last_replay_.has_value());
         const auto rects = seed_rects(frame, area);
+        new_button_ = rects ? rects->fresh : ui::Rect{};
         const auto actions = kinetra::ui_actions(frame.input());
         const kinetra::Vec2 pointer = actions.point.position;
         const bool typing = rects && seed_field_.focused;
