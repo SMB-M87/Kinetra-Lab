@@ -1,8 +1,7 @@
-import os, wave
+import wave
 import numpy as np
-from pathlib import Path
-SR=48000; LEN=30.1; N=int(SR*LEN); F=1/30
-os.chdir(os.environ['PROOF_WORK'])
+from timeline import FOLDER, HITS, LINES, MARKS, SECONDS as LEN, SHOTS, at
+SR=48000; N=round(SR*LEN); F=1/30
 rng=np.random.default_rng(3)
 music=np.zeros((N,2)); fx=np.zeros((N,2)); voice=np.zeros(N)
 def t_(d): return np.arange(int(d*SR))/SR
@@ -44,7 +43,7 @@ def pad(ms,d):
 def bell(m,d=1.6): t=t_(d); return (np.sin(2*np.pi*hz(m)*t+1.6*np.sin(2*np.pi*hz(m)*3.5*t)*np.exp(-t*9)))*np.exp(-t*3.2)*.3
 def whoosh(d,lo,hi):
     x=rng.normal(size=int(d*SR)); t=t_(d); a,b=band(x,200,lo),band(x,lo,hi); m=t/d; return ((1-m)*a+m*b*1.4)*np.sin(np.pi*m)**2*.55
-T=dict(freeze=117*F,rew=178*F,t1=202*F,t2=250*F,t3=301*F,t4=346*F,mont=422*F,grid=510*F,six=609*F,worlds=705*F,title=777*F)
+T=dict(freeze=at('freeze'),rew=at('rew'),t1=at('t1'),t2=at('t2'),t3=at('t3'),t4=at('t4'),mont=at('f0'),grid=at('grid'),six=at('six'),worlds=at('w0'),title=at('title'))
 B=11*F
 op=np.zeros((N,2))
 for k,(root,ch) in enumerate([(45,(57,60,64,71)),(41,(57,60,65,72))]):
@@ -54,15 +53,15 @@ arp=[69,76,72,76,69,76,72,79,69,77,72,77,72,81,77,84]
 for i,m in enumerate(arp): put(op,pluck(m-0,.8,.4),.1+i*.32,.30,(-1)**i*.35)
 for i in range(6): put(op,kick(),.1+i*.64,.35)
 put(op,whoosh(1.2,900,4200),.1,.35); put(op,whoosh(1.4,700,5000),1.0,.45)
+stop=T['freeze']
 put(op,bell(88),3.35,.35); put(op,bell(93),3.55,.28)
-i0,i1=int(3.72*SR),int(4.25*SR); seg=op[i0:i1].copy(); n=len(seg); pos=np.cumsum(np.linspace(1,0,n)**1.1)
+i0,i1=int((stop-.18)*SR),int((stop+.35)*SR); seg=op[i0:i1].copy(); n=len(seg); pos=np.cumsum(np.linspace(1,0,n)**1.1)
 for c in (0,1): op[i0:i1,c]=np.interp(pos,np.arange(n),seg[:,c])*np.linspace(1,.6,n)
 op[i1:]=0
 music+=op
 t=t_(.8); w=np.sin(2*np.pi*(500*t+1500*t*t))*.12+band(rng.normal(size=len(t)),1200,6000)*.16; w*=(.6+.4*np.sign(np.sin(2*np.pi*22*t)))*np.minimum(1,(.8-t)*30); put(fx,w,T['rew'],1)
-hits=dict(t1=.63,t2=.63,t3=.93,t4=1.1)
-for j,(k,h) in enumerate(hits.items()):
-    s=T[k]; put(fx,np.exp(-t_(.03)*160)*np.sin(2*np.pi*1800*t_(.03)),s,.5)
+for j,k in enumerate(('t1','t2','t3','t4')):
+    s=T[k]; h=HITS[k]*F; put(fx,np.exp(-t_(.03)*160)*np.sin(2*np.pi*1800*t_(.03)),s,.5)
     for q,m in enumerate((57+j,60+j,64+j)): put(music,pluck(m,.35,.3),s+.12+q*.2,.6,(q-1)*.3)
     put(fx,thud(),s+h,1.0)
     if k!='t4': put(music,pluck(45+j,.5,.2),s+h+.25,.6)
@@ -81,25 +80,32 @@ for t in range(33):
     put(fx,thud(),at+.35,.16,(t%7-3)*.25)
 e=T['mont']+17*B
 put(music,power(45,1.3),e,.5); put(music,crash(),e,.6); put(music,kick(),e,.9)
-for q in range(5): put(fx,thud(),T['six']+1.55+[0,.09,.17,.3,.42][q],.75,(q-2)*.2)
+for q in range(5): put(fx,thud(),T['six']+HITS['six']*F+.017+[0,.09,.17,.3,.42][q],.75,(q-2)*.2)
+beat=SHOTS['w0']*F
 for q in range(3):
-    s=T['worlds']+q*.8; m=[45,48,43][q]
-    put(music,kick(),s,.9); put(music,power(m,.62),s,.45); put(music,bass(m-12,.6),s,.6); put(music,snare(),s+.4,.4)
+    s=T['worlds']+q*beat; m=[45,48,43][q]
+    put(music,kick(),s,.9); put(music,power(m,beat-.18),s,.45); put(music,bass(m-12,beat-.2),s,.6); put(music,snare(),s+beat/2,.4)
 put(fx,whoosh(.5,800,6000),T['title']-.45,.6)
 s=T['title']; put(music,kick(),s,1.1); put(music,crash(),s,.8); put(music,pad((57,64,69,76),4.0),s,1.6); put(music,power(45,2.6),s,.28)
-for i,m in enumerate((69,76,72,81)): put(music,pluck(m,1.2,.5),s+1.75+i*.24,.5,(-1)**i*.3)
-put(music,bell(88,1.6),s+2.7,.4)
-V=[('a',.35),('b',3.0),('c',117*F+.35),('t1',T['t1']+.05),('t2',T['t2']+.03),('t3',T['t3']+.08),('t4',T['t4']+1.25),('m1',T['mont']+.3),('m2',T['grid']-.35),('m3',T['six']+.12),('m4',T['six']+2.15),('k1',T['worlds']+.1),('k2',T['title']+.25)]
+for i,m in enumerate((69,76,72,81)): put(music,pluck(m,1.2,.5),s+MARKS['bells']+i*.24,.5,(-1)**i*.3)
+put(music,bell(88,1.6),s+MARKS['bells']+.95,.4)
 env=np.zeros(N)
-for k,at in V:
-    with wave.open(f'v/{k}.wav') as wv: x=np.frombuffer(wv.readframes(wv.getnframes()),'<i2')/32768; r=wv.getframerate()
-    x=np.interp(np.arange(int(len(x)*SR/r))*r/SR,np.arange(len(x)),x); x=x/np.sqrt(np.mean(x**2))*.115
+def level(x,r):
+    n=r//100; e=[np.sqrt(np.mean(x[i:i+n]**2)) for i in range(0,len(x),n)]; keep=np.ones(len(x),bool); run=0
+    for i,v in enumerate(e+[1]):
+        if v<.01: run+=1; continue
+        if run>=40: keep[(i-run)*n:i*n]=False
+        run=0
+    return np.sqrt(np.mean(x[keep]**2))
+for k,start in LINES.items():
+    with wave.open(str(FOLDER/'v'/f'{k}.wav')) as wv: x=np.frombuffer(wv.readframes(wv.getnframes()),'<i2')/32768; r=wv.getframerate()
+    loud=level(x,r); x=np.interp(np.arange(int(len(x)*SR/r))*r/SR,np.arange(len(x)),x)/loud*.115
     x=np.tanh(x*1.5)/1.25+band(x,2500)*.25
-    put(voice,x,at); i=int((at-.06)*SR); env[max(0,i):i+len(x)+int(.12*SR)]=1
+    put(voice,x,start); i=int((start-.06)*SR); env[max(0,i):i+len(x)+int(.12*SR)]=1
 k=int(.09*SR); env=np.convolve(env,np.ones(k)/k,'same')
 duck=1-.62*env
 mix=music*duck[:,None]*.62+fx*(1-.3*env)[:,None]*.7+voice[:,None]*1.25
-mix[int(29.2*SR):]*=np.linspace(1,0,N-int(29.2*SR))[:,None]
+out=int((LEN-.9)*SR); mix[out:]*=np.linspace(1,0,N-out)[:,None]
 mix=np.tanh(mix*.9)
-with wave.open('mix.wav','wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(mix,-1,1)*32000).astype('<i2').tobytes())
+with wave.open(str(FOLDER/'mix.wav'),'wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(mix,-1,1)*32000).astype('<i2').tobytes())
 print('peak',abs(mix).max())

@@ -1,12 +1,38 @@
-import os, sys, wave
+import sys
+import wave
+from array import array
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[3]))
-from speech import kokoro_synthesizer, write_wav
-V=Path(os.environ['PROOF_VOICE']); O=Path(os.environ['PROOF_WORK'])/'v'; O.mkdir(parents=True,exist_ok=True)
-sp=kokoro_synthesizer(V/'kokoro-v1.0.onnx',V/'voices-v1.0.bin','af_heart')
-L=dict(a="Watch this.",b="Effortless.",c="That... was take five.",t1="Take one.",t2="Take two. Same mistake.",t3="Three.",t4="Oh, I liked four.",
- m1="They practice where you can't see them.",m2="In one minute, these four riders fell thirty-three times.",m3="You were never supposed to see this.",m4="You're welcome.",
- k1="I'm Kinetra. I run these worlds.",k2="And I hide things from you.")
-for k,t in L.items():
-    write_wav(O/f'{k}.wav',*sp(t,1.0))
-    with wave.open(str(O/f'{k}.wav')) as w: print(k,round(w.getnframes()/w.getframerate(),2),t)
+
+from timeline import FOLDER, NAME, SHAPED, TEXT, VOICE
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from speech import kokoro_synthesizer, write_wav  # noqa: E402
+
+
+def speaker(shaped: bool):
+    if NAME == "b":
+        speak = kokoro_synthesizer(VOICE / "kokoro-v1.0.onnx", VOICE / "voices-v1.0.bin", "af_heart")
+        return lambda text: speak(text, 1.0)
+    from kokoro_voice import KokoroVoice, kinetra
+    settings = kinetra({TEXT[key]: segments for key, segments in SHAPED.items()} if shaped else None)
+    voice = KokoroVoice(VOICE)
+
+    def say(text: str) -> tuple[array, int]:
+        samples, rate = voice.speak(text, settings)
+        return array("h", (samples.clip(-1.0, 1.0) * 32767).astype("<i2").tobytes()), rate
+
+    return say
+
+
+def speak_all(folder: Path, shaped: bool) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    speak = speaker(shaped)
+    for key, text in TEXT.items():
+        write_wav(folder / f"{key}.wav", *speak(text))
+        with wave.open(str(folder / f"{key}.wav")) as line:
+            print(f"{key:3} {line.getnframes() / line.getframerate():5.2f} s  {text}")
+
+
+speak_all(FOLDER / "v", True)
+if NAME != "b":
+    speak_all(FOLDER / "plain", False)
