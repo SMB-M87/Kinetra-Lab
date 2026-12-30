@@ -2,7 +2,7 @@
 
 Can one creature become a people? The film of version 0.3.0 asks that question and follows one family in Evo until it has an answer. After that it looks at what else is new. This page holds its script, says where every claim in it comes from, and names what is still open. How to film it is on [filming the v0.3.0 video](Tools-capture-releases-v0_3_0-filming).
 
-**This is the second script, of the second draft cut.** The first cut was 5:50 long, showed Evo only, and was seen by the user on 30 December 2026: good enough, but too long-winded, and without the rest of the version. This one lasts 3:39 with the voice, and still has no music, title cards or thumbnail. The takes and how to make the cut are on the filming page.
+**This is the second script, of the second draft cut.** The first cut was 5:50 long, showed Evo only, and was seen by the user on 30 December 2026: good enough, but too long-winded, and without the rest of the version. This one lasts 3:44 with the voice, and still has no music, title cards or thumbnail. The takes and how to make the cut are on the filming page.
 
 ## Table of contents
 
@@ -50,7 +50,7 @@ The film reads its lines from `script.py` in [the film's folder](https://github.
 >
 > It gets a copy of her brain. With small mistakes. The mistakes are the whole idea.
 
-**The clock starts to run faster. More children, and children of children. Then the name INA is gone.**
+**A jump, to her last seconds. More of them stand around her. Then the name INA is gone.**
 
 > She has four children. And then her ninety seconds are up.
 
@@ -136,7 +136,7 @@ The film reads its lines from `script.py` in [the film's folder](https://github.
 
 > More than nine hundred have lived here. Eight are left.
 
-**Another child.**
+**A jump, to its next child.**
 
 > Number nine hundred and forty-two spent most of its life in that night.
 
@@ -148,14 +148,20 @@ The film reads its lines from `script.py` in [the film's folder](https://github.
 
 > *(5 s)*
 >
-> Nine minutes later there are fifty-seven. So I looked up their parents. And the parents of their parents.
+> Nine minutes later there are fifty-seven.
+
+**A drawing. Fifty-seven dots in a row, and from each a line climbs to its parent, and on to the parent of that one.** (`tree`)
+
+> So I looked up their parents. And the parents of their parents.
 >
-> *(1 s)*
->
+> *(2 s)*
+
+**The lines meet in one dot, GRAZER 942. From there the whole tree lights up.**
+
 > All fifty-seven come from that one.
->
-> *(1.5 s)*
->
+
+**Back in the world, where it is getting dark again.** (`after`)
+
 > I thought a people starts once. It has to keep starting.
 
 **A grazer is picked up and put down elsewhere. Then water rises over a camp, and its fire is out.** (`hand`)
@@ -164,11 +170,11 @@ The film reads its lines from `script.py` in [the film's folder](https://github.
 >
 > *(1 s)*
 >
-> Nobody gets hurt. I'm not a monster.
+> Nobody drowns. I'm not a monster.
 
 ### The other labs
 
-**Skatepark, in WATCH: a rider in yellow rolls toward a small ramp, one in red farther on. The yellow one jumps.** (`skate`)
+**Skatepark, in WATCH: a rider in yellow rolls toward a small ramp, one in red farther on. The yellow one jumps. Later it clears a wall and a box in one leap.** (`skate`)
 
 > That's Evo. It isn't the only thing I made.
 >
@@ -212,7 +218,7 @@ The film reads its lines from `script.py` in [the film's folder](https://github.
 
 **She walks on for more than two seconds. Black.**
 
-The script speaks 425 words in 2 minutes and 6 seconds. The other minute and a half is silence and picture.
+The script speaks 424 words in 2 minutes and 6 seconds. The rest, more than a minute and a half, is silence and picture.
 
 ## What to judge
 
@@ -220,8 +226,9 @@ Change anything, [in the text itself](https://github.com/SMB-M87/Kinetra-Lab/edi
 
 - **The false ending.** The film pretends to be over after 1:23. That makes the sixth night hit harder, but a viewer may leave there.
 - **"Eight."** The hardest moment of the film has one word.
-- **"I'm not a monster."** It is the lightest joke of Evo's part, and it comes ten seconds after the film's last thought. Too soon?
-- **The other labs.** Four looks in 35 seconds is close to a list. If it drags, take out Demo first.
+- **"I'm not a monster."** It is the lightest joke of Evo's part, and it comes eight seconds after the film's last thought. Too soon?
+- **The family tree.** It is the only picture that is drawn. Without it, the turn of the film has only the voice as its proof.
+- **The other labs.** Four looks in 34 seconds is close to a list. If it drags, take out Demo first.
 
 In a few places the picture is weaker than the words:
 
@@ -239,11 +246,12 @@ The user can turn each of these back.
 2. **The river left the film,** with the drawing of the hundred families. It is a second idea, and it has [a short of its own](Tools-capture-shorts-v0_3_0#from-the-films-own-world). Without it the story still runs from Ina to the fifty-seven.
 3. **So did CINEMA and the creature that is sent to the open world.** They made the last chapter a list. Sending is [a short](Tools-capture-shorts-v0_3_0#from-evo) too.
 4. **Four other labs came in:** Skatepark and Reversi because they are new, Demo and Dotio because a new thing in each shows itself in five seconds. I4sim is named in [the text of the version](Releases-v0.3.0) only: what is new there, drawing a factory and breaking it, takes longer than that to understand.
+5. **A family tree is drawn** for "all fifty-seven come from that one". Someone who saw the cut without knowing the project could not see that in the world itself. The drawing holds nothing but the births of that hour.
 
 **On 29 December 2026:**
 
-5. **The option of two parents left the film.** The version you download has no switch for it: only `kinetra_evo` has, a program you build yourself. It is now the idea for [a short](Tools-capture-shorts-v0_3_0#from-evo), which has to say so.
-6. **"At the end of the hour I looked again" was cut.** The film has one turn, and a second proof after it weakens the first.
+6. **The option of two parents left the film.** The version you download has no switch for it: only `kinetra_evo` has, a program you build yourself. It is now the idea for [a short](Tools-capture-shorts-v0_3_0#from-evo), which has to say so.
+7. **"At the end of the hour I looked again" was cut.** The film has one turn, and a second proof after it weakens the first.
 
 ## Where the facts come from
 
@@ -265,7 +273,7 @@ The user can turn each of these back.
 | Four fires; the last one out three seconds before dawn | 29:57.4 | Counted by the author |
 | More than nine hundred have lived | 926 until minute 30, Ina included | Counted by the author |
 | 942 has children after that night and dies at ninety seconds | Children at 30:00.8, 30:01.0, 30:06.6 and 30:19.1; death at 30:21.5. An earlier child, born at 29:02.5, is one of the eight as well, but nobody at minute 39 comes from it | Counted by the author |
-| Fifty-seven at minute 39, all from 942, all know mining | Parents followed back one by one | Counted by the author, twice, with two programs |
+| Fifty-seven at minute 39, all from 942, all know mining | Parents followed back one by one | Counted by the author, twice, with two programs. The tree is drawn from the same records, and a check before filming compares it with the game |
 | Nobody drowns; the fire goes out | [A flood](Evo-hand-flood) | A rule |
 | Nobody drew the riders a route; you only see rides that went well | [Riders](Skatepark-riders), [how they plan](Skatepark-riders-planning): a ride is tried out in thought first, and only one that went well is ridden | A rule |
 | The moves the opponent expects next, and what it would do in your place | [Look inside](Reversi-look-inside) | A rule |

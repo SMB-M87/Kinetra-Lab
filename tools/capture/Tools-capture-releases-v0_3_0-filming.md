@@ -123,7 +123,13 @@ take after "follow=point at=-10,-5 zoom=0:44,1050:44,1184:10,1420:10,2300:14 spe
 ```
 
 - **Seen:** the last seconds of the night, then children at pictures 334, 340, 508 and 883. 942 dies at 955, and the camera stays for three seconds. Then more than eight minutes pass in thirteen seconds. From 1486 to 1759 the world almost stands still, with 57 alive. At 1760 night falls, and the count in the film's data jumps to 65: those are the same 57 and eight hunters.
-- **Carries:** *Again*, all of it. Say "fifty-seven" while they are 57.
+- **Carries:** *Again*, all but the drawing. Say "fifty-seven" while they are 57.
+
+### `tree`: a drawing
+
+- **Seen:** the fifty-seven of minute 39 in a row. From picture 30 on, lines climb to the births of their parents, and in picture 168 the last one reaches grazer 942. From there the tree lights up again, down to all fifty-seven by picture 216. Height is time: the row is minute 39, and the top is 28:51.
+- **From:** `tree.py` draws it from `tree.json`: the living at tick 140400 and everyone they descend from, 110 creatures. It is the lineage of the film's hour, [as you can count it yourself](#count-it-yourself).
+- **Carries:** "So I looked up their parents" up to "All fifty-seven come from that one".
 
 ### `hand`: pick one up, then flood a camp
 
@@ -150,7 +156,7 @@ Four shots are filmed by [the capture tool](Tools-capture-scenes), because Evo's
 
 | Shot | Scene | Seen |
 | --- | --- | --- |
-| `skate` | `film-riders-clip` | Skatepark in [WATCH](Skatepark-watch), from its first second, with the drone behind rider 1. That one jumps off a small ramp at picture 85 and later rides up the bank beside a rider in red |
+| `skate` | `film-riders-clip` | Skatepark in [WATCH](Skatepark-watch), from its first second, with the drone behind rider 1. That one jumps off a small ramp at picture 85. At 245 the scene skips to half a minute into the ride, where the rider comes down the bank backwards, clears the wall and a box in one leap, and lands |
 | `reversi-inside` | `reversi-inside-clip` | A game against STRATEGIST. LOOK INSIDE goes on at picture 30, your own moves are judged from 165, and SOLVER gives a hint from 300, which the film leaves out |
 | `rush` | `film-rush-hour-clip` | Demo's RUSH HOUR from its eleventh second. The door turns green at picture 30, and the crowds pass each other in the gap |
 | `end` | `film-end-screen-clip` | Dotio, a second and a half before the player dies. The card is there from about picture 100, and its killcam starts to play. It is filmed at 1280 by 720 and enlarged, or the card is too small to read |
@@ -281,7 +287,7 @@ The camera is the one of [the v0.2.0 video](Tools-capture-releases-v0_2_0#how-it
 
 The worlds of the film grow from creatures that were taught in Evo's schools, under the rules of the day. If anyone changes a lesson or a rule, another family comes out, and perhaps nobody digs a mine.
 
-So before filming, `footage.sh` runs checks that live the worlds without a window. Most follow the film's story: Ina's four children, the first night, the stone over the ford, the village, the sixth night, the grazer that the hand moves and the fire that its flood puts out, the fifty-seven, and the line that dies out. They read the takes from `shoot.sh` and see whether each event falls in the pictures that show it. Two more do the same for `stream` and `energy`. The shots of the other labs have no such check: `film-end-screen-clip` stops when the player does not die, and `film-riders-clip` when it loses its rider. If one fails, nothing is filmed, and you are told to pick the scene again.
+So before filming, `footage.sh` runs checks that live the worlds without a window. Most follow the film's story: Ina's four children, the first night, the stone over the ford, the village, the sixth night, the grazer that the hand moves and the fire that its flood puts out, the fifty-seven and their family tree, and the line that dies out. They read the takes from `shoot.sh` and see whether each event falls in the pictures that show it. Two more do the same for `stream` and `energy`. The shots of the other labs have no such check: `film-end-screen-clip` stops when the player does not die, and `film-riders-clip` when it loses its rider. If one fails, nothing is filmed, and you are told to pick the scene again.
 
 CI never runs these checks, not even on `main`. They judge a choice of scene and not the code. A red `main` because of a scene that nobody is filming yet would only be noise. The [impact table](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/verify/impact.md) names them only for a change to a version's folder or to the checks themselves. To run them by hand, in a `graphics` build, where they take less than a minute (in a `dev` build several minutes):
 
