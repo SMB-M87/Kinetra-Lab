@@ -81,6 +81,7 @@ class Stage {
     void film() { frame_steps_ = film_steps_per_frame; }
     void record(int frames, const FrameScript &script);
     void record_until(int limit, const FrameScript &script, const std::function<bool()> &done);
+    void record_drawn(int frames, const FrameScript &draw);
     void record_scene(evo::World world, std::uint64_t seconds, const evo::SceneChoice &wanted);
     int frames_per_second() const { return steps_per_second / frame_steps_; }
     void write_frame() const;

@@ -1,3 +1,4 @@
+#include "capture/scenes/film_takes.h"
 #include "capture/scenes/scenes.h"
 #include "capture/stage.h"
 #include "capture/walkthrough/canvas.h"
@@ -35,6 +36,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -119,6 +121,7 @@ struct Take {
         const std::vector<std::string> name{scene};
         capture::select_scenes(name).at(0)->script(stage);
     }
+    explicit Take(const capture::Scene &scene) { scene.script(stage); }
     ~Take() {
         std::error_code ignored;
         std::filesystem::remove_all(output, ignored);
@@ -505,4 +508,29 @@ TEST_CASE("the film's end screen in Dotio is the same last fight as the clip's, 
         most = std::max(most, same);
     }
     CHECK(most == static_cast<int>(clip.size()));
+}
+
+TEST_CASE("the film's drawn takes run to their end, move, and are the same again (#644)") {
+    struct Length {
+        std::string_view scene;
+        int pictures;
+    };
+    const std::array lengths{Length{"film-wrong-guess-clip", 510}, Length{"film-chase-clip", 450},
+                             Length{"film-closed-machine-clip", 600}};
+    const auto scenes = capture::film_takes();
+    REQUIRE(scenes.size() == lengths.size());
+    for (std::size_t at = 0; at < scenes.size(); ++at) {
+        CAPTURE(scenes[at].name);
+        CHECK(scenes[at].name == lengths[at].scene);
+        const auto shown = [&] {
+            const Take film(scenes[at]);
+            CHECK(std::stoi(film.file("framerate")) == 30);
+            CHECK(film.pictures() == lengths[at].pictures);
+            return std::array{film.picture(1), film.picture(film.pictures() / 2),
+                              film.picture(film.pictures())};
+        };
+        const auto first = shown();
+        CHECK(first.front() != first.back());
+        CHECK(shown() == first);
+    }
 }
