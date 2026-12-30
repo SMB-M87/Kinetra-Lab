@@ -739,6 +739,17 @@ MotionSettings guaranteed_motion() {
     return settings;
 }
 
+Blueprint one_lane() {
+    Blueprint floor;
+    floor.name = "one lane";
+    floor.cell_size = {200, 200};
+    floor.dimension = {1600, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.movers = {{"mover", Model::apm4220, {40, 40}}};
+    return floor;
+}
+
 void tick_until(Simulation &s, std::uint64_t ticks) {
     while (s.ticks() < ticks)
         s.tick();
@@ -768,14 +779,7 @@ TEST_CASE("a mover whose closed aisle opens again does not drive into a broken m
 }
 
 TEST_CASE("a mover that a closed aisle cuts off stands still, and leaves from rest when it opens (#1781)") {
-    Blueprint floor;
-    floor.name = "one lane";
-    floor.cell_size = {200, 200};
-    floor.dimension = {1600, 200};
-    floor.mover_max_extent = 155;
-    floor.producer_max_queue = 2;
-    floor.movers = {{"mover", Model::apm4220, {40, 40}}};
-    Simulation s(floor, 3);
+    Simulation s(one_lane(), 3);
     s.set_workload(false);
     s.configure_motion(guaranteed_motion());
     s.run();
@@ -799,17 +803,6 @@ TEST_CASE("a mover that a closed aisle cuts off stands still, and leaves from re
 }
 
 namespace {
-Blueprint one_lane() {
-    Blueprint floor;
-    floor.name = "one lane";
-    floor.cell_size = {200, 200};
-    floor.dimension = {1600, 200};
-    floor.mover_max_extent = 155;
-    floor.producer_max_queue = 2;
-    floor.movers = {{"mover", Model::apm4220, {40, 40}}};
-    return floor;
-}
-
 Simulation driving_down_the_lane(const MotionSettings &settings) {
     Simulation s(one_lane(), 3);
     s.set_workload(false);
