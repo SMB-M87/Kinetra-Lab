@@ -80,6 +80,16 @@ kinetra::Input idle_input(const kinetra::Input &input) {
     return idle;
 }
 
+kinetra::Input keys_only(const kinetra::Input &input) {
+    kinetra::Input keys = idle_input(input);
+    keys.held = input.held;
+    keys.pressed = input.pressed;
+    keys.other_pressed = input.other_pressed;
+    keys.text = input.text;
+    keys.focus_lost = input.focus_lost;
+    return keys;
+}
+
 kinetra_lab::SavedSet saved_of(const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     return guide && guide->settings ? guide->settings->which() : kinetra_lab::SavedSet{};
 }
@@ -391,9 +401,10 @@ class DotioSession final : public Session {
         return shown;
     }
     kinetra::Input end_screen_input(const kinetra::Input &pointer, bool modal, bool captured) const {
-        if (modal || captured)
+        if (modal)
             return idle_input(pointer);
-        return menu_.keys_captured() ? kinetra::without_keys(pointer) : pointer;
+        const kinetra::Input taken = captured ? keys_only(pointer) : pointer;
+        return menu_.keys_captured() ? kinetra::without_keys(taken) : taken;
     }
     void take(EndChoice choice) {
         if (choice == EndChoice::none)

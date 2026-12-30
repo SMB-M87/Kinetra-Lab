@@ -3044,6 +3044,49 @@ TEST_CASE("a large map open when Dotio's run ends closes with the end screen, wh
     }
 }
 
+TEST_CASE("Enter, Space and Escape work on Dotio's end screen while the pointer rests over the debug menu, "
+          "and a click there does not (#1886)") {
+    for (const Key key : {Key::enter, Key::space, Key::escape}) {
+        CAPTURE(static_cast<int>(key));
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        auto camera = end_camera();
+        SyntheticInput input;
+        session->advance(end_frame, input.press(Key::shift).tap(Key::control).next_frame(), camera);
+        input.release(Key::shift);
+        to_open_card(*session, input, camera);
+        REQUIRE(session->application().debug);
+        input.move_to(kinetra_lab::debug_row_point(camera.viewport, session->debug_rows(), "UPS"));
+        session->advance(end_frame, input.click().next_frame(), camera);
+        idle(*session, input, camera, 2);
+        REQUIRE_MESSAGE(session->end_screen(), "the menu keeps the click");
+        session->advance(end_frame, input.tap(key).next_frame(), camera);
+        if (key == Key::escape)
+            CHECK(session->request() == kinetra::SessionRequest::menu);
+        else
+            CHECK_FALSE(session->end_screen());
+    }
+}
+
+TEST_CASE(
+    "a number half typed in the debug menu when Dotio's round ends keeps Enter from the end screen until "
+    "the pointer leaves its row (#1886)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.press(Key::shift).tap(Key::control).next_frame(), camera);
+    input.release(Key::shift);
+    idle(*session, input, camera, 1);
+    input.move_to(kinetra_lab::debug_row_point(camera.viewport, session->debug_rows(), "UPS"));
+    session->advance(end_frame, input.type("9").next_frame(), camera);
+    to_open_card(*session, input, camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_MESSAGE(session->end_screen(), "the number keeps the key");
+    input.move_to({640, 790});
+    idle(*session, input, camera, 1);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    CHECK_FALSE(session->end_screen());
+}
+
 TEST_CASE("no input reaches Dotio's world, camera or HUD behind the end screen (#1384)") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto &application = session->application();
