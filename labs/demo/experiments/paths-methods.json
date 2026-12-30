@@ -7,19 +7,19 @@
   "seeds": {"from": 1, "count": 30},
   "baseline": "grid",
   "variants": {
-    "grid": {},
-    "shortcut": {"paths": {"pathSmoothing": "shortcut"}},
-    "funnel": {"paths": {"pathSmoothing": "funnel"}},
-    "catmull-rom": {"paths": {"pathSmoothing": "catmull_rom"}},
-    "funnel-catmull-rom": {"paths": {"pathSmoothing": "funnel_catmull_rom"}},
-    "chaikin": {"paths": {"pathSmoothing": "chaikin"}},
-    "fillet": {"paths": {"pathSmoothing": "fillet"}},
-    "pursuit": {"paths": {"pathFollowing": "pursuit"}},
-    "shortcut-pursuit": {"paths": {"pathSmoothing": "shortcut", "pathFollowing": "pursuit"}},
-    "funnel-pursuit": {"paths": {"pathSmoothing": "funnel", "pathFollowing": "pursuit"}},
-    "catmull-rom-pursuit": {"paths": {"pathSmoothing": "catmull_rom", "pathFollowing": "pursuit"}},
-    "funnel-catmull-rom-pursuit": {"paths": {"pathSmoothing": "funnel_catmull_rom", "pathFollowing": "pursuit"}},
-    "chaikin-pursuit": {"paths": {"pathSmoothing": "chaikin", "pathFollowing": "pursuit"}},
-    "fillet-pursuit": {"paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit"}}
+    "grid": {"paths": {"slotAssignment": false}},
+    "shortcut": {"paths": {"pathSmoothing": "shortcut", "slotAssignment": false}},
+    "funnel": {"paths": {"pathSmoothing": "funnel", "slotAssignment": false}},
+    "catmull-rom": {"paths": {"pathSmoothing": "catmull_rom", "slotAssignment": false}},
+    "funnel-catmull-rom": {"paths": {"pathSmoothing": "funnel_catmull_rom", "slotAssignment": false}},
+    "chaikin": {"paths": {"pathSmoothing": "chaikin", "slotAssignment": false}},
+    "fillet": {"paths": {"pathSmoothing": "fillet", "slotAssignment": false}},
+    "pursuit": {"paths": {"pathFollowing": "pursuit", "slotAssignment": false}},
+    "shortcut-pursuit": {"paths": {"pathSmoothing": "shortcut", "pathFollowing": "pursuit", "slotAssignment": false}},
+    "funnel-pursuit": {"paths": {"pathSmoothing": "funnel", "pathFollowing": "pursuit", "slotAssignment": false}},
+    "catmull-rom-pursuit": {"paths": {"pathSmoothing": "catmull_rom", "pathFollowing": "pursuit", "slotAssignment": false}},
+    "funnel-catmull-rom-pursuit": {"paths": {"pathSmoothing": "funnel_catmull_rom", "pathFollowing": "pursuit", "slotAssignment": false}},
+    "chaikin-pursuit": {"paths": {"pathSmoothing": "chaikin", "pathFollowing": "pursuit", "slotAssignment": false}},
+    "fillet-pursuit": {"paths": {"pathSmoothing": "fillet", "pathFollowing": "pursuit", "slotAssignment": false}}
   }
 }

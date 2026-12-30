@@ -246,6 +246,21 @@ TEST_CASE("a demo snapshot keeps every setting of the flow fields (#247)") {
     CHECK(state_of(again) == state_of(simulation));
 }
 
+TEST_CASE("a demo snapshot keeps slot assignment off, not at its default, and plays on without it (#247)") {
+    Simulation simulation(0, 5, Scenario::fleet);
+    simulation.tuning().paths.slot_assignment = false;
+    for (int at = 0; at < 120; ++at)
+        frame(simulation, {});
+    auto again = restored(snapshot_of(simulation, 120));
+    CHECK_FALSE(again.tuning().paths.slot_assignment);
+    for (int at = 120; at < 360; ++at) {
+        frame(simulation, {});
+        frame(again, {});
+    }
+    CHECK(again.fingerprint() == simulation.fingerprint());
+    CHECK(state_of(again) == state_of(simulation));
+}
+
 TEST_CASE("a demo snapshot refuses flow field lines of the old length and a walk of zero (#247)") {
     Simulation simulation(0, 5, Scenario::rally);
     simulation.tuning().paths.flow_fields = true;
