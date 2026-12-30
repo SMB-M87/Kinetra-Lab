@@ -49,7 +49,7 @@ constexpr std::array<std::string_view, 2> no_junction{"TRAFFIC", "JUNCTION TRAFF
 constexpr std::array<std::string_view, 2> no_corridor{"TRAFFIC", "CORRIDOR TRAFFIC"};
 constexpr std::array<std::string_view, 2> no_predictive{"TRAFFIC", "PREDICTIVE PASS"};
 constexpr std::array<std::string_view, 2> no_make_way{"TRAFFIC", "MAKE WAY"};
-constexpr std::array<std::string_view, 3> improved{"MOTION", "PROFILE", "IMPROVED"};
+constexpr std::array<std::string_view, 3> on_reciprocal{"MOTION", "PROFILE", "RECIPROCAL"};
 constexpr std::array<std::string_view, 3> original{"MOTION", "PROFILE", "ORIGINAL"};
 
 void i4sim_clip(Stage &stage, std::string_view scene, int cycles, Clicks layers, Clicks labels) {
@@ -121,7 +121,7 @@ std::vector<Scene> short_scenes() {
         clip("short-i4sim-make-way-off-clip",
              [](Stage &s) { i4sim_clip(s, "make-way", 2, aids, no_make_way); }),
         clip("short-i4sim-h-crossing-on-clip",
-             [](Stage &s) { i4sim_clip(s, "h-crossing", 2, aids, improved); }),
+             [](Stage &s) { i4sim_clip(s, "h-crossing", 2, aids, on_reciprocal); }),
         clip("short-i4sim-h-crossing-off-clip",
              [](Stage &s) { i4sim_clip(s, "h-crossing", 2, aids, original); }),
     };
