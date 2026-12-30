@@ -4,7 +4,8 @@
 Reads the seeds that `observe_seeds.py` wrote, each run with `--one-founder --settle`, and
 prints per seed the simulated second and the generation at which the line reached CHILD, CAMP,
 FIRE, HUT and FIELD, or when it died out; then how many seeds saw FIRE before the first night
-and HUT within the deadline. Standard library only; it reads, it runs nothing.
+and HUT within the deadline. A last line that a stopped seed left half written does not count, its
+whole lines do. Standard library only; it reads, it runs nothing.
 
     tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output OUT \
         -- --graduates --settle --one-founder
@@ -19,6 +20,11 @@ import statistics
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from observe_seeds import read_recording  # noqa: E402
 
 STEPS = ("CHILD", "CAMP", "FIRE", "HUT", "FIELD")
 NIGHT_SECONDS = 240.0
@@ -37,10 +43,7 @@ class Pace:
 
 
 def read_jsonl(path: Path) -> list[dict]:
-    if not path.exists():
-        return []
-    with path.open(encoding="utf-8") as lines:
-        return [json.loads(line) for line in lines if line.strip()]
+    return read_recording(path) if path.exists() else []
 
 
 def step_of(event: dict) -> str | None:
