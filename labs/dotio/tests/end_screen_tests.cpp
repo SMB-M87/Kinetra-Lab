@@ -1189,6 +1189,9 @@ TEST_CASE(
             CHECK(rect.size.x > 0);
             CHECK(rect.size.y > 0);
         }
+        const float gap = 2 * kinetra::ui::default_theme().metrics.gap * kinetra::DebugMenu::scale(size);
+        CHECK_MESSAGE(parts.buttons[0].first.bottom() == doctest::Approx(parts.buttons[3].first.top() - gap),
+                      "the upper row stands right above PLAY AGAIN");
         check_apart_inside_card(parts);
     }
 }
