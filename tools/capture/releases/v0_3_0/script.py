@@ -2,13 +2,13 @@ VERSION = "v0.3.0"
 TITLE = "Kinetra-Lab v0.3.0 | Can one creature become a people?"
 
 SCENES = [
-    dict(id="alone", take="founder", chapter="Ninety seconds", cuts=[(5, 530), (531, 1040, 6), (1041, 1175)], tail=0.6, lines=[
+    dict(id="alone", take="founder", chapter="Ninety seconds", cuts=[(5, 530), (1010, 1175)], tail=1.4, lines=[
         dict(text="Can one creature become a people?", pause=0.5, seen=(5, 283), holds=dict(pop=1)),
         dict(text="This is Ina. She's alone. And she has ninety seconds.", pause=0.8, seen=(5, 283), holds=dict(pop=1)),
-        dict(text="There. A child.", at=325, seen=(310, 640), holds=dict(pop=2)),
+        dict(text="There. A child.", at=325, seen=(310, 530), holds=dict(pop=2)),
         dict(text="It gets a copy of her brain. With small mistakes. The mistakes are the whole idea.", pause=0.6,
-             seen=(310, 640)),
-        dict(text="She has four children. And then her ninety seconds are up.", at=1012, seen=(1000, 1175))]),
+             seen=(310, 530)),
+        dict(text="She has four children. And then her ninety seconds are up.", at=1016, seen=(1000, 1175))]),
 
     dict(id="night", take="night", chapter="The first night",
          cuts=[(330, 650), (770, 1090), (1091, 1310, 2), (1311, 1400)], tail=0.8, lines=[
@@ -21,7 +21,7 @@ SCENES = [
         dict(text="Six of them didn't make it.", at=1325, seen=(1308, 1400))]),
 
     dict(id="village", take="village", chapter="A village",
-         cuts=[(60, 188), (189, 262, 0.6), (263, 440, 3), (441, 740)], tail=0.4, lines=[
+         cuts=[(60, 188), (189, 262, 0.6), (263, 440, 2), (441, 740)], tail=0.4, lines=[
         dict(text="Whoever stands in the firelight learns what that camp can do.", pause=0.5, seen=(12, 210)),
         dict(text="A house. A field. A cart. Nobody has a plan.", at=205, seen=(190, 400)),
         dict(text="And after nineteen minutes: a mine.", at=470, seen=(465, 600)),
@@ -48,27 +48,29 @@ SCENES = [
         dict(text="Eight.", at=1137, seen=(1077, 1178), holds=dict(fires=0))]),
 
     dict(id="dawn", take="after", chapter="Again",
-         cuts=[(200, 350), (500, 640), (875, 1053), (1054, 1485, 3), (1486, 1719, 0.6), (1720, 2299)], tail=1.2, lines=[
+         cuts=[(200, 350), (700, 1053), (1054, 1485, 2), (1486, 1600, 0.8)], tail=0.3, lines=[
         dict(text="More than nine hundred have lived here. Eight are left.", pause=0.4, seen=(150, 340)),
-        dict(text="Number nine hundred and forty-two spent most of its life in that night.", at=515, seen=(508, 883)),
+        dict(text="Number nine hundred and forty-two spent most of its life in that night.", at=712, seen=(508, 883)),
         dict(text="Ninety seconds. Same as Ina.", at=990, seen=(985, 1080)),
-        dict(text="Nine minutes later there are fifty-seven. So I looked up their parents. "
-                  "And the parents of their parents.", at=1486, seen=(1486, 1759), holds=dict(pop=57)),
-        dict(text="All fifty-seven come from that one.", pause=0.8, seen=(1486, 1759), holds=dict(pop=57)),
-        dict(text="I thought a people starts once. It has to keep starting.", pause=1.6, seen=(1500, 2299))]),
+        dict(text="Nine minutes later there are fifty-seven.", at=1492, seen=(1486, 1759), holds=dict(pop=57))]),
+    dict(id="tree", take="tree", cuts=[(0, 260)], tail=0.6, lines=[
+        dict(text="So I looked up their parents. And the parents of their parents.", pause=0.6, seen=(10, 165)),
+        dict(text="All fifty-seven come from that one.", at=176, seen=(172, 269))]),
+    dict(id="keep", take="after", cuts=[(1760, 2010)], tail=1.2, lines=[
+        dict(text="I thought a people starts once. It has to keep starting.", pause=1, seen=(1500, 2299))]),
 
     dict(id="hand", take="hand", cuts=[(75, 200), (290, 480)], tail=0.5, lines=[
         dict(text="You can interfere. Pick one up, put it down somewhere else.", pause=0.3, seen=(62, 239)),
         dict(text="Or drown their fire.", at=300, seen=(290, 420)),
-        dict(text="Nobody gets hurt. I'm not a monster.", pause=0.8, seen=(330, 599))]),
+        dict(text="Nobody drowns. I'm not a monster.", pause=0.8, seen=(330, 599))]),
 
-    dict(id="skate", take="skate", chapter="The other labs", cuts=[(0, 420)], tail=0.5, lines=[
-        dict(text="That's Evo. It isn't the only thing I made.", pause=0.4, seen=(0, 420)),
-        dict(text="This one is new. Skatepark.", at=112, seen=(100, 420)),
-        dict(text="Nobody drew these riders a route.", pause=1, seen=(100, 420)),
+    dict(id="skate", take="skate", chapter="The other labs", cuts=[(0, 414)], tail=0.5, lines=[
+        dict(text="That's Evo. It isn't the only thing I made.", pause=0.4, seen=(0, 414)),
+        dict(text="This one is new. Skatepark.", at=112, seen=(100, 414)),
+        dict(text="Nobody drew these riders a route.", pause=1, seen=(100, 414)),
         dict(text="They rehearse every ride first. You only see the ones that went well.", pause=0.5,
-             seen=(100, 479))]),
-    dict(id="reversi", take="reversi-inside", cuts=[(0, 30), (31, 164, 0.7), (165, 290)], tail=0.6, lines=[
+             seen=(100, 414))]),
+    dict(id="reversi", take="reversi-inside", cuts=[(0, 30), (31, 164, 0.8), (165, 290)], tail=0.6, lines=[
         dict(text="And this is Reversi.", pause=0.3, seen=(0, 164)),
         dict(text="Look inside your opponent. The numbered discs are the moves it expects next.", at=44, seen=(40, 164)),
         dict(text="And this is what it would do in your place.", at=176, seen=(168, 299))]),

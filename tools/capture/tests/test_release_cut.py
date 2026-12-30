@@ -25,7 +25,7 @@ import script  # noqa: E402
 import timing  # noqa: E402
 
 LETTERS_PER_SECOND = 17
-OWN_LENGTHS = {"fifty": 750, "catch": 720, "skate": 480, "reversi-inside": 435, "rush": 210, "end": 240}
+OWN_LENGTHS = {"fifty": 750, "catch": 720, "skate": 415, "reversi-inside": 435, "rush": 210, "end": 240, "tree": 270}
 WIDTH, HEIGHT = 240, 300
 PICTURE = WIDTH * HEIGHT * 3
 FFMPEG = f"""#!/usr/bin/env bash

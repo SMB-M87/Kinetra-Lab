@@ -18,16 +18,22 @@ namespace {
 using kinetra::Key;
 using launcher::Variant;
 
-constexpr int skate_frames = 480, rush_frames = 210;
-constexpr double rush_wait_seconds = 11;
+constexpr int skate_frames = 415, skate_leap_frame = 245, rush_frames = 210;
+constexpr double skate_wait_seconds = 0.75, skate_leap_seconds = 28.9, rush_wait_seconds = 11;
 constexpr float rush_zoom = 34;
 
 void riders(Stage &stage) {
+    constexpr double skipped =
+        skate_leap_seconds - skate_wait_seconds - double(skate_leap_frame) / Stage::film_fps;
     stage.film();
     stage.start(Variant::skatepark);
     stage.step();
     stage.press(Key::v);
-    stage.record(skate_frames, [](int) {});
+    stage.wait(skate_wait_seconds);
+    stage.record(skate_frames, [&stage](int frame) {
+        if (frame == skate_leap_frame)
+            stage.wait(skipped);
+    });
     if (const auto status = stage.status(); !status.starts_with("Rider 1 |"))
         throw std::runtime_error("film-riders-clip lost the rider it follows: " + status);
 }

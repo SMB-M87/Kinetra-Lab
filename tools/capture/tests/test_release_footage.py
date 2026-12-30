@@ -270,11 +270,31 @@ esac
         self.assertEqual(self.films(), {"kinetra-lab-video"})
         self.assertEqual(self.sources(), self.before)
 
+    def test_the_film_draws_the_family_tree_it_misses_and_keeps_none_that_breaks_off(self):
+        named = subprocess.run([sys.executable, "-B", str(VERSION / "script.py")], check=True, capture_output=True,
+                               text=True).stdout.split()
+        self.voice()
+        kept = self.home / "kept"
+        kept.mkdir()
+        for name in set(named) - {"tree"}:
+            (kept / f"{name}.mp4").touch()
+        drawer = self.home / "drawer"
+        works = drawer.read_text(encoding="utf-8")
+        drawer.write_text(works.replace("echo film >", "exit 1; echo film >"), encoding="utf-8")
+        broken = self.footage("voice", script="film.sh", KINETRA_FILM_WORK=str(kept))
+        self.assertNotEqual(broken.returncode, 0)
+        self.assertFalse((kept / "tree.mp4").exists())
+        drawer.write_text(works, encoding="utf-8")
+        done = self.footage("voice", script="film.sh", KINETRA_FILM_WORK=str(kept))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue((kept / "tree.mp4").exists())
+        self.assertEqual(self.takes(), [])
+
     def test_a_film_whose_takes_are_all_kept_films_nothing_and_cuts(self):
         self.voice()
         kept = self.home / "kept"
         kept.mkdir()
-        for name in {*release_story.script()["take"], "fifty", "catch", *LABS}:
+        for name in {*release_story.script()["take"], "fifty", "catch", "tree", *LABS}:
             (kept / f"{name}.mp4").touch()
         done = self.footage("voice", script="film.sh", KINETRA_FILM_WORK=str(kept))
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -334,6 +354,54 @@ class CameraCompiles(unittest.TestCase):
                                    f"-I{evo / 'include'}", *(f"-I{root / path}" for path in includes),
                                    str(evo / "src/presentation/recording.cpp")], capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr[:3000])
+
+
+class FamilyTree(unittest.TestCase):
+    def setUp(self):
+        pillow = mock.MagicMock()
+        names = {"PIL": pillow, "PIL.Image": pillow.Image, "PIL.ImageDraw": pillow.ImageDraw,
+                 "PIL.ImageFont": pillow.ImageFont}
+        with mock.patch.dict(sys.modules, names), mock.patch.object(sys, "path", [str(VERSION), *sys.path]):
+            for name in ("fifty", "tree"):
+                sys.modules.pop(name, None)
+            self.tree = importlib.import_module("tree")
+        self.pen = pillow.ImageDraw.Draw.return_value
+        self.told = json.loads((VERSION / "tree.json").read_text(encoding="utf-8"))
+
+    def drawn(self, now: float) -> tuple[int, list[str]]:
+        self.pen.reset_mock()
+        self.tree.Drawing(self.tree.Tree(self.told)).frame(now)
+        return self.pen.line.call_count, [call.args[1] for call in self.pen.text.call_args_list]
+
+    def test_fifty_seven_living_climb_by_older_parents_to_one_founder(self):
+        rows = {row["id"]: row for row in self.told["creatures"]}
+        founder = self.told["founder"]
+        living = [name for name, row in rows.items() if row["lives"]]
+        self.assertEqual((len(living), founder in living), (57, False))
+        met = set()
+        for name in living:
+            while name != founder:
+                met.add(name)
+                self.assertGreater(rows[name]["born"], rows[rows[name]["parent"]]["born"])
+                name = rows[name]["parent"]
+        self.assertEqual(met | {founder}, set(rows), "nobody stands in the drawing whose line died out")
+
+    def test_every_dot_and_line_stands_in_the_picture_and_no_two_living_share_a_place(self):
+        tree = self.tree.Tree(self.told)
+        self.assertEqual(sorted(tree.slot.values()), list(range(57)))
+        lines = tree.lines()
+        self.assertEqual(len(lines), 57 + len(tree.born) - 1)
+        for low, high in lines:
+            self.assertGreaterEqual(low[1], high[1])
+            for x, y in (low, high):
+                self.assertTrue(self.tree.LEFT <= x <= self.tree.RIGHT and self.tree.TOP <= y <= self.tree.BOTTOM)
+
+    def test_the_lines_climb_until_they_meet_and_only_then_the_founder_is_named(self):
+        counts = [self.drawn(now)[0] for now in (0.5, 2.0, 3.0, 4.0, self.tree.MET)]
+        self.assertEqual(counts, sorted(set(counts)))
+        self.assertEqual((counts[0], counts[-1]), (0, len(self.tree.Tree(self.told).lines())))
+        self.assertEqual(self.drawn(self.tree.MET - 0.2)[1], [])
+        self.assertEqual(self.drawn(self.tree.MET + 0.5)[1], ["GRAZER 942"])
 
 
 class FiftyFamilies(unittest.TestCase):

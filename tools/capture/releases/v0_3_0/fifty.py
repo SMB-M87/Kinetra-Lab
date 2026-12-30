@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -111,18 +112,21 @@ class Drawing:
         return image.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
 
 
-def main() -> None:
-    output = Path(sys.argv[1])
-    drawing = Drawing(json.loads(Path(__file__).with_name("fifty.json").read_text(encoding="utf-8")))
+def encode(frame: Callable[[float], Image.Image], seconds: int, output: Path) -> None:
     encoder = subprocess.Popen(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt",
                                 "rgb24", "-s", f"{WIDTH}x{HEIGHT}", "-r", str(RATE), "-i", "-", "-c:v", "libx264",
                                 "-preset", "veryfast", "-crf", "14", "-pix_fmt", "yuv420p", "-f", "mp4", str(output)],
                                stdin=subprocess.PIPE)
-    for index in range(SECONDS * RATE):
-        encoder.stdin.write(drawing.frame(index / RATE).tobytes())
+    for index in range(seconds * RATE):
+        encoder.stdin.write(frame(index / RATE).tobytes())
     encoder.stdin.close()
     if encoder.wait():
-        sys.exit("fifty: ffmpeg failed")
+        sys.exit(f"{output.name}: ffmpeg failed")
+
+
+def main() -> None:
+    drawing = Drawing(json.loads(Path(__file__).with_name("fifty.json").read_text(encoding="utf-8")))
+    encode(drawing.frame, SECONDS, Path(sys.argv[1]))
 
 
 if __name__ == "__main__":

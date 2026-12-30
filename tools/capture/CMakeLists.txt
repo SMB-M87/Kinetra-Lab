@@ -24,6 +24,7 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32)
                 "sixth:test_the_sixth_night_leaves_eight_of_forty_four_with_grazer_942_among_them"
                 "hand:test_the_hand_moves_a_grazer_and_its_flood_puts_out_a_fire"
                 "after:test_everybody_nine_minutes_later_comes_from_grazer_942"
+                "tree:test_the_drawn_family_tree_is_the_lineage_the_game_gives"
                 "fifty:test_the_drawing_of_fifty_families_has_the_ticks_the_game_gives"
                 "send:test_the_line_that_is_sent_dies_out_in_the_picture")
             string(REPLACE ":" ";" scene ${scene})
