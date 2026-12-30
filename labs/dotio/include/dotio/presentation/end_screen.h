@@ -43,7 +43,7 @@ std::vector<std::string> not_counted_reasons(const RoundEnd &end, RoundTime time
 bool counts(const RoundEnd &end, RoundTime time);
 inline constexpr std::size_t seed_digits = 10;
 inline constexpr std::string_view seed_label = "SEED";
-inline constexpr std::string_view seed_tip = "Same seed, same maze. Empty or NEW: a new maze.";
+inline constexpr std::string_view new_button_label = "NEW";
 inline constexpr std::string_view seed_refusal = "Not a seed: a whole number from 0 to 4294967295.";
 
 struct SeedEntry {
@@ -52,18 +52,14 @@ struct SeedEntry {
     std::uint32_t seed{};
 };
 SeedEntry parse_seed_entry(std::string_view text);
-std::optional<std::size_t> seed_section(const kinetra::ui::EndScreen &screen);
 void show_seed_refused(kinetra::ui::EndScreen &screen, bool refused);
 
 struct SeedEntryLayout {
-    kinetra::ui::Rect row, field, fresh;
-    kinetra::Vec2 tip;
+    kinetra::ui::Rect control, field, fresh, refusal;
 };
 std::optional<SeedEntryLayout> seed_entry_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
                                                  const kinetra::ui::EndScreen &screen);
-void draw_seed_tip(kinetra::ui::Frame &frame, const SeedEntryLayout &layout,
-                   const kinetra::ui::EndScreen &screen);
-kinetra::ui::EndScreen without_seed_tip(kinetra::ui::EndScreen screen);
+void draw_seed_texts(kinetra::ui::Frame &frame, const SeedEntryLayout &layout);
 
 inline constexpr std::string_view launcher_label = "LAUNCHER";
 kinetra::ui::Rect launcher_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,

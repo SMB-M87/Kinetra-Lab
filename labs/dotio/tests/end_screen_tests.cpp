@@ -351,43 +351,30 @@ TEST_CASE("a typed seed reads as that seed, empty as random, anything else is re
     }
 }
 
-TEST_CASE("Dotio's card shows the world's seed with its tip, and a refusal in its place (#477)") {
-    CHECK_FALSE(dotio::seed_section(dotio::end_screen_of(counted_round(), {})));
+TEST_CASE(
+    "Dotio's card has the seed's control in its title row and no section for it, and a refusal is a flag "
+    "on that control (#477, #1918)") {
+    const auto without = dotio::end_screen_of(counted_round(), {});
+    CHECK_FALSE(without.title_control);
     auto screen = dotio::end_screen_of(counted_round(), {}, {}, 3141592653u);
-    const auto index = dotio::seed_section(screen);
-    REQUIRE(index);
-    CHECK(*index == 2);
-    const auto seed = [&screen, &index] {
-        return std::get<kinetra::ui::EndFigures>(screen.sections[*index]);
-    };
-    REQUIRE(seed().figures.size() == 1);
-    CHECK(seed().columns == 1);
-    CHECK(seed().figures[0].label == "SEED");
-    CHECK(seed().figures[0].value == "3141592653");
-    CHECK(seed().figures[0].comparison == dotio::seed_tip);
-    CHECK(seed().figures[0].trend == kinetra::ui::Trend::none);
+    REQUIRE(screen.title_control);
+    CHECK_FALSE(screen.title_control->refusal);
+    CHECK(screen.sections.size() == without.sections.size());
     dotio::show_seed_refused(screen, true);
-    CHECK(seed().figures[0].comparison == dotio::seed_refusal);
-    CHECK(seed().figures[0].trend == kinetra::ui::Trend::worse);
-    CHECK(seed().figures[0].value == "3141592653");
+    CHECK(screen.title_control->refusal);
     dotio::show_seed_refused(screen, false);
-    CHECK(seed().figures[0].comparison == dotio::seed_tip);
-    CHECK(seed().figures[0].trend == kinetra::ui::Trend::none);
-    auto plain = dotio::end_screen_of(counted_round(), {});
-    const auto sections = plain.sections.size();
+    CHECK_FALSE(screen.title_control->refusal);
+    auto plain = without;
     dotio::show_seed_refused(plain, true);
-    CHECK(plain.sections.size() == sections);
+    CHECK_FALSE(plain.title_control);
+    CHECK(plain.sections.size() == without.sections.size());
 }
 
-TEST_CASE("Dotio's card shows seed zero and the largest seed as they are typed (#477)") {
+TEST_CASE("Dotio's card has the seed's control for seed zero and for the largest seed (#477)") {
     for (const std::uint32_t seed : {0u, 4294967295u}) {
         CAPTURE(seed);
-        const auto screen = dotio::end_screen_of(counted_round(), {}, {}, seed);
-        const auto index = dotio::seed_section(screen);
-        REQUIRE(index);
-        const auto &shown = std::get<kinetra::ui::EndFigures>(screen.sections[*index]).figures.at(0);
-        CHECK(shown.value == std::to_string(seed));
-        const auto read = dotio::parse_seed_entry(shown.value);
+        CHECK(dotio::end_screen_of(counted_round(), {}, {}, seed).title_control);
+        const auto read = dotio::parse_seed_entry(std::to_string(seed));
         CHECK(read.kind == dotio::SeedEntry::Kind::seed);
         CHECK(read.seed == seed);
     }
@@ -404,128 +391,138 @@ TEST_CASE("a typed seed of ten digits with spaces around it still reads as that 
     CHECK(dotio::parse_seed_entry(" 42949672950 ").kind == Kind::refused);
 }
 
-TEST_CASE("the seed field and NEW lie in the card's seed section, under its label, side by side (#477)") {
+TEST_CASE(
+    "the seed's field stands in the title row behind its label, with room for ten digits, and NEW right "
+    "of PLAY AGAIN and smaller (#477, #1884, #1918)") {
+    using kinetra::ui::TextRole;
     kinetra::SyntheticInput synthetic;
     const auto none = synthetic.next_frame();
-    kinetra::ui::FrameState state;
     const auto theme = kinetra::ui::default_theme();
-    const kinetra::ui::Frame frame(none, theme, 1.0f, state, nullptr);
-    const kinetra::ui::Rect area{{0, 0}, {1280, 720}};
-    CHECK_FALSE(dotio::seed_entry_layout(frame, area, dotio::end_screen_of(counted_round(), {})));
-
-    const auto screen = dotio::end_screen_of(counted_round(), {}, {}, 4294967295u);
-    const auto layout = dotio::seed_entry_layout(frame, area, screen);
-    REQUIRE(layout);
-    const auto section =
-        kinetra::ui::end_screen_layout(frame, area, screen).sections.at(*dotio::seed_section(screen));
-    CHECK(layout->row.left() >= section.left());
-    CHECK(layout->row.right() <= section.right());
-    CHECK(layout->row.top() > section.top());
-    CHECK(layout->row.bottom() <= section.bottom());
-    CHECK(layout->field.left() == layout->row.left());
-    CHECK(layout->fresh.right() == layout->row.right());
-    CHECK(layout->field.right() <= layout->fresh.left());
-    CHECK(layout->field.top() == layout->row.top());
-    CHECK(layout->fresh.top() == layout->row.top());
-    CHECK(layout->field.size.x > 0);
-    CHECK(layout->fresh.size.x > 0);
-    CHECK(layout->field.size.x >= kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, "4294967295"));
-
-    for (const kinetra::Vec2 size :
-         {kinetra::Vec2{320, 240}, kinetra::Vec2{200, 900}, kinetra::Vec2{3840, 2160}}) {
+    for (const kinetra::Vec2 size : {kinetra::Vec2{1280, 800}, kinetra::Vec2{800, 480},
+                                     kinetra::Vec2{1280, 640}, kinetra::Vec2{320, 568}}) {
         CAPTURE(size.x);
         CAPTURE(size.y);
-        const kinetra::ui::Rect window{{0, 0}, size};
-        const auto small = dotio::seed_entry_layout(frame, window, screen);
-        if (!small)
-            continue;
-        const auto room =
-            kinetra::ui::end_screen_layout(frame, window, screen).sections.at(*dotio::seed_section(screen));
-        CHECK(small->row.left() >= room.left());
-        CHECK(small->row.right() <= room.right() + 0.001f);
-        CHECK(small->row.bottom() <= room.bottom() + 0.001f);
-        CHECK(small->field.right() <= small->fresh.left());
+        for (const bool badge : {false, true}) {
+            CAPTURE(badge);
+            dotio::RecordShown record;
+            record.new_record = badge;
+            auto screen = dotio::end_screen_of(counted_round(), {}, record, 4294967295u);
+            dotio::show_killcam(screen, dotio::killcam_seconds);
+            kinetra::ui::FrameState state;
+            const float scale = kinetra::DebugMenu::scale(size);
+            const kinetra::ui::Frame frame(none, theme, scale, state, nullptr);
+            const kinetra::ui::Rect area{{0, 0}, size};
+            dotio::fit_end_screen(screen, frame, area, true);
+            const auto card = kinetra::ui::end_screen_layout(frame, area, screen);
+            const auto seed = dotio::seed_entry_layout(frame, area, screen);
+            REQUIRE(seed);
+            CHECK(seed->field.size.y == doctest::Approx(card.action.size.y));
+            CHECK(seed->field.right() == doctest::Approx(seed->control.right()));
+            CHECK(seed->field.left() - seed->control.left() >=
+                  kinetra::ui::text_width(theme, TextRole::small, dotio::seed_label) * scale + scale);
+            CHECK(seed->field.size.x >=
+                  (kinetra::ui::text_width(theme, TextRole::body, "4294967295") + 2 * theme.metrics.padding) *
+                      scale);
+            CHECK(seed->field.bottom() <= card.subtitle.top());
+            if (size.x > 320 || !badge) {
+                CHECK(seed->control.left() >= card.title.right());
+                CHECK(seed->control.center().y == doctest::Approx(card.title.center().y));
+                if (badge)
+                    CHECK(seed->field.right() < card.badge.left());
+            } else {
+                CHECK(seed->control.left() == doctest::Approx(card.title.left()));
+                CHECK(seed->control.top() >= card.title.bottom());
+            }
+            CHECK(seed->refusal.size.y == 0);
+            CHECK(seed->fresh.left() > card.action.right());
+            CHECK(seed->fresh.top() == card.action.top());
+            CHECK(seed->fresh.size.y == card.action.size.y);
+            CHECK(seed->fresh.size.x < card.action.size.x);
+            CHECK(seed->fresh.size.x >=
+                  kinetra::ui::text_width(theme, TextRole::body, dotio::new_button_label) * scale);
+            CHECK(seed->fresh.right() <= card.card.right());
+
+            const auto launcher = dotio::launcher_layout(frame, area, screen);
+            const auto replays = dotio::replay_buttons_layout(frame, area, screen, launcher, true);
+            CHECK(launcher.top() == card.action.top());
+            CHECK(replays.list.right() < replays.watch.left());
+            CHECK(replays.list.top() == replays.watch.top());
+            if (size.x > 320) {
+                CHECK(replays.list.top() == card.action.top());
+                CHECK((replays.list.left() + seed->fresh.right()) / 2 ==
+                      doctest::Approx(card.card.center().x));
+            } else
+                CHECK(replays.list.bottom() < card.action.top());
+        }
     }
 }
 
-TEST_CASE("the seed field and NEW are as high as their text and its padding, clear of the lines above and "
-          "below (#1884)") {
+TEST_CASE(
+    "Dotio's card with its not-counted lines keeps the seed's field, NEW and those lines, in three window "
+    "sizes (#1918)") {
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    dotio::RoundEnd end = counted_round();
+    end.invulnerable_used = true;
+    for (const kinetra::Vec2 size :
+         {kinetra::Vec2{1280, 800}, kinetra::Vec2{800, 480}, kinetra::Vec2{320, 568}}) {
+        CAPTURE(size.x);
+        auto screen = dotio::end_screen_of(end, {}, {}, 4294967295u);
+        dotio::show_killcam(screen, dotio::killcam_seconds);
+        const auto notes = screen.sections.size() - 1;
+        REQUIRE(std::holds_alternative<kinetra::ui::EndNotes>(screen.sections[notes]));
+        kinetra::ui::FrameState state;
+        const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(size), state, nullptr);
+        const kinetra::ui::Rect area{{0, 0}, size};
+        dotio::fit_end_screen(screen, frame, area, true);
+        const auto card = kinetra::ui::end_screen_layout(frame, area, screen);
+        const auto seed = dotio::seed_entry_layout(frame, area, screen);
+        REQUIRE(seed);
+        CHECK(seed->field.size.y == doctest::Approx(card.action.size.y));
+        CHECK(seed->field.bottom() <= card.subtitle.top());
+        CHECK(card.sections[notes].size.y > 0);
+        CHECK(card.sections[notes].bottom() <= seed->fresh.top());
+        CHECK(seed->fresh.right() <= card.card.right());
+        CHECK(card.card.bottom() <= area.bottom());
+    }
+}
+
+TEST_CASE("a refused seed's line stands under the seed's field and above the subtitle, wide enough for its "
+          "text, and only while it is refused (#1884, #1918)") {
     using kinetra::ui::TextRole;
     kinetra::SyntheticInput synthetic;
     const auto none = synthetic.next_frame();
     const auto theme = kinetra::ui::default_theme();
     for (const kinetra::Vec2 size :
-         {kinetra::Vec2{1280, 800}, kinetra::Vec2{1280, 640}, kinetra::Vec2{1000, 800}}) {
+         {kinetra::Vec2{1280, 800}, kinetra::Vec2{800, 480}, kinetra::Vec2{320, 568}}) {
         CAPTURE(size.x);
-        CAPTURE(size.y);
-        auto screen = dotio::end_screen_of(counted_round(), {}, {}, 4u);
+        auto screen = dotio::end_screen_of(counted_round(), {}, {}, 42u);
         dotio::show_killcam(screen, dotio::killcam_seconds);
         kinetra::ui::FrameState state;
         const float scale = kinetra::DebugMenu::scale(size);
         const kinetra::ui::Frame frame(none, theme, scale, state, nullptr);
         const kinetra::ui::Rect area{{0, 0}, size};
-        dotio::fit_end_screen(screen, frame, area, true);
-        const auto layout = dotio::seed_entry_layout(frame, area, screen);
-        REQUIRE(layout);
-        const float padded =
-            (kinetra::ui::text_height(theme, TextRole::body) + theme.metrics.padding) * scale;
-        CHECK(layout->field.size.y >= padded);
-        CHECK(layout->fresh.size.y >= padded);
-        const auto section =
-            kinetra::ui::end_screen_layout(frame, area, screen).sections.at(*dotio::seed_section(screen));
-        const float line = kinetra::ui::text_height(theme, TextRole::small) * scale;
-        CHECK(layout->row.top() >= section.top() + line + scale);
-        CHECK(layout->tip.y >= layout->row.bottom() + scale);
-        CHECK(layout->tip.y + line <= section.bottom() + 0.01f);
-    }
-}
-
-TEST_CASE(
-    "the seed's row is a control high and clear of its label and line in every window that shows it, and "
-    "taking the line out moves nothing on the card (#1884)") {
-    using kinetra::ui::TextRole;
-    kinetra::SyntheticInput synthetic;
-    const auto none = synthetic.next_frame();
-    const auto theme = kinetra::ui::default_theme();
-    int shown = 0;
-    for (const bool refused : {false, true})
-        for (const float scale : {1.f, 1.5f, 2.f, 3.f})
-            for (const kinetra::Vec2 size :
-                 {kinetra::Vec2{320, 568}, kinetra::Vec2{390, 844}, kinetra::Vec2{844, 390},
-                  kinetra::Vec2{1000, 800}, kinetra::Vec2{1280, 640}, kinetra::Vec2{3840, 2160}}) {
-                CAPTURE(refused);
-                CAPTURE(scale);
-                CAPTURE(size.x);
-                CAPTURE(size.y);
-                auto screen = dotio::end_screen_of(counted_round(), {}, {}, 4294967295u);
-                dotio::show_killcam(screen, dotio::killcam_seconds);
-                dotio::show_seed_refused(screen, refused);
-                kinetra::ui::FrameState state;
-                const kinetra::ui::Frame frame(none, theme, scale, state, nullptr);
-                const kinetra::ui::Rect area{{0, 0}, size};
-                dotio::fit_end_screen(screen, frame, area, true);
-                const auto card = kinetra::ui::end_screen_layout(frame, area, screen);
-                const auto bare =
-                    kinetra::ui::end_screen_layout(frame, area, dotio::without_seed_tip(screen));
-                REQUIRE(bare.sections.size() == card.sections.size());
-                for (std::size_t i = 0; i < card.sections.size(); ++i) {
-                    CHECK(bare.sections[i].top() == card.sections[i].top());
-                    CHECK(bare.sections[i].size.y == card.sections[i].size.y);
-                }
-                CHECK(bare.action.top() == card.action.top());
-                const auto layout = dotio::seed_entry_layout(frame, area, screen);
-                if (!layout)
-                    continue;
-                ++shown;
-                const auto section = card.sections.at(*dotio::seed_section(screen));
-                const float line = kinetra::ui::text_height(theme, TextRole::small) * scale;
-                CHECK(layout->field.size.y == doctest::Approx(theme.metrics.row_height * scale));
-                CHECK(layout->fresh.size.y == doctest::Approx(theme.metrics.row_height * scale));
-                CHECK(layout->row.top() >= section.top() + line);
-                CHECK(layout->row.bottom() <= layout->tip.y);
-                CHECK(layout->tip.y + line <= section.bottom() + 0.01f);
+        for (const bool refused : {true, false}) {
+            CAPTURE(refused);
+            dotio::show_seed_refused(screen, refused);
+            dotio::fit_end_screen(screen, frame, area, true);
+            const auto seed = dotio::seed_entry_layout(frame, area, screen);
+            REQUIRE(seed);
+            CHECK(seed->field.size.y > 0);
+            if (!refused) {
+                CHECK(seed->refusal.size.y == 0);
+                continue;
             }
-    CHECK(shown >= 12);
+            const auto card = kinetra::ui::end_screen_layout(frame, area, screen);
+            CHECK(seed->refusal.top() >= seed->field.bottom());
+            CHECK(seed->refusal.bottom() <= card.subtitle.top());
+            CHECK(seed->refusal.size.y >= kinetra::ui::text_height(theme, TextRole::small) * scale);
+            CHECK(seed->refusal.size.x >=
+                  kinetra::ui::text_width(theme, TextRole::small, dotio::seed_refusal) * scale);
+            CHECK(dotio::killcam_view(frame, area, screen));
+        }
+    }
 }
 
 TEST_CASE(
@@ -557,7 +554,7 @@ TEST_CASE(
 }
 
 TEST_CASE("LAUNCHER on Dotio's fullest card stays in the window and the card and overlaps neither "
-          "PLAY AGAIN nor the seed's row (#1056)") {
+          "PLAY AGAIN nor the seed's field nor NEW (#1056)") {
     kinetra::SyntheticInput synthetic;
     const auto none = synthetic.next_frame();
     const auto theme = kinetra::ui::default_theme();
@@ -594,7 +591,8 @@ TEST_CASE("LAUNCHER on Dotio's fullest card stays in the window and the card and
         CHECK(launcher.bottom() <= layout.card.bottom());
         CHECK_FALSE(overlaps(launcher, layout.action));
         if (const auto seed = dotio::seed_entry_layout(frame, area, screen))
-            CHECK_FALSE(overlaps(launcher, seed->row));
+            for (const auto rect : {seed->control, seed->fresh})
+                CHECK_FALSE(overlaps(launcher, rect));
         for (const auto &section : layout.sections)
             CHECK_FALSE(overlaps(launcher, section));
     }
@@ -674,7 +672,8 @@ TEST_CASE("the killcam's view lies in the card beside the plot, and the seed, LA
         CHECK_FALSE(overlaps(*view, layout.action));
         CHECK_FALSE(overlaps(*view, dotio::launcher_layout(frame, area, screen)));
         if (const auto seed = dotio::seed_entry_layout(frame, area, screen))
-            CHECK_FALSE(overlaps(*view, seed->row));
+            for (const auto rect : {seed->control, seed->fresh})
+                CHECK_FALSE(overlaps(*view, rect));
     }
 }
 
@@ -745,7 +744,9 @@ TEST_CASE(
                 else
                     CHECK(replays.watch.size.x == 0);
                 const auto seed = dotio::seed_entry_layout(frame, area, screen);
-                CHECK_MESSAGE(seed, "the seed's row is shown");
+                REQUIRE(seed);
+                CHECK_MESSAGE(seed->field.size.y > 0, "the seed's field is shown");
+                buttons.emplace_back(seed->fresh, dotio::new_button_label);
                 for (std::size_t index = 0; index < buttons.size(); ++index) {
                     const auto [rect, label] = buttons[index];
                     CAPTURE(label);
@@ -755,8 +756,7 @@ TEST_CASE(
                     CHECK(inside(rect, layout.card));
                     CHECK(inside(rect, area));
                     CHECK_FALSE(overlaps(rect, *view));
-                    if (seed)
-                        CHECK_FALSE(overlaps(rect, seed->row));
+                    CHECK_FALSE(overlaps(rect, seed->control));
                     for (std::size_t other = index + 1; other < buttons.size(); ++other)
                         CHECK_FALSE(overlaps(rect, buttons[other].first));
                     for (std::size_t section = 0; section < layout.sections.size(); ++section)
@@ -785,20 +785,22 @@ TEST_CASE("fitting Dotio's card to the window again keeps one button row at most
     CHECK(screen.sections.size() == sections + 1);
     REQUIRE(dotio::button_row_section(screen));
     CHECK(*dotio::button_row_section(screen) == sections);
-    fit({390, 844}, kinetra::DebugMenu::scale({390, 844}), true);
+    fit({844, 390}, kinetra::DebugMenu::scale({844, 390}), true);
     CHECK(screen.row);
     CHECK(screen.sections.size() == sections);
     CHECK_FALSE(dotio::button_row_section(screen));
     fit({1280, 800}, kinetra::DebugMenu::scale({1280, 800}), false);
     REQUIRE(screen.row);
-    CHECK(screen.row->widths.size() == 2);
+    CHECK(screen.row->widths.size() == 3);
     CHECK(screen.sections.size() == sections);
     CHECK(notes_of(dotio::end_screen_of(counted_round(), {}, {}, 42u)) == nullptr);
 }
 
 TEST_CASE(
-    "Dotio's death overview puts REPLAYS, WATCH, LAUNCHER and PLAY AGAIN on one row centred on the card, "
-    "each a touch target around its whole label, upright, on its side and on a larger phone (#1185)") {
+    "Dotio's death overview puts REPLAYS, WATCH, LAUNCHER, PLAY AGAIN and NEW on one row centred on the "
+    "card, "
+    "and REPLAYS and WATCH in a row above on an upright phone, each a touch target around its whole label "
+    "(#1185, #1918)") {
     kinetra::SyntheticInput synthetic;
     const auto none = synthetic.next_frame();
     const auto theme = kinetra::ui::default_theme();
@@ -825,38 +827,53 @@ TEST_CASE(
                 const kinetra::ui::Frame frame(none, theme, scale, state, nullptr);
                 const kinetra::ui::Rect area{{0, 0}, size};
                 dotio::fit_end_screen(screen, frame, area, watch);
-                CHECK_FALSE(dotio::button_row_section(screen));
+                const bool two_rows = watch && size.x < size.y;
+                CHECK(dotio::button_row_section(screen).has_value() == two_rows);
                 const auto layout = kinetra::ui::end_screen_layout(frame, area, screen);
                 const auto launcher = dotio::launcher_layout(frame, area, screen);
                 const auto replays = dotio::replay_buttons_layout(frame, area, screen, launcher, watch);
-                std::vector<std::pair<kinetra::ui::Rect, std::string_view>> row{
-                    {replays.list, dotio::replays_button_label}};
+                const auto seed = dotio::seed_entry_layout(frame, area, screen);
+                REQUIRE(seed);
+                using Row = std::vector<std::pair<kinetra::ui::Rect, std::string_view>>;
+                Row above{{replays.list, dotio::replays_button_label}};
                 if (watch)
-                    row.emplace_back(replays.watch, dotio::watch_button_label);
+                    above.emplace_back(replays.watch, dotio::watch_button_label);
                 else
                     CHECK(replays.watch.size.x == 0);
-                row.emplace_back(launcher, dotio::launcher_label);
-                row.emplace_back(layout.action, "PLAY AGAIN");
-                const float pad = theme.metrics.padding * scale;
-                for (std::size_t index = 0; index < row.size(); ++index) {
-                    const auto [rect, label] = row[index];
-                    CAPTURE(label);
-                    CHECK(rect.size.x >=
-                          kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, label) * scale + pad -
-                              0.01f);
-                    CHECK(rect.size.y == doctest::Approx(layout.action.size.y));
-                    CHECK(rect.top() == doctest::Approx(layout.action.top()));
-                    CHECK(rect.left() >= layout.card.left() + 2 * pad - 0.01f);
-                    CHECK(rect.right() <= layout.card.right() - 2 * pad + 0.01f);
-                    if (index > 0)
-                        CHECK(rect.left() > row[index - 1].first.right());
+                Row row{{launcher, dotio::launcher_label},
+                        {layout.action, "PLAY AGAIN"},
+                        {seed->fresh, dotio::new_button_label}};
+                if (!two_rows) {
+                    row.insert(row.begin(), above.begin(), above.end());
+                    above.clear();
                 }
-                const float middle = (row.front().first.left() + row.back().first.right()) / 2;
+                const float pad = theme.metrics.padding * scale;
+                for (const Row &buttons : {above, row})
+                    for (std::size_t index = 0; index < buttons.size(); ++index) {
+                        const auto [rect, label] = buttons[index];
+                        CAPTURE(label);
+                        CHECK(rect.size.x >=
+                              kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, label) * scale +
+                                  pad - 0.01f);
+                        CHECK(rect.size.y == doctest::Approx(layout.action.size.y));
+                        CHECK(rect.top() == doctest::Approx(buttons.front().first.top()));
+                        CHECK(rect.left() >= layout.card.left() + 2 * pad - 0.01f);
+                        CHECK(rect.right() <= layout.card.right() - 2 * pad + 0.01f);
+                        if (index > 0)
+                            CHECK(rect.left() > buttons[index - 1].first.right());
+                    }
+                CHECK(row.front().first.top() == doctest::Approx(layout.action.top()));
+                if (two_rows) {
+                    CHECK(above.front().first.bottom() < layout.action.top());
+                    CHECK(layout.action.center().x == doctest::Approx(layout.card.center().x).epsilon(0.001));
+                }
+                const Row &centred = two_rows ? above : row;
+                const float middle = (centred.front().first.left() + centred.back().first.right()) / 2;
                 CHECK(middle == doctest::Approx(layout.card.center().x).epsilon(0.001));
             }
 }
 
-TEST_CASE("with one button row, Dotio's card shows its not-counted reason and save note again, upright, "
+TEST_CASE("beside its button rows, Dotio's card shows its not-counted reason and save note again, upright, "
           "on its side and on a larger phone (#1185)") {
     kinetra::SyntheticInput synthetic;
     const auto none = synthetic.next_frame();
@@ -880,7 +897,7 @@ TEST_CASE("with one button row, Dotio's card shows its not-counted reason and sa
         std::size_t shown = 0;
         for (std::size_t index = 0; index < screen.sections.size(); ++index)
             if (std::holds_alternative<kinetra::ui::EndNotes>(screen.sections[index]) &&
-                layout.sections[index].size.y > 0)
+                index != dotio::button_row_section(screen) && layout.sections[index].size.y > 0)
                 ++shown;
         CHECK(shown == 2);
     }
@@ -1029,16 +1046,18 @@ TEST_CASE("on a desktop window Dotio's REPLAYS, WATCH and LAUNCHER keep two padd
         const float scale = kinetra::DebugMenu::scale(size);
         const kinetra::ui::Frame frame(none, theme, scale, state, nullptr);
         const kinetra::ui::Rect area{{0, 0}, size};
-        dotio::fit_end_screen(screen, frame, area, true);
+        const bool desktop = size.x >= 1280;
+        dotio::fit_end_screen(screen, frame, area, desktop);
         REQUIRE(screen.row);
         const auto launcher = dotio::launcher_layout(frame, area, screen);
-        const auto replays = dotio::replay_buttons_layout(frame, area, screen, launcher, true);
+        const auto replays = dotio::replay_buttons_layout(frame, area, screen, launcher, desktop);
         const float pad = theme.metrics.padding * scale;
-        const bool desktop = size.x >= 1280;
         for (const auto &[rect, label] : {std::pair{replays.list, dotio::replays_button_label},
                                           std::pair{replays.watch, dotio::watch_button_label},
                                           std::pair{launcher, dotio::launcher_label}}) {
             CAPTURE(label);
+            if (!desktop && label == dotio::watch_button_label)
+                continue;
             const float full =
                 kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, label) * scale + 4 * pad;
             if (desktop)
