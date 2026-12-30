@@ -1,6 +1,6 @@
 # The benchmark script: ninety seconds
 
-This is the script that later ones are measured against. It retells short 10 of version 0.2.0, *The life of one creature*, by the [script guide](Tools-capture-script) and in the voice of [Kinetra](Tools-capture-script-narrator). It is text only: no film or voice has been made from it. **It is a proposal until the user has edited it.** That edited text is the benchmark.
+This is the script that later ones are measured against. It retells short 10 of version 0.2.0, *The life of one creature*, by the [script guide](Tools-capture-script) and in the voice of [Kinetra](Tools-capture-script-narrator). No film has been made from it; two of its passages were spoken [to choose Kinetra's voice](#for-the-voice-test). **It serves as the benchmark as it stands.** That rests on [a reading of two answers](#what-to-judge) by the user, who has not approved the whole script in so many words and can still change it.
 
 ## Table of contents
 
@@ -107,11 +107,18 @@ At two and a half words per second, its 177 words fill 71 seconds of a film of a
 
 ## What to judge
 
-Change anything, [in the text itself](https://github.com/SMB-M87/Kinetra-Lab/edit/wiki/tools/capture/Tools-capture-script-benchmark.md). These are the choices that matter most for later scripts:
+Change anything, [in the text itself](https://github.com/SMB-M87/Kinetra-Lab/edit/wiki/tools/capture/Tools-capture-script-benchmark.md). These are the choices that matter most for later scripts. The user has answered two of them.
+
+**Answered on 30 December 2026:**
+
+- **"I could change it. I won't."** Here Kinetra shows that it has the power, and lets things be. This is the narrator the user wants: "perfect".
+- **"Yours is a little bigger."** This is the only joke in the first half minute, and the user wants more like it. So a later script has more of them, by [the rules of Kinetra's humour](Tools-capture-script-narrator#its-humour).
+
+**How the answers were read.** The orchestrator, the agent session that hands out the work, took them as approval of the script as it stands, with "more of these jokes" as the rule for later scripts. This is a reading, not the user's words. It was put to the user within the hour and was not turned back.
+
+**No answer yet,** so these stay as they stand:
 
 - **The last line.** It asks the viewer something personal. A lighter ending is the old one: "Ninety seconds. What would you have done with them?" The boldest is to stop after "a fire it never saw".
-- **"I could change it. I won't."** Here Kinetra shows that it has the power, and lets things be. Is that the narrator you want, or is it too cold?
-- **"Yours is a little bigger."** This is the only joke in the first half minute. More of these, or fewer?
 - **The twelve seconds of silence.** That is long for a short on a phone. It is also what makes the rest work.
 
 ## Where the facts come from
@@ -132,3 +139,5 @@ Two passages, together under a minute, show whether a voice fits:
 
 - **The opening,** up to "Let's just stay with it". Can it say "I know. I wrote the rule." as if that were ordinary?
 - **The end,** from "One child" to the last line. Can it stop, and speak a plain sentence after a silence without making it heavy?
+
+The candidates for Kinetra's voice read these two passages. [Making a version's video](Tools-capture-video#the-voice) names the one that was chosen, and tells how to hear them again after the script has changed.

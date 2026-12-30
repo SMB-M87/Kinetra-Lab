@@ -5,8 +5,9 @@ Each official version has a video of a few minutes about what is new. It is not 
 ## Table of contents
 
 - [Making one](#making-one)
-- [In the workflow](#in-the-workflow)
+- [The voice](#the-voice)
 - [The film script of a version](#the-film-script-of-a-version)
+- [In the workflow](#in-the-workflow)
 - [The thumbnail](#the-thumbnail)
 - [Before it goes online](#before-it-goes-online)
 
@@ -27,6 +28,35 @@ The voice needs a one-time download of about 500 MB. `setup_voice.sh` puts the s
 The result, with a title and a description to paste, goes into `.docs/video/v0.2.0`. Git ignores `.docs` on purpose. A video in the repository would stay in its history forever, and everyone who clones the project would download every version of it.
 
 A version can only be filmed if its folder holds a script `film.sh`. For any other version `capture_video.sh` stops with one line that names the missing file, before it renders anything. To ask only that, use `capture_video.sh --check v0.4.0`.
+
+## The voice
+
+Plain Kokoro was called monotone in a rejected video of v0.3.0. So the user compared it with a tuned version of itself. Listening blind, the user picked the plain one; told which was which, the user chose the tuned one, on 30 December 2026. That is Kinetra's voice. It speaks slower, pauses between sentences and has a stronger melody.
+
+**A film has to ask for it.** No film does yet: one that asks for nothing speaks with plain Kokoro, so the video and shorts of v0.2.0 keep their sound. To use the chosen voice, set it where the film sets its scenes, before `speak.main()`:
+
+```python
+import speak
+import kokoro_voice
+speak.NARRATOR = kokoro_voice.kinetra()
+```
+
+Import `speak` first, because it makes `kokoro_voice` reachable. Afterwards `speak.line_path(text)` finds the recording of a line.
+
+**A line can be shaped by hand,** with its own pauses, speed and stress. In what is said, `+` before a word adds stress and `-` takes it away:
+
+```python
+speak.NARRATOR = kokoro_voice.kinetra({
+    "I know. I wrote the rule.": [
+        {"say": "I know.", "pause": 0.55},
+        {"say": "I wrote the -rule."},
+    ],
+})
+```
+
+Two things to plan for. The tuned voice takes about 30 % longer than the plain one, and 40 % with shaping, so time a script on the voice that will speak it. And the user heard the tuned voice only in lines shaped by hand, so listen to a few unshaped ones before you rely on them.
+
+**To compare again,** run `tools/capture/voices/compare.sh`. It reads two passages of the [benchmark script](Tools-capture-script-benchmark#for-the-voice-test) from the wiki, speaks them in every voice of `candidates.json`, equally loud, and writes a page to listen to, `.docs/voices/index.html`. The voices have letters there instead of names, so that you judge by ear. A line whose text has changed loses its shaping, and the command names it. The measurements, and why no paid online voice is used, are in the [record of the decision](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/decisions.md).
 
 ## The film script of a version
 
