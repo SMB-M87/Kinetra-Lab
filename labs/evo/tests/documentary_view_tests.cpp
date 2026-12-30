@@ -117,10 +117,16 @@ evo::World quiet_world() {
     return {evo::testing::calm(2, 2), 3, std::vector<evo::Founder>{{evo::testing::steady(0, 0), 0}}};
 }
 
+enum class Ticks { every_due, until_an_end_card };
+
 struct Play {
-    explicit Play(evo::World world, Vec2 viewport = desktop)
-        : Play(evo::create_session(std::move(world), nullptr, evo::stored_open_world_hunter()), viewport) {}
-    Play(std::unique_ptr<evo::Session> made, Vec2 viewport) : session(std::move(made)) {
+    explicit Play(evo::World world, Vec2 viewport = desktop, Ticks ticks = Ticks::every_due)
+        : Play(evo::create_session(std::move(world), nullptr, evo::stored_open_world_hunter()), viewport,
+               ticks) {}
+    Play(std::unique_ptr<evo::Session> made, Vec2 viewport, Ticks ticks = Ticks::every_due)
+        : session(std::move(made)) {
+        if (ticks == Ticks::every_due)
+            session->run_every_due_tick();
         camera.viewport = viewport;
         frames(1);
     }
@@ -847,7 +853,6 @@ TEST_CASE("the caption lies free of a sheet, the debug menu and a chosen creatur
             CAPTURE(viewport.x);
             CAPTURE(open);
             Play play(open_world(), viewport);
-            play.session->run_every_due_tick();
             auto &application = play.application();
             if (open == "statistics")
                 application.statistics = true;
@@ -884,7 +889,6 @@ TEST_CASE(
         CAPTURE(run.viewport.x);
         CAPTURE(run.rules);
         Play play(open_world(), run.viewport);
-        play.session->run_every_due_tick();
         auto &application = play.application();
         application.set_view(evo::View::lab);
         if (!run.rules)
@@ -1271,7 +1275,7 @@ TEST_CASE("the card of a line's end stops the world and its scene at once, and c
         for (const bool finger : {false, true}) {
             CAPTURE(viewport.x);
             CAPTURE(finger);
-            Play play(open_world({"YARA"}, rules), viewport);
+            Play play(open_world({"YARA"}, rules), viewport, Ticks::until_an_end_card);
             auto &application = play.application();
             application.set_documentary(true);
             application.ups = 600;
@@ -1302,7 +1306,7 @@ TEST_CASE("the card at the end of a run stops the scene, hides its caption and k
     short_lives.lifespan = 15;
     for (const auto viewport : {phone, desktop}) {
         CAPTURE(viewport.x);
-        Play play(one_line(short_lives), viewport);
+        Play play(one_line(short_lives), viewport, Ticks::until_an_end_card);
         auto &application = play.application();
         application.set_documentary(true);
         application.ups = 600;
@@ -1326,7 +1330,7 @@ TEST_CASE("LOOK IN LAB on the card of a run gives the camera back, as LAB does (
     short_lives.lifespan = 15;
     for (const bool finger : {false, true}) {
         CAPTURE(finger);
-        Play play(one_line(short_lives), desktop);
+        Play play(one_line(short_lives), desktop, Ticks::until_an_end_card);
         auto &application = play.application();
         application.set_documentary(true);
         application.ups = 600;

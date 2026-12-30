@@ -1857,6 +1857,7 @@ TEST_CASE(
         const std::vector<evo::Founder> founders{{evo::Brain::random(random, 0.6f), 0},
                                                  {evo::Brain::random(random, 0.6f), 1, evo::Role::hunter}};
         auto session = evo::create_session(2, founders, settings);
+        session->run_every_due_tick();
         auto &application = session->application();
         application.ups = 600;
         application.statistics = application.debug = true;
