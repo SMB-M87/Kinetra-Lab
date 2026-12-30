@@ -2,7 +2,7 @@ VERSION = "v0.3.0"
 TITLE = "Kinetra-Lab v0.3.0 | Can one creature become a people?"
 
 SCENES = [
-    dict(id="alone", take="founder", chapter="Ninety seconds", cuts=[(5, 530), (1010, 1175)], tail=1.4, lines=[
+    dict(id="alone", take="founder", chapter="Ninety seconds", cuts=[(5, 530), (1010, 1205)], tail=2.8, lines=[
         dict(text="Can one creature become a people?", pause=0.5, seen=(5, 283), holds=dict(pop=1)),
         dict(text="This is Ina. She's alone. And she has ninety seconds.", pause=0.8, seen=(5, 283), holds=dict(pop=1)),
         dict(text="There. A child.", at=325, seen=(310, 530), holds=dict(pop=2)),
@@ -64,11 +64,11 @@ SCENES = [
         dict(text="Or drown their fire.", at=300, seen=(290, 420)),
         dict(text="Nobody drowns. I'm not a monster.", pause=0.8, seen=(330, 599))]),
 
-    dict(id="skate", take="skate", chapter="The other labs", cuts=[(0, 414)], tail=0.5, lines=[
+    dict(id="skate", take="skate", chapter="The other labs", cuts=[(0, 244), (272, 414)], tail=0.5, lines=[
         dict(text="That's Evo. It isn't the only thing I made.", pause=0.4, seen=(0, 414)),
         dict(text="This one is new. Skatepark.", at=112, seen=(100, 414)),
-        dict(text="Nobody drew these riders a route.", pause=1, seen=(100, 414)),
-        dict(text="They rehearse every ride first. You only see the ones that went well.", pause=0.5,
+        dict(text="Nobody drew these riders a route.", pause=0.6, seen=(100, 414)),
+        dict(text="They rehearse every ride first. You only see the ones that went well.", pause=0.4,
              seen=(100, 414))]),
     dict(id="reversi", take="reversi-inside", cuts=[(0, 30), (31, 164, 0.8), (165, 290)], tail=0.6, lines=[
         dict(text="And this is Reversi.", pause=0.3, seen=(0, 164)),
