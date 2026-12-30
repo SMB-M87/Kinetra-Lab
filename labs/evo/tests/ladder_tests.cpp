@@ -515,6 +515,89 @@ TEST_CASE("after a click on the line's creature a pan, a jump, the lock, a zoom 
     }
 }
 
+TEST_CASE(
+    "after a click on the line's creature food from the hand, the wheel and the zoom to a creature leave "
+    "the hand-over as it was (#1885)") {
+    const std::array<std::string_view, 3> steps{"food", "wheel", "creature"};
+    for (const auto step : steps) {
+        CAPTURE(step);
+        auto application = short_lived_session(evo::one_line_settings());
+        auto camera = window();
+        const auto ada = take_up(application, camera);
+        evo::Commands click;
+        click.choose = evo::Choice{ada};
+        application.advance(0, click, camera);
+        evo::Commands after;
+        if (step == "food")
+            after.hand = evo::HandUse{evo::HandTool::food, application.selected()->position, ada};
+        else if (step == "wheel")
+            after.zoom_steps = 1;
+        else
+            after.level = evo::ZoomLevel::creature;
+        application.advance(0.1, after, camera);
+        CHECK((application.world().tally().scattered > 0) == (step == "food"));
+        REQUIRE(application.selected());
+        CHECK(application.chosen() == application.selected());
+        run_until_dead(application, camera, ada);
+        REQUIRE(application.selected());
+        CHECK(application.following_line());
+        CHECK(application.camera_locked());
+    }
+}
+
+TEST_CASE("a click on each creature the camera passes to keeps it passing on down the family (#1885)") {
+    auto application = short_lived_session(evo::one_line_settings());
+    auto camera = window();
+    auto followed = take_up(application, camera);
+    for (int death = 0; death < 3; ++death) {
+        CAPTURE(death);
+        evo::Commands click;
+        click.choose = evo::Choice{followed};
+        application.advance(0, click, camera);
+        REQUIRE(application.chosen());
+        REQUIRE(application.chosen()->id == followed);
+        run_until_dead(application, camera, followed);
+        REQUIRE(application.selected());
+        CHECK(application.selected()->id != followed);
+        CHECK(application.selected()->role == evo::Role::grazer);
+        CHECK(application.chosen() == nullptr);
+        CHECK(application.camera_locked());
+        followed = application.selected()->id;
+    }
+}
+
+TEST_CASE("once the camera is taken over, a click on the creature it followed brings no hand-over back "
+          "(#1885)") {
+    const std::array<std::string_view, 3> takes{"pan", "lock", "another creature"};
+    for (const auto take : takes) {
+        CAPTURE(take);
+        auto application = short_lived_session(evo::one_line_settings());
+        auto camera = window();
+        const auto ada = take_up(application, camera);
+        run_until(application, camera, 20, [&] { return application.first_child().has_value(); });
+        REQUIRE(application.first_child());
+        REQUIRE(lives(application, ada));
+        evo::Commands taking;
+        if (take == "pan")
+            taking.pan = {1, 0};
+        else if (take == "lock")
+            taking.toggle_camera_lock = true;
+        else
+            taking.choose = evo::Choice{application.first_child()->id};
+        application.advance(0.1, taking, camera);
+        evo::Commands click;
+        click.choose = evo::Choice{ada};
+        application.advance(0, click, camera);
+        REQUIRE(application.chosen());
+        REQUIRE(application.chosen()->id == ada);
+        CHECK(application.camera_locked());
+        run_until_dead(application, camera, ada);
+        REQUIRE_FALSE(application.world().creatures().empty());
+        CHECK_FALSE(application.selected());
+        CHECK_FALSE(application.following_line());
+    }
+}
+
 TEST_CASE("the lock button hands a line's camera to the user, and no hand-over follows") {
     auto application = line_session(1);
     auto camera = window();
