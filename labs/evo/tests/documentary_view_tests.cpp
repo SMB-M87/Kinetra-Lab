@@ -312,6 +312,36 @@ template <class Told> auto shown(Told told) {
 }
 }
 
+TEST_CASE("a session asked for every due tick runs a thousand in its first frame, and none once more in the "
+          "next (#1902)") {
+    const auto session = evo::create_session(quiet_world(), nullptr, evo::stored_open_world_hunter());
+    session->run_every_due_tick();
+    auto &application = session->application();
+    application.ups = 60'000;
+    kinetra::Camera2D camera;
+    camera.viewport = desktop;
+    session->advance(frame_seconds, {}, camera);
+    CHECK(application.world().ticks() == 1000);
+    session->advance(0, {}, camera);
+    CHECK(application.world().ticks() == 1000);
+    session->advance(frame_seconds, {}, camera);
+    CHECK(application.world().ticks() == 2000);
+}
+
+TEST_CASE("a session that is not asked for every due tick leaves out what a frame has no time for (#1902)") {
+    const auto session = evo::create_session(quiet_world(), nullptr, evo::stored_open_world_hunter());
+    auto &application = session->application();
+    application.ups = 60'000;
+    kinetra::Camera2D camera;
+    camera.viewport = desktop;
+    session->advance(frame_seconds, {}, camera);
+    const auto first = application.world().ticks();
+    CHECK(first > 0);
+    CHECK(first < 1000);
+    session->advance(0, {}, camera);
+    CHECK(application.world().ticks() == first);
+}
+
 TEST_CASE("the caption tells every kind of story in plain words, with and without names (#647)") {
     using enum StoryKind;
     const std::vector<std::pair<evo::Scene, Lines>> told{
