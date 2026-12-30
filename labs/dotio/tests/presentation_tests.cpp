@@ -3188,6 +3188,122 @@ TEST_CASE("NEW over the hidden debug menu starts a fresh maze, not the seed type
     CHECK(session->seed() != 1234);
 }
 
+namespace {
+kinetra::ui::Rect end_card(const dotio::Session &session, const kinetra::Camera2D &camera) {
+    const auto none = SyntheticInput{}.next_frame();
+    kinetra::ui::FrameState state;
+    const auto theme = kinetra::ui::default_theme();
+    const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(camera.viewport), state, nullptr);
+    REQUIRE(session.end_screen());
+    return kinetra::ui::end_screen_layout(frame, {{0, 0}, camera.viewport}, *session.end_screen()).card;
+}
+
+enum class CardPart { seed_field, empty, fresh };
+enum class CardAnswer { nothing, same_maze, fresh_maze, takes_seed };
+
+struct CardClick {
+    CardAnswer answer{};
+    std::size_t sounds{};
+};
+
+CardClick click_on_card(kinetra::Vec2 viewport, CardPart part, bool over_menu) {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    camera.viewport = viewport;
+    SyntheticInput input;
+    session->advance(end_frame, input.press(Key::shift).tap(Key::control).next_frame(), camera);
+    input.release(Key::shift);
+    to_open_card(*session, input, camera);
+    kinetra::DebugMenu menu;
+    menu.screen_origin = kinetra::SettingsOverlay::debug_menu_origin;
+    const auto panel = menu.panel_rect(viewport, session->debug_rows().size());
+    const auto entry = seed_entry(*session, camera);
+    const auto target = part == CardPart::fresh        ? entry.fresh
+                        : part == CardPart::seed_field ? entry.field
+                                                       : end_card(*session, camera);
+    const float x = target.left() + 4;
+    const kinetra::Vec2 at{x, over_menu ? target.top() + 1 : target.bottom() - 2};
+    REQUIRE(target.contains(at));
+    REQUIRE(panel.contains(at) == over_menu);
+    const std::size_t earlier = session->sounds().size();
+    session->advance(end_frame, input.move_to(at).click().next_frame(), camera);
+    const std::size_t sounds = session->sounds().size() - earlier;
+    if (!session->end_screen())
+        return {session->seed() == 42 ? CardAnswer::same_maze : CardAnswer::fresh_maze, sounds};
+    session->advance(end_frame, input.type("7").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    return {session->seed() == 42 ? CardAnswer::nothing : CardAnswer::takes_seed, sounds};
+}
+
+void check_card_answers_alike(kinetra::Vec2 viewport) {
+    struct Case {
+        CardPart part;
+        CardAnswer answer;
+    };
+    for (const Case expected :
+         {Case{CardPart::seed_field, CardAnswer::takes_seed}, Case{CardPart::empty, CardAnswer::same_maze},
+          Case{CardPart::fresh, CardAnswer::fresh_maze}}) {
+        CAPTURE(static_cast<int>(expected.part));
+        for (const bool over_menu : {true, false}) {
+            CAPTURE(over_menu);
+            const auto click = click_on_card(viewport, expected.part, over_menu);
+            CHECK(click.answer == expected.answer);
+            CHECK(click.sounds == 0);
+        }
+    }
+}
+}
+
+TEST_CASE("the seed's field, an empty part and NEW on Dotio's end card answer a click alike, with the same "
+          "sound, over the hidden debug menu and beside it (#1911)") {
+    check_card_answers_alike({800, 480});
+}
+
+TEST_CASE(
+    "Dotio's end card answers a click alike over the hidden debug menu and beside it in a larger window "
+    "(#1911)") {
+    check_card_answers_alike({900, 500});
+}
+
+TEST_CASE(
+    "a number half typed in the debug menu under Dotio's end card leaves the keys to the card (#1911)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    camera.viewport = {800, 480};
+    SyntheticInput input;
+    session->advance(end_frame, input.press(Key::shift).tap(Key::control).next_frame(), camera);
+    input.release(Key::shift);
+    idle(*session, input, camera, 1);
+    const auto row = kinetra_lab::debug_row_point(camera.viewport, session->debug_rows(), "UPS");
+    const kinetra::Vec2 at{120, row.y};
+    input.move_to(at);
+    const auto ups = session->application().ups;
+    session->advance(end_frame, input.type("9").next_frame(), camera);
+    to_open_card(*session, input, camera);
+    REQUIRE(end_card(*session, camera).contains(at));
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    CHECK_FALSE(session->end_screen());
+    CHECK(session->seed() == 42);
+    CHECK(session->application().ups == ups);
+}
+
+TEST_CASE("a tap on Dotio's end card works while the mouse rests on the debug menu beside the card (#1911)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.press(Key::shift).tap(Key::control).next_frame(), camera);
+    input.release(Key::shift);
+    to_open_card(*session, input, camera);
+    input.move_to(kinetra_lab::debug_row_point(camera.viewport, session->debug_rows(), "UPS"));
+    idle(*session, input, camera, 2);
+    REQUIRE(session->end_screen());
+    const auto card = end_card(*session, camera);
+    session->advance(end_frame, input.touch_tap(1, card.corner + kinetra::Vec2{4, 4}).next_frame(), camera);
+    idle(*session, input, camera, 2);
+    CHECK_FALSE(session->end_screen());
+}
+
 TEST_CASE(
     "a number half typed in the debug menu when Dotio's round ends keeps Enter from the end screen until "
     "the pointer leaves its row (#1886)") {
