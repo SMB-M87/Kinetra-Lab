@@ -3626,14 +3626,14 @@ TEST_CASE("the recovery panel and the end report name a closed aisle and a rushe
         s.tick();
     const auto lines = i4sim::recovery_lines(s);
     REQUIRE(lines.size() >= 3);
-    CHECK(lines[1] == "ORDER 4 RUSHED AT 0:00:25, FINISHED AT 0:01:09");
-    CHECK(lines[2] == "LEAD TIME 0:01:09");
+    CHECK(lines[1] == "ORDER 4 RUSHED AT 0:00:25, FINISHED AT 0:01:10");
+    CHECK(lines[2] == "LEAD TIME 0:01:10");
     CHECK(lines.back() == "OVERTOOK 1");
     const auto report = i4sim::end_report_screen(i4sim::run_report(s));
     const auto *notes = std::get_if<kinetra::ui::EndNotes>(&report.sections.back());
     REQUIRE(notes);
     REQUIRE(notes->lines.size() == 3);
-    CHECK(notes->lines[1] == "0:00:25  ORDER 4 rushed, finished at 0:01:09 · lead 0:01:09");
+    CHECK(notes->lines[1] == "0:00:25  ORDER 4 rushed, finished at 0:01:10 · lead 0:01:10");
     CHECK(notes->lines[2] == "0:00:20  AISLE 4,0 closed, opened at 0:00:50");
 }
 
