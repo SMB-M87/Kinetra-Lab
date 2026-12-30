@@ -308,10 +308,10 @@ TEST_CASE("an adapter names what is wrong with its experiment") {
     CHECK(fields.variants()[0].paths.flow_field_walk == 1.5f);
     CHECK(fault({"fleet"}, {{"a", R"({"paths": {"slotAssignment": "on"}})"}}) ==
           "variants.a.paths.slotAssignment must be true or false");
-    CHECK_FALSE(adapter({"fleet"}, {{"a", "{}"}}).variants()[0].paths.slot_assignment);
-    CHECK(adapter({"fleet"}, {{"a", R"({"paths": {"slotAssignment": true}})"}})
-              .variants()[0]
-              .paths.slot_assignment);
+    CHECK(adapter({"fleet"}, {{"a", "{}"}}).variants()[0].paths.slot_assignment);
+    CHECK_FALSE(adapter({"fleet"}, {{"a", R"({"paths": {"slotAssignment": false}})"}})
+                    .variants()[0]
+                    .paths.slot_assignment);
     CHECK(fault({"maze"}, {{"a", R"({"motion": 1})"}}) == "variants.a.motion must be a JSON object");
     CHECK(fault({"maze"}, {{"a", R"({"motion": {"maxSpeed": 5}})"}}) ==
           "Unknown property in variants.a.motion: maxSpeed; known are responseTime, lookahead, clearance, "
@@ -571,7 +571,7 @@ TEST_CASE("a run's event log lists the events it counted and does not change the
 }
 
 TEST_CASE("runs.csv holds a value for every result column, the fingerprint in sixteen digits") {
-    const auto bench = adapter({"swarm"}, {{"reciprocal", "{}"}}, 3);
+    const auto bench = adapter({"swarm"}, {{"legs", R"({"paths": {"slotAssignment": false}})"}}, 3);
     const auto result = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     const auto row = fields(values(bench, result));
     const auto header = fields(std::string(BenchAdapter::columns));
@@ -786,7 +786,7 @@ TEST_CASE("the path measure counts turning, peak curvature and path length per l
 }
 
 TEST_CASE("a run measures how its agents' paths look and changes nothing it counts (#247)") {
-    const auto bench = adapter({"maze", "fleet"}, {{"reciprocal", "{}"}}, 10);
+    const auto bench = adapter({"maze", "fleet"}, {{"legs", R"({"paths": {"slotAssignment": false}})"}}, 10);
     for (std::size_t scenario = 0; scenario < 2; ++scenario) {
         CAPTURE(scenario);
         const auto result = bench.run({.variant = 0, .scenario = scenario, .seed = 1}, std::nullopt);
@@ -836,7 +836,7 @@ TEST_CASE("flow fields off play as before, and on serve Rally's crowd with fewer
     CHECK(fields.deep_overlaps == 0);
 }
 
-TEST_CASE("slot assignment off plays as before, and on holds Swarm's slots closer without legs (#247)" *
+TEST_CASE("slot assignment is the default, and holds Swarm's slots closer without legs than off does (#247)" *
           doctest::test_suite("long")) {
     const auto bench = adapter({"swarm"},
                                {{"plain", "{}"},
@@ -846,11 +846,11 @@ TEST_CASE("slot assignment off plays as before, and on holds Swarm's slots close
     const auto plain = bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt);
     const auto off = bench.run({.variant = 1, .scenario = 0, .seed = 1}, std::nullopt);
     const auto assigned = bench.run({.variant = 2, .scenario = 0, .seed = 1}, std::nullopt);
-    CHECK(off.fingerprint == plain.fingerprint);
-    CHECK(assigned.fingerprint != plain.fingerprint);
-    CHECK(assigned.slot_error() < plain.slot_error());
-    CHECK(assigned.route_plans < plain.route_plans);
-    CHECK(assigned.legs < plain.legs);
+    CHECK(assigned.fingerprint == plain.fingerprint);
+    CHECK(off.fingerprint != plain.fingerprint);
+    CHECK(assigned.slot_error() < off.slot_error());
+    CHECK(assigned.route_plans < off.route_plans);
+    CHECK(assigned.legs < off.legs);
     CHECK(assigned.deep_overlaps == 0);
 }
 

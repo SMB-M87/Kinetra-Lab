@@ -660,8 +660,8 @@ TEST_CASE("every showcase scenario repeats without contact" * doctest::test_suit
          {Expectation{Scenario::maze, 6, 2}, Expectation{Scenario::doorway, 6, 3},
           Expectation{Scenario::corridor, 12, 2}, Expectation{Scenario::crossing, 12, 2},
           Expectation{Scenario::circle, 16, 3}, Expectation{Scenario::bottleneck, 16, 2},
-          Expectation{Scenario::chaos, 40, 3}, Expectation{Scenario::fleet, 12, 2, 2},
-          Expectation{Scenario::swarm, 30, 2, 3}}) {
+          Expectation{Scenario::chaos, 40, 3}, Expectation{Scenario::fleet, 12, 1, 2},
+          Expectation{Scenario::swarm, 30, 1, 3}}) {
         CAPTURE(demo::scenario_label(scenario));
         Simulation scene(0, 42, scenario);
         REQUIRE(scene.population().agents().size() == agents);
