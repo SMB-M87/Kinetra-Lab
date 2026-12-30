@@ -156,7 +156,7 @@ Four shots are filmed by [the capture tool](Tools-capture-scenes), because Evo's
 
 | Shot | Scene | Seen |
 | --- | --- | --- |
-| `skate` | `film-riders-clip` | Skatepark in [WATCH](Skatepark-watch), from its first second, with the drone behind rider 1. That one jumps off a small ramp at picture 85. At 245 the scene skips to half a minute into the ride, where the rider comes down the bank backwards, clears the wall and a box in one leap, and lands |
+| `skate` | `film-riders-clip` | Skatepark in [WATCH](Skatepark-watch), from its first second, with the drone behind rider 1. That one jumps off a small ramp at picture 85. At 245 the scene skips to half a minute into the ride, where the rider comes down the bank backwards, clears the wall and a box in one leap, and lands. The film leaves out 245 to 271, in which the rider hardly moves |
 | `reversi-inside` | `reversi-inside-clip` | A game against STRATEGIST. LOOK INSIDE goes on at picture 30, your own moves are judged from 165, and SOLVER gives a hint from 300, which the film leaves out |
 | `rush` | `film-rush-hour-clip` | Demo's RUSH HOUR from its eleventh second. The door turns green at picture 30, and the crowds pass each other in the gap |
 | `end` | `film-end-screen-clip` | Dotio, a second and a half before the player dies. The card is there from about picture 100, and its killcam starts to play. It is filmed at 1280 by 720 and enlarged, or the card is too small to read |
