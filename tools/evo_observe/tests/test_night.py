@@ -88,6 +88,28 @@ class NightTests(unittest.TestCase):
         self.assertIn("- Died out: 1 of 2: seed 5 at 22 s", text)
         self.assertIn("- Night 1, no fire at nightfall: 1 seeds", text)
 
+    def test_a_cut_last_line_is_left_out_and_a_broken_earlier_one_is_refused(self):
+        lineage = [creature(0, "present", 1), creature(0, "present", 2), died(250, 1, "caught")]
+        for seed in (2, 5):
+            write_seed(self.output, seed, lineage, [{"tick": 100, "kind": "fire_lit"}])
+        extra = {"lineage": died(260, 2, "caught"), "events": {"tick": 150, "kind": "fire_out"}}
+        for name, line in extra.items():
+            with (self.output / "seed-5" / f"{name}.jsonl").open("a", encoding="utf-8") as file:
+                file.write(json.dumps(line)[:-4])
+        printed = io.StringIO()
+        with redirect_stdout(printed):
+            self.assertEqual(night.main([str(self.output)]), 0)
+        for seed in (2, 5):
+            self.assertIn(f"| {seed} | 10 s | — | fire, 0 hunters: 2 at dusk, 1 caught, 1 at dawn | 1 living, gen 0 |",
+                          printed.getvalue())
+        for name in extra:
+            path = self.output / "seed-5" / f"{name}.jsonl"
+            cut = path.read_bytes()
+            path.write_bytes(cut + b"\n")
+            with self.subTest(name), self.assertRaises(ValueError):
+                night.main([str(self.output)])
+            path.write_bytes(cut)
+
     def test_a_missing_directory_is_an_error(self):
         self.assertEqual(night.main([str(self.output / "absent")]), 2)
 

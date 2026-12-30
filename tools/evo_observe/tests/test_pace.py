@@ -93,6 +93,31 @@ class PaceTests(unittest.TestCase):
         self.assertIn("- FIRE before the first night (240 s): 0 of 1 seeds", text)
         self.assertIn("- HUT within 600 s: 0 of 1 seeds", text)
 
+    def test_a_cut_last_line_is_left_out_and_a_broken_earlier_one_is_refused(self):
+        lineage = [creature(0, "present", 1), creature(50, "born", 2, 1)]
+        events = [{"tick": 100, "kind": "camp_founded"}]
+        tribes = [{"seconds": 60.0, "role": "grazer", "living": 2}]
+        for seed in (1, 2):
+            write_seed(self.output, seed, lineage, events, tribes)
+        extra = {"lineage": creature(70, "born", 3, 2), "events": {"tick": 200, "kind": "fire_lit"},
+                 "tribes": {"seconds": 240.0, "role": "grazer", "living": 3}}
+        for name, line in extra.items():
+            with (self.output / "seed-2" / f"{name}.jsonl").open("a", encoding="utf-8") as file:
+                file.write(json.dumps(line)[:-4])
+        printed = io.StringIO()
+        with redirect_stdout(printed):
+            self.assertEqual(pace.main([str(self.output)]), 0)
+        for seed in (1, 2):
+            self.assertIn(f"| {seed} | 5 s (gen 1) | 10 s (gen 1) | — | — | — | 2 | — | — | 2 living, gen 1 |",
+                          printed.getvalue())
+        for name in extra:
+            path = self.output / "seed-2" / f"{name}.jsonl"
+            cut = path.read_bytes()
+            path.write_bytes(cut + b"\n")
+            with self.subTest(name), self.assertRaises(ValueError):
+                pace.main([str(self.output)])
+            path.write_bytes(cut)
+
     def test_seeds_are_read_in_order_and_an_empty_output_fails(self):
         for seed in (10, 2):
             write_seed(self.output, seed, [creature(0, "present", 1)], [], [])
