@@ -980,6 +980,16 @@ TEST_CASE("the motion verdicts judge the tuned paths, without flow fields, on se
     }
 }
 
+TEST_CASE("the slot experiment names both of its sides, so no default can make them the same (#247)") {
+    std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / "formation-slots.json");
+    const auto json = nlohmann::json::parse(in);
+    CHECK(json.at("baseline") == "fixed");
+    CHECK(json.at("variants").at("fixed") ==
+          nlohmann::json::parse(R"({"paths": {"slotAssignment": false}})"));
+    CHECK(json.at("variants").at("assigned") ==
+          nlohmann::json::parse(R"({"paths": {"slotAssignment": true}})"));
+}
+
 TEST_CASE("the guarantee experiment gates agent pairs at zero in every run") {
     std::ifstream in(std::filesystem::path(KINETRA_DEMO_EXPERIMENT_DIR) / "guarantee.json");
     const auto json = nlohmann::json::parse(in);

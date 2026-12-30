@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -729,5 +730,98 @@ TEST_CASE("Fleet and Swarm with assigned slots hold them for good and travel wit
         CHECK(from_slots / float(samples) < slot_distance);
         CHECK(*std::ranges::min_element(travelled) > 50);
         CHECK(deepest <= max_penetration);
+    }
+}
+
+TEST_CASE(
+    "Fleet as it starts holds its slots more than a tenth closer than on legs, without contact (#247)") {
+    struct Played {
+        float slot_error{}, deepest{};
+        int fewest_holds{};
+    };
+    const auto played = [](std::optional<bool> assign) {
+        Simulation scene(0, 42, Scenario::fleet);
+        if (assign)
+            scene.tuning().paths.slot_assignment = *assign;
+        const auto agents = scene.population().agents();
+        const auto &showcase = *scene.showcase().showcase();
+        std::vector<int> holds(agents.size());
+        std::vector<bool> holding(agents.size());
+        Played result;
+        int samples = 0;
+        for (int t = 0; t < 120 * 20; ++t) {
+            scene.update(tick, {});
+            result.deepest = std::max(result.deepest, deepest_overlap(scene));
+            for (std::size_t i = 0; i < agents.size(); ++i) {
+                holds[i] += agents[i].holding() && !holding[i];
+                holding[i] = agents[i].holding();
+                if (t < 120 * 5)
+                    continue;
+                result.slot_error += kinetra::length(position(scene, i) - showcase.slot_position(i));
+                ++samples;
+            }
+        }
+        result.slot_error /= float(samples);
+        result.fewest_holds = *std::ranges::min_element(holds);
+        return result;
+    };
+    const auto usual = played(std::nullopt), legs = played(false);
+    CHECK(usual.slot_error < 0.9f * legs.slot_error);
+    CHECK(usual.fewest_holds == 1);
+    CHECK(legs.fewest_holds >= 2);
+    CHECK(usual.deepest <= max_penetration);
+    CHECK(legs.deepest <= max_penetration);
+}
+
+TEST_CASE("an agent of Fleet that is sent away walks there, and then takes a slot again (#247)") {
+    for (const bool assign : {true, false}) {
+        CAPTURE(assign);
+        Simulation scene(0, 42, Scenario::fleet);
+        scene.tuning().paths.slot_assignment = assign;
+        const auto &agent = scene.population().agents()[0];
+        const auto &showcase = *scene.showcase().showcase();
+        for (int t = 0; t < 120 * 5; ++t)
+            scene.update(tick, {});
+        const Vec2 away = scene.bodies().world().body(scene.bodies().player()).position + Vec2{1.5f, 0};
+        scene.command_agent(0, away);
+        int walked = 0;
+        for (; walked < 120 * 20 && !agent.holding(); ++walked) {
+            REQUIRE(agent.goal() == away);
+            scene.update(tick, {});
+        }
+        REQUIRE(agent.holding());
+        CHECK(walked > 0);
+        CHECK(kinetra::length(position(scene, 0) - away) < at_stop);
+        float nearest = 100;
+        for (int t = 0; t < 120 * 20; ++t) {
+            scene.update(tick, {});
+            nearest = std::min(nearest, kinetra::length(position(scene, 0) - showcase.slot_position(0)));
+        }
+        CHECK(nearest < 0.5f);
+    }
+}
+
+TEST_CASE("Fleet and Swarm under legacy steering keep no farther from their slots by default (#247)" *
+          doctest::test_suite("long")) {
+    for (const auto scenario : {Scenario::fleet, Scenario::swarm}) {
+        CAPTURE(demo::scenario_label(scenario));
+        const auto slot_error = [&](std::optional<bool> assign) {
+            Simulation scene(0, 42, scenario);
+            scene.set_reciprocal_avoidance(false);
+            if (assign)
+                scene.tuning().paths.slot_assignment = *assign;
+            const auto &showcase = *scene.showcase().showcase();
+            float error = 0, deepest = 0;
+            for (int t = 0; t < 120 * 40; ++t) {
+                scene.update(tick, {});
+                deepest = std::max(deepest, deepest_overlap(scene));
+                if (t >= 120 * 5)
+                    for (std::size_t i = 0; i < scene.population().agents().size(); ++i)
+                        error += kinetra::length(position(scene, i) - showcase.slot_position(i));
+            }
+            CHECK(deepest <= max_penetration);
+            return error;
+        };
+        CHECK(slot_error(std::nullopt) < slot_error(false));
     }
 }
