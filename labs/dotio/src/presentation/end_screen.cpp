@@ -382,10 +382,13 @@ ReplayButtons replay_buttons_layout(const kinetra::ui::Frame &frame, kinetra::ui
         total += wanted(label) + gap;
     if (section.size.y < layout.action.size.y || total > section.size.x)
         return buttons;
+    const bool lowest = std::all_of(layout.sections.begin() + static_cast<std::ptrdiff_t>(*row) + 1,
+                                    layout.sections.end(), [](ui::Rect rect) { return rect.size.y <= 0; });
+    const float bottom = lowest ? layout.action.top() - 2 * gap : section.bottom();
     right = section.center().x + total / 2;
     for (const auto &[rect, label] : shown) {
         const float width = wanted(label);
-        *rect = {{right - width, section.bottom() - layout.action.size.y}, {width, layout.action.size.y}};
+        *rect = {{right - width, bottom - layout.action.size.y}, {width, layout.action.size.y}};
         right -= width + gap;
     }
     return buttons;
@@ -416,7 +419,7 @@ void fit_end_screen(kinetra::ui::EndScreen &screen, const kinetra::ui::Frame &fr
     std::size_t at = screen.sections.size();
     while (at > 0 && std::holds_alternative<ui::EndNotes>(screen.sections[at - 1]))
         --at;
-    for (std::size_t place = screen.sections.size(); place > at; --place) {
+    for (std::size_t place = screen.sections.size(); place > 0; --place) {
         auto tried = screen;
         tried.sections.insert(tried.sections.begin() + static_cast<std::ptrdiff_t>(place), blank);
         if (ui::end_screen_layout(frame, area, tried).sections[place].size.y >= button) {
