@@ -40,8 +40,8 @@ class KokoroVoice:
 
     def phonemes(self, text: str) -> str:
         def phonemize(piece: str) -> str:
-            return stressed(piece, lambda plain: self.kokoro.tokenizer.phonemize(plain, "en-us"))
-        return with_pronunciations(text, phonemize) or phonemize(text)
+            return self.kokoro.tokenizer.phonemize(piece, "en-us")
+        return stressed(text, lambda plain: with_pronunciations(plain, phonemize) or phonemize(plain))
 
     def segments(self, text: str, settings: dict) -> list[dict]:
         shaped = settings.get("lines", {}).get(text)
