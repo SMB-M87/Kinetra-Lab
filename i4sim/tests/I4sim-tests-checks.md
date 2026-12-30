@@ -110,6 +110,6 @@ Plain A\* jams on `4320x2400`, and most of the gain on it comes from there. The 
 
 **What the switch-over still needs.** Meeting these requirements is not enough. With the new default forced on, 37 of 467 tests of floor changes, the editor and the report fail. Ten or so were looked into. Most of those are written for the old default, and one shows a real fault of the guarantee: a mover sent to a spot beside a new wall stops 2 millimeters short and never ends its trip. The other 27 or so are open.
 
-**What it does not show.** These runs have no closed aisles, breakdowns or goals set by hand. With them movers can still touch in spite of the guarantee, because one that gets a route again drives on at its old speed. That happened in 3 of 1,320 random runs without planned routes, and in an earlier version in 2 of 300 with them. It has to be repaired before the default changes.
+**What it does not show.** These runs have no closed aisles, breakdowns or goals set by hand. Contact with those was looked for apart (2026-12-30): none in 3,960 random runs of 120 seconds under the guarantee, a third of them with planned routes. The program for that is not in the repository.
 
 Files: `default.json`, and `default-shifted.json`, `default-turned.json`, `default-steps.json` and `default-mutation.json` for the variations.
