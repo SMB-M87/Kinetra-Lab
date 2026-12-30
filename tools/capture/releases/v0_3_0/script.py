@@ -70,13 +70,13 @@ SCENES = [
              seen=(100, 479))]),
     dict(id="reversi", take="reversi-inside", cuts=[(0, 30), (31, 164, 0.7), (165, 290)], tail=0.6, lines=[
         dict(text="And this is Reversi.", pause=0.3, seen=(0, 164)),
-        dict(text="Look inside your opponent. The numbers are the moves it expects next.", at=44, seen=(40, 164)),
+        dict(text="Look inside your opponent. The numbered discs are the moves it expects next.", at=44, seen=(40, 164)),
         dict(text="And this is what it would do in your place.", at=176, seen=(168, 299))]),
     dict(id="rush", take="rush", cuts=[(24, 160)], tail=0.4, lines=[
         dict(text="The older labs have grown. Demo has a rush hour.", pause=0.3, seen=(0, 209))]),
-    dict(id="again", take="end", cuts=[(10, 239)], tail=0.6, lines=[
+    dict(id="again", take="end", cuts=[(21, 239)], tail=0.6, lines=[
         dict(text="When you die in Dotio, you get your last five seconds again.", at=62, seen=(50, 239)),
-        dict(text="In case you missed them.", pause=0.4, seen=(98, 239))]),
+        dict(text="In case you missed them.", at=192, seen=(98, 239))]),
 
     dict(id="last", take="last", chapter="Your turn", cuts=[(0, 315)], tail=2.4, black=1.5, lines=[
         dict(text="Or start here. This one is yours. She's alone.", pause=0.8, seen=(0, 315), holds=dict(pop=1)),
