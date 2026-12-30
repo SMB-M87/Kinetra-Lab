@@ -396,6 +396,11 @@ void run_until_dead(evo::Application &application, kinetra::Camera2D &camera, st
     REQUIRE_FALSE(lives(application, ada));
 }
 
+evo::Application short_lived_session(evo::WorldSettings settings) {
+    settings.lifespan = 20;
+    return {1, evo::graduate_founders(evo::stored_schools()), settings};
+}
+
 bool handed_over(const evo::Application &application) {
     return std::ranges::any_of(application.world().creatures(), [&](const evo::Creature &creature) {
         return application.name_of(creature.id) == "TOLA";
@@ -419,20 +424,95 @@ TEST_CASE("the window's line climbs at the times and generations the measurement
     }
 }
 
-TEST_CASE("a creature the user clicked is not handed over when it dies") {
+TEST_CASE("a click on the creature a line follows chooses it, and at its death the camera still passes on "
+          "(#1885)") {
     auto application = line_session(1);
     auto camera = window();
     const auto ada = take_up(application, camera);
     evo::Commands click;
     click.select = application.selected()->position;
     application.advance(0, click, camera);
+    application.advance(0, click, camera);
     REQUIRE(application.selected());
     REQUIRE(application.selected()->id == ada);
     CHECK_FALSE(application.following_line());
+    CHECK(application.chosen() == application.selected());
     run_until_dead(application, camera, ada);
+    REQUIRE(application.selected());
+    CHECK(application.selected()->id != ada);
+    CHECK(application.following_line());
+    CHECK(application.chosen() == nullptr);
+    CHECK(application.camera_locked());
+    CHECK(camera.position == application.drawn(*application.selected()).position);
+}
+
+TEST_CASE(
+    "in MAZE, RIFT and RIVER too the camera passes on after a click on the creature it follows (#1885)") {
+    for (const auto start : {evo::Region::maze, evo::Region::rift, evo::Region::river}) {
+        CAPTURE(evo::region_name(start));
+        auto application = short_lived_session(evo::regions_settings(start));
+        auto camera = window();
+        const auto founder = take_up(application, camera);
+        evo::Commands click;
+        click.choose = evo::Choice{founder};
+        application.advance(0, click, camera);
+        REQUIRE(application.chosen());
+        run_until_dead(application, camera, founder);
+        REQUIRE(application.selected());
+        CHECK(application.following_line());
+        CHECK(application.camera_locked());
+    }
+}
+
+TEST_CASE("a click on another creature than the line's stays with it, and no hand-over follows (#1885)") {
+    auto application = line_session(1);
+    auto camera = window();
+    const auto ada = take_up(application, camera);
+    run_until(application, camera, 60, [&] { return application.first_child().has_value(); });
+    REQUIRE(application.first_child());
+    const auto child = application.first_child()->id;
+    REQUIRE(application.selected()->id == ada);
+    evo::Commands click;
+    click.choose = evo::Choice{child};
+    application.advance(0, click, camera);
+    application.advance(0, click, camera);
+    REQUIRE(application.selected());
+    REQUIRE(application.selected()->id == child);
+    CHECK(application.camera_locked());
+    run_until_dead(application, camera, child);
+    REQUIRE_FALSE(application.world().creatures().empty());
     CHECK_FALSE(application.selected());
     CHECK_FALSE(application.following_line());
     CHECK_FALSE(handed_over(application));
+}
+
+TEST_CASE("after a click on the line's creature a pan, a jump, the lock, a zoom out, the ground or the "
+          "documentary still ends the hand-over (#1885)") {
+    const std::array<std::pair<std::string_view, evo::Commands>, 6> ends{
+        {{"pan", {.pan = {1, 0}}},
+         {"jump", {.look_at = kinetra::Vec2{3, 3}}},
+         {"lock", {.toggle_camera_lock = true}},
+         {"zoom out", {.level = evo::ZoomLevel::world}},
+         {"ground", {.choose = evo::Choice{}}},
+         {"documentary", {}}}};
+    for (const auto &[name, end] : ends) {
+        CAPTURE(name);
+        auto application = short_lived_session(evo::one_line_settings());
+        auto camera = window();
+        const auto ada = take_up(application, camera);
+        evo::Commands click;
+        click.choose = evo::Choice{ada};
+        application.advance(0, click, camera);
+        if (name == "documentary")
+            application.set_documentary(true);
+        application.advance(0.1, end, camera);
+        CHECK_FALSE(application.camera_locked());
+        run_until_dead(application, camera, ada);
+        REQUIRE_FALSE(application.world().creatures().empty());
+        CHECK_FALSE(application.selected());
+        CHECK_FALSE(application.following_line());
+        CHECK_FALSE(handed_over(application));
+    }
 }
 
 TEST_CASE("the lock button hands a line's camera to the user, and no hand-over follows") {
