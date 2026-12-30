@@ -396,6 +396,31 @@ if seed == 2:
         rows = [json.loads(line) for line in (self.root / "together" / "findings.jsonl").read_text().splitlines()]
         self.assertEqual([(row["n"], row["mean"]) for row in rows if row["quantity"] == "grazers"], [(2, 12.0)])
 
+    def test_a_seed_stopped_halfway_a_line_costs_only_itself(self):
+        self.program.write_text(self.program.read_text() + """
+if seed == 3:
+    import time
+    with open(directory / "tribes.jsonl", "a") as file:
+        file.write(json.dumps(row).partition('", "role"')[0])
+    time.sleep(30)
+""")
+        plain = self.write("plain.json", {"world": ["--habitat", "open"], "seeds": "1-5", "seconds": 60})
+        status, text = self.play("parts/a", "--part", "1/2", "--limit", "3", str(plain))
+        self.assertEqual(status, 1, text)
+        self.assertIn("plain seed 3 timeout", text)
+        self.assertTrue((self.root / "parts/a/runs/plain/seed-3/tribes.jsonl").read_text().endswith('"meadow'))
+        self.assertEqual(self.play("parts/b", "--part", "2/2", str(plain))[0], 0)
+        status, text = self.play("out", "--gather", str(self.root / "parts"), str(plain))
+        self.assertEqual(status, 1, text)
+        self.assertIn("plain seed 3 timeout", text)
+        self.assertNotIn("missing", text)
+        summary = (self.root / "out" / "runs" / "plain" / "summary.md").read_text()
+        self.assertRegex(summary, r"\| 3 \| timeout \| [0-9.]+ \| meadow \| 13 \|")
+        for seed in (1, 2, 4, 5):
+            self.assertRegex(summary, rf"\| {seed} \| done \| [0-9.]+ \| meadow \| {10 + seed} \|")
+        rows = [json.loads(line) for line in (self.root / "out" / "findings.jsonl").read_text().splitlines()]
+        self.assertEqual([(row["n"], row["mean"]) for row in rows if row["quantity"] == "grazers"], [(4, 13.0)])
+
     def test_parts_of_another_world_are_refused(self):
         played = str(self.write("lone.json", {"name": "lone", "world": ["--extra", "5"], "seeds": "1", "seconds": 60}))
         self.assertEqual(self.play("parts/1", played)[0], 0)

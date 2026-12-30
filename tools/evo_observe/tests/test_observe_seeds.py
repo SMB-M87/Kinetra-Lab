@@ -236,6 +236,39 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual((values["eaten"], values["fires"], values["size_spread"]), ([150.0], [3.0], [0.3]))
         self.assertEqual((values["size"], values["mutation_strength"]), ([1.75], [1.75]))
 
+    def test_a_last_line_cut_anywhere_is_left_out_and_an_earlier_one_is_refused(self):
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "tribes.jsonl"
+        whole = [{"seconds": 1.0}, {"school": "kamp \u00e9\u00e9n", "flows": {"light": 2.5}}]
+        first, last = (json.dumps(row, ensure_ascii=False).encode() for row in whole)
+        for kept in range(len(last)):
+            path.write_bytes(first + b"\n" + last[:kept])
+            self.assertEqual(runner.read_recording(path), whole[:1], kept)
+        for end in (b"", b"\n"):
+            path.write_bytes(first + b"\n" + last + end)
+            self.assertEqual(runner.read_recording(path), whole)
+        path.write_bytes(first[:5])
+        self.assertEqual(runner.read_recording(path), [])
+        for broken in (first[:5] + b"\n" + last + b"\n", first + b"\n" + last[:5] + b"\n"):
+            path.write_bytes(broken)
+            with self.assertRaises(ValueError):
+                runner.read_recording(path)
+
+    def test_a_stopped_seed_keeps_its_whole_lines_of_every_recording(self):
+        world = ["--ecology", "flow", "--acts", "share"]
+        self.assertEqual(self.run_runner("--seeds", "3-4", "--seconds", "120", "--", *world)[0], 0)
+        out = self.root / "out"
+        for name in ("tribes", "ledger", "gifts"):
+            path = out / "seed-4" / f"{name}.jsonl"
+            path.write_bytes(path.read_bytes()[:-20])
+        runner.write_summary(out, [runner.Run(3, "done", 1.0, 0), runner.Run(4, "timeout", 1.0, None)])
+        rows = {name: [json.loads(line) for line in (out / f"{name}.jsonl").read_text().splitlines()]
+                for name in ("summary", "flows", "gifts")}
+        self.assertEqual([(row["seed"], row["school"], row["living"]) for row in rows["summary"]],
+                         [(3, "meadow", 14), (3, "maze", 0), (4, "meadow", 15), (4, "maze", 15)])
+        self.assertEqual([(row["seed"], row["eaten"]) for row in rows["flows"]], [(3, 13.0), (4, 14.0)])
+        self.assertEqual([(row["seed"], row["to_kin"]) for row in rows["gifts"]], [(3, 6), (4, 4)])
+        self.assertIn("| 4 | timeout |", (out / "summary.md").read_text())
+
     def test_world_options_replace_the_release_world(self):
         status, text = self.run_runner("--seeds", "4", "--seconds", "60", "--", "--habitat", "maze")
         self.assertEqual(status, 0, text)
