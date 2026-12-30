@@ -5,7 +5,8 @@ Reads the seeds that `observe_seeds.py` wrote, each run with `--one-founder --se
 (or `--night unsheltered`, where no fire or hut keeps the hunters off), and prints per seed when
 FIRE and HUT came, and per night whether a fire burned at nightfall, the grazers living at
 nightfall, those the hunters caught that night, and those living at dawn; then how the seeds
-fared together. Standard library only; it reads, it runs nothing.
+fared together. A last line that a stopped seed left half written does not count, its whole lines
+do. Standard library only; it reads, it runs nothing.
 
     tools/evo_observe/observe_seeds.py --seeds 1-10 --seconds 600 --output OUT \
         -- --graduates --settle --one-founder --night on

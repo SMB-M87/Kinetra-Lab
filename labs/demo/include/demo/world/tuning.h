@@ -42,7 +42,7 @@ struct PathSettings {
     int flow_field_agents{2};
     float flow_field_radius{3};
     float flow_field_walk{3};
-    bool slot_assignment{};
+    bool slot_assignment{true};
 };
 
 struct WanderTuning {

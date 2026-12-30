@@ -318,7 +318,7 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION "School: [0-9]+ lessons from i4sim, error")
     add_test(NAME kinetra_evo_arguments:school-boids COMMAND kinetra_evo --school demo --school-boids --seconds 1)
     set_tests_properties(kinetra_evo_arguments:school-boids PROPERTIES LABELS "unit;long" TIMEOUT 240
-        PASS_REGULAR_EXPRESSION "School: 95096 lessons from Demo, error")
+        PASS_REGULAR_EXPRESSION "School: 95143 lessons from Demo, error")
     add_test(NAME kinetra_evo_arguments:school-debug-layers
         COMMAND kinetra_evo --school i4sim --school-debug-layers --brain-kind mind --seconds 1)
     set_tests_properties(kinetra_evo_arguments:school-debug-layers PROPERTIES LABELS "unit;long" TIMEOUT 60

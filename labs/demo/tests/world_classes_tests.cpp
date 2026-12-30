@@ -1659,7 +1659,9 @@ TEST_CASE("a showcase that directs the first agents ends their passing plans for
 }
 
 TEST_CASE("an agent on its way to its slot follows where the slot goes, with assigned slots too (#247)") {
-    for (const auto &paths : {demo::testing::smoothed_paths, demo::PathSettings{}}) {
+    for (const auto &paths : {demo::testing::smoothed_paths, demo::PathSettings{.slot_assignment = true},
+                              demo::PathSettings{.slot_assignment = false}}) {
+        CAPTURE(paths.pursuit);
         CAPTURE(paths.slot_assignment);
         demo::SceneLayout layout;
         layout.player = {0, 13};
