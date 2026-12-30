@@ -6,6 +6,7 @@
 #include "demo/application.h"
 #include "demo/presentation/session.h"
 #include "demo/scenario.h"
+#include "dotio/application.h"
 #include "evo/open_world.h"
 #include "evo/scene_run.h"
 #include "kinetra_lab/testing/temporary_path.h"
@@ -30,9 +31,11 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -106,6 +109,40 @@ long difference(const Shown &a, const Shown &b) {
         sum += std::abs(int{a.samples[at]} - int{b.samples[at]});
     return sum;
 }
+
+struct Take {
+    std::filesystem::path output = kinetra_lab::testing::unique_temporary_path("capture-film-take");
+    kinetra::Runtime runtime{"Film take check", 64, 36};
+    capture::Stage stage{runtime, output, "scene"};
+
+    explicit Take(const std::string &scene) {
+        const std::vector<std::string> name{scene};
+        capture::select_scenes(name).at(0)->script(stage);
+    }
+    ~Take() {
+        std::error_code ignored;
+        std::filesystem::remove_all(output, ignored);
+    }
+    Take(const Take &) = delete;
+    Take &operator=(const Take &) = delete;
+
+    std::string file(const std::string &name) const {
+        std::ifstream in(output / "scene" / name, std::ios::binary);
+        return {std::istreambuf_iterator<char>(in), {}};
+    }
+    std::string picture(int number) const { return file(picture_name(number)); }
+    int pictures() const {
+        int count = 0;
+        while (std::filesystem::exists(output / "scene" / picture_name(count + 1)))
+            ++count;
+        return count;
+    }
+    static std::string picture_name(int number) {
+        std::array<char, 32> name{};
+        std::snprintf(name.data(), name.size(), "frame-%04d.png", number);
+        return name.data();
+    }
+};
 }
 
 TEST_CASE("the walkthrough fades in the application after the menu, and the menu after the application") {
@@ -437,4 +474,35 @@ TEST_CASE("the launcher's page stills show their page at full strength") {
         CHECK(full_strength);
     }
     std::filesystem::remove_all(output);
+}
+
+TEST_CASE("the film's rush hour is seven seconds of Demo's RUSH HOUR, and it moves (#644)") {
+    Take film("film-rush-hour-clip");
+    CHECK(film.stage.status().find("| running | RUSH HOUR |") != std::string::npos);
+    CHECK(film.file("framerate") == "30\n");
+    CHECK(film.pictures() == 210);
+    CHECK(film.picture(24) != film.picture(160));
+}
+
+TEST_CASE("the film's end screen in Dotio is the same last fight as the clip's, twice as smooth (#644)") {
+    std::vector<std::string> clip;
+    {
+        const Take take("dotio-end-screen-clip");
+        CHECK(take.file("framerate") == "15\n");
+        for (int number = 1; number <= take.pictures(); ++number)
+            clip.push_back(take.picture(number));
+    }
+    Take film("film-end-screen-clip");
+    CHECK(film.stage.dotio().simulation().round_over() != nullptr);
+    CHECK(film.file("framerate") == "30\n");
+    CHECK(film.pictures() == 240);
+    REQUIRE(clip.size() > 60);
+    int most = 0;
+    for (const int offset : {1, 2}) {
+        int same = 0;
+        for (int number = 1; number <= static_cast<int>(clip.size()); ++number)
+            same += clip[static_cast<std::size_t>(number - 1)] == film.picture(2 * number + offset);
+        most = std::max(most, same);
+    }
+    CHECK(most == static_cast<int>(clip.size()));
 }
