@@ -14,6 +14,8 @@ Evo can start with a single creature. From then on everything depends on its des
 
 The scripts only read; they play nothing themselves. Each needs runs made by the [observing script](Tools-evo_observe) first, as shown with each question. The examples use the small worlds; add `--habitat regions` and a `--start` for the [large one](Evo-habitats-regions).
 
+A seed that was stopped before its end still takes part in the first three studies, with [every whole line it wrote](Tools-evo_observe#how-it-works). Their tables do not mark it, so a step it had no time to reach looks like one the family never reached. Look in `summary.md` for seeds with the status `timeout` or `failed` before you trust the totals. `fates.py` counts finished seeds only.
+
 ## How fast does the family get on?
 
 ```sh
