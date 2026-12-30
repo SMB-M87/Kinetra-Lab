@@ -26,7 +26,7 @@ import script  # noqa: E402
 import timing  # noqa: E402
 
 LETTERS_PER_SECOND = 17
-OWN_LENGTHS = {"fifty": 750, "catch": 720, "skate": 415, "reversi-inside": 435, "rush": 210, "end": 240, "tree": 270}
+OWN_LENGTHS = {"fifty": 750, "catch": 720, "skate": 415, "reversi-inside": 439, "rush": 210, "end": 240, "tree": 270}
 DRAWN = {"fifty", "tree"}
 LIFE_SECONDS = 90
 WIDTH, HEIGHT = 240, 300

@@ -94,11 +94,11 @@ DESCRIPTION_INTRO = (
 )
 
 DESCRIPTION_NOTES = (
-    "How it was made: every picture comes from the programs themselves, filmed from the code with fixed seeds. In Evo I "
-    "only moved the camera and the clock, except in one scene: to show that you can interfere, I picked one up and "
+    "How it was made: every picture comes from the programs themselves, filmed from the code with fixed seeds. Only the "
+    "family tree is drawn, from the births the game recorded in that same hour. In Evo I only moved the camera and the clock, except in one scene: to show that you can interfere, I picked one up and "
     "drowned a fire. Ina's family is seed 50 of ONE LINE. It was picked: it is the only one of fifty families that ever "
     "dug a mine. In your own run, the game stops at the first field; LOOK IN LAB on that card lets the family go on. "
-    "In Reversi, Demo and Dotio a script plays the moves. The voice is Kokoro, a free speech model. No language model "
+    "In Reversi and Dotio a script plays the moves. The voice is Kokoro, a free speech model. No language model "
     "runs inside the simulation."
 )
 
