@@ -100,9 +100,11 @@ MotionSettings touching_settings() {
     return settings;
 }
 
-std::optional<std::uint64_t> run_checked(const MotionSettings &settings, std::uint32_t seed,
-                                         std::uint64_t ticks, InvariantChecker &checker) {
-    Simulation simulation(load_blueprint(fixture_blueprint("test-environment")), seed);
+std::optional<std::uint64_t>
+run_checked(const MotionSettings &settings, std::uint32_t seed, std::uint64_t ticks,
+            InvariantChecker &checker,
+            const std::filesystem::path &floor = fixture_blueprint("test-environment")) {
+    Simulation simulation(load_blueprint(floor), seed);
     simulation.configure_motion(settings);
     simulation.record_events(true);
     simulation.run();
@@ -152,7 +154,7 @@ TEST_CASE("an adapter reads its floors and variants as written") {
                   R"({"profile": "reciprocal", "pathPlanning": false, "heatMap": false,
                                      "recovery": true, "parkingTraffic": true, "junctionTraffic": true,
                                      "corridorTraffic": true, "predictivePassing": true, "makeWay": true,
-                                     "departureCheck": true, "rightOfWay": true, "safetyStop": false,
+                                     "departureCheck": true, "rightOfWay": true,
                                      "speed": 300, "force": 2500, "horizon": 0.08, "stepsPerSecond": 400})"},
                  {"a_second", "{}"}},
                 6.17);
@@ -179,7 +181,6 @@ TEST_CASE("an adapter reads its floors and variants as written") {
     CHECK(set.make_way);
     CHECK(set.departure_check);
     CHECK(set.right_of_way);
-    CHECK_FALSE(set.safety_stop);
     CHECK(set.speed == 300);
     CHECK(set.acceleration_limit == 2500);
     CHECK(set.horizon == 0.08);
@@ -187,7 +188,6 @@ TEST_CASE("an adapter reads its floors and variants as written") {
     const MotionSettings defaults;
     const auto &plain = bench.variants()[1].settings;
     CHECK(plain.profile == defaults.profile);
-    CHECK(plain.safety_stop == defaults.safety_stop);
     CHECK(plain.speed == defaults.speed);
 }
 
@@ -396,11 +396,11 @@ TEST_CASE("a variant's transform turns, moves or relabels the floor of each of i
 TEST_CASE("shifted starts are the same for every variant of a seed, turned or relabeled with the floor") {
     const auto bench =
         adapter({"test-environment"},
-                {{"improved", R"({"transform": {"shiftStarts": 0.02}})"},
+                {{"plain", R"({"transform": {"shiftStarts": 0.02}})"},
                  {"zero", R"({"transform": {"shiftStarts": 0}})"},
                  {"turned", R"({"transform": {"shiftStarts": 0.02, "rotate": 180}})"},
                  {"reversed", R"({"transform": {"shiftStarts": 0.02, "relabel": "reverse"}})"},
-                 {"reciprocal", R"({"transform": {"shiftStarts": 0.02}, "profile": "reciprocal"})"}},
+                 {"original", R"({"transform": {"shiftStarts": 0.02}, "profile": "original"})"}},
                 15);
     const auto &floor = bench.floors()[0].blueprint;
     const auto &variants = bench.variants();
@@ -419,8 +419,9 @@ TEST_CASE("shifted starts are the same for every variant of a seed, turned or re
 }
 
 TEST_CASE("runs on Kinetra's runner do not depend on the threads and equal run_motion()'s") {
-    const auto bench = adapter({"test-environment"},
-                               {{"improved", "{}"}, {"reciprocal", R"({"profile": "reciprocal"})"}}, 15);
+    const auto bench = adapter(
+        {"test-environment"},
+        {{"original", R"({"profile": "original"})"}, {"reciprocal", R"({"profile": "reciprocal"})"}}, 15);
     const auto runs = kinetra::experiment_runs(matrix(bench));
     REQUIRE(runs.size() == 4);
     const auto run = [&](const kinetra::ExperimentRun &r) { return bench.run(r, std::nullopt); };
@@ -1035,17 +1036,20 @@ TEST_CASE("a run in which no mover arrives measures no leg (#247)") {
 TEST_CASE("a move that skips SAFETY STOP is an overlap at the tick its movers first touch") {
     const auto asked = touching_settings();
     auto mutated = asked;
-    mutated.safety_stop = false;
-    InvariantChecker checker(asked, load_blueprint(fixture_blueprint("test-environment")).dimension);
-    const auto touched = run_checked(mutated, touching_seed, touching_ticks, checker);
+    mutated.profile = SteeringProfile::reciprocal;
+    mutated.geometry.guaranteed_avoidance = true;
+    mutated.geometry.guarantee_mutation = kinetra::GuaranteeMutation::drop_hard_constraint;
+    const auto floor = blueprint_directory() / "3840x2400.json";
+    InvariantChecker checker(asked, load_blueprint(floor).dimension);
+    const auto touched = run_checked(mutated, touching_seed, 8000, checker, floor);
     REQUIRE(touched);
     CHECK(*touched == 4290);
     CHECK(checker.violations(Invariant::overlap) > 0);
     CHECK(checker.first_tick() == touched);
     CHECK(checker.first_violation().rfind("overlap at tick 4290: ", 0) == 0);
     CHECK(checker.first_violation().find("with SAFETY STOP on") != std::string::npos);
-    InvariantChecker unguarded(mutated, load_blueprint(fixture_blueprint("test-environment")).dimension);
-    CHECK(run_checked(mutated, touching_seed, touching_ticks, unguarded) == touched);
+    InvariantChecker unguarded(mutated, load_blueprint(floor).dimension);
+    CHECK(run_checked(mutated, touching_seed, 8000, unguarded, floor) == touched);
     CHECK(unguarded.violations() == 0);
     CHECK(unguarded.first_violation().empty());
 }

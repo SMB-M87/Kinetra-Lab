@@ -155,7 +155,7 @@ void run_until_pair(Simulation &simulation) {
 
 void check_encounters(bool crossing) {
     std::uint64_t reference_contacts{};
-    for (auto profile : {SteeringProfile::original, SteeringProfile::improved, SteeringProfile::reciprocal}) {
+    for (auto profile : {SteeringProfile::original, SteeringProfile::reciprocal}) {
         CAPTURE(profile);
         auto b = fixture();
         b.producers.clear();
@@ -1234,89 +1234,86 @@ TEST_CASE("recovery avoids occupied refuges and retries once one is free") {
 
 TEST_CASE("predictive passing completes open-floor encounters in every orientation" *
           doctest::test_suite("long")) {
-    for (auto profile : {SteeringProfile::improved, SteeringProfile::reciprocal})
-        for (int orientation = 0; orientation < 8; ++orientation) {
-            CAPTURE(profile);
-            CAPTURE(orientation);
-            Blueprint b;
-            b.name = "open-floor passing";
-            b.dimension = {4000, 4000};
-            b.cell_size = {200, 200};
-            b.mover_max_extent = 235;
-            const float angle = float(orientation) * 0.78539816339f;
-            const auto forward = kinetra::rotated({1, 0}, angle);
-            const Vec2 first = Vec2{2000, 2000} - forward * 600, second = Vec2{2000, 2000} + forward * 600;
-            b.movers = {{"first", Model::apm4220, first - Vec2{56.5f, 56.5f}},
-                        {"second", Model::apm4350, second - Vec2{77.5f, 117.5f}}};
-            Simulation trial(b);
-            trial.set_workload(false);
-            auto config = trial.motion_settings();
-            config.profile = profile;
-            config.predictive_passing = true;
-            config.heatmap = false;
-            trial.configure_motion(config);
-            REQUIRE_MESSAGE((trial.move_to(0, second) && trial.move_to(1, first)), "Passing goals rejected");
-            trial.run();
-            auto replay = trial;
-            bool saw_pair = false, checked_lifecycle = false;
-            for (int tick = 0; tick < 5000; ++tick) {
-                trial.tick();
-                replay.tick();
-                for (std::size_t i = 0; i < 2; ++i) {
-                    const auto &m = trial.fleet().movers[i];
-                    CHECK_MESSAGE(
-                        kinetra::distance(m.body.position, replay.fleet().movers[i].body.position) == 0,
-                        "Predictive passing was nondeterministic");
-                    CHECK_MESSAGE((kinetra::distance(m.destination, i == 0 ? second : first) == 0 &&
-                                   kinetra::length(m.body.acceleration) <=
-                                       acceleration_limit_per_step(config) + 0.00001f),
-                                  "Passing changed a goal or exceeded acceleration bounds");
-                    CHECK_MESSAGE(!m.coordination.corridor_retreating,
-                                  "Open-floor passing invoked corridor retreat");
-                }
-                if (!trial.passing().pairs())
-                    continue;
-                if (!saw_pair)
-                    CHECK_MESSAGE((!trial.stalled(0) && !trial.stalled(1) &&
-                                   kinetra::distance(trial.fleet().movers[0].body.position,
-                                                     trial.fleet().movers[1].body.position) > 300),
-                                  "Passing was detected only after a packed standstill");
-                saw_pair = true;
-                CHECK_MESSAGE((trial.fleet().movers[0].coordination.passing &&
-                               trial.fleet().movers[1].coordination.passing && trial.passing().target(0) &&
-                               trial.passing().target(1)),
-                              "Pair did not share temporary targets");
-                if (checked_lifecycle)
-                    continue;
-                auto cancelled = trial;
-                CHECK_MESSAGE((cancelled.move_to(0, second) && cancelled.passing().pairs() == 0 &&
-                               !cancelled.passing().target(1) &&
-                               kinetra::distance(cancelled.fleet().movers[0].body.position,
-                                                 trial.fleet().movers[0].body.position) == 0),
-                              "Manual command did not cancel passing without teleportation");
-                auto disabled = trial;
-                disabled.pause();
-                auto off = disabled.motion_settings();
-                off.predictive_passing = false;
-                disabled.configure_motion(off);
-                CHECK_MESSAGE((disabled.passing().pairs() == 0 &&
-                               kinetra::distance(disabled.fleet().movers[1].body.position,
-                                                 trial.fleet().movers[1].body.position) == 0),
-                              "Disabling predictive passing retained a pair or moved a body");
-                auto blocked = trial;
-                blocked.toggle_mover(1);
-                blocked.tick();
-                CHECK_MESSAGE((blocked.passing().pairs() == 0 &&
-                               kinetra::distance(blocked.fleet().movers[1].body.position,
-                                                 trial.fleet().movers[1].body.position) == 0),
-                              "Blocked participant retained a stale passing commitment");
-                checked_lifecycle = true;
+    for (int orientation = 0; orientation < 8; ++orientation) {
+        CAPTURE(orientation);
+        Blueprint b;
+        b.name = "open-floor passing";
+        b.dimension = {4000, 4000};
+        b.cell_size = {200, 200};
+        b.mover_max_extent = 235;
+        const float angle = float(orientation) * 0.78539816339f;
+        const auto forward = kinetra::rotated({1, 0}, angle);
+        const Vec2 first = Vec2{2000, 2000} - forward * 600, second = Vec2{2000, 2000} + forward * 600;
+        b.movers = {{"first", Model::apm4220, first - Vec2{56.5f, 56.5f}},
+                    {"second", Model::apm4350, second - Vec2{77.5f, 117.5f}}};
+        Simulation trial(b);
+        trial.set_workload(false);
+        auto config = trial.motion_settings();
+        config.profile = SteeringProfile::reciprocal;
+        config.predictive_passing = true;
+        config.heatmap = false;
+        trial.configure_motion(config);
+        REQUIRE_MESSAGE((trial.move_to(0, second) && trial.move_to(1, first)), "Passing goals rejected");
+        trial.run();
+        auto replay = trial;
+        bool saw_pair = false, checked_lifecycle = false;
+        for (int tick = 0; tick < 5000; ++tick) {
+            trial.tick();
+            replay.tick();
+            for (std::size_t i = 0; i < 2; ++i) {
+                const auto &m = trial.fleet().movers[i];
+                CHECK_MESSAGE(kinetra::distance(m.body.position, replay.fleet().movers[i].body.position) == 0,
+                              "Predictive passing was nondeterministic");
+                CHECK_MESSAGE(
+                    (kinetra::distance(m.destination, i == 0 ? second : first) == 0 &&
+                     kinetra::length(m.body.acceleration) <= acceleration_limit_per_step(config) + 0.00001f),
+                    "Passing changed a goal or exceeded acceleration bounds");
+                CHECK_MESSAGE(!m.coordination.corridor_retreating,
+                              "Open-floor passing invoked corridor retreat");
             }
-            CHECK_MESSAGE((saw_pair && checked_lifecycle && trial.passing().pairs() == 0 &&
-                           !trial.fleet().movers[0].moving() && !trial.fleet().movers[1].moving() &&
-                           trial.motion().collisions() == 0),
-                          "Predictive passing failed to complete without contact");
+            if (!trial.passing().pairs())
+                continue;
+            if (!saw_pair)
+                CHECK_MESSAGE((!trial.stalled(0) && !trial.stalled(1) &&
+                               kinetra::distance(trial.fleet().movers[0].body.position,
+                                                 trial.fleet().movers[1].body.position) > 300),
+                              "Passing was detected only after a packed standstill");
+            saw_pair = true;
+            CHECK_MESSAGE((trial.fleet().movers[0].coordination.passing &&
+                           trial.fleet().movers[1].coordination.passing && trial.passing().target(0) &&
+                           trial.passing().target(1)),
+                          "Pair did not share temporary targets");
+            if (checked_lifecycle)
+                continue;
+            auto cancelled = trial;
+            CHECK_MESSAGE((cancelled.move_to(0, second) && cancelled.passing().pairs() == 0 &&
+                           !cancelled.passing().target(1) &&
+                           kinetra::distance(cancelled.fleet().movers[0].body.position,
+                                             trial.fleet().movers[0].body.position) == 0),
+                          "Manual command did not cancel passing without teleportation");
+            auto disabled = trial;
+            disabled.pause();
+            auto off = disabled.motion_settings();
+            off.predictive_passing = false;
+            disabled.configure_motion(off);
+            CHECK_MESSAGE((disabled.passing().pairs() == 0 &&
+                           kinetra::distance(disabled.fleet().movers[1].body.position,
+                                             trial.fleet().movers[1].body.position) == 0),
+                          "Disabling predictive passing retained a pair or moved a body");
+            auto blocked = trial;
+            blocked.toggle_mover(1);
+            blocked.tick();
+            CHECK_MESSAGE((blocked.passing().pairs() == 0 &&
+                           kinetra::distance(blocked.fleet().movers[1].body.position,
+                                             trial.fleet().movers[1].body.position) == 0),
+                          "Blocked participant retained a stale passing commitment");
+            checked_lifecycle = true;
         }
+        CHECK_MESSAGE((saw_pair && checked_lifecycle && trial.passing().pairs() == 0 &&
+                       !trial.fleet().movers[0].moving() && !trial.fleet().movers[1].moving() &&
+                       trial.motion().collisions() == 0),
+                      "Predictive passing failed to complete without contact");
+    }
 }
 
 TEST_CASE("shared passing lanes shift away from a wall") {
@@ -1353,20 +1350,16 @@ TEST_CASE("passing without free space keeps the original routes") {
     }
 }
 
-TEST_CASE("legacy steering profiles never form passing pairs") {
-    for (auto profile : {SteeringProfile::original, SteeringProfile::experimental_rvo}) {
-        CAPTURE(profile);
-        Simulation legacy(load_blueprint(i4sim::test::showcase_blueprint("predictive-passing")));
-        legacy.set_workload(false);
-        legacy.configure_motion(passing_motion(profile));
-        REQUIRE_MESSAGE((legacy.move_to(0, {1900, 800}) && legacy.move_to(1, {500, 800})),
-                        "Legacy goals rejected");
-        legacy.run();
-        for (int t = 0; t < 1000; ++t) {
-            legacy.tick();
-            CHECK_MESSAGE(legacy.passing().pairs() == 0,
-                          "Predictive policy changed a legacy steering profile");
-        }
+TEST_CASE("the legacy steering profile never forms passing pairs") {
+    Simulation legacy(load_blueprint(i4sim::test::showcase_blueprint("predictive-passing")));
+    legacy.set_workload(false);
+    legacy.configure_motion(passing_motion(SteeringProfile::original));
+    REQUIRE_MESSAGE((legacy.move_to(0, {1900, 800}) && legacy.move_to(1, {500, 800})),
+                    "Legacy goals rejected");
+    legacy.run();
+    for (int t = 0; t < 1000; ++t) {
+        legacy.tick();
+        CHECK_MESSAGE(legacy.passing().pairs() == 0, "Predictive policy changed the legacy steering profile");
     }
 }
 
@@ -1623,7 +1616,7 @@ TEST_CASE("a motion change that does not shape routes keeps every route and its 
         {"speed", [](MotionSettings &m) { m.speed *= 1.25; }},
         {"force", [](MotionSettings &m) { m.acceleration_limit /= 1.25; }},
         {"horizon", [](MotionSettings &m) { m.horizon = 0.08; }},
-        {"profile", [](MotionSettings &m) { m.profile = SteeringProfile::reciprocal; }},
+        {"profile", [](MotionSettings &m) { m.profile = SteeringProfile::original; }},
         {"recovery", [](MotionSettings &m) { m.route_recovery = true; }},
         {"junction traffic", [](MotionSettings &m) { m.junction_traffic = true; }},
     }};
@@ -1733,14 +1726,12 @@ TEST_CASE("the event log records each contact once with its tick and participant
 
 TEST_CASE("motion aids only observe and name what each profile's steering answers") {
     const auto environment = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
-    for (const auto profile : {SteeringProfile::improved, SteeringProfile::original,
-                               SteeringProfile::reciprocal, SteeringProfile::experimental_rvo}) {
+    for (const auto profile : {SteeringProfile::reciprocal, SteeringProfile::original}) {
         CAPTURE(int(profile));
         Simulation plain(environment, 42), aided(environment, 42);
         for (auto *simulation : {&plain, &aided}) {
             auto motion = simulation->motion_settings();
             motion.profile = profile;
-            motion.safety_stop = false;
             simulation->configure_motion(motion);
             simulation->run();
         }
@@ -1774,10 +1765,7 @@ TEST_CASE("motion aids only observe and name what each profile's steering answer
         }
         CHECK(same);
         CHECK(steered > 0);
-        if (profile == SteeringProfile::experimental_rvo)
-            CHECK(encounters == 0);
-        else
-            CHECK_MESSAGE(encounters > 0, "no mover met another, so the case proves little");
+        CHECK_MESSAGE(encounters > 0, "no mover met another, so the case proves little");
         aided.record_aids(kinetra::AidedBodies::selected, 1);
         aided.tick();
         for (std::size_t i = 0; i < aided.fleet().movers.size(); ++i)
@@ -1799,13 +1787,11 @@ TEST_CASE("while paused, the aids and forces follow the movers and the layers ch
                 (a.encounter->neighbor == b.encounter->neighbor && a.encounter->steps == b.encounter->steps &&
                  a.encounter->mover == b.encounter->mover));
     };
-    for (const auto profile : {SteeringProfile::improved, SteeringProfile::original,
-                               SteeringProfile::reciprocal, SteeringProfile::experimental_rvo}) {
+    for (const auto profile : {SteeringProfile::reciprocal, SteeringProfile::original}) {
         CAPTURE(int(profile));
         Simulation paused(environment, 42);
         auto motion = paused.motion_settings();
         motion.profile = profile;
-        motion.safety_stop = false;
         paused.configure_motion(motion);
         paused.keep_steering(true);
         paused.run();
@@ -1883,16 +1869,14 @@ TEST_CASE("steering diagnostics only observe, under every steering profile") {
     overlap.producers.clear();
     overlap.movers.push_back({"overlap", Model::apm4220, overlap.movers[0].position + Vec2{10, 0}});
     const auto environment = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
-    for (const auto profile : {SteeringProfile::improved, SteeringProfile::original,
-                               SteeringProfile::reciprocal, SteeringProfile::experimental_rvo}) {
+    for (const auto profile : {SteeringProfile::reciprocal, SteeringProfile::original}) {
         CAPTURE(int(profile));
-        bool seek = false, collision = false, same = true, hidden = true;
+        bool seek = false, collision = false, same = true;
         for (const bool scene : {false, true}) {
             Simulation plain(scene ? overlap : environment, 42), diagnosed(scene ? overlap : environment, 42);
             for (auto *simulation : {&plain, &diagnosed}) {
                 auto motion = simulation->motion_settings();
                 motion.profile = profile;
-                motion.safety_stop = false;
                 simulation->configure_motion(motion);
                 if (scene) {
                     simulation->set_workload(false);
@@ -1913,8 +1897,6 @@ TEST_CASE("steering diagnostics only observe, under every steering profile") {
                            a.forces.acceleration == b.forces.acceleration;
                     seek = seek || b.forces.seek != Vec2{};
                     collision = collision || b.forces.collision != Vec2{};
-                    if (profile == SteeringProfile::improved || profile == SteeringProfile::experimental_rvo)
-                        hidden = hidden && a.forces.seek == Vec2{} && a.forces.predictive == Vec2{};
                 }
             }
             CHECK(plain.production().completed() == diagnosed.production().completed());
@@ -1922,7 +1904,6 @@ TEST_CASE("steering diagnostics only observe, under every steering profile") {
             CHECK(plain.motion().contact_ticks() == diagnosed.motion().contact_ticks());
         }
         CHECK(same);
-        CHECK(hidden);
         CHECK(seek);
         CHECK(collision);
     }
@@ -1968,24 +1949,21 @@ TEST_CASE("contact episodes group the repeated contacts of one pair") {
 }
 
 TEST_CASE("recording events is opt-in and does not change the run") {
-    for (auto profile : {SteeringProfile::improved, SteeringProfile::reciprocal}) {
-        CAPTURE(profile);
-        auto quiet = passing_pair(profile, false);
-        auto recorded = quiet;
-        recorded.record_events(true);
-        CHECK((!quiet.event_log().recording() && recorded.event_log().recording()));
-        for (int tick = 0; tick < 5000; ++tick) {
-            quiet.tick();
-            recorded.tick();
-            for (std::size_t i = 0; i < 2; ++i) {
-                const auto &a = quiet.fleet().movers[i].body, &b = recorded.fleet().movers[i].body;
-                REQUIRE((kinetra::distance(a.position, b.position) == 0 &&
-                         kinetra::distance(a.velocity, b.velocity) == 0));
-            }
+    auto quiet = passing_pair(SteeringProfile::reciprocal, false);
+    auto recorded = quiet;
+    recorded.record_events(true);
+    CHECK((!quiet.event_log().recording() && recorded.event_log().recording()));
+    for (int tick = 0; tick < 5000; ++tick) {
+        quiet.tick();
+        recorded.tick();
+        for (std::size_t i = 0; i < 2; ++i) {
+            const auto &a = quiet.fleet().movers[i].body, &b = recorded.fleet().movers[i].body;
+            REQUIRE((kinetra::distance(a.position, b.position) == 0 &&
+                     kinetra::distance(a.velocity, b.velocity) == 0));
         }
-        CHECK(quiet.event_log().events().empty());
-        CHECK(!recorded.event_log().events().empty());
     }
+    CHECK(quiet.event_log().events().empty());
+    CHECK(!recorded.event_log().events().empty());
 }
 
 TEST_CASE("flow metrics count no waiting or stuck mover on a free trip") {
@@ -2262,8 +2240,7 @@ TEST_CASE("manual goals and single steps work under every profile and invalid mo
                   "Single step did not retain pause");
     CHECK_MESSAGE(kinetra::distance(start, probe.fleet().movers[0].body.position) > 0,
                   "Single step did not move");
-    for (auto profile : {SteeringProfile::improved, SteeringProfile::original,
-                         SteeringProfile::experimental_rvo, SteeringProfile::reciprocal}) {
+    for (auto profile : {SteeringProfile::reciprocal, SteeringProfile::original}) {
         auto config = probe.motion_settings();
         config.profile = profile;
         config.heatmap = false;
@@ -2280,7 +2257,7 @@ TEST_CASE("manual goals and single steps work under every profile and invalid mo
         invalid_profile = true;
     }
     CHECK_MESSAGE(invalid_profile, "Unknown steering profile accepted");
-    config.profile = SteeringProfile::improved;
+    config.profile = SteeringProfile::reciprocal;
     config.horizon = 5.125;
     bool rejected = false;
     try {
@@ -2292,7 +2269,7 @@ TEST_CASE("manual goals and single steps work under every profile and invalid mo
 }
 
 TEST_CASE("movers return to their reservations beside walls and in corners and between neighbors") {
-    for (auto profile : {SteeringProfile::improved, SteeringProfile::original, SteeringProfile::reciprocal})
+    for (auto profile : {SteeringProfile::reciprocal, SteeringProfile::original})
         for (int scenario = 0; scenario < 3; ++scenario) {
             CAPTURE(profile);
             CAPTURE(scenario);
@@ -2535,107 +2512,94 @@ TEST_CASE("turning departure check off releases a waiting mover") {
     CHECK(simulation.fleet().movers[0].moving());
 }
 
-TEST_CASE("a queued Improved departure goes around its parked neighbors with or without departure check") {
-    for (const bool safety_stop : {false, true})
-        for (const bool check : {false, true}) {
-            CAPTURE(safety_stop);
-            CAPTURE(check);
-            Simulation simulation(load_blueprint(default_blueprint_directory() / "1680x960+.json"), 42);
-            auto settings = simulation.motion_settings();
-            settings.departure_check = check;
-            settings.safety_stop = safety_stop;
-            simulation.configure_motion(settings);
-            simulation.run();
-            for (int tick = 0; tick < 5200; ++tick)
-                simulation.tick();
-            CHECK(simulation.motion().collisions() == 0);
-        }
+TEST_CASE("a queued departure goes around its parked neighbors with or without departure check") {
+    for (const bool check : {false, true}) {
+        CAPTURE(check);
+        Simulation simulation(load_blueprint(default_blueprint_directory() / "1680x960+.json"), 42);
+        auto settings = simulation.motion_settings();
+        settings.departure_check = check;
+        simulation.configure_motion(settings);
+        simulation.run();
+        for (int tick = 0; tick < 5200; ++tick)
+            simulation.tick();
+        CHECK(simulation.motion().collisions() == 0);
+    }
 }
 
 TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching" * doctest::test_suite("long")) {
-    std::uint64_t unguarded = 0;
-    for (const bool safety_stop : {false, true}) {
-        CAPTURE(safety_stop);
-        Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 42);
-        auto settings = simulation.motion_settings();
-        CHECK_MESSAGE(settings.safety_stop, "SAFETY STOP is on by default");
-        settings.safety_stop = safety_stop;
-        simulation.configure_motion(settings);
-        simulation.record_events(true);
-        simulation.run();
-        for (int tick = 0; tick < 20000; ++tick)
-            simulation.tick();
-        const auto events = simulation.event_log().events();
-        const auto stops = std::count_if(events.begin(), events.end(), [](const SimulationEvent &event) {
-            return event.kind == EventKind::safety_stop;
-        });
-        CHECK(std::uint64_t(stops) == simulation.motion().safety_stops());
-        CHECK(simulation.motion().safety_stop_ticks() >= simulation.motion().safety_stops());
-        CHECK(simulation.motion().safety_cuts() - simulation.motion().negligible_safety_cuts() ==
-              simulation.motion().safety_stop_ticks());
-        if (!safety_stop) {
-            unguarded = simulation.motion().collisions();
-            CHECK(stops == 0);
-            CHECK(simulation.motion().safety_cuts() == 0);
-            continue;
+    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 42);
+    CHECK_MESSAGE(safety_stop_on(simulation.motion_settings()), "SAFETY STOP is on by default");
+    simulation.record_events(true);
+    simulation.run();
+    for (int tick = 0; tick < 20000; ++tick)
+        simulation.tick();
+    const auto events = simulation.event_log().events();
+    const auto stops = std::count_if(events.begin(), events.end(), [](const SimulationEvent &event) {
+        return event.kind == EventKind::safety_stop;
+    });
+    CHECK(std::uint64_t(stops) == simulation.motion().safety_stops());
+    CHECK(simulation.motion().safety_stop_ticks() >= simulation.motion().safety_stops());
+    CHECK(simulation.motion().safety_cuts() - simulation.motion().negligible_safety_cuts() ==
+          simulation.motion().safety_stop_ticks());
+    CHECK(simulation.motion().negligible_safety_cuts() > 0);
+    CHECK(simulation.motion().collisions() == 0);
+    CHECK(simulation.motion().contact_ticks() == 0);
+    for (const auto &event : events)
+        if (event.kind == EventKind::safety_stop) {
+            CHECK(event.movers[0] < simulation.fleet().movers.size());
+            CHECK(event.movers[1] < (event.border ? simulation.floor_plan().borders().size()
+                                                  : simulation.fleet().movers.size()));
         }
-        CHECK(simulation.motion().negligible_safety_cuts() > 0);
-        CHECK(simulation.motion().collisions() == 0);
-        CHECK(simulation.motion().contact_ticks() == 0);
-        CHECK(unguarded > 0);
-        for (const auto &event : events)
-            if (event.kind == EventKind::safety_stop) {
-                CHECK(event.movers[0] < simulation.fleet().movers.size());
-                CHECK(event.movers[1] < (event.border ? simulation.floor_plan().borders().size()
-                                                      : simulation.fleet().movers.size()));
-            }
-    }
+
+    Simulation unguarded(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 42);
+    auto faulty = unguarded.motion_settings();
+    faulty.geometry.guaranteed_avoidance = true;
+    faulty.geometry.guarantee_mutation = kinetra::GuaranteeMutation::drop_hard_constraint;
+    unguarded.configure_motion(faulty);
+    unguarded.run();
+    for (int tick = 0; tick < 20000; ++tick)
+        unguarded.tick();
+    CHECK(unguarded.motion().collisions() > 0);
+    CHECK(unguarded.motion().safety_stops() == 0);
+    CHECK(unguarded.motion().safety_cuts() == 0);
 }
 
 TEST_CASE("SAFETY STOP stops movers that steering would let touch") {
     auto b = fixture();
     b.producers.clear();
     b.movers = {{"west", Model::apm4220, {600, 700}}, {"east", Model::apm4220, {1600, 700}}};
-    for (const bool safety_stop : {false, true}) {
-        CAPTURE(safety_stop);
-        Simulation s(b);
-        s.set_workload(false);
-        auto motion = s.motion_settings();
-        motion.profile = SteeringProfile::original;
-        motion.speed = 6 * 200;
-        motion.acceleration_limit = 6 * 200 * 200;
-        motion.horizon = 4.0 / 200;
-        motion.safety_stop = safety_stop;
-        s.configure_motion(motion);
-        s.record_events(true);
-        REQUIRE(s.move_to(0, {1800, 700}));
-        REQUIRE(s.move_to(1, {400, 700}));
-        s.run();
-        float closest = std::numeric_limits<float>::infinity();
-        for (int tick = 0; tick < 3000 && (s.fleet().movers[0].moving() || s.fleet().movers[1].moving());
-             ++tick) {
-            s.tick();
-            const auto &a = s.fleet().movers[0].body, &other = s.fleet().movers[1].body;
-            const kinetra::Vec2 gap{
-                std::abs(a.position.x - other.position.x) - a.half_extents.x - other.half_extents.x,
-                std::abs(a.position.y - other.position.y) - a.half_extents.y - other.half_extents.y};
-            closest = std::min(closest, std::max(gap.x, gap.y));
-        }
-        if (!safety_stop) {
-            CHECK_MESSAGE(s.motion().collisions() > 0, "The scene no longer touches without SAFETY STOP");
-            continue;
-        }
-        CHECK(s.motion().collisions() == 0);
-        CHECK(closest >= 0.049f);
-        REQUIRE(s.motion().safety_stops() > 0);
-        const auto events = s.event_log().events();
-        const auto stop = std::find_if(events.begin(), events.end(), [](const SimulationEvent &event) {
-            return event.kind == EventKind::safety_stop;
-        });
-        REQUIRE(stop != events.end());
-        CHECK_FALSE(stop->border);
-        CHECK(stop->movers[0] + stop->movers[1] == 1);
+    Simulation s(b);
+    s.set_workload(false);
+    auto motion = s.motion_settings();
+    motion.profile = SteeringProfile::original;
+    motion.speed = 6 * 200;
+    motion.acceleration_limit = 6 * 200 * 200;
+    motion.horizon = 4.0 / 200;
+    s.configure_motion(motion);
+    s.record_events(true);
+    REQUIRE(s.move_to(0, {1800, 700}));
+    REQUIRE(s.move_to(1, {400, 700}));
+    s.run();
+    float closest = std::numeric_limits<float>::infinity();
+    for (int tick = 0; tick < 3000 && (s.fleet().movers[0].moving() || s.fleet().movers[1].moving());
+         ++tick) {
+        s.tick();
+        const auto &a = s.fleet().movers[0].body, &other = s.fleet().movers[1].body;
+        const kinetra::Vec2 gap{
+            std::abs(a.position.x - other.position.x) - a.half_extents.x - other.half_extents.x,
+            std::abs(a.position.y - other.position.y) - a.half_extents.y - other.half_extents.y};
+        closest = std::min(closest, std::max(gap.x, gap.y));
     }
+    CHECK(s.motion().collisions() == 0);
+    CHECK(closest >= 0.049f);
+    REQUIRE(s.motion().safety_stops() > 0);
+    const auto events = s.event_log().events();
+    const auto stop = std::find_if(events.begin(), events.end(), [](const SimulationEvent &event) {
+        return event.kind == EventKind::safety_stop;
+    });
+    REQUIRE(stop != events.end());
+    CHECK_FALSE(stop->border);
+    CHECK(stop->movers[0] + stop->movers[1] == 1);
 }
 
 namespace {
@@ -2893,44 +2857,36 @@ TEST_CASE("a motion tick is a pipeline of six systems and a mover's move one of 
     CHECK(step.collisions() == bench.collisions());
 }
 
-TEST_CASE("SAFETY STOP off and its step switched off give the same run") {
+TEST_CASE("without its step, SAFETY STOP cuts nothing and two movers touch that it keeps apart") {
     auto b = fixture();
     b.producers.clear();
     b.movers = {{"west", Model::apm4220, {600, 700}}, {"east", Model::apm4220, {1600, 700}}};
-    const auto scene = [&](bool safety_stop) {
-        Simulation s(b);
-        s.set_workload(false);
-        auto motion = s.motion_settings();
-        motion.profile = SteeringProfile::original;
-        motion.speed = 6 * 200;
-        motion.acceleration_limit = 6 * 200 * 200;
-        motion.horizon = 4.0 / 200;
-        motion.safety_stop = safety_stop;
-        s.configure_motion(motion);
-        REQUIRE(s.move_to(0, {1800, 700}));
-        REQUIRE(s.move_to(1, {400, 700}));
-        return s;
-    };
-    MotionBench setting_off(scene(false)), step_off(scene(true)), guarded(scene(true));
+    Simulation scene(b);
+    scene.set_workload(false);
+    auto motion = scene.motion_settings();
+    motion.profile = SteeringProfile::original;
+    motion.speed = 6 * 200;
+    motion.acceleration_limit = 6 * 200 * 200;
+    motion.horizon = 4.0 / 200;
+    scene.configure_motion(motion);
+    REQUIRE(scene.move_to(0, {1800, 700}));
+    REQUIRE(scene.move_to(1, {400, 700}));
+    MotionBench step_off(scene), guarded(scene);
     step_off.steps().disable(detail::mover_step::safety_stop);
     REQUIRE_FALSE(step_off.steps().all_enabled());
     bool guarded_differs = false;
     for (int tick = 0; tick < 3000; ++tick) {
-        CAPTURE(tick);
-        setting_off.tick();
         step_off.tick();
         guarded.tick();
-        REQUIRE(same_movers(setting_off, step_off));
-        guarded_differs = guarded_differs || !same_movers(setting_off, guarded);
+        guarded_differs = guarded_differs || !same_movers(step_off, guarded);
     }
-    CHECK(setting_off.collisions() > 0);
-    CHECK(step_off.collisions() == setting_off.collisions());
+    CHECK(step_off.collisions() > 0);
     CHECK(step_off.safety_stops() == 0);
     CHECK(guarded.safety_stops() > 0);
     CHECK(guarded.collisions() == 0);
     CHECK(guarded_differs);
     CHECK(i4sim::test::count(step_off.log.events(), EventKind::safety_stop) == 0);
-    CHECK(i4sim::test::count(step_off.log.events(), EventKind::contact) == setting_off.collisions());
+    CHECK(i4sim::test::count(step_off.log.events(), EventKind::contact) == step_off.collisions());
 }
 
 TEST_CASE("a mover's arrival checks its neighbors where SAFETY STOP left them") {
@@ -2946,26 +2902,25 @@ TEST_CASE("a mover's arrival checks its neighbors where SAFETY STOP left them") 
     arriving.route.follow({place});
     arriving.lifecycle = MoverLifecycle::moving;
     arriving.body.position = place + Vec2{0.05f, 0};
-    kinetra::Body before = bench.fleet.movers[0].body;
-    before.position = place + Vec2{before.half_extents.x, 0};
-    detail::Surroundings around;
-    around.neighbors.emplace_back(before);
-    around.neighbor_ids.push_back(0);
+    const Vec2 away = bench.fleet.movers[0].body.position;
+    const Vec2 near = place + Vec2{bench.fleet.movers[0].body.half_extents.x, 0};
 
-    for (const bool safety_stop : {true, false}) {
-        CAPTURE(safety_stop);
+    for (const bool leaves : {true, false}) {
+        CAPTURE(leaves);
         auto fleet = bench.fleet;
-        auto motion = bench.motion;
-        motion.settings.safety_stop = safety_stop;
-        detail::Goals goals{bench.floor, fleet, bench.traffic, bench.passing, bench.log, motion, 1};
+        kinetra::Body before = fleet.movers[0].body;
+        before.position = leaves ? near : away;
+        fleet.movers[0].body.position = leaves ? away : near;
+        detail::Surroundings around;
+        around.neighbors.emplace_back(before);
+        around.neighbor_ids.push_back(0);
+        detail::Goals goals{bench.floor, fleet, bench.traffic, bench.passing, bench.log, bench.motion, 1};
         detail::MotionTick tick{goals, bench.production};
         detail::MoverStep step{tick, 1};
         step.around = &around;
-        detail::SafetyStop().run(step);
-        CHECK(step.safety_stopped == safety_stop);
         detail::Arrive().run(step);
-        CHECK(fleet.movers[1].moving() == !safety_stop);
-        CHECK((fleet.movers[1].body.position == place) == safety_stop);
+        CHECK(fleet.movers[1].moving() == !leaves);
+        CHECK((fleet.movers[1].body.position == place) == leaves);
     }
 }
 
@@ -3107,7 +3062,7 @@ TEST_CASE("RIGHT OF WAY switched off in a run gives the run of its setting turne
 TEST_CASE("RESOLVE CONTACTS switched off neither counts nor resolves a contact") {
     auto b = fixture();
     b.producers.clear();
-    b.movers = {{"west", Model::apm4220, {600, 700}}, {"east", Model::apm4220, {1600, 700}}};
+    b.movers = {{"west", Model::apm4220, {900, 700}}, {"east", Model::apm4220, {960, 700}}};
     Simulation resolved(b);
     resolved.set_workload(false);
     resolved.record_events(true);
@@ -3116,7 +3071,6 @@ TEST_CASE("RESOLVE CONTACTS switched off neither counts nor resolves a contact")
     motion.speed = 6 * 200;
     motion.acceleration_limit = 6 * 200 * 200;
     motion.horizon = 4.0 / 200;
-    motion.safety_stop = false;
     resolved.configure_motion(motion);
     REQUIRE(resolved.move_to(0, {1800, 700}));
     REQUIRE(resolved.move_to(1, {400, 700}));
@@ -3172,8 +3126,7 @@ TEST_CASE("PREPARE ROUTES switched off follows each route in the mover's own ste
 
 TEST_CASE("every catalog floor runs with both switchable systems off" * doctest::test_suite("long")) {
     for (const auto &file : discover_blueprints(default_blueprint_directory())) {
-        for (const auto profile : {SteeringProfile::improved, SteeringProfile::original,
-                                   SteeringProfile::experimental_rvo, SteeringProfile::reciprocal}) {
+        for (const auto profile : {SteeringProfile::reciprocal, SteeringProfile::original}) {
             CAPTURE(file);
             CAPTURE(profile_name(profile));
             Simulation s(load_blueprint(file));
@@ -3318,7 +3271,6 @@ TEST_CASE("a valid body takes every field of the body it is given, and rejects a
 TEST_CASE("a mover stranded after MAKE WAY returns to the factory" * doctest::test_suite("long")) {
     Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 42);
     auto settings = simulation.motion_settings();
-    settings.safety_stop = false;
     settings.profile = SteeringProfile::reciprocal;
     settings.heatmap = false;
     settings.route_recovery = settings.parking_traffic = settings.junction_traffic =
@@ -3423,8 +3375,7 @@ TEST_CASE("crossing encounters reach both goals without contacts") {
     check_encounters(true);
 }
 
-TEST_CASE("Improved's bounded escape keeps a factory free of contacts at 200 and 1600 steps per second" *
-          doctest::test_suite("long")) {
+TEST_CASE("a factory stays free of contacts at 200 and 1600 steps per second" * doctest::test_suite("long")) {
     const auto blueprint = load_blueprint(default_blueprint_directory() / "4320x2400.json");
     for (const unsigned steps : {200u, 1600u}) {
         CAPTURE(steps);
@@ -3558,12 +3509,12 @@ TEST_CASE("each showcase scene runs exactly like its hand-configured setup" * do
          {{1900, 700}, {300, 700}}},
         {"predictive-passing", SteeringProfile::reciprocal, passing, {{1900, 800}, {500, 800}}},
         {"h-crossing",
-         SteeringProfile::improved,
+         SteeringProfile::reciprocal,
          [](MotionSettings &m) {
              m.path_planning = false;
              m.heatmap = false;
-             m.acceleration_limit = 40000;
-             m.horizon = 0.12;
+             m.acceleration_limit = 50000;
+             m.horizon = 1.12;
          },
          {{1323.75f, 843.75f}, {1323.75f, 116.25f}, {116.25f, 843.75f}, {116.25f, 116.25f}}},
         {"make-way",
@@ -3660,6 +3611,9 @@ TEST_CASE("shuttling movers turn together after the pause") {
 TEST_CASE("a manual goal ends shuttling for that mover only") {
     Simulation s(crossing_fixture());
     s.set_workload(false);
+    auto motion = s.motion_settings();
+    motion.junction_traffic = true;
+    s.configure_motion(motion);
     const auto west_start = s.fleet().movers[0].body.position;
     CHECK_FALSE(s.shuttle(0, {300, 300}));
     CHECK_FALSE(s.shuttle().contains(0));
@@ -3891,9 +3845,9 @@ TEST_CASE("an invalid scenario is rejected with its cause") {
               .find("names no mover: south") != std::string::npos);
     CHECK(apply_error(with_scenario(R"({"goals": [{"mover": "west", "position": {"x": 300, "y": 300}}]})"))
               .find("rejected for mover west") != std::string::npos);
-    const auto loaded = load_scenario(with_scenario(R"({"Motion": {"Profile": "Experimental_RVO"}})"));
+    const auto loaded = load_scenario(with_scenario(R"({"Motion": {"Profile": "Original"}})"));
     REQUIRE(loaded);
-    CHECK(loaded->motion.profile == SteeringProfile::experimental_rvo);
+    CHECK(loaded->motion.profile == SteeringProfile::original);
     CHECK(loaded->workload);
     CHECK(loaded->repeat == ScenarioRepeat::none);
     const auto restarting = load_scenario(with_scenario(R"({"Repeat": "Restart"})"));
@@ -3903,7 +3857,6 @@ TEST_CASE("an invalid scenario is rejected with its cause") {
     CHECK_FALSE(loaded->motion.make_way);
     CHECK_FALSE(loaded->motion.departure_check);
     CHECK_FALSE(loaded->motion.right_of_way);
-    CHECK(loaded->motion.safety_stop);
     CHECK(loaded->motion.speed == MotionSettings{}.speed);
     CHECK(load_error(with_scenario(R"({"motion": {"pathPlanning": "no"}})"))
               .find("pathplanning must be true or false") != std::string::npos);
@@ -3923,9 +3876,8 @@ TEST_CASE("an invalid scenario is rejected with its cause") {
               .find("stepsPerSecond must be a whole number") != std::string::npos);
     const auto tuned = load_scenario(with_scenario(
         R"({"motion": {"PathPlanning": false, "Speed": 500, "Force": 10000, "Horizon": 0.16, "StepsPerSecond": 400,
-                       "MakeWay": true, "DepartureCheck": true, "RightOfWay": true, "SafetyStop": false}})"));
+                       "MakeWay": true, "DepartureCheck": true, "RightOfWay": true}})"));
     REQUIRE(tuned);
-    CHECK_FALSE(tuned->motion.safety_stop);
     CHECK_FALSE(tuned->motion.path_planning);
     CHECK(tuned->motion.make_way);
     CHECK(tuned->motion.departure_check);
@@ -3939,8 +3891,6 @@ TEST_CASE("an invalid scenario is rejected with its cause") {
           std::string::npos);
     CHECK(load_error(with_scenario(R"({"motion": {"departureCheck": "yes"}})"))
               .find("departurecheck must be true or false") != std::string::npos);
-    CHECK(load_error(with_scenario(R"({"motion": {"safetyStop": 0}})"))
-              .find("safetystop must be true or false") != std::string::npos);
     CHECK(tuned->motion.speed == 500);
     CHECK(tuned->motion.acceleration_limit == 10000);
     CHECK(tuned->motion.horizon == 0.16);
@@ -4690,6 +4640,28 @@ TEST_CASE("run and pause move between the run states and the time cap finishes a
     CHECK(simulation.interpolation() == 1);
 }
 
+TEST_CASE("a scenario that names a removed profile or safetyStop is refused by name") {
+    const std::filesystem::path scene = "removed-names.json";
+    const auto refused = [&](const std::string &motion) {
+        std::ofstream(scene) << R"({"dimension": {"x": 960, "y": 960}, "movers": [], "producers": [],)"
+                             << R"("scenario": {"motion": )" << motion << "}}";
+        std::string message;
+        try {
+            (void)load_scenario(scene);
+        } catch (const std::runtime_error &error) {
+            message = error.what();
+        }
+        std::filesystem::remove(scene);
+        return message;
+    };
+    for (const std::string profile : {"improved", "experimentalRvo", "experimental_rvo"})
+        CHECK(refused(R"({"profile": ")" + profile + R"("})").find("Unknown profile: " + profile) !=
+              std::string::npos);
+    CHECK(refused(R"({"safetyStop": true})").find("Unknown property in scenario.motion: safetystop") !=
+          std::string::npos);
+    CHECK(refused(R"({"profile": "reciprocal"})").empty());
+}
+
 TEST_CASE("changing motion settings while running equals pausing around the change") {
     auto paused_change = passing_pair(SteeringProfile::reciprocal, false);
     auto running_change = paused_change;
@@ -4698,7 +4670,7 @@ TEST_CASE("changing motion settings while running equals pausing around the chan
         running_change.tick();
     }
     auto config = paused_change.motion_settings();
-    config.profile = SteeringProfile::improved;
+    config.profile = SteeringProfile::original;
     paused_change.pause();
     paused_change.configure_motion(config);
     paused_change.run();
@@ -5756,7 +5728,6 @@ TEST_CASE("the recorded 4320x2400 stall of a mover pushed from its goal is diagn
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
     settings.make_way = true;
-    settings.safety_stop = false;
     simulation.configure_motion(settings);
     simulation.run();
     while (simulation.ticks() < 8380)
@@ -5769,37 +5740,27 @@ TEST_CASE("the recorded 4320x2400 stall of a mover pushed from its goal is diagn
 }
 
 namespace {
-std::pair<std::uint64_t, Simulation> pushed_mover_run(bool right_of_way) {
+Simulation right_of_way_run() {
     Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 159);
     auto settings = simulation.motion_settings();
     settings.profile = SteeringProfile::reciprocal;
     settings.make_way = true;
-    settings.safety_stop = false;
-    settings.right_of_way = right_of_way;
+    settings.right_of_way = true;
     simulation.configure_motion(settings);
     simulation.record_events(true);
     simulation.run();
     for (int tick = 0; tick < 12000; ++tick)
         simulation.tick();
-    std::uint64_t longest = 0;
-    for (const auto &event : simulation.event_log().events())
-        if (event.kind == EventKind::stall_ended && event.movers[0] == 4)
-            longest = std::max(longest, event.tick - event.stall->detected_at);
-    return {longest, std::move(simulation)};
+    return simulation;
 }
 }
 
-TEST_CASE("right of way ends the recorded stall of a mover pushed from its goal" *
+TEST_CASE("every right of way in a factory ends within four stall times, without a contact" *
           doctest::test_suite("long")) {
-    CHECK(pushed_mover_run(false).first > 1000);
-    auto [longest, simulation] = pushed_mover_run(true);
-    CHECK(longest > 0);
-    CHECK(longest < 480);
+    const auto simulation = right_of_way_run();
     CHECK(simulation.motion().collisions() == 0);
     const auto &events = simulation.event_log().events();
-    CHECK(std::any_of(events.begin(), events.end(), [&](const SimulationEvent &event) {
-        return event.kind == EventKind::right_of_way_granted && event.movers[0] == 4 && event.movers[1] == 2;
-    }));
+    REQUIRE(i4sim::test::count(events, EventKind::right_of_way_ended) > 0);
     for (const auto &event : events)
         if (event.kind == EventKind::right_of_way_ended)
             CHECK(std::any_of(events.begin(), events.end(), [&](const SimulationEvent &granted) {
@@ -5811,8 +5772,7 @@ TEST_CASE("right of way ends the recorded stall of a mover pushed from its goal"
 
 TEST_CASE("a mover with the right of way is marked, and turning the policy off ends it" *
           doctest::test_suite("long")) {
-    auto [longest, simulation] = pushed_mover_run(true);
-    (void)longest;
+    auto simulation = right_of_way_run();
     std::optional<std::size_t> holder;
     for (int tick = 0; tick < 20000 && !holder; ++tick) {
         simulation.tick();
@@ -5834,31 +5794,26 @@ TEST_CASE("a mover with the right of way is marked, and turning the policy off e
     }));
 }
 
-TEST_CASE("a mover with the right of way loses it when it gets a new goal" * doctest::test_suite("long")) {
-    auto [longest, simulation] = pushed_mover_run(true);
-    (void)longest;
+TEST_CASE("a mover with the right of way loses it when it gets a new goal") {
+    Simulation simulation(corridor_fixture());
+    simulation.set_workload(false);
+    simulation.record_events(true);
+    auto settings = simulation.motion_settings();
+    settings.profile = SteeringProfile::reciprocal;
+    settings.right_of_way = true;
+    simulation.configure_motion(settings);
+    const std::array<Vec2, 2> goals{Vec2{1900, 700}, Vec2{300, 700}};
+    REQUIRE((simulation.move_to(0, goals[0]) && simulation.move_to(1, goals[1])));
+    simulation.run();
     std::optional<std::size_t> holder;
-    for (int tick = 0; tick < long_run_ticks && simulation.running() && !holder; ++tick) {
+    for (int tick = 0; tick < 5000 && !holder; ++tick) {
         simulation.tick();
         for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i)
-            if (simulation.fleet().movers[i].coordination.right_of_way &&
-                !simulation.fleet().movers[i].product)
+            if (simulation.fleet().movers[i].coordination.right_of_way)
                 holder = i;
     }
     REQUIRE(holder);
-    const auto &movers = simulation.fleet().movers;
-    const auto from = movers[*holder].body.position;
-    std::vector<std::size_t> others;
-    for (std::size_t i = 0; i < movers.size(); ++i)
-        if (i != *holder)
-            others.push_back(i);
-    std::sort(others.begin(), others.end(), [&](std::size_t a, std::size_t b) {
-        return distance(movers[a].body.position, from) > distance(movers[b].body.position, from);
-    });
-    const auto sent = std::find_if(others.begin(), others.end(), [&](std::size_t i) {
-        return simulation.move_to(*holder, simulation.fleet().movers[i].body.position);
-    });
-    REQUIRE(sent != others.end());
+    REQUIRE(simulation.move_to(*holder, goals[1 - *holder]));
     const auto before = simulation.event_log().events().size();
     simulation.tick();
     CHECK_FALSE(simulation.fleet().movers[*holder].coordination.right_of_way);
@@ -5881,8 +5836,7 @@ std::optional<std::size_t> first_holder(Simulation &simulation) {
 }
 
 TEST_CASE("a held mover loses the right of way in the next tick" * doctest::test_suite("long")) {
-    auto [longest, simulation] = pushed_mover_run(true);
-    (void)longest;
+    auto simulation = right_of_way_run();
     const auto holder = first_holder(simulation);
     REQUIRE(holder);
     simulation.toggle_mover(*holder);
@@ -5898,8 +5852,7 @@ TEST_CASE("a held mover loses the right of way in the next tick" * doctest::test
 
 TEST_CASE("a profile that ignores the right of way ends every right of way and grants none" *
           doctest::test_suite("long")) {
-    auto [longest, simulation] = pushed_mover_run(true);
-    (void)longest;
+    auto simulation = right_of_way_run();
     const auto holder = first_holder(simulation);
     REQUIRE(holder);
     auto settings = simulation.motion_settings();
@@ -6087,7 +6040,6 @@ TEST_CASE("the default step converts every setting and rule to the counts of 200
     CHECK(step.make_way_retry == 30);
     CHECK(step.reaction == 1.0f);
     CHECK(step.generation == 1);
-    CHECK(step.travel_speed == 0.2f);
     CHECK(step.push_acceleration == 1.0f);
     CHECK(step.border_strength == 10.0f);
     CHECK(step.negligible_cut == 0.01f);
@@ -6134,26 +6086,23 @@ TEST_CASE("a mover reaches a goal far from the origin at every step, in the same
         CHECK(seconds == doctest::Approx(arrival.front()).epsilon(0.01));
 }
 
-TEST_CASE("Original and RVO close the gap to their wanted speed in 0.005 seconds at every step") {
-    for (const auto profile : {SteeringProfile::original, SteeringProfile::experimental_rvo}) {
-        for (const unsigned rate : {200u, 1600u}) {
-            CAPTURE(std::string(profile_name(profile)));
-            CAPTURE(rate);
-            auto b = fixture();
-            b.producers.clear();
-            Simulation simulation(b);
-            simulation.set_workload(false);
-            auto settings = simulation.motion_settings();
-            settings.profile = profile;
-            settings.steps_per_second = rate;
-            settings.acceleration_limit = 100 * settings.acceleration_limit;
-            simulation.configure_motion(settings);
-            REQUIRE(simulation.move_to(0, {1900, 750}));
-            simulation.run();
-            simulation.tick();
-            const float speed = kinetra::length(simulation.fleet().movers[0].body.velocity);
-            CHECK(speed == doctest::Approx(speed_per_step(settings) * 200.f / float(rate)).epsilon(0.001));
-        }
+TEST_CASE("Original closes the gap to its wanted speed in 0.005 seconds at every step") {
+    for (const unsigned rate : {200u, 1600u}) {
+        CAPTURE(rate);
+        auto b = fixture();
+        b.producers.clear();
+        Simulation simulation(b);
+        simulation.set_workload(false);
+        auto settings = simulation.motion_settings();
+        settings.profile = SteeringProfile::original;
+        settings.steps_per_second = rate;
+        settings.acceleration_limit = 100 * settings.acceleration_limit;
+        simulation.configure_motion(settings);
+        REQUIRE(simulation.move_to(0, {1900, 750}));
+        simulation.run();
+        simulation.tick();
+        const float speed = kinetra::length(simulation.fleet().movers[0].body.velocity);
+        CHECK(speed == doctest::Approx(speed_per_step(settings) * 200.f / float(rate)).epsilon(0.001));
     }
 }
 
@@ -6190,7 +6139,6 @@ TEST_CASE("a finer step keeps every setting and rule in seconds") {
     CHECK(step.response_time == 2.0f);
     CHECK(step.reaction == 2.0f);
     CHECK(step.generation == 2);
-    CHECK(step.travel_speed == 0.1f);
     CHECK(step.push_acceleration == 0.25f);
     CHECK(step.border_strength == 5.0f);
     CHECK(step.negligible_cut == 0.005f);

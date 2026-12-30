@@ -131,7 +131,7 @@ TEST_CASE("driving by plans needs path planning, the wait-for graph and the guar
     without_routes.path_planning = false;
     without_graph.planning.wait_for_graph = false;
     without_guarantee.geometry.guaranteed_avoidance = false;
-    other_profile.profile = SteeringProfile::improved;
+    other_profile.profile = SteeringProfile::original;
     for (const auto &settings : {without_routes, without_graph, without_guarantee, other_profile})
         CHECK_THROWS_AS(simulation.configure_motion(settings), std::invalid_argument);
     CHECK_FALSE(simulation.motion_settings().planning.reservations);
@@ -431,7 +431,7 @@ TEST_CASE("a stored run that drives by plans goes on as the run does, whenever i
             check_goes_on(simulation, 150);
         }
         const auto text = snapshot_of(simulation);
-        CHECK(text.find("\ni4sim-state 9\n") != std::string::npos);
+        CHECK(text.find("\ni4sim-state 14\n") != std::string::npos);
         CHECK(words_of(text, "plans")[1] == std::to_string(simulation.fleet().movers.size()));
     }
     CHECK(at_a_stop > 10);
@@ -530,7 +530,7 @@ TEST_CASE("driving by plans can be stored before its first plan and right after 
     simulation.configure_motion(settings);
     CHECK_FALSE(told_to_stop());
     const auto off = snapshot_of(simulation);
-    CHECK(off.find("\ni4sim-state 8\n") != std::string::npos);
+    CHECK(off.find("\ni4sim-state 13\n") != std::string::npos);
     CHECK(off.find("\nplans ") == std::string::npos);
     check_goes_on(simulation, 400);
 }
@@ -622,7 +622,7 @@ TEST_CASE("a stop of a plan stands only in a snapshot of a run that drives by pl
     auto text = snapshot_of(simulation);
     const auto plans = text.find("\nplans ");
     text.erase(plans, text.find("\nend\n") - plans);
-    text.replace(text.find("i4sim-state 9"), 13, "i4sim-state 8");
+    text.replace(text.find("i4sim-state 14"), 14, "i4sim-state 13");
     const std::string with_a_fault_word = "\nplanning 1 1 1 0\n";
     REQUIRE(text.find(with_a_fault_word) != std::string::npos);
     text.replace(text.find(with_a_fault_word), with_a_fault_word.size(), "\nplanning 1 1 1\n");

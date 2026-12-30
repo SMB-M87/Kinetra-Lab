@@ -593,11 +593,11 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     click_step("SPEED", false);
     CHECK_MESSAGE(statistics_pixels() == before_motion, "Inverse Motion edit did not restore speed");
     click_row("PROFILE");
-    click_row("RECIPROCAL");
-    CHECK_MESSAGE(statistics_pixels() != before_motion, "Reciprocal profile did not expose avoidance limits");
+    click_row("ORIGINAL");
+    CHECK_MESSAGE(statistics_pixels() != before_motion, "Original profile still shows avoidance limits");
     click_row("PROFILE");
-    click_row("IMPROVED");
-    CHECK_MESSAGE(statistics_pixels() == before_motion, "Profile list did not restore Improved");
+    click_row("RECIPROCAL");
+    CHECK_MESSAGE(statistics_pixels() == before_motion, "Profile list did not restore Reciprocal");
     click_row("TRAFFIC");
     click_row("PARKING TRAFFIC");
     CHECK_MESSAGE(statistics_pixels() != before_motion, "Parking traffic did not expose wait statistics");
@@ -1285,9 +1285,6 @@ TEST_CASE("the aids of a mover draw its encounter, wanted velocity, trail and se
     runtime.reader().read_back(true);
     const auto environment = i4sim::load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
     i4sim::Simulation simulation(environment, 42);
-    auto motion = simulation.motion_settings();
-    motion.safety_stop = false;
-    simulation.configure_motion(motion);
     simulation.run();
     simulation.record_aids(kinetra::AidedBodies::all);
     std::optional<std::size_t> aided;

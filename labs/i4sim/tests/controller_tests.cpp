@@ -1298,9 +1298,8 @@ TEST_CASE("the motion section lists the profile, the planner and the parameters"
     REQUIRE(controller.load(factory));
     open_section(controller, "MOTION");
     CHECK(labels(controller) == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "PROFILE",
-                                                         "PLANNER", "RECOVERY", "SAFETY STOP", "SPEED",
-                                                         "FORCE", "HORIZON", "STEP", "RESET PARAMETERS",
-                                                         "TRAFFIC", "SYSTEMS"});
+                                                         "PLANNER", "RECOVERY", "SPEED", "FORCE", "HORIZON",
+                                                         "STEP", "RESET PARAMETERS", "TRAFFIC", "SYSTEMS"});
     CHECK_MESSAGE(!entry(controller, "SPEED").action, "a number row changes only with its buttons");
 }
 
@@ -1360,11 +1359,11 @@ TEST_CASE("the run entries pause, resume and step a single tick through the run'
     CHECK(controller.simulation().state() == RunState::paused);
 }
 
-TEST_CASE("the profile list shows the four profiles and closes on a choice") {
+TEST_CASE("the profile list shows the two profiles and closes on a choice") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
     open_section(controller, "MOTION");
-    CHECK(entry(controller, "PROFILE").value() == "IMPROVED");
+    CHECK(entry(controller, "PROFILE").value() == "RECIPROCAL");
     CHECK_FALSE(entry(controller, "PROFILE").active());
     choose(controller, "PROFILE");
     CHECK(entry(controller, "PROFILE").active());
@@ -1374,21 +1373,21 @@ TEST_CASE("the profile list shows the four profiles and closes on a choice") {
         if (row.kind == kinetra::DebugEntryKind::choice) {
             values.emplace_back(row.label);
             CHECK(row.depth == 2);
-            CHECK(row.active() == (row.label == "IMPROVED"));
+            CHECK(row.active() == (row.label == "RECIPROCAL"));
         }
-    CHECK(values == std::vector<std::string>{"IMPROVED", "ORIGINAL", "RVO EXPERIMENT", "RECIPROCAL"});
-    choose(controller, "RECIPROCAL");
-    CHECK(controller.simulation().motion_settings().profile == i4sim::SteeringProfile::reciprocal);
-    CHECK(entry(controller, "PROFILE").value() == "RECIPROCAL");
+    CHECK(values == std::vector<std::string>{"RECIPROCAL", "ORIGINAL"});
+    choose(controller, "ORIGINAL");
+    CHECK(controller.simulation().motion_settings().profile == i4sim::SteeringProfile::original);
+    CHECK(entry(controller, "PROFILE").value() == "ORIGINAL");
     CHECK_MESSAGE(!entry(controller, "PROFILE").active(), "choosing a value closes the list");
-    CHECK(labels(controller).size() == 14);
+    CHECK(labels(controller).size() == 13);
 }
 
 TEST_CASE("choosing the current value only closes the list") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
     controller.report_error("KEEP");
-    choose_value(controller, "PROFILE", "IMPROVED");
+    choose_value(controller, "PROFILE", "RECIPROCAL");
     choose_value(controller, "PLANNER", "HEAT A*");
     CHECK(controller.message() == "KEEP");
     CHECK_FALSE(entry(controller, "PLANNER").active());
@@ -1554,11 +1553,6 @@ TEST_CASE("the recovery and traffic entries are check boxes on the motion settin
     choose(controller, "RECOVERY");
     CHECK(motion.route_recovery);
     CHECK(entry(controller, "RECOVERY").active());
-    CHECK(entry(controller, "SAFETY STOP").kind == kinetra::DebugEntryKind::check);
-    CHECK_MESSAGE(entry(controller, "SAFETY STOP").active(), "SAFETY STOP is on by default");
-    choose(controller, "SAFETY STOP");
-    CHECK_FALSE(motion.safety_stop);
-    CHECK_FALSE(entry(controller, "SAFETY STOP").active());
     choose_value(controller, "PROFILE", "ORIGINAL");
     open_section(controller, "TRAFFIC");
     CHECK(entry(controller, "PREDICTIVE PASS").value() == "LEGACY");

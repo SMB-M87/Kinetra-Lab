@@ -1777,7 +1777,7 @@ TEST_CASE("a snapshot of a changed run refuses broken waiting tracks and totals"
     empty.movers.resize(1);
     run.toggle_mover(3);
     const auto text = snapshot_of(changed_floor(run, empty));
-    CHECK(text.starts_with("kinetra-snapshot 1 i4sim 6 "));
+    CHECK(text.starts_with("kinetra-snapshot 1 i4sim 8 "));
     CHECK(snapshot_of(restored(text)) == text);
     const auto broken = [&text](const std::string &tag, std::size_t word, const std::string &value) {
         auto at = text.find("\n" + tag + " ");

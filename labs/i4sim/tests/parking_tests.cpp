@@ -505,7 +505,7 @@ TEST_CASE("a stored run goes on with the places its movers have") {
         for (int part = 0; part < 5; ++part) {
             ticks(run, 300);
             const auto text = snapshot_of(run);
-            CHECK(text.find("\ni4sim-state 10\n") != std::string::npos);
+            CHECK(text.find("\ni4sim-state 15\n") != std::string::npos);
             auto again = restored(text);
             REQUIRE(snapshot_of(again) == text);
             CHECK(again.fleet().enclosed == run.fleet().enclosed);

@@ -192,26 +192,6 @@ TEST_CASE("the original steering profile reproduces its recorded summary") {
                   "trajectory=306f45004e3c90f5");
 }
 
-TEST_CASE("the experimental RVO profile reproduces its recorded summary") {
-    Recorder recorder;
-    const auto simulation = run_factory(recorder, catalog_blueprint("1680x960+"), 7,
-                                        profile_motion(SteeringProfile::experimental_rvo), 10000);
-    check_summary(
-        "experimental rvo profile", recorder, simulation,
-        "ticks=10000 completed=1 collisions=0 contact_ticks=0 interactions=13 distance_mm=20986.010 "
-        "trajectory=068c5a1168cb0682");
-}
-
-TEST_CASE("the improved profile with recovery reproduces its recorded summary") {
-    Recorder recorder;
-    const auto simulation = run_factory(
-        recorder, catalog_blueprint("1680x960+"), 7,
-        profile_motion(SteeringProfile::improved, [](MotionSettings &m) { m.route_recovery = true; }), 10000);
-    check_summary("improved profile with recovery", recorder, simulation,
-                  "ticks=10000 completed=1 collisions=0 contact_ticks=0 interactions=14 distance_mm=8965.976 "
-                  "trajectory=93012ce56b4eed98");
-}
-
 TEST_CASE("the junction crossing reproduces its recorded summary") {
     Recorder recorder;
     const auto simulation = run_pair(
@@ -256,13 +236,15 @@ TEST_CASE("predictive passing reproduces its recorded summary") {
                   "trajectory=e2ce5c674aa12953");
 }
 
-TEST_CASE("a factory without SAFETY STOP reproduces its recorded summary, contacts included") {
+TEST_CASE("a factory whose guarantee drops its hard constraint reproduces its recorded summary, contacts "
+          "included") {
     Recorder recorder;
-    auto motion = profile_motion(SteeringProfile::original);
+    auto motion = profile_motion(SteeringProfile::reciprocal);
     motion.speed = 6 * 200;
     motion.acceleration_limit = 6 * 200 * 200;
     motion.horizon = 4.0 / 200;
-    motion.safety_stop = false;
+    motion.geometry.guaranteed_avoidance = true;
+    motion.geometry.guarantee_mutation = kinetra::GuaranteeMutation::drop_hard_constraint;
     const auto simulation = run_factory_with_events(recorder, "3840x2400", 2, motion, 16000);
     const auto events = simulation.event_log().events();
     REQUIRE(count(events, EventKind::contact) >= 5);
@@ -271,7 +253,7 @@ TEST_CASE("a factory without SAFETY STOP reproduces its recorded summary, contac
     REQUIRE(simulation.motion().safety_stops() == 0);
     REQUIRE(count(events, EventKind::safety_stop) == 0);
     i4sim::test::check_line(
-        "factory without safety stop",
+        "factory without the hard constraint",
         summary_with_events(recorder, simulation, {EventKind::contact, EventKind::stall_started}),
         "ticks=16000 completed=18 collisions=78 contact_ticks=82 interactions=114 distance_mm=129654.052 "
         "trajectory=5e66905cdba58460 contact=78 stall_started=0 events=78 log=89865c0e30686650");

@@ -195,7 +195,7 @@ TEST_CASE("a tag names every setting in which the two runs differ, the chosen on
     CHECK(i4sim::compare_tag(CompareChoice::steering, a, b) ==
           "STEERING  RECIPROCAL  GUARANTEED AVOIDANCE  ON");
     CHECK(i4sim::compare_tag(CompareChoice::steering, b, a) ==
-          "STEERING  IMPROVED  GUARANTEED AVOIDANCE  OFF");
+          "STEERING  ORIGINAL  GUARANTEED AVOIDANCE  OFF");
     const auto c = i4sim::compared(a, CompareChoice::make_way);
     CHECK(i4sim::compare_tag(CompareChoice::make_way, c, a) ==
           i4sim::compare_tag(CompareChoice::make_way, c));
@@ -220,7 +220,7 @@ TEST_CASE("both halves draw the same picture on the same tick, also between tick
     i4sim::BlueprintSession leader(42, true, 10);
     REQUIRE(leader.load(i4sim::test::showcase_blueprint("corridor-passing")));
     i4sim::CompareView view;
-    view.start(leader, CompareChoice::safety_stop);
+    view.start(leader, CompareChoice::make_way);
     const Vec2 window{1280, 800};
     kinetra::Runtime runtime("i4sim compare blend", int(window.x), int(window.y));
     runtime.reader().read_back(true);
@@ -246,7 +246,7 @@ TEST_CASE("both halves draw the same picture on the same tick, also between tick
         for (std::size_t i = 0; i < a_movers.size(); ++i)
             same = same && a_movers[i].body.position == b_movers[i].body.position &&
                    a_movers[i].previous_position == b_movers[i].previous_position;
-        REQUIRE_MESSAGE(same, "SAFETY STOP changes nothing this early on corridor-passing");
+        REQUIRE_MESSAGE(same, "MAKE WAY changes nothing this early on corridor-passing");
         half.position = kinetra::flip_y(a_movers.front().body.position);
         runtime.begin(i4sim::world_background);
         view.draw(runtime, leader.simulation(), half);

@@ -325,7 +325,7 @@ TEST_CASE("COMPARE keeps every view inside its two halves, and both halves show 
     i4sim::BlueprintSession leader(42, true, 200);
     REQUIRE(leader.load(i4sim::test::showcase_blueprint("corridor-passing")));
     i4sim::CompareView compare;
-    compare.start(leader, i4sim::CompareChoice::safety_stop);
+    compare.start(leader, i4sim::CompareChoice::make_way);
     REQUIRE(compare.run()->ticks() == leader.simulation().ticks());
     for (const Vec2 window : {desktop, phone}) {
         CAPTURE(window.x);

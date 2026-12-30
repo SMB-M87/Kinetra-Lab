@@ -713,8 +713,8 @@ TEST_CASE("a snapshot just after a change restores the run, which goes on with t
         tick(run, 5000);
         auto changed = changed_floor(run, with_far_wall(run));
         const auto text = snapshot_of(changed);
-        CHECK(text.starts_with("kinetra-snapshot 1 i4sim 6 tick 5000 "));
-        CHECK(text.find("\ni4sim-state 7\n") != std::string::npos);
+        CHECK(text.starts_with("kinetra-snapshot 1 i4sim 8 tick 5000 "));
+        CHECK(text.find("\ni4sim-state 12\n") != std::string::npos);
         auto again = restored(text);
         CHECK(snapshot_of(again) == text);
         CHECK(again.floor_changes() == changed.floor_changes());
@@ -775,16 +775,16 @@ TEST_CASE("a snapshot of a changed run refuses a version, count or tick that doe
     auto run = factory();
     tick(run, 100);
     const auto unchanged = snapshot_of(run);
-    CHECK(unchanged.starts_with("kinetra-snapshot 1 i4sim 5 "));
+    CHECK(unchanged.starts_with("kinetra-snapshot 1 i4sim 7 "));
     const auto text = snapshot_of(changed_floor(run, with_far_wall(run)));
     const auto replaced = [](std::string where, const std::string &old, const std::string &now) {
         const auto at = where.find(old);
         REQUIRE(at != std::string::npos);
         return where.replace(at, old.size(), now);
     };
-    CHECK_THROWS_WITH_AS(restored(replaced(text, " i4sim 6 ", " i4sim 5 ")),
+    CHECK_THROWS_WITH_AS(restored(replaced(text, " i4sim 8 ", " i4sim 7 ")),
                          doctest::Contains("does not match its state"), std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced(unchanged, " i4sim 5 ", " i4sim 6 ")),
+    CHECK_THROWS_WITH_AS(restored(replaced(unchanged, " i4sim 7 ", " i4sim 8 ")),
                          doctest::Contains("does not match its state"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced(text, "\nfloor_change 100 ", "\nfloor_change 101 ")),
                          doctest::Contains("invalid floor change tick"), std::runtime_error);
@@ -792,7 +792,7 @@ TEST_CASE("a snapshot of a changed run refuses a version, count or tick that doe
                     std::runtime_error);
     CHECK_THROWS_AS(restored(replaced(text, "\nfloor_changes 1\n", "\nfloor_changes 0\n")),
                     std::runtime_error);
-    CHECK_THROWS_AS(restored(replaced(text, "\ni4sim-state 7\n", "\ni4sim-state 6\n")), std::runtime_error);
+    CHECK_THROWS_AS(restored(replaced(text, "\ni4sim-state 12\n", "\ni4sim-state 11\n")), std::runtime_error);
 }
 
 TEST_CASE("a change is one event with its counts, and the events before it stay") {
@@ -1114,16 +1114,22 @@ TEST_CASE("a contact ends with its wall, and one that starts after a change coun
 }
 
 TEST_CASE("a safety stop that goes on through changes is one stop") {
-    MotionSettings fast;
-    fast.profile = SteeringProfile::experimental_rvo;
-    fast.speed = 1500;
-    auto run = factory("4320x2400", fast);
+    auto floor = hall();
+    floor.movers = {{"west", Model::apm4220, {300, 640}}, {"east", Model::apm4220, {1300, 640}}};
+    auto run = hall_run(floor);
+    MotionSettings head_on;
+    head_on.profile = SteeringProfile::original;
+    head_on.speed = 6 * 200;
+    head_on.acceleration_limit = 6 * 200 * 200;
+    head_on.horizon = 4.0 / 200;
+    run.configure_motion(head_on);
     run.record_events(true);
-    const auto &motion = run.motion();
-    while (motion.safety_stop_ticks() == 0 && run.ticks() < 1000)
+    REQUIRE(run.move_to(0, {1500, 700}));
+    REQUIRE(run.move_to(1, {200, 700}));
+    while (run.motion().safety_stop_ticks() == 0 && run.ticks() < 1000)
         run.tick();
-    REQUIRE(motion.safety_stop_ticks() == 1);
-    REQUIRE(motion.safety_stops() == 1);
+    REQUIRE(run.motion().safety_stop_ticks() == 2);
+    REQUIRE(run.motion().safety_stops() == 2);
     auto changed = run;
     for (int i = 0; i < 5; ++i) {
         changed = changed_floor(changed, with_far_wall(changed));
@@ -1133,14 +1139,13 @@ TEST_CASE("a safety stop that goes on through changes is one stop") {
         CHECK(snapshot_of(again) == snapshot_of(changed));
     }
     REQUIRE(changed.floor_changes().size() == 5);
-    const auto stopped = run.event_log().events().back();
-    REQUIRE(stopped.kind == EventKind::safety_stop);
     const auto events = changed.event_log().events();
-    CHECK(std::ranges::count_if(events, [&stopped](const SimulationEvent &event) {
-              return event.kind == EventKind::safety_stop && event.movers[0] == stopped.movers[0];
-          }) == 1);
+    for (const std::size_t mover : {0u, 1u})
+        CHECK(std::ranges::count_if(events, [mover](const SimulationEvent &event) {
+                  return event.kind == EventKind::safety_stop && event.movers[0] == mover;
+              }) == 1);
     CHECK(changed.motion().safety_stops() == std::uint64_t(test::count(events, EventKind::safety_stop)));
-    CHECK(changed.motion().safety_stop_ticks() == changed.motion().safety_stops() + 5);
+    CHECK(changed.motion().safety_stop_ticks() == changed.motion().safety_stops() + 10);
 }
 
 TEST_CASE("every count goes on after a change as it does in the run that was kept") {

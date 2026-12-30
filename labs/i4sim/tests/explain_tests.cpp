@@ -153,7 +153,7 @@ TEST_CASE("a running blueprint shows nothing without an explain card") {
     click_card(*session, input, camera, "i4sim.menu.motion", rest);
     click_card(*session, input, camera, "i4sim.menu.profile", rest);
     CHECK(unexplained(*session) == 0);
-    click_card(*session, input, camera, "i4sim.menu.profile", rest, 4);
+    click_card(*session, input, camera, "i4sim.menu.profile", rest, 1);
     click_card(*session, input, camera, "i4sim.menu.planner", rest);
     CHECK(unexplained(*session) == 0);
     click_card(*session, input, camera, "i4sim.menu.planner", rest);

@@ -869,7 +869,7 @@ TEST_CASE("what a random edit, UNDO or REDO of a paused run accepts is what CONT
         if (name == "8640x4800")
             continue;
         CAPTURE(name);
-        for (std::uint32_t seed = 1; seed <= 2; ++seed) {
+        for (std::uint32_t seed = 1; seed <= 3; ++seed) {
             CAPTURE(seed);
             auto floor = load_blueprint(file);
             floor.time_cap = 18000;
