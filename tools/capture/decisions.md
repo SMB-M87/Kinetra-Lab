@@ -4,7 +4,12 @@ Choices about how the videos are made, with what they rest on. How the tools wor
 
 ## Kinetra's voice
 
-**Decided by the user on 2026-12-30, by ear: Kokoro's `af_heart`, as every video already speaks** ([#721](https://github.com/SMB-M87/Kinetra-Lab/issues/721)). The user compared two voices under blind letters and chose letter B, which is that voice at speed 1, with no tuning. Letter A, the tuned one below, was not chosen. So the videos keep their voice, and nothing in the tools has to change.
+**Decided by the user on 2026-12-30: Kokoro, tuned** ([#721](https://github.com/SMB-M87/Kinetra-Lab/issues/721)). It is letter A of the comparison, the last row of the table below. The user decided in two steps, both in UTC:
+
+- **15:54, by ear and blind:** letter B, which is Kokoro's `af_heart` at speed 1 with no tuning.
+- **About 16:50, knowing which letter is which:** letter A instead. The user had then been told that B is the voice every video already had, also the rejected video of v0.3.0 whose voice was called monotone, and that A measured less flat.
+
+**The settings of the voice** stand under `kokoro-tuned` in `tools/capture/voices/candidates.json`: `af_heart` at speed 0.9, each sentence spoken on its own with 0.5 s between them, the style of row 30, and the voice's own melody made 1.3 times stronger. The lines of the comparison also have a pause, a speed and sometimes a stress of their own, set by hand. A new script gets the settings for free and that shaping only when somebody writes it.
 
 **No hosted voice.** On 2026-12-18 the direction was a voice designed with ElevenLabs or a service like it. The user turned that back on 2026-12-30: too much effort for too little, and no paid plan. No such voice was made or heard.
 
