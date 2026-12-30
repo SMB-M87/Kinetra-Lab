@@ -234,6 +234,12 @@ class KokoroVoiceTests(unittest.TestCase):
                          ["<Is> <it> <0.5> <there?>", "<I> <don't> <know.>", "<No> <end>"])
         self.assertEqual(len(samples), 3 * 100 + 2 * 100)
 
+    def test_a_stress_mark_on_kinetras_name_is_heard_as_stress_and_not_as_a_word(self):
+        for marked, sounds in (("I am +Kinetra.", "<I> <am> kinˈeːtɹɑ<.>"), ("+Kinetra lives.", "kinˈeːtɹɑ <lives.>"),
+                               ("-Kinetra lives.", "kinˌeːtɹɑ <lives.>")):
+            with self.subTest(marked=marked):
+                self.assertEqual(self.voice.phonemes(marked), sounds)
+
     def test_a_style_row_is_the_style_of_every_length(self):
         for row in range(FakeKokoro.ROWS):
             with self.subTest(row=row):
@@ -277,6 +283,19 @@ class CompareTests(unittest.TestCase):
                 self.assertLessEqual(np.abs(result).max(), 10 ** (-1.5 / 20) + 1e-3)
                 self.assertEqual(len(result), len(voice))
                 self.assertLessEqual(abs(int(np.argmax(np.abs(result) > 0.3)) - int(np.argmax(voice > 0.3))), 24)
+
+    def test_a_loudness_reached_in_the_last_round_counts_and_one_never_reached_stops(self):
+        soft, made = np.full(4, 0.1, np.float32), np.full(4, 0.4, np.float32)
+        limited = types.SimpleNamespace(stdout=made.astype("<f4").tobytes())
+        for last, reached in ((-16.1, True), (-15.7, False)):
+            measured = [-30.0] + [-18.0] * (compare.ROUNDS - 1) + [last]
+            with self.subTest(last=last), mock.patch.object(compare, "filtered", return_value=limited), \
+                    mock.patch.object(compare, "loudness", side_effect=measured):
+                if reached:
+                    np.testing.assert_array_equal(compare.equally_loud("voice", soft, self.RATE), made)
+                else:
+                    with self.assertRaisesRegex(SystemExit, "voice stays at -15.7 LUFS"):
+                        compare.equally_loud("voice", soft, self.RATE)
 
 
 if __name__ == "__main__":
