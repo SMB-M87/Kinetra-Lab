@@ -29,7 +29,7 @@ It works with a run without a window, a run in a window, and one that is [steere
 
 RESTART begins a new world, and a new folder: the first free one of `observed-2`, `observed-3` and so on. Nothing that was measured is lost. If that folder cannot be made, the restart is refused.
 
-You may read the files while the run is going. Every line is written whole and at once, so you never find half a line.
+You may read the files while the run is going. The last line of a `.jsonl` file can then be half written, and it stays so when the run is killed. Leave out a last line that has no line end and is not whole JSON; every line before it is whole.
 
 ## The files
 

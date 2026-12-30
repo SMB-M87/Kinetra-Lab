@@ -56,7 +56,7 @@ tools/evo_observe/observe_seeds.py --seeds 1-4 --seconds 600 --output /tmp/maze 
 | `--limit S` | Real seconds a run may take before it is stopped | 3600 |
 | `--output DIR` | Where everything goes | Required |
 
-The exit code is 0 when every run finished, 1 when one failed or took too long, and 2 when the input is wrong or Evo is not built. Also with code 1, the runs that did finish are summed up.
+The exit code is 0 when every run finished, 1 when one failed or took too long, and 2 when the input is wrong or Evo is not built. Also with code 1, `summary.md` is written, with [what a stopped run left](#how-it-works) beside the runs that did finish.
 
 You may use the same `--output` again. A seed's earlier recordings are removed before it runs, so nothing of an old run ends up in the new sums.
 
@@ -76,6 +76,8 @@ Start with `summary.md`, which is printed as well. It has a table per seed, and 
 The script starts one Evo per seed and waits. Evo itself uses one thread for a world, so eight seeds on eight cores take about as long as one.
 
 A run that fails is not tried again. The same seed would fail in the same way, because Evo is deterministic. Look in its `census.txt` instead.
+
+A run stopped at `--limit` can leave half a line at the end of a recording, because Evo writes while it plays. The script leaves that piece out and keeps the whole lines before it. So the seed stands in `summary.md` as `timeout`, with its figures up to the last whole line, and the other seeds lose nothing. The averages per tribe in that file count it too, so look at the status before you compare. A broken line anywhere else means a damaged file, and the script stops with an error.
 
 ## Experiments as files
 
