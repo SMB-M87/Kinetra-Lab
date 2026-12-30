@@ -24,7 +24,7 @@ Can one creature become a people? The film of version 0.3.0 asks that question a
 
 The turn was picked from measurements, not the other way around. Fifty families were each followed for an hour, and this is the only one that ever dug a mine. It is therefore not a typical family, and the script says so.
 
-The film shows the world that ONE LINE in the launcher starts, with the seed chosen. In one thing it differs from a run you play: yours stops at the first field, here after nine minutes, with [a card that says you have won](Evo-playing-end). LOOK IN LAB on that card lets the family go on, and the film goes on by itself. The voice is Kokoro, the free one that [every video here](Tools-capture-video) speaks with. The tone is that of [Kinetra](Tools-capture-script-narrator), and the measure is [the benchmark script](Tools-capture-script-benchmark). That one was taken over as the measure without the user having read it, so a change there can change this script too.
+The film shows the world that ONE LINE in the launcher starts, with the seed chosen. In one thing it differs from a run you play: yours stops at the first field, here after nine minutes, with [a card that says you have won](Evo-playing-end). LOOK IN LAB on that card lets the family go on, and the film goes on by itself. The voice is Kokoro, the free one that [every video here](Tools-capture-video) speaks with. The tone is that of [Kinetra](Tools-capture-script-narrator), and the measure is [the benchmark script](Tools-capture-script-benchmark). The user has answered two questions about that one and can still change it, and a change there can change this script too.
 
 ## The script
 
