@@ -21,6 +21,8 @@ import test_release_story as release_story  # noqa: E402
 
 VERSION = release_story.VERSION
 DIRECTOR_PART = "labs/evo/include/evo/film/director.inc"
+LABS = {"skate": "film-riders-clip", "reversi-inside": "reversi-inside-clip", "rush": "film-rush-hour-clip",
+        "end": "film-end-screen-clip"}
 PROGRAMS = {
     "cmake": "exit 0",
     "ctest": 'echo checks >> "$LOG"; exit "${CHECKS:-0}"',
@@ -211,6 +213,27 @@ class Footage(unittest.TestCase):
         self.assertEqual(self.films(), {*release_story.script()["take"], "fifty", "catch", *reversi})
         self.assertEqual(self.sources(), self.before)
 
+    def test_the_other_labs_are_filmed_by_name_or_all_and_leave_the_game_alone(self):
+        self.assertEqual(self.footage("rush", script="labs.sh").returncode, 0)
+        self.assertEqual(self.told(), ["scene film-rush-hour-clip"])
+        self.assertEqual(self.films(), {"rush"})
+        done = self.footage(script="labs.sh")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.told()[1:], [f"scene {scene}" for scene in LABS.values()])
+        self.assertEqual(self.films(), set(LABS))
+        self.assertEqual(self.sources(), self.before)
+
+    def test_another_lab_that_is_no_shot_or_breaks_off_leaves_no_film(self):
+        done = self.footage("rush", "rsuh", script="labs.sh")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("rsuh", done.stderr)
+        self.assertEqual(self.told(), [])
+        self.assertEqual(self.footage("rush", script="labs.sh").returncode, 0)
+        ffmpeg = self.home / "ffmpeg"
+        ffmpeg.write_text(ffmpeg.read_text(encoding="utf-8") + "exit 1\n", encoding="utf-8")
+        self.assertNotEqual(self.footage("rush", script="labs.sh").returncode, 0)
+        self.assertEqual(self.films(), set())
+
     def voice(self) -> Path:
         python = self.home / "voice" / "venv" / "bin" / "python"
         python.parent.mkdir(parents=True)
@@ -235,14 +258,14 @@ esac
         self.voice()
         kept = self.home / "kept"
         kept.mkdir()
-        for name in set(named) - {"walk", "fifty"}:
+        for name in set(named) - {"night", "skate"}:
             (kept / f"{name}.mp4").touch()
         done = self.footage("voice", script="film.sh", KINETRA_FILM_WORK=str(kept))
         self.assertEqual(done.returncode, 0, done.stderr)
         told = self.told()
         self.assertEqual(told[0], "pip", "the drawing's Pillow goes where the voice lives")
-        self.assertEqual(self.takes(), ["walk"])
-        self.assertIn("draw fifty", told)
+        self.assertEqual(self.takes(), ["night"])
+        self.assertIn("scene film-riders-clip", told)
         self.assertEqual(told[-1].split(), ["cut", *sorted(f"{name}.mp4" for name in named)])
         self.assertEqual(self.films(), {"kinetra-lab-video"})
         self.assertEqual(self.sources(), self.before)
@@ -251,7 +274,7 @@ esac
         self.voice()
         kept = self.home / "kept"
         kept.mkdir()
-        for name in {*release_story.script()["take"], "fifty", "catch"}:
+        for name in {*release_story.script()["take"], "fifty", "catch", *LABS}:
             (kept / f"{name}.mp4").touch()
         done = self.footage("voice", script="film.sh", KINETRA_FILM_WORK=str(kept))
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -272,7 +295,7 @@ done
         self.assertEqual(self.takes(), ["founder", "night"])
         done = self.footage("voice", script="film.sh", **kept)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.takes()[2:4], ["night", "walk"])
+        self.assertEqual(self.takes()[2:4], ["night", "village"])
 
     def test_a_shot_that_breaks_off_leaves_no_film_not_even_the_one_from_before(self):
         for shot, program in (("walk", "ffmpeg"), ("catch", "ffmpeg"), ("fifty", "drawer")):

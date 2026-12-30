@@ -62,18 +62,21 @@ SCENES = [
         dict(text="Or drown their fire.", at=300, seen=(290, 420)),
         dict(text="Nobody gets hurt. I'm not a monster.", pause=0.8, seen=(330, 599))]),
 
-    dict(id="skate", take="skate", chapter="The other labs", cuts=[(0, 419)], tail=0.4, lines=[
-        dict(text="That's Evo. It isn't the only thing I made. This is new too: Skatepark.", pause=0.4, seen=(0, 419)),
-        dict(text="Nobody drew these riders a route. They rehearse every ride first. "
-                  "You only see the ones that went well.", pause=0.5, seen=(0, 419))]),
-    dict(id="reversi", take="reversi-inside", cuts=[(15, 299)], tail=0.4, lines=[
-        dict(text="And Reversi. Look inside your opponent, and see what it thought of its moves.",
-             pause=0.3, seen=(0, 165)),
-        dict(text="Then it does the same to your moves.", at=172, seen=(165, 299))]),
-    dict(id="rush", take="rush", cuts=[(0, 149)], tail=0.3, lines=[
-        dict(text="The older labs have grown. Demo has a rush hour.", pause=0.3, seen=(0, 149))]),
-    dict(id="again", take="dotio-end", cuts=[(0, 164)], tail=0.5, lines=[
-        dict(text="When you die in Dotio, you get your last five seconds again. In case you missed them.", pause=0.3, seen=(0, 164))]),
+    dict(id="skate", take="skate", chapter="The other labs", cuts=[(0, 420)], tail=0.5, lines=[
+        dict(text="That's Evo. It isn't the only thing I made.", pause=0.4, seen=(0, 420)),
+        dict(text="This one is new. Skatepark.", at=112, seen=(100, 420)),
+        dict(text="Nobody drew these riders a route.", pause=1, seen=(100, 420)),
+        dict(text="They rehearse every ride first. You only see the ones that went well.", pause=0.5,
+             seen=(100, 479))]),
+    dict(id="reversi", take="reversi-inside", cuts=[(0, 30), (31, 164, 0.7), (165, 290)], tail=0.6, lines=[
+        dict(text="And this is Reversi.", pause=0.3, seen=(0, 164)),
+        dict(text="Look inside your opponent. The numbers are the moves it expects next.", at=44, seen=(40, 164)),
+        dict(text="And this is what it would do in your place.", at=176, seen=(168, 299))]),
+    dict(id="rush", take="rush", cuts=[(24, 160)], tail=0.4, lines=[
+        dict(text="The older labs have grown. Demo has a rush hour.", pause=0.3, seen=(0, 209))]),
+    dict(id="again", take="end", cuts=[(10, 239)], tail=0.6, lines=[
+        dict(text="When you die in Dotio, you get your last five seconds again.", at=62, seen=(50, 239)),
+        dict(text="In case you missed them.", pause=0.4, seen=(98, 239))]),
 
     dict(id="last", take="last", chapter="Your turn", cuts=[(0, 315)], tail=2.4, black=1.5, lines=[
         dict(text="Or start here. This one is yours. She's alone.", pause=0.8, seen=(0, 315), holds=dict(pop=1)),

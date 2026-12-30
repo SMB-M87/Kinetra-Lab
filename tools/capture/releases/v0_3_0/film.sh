@@ -18,12 +18,19 @@ export KINETRA_FILM_OUTPUT=$output
 mkdir -p "$KINETRA_FILM_WORK" "$output"
 
 read -ra wanted < <("$KINETRA_FILM_PYTHON" -B "$script/script.py")
-missing=()
+game=() labs=()
 for take in "${wanted[@]}"; do
-    [[ -f $KINETRA_FILM_WORK/$take.mp4 ]] || missing+=("$take")
+    [[ -f $KINETRA_FILM_WORK/$take.mp4 ]] && continue
+    case $take in
+        skate | reversi-inside | rush | end) labs+=("$take") ;;
+        *) game+=("$take") ;;
+    esac
 done
 "$KINETRA_FILM_PYTHON" -m pip install --quiet --disable-pip-version-check Pillow==11.3.0
-if ((${#missing[@]})); then
-    bash "$script/footage.sh" "$build" "$KINETRA_FILM_WORK" "${missing[@]}"
+if ((${#game[@]})); then
+    bash "$script/footage.sh" "$build" "$KINETRA_FILM_WORK" "${game[@]}"
+fi
+if ((${#labs[@]})); then
+    bash "$script/labs.sh" "$build" "$KINETRA_FILM_WORK" "${labs[@]}"
 fi
 "$KINETRA_FILM_PYTHON" -B "$script/cut.py"

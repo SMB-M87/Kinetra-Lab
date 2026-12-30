@@ -25,7 +25,7 @@ import script  # noqa: E402
 import timing  # noqa: E402
 
 LETTERS_PER_SECOND = 17
-OWN_LENGTHS = {"fifty": 750, "catch": 720}
+OWN_LENGTHS = {"fifty": 750, "catch": 720, "skate": 480, "reversi-inside": 435, "rush": 210, "end": 240}
 WIDTH, HEIGHT = 240, 300
 PICTURE = WIDTH * HEIGHT * 3
 FFMPEG = f"""#!/usr/bin/env bash
@@ -119,7 +119,7 @@ class Script(unittest.TestCase):
     def test_every_line_fits_the_pictures_it_speaks_of(self):
         parts = timing.film(script.SCENES, spoken_for)
         seconds = sum(part["frames"] for part in parts) / timing.FPS
-        self.assertTrue(300 < seconds < 420, seconds)
+        self.assertTrue(180 < seconds < 240, seconds)
 
     def test_the_command_films_the_takes_the_script_uses_and_no_loose_shot(self):
         named = subprocess.run([sys.executable, "-B", str(VERSION / "script.py")], check=True, capture_output=True,
