@@ -80,6 +80,16 @@ kinetra::Input idle_input(const kinetra::Input &input) {
     return idle;
 }
 
+kinetra::Input keys_only(const kinetra::Input &input) {
+    kinetra::Input keys = idle_input(input);
+    keys.held = input.held;
+    keys.pressed = input.pressed;
+    keys.other_pressed = input.other_pressed;
+    keys.text = input.text;
+    keys.focus_lost = input.focus_lost;
+    return keys;
+}
+
 kinetra_lab::SavedSet saved_of(const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     return guide && guide->settings ? guide->settings->which() : kinetra_lab::SavedSet{};
 }
@@ -391,9 +401,10 @@ class DotioSession final : public Session {
         return shown;
     }
     kinetra::Input end_screen_input(const kinetra::Input &pointer, bool modal, bool captured) const {
-        if (modal || captured)
+        if (modal)
             return idle_input(pointer);
-        return menu_.keys_captured() ? kinetra::without_keys(pointer) : pointer;
+        const kinetra::Input taken = captured ? keys_only(pointer) : pointer;
+        return menu_.keys_captured() ? kinetra::without_keys(taken) : taken;
     }
     void take(EndChoice choice) {
         if (choice == EndChoice::none)
@@ -473,7 +484,15 @@ class DotioSession final : public Session {
                                                           : ui::Rect{});
         const auto toolbar = kinetra::SettingsOverlay::toolbar_targets(
             gif_.button(), application_.debug ? kinetra::DebugButton::shown : kinetra::DebugButton::hidden);
-        const bool go_on = ui::end_screen(frame, area, *end_screen_, end_state_, toolbar);
+        const auto seed = dotio::seed_entry_layout(frame, area, *end_screen_);
+        const bool go_on = ui::end_screen(
+            frame, area, seed && drawn_only ? dotio::without_seed_tip(*end_screen_) : *end_screen_,
+            end_state_, toolbar);
+        if (seed && drawn_only && frame.runtime()) {
+            kinetra::ScopedOpacity fade(frame.runtime()->renderer(),
+                                        end_state_.opacity(frame.theme().motion));
+            dotio::draw_seed_tip(frame, *seed, *end_screen_);
+        }
         if (drawn_only && killcam_.ready() && frame.runtime())
             if (const auto view = dotio::killcam_view(frame, area, *end_screen_)) {
                 kinetra::ScopedOpacity fade(frame.runtime()->renderer(),

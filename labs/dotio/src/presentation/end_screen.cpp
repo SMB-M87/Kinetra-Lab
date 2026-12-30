@@ -222,6 +222,8 @@ std::optional<SeedEntryLayout> seed_entry_layout(const kinetra::ui::Frame &frame
     const float scale = frame.scale();
     const float label = (ui::text_height(theme, ui::TextRole::small) + theme.metrics.gap) * scale;
     const float value = (ui::text_height(theme, ui::TextRole::heading) + theme.metrics.gap) * scale;
+    const float line = ui::text_height(theme, ui::TextRole::small) * scale;
+    const float height = theme.metrics.row_height * scale;
     const float fresh =
         (ui::text_width(theme, ui::TextRole::body, "NEW") + 4 * theme.metrics.padding) * scale;
     const float digits =
@@ -230,9 +232,31 @@ std::optional<SeedEntryLayout> seed_entry_layout(const kinetra::ui::Frame &frame
     if (section.size.y < label + value || section.size.x < 3 * fresh)
         return std::nullopt;
     const float field = std::min(digits, section.size.x - fresh - gap);
-    const ui::Rect row{{section.left(), section.top() + label}, {field + gap + fresh, value - gap}};
-    return SeedEntryLayout{
-        row, {row.corner, {field, row.size.y}}, {{row.right() - fresh, row.top()}, {fresh, row.size.y}}};
+    const float tip = section.bottom() - line;
+    const float middle = (section.top() + line + tip) / 2;
+    const ui::Rect row{{section.left(), middle - height / 2}, {field + gap + fresh, height}};
+    return SeedEntryLayout{row,
+                           {row.corner, {field, row.size.y}},
+                           {{row.right() - fresh, row.top()}, {fresh, row.size.y}},
+                           {section.left(), tip}};
+}
+
+void draw_seed_tip(kinetra::ui::Frame &frame, const SeedEntryLayout &layout,
+                   const kinetra::ui::EndScreen &screen) {
+    const auto index = seed_section(screen);
+    if (!index || !frame.runtime())
+        return;
+    const auto &figure = std::get<kinetra::ui::EndFigures>(screen.sections[*index]).figures.front();
+    const auto &colors = frame.theme().colors;
+    kinetra::ui::draw_text(*frame.runtime(), frame.theme(), kinetra::ui::TextRole::small, figure.comparison,
+                           layout.tip, frame.scale(),
+                           figure.trend == kinetra::ui::Trend::worse ? colors.danger : colors.dim);
+}
+
+kinetra::ui::EndScreen without_seed_tip(kinetra::ui::EndScreen screen) {
+    if (const auto index = seed_section(screen))
+        std::get<kinetra::ui::EndFigures>(screen.sections[*index]).figures.front().comparison = " ";
+    return screen;
 }
 
 namespace {

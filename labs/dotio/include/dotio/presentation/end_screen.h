@@ -57,9 +57,13 @@ void show_seed_refused(kinetra::ui::EndScreen &screen, bool refused);
 
 struct SeedEntryLayout {
     kinetra::ui::Rect row, field, fresh;
+    kinetra::Vec2 tip;
 };
 std::optional<SeedEntryLayout> seed_entry_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
                                                  const kinetra::ui::EndScreen &screen);
+void draw_seed_tip(kinetra::ui::Frame &frame, const SeedEntryLayout &layout,
+                   const kinetra::ui::EndScreen &screen);
+kinetra::ui::EndScreen without_seed_tip(kinetra::ui::EndScreen screen);
 
 inline constexpr std::string_view launcher_label = "LAUNCHER";
 kinetra::ui::Rect launcher_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
