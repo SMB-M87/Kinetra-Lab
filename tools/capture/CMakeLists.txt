@@ -24,7 +24,6 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND AND NOT WIN32)
                 "sixth:test_the_sixth_night_leaves_eight_of_forty_four_with_grazer_942_among_them"
                 "hand:test_the_hand_moves_a_grazer_and_its_flood_puts_out_a_fire"
                 "after:test_everybody_nine_minutes_later_comes_from_grazer_942"
-                "tree:test_the_drawn_family_tree_is_the_lineage_the_game_gives"
                 "fifty:test_the_drawing_of_fifty_families_has_the_ticks_the_game_gives"
                 "send:test_the_line_that_is_sent_dies_out_in_the_picture")
             string(REPLACE ":" ";" scene ${scene})
@@ -50,7 +49,7 @@ if(NOT ZLIB_FOUND)
 endif()
 
 add_library(kinetra_capture_core STATIC src/png.cpp src/stage.cpp src/stills.cpp
-    src/scenes/busy_stretch.cpp src/scenes/film.cpp src/scenes/film_chase.cpp src/scenes/film_floor.cpp src/scenes/film_guess.cpp src/scenes/film_launcher.cpp src/scenes/film_night.cpp src/scenes/film_takes.cpp src/scenes/reversi.cpp src/scenes/scenes.cpp src/scenes/shorts.cpp src/scenes/showcase.cpp src/scenes/style.cpp src/scenes/ui_clips.cpp
+    src/scenes/busy_stretch.cpp src/scenes/film_chase.cpp src/scenes/film_floor.cpp src/scenes/film_guess.cpp src/scenes/film_launcher.cpp src/scenes/film_night.cpp src/scenes/film_takes.cpp src/scenes/reversi.cpp src/scenes/scenes.cpp src/scenes/shorts.cpp src/scenes/showcase.cpp src/scenes/style.cpp src/scenes/ui_clips.cpp
     src/walkthrough/canvas.cpp src/walkthrough/clip_recorder.cpp src/walkthrough/pointer_path.cpp
     src/walkthrough/walkthrough.cpp)
 target_include_directories(kinetra_capture_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -78,7 +77,7 @@ if(BUILD_TESTING)
         kinetra_add_doctest(kinetra_capture_flash_tests PREFIX kinetra_capture_flash
             SOURCES tests/flash_tests.cpp LIBRARIES kinetra_capture_core LABELS graphics)
         kinetra_add_doctest(kinetra_capture_motion_tests PREFIX kinetra_capture_motion
-            SOURCES tests/motion_tests.cpp LIBRARIES kinetra_capture_core kinetra_lab_testing LABELS graphics)
+            SOURCES tests/motion_tests.cpp tests/film_motion_tests.cpp LIBRARIES kinetra_capture_core kinetra_lab_testing LABELS graphics)
         kinetra_i4sim_bundle_blueprints(kinetra_capture_motion_tests)
         kinetra_add_doctest(kinetra_capture_reversi_tests PREFIX kinetra_capture_reversi
             SOURCES tests/reversi_tests.cpp LIBRARIES kinetra_capture_core kinetra_lab_testing LABELS graphics)

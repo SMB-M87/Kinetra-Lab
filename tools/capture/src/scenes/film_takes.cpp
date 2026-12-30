@@ -2,7 +2,10 @@
 
 #include "capture/stage.h"
 
+#include "launcher/applications.h"
+
 #include <kinetra/runtime/engine.h>
+#include <kinetra/view/input.h>
 
 #include <algorithm>
 #include <array>
@@ -80,14 +83,23 @@ void left_alone(Stage &stage) {
     });
 }
 
+void second_cut(Stage &stage) {
+    stage.film();
+    stage.start(launcher::Variant::skatepark);
+    stage.step();
+    stage.press(kinetra::Key::v);
+    stage.wait(0.75);
+    stage.record(film_frames(4), [](int) {});
+}
+
 Scene take(std::string_view name, void (*script)(Stage &)) {
     return {name, SceneKind::clip, 1920, 1080, script, Gallery::film};
 }
 }
 
 std::vector<Scene> film_takes() {
-    return {take("film-wrong-guess-clip", wrong_guess), take("film-chase-clip", chase),
+    return {take("film-wrong-guess-clip", wrong_guess),       take("film-chase-clip", chase),
             take("film-closed-machine-clip", closed_machine), take("film-night-clip", night),
-            take("film-left-alone-clip", left_alone)};
+            take("film-left-alone-clip", left_alone),         take("film-second-cut-clip", second_cut)};
 }
 }

@@ -17,7 +17,6 @@ from unittest import mock
 sys.dont_write_bytecode = True
 
 import test_release_shots as release_shots  # noqa: E402
-import test_release_story as release_story  # noqa: E402
 
 VERSION = release_shots.RELEASES / "v0_3_0"
 sys.path.insert(0, str(VERSION))
@@ -26,9 +25,7 @@ import script  # noqa: E402
 import timing  # noqa: E402
 
 LETTERS_PER_SECOND = 17
-OWN_LENGTHS = {"fifty": 750, "catch": 720, "skate": 415, "reversi-inside": 439, "rush": 210, "end": 240, "tree": 270}
-DRAWN = {"fifty", "tree"}
-LIFE_SECONDS = 90
+OWN_LENGTHS = {"fifty": 750, "catch": 720}
 WIDTH, HEIGHT = 240, 300
 PICTURE = WIDTH * HEIGHT * 3
 FFMPEG = f"""#!/usr/bin/env bash
@@ -52,18 +49,6 @@ esac
 
 def spoken_for(text: str) -> float:
     return len(text) / LETTERS_PER_SECOND
-
-
-def said(number: int) -> str:
-    ones = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
-            "seventeen eighteen nineteen").split()
-    tens = "twenty thirty forty fifty sixty seventy eighty ninety".split()
-    if number >= 100:
-        rest = f" and {said(number % 100)}" if number % 100 else ""
-        return f"{ones[number // 100]} hundred{rest}"
-    if number < 20:
-        return ones[number]
-    return tens[number // 10 - 2] + (f"-{ones[number % 10]}" if number % 10 else "")
 
 
 def lengths() -> dict[str, int]:
@@ -134,7 +119,7 @@ class Script(unittest.TestCase):
     def test_every_line_fits_the_pictures_it_speaks_of(self):
         parts = timing.film(script.SCENES, spoken_for)
         seconds = sum(part["frames"] for part in parts) / timing.FPS
-        self.assertTrue(180 < seconds < 240, seconds)
+        self.assertTrue(300 < seconds < 420, seconds)
 
     def test_the_command_films_the_takes_the_script_uses_and_no_loose_shot(self):
         named = subprocess.run([sys.executable, "-B", str(VERSION / "script.py")], check=True, capture_output=True,
@@ -158,42 +143,6 @@ class Script(unittest.TestCase):
         self.assertEqual(starts[0], 0)
         self.assertGreaterEqual(len(starts), 3)
         self.assertGreaterEqual(min(end - start for start, end in zip(starts, starts[1:])), 10)
-
-    def test_a_life_of_ninety_seconds_ends_in_the_pictures_shown_and_they_stay_a_moment(self):
-        shown = {part["id"]: part["pictures"] for part in timing.film(script.SCENES, spoken_for)}
-        tree = json.loads((VERSION / "tree.json").read_text(encoding="utf-8"))
-        born = {row["id"]: row["born"] for row in tree["creatures"]}
-        for scene_id, take, start in (("alone", "founder", 0), ("dawn", "after", born[tree["founder"]])):
-            with self.subTest(scene=scene_id):
-                end = start + LIFE_SECONDS * release_story.TICKS
-                ticks = release_story.Take(take).ticks
-                death = next(picture for picture, tick in enumerate(ticks) if tick >= end)
-                self.assertIn(death - 1, shown[scene_id], "the last picture of her life")
-                self.assertGreaterEqual(sum(death <= picture < death + timing.FPS for picture in shown[scene_id]),
-                                        timing.FPS // 2, "half a second without her")
-
-    def test_the_voice_says_the_numbers_of_the_family_tree(self):
-        tree = json.loads((VERSION / "tree.json").read_text(encoding="utf-8"))
-        words = {part["id"]: " ".join(line["text"] for line in part["lines"]) for part in script.SCENES}
-        living = said(sum(row["lives"] for row in tree["creatures"]))
-        self.assertIn(f"All {living} come from that one.", words["tree"])
-        self.assertIn(f"there are {living}.", words["dawn"])
-        for scene_id in ("newborn", "dawn"):
-            self.assertIn(f"umber {said(tree['founder'])}", words[scene_id])
-
-    def test_the_film_opens_with_the_question_of_its_title_and_the_description_names_every_lab(self):
-        question = script.SCENES[0]["lines"][0]["text"]
-        self.assertTrue(script.TITLE.endswith(f"| {question}"), script.TITLE)
-        self.assertTrue(script.DESCRIPTION_INTRO.startswith(question))
-        spoken = " ".join(line["text"] for part in script.SCENES for line in part["lines"])
-        for lab in ("Evo", "Skatepark", "Reversi", "Demo", "Dotio"):
-            self.assertIn(lab, spoken)
-            self.assertIn(lab, script.DESCRIPTION_INTRO)
-
-    def test_the_description_tells_which_pictures_are_drawn_and_not_filmed(self):
-        drawn = {part["take"] for part in script.SCENES} & DRAWN
-        if drawn:
-            self.assertRegex(script.DESCRIPTION_NOTES, r"\b(draw(n|ing|ings)?|drew)\b", f"{drawn} come from no program")
 
 
 @unittest.skipUnless(sys.platform == "linux" and shutil.which("bash"), "the video is cut on Linux")

@@ -317,21 +317,6 @@ class FilmStory(unittest.TestCase):
         for tick in range(take.ticks[1500], take.ticks[1740] + 1):
             self.assertEqual(story.living(tick), living, "the 57 of that minute, in every picture of the held clock")
 
-    def test_the_drawn_family_tree_is_the_lineage_the_game_gives(self):
-        drawn = json.loads((VERSION / "tree.json").read_text(encoding="utf-8"))
-        take = Take("after")
-        self.assertEqual(drawn["founder"], int(take.camera["take"][0][1]))
-        self.assertTrue(take.ticks[1486] <= drawn["tick"] <= take.ticks[1760], "the minute of the held clock")
-        story = Story(take.world(), drawn["tick"] // TICKS + 1)
-        living, line = story.living(drawn["tick"]), {drawn["founder"]}
-        for name in living:
-            while name not in line:
-                line.add(name)
-                name = story.born[name]["parent"]
-        self.assertEqual(drawn["creatures"], [
-            {"id": name, "parent": story.born[name]["parent"], "born": story.born[name]["tick"], "lives": name in living}
-            for name in sorted(line)])
-
     def test_the_drawing_of_fifty_families_has_the_ticks_the_game_gives(self):
         families = json.loads((VERSION / "fifty.json").read_text(encoding="utf-8"))
         world = Take("night").world()

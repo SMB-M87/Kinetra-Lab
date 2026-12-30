@@ -21,8 +21,6 @@ import test_release_story as release_story  # noqa: E402
 
 VERSION = release_story.VERSION
 DIRECTOR_PART = "labs/evo/include/evo/film/director.inc"
-LABS = {"skate": "film-riders-clip", "reversi-inside": "reversi-inside-clip", "rush": "film-rush-hour-clip",
-        "end": "film-end-screen-clip"}
 PROGRAMS = {
     "cmake": "exit 0",
     "ctest": 'echo checks >> "$LOG"; exit "${CHECKS:-0}"',
@@ -213,27 +211,6 @@ class Footage(unittest.TestCase):
         self.assertEqual(self.films(), {*release_story.script()["take"], "fifty", "catch", *reversi})
         self.assertEqual(self.sources(), self.before)
 
-    def test_the_other_labs_are_filmed_by_name_or_all_and_leave_the_game_alone(self):
-        self.assertEqual(self.footage("rush", script="labs.sh").returncode, 0)
-        self.assertEqual(self.told(), ["scene film-rush-hour-clip"])
-        self.assertEqual(self.films(), {"rush"})
-        done = self.footage(script="labs.sh")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.told()[1:], [f"scene {scene}" for scene in LABS.values()])
-        self.assertEqual(self.films(), set(LABS))
-        self.assertEqual(self.sources(), self.before)
-
-    def test_another_lab_that_is_no_shot_or_breaks_off_leaves_no_film(self):
-        done = self.footage("rush", "rsuh", script="labs.sh")
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn("rsuh", done.stderr)
-        self.assertEqual(self.told(), [])
-        self.assertEqual(self.footage("rush", script="labs.sh").returncode, 0)
-        ffmpeg = self.home / "ffmpeg"
-        ffmpeg.write_text(ffmpeg.read_text(encoding="utf-8") + "exit 1\n", encoding="utf-8")
-        self.assertNotEqual(self.footage("rush", script="labs.sh").returncode, 0)
-        self.assertEqual(self.films(), set())
-
     def voice(self) -> Path:
         python = self.home / "voice" / "venv" / "bin" / "python"
         python.parent.mkdir(parents=True)
@@ -258,66 +235,23 @@ esac
         self.voice()
         kept = self.home / "kept"
         kept.mkdir()
-        for name in set(named) - {"night", "skate"}:
+        for name in set(named) - {"walk", "fifty"}:
             (kept / f"{name}.mp4").touch()
         done = self.footage("voice", script="film.sh", KINETRA_FILM_WORK=str(kept))
         self.assertEqual(done.returncode, 0, done.stderr)
         told = self.told()
         self.assertEqual(told[0], "pip", "the drawing's Pillow goes where the voice lives")
-        self.assertEqual(self.takes(), ["night"])
-        self.assertIn("scene film-riders-clip", told)
+        self.assertEqual(self.takes(), ["walk"])
+        self.assertIn("draw fifty", told)
         self.assertEqual(told[-1].split(), ["cut", *sorted(f"{name}.mp4" for name in named)])
         self.assertEqual(self.films(), {"kinetra-lab-video"})
         self.assertEqual(self.sources(), self.before)
-
-    def test_the_film_draws_the_family_tree_it_misses_and_keeps_none_that_breaks_off(self):
-        named = subprocess.run([sys.executable, "-B", str(VERSION / "script.py")], check=True, capture_output=True,
-                               text=True).stdout.split()
-        self.voice()
-        kept = self.home / "kept"
-        kept.mkdir()
-        for name in set(named) - {"tree"}:
-            (kept / f"{name}.mp4").touch()
-        drawer = self.home / "drawer"
-        works = drawer.read_text(encoding="utf-8")
-        drawer.write_text(works.replace("echo film >", "exit 1; echo film >"), encoding="utf-8")
-        broken = self.footage("voice", script="film.sh", KINETRA_FILM_WORK=str(kept))
-        self.assertNotEqual(broken.returncode, 0)
-        self.assertFalse((kept / "tree.mp4").exists())
-        drawer.write_text(works, encoding="utf-8")
-        done = self.footage("voice", script="film.sh", KINETRA_FILM_WORK=str(kept))
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertTrue((kept / "tree.mp4").exists())
-        self.assertEqual(self.takes(), [])
-
-    def test_a_lab_that_breaks_off_keeps_the_films_before_it_and_only_the_rest_is_filmed_again(self):
-        named = subprocess.run([sys.executable, "-B", str(VERSION / "script.py")], check=True, capture_output=True,
-                               text=True).stdout.split()
-        self.voice()
-        kept = self.home / "kept"
-        kept.mkdir()
-        for name in set(named) - set(LABS):
-            (kept / f"{name}.mp4").touch()
-        capture = self.home / "build/kinetra_capture"
-        works = capture.read_text(encoding="utf-8")
-        capture.write_text(works + f"[[ $2 != {LABS['rush']} ]]\n", encoding="utf-8")
-        broken = self.footage("voice", script="film.sh", KINETRA_FILM_WORK=str(kept))
-        self.assertNotEqual(broken.returncode, 0)
-        self.assertEqual({name for name in LABS if (kept / f"{name}.mp4").exists()}, {"skate", "reversi-inside"})
-        self.assertFalse(any(line.startswith("cut") for line in self.told()), "no video without all of its takes")
-        capture.write_text(works, encoding="utf-8")
-        self.log.unlink()
-        done = self.footage("voice", script="film.sh", KINETRA_FILM_WORK=str(kept))
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual([line for line in self.told() if line.startswith("scene ")],
-                         [f"scene {LABS['rush']}", f"scene {LABS['end']}"])
-        self.assertEqual(self.told()[-1].split(), ["cut", *sorted(f"{name}.mp4" for name in named)])
 
     def test_a_film_whose_takes_are_all_kept_films_nothing_and_cuts(self):
         self.voice()
         kept = self.home / "kept"
         kept.mkdir()
-        for name in {*release_story.script()["take"], "fifty", "catch", "tree", *LABS}:
+        for name in {*release_story.script()["take"], "fifty", "catch"}:
             (kept / f"{name}.mp4").touch()
         done = self.footage("voice", script="film.sh", KINETRA_FILM_WORK=str(kept))
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -338,7 +272,7 @@ done
         self.assertEqual(self.takes(), ["founder", "night"])
         done = self.footage("voice", script="film.sh", **kept)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.takes()[2:4], ["night", "village"])
+        self.assertEqual(self.takes()[2:4], ["night", "walk"])
 
     def test_a_shot_that_breaks_off_leaves_no_film_not_even_the_one_from_before(self):
         for shot, program in (("walk", "ffmpeg"), ("catch", "ffmpeg"), ("fifty", "drawer")):
@@ -377,103 +311,6 @@ class CameraCompiles(unittest.TestCase):
                                    f"-I{evo / 'include'}", *(f"-I{root / path}" for path in includes),
                                    str(evo / "src/presentation/recording.cpp")], capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr[:3000])
-
-
-class FamilyTree(unittest.TestCase):
-    def setUp(self):
-        pillow = mock.MagicMock()
-        names = {"PIL": pillow, "PIL.Image": pillow.Image, "PIL.ImageDraw": pillow.ImageDraw,
-                 "PIL.ImageFont": pillow.ImageFont}
-        with mock.patch.dict(sys.modules, names), mock.patch.object(sys, "path", [str(VERSION), *sys.path]):
-            for name in ("fifty", "tree"):
-                sys.modules.pop(name, None)
-            self.tree = importlib.import_module("tree")
-        self.pen = pillow.ImageDraw.Draw.return_value
-        self.told = json.loads((VERSION / "tree.json").read_text(encoding="utf-8"))
-
-    def drawn(self, now: float) -> tuple[int, list[str]]:
-        self.pen.reset_mock()
-        self.tree.Drawing(self.tree.Tree(self.told)).frame(now)
-        return self.pen.line.call_count, [call.args[1] for call in self.pen.text.call_args_list]
-
-    def test_fifty_seven_living_climb_by_older_parents_to_one_founder(self):
-        rows = {row["id"]: row for row in self.told["creatures"]}
-        founder = self.told["founder"]
-        living = [name for name, row in rows.items() if row["lives"]]
-        self.assertEqual((len(living), founder in living), (57, False))
-        met = set()
-        for name in living:
-            while name != founder:
-                met.add(name)
-                self.assertGreater(rows[name]["born"], rows[rows[name]["parent"]]["born"])
-                name = rows[name]["parent"]
-        self.assertEqual(met | {founder}, set(rows), "nobody stands in the drawing whose line died out")
-
-    def test_every_dot_and_line_stands_in_the_picture_and_no_two_living_share_a_place(self):
-        tree = self.tree.Tree(self.told)
-        self.assertEqual(sorted(tree.slot.values()), list(range(57)))
-        lines = tree.lines()
-        self.assertEqual(len(lines), 57 + len(tree.born) - 1)
-        for low, high in lines:
-            self.assertGreaterEqual(low[1], high[1])
-            for x, y in (low, high):
-                self.assertTrue(self.tree.LEFT <= x <= self.tree.RIGHT and self.tree.TOP <= y <= self.tree.BOTTOM)
-
-    def test_the_lines_climb_until_they_meet_and_only_then_the_founder_is_named(self):
-        counts = [self.drawn(now)[0] for now in (0.5, 2.0, 3.0, 4.0, self.tree.MET)]
-        self.assertEqual(counts, sorted(set(counts)))
-        self.assertEqual((counts[0], counts[-1]), (0, len(self.tree.Tree(self.told).lines())))
-        self.assertEqual(self.drawn(self.tree.MET - 0.2)[1], [])
-        self.assertEqual(self.drawn(self.tree.MET + 0.5)[1], ["GRAZER 942"])
-
-    def scene(self) -> dict:
-        with mock.patch.object(sys, "path", [str(VERSION), *sys.path]):
-            return next(part for part in importlib.import_module("script").SCENES if part["take"] == "tree")
-
-    def test_every_living_dot_reaches_the_founder_along_the_lines(self):
-        tree = self.tree.Tree(self.told)
-        up = dict(tree.lines())
-        self.assertEqual(len(up), len(tree.lines()), "one line up from each place")
-        top = (tree.x[self.told["founder"]], self.tree.TOP)
-        dots = [place for place in up if place not in set(up.values()) and place[1] == self.tree.BOTTOM]
-        self.assertEqual(len(dots), 57)
-        for place in dots:
-            for _ in up:
-                if place == top:
-                    break
-                place = up[place]
-            self.assertEqual(place, top)
-
-    def test_the_living_of_one_parent_stand_together_so_that_no_two_families_mix(self):
-        tree = self.tree.Tree(self.told)
-        parents = {row["id"]: row["parent"] for row in self.told["creatures"]}
-        slots: dict[int, list[int]] = {name: [] for name in parents}
-        for name, slot in tree.slot.items():
-            while name in parents:
-                slots[name].append(slot)
-                name = parents[name]
-        for name, held in slots.items():
-            self.assertEqual(max(held) - min(held) + 1, len(held), f"the family of {name}")
-
-    def test_the_voice_names_the_one_they_come_from_when_the_drawing_shows_it(self):
-        scene = self.scene()
-        question, answer = scene["lines"]
-        shown = answer["at"] / release_story.PICTURES
-        self.assertEqual(self.drawn(question["seen"][1] / release_story.PICTURES)[1], [])
-        self.assertEqual(self.drawn(shown)[1], [f"GRAZER {self.told['founder']}"])
-        self.drawn(shown)
-        self.assertIn(self.tree.LINE, {call.kwargs["fill"] for call in self.pen.line.call_args_list},
-                      "the light still has its way to go")
-        self.drawn(answer["seen"][1] / release_story.PICTURES)
-        self.assertEqual({call.kwargs["fill"] for call in self.pen.line.call_args_list}, {self.tree.LIT},
-                         "in the end the light has reached all of them")
-
-    def test_the_drawing_lasts_as_long_as_the_film_cuts_from_it(self):
-        with mock.patch.object(self.tree, "encode") as encode, mock.patch.object(sys, "argv", ["tree.py", "tree.mp4"]):
-            self.tree.main()
-        (_, seconds, output), _ = encode.call_args
-        self.assertEqual(output, Path("tree.mp4"))
-        self.assertGreater(seconds * release_story.PICTURES, max(cut[1] for cut in self.scene()["cuts"]))
 
 
 class FiftyFamilies(unittest.TestCase):

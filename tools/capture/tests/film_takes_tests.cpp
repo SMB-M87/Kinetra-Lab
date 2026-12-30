@@ -63,7 +63,11 @@ TEST_CASE("the film's takes are wide clips of the film's own gallery (#644)") {
     }
     CHECK(names == std::vector<std::string_view>{"film-wrong-guess-clip", "film-chase-clip",
                                                  "film-closed-machine-clip", "film-night-clip",
-                                                 "film-left-alone-clip"});
+                                                 "film-left-alone-clip", "film-second-cut-clip"});
+    const auto &all = capture::scenes();
+    for (const auto &name : names)
+        CHECK(std::ranges::count(all, name, &capture::Scene::name) == 1);
+    CHECK_FALSE(capture::in_docs_media(capture::Gallery::film));
 }
 
 TEST_CASE("the film's Reversi player leaves the line its opponent expected, for a better move (#644)") {

@@ -39,7 +39,6 @@
 #include <iterator>
 #include <optional>
 #include <random>
-#include <regex>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -479,38 +478,6 @@ TEST_CASE(
                        "reversi-look-back-clip", "demo-explain-clip", "i4sim-explain-clip",
                        "dotio-explain-clip", "evo-explain-brain", "evo-explain-camp", "evo-catch-clip"});
     CHECK_FALSE(capture::in_docs_media(capture::Gallery::style));
-}
-
-TEST_CASE("the film's own scenes are clips at film size, in no guide, and rendered only by name (#644)") {
-    std::vector<std::string_view> names;
-    for (const auto &scene : capture::scenes())
-        if (scene.gallery == capture::Gallery::film) {
-            CAPTURE(scene.name);
-            CHECK(scene.kind == capture::SceneKind::clip);
-            CHECK(scene.width * 9 == scene.height * 16);
-            CHECK(scene.width >= 1280);
-            names.push_back(scene.name);
-        }
-    CHECK(names == std::vector<std::string_view>{"film-riders-clip", "film-rush-hour-clip",
-                                                 "film-end-screen-clip", "film-wrong-guess-clip",
-                                                 "film-chase-clip", "film-closed-machine-clip",
-                                                 "film-night-clip", "film-left-alone-clip"});
-    CHECK_FALSE(capture::in_docs_media(capture::Gallery::film));
-}
-
-TEST_CASE("every shot labs.sh films is a wide clip the capture tool has (#644)") {
-    std::ifstream in(std::filesystem::path(KINETRA_LAB_SOURCE_DIR) / "tools/capture/releases/v0_3_0/labs.sh");
-    const std::string text{std::istreambuf_iterator<char>(in), {}};
-    const std::regex shot(R"(\[([a-z-]+)\]=([a-z0-9-]+))");
-    std::vector<std::string> named;
-    for (std::sregex_iterator found(text.begin(), text.end(), shot), end; found != end; ++found)
-        named.push_back((*found)[2]);
-    CHECK(named.size() == 4);
-    for (const auto *scene : capture::select_scenes(named)) {
-        CAPTURE(scene->name);
-        CHECK(scene->kind == capture::SceneKind::clip);
-        CHECK(scene->width * 9 == scene->height * 16);
-    }
 }
 
 TEST_CASE("Evo's catch clip shows the first catch of its world, with a hunter that lives to the end of it "
