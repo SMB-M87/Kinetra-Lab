@@ -141,6 +141,58 @@ class FordTests(unittest.TestCase):
                 self.assertEqual(ford.main([str(self.output), *options]), 0)
             self.assertIn(f"{learned} of 1 seeds", out.getvalue())
 
+    def test_a_cut_last_line_is_left_out_and_a_broken_earlier_one_is_refused(self):
+        lineage = [born(walker) for walker in (11, 12, 13)]
+        trips = [walk(walker, 1, 0.5) for walker in (11, 12, 13)] + [walk(walker, 2, 0.8) for walker in (21, 22, 23)]
+        run, control = self.output / "run", self.output / "control"
+        for seed in (1, 2):
+            write_seed(run, seed, trips, lineage, [crossed(300)])
+        write_seed(control, 1, trips, lineage)
+        whole = ford.seeds(run)[0], ford.families(run)[0]
+        extra = {"trips": walk(24, 2, 0.1), "lineage": died(11, 400), "events": crossed(50)}
+        for name, line in extra.items():
+            with (run / "seed-2" / f"{name}.jsonl").open("a", encoding="utf-8") as file:
+                file.write(json.dumps(line)[:-4])
+        cut_seed, cut_family = ford.seeds(run)[1], ford.families(run)[1]
+        self.assertEqual((cut_seed.trips, cut_seed.before, cut_seed.after),
+                         (whole[0].trips, whole[0].before, whole[0].after))
+        self.assertEqual((cut_family.then, cut_family.now, cut_family.after),
+                         (whole[1].then, whole[1].now, whole[1].after))
+        table = [str(run)]
+        decision = [str(run), "--control", str(control)]
+        for name, command, told in (("trips", table, "| 2 |"), ("events", table, "| 2 |"),
+                                    ("lineage", decision, "| 2 of 2 seeds |")):
+            printed = io.StringIO()
+            with redirect_stdout(printed):
+                self.assertEqual(ford.main(command), 0)
+            self.assertIn(told, printed.getvalue())
+            path = run / "seed-2" / f"{name}.jsonl"
+            cut = path.read_bytes()
+            path.write_bytes(cut + b"\n")
+            with self.subTest(name), self.assertRaises(ValueError):
+                ford.main(command)
+            path.write_bytes(cut)
+
+    def test_a_seed_stopped_in_its_first_lines_has_no_trips_in_the_run_and_in_the_control(self):
+        trips = [walk(walker, 1, 0.5) for walker in (11, 12, 13)] + [walk(walker, 2, 0.8) for walker in (21, 22, 23)]
+        run, control = self.output / "run", self.output / "control"
+        write_seed(run, 1, trips, [born(walker) for walker in (11, 12, 13)])
+        for output, seed in ((run, 2), (control, 1)):
+            write_seed(output, seed, [])
+            for name, start in (("trips", b'{"id":1'), ("lineage", b'{"tick":0,"ev'), ("events", b"{")):
+                (output / f"seed-{seed}" / f"{name}.jsonl").write_bytes(start)
+        table, decision = io.StringIO(), io.StringIO()
+        with redirect_stdout(table):
+            self.assertEqual(ford.main([str(run)]), 0)
+        with redirect_stdout(decision):
+            self.assertEqual(ford.main([str(run), "--control", str(control)]), 0)
+        self.assertIn("| 1 | 6 | gen 1: 0.50, ", table.getvalue())
+        self.assertIn("| 2 | 0 | — | — | no |", table.getvalue())
+        self.assertIn("| 1. There is a picture | 1 of 2 seeds |", decision.getvalue())
+        self.assertIn("6 trips on 1 of 2 seeds", decision.getvalue())
+        self.assertIn("- Control: median then —, now —; 0 trips on 0 of 1 seeds", decision.getvalue())
+        self.assertIn("higher on 0 of 0 pairs", decision.getvalue())
+
     def test_an_empty_output_is_an_error(self):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(ford.main([str(self.output)]), 2)
