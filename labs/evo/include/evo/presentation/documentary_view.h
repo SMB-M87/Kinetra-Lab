@@ -24,6 +24,7 @@ struct CaptionRoom {
     kinetra::Vec2 subject;
     float reach{};
     std::vector<kinetra::ui::Rect> taken;
+    std::vector<kinetra::ui::Rect> panels;
     std::vector<kinetra::ui::Rect> better_seen;
 };
 kinetra::ui::Rect caption_place(const CaptionRoom &room, kinetra::Vec2 size, float scale,

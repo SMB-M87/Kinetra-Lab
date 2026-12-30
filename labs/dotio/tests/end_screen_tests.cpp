@@ -448,6 +448,86 @@ TEST_CASE("the seed field and NEW lie in the card's seed section, under its labe
     }
 }
 
+TEST_CASE("the seed field and NEW are as high as their text and its padding, clear of the lines above and "
+          "below (#1884)") {
+    using kinetra::ui::TextRole;
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    for (const kinetra::Vec2 size :
+         {kinetra::Vec2{1280, 800}, kinetra::Vec2{1280, 640}, kinetra::Vec2{1000, 800}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        auto screen = dotio::end_screen_of(counted_round(), {}, {}, 4u);
+        dotio::show_killcam(screen, dotio::killcam_seconds);
+        kinetra::ui::FrameState state;
+        const float scale = kinetra::DebugMenu::scale(size);
+        const kinetra::ui::Frame frame(none, theme, scale, state, nullptr);
+        const kinetra::ui::Rect area{{0, 0}, size};
+        dotio::fit_end_screen(screen, frame, area, true);
+        const auto layout = dotio::seed_entry_layout(frame, area, screen);
+        REQUIRE(layout);
+        const float padded =
+            (kinetra::ui::text_height(theme, TextRole::body) + theme.metrics.padding) * scale;
+        CHECK(layout->field.size.y >= padded);
+        CHECK(layout->fresh.size.y >= padded);
+        const auto section =
+            kinetra::ui::end_screen_layout(frame, area, screen).sections.at(*dotio::seed_section(screen));
+        const float line = kinetra::ui::text_height(theme, TextRole::small) * scale;
+        CHECK(layout->row.top() >= section.top() + line + scale);
+        CHECK(layout->tip.y >= layout->row.bottom() + scale);
+        CHECK(layout->tip.y + line <= section.bottom() + 0.01f);
+    }
+}
+
+TEST_CASE(
+    "the seed's row is a control high and clear of its label and line in every window that shows it, and "
+    "taking the line out moves nothing on the card (#1884)") {
+    using kinetra::ui::TextRole;
+    kinetra::SyntheticInput synthetic;
+    const auto none = synthetic.next_frame();
+    const auto theme = kinetra::ui::default_theme();
+    int shown = 0;
+    for (const bool refused : {false, true})
+        for (const float scale : {1.f, 1.5f, 2.f, 3.f})
+            for (const kinetra::Vec2 size :
+                 {kinetra::Vec2{320, 568}, kinetra::Vec2{390, 844}, kinetra::Vec2{844, 390},
+                  kinetra::Vec2{1000, 800}, kinetra::Vec2{1280, 640}, kinetra::Vec2{3840, 2160}}) {
+                CAPTURE(refused);
+                CAPTURE(scale);
+                CAPTURE(size.x);
+                CAPTURE(size.y);
+                auto screen = dotio::end_screen_of(counted_round(), {}, {}, 4294967295u);
+                dotio::show_killcam(screen, dotio::killcam_seconds);
+                dotio::show_seed_refused(screen, refused);
+                kinetra::ui::FrameState state;
+                const kinetra::ui::Frame frame(none, theme, scale, state, nullptr);
+                const kinetra::ui::Rect area{{0, 0}, size};
+                dotio::fit_end_screen(screen, frame, area, true);
+                const auto card = kinetra::ui::end_screen_layout(frame, area, screen);
+                const auto bare =
+                    kinetra::ui::end_screen_layout(frame, area, dotio::without_seed_tip(screen));
+                REQUIRE(bare.sections.size() == card.sections.size());
+                for (std::size_t i = 0; i < card.sections.size(); ++i) {
+                    CHECK(bare.sections[i].top() == card.sections[i].top());
+                    CHECK(bare.sections[i].size.y == card.sections[i].size.y);
+                }
+                CHECK(bare.action.top() == card.action.top());
+                const auto layout = dotio::seed_entry_layout(frame, area, screen);
+                if (!layout)
+                    continue;
+                ++shown;
+                const auto section = card.sections.at(*dotio::seed_section(screen));
+                const float line = kinetra::ui::text_height(theme, TextRole::small) * scale;
+                CHECK(layout->field.size.y == doctest::Approx(theme.metrics.row_height * scale));
+                CHECK(layout->fresh.size.y == doctest::Approx(theme.metrics.row_height * scale));
+                CHECK(layout->row.top() >= section.top() + line);
+                CHECK(layout->row.bottom() <= layout->tip.y);
+                CHECK(layout->tip.y + line <= section.bottom() + 0.01f);
+            }
+    CHECK(shown >= 12);
+}
+
 TEST_CASE(
     "LAUNCHER stands left of PLAY AGAIN inside the card, with room for its label, on any window (#1056)") {
     kinetra::SyntheticInput synthetic;

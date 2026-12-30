@@ -80,6 +80,16 @@ kinetra::Input idle_input(const kinetra::Input &input) {
     return idle;
 }
 
+kinetra::Input keys_only(const kinetra::Input &input) {
+    kinetra::Input keys = idle_input(input);
+    keys.held = input.held;
+    keys.pressed = input.pressed;
+    keys.other_pressed = input.other_pressed;
+    keys.text = input.text;
+    keys.focus_lost = input.focus_lost;
+    return keys;
+}
+
 kinetra_lab::SavedSet saved_of(const std::shared_ptr<kinetra_lab::GuideMemory> &guide) {
     return guide && guide->settings ? guide->settings->which() : kinetra_lab::SavedSet{};
 }
@@ -144,6 +154,7 @@ class DotioSession final : public Session {
     std::uint64_t round_resets_{};
     ui::TextFieldState seed_field_;
     bool seed_refused_{};
+    ui::Rect new_button_;
     dotio::Killcam killcam_;
     kinetra::Camera2D killcam_live_;
     dotio::ReplayRecorder replay_recorder_;
@@ -391,9 +402,11 @@ class DotioSession final : public Session {
         return shown;
     }
     kinetra::Input end_screen_input(const kinetra::Input &pointer, bool modal, bool captured) const {
-        if (modal || captured)
+        if (modal)
             return idle_input(pointer);
-        return menu_.keys_captured() ? kinetra::without_keys(pointer) : pointer;
+        const bool menu_has_pointer = captured && !new_button_.contains(pointer.mouse);
+        const kinetra::Input taken = menu_has_pointer ? keys_only(pointer) : pointer;
+        return menu_.keys_captured() ? kinetra::without_keys(taken) : taken;
     }
     void take(EndChoice choice) {
         if (choice == EndChoice::none)
@@ -419,6 +432,7 @@ class DotioSession final : public Session {
         application_.run_factor = 1;
         slowdown_ = end_slowdown(accessibility_->calm);
         end_screen_.reset();
+        new_button_ = {};
         killcam_.clear();
         feedback_.clear();
         drop_ghost();
@@ -458,6 +472,7 @@ class DotioSession final : public Session {
     EndChoice end_screen_frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
         dotio::fit_end_screen(*end_screen_, frame, area, last_replay_.has_value());
         const auto rects = seed_rects(frame, area);
+        new_button_ = rects ? rects->fresh : ui::Rect{};
         const auto actions = kinetra::ui_actions(frame.input());
         const kinetra::Vec2 pointer = actions.point.position;
         const bool typing = rects && seed_field_.focused;
@@ -473,7 +488,15 @@ class DotioSession final : public Session {
                                                           : ui::Rect{});
         const auto toolbar = kinetra::SettingsOverlay::toolbar_targets(
             gif_.button(), application_.debug ? kinetra::DebugButton::shown : kinetra::DebugButton::hidden);
-        const bool go_on = ui::end_screen(frame, area, *end_screen_, end_state_, toolbar);
+        const auto seed = dotio::seed_entry_layout(frame, area, *end_screen_);
+        const bool go_on = ui::end_screen(
+            frame, area, seed && drawn_only ? dotio::without_seed_tip(*end_screen_) : *end_screen_,
+            end_state_, toolbar);
+        if (seed && drawn_only && frame.runtime()) {
+            kinetra::ScopedOpacity fade(frame.runtime()->renderer(),
+                                        end_state_.opacity(frame.theme().motion));
+            dotio::draw_seed_tip(frame, *seed, *end_screen_);
+        }
         if (drawn_only && killcam_.ready() && frame.runtime())
             if (const auto view = dotio::killcam_view(frame, area, *end_screen_)) {
                 kinetra::ScopedOpacity fade(frame.runtime()->renderer(),

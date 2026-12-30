@@ -38,7 +38,7 @@ constexpr TextRole caption_role = TextRole::heading;
 constexpr float edge = 6, line_step = 1.55f, name_clearance = 3, least_reach = 22;
 constexpr float swap_gain = 0.5f, parent_step = 24, parent_margin = 4;
 constexpr std::array<float, 6> gaps{70, 45, 20, 8, 110, 160};
-constexpr float share_above = 0.6f, crossing = 4000;
+constexpr float share_above = 0.6f, crossing = 4000, rounding_clearance = 1.f / 256;
 
 using Lines = std::vector<std::string>;
 
@@ -210,6 +210,7 @@ CaptionRoom room_for(const Application &application, const ShownScene &shown, co
         room.taken.push_back(lines->bounds);
     if (const auto levels = zoom_bar(application, eye, controls, theme))
         room.taken.push_back(levels->bounds);
+    room.panels = room.taken;
     add_names(room, application, eye, controls);
     add_births_and_deaths(room, application, eye, shown);
     for (const auto &creature : application.world().creatures()) {
@@ -218,6 +219,23 @@ CaptionRoom room_for(const Application &application, const ShownScene &shown, co
             room.better_seen.push_back(around(*at, pixels.of(place, settings.creature_radius)));
     }
     return room;
+}
+
+std::vector<Vec2> corners_beside_panels(const CaptionRoom &room, Vec2 size) {
+    std::vector<float> across{room.window.left()}, down{room.window.top()};
+    for (const auto &panel : room.panels) {
+        across.insert(across.end(),
+                      {panel.right() + rounding_clearance, panel.left() - size.x - rounding_clearance});
+        down.insert(down.end(),
+                    {panel.bottom() + rounding_clearance, panel.top() - size.y - rounding_clearance});
+    }
+    std::vector<Vec2> corners;
+    for (const float x : across)
+        for (const float y : down)
+            corners.push_back({x, y});
+    std::ranges::stable_sort(corners, {},
+                             [&](Vec2 corner) { return kinetra::distance(corner + size / 2, room.subject); });
+    return corners;
 }
 }
 
@@ -232,8 +250,8 @@ Rect caption_place(const CaptionRoom &room, Vec2 size, float scale, std::optiona
     }
     std::optional<Rect> best;
     float hidden = 0, crowded = 0;
-    const auto consider = [&](Vec2 center) {
-        const auto box = ui::kept_inside({center - size / 2, size}, room.window);
+    const auto covers_panel = [&](const Rect &box) { return shared_area(box, room.panels) > 0; };
+    const auto consider_box = [&](const Rect &box) {
         const float hides = shared_area(box, taken);
         const float crowds = shared_area(box, room.better_seen) +
                              (crosses(caption_line(room, box), room.taken) ? crossing : 0);
@@ -242,6 +260,9 @@ Rect caption_place(const CaptionRoom &room, Vec2 size, float scale, std::optiona
         best = box;
         hidden = hides;
         crowded = crowds;
+    };
+    const auto consider = [&](Vec2 center) {
+        consider_box(ui::kept_inside({center - size / 2, size}, room.window));
     };
     for (const float gap : gaps) {
         const float sideways = room.reach + gap * scale + size.x / 2,
@@ -255,6 +276,18 @@ Rect caption_place(const CaptionRoom &room, Vec2 size, float scale, std::optiona
         if (best && hidden <= 0 && crowded <= 0)
             break;
     }
+    if (best && covers_panel(*best)) {
+        const auto beside_subject = std::exchange(best, std::nullopt);
+        for (const auto corner : corners_beside_panels(room, size))
+            if (const auto box = ui::kept_inside({corner, size}, room.window); !covers_panel(box))
+                consider_box(box);
+        if (!best) {
+            best = beside_subject;
+            hidden = shared_area(*best, taken);
+        }
+    }
+    if (kept && best && covers_panel(*kept) && !covers_panel(*best))
+        return *best;
     if (kept && hidden > swap_gain * shared_area(*kept, taken))
         return *kept;
     return best.value_or(Rect{room.window.corner, size});
