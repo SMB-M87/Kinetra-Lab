@@ -599,6 +599,48 @@ TEST_CASE("a caption against a panel keeps its place when a creature walks under
     CHECK_MESSAGE(jumps == 0, "of 100 captions jump while no panel moved");
 }
 
+TEST_CASE("a caption against any side of a panel keeps its place when a creature walks under it (#1854)") {
+    struct Side {
+        std::string_view name;
+        Vec2 corner, size, subject;
+    };
+    for (const auto &side : {Side{"right", {-10, -10}, {900, 820}, {50, 400}},
+                             Side{"bottom", {-10, -10}, {1300, 600}, {640, 50}},
+                             Side{"left", {400, -10}, {900, 820}, {850, 400}},
+                             Side{"top", {-10, 200}, {1300, 620}, {640, 510}}}) {
+        CAPTURE(side.name);
+        int jumps = 0;
+        for (int step = 0; step < 100; ++step) {
+            const float part = static_cast<float>(step) / 100;
+            evo::CaptionRoom room;
+            room.window = {{6, 6}, {1268, 788}};
+            room.reach = 30;
+            room.taken = room.panels = {{side.corner + Vec2{part, part}, side.size}};
+            room.subject = side.subject + Vec2{part / 3, part / 7};
+            const Vec2 size{128.7f, 28.3f + part / 7};
+            const auto box = evo::caption_place(room, size, 1.3f);
+            CHECK_FALSE(overlap(box, room.panels.front()));
+            room.better_seen = {{box.corner + Vec2{20, 5}, {12, 12}}};
+            const auto next = evo::caption_place(room, size, 1.3f, box.corner - room.subject);
+            jumps += kinetra::distance(next.corner, box.corner) > 1 ? 1 : 0;
+        }
+        CHECK_MESSAGE(jumps == 0, "of 100 captions jump while no panel moved");
+    }
+}
+
+TEST_CASE(
+    "a kept caption that a panel reaches moves off it, also where only a name's place is left beside the "
+    "subject (#1854)") {
+    evo::CaptionRoom room;
+    room.window = {{6, 6}, {1268, 788}};
+    room.subject = {640, 400};
+    room.reach = 30;
+    room.panels = {{{0, 0}, {1280, 40}}};
+    room.taken = {room.panels.front(), {{200, 60}, {880, 680}}};
+    const auto box = evo::caption_place(room, {180, 50}, 1, Vec2{10, 39} - room.subject);
+    CHECK_FALSE(overlap(box, room.panels.front()));
+}
+
 TEST_CASE("names alone never send a caption away from its subject (#1854)") {
     evo::CaptionRoom room;
     room.window = {{6, 6}, {1268, 788}};

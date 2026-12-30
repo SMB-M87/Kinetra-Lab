@@ -281,13 +281,13 @@ Rect caption_place(const CaptionRoom &room, Vec2 size, float scale, std::optiona
         for (const auto corner : corners_beside_panels(room, size))
             if (const auto box = ui::kept_inside({corner, size}, room.window); !covers_panel(box))
                 consider_box(box);
-        if (best && kept && covers_panel(*kept))
-            return *best;
         if (!best) {
             best = beside_subject;
             hidden = shared_area(*best, taken);
         }
     }
+    if (kept && best && covers_panel(*kept) && !covers_panel(*best))
+        return *best;
     if (kept && hidden > swap_gain * shared_area(*kept, taken))
         return *kept;
     return best.value_or(Rect{room.window.corner, size});
