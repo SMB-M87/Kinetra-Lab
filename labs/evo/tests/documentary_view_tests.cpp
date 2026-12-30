@@ -17,6 +17,7 @@
 #include "kinetra_lab/testing/explain_session.h"
 #include "test_worlds.h"
 
+#include <kinetra/simulation/random.h>
 #include <kinetra/view/scene_camera.h>
 #include <kinetra/view/synthetic_input.h>
 #include <kinetra/view/ui/explain.h>
@@ -29,6 +30,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -517,6 +519,101 @@ TEST_CASE(
     CHECK(box.right() <= room.window.right());
     CHECK(box.top() >= room.window.top());
     CHECK(box.bottom() <= room.window.bottom());
+}
+
+TEST_CASE("a caption that fits between the panels covers none of them, wherever its subject is, also at "
+          "fractions of a pixel (#1854)") {
+    std::mt19937 random{1854};
+    int with_room = 0;
+    for (int layout = 0; layout < 300; ++layout) {
+        CAPTURE(layout);
+        evo::CaptionRoom room;
+        room.window = {{6, 6}, {348, 628}};
+        room.subject = {kinetra::uniform_between(random, 0, 360), kinetra::uniform_between(random, 0, 640)};
+        room.reach = kinetra::uniform_between(random, 22, 60);
+        for (int panel = 0; panel < 4; ++panel) {
+            const Vec2 size{kinetra::uniform_between(random, 60, 340),
+                            kinetra::uniform_between(random, 40, 330)};
+            room.panels.push_back({{kinetra::uniform_between(random, 0, 360 - size.x),
+                                    kinetra::uniform_between(random, 0, 640 - size.y)},
+                                   size});
+        }
+        room.taken = room.panels;
+        const Vec2 size{kinetra::uniform_between(random, 90, 220), kinetra::uniform_between(random, 24, 60)};
+        const auto covered = [&](const ui::Rect &box) {
+            return std::ranges::any_of(room.panels, [&](const ui::Rect &panel) {
+                return overlap({box.corner + Vec2{0.01f, 0.01f}, box.size - Vec2{0.02f, 0.02f}}, panel);
+            });
+        };
+        bool fits = false;
+        for (float x = room.window.left(); !fits && x + size.x <= room.window.right(); x += 3)
+            for (float y = room.window.top(); !fits && y + size.y <= room.window.bottom(); y += 3)
+                fits = !covered({{x, y}, size});
+        if (!fits)
+            continue;
+        ++with_room;
+        const auto box = evo::caption_place(room, size, 1.3f);
+        CHECK(box.size == size);
+        CHECK_FALSE(covered(box));
+        CHECK(box.left() >= room.window.left());
+        CHECK(box.top() >= room.window.top());
+        CHECK(box.right() <= room.window.right() + 0.01f);
+        CHECK(box.bottom() <= room.window.bottom() + 0.01f);
+    }
+    CHECK(with_room > 100);
+}
+
+TEST_CASE("sent away from its subject by a panel, the caption lies against that panel on the subject's side, "
+          "at every fraction of a pixel (#1854)") {
+    int farther = 0;
+    for (int step = 0; step < 100; ++step) {
+        const float part = static_cast<float>(step) / 100;
+        evo::CaptionRoom room;
+        room.window = {{6, 6}, {1268, 788}};
+        room.subject = {900, 400};
+        room.reach = 30;
+        room.taken = room.panels = {{{500 + part, 0}, {780 - part, 800}}};
+        const auto box = evo::caption_place(room, {180.3f + part / 7, 50}, 1.3f);
+        CHECK(box.right() <= 500 + part + 0.01f);
+        farther += box.right() < 500 + part - 0.01f ? 1 : 0;
+    }
+    CHECK_MESSAGE(farther == 0, "of 100 captions lie farther from their subject than the free room asks");
+}
+
+TEST_CASE("a caption against a panel keeps its place when a creature walks under it, at every fraction of a "
+          "pixel (#647, #1854)") {
+    int jumps = 0;
+    for (int step = 0; step < 100; ++step) {
+        const float part = static_cast<float>(step) / 100;
+        evo::CaptionRoom room;
+        room.window = {{6, 6}, {378, 832}};
+        room.subject = {195 + part, 500 + part / 3};
+        room.reach = 30;
+        room.taken = room.panels = {{{0, 0}, {390, 100}}, {{0, 180 + part}, {390, 664}}};
+        const Vec2 size{128.7f, 28.3f + part / 7};
+        const auto box = evo::caption_place(room, size, 1.3f);
+        room.better_seen = {{box.corner + Vec2{20, 5}, {12, 12}}};
+        const auto next = evo::caption_place(room, size, 1.3f, box.corner - room.subject);
+        jumps += kinetra::distance(next.corner, box.corner) > 1 ? 1 : 0;
+    }
+    CHECK_MESSAGE(jumps == 0, "of 100 captions jump while no panel moved");
+}
+
+TEST_CASE("names alone never send a caption away from its subject (#1854)") {
+    evo::CaptionRoom room;
+    room.window = {{6, 6}, {1268, 788}};
+    room.subject = {640, 400};
+    room.reach = 30;
+    room.taken = {{{200, 60}, {880, 680}}};
+    room.panels = {{{0, 0}, {1280, 40}}};
+    room.taken.push_back(room.panels.front());
+    const Vec2 size{180, 50};
+    const auto box = evo::caption_place(room, size, 1);
+    CHECK(kinetra::distance(box.center(), room.subject) < 350);
+    room.panels = room.taken;
+    const auto away = evo::caption_place(room, size, 1);
+    CHECK_FALSE(overlap(away, room.taken.front()));
+    CHECK_FALSE(overlap(away, room.taken.back()));
 }
 
 TEST_CASE("the caption's line runs from the edge of its subject to the nearest side of the box (#647)") {
