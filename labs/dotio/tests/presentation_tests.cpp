@@ -3087,6 +3087,90 @@ TEST_CASE(
     CHECK_FALSE(session->end_screen());
 }
 
+TEST_CASE(
+    "a seed typed on Dotio's end screen goes to its field, not to the debug menu's row under the pointer, "
+    "and Escape there ends only the edit (#1886)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.press(Key::shift).tap(Key::control).next_frame(), camera);
+    input.release(Key::shift);
+    to_open_card(*session, input, camera);
+    clear_seed_field(*session, input, camera);
+    const auto ups = session->application().ups;
+    input.move_to(kinetra_lab::debug_row_point(camera.viewport, session->debug_rows(), "UPS"));
+    session->advance(end_frame, input.type("1234").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::escape).next_frame(), camera);
+    CHECK(session->request() == kinetra::SessionRequest::none);
+    REQUIRE(session->end_screen());
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() == 1234);
+    CHECK(session->application().ups == ups);
+}
+
+TEST_CASE("Enter over the debug menu waits for the lock of Dotio's end screen (#1886)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.press(Key::shift).tap(Key::control).next_frame(), camera);
+    input.release(Key::shift);
+    idle(*session, input, camera, 5);
+    input.move_to(kinetra_lab::debug_row_point(camera.viewport, session->debug_rows(), "UPS"));
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) <= 120);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    idle(*session, input, camera, 40);
+    REQUIRE_MESSAGE(session->end_screen(), "a key from before the lock's end is lost");
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    CHECK_FALSE(session->end_screen());
+}
+
+TEST_CASE(
+    "Dotio's end screen draws the line under the seed once, below the field, and a refusal there in the "
+    "colour of danger (#1884)") {
+    Runtime runtime("Dotio seed line", 1280, 800);
+    runtime.reader().read_back(true);
+    runtime.camera = end_camera();
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    SyntheticInput input;
+    to_open_card(*session, input, runtime.camera);
+    const auto theme = kinetra::ui::default_theme();
+    const float scale = kinetra::DebugMenu::scale(runtime.camera.viewport);
+    const float line = kinetra::ui::text_height(theme, kinetra::ui::TextRole::small) * scale;
+    const auto count = [&](float top, float bottom, auto wanted) {
+        const auto entry = seed_entry(*session, runtime.camera);
+        const auto &frame = runtime.reader().frame();
+        const auto ground = frame.pixel(int(entry.row.left()) - 4, int(entry.tip.y));
+        int found = 0;
+        for (int y = int(std::ceil(top)); y < int(bottom); ++y)
+            for (int x = int(entry.row.left()); x < int(entry.row.left()) + 200; ++x)
+                found += wanted(frame.pixel(x, y), ground) ? 1 : 0;
+        return found;
+    };
+    const auto marked = [](const auto &pixel, const auto &ground) {
+        return std::abs(int(pixel[0]) - int(ground[0])) + std::abs(int(pixel[1]) - int(ground[1])) +
+                   std::abs(int(pixel[2]) - int(ground[2])) >
+               60;
+    };
+    const auto red = [](const auto &pixel, const auto &) {
+        return int(pixel[0]) > int(pixel[1]) + 60 && int(pixel[0]) > int(pixel[2]) + 60;
+    };
+    session->render(runtime);
+    const auto entry = seed_entry(*session, runtime.camera);
+    CHECK(count(entry.tip.y, entry.tip.y + line, marked) > 100);
+    CHECK(count(entry.row.bottom() + 1, entry.tip.y - 1, marked) == 0);
+    CHECK(count(entry.tip.y, entry.tip.y + line, red) == 0);
+
+    clear_seed_field(*session, input, runtime.camera);
+    session->advance(end_frame, input.type("12a").next_frame(), runtime.camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), runtime.camera);
+    REQUIRE(seed_figure(*session).comparison == dotio::seed_refusal);
+    session->render(runtime);
+    CHECK(count(entry.tip.y, entry.tip.y + line, red) > 100);
+    CHECK(count(entry.row.bottom() + 1, entry.tip.y - 1, marked) == 0);
+}
+
 TEST_CASE("no input reaches Dotio's world, camera or HUD behind the end screen (#1384)") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto &application = session->application();
