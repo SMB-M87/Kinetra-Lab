@@ -9,10 +9,10 @@
   "baseline": "floor",
   "gates": [{"metric": "products_per_hour", "margin": 0.01}],
   "variants": {
-    "floor": {},
-    "half-turn": {"transform": {"rotate": 180}},
-    "near-move": {"transform": {"translate": {"x": 960, "y": 960}}},
-    "far-move": {"transform": {"translate": {"x": 1049280, "y": 0}}},
-    "shuffled": {"transform": {"relabel": "shuffle"}}
+    "floor": {"profile": "reciprocal"},
+    "half-turn": {"profile": "reciprocal", "transform": {"rotate": 180}},
+    "near-move": {"profile": "reciprocal", "transform": {"translate": {"x": 960, "y": 960}}},
+    "far-move": {"profile": "reciprocal", "transform": {"translate": {"x": 1049280, "y": 0}}},
+    "shuffled": {"profile": "reciprocal", "transform": {"relabel": "shuffle"}}
   }
 }

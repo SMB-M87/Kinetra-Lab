@@ -6,7 +6,7 @@
   "scenarios": ["test-environment"],
   "seeds": [1, 2],
   "variants": {
-    "improved": {},
+    "original": {"profile": "original"},
     "reciprocal": {"profile": "reciprocal"}
   }
 }

@@ -1,12 +1,12 @@
 {
   "lab": "i4sim",
-  "description": "The verdict on i4sim's new default (#245, #246, step 8b): `improved`, the settings i4sim ships with, against `new-default`, Reciprocal with the guarantee, every planning switch and routes that break ties by the direction of travel, five floors, 30 seeds of 600 s measured after 60 s of warm-up; `new-default` passes when it has no contact and no two plans that meet, products are not worse than 1 % over all floors and on each, no standstill lasts longer than 10 s and no cycle longer than 1 s. `astar` and `heat`, plain A* and HEAT A* under the guarantee, are what #246 compares `new-default` with, from the same runs; the gates are not meant for them, so the run exits 1. The same with shifted starts is default-shifted.json, turned by a half default-turned.json, at finer steps default-steps.json, with a faulty guarantee default-mutation.json.",
+  "description": "The verdict on i4sim's new default (#245, #246, step 8b): `reciprocal`, the settings i4sim ships with, against `new-default`, the same profile with the guarantee, every planning switch and routes that break ties by the direction of travel, five floors, 30 seeds of 600 s measured after 60 s of warm-up; `new-default` passes when it has no contact and no two plans that meet, products are not worse than 1 % over all floors and on each, no standstill lasts longer than 10 s and no cycle longer than 1 s. `astar` and `heat`, plain A* and HEAT A* under the guarantee, are what #246 compares `new-default` with, from the same runs; the gates are not meant for them, so the run exits 1. The same with shifted starts is default-shifted.json, turned by a half default-turned.json, at finer steps default-steps.json, with a faulty guarantee default-mutation.json.",
   "seconds": 660,
   "warmupSeconds": 60,
   "budgetSeconds": 9600,
   "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
   "seeds": {"from": 1, "count": 30},
-  "baseline": "improved",
+  "baseline": "reciprocal",
   "gates": [
     {"metric": "contacts", "rule": "at_most", "limit": 0},
     {"metric": "planned_conflicts", "rule": "at_most", "limit": 0},
@@ -16,7 +16,7 @@
     {"metric": "longest_wait_cycle_s", "rule": "at_most", "limit": 1}
   ],
   "variants": {
-    "improved": {},
+    "reciprocal": {"profile": "reciprocal"},
     "new-default": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "numerics": {"routeTiesByTravel": true}, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true, "demandParking": true}},
     "astar": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false},
     "heat": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": true}

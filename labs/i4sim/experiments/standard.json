@@ -1,18 +1,14 @@
 {
   "lab": "i4sim",
-  "description": "Standard experiment: every profile, the traffic and relief policies, passing and no SAFETY STOP on five floors and ten seeds",
+  "description": "Standard experiment: Original, Reciprocal, and Reciprocal with the traffic and with the relief policies on five floors and ten seeds",
   "seconds": 250,
   "budgetSeconds": 150,
   "scenarios": ["test-environment", "1680x960+", "3840x2400", "4320x2400", "8640x4800"],
   "seeds": {"from": 1, "count": 10},
   "variants": {
-    "improved": {},
     "original": {"profile": "original"},
-    "rvo": {"profile": "experimentalRvo"},
     "reciprocal": {"profile": "reciprocal"},
     "reciprocal-traffic": {"profile": "reciprocal", "parkingTraffic": true, "junctionTraffic": true, "corridorTraffic": true},
-    "reciprocal-relief": {"profile": "reciprocal", "recovery": true, "makeWay": true, "rightOfWay": true},
-    "improved-passing": {"predictivePassing": true},
-    "improved-no-stop": {"safetyStop": false}
+    "reciprocal-relief": {"profile": "reciprocal", "recovery": true, "makeWay": true, "rightOfWay": true}
   }
 }

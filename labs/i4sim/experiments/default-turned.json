@@ -1,12 +1,12 @@
 {
   "lab": "i4sim",
-  "description": "default.json's `improved` against `new-default` on 8640x4800 turned by a half turn, 30 seeds of 600 s measured after 60 s of warm-up, with default.json's gates; the same seeds of default.json are the floor as it is.",
+  "description": "default.json's `reciprocal` against `new-default` on 8640x4800 turned by a half turn, 30 seeds of 600 s measured after 60 s of warm-up, with default.json's gates; the same seeds of default.json are the floor as it is.",
   "seconds": 660,
   "warmupSeconds": 60,
   "budgetSeconds": 9600,
   "scenarios": ["8640x4800"],
   "seeds": {"from": 1, "count": 30},
-  "baseline": "improved",
+  "baseline": "reciprocal",
   "gates": [
     {"metric": "contacts", "rule": "at_most", "limit": 0},
     {"metric": "planned_conflicts", "rule": "at_most", "limit": 0},
@@ -15,7 +15,7 @@
     {"metric": "longest_wait_cycle_s", "rule": "at_most", "limit": 1}
   ],
   "variants": {
-    "improved": {"transform": {"rotate": 180}},
+    "reciprocal": {"profile": "reciprocal", "transform": {"rotate": 180}},
     "new-default": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": true}, "heatmap": false, "parkingTraffic": true, "makeWay": true, "departureCheck": true, "numerics": {"routeTiesByTravel": true}, "planning": {"waitForGraph": true, "detourClearance": true, "assignment": "together", "reservations": true, "demandParking": true}, "transform": {"rotate": 180}}
   }
 }
