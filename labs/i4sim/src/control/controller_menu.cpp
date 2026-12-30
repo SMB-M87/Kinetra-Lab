@@ -128,8 +128,7 @@ void ControllerMenu::add_motion_entries(std::vector<kinetra::DebugEntry> &entrie
     };
     folds_.choices<SteeringProfile>(
         entries, {.label = "PROFILE",
-                  .values = {SteeringProfile::improved, SteeringProfile::original,
-                             SteeringProfile::experimental_rvo, SteeringProfile::reciprocal},
+                  .values = {SteeringProfile::reciprocal, SteeringProfile::original},
                   .name = profile_name,
                   .current = [motion] { return motion().profile; },
                   .choose =
@@ -150,7 +149,6 @@ void ControllerMenu::add_motion_entries(std::vector<kinetra::DebugEntry> &entrie
                       },
                   .card = "i4sim.menu.planner"});
     entries.push_back(rows.check("RECOVERY", &MotionSettings::route_recovery));
-    entries.push_back(rows.check("SAFETY STOP", &MotionSettings::safety_stop));
     entries.push_back(rows.number(
         "SPEED", [](const MotionSettings &m) { return number_text(m.speed); },
         [](MotionSettings &m) { m.speed /= parameter_step; },

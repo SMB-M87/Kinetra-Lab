@@ -39,7 +39,6 @@ inline constexpr double response_seconds = 0.005;
 inline constexpr double reaction_seconds = 0.005;
 inline constexpr double passing_bias_share = 0.05;
 inline constexpr double generation_seconds = 0.005;
-inline constexpr double travel_speed_mm_s = 40;
 inline constexpr double push_acceleration_mm_s2 = 40000;
 inline constexpr double border_strength_mm_s = 2000;
 inline constexpr float border_distance_mm = 2;

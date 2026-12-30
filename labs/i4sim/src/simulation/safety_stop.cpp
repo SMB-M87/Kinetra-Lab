@@ -160,7 +160,6 @@ void SafetyStop::run(MoverStep &step) {
     auto &goals = step.tick.goals;
     if (!safety_stop_on(goals.motion.settings))
         return;
-    step.safety_stopped = true;
     const std::size_t i = step.mover;
     auto &m = goals.fleet.movers[i];
     auto &tracking = goals.fleet.progress[i];

@@ -17,13 +17,11 @@ enum class CompareChoice {
     corridor_traffic,
     predictive_passing,
     make_way,
-    safety_stop,
 };
 
 inline constexpr std::array compare_choices{
     CompareChoice::guarantee,        CompareChoice::steering,           CompareChoice::junction_traffic,
-    CompareChoice::corridor_traffic, CompareChoice::predictive_passing, CompareChoice::make_way,
-    CompareChoice::safety_stop};
+    CompareChoice::corridor_traffic, CompareChoice::predictive_passing, CompareChoice::make_way};
 
 MotionSettings compared(MotionSettings settings, CompareChoice choice);
 std::string_view compare_name(CompareChoice choice);

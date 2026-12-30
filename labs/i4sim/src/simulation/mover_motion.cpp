@@ -70,10 +70,8 @@ void Arrive::run(MoverStep &step) const {
                 const auto contact = collide(parked, other, goals.motion.contact());
                 return contact && contact->penetration > 0;
             };
-            if (step.safety_stopped || guaranteed_avoidance(goals.motion.settings))
-                return std::none_of(around.neighbor_ids.begin(), around.neighbor_ids.end(),
-                                    [&](std::size_t id) { return touches(goals.fleet.movers[id].body); });
-            return std::none_of(around.neighbors.begin(), around.neighbors.end(), touches);
+            return std::none_of(around.neighbor_ids.begin(), around.neighbor_ids.end(),
+                                [&](std::size_t id) { return touches(goals.fleet.movers[id].body); });
         }()) {
         m.body.position = m.destination;
         m.body.velocity = {};

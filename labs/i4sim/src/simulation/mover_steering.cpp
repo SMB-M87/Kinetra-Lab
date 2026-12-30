@@ -92,17 +92,9 @@ MoverEncounter encounter(const kinetra::Encounter &found, std::size_t neighbor) 
 }
 
 ProfileSteering profile_steering(SteeringProfile profile) {
-    switch (profile) {
-    case SteeringProfile::original:
+    if (profile == SteeringProfile::original)
         return OriginalSteering{};
-    case SteeringProfile::experimental_rvo:
-        return ExperimentalRvoSteering{};
-    case SteeringProfile::reciprocal:
-        return ReciprocalSteering{};
-    case SteeringProfile::improved:
-        break;
-    }
-    return ImprovedSteering{};
+    return ReciprocalSteering{};
 }
 
 struct MoverSteering::Call {
@@ -234,63 +226,18 @@ std::span<const kinetra::AvoidanceAgent> MoverSteering::guarded_agents(const Sur
 }
 
 namespace {
-Steering steer_settings(const PerTickSettings &motion, bool arrival, float arrival_radius) {
+Steering seek_settings(const PerTickSettings &motion, bool arrival, float arrival_radius) {
     Steering settings;
     settings.max_speed = motion.speed;
     settings.max_acceleration = motion.acceleration_limit;
     settings.response_time = motion.response_time;
-    settings.relaxation = motion.relaxation();
+    settings.relaxation = kinetra::Relaxation::linear;
     settings.step = 1;
     settings.slow_radius = arrival ? arrival_radius : motion.scaled(3);
-    settings.final_target = arrival;
     settings.stop_radius = motion.scaled(0.01f);
-    settings.lookahead = motion.horizon;
-    settings.clearance = motion.scaled(clearance_mm);
-    settings.rectangular_clearance = true;
-    settings.travel_speed = motion.travel_speed;
-    settings.avoidance = SteerAvoidance::bounded_escape;
     settings.tolerances = motion.tolerances();
     return settings;
 }
-}
-
-bool MoverSteering::steer_as(const ImprovedSteering &, Call &call) {
-    collision_force(call);
-    auto &m = call.m;
-    const auto &read = call.read;
-    const auto &around = read.around;
-    const auto settings = steer_settings(read.motion, read.arrival, call.settings.arrival_radius);
-    const std::span<const kinetra::Segment> walls(around.edges);
-    if (call.aids) {
-        const auto steered = kinetra::steer_forces(call.agent, read.target, around.neighbors, settings, walls,
-                                                   around.neighbor_goals);
-        m.forces.acceleration = steered.acceleration;
-        call.aids->wanted = steered.desired;
-        if (steered.encounter)
-            call.aids->encounter =
-                encounter(*steered.encounter, around.neighbor_ids[steered.encounter->neighbor]);
-    } else {
-        m.forces.acceleration =
-            kinetra::steer(call.agent, read.target, around.neighbors, settings, walls, around.neighbor_goals);
-    }
-    constrain(call);
-    return false;
-}
-
-bool MoverSteering::steer_as(const ExperimentalRvoSteering &, Call &call) {
-    collision_force(call);
-    const auto &read = call.read;
-    const auto &motion = read.motion;
-    const TangentSteering defaults;
-    call.m.forces.acceleration =
-        tangent_steer(read.body, read.target, plain_neighbors(read.around), motion.speed,
-                      motion.acceleration_limit, motion.horizon, read.arrival, motion.response_time,
-                      {.push_gain = defaults.push_gain / motion.length_scale,
-                       .degenerate_distance = defaults.degenerate_distance,
-                       .min_slow_radius = motion.scaled(defaults.min_slow_radius),
-                       .tolerances = motion.tolerances()});
-    constrain(call);
-    return false;
 }
 
 bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
@@ -299,8 +246,7 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     const auto &read = call.read;
     const auto &motion = read.motion;
     const Body &start = read.start;
-    auto settings = steer_settings(motion, read.arrival, call.settings.arrival_radius);
-    settings.relaxation = kinetra::Relaxation::linear;
+    const auto settings = seek_settings(motion, read.arrival, call.settings.arrival_radius);
     const AvoidanceSettings avoidance = reciprocal_avoidance(motion);
     const bool guaranteed = avoidance.guarantee == AvoidanceGuarantee::hard;
     if (call.aids) {
@@ -346,12 +292,5 @@ void MoverSteering::constrain(Call &call) {
     m.forces.acceleration =
         constrain_borders(call.agent, acceleration, call.read.around.edges, call.settings);
     m.forces.border = m.forces.acceleration - acceleration;
-}
-
-const std::vector<Body> &MoverSteering::plain_neighbors(const Surroundings &around) {
-    plain_neighbors_.clear();
-    for (const auto &neighbor : around.neighbors)
-        plain_neighbors_.push_back(neighbor.body());
-    return plain_neighbors_;
 }
 }

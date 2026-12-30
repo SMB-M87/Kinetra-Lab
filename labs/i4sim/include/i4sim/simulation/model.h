@@ -14,17 +14,15 @@
 
 namespace i4sim {
 enum class SteeringProfile {
-    improved,
     original,
-    experimental_rvo,
     reciprocal,
 };
 const char *profile_name(SteeringProfile profile);
 constexpr bool supports_predictive_passing(SteeringProfile profile) {
-    return profile == SteeringProfile::improved || profile == SteeringProfile::reciprocal;
+    return profile == SteeringProfile::reciprocal;
 }
 constexpr bool supports_right_of_way(SteeringProfile profile) {
-    return profile == SteeringProfile::improved || profile == SteeringProfile::reciprocal;
+    return profile == SteeringProfile::reciprocal;
 }
 inline constexpr int longest_horizon_steps = kinetra::longest_prediction_steps;
 inline constexpr unsigned fewest_steps_per_second = 1, most_steps_per_second = 100000;
@@ -48,7 +46,7 @@ struct PlanningSettings {
 };
 
 struct MotionSettings {
-    SteeringProfile profile{SteeringProfile::improved};
+    SteeringProfile profile{SteeringProfile::reciprocal};
     bool path_planning{true};
     bool heatmap{true};
     bool route_recovery{};
@@ -61,7 +59,6 @@ struct MotionSettings {
     bool make_way{};
     bool departure_check{};
     bool right_of_way{};
-    bool safety_stop{true};
     NumericsSettings numerics;
     GeometrySettings geometry;
     PlanningSettings planning;
@@ -76,7 +73,7 @@ constexpr bool can_drive_by_plans(const MotionSettings &settings) {
     return settings.path_planning && settings.planning.wait_for_graph && guaranteed_avoidance(settings);
 }
 constexpr bool safety_stop_on(const MotionSettings &settings) {
-    return settings.safety_stop && !guaranteed_avoidance(settings);
+    return !guaranteed_avoidance(settings);
 }
 float speed_per_step(const MotionSettings &settings);
 float acceleration_limit_per_step(const MotionSettings &settings);

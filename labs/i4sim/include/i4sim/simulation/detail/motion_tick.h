@@ -36,7 +36,6 @@ struct MotionTick {
 struct Surroundings {
     std::vector<kinetra::ValidBody> neighbors;
     std::vector<std::size_t> neighbor_ids;
-    std::vector<Vec2> neighbor_goals;
     std::vector<kinetra::AvoidanceAgent> agents;
     std::vector<kinetra::Segment> edges;
     std::vector<std::size_t> border_ids;
@@ -52,6 +51,5 @@ struct MoverStep {
     bool arrival{};
     bool controlled{};
     bool infeasible{};
-    bool safety_stopped{};
 };
 }

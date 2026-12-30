@@ -128,7 +128,7 @@ std::uint64_t Simulation::finishing_tick() const {
     return from + std::uint64_t(steps);
 }
 void Simulation::configure_motion(MotionSettings settings) {
-    if (int(settings.profile) < int(SteeringProfile::improved) ||
+    if (int(settings.profile) < int(SteeringProfile::original) ||
         int(settings.profile) > int(SteeringProfile::reciprocal) || !std::isfinite(settings.speed) ||
         settings.speed <= 0 || !std::isfinite(settings.acceleration_limit) ||
         settings.acceleration_limit <= 0 || !std::isfinite(settings.horizon) || settings.horizon <= 0 ||

@@ -18,8 +18,7 @@ namespace {
 using json_fields::Json;
 using json_fields::lower;
 
-constexpr std::array<std::string_view, 4> profile_names{"improved", "original", "experimentalrvo",
-                                                        "reciprocal"};
+constexpr std::array<std::string_view, 2> profile_names{"original", "reciprocal"};
 
 constexpr std::array<std::string_view, 3> repeat_names{"none", "shuttle", "restart"};
 
@@ -64,10 +63,7 @@ unsigned steps_per_second(const Json &object, unsigned fallback) {
 SteeringProfile profile(const Json &value) {
     if (!value.is_string())
         throw std::runtime_error("profile must be a string");
-    std::string name;
-    for (const char c : lower(value.get<std::string>()))
-        if (c != '_')
-            name += c;
+    const std::string name = lower(value.get<std::string>());
     for (std::size_t i = 0; i < profile_names.size(); ++i)
         if (name == profile_names[i])
             return SteeringProfile(i);
@@ -76,8 +72,8 @@ SteeringProfile profile(const Json &value) {
 MotionSettings motion(const Json &object, std::string_view where) {
     only_keys(object,
               {"profile", "pathplanning", "heatmap", "recovery", "parkingtraffic", "junctiontraffic",
-               "corridortraffic", "predictivepassing", "makeway", "departurecheck", "rightofway",
-               "safetystop", "speed", "force", "horizon", "stepspersecond"},
+               "corridortraffic", "predictivepassing", "makeway", "departurecheck", "rightofway", "speed",
+               "force", "horizon", "stepspersecond"},
               where);
     MotionSettings settings;
     if (object.contains("profile"))
@@ -92,7 +88,6 @@ MotionSettings motion(const Json &object, std::string_view where) {
     settings.make_way = flag(object, "makeway", settings.make_way);
     settings.departure_check = flag(object, "departurecheck", settings.departure_check);
     settings.right_of_way = flag(object, "rightofway", settings.right_of_way);
-    settings.safety_stop = flag(object, "safetystop", settings.safety_stop);
     settings.speed = parameter(object, "speed", settings.speed);
     settings.acceleration_limit = parameter(object, "force", settings.acceleration_limit);
     settings.horizon = parameter(object, "horizon", settings.horizon);

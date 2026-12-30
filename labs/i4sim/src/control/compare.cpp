@@ -19,7 +19,7 @@ MotionSettings compared(MotionSettings settings, CompareChoice choice) {
         }
         break;
     case CompareChoice::steering:
-        settings.profile = settings.profile == SteeringProfile::reciprocal ? SteeringProfile::improved
+        settings.profile = settings.profile == SteeringProfile::reciprocal ? SteeringProfile::original
                                                                            : SteeringProfile::reciprocal;
         break;
     case CompareChoice::junction_traffic:
@@ -33,9 +33,6 @@ MotionSettings compared(MotionSettings settings, CompareChoice choice) {
         break;
     case CompareChoice::make_way:
         settings.make_way = !settings.make_way;
-        break;
-    case CompareChoice::safety_stop:
-        settings.safety_stop = !settings.safety_stop;
         break;
     }
     return settings;
@@ -55,8 +52,6 @@ std::string_view compare_name(CompareChoice choice) {
         return "PREDICTIVE PASSING";
     case CompareChoice::make_way:
         return "MAKE WAY";
-    case CompareChoice::safety_stop:
-        return "SAFETY STOP";
     }
     throw std::invalid_argument("Unknown compare choice");
 }
@@ -68,12 +63,8 @@ std::string_view compare_value(CompareChoice choice, const MotionSettings &setti
         return on(guaranteed_avoidance(settings));
     case CompareChoice::steering:
         switch (settings.profile) {
-        case SteeringProfile::improved:
-            return "IMPROVED";
         case SteeringProfile::original:
             return "ORIGINAL";
-        case SteeringProfile::experimental_rvo:
-            return "RVO";
         case SteeringProfile::reciprocal:
             return "RECIPROCAL";
         }
@@ -86,8 +77,6 @@ std::string_view compare_value(CompareChoice choice, const MotionSettings &setti
         return on(settings.predictive_passing);
     case CompareChoice::make_way:
         return on(settings.make_way);
-    case CompareChoice::safety_stop:
-        return on(settings.safety_stop);
     }
     throw std::invalid_argument("Unknown compare choice");
 }
