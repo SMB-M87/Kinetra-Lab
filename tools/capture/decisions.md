@@ -4,9 +4,11 @@ Choices about how the videos are made, with what they rest on. How the tools wor
 
 ## Kinetra's voice
 
-**Open: the user chooses by ear** ([#721](https://github.com/SMB-M87/Kinetra-Lab/issues/721)). Until then every video speaks with Kokoro's `af_heart`.
+**Decided by the user on 2026-12-30, by ear: Kokoro's `af_heart`, as every video already speaks** ([#721](https://github.com/SMB-M87/Kinetra-Lab/issues/721)). The user compared two voices under blind letters and chose letter B, which is that voice at speed 1, with no tuning. Letter A, the tuned one below, was not chosen. So the videos keep their voice, and nothing in the tools has to change.
 
-The voices read the voice test's two passages of the [benchmark script](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-capture-script-benchmark) under blind letters, equally loud. `tools/capture/voices/compare.sh` makes every fragment and the page again from the script as it stands on the wiki; `tools/capture/voices/candidates.json` holds each voice's settings.
+**No hosted voice.** On 2026-12-18 the direction was a voice designed with ElevenLabs or a service like it. The user turned that back on 2026-12-30: too much effort for too little, and no paid plan. No such voice was made or heard.
+
+The voices read the voice test's two passages of the [benchmark script](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-capture-script-benchmark), equally loud. `tools/capture/voices/compare.sh` makes every fragment and the page again from the script as it stands on the wiki; `tools/capture/voices/candidates.json` holds each voice's settings.
 
 ### What tuning does to Kokoro
 
@@ -24,9 +26,9 @@ Each row changes one thing about Kokoro as it speaks today; the last row is the 
 
 The tuned voice speaks 14 % slower and its melody spreads 41 % wider. The numbers show that the reading is less flat, not that it is better: that is for the ear.
 
-### What a hosted voice brings along
+### What a hosted voice would bring along
 
-Read on 2026-12-30 through web search, not on the pages themselves; look again before buying.
+Kept for when the question comes back. Read on 2026-12-30 through web search, not on the pages themselves; look again before buying.
 
 | Question | ElevenLabs, a voice designed from a description |
 | --- | --- |
@@ -39,4 +41,4 @@ Every similar hosted service needs an account and a key of its own, so none is c
 
 ### The user's own voice
 
-For a quick clone, one to three minutes of clean speech are enough (Starter plan). For a faithful one, at least thirty minutes and at best three hours (Creator plan, $22 a month), with a spoken check that the voice is one's own ([ElevenLabs](https://elevenlabs.io/voice-cloning)). Either way: one quiet room without echo, one microphone at a hand's width, WAV at 44.1 or 48 kHz, and English read in the tone the narrator should have, because a clone copies the delivery as well as the sound. A clone speaks as that person, so it also decides that Kinetra sounds like its maker.
+Not asked for; this is what it would take. For a quick clone, one to three minutes of clean speech are enough (Starter plan). For a faithful one, at least thirty minutes and at best three hours (Creator plan, $22 a month), with a spoken check that the voice is one's own ([ElevenLabs](https://elevenlabs.io/voice-cloning)). Either way: one quiet room without echo, one microphone at a hand's width, WAV at 44.1 or 48 kHz, and English read in the tone the narrator should have, because a clone copies the delivery as well as the sound. A clone speaks as that person, so it also decides that Kinetra sounds like its maker.
