@@ -1,0 +1,57 @@
+{
+  "candidates": [
+    {
+      "id": "kokoro-today",
+      "label": "B",
+      "service": "kokoro",
+      "settings": {"voices": {"af_heart": 1.0}, "speed": 1.0}
+    },
+    {
+      "id": "kokoro-tuned",
+      "label": "A",
+      "service": "kokoro",
+      "settings": {
+        "voices": {"af_heart": 1.0},
+        "speed": 0.9,
+        "by_sentence": true,
+        "sentence_pause": 0.5,
+        "style_row": 30,
+        "expression": 1.3,
+        "lines": {
+          "This creature has ninety seconds to live.": [
+            {"say": "This creature has +ninety seconds to live.", "speed": 0.88}
+          ],
+          "I know. I wrote the rule.": [
+            {"say": "I know.", "pause": 0.55},
+            {"say": "I +wrote the -rule."}
+          ],
+          "I could change it. I won't. Let's just stay with it.": [
+            {"say": "I could +change it.", "pause": 0.5},
+            {"say": "I won't.", "pause": 0.9},
+            {"say": "Let's just +stay with it.", "speed": 0.86}
+          ],
+          "One child. One piece of wood.": [
+            {"say": "One child.", "pause": 0.7},
+            {"say": "One piece of wood."}
+          ],
+          "Eleven seconds later: the first fire its tribe ever made.": [
+            {"say": "Eleven seconds later:", "pause": 0.4},
+            {"say": "the +first fire its tribe +ever made."}
+          ],
+          "Is number ten's wood in there? I don't know. I counted the wood. I never wrote down who brought it.": [
+            {"say": "Is number ten's wood in there?", "pause": 0.6},
+            {"say": "I don't know.", "pause": 0.7},
+            {"say": "I +counted the -wood.", "pause": 0.35},
+            {"say": "I never wrote down +who brought it.", "speed": 0.88}
+          ],
+          "It carried wood for a fire it never saw.": [
+            {"say": "It carried wood, for a fire it +never saw.", "speed": 0.84}
+          ],
+          "What are you carrying?": [
+            {"say": "What are +you -carrying?", "speed": 0.84}
+          ]
+        }
+      }
+    }
+  ]
+}

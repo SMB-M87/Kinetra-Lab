@@ -1,0 +1,42 @@
+# Decisions of the capture tools
+
+Choices about how the videos are made, with what they rest on. How the tools work is on the [wiki](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-capture).
+
+## Kinetra's voice
+
+**Open: the user chooses by ear** ([#721](https://github.com/SMB-M87/Kinetra-Lab/issues/721)). Until then every video speaks with Kokoro's `af_heart`.
+
+The voices read the voice test's two passages of the [benchmark script](https://github.com/SMB-M87/Kinetra-Lab/wiki/Tools-capture-script-benchmark) under blind letters, equally loud. `tools/capture/voices/compare.sh` makes every fragment and the page again from the script as it stands on the wiki; `tools/capture/voices/candidates.json` holds each voice's settings.
+
+### What tuning does to Kokoro
+
+Each row changes one thing about Kokoro as it speaks today; the last row is the tuned candidate. Eight lines, 73 words. Speed is counted without silences inside a line. The range is the distance between the low and the high tones of the melody (5th to 95th percentile), the spread its standard deviation, both in semitones: a flat reading has little of either.
+
+| Change | Seconds of speech | Words per second | Silence inside lines | Range | Spread |
+| --- | --- | --- | --- | --- | --- |
+| Today | 20.7 | 3.83 | 1.7 s | 9.6 | 3.35 |
+| Speed 0.9 | 22.2 | 3.63 | 2.1 s | 9.7 | 3.68 |
+| Each sentence on its own, 0.5 s between them | 24.9 | 3.73 | 5.4 s | 9.7 | 3.58 |
+| Stress moved to the words that carry the line | 21.0 | 3.82 | 1.9 s | 9.9 | 3.81 |
+| The style of a longer text (row 120 of the voice) | 24.3 | 3.44 | 3.1 s | 9.6 | 3.52 |
+| The voice's own melody made 1.3 times stronger | 20.7 | 3.92 | 2.0 s | 9.8 | 3.92 |
+| **All together, with a pause and a speed per sentence (row 30)** | **29.0** | **3.31** | **6.9 s** | **11.0** | **4.72** |
+
+The tuned voice speaks 14 % slower and its melody spreads 41 % wider. The numbers show that the reading is less flat, not that it is better: that is for the ear.
+
+### What a hosted voice brings along
+
+Read on 2026-12-30 through web search, not on the pages themselves; look again before buying.
+
+| Question | ElevenLabs, a voice designed from a description |
+| --- | --- |
+| Public and monetised videos | Not on the free plan: its audio is for non-commercial use, with `elevenlabs.io` in the title. Every paid plan has a commercial licence, except for what ElevenLabs calls a beta service ([help centre](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform)). Audio made on the free plan stays non-commercial after an upgrade, by [third-party guides](https://voicepricer.com/elevenlabs-free-plan/), so a film is spoken again on the paid plan |
+| Cost per minute | One credit per character, about 1,000 per minute of speech. Free: 10,000 credits a month. Starter: $6 a month for about 30,000, so some $0.20 per minute; by API without a plan $0.08 per 1,000 characters ([prices](https://elevenlabs.io/pricing), [API prices](https://elevenlabs.io/pricing/api)) |
+| The same render again | Not promised: a seed makes a "best effort" ([API reference](https://elevenlabs.io/docs/api-reference/text-to-speech/convert)). So the audio itself is kept |
+| What the key needs | An account and an API key that is sent as the header `xi-api-key`; a designed voice takes one of the plan's voice slots, three on the free plan by a [third-party guide](https://siftguide.com/elevenlabs-voice-design-pricing-credits-voice-slots-2026/) |
+
+Every similar hosted service needs an account and a key of its own, so none is compared. Qwen3-TTS designs a voice from a description too, is open (Apache 2.0) and needs no key, but it is made for a graphics card and its files are on a host that this environment does not allow.
+
+### The user's own voice
+
+For a quick clone, one to three minutes of clean speech are enough (Starter plan). For a faithful one, at least thirty minutes and at best three hours (Creator plan, $22 a month), with a spoken check that the voice is one's own ([ElevenLabs](https://elevenlabs.io/voice-cloning)). Either way: one quiet room without echo, one microphone at a hand's width, WAV at 44.1 or 48 kHz, and English read in the tone the narrator should have, because a clone copies the delivery as well as the sound. A clone speaks as that person, so it also decides that Kinetra sounds like its maker.
