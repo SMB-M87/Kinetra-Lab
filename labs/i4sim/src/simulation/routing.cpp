@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <utility>
 
 namespace i4sim::detail {
 using namespace kinetra;
@@ -100,6 +101,16 @@ std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const P
     if (floor.crosses_closed(position, route, floor.closed_aisles_at(position)))
         return {};
     return route;
+}
+void start_route(Mover &m, std::vector<Vec2> route) {
+    m.route.follow(std::move(route));
+    if (m.route.following()) {
+        m.lifecycle = MoverLifecycle::moving;
+        return;
+    }
+    m.lifecycle = MoverLifecycle::unreachable;
+    m.body.velocity = {};
+    m.body.acceleration = {};
 }
 std::vector<bool> stops_in_reach(const FloorPlan &floor, const Mover &m, const PerTickSettings &motion,
                                  std::span<const Vec2> stops) {

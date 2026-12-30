@@ -43,6 +43,7 @@ bool place_taken(const FloorPlan &floor, const Fleet &fleet, const PerTickSettin
 
 std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                              std::size_t mover, Vec2 destination, bool require_departure = false);
+void start_route(Mover &mover, std::vector<Vec2> route);
 std::vector<bool> stops_in_reach(const FloorPlan &floor, const Mover &mover, const PerTickSettings &motion,
                                  std::span<const Vec2> stops);
 
