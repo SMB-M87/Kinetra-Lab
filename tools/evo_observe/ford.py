@@ -8,7 +8,8 @@ by the length it walked, from 0 to 1. Per seed it compares "then", the earliest 
 least `--least` trips, with "now", the latest such generation: the median directness, the median
 seconds and the share of trips through the narrow ford. A seed has learned the ford when now's
 directness is at least `--factor` times then's and most of now's trips take the narrow ford.
-Standard library only; it reads, it runs nothing.
+A last line that a stopped seed left half written does not count, its whole lines do. Standard
+library only; it reads, it runs nothing.
 
 The generation alone does not separate those who can know the way from those who cannot, so it also
 compares a line's trips before its camp knew a ford with those after (issue 1138). The camp knows one
