@@ -797,3 +797,124 @@ TEST_CASE("a mover that a closed aisle cuts off stands still, and leaves from re
     CHECK_FALSE(mover.moving());
     CHECK(kinetra::distance(mover.body.position, Vec2{1500, 100}) < 1);
 }
+
+namespace {
+Blueprint one_lane() {
+    Blueprint floor;
+    floor.name = "one lane";
+    floor.cell_size = {200, 200};
+    floor.dimension = {1600, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.movers = {{"mover", Model::apm4220, {40, 40}}};
+    return floor;
+}
+
+Simulation driving_down_the_lane(const MotionSettings &settings) {
+    Simulation s(one_lane(), 3);
+    s.set_workload(false);
+    s.configure_motion(settings);
+    s.run();
+    REQUIRE(s.move_to(0, {1500, 100}));
+    tick_until(s, 50);
+    REQUIRE(kinetra::length(s.fleet().movers[0].body.velocity) > acceleration_limit_per_step(settings));
+    return s;
+}
+
+void open_every_aisle(Simulation &s) {
+    const auto &floor = s.floor_plan();
+    for (int cell = 0; cell < floor.grid().width() * floor.grid().height(); ++cell)
+        if (floor.aisle_origin(cell) && floor.aisle_closed(cell))
+            REQUIRE(s.disrupt({DisruptionKind::aisle_block, std::size_t(cell), false}));
+}
+
+void close_aisles_ahead(Simulation &s) {
+    const auto &floor = s.floor_plan();
+    for (const auto &mover : s.fleet().movers) {
+        const auto route = mover.route.route();
+        const int ahead = mover.moving() && !route.empty() ? floor.grid().cell(route.front()) : -1;
+        if (ahead >= 0 && floor.aisle_origin(ahead))
+            s.disrupt({DisruptionKind::aisle_block, std::size_t(ahead), true});
+    }
+}
+}
+
+TEST_CASE("a mover that stood without a route leaves from rest for a new goal by hand (#1781)") {
+    for (const auto &settings : {MotionSettings{}, guaranteed_motion()}) {
+        CAPTURE(int(settings.profile));
+        auto s = driving_down_the_lane(settings);
+        const auto aisle = std::size_t(s.floor_plan().grid().cell({1100, 100}));
+        REQUIRE(s.disrupt({DisruptionKind::aisle_block, aisle, true}));
+        const auto &mover = s.fleet().movers[0];
+        REQUIRE(mover.lifecycle == MoverLifecycle::unreachable);
+        const Vec2 lost_at = mover.body.position;
+        tick_until(s, 60);
+        CHECK(mover.body.position == lost_at);
+        REQUIRE(s.move_to(0, {500, 100}));
+        s.tick();
+        CHECK(kinetra::length(mover.body.velocity) <= acceleration_limit_per_step(settings) * 1.001f);
+        tick_until(s, 1200);
+        CHECK_FALSE(mover.moving());
+        CHECK(kinetra::distance(mover.body.position, Vec2{500, 100}) < 1);
+    }
+}
+
+TEST_CASE("a mover whose route is lost and found between two ticks drives on as if nothing closed (#1781)") {
+    for (const auto &settings : {MotionSettings{}, guaranteed_motion()}) {
+        CAPTURE(int(settings.profile));
+        auto undisturbed = driving_down_the_lane(settings), s = driving_down_the_lane(settings);
+        const auto aisle = std::size_t(s.floor_plan().grid().cell({1100, 100}));
+        REQUIRE(s.disrupt({DisruptionKind::aisle_block, aisle, true}));
+        REQUIRE(s.fleet().movers[0].lifecycle == MoverLifecycle::unreachable);
+        REQUIRE(s.disrupt({DisruptionKind::aisle_block, aisle, false}));
+        for (int tick = 0; tick < 100; ++tick) {
+            undisturbed.tick();
+            s.tick();
+        }
+        CHECK(s.fleet().movers[0].body.position == undisturbed.fleet().movers[0].body.position);
+        CHECK(s.fleet().movers[0].body.velocity == undisturbed.fleet().movers[0].body.velocity);
+    }
+}
+
+TEST_CASE(
+    "every mover that stands without a route has no speed, and starts within its acceleration (#1781)") {
+    for (const auto &settings : {MotionSettings{}, guaranteed_motion()}) {
+        CAPTURE(int(settings.profile));
+        Simulation s(test_floor(), 5);
+        s.configure_motion(settings);
+        s.run();
+        const auto &movers = s.fleet().movers;
+        const float limit = acceleration_limit_per_step(settings) * 1.001f;
+        std::vector<bool> stood(movers.size());
+        int cut_off_at_speed = 0, departures = 0, standing_with_speed = 0, too_fast = 0;
+        while (s.ticks() < 8000) {
+            std::vector<bool> drove(movers.size()), cut_off(movers.size());
+            for (std::size_t i = 0; i < movers.size(); ++i)
+                drove[i] = kinetra::length(movers[i].body.velocity) > limit;
+            if (s.ticks() % 200 == 100)
+                close_aisles_ahead(s);
+            else if (s.ticks() % 200 == 0)
+                open_every_aisle(s);
+            for (std::size_t i = 0; i < movers.size(); ++i) {
+                cut_off[i] = movers[i].lifecycle == MoverLifecycle::unreachable;
+                cut_off_at_speed += cut_off[i] && !stood[i] && drove[i];
+            }
+            s.tick();
+            for (std::size_t i = 0; i < movers.size(); ++i) {
+                const auto &m = movers[i];
+                const float speed = kinetra::length(m.body.velocity);
+                const bool stands = m.body.position == m.previous_position;
+                if (stood[i] && !stands) {
+                    ++departures;
+                    too_fast += speed > limit;
+                }
+                stood[i] = cut_off[i] && stands;
+                standing_with_speed += stood[i] && m.lifecycle == MoverLifecycle::unreachable && speed > 0;
+            }
+        }
+        REQUIRE(cut_off_at_speed > 0);
+        REQUIRE(departures > 0);
+        CHECK(standing_with_speed == 0);
+        CHECK(too_fast == 0);
+    }
+}
