@@ -6,14 +6,17 @@ import hashlib
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
 from benchmark import Line, voice_test
 from delivery import delivery
-from kokoro_voice import KokoroVoice
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from kokoro_voice import KokoroVoice  # noqa: E402
+
 LOUDNESS = -16.0
 LOUDNESS_MARGIN = 0.2
 HIGHEST_PEAK = -1.5

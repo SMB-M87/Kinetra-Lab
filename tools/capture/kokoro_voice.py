@@ -1,17 +1,22 @@
 from __future__ import annotations
 
+import json
 import re
-import sys
 from pathlib import Path
 
 import numpy as np
 from kokoro_onnx import Kokoro
+from speech import with_pronunciations
+from stress import stressed
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from speech import with_pronunciations  # noqa: E402
-from stress import stressed  # noqa: E402
-
+CANDIDATES = Path(__file__).resolve().parent / "voices" / "candidates.json"
 PROSODY = slice(128, 256)
+
+
+def kinetra(lines: dict[str, list[dict]] | None = None) -> dict:
+    candidates = json.loads(CANDIDATES.read_text(encoding="utf-8"))["candidates"]
+    settings = next(candidate["settings"] for candidate in candidates if candidate["id"] == "kokoro-tuned")
+    return {**settings, "lines": {**settings["lines"], **(lines or {})}}
 
 
 def sentences(text: str) -> list[str]:

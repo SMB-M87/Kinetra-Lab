@@ -13,6 +13,7 @@ from unittest import mock
 VOICES = Path(__file__).resolve().parents[1] / "voices"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(VOICES))
+sys.path.insert(0, str(VOICES.parent))
 
 import benchmark  # noqa: E402
 import stress  # noqa: E402
