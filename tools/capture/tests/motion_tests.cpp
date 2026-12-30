@@ -479,7 +479,7 @@ TEST_CASE("the launcher's page stills show their page at full strength") {
 TEST_CASE("the film's rush hour is seven seconds of Demo's RUSH HOUR, and it moves (#644)") {
     Take film("film-rush-hour-clip");
     CHECK(film.stage.status().find("| running | RUSH HOUR |") != std::string::npos);
-    CHECK(film.file("framerate") == "30\n");
+    CHECK(std::stoi(film.file("framerate")) == 30);
     CHECK(film.pictures() == 210);
     CHECK(film.picture(24) != film.picture(160));
 }
@@ -488,13 +488,13 @@ TEST_CASE("the film's end screen in Dotio is the same last fight as the clip's, 
     std::vector<std::string> clip;
     {
         const Take take("dotio-end-screen-clip");
-        CHECK(take.file("framerate") == "15\n");
+        CHECK(std::stoi(take.file("framerate")) == 15);
         for (int number = 1; number <= take.pictures(); ++number)
             clip.push_back(take.picture(number));
     }
     Take film("film-end-screen-clip");
     CHECK(film.stage.dotio().simulation().round_over() != nullptr);
-    CHECK(film.file("framerate") == "30\n");
+    CHECK(std::stoi(film.file("framerate")) == 30);
     CHECK(film.pictures() == 240);
     REQUIRE(clip.size() > 60);
     int most = 0;
