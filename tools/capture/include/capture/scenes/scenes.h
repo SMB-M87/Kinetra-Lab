@@ -36,6 +36,7 @@ enum class Gallery {
     shorts,
     study,
     style,
+    film,
 };
 
 constexpr bool in_docs_media(Gallery gallery) {

@@ -1,6 +1,7 @@
 #include "capture/scenes/scenes.h"
 
 #include "capture/scenes/busy_stretch.h"
+#include "capture/scenes/film.h"
 #include "capture/scenes/reversi.h"
 #include "capture/scenes/shorts.h"
 #include "capture/scenes/showcase.h"
@@ -71,7 +72,7 @@ constexpr float dotio_recovery_margin = 0.2f;
 constexpr float dotio_end_health = 10;
 constexpr int dotio_end_wait_seconds = 60;
 constexpr double dotio_end_lead_seconds = 1.5;
-constexpr double dotio_end_after_seconds = 4;
+constexpr double dotio_end_after_seconds = 4, dotio_film_after_seconds = 6.5;
 
 Vec2 at(const Stage &stage, float x, float y) {
     return {stage.viewport().x * x, stage.viewport().y * y};
@@ -397,26 +398,35 @@ void dotio_debug_clip(Stage &stage) {
     });
 }
 
-void dotio_end_screen(Stage &stage) {
-    const auto start = [&stage] {
+void dotio_end_screen(Stage &stage, double after_seconds) {
+    const int rate = stage.frames_per_second();
+    const int pictures = rate / clip_fps;
+    const int warm_up = dotio_warm_up_frames * pictures;
+    const auto start = [&] {
         stage.start_dotio();
         stage.dotio().simulation().set_after_death(dotio::AfterDeath::wait);
         auto &player = stage.dotio().simulation().get_player();
         player.health = std::min(player.health, dotio_end_health);
         stage.point_at(at(stage, .7f, .45f));
-        stage.play(dotio_warm_up_frames, [&stage](int frame) { dotio_play(stage, frame); });
+        stage.play(warm_up, [&](int frame) {
+            if (frame % pictures == 0)
+                dotio_play(stage, frame / pictures);
+        });
     };
-    const auto play = [&stage](int frame) { dotio_play(stage, dotio_warm_up_frames + frame); };
+    const auto play = [&](int frame) {
+        if (frame % pictures == 0)
+            dotio_play(stage, dotio_warm_up_frames + (frame / pictures));
+    };
     const auto over = [&stage] { return stage.dotio().simulation().round_over() != nullptr; };
     start();
-    const int death = stage.play_until(dotio_end_wait_seconds * clip_fps, play, over);
+    const int death = stage.play_until(dotio_end_wait_seconds * rate, play, over);
     if (!over())
         throw std::runtime_error("dotio-end-screen-clip: the player did not die within " +
                                  std::to_string(dotio_end_wait_seconds) + " s");
     start();
-    const int lead = std::min(death, static_cast<int>(dotio_end_lead_seconds * clip_fps));
+    const int lead = std::min(death, static_cast<int>(dotio_end_lead_seconds * rate));
     stage.play(death - lead, play);
-    stage.record(lead + static_cast<int>(dotio_end_after_seconds * clip_fps), [&](int frame) {
+    stage.record(lead + static_cast<int>(after_seconds * rate), [&](int frame) {
         if (frame < lead)
             play(death - lead + frame);
         else
@@ -649,8 +659,8 @@ const std::vector<Scene> &scenes() {
             shot("dotio-aids", dotio_aids),
             clip("dotio-clip", dotio_clip),
             clip("dotio-debug-clip", dotio_debug_clip),
-            {"dotio-end-screen-clip", SceneKind::clip, clip_width, clip_height, dotio_end_screen,
-             Gallery::style},
+            {"dotio-end-screen-clip", SceneKind::clip, clip_width, clip_height,
+             [](Stage &stage) { dotio_end_screen(stage, dotio_end_after_seconds); }, Gallery::style},
             {"dotio-hud-grips-clip", SceneKind::clip, clip_width, clip_height, dotio_hud_grips,
              Gallery::style},
             shot("i4sim", i4sim),
@@ -726,6 +736,14 @@ const std::vector<Scene> &scenes() {
         list.insert(list.end(), std::begin(study_list), std::end(study_list));
         const auto styles = style_scenes();
         list.insert(list.end(), styles.begin(), styles.end());
+        const auto films = film_scenes();
+        list.insert(list.end(), films.begin(), films.end());
+        list.push_back({"film-end-screen-clip", SceneKind::clip, 1280, 720,
+                        [](Stage &stage) {
+                            stage.film();
+                            dotio_end_screen(stage, dotio_film_after_seconds);
+                        },
+                        Gallery::film});
         return list;
     }();
     return all;

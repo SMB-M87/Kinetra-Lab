@@ -480,6 +480,21 @@ TEST_CASE(
     CHECK_FALSE(capture::in_docs_media(capture::Gallery::style));
 }
 
+TEST_CASE("the film's own scenes are clips at film size, in no guide, and rendered only by name (#644)") {
+    std::vector<std::string_view> names;
+    for (const auto &scene : capture::scenes())
+        if (scene.gallery == capture::Gallery::film) {
+            CAPTURE(scene.name);
+            CHECK(scene.kind == capture::SceneKind::clip);
+            CHECK(scene.width * 9 == scene.height * 16);
+            CHECK(scene.width >= 1280);
+            names.push_back(scene.name);
+        }
+    CHECK(names ==
+          std::vector<std::string_view>{"film-riders-clip", "film-rush-hour-clip", "film-end-screen-clip"});
+    CHECK_FALSE(capture::in_docs_media(capture::Gallery::film));
+}
+
 TEST_CASE("Evo's catch clip shows the first catch of its world, with a hunter that lives to the end of it "
           "(#647)" *
           doctest::test_suite("long")) {
