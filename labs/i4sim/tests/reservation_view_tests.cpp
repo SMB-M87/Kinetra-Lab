@@ -1,4 +1,5 @@
 #include "i4sim/presentation/detail/world_view.h"
+#include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/planned_run.h"
 
@@ -14,6 +15,7 @@
 #include <cstddef>
 #include <optional>
 #include <ranges>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -51,6 +53,29 @@ float away_from_floor(kinetra::Color color, kinetra::ColorVision vision) {
     const auto seen = kinetra::to_oklab(kinetra::simulate(color, vision)),
                floor = kinetra::to_oklab(kinetra::simulate(plan_color::floor, vision));
     return std::hypot(seen.l - floor.l, seen.a - floor.a, seen.b - floor.b);
+}
+
+bool same_bands(const ReservationBands &a, const ReservationBands &b) {
+    const auto stretch = [](const ReservedStretch &one, const ReservedStretch &other) {
+        return one.mover == other.mover && one.ahead == other.ahead && one.from == other.from &&
+               one.to == other.to;
+    };
+    const auto end = [](const ReservedEnd &one, const ReservedEnd &other) {
+        return one.mover == other.mover && one.position == other.position;
+    };
+    return std::ranges::equal(a.stretches, b.stretches, stretch) && std::ranges::equal(a.ends, b.ends, end);
+}
+
+void check_one_end_per_sent_mover(const Simulation &simulation) {
+    const auto sent_now = sent_movers(simulation);
+    const auto bands = reservation_bands(simulation);
+    for (std::size_t mover = 0; mover < sent_now.size(); ++mover) {
+        CAPTURE(mover);
+        CHECK(ends_of(bands, mover).size() == (sent_now[mover] ? 1 : 0));
+    }
+    CHECK(std::ranges::all_of(bands.stretches, [&](const ReservedStretch &stretch) {
+        return stretch.mover < sent_now.size() && sent_now[stretch.mover];
+    }));
 }
 }
 
@@ -178,4 +203,132 @@ TEST_CASE("without reservations there is no band, also once they are switched of
         simulation.tick();
     }
     CHECK(std::ranges::any_of(simulation.fleet().movers, sent));
+}
+
+TEST_CASE("a band's strength tells when its mover gets there: 0.8 now, 0.2 four seconds on") {
+    constexpr double look_ahead = 4;
+    constexpr int steps = 32, samples = 80;
+    auto simulation = test::busy_planned_run();
+    std::size_t found = 0;
+    for (int tick = 0; tick < 1200; ++tick) {
+        simulation.tick();
+        if (tick % 40 != 0)
+            continue;
+        CAPTURE(tick);
+        const auto bands = reservation_bands(simulation);
+        const double now = simulation.time_at(simulation.ticks() - 1);
+        const auto plans = simulation.planning().plans();
+        for (std::size_t mover = 0; mover < plans.size(); ++mover) {
+            CAPTURE(mover);
+            const auto way = way_of(bands, mover);
+            for (int sample = 0; sample < samples; ++sample) {
+                const double share = (sample + 0.5) / samples, time = now + share * look_ahead;
+                const auto &claimed = plans[mover].claimed;
+                const auto leg = std::ranges::find_if(claimed, [time](const auto &segment) {
+                    return segment.start <= time && time < segment.end;
+                });
+                if (leg == claimed.end() || leg->from == leg->to)
+                    continue;
+                CAPTURE(share);
+                const Vec2 place = kinetra::position_at(*leg, time);
+                CHECK(std::ranges::any_of(way, [&](const ReservedStretch &stretch) {
+                    return std::abs(stretch.ahead - share) <= 1.0 / steps &&
+                           kinetra::distance(stretch.from, place) + kinetra::distance(place, stretch.to) <=
+                               kinetra::distance(stretch.from, stretch.to) + 0.01f;
+                }));
+                ++found;
+            }
+        }
+    }
+    CHECK(found > 1000);
+    const auto &colors = kinetra::ui::default_theme().colors.categories;
+    const auto same = [](kinetra::Color a, kinetra::Color b) {
+        return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+    };
+    for (std::size_t mover = 0; mover < 2 * colors.size(); ++mover) {
+        CAPTURE(mover);
+        const auto own = colors[mover % colors.size()];
+        CHECK(same(reservation_color(mover), own));
+        CHECK(same(reservation_color(mover, 0), kinetra::mix_perceptual(plan_color::floor, own, 0.8f)));
+        CHECK(same(reservation_color(mover, 1), kinetra::mix_perceptual(plan_color::floor, own, 0.2f)));
+    }
+}
+
+TEST_CASE("a band starts where its mover is due at the moment shown, also between ticks and after STEP") {
+    auto simulation = test::busy_planned_run();
+    for (int tick = 0; tick < 300; ++tick)
+        simulation.tick();
+    auto motion = simulation.motion_settings();
+    motion.steps_per_second = 50;
+    simulation.configure_motion(motion);
+    simulation.updates_per_second(10);
+    std::size_t due = 0;
+    for (int frame = 0; frame < 1000; ++frame) {
+        simulation.advance(0.03);
+        if (simulation.time_at(simulation.ticks()) <= simulation.time_at(300))
+            continue;
+        CAPTURE(frame);
+        const double shown = simulation.time_at(simulation.ticks() - 1) + simulation.interpolation() / 50;
+        const auto bands = reservation_bands(simulation);
+        const auto plans = simulation.planning().plans();
+        for (std::size_t mover = 0; mover < plans.size(); ++mover) {
+            CAPTURE(mover);
+            const auto way = way_of(bands, mover);
+            if (way.empty() || way.front().ahead > 0)
+                continue;
+            const auto leg = std::ranges::find_if(plans[mover].claimed, [shown](const auto &segment) {
+                return segment.from != segment.to && segment.end > shown;
+            });
+            REQUIRE(leg != plans[mover].claimed.end());
+            const Vec2 place = kinetra::position_at(*leg, std::max(shown, leg->start));
+            CHECK(kinetra::distance(way.front().from, place) < 0.05f);
+            ++due;
+        }
+    }
+    CHECK(due > 500);
+}
+
+TEST_CASE("a run restored from its state shows the bands of the run, and goes on showing them") {
+    auto simulation = test::busy_planned_run();
+    for (int tick = 0; tick < 500; ++tick)
+        simulation.tick();
+    std::stringstream state;
+    simulation.store(state);
+    auto restored = Simulation::restored(state);
+    REQUIRE(reservation_bands(simulation).stretches.size() > 20);
+    for (int tick = 0; tick < 300; ++tick) {
+        CAPTURE(tick);
+        CHECK(same_bands(reservation_bands(simulation), reservation_bands(restored)));
+        simulation.tick();
+        restored.tick();
+    }
+}
+
+TEST_CASE("the bands follow the fleet through a new SPEED and through a mover taken off and added") {
+    auto simulation = test::busy_planned_run();
+    const auto go_on = [&] {
+        for (const auto &band : reservation_bands(simulation).ends)
+            CHECK(band.mover < simulation.fleet().movers.size());
+        simulation.tick();
+        check_one_end_per_sent_mover(simulation);
+        for (int tick = 0; tick < 200; ++tick)
+            simulation.tick();
+        CHECK_FALSE(reservation_bands(simulation).stretches.empty());
+    };
+    go_on();
+    auto motion = simulation.motion_settings();
+    motion.speed /= 2;
+    simulation.configure_motion(motion);
+    go_on();
+    auto floor = simulation.blueprint();
+    const auto taken = floor.movers[1];
+    floor.movers.erase(floor.movers.begin() + 1);
+    simulation = changed_floor(simulation, floor);
+    REQUIRE(simulation.fleet().movers.size() == floor.movers.size());
+    go_on();
+    floor = simulation.blueprint();
+    floor.movers.push_back(taken);
+    simulation = changed_floor(simulation, floor);
+    REQUIRE(simulation.fleet().movers.size() == floor.movers.size());
+    go_on();
 }

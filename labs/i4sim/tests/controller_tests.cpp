@@ -1691,6 +1691,64 @@ TEST_CASE("the policies that do nothing while movers plan ahead say LEGACY, and 
     CHECK(legacy().empty());
 }
 
+TEST_CASE("under ORIGINAL only PREDICTIVE PASS and RIGHT OF WAY say LEGACY") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    open_section(controller, "MOTION");
+    choose_value(controller, "PROFILE", "ORIGINAL");
+    CHECK_FALSE(entry(controller, "RECOVERY").value);
+    open_section(controller, "TRAFFIC");
+    for (const char *label : {"PREDICTIVE PASS", "RIGHT OF WAY"})
+        CHECK(entry(controller, label).value() == "LEGACY");
+    for (const char *label :
+         {"CORRIDOR TRAFFIC", "JUNCTION TRAFFIC", "PARKING TRAFFIC", "MAKE WAY", "DEPARTURE CHECK"})
+        CHECK_FALSE(entry(controller, label).value);
+}
+
+TEST_CASE("pressing a LEGACY row while movers plan ahead keeps the setting and leaves every mover's way") {
+    const auto floor = i4sim::test::blueprint_directory() / "4320x2400.json";
+    FactoryController pressed(42, false, 200), left_alone(42, false, 200);
+    for (FactoryController *controller : {&pressed, &left_alone}) {
+        REQUIRE(controller->load(floor));
+        auto &simulation = i4sim::test::SessionAccess::simulation(*controller);
+        simulation.configure_motion(i4sim::test::planned_motion());
+        simulation.run();
+    }
+    auto &run = i4sim::test::SessionAccess::simulation(pressed),
+         &twin = i4sim::test::SessionAccess::simulation(left_alone);
+    const auto same_ways = [&](int ticks) {
+        for (int tick = 0; tick < ticks; ++tick) {
+            run.tick();
+            twin.tick();
+        }
+        return std::ranges::equal(run.fleet().movers, twin.fleet().movers,
+                                  [](const i4sim::Mover &a, const i4sim::Mover &b) {
+                                      return a.body.position == b.body.position && a.distance == b.distance;
+                                  });
+    };
+    REQUIRE(same_ways(600));
+    const std::pair<const char *, const char *> rows[]{{"MOTION", "RECOVERY"},
+                                                       {"TRAFFIC", "CORRIDOR TRAFFIC"},
+                                                       {"TRAFFIC", "JUNCTION TRAFFIC"},
+                                                       {"TRAFFIC", "PREDICTIVE PASS"},
+                                                       {"TRAFFIC", "RIGHT OF WAY"}};
+    for (const auto &[section, label] : rows) {
+        CAPTURE(label);
+        open_section(pressed, section);
+        const bool on = entry(pressed, label).active();
+        choose(pressed, label);
+        CHECK(entry(pressed, label).active() != on);
+        CHECK(entry(pressed, label).value() == "LEGACY");
+        CHECK(same_ways(200));
+    }
+    CHECK(run.fleet_totals().distance > 0);
+    choose(pressed, "PARKING TRAFFIC");
+    bool same = true;
+    for (int spell = 0; spell < 20 && same; ++spell)
+        same = same_ways(200);
+    CHECK_FALSE_MESSAGE(same, "a row without LEGACY still steers");
+}
+
 TEST_CASE("the systems section switches each motion system that may be off, in tick order") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));

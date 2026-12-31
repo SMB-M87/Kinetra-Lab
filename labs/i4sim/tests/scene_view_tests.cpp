@@ -19,6 +19,7 @@
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/frame_reader.h>
+#include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/view/scene_camera.h>
 #include <kinetra/view/synthetic_input.h>
@@ -324,6 +325,96 @@ TEST_CASE("the reservations paint each band in its mover's color and leave the r
             CHECK(painted[i] > 50);
         }
     }
+}
+
+TEST_CASE("where reserved bands cross the floor taken soonest is on top, and every mover stands over them") {
+    auto simulation = i4sim::test::busy_planned_run();
+    auto on = i4sim::ViewLayers::none();
+    on.toggle(i4sim::Layer::reservations);
+    Runtime runtime("i4sim crossing reservations", int(desktop.x), int(desktop.y));
+    runtime.reader().read_back(true);
+    runtime.poll(false);
+    runtime.camera.viewport = desktop;
+    frame_floor(runtime.camera, simulation);
+    const float pixel = 1 / runtime.camera.pixels_per_unit;
+    const auto box = [](Vec2 position, Vec2 half_extents) {
+        kinetra::Body body;
+        body.shape = kinetra::Shape::box;
+        body.position = position;
+        body.half_extents = half_extents;
+        return kinetra::convex_shape(body);
+    };
+    const auto picture = [&](const i4sim::ViewLayers &layers) {
+        runtime.begin(i4sim::world_background);
+        i4sim::draw_world(runtime, simulation, layers, std::nullopt, 1, {}, {});
+        runtime.end();
+    };
+    const auto seen_at = [&](Vec2 place) {
+        return drawn_at(runtime, pixel_at(runtime.camera, {}, flip_y(place)));
+    };
+    int crossings = 0;
+    for (int tick = 1; tick <= 1600; ++tick) {
+        simulation.tick();
+        if (tick % 80 != 0)
+            continue;
+        CAPTURE(tick);
+        const auto &movers = simulation.fleet().movers;
+        const auto bands = i4sim::reservation_bands(simulation);
+        std::vector<kinetra::ConvexShape> stretches, solids;
+        for (const auto &stretch : bands.stretches)
+            stretches.push_back(i4sim::reserved_outline(simulation, stretch));
+        for (const auto &mover : movers)
+            solids.push_back(box(mover.body.position, mover.body.half_extents));
+        for (const auto &end : bands.ends)
+            solids.push_back(box(end.position, movers[end.mover].body.half_extents));
+        for (const auto &producer : simulation.production().producers())
+            solids.push_back(box(producer.definition.position, simulation.blueprint().cell_size / 2));
+        picture(i4sim::ViewLayers::none());
+        std::vector<Pixel> bare;
+        std::vector<bool> bare_floor;
+        for (const auto &mover : movers)
+            bare.push_back(seen_at(mover.body.position));
+        for (const auto &stretch : bands.stretches)
+            bare_floor.push_back(shows(seen_at(stretch.to), i4sim::plan_color::floor));
+        picture(on);
+        for (std::size_t mover = 0; mover < movers.size(); ++mover) {
+            CAPTURE(mover);
+            CHECK(seen_at(movers[mover].body.position) == bare[mover]);
+        }
+        for (std::size_t spotted = 0; spotted < bands.stretches.size(); ++spotted) {
+            const Vec2 place = bands.stretches[spotted].to;
+            const auto spot = box(place, {2 * pixel, 2 * pixel});
+            if (!bare_floor[spotted] || std::ranges::any_of(solids, [&](const auto &solid) {
+                    return kinetra::distance(spot, solid).distance < 2 * pixel;
+                }))
+                continue;
+            std::optional<std::size_t> top;
+            bool clear = true;
+            std::vector<std::size_t> crossing;
+            for (std::size_t i = 0; i < stretches.size(); ++i) {
+                if (kinetra::distance(spot, stretches[i]).distance > 0)
+                    continue;
+                const auto &stretch = bands.stretches[i];
+                crossing.push_back(stretch.mover);
+                if (top && stretch.ahead == bands.stretches[*top].ahead)
+                    clear = clear && stretch.mover == bands.stretches[*top].mover;
+                if (!top || stretch.ahead < bands.stretches[*top].ahead) {
+                    top = i;
+                    clear = kinetra::covered(spot, std::array{stretches[i]});
+                }
+            }
+            REQUIRE(top);
+            if (!clear ||
+                std::ranges::all_of(crossing, [&](std::size_t mover) { return mover == crossing.front(); }))
+                continue;
+            const auto &soonest = bands.stretches[*top];
+            CAPTURE(place.x);
+            CAPTURE(place.y);
+            CHECK(shows(seen_at(place), i4sim::reservation_color(soonest.mover, soonest.ahead)));
+            ++crossings;
+        }
+    }
+    CHECK(crossings > 40);
 }
 
 TEST_CASE("a visit to the other views changes neither the 2D picture nor the run") {
