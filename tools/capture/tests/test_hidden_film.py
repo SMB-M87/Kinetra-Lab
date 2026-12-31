@@ -13,7 +13,7 @@ RELEASES = CAPTURE / "releases"
 HIDDEN = RELEASES / "v0_3_0/hidden"
 sys.path.insert(0, str(HIDDEN.parent))
 
-from hidden import captions, timeline  # noqa: E402
+from hidden import captions, rhythm, timeline  # noqa: E402
 
 NUMBER_WORDS = {"twenty-nine": timeline.ROBOTS, "thirty-three": len(timeline.FALLS)}
 DRAWN_WITHOUT_A_TAKE = {"grid", "end-card", "black"}
@@ -23,6 +23,7 @@ ONE_MOVING_PICTURE = (("your-turn", "first-guess", "second-guess", "wrong-guess"
 SILENCE_BEFORE = {"not-on-the-list": 0.6, "not-at-you": 0.6, "where-you-will-be": 0.6, "sorry": 0.6, "i-wont": 0.6,
                   "what-i-cut": 0.6}
 CREDIT_READ_FOR = 1.5
+LONGEST_STOP = 2.5
 
 
 def scene_names(source: str) -> set[str]:
@@ -121,6 +122,21 @@ class HiddenFilm(unittest.TestCase):
                 with self.subTest(act=act.name, shot=shot.name):
                     self.assertEqual((timeline.START[shot.name] - first) % act.beat, 0)
             self.assertEqual(sum(shot.frames for shot in act.shots()) % act.beat, 0)
+
+    def test_each_act_has_one_piece_of_music_whose_pulse_stops_at_most_once(self) -> None:
+        self.assertEqual(tuple(piece.act for piece in rhythm.PIECES), timeline.ACTS)
+        for piece in rhythm.PIECES:
+            (begin, end), long = timeline.span(piece.act), piece.act.beat / timeline.RATE
+            played = rhythm.beats(piece)
+            waits = [after.at - before.at for before, after in zip(played, played[1:])]
+            with self.subTest(act=piece.act.name):
+                self.assertAlmostEqual(played[0].at, begin)
+                self.assertLessEqual(sum(wait > 1.01 * long for wait in waits), 1)
+                self.assertLessEqual(max(waits) - long, LONGEST_STOP)
+                self.assertTrue(all("pulse" in beat.part.layers for beat in played))
+                self.assertGreaterEqual(played[-1].at + 1.01 * long, min(end, piece.stop[0]))
+                if piece.stop[1] < end:
+                    self.assertAlmostEqual(played[-1].at + long, end)
 
     def test_the_credit_can_be_read(self) -> None:
         shown = timeline.SHOTS["end-card"].frames - timeline.CREDIT_SHOWN

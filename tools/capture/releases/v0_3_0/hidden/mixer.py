@@ -32,9 +32,6 @@ class Bus:
         size = min(len(other.sound), len(self.sound) - first)
         self.sound[first:first + size] += other.sound[:size]
 
-    def silence_after(self, at: float) -> None:
-        self.sound[int(at * RATE):] = 0
-
     def fade_out(self, begin: float, end: float) -> None:
         first, last = int(begin * RATE), int(end * RATE)
         self.sound[first:last] *= np.linspace(1, 0, last - first)[:, None]

@@ -96,10 +96,10 @@ def bass(note: int, seconds: float) -> Sound:
     return np.tanh(2.2 * string) * closing(time, seconds) * 0.4 * np.exp(-time * 1.5)
 
 
-def pad(notes: tuple[int, ...], seconds: float) -> Sound:
+def pad(notes: tuple[int, ...], seconds: float, rise: float, fall: float) -> Sound:
     time = clock(seconds)
     voices = sum(saw(pitch(note) * bent, time, chance.random()) for note in notes for bent in (0.997, 1, 1.003))
-    return band(voices, 120, 1300) * 0.055 * np.minimum(1, time / 0.7) * np.minimum(1, (seconds - time) / 0.12)
+    return band(voices, 120, 1300) * 0.055 * np.minimum(1, time / rise) * np.minimum(1, (seconds - time) / fall)
 
 
 def bell(note: int, seconds: float = 1.6) -> Sound:
@@ -162,7 +162,7 @@ def fire(seconds: float) -> Sound:
         crackle = clock(0.012)
         snap = band(noise(crackle), 1500, 8000) * np.exp(-crackle * 500)
         heard[first:first + len(crackle)] += snap * chance.uniform(0.1, 0.5)
-    return heard * np.minimum(1, time * 2)
+    return heard * np.minimum(1, time * 2) * closing(time, seconds, 4)
 
 
 def broken(seconds: float) -> Sound:
