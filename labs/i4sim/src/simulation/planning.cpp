@@ -1,5 +1,6 @@
 #include "i4sim/simulation/detail/planning.h"
 #include "i4sim/simulation/detail/parking.h"
+#include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <algorithm>
@@ -603,7 +604,8 @@ bool Planning::plan(const Fleet &fleet, const PerTickSettings &motion, std::size
                             .shape = wide,
                             .max_expansions = planning_expansions,
                             .node_margins = node_margins_,
-                            .filter = others});
+                            .filter = others,
+                            .ties = route_ties(motion.settings)});
         if (!found)
             return false;
         plan.planned = true;
