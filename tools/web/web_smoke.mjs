@@ -440,9 +440,10 @@ async function compare_check(view) {
   const toolbar_cell = { x: 229, y: 3, width: 70, height: 18 };
   const width = Math.min(320, view.width - 16);
   const left = Math.min(toolbar_cell.x, Math.max(8, view.width - 8 - width));
-  const pitch = Math.min(Math.max((view.height - 134) / 7, 26), 38);
+  const choices = 6;
+  const pitch = Math.min(Math.max((view.height - 134) / choices, 26), 38);
   const row = (index) => ({ x: left + 12, y: 74 + pitch * index, width: width - 24, height: pitch - 4 });
-  const start_row = { x: left + 12, y: 74 + pitch * 7 + 4, width: width - 24, height: 36 };
+  const start_row = { x: left + 12, y: 74 + pitch * choices + 4, width: width - 24, height: 36 };
   const size = `${view.width}x${view.height}`;
   const checks = {};
   await after_frames(30);

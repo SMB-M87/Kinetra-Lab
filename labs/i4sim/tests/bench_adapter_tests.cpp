@@ -90,7 +90,6 @@ void check_same(const MotionRun &a, const MotionRun &b) {
 }
 
 constexpr std::uint32_t touching_seed = 2;
-constexpr std::uint64_t touching_ticks = 6000;
 MotionSettings touching_settings() {
     MotionSettings settings;
     settings.profile = SteeringProfile::original;
