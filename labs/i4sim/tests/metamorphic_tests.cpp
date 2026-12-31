@@ -421,10 +421,15 @@ struct MakeWayRun {
     bool cleared{};
 };
 
-MakeWayRun run_make_way(int quarters, const MotionSettings &motion) {
+MakeWayRun run_make_way(int quarters, const NumericsSettings &numerics) {
     const auto floor = lane_into_a_room();
     Simulation simulation(i4sim::test::transformed(floor, turned(quarters)));
     simulation.set_workload(false);
+    MotionSettings motion;
+    motion.profile = SteeringProfile::reciprocal;
+    motion.heatmap = false;
+    motion.make_way = true;
+    motion.numerics = numerics;
     simulation.configure_motion(motion);
     REQUIRE(simulation.move_to(
         0, i4sim::test::transformed_point({2300, 500}, floor.dimension, turned(quarters))));
@@ -442,32 +447,21 @@ MakeWayRun run_make_way(int quarters, const MotionSettings &motion) {
     });
     return result;
 }
-
-MakeWayRun run_make_way(int quarters, const NumericsSettings &numerics) {
-    MotionSettings motion;
-    motion.profile = SteeringProfile::reciprocal;
-    motion.heatmap = false;
-    motion.make_way = true;
-    motion.numerics = numerics;
-    return run_make_way(quarters, motion);
 }
 
-void check_same_side(const MakeWayRun &base, const MakeWayRun &other, int quarters) {
+TEST_CASE("with ties by travel a mover that another made way for passes a pillar on the turned side") {
     const auto dimension = lane_into_a_room().dimension;
+    const auto base = run_make_way(0, ties_by_travel);
+    const auto other = run_make_way(2, ties_by_travel);
     REQUIRE(base.cleared);
     REQUIRE(other.cleared);
     REQUIRE(other.centers.size() == base.centers.size());
     float farthest = 0;
     for (std::size_t i = 0; i < base.centers.size(); ++i)
-        farthest = std::max(
-            farthest, kinetra::distance(other.centers[i], i4sim::test::transformed_point(
-                                                              base.centers[i], dimension, turned(quarters))));
+        farthest = std::max(farthest,
+                            kinetra::distance(other.centers[i], i4sim::test::transformed_point(
+                                                                    base.centers[i], dimension, turned(2))));
     CHECK_MESSAGE(farthest < same_side_mm, "Farthest apart " << farthest << " mm");
-}
-}
-
-TEST_CASE("with ties by travel a mover that another made way for passes a pillar on the turned side") {
-    check_same_side(run_make_way(0, ties_by_travel), run_make_way(2, ties_by_travel), 2);
 }
 
 namespace {
@@ -920,10 +914,7 @@ struct YieldingRun {
     std::uint64_t contacts{};
 };
 
-YieldingRun run_on_the_graph(const Blueprint &floor, std::span<const std::optional<Vec2>> goals, int quarters,
-                             const NumericsSettings &numerics = ties_by_travel) {
-    Simulation simulation(i4sim::test::transformed(floor, turned(quarters)));
-    simulation.set_workload(false);
+MotionSettings on_the_graph(const NumericsSettings &numerics = ties_by_travel) {
     MotionSettings motion;
     motion.profile = SteeringProfile::reciprocal;
     motion.heatmap = false;
@@ -931,6 +922,13 @@ YieldingRun run_on_the_graph(const Blueprint &floor, std::span<const std::option
     motion.geometry.guaranteed_avoidance = true;
     motion.planning.wait_for_graph = true;
     motion.numerics = numerics;
+    return motion;
+}
+
+YieldingRun run_on_the_graph(const Blueprint &floor, std::span<const std::optional<Vec2>> goals, int quarters,
+                             const MotionSettings &motion = on_the_graph()) {
+    Simulation simulation(i4sim::test::transformed(floor, turned(quarters)));
+    simulation.set_workload(false);
     simulation.configure_motion(motion);
     for (std::size_t i = 0; i < goals.size(); ++i)
         if (goals[i])
@@ -965,14 +963,15 @@ float farthest_apart(const YieldingRun &base, const YieldingRun &other, const Bl
     return farthest;
 }
 
-YieldingRun check_yields_turn(const Blueprint &floor, std::span<const std::optional<Vec2>> goals) {
+YieldingRun check_yields_turn(const Blueprint &floor, std::span<const std::optional<Vec2>> goals,
+                              const MotionSettings &motion = on_the_graph()) {
     CAPTURE(floor.name);
-    const auto base = run_on_the_graph(floor, goals, 0);
+    const auto base = run_on_the_graph(floor, goals, 0, motion);
     CHECK(base.contacts == 0);
     CHECK(base.arrived == goals.size());
     for (const int quarters : {1, 2, 3}) {
         CAPTURE(quarters);
-        const auto other = run_on_the_graph(floor, goals, quarters);
+        const auto other = run_on_the_graph(floor, goals, quarters, motion);
         CHECK(other.contacts == 0);
         CHECK(other.arrived == base.arrived);
         for (std::size_t i = 0; i < goals.size(); ++i) {
@@ -1385,11 +1384,9 @@ TEST_CASE("with ties by travel lane scenarios of movers that drive by plans end 
 }
 
 TEST_CASE("with ties by travel a mover that drives by its plan passes a pillar on the turned side") {
-    const auto base = run_make_way(0, every_planning_switch());
-    for (const int quarters : {1, 2, 3}) {
-        CAPTURE(quarters);
-        check_same_side(base, run_make_way(quarters, every_planning_switch()), quarters);
-    }
+    const auto base =
+        check_yields_turn(lane_into_a_room(), Goals{Vec2{2300, 500}, std::nullopt}, every_planning_switch());
+    CHECK(base.made_way[1] > 0);
 }
 
 TEST_CASE(
