@@ -3,6 +3,7 @@
 #include "i4sim/simulation/detail/geometry.h"
 #include "i4sim/simulation/detail/make_way.h"
 #include "i4sim/simulation/detail/motion_step.h"
+#include "i4sim/simulation/detail/mover_steering.h"
 #include "i4sim/simulation/detail/predictive_passing.h"
 #include "i4sim/simulation/detail/production.h"
 #include "i4sim/simulation/detail/routing.h"
@@ -2825,6 +2826,47 @@ TEST_CASE("SAFETY STOP at the pair time of impact cuts a closing column the same
     }
     CHECK(forward->safety_stops() >= count - 1);
     CHECK(forward->collisions() == 0);
+}
+
+TEST_CASE(
+    "a trip beside a wall ends where the engine's guarantee stops a mover that is driven at that wall") {
+    MotionSettings guaranteed;
+    guaranteed.profile = SteeringProfile::reciprocal;
+    guaranteed.geometry.guaranteed_avoidance = true;
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2, cell{200, 200};
+    for (const int column : {1, 40, 390}) {
+        Blueprint hall;
+        hall.name = "a wall in a long hall";
+        hall.cell_size = cell;
+        hall.dimension = {cell.x * float(column + 2), cell.y * 3};
+        hall.mover_max_extent = 155;
+        const Vec2 wall = Vec2{float(column) + 0.5f, 1.5f} * cell.x;
+        hall.zones = {{"wall", wall - cell / 2, cell}};
+        for (const Vec2 side : {Vec2{-1, 0}, Vec2{1, 0}, Vec2{0, -1}, Vec2{0, 1}}) {
+            CAPTURE(column);
+            CAPTURE(side.x);
+            CAPTURE(side.y);
+            const Vec2 flush = wall + side * (cell.x / 2 + half.x);
+            hall.movers = {{"mover", Model::apm4220, flush + side * 20 - half}};
+            Simulation scene(hall);
+            scene.configure_motion(guaranteed);
+            MotionBench bench(scene);
+            auto &mover = bench.fleet.movers[0];
+            mover.lifecycle = MoverLifecycle::moving;
+            mover.route.follow({flush});
+            bench.fleet.yields.resize(1);
+            bench.fleet.yields[0].emplace().route.follow({flush - side * 10});
+            for (int tick = 0; tick < 400; ++tick)
+                bench.tick();
+            const float farthest = std::max(flush.x, flush.y);
+            const float float_steps = 4 * (std::nextafter(farthest, 2 * farthest) - farthest);
+            const Vec2 end = detail::trip_end(bench.floor, bench.motion, mover.body, flush);
+            const float stopped = dot(mover.body.position - flush, side), gap = dot(end - flush, side);
+            CHECK(mover.body.velocity == Vec2{});
+            CHECK(stopped >= gap - float_steps);
+            CHECK(stopped <= gap + float_steps);
+        }
+    }
 }
 
 TEST_CASE("SAFETY STOP keeps a mover a hair inside a neighbor on one axis out of it on the other") {
