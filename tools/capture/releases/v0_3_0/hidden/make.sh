@@ -30,6 +30,7 @@ prepare_tree() {
     git -C "$tree" apply "$releases/v0_2_0/director.patch"
     git -C "$tree" apply "$releases/v0_3_0/camera.patch"
     git -C "$tree" apply "$here/skater.patch"
+    git -C "$tree" apply "$here/clean.patch"
 }
 
 build_cameras() {
