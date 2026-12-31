@@ -39,7 +39,8 @@ An empty variant, `{}`, is Demo with its default settings. These fields change s
 | `ticksPerSecond` | 60 to 480 | 120 |
 | `motion` | Values of the avoidance: `responseTime`, `lookahead`, `clearance`, `separationRadius`, `separationWeight`, `horizon`, `passingBias` | Those of Demo |
 | `geometry` | `guaranteedAvoidance`, `exactPredicates`, `rotationalSweep` ([switches](Demo-tick#switches-for-experiments)) | All off |
-| `paths`, `flowFields`, `slotAssignment` | See [smoother paths and shared routes](Demo-tests-paths) | All off |
+| `paths` | `pathSmoothing`, `pathFollowing`, `flowFields`: [smoother paths and shared routes](Demo-tests-paths) | Off |
+| `paths` | `slotAssignment`: [formation slots](Demo-tests-paths#formation-slots) | On |
 
 ## Different runs of one scene
 
@@ -88,11 +89,11 @@ Four questions are asked one after the other. If the first shows a difference, t
 
 Contacts are counted by the number of times they begin, and not in seconds. Nearly every contact in Demo is a touch that lasts a single tick. With ticks half as long it would last half as many seconds, and look better without being so.
 
-Trips per minute differ enormously between scenes: thousands in Fleet, where a trip is a small step along with the formation, and tens in Doorway. So the *ratio* between two variants is taken per scene, and each scene weighs the same. Terrain has no trips and does not count here.
+Trips per minute differ enormously between scenes. So the *ratio* between two variants is taken per scene, and each scene weighs the same. Terrain has no trips and does not count here. In Fleet and Swarm the number says nothing: an agent there [drives along with its place](Demo-tests-paths#formation-slots) and makes hardly any trips.
 
 The error in the formations decides nothing, because only two scenes have one. The [verdict rule](Tools-bench#the-verdict-rule) says when a difference is real.
 
-**Latest result.** Legacy avoidance is *worse* than reciprocal, on the second question: 10.15 bumps per run against 2.30.
+**Latest result.** Legacy avoidance is *worse* than reciprocal, on the second question: 10.15 bumps per run against 2.30. That was measured with [formation slots](Demo-tests-paths#formation-slots) off.
 
 ## The files
 
@@ -106,7 +107,7 @@ The error in the formations decides nothing, because only two scenes have one. T
 | `paths.json`, `paths-methods.json` | [Smoother paths](Demo-tests-paths#smoother-paths): the choice, and all methods |
 | `verdict-motion*.json`, `motion-paths-tuning.json`, `tuning/motion-paths.json` | [Smoother paths and slots together](Demo-tests-paths#smoother-paths) as a new default, and the search for values to go with them |
 | `flow-fields-all.json`, `flow-fields-rally.json`, `flow-fields-bottleneck.json` | [Shared routes](Demo-tests-paths#flow-fields) |
-| `formation-slots.json` | [Assigned slots](Demo-tests-paths#formation-slots) |
+| `formation-slots.json` | [Formation slots](Demo-tests-paths#formation-slots), on against off |
 
 They are in [labs/demo/experiments](https://github.com/SMB-M87/Kinetra-Lab/tree/main/labs/demo/experiments). Files with `smoke` in the name are small versions that CTest runs.
 

@@ -228,6 +228,7 @@
 - [From order to product in i4sim](I4sim-production)
 - [How i4sim is built](I4sim-architecture)
 - [Changing i4sim](I4sim-changing)
+- [i4sim's rules in seconds](I4sim-changing-seconds)
 - [How i4sim differs from its original, and open points](I4sim-differences)
 
 <details>
@@ -452,6 +453,7 @@
 - [The v0.2.0 video](Tools-capture-releases-v0_2_0)
 - [The v0.3.0 video](Tools-capture-releases-v0_3_0)
 - [Filming the v0.3.0 video](Tools-capture-releases-v0_3_0-filming)
+- [The shots of the first v0.3.0 film](Tools-capture-releases-v0_3_0-filming-shots)
 - [Writing a script for the ear](Tools-capture-script)
 - [Kinetra, the narrator of the videos](Tools-capture-script-narrator)
 - [The benchmark script: ninety seconds](Tools-capture-script-benchmark)

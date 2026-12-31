@@ -27,7 +27,7 @@ Every card starts one graduate of the stored schools in a [sparse meadow](Evo-de
 
 **The line keeps that name.** If you rename the founder, the name above it changes, while the chronicle still tells of "Yara's line", as a family name would.
 
-**When the followed creature dies, the camera takes the oldest living grazer.** A founder dies of age within two minutes, and otherwise the story would end there. A click, a pan or a jump ends this.
+**When the followed creature dies, the camera takes the oldest living grazer.** A founder dies of age within two minutes, and otherwise the story would end there. A click on that same creature does not end this: it is how a new player finds FOOD, and otherwise the camera would soon stand over a body with the family gone from the screen. A click on another creature is a choice for that one, so the camera stays with it, also after its death. A click on the ground or a camp, a pan, a jump or another way of taking the camera ends it for good.
 
 **The ladder is a row of chips with times.** A ring around the creature fills until it splits, and the first child gets a mark. The ladder counts a rung at its first sign, by the same rule as the measuring tool, so the window shows the times of the [findings](Evo-findings-line).
 

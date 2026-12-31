@@ -41,7 +41,7 @@ The camera arrives just after the event, never before. A live window cannot know
 
 ## What a caption says
 
-The caption stands beside its subject with a thin line to it: "Dara has a child." or "The first fire here is lit." It appears once the camera has arrived, and goes after 20 seconds if no new scene has come by then.
+The caption stands beside its subject if it can, with a thin line to it: "Dara has a child." or "The first fire here is lit." It appears once the camera has arrived, and goes after 20 seconds if no new scene has come by then.
 
 Every word must be true of this run, also while the world goes on. That explains some careful wording:
 
@@ -50,7 +50,7 @@ Every word must be true of this run, also while the world goes on. That explains
 - **"Bo is caught by one of the hunters"** appears when several hunters ate at the same moment. The world [does not record which one](Evo-structure-stories#what-it-cannot-know) it was.
 - **A name is the one the creature had at that moment.** Who has none is "a grazer", "a hunter" or "a child".
 
-A caption keeps its place for the whole scene, since jumping text is hard to read. It moves only when a panel takes that place. If there is no free spot, it lies beneath the panels, where it hides least.
+A caption keeps its place for the whole scene, since jumping text is hard to read. It moves only when something else needs that place. When every spot beside the subject would cover a panel, such as the map on a phone, it goes to free room elsewhere in the window, and would sooner cover a name than a panel. Only when no such room is left does it lie beneath the panels, where it hides least.
 
 ## When nothing happens
 

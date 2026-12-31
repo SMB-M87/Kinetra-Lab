@@ -27,6 +27,7 @@ A picture in the documentation should show how the program looks today. When it 
 | Reframe a card in the launcher | `framing()` in `stills.cpp` |
 | Change a video's thumbnail | The version's own script, such as `releases/v0_2_0/thumbnail.py` |
 | Change how a name is pronounced | `PRONUNCIATIONS` in `speech.py` |
+| Tune Kinetra's voice, or compare another | Its settings in `voices/candidates.json`; then [listen again](Tools-capture-video#the-voice) |
 
 Then record what you changed and **look at it**. No test judges how a picture looks, so an ugly or unclear one passes every check. For a clip, look at the first and the last frame too, since it has to loop.
 
@@ -71,7 +72,7 @@ flowchart LR
 
 *Takeaway:* the scripts know the labs' buttons; everything below them only knows how to run a session and save a picture.
 
-In the source, `scenes/` holds the scripts and the two measurements of i4sim. `walkthrough/` operates the launcher for its clips and draws the pointer and the pressed keys over them. `speech.py` is the voice of the videos. The shell scripts beside them call the tool and turn its pictures into GIFs and videos.
+In the source, `scenes/` holds the scripts and the two measurements of i4sim. `walkthrough/` operates the launcher for its clips and draws the pointer and the pressed keys over them. `speech.py` is the plain voice of the videos, `kokoro_voice.py` the tuned one that a film can ask for, and `voices/` compares voices by ear. The shell scripts beside them call the tool and turn its pictures into GIFs and videos.
 
 ## Tests
 

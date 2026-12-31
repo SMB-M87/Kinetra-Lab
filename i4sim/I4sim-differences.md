@@ -64,6 +64,7 @@ Standing flush against a wall is not a contact. A wall is given a thickness of 0
 **What still depends on the length of a tick**
 
 - The waiting time under original and reciprocal steering, and the contacts of improved steering without the safety stop, still change a little when the steps get smaller ([convergence](https://github.com/SMB-M87/Kinetra-Lab/wiki/2026-11-30-i4sim-convergence-checks#open-points)). Reciprocal waits half as long at the default step as at finer ones, and why is only partly known.
+- The RVO experiment finishes no products at 100 steps per second and fewer, because its movers never come to rest at their goal ([why](I4sim-changing-seconds#when-a-step-is-longer-than-the-time)). The other three profiles work at every STEP the menu offers.
 
 **What depends on the direction of the floor**
 
