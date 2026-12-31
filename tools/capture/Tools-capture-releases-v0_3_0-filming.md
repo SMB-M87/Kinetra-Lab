@@ -1,6 +1,6 @@
 # Filming the v0.3.0 video
 
-Every shot of [the v0.3.0 video](Tools-capture-releases-v0_3_0) comes out of the program itself, so anybody can film it again. This page tells how one command makes the film, and what stops it when a line is no longer true. After that it covers the first film of this version and the loose shots.
+Every shot of [the v0.3.0 video](Tools-capture-releases-v0_3_0) comes out of the program itself, so anybody can film it again. This page tells how one command makes the film, and what stops it when a line is no longer true. The first film of this version and the loose shots follow.
 
 ## Table of contents
 
@@ -20,7 +20,7 @@ Every shot of [the v0.3.0 video](Tools-capture-releases-v0_3_0) comes out of the
 ## Two films in one folder
 
 - **The film, *What I hide from you*,** is made by `hidden/make.sh`.
-- **The first film,** the story of one family in Evo, is made by `film.sh`, which the *Video* workflow runs. [A page of its own](Tools-capture-releases-v0_3_0-filming-shots) has its world, its cut and its twelve shots.
+- **The first film,** the story of one family in Evo, is made by `film.sh`, which the *Video* workflow runs. [A page of its own](Tools-capture-releases-v0_3_0-filming-shots) has its world, its cut, its shots and how to change them.
 
 Both are in [the version's film folder](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/capture/releases/v0_3_0).
 
@@ -44,7 +44,7 @@ flowchart LR
     Sound --> Film
 ```
 
-*Takeaway:* one file holds the shots, the lines and the moments, and everything else reads it.
+*Takeaway:* one file holds the shots, lines and moments, and everything else reads it.
 
 - **It films only what is missing.** Delete a folder in `takes`, inside the work folder, to film that take again.
 - **It films the last commit.** The labs are built in a copy of the repository, `tree` in the work folder, and that copy is not refreshed. After a change to C++ or to a patch, commit, remove it with `git worktree remove --force ~/hidden/tree` and run the script again.
@@ -56,19 +56,21 @@ Each take is a scene of [the capture tool](Tools-capture-scenes) at 30 pictures 
 
 | Take | From | What is filmed |
 | --- | --- | --- |
-| `dive` | Evo, seed 54, at 29:14 | From the whole land down into creature 822 |
-| `four`, `five`, `take-six` | Skatepark, seed 1 | Tries 20, 21 and 59 of the riders' first minute |
+| `dive` | Evo, seed 54, at 29:07 | From the whole land down into creature 822, in one curve |
+| `four`, `five`, `take-six` | Skatepark, seed 1 | Tries 20, 21 and 59 of the riders' first minute. `four` ends before the head sinks into a step, and the film holds its last picture |
 | `other-jump` | The same minute, at 11.7 s | A ride of another rider |
 | `tile-…`, 33 of them | The same minute | Every fall, from beside the place where it ends |
 | `world-…`, six | All six labs | A glimpse of 0.7 s, with one slow push of the camera |
 | `wrong-guess` | Reversi against STRATEGIST, seed 42 | The game after seven moves |
-| `chase` | Dotio on HARD, seed 36, at 2:47 | One shot, from the bow to the player. The tool steers the player, who cannot die |
+| `chase` | Dotio on HARD, seed 36, at 2:47 | One shot, from the bow to the player. The tool steers the player, who can be hit only from picture 38 on, once time has slowed |
 | `closed-machine` | i4sim, seed 49, at 1:15 | The machine closes after six seconds, and both robots on their way turn round |
-| `hand` | Evo, seed 54, at 29:17 | 23 seconds without a cut: creature 822 again, its brain, its home, and what the hand does |
+| `hand` | Evo, seed 54, at 29:17 | 22 seconds without a cut: creature 822 again, its brain, its home, and what the hand does |
 | `left-alone` | The launcher | It stands still; the edit moves a little nearer |
 | `alone-…`, three | Evo, i4sim and Demo | A birth, a finished piece of work and a closing circle, 1.5 s each, without any input |
 
 **Slow motion is the game's own clock, run slower.** The picture is then drawn between two ticks, as in the game, so it moves on evenly.
+
+**Evo is filmed in [calm mode](Shared-look#calm-mode).** At night the light round a fire switches every six ticks, like a fault. Calm mode holds it still and changes nothing else.
 
 Two patches of its own are put on the copy only, never on the labs. `skater.patch` writes down what the riders rehearse and plays one try back, from a camera of its own. `clean.patch` takes the names, rings and plates out of Evo's picture, and the names off i4sim's floor. A capture has no mouse pointer, so the film draws one where the take says it was. It also draws the dots between the hand and a creature that is taken up, because the game moves it in one tick.
 
@@ -79,7 +81,7 @@ Two patches of its own are put on the copy only, never on the labs. `skater.patc
 - **A take** with more or fewer pictures than the timeline asks for.
 - **The voice:** a line that takes longer than planned, or lies less than 12 dB above the other sound.
 
-Tests check the rest. `test_hidden_film.py` reads the timeline: each line falls inside its shot, cuts fall on the beat, and the numbers that are said are those that are shown. `film_takes_tests.cpp` plays Reversi, Dotio and i4sim without a window and counts what the lines say. `film_motion_tests.cpp` needs a `graphics` build. It films the takes, and checks the dive, the birth and every line about Evo's creature in the pictures over which it is spoken. Run them after a change to a lab.
+Tests check the rest. `test_hidden_film.py` reads the timeline: each line falls inside its shot, cuts fall on the beat, and the numbers that are said are those that are shown. `film_takes_tests.cpp` plays Reversi, Dotio and i4sim without a window and counts what the lines say. `film_motion_tests.cpp` needs a `graphics` build. It films the takes, and checks the dive, the firelight, the birth and every line about Evo's creature in the pictures over which it is spoken. Run them after a change to a lab.
 
 ## Change the film
 
@@ -92,17 +94,15 @@ Tests check the rest. `test_hidden_film.py` reads the timeline: each line falls 
 
 ## The loose shots
 
-These shots have a script today and can be filmed at once. Neither film has them. `stream`, `two` and the five of Reversi are [shorts](Tools-capture-shorts-v0_3_0); `energy` has no place yet.
+These shots can be filmed at once, those of Evo with [shoot.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/shoot.sh). Neither film has them. `stream`, `two` and the five of Reversi are [shorts](Tools-capture-shorts-v0_3_0); `energy` has no place yet.
 
 **`two`: a child of two parents, an option.** Grazer 69 and grazer 80 stand near a fire, and grazer 94 is born from both. It needs `--bonds`, which only `kinetra_evo` has, not the version you download. Both parents look like everybody else: ring them, or nobody sees who they are.
 
-**`stream`: a group flows around a rock.** Creatures have bodies now, by default: they walk or row, lean into a turn and swing their tails. The shot shows that at a quarter of the normal speed. Twelve creatures are on the move beside a rock when it starts, and they pass it on both sides, while the camera hangs over the rock and slowly moves away. Sixteen seconds of film are four seconds in the world. The world is seed 145, stored after 234 seconds.
+**`stream`: a group flows around a rock.** Creatures have bodies now, by default: they walk or row, lean into a turn and swing their tails. The shot shows that at a quarter of the normal speed. Twelve creatures are on the move beside a rock when it starts, and they pass it on both sides, while the camera hangs over the rock and slowly moves away. The world is seed 145, stored after 234 seconds.
 
-**`energy`: where the energy goes.** In a world with `--ecology flow`, energy moves from light to plants, from plants to grazers and from grazers to hunters. A panel sums that up once a minute. The shot follows a hunter while such a minute ends and the panel turns over. It runs at four times the normal speed and slows down toward that moment. Twenty seconds of film are about 63 seconds in the world. The world is founded as the released one is, on seed 25 with hunters, and stored after 480 seconds. On many other seeds the hunters catch nothing in that minute. That way of counting energy is an option, off by default.
+**`energy`: where the energy goes.** In a world with `--ecology flow`, energy moves from light to plants, from plants to grazers and from grazers to hunters. A panel sums that up once a minute. The shot follows a hunter while such a minute ends and the panel turns over. It runs at four times the normal speed and slows down toward that moment. The world is founded as the released one is, on seed 25 with hunters, and stored after 480 seconds. On many other seeds the hunters catch nothing in that minute. Counting energy that way is an option.
 
 **The `energy` shot has to be repaired first.** The statistics now open as a sheet over the lower part of the window and hide the hunter, and the panel fills only from frame 511 of 601.
-
-Both are described in [shoot.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/shoot.sh).
 
 **Five shots of [Reversi](Reversi)**, the board game that is new in this version. They have a script of their own, [reversi.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/reversi.sh), because [the capture tool](Tools-capture-scenes#a-player-for-reversi) films them and Evo's camera is not needed:
 
@@ -146,7 +146,7 @@ tools/capture/releases/v0_3_0/footage.sh build-graphics .docs/v0.3.0 stream     
 tools/capture/releases/v0_3_0/reversi.sh build-graphics .docs/v0.3.0 take-back   # a shot of Reversi
 ```
 
-Without a name, each films all of its shots. `footage.sh` refuses a name it does not know before it films anything, and lists the shots there are. Every shot becomes a video of 1920 by 1080 at 30 pictures per second. One of Evo also gets a file with data for every picture, such as `stream.jsonl`. `fifty` needs the font Inter and Pillow, a Python package; name a Python that has it in `KINETRA_FILM_PYTHON`. If either is missing, `footage.sh` says so before it films. The film stays out of Git.
+Without a name, each films all of its shots. `footage.sh` refuses a name it does not know before it films anything, and lists the shots there are. Every shot becomes a video of 1920 by 1080 at 30 pictures per second. One of Evo also gets a file with data for every picture, such as `stream.jsonl`. `fifty` needs the font Inter and Pillow, a Python package; name a Python that has it in `KINETRA_FILM_PYTHON`.
 
 The camera is the one of [the v0.2.0 video](Tools-capture-releases-v0_2_0#how-it-works) with [its own keys](Tools-capture-releases-v0_3_0-filming-shots#the-cameras-own-keys) on top. The script adds both patches to Evo, films, and takes them out again.
 
@@ -156,7 +156,7 @@ The worlds of the first film grow from creatures that were taught in Evo's schoo
 
 So before filming, `footage.sh` runs checks that live the worlds without a window. Most follow the film's story: Ina's four children, the first night, the stone over the ford, the village, the sixth night, the grazer that the hand moves and the fire that its flood puts out, the fifty-seven, and the line that dies out. They read the takes from `shoot.sh` and see whether each event falls in the pictures that show it. Two more do the same for `stream` and `energy`. If one fails, nothing is filmed, and you are told to pick the scene again.
 
-CI never runs these checks, not even on `main`. They judge a scene, not the code. The [impact table](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/verify/impact.md) names them only for a change to a version's folder or to the checks themselves. To run them by hand, in a `graphics` build, where they take less than a minute (in a `dev` build several minutes):
+CI never runs these checks: they judge a scene, not the code. The [impact table](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/verify/impact.md) names them only for a change to a version's folder or to the checks themselves. To run them by hand, in a `graphics` build, where they take less than a minute (in a `dev` build several minutes):
 
 ```sh
 cmake --build --preset graphics --target kinetra_evo
@@ -172,8 +172,6 @@ They prove what happens and when, not where it is on the screen. Only looking do
 | Film the stream elsewhere | Its `world` line and the place, `at`, in its `take`; then run `kinetra_capture_release_stream`. Choose a moment that also holds a few seconds earlier and later, at a rock far from the walls, or the picture shows a black strip outside the world |
 | Pick the energy scene again | Its `world` line; then run `kinetra_capture_release_energy` |
 | Change a shot of Reversi | Its list of beats in [reversi.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/src/scenes/reversi.cpp) |
-
-What to change for the first film is on [the page of its shots](Tools-capture-releases-v0_3_0-filming-shots#change-the-first-film).
 
 ## Invariants
 
