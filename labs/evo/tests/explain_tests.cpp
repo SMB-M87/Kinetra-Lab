@@ -1910,6 +1910,82 @@ TEST_CASE("one line shows its founder by the seed's name in its first frame, and
     CHECK(shows(*session, "evo.hud.chronicle"));
 }
 
+namespace {
+void check_founder_clicked(kinetra::MouseButton button, bool chooses) {
+    auto session = evo::create_session(
+        1, evo::graduate_founders(evo::stored_schools()), evo::regions_settings(evo::Region::meadow),
+        std::make_shared<kinetra_lab::GuideMemory>(), evo::stored_open_world_hunter());
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera, 1);
+    REQUIRE(application.selected());
+    REQUIRE(application.selected_name() == "YARA");
+    const auto founder = application.selected()->id;
+    input.move_to(camera.world_to_screen(application.drawn(*application.selected()).position)).click(button);
+    run(*session, input, camera, 1);
+    REQUIRE(hand_open(*session));
+    CHECK((application.chosen() != nullptr) == chooses);
+    while (application.selected() && application.selected()->id == founder &&
+           application.world().seconds() < 120)
+        application.advance(1, {}, camera);
+    REQUIRE(application.selected());
+    CHECK(application.selected()->id != founder);
+    CHECK(application.chosen() == nullptr);
+    while (application.world().seconds() < 120)
+        application.advance(1, {}, camera);
+    REQUIRE(application.selected());
+    CHECK(application.selected_name() == "MIRA");
+    CHECK(application.camera_locked());
+    CHECK(camera.position == application.drawn(*application.selected()).position);
+    run(*session, input, camera, 1);
+    CHECK_FALSE(hand_open(*session));
+}
+}
+
+TEST_CASE("a left click on YARA in the launcher's ONE LINE opens her menu and chooses her, and after two "
+          "minutes the camera is with MIRA (#1885)") {
+    check_founder_clicked(kinetra::MouseButton::left, true);
+}
+
+TEST_CASE("a right click on YARA in the launcher's ONE LINE opens her menu and chooses nobody, and after two "
+          "minutes the camera is with MIRA (#1885)") {
+    check_founder_clicked(kinetra::MouseButton::right, false);
+}
+
+TEST_CASE("a player who clicks YARA, drops FOOD from her menu and closes it with a click beside it keeps the "
+          "camera passing on (#1885)") {
+    auto session = evo::create_session(
+        1, evo::graduate_founders(evo::stored_schools()), evo::regions_settings(evo::Region::meadow),
+        std::make_shared<kinetra_lab::GuideMemory>(), evo::stored_open_world_hunter());
+    auto &application = session->application();
+    auto camera = window();
+    SyntheticInput input;
+    input.move_to(rest);
+    run(*session, input, camera, 1);
+    REQUIRE(application.selected());
+    const auto founder = application.selected()->id;
+    input.move_to(camera.world_to_screen(application.drawn(*application.selected()).position)).click();
+    run(*session, input, camera, 1);
+    REQUIRE(hand_open(*session));
+    press_line(*session, input, camera, "evo.hand.food");
+    CHECK(application.world().tally().scattered > 0);
+    REQUIRE(hand_open(*session));
+    input.move_to(rest).click();
+    run(*session, input, camera, 1);
+    CHECK_FALSE(hand_open(*session));
+    REQUIRE(application.chosen());
+    REQUIRE(application.chosen()->id == founder);
+    while (application.selected() && application.selected()->id == founder &&
+           application.world().seconds() < 120)
+        application.advance(1, {}, camera);
+    REQUIRE(application.selected());
+    CHECK(application.selected()->id != founder);
+    CHECK(application.following_line());
+    CHECK(application.camera_locked());
+}
+
 TEST_CASE("one line explains its first child's mark, and LAB opens the panel of whom it shows"
           " (#1202)") {
     auto session =

@@ -242,7 +242,8 @@ void Application::glide_to(ZoomLevel level, const kinetra::Camera2D &camera) {
         camera_locked_ = true;
         next.to = creature_zoom(settings, *creature, camera.viewport);
     } else {
-        camera_locked_ = following_line_ = false;
+        camera_locked_ = false;
+        line_camera_ = LineCamera::released;
         next.to = level == ZoomLevel::world    ? world_zoom(camera.viewport)
                   : level == ZoomLevel::region ? region_zoom
                                                : camp_zoom(settings, camera.viewport);
@@ -348,7 +349,7 @@ void Application::rename_selected(std::string_view text) {
 void Application::follow(std::uint32_t id) {
     give_camera_back();
     level_glide_.reset();
-    following_line_ = false;
+    line_camera_ = LineCamera::released;
     panel_open_ = true;
     selected_.reset();
     for (const auto &creature : world_.creatures())
@@ -378,7 +379,7 @@ void Application::take_up_line(kinetra::Camera2D &camera) {
     leaver_.observe(world_);
     if (!documentary_) {
         follow(founder.id);
-        following_line_ = true;
+        line_camera_ = LineCamera::shows;
     }
     line_name_ = evo::line_name(seed_);
     names_.insert_or_assign(founder.id, std::string(line_name_));
@@ -401,18 +402,19 @@ void Application::find_first_child() {
 void Application::follow_line() {
     if (!line_taken_)
         return;
-    if (!following_line_ || selected())
+    if (line_camera_ == LineCamera::released || selected())
         return;
     const Creature *oldest = nullptr;
     for (const auto &creature : world_.creatures())
         if (creature.role == Role::grazer && (!oldest || creature.age > oldest->age))
             oldest = &creature;
     if (!oldest) {
-        following_line_ = false;
+        line_camera_ = LineCamera::released;
         return;
     }
     selected_ = oldest->id;
     camera_locked_ = true;
+    line_camera_ = LineCamera::shows;
     if (!names_.contains(oldest->id)) {
         const auto round = hand_overs_ / hand_over_names.size();
         std::string name(hand_over_names[hand_overs_ % hand_over_names.size()]);
@@ -438,7 +440,9 @@ Application::creature_near(kinetra::Vec2 point, const std::function<bool(const C
 }
 
 void Application::choose(Choice choice) {
-    following_line_ = false;
+    const bool same = choice.creature && choice.creature == selected_;
+    const bool passes_on = same && line_camera_ != LineCamera::released;
+    line_camera_ = passes_on ? LineCamera::chosen : LineCamera::released;
     panel_open_ = true;
     selected_ = choice.creature;
     camera_locked_ = selected_.has_value();
@@ -509,7 +513,7 @@ void Application::begin(World begun, std::uint32_t seed) {
     run_end_.reset();
     line_taken_ = false;
     line_name_ = {};
-    following_line_ = false;
+    line_camera_ = LineCamera::released;
     first_child_.reset();
     hand_overs_ = 0;
     trail_starts_.clear();
@@ -687,8 +691,9 @@ void Application::set_documentary(bool on) {
     begin_documentary();
     level_glide_.reset();
     if (on) {
-        if (following_line_)
+        if (following_line())
             clear_selection();
+        line_camera_ = LineCamera::released;
         camera_locked_ = return_to_overview_ = false;
     }
     if (executed)
@@ -785,7 +790,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
     const bool was_locked = camera_locked_;
     if (commands.pan != kinetra::Vec2{} || commands.drag != kinetra::Vec2{}) {
         camera_locked_ = false;
-        following_line_ = false;
+        line_camera_ = LineCamera::released;
         return_to_overview_ = false;
     }
     camera.position +=
@@ -794,7 +799,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         camera.position += dragged_floor(camera, commands);
     if (const auto target = jump_target(commands)) {
         camera_locked_ = false;
-        following_line_ = false;
+        line_camera_ = LineCamera::released;
         return_to_overview_ = false;
         camera.position = *target;
     }
@@ -808,7 +813,7 @@ void Application::advance(double elapsed, const Commands &commands, kinetra::Cam
         touch(commands.hand->tool, commands.hand->point, commands.hand->creature);
     if (commands.toggle_camera_lock && selected_) {
         camera_locked_ = !camera_locked_;
-        following_line_ = false;
+        line_camera_ = LineCamera::released;
     }
     if (camera_locked_ && !was_locked)
         return_to_overview_ = from_overview;
