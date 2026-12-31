@@ -6,8 +6,8 @@ from . import timeline
 from .footage import picture_of, places
 from .motion import eased
 from .opening import signature, title_ground, title_words
-from .paint import (BLACK_FACE, BOLD_FACE, INK, RED, YELLOW, arc_of_dots, as_seen, blank, font, grade, hidden, pointer, popped,
-                    rejected, ringed, shout, sign, viewfinder, write, zoom)
+from .paint import (BLACK_FACE, BOLD_FACE, INK, RED, WHITE, YELLOW, arc_of_dots, as_seen, blank, font, grade, hidden, pointer,
+                    popped, rejected, ringed, shout, sign, viewfinder, write, zoom)
 from .timeline import HEIGHT, LINES, RATE, SHOTS, START, WIDTH, Shot
 
 LIST_LEFT, LIST_RIGHT, LIST_TOP = 1548, 1888, 96
@@ -107,12 +107,12 @@ def closed(shot: Shot, age: int) -> Image.Image:
     return image
 
 
-def on_its_word(image: Image.Image, picture: int, key: str, file: str) -> None:
+def on_its_word(image: Image.Image, picture: int, key: str, file: str, colour=YELLOW) -> None:
     line = LINE[key]
     age, length = picture - SPOKEN_AT[key], round(line.seconds * RATE)
     place = places("hand", file)[picture]
     if age >= 0 and place[0] >= 0:
-        ringed(image, place, 62, popped(age, 0.5), eased((length - age) / 8))
+        ringed(image, place, 62, popped(age, 0.5), eased((length - age) / 8), colour)
 
 
 def this_one(image: Image.Image, picture: int) -> None:
@@ -145,7 +145,7 @@ def hand(shot: Shot, age: int) -> Image.Image:
     picture = shot.begin + age
     image = as_seen(picture_of(shot, age), eased((picture - timeline.FOOD_GIVEN) / WARMS))
     on_its_word(image, picture, "hungry", "hunger.txt")
-    on_its_word(image, picture, "others-call", "caller.txt")
+    on_its_word(image, picture, "others-call", "caller.txt", WHITE)
     home = picture - SPOKEN_AT["its-home"]
     if 0 <= home < timeline.HAND_OPENS - SPOKEN_AT["its-home"]:
         shout(image, "ITS HOME", home, HOME_NAMED, 84)

@@ -123,12 +123,13 @@ def pointer(image: Image.Image, tip: tuple[float, float]) -> None:
     draw.line([*points, points[0]], fill=INK, width=4, joint="curve")
 
 
-def ringed(image: Image.Image, place: tuple[float, float], radius: float, by: float, seen: float) -> None:
+def ringed(image: Image.Image, place: tuple[float, float], radius: float, by: float, seen: float,
+           colour=YELLOW) -> None:
     if seen <= 0:
         return
     layer = Image.new("RGBA", SIZE, (0, 0, 0, 0))
     around = (place[0] - radius * by, place[1] - radius * by, place[0] + radius * by, place[1] + radius * by)
-    ImageDraw.Draw(layer).ellipse(around, outline=(*YELLOW, round(255 * min(1, seen))), width=7)
+    ImageDraw.Draw(layer).ellipse(around, outline=(*colour, round(255 * min(1, seen))), width=7)
     image.paste(layer, (0, 0), layer)
 
 
