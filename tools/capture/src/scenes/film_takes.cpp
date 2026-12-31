@@ -40,7 +40,8 @@ void dive(Stage &stage) {
     stage.film();
     Land land = Dive::begun();
     stage.record_drawn(Dive::pictures, [&](int frame) {
-        step_frame(land);
+        for (int step = 0; step < Stage::film_steps_per_frame; ++step)
+            land.step(Dive::speed(frame));
         land.draw(stage.runtime(), Dive::seen_in(land, Dive::share(frame)));
     });
 }

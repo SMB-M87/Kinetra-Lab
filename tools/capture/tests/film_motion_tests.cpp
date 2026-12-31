@@ -3,6 +3,8 @@
 #include "evo/hand.h"
 #include "evo/inspection.h"
 #include "evo/presentation/brain_graph.h"
+#include "evo/presentation/brain_in_place.h"
+#include "evo/presentation/session.h"
 #include "kinetra_lab/testing/temporary_path.h"
 
 #include <kinetra/runtime/engine.h>
@@ -19,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -169,18 +172,30 @@ TEST_CASE(
     CHECK(working >= 5);
 }
 
-TEST_CASE("the film's dive goes one way at one smooth pace, while the creature it lands on walks about near "
+TEST_CASE("the film's dive goes one way at one smooth pace, while the creature it lands on comes to rest in "
           "the middle of the picture (#644)") {
     using capture::Dive;
     using kinetra::Vec2;
-    constexpr int creature_is_large = 60, lands = 130;
+    constexpr int creature_is_large = 60, lands = 130, last_second_and_a_bit = 118, last_pictures = 146;
+    constexpr float one_way = 2;
     capture::Land land = Dive::begun();
-    std::optional<Vec2> middle, pace;
+    std::optional<Vec2> middle, pace, disc;
+    float most_left = std::numeric_limits<float>::infinity(), highest = most_left;
     for (int picture = 0; picture < Dive::pictures; ++picture) {
         CAPTURE(picture);
         for (int step = 0; step < capture::Stage::film_steps_per_frame; ++step)
-            land.step();
+            land.step(Dive::speed(picture));
         const auto seen = Dive::seen_in(land, Dive::share(picture));
+        land.look(seen, Dive::larger);
+        const Vec2 brain = land.in_the_picture(
+            land.shown_at(), evo::creature_rise(land.creature(), land.world().settings()).body.top());
+        CHECK(brain.x < most_left + one_way);
+        CHECK(brain.y < highest + one_way);
+        most_left = std::min(most_left, brain.x);
+        highest = std::min(highest, brain.y);
+        if (disc && picture >= last_second_and_a_bit)
+            CHECK(kinetra::distance(brain, *disc) < (picture < last_pictures ? 4 : 1));
+        disc = brain;
         const float pixels = land.camera(seen).pixels_per_unit * Dive::larger;
         const float beside = kinetra::distance(land.shown_at(), Dive::lands_on) * pixels;
         if (picture >= creature_is_large)

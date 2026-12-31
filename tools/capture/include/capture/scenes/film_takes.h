@@ -187,18 +187,24 @@ class Land {
 
 struct Dive {
     static constexpr double lead_seconds = 1746;
-    static constexpr int ticks_more = 42;
+    static constexpr int ticks_more = 154;
     static constexpr std::uint32_t creature = 822;
     static constexpr float larger = 5;
     static constexpr WorldStaging whole_land{Land::view, {-15, 2}, 90};
     static constexpr float how_deep = 5.05f;
-    static constexpr kinetra::Vec2 lands_on{15.87f, -8.425f};
-    static constexpr int pictures = 154, begun_before = 26, lands_at = 146;
+    static constexpr kinetra::Vec2 lands_on{15.82f, -8.418f};
+    static constexpr double slowest = 0.2;
+    static constexpr int pictures = 154, begun_before = 26, lands_at = 146, slows_from = 30, slowest_in = 100;
 
     static Land begun();
     static float share(int picture) {
         return kinetra::smoothstep(static_cast<float>(picture + begun_before) /
                                    static_cast<float>(lands_at + begun_before));
+    }
+    static double speed(int picture) {
+        return 1 - (1 - slowest) *
+                       static_cast<double>(kinetra::smoothstep(static_cast<float>(picture - slows_from) /
+                                                               static_cast<float>(slowest_in - slows_from)));
     }
     static WorldStaging seen_in(const Land &land, float share) {
         return land.on_the_way_in(whole_land, share, how_deep, lands_on);
