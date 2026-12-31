@@ -612,6 +612,7 @@ TEST_CASE("a creature right under the pointer goes before a name around it (#615
     for (const auto viewport : {Vec2{390, 844}, Vec2{1280, 800}}) {
         CAPTURE(viewport.x);
         Play play(with_lines({"YARA", "Zed", "SAMI", "KAI"}, graduate()), viewport);
+        play.session->run_every_due_tick();
         auto &application = play.application();
         const auto stranger = [&]() -> std::optional<std::uint32_t> {
             const kinetra::SceneCamera eye{play.camera, {}};

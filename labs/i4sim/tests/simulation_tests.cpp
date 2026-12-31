@@ -6321,6 +6321,125 @@ TEST_CASE("a mover crosses the floor in about the same simulated time at twice t
     CHECK(fine_time == doctest::Approx(coarse_time).epsilon(0.05));
 }
 
+TEST_CASE("a linear relaxation lasts its response time, and at least one step") {
+    for (const unsigned rate : {200U, 400U, 3200U}) {
+        CAPTURE(rate);
+        MotionSettings motion;
+        motion.steps_per_second = rate;
+        const auto step = per_tick_settings(motion);
+        CHECK(step.linear_response_time() == step.response_time);
+    }
+    for (const unsigned rate : {25U, 50U, 100U, 150U}) {
+        CAPTURE(rate);
+        MotionSettings motion;
+        motion.steps_per_second = rate;
+        const auto step = per_tick_settings(motion);
+        CHECK(step.response_time < 1.0f);
+        CHECK(step.linear_response_time() == 1.0f);
+    }
+}
+
+namespace {
+MotionSettings profile_defaults(SteeringProfile profile) {
+    MotionSettings motion;
+    motion.profile = profile;
+    return motion;
+}
+
+MotionSettings guaranteed_reciprocal() {
+    auto motion = profile_defaults(SteeringProfile::reciprocal);
+    motion.geometry.guaranteed_avoidance = true;
+    return motion;
+}
+
+MotionSettings guaranteed_and_planned() {
+    auto motion = guaranteed_reciprocal();
+    motion.heatmap = false;
+    motion.parking_traffic = motion.make_way = motion.departure_check = true;
+    motion.numerics.route_ties_by_travel = true;
+    motion.planning.wait_for_graph = motion.planning.detour_clearance = true;
+    motion.planning.assignment = WorkAssignment::together;
+    motion.planning.reservations = motion.planning.demand_parking = true;
+    return motion;
+}
+
+double lone_trip_seconds(MotionSettings motion, unsigned steps_per_second) {
+    constexpr double given_up = 40;
+    constexpr Vec2 goal{1500, 900};
+    auto floor = fixture();
+    floor.producers.clear();
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    motion.steps_per_second = steps_per_second;
+    simulation.configure_motion(motion);
+    REQUIRE(simulation.move_to(0, goal));
+    simulation.run();
+    while (simulation.fleet().movers[0].moving() && simulation.time() < given_up)
+        simulation.tick();
+    CHECK_FALSE(simulation.fleet().movers[0].moving());
+    CHECK(simulation.fleet().movers[0].body.position == goal);
+    CHECK(simulation.fleet().movers[0].body.velocity == Vec2{});
+    return simulation.time();
+}
+
+std::uint64_t products_of_a_factory(MotionSettings motion, unsigned steps_per_second) {
+    constexpr unsigned seconds = 120;
+    Simulation simulation(load_blueprint(default_blueprint_directory() / "1680x960+.json"), 1);
+    motion.steps_per_second = steps_per_second;
+    simulation.configure_motion(motion);
+    simulation.run();
+    for (unsigned tick = 0; tick < seconds * steps_per_second; ++tick)
+        simulation.tick();
+    CHECK(simulation.motion().collisions() == 0);
+    return simulation.production().completed();
+}
+
+struct CoarseStep {
+    unsigned rate;
+    std::uint64_t exact_trip_ticks, exact_products;
+};
+constexpr CoarseStep coarse_steps[] = {{25, 67, 7}, {50, 108, 8}, {100, 219, 8}};
+
+void check_factory_at_coarse_steps(const MotionSettings &motion) {
+    for (const auto &[rate, exact_trip_ticks, exact_products] : coarse_steps) {
+        CAPTURE(rate);
+        const auto products = products_of_a_factory(motion, rate);
+        CAPTURE(exact_products);
+        CHECK(products > 0);
+        CHECK(2 * products >= exact_products);
+    }
+}
+}
+
+TEST_CASE(
+    "a lone mover comes to rest in the middle of a cell at coarse steps, as soon as one relaxed exactly") {
+    const std::pair<std::string, MotionSettings> motions[] = {
+        {"reciprocal", profile_defaults(SteeringProfile::reciprocal)},
+        {"original", profile_defaults(SteeringProfile::original)},
+        {"reciprocal with the guarantee", guaranteed_reciprocal()},
+        {"reciprocal with the guarantee and planning", guaranteed_and_planned()}};
+    for (const auto &[rate, exact_trip_ticks, exact_products] : coarse_steps) {
+        CAPTURE(rate);
+        const double exact = double(exact_trip_ticks) / rate;
+        for (const auto &[name, motion] : motions) {
+            CAPTURE(name);
+            CHECK(lone_trip_seconds(motion, rate) == doctest::Approx(exact).epsilon(0.05));
+        }
+    }
+}
+
+TEST_CASE("a factory makes products at 25, 50 and 100 steps per second under Reciprocal") {
+    check_factory_at_coarse_steps(profile_defaults(SteeringProfile::reciprocal));
+}
+
+TEST_CASE("a factory makes products at 25, 50 and 100 steps per second under Original") {
+    check_factory_at_coarse_steps(profile_defaults(SteeringProfile::original));
+}
+
+TEST_CASE("a factory makes products at 25, 50 and 100 steps per second under the guarantee with planning") {
+    check_factory_at_coarse_steps(guaranteed_and_planned());
+}
+
 TEST_CASE("a change of step while running keeps each mover's speed and adds up the time") {
     auto b = fixture();
     b.producers.clear();

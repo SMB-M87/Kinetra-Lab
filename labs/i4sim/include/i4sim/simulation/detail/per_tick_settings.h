@@ -30,6 +30,7 @@ struct PerTickSettings {
         result.tolerances = tolerances();
         return result;
     }
+    float linear_response_time() const;
     float same_point(Vec2 a, Vec2 b) const;
     std::uint64_t obstruction{}, replan{}, stall{}, route_recovery_backoff{}, departure_wait{},
         corridor_retry{}, passing_retry{}, passing_timeout{}, passing_resume{}, passing_sample{},

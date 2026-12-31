@@ -129,7 +129,7 @@ MoverSteering::Steered MoverSteering::steer(std::size_t index, Mover &m, const S
                       .prediction_steps = int(std::ceil(motion.horizon)),
                       .prediction_step = 1,
                       .safety_multiplier = 1.025f,
-                      .response_time = motion.response_time,
+                      .response_time = motion.linear_response_time(),
                       .push_acceleration = motion.push_acceleration,
                       .push_range = motion.scaled(PrioritySteering{}.push_range),
                       .push_normal_distance = motion.scaled(PrioritySteering{}.push_normal_distance),
@@ -275,7 +275,7 @@ Steering seek_settings(const PerTickSettings &motion, bool arrival, float arriva
     Steering settings;
     settings.max_speed = motion.speed;
     settings.max_acceleration = motion.acceleration_limit;
-    settings.response_time = motion.response_time;
+    settings.response_time = motion.linear_response_time();
     settings.relaxation = kinetra::Relaxation::linear;
     settings.step = 1;
     settings.slow_radius = arrival ? arrival_radius : motion.scaled(3);

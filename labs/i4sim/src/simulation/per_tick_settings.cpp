@@ -68,6 +68,10 @@ PerTickSettings per_tick_settings(const MotionSettings &settings, float length_s
             .generation = steps(generation_seconds)};
 }
 
+float PerTickSettings::linear_response_time() const {
+    return std::max(response_time, 1.0f);
+}
+
 float PerTickSettings::same_point(Vec2 a, Vec2 b) const {
     const float magnitude = std::max({std::abs(a.x), std::abs(a.y), std::abs(b.x), std::abs(b.y)});
     return kinetra::rounding_guard(same_point_epsilons, magnitude);
