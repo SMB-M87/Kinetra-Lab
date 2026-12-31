@@ -9,6 +9,9 @@
 
 namespace capture {
 namespace {
+constexpr kinetra::Vec2 two_by_two{960, 1080};
+constexpr float larger = 1.5f;
+
 kinetra::AttractMode launcher_attract() {
     const auto options = capture_options();
     return kinetra::AttractMode(launcher::attract(options, launcher::applications(options)));
@@ -39,9 +42,15 @@ void LeftAlone::wait_for(std::size_t scene) {
 
 void LeftAlone::draw(kinetra::Runtime &runtime) {
     viewport_ = runtime.camera.viewport;
-    if (attract_.session())
+    if (attract_.session()) {
         attract_.draw(runtime);
-    else
-        menu_.draw(runtime);
+        return;
+    }
+    kinetra::Camera2D narrow;
+    narrow.viewport = two_by_two;
+    const kinetra::Vec2 size = two_by_two * larger;
+    runtime.begin();
+    runtime.draw_into({(viewport_ - size) / 2, size}, narrow, [&] { menu_.draw(runtime); });
+    runtime.end();
 }
 }

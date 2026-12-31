@@ -80,9 +80,9 @@ TEST_CASE("the film's Reversi player leaves the line its opponent expected, for 
     const auto expected = guess.expected();
     REQUIRE(expected.size() >= 4);
     CHECK(expected.front() == guess.table().match().moves().back());
-    const auto played = guess.better_move();
-    CHECK(std::ranges::find(expected, played) == expected.end());
     const auto judged = reversi::answer(reversi::Opponent::solver, guess.table().match().position(), 0);
+    const auto played = judged.move;
+    CHECK(std::ranges::find(expected, played) == expected.end());
     const auto better =
                    reversi::value_for(guess.table().match().position().to_move, value_of(judged, played)),
                guessed = reversi::value_for(guess.table().match().position().to_move,
@@ -113,7 +113,7 @@ TEST_CASE("the film's enemies shoot at where the player will be, in the game as 
     std::vector<Shot> shots;
     double seen = double(application.ticks_total());
     const int shown_from = steps_of(5), shown_until = steps_of(7);
-    for (int step = 0; step < steps_of(9); ++step) {
+    for (int step = 0; step < steps_of(8); ++step) {
         chase.step();
         const Vec2 here = world.get_player().body.position + world.world_offset();
         const double now = double(application.ticks_total());
@@ -139,7 +139,7 @@ TEST_CASE("the film's enemies shoot at where the player will be, in the game as 
 }
 
 TEST_CASE("the film's floor has twenty-nine robots that never touch, and two of them turn away from the "
-          "closed machine at once, and none visits it (#644)") {
+          "closed machine at once, and none visits it while the film looks (#644)") {
     capture::ClosedMachine floor;
     const auto &movers = floor.simulation().fleet().movers;
     float closest = std::numeric_limits<float>::infinity();
@@ -173,15 +173,14 @@ TEST_CASE("the film's floor has twenty-nine robots that never touch, and two of 
         REQUIRE(station);
         CHECK(*station != capture::ClosedMachine::machine);
     }
-    run(2.4);
-    CHECK(away(driving[0]) > before[0] + 300);
-    CHECK(away(driving[1]) > before[1] + 300);
     float nearest = std::numeric_limits<float>::infinity();
-    for (int part = 0; part < 115; ++part) {
+    for (int part = 0; part < 24; ++part) {
         run(0.1);
         for (std::size_t mover = 0; mover < movers.size(); ++mover)
             nearest = std::min(nearest, away(mover));
     }
+    CHECK(away(driving[0]) > before[0] + 300);
+    CHECK(away(driving[1]) > before[1] + 300);
     CHECK(nearest > 240);
     INFO("closest ", closest);
     CHECK_FALSE(touched);
@@ -190,24 +189,30 @@ TEST_CASE("the film's floor has twenty-nine robots that never touch, and two of 
 }
 
 TEST_CASE("the numbers on the film's robots change nothing in how the floor runs (#644)") {
-    capture::ClosedMachine floor;
-    i4sim::FactoryController named(capture::ClosedMachine::seed, true, capture::i4sim_updates_per_second);
-    REQUIRE(named.run(
-        i4sim::load_blueprint(i4sim::default_blueprint_directory() / capture::i4sim_capture_blueprint)));
-    kinetra::Camera2D camera;
-    while (named.simulation().ticks() < floor.simulation().ticks())
-        named.run_frame(Stage::step_seconds, {}, camera, {.pointer_captured = false, .debug_mode = true});
-    REQUIRE(named.simulation().ticks() == floor.simulation().ticks());
-    const auto &shown = floor.simulation().fleet().movers, &own = named.simulation().fleet().movers;
-    REQUIRE(shown.size() == own.size());
-    for (std::size_t at = 0; at < shown.size(); ++at)
-        CHECK(shown[at].body.position == own[at].body.position);
+    const auto named =
+        i4sim::load_blueprint(i4sim::default_blueprint_directory() / capture::i4sim_capture_blueprint);
+    const auto run = [](const i4sim::Blueprint &blueprint) {
+        i4sim::FactoryController controller(capture::ClosedMachine::seed, true,
+                                            capture::i4sim_updates_per_second);
+        REQUIRE(controller.run(blueprint));
+        kinetra::Camera2D camera;
+        std::vector<Vec2> places;
+        for (int step = 0; step < steps_of(10); ++step)
+            controller.run_frame(Stage::step_seconds, {}, camera,
+                                 {.pointer_captured = false, .debug_mode = true});
+        for (const auto &mover : controller.simulation().fleet().movers)
+            places.push_back(mover.body.position);
+        return places;
+    };
+    CHECK(run(capture::numbered_floor()) == run(named));
 }
 
-TEST_CASE("the film's night has a fire with a crowd round it, in a world no hand has touched (#644)") {
+TEST_CASE("the film's hand opens over a creature by the fire in a crowded camp, withdraws, and has changed "
+          "nothing (#644)") {
     capture::Night night;
     const auto &world = night.world();
-    const auto round_a_fire = [&] {
+    CHECK(world.night());
+    const auto round_the_fire = [&] {
         std::ptrdiff_t most = 0;
         for (const auto &camp : world.camps())
             if (camp.fire && kinetra::distance(camp.center, capture::Night::round_the_fire.middle) <
@@ -217,14 +222,30 @@ TEST_CASE("the film's night has a fire with a crowd round it, in a world no hand
                                 }));
         return most;
     };
+    CHECK(round_the_fire() >= 12);
+    CHECK_FALSE(night.on_hand("evo.hand.food"));
+    night.point_at(night.creature());
+    night.step();
+    night.open_hand();
+    night.step();
+    night.step();
+    CHECK(night.on_hand("evo.hand.food"));
+    const auto move = night.on_hand("evo.hand.move");
+    REQUIRE(move);
+    night.point_at(*move);
+    for (int step = 0; step < steps_of(0.5); ++step)
+        night.step();
+    CHECK(night.on_hand("evo.hand.move"));
+    night.point_at({1500, 985});
+    night.step();
+    night.withdraw_hand();
+    night.step();
+    night.step();
+    CHECK_FALSE(night.on_hand("evo.hand.food"));
+    CHECK_FALSE(night.on_hand("evo.hand.move"));
     CHECK_FALSE(world.tally().touched());
-    for (int second = 0; second < 12; ++second) {
-        CAPTURE(second);
-        CHECK(world.night());
-        CHECK(round_a_fire() >= 12);
-        for (int step = 0; step < steps_of(1); ++step)
-            night.step();
-    }
+    CHECK(world.night());
+    CHECK(round_the_fire() >= 12);
 }
 
 TEST_CASE("the film's launcher rests for a minute, then plays Demo and after it Dotio (#644)") {

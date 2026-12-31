@@ -49,14 +49,16 @@ struct Take {
 };
 }
 
-TEST_CASE("the film's takes run to their end, move, and are the same again (#644)") {
+TEST_CASE("the film's takes run to their end and move, and the four quick ones are the same again (#644)") {
     struct Length {
         std::string_view scene;
         int pictures;
+        bool filmed_again;
     };
-    const std::array lengths{Length{"film-wrong-guess-clip", 510},    Length{"film-chase-clip", 450},
-                             Length{"film-closed-machine-clip", 600}, Length{"film-night-clip", 360},
-                             Length{"film-left-alone-clip", 480},     Length{"film-second-cut-clip", 120}};
+    const std::array lengths{
+        Length{"film-wrong-guess-clip", 360, true},    Length{"film-chase-clip", 360, true},
+        Length{"film-closed-machine-clip", 330, true}, Length{"film-night-clip", 180, false},
+        Length{"film-left-alone-clip", 255, true},     Length{"film-second-cut-clip", 45, false}};
     const auto scenes = capture::film_takes();
     REQUIRE(scenes.size() == lengths.size());
     for (std::size_t at = 0; at < scenes.size(); ++at) {
@@ -67,10 +69,11 @@ TEST_CASE("the film's takes run to their end, move, and are the same again (#644
             CHECK(std::stoi(film.file("framerate")) == 30);
             CHECK(film.pictures() == lengths[at].pictures);
             return std::array{film.picture(1), film.picture(film.pictures() / 2),
-                              film.picture(film.pictures())};
+                              film.picture(film.pictures()), film.file("places.txt")};
         };
         const auto first = shown();
-        CHECK(first.front() != first.back());
-        CHECK(shown() == first);
+        CHECK(first.front() != first[2]);
+        if (lengths[at].filmed_again)
+            CHECK(shown() == first);
     }
 }

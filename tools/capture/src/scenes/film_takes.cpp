@@ -6,13 +6,21 @@
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/view/input.h>
+#include <kinetra/view/motion.h>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstddef>
+#include <fstream>
+#include <stdexcept>
 #include <string_view>
+#include <vector>
 
 namespace capture {
 namespace {
+using kinetra::Vec2;
+
 constexpr int film_frames(double seconds) {
     return static_cast<int>(seconds * Stage::film_fps);
 }
@@ -22,17 +30,30 @@ template <class Take> void step_frame(Take &take) {
         take.step();
 }
 
+float share_of(int frame, int from, int to) {
+    return kinetra::smoothstep(static_cast<float>(frame - from) / static_cast<float>(to - from));
+}
+
+void write_places(const Stage &stage, const std::vector<Vec2> &places) {
+    std::ofstream out(stage.clip_directory() / "places.txt");
+    for (const auto &place : places)
+        out << std::lround(place.x) << ' ' << std::lround(place.y) << '\n';
+    if (!out.flush())
+        throw std::runtime_error("The film's places are not written");
+}
+
 void wrong_guess(Stage &stage) {
-    constexpr std::array unfolded{film_frames(4.5), film_frames(6.5)};
+    constexpr std::array unfolded{109, 182};
+    constexpr int player_moves = 266;
     stage.film();
     Guess guess;
-    stage.record_drawn(film_frames(17), [&](int frame) {
+    stage.record_drawn(film_frames(12), [&](int frame) {
         if (std::ranges::find(unfolded, frame) != unfolded.end())
             guess.unfold();
-        if (frame == film_frames(12))
+        if (frame == player_moves)
             guess.leave_the_line();
         step_frame(guess);
-        guess.draw(stage.runtime(), Guess::on_the_line);
+        guess.draw(stage.runtime(), Guess::with_room_for_letters);
     });
 }
 
@@ -40,56 +61,108 @@ void chase(Stage &stage) {
     constexpr double slow = 0.25;
     stage.film();
     Chase chase;
-    stage.record_drawn(film_frames(15), [&](int frame) {
+    std::vector<Vec2> player;
+    stage.record_drawn(film_frames(12), [&](int frame) {
+        const bool close = frame >= film_frames(5);
         if (frame == film_frames(5))
             chase.show_aim();
-        const bool slowed = frame >= film_frames(5) && frame < film_frames(13);
         for (int step = 0; step < Stage::film_steps_per_frame; ++step)
-            chase.step(slowed ? slow : 1);
-        chase.draw(stage.runtime(), Chase::from_above);
+            chase.step(close ? slow : 1);
+        player.push_back(chase.draw(stage.runtime(), close ? Chase::close_by : Chase::from_above));
     });
+    write_places(stage, player);
 }
 
 void closed_machine(Stage &stage) {
+    constexpr int closes = film_frames(6), begins_to_move = closes + 5, there = closes + 50;
+    constexpr double slow = 0.5;
     stage.film();
     ClosedMachine floor;
-    stage.record_drawn(film_frames(20), [&](int frame) {
-        if (frame == film_frames(6))
+    std::vector<Vec2> machine;
+    stage.record_drawn(film_frames(11), [&](int frame) {
+        if (frame == closes)
             floor.close();
-        step_frame(floor);
-        floor.draw(stage.runtime(), ClosedMachine::around_the_machine);
+        for (int step = 0; step < Stage::film_steps_per_frame; ++step)
+            floor.step(frame >= closes ? slow : 1);
+        const float near = share_of(frame, begins_to_move, there);
+        const auto &wide = ClosedMachine::around_the_machine, &close = ClosedMachine::where_one_turns;
+        machine.push_back(
+            floor.draw(stage.runtime(), {wide.view, kinetra::lerp(wide.middle, close.middle, near),
+                                         kinetra::lerp(wide.world_high, close.world_high, near)}));
     });
+    write_places(stage, machine);
 }
 
+struct PointerRest {
+    int frame;
+    Vec2 place;
+};
+
 void night(Stage &stage) {
+    constexpr int at_the_creature = 38, hand_opens = 42, on_food = 58, on_move = 74, leaves = 102,
+                  let_go = 116, gone = 132;
+    constexpr Vec2 comes_from{1980, 1130}, open_ground{1500, 985};
     stage.film();
     Night night;
-    stage.record_drawn(film_frames(12), [&](int) {
+    std::vector<Vec2> pointer;
+    const auto way = [&](int frame) {
+        const auto line = [&](std::string_view card) {
+            const auto place = night.on_hand(card);
+            if (!place)
+                throw std::logic_error("The film's hand is not open");
+            return *place;
+        };
+        const auto between = [&](Vec2 from, Vec2 to, int begin, int end) {
+            return kinetra::lerp(from, to, share_of(frame, begin, end));
+        };
+        if (frame < hand_opens)
+            return between(comes_from, night.creature(), 12, at_the_creature);
+        if (frame <= hand_opens + 4)
+            return pointer.back();
+        if (frame <= on_food)
+            return between(pointer.at(hand_opens), line("evo.hand.food"), hand_opens + 4, on_food);
+        if (frame <= leaves)
+            return between(line("evo.hand.food"), line("evo.hand.move"), on_food + 6, on_move);
+        if (frame <= let_go)
+            return between(pointer.at(leaves), open_ground, leaves, let_go);
+        return between(open_ground, comes_from, let_go, gone);
+    };
+    stage.record_drawn(film_frames(6), [&](int frame) {
+        pointer.push_back(way(frame));
+        night.point_at(pointer.back());
+        if (frame == hand_opens)
+            night.open_hand();
+        if (frame == let_go)
+            night.withdraw_hand();
         step_frame(night);
-        night.draw(stage.runtime(), Night::round_the_fire);
+        night.draw(stage.runtime());
     });
+    if (night.world().tally().touched())
+        throw std::logic_error("The film's hand touched the world it says it leaves alone");
+    write_places(stage, pointer);
 }
 
 void left_alone(Stage &stage) {
+    constexpr int cards = film_frames(2.5), a_lab = film_frames(1.5);
+    constexpr std::size_t labs = 4;
     stage.film();
     LeftAlone launcher;
-    stage.record_drawn(film_frames(16), [&](int frame) {
-        if (frame == film_frames(4))
-            launcher.wait_for(0);
-        if (frame == film_frames(10))
-            launcher.wait_for(1);
+    stage.record_drawn(cards + static_cast<int>(labs) * a_lab, [&](int frame) {
+        if (frame >= cards && (frame - cards) % a_lab == 0)
+            launcher.wait_for(static_cast<std::size_t>((frame - cards) / a_lab));
         step_frame(launcher);
         launcher.draw(stage.runtime());
     });
 }
 
 void second_cut(Stage &stage) {
+    constexpr double on_the_lawn = 28.9;
     stage.film();
     stage.start(launcher::Variant::skatepark);
     stage.step();
     stage.press(kinetra::Key::v);
-    stage.wait(0.75);
-    stage.record(film_frames(4), [](int) {});
+    stage.wait(on_the_lawn);
+    stage.record(film_frames(1.5), [](int) {});
 }
 
 Scene take(std::string_view name, void (*script)(Stage &)) {

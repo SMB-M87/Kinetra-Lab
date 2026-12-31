@@ -8,6 +8,7 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/scene.h>
 #include <kinetra/simulation/math.h>
+#include <kinetra/view/scene_camera.h>
 
 #include <array>
 #include <cstdint>
@@ -20,7 +21,7 @@ constexpr std::uint32_t chase_seed = 36;
 constexpr float near_a_corner = 80, near_a_turn = 30;
 const std::array<dotio::math::GridEntry, 4> round_the_green{{{83, 101}, {84, 111}, {93, 111}, {92, 101}}};
 constexpr kinetra::Color aim_color{1, 0.8f, 0.16f};
-constexpr float aim_pixels = 5, ring_pixels = 6;
+constexpr float aim_pixels = 9, ring_pixels = 10;
 
 Vec2 way_to(dotio::Simulation &world, Vec2 goal) {
     const Vec2 here = world.get_player().body.position;
@@ -75,17 +76,18 @@ void Chase::follow_arrows(const std::vector<bool> &flying) {
     }
 }
 
-void Chase::draw(kinetra::Runtime &runtime, const WorldStaging &staging) {
+Vec2 Chase::draw(kinetra::Runtime &runtime, const WorldStaging &staging) {
     runtime.camera.position = camera_.position + staging.middle;
     runtime.camera.pixels_per_unit = runtime.camera.viewport.y / staging.world_high;
     application_.debug = false;
     dotio::render_world(runtime, application_, staging.view);
     application_.debug = true;
+    const kinetra::ScopedCameraShift follow(runtime.camera, dotio::drawn_camera_shift(application_));
+    const auto &player = application_.simulation().get_player().body;
     if (aim_shown_) {
-        const kinetra::ScopedCameraShift follow(runtime.camera, dotio::drawn_camera_shift(application_));
         const auto scene = runtime.scene(staging.view);
         const Vec2 offset = application_.simulation().world_offset();
-        const float radius = dotio::world_length(application_.simulation().get_player().body.radius);
+        const float radius = dotio::world_length(player.radius);
         for (const auto &aim : aims_) {
             const Vec2 from = dotio::to_world(aim.from - offset), at = dotio::to_world(aim.at - offset);
             const Vec2 edge = at - kinetra::normalized(at - from) * radius;
@@ -95,5 +97,8 @@ void Chase::draw(kinetra::Runtime &runtime, const WorldStaging &staging) {
         }
     }
     runtime.end();
+    return kinetra::SceneCamera{runtime.camera, staging.view}
+        .screen(kinetra::at_height(dotio::to_world(player.position), 0))
+        .value();
 }
 }

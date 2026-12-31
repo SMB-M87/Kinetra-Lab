@@ -8,15 +8,20 @@
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/scene.h>
 #include <kinetra/simulation/math.h>
+#include <kinetra/view/scene_camera.h>
 #include <kinetra/view/trail.h>
 
 #include <algorithm>
+#include <span>
 #include <stdexcept>
 #include <string>
 
 namespace capture {
 namespace {
-constexpr float route_pixels = 6;
+constexpr float route_pixels = 9;
+constexpr kinetra::Color given_up_color{1, 0.23f, 0.19f, 0.75f};
+
+}
 
 i4sim::Blueprint numbered_floor() {
     auto floor = i4sim::load_blueprint(i4sim::default_blueprint_directory() / i4sim_capture_blueprint);
@@ -27,7 +32,6 @@ i4sim::Blueprint numbered_floor() {
         producer.id = std::string(1, static_cast<char>('A' + machine++));
     return floor;
 }
-}
 
 ClosedMachine::ClosedMachine() : controller_(seed, true, i4sim_updates_per_second) {
     if (!controller_.run(numbered_floor()))
@@ -36,8 +40,9 @@ ClosedMachine::ClosedMachine() : controller_(seed, true, i4sim_updates_per_secon
         step();
 }
 
-void ClosedMachine::step() {
-    controller_.run_frame(Stage::step_seconds, {}, camera_, {.pointer_captured = false, .debug_mode = true});
+void ClosedMachine::step(double speed) {
+    controller_.run_frame(Stage::step_seconds * speed, {}, camera_,
+                          {.pointer_captured = false, .debug_mode = true});
 }
 
 std::vector<std::size_t> ClosedMachine::on_the_way() const {
@@ -53,11 +58,17 @@ std::vector<std::size_t> ClosedMachine::on_the_way() const {
 
 void ClosedMachine::close() {
     sent_away_ = on_the_way();
+    if (!sent_away_.empty()) {
+        const auto &mover = simulation().fleet().movers[sent_away_.front()];
+        const auto route = mover.route.route();
+        given_up_.assign(1, mover.body.position);
+        given_up_.insert(given_up_.end(), route.begin(), route.end());
+    }
     if (!controller_.disrupt({i4sim::DisruptionKind::producer_stop, machine, true}))
         throw std::logic_error("The film closes a machine that cannot be closed");
 }
 
-void ClosedMachine::draw(kinetra::Runtime &runtime, const WorldStaging &staging) const {
+kinetra::Vec2 ClosedMachine::draw(kinetra::Runtime &runtime, const WorldStaging &staging) const {
     runtime.camera.position = kinetra::flip_y(staging.middle);
     runtime.camera.pixels_per_unit = runtime.camera.viewport.y / staging.world_high;
     runtime.begin(i4sim::world_background);
@@ -66,13 +77,21 @@ void ClosedMachine::draw(kinetra::Runtime &runtime, const WorldStaging &staging)
         [](std::size_t) -> const kinetra::Trail * { return nullptr; }, staging.view);
     {
         const auto scene = runtime.scene(staging.view);
-        for (const auto index : sent_away_.empty() ? on_the_way() : sent_away_) {
-            const auto &mover = simulation().fleet().movers[index];
+        const auto on_floor = [](kinetra::Vec2 point) { return kinetra::flip_y(point); };
+        if (!given_up_.empty())
+            kinetra::draw_debug_route(runtime, given_up_.front(), std::span(given_up_).subspan(1),
+                                      route_pixels, given_up_color, on_floor);
+        const auto heading = sent_away_.empty() ? on_the_way() : sent_away_;
+        if (!heading.empty()) {
+            const auto &mover = simulation().fleet().movers[heading.front()];
             kinetra::draw_debug_route(runtime, mover.body.position, mover.route.route(), route_pixels,
-                                      i4sim::mover_color::selection,
-                                      [](kinetra::Vec2 point) { return kinetra::flip_y(point); });
+                                      i4sim::mover_color::selection, on_floor);
         }
     }
     runtime.end();
+    const auto place = simulation().production().producers()[machine].definition.position;
+    return kinetra::SceneCamera{runtime.camera, staging.view}
+        .screen(kinetra::at_height(kinetra::flip_y(place), 0))
+        .value();
 }
 }

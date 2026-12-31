@@ -15,10 +15,13 @@
 #include <kinetra/simulation/math.h>
 #include <kinetra/view/camera.h>
 #include <kinetra/view/scene_camera.h>
+#include <kinetra/view/synthetic_input.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <string_view>
 #include <vector>
 
 namespace kinetra {
@@ -33,7 +36,7 @@ class Guess {
         float squares_high;
     };
     static constexpr std::size_t moves_before = 7;
-    static constexpr Staging whole_board{{4, 4}, 8.4f}, on_the_line{{4.6f, 3.1f}, 6.4f};
+    static constexpr Staging with_room_for_letters{{4, 4}, 9.2f};
 
     Guess();
     void step();
@@ -67,11 +70,12 @@ class Chase {
     static constexpr double lead_seconds = 42.83;
     static constexpr WorldStaging from_above{
         {kinetra::ViewMode::perspective, kinetra::radians(30), 0, kinetra::radians(45)}, {0, 0}, 30};
+    static constexpr WorldStaging close_by{from_above.view, {2.2f, 2.1f}, 15};
 
     Chase();
     void step(double speed = 1);
     void show_aim() { aim_shown_ = true; }
-    void draw(kinetra::Runtime &runtime, const WorldStaging &staging);
+    kinetra::Vec2 draw(kinetra::Runtime &runtime, const WorldStaging &staging);
 
     dotio::Application &application() { return application_; }
     const std::vector<Aim> &aims() const { return aims_; }
@@ -86,6 +90,8 @@ class Chase {
     bool aim_shown_{};
 };
 
+i4sim::Blueprint numbered_floor();
+
 class ClosedMachine {
   public:
     static constexpr std::uint32_t seed = 49;
@@ -93,13 +99,12 @@ class ClosedMachine {
     static constexpr std::size_t machine = 8;
     static constexpr WorldStaging around_the_machine{
         {kinetra::ViewMode::perspective, kinetra::radians(42), 0, kinetra::radians(45)}, {1100, 1480}, 1900};
-    static constexpr WorldStaging close_by{
-        {kinetra::ViewMode::perspective, kinetra::radians(36), 0, kinetra::radians(45)}, {880, 1640}, 1500};
+    static constexpr WorldStaging where_one_turns{around_the_machine.view, {830, 1730}, 1350};
 
     ClosedMachine();
-    void step();
+    void step(double speed = 1);
     void close();
-    void draw(kinetra::Runtime &runtime, const WorldStaging &staging) const;
+    kinetra::Vec2 draw(kinetra::Runtime &runtime, const WorldStaging &staging) const;
 
     const i4sim::Simulation &simulation() const { return controller_.simulation(); }
     std::vector<std::size_t> on_the_way() const;
@@ -109,23 +114,32 @@ class ClosedMachine {
     i4sim::FactoryController controller_;
     kinetra::Camera2D camera_;
     std::vector<std::size_t> sent_away_;
+    std::vector<kinetra::Vec2> given_up_;
 };
 
 class Night {
   public:
     static constexpr double lead_seconds = 851;
-    static constexpr WorldStaging round_the_fire{kinetra::perspective_view, {7.5f, 5.2f}, 15};
+    static constexpr WorldStaging round_the_fire{kinetra::perspective_view, {7.7f, 4.6f}, 9.6f};
+    static constexpr std::uint32_t beside_the_fire = 318;
 
     Night();
     void step();
-    void draw(kinetra::Runtime &runtime, const WorldStaging &staging);
+    void point_at(kinetra::Vec2 place);
+    void open_hand();
+    void withdraw_hand();
+    void draw(kinetra::Runtime &runtime);
 
     const evo::World &world() const { return session_->application().world(); }
+    kinetra::Vec2 creature() const;
+    std::optional<kinetra::Vec2> on_hand(std::string_view card) const;
 
   private:
+    kinetra::Camera2D camera() const;
+
     std::shared_ptr<kinetra_lab::GuideMemory> memory_;
     std::unique_ptr<evo::Session> session_;
-    kinetra::Camera2D camera_;
+    kinetra::SyntheticInput input_;
 };
 
 class LeftAlone {
