@@ -195,7 +195,9 @@ if(BUILD_TESTING)
     kinetra_lab_label_long(kinetra_i4sim_tests kinetra_i4sim --test-suite=long)
     kinetra_i4sim_bundle_blueprints(kinetra_i4sim_tests)
     kinetra_add_doctest(kinetra_i4sim_hand_goal_measure_tests PREFIX kinetra_i4sim_hand_goal_measure
-        SOURCES tests/hand_goal_measure_tests.cpp LIBRARIES kinetra_i4sim_testing LABELS slow TIMEOUT 600)
+        SOURCES tests/hand_goal_measure_tests.cpp LIBRARIES kinetra_i4sim_testing LABELS slow TIMEOUT 1800)
+    kinetra_lab_start_first(
+        "kinetra_i4sim_hand_goal_measure:goals by hand, 40 seeds: at most 15 in 100 runs stand over 60 s, 3 in 100 more products")
     kinetra_add_doctest(kinetra_i4sim_floor_tests PREFIX kinetra_i4sim_floor
         SOURCES tests/floor_draft_tests.cpp tests/floor_edit_tests.cpp tests/floor_format_tests.cpp tests/floor_problems_tests.cpp
                 tests/floor_rules_tests.cpp

@@ -31,8 +31,7 @@ void send_two_idle_movers(Simulation &simulation, std::mt19937 &random) {
 }
 }
 
-TEST_CASE("goals by hand over 40 seeds: at most 15 in 100 runs with a standstill over a minute, "
-          "and 3 in 100 more products than main made") {
+TEST_CASE("goals by hand, 40 seeds: at most 15 in 100 runs stand over 60 s, 3 in 100 more products") {
     const auto floor = load_blueprint(test::blueprint_directory() / "1680x960+.json");
     std::uint64_t products = 0;
     int runs = 0, runs_over_a_minute = 0;
