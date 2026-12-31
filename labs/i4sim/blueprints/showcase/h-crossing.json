@@ -72,7 +72,7 @@
   ],
   "scenario": {
     "description": "H crossing: four movers swap diagonal corners without path planning, by steering alone.",
-    "motion": {"profile": "reciprocal", "pathPlanning": false, "heatmap": false, "force": 50000, "horizon": 1.12},
+    "motion": {"profile": "reciprocal", "pathPlanning": false, "heatmap": false, "force": 20000, "horizon": 2.2},
     "workload": false,
     "repeat": "shuttle",
     "goals": [

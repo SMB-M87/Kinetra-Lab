@@ -62,7 +62,7 @@ The files in [showcase/](showcase/) are small traffic scenes that double as test
 | [corridor-passing.json](showcase/corridor-passing.json) | Corridor traffic: opposing movers take turns through a one-lane corridor | Reciprocal, corridor traffic | Shuttle |
 | [corridor-recovery.json](showcase/corridor-recovery.json) | Corridor retreat: movers meet head-on inside the corridor and one backs out | Reciprocal, corridor traffic | Restart |
 | [predictive-passing.json](showcase/predictive-passing.json) | Predictive passing: movers on a head-on course agree on sides | Reciprocal, no heatmap costs, predictive passing | Shuttle |
-| [h-crossing.json](showcase/h-crossing.json) | H crossing: four movers swap corners by steering alone ([below](#h-crossing-and-make-way)) | Reciprocal, no path planning, force 50,000 mm/s², horizon 1.12 s | Shuttle |
+| [h-crossing.json](showcase/h-crossing.json) | H crossing: four movers swap corners by steering alone ([below](#h-crossing-and-make-way)) | Reciprocal, no path planning, force 20,000 mm/s², horizon 2.2 s | Shuttle |
 | [make-way.json](showcase/make-way.json) | Make way: a parked mover yields to one that passes ([below](#h-crossing-and-make-way)) | Reciprocal, no heatmap costs, make way | Shuttle |
 
 ### H crossing and make way

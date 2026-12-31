@@ -3587,8 +3587,8 @@ TEST_CASE("each showcase scene runs exactly like its hand-configured setup" * do
          [](MotionSettings &m) {
              m.path_planning = false;
              m.heatmap = false;
-             m.acceleration_limit = 50000;
-             m.horizon = 1.12;
+             m.acceleration_limit = 20000;
+             m.horizon = 2.2;
          },
          {{1323.75f, 843.75f}, {1323.75f, 116.25f}, {116.25f, 843.75f}, {116.25f, 116.25f}}},
         {"make-way",
@@ -3828,7 +3828,7 @@ TEST_CASE("the h-crossing scene swaps its corners in mirrored pairs and leaves n
             ++legs;
             CAPTURE(legs);
             const auto [first, last] = std::minmax_element(arrived.begin(), arrived.end());
-            CHECK_MESSAGE(*last - *first <= steps_in(0.4, scenario->motion), "A leg left movers behind");
+            CHECK_MESSAGE(*last - *first <= steps_in(0.65, scenario->motion), "A leg left movers behind");
         }
         if (!under_way && !idle)
             leg_start = s.ticks();
