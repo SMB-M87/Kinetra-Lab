@@ -154,16 +154,23 @@ bool in_the_way(const std::vector<Driving> &driving, const PerTickSettings &moti
     });
 }
 }
-SpatialGrid Goals::claimed_places() const {
+Goals::Claims Goals::claimed_places() const {
     std::vector<Aabb> places;
-    for (const auto &mover : fleet.movers) {
-        places.push_back({mover.body.position, mover.body.position});
-        const Vec2 claimed = mover.moving() ? mover.destination : mover.body.position;
-        places.push_back({claimed, claimed});
+    std::vector<std::size_t> owners;
+    for (std::size_t owner = 0; owner < fleet.movers.size(); ++owner) {
+        const auto &mover = fleet.movers[owner];
+        const auto claim = [&](Vec2 place) {
+            places.push_back({place, place});
+            owners.push_back(owner);
+        };
+        claim(mover.body.position);
+        claim(mover.moving() ? mover.destination : mover.body.position);
+        if (const auto left = fleet.left_goal(owner))
+            claim(*left);
     }
-    SpatialGrid claims(std::max(floor.cell_size().x, floor.cell_size().y));
-    claims.rebuild(places);
-    return claims;
+    SpatialGrid grid(std::max(floor.cell_size().x, floor.cell_size().y));
+    grid.rebuild(places);
+    return {std::move(grid), std::move(owners)};
 }
 Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
     const bool carrying = m.product.has_value();
@@ -190,11 +197,11 @@ Vec2 Goals::holding_position(const Mover &m, Vec2 target) const {
     std::vector<std::size_t> near;
     const auto suits = [&](int cell) {
         const auto candidate = grid.center(cell);
-        claims.query(swept_box_bounds(candidate, candidate, {most_apart, most_apart}), near);
+        claims.places.query(swept_box_bounds(candidate, candidate, {most_apart, most_apart}), near);
         return std::ranges::none_of(near,
                                     [&](std::size_t claim) {
-                                        const auto &other = fleet.movers[claim / 2];
-                                        const Vec2 place = claims.bounds()[claim].min;
+                                        const auto &other = fleet.movers[claims.owners[claim]];
+                                        const Vec2 place = claims.places.bounds()[claim].min;
                                         return &other != &m && distance(candidate, place) <
                                                                    apart_from(other.body.half_extents);
                                     }) &&

@@ -1,4 +1,5 @@
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/simulation/detail/parking.h"
 #include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/planning_metrics.h"
@@ -512,6 +513,34 @@ TEST_CASE("two movers that make room at the same time each go back to their own 
         rests_on(changed, 1, {4100, 300});
         rests_on(changed, 2, {5300, 300});
         CHECK(changed.motion().contact_ticks() == 0);
+    }
+}
+
+TEST_CASE("no mover waits or parks on the hand goal that another left to make room") {
+    const Vec2 left{900, 500}, refuge{1700, 100}, station{1390, 500};
+    const auto blueprint = open_floor({1800, 1000}, Model::apm4220, {{100, 100}, {100, 900}, {1700, 900}});
+    const detail::FloorPlan floor(blueprint);
+    detail::Traffic traffic(floor);
+    detail::PredictivePassing passing;
+    detail::EventLog log;
+    const auto motion = detail::per_tick_settings(new_default(), blueprint.length_scale);
+    for (const bool returns : {true, false}) {
+        CAPTURE(returns);
+        auto fleet = Simulation(blueprint).fleet();
+        detail::Goals goals{floor, fleet, traffic, passing, log, motion, 0};
+        auto &movers = fleet.movers;
+        movers[0].body.position = movers[0].destination = refuge;
+        movers[0].goal_source = returns ? GoalKind::making_way : GoalKind::automatic;
+        fleet.left_goals = {left, std::nullopt, std::nullopt};
+        REQUIRE(fleet.left_goal(0).has_value() == returns);
+
+        movers[1].product = 1;
+        fleet.enclosed[1] = true;
+        CHECK((goals.holding_position(movers[1], station) == left) != returns);
+
+        movers[2].parking = left;
+        detail::take_parking(goals, 1, {&left, 1});
+        CHECK((movers[1].parking == left) != returns);
     }
 }
 
