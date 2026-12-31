@@ -1,0 +1,369 @@
+#include "i4sim/blueprint/blueprint.h"
+#include "i4sim/simulation/floor_change.h"
+#include "i4sim/simulation/flow_metrics.h"
+#include "i4sim/simulation/planning_metrics.h"
+#include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/snapshot.h"
+#include "i4sim/testing/event_counts.h"
+#include "i4sim/testing/showcase.h"
+
+#include <doctest/doctest.h>
+#include <kinetra/simulation/exact_text.h>
+#include <kinetra/simulation/graph.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <initializer_list>
+#include <optional>
+#include <random>
+#include <span>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+using namespace i4sim;
+using kinetra::Vec2;
+
+namespace {
+constexpr float cell = 200;
+
+MotionSettings new_default() {
+    MotionSettings motion;
+    motion.profile = SteeringProfile::reciprocal;
+    motion.heatmap = false;
+    motion.parking_traffic = motion.make_way = motion.departure_check = true;
+    motion.numerics.route_ties_by_travel = true;
+    motion.geometry.guaranteed_avoidance = true;
+    motion.planning = {.wait_for_graph = true,
+                       .detour_clearance = true,
+                       .assignment = WorkAssignment::together,
+                       .reservations = true,
+                       .demand_parking = true};
+    return motion;
+}
+
+Blueprint open_floor(Vec2 dimension, Model model, std::initializer_list<Vec2> centers) {
+    Blueprint floor;
+    floor.name = "goals by hand";
+    floor.dimension = dimension;
+    floor.cell_size = {cell, cell};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    for (const Vec2 center : centers)
+        floor.movers.push_back(
+            {std::to_string(floor.movers.size()), model, center - mover_spec(model).dimension / 2});
+    return floor;
+}
+
+Blueprint shifted(Blueprint floor, unsigned start) {
+    std::mt19937 random(start);
+    if (start > 0)
+        for (auto &mover : floor.movers)
+            for (float *place : {&mover.position.x, &mover.position.y})
+                *place += float(random() % 2001) / 1000 - 1;
+    return floor;
+}
+
+Simulation by_hand(const Blueprint &floor, std::span<const std::optional<Vec2>> goals) {
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(new_default());
+    simulation.record_events(true);
+    for (std::size_t i = 0; i < goals.size(); ++i)
+        if (goals[i])
+            REQUIRE(simulation.move_to(i, *goals[i]));
+    simulation.run();
+    return simulation;
+}
+
+bool at_rest(const Mover &mover) {
+    return !mover.moving() && mover.goal_source == GoalKind::automatic;
+}
+
+bool all_stand_on(const Simulation &simulation, std::span<const std::optional<Vec2>> goals) {
+    for (std::size_t i = 0; i < goals.size(); ++i) {
+        const auto &mover = simulation.fleet().movers[i];
+        if (!at_rest(mover) || mover.body.position != goals[i].value_or(mover.parking))
+            return false;
+    }
+    return true;
+}
+
+std::size_t trips(const Simulation &simulation) {
+    return test::count(simulation.event_log().events(), EventKind::make_way_started);
+}
+
+void tick(Simulation &simulation, double seconds) {
+    for (int i = 0; i < int(seconds * simulation.motion_settings().steps_per_second); ++i)
+        simulation.tick();
+}
+
+void all_arrive_and_stay(const Blueprint &floor, std::span<const std::optional<Vec2>> goals) {
+    for (unsigned start = 0; start < 10; ++start) {
+        CAPTURE(start);
+        auto simulation = by_hand(shifted(floor, start), goals);
+        while (simulation.time() < 20 && !all_stand_on(simulation, goals))
+            simulation.tick();
+        CHECK(simulation.time() < 15);
+        const auto made_room = trips(simulation);
+        CHECK(made_room >= 1);
+        tick(simulation, 2);
+        CHECK(all_stand_on(simulation, goals));
+        CHECK(trips(simulation) == made_room);
+        CHECK(simulation.motion().collisions() == 0);
+        CHECK(simulation.motion().contact_ticks() == 0);
+    }
+}
+
+Simulation passing_a_mover_at_its_goal() {
+    auto floor = open_floor({2600, 400}, Model::apm4220, {{900, 100}, {100, 300}});
+    for (const float x : {0.f, 200.f, 400.f, 600.f, 1000.f, 1200.f, 1400.f, 1800.f, 2000.f, 2200.f, 2400.f})
+        floor.zones.push_back({"wall " + std::to_string(int(x)), {x, 0}, {cell, cell}});
+    const std::vector<std::optional<Vec2>> goals{Vec2{1300, 300}, std::nullopt};
+    auto simulation = by_hand(floor, goals);
+    while (!all_stand_on(simulation, goals)) {
+        REQUIRE(simulation.time() < 10);
+        simulation.tick();
+    }
+    REQUIRE(simulation.move_to(1, {2500, 300}));
+    return simulation;
+}
+
+Simulation on_the_way_to_its_refuge() {
+    auto simulation = passing_a_mover_at_its_goal();
+    while (simulation.fleet().movers[0].goal_source != GoalKind::making_way) {
+        REQUIRE(simulation.time() < 20);
+        simulation.tick();
+    }
+    tick(simulation, 0.2);
+    REQUIRE(simulation.fleet().left_goal(0) == Vec2{1300, 300});
+    return simulation;
+}
+
+void send_two_idle_movers(Simulation &simulation, std::mt19937 &random) {
+    const Vec2 floor = simulation.blueprint().dimension;
+    int sent = 0;
+    for (int tried = 0; tried < 50 && sent < 2; ++tried) {
+        const std::size_t mover = random() % simulation.fleet().movers.size();
+        if (simulation.fleet().movers[mover].product)
+            continue;
+        const auto x = float(random() % unsigned(floor.x)), y = float(random() % unsigned(floor.y));
+        sent += bool(simulation.move_to(mover, {x, y}));
+    }
+}
+
+class BehindIdleMovers {
+  public:
+    explicit BehindIdleMovers(const Simulation &simulation) : since_(simulation.fleet().movers.size()) {}
+
+    void observe(const Simulation &simulation) {
+        if (simulation.ticks() % 20 != 0)
+            return;
+        std::vector<bool> waits(since_.size());
+        const auto &movers = simulation.fleet().movers;
+        const auto graph = simulation.wait_graph();
+        for (const auto &wait : graph.waits())
+            if (const auto &holder = movers[wait.to];
+                at_rest(holder) && !holder.product && holder.body.position != holder.parking)
+                waits[wait.from] = true;
+        for (std::size_t i = 0; i < waits.size(); ++i) {
+            if (!waits[i])
+                since_[i] = simulation.time();
+            longest_ = std::max(longest_, simulation.time() - since_[i]);
+        }
+    }
+    double longest() const { return longest_; }
+
+  private:
+    std::vector<double> since_;
+    double longest_{};
+};
+
+std::string stored(const Simulation &simulation) {
+    std::ostringstream text;
+    simulation.store(text);
+    return text.str();
+}
+
+Simulation restored(const std::string &text) {
+    std::istringstream in(text);
+    return Simulation::restored(in);
+}
+
+std::string replaced(std::string text, std::string_view from, std::string_view to) {
+    const auto at = text.find(from);
+    REQUIRE(at != std::string::npos);
+    return text.replace(at, from.size(), to);
+}
+}
+
+TEST_CASE("two rows of movers pass one that stands at a goal given by hand, and all keep their goals") {
+    const auto floor = open_floor({1200, 400}, Model::apm4330,
+                                  {{1100, 300}, {900, 300}, {700, 300}, {900, 100}, {1100, 100}});
+    const std::vector<std::optional<Vec2>> goals{Vec2{700, 300}, Vec2{500, 100}, Vec2{1100, 100},
+                                                 Vec2{900, 100}, Vec2{100, 300}};
+    all_arrive_and_stay(floor, goals);
+}
+
+TEST_CASE("a long mover passes one at a goal given by hand where no way leads through the cells' middles") {
+    auto floor = load_blueprint(test::showcase_blueprint("corridor-recovery"));
+    floor.dimension = {1400, 2200};
+    for (auto &zone : floor.zones) {
+        const auto low = zone.position, high = zone.position + zone.dimension;
+        zone.position = {1400 - high.y, low.x};
+        zone.dimension = {high.y - low.y, high.x - low.x};
+    }
+    floor.movers = {{"north", Model::apm4350, {622.5f, 782.5f}},
+                    {"south", Model::apm4350, {622.5f, 1182.5f}}};
+    const std::vector<std::optional<Vec2>> goals{Vec2{700, 2050}, Vec2{700, 300}};
+    all_arrive_and_stay(floor, goals);
+}
+
+TEST_CASE("a mover at the end of a corridor makes room though every refuge beside the corridor is taken") {
+    auto floor = load_blueprint(test::showcase_blueprint("corridor-recovery"));
+    for (const Vec2 refuge : {Vec2{500, 500}, Vec2{500, 900}, Vec2{1700, 500}, Vec2{1700, 900}})
+        floor.movers.push_back({"refuge " + std::to_string(floor.movers.size()), Model::apm4220,
+                                refuge - mover_spec(Model::apm4220).dimension / 2});
+    std::vector<std::optional<Vec2>> goals(floor.movers.size());
+    goals[0] = Vec2{1900, 700};
+    goals[1] = Vec2{300, 700};
+    all_arrive_and_stay(floor, goals);
+}
+
+TEST_CASE("a mover sent to the goal of an idle one gets it, and neither makes room again") {
+    auto simulation = passing_a_mover_at_its_goal();
+    REQUIRE(simulation.move_to(1, {1300, 300}));
+    tick(simulation, 20);
+    const auto &movers = simulation.fleet().movers;
+    CHECK(movers[1].body.position == Vec2{1300, 300});
+    CHECK(kinetra::distance(movers[0].body.position, {1300, 300}) > 100);
+    const auto made_room = trips(simulation);
+    CHECK(made_room == 1);
+    tick(simulation, 60);
+    CHECK(at_rest(movers[0]));
+    CHECK(at_rest(movers[1]));
+    CHECK(movers[1].body.position == Vec2{1300, 300});
+    CHECK(trips(simulation) == made_room);
+    CHECK(simulation.motion().contact_ticks() == 0);
+}
+
+TEST_CASE(
+    "a mover that makes room at its hand goal has that goal again after a store, a change or a switch") {
+    const Vec2 goal{1300, 300};
+    auto simulation = on_the_way_to_its_refuge();
+    const auto comes_back = [&](Simulation &run) {
+        tick(run, 20);
+        const auto &movers = run.fleet().movers;
+        CHECK(movers[0].body.position == goal);
+        CHECK(at_rest(movers[0]));
+        CHECK(movers[1].body.position == Vec2{2500, 300});
+        CHECK(run.motion().contact_ticks() == 0);
+    };
+    SUBCASE("a stored run goes on as the run does") {
+        auto again = restored(stored(simulation));
+        CHECK(again.fingerprint() == simulation.fingerprint());
+        CHECK(again.fleet().left_goal(0) == goal);
+        for (int i = 0; i < 1000; ++i) {
+            simulation.tick();
+            again.tick();
+        }
+        CHECK(stored(again) == stored(simulation));
+        comes_back(again);
+    }
+    SUBCASE("on a floor that changes") {
+        auto floor = simulation.blueprint();
+        floor.dimension.y += cell;
+        auto changed = changed_floor(simulation, floor);
+        CHECK(changed.fleet().movers[0].destination == goal);
+        CHECK(changed.fleet().movers[0].goal_source == GoalKind::manual);
+        comes_back(changed);
+    }
+    SUBCASE("when reservations go off") {
+        auto without = new_default();
+        without.planning.reservations = false;
+        simulation.configure_motion(without);
+        CHECK(simulation.fleet().movers[0].destination == goal);
+        CHECK(simulation.fleet().movers[0].goal_source == GoalKind::manual);
+        CHECK_FALSE(simulation.fleet().any_left_goal());
+        CHECK_NOTHROW(restored(stored(simulation)));
+    }
+    SUBCASE("a stored goal that no mover can return to is refused") {
+        const auto text = stored(simulation);
+        const std::string kept = "\nleft_goals 2 1 " + kinetra::point_text(goal);
+        for (const auto &wrong :
+             {"\nleft_goals 2 1 " + kinetra::point_text({-9, 300}) + " 0",
+              kept + " 1 " + kinetra::point_text(goal), std::string("\nleft_goals 1 0")}) {
+            CAPTURE(wrong);
+            CHECK_THROWS_WITH_AS(restored(replaced(text, kept + " 0", wrong)),
+                                 doctest::Contains("i4sim state"), std::runtime_error);
+        }
+        CHECK_THROWS_WITH_AS(restored(replaced(text, "i4sim-state 11", "i4sim-state 12")),
+                             doctest::Contains("version 6 to 11"), std::runtime_error);
+    }
+}
+
+TEST_CASE("a player who sends idle movers around a factory loses few products and leaves no mover shut in" *
+          doctest::test_suite("long")) {
+    const auto floor = load_blueprint(test::blueprint_directory() / "1680x960+.json");
+    std::uint64_t made = 0, made_alone = 0;
+    for (std::uint32_t seed = 1; seed <= 4; ++seed)
+        for (const bool by_hand : {true, false}) {
+            CAPTURE(seed);
+            CAPTURE(by_hand);
+            Simulation simulation(floor, seed);
+            simulation.configure_motion(new_default());
+            simulation.run();
+            std::mt19937 random(seed);
+            FlowMetrics flow;
+            PlanningMetrics planning;
+            planning.start(simulation, flow.windows());
+            BehindIdleMovers behind(simulation);
+            while (simulation.time() < 300) {
+                if (by_hand && simulation.ticks() % 6000 == 3000)
+                    send_two_idle_movers(simulation, random);
+                simulation.tick();
+                flow.observe(simulation);
+                planning.observe(simulation, flow.windows());
+                behind.observe(simulation);
+            }
+            CHECK(simulation.motion().collisions() == 0);
+            CHECK(simulation.motion().contact_ticks() == 0);
+            CHECK(behind.longest() < 30);
+            CHECK(planning.longest_standstill() < (by_hand ? 60 : 10));
+            (by_hand ? made : made_alone) += simulation.production().completed();
+        }
+    CHECK(double(made) >= 0.95 * double(made_alone));
+}
+
+TEST_CASE("movers sent around narrow floors make room a bounded number of times, without contact" *
+          doctest::test_suite("long")) {
+    constexpr int columns = 12, rows = 2;
+    for (std::uint32_t seed = 1; seed <= 20; ++seed) {
+        CAPTURE(seed);
+        std::mt19937 random(seed);
+        std::vector<Vec2> places;
+        for (int i = 0; i < columns * rows; ++i)
+            places.push_back(Vec2{float(i % columns), float(i / columns)} * cell + Vec2{cell, cell} / 2);
+        std::ranges::shuffle(places, random);
+        auto floor = open_floor({columns * cell, rows * cell}, Model::apm4330,
+                                {places[2], places[3], places[4], places[5], places[6]});
+        for (const int wall : {0, 1})
+            floor.zones.push_back({"wall " + std::to_string(wall),
+                                   places[std::size_t(wall)] - Vec2{cell, cell} / 2,
+                                   {cell, cell}});
+        auto simulation = by_hand(floor, {});
+        while (simulation.time() < 20) {
+            if (simulation.ticks() % 400 == 0)
+                static_cast<void>(
+                    simulation.move_to(random() % 5, places[2 + random() % (places.size() - 2)]));
+            simulation.tick();
+        }
+        tick(simulation, 60);
+        CHECK(trips(simulation) <= 20);
+        CHECK(simulation.motion().contact_ticks() == 0);
+    }
+}

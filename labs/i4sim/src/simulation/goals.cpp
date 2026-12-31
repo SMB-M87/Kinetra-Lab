@@ -113,8 +113,9 @@ bool PlaceOrder::prefers(Vec2 candidate, float score, Vec2 chosen, float chosen_
     return forward < -same || (forward <= same && cross(ahead, step) > same);
 }
 namespace {
-bool passes_parking(const Mover &mover, const PerTickSettings &motion) {
-    return !mover.operator_held && mover.moving() && mover.goal_source != GoalKind::parking_staging &&
+bool passes_parking(const Fleet &fleet, const Mover &mover, const PerTickSettings &motion) {
+    return !fleet.left_goal(fleet.index(mover)) && !mover.operator_held && mover.moving() &&
+           mover.goal_source != GoalKind::parking_staging &&
            (mover.goal_source == GoalKind::manual || distance(mover.destination, mover.parking) >=
                                                          motion.same_point(mover.destination, mover.parking));
 }
@@ -132,7 +133,7 @@ struct Driving {
 std::vector<Driving> movers_past_parking(const Fleet &fleet, const PerTickSettings &motion) {
     std::vector<Driving> driving;
     for (const auto &mover : fleet.movers) {
-        if (!passes_parking(mover, motion))
+        if (!passes_parking(fleet, mover, motion))
             continue;
         const Vec2 around = mover.body.half_extents + motion.clearance() * 2;
         Aabb area = swept_box_bounds(mover.body.position, mover.body.position, around);
@@ -239,7 +240,7 @@ bool Goals::parking_conflict(const Mover &m, Vec2 position) const {
     Body parked = m.body;
     parked.position = position;
     return std::ranges::any_of(fleet.movers, [&](const Mover &other) {
-        return &other != &m && passes_parking(other, motion) && crosses(other, motion, parked);
+        return &other != &m && passes_parking(fleet, other, motion) && crosses(other, motion, parked);
     });
 }
 void Goals::coordinate_parking() {
