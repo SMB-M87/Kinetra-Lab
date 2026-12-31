@@ -9,6 +9,7 @@
 - [How to read a shot](#how-to-read-a-shot)
 - [The camera's own keys](#the-cameras-own-keys)
 - [The cut](#the-cut)
+- [Change the first film](#change-the-first-film)
 - [The twelve shots](#the-twelve-shots)
 
 [Filming the video](Tools-capture-releases-v0_3_0-filming) · [The script](Tools-capture-releases-v0_3_0) · [Documentation index](Home)
@@ -98,6 +99,16 @@ flowchart LR
 A take must hold every picture of its cut. If it is shorter, the cut stops and names the take, so a scene never freezes on its last picture.
 
 The voice, the reading of the takes and the subtitles are those of [v0.2.0's video](Tools-capture-releases-v0_2_0#how-it-works), imported from its folder.
+
+## Change the first film
+
+| To | Change |
+| --- | --- |
+| Say something else | The line in `script.py`. The cut tells you when a line no longer fits its pictures |
+| Add a shot | A `take` line in `shoot.sh`, with a `camera` line for the extra keys and a `world` line if it starts from a stored world, and a paragraph below |
+| Change the camera | `camera.patch` for this film only; `director.patch` of v0.2.0, as [its page](Tools-capture-releases-v0_2_0#change-it) says, for both videos |
+
+[Tests in the ordinary set](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/capture/tests) read the shots (`test_release_shots.py`), the camera's keys (`test_release_story.py`) and the cut (`test_release_cut.py`). They fail when a shot uses an option that Evo or the camera does not know, when a patch no longer applies, or when a line cannot fit its pictures.
 
 ## The twelve shots
 

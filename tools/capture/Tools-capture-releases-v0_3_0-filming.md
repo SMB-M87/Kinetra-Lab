@@ -12,7 +12,7 @@ Every shot of [the v0.3.0 video](Tools-capture-releases-v0_3_0) comes out of the
 - [The loose shots](#the-loose-shots)
 - [Make the first film](#make-the-first-film)
 - [Why a shot can go stale](#why-a-shot-can-go-stale)
-- [Change the first film](#change-the-first-film)
+- [Change a loose shot](#change-a-loose-shot)
 - [Invariants](#invariants)
 
 [The script](Tools-capture-releases-v0_3_0) · [The first film's shots](Tools-capture-releases-v0_3_0-filming-shots) · [Its shorts](Tools-capture-shorts-v0_3_0) · [A version's video](Tools-capture-video) · [Documentation index](Home)
@@ -62,21 +62,24 @@ Each take is a scene of [the capture tool](Tools-capture-scenes) at 30 pictures 
 | `tile-…`, 33 of them | The same minute | Every fall, from beside the place where it ends |
 | `world-…`, six | All six labs | A glimpse of 0.7 s, with one slow push of the camera |
 | `wrong-guess` | Reversi against STRATEGIST, seed 42 | The game after seven moves |
-| `chase` | Dotio on HARD, seed 36, at 3:23 | A player steered by the tool, who cannot die. Halfway, time slows to a quarter |
-| `closed-machine` | i4sim, seed 49, at 1:15 | The machine closes after six seconds, and from then on time runs at half speed |
-| `night` | Evo, seed 54, at 14:11 | The hand over a creature by the fire. **Being filmed again** |
-| `left-alone`, `alone-…` | The launcher and four labs | The launcher, and then each world for almost two seconds |
+| `chase` | Dotio on HARD, seed 36, at 2:47 | One shot, from the bow to the player. The tool steers the player, who cannot die |
+| `closed-machine` | i4sim, seed 49, at 1:15 | The machine closes after six seconds, and both robots on their way turn round |
+| `hand` | Evo, seed 54, at 29:17 | 23 seconds without a cut: creature 822 again, its brain, its home, and what the hand does |
+| `left-alone` | The launcher | It stands still; the edit moves a little nearer |
+| `alone-…`, three | Evo, i4sim and Demo | A birth, a finished piece of work and a closing circle, 1.5 s each, without any input |
 
-Two patches of its own are put on the copy only, never on the labs. `skater.patch` writes down what the riders rehearse and plays one try back, from a camera of its own. `clean.patch` takes the names, rings and plates out of Evo's picture. A capture has no mouse pointer, so the film draws one where the take says it was.
+**Slow motion is the game's own clock, run slower.** The picture is then drawn between two ticks, as in the game, so it moves on evenly.
+
+Two patches of its own are put on the copy only, never on the labs. `skater.patch` writes down what the riders rehearse and plays one try back, from a camera of its own. `clean.patch` takes the names, rings and plates out of Evo's picture, and the names off i4sim's floor. A capture has no mouse pointer, so the film draws one where the take says it was. It also draws the dots between the hand and a creature that is taken up, because the game moves it in one tick.
 
 ## What stops the film
 
-- **The riders:** filming stops if they do not make 33 falls in 246 tries, or if `other-jump` shows a jump that the rider does not land.
-- **The hand:** filming stops if Evo counts the world as touched.
+- **The riders:** filming stops if they do not make 33 falls in 246 tries, if take five is not the fifth try at its place and the first that lands, or if the rider of `other-jump` does not land.
+- **The hand:** filming stops if its menu is not open when the pointer goes to it.
 - **A take** with more or fewer pictures than the timeline asks for.
 - **The voice:** a line that takes longer than planned, or lies less than 12 dB above the other sound.
 
-Tests check the rest. `test_hidden_film.py` reads the timeline: each line falls inside its shot, cuts fall on the beat, and the numbers that are said are those that are shown. `film_takes_tests.cpp` plays Reversi, Dotio, i4sim and Evo's night without a window and counts what the lines say. `film_motion_tests.cpp` films the takes in a `graphics` build and looks at the dive and at the words that follow Dotio's player. Run them after a change to a lab.
+Tests check the rest. `test_hidden_film.py` reads the timeline: each line falls inside its shot, cuts fall on the beat, and the numbers that are said are those that are shown. `film_takes_tests.cpp` plays Reversi, Dotio and i4sim without a window and counts what the lines say. `film_motion_tests.cpp` needs a `graphics` build. It films the takes, and checks the dive, the birth and every line about Evo's creature in the pictures over which it is spoken. Run them after a change to a lab.
 
 ## Change the film
 
@@ -162,18 +165,15 @@ ctest --test-dir build-graphics -L release-shot
 
 They prove what happens and when, not where it is on the screen. Only looking does that. The one exception is `stream`: a test in the ordinary set works out that its picture ends inside the world.
 
-## Change the first film
+## Change a loose shot
 
 | To | Change |
 | --- | --- |
-| Say something else | The line in `script.py`. The cut tells you when a line no longer fits its pictures |
-| Add a shot | A `take` line in `shoot.sh`, with a `camera` line for the extra keys and a `world` line if it starts from a stored world, and a paragraph above |
 | Film the stream elsewhere | Its `world` line and the place, `at`, in its `take`; then run `kinetra_capture_release_stream`. Choose a moment that also holds a few seconds earlier and later, at a rock far from the walls, or the picture shows a black strip outside the world |
 | Pick the energy scene again | Its `world` line; then run `kinetra_capture_release_energy` |
 | Change a shot of Reversi | Its list of beats in [reversi.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/src/scenes/reversi.cpp) |
-| Change the camera | `camera.patch` for this film only; `director.patch` of v0.2.0, as [its page](Tools-capture-releases-v0_2_0#change-it) says, for both videos |
 
-[Tests in the ordinary set](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/capture/tests) read the shots (`test_release_shots.py`), the camera's keys (`test_release_story.py`) and the cut (`test_release_cut.py`). They fail when a shot uses an option that Evo or the camera does not know, when a patch no longer applies, or when a line cannot fit its pictures.
+What to change for the first film is on [the page of its shots](Tools-capture-releases-v0_3_0-filming-shots#change-the-first-film).
 
 ## Invariants
 

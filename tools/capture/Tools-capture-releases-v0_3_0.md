@@ -1,8 +1,8 @@
 # The v0.3.0 video
 
-The film of version 0.3.0 is called *What I hide from you* and lasts 1:11. Kinetra, the voice behind the labs, shows six worlds and then what it keeps out of sight in them: the falls before a clean jump, the move it expects of you, the place it aims at, the detour of a robot. At the end it lets the worlds run by themselves, and one last skater falls. This page holds the script; [filming the v0.3.0 video](Tools-capture-releases-v0_3_0-filming) tells how it is made.
+The film of version 0.3.0 is called *What I hide from you* and lasts 1:24. Kinetra, the voice behind the labs, shows six worlds and what it keeps out of sight in them: the falls before a clean jump, the move it expects of you, the place it aims at, the detours of two robots. Then it reaches into Evo and changes the life of one creature, leaves the worlds to run by themselves, and lets one last skater fall. This page holds the script; [filming the v0.3.0 video](Tools-capture-releases-v0_3_0-filming) tells how it is made.
 
-**Nobody has listened to the sound yet, and the user has not judged this cut.** An earlier cut of 1:31 was better than the films before it, the user said, but it did not grab, did not show what Kinetra can do, and felt unsteady. This cut answers that. The scene in Evo is still being filmed again.
+**Nobody has listened to the sound yet, and the user has not judged this cut.** An earlier cut of 1:31 was better than the films before it, the user said, but it did not grab, did not show what Kinetra can do, and felt unsteady. This cut answers that.
 
 ## Table of contents
 
@@ -21,32 +21,34 @@ Times are minutes and seconds in the film. The words come from `timeline.py` in 
 | Time | Scene | Kinetra says | You see | What makes it true |
 | --- | --- | --- | --- | --- |
 | 0:00.0 | Into a mind | "Watch this." | Evo's whole land at night, with its fires. One move of the camera goes down into the brain of one creature | A test finds the camps in view, at least five fires, a camera that only comes nearer, and a brain at work |
-| 0:05.1 | A clean jump | "Effortless." Then: "That... was take five." | A skater jumps and lands. The picture freezes and turns grey: TAKE 5 | Try 21 of [the riders' practice](Skatepark-riders-planning), filmed as it was rehearsed |
+| 0:05.1 | A clean jump | "Effortless." Then: "That... was take five." | A skater jumps and lands. The picture freezes and turns grey: TAKE 5 | Try 21 of [the riders' practice](Skatepark-riders-planning). Filming stops if it is not this rider's fifth try at this place, or not the first that lands |
 | 0:09.2 | The take before | "Oh, I liked four." | TAKE 4, from the same side: FELL | Try 20 of the same minute |
 | 0:11.4 | What they hide | "In one minute, these four riders fell thirty-three times. You were never supposed to see this." | A wall fills with all the falls, and a counter runs to 33 | 33 falls in 246 tries by four riders. Filming stops at any other count. The game shows only rides that went well |
 | 0:16.5 | Six worlds, and the title | "I'm Kinetra. I run these worlds. And I hide things from you." | Demo, Dotio, i4sim, Reversi, Skatepark and Evo, 0.7 seconds each. Then the title | Each is filmed in its own lab |
 | 0:23.8 | Reversi | "Your turn. I already picked your next move." | THE PLAN: a card says that your next move is E2 | A real game against STRATEGIST, which expects E2 next |
 | 0:26.9 | Reversi | "That wasn't on my list. So I took yours." | You play F3, and white takes E2 | The test finds that F3 is not in the expected line, that it is better than E2, and that white then plays E2 |
-| 0:30.8 | Dotio | "You think I'm shooting at you. I'm not." | A player runs through a maze under fire | On HARD, all 18 shots in this stretch are aimed ahead of the player |
-| 0:34.6 | Dotio | "I'm shooting where you'll be." | THE AIM: time slows, and yellow lines end in rings ahead of the player | 15 of the 18 meet the player. The film draws the lines and rings; the game does not show them |
-| 0:38.3 | i4sim | "Twenty-nine robots. No accidents." | A factory floor, with 29 ROBOTS and 0 ACCIDENTS | The test counts 29 robots and finds that none touch |
-| 0:40.9 | i4sim | "So I closed a machine. Sorry. I wanted to see what they'd do." | CLOSED, and THE DETOUR: a robot turns away, and its old route stays in red | Both robots that were on their way get another machine at once |
-| 0:46.7 | Evo, **being filmed again** | "Down here I could change anything. I won't." | A camp at night. The hand opens over a creature and withdraws | Filming stops if the hand changed the world |
-| 0:51.5 | Another jump | "So when something looks effortless... ask me what I cut." | Another skater in another place, and a clean landing | Filming stops if the rider does not land |
-| 0:55.5 | Left alone | "Go on. Leave. We'll be fine." | The launcher, then Demo, i4sim, Dotio and Evo, almost two seconds each | A test sees all four worlds move. In Dotio [the tool plays along](#what-is-still-open) |
-| 1:05.1 | The end card | | The title, and small below it: *Made by Kinetra and a Karen* | |
-| 1:08.0 | One last fall | "Take six." | TAKE 6, STILL FILMING: FELL. Then black, until 1:11.3 | Try 59, one of the 33 falls |
+| 0:30.8 | Dotio | "You think I'm shooting at you. I'm not. I'm shooting where you'll be." | THE AIM: one enemy shoots, and time slows. A yellow line runs to one ring far ahead of the player, who runs into the shot there | On HARD, the shot is aimed almost nine times the player's radius ahead, and it lands on the player. Of the 5 shots in this stretch, all 5 are aimed ahead and 4 meet the player. The film draws the line and the ring; the game does not show them |
+| 0:36.9 | i4sim | "Twenty-nine robots. No accidents." | A factory floor with every robot's route, 29 ROBOTS and 0 ACCIDENTS | The test counts 29 robots and finds that none touch |
+| 0:39.5 | i4sim | "So I closed a machine. Sorry. I wanted to see what they'd do." | CLOSED, and THE DETOURS: two robots turn away. The routes they gave up stay in red, the new ones are yellow | Both robots that were on their way get another machine at once. There are never more to turn: in 900 seconds of this factory, no machine had more than two on the way |
+| 0:45.3 | Evo, the brain | "Remember this one? It gets hungry. It hears the others call." | The creature of the opening, from inside its brain. A ring marks the sense that Kinetra names | It is the same creature. In the pictures of each line, a test finds its hunger at work and not falling, and then its hearing, with at least two other grazers calling |
+| 0:50.2 | Evo, its home | "This is its home. I could change anything." | The camera backs out to a camp by a fire: ITS HOME, THIS ONE. The hand opens over the creature | No camp is nearer to it, and it is drawn to this one. The hand is [the game's own](Evo-hand), worked with the clicks of a player |
+| 0:55.1 | Evo, the flood | "So I did. Oops." | The hand sets it down across the river. Then it floods the camp, and the fire goes out | The world counts one move and one flood. The fire burns until the flood and is out after it |
+| 1:03.8 | Evo, the hand is yours | "Relax. In the game... that hand is yours." | The camera nears the creature. The hand comes back and gives it food, and it eats | It eats within a second. From "Relax" on, no hunter and no dead creature is in the picture, and nobody in it dies |
+| 1:08.7 | Another jump | "So when something looks effortless... ask me what I cut." | Another skater in another place, and a clean landing | Filming stops if the rider does not land |
+| 1:12.7 | Left alone | "Go on. Leave. We'll be fine." | The launcher. Then Evo, where a child is born, i4sim, where a robot leaves its machine with the work done, and Demo, where a circle of walkers closes | None of the three gets any input. A test finds the birth and the finished work in the pictures shown |
+| 1:18.6 | The end card | | The title, and small below it: *Made by Kinetra and a Karen* | |
+| 1:20.4 | One last fall | "Take six." | TAKE 6, STILL FILMING: FELL. Then black, until 1:23.7 | Try 59, one of the 33 falls |
 
-**The scene in Evo grows to 20 to 25 seconds.** There the hand is to act instead of holding back. Its row changes with that, and every time below it moves.
+**One fact has no test of its own:** that no machine ever has more than two robots on the way. It was counted once, over 900 seconds.
 
 ## The rules of the film
 
 - **Kinetra is always "I",** also where a game has an opponent or enemies. It is never "it" or "they". "We" is Kinetra and its worlds together.
-- **Every line that states something is true,** and a test or the filming itself checks it. When a line turns out false, the line changes and not the game. Two lines [do not meet this yet](#what-is-still-open).
-- **The picture is steady.** The edit adds no shake, a camera moves one way within a shot, and the only flash is a soft one on the freeze.
+- **Every line that states something is true,** and a test or the filming itself checks it. When a line turns out false, the line changes and not the game.
+- **The picture is steady.** The edit adds no shake, and the only flash is a soft one on the freeze. A camera moves one way within a shot; only Evo's long one backs out first and comes nearer later.
 - **One piece of music for each act.** There are four: the opening, the worlds, the hand and the end. Each has its own beat, the cuts fall on it, and the pulse stops at most once.
 - **The voice is Kokoro's `af_heart` at speed 1,** without tuning. Every line lies at least 12 dB above the other sound. [The record of the decision](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/decisions.md) tells how it was chosen.
-- **A joke gets its silence.** Seven punch lines wait at least 0.6 seconds. The voice never rests longer than six seconds.
+- **A joke gets its silence.** Nine lines that carry a joke or a turn wait at least 0.6 seconds. The voice never rests longer than six seconds.
 - **The credit is small and unspoken:** *Made by Kinetra and a Karen*, on the end card, long enough to read.
 
 ## What was dropped
@@ -56,16 +58,13 @@ Times are minutes and seconds in the film. The words come from `timeline.py` in 
 | The story of one family in Evo, with short looks at the other labs (3:44) | The user turned it down |
 | "Version 1" and "version 2" of the film, and a wall of thrown-away pictures | They are about making the film, which a first-time viewer has no reason to care about |
 | Takes one to three, the rewind and the heap of six skaters | The first 24 seconds were one joke about one skater |
-| The added shake, and all flashes but one | They made the film feel unsteady |
+| "I could change anything. I won't.", with a hand that held back | It announced the strongest thing in the lab and then refused to show it |
 | "Forty robots" and "They're going where you'll be" | Both were false in the game. The lines now say what was counted |
 
 ## What is still open
 
 - **The sound.** Its loudness is measured, but nobody has judged the voice, the music, the effects or the pauses by ear.
 - **The user's verdict** on this cut as a whole.
-- **Evo's scene,** as said above.
-- **"We'll be fine" is not quite true in Dotio.** Its player does not run by itself: the capture tool steers it and has switched off dying.
-- **"Take five" is a name, not a count.** The takes four, five and six are tries 20, 21 and 59 of the practice minute. No test counts how often this rider fell at this jump before.
 
 ## The first film
 
