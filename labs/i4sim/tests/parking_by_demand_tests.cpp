@@ -14,6 +14,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -145,6 +147,52 @@ TEST_CASE("a mover whose place another was sent to by hand parks on the place of
             CHECK(hall.parks_at(0, other) == demand);
             CHECK(hall.run.motion().collisions() == 0);
         }
+}
+
+TEST_CASE(
+    "a player deletes a mover and walls its start place, and the one that parked there gets the other") {
+    const Cell own{5, 0}, other{9, 0};
+    for (const bool reservations : {false, true}) {
+        CAPTURE(reservations);
+        Hall hall(::hall({own, other}), true, reservations);
+        hall.run.add_product(ProductKind::trimmer);
+        hall.drive(5);
+        hall.send(1, own, 8);
+        hall.finish_product();
+        hall.drive(15);
+        REQUIRE(hall.parks_at(0, other));
+        hall.send(0, {9, 3}, 10);
+
+        FloorDraft draft(i4sim::test::draft_of(hall.run));
+        draft.edit_run(std::make_shared<const Simulation>(hall.run));
+        const auto wall = [&draft](Cell place) {
+            draft.select(std::nullopt);
+            if (draft.tool() != FloorTool::wall)
+                draft.choose(FloorTool::wall);
+            const auto walls = draft.recorded().zones.size();
+            draft.press(center(place));
+            draft.release();
+            return draft.recorded().zones.size() > walls;
+        };
+        CHECK_FALSE(wall(other));
+        CHECK(draft.message() == "A mover parks there.");
+        draft.choose(std::nullopt);
+        draft.select(Piece{PieceKind::mover, 1});
+        draft.remove();
+        REQUIRE(draft.recorded().movers.size() == 1);
+        CHECK_FALSE(wall(own));
+        CHECK(draft.message() == "A mover parks there.");
+        CHECK(wall(other));
+        CHECK(draft.message().empty());
+
+        hall.run = changed_floor(hall.run, draft.recorded());
+        CHECK(hall.mover(0).parking == center(own));
+        hall.run.add_product(ProductKind::trimmer);
+        hall.finish_product();
+        hall.drive(15);
+        CHECK(hall.parks_at(0, own));
+        CHECK(hall.run.motion().collisions() == 0);
+    }
 }
 
 TEST_CASE("a mover back at its place 1 mm from a wall counts as one neighbour, as it does 5 mm from it") {

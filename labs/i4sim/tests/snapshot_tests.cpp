@@ -1,6 +1,7 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/snapshot.h"
+#include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/room_floor.h"
 #include "i4sim/testing/showcase.h"
 #include "i4sim/testing/walled_floor.h"
@@ -103,13 +104,17 @@ Simulation restored_state(const std::string &text) {
     return Simulation::restored(in);
 }
 
-Simulation yielding_pair() {
-    Simulation simulation(i4sim::load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")));
-    simulation.set_workload(false);
+i4sim::MotionSettings graph_alone() {
     i4sim::MotionSettings motion;
     motion.profile = i4sim::SteeringProfile::reciprocal;
     motion.geometry.guaranteed_avoidance = true;
     motion.planning.wait_for_graph = true;
+    return motion;
+}
+
+Simulation yielding_pair(const i4sim::MotionSettings &motion = i4sim::test::with_planner_off()) {
+    Simulation simulation(i4sim::load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")));
+    simulation.set_workload(false);
     simulation.configure_motion(motion);
     REQUIRE(simulation.move_to(0, {1900, 700}));
     REQUIRE(simulation.move_to(1, {300, 700}));
@@ -758,7 +763,7 @@ TEST_CASE("an i4sim snapshot refuses a word too many or too few on any line of i
 }
 
 TEST_CASE("an i4sim snapshot taken while a mover yields to a cycle goes on as the run does") {
-    const auto simulation = yielding_pair();
+    const auto simulation = yielding_pair(graph_alone());
     const auto text = snapshot_of(simulation);
     CHECK(text.find("\ni4sim-state 13\n") != std::string::npos);
     CHECK(words_of_line(text, "planning") == std::vector<std::string>{"planning", "1", "0", "0"});
@@ -781,13 +786,9 @@ TEST_CASE(
         CAPTURE(seed);
         Simulation simulation(i4sim::load_blueprint(i4sim::test::fixture_blueprint("test-environment")),
                               seed);
-        i4sim::MotionSettings motion;
-        motion.profile = i4sim::SteeringProfile::reciprocal;
-        motion.geometry.guaranteed_avoidance = true;
-        motion.heatmap = false;
-        motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic =
-            motion.predictive_passing = motion.make_way = motion.departure_check = motion.right_of_way = true;
-        motion.planning.wait_for_graph = motion.planning.detour_clearance = true;
+        auto motion = i4sim::test::with_planner_off();
+        motion.route_recovery = motion.junction_traffic = motion.corridor_traffic =
+            motion.predictive_passing = motion.right_of_way = true;
         simulation.configure_motion(motion);
         simulation.run();
         for (int tick = 0; tick < 12000; ++tick) {
@@ -817,7 +818,7 @@ TEST_CASE(
 }
 
 TEST_CASE("an i4sim snapshot taken right after the wait-for graph goes off under a yielding mover goes on") {
-    auto simulation = yielding_pair();
+    auto simulation = yielding_pair(graph_alone());
     auto motion = simulation.motion_settings();
     motion.planning.wait_for_graph = false;
     simulation.configure_motion(motion);
@@ -876,7 +877,7 @@ TEST_CASE("an i4sim snapshot refuses a yield whose beneficiary is beyond the fle
 }
 
 TEST_CASE("an i4sim snapshot refuses a number of yields that is not its number of movers") {
-    const auto text = snapshot_of(yielding_pair());
+    const auto text = snapshot_of(yielding_pair(graph_alone()));
     const auto head = text.find("\nyields 2\n") + 1;
     REQUIRE(head != 0);
     const auto first = text.find('\n', head) + 1;

@@ -16,6 +16,7 @@
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/event_counts.h"
+#include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/recorder.h"
 #include "i4sim/testing/room_floor.h"
 #include "i4sim/testing/showcase.h"
@@ -90,10 +91,8 @@ Blueprint crossing_fixture() {
     return load_blueprint(i4sim::test::showcase_blueprint("junction-crossing"));
 }
 
-void start_crossing(Simulation &s, bool enabled) {
+void start_crossing(Simulation &s, bool enabled, MotionSettings config) {
     s.set_workload(false);
-    auto config = s.motion_settings();
-    config.profile = SteeringProfile::reciprocal;
     config.junction_traffic = enabled;
     s.configure_motion(config);
     REQUIRE_MESSAGE((s.move_to(0, {1100, 700}) && s.move_to(1, {700, 1100})), "Crossing goals rejected");
@@ -110,14 +109,18 @@ Blueprint corridor_fixture() {
     return load_blueprint(i4sim::test::showcase_blueprint("corridor-passing"));
 }
 
-void start_corridor(Simulation &s, bool enabled, Vec2 west_goal, Vec2 east_goal) {
+void start_corridor(Simulation &s, bool enabled, Vec2 west_goal, Vec2 east_goal, MotionSettings config) {
     s.set_workload(false);
-    auto config = s.motion_settings();
-    config.profile = SteeringProfile::reciprocal;
     config.corridor_traffic = enabled;
     s.configure_motion(config);
     REQUIRE_MESSAGE((s.move_to(0, west_goal) && s.move_to(1, east_goal)), "Corridor goals rejected");
     s.run();
+}
+
+void start_corridor(Simulation &s, bool enabled, Vec2 west_goal, Vec2 east_goal) {
+    auto config = s.motion_settings();
+    config.profile = SteeringProfile::reciprocal;
+    start_corridor(s, enabled, west_goal, east_goal, config);
 }
 
 Blueprint recovery_fixture() {
@@ -138,10 +141,16 @@ MotionSettings passing_motion(SteeringProfile profile) {
     return config;
 }
 
-Simulation passing_pair(SteeringProfile profile, bool record = true) {
+MotionSettings passing_with_planner_off() {
+    auto config = i4sim::test::with_planner_off();
+    config.predictive_passing = true;
+    return config;
+}
+
+Simulation passing_pair(const MotionSettings &motion, bool record = true) {
     Simulation pair(load_blueprint(i4sim::test::showcase_blueprint("predictive-passing")));
     pair.set_workload(false);
-    pair.configure_motion(passing_motion(profile));
+    pair.configure_motion(motion);
     REQUIRE_MESSAGE((pair.move_to(0, {1900, 800}) && pair.move_to(1, {500, 800})), "Passing goals rejected");
     pair.record_events(record);
     pair.run();
@@ -191,7 +200,7 @@ void check_encounters(bool crossing) {
 void check_large_factory_recovery(const char *name) {
     const auto large = load_blueprint(default_blueprint_directory() / name);
     Simulation recovery(large, 915839214);
-    auto recovery_settings = recovery.motion_settings();
+    auto recovery_settings = i4sim::test::with_original();
     recovery_settings.route_recovery = true;
     recovery.configure_motion(recovery_settings);
     recovery.run();
@@ -292,9 +301,9 @@ TEST_CASE("reciprocal departure through a narrow gap stays bounded and leaves pa
 
 TEST_CASE("junction admission resolves the narrow crossing exclusively and deterministically") {
     Simulation reference(crossing_fixture()), trial(crossing_fixture()), replay(crossing_fixture());
-    start_crossing(reference, false);
-    start_crossing(trial, true);
-    start_crossing(replay, true);
+    start_crossing(reference, false, i4sim::test::with_original());
+    start_crossing(trial, true, i4sim::test::with_original());
+    start_crossing(replay, true, i4sim::test::with_original());
     CHECK_MESSAGE(
         (trial.floor_plan().junction_count() == 1 && trial.floor_plan().junction_center(0) == Vec2{700, 700}),
         "Isolated crossing detection failed");
@@ -428,7 +437,7 @@ TEST_CASE("a T-junction admits a turning movement") {
 
 TEST_CASE("a cancelled approach releases its junction admission") {
     Simulation cancelled(crossing_fixture());
-    start_crossing(cancelled, true);
+    start_crossing(cancelled, true, cancelled.motion_settings());
     cancelled.tick();
     REQUIRE_MESSAGE(cancelled.move_to(0, {100, 700}), "Cancelled approach goal rejected");
     for (int t = 0; t < 1000; ++t)
@@ -452,8 +461,7 @@ TEST_CASE("a mover waits outside a junction until its blocked exit clears in eve
             m.position = rotate(m.position + half) - half;
         Simulation trial(b);
         trial.set_workload(false);
-        auto config = trial.motion_settings();
-        config.profile = SteeringProfile::reciprocal;
+        auto config = i4sim::test::with_original();
         config.junction_traffic = true;
         trial.configure_motion(config);
         trial.toggle_mover(2);
@@ -503,8 +511,7 @@ TEST_CASE("a mover waits outside a junction until its blocked exit clears in eve
 TEST_CASE("an exit reservation keeps an opposing approach outside its pocket") {
     Simulation protected_exit(opposing_fixture());
     protected_exit.set_workload(false);
-    auto config = protected_exit.motion_settings();
-    config.profile = SteeringProfile::reciprocal;
+    auto config = i4sim::test::with_original();
     config.junction_traffic = true;
     protected_exit.configure_motion(config);
     REQUIRE_MESSAGE((protected_exit.move_to(0, {1100, 700}) && protected_exit.move_to(1, {700, 1100}) &&
@@ -531,8 +538,7 @@ TEST_CASE("an exit reservation keeps an opposing approach outside its pocket") {
 TEST_CASE("a coasting approach prevents an unsafe exit reservation") {
     Simulation coasting(opposing_fixture());
     coasting.set_workload(false);
-    auto config = coasting.motion_settings();
-    config.profile = SteeringProfile::reciprocal;
+    auto config = i4sim::test::with_planner_off();
     config.junction_traffic = false;
     coasting.configure_motion(config);
     REQUIRE_MESSAGE(coasting.move_to(2, {300, 700}), "Coasting approach goal rejected");
@@ -556,7 +562,7 @@ TEST_CASE("a coasting approach prevents an unsafe exit reservation") {
 
 TEST_CASE("the corridor fixture stalls head-on without corridor traffic") {
     Simulation reference(corridor_fixture());
-    start_corridor(reference, false, {1900, 700}, {300, 700});
+    start_corridor(reference, false, {1900, 700}, {300, 700}, i4sim::test::with_planner_off());
     for (int t = 0; t < 5000; ++t)
         reference.tick();
     CHECK_MESSAGE((reference.fleet().movers[0].moving() && reference.fleet().movers[1].moving()),
@@ -566,8 +572,7 @@ TEST_CASE("the corridor fixture stalls head-on without corridor traffic") {
 TEST_CASE("right of way unlocks the corridor fixture's head-on standstill") {
     Simulation corridor(corridor_fixture());
     corridor.set_workload(false);
-    auto config = corridor.motion_settings();
-    config.profile = SteeringProfile::reciprocal;
+    auto config = i4sim::test::with_planner_off();
     config.right_of_way = true;
     corridor.configure_motion(config);
     REQUIRE((corridor.move_to(0, {1900, 700}) && corridor.move_to(1, {300, 700})));
@@ -596,7 +601,7 @@ TEST_CASE("the time a stall was detected stays when STEP changes, also after a r
     for (const unsigned rate : {100u, 400u}) {
         CAPTURE(rate);
         Simulation standstill(corridor_fixture());
-        start_corridor(standstill, false, {1900, 700}, {300, 700});
+        start_corridor(standstill, false, {1900, 700}, {300, 700}, i4sim::test::with_planner_off());
         for (int tick = 0; tick < 1500; ++tick)
             standstill.tick();
         const auto stall = standstill.stalls().details(0);
@@ -958,7 +963,7 @@ TEST_CASE("corridor admission passes opposing movers one at a time in every orie
             zone.dimension.y = std::round(zone.dimension.y);
         }
         Simulation trial(b);
-        start_corridor(trial, true, rotate({1900, 700}), rotate({300, 700}));
+        start_corridor(trial, true, rotate({1900, 700}), rotate({300, 700}), i4sim::test::with_planner_off());
         CHECK_MESSAGE((trial.floor_plan().corridor_count() == 1 && trial.floor_plan().junction_count() == 0),
                       "Straight room-to-room corridor detection failed");
         auto replay = trial;
@@ -1036,8 +1041,7 @@ TEST_CASE("a parked corridor occupant keeps its exit space and can depart") {
     parked.movers[0].position.x = 1043.5f;
     Simulation stopped(parked);
     stopped.set_workload(false);
-    auto config = stopped.motion_settings();
-    config.profile = SteeringProfile::reciprocal;
+    auto config = i4sim::test::with_planner_off();
     config.corridor_traffic = true;
     stopped.configure_motion(config);
     stopped.toggle_mover(0);
@@ -1249,10 +1253,8 @@ TEST_CASE("predictive passing completes open-floor encounters in every orientati
                     {"second", Model::apm4350, second - Vec2{77.5f, 117.5f}}};
         Simulation trial(b);
         trial.set_workload(false);
-        auto config = trial.motion_settings();
-        config.profile = SteeringProfile::reciprocal;
+        auto config = i4sim::test::with_planner_off();
         config.predictive_passing = true;
-        config.heatmap = false;
         trial.configure_motion(config);
         REQUIRE_MESSAGE((trial.move_to(0, second) && trial.move_to(1, first)), "Passing goals rejected");
         trial.run();
@@ -1320,7 +1322,7 @@ TEST_CASE("predictive passing completes open-floor encounters in every orientati
 TEST_CASE("shared passing lanes shift away from a wall") {
     Simulation wall(near_wall_fixture());
     wall.set_workload(false);
-    wall.configure_motion(passing_motion(SteeringProfile::reciprocal));
+    wall.configure_motion(passing_with_planner_off());
     REQUIRE_MESSAGE((wall.move_to(0, {1900, 100}) && wall.move_to(1, {500, 100})),
                     "Near-wall goals rejected");
     wall.run();
@@ -1339,7 +1341,7 @@ TEST_CASE("passing without free space keeps the original routes") {
     b.dimension.y = 200;
     Simulation narrow(b);
     narrow.set_workload(false);
-    narrow.configure_motion(passing_motion(SteeringProfile::reciprocal));
+    narrow.configure_motion(passing_with_planner_off());
     REQUIRE_MESSAGE((narrow.move_to(0, {1900, 100}) && narrow.move_to(1, {500, 100})),
                     "Narrow goals rejected");
     narrow.run();
@@ -1365,7 +1367,7 @@ TEST_CASE("the legacy steering profile never forms passing pairs") {
 }
 
 TEST_CASE("the event log records a passing plan from formation to completion") {
-    auto pair = passing_pair(SteeringProfile::reciprocal);
+    auto pair = passing_pair(passing_with_planner_off());
     run_until_pair(pair);
     const auto formed_at = pair.ticks();
     const std::array entries{*pair.passing().target(0), *pair.passing().target(1)};
@@ -1433,7 +1435,7 @@ TEST_CASE("a passing plan never forms with a lane across a parked mover") {
 }
 
 TEST_CASE("the event log records why a passing plan ends") {
-    auto pair = passing_pair(SteeringProfile::reciprocal);
+    auto pair = passing_pair(passing_with_planner_off());
     run_until_pair(pair);
 
     auto commanded = pair;
@@ -1455,7 +1457,7 @@ TEST_CASE("the event log records why a passing plan ends") {
 }
 
 TEST_CASE("turning predictive passing off ends a plan as disabled") {
-    auto pair = passing_pair(SteeringProfile::reciprocal);
+    auto pair = passing_pair(passing_with_planner_off());
     CHECK(inspection_value(inspect_mover(pair, 0), "PLAN") == "NONE");
     run_until_pair(pair);
     const auto inspecting = inspect_mover(pair, 0);
@@ -1475,10 +1477,11 @@ TEST_CASE("turning predictive passing off ends a plan as disabled") {
 }
 
 namespace {
-Simulation pressure_run(std::string_view fixture, const std::vector<Vec2> &goals) {
+Simulation pressure_run(std::string_view fixture, const std::vector<Vec2> &goals,
+                        const MotionSettings &motion) {
     Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint(fixture)));
     simulation.set_workload(false);
-    simulation.configure_motion(passing_motion(SteeringProfile::reciprocal));
+    simulation.configure_motion(motion);
     for (std::size_t mover = 0; mover < goals.size(); ++mover)
         REQUIRE(simulation.move_to(mover, goals[mover]));
     simulation.record_events(true);
@@ -1497,7 +1500,8 @@ std::optional<SimulationEvent> first_event(const Simulation &simulation, EventKi
 }
 
 TEST_CASE("a mover that stops on a remaining passing leg ends the plan as obstructed") {
-    auto run = pressure_run("pressure-lane-intrusion", {{1900, 800}, {500, 800}, {1330, 636}});
+    auto run = pressure_run("pressure-lane-intrusion", {{1900, 800}, {500, 800}, {1330, 636}},
+                            passing_with_planner_off());
     std::uint64_t stopped_at = 0;
     while (!first_event(run, EventKind::passing_ended) && run.ticks() < 5000) {
         run.tick();
@@ -1513,7 +1517,8 @@ TEST_CASE("a mover that stops on a remaining passing leg ends the plan as obstru
 }
 
 TEST_CASE("a mover crossing a passing lane makes the participant wait and the plan still completes") {
-    auto run = pressure_run("pressure-lane-intrusion", {{1900, 800}, {500, 800}, {1300, 1500}});
+    auto run = pressure_run("pressure-lane-intrusion", {{1900, 800}, {500, 800}, {1300, 1500}},
+                            passing_motion(SteeringProfile::reciprocal));
     run_until_pair(run);
     const auto formed = *first_event(run, EventKind::passing_formed);
     bool waited = false;
@@ -1561,7 +1566,8 @@ TEST_CASE("a mover driving toward a participant along its lane ends the plan as 
 }
 
 TEST_CASE("a completed passing plan lets its movers pass the next oncoming mover at once") {
-    auto run = pressure_run("pressure-three-oncoming", {{3300, 800}, {300, 800}, {700, 800}});
+    auto run = pressure_run("pressure-three-oncoming", {{3300, 800}, {300, 800}, {700, 800}},
+                            passing_with_planner_off());
     while (run.event_log().events().size() < 4 && run.ticks() < 6000)
         run.tick();
     const auto events = run.event_log().events();
@@ -1574,7 +1580,7 @@ TEST_CASE("a completed passing plan lets its movers pass the next oncoming mover
 }
 
 TEST_CASE("movers of a cancelled passing plan wait before they form a new one") {
-    auto pair = passing_pair(SteeringProfile::reciprocal);
+    auto pair = passing_pair(passing_with_planner_off());
     run_until_pair(pair);
     pair.toggle_mover(1);
     for (int tick = 0; tick < 100; ++tick)
@@ -1661,7 +1667,7 @@ TEST_CASE("setting the same motion settings again changes nothing") {
 
 TEST_CASE("turning recovery off replans a mover on a recovery detour") {
     Simulation simulation(load_blueprint(default_blueprint_directory() / "3840x2400.json"), 915839214);
-    auto settings = simulation.motion_settings();
+    auto settings = i4sim::test::with_original();
     settings.route_recovery = true;
     simulation.configure_motion(settings);
     simulation.run();
@@ -1950,7 +1956,7 @@ TEST_CASE("contact episodes group the repeated contacts of one pair") {
 }
 
 TEST_CASE("recording events is opt-in and does not change the run") {
-    auto quiet = passing_pair(SteeringProfile::reciprocal, false);
+    auto quiet = passing_pair(passing_with_planner_off(), false);
     auto recorded = quiet;
     recorded.record_events(true);
     CHECK((!quiet.event_log().recording() && recorded.event_log().recording()));
@@ -3160,8 +3166,7 @@ TEST_CASE("RIGHT OF WAY off and its system switched off give the same run") {
     const auto scene = [](bool right_of_way) {
         Simulation corridor(corridor_fixture());
         corridor.set_workload(false);
-        auto config = corridor.motion_settings();
-        config.profile = SteeringProfile::reciprocal;
+        auto config = i4sim::test::with_planner_off();
         config.right_of_way = right_of_way;
         corridor.configure_motion(config);
         REQUIRE((corridor.move_to(0, {1900, 700}) && corridor.move_to(1, {300, 700})));
@@ -3224,8 +3229,7 @@ TEST_CASE("RIGHT OF WAY switched off in a run gives the run of its setting turne
     Simulation corridor(corridor_fixture());
     corridor.set_workload(false);
     corridor.record_events(true);
-    auto config = corridor.motion_settings();
-    config.profile = SteeringProfile::reciprocal;
+    auto config = i4sim::test::with_planner_off();
     config.right_of_way = true;
     corridor.configure_motion(config);
     REQUIRE((corridor.move_to(0, {1900, 700}) && corridor.move_to(1, {300, 700})));
@@ -3779,8 +3783,7 @@ TEST_CASE("each showcase scene runs exactly like its hand-configured setup" * do
 TEST_CASE("shuttling movers turn together after the pause") {
     Simulation s(crossing_fixture());
     s.set_workload(false);
-    auto config = s.motion_settings();
-    config.profile = SteeringProfile::reciprocal;
+    auto config = i4sim::test::with_planner_off();
     config.junction_traffic = true;
     s.configure_motion(config);
     const auto west_start = s.fleet().movers[0].body.position;
@@ -3869,10 +3872,12 @@ TEST_CASE("a manual goal ends shuttling for that mover only") {
 TEST_CASE("every shuttling showcase scene repeats its traffic situation") {
     for (const auto &file : discover_blueprints(default_blueprint_directory() / "showcase")) {
         CAPTURE(file);
-        const auto scenario = load_scenario(file);
+        auto scenario = load_scenario(file);
         REQUIRE(scenario);
         if (scenario->repeat != ScenarioRepeat::shuttle)
             continue;
+        scenario->motion = i4sim::test::with_planner_off(scenario->motion);
+        scenario->motion.make_way = file.stem() == "make-way";
         Simulation s(load_blueprint(file));
         apply_scenario(*scenario, s);
         s.run();
@@ -3907,6 +3912,41 @@ TEST_CASE("every shuttling showcase scene repeats its traffic situation") {
         CHECK(s.motion().collisions() == 0);
         for (std::size_t mover = 0; mover < s.fleet().movers.size(); ++mover)
             CHECK(s.shuttle().contains(mover) == shuttling[mover]);
+    }
+}
+
+TEST_CASE("each showcase scene shows the traffic situation it is about, with the settings of its own file") {
+    struct Scene {
+        std::string_view name;
+        bool (*shows)(const Mover &);
+    };
+    const std::vector<Scene> scenes{
+        {"corridor-passing", [](const Mover &m) { return m.coordination.corridor_waiting; }},
+        {"corridor-recovery", [](const Mover &m) { return m.coordination.corridor_retreating; }},
+        {"junction-crossing", [](const Mover &m) { return m.coordination.junction_waiting; }},
+        {"make-way", [](const Mover &m) { return m.goal_source == GoalKind::making_way; }},
+        {"predictive-passing", [](const Mover &m) { return m.coordination.passing; }},
+    };
+    for (const auto &scene : scenes) {
+        CAPTURE(scene.name);
+        const auto file = i4sim::test::showcase_blueprint(scene.name);
+        const auto scenario = load_scenario(file);
+        REQUIRE(scenario);
+        Simulation s(load_blueprint(file));
+        apply_scenario(*scenario, s);
+        s.run();
+        bool shown = false, retreated = false, under_way = true;
+        while (under_way && s.ticks() < 20000) {
+            s.tick();
+            const auto &movers = s.fleet().movers;
+            shown = shown || std::ranges::any_of(movers, scene.shows);
+            retreated = retreated || s.traffic().corridor_recoveries() > 0;
+            under_way = std::ranges::any_of(movers, &Mover::moving);
+        }
+        CHECK_MESSAGE(shown, "The scene did not show its traffic situation");
+        CHECK(retreated == (scene.name == "corridor-recovery"));
+        CHECK_MESSAGE(!under_way, "The scene did not end its first leg");
+        CHECK(s.motion().collisions() == 0);
     }
 }
 
@@ -4019,8 +4059,9 @@ TEST_CASE("the h-crossing scene goes on swapping from starts shifted by a roundi
 
 TEST_CASE("a restarting scene is due once its movers have stood still for the pause") {
     const auto file = i4sim::test::showcase_blueprint("corridor-recovery");
-    const auto scenario = load_scenario(file);
+    auto scenario = load_scenario(file);
     REQUIRE(scenario);
+    scenario->motion = i4sim::test::with_planner_off(scenario->motion);
     REQUIRE(scenario->repeat == ScenarioRepeat::restart);
     Simulation s(load_blueprint(file));
     apply_scenario(*scenario, s);
@@ -4853,7 +4894,7 @@ TEST_CASE("the mover status follows the HUD priority") {
     simulation.toggle_mover(0);
     CHECK(mover_status(simulation.fleet().movers[0]) == MoverStatus::held);
 
-    auto pair = passing_pair(SteeringProfile::reciprocal, false);
+    auto pair = passing_pair(passing_with_planner_off(), false);
     run_until_pair(pair);
     CHECK(mover_status(pair.fleet().movers[0]) == MoverStatus::passing_detour);
     pair.toggle_mover(0);
@@ -4945,7 +4986,7 @@ TEST_CASE("a scenario refuses a removed profile in any case and safetyStop with 
 }
 
 TEST_CASE("changing motion settings while running equals pausing around the change") {
-    auto paused_change = passing_pair(SteeringProfile::reciprocal, false);
+    auto paused_change = passing_pair(passing_motion(SteeringProfile::reciprocal), false);
     auto running_change = paused_change;
     for (int tick = 0; tick < 200; ++tick) {
         paused_change.tick();
@@ -5185,7 +5226,7 @@ TEST_CASE("the shown time is the moment between two ticks, across step changes a
 
 TEST_CASE("a stall detected after a step change shows its own moment, also after the next change") {
     Simulation standstill(corridor_fixture());
-    start_corridor(standstill, false, {1900, 700}, {300, 700});
+    start_corridor(standstill, false, {1900, 700}, {300, 700}, i4sim::test::with_planner_off());
     const auto rate = [&](unsigned steps) {
         auto motion = standstill.motion_settings();
         motion.steps_per_second = steps;
@@ -5249,6 +5290,7 @@ TEST_CASE("past two days the throughput bin grows in steps of two hours and keep
 TEST_CASE("the report's longest stalls are the run's longest, also after more stalls than it keeps" *
           doctest::test_suite("long")) {
     Simulation run(i4sim::load_blueprint(i4sim::test::blueprint_directory() / "4320x2400.json"), 3);
+    run.configure_motion(i4sim::test::with_planner_off());
     run.record_events(true);
     run.run();
     while (run.stalls().stall_count() <= i4sim::detail::kept_stall_records + 16 && run.ticks() < 120000)
@@ -5779,7 +5821,7 @@ TEST_CASE("a newly admitted exit can invalidate a make way leg outside the junct
 
 namespace {
 struct PassingBench {
-    Simulation scenario = passing_pair(SteeringProfile::reciprocal);
+    Simulation scenario = passing_pair(passing_with_planner_off());
     std::optional<detail::FloorPlan> floor;
     detail::Fleet fleet;
     detail::EventLog log;
@@ -5967,7 +6009,7 @@ TEST_CASE("a new goal outside a plan keeps a failed pair's retry wait, one insid
 }
 
 TEST_CASE("predictive passing leaves a checked make way route under its existing policy") {
-    auto scenario = passing_pair(SteeringProfile::reciprocal);
+    auto scenario = passing_pair(passing_with_planner_off());
     run_until_pair(scenario);
     const detail::FloorPlan floor(scenario.blueprint());
     detail::Fleet fleet;
@@ -6024,9 +6066,7 @@ TEST_CASE("the recorded 4320x2400 stall of a mover pushed from its goal is diagn
 namespace {
 Simulation right_of_way_run() {
     Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 159);
-    auto settings = simulation.motion_settings();
-    settings.profile = SteeringProfile::reciprocal;
-    settings.make_way = true;
+    auto settings = i4sim::test::with_planner_off();
     settings.right_of_way = true;
     simulation.configure_motion(settings);
     simulation.record_events(true);
@@ -6105,8 +6145,7 @@ TEST_CASE("a mover with the right of way loses it when it gets a new goal") {
     Simulation simulation(corridor_fixture());
     simulation.set_workload(false);
     simulation.record_events(true);
-    auto settings = simulation.motion_settings();
-    settings.profile = SteeringProfile::reciprocal;
+    auto settings = i4sim::test::with_planner_off();
     settings.right_of_way = true;
     simulation.configure_motion(settings);
     const std::array<Vec2, 2> goals{Vec2{1900, 700}, Vec2{300, 700}};
@@ -6162,8 +6201,8 @@ TEST_CASE("a profile that ignores the right of way ends every right of way and g
     auto simulation = right_of_way_run();
     const auto holder = first_holder(simulation);
     REQUIRE(holder);
-    auto settings = simulation.motion_settings();
-    settings.profile = SteeringProfile::original;
+    const auto settings = i4sim::test::with_original(simulation.motion_settings());
+    REQUIRE(settings.right_of_way);
     const auto before = simulation.event_log().events().size();
     simulation.configure_motion(settings);
     CHECK_FALSE(simulation.fleet().movers[*holder].coordination.right_of_way);

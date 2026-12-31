@@ -1,6 +1,7 @@
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/event_counts.h"
+#include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/pressure.h"
 #include "i4sim/testing/recorder.h"
 #include "i4sim/testing/showcase.h"
@@ -79,18 +80,20 @@ std::string outcome(const Recorder &recorder, const Simulation &simulation, cons
     return line.str();
 }
 
-Outcome run(const PressureScenario &scenario, SteeringProfile profile, unsigned steps_per_second,
-            const NumericsSettings &numerics, const Watch &watch, const GeometrySettings &geometry = {}) {
+MotionSettings plain_reciprocal() {
+    MotionSettings motion;
+    motion.profile = SteeringProfile::reciprocal;
+    motion.heatmap = false;
+    return motion;
+}
+
+Outcome run(const PressureScenario &scenario, MotionSettings motion, unsigned steps_per_second,
+            const Watch &watch) {
     Simulation simulation(load_blueprint(fixture_blueprint(scenario.fixture)));
     REQUIRE(simulation.fleet().movers.size() == scenario.goals.size());
     simulation.set_workload(false);
-    MotionSettings motion;
-    motion.profile = profile;
     motion.predictive_passing = true;
-    motion.heatmap = false;
     motion.steps_per_second = steps_per_second;
-    motion.numerics = numerics;
-    motion.geometry = geometry;
     simulation.configure_motion(motion);
     for (std::size_t mover = 0; mover < scenario.goals.size(); ++mover)
         REQUIRE_MESSAGE(simulation.move_to(mover, scenario.goals[mover]),
@@ -127,21 +130,20 @@ Outcome run(const PressureScenario &scenario, SteeringProfile profile, unsigned 
     return result;
 }
 
-using Run = std::function<Outcome(SteeringProfile, unsigned, const NumericsSettings &)>;
+using Run = std::function<Outcome(const MotionSettings &, unsigned)>;
 
-void check_line(std::string_view name, const Run &scenario, SteeringProfile profile,
+void check_line(std::string_view name, const Run &scenario, const MotionSettings &motion,
                 const std::string &expected) {
-    i4sim::test::check_line(name, scenario(profile, convergence_steps[0], {}).line, expected);
+    i4sim::test::check_line(name, scenario(motion, convergence_steps[0]).line, expected);
 }
 
-void check_convergence(std::string_view name, const Run &scenario, SteeringProfile profile,
+void check_convergence(std::string_view name, const Run &scenario, const MotionSettings &motion,
                        std::vector<double> arrival_tolerance = {arrival_tolerance_seconds},
-                       const NumericsSettings &numerics = {},
                        std::optional<float> approach_tolerance = approach_tolerance_mm) {
     std::vector<Outcome> outcomes;
     for (const auto steps : convergence_steps) {
         INFO("At " << steps << " steps per second");
-        outcomes.push_back(scenario(profile, steps, numerics));
+        outcomes.push_back(scenario(motion, steps));
     }
     const auto movers = outcomes.front().arrival_seconds.size();
     arrival_tolerance.resize(movers, arrival_tolerance.back());
@@ -181,57 +183,55 @@ bool first_pair_passing(const Simulation &simulation) {
            simulation.passing().target(1);
 }
 
-Outcome three_oncoming(SteeringProfile profile, unsigned steps_per_second, const NumericsSettings &numerics) {
+Outcome three_oncoming(const MotionSettings &motion, unsigned steps_per_second) {
     bool paired = false;
     auto result =
-        run(i4sim::test::three_oncoming_scenario(), profile, steps_per_second, numerics,
+        run(i4sim::test::three_oncoming_scenario(), motion, steps_per_second,
             [&](const Simulation &simulation) { paired = paired || first_pair_passing(simulation); });
     CHECK_MESSAGE(paired, "The lone mover never formed a plan with the first oncoming mover");
     return result;
 }
 
-Outcome lane_intrusion(SteeringProfile profile, unsigned steps_per_second, const NumericsSettings &numerics) {
+Outcome lane_intrusion(const MotionSettings &motion, unsigned steps_per_second) {
     float closest = std::numeric_limits<float>::infinity();
-    auto result =
-        run(i4sim::test::lane_intrusion_scenario(), profile, steps_per_second, numerics,
-            [&](const Simulation &simulation) {
-                if (!first_pair_passing(simulation))
-                    return;
-                const auto crossing = simulation.fleet().movers[2].body.position;
-                for (std::size_t mover = 0; mover < 2; ++mover)
-                    closest = std::min(
-                        closest, kinetra::distance(crossing, simulation.fleet().movers[mover].body.position));
-            });
+    auto result = run(
+        i4sim::test::lane_intrusion_scenario(), motion, steps_per_second, [&](const Simulation &simulation) {
+            if (!first_pair_passing(simulation))
+                return;
+            const auto crossing = simulation.fleet().movers[2].body.position;
+            for (std::size_t mover = 0; mover < 2; ++mover)
+                closest = std::min(
+                    closest, kinetra::distance(crossing, simulation.fleet().movers[mover].body.position));
+        });
     CHECK_MESSAGE(closest < 250, "The crossing mover never came near an active passing pair");
     return result;
 }
 
-Outcome lane_stop(SteeringProfile profile, unsigned steps_per_second, const NumericsSettings &numerics) {
+Outcome lane_stop(const MotionSettings &motion, unsigned steps_per_second) {
     bool blocked = false;
     auto result =
-        run(i4sim::test::lane_stop_scenario(), profile, steps_per_second, numerics,
-            [&](const Simulation &simulation) {
-                const auto target = simulation.passing().target(0);
-                blocked =
-                    blocked || (first_pair_passing(simulation) && target &&
-                                kinetra::distance(simulation.fleet().movers[2].body.position, *target) < 130);
-            });
+        run(i4sim::test::lane_stop_scenario(), motion, steps_per_second, [&](const Simulation &simulation) {
+            const auto target = simulation.passing().target(0);
+            blocked =
+                blocked || (first_pair_passing(simulation) && target &&
+                            kinetra::distance(simulation.fleet().movers[2].body.position, *target) < 130);
+        });
     CHECK_MESSAGE(blocked, "The stopping mover never stood on an active passing target");
     return result;
 }
 
-Outcome simultaneous(SteeringProfile profile, unsigned steps_per_second, const NumericsSettings &numerics) {
+Outcome simultaneous(const MotionSettings &motion, unsigned steps_per_second) {
     std::size_t most = 0;
     auto result =
-        run(i4sim::test::simultaneous_scenario(), profile, steps_per_second, numerics,
+        run(i4sim::test::simultaneous_scenario(), motion, steps_per_second,
             [&](const Simulation &simulation) { most = std::max(most, simulation.passing().pairs()); });
     CHECK_MESSAGE(most == 2, "The two pairs never held passing plans at the same time");
     return result;
 }
 
-Outcome narrow_aisle(SteeringProfile profile, unsigned steps_per_second, const NumericsSettings &numerics) {
+Outcome narrow_aisle(const MotionSettings &motion, unsigned steps_per_second) {
     bool met = false;
-    auto result = run(i4sim::test::narrow_aisle_scenario(), profile, steps_per_second, numerics,
+    auto result = run(i4sim::test::narrow_aisle_scenario(), motion, steps_per_second,
                       [&](const Simulation &simulation) {
                           const auto inside = [&](std::size_t mover) {
                               const float y = simulation.fleet().movers[mover].body.position.y;
@@ -246,7 +246,7 @@ Outcome narrow_aisle(SteeringProfile profile, unsigned steps_per_second, const N
 
 TEST_CASE("three oncoming movers under reciprocal steering end with every mover arrived and no contact") {
     check_line(
-        "three oncoming", three_oncoming, SteeringProfile::reciprocal,
+        "three oncoming", three_oncoming, plain_reciprocal(),
         "ticks=6000 contacts=0 contact_ticks=0 passing_contacts=0 plans=2 crossings=2 ends=completed:2 "
         "arrived=3/3 waiting_mover_s=0.0 stuck=0 fingerprint=168ab73210881492");
 }
@@ -254,7 +254,7 @@ TEST_CASE("three oncoming movers under reciprocal steering end with every mover 
 TEST_CASE(
     "a mover crossing passing lanes under reciprocal steering ends with every mover arrived and no contact") {
     check_line(
-        "lane intrusion", lane_intrusion, SteeringProfile::reciprocal,
+        "lane intrusion", lane_intrusion, plain_reciprocal(),
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=completed:1 "
         "arrived=3/3 waiting_mover_s=1.4 stuck=0 fingerprint=2440ba3d3fb13e34");
 }
@@ -262,7 +262,7 @@ TEST_CASE(
 TEST_CASE("a mover stopping on a passing target under reciprocal steering ends with every mover arrived and "
           "no contact") {
     check_line(
-        "lane stop", lane_stop, SteeringProfile::reciprocal,
+        "lane stop", lane_stop, plain_reciprocal(),
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=obstructed:1 "
         "arrived=3/3 waiting_mover_s=0.7 stuck=0 fingerprint=160e4189d8ae0442");
 }
@@ -270,51 +270,50 @@ TEST_CASE("a mover stopping on a passing target under reciprocal steering ends w
 TEST_CASE(
     "simultaneous passing pairs under reciprocal steering end with every mover arrived and no contact") {
     check_line(
-        "simultaneous", simultaneous, SteeringProfile::reciprocal,
+        "simultaneous", simultaneous, plain_reciprocal(),
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=2 crossings=2 ends=completed:2 "
         "arrived=4/4 waiting_mover_s=0.0 stuck=0 fingerprint=919dcde9a2fe88c4");
 }
 
 TEST_CASE("a narrow aisle under reciprocal steering ends with every mover arrived and no contact") {
     check_line(
-        "narrow aisle", narrow_aisle, SteeringProfile::reciprocal,
+        "narrow aisle", narrow_aisle, plain_reciprocal(),
         "ticks=6000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=completed:1 "
         "arrived=2/2 waiting_mover_s=0.2 stuck=0 fingerprint=3c58ca4e4b8dd6af");
 }
 
 TEST_CASE("three oncoming movers under reciprocal steering arrive at the same times at every step") {
-    check_convergence("three oncoming", three_oncoming, SteeringProfile::reciprocal);
+    check_convergence("three oncoming", three_oncoming, i4sim::test::with_planner_off());
 }
 
 TEST_CASE("a mover crossing passing lanes under reciprocal steering arrives with the pair at the same times "
           "at every step") {
-    check_convergence("lane intrusion", lane_intrusion, SteeringProfile::reciprocal);
+    check_convergence("lane intrusion", lane_intrusion, plain_reciprocal());
 }
 
 TEST_CASE("a mover stopping on a passing target under reciprocal steering is passed at every step with "
           "arrivals half a second apart at most") {
-    check_convergence("lane stop", lane_stop, SteeringProfile::reciprocal, lane_stop_tolerance);
+    check_convergence("lane stop", lane_stop, i4sim::test::with_planner_off(), lane_stop_tolerance);
 }
 
 TEST_CASE("simultaneous passing pairs under reciprocal steering arrive at the same times at every step") {
-    check_convergence("simultaneous", simultaneous, SteeringProfile::reciprocal);
+    check_convergence("simultaneous", simultaneous, i4sim::test::with_planner_off());
 }
 
 TEST_CASE(
     "a narrow aisle under reciprocal steering lets both movers arrive at the same times at every step") {
-    check_convergence("narrow aisle", narrow_aisle, SteeringProfile::reciprocal);
+    check_convergence("narrow aisle", narrow_aisle, plain_reciprocal());
 }
 
 TEST_CASE("guaranteed avoidance keeps every pressure scenario free of contact without SAFETY STOP") {
-    GeometrySettings geometry;
-    geometry.guaranteed_avoidance = true;
+    auto motion = plain_reciprocal();
+    motion.geometry.guaranteed_avoidance = true;
     for (const auto &scenario : {i4sim::test::three_oncoming_scenario(),
                                  i4sim::test::lane_intrusion_scenario(), i4sim::test::lane_stop_scenario(),
                                  i4sim::test::simultaneous_scenario(), i4sim::test::narrow_aisle_scenario()})
         for (const unsigned steps : {200u, 800u}) {
             INFO(scenario.fixture << " at " << steps << " steps per second");
-            const auto outcome =
-                run(scenario, SteeringProfile::reciprocal, steps, {}, [](const Simulation &) {}, geometry);
+            const auto outcome = run(scenario, motion, steps, [](const Simulation &) {});
             CHECK(outcome.line.find(" contact_ticks=0 ") != std::string::npos);
         }
 }
